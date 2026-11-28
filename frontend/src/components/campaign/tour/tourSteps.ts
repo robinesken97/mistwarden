@@ -88,7 +88,7 @@ export const GM_TOUR: readonly TourStep[] = [
   {
     id: 'grid',
     title: 'The grid',
-    body: 'The Grid button on the map’s right edge opens Toggle Grid, which shows or hides the squares, and their colour. On a phone the Grid button is near the top of the rail too. The square size is the scene’s, in Library › Scenes.',
+    body: 'The Grid button on the map’s right edge opens the grid’s popover: show or hide the squares on your screen, and as GM set their colour, opacity, width and snapping for everyone on the scene. On a phone the Grid button is near the top of the rail too. Grid settings… there opens the scene’s square size.',
     task: 'Hide the grid, then show it again.',
     targets: ['grid'],
     openers: MAP,

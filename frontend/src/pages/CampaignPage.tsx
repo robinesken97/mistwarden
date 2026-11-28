@@ -37,7 +37,6 @@ import CampaignRoster from '@/components/campaign/CampaignRoster';
 const MapCanvas = lazy(() => import('@/components/campaign/MapCanvas'));
 import MapManager from '@/components/campaign/MapManager';
 import TokenManager from '@/components/campaign/TokenManager';
-import SpiritLayerControls from '@/components/campaign/SpiritLayerControls';
 import AtmospherePanel from '@/components/campaign/AtmospherePanel';
 import AtmospherePlayer from '@/components/campaign/AtmospherePlayer';
 import GalleryPopup from '@/components/campaign/GalleryPopup';
@@ -128,7 +127,6 @@ function CampaignPageContent() {
     // would silently never happen. (`socket` is a module singleton, so it never
     // changes identity and cannot re-trigger this on its own.)
   }, [socket, refreshCurrentMap]);
-  const [isSpiritLayerOpen, setIsSpiritLayerOpen] = useState(false);
   const [isAtmospherePanelOpen, setIsAtmospherePanelOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isDocumentsOpen, setIsDocumentsOpen] = useState(false);
@@ -153,7 +151,8 @@ function CampaignPageContent() {
     tokens: () => openLibrary('tokens'),
     creatures: () => openLibrary('creatures'),
     templates: () => openLibrary('templates'),
-    spirit: () => setIsSpiritLayerOpen(true),
+    // The Spirit Layer is a card beside the map's rail (MapCanvas).
+    spirit: () => undefined,
     atmosphere: () => setIsAtmospherePanelOpen(true),
     settings: () => setIsSettingsOpen(true),
   };
@@ -262,7 +261,7 @@ function CampaignPageContent() {
               </div>
             }
           >
-            <MapCanvas onEditToken={editToken} onShowShortcuts={() => setIsShortcutsOpen(true)} onOpenSpiritLayer={() => setIsSpiritLayerOpen(true)} />
+            <MapCanvas onEditToken={editToken} onShowShortcuts={() => setIsShortcutsOpen(true)} />
           </Suspense>
         </div>
       </div>
@@ -320,14 +319,6 @@ function CampaignPageContent() {
         />
       </TableHosts>
       </SpellAreaCampaign.Provider>
-
-      {/* Spirit Layer Controls slide-over panel (GM only) */}
-      {userRole === 'GM' && (
-        <SpiritLayerControls
-          isOpen={isSpiritLayerOpen}
-          onClose={() => setIsSpiritLayerOpen(false)}
-        />
-      )}
 
       {/* Atmosphere Panel slide-over (GM only) */}
       {userRole === 'GM' && (
