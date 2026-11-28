@@ -523,7 +523,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
           <button
             ref={formCreateButtonRef}
             onClick={(e) => { setEditingCreature(null); setShowCreateForm(true); formOpened(e.currentTarget); }}
-            className="touch-target flex min-h-10 items-center justify-center gap-1 rounded-cozy border border-moss-green/20 px-2 text-xs text-brand-ink hover:bg-moss-green/10 transition-colors"
+            className="touch-target flex min-h-10 pointer-coarse:min-h-11 items-center justify-center gap-1 rounded-cozy border border-moss-green/20 px-2 text-xs text-brand-ink hover:bg-moss-green/10 transition-colors"
           >
             <Plus className="w-3 h-3" /> Create Custom
           </button>
@@ -534,7 +534,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
             <button
               onClick={handleSeedSrd}
               disabled={isSeeding}
-              className="touch-target flex min-h-10 items-center justify-center gap-1 rounded-cozy border border-moss-green/20 px-2 text-xs text-info-ink hover:bg-moss-green/10 transition-colors"
+              className="touch-target flex min-h-10 pointer-coarse:min-h-11 items-center justify-center gap-1 rounded-cozy border border-moss-green/20 px-2 text-xs text-info-ink hover:bg-moss-green/10 transition-colors"
             >
               {isSeeding ? (
                 <><Loader2 className="w-3 h-3 animate-spin" /> Seeding...</>
