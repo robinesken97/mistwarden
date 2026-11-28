@@ -6,7 +6,7 @@
  */
 
 import { it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import type { Token } from '@/types';
 import { TokenLayer, TokenType } from '@/types';
 import { useGameStore } from '@/stores/gameStore';
@@ -24,9 +24,10 @@ vi.mock('framer-motion', () => {
     AnimatePresence: ({ children }: { children?: unknown }) => <>{children as never}</>,
   };
 });
+const maps = vi.hoisted(() => [{ id: 'map-1', name: 'Cave' }, { id: 'map-2', name: 'Keep' }, { id: 'tpl', name: 'Ambush', isTemplate: true }]);
 vi.mock('@/contexts/CampaignContext', () => ({
   useCampaign: () => ({
-    campaign: { id: 'campaign-1', memberships: [], maps: [{ id: 'map-1', name: 'Cave' }, { id: 'map-2', name: 'Keep' }] },
+    campaign: { id: 'campaign-1', memberships: [], maps },
     currentMap: { id: 'map-1', width: 20, height: 20 },
     viewedMap: { id: 'map-1', width: 20, height: 20 },
   }),
@@ -61,4 +62,12 @@ it('names them by what they would do now', () => {
   for (const title of ['Reveal identity', 'Show to players', 'Return to Material Plane']) {
     expect(screen.getByTitle(title)).toHaveAttribute('aria-label', title);
   }
+});
+
+it('offers the other scenes to move to, never a template', () => {
+  useGameStore.getState().setTokens([goblin]);
+  render(<TokenManager isOpen onClose={() => {}} />);
+  fireEvent.click(screen.getByTitle('Move to another map'));
+  expect(screen.getByRole('button', { name: 'Keep' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Ambush' })).not.toBeInTheDocument();
 });

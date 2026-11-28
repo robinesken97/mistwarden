@@ -144,7 +144,8 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
   useEffect(() => {
     if (pickedDarkvision !== undefined) setSightRadius(squaresForFeet(pickedDarkvision, feetPerSquare));
   }, [pickedDarkvision, feetPerSquare]);
-  const otherMaps = (campaign?.maps ?? []).filter((m) => m.id !== viewedMap?.id);
+  // A scene template is never a destination: tokens on it would be prepared for no table.
+  const otherMaps = (campaign?.maps ?? []).filter((m) => m.id !== viewedMap?.id && !m.isTemplate);
   const canAdd = !!tokenName.trim() && !!viewedMap;
 
   // ============================================

@@ -11,16 +11,6 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 const anySocket = vi.hoisted(() => new Proxy({}, { get: () => () => undefined }));
 
 vi.mock('react-router', () => ({ useNavigate: () => vi.fn() }));
-vi.mock('react-resizable-panels', () => {
-  const Box = ({ children }: { children?: unknown }) => <div>{children as never}</div>;
-  return {
-    Group: Box,
-    Panel: Box,
-    Separator: () => null,
-    useDefaultLayout: () => ({ defaultLayout: undefined, onLayoutChanged: () => undefined }),
-    usePanelRef: () => ({ current: null }),
-  };
-});
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'p1', displayName: 'Mara' } }) }));
 vi.mock('@/contexts/CampaignContext', () => ({
   CampaignProvider: ({ children }: { children?: unknown }) => <>{children as never}</>,

@@ -66,8 +66,8 @@ export interface TokenMenuView {
   mayRotate: boolean;
   /** The map on screen, or null while none is. */
   mapId: string | null;
-  /** The campaign's maps, in its order; Move to Map… offers all but the one on screen. */
-  maps: ReadonlyArray<{ id: string; name: string }>;
+  /** The campaign's maps, in its order; Move to Map… offers all but the one on screen and the templates. */
+  maps: ReadonlyArray<{ id: string; name: string; isTemplate?: boolean }>;
   /** A crossing between the planes, or a move to another map, is on its way. */
   busy: { crossing: boolean; moving: boolean };
   /**
@@ -181,7 +181,7 @@ export function tokenMenuItems(token: Token, ctx: TokenMenuContext): MenuItem[] 
 
   // The rule above Move to Map… goes with it: with no other map to move to,
   // the rule above Remove from Map is the only one.
-  const otherMaps = ctx.maps.filter((m) => m.id !== mapId);
+  const otherMaps = ctx.maps.filter((m) => m.id !== mapId && !m.isTemplate);
   if (otherMaps.length > 0) {
     items.push({ kind: 'separator', id: 'separator-moves' });
     items.push({

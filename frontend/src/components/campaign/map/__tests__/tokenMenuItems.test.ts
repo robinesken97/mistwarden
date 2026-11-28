@@ -215,6 +215,13 @@ describe('Move to Map…', () => {
     expect(ctx.actions.moveToMap).toHaveBeenCalledWith(expect.objectContaining({ id: 'tok-1' }), 'map-c');
   });
 
+  it('offers no scene template as a destination', () => {
+    const maps = [{ id: 'map-a', name: 'Map A' }, { id: 'tpl', name: 'Ambush', isTemplate: true }, { id: 'map-c', name: 'Map C' }];
+    const move = commandOf(tokenMenuItems(token(), context({ maps })), 'move-to-map');
+    expect(move.children?.map((c) => c.label)).toEqual(['Map C']);
+    expect(ids(tokenMenuItems(token(), context({ maps: maps.slice(0, 2) })))).not.toContain('move-to-map');
+  });
+
   it('holds every map while no map is shown', () => {
     const move = commandOf(tokenMenuItems(token(), context({ mapId: null })), 'move-to-map');
     expect(move.children?.map((c) => c.label)).toEqual(['Map A', 'Map B', 'Map C']);
