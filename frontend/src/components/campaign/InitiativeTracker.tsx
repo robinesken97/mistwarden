@@ -417,7 +417,7 @@ function CombatantRow({
             data-combatant-name={entry.tokenId}
             title="Open the stat block"
             onClick={onOpenStatBlock}
-            className={`inline-flex max-w-full touch-target items-center gap-1.5 text-left text-sm font-medium rounded-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50 ${isActive ? 'text-accent-ink' : 'text-brand-ink'}`}
+            className={`inline-flex max-w-full touch-target items-center gap-2 text-left text-sm font-medium rounded-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50 ${isActive ? 'text-accent-ink' : 'text-brand-ink'}`}
           >
             <span className="truncate underline decoration-dotted underline-offset-4">{name}</span>
             <ScrollText className="w-4 h-4 shrink-0 text-ink-muted" aria-hidden="true" />

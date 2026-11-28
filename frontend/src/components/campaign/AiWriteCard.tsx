@@ -134,7 +134,8 @@ export default function AiWriteCard({ open, onClose, campaignId, phone, root, bu
       {preview && (
         <section aria-label="Preview" className="max-h-60 shrink-0 overflow-y-auto overscroll-contain rounded-xl border border-ink/15 bg-ink/5 px-3 py-2">
           <h4 className="m-0 font-heading text-base leading-6 font-semibold text-brand-ink">Preview · {preview.title}</h4>
-          <div className="note-markdown text-sm text-ink"><Markdown>{preview.text}</Markdown></div>
+          {/* A heading the title is made of is not said twice. */}
+          <div className="note-markdown text-sm text-ink"><Markdown>{preview.text.replace(/^#{1,6} [^\n]*\n+/, '')}</Markdown></div>
         </section>
       )}
       {preview && (

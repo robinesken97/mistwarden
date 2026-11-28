@@ -4617,6 +4617,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // Two stat block cards side by side where the map is 800 px wide or more, else one (map/statCardSlots.ts).
   const statSlots = !compact && canvasSize.width >= 800 ? 2 : 1;
   useEffect(() => { useStatBlockCards.getState().setSlots(statSlots); }, [statSlots]);
+  const statCardsOpen = useStatBlockCards((s) => s.cards.length > 0);
   const zoomCenter = { x: canvasSize.width / 2, y: canvasSize.height / 2 };
   // GM tools' tabs, the card's body (the GM tools cell; on a phone a strip).
   const gmToolsBody = (tab: 'fog' | 'walls' | 'lights') => {
@@ -5292,7 +5293,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           centred={tableLayout !== 'wide'}
           bottom={railBottom}
           // Out of the way of a card or popover beside the rail.
-          hint={railHint.shown && !railCard && !railPopover && !paint.on
+          hint={railHint.shown && !railCard && !railPopover && !paint.on && !statCardsOpen
             ? <RailHint onDismiss={railHint.dismiss} /> : undefined}
         />}
       {asPlayerSlot && previewOffered && createPortal(asPlayerMenu, asPlayerSlot)}

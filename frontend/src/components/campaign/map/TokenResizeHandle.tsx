@@ -47,13 +47,14 @@ export default function TokenResizeHandle({ box, cells, cellPx, name, onResize }
         type="button"
         aria-label={`Resize ${name}`}
         title="Drag to resize"
-        className="absolute z-20 flex size-6 pointer-coarse:size-11 -translate-x-1/2 -translate-y-1/2 cursor-nwse-resize touch-none items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-brand"
-        style={corner}
+        // The dot sits on the corner and the hit area reaches out from it, down and right, so a finger on the token still finds the token.
+        className="absolute z-20 flex size-6 pointer-coarse:size-11 cursor-nwse-resize touch-none items-start justify-start rounded-lg focus-visible:outline-2 focus-visible:outline-brand"
+        style={{ left: corner.left - 8, top: corner.top - 8 }}
         onPointerDown={(e) => {
           if (e.button !== 0) return;
           e.preventDefault();
           e.stopPropagation();
-          e.currentTarget.setPointerCapture?.(e.pointerId);
+          try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* a pointer already gone: the moves still reach the handle under it */ }
           setDrag({ pointerId: e.pointerId, x: e.clientX, y: e.clientY, cells });
         }}
         onPointerMove={(e) => {
@@ -70,7 +71,7 @@ export default function TokenResizeHandle({ box, cells, cellPx, name, onResize }
         <span
           role="status"
           className="pointer-events-none absolute z-20 -translate-y-1/2 rounded-md bg-ink px-2 py-0.5 text-[0.8125rem] font-semibold whitespace-nowrap text-canvas tabular-nums"
-          style={{ left: corner.left + 16, top: corner.top }}
+          style={{ left: corner.left + 40, top: corner.top }}
         >
           {sizeLabel({ width: shown, height: shown })}
         </span>

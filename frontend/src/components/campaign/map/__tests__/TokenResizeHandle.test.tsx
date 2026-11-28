@@ -9,12 +9,12 @@ describe('TokenResizeHandle', () => {
     const onResize = vi.fn();
     render(<TokenResizeHandle box={box} cells={1} cellPx={50} name="Wolf" onResize={onResize} />);
     const handle = screen.getByRole('button', { name: 'Resize Wolf' });
-    expect(handle).toHaveStyle({ left: '150px', top: '150px' });
+    expect(handle).toHaveStyle({ left: '142px', top: '142px' });
 
     fireEvent.pointerDown(handle, { pointerId: 1, button: 0, clientX: 150, clientY: 150 });
     fireEvent.pointerMove(handle, { pointerId: 1, clientX: 190, clientY: 170 });
     expect(screen.getByRole('status')).toHaveTextContent('2 × 2');
-    expect(handle).toHaveStyle({ left: '200px', top: '200px' });
+    expect(handle).toHaveStyle({ left: '192px', top: '192px' });
     fireEvent.pointerMove(handle, { pointerId: 1, clientX: 600, clientY: 160 });
     expect(screen.getByRole('status')).toHaveTextContent('4 × 4');
     expect(onResize).not.toHaveBeenCalled();

@@ -103,7 +103,7 @@ function StatCard({ name, square, pinned, onPin, onClose, children }: {
   const grip = {
     onPointerDown: (e: PointerEvent<HTMLDivElement>) => {
       if (e.button !== 0 || (e.target as Element).closest('button')) return;
-      e.currentTarget.setPointerCapture?.(e.pointerId);
+      try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* a pointer already gone */ }
       setDrag({ pointerId: e.pointerId, x: e.clientX, y: e.clientY, from: offset });
     },
     onPointerMove: (e: PointerEvent<HTMLDivElement>) => {
