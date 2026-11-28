@@ -1,7 +1,8 @@
 // ============================================
 // The GM's stat block cards during play (map/statCardSlots.ts holds which
 // are open). On the wide layout and a tablet each is a card 360 px wide left
-// of the rail, the older at the left, that its header drags; the header
+// of the rail, the older at the left, that its header drags (within the
+// map, left of the rail and above the dock); the header
 // names the token and its square, the only place the map gives grid
 // coordinates, with Pin (where two cards fit) and Close. On a phone the one
 // block is a half-height sheet on the dock that its handle takes to full.
@@ -74,7 +75,7 @@ export default function StatBlockCards({ phone, place, gameSystem, onRoll }: Sta
 
   if (open.length === 0) return null;
   return (
-    <div className="pointer-events-none absolute z-30 flex items-start gap-2" style={place}>
+    <div data-stat-cards="" className="pointer-events-none absolute z-30 flex items-start gap-2" style={place}>
       {open.map(({ card, token, statBlock }) => (
         <StatCard
           key={card.tokenId}
@@ -99,16 +100,30 @@ function StatCard({ name, square, pinned, onPin, onClose, children }: {
 }) {
   // shortcut: a dragged card is not kept on the map as it shrinks; Close and open again to bring it back.
   const [offset, setOffset] = useState({ x: 0, y: 0 });
-  const [drag, setDrag] = useState<{ pointerId: number; x: number; y: number; from: { x: number; y: number } } | null>(null);
+  const [drag, setDrag] = useState<{ pointerId: number; x: number; y: number; from: { x: number; y: number }; min: { x: number; y: number }; max: { x: number; y: number } } | null>(null);
   const grip = {
     onPointerDown: (e: PointerEvent<HTMLDivElement>) => {
       if (e.button !== 0 || (e.target as Element).closest('button')) return;
       try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* a pointer already gone */ }
-      setDrag({ pointerId: e.pointerId, x: e.clientX, y: e.clientY, from: offset });
+      // The card stays on the map: its left and top edges (the cards' box's
+      // positioned parent), and the box's right (the rail) and bottom (the dock).
+      const card = e.currentTarget.parentElement!.getBoundingClientRect();
+      const box = e.currentTarget.closest('[data-stat-cards]');
+      const lane = box?.getBoundingClientRect() ?? card;
+      const map = (box as HTMLElement | null)?.offsetParent?.getBoundingClientRect() ?? lane;
+      setDrag({
+        pointerId: e.pointerId, x: e.clientX, y: e.clientY, from: offset,
+        min: { x: offset.x + map.left - card.left, y: offset.y + map.top - card.top },
+        max: { x: offset.x + lane.right - card.right, y: offset.y + lane.bottom - card.bottom },
+      });
     },
     onPointerMove: (e: PointerEvent<HTMLDivElement>) => {
       if (drag?.pointerId !== e.pointerId) return;
-      setOffset({ x: drag.from.x + e.clientX - drag.x, y: drag.from.y + e.clientY - drag.y });
+      const within = (v: number, min: number, max: number) => Math.max(min, Math.min(Math.max(min, max), v));
+      setOffset({
+        x: within(drag.from.x + e.clientX - drag.x, drag.min.x, drag.max.x),
+        y: within(drag.from.y + e.clientY - drag.y, drag.min.y, drag.max.y),
+      });
     },
     onPointerUp: () => setDrag(null),
     onPointerCancel: () => setDrag(null),

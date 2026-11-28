@@ -5054,6 +5054,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       text={compact ? undefined : 'As player'}
       align="right"
       tour="as-player"
+      // On a phone held upright it rises as a sheet above the tab bar, as ⋯ does.
+      sheet={tableLayout === 'phone'}
+      listClassName={tableLayout === 'phone' ? 'bottom-[calc(57px+env(safe-area-inset-bottom))]' : undefined}
       pressed={gmPreviewPlayerView && !isPreparing}
       disabled={isPreparing}
       title={isPreparing ? 'As player is off while you prepare a scene the table is not on' : gmPreviewPlayerView ? 'Viewing as a player' : 'View as a player'}
@@ -5675,6 +5678,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           `max-w` is now only a guard against one very long label (a map name
           in the Move to Map submenu), not the thing doing the sizing.
 
+          Mistwarden, 2026-11-28: the token's menu is 288 px wide (frame t3),
+          under a header that names the token as the compact layout's action
+          sheet does: its symbol, its name and its HP line.
+
           Drawn on the body (FloatingLayer), where the panel divider beside
           the map cannot take a press on an item that lies over it. */}
       {contextMenu && compact && (
@@ -5699,7 +5706,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         <FloatingLayer>
           <div
             ref={contextMenuRef}
-            className="fixed z-50 glass-panel bg-parchment/95 backdrop-blur-xs border border-moss-green/20 shadow-lg py-1 flex flex-col w-max min-w-[160px] max-w-[18rem] pointer-coarse:max-h-[calc(100dvh-1rem)] pointer-coarse:overflow-y-auto pointer-coarse:overscroll-contain"
+            className="fixed z-50 glass-panel bg-parchment/95 backdrop-blur-xs border border-moss-green/20 shadow-lg py-1 flex flex-col w-72 max-w-[calc(100vw-1rem)] pointer-coarse:max-h-[calc(100dvh-1rem)] pointer-coarse:overflow-y-auto pointer-coarse:overscroll-contain"
             style={{
               left: `${contextMenuPos ? contextMenuPos.x : contextMenu.x}px`,
               top: `${contextMenuPos ? contextMenuPos.y : contextMenu.y}px`,
@@ -5709,6 +5716,16 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             // A held Enter that opened the menu must not press its first item.
             onKeyDown={(e) => { if (e.key === 'Enter' && e.repeat) e.preventDefault(); }}
           >
+            <div className="mb-1 flex shrink-0 items-center gap-3 border-b border-ink/10 px-4 pt-1 pb-2">
+              <TokenSheetPicture token={contextMenu.token} imageSrc={cachedTokenImage(contextMenu.token, tokenImages)?.src} />
+              <div className="min-w-0 flex-1">
+                <p className="m-0 truncate font-heading text-base leading-6 font-bold text-brand-ink">{tokenDisplayName(contextMenu.token)}</p>
+                {(() => {
+                  const line = tokenSheetLine(contextMenu.token, user?.id, campaign?.memberships, visibleTokenHp(contextMenu.token, characterHpCache, isGM && !previewing));
+                  return line && <p className="m-0 truncate text-xs text-ink-muted">{line}</p>;
+                })()}
+              </div>
+            </div>
             <MapMenuRows
               items={tokenMenuItems(liveMenuToken(contextMenu.token), { ...tokenMenuView(contextMenu.token), actions: tokenMenuActions })}
               onClose={closeTokenMenu}

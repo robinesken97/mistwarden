@@ -56,7 +56,7 @@ export default function FantasyD20ProficiencyEditor({
     const implausible = isFantasyD20Implausible(value, level);
     return (
       <div key={key} className="flex items-center gap-1.5 py-0.5">
-        <span className="flex-1 truncate text-[11px] text-ink">{label}</span>
+        <span className="flex-1 truncate text-xs text-ink">{label}</span>
         <input
           type="number"
           aria-label={`${label} modifier`}
@@ -72,7 +72,7 @@ export default function FantasyD20ProficiencyEditor({
               ? `Unusual for a level ${level} creature — check against the benchmark tables`
               : undefined
           }
-          className={`input-cozy input-cozy-number w-14 text-center text-[11px] ${
+          className={`input-cozy input-cozy-number w-14 text-center text-xs ${
             implausible ? 'border-warning text-warning-ink' : ''
           }`}
         />
@@ -99,14 +99,14 @@ export default function FantasyD20ProficiencyEditor({
 
   return (
     <div className="space-y-3 pl-1">
-      <p className="rounded-cozy border border-moss-green/20 bg-parchment/40 px-2 py-1.5 text-[9px] text-ink-muted">
+      <p className="rounded-cozy border border-moss-green/20 bg-parchment/40 px-2 py-1.5 text-xs text-ink-muted">
         Fantasy d20 stat blocks list final modifiers, so these are entered
         directly rather than derived. Compare against the creature-building
         benchmarks for the creature&apos;s level.
       </p>
 
       <section>
-        <h4 className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-stone-gray">
+        <h4 className="mb-1 text-xs font-semibold uppercase tracking-wide text-stone-gray">
           Saving Throws
         </h4>
         {FANTASY_D20_SAVES.map((save) =>
@@ -115,11 +115,11 @@ export default function FantasyD20ProficiencyEditor({
       </section>
 
       <section>
-        <h4 className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-stone-gray">
+        <h4 className="mb-1 text-xs font-semibold uppercase tracking-wide text-stone-gray">
           Skills
         </h4>
         {listedSkills.length === 0 && (
-          <p className="py-1 text-[10px] text-ink-muted">
+          <p className="py-1 text-xs text-ink-muted">
             No trained skills. Add one below — creatures are untrained in
             anything not listed.
           </p>
@@ -137,7 +137,7 @@ export default function FantasyD20ProficiencyEditor({
               setNewSkill('');
               if (chosen) onChange(setFantasyD20Bonus(statBlock, 'skills', chosen, 0));
             }}
-            className="input-cozy flex-1 text-[11px]"
+            className="input-cozy flex-1 text-xs"
           >
             <option value="">Add a trained skill…</option>
             {availableSkills.map((skill) => (
@@ -150,13 +150,13 @@ export default function FantasyD20ProficiencyEditor({
       </section>
 
       {typeof level !== 'number' && (
-        <p className="text-[9px] text-ink-muted">
+        <p className="text-xs text-ink-muted">
           Set a Level above to get plausibility checks on these modifiers.
         </p>
       )}
 
       {listedSkills.length > 0 && (
-        <p className="text-[9px] text-ink-muted">
+        <p className="text-xs text-ink-muted">
           Printed as: {listedSkills.map((k) => `${k} ${formatModifier(skills[k])}`).join(', ')}
         </p>
       )}

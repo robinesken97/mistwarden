@@ -516,14 +516,14 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
           </div>
         )}
 
-        {/* Action buttons */}
-        <div className="flex gap-2">
+        {/* Action buttons: equal columns across the panel, as the Markdown import under them is. */}
+        <div className="grid grid-flow-col auto-cols-fr gap-2">
           {/* An empty form, in place of a creature's edit form that a wide
               screen may show under the list, as New Template does. */}
           <button
             ref={formCreateButtonRef}
             onClick={(e) => { setEditingCreature(null); setShowCreateForm(true); formOpened(e.currentTarget); }}
-            className="touch-target flex items-center gap-1 text-xs text-brand-ink hover:underline transition-colors"
+            className="touch-target flex min-h-10 items-center justify-center gap-1 rounded-cozy border border-moss-green/20 px-2 text-xs text-brand-ink hover:bg-moss-green/10 transition-colors"
           >
             <Plus className="w-3 h-3" /> Create Custom
           </button>
@@ -534,7 +534,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
             <button
               onClick={handleSeedSrd}
               disabled={isSeeding}
-              className="flex items-center gap-1 text-xs text-info-ink hover:text-info-ink transition-colors"
+              className="touch-target flex min-h-10 items-center justify-center gap-1 rounded-cozy border border-moss-green/20 px-2 text-xs text-info-ink hover:bg-moss-green/10 transition-colors"
             >
               {isSeeding ? (
                 <><Loader2 className="w-3 h-3 animate-spin" /> Seeding...</>
@@ -545,7 +545,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
           )}
         </div>
         {seedResult && (
-          <div className="text-[10px] text-success-ink bg-success/10 rounded-sm px-2 py-1">
+          <div className="text-xs text-success-ink bg-success/10 rounded-sm px-2 py-1">
             {seedResult}
           </div>
         )}
@@ -572,7 +572,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
               <span className="text-xs font-semibold text-stone-gray uppercase tracking-wide">
                 Favorites
               </span>
-              <span className="text-[10px] text-stone-gray">({favoriteCreatures.length})</span>
+              <span className="text-xs text-stone-gray">({favoriteCreatures.length})</span>
             </div>
             {showFavorites ? (
               <ChevronDown className="w-3.5 h-3.5 text-stone-gray" />
@@ -605,7 +605,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
                   />
                 ))
               )}
-              <p className="text-[9px] text-stone-gray px-4 py-1.5 italic">
+              <p className="text-xs text-stone-gray px-4 py-1.5 italic">
                 Favorites are per campaign
               </p>
             </div>
@@ -822,7 +822,7 @@ function CreatureRow({
 
           <div className="flex-1 min-w-0">
             <div className="text-sm font-medium text-ink-black truncate">{creature.name}</div>
-            <div className="text-[10px] text-stone-gray flex gap-2">
+            <div className="text-xs text-stone-gray flex gap-2">
               {/* A rating kept from before on a creature of a system with none (creatureModel) stays stored, unshown. */}
               {creature.challengeRating && creatureModel(creature.gameSystem) !== 'printed' && <span>CR {creature.challengeRating}</span>}
               {statBlock.creatureType && <span className="truncate">{statBlock.creatureType}</span>}
@@ -830,7 +830,7 @@ function CreatureRow({
           </div>
 
           {/* Source badge */}
-          <span className={`text-[9px] font-semibold px-1.5 py-0.5 rounded-full shrink-0 ${
+          <span className={`text-xs font-semibold px-1.5 py-0.5 rounded-full shrink-0 ${
             creature.source === 'srd'
               ? 'bg-info/10 text-info-ink'
               : 'bg-moss-green/10 text-brand-ink'
@@ -941,12 +941,12 @@ function NameDescriptionList({
   return (
     <div className="space-y-1.5">
       <div className="flex items-center justify-between">
-        <label className="text-[10px] text-stone-gray font-medium">{label}</label>
+        <label className="text-xs text-stone-gray font-medium">{label}</label>
         <button
           type="button"
           onClick={() => onChange([...items, { name: '', description: '' }])}
           disabled={items.length >= STAT_BLOCK_LIMITS.maxListEntries}
-          className="text-[10px] text-brand-ink hover:underline flex items-center gap-0.5 disabled:opacity-50 disabled:cursor-not-allowed"
+          className="text-xs text-brand-ink hover:underline flex items-center gap-0.5 disabled:opacity-50 disabled:cursor-not-allowed"
         >
           <Plus className="w-2.5 h-2.5" /> Add
         </button>
@@ -964,7 +964,7 @@ function NameDescriptionList({
               }}
               placeholder="Name"
               maxLength={STAT_BLOCK_LIMITS.maxEntryNameLength}
-              className="input-cozy w-full text-[11px]"
+              className="input-cozy w-full text-xs"
             />
             <textarea
               value={item.description}
@@ -976,7 +976,7 @@ function NameDescriptionList({
               placeholder="Description"
               maxLength={STAT_BLOCK_LIMITS.maxEntryDescriptionLength}
               rows={2}
-              className="input-cozy w-full text-[11px] resize-y"
+              className="input-cozy w-full text-xs resize-y"
             />
           </div>
           <button
@@ -1196,7 +1196,7 @@ function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, heading
 
       {/* Name */}
       <div>
-        <label className="text-[10px] text-stone-gray block mb-0.5">Name *</label>
+        <label className="text-xs text-stone-gray block mb-0.5">Name *</label>
         <input
           type="text"
           value={name}
@@ -1224,7 +1224,7 @@ function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, heading
       {/* Type & Alignment */}
       <div className="grid grid-cols-2 gap-2">
         <div>
-          <label className="text-[10px] text-stone-gray block mb-0.5">Creature Type</label>
+          <label className="text-xs text-stone-gray block mb-0.5">Creature Type</label>
           <input
             type="text"
             value={creatureType}
@@ -1235,7 +1235,7 @@ function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, heading
           />
         </div>
         <div>
-          <label className="text-[10px] text-stone-gray block mb-0.5">Alignment</label>
+          <label className="text-xs text-stone-gray block mb-0.5">Alignment</label>
           <input
             type="text"
             value={alignment}
@@ -1250,7 +1250,7 @@ function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, heading
       {/* AC, CR, HP, Speed */}
       <div className="grid grid-cols-4 gap-2">
         <div>
-          <label className="text-[10px] text-stone-gray block mb-0.5">AC</label>
+          <label className="text-xs text-stone-gray block mb-0.5">AC</label>
           <input
             type="number"
             value={ac}
@@ -1260,7 +1260,7 @@ function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, heading
         </div>
         {isFantasyD20 ? (
           <div>
-            <label className="text-[10px] text-stone-gray block mb-0.5" htmlFor="creature-level">Level</label>
+            <label className="text-xs text-stone-gray block mb-0.5" htmlFor="creature-level">Level</label>
             <input
               id="creature-level"
               type="number"
@@ -1277,7 +1277,7 @@ function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, heading
           </div>
         ) : model === 'derived' ? (
           <div>
-            <label className="text-[10px] text-stone-gray block mb-0.5" htmlFor="creature-cr">CR</label>
+            <label className="text-xs text-stone-gray block mb-0.5" htmlFor="creature-cr">CR</label>
             {/* A select, not free text: CR determines the proficiency bonus, so a
                 typo would silently change every derived save and skill. */}
             <select
@@ -1297,7 +1297,7 @@ function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, heading
           </div>
         ) : null}
         <div>
-          <label className="text-[10px] text-stone-gray block mb-0.5">HP Max</label>
+          <label className="text-xs text-stone-gray block mb-0.5">HP Max</label>
           <input
             type="number"
             value={hpMax}
@@ -1307,7 +1307,7 @@ function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, heading
           />
         </div>
         <div>
-          <label className="text-[10px] text-stone-gray block mb-0.5">Speed</label>
+          <label className="text-xs text-stone-gray block mb-0.5">Speed</label>
           <input
             type="text"
             value={speed}
@@ -1321,11 +1321,11 @@ function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, heading
       {/* Ability scores, or a Fantasy d20 creature's attribute modifiers */}
       {isFantasyD20 ? (
         <div>
-          <label className="text-[10px] text-stone-gray block mb-0.5">Attribute Modifiers</label>
+          <label className="text-xs text-stone-gray block mb-0.5">Attribute Modifiers</label>
           <div className="grid grid-cols-6 gap-1.5">
             {ABILITY_KEYS.map((ability) => (
               <div key={ability} className="text-center">
-                <label className="text-[8px] font-bold text-brand-ink block">{FANTASY_D20_ATTRIBUTE_LABELS[ability]}</label>
+                <label className="text-xs font-bold text-brand-ink block">{FANTASY_D20_ATTRIBUTE_LABELS[ability]}</label>
                 <input
                   type="number"
                   value={attributeModifiers[ability]}
@@ -1341,11 +1341,11 @@ function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, heading
         </div>
       ) : (
         <div>
-          <label className="text-[10px] text-stone-gray block mb-0.5">Ability Scores</label>
+          <label className="text-xs text-stone-gray block mb-0.5">Ability Scores</label>
           <div className="grid grid-cols-6 gap-1.5">
             {ABILITY_KEYS.map((ability) => (
               <div key={ability} className="text-center">
-                <label className="text-[8px] font-bold text-brand-ink block">{scoreLabel(gameSystem, ability)}</label>
+                <label className="text-xs font-bold text-brand-ink block">{scoreLabel(gameSystem, ability)}</label>
                 <NumberField
                   aria-label={scoreLabel(gameSystem, ability)}
                   min={minScore}
@@ -1366,7 +1366,7 @@ function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, heading
           at all, which is why editing a duplicated SRD creature used to delete
           them. */}
       <div>
-        <label className="text-[10px] text-stone-gray block mb-1">{model === 'printed' ? 'Skills' : <>Saving Throws &amp; Skills</>}</label>
+        <label className="text-xs text-stone-gray block mb-1">{model === 'printed' ? 'Skills' : <>Saving Throws &amp; Skills</>}</label>
         {model === 'printed' ? (
           <PrintedSkillsEditor
             statBlock={workingStatBlock}
@@ -1406,7 +1406,7 @@ function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, heading
 
       {/* Disposition */}
       <div>
-        <label className="text-[10px] text-stone-gray block mb-0.5">Disposition</label>
+        <label className="text-xs text-stone-gray block mb-0.5">Disposition</label>
         <div className="flex gap-2">
           {([
             { d: TokenDisposition.FRIENDLY, label: 'Friendly', color: 'teal' },
@@ -1417,7 +1417,7 @@ function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, heading
               key={d}
               type="button"
               onClick={() => setDisposition(d)}
-              className={`flex-1 py-1 text-[10px] rounded-cozy border transition-all ${
+              className={`flex-1 py-1 text-xs rounded-cozy border transition-all ${
                 disposition === d
                   ? color === 'teal'  ? DISPOSITION_PICKED.friendly
                   : color === 'amber' ? DISPOSITION_PICKED.neutral
@@ -1436,7 +1436,7 @@ function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, heading
         <button
           type="button"
           onClick={() => setShowAdvanced(!showAdvanced)}
-          className="flex items-center gap-1 text-[10px] text-brand-ink hover:underline font-medium"
+          className="flex items-center gap-1 text-xs text-brand-ink hover:underline font-medium"
         >
           {showAdvanced ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
           Advanced Stats
@@ -1447,28 +1447,28 @@ function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, heading
             {/* Text fields — damage/conditions/senses/languages */}
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <label className="text-[10px] text-stone-gray block mb-0.5">Damage Vulnerabilities</label>
-                <input type="text" value={damageVulnerabilities} onChange={(e) => setDamageVulnerabilities(e.target.value)} placeholder="fire" maxLength={STAT_BLOCK_LIMITS.maxDetailLength} className="input-cozy w-full text-[11px]" />
+                <label className="text-xs text-stone-gray block mb-0.5">Damage Vulnerabilities</label>
+                <input type="text" value={damageVulnerabilities} onChange={(e) => setDamageVulnerabilities(e.target.value)} placeholder="fire" maxLength={STAT_BLOCK_LIMITS.maxDetailLength} className="input-cozy w-full text-xs" />
               </div>
               <div>
-                <label className="text-[10px] text-stone-gray block mb-0.5">Damage Resistances</label>
-                <input type="text" value={damageResistances} onChange={(e) => setDamageResistances(e.target.value)} placeholder="cold, bludgeoning" maxLength={STAT_BLOCK_LIMITS.maxDetailLength} className="input-cozy w-full text-[11px]" />
+                <label className="text-xs text-stone-gray block mb-0.5">Damage Resistances</label>
+                <input type="text" value={damageResistances} onChange={(e) => setDamageResistances(e.target.value)} placeholder="cold, bludgeoning" maxLength={STAT_BLOCK_LIMITS.maxDetailLength} className="input-cozy w-full text-xs" />
               </div>
               <div>
-                <label className="text-[10px] text-stone-gray block mb-0.5">Damage Immunities</label>
-                <input type="text" value={damageImmunities} onChange={(e) => setDamageImmunities(e.target.value)} placeholder="poison" maxLength={STAT_BLOCK_LIMITS.maxDetailLength} className="input-cozy w-full text-[11px]" />
+                <label className="text-xs text-stone-gray block mb-0.5">Damage Immunities</label>
+                <input type="text" value={damageImmunities} onChange={(e) => setDamageImmunities(e.target.value)} placeholder="poison" maxLength={STAT_BLOCK_LIMITS.maxDetailLength} className="input-cozy w-full text-xs" />
               </div>
               <div>
-                <label className="text-[10px] text-stone-gray block mb-0.5">Condition Immunities</label>
-                <input type="text" value={conditionImmunities} onChange={(e) => setConditionImmunities(e.target.value)} placeholder="charmed, frightened" maxLength={STAT_BLOCK_LIMITS.maxDetailLength} className="input-cozy w-full text-[11px]" />
+                <label className="text-xs text-stone-gray block mb-0.5">Condition Immunities</label>
+                <input type="text" value={conditionImmunities} onChange={(e) => setConditionImmunities(e.target.value)} placeholder="charmed, frightened" maxLength={STAT_BLOCK_LIMITS.maxDetailLength} className="input-cozy w-full text-xs" />
               </div>
               <div>
-                <label className="text-[10px] text-stone-gray block mb-0.5">Senses</label>
-                <input type="text" value={senses} onChange={(e) => setSenses(e.target.value)} placeholder="darkvision 60 ft." maxLength={STAT_BLOCK_LIMITS.maxDetailLength} className="input-cozy w-full text-[11px]" />
+                <label className="text-xs text-stone-gray block mb-0.5">Senses</label>
+                <input type="text" value={senses} onChange={(e) => setSenses(e.target.value)} placeholder="darkvision 60 ft." maxLength={STAT_BLOCK_LIMITS.maxDetailLength} className="input-cozy w-full text-xs" />
               </div>
               <div>
-                <label className="text-[10px] text-stone-gray block mb-0.5">Languages</label>
-                <input type="text" value={languages} onChange={(e) => setLanguages(e.target.value)} placeholder="Common, Goblin" maxLength={STAT_BLOCK_LIMITS.maxDetailLength} className="input-cozy w-full text-[11px]" />
+                <label className="text-xs text-stone-gray block mb-0.5">Languages</label>
+                <input type="text" value={languages} onChange={(e) => setLanguages(e.target.value)} placeholder="Common, Goblin" maxLength={STAT_BLOCK_LIMITS.maxDetailLength} className="input-cozy w-full text-xs" />
               </div>
             </div>
 
@@ -1504,7 +1504,7 @@ function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, heading
       </div>
 
       {!isEdit && (
-        <p className="text-[9px] text-stone-gray">
+        <p className="text-xs text-stone-gray">
           Expand "Advanced Stats" to add traits, actions, and detailed stat block fields.
         </p>
       )}

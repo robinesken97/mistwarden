@@ -12,6 +12,7 @@ import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import { X, type LucideIcon } from 'lucide-react';
 import { optionalStorage } from '@/utils/optionalStorage';
 import { cn } from '@/utils/cn';
+import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import { useDismiss } from '../TopBarMenu';
 
 /** How long a finger holds a cell before its name shows. */
@@ -137,14 +138,17 @@ export function RailPopover({ label, onClose, children, className }: { label: st
     returnTo.current = cellRoot.current?.querySelector('button') ?? null;
   }, []);
   useDismiss(true, cellRoot, onClose, returnTo);
+  // One taller than the map scrolls (the GM's Grid), and fades where there is more.
+  const { ref: cue, more } = useScrollMore(root, 'y');
   return (
     <div
-      ref={root}
+      ref={cue}
       role="group"
       aria-label={label}
       className={cn(
         'absolute right-[calc(100%+8px)] top-0 z-40 w-60 py-1 rounded-xl border border-brand/20 bg-surface/95 shadow-[0_10px_25px_var(--color-canvas)] backdrop-blur-xs',
         className,
+        scrollFade(more, { axis: 'y' }),
       )}
     >
       {children}

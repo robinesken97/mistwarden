@@ -159,6 +159,7 @@ export default function AiWriteCard({ open, onClose, campaignId, phone, root, bu
       <BottomSheet
         open={open}
         title="AI writing help"
+        icon={Wand}
         height={height}
         onHeightChange={setHeight}
         onClose={onClose}

@@ -174,7 +174,8 @@ export default function PreparingBanner() {
           'gap-x-2 px-4 pt-2 pb-[7px]', phone && !short ? 'gap-y-2' : 'gap-y-1',
         )}
       >
-        <p className="min-w-0 flex-1 truncate">
+        {/* Wraps rather than cuts the names off: two lines of 20 px fit the row of 44. */}
+        <p className="min-w-0 flex-1 leading-5 [overflow-wrap:anywhere]">
           Preparing <b className="font-semibold text-warning-ink">{viewedMap.name}</b>.{' '}
           {currentMap
             ? <>The table is on <b className="font-semibold text-warning-ink">{currentMap.name}</b>.</>
