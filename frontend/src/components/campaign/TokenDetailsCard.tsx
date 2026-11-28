@@ -12,7 +12,7 @@
 // ============================================
 
 import type { ReactNode } from 'react';
-import { X } from 'lucide-react';
+import { ScrollText, X } from 'lucide-react';
 import type { Position, Token } from '@/types';
 import type { CharacterHpInfo } from '@/utils/characterHp';
 import { useTokenInitiative, useCharacterIcons } from '@/stores/gameStore';
@@ -53,6 +53,13 @@ interface TokenDetailsCardProps {
    * line under the name (Carried, only once the token has moved).
    */
   above?: ReactNode;
+  /**
+   * The GM's way to the token's stat block (or its character's sheet): a
+   * button before Close, named `statBlockLabel`, an icon alone on a phone.
+   */
+  onStatBlock?: () => void;
+  statBlockLabel?: string;
+  statBlockIconOnly?: boolean;
 }
 
 /** The card's box in the compact layout's dock. */
@@ -70,7 +77,7 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove, onClose, docked = false, above }: TokenDetailsCardProps) {
+export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove, onClose, docked = false, above, onStatBlock, statBlockLabel = 'Stat block', statBlockIconOnly = false }: TokenDetailsCardProps) {
   // `undefined` means "not in the turn order": the row is left out rather
   // than shown blank. `null` means it is, but nothing has rolled.
   const initiative = useTokenInitiative(token.id);
@@ -130,6 +137,18 @@ export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove,
             </div>
           )}
         </div>
+        {onStatBlock && (
+          <button
+            type="button"
+            onClick={onStatBlock}
+            aria-label={statBlockLabel}
+            title={statBlockLabel}
+            className={`pointer-events-auto inline-flex h-10 pointer-coarse:h-11 min-w-10 pointer-coarse:min-w-11 shrink-0 items-center justify-center gap-2 rounded-xl border border-ink/15 bg-ink/5 text-sm font-semibold text-ink hover:bg-ink/10 focus-visible:outline-2 focus-visible:outline-brand ${statBlockIconOnly ? 'px-0' : 'px-3'}`}
+          >
+            <ScrollText className="size-4 shrink-0" aria-hidden="true" />
+            {!statBlockIconOnly && statBlockLabel}
+          </button>
+        )}
         {onClose && (
           <button
             type="button"

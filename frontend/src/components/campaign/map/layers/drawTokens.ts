@@ -128,7 +128,7 @@ const PEEK_WASH = 'rgba(255, 255, 255, 0.18)';
 // at and selected shows three distinct rings. Static: it marks a choice, not
 // something happening.
 const SELECT_RING_CASING = 'rgba(0, 0, 0, 0.85)';
-const SELECT_RING_CORE = '#4dd8ff';
+export const SELECT_RING_CORE = '#4dd8ff';
 const SELECT_RING_GAP = 23;
 const SELECT_RING_CASING_WIDTH = 4;
 const SELECT_RING_CORE_WIDTH = 2;

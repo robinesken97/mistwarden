@@ -3,7 +3,8 @@ import { MENU_ROW_CLASSES, commandLook, type MenuAction, type MenuCommand, type 
 /**
  * The rows of a menu opened on the map, the token menu and the door menu, as
  * the popover at the pointer draws them: a command a button, a submenu
- * opened in place under its command, a rule, a heading and a line of text.
+ * opened in place under its command, a rule, a heading, a line of text and
+ * a select under its caption.
  * The popover around them keeps its own placement, closing and focus; these
  * are its children, so a menu built as data draws as it always has.
  */
@@ -43,6 +44,15 @@ export default function MapMenuRows({ items, onClose, openSubmenu = null, onTogg
             return <p key={item.id} className={MENU_ROW_CLASSES.heading}>{item.label}</p>;
           case 'text':
             return <p key={item.id} className={MENU_ROW_CLASSES.text}>{item.label}</p>;
+          case 'select':
+            return (
+              <label key={item.id} className="block px-4 py-2">
+                <span className="mb-1 block text-xs font-medium text-ink-muted">{item.label}</span>
+                <select aria-label={item.label} value={item.value} onChange={(e) => item.onChange(e.target.value)} className="input-cozy w-full text-sm pointer-coarse:text-base">
+                  {item.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                </select>
+              </label>
+            );
           case 'command': {
             if (!item.children) {
               return (

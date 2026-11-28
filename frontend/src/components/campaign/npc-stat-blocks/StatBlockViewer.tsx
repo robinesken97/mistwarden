@@ -21,12 +21,15 @@ interface StatBlockViewerProps {
   statBlock: NpcStatBlock;
   tokenName: string;
   gameSystem: GameSystem | null;
+  /** A card's: the name is in its header, and the 5E block's lines roll (FifthEditionStatBlock). */
+  headless?: boolean;
+  onRoll?: (expression: string, purpose: string) => void;
 }
 
-export default function StatBlockViewer({ statBlock, tokenName, gameSystem }: StatBlockViewerProps) {
+export default function StatBlockViewer({ statBlock, tokenName, gameSystem, headless, onRoll }: StatBlockViewerProps) {
   switch (gameSystem) {
     case GameSystem.FIFTH_EDITION:
-      return <FifthEditionStatBlock statBlock={statBlock} tokenName={tokenName} />;
+      return <FifthEditionStatBlock statBlock={statBlock} tokenName={tokenName} headless={headless} onRoll={onRoll} />;
     case GameSystem.FANTASY_D20:
       return <FantasyD20StatBlock statBlock={statBlock} tokenName={tokenName} />;
     case GameSystem.HORROR_D100:
@@ -75,7 +78,7 @@ function FantasyD20StatBlock({ statBlock, tokenName }: { statBlock: NpcStatBlock
       <div className="grid grid-cols-6 gap-1 text-center bg-danger/10 rounded-sm p-1.5">
         {ABILITY_KEYS.map((ab) => (
           <div key={ab}>
-            <div className="text-[9px] font-bold text-danger-ink uppercase">{FANTASY_D20_ATTRIBUTE_LABELS[ab]}</div>
+            <div className="font-bold text-danger-ink uppercase">{FANTASY_D20_ATTRIBUTE_LABELS[ab]}</div>
             <div className="text-ink">{formatModifier(modifiers[ab])}</div>
           </div>
         ))}
@@ -106,7 +109,7 @@ function HorrorD100StatBlock({ statBlock, tokenName }: { statBlock: NpcStatBlock
       <div className="grid grid-cols-6 gap-1 text-center bg-success/10 rounded-sm p-1.5">
         {ABILITY_KEYS.map((ab) => (
           <div key={ab}>
-            <div className="text-[9px] font-bold text-success-ink uppercase">{scoreLabel(GameSystem.HORROR_D100, ab)}</div>
+            <div className="font-bold text-success-ink uppercase">{scoreLabel(GameSystem.HORROR_D100, ab)}</div>
             <div className="text-ink">{statBlock.abilities[ab]}</div>
           </div>
         ))}
@@ -196,7 +199,7 @@ function StatBlockActionSections({ statBlock, accentColor }: { statBlock: NpcSta
     <>
       {sections.map(({ title, items }) => (
         <div key={title}>
-          <div className={`text-[10px] font-bold ${ACCENTS[accentColor].text} uppercase tracking-wide border-b ${ACCENTS[accentColor].border} pb-0.5 mb-1`}>
+          <div className={`font-bold ${ACCENTS[accentColor].text} uppercase tracking-wide border-b ${ACCENTS[accentColor].border} pb-0.5 mb-1`}>
             {title}
           </div>
           <div className="space-y-1">

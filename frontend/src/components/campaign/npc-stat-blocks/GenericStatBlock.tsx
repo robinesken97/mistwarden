@@ -50,9 +50,9 @@ export default function GenericStatBlock({ statBlock, tokenName }: Props) {
       <div className="grid grid-cols-6 gap-1 text-center bg-moss-green/5 rounded-sm p-1.5">
         {(['str', 'dex', 'con', 'int', 'wis', 'cha'] as const).map((ab) => (
           <div key={ab}>
-            <div className="text-[9px] font-bold text-brand-ink uppercase">{ab}</div>
+            <div className="font-bold text-brand-ink uppercase">{ab}</div>
             <div className="font-semibold">{statBlock.abilities[ab]}</div>
-            <div className="text-[10px] text-ink-muted">({abilityMod(statBlock.abilities[ab])})</div>
+            <div className="text-ink-muted">({abilityMod(statBlock.abilities[ab])})</div>
           </div>
         ))}
       </div>
@@ -68,7 +68,7 @@ export default function GenericStatBlock({ statBlock, tokenName }: Props) {
       {statBlock.legendaryActions?.length ? <ActionList title="Legendary Actions" items={statBlock.legendaryActions} /> : null}
 
       {statBlock.notes && (
-        <div className="text-[10px] text-ink-muted italic border-t border-moss-green/20 pt-1.5">
+        <div className="text-ink-muted italic border-t border-moss-green/20 pt-1.5">
           {statBlock.notes}
         </div>
       )}
@@ -108,7 +108,7 @@ function DetailLines({ statBlock }: { statBlock: NpcStatBlock }) {
 function ActionList({ title, items }: { title: string; items: Array<{ name: string; description: string }> }) {
   return (
     <div>
-      <div className="text-[10px] font-bold text-brand-ink uppercase tracking-wide border-b border-moss-green/20 pb-0.5 mb-1">
+      <div className="font-bold text-brand-ink uppercase tracking-wide border-b border-moss-green/20 pb-0.5 mb-1">
         {title}
       </div>
       <div className="space-y-1.5">

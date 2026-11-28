@@ -10,6 +10,8 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - Scene templates: **Save as template…** keeps a scene as a template of the campaign, listed under **Templates (n)** in the Scenes panel; **Use template** (or **Create scene › From template ›**) makes a fresh scene from it. Templates are never active and never reach players.
 - **Create scene** asks where to start: **Blank scene**, **From a map picture** or **From template ›**.
 - **Creature size from stat block** in Campaign Settings (**Off** or **On**, off at first): on, a token placed from a creature takes its stat block's size.
+- Stat block cards for the GM: **Stat block** on the token card, a double-click on the token or its name in **Initiative** opens a card beside the map (two where there is room, **Pin** keeps one; a sheet on a phone) with roll buttons for saves, skills, attacks and damage.
+- Token size: the GM drags the corner handle of a selected token, or chooses **Size** (1 × 1 to 4 × 4) in its menu.
 
 ### Changed
 
@@ -17,6 +19,13 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - **Library › Tokens**, **Creatures**, **Token Templates** and **Spells** open in the panel slot the same way, and their forms open as a step in the panel.
 - A scene card's pencil, download and bin buttons moved into its **⋯** menu (**Duplicate…**, **Save as template…**, **Edit…**, **Export as .uvtt file**, **Delete…**).
 - The checkboxes in the delete-scene question and the Universal VTT import became two-segment choices: **Keep**/**Delete** for the picture, **Sight passes**/**Blocks sight** for furniture.
+- AI writing help moved from Notes to a card under the top bar's **AI**, with a preview, **Insert into note** and **Save as note**.
+- Move to Map offers no scene templates. A mouse's selection keeps the token card, as a finger's does.
+- Stat block labels are 12 px.
+
+### Removed
+
+- The unused `react-resizable-panels` dependency.
 
 ## [1.0.0] - 2026-11-24
 

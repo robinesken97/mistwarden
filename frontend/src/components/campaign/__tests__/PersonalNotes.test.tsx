@@ -16,19 +16,14 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import PersonalNotes from '../PersonalNotes';
+import AiWriteCard from '../AiWriteCard';
 import { LayoutProvider } from '@/contexts/LayoutContext';
 import type { PersonalNote, PersonalNoteSummary } from '@/types';
 
 const campaign = { id: 'camp-1' };
-// Mistwarden: the GM's writing help shows for a GM on a server with AI set up.
-const seat = { role: 'PLAYER' as 'GM' | 'PLAYER', ai: false };
 
 vi.mock('@/contexts/CampaignContext', () => ({
-  useCampaign: () => ({ campaign, userRole: seat.role }),
-}));
-
-vi.mock('@/hooks/queries', () => ({
-  useServerConfigQuery: () => ({ data: { ai: { enabled: seat.ai } } }),
+  useCampaign: () => ({ campaign }),
 }));
 
 vi.mock('@/services/api', () => {
@@ -287,39 +282,65 @@ describe('in the compact layout', () => {
   });
 });
 
-// Mistwarden, 2026-11-27: a GM's writing help.
-describe('Write with AI', () => {
-  afterEach(() => { seat.role = 'PLAYER'; seat.ai = false; });
+// The top bar's AI writing help (AiWriteCard), into the note open here.
+describe('AI writing help', () => {
+  const writeWithAi = api.writeWithAi as ReturnType<typeof vi.fn>;
+  const createNote = api.createNote as ReturnType<typeof vi.fn>;
+  const both = () => render(
+    <LayoutProvider compact={false}>
+      <PersonalNotes />
+      <AiWriteCard open onClose={() => {}} campaignId="camp-1" phone={false} root={{ current: document.body }} button={{ current: null }} />
+    </LayoutProvider>,
+  );
+  const generate = async (kind: string, request: string) => {
+    fireEvent.click(screen.getByRole('radio', { name: kind }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'What the text is about' }), { target: { value: request } });
+    fireEvent.click(screen.getByRole('button', { name: 'Generate' }));
+    await screen.findByRole('region', { name: 'Preview' });
+  };
 
-  it('is offered to the GM only, and only when the server has AI set up', async () => {
-    listNotes.mockResolvedValue({ notes: [] });
-    const { unmount } = render(<LayoutProvider compact={false}><PersonalNotes /></LayoutProvider>);
+  it('previews the text, inserts it at the cursor of the open note, and the autosave keeps it', async () => {
+    writeWithAi.mockResolvedValue({ text: '## Old Tamas\nGrey-bearded.' });
+    both();
     await waitFor(() => expect(listNotes).toHaveBeenCalled());
-    expect(screen.queryByRole('button', { name: 'Write with AI' })).toBeNull();
-    unmount();
+    await generate('NPC', 'A tired ferryman');
+    expect(writeWithAi).toHaveBeenCalledWith('camp-1', 'npc', 'A tired ferryman');
+    expect(screen.getByRole('heading', { name: 'Preview · NPC: Old Tamas' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Insert into note' })).toBeDisabled();
+    expect(screen.getByText('No note open in Notes. Open one to insert into it.')).toBeInTheDocument();
 
-    seat.ai = true;
-    const player = render(<LayoutProvider compact={false}><PersonalNotes /></LayoutProvider>);
-    expect(screen.queryByRole('button', { name: 'Write with AI' })).toBeNull();
-    player.unmount();
-
-    seat.role = 'GM';
-    render(<LayoutProvider compact={false}><PersonalNotes /></LayoutProvider>);
-    expect(await screen.findByRole('button', { name: 'Write with AI' })).toBeInTheDocument();
+    await openNote('n1');
+    expect(screen.getByText('Inserts at the cursor in “First”, open in Notes.')).toBeInTheDocument();
+    const editor = screen.getByLabelText<HTMLTextAreaElement>('Note content');
+    fireEvent.click(screen.getByRole('button', { name: 'Insert into note' }));
+    expect(editor.value).toBe('body of n1\n\n## Old Tamas\nGrey-bearded.');
+    fireEvent.change(editor, { target: { value: 'body of n1' } });
+    editor.setSelectionRange(4, 4);
+    fireEvent.select(editor);
+    fireEvent.click(screen.getByRole('button', { name: 'Insert into note' }));
+    expect(editor.value).toBe('body\n\n## Old Tamas\nGrey-bearded. of n1');
+    await act(async () => { await vi.advanceTimersByTimeAsync(1200); });
+    expect(updateNote).toHaveBeenCalledWith('camp-1', 'n1', { content: 'body\n\n## Old Tamas\nGrey-bearded. of n1', title: 'First' });
   });
 
-  it("keeps the AI's text as a new private note", async () => {
-    seat.role = 'GM';
-    seat.ai = true;
-    listNotes.mockResolvedValue({ notes: [] });
-    const createNote = api.createNote as ReturnType<typeof vi.fn>;
-    createNote.mockResolvedValue({ note: { id: 'n-ai', title: 'NPC: A tired nobleman', content: 'Oswin looks tired.' } });
-    (api.writeWithAi as ReturnType<typeof vi.fn>).mockResolvedValue({ text: 'Oswin looks tired.' });
-    render(<LayoutProvider compact={false}><PersonalNotes /></LayoutProvider>);
-    fireEvent.click(await screen.findByRole('button', { name: 'Write with AI' }));
-    fireEvent.change(screen.getByRole('textbox', { name: 'What the text is about' }), { target: { value: 'A tired nobleman' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Write' }));
-    await waitFor(() => expect(api.writeWithAi).toHaveBeenCalledWith('camp-1', 'npc', 'A tired nobleman'));
-    await waitFor(() => expect(createNote).toHaveBeenCalledWith('camp-1', 'NPC: A tired nobleman', 'Oswin looks tired.'));
+  it('saves the text as a new note, which joins the list', async () => {
+    writeWithAi.mockResolvedValue({ text: 'Three rumours.' });
+    createNote.mockResolvedValue({ note: { id: 'n3', title: 'Notes: Three rumours.', content: 'Three rumours.' } });
+    both();
+    await waitFor(() => expect(listNotes).toHaveBeenCalledTimes(1));
+    await generate('Notes', 'Rumours about the castle');
+    fireEvent.click(screen.getByRole('button', { name: 'Save as note' }));
+    await waitFor(() => expect(createNote).toHaveBeenCalledWith('camp-1', 'Notes: Three rumours.', 'Three rumours.'));
+    expect(await screen.findByText('Saved as “Notes: Three rumours.” in Notes.')).toBeInTheDocument();
+    expect(listNotes).toHaveBeenCalledTimes(2);
+  });
+
+  it('says why nothing was written', async () => {
+    writeWithAi.mockRejectedValue(new Error('down'));
+    both();
+    fireEvent.change(screen.getByRole('textbox', { name: 'What the text is about' }), { target: { value: 'x' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Generate' }));
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Preview' })).toBeNull();
   });
 });

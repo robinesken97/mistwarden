@@ -674,26 +674,6 @@ select:not([multiple], [size]) {
   border-color: currentColor;
 }
 
-/* Panel resize separator styles (react-resizable-panels v4 renders
-   [data-separator] elements; the attribute value tracks interaction
-   state: inactive | hover | active | disabled) */
-[data-separator] {
-  user-select: none;
-  -webkit-user-select: none;
-  -moz-user-select: none;
-  -ms-user-select: none;
-}
-
-/* Only suppress tap-highlight; keep focus-visible outline for keyboard users */
-[data-separator]:active {
-  -webkit-tap-highlight-color: transparent;
-}
-
-[data-separator]:focus-visible {
-  outline: 2px solid rgb(var(--rgb-brand));
-  outline-offset: 2px;
-}
-
 /* ── Reduced motion ──────────────────────────────────────────────
    Honor the OS "reduce motion" preference for all CSS-driven animation
    and transitions (tailwind animate-* utilities, ambient atmosphere/spirit

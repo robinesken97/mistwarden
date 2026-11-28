@@ -51,8 +51,8 @@ import { type SessionToolKey } from '@/components/campaign/SessionToolbar';
 import { partHoldingFocus, useTableSlot } from '@/components/campaign/tableHosts';
 import { WIDE_TABS, WIDE_TAB_LOOKS, unreadBadge, type WideTab } from '@/components/campaign/sessionTabs';
 import CampaignInfo from '@/components/campaign/CampaignInfo';
-import { AI_WRITE_EVENT } from '@/components/campaign/AiWriteDialog';
-import TopBarMenu, { BAR_BUTTON, MenuRow, MenuSeparator } from '@/components/campaign/TopBarMenu';
+import AiWriteCard from '@/components/campaign/AiWriteCard';
+import TopBarMenu, { BAR_BUTTON, BAR_BUTTON_ON, MenuRow, MenuSeparator } from '@/components/campaign/TopBarMenu';
 import ConnectionStatus from '@/components/ConnectionStatus';
 import { SESSION_STATUS_LABELS, SessionPausedBanner } from '@/components/campaign/sessionStatus';
 import Modal from '@/components/ui/Modal';
@@ -290,6 +290,9 @@ export default function DesktopTable({
   };
 
   const aiOffered = isGM && serverConfig?.ai?.enabled === true;
+  const [aiOpen, setAiOpen] = useState(false);
+  const aiRoot = useRef<HTMLDivElement>(null);
+  const aiButton = useRef<HTMLButtonElement>(null);
   const header = 'bg-[color-mix(in_srgb,var(--color-brand)_10%,var(--color-canvas))]';
 
   // ── The tabs: a column (wide), a row in the dock, or a row in the bar (phone on its side) ──
@@ -560,16 +563,21 @@ export default function DesktopTable({
         )}
 
         {aiOffered && (
-          <button
-            type="button"
-            onClick={() => window.dispatchEvent(new Event(AI_WRITE_EVENT))}
-            aria-label="AI writing help"
-            title="AI writing help"
-            className={cn(BAR_BUTTON, 'border border-brand text-brand-ink font-semibold', phone && 'px-0')}
-          >
-            <Wand className="w-4 h-4" aria-hidden="true" />
-            {!phone && 'AI'}
-          </button>
+          <div ref={aiRoot} className="relative shrink-0">
+            <button
+              ref={aiButton}
+              type="button"
+              onClick={() => setAiOpen((shown) => !shown)}
+              aria-label="AI writing help"
+              aria-expanded={aiOpen}
+              title="AI writing help"
+              className={cn(BAR_BUTTON, 'border border-brand text-brand-ink font-semibold', phone && 'px-0', aiOpen && BAR_BUTTON_ON)}
+            >
+              <Wand className="w-4 h-4" aria-hidden="true" />
+              {!phone && 'AI'}
+            </button>
+            <AiWriteCard open={aiOpen} onClose={() => setAiOpen(false)} campaignId={campaign.id} phone={phone} root={aiRoot} button={aiButton} />
+          </div>
         )}
 
         {/* As player ▾ runs on the map's preview, so the map draws it here (MapCanvas). */}

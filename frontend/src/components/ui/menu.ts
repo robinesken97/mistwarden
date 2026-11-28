@@ -7,7 +7,7 @@ import type { LucideIcon } from 'lucide-react';
  * offers once and any container draws it: a popover at the pointer, or a
  * list of rows on a phone.
  */
-export type MenuItem = MenuCommand | MenuSeparator | MenuHeading | MenuText;
+export type MenuItem = MenuCommand | MenuSeparator | MenuHeading | MenuText | MenuSelect;
 
 /** How a command is coloured; plain is the menu's ordinary text. */
 export type MenuTone = 'plain' | 'brand' | 'accent' | 'spirit' | 'danger';
@@ -85,8 +85,21 @@ export interface MenuText {
   label: string;
 }
 
-/** A menu's rows with no submenu, for a menu that draws none (the character menu). */
-export type FlatMenuItem = Exclude<MenuItem, MenuSubmenu>;
+/**
+ * A choice of several values under its caption, drawn as the app's select
+ * (the token menu's Size). Choosing leaves the menu open.
+ */
+export interface MenuSelect {
+  kind: 'select';
+  id: string;
+  label: string;
+  value: string;
+  options: ReadonlyArray<{ value: string; label: string }>;
+  onChange: (value: string) => void;
+}
+
+/** A menu's rows with no submenu or select, for a menu that draws neither (the character menu). */
+export type FlatMenuItem = Exclude<MenuItem, MenuSubmenu | MenuSelect>;
 
 /** The classes a popover draws a rule, a heading and a line of text with. */
 export const MENU_ROW_CLASSES = {

@@ -19,6 +19,7 @@ import { useGameStore } from '@/stores/gameStore';
 import type { CombatantEntry, Token } from '@/types';
 import { TokenLayer, TokenType } from '@/types';
 import { characterMenuRows, openCharacterMenu } from '@/test/characterMenuRows';
+import { useStatBlockCards } from '../map/statCardSlots';
 
 const seat = vi.hoisted(() => ({ role: 'PLAYER', gameSystem: 'FIFTH_EDITION' as string | null }));
 const getCharacter = vi.hoisted(() => vi.fn());
@@ -355,5 +356,30 @@ describe("a combatant's menu on the compact layout", () => {
     const sheet = screen.getByRole('dialog', { name: 'Alice' });
     expect(within(sheet).getAllByRole('button').map((b) => b.textContent)).toEqual(['View Character Sheet', 'Roll...', 'Cancel']);
     expect(openCharacterMenu()).toBeNull();
+  });
+});
+
+describe("a creature's name with a stat block", () => {
+  const block = { ac: 13, speed: '40 ft.', abilities: { str: 12, dex: 15, con: 12, int: 3, wis: 12, cha: 6 } };
+  beforeEach(() => {
+    useStatBlockCards.setState({ cards: [], slots: 1 });
+    useGameStore.getState().setTokens([token('g', 'Goblin', { statBlock: block } as Partial<Token>)]);
+    useGameStore.getState().setCombatState({ active: false, round: 0, currentTokenId: null, combatants: [entry('g', 'Goblin', 'npc')] });
+  });
+
+  it('opens its stat block card for the GM, its rolls staying on a right-click', () => {
+    seat.role = 'GM';
+    render(<InitiativeTracker />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Goblin' }));
+    expect(useStatBlockCards.getState().cards.map((c) => c.tokenId)).toEqual(['g']);
+    fireEvent.contextMenu(screen.getByText('Goblin'));
+    expect(menuItem('Roll...')).toBeInTheDocument();
+  });
+
+  it('is plain text for a player', () => {
+    render(<InitiativeTracker />);
+    expect(screen.queryByRole('button', { name: 'Goblin' })).toBeNull();
+    expect(useStatBlockCards.getState().cards).toEqual([]);
   });
 });

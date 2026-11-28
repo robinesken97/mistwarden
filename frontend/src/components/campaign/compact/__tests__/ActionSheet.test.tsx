@@ -37,7 +37,7 @@ function token(extra: Partial<Token> = {}): Token {
 
 function tokenActions(): TokenMenuActions {
   return {
-    viewSheet: vi.fn(), rollCharacter: vi.fn(), grantTemporaryHp: vi.fn(), rotate: vi.fn(), rollCreature: vi.fn(), edit: vi.fn(), addToInitiative: vi.fn(),
+    viewSheet: vi.fn(), rollCharacter: vi.fn(), grantTemporaryHp: vi.fn(), rotate: vi.fn(), resize: vi.fn(), rollCreature: vi.fn(), edit: vi.fn(), addToInitiative: vi.fn(),
     duplicate: vi.fn(), saveAsTemplate: vi.fn(), setVisible: vi.fn(), setObscured: vi.fn(), setNameHidden: vi.fn(), setLayer: vi.fn(), moveToMap: vi.fn(), mountOn: vi.fn(), dismount: vi.fn(),
     remove: vi.fn(),
   };
@@ -60,6 +60,7 @@ function popoverRows(popover: HTMLElement): string[] {
     if (row.className === MENU_ROW_CLASSES.separator) return ['---'];
     if (row instanceof HTMLParagraphElement && row.className === MENU_ROW_CLASSES.heading) return [`# ${row.textContent}`];
     if (row instanceof HTMLParagraphElement && row.className === MENU_ROW_CLASSES.text) return [`“${row.textContent}”`];
+    if (row instanceof HTMLLabelElement && row.querySelector('select')) return [`${row.firstElementChild?.textContent} [${row.querySelector('select')!.selectedOptions[0]?.textContent}]`];
     const [command, submenu] = Array.from(row.children);
     if (command instanceof HTMLButtonElement) {
       const choices = submenu ? Array.from(submenu.children).map((choice) => `› ${choice instanceof HTMLButtonElement ? describeButton(choice) : `(${choice.textContent})`}`) : [];
@@ -79,6 +80,7 @@ function sheetRows(): string[] {
     if (row instanceof HTMLParagraphElement && row.className.includes('uppercase')) return `# ${row.textContent}`;
     if (row instanceof HTMLParagraphElement && row.className.includes('italic')) return `“${row.textContent}”`;
     if (row instanceof HTMLParagraphElement) return `(${row.textContent})`;
+    if (row instanceof HTMLLabelElement && row.querySelector('select')) return `${row.firstElementChild?.textContent} [${row.querySelector('select')!.selectedOptions[0]?.textContent}]`;
     throw new Error(`an unknown sheet row: ${row.outerHTML}`);
   });
 }

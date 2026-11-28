@@ -57,6 +57,15 @@ export default function SheetMenuRows({ items, onClose, onOpenSubmenu, chevrons 
                 {item.label}
               </p>
             );
+          case 'select':
+            return (
+              <label key={item.id} className="block px-4 py-3">
+                <span className="mb-1 block text-xs font-medium text-ink-muted">{item.label}</span>
+                <select aria-label={item.label} value={item.value} onChange={(e) => item.onChange(e.target.value)} className="input-cozy w-full text-base">
+                  {item.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                </select>
+              </label>
+            );
           case 'command': {
             const Icon = item.icon;
             const opens = item.children !== undefined;

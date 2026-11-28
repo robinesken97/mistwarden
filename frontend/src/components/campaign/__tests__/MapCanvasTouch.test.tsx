@@ -1796,7 +1796,7 @@ describe('the details of the selected token', () => {
   });
 
   // With a mouse, the hover card is all there is, as before.
-  it("do not show for a mouse's selection once the pointer has left the token", () => {
+  it("show for a mouse's selection once the pointer has left the token", () => {
     h.set({ userRole: 'PLAYER' });
     render(<MapCanvas />);
     show(wolf());
@@ -1808,7 +1808,8 @@ describe('the details of the selected token', () => {
     expect(card()).not.toBeNull();
     mouse.leave(surface());
 
-    expect(card()).toBeNull();
+    expect(card()).not.toBeNull();
+    expect(screen.getByRole('button', { name: 'Close details' })).toBeInTheDocument();
   });
 
   it('give way to the card of a token the mouse points at', () => {

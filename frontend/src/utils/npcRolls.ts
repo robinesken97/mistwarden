@@ -68,6 +68,38 @@ export function extractDiceExpressions(description: string): string[] {
 
 type ActionEntry = { name: string; description: string };
 
+/**
+ * One action's rolls, parsed from its prose: the attack, when it names a
+ * bonus "to hit", and a damage roll for every dice expression, in order
+ * (with no attack, a save-for-half area say, all its dice are damage).
+ * `kind` names the list it is in ("Action", "Bonus Action", ...). The roll
+ * picker lists them; a stat block card puts them under the action.
+ */
+export function actionRolls(entry: ActionEntry, kind = 'Action'): { attack: RollOption | null; damage: RollOption[] } {
+  const name = entry.name.trim();
+  const description = entry.description ?? '';
+  const atkBonus = extractAttackBonus(description);
+  const attack = atkBonus === null ? null : {
+    label:             `${name} (Attack ${formatModifier(atkBonus)})`,
+    expression:        `1d20${formatModifier(atkBonus)}`,
+    purpose:           `${name} Attack`,
+    supportsAdvantage: true,
+  };
+  const dice = extractDiceExpressions(description);
+  const damage: RollOption[] = [];
+  dice.forEach((expr, idx) => {
+    if (!isValidDiceExpression(expr)) return;
+    const suffix = dice.length > 1 ? ` ${idx + 1}` : '';
+    damage.push({
+      label:             `${name} (${kind === 'Action' ? 'Damage' : `${kind} Damage`}${suffix} ${expr})`,
+      expression:        expr,
+      purpose:           `${name} Damage${suffix}`,
+      supportsAdvantage: false,
+    });
+  });
+  return { attack, damage };
+}
+
 function buildCombatRolls(statBlock: NpcStatBlock): RollOption[] {
   const combat: RollOption[] = [];
 
@@ -82,36 +114,9 @@ function buildCombatRolls(statBlock: NpcStatBlock): RollOption[] {
     if (!Array.isArray(list)) continue;
     for (const entry of list) {
       if (!entry?.name) continue;
-      const name = entry.name.trim();
-      const description = entry.description ?? '';
-
-      // Attack roll
-      const atkBonus = extractAttackBonus(description);
-      if (atkBonus !== null) {
-        combat.push({
-          label:             `${name} (Attack ${formatModifier(atkBonus)})`,
-          expression:        `1d20${formatModifier(atkBonus)}`,
-          purpose:           `${name} Attack`,
-          supportsAdvantage: true,
-        });
-      }
-
-      // Damage rolls — every dice expression in the description, in order.
-      const dice = extractDiceExpressions(description);
-      if (dice.length === 0) continue;
-
-      // If there's an attack, the first die is typically primary damage.
-      // If there's no attack (e.g. a save-for-half AoE), all dice are damage.
-      dice.forEach((expr, idx) => {
-        if (!isValidDiceExpression(expr)) return;
-        const suffix = dice.length > 1 ? ` ${idx + 1}` : '';
-        combat.push({
-          label:             `${name} (${label === 'Action' ? 'Damage' : `${label} Damage`}${suffix} ${expr})`,
-          expression:        expr,
-          purpose:           `${name} Damage${suffix}`,
-          supportsAdvantage: false,
-        });
-      });
+      const { attack, damage } = actionRolls(entry, label);
+      if (attack) combat.push(attack);
+      combat.push(...damage);
     }
   }
 

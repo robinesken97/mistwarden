@@ -29,7 +29,9 @@ import {
   Eye,
   ArrowUp,
   ArrowDown,
+  ScrollText,
 } from 'lucide-react';
+import { useStatBlockCards } from './map/statCardSlots';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTokenListIgnoringMovement, useCombatState, usePeekTokenId, useGameStore } from '@/stores/gameStore';
@@ -188,6 +190,8 @@ interface CombatantRowProps {
   /** Open the row's menu at a point; `byKeyboard` puts the cursor in it. */
   onOpenMenu: (tokenId: string, x: number, y: number, byKeyboard: boolean) => void;
   onOpenSheet: (tokenId: string) => void;
+  /** Given (the GM, on a creature with a stat block), a press on the name opens its stat block card. */
+  onOpenStatBlock?: () => void;
 }
 
 interface MoveButtonsProps {
@@ -247,7 +251,7 @@ function CombatantRow({
   token, entry, isActive, isPeeked, isGM, coarsePointer, canRoll, isDragOver, reorderHintId,
   onSetInitiative, onRoll, onRemove,
   onDragStart, onDragOver, onDrop, onDragEnd, onMove, isFirst, isLast,
-  hasMenu, hasSheet, onOpenMenu, onOpenSheet,
+  hasMenu, hasSheet, onOpenMenu, onOpenSheet, onOpenStatBlock,
 }: CombatantRowProps) {
   const [editing, setEditing] = useState(false);
   const [inputVal, setInputVal] = useState(entry.initiative !== null ? String(entry.initiative) : '');
@@ -406,7 +410,19 @@ function CombatantRow({
       {/* Name + disposition. On a touch screen the name keeps 80 pixels
           before the die and bin go to a line of their own. */}
       <div className="flex-1 min-w-0 pointer-coarse:basis-20">
-        {hasMenu ? (
+        {onOpenStatBlock ? (
+          // Dotted, with a scroll, so it reads as a way in; its menu stays on a right-click or a long-press.
+          <button
+            type="button"
+            data-combatant-name={entry.tokenId}
+            title="Open the stat block"
+            onClick={onOpenStatBlock}
+            className={`inline-flex max-w-full touch-target items-center gap-2 text-left text-sm font-medium rounded-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50 ${isActive ? 'text-accent-ink' : 'text-brand-ink'}`}
+          >
+            <span className="truncate underline decoration-dotted underline-offset-4">{name}</span>
+            <ScrollText className="w-4 h-4 shrink-0 text-ink-muted" aria-hidden="true" />
+          </button>
+        ) : hasMenu ? (
           // A button, so the menu opens from a click, a tap or the keyboard,
           // under the name. From the keyboard (a click with no mouse button
           // count) the cursor goes into the menu. The second click of a
@@ -880,6 +896,11 @@ export default function InitiativeTracker() {
                     onMove={moveCombatant}
                     hasMenu={combatantMenuItems(entry).length > 0}
                     hasSheet={offersSheet(entry)}
+                    onOpenStatBlock={(() => {
+                      const combatant = tokenOf(entry.tokenId);
+                      return isGM && combatant?.statBlock && !combatant.characterId
+                        ? () => useStatBlockCards.getState().open(entry.tokenId) : undefined;
+                    })()}
                     onOpenMenu={(tokenId, x, y, byKeyboard) => {
                       menuOpenings.current += 1;
                       setMenu({ tokenId, x, y, byKeyboard, opening: menuOpenings.current });
