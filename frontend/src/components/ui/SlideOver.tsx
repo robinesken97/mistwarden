@@ -75,7 +75,17 @@ export default function SlideOver({
   if (inPanel) {
     return open ? (
       <SlideOverContext.Provider value={{ titleId, close: onClose }}>
-        <section aria-labelledby={titleId} className={cn(inPanelClasses(className), 'relative h-full w-full')}>
+        <section
+          aria-labelledby={titleId}
+          className={cn(inPanelClasses(className), 'relative h-full w-full')}
+          // Escape from inside closes it, as a slide-over's does; not from a window it opened, drawn elsewhere on the page.
+          onKeyDown={(e) => {
+            if (e.key !== 'Escape' || e.defaultPrevented || !e.currentTarget.contains(e.target as Node)) return;
+            e.preventDefault();
+            if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+            onClose();
+          }}
+        >
           {children}
         </section>
       </SlideOverContext.Provider>

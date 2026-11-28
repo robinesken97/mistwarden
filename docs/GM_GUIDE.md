@@ -55,7 +55,9 @@ Once inside the campaign, choose **Campaign Settings** in the **⋯** menu of th
 
 *Screenshot pending — Campaign settings panel.*
 
-Campaign Settings and the other side panels, Library › Scenes, Token Manager, Spirit Layer, Atmosphere, the Creature Library, Token Templates and the token editor, close the same way: press **Escape**, click **Close** (the **×** at the top of the panel, at least 44 pixels square on a phone or a tablet) or click outside the panel. While one is open, Tab moves only among its controls. A window a panel opens, such as **Invite Player**, closes alone on Escape and leaves the panel open.
+Campaign Settings and the other side panels, Spirit Layer, Atmosphere and the token editor, close the same way: press **Escape**, click **Close** (the **×** at the top of the panel, at least 44 pixels square on a phone or a tablet) or click outside the panel. While one is open, Tab moves only among its controls. A window a panel opens, such as **Invite Player**, closes alone on Escape and leaves the panel open.
+
+The Library panels, **Scenes**, **Tokens**, **Creatures**, **Token Templates** and **Spells**, open in the panel beside the tab column on a wide screen, where the map and the tabs stay usable: **Escape** inside the panel or its **×** closes it, and the tab that was open shows again; pressing a tab shows that tab. On a tablet or a phone they open as a sheet over the map, which also closes on a tap above it or the browser's Back.
 
 ### The guided tour
 

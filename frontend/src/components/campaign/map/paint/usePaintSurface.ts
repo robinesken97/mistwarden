@@ -152,7 +152,7 @@ export const PAINT_UNDO_BUDGET_BYTES = 48 * 1024 * 1024;
 export const PAINT_UNDO_STEPS = 50;
 
 /** Why Paint did not open, said to the GM. */
-export const PAINT_TOO_LARGE = `This map is too large to paint: it has more than ${MOST_DRAWN_SQUARES.toLocaleString('en-US')} squares. Choose fewer squares in Edit Map.`;
+export const PAINT_TOO_LARGE = `This map is too large to paint: it has more than ${MOST_DRAWN_SQUARES.toLocaleString('en-US')} squares. Choose fewer squares in Edit scene (Library › Scenes, the scene’s ⋯).`;
 export const PAINT_NO_CANVAS = 'This browser could not open a picture that large to paint.';
 export const FILL_TOO_LARGE = 'This device could not fill an area that large.';
 
