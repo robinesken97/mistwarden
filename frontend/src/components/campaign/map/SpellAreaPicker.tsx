@@ -16,14 +16,14 @@ const SHOWN = 40;
 export default function SpellAreaPicker({ campaignId, onPick }: { campaignId: string; onPick: (aoe: SpellAoE) => void }) {
   const [open, setOpen] = useState(false);
   return (
-    <div className="space-y-1.5">
+    <div className="flex shrink-0 flex-col gap-2">
       <button
         type="button"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
-        className="touch-target inline-flex items-center gap-1 text-xs font-medium text-brand-ink hover:underline"
+        className="flex min-h-10 pointer-coarse:min-h-11 items-center gap-2 self-start text-sm font-medium text-brand-ink hover:underline"
       >
-        {open ? <ChevronDown className="w-3 h-3" aria-hidden="true" /> : <ChevronRight className="w-3 h-3" aria-hidden="true" />}
+        {open ? <ChevronDown className="size-4" aria-hidden="true" /> : <ChevronRight className="size-4" aria-hidden="true" />}
         From spell…
       </button>
       {open && <SpellSearch campaignId={campaignId} onPick={onPick} />}
@@ -50,9 +50,9 @@ function SpellSearch({ campaignId, onPick }: { campaignId: string; onPick: (aoe:
         onChange={(e) => setSearch(e.target.value)}
         placeholder="Spell name"
         aria-label="Spell name"
-        className="w-full input-cozy text-sm py-1"
+        className="input-cozy h-10 pointer-coarse:h-11 w-full text-sm pointer-coarse:text-base"
       />
-      <select aria-label="Spell level" value={level} onChange={(e) => setLevel(e.target.value)} className="w-full input-cozy text-sm py-1">
+      <select aria-label="Spell level" value={level} onChange={(e) => setLevel(e.target.value)} className="input-cozy w-full text-sm pointer-coarse:text-base">
         <option value="">All levels</option>
         {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((l) => <option key={l} value={l}>{levelInWords(l)}</option>)}
       </select>

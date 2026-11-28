@@ -4769,7 +4769,13 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         custom={false}
       />
       {/* Without a token a player's note stands at the map's foot instead. */}
-      {!rulerNeedsToken && <Help>{isGM ? 'Drag across the map to measure.' : 'Point at a square to measure from your token to it.'}</Help>}
+      {!rulerNeedsToken && (
+        <Help>
+          {isGM
+            ? (coarsePointer ? 'Tap the start, then the end; a third tap starts again.' : 'Click the start, then move the pointer to measure.')
+            : (coarsePointer ? 'Tap or slide to a square to measure from your token.' : 'Move the pointer to measure from your token.')}
+        </Help>
+      )}
     </>
   );
   const aoeSizeLabel = aoeConfig.shape === 'sphere' || aoeConfig.shape === 'cylinder' ? 'Radius' : aoeConfig.shape === 'cube' ? 'Side' : 'Length';
@@ -4822,7 +4828,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           <Caption>Element</Caption>
           <div className="relative shrink-0">
             <i aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 rounded-full" style={{ background: AREA_ELEMENT_STYLES[areaElement].stroke }} />
-            <select aria-label="Element" value={areaElement} onChange={(e) => setAreaElement(e.target.value as AreaElement)} className="input-cozy w-full pl-9 text-sm">
+            <select aria-label="Element" value={areaElement} onChange={(e) => setAreaElement(e.target.value as AreaElement)} className="input-cozy w-full pl-9 text-sm pointer-coarse:text-base">
               {AREA_ELEMENTS.map((element) => <option key={element} value={element}>{AREA_ELEMENT_STYLES[element].name}</option>)}
             </select>
           </div>
@@ -5462,7 +5468,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             {cornerPanelText}
           </div>
         )}
-        {!(compact && (drawPanel || paint.on)) && tokenDetails(false)}
+        {!(compact && (railCard || paint.on)) && tokenDetails(false)}
       </div>
 
       {/* The compact layout's dock at the foot of the map, from the top: why

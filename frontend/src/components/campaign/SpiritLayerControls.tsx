@@ -266,7 +266,7 @@ export default function SpiritLayerControls({ spiritTokensShown, onSpiritTokensS
       <Caption value={isSavingStyle ? 'Saving…' : undefined}>Atmosphere</Caption>
       <div className="relative shrink-0">
         <i aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 rounded-full border border-ink/30" style={{ background: swatchOf(selectedStyle) }} />
-        <select aria-label="Atmosphere" value={selectedStyle} onChange={(e) => handleStyleSelect(e.target.value as SpiritStyleId)} className="input-cozy w-full pl-9 text-sm">
+        <select aria-label="Atmosphere" value={selectedStyle} onChange={(e) => handleStyleSelect(e.target.value as SpiritStyleId)} className="input-cozy w-full pl-9 text-sm pointer-coarse:text-base">
           {SPIRIT_STYLES.map((st) => <option key={st.id} value={st.id}>{st.label}</option>)}
         </select>
       </div>
@@ -275,7 +275,7 @@ export default function SpiritLayerControls({ spiritTokensShown, onSpiritTokensS
         <ColourGrid label="Hue" swatches={[]} value={customColor} onChange={handleCustomColorChange} />
         <Seg
           label="Effect"
-          options={CUSTOM_EFFECTS.map((eff) => ({ value: eff.id, label: eff.label, title: eff.description }))}
+          options={CUSTOM_EFFECTS.map((eff) => ({ value: eff.id, label: eff.label }))}
           value={customEffect}
           onChange={(v) => v && handleCustomEffectChange(v)}
           columns={2}

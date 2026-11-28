@@ -206,7 +206,7 @@ export function CardSelect({ label, value, onChange, children }: { label: string
   return (
     <>
       <Caption>{label}</Caption>
-      <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} className="input-cozy w-full shrink-0 text-sm">
+      <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} className="input-cozy w-full shrink-0 text-sm pointer-coarse:text-base">
         {children}
       </select>
     </>

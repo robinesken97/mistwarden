@@ -1113,6 +1113,8 @@ describe('the laser pointer', () => {
 
     expect(added()).toEqual([]);
     expect(frames().every((f) => f.preview.laser && f.preview.audience === 'ALL')).toBe(true);
+    // In the user's player colour, as their pings, with no colour picked.
+    expect(frames().every((f) => f.preview.color === MY_COLOUR)).toBe(true);
     expect(frames().flatMap((f) => f.preview.points)).toEqual([[100, 100], [200, 150], [300, 150]]);
     expect(ends()).toEqual([]);
   });
