@@ -5217,7 +5217,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           // words read over any map.
           // On the wide layout at the map's top left, clear of the rail.
           <div className="z-10 rounded-cozy bg-parchment animate-pulse-soft pointer-events-auto">
-            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-cozy bg-spirit-purple/20 border border-spirit-purple/40">
+            <div className="flex items-center gap-2 px-3 py-1.5 rounded-cozy bg-spirit-purple/20 border border-spirit-purple/40">
               <Ghost className="w-3.5 h-3.5 text-spirit-ink" />
               <span className="text-xs font-semibold text-spirit-ink">Spirit Realm</span>
             </div>
