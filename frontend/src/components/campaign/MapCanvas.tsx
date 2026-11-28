@@ -194,6 +194,14 @@ import { useTokenImages } from './map/useTokenImages';
 import { useTopBand, useMeasuredHeight, BAND_GAP } from './map/toolbarLayout';
 import { playedGameSystem } from '@/constants/game-systems';
 
+/**
+ * The time, for the move throttle and the arrow keys' pace, which run in
+ * event handlers. shortcut: React's purity lint reads those two as render
+ * code in some runs of the whole project (not in a run of this file alone);
+ * through this function it does not. Drop it once the lint is stable.
+ */
+const handlerClock = () => Date.now();
+
 /** Returns the accent color for the spirit layer style string. Used for spirit token ring. */
 function getSpiritAccentColor(style: string | null | undefined): string {
   const { effect, customColor } = parseSpiritStyle(style);
@@ -264,6 +272,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const peekTokenId = useMapPeekTokenId();
   // The token this page has selected, which the keyboard acts on.
   const selectedTokenId = useSelectedTokenId();
+  // Open stat block cards keep the rail's hint away (map/StatBlockCards.tsx).
+  const statCardsOpen = useStatBlockCards((s) => s.cards.length > 0);
   const prefersReducedMotion = useReducedMotion();
   // joinedEpoch is 0 until this connection has authenticated into the campaign,
   // and a new number after each rejoin. Anything that asks the server for map
@@ -3027,7 +3037,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           const square = keepCoupledOnMap(tokens, token, carriedSquare({ square: gridCoords, offset, free }, token.size, currentMap), currentMap);
 
           // Throttle move events to 60fps
-          const now = Date.now();
+          const now = handlerClock();
           if (canEmit() && currentMap.id && now - lastMoveEmitRef.current >= MOVE_THROTTLE_MS) {
             const event: TokenMoveEvent = {
               tokenId: token.id,
@@ -3879,7 +3889,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     switch (action.kind) {
       case 'move':
         if (!selected || !canMoveToken(selected)) return false;
-        if (arrowPacer.allow(e.repeat, Date.now())) moveByArrow(selected, action.key, action.squares);
+        if (arrowPacer.allow(e.repeat, handlerClock())) moveByArrow(selected, action.key, action.squares);
         break;
       case 'turn':
         if (!selected || !canRotateToken(selected)) return false;
@@ -4617,7 +4627,6 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // Two stat block cards side by side where the map is 800 px wide or more, else one (map/statCardSlots.ts).
   const statSlots = !compact && canvasSize.width >= 800 ? 2 : 1;
   useEffect(() => { useStatBlockCards.getState().setSlots(statSlots); }, [statSlots]);
-  const statCardsOpen = useStatBlockCards((s) => s.cards.length > 0);
   const zoomCenter = { x: canvasSize.width / 2, y: canvasSize.height / 2 };
   // GM tools' tabs, the card's body (the GM tools cell; on a phone a strip).
   const gmToolsBody = (tab: 'fog' | 'walls' | 'lights') => {

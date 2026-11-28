@@ -48,7 +48,7 @@ export function writtenTitle(kind: AiKind, text: string, prompt: string): string
   return `${title}: ${(first ?? prompt).slice(0, 60)}`.slice(0, 120);
 }
 
-const PRIMARY = 'inline-flex h-10 pointer-coarse:h-11 min-w-0 items-center justify-center gap-2 rounded-xl border border-brand bg-brand px-3 text-sm font-semibold text-canvas hover:bg-brand/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50';
+const PRIMARY = 'inline-flex h-10 pointer-coarse:h-11 min-w-0 items-center justify-center gap-2 rounded-xl border border-brand bg-brand px-3 text-sm font-semibold text-brand-text hover:bg-brand/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50';
 const SECONDARY = 'inline-flex h-10 pointer-coarse:h-11 min-w-0 items-center justify-center gap-2 rounded-xl border border-ink/15 bg-ink/5 px-3 text-sm font-semibold text-ink hover:bg-ink/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50';
 
 interface AiWriteCardProps {
