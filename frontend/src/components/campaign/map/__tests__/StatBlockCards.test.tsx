@@ -48,6 +48,21 @@ describe('StatBlockCards', () => {
     expect(screen.queryByRole('region', { name: 'Skeleton stat block' })).toBeNull();
   });
 
+  it('moves by a drag of its header, and a press on its buttons moves nothing', () => {
+    render(<StatBlockCards phone={false} place={place} gameSystem={GameSystem.FIFTH_EDITION} onRoll={vi.fn()} />);
+    act(() => { useStatBlockCards.getState().open('wolf'); });
+    const card = screen.getByRole('region', { name: 'Wolf stat block' });
+    const header = within(card).getByTitle('Drag to move');
+    fireEvent.pointerDown(header, { pointerId: 3, button: 0, clientX: 100, clientY: 100 });
+    fireEvent.pointerMove(header, { pointerId: 3, clientX: 60, clientY: 130 });
+    fireEvent.pointerUp(header, { pointerId: 3 });
+    expect(card.style.transform).toBe('translate(-40px, 30px)');
+
+    fireEvent.pointerDown(within(card).getByRole('button', { name: 'Pin' }), { pointerId: 4, button: 0, clientX: 0, clientY: 0 });
+    fireEvent.pointerMove(header, { pointerId: 4, clientX: 300, clientY: 300 });
+    expect(card.style.transform).toBe('translate(-40px, 30px)');
+  });
+
   it('has no Pin with one slot, and closes a card whose token goes', () => {
     useStatBlockCards.setState({ cards: [], slots: 1 });
     render(<StatBlockCards phone={false} place={place} gameSystem={GameSystem.FIFTH_EDITION} onRoll={vi.fn()} />);

@@ -312,7 +312,11 @@ describe('AI writing help', () => {
     await openNote('n1');
     expect(screen.getByText('Inserts at the cursor in “First”, open in Notes.')).toBeInTheDocument();
     const editor = screen.getByLabelText<HTMLTextAreaElement>('Note content');
+    fireEvent.click(screen.getByRole('button', { name: 'Insert into note' }));
+    expect(editor.value).toBe('body of n1\n\n## Old Tamas\nGrey-bearded.');
+    fireEvent.change(editor, { target: { value: 'body of n1' } });
     editor.setSelectionRange(4, 4);
+    fireEvent.select(editor);
     fireEvent.click(screen.getByRole('button', { name: 'Insert into note' }));
     expect(editor.value).toBe('body\n\n## Old Tamas\nGrey-bearded. of n1');
     await act(async () => { await vi.advanceTimersByTimeAsync(1200); });

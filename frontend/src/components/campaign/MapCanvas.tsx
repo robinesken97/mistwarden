@@ -2924,9 +2924,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           const free = freeCarryAt(e, gridPoint, dragPointOffsetRef.current);
           putDown(draggedToken, carriedSquare({ square: gridCoords, offset: dragOffset, free }, draggedToken.size, currentMap));
           // A mouse's double-click: the first press took the token up, the
-          // second puts it down where it was, and the GM gets its stat block.
+          // second puts it down where it was, and the GM gets its stat block
+          // (a creature's only: a character's sheet is the token card's Sheet).
           // Not a finger's double tap, whose second tap puts a held token down.
-          if (e.kind === 'mouse' && e.detail >= 2 && isGM && !previewing) openStatBlock(draggedToken);
+          if (e.kind === 'mouse' && e.detail >= 2 && isGM && !previewing && draggedToken.statBlock && !draggedToken.characterId) openStatBlock(draggedToken);
           return true;
         }
 
@@ -3940,6 +3941,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       characterName: token ? tokenPublicName(token) : undefined,
     });
   };
+
+  /** The token a menu opened on, as it is now: Size keeps the menu open and shows its change. */
+  const liveMenuToken = (token: Token): Token => tokens.find((t) => t.id === token.id) ?? token;
 
   /**
    * A roll from the map's roll pickers and the stat block cards, into the
@@ -5686,7 +5690,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             visibleTokenHp(contextMenu.token, characterHpCache, isGM && !previewing)
           )}
           leading={<TokenSheetPicture token={contextMenu.token} imageSrc={cachedTokenImage(contextMenu.token, tokenImages)?.src} />}
-          items={tokenMenuItems(contextMenu.token, { ...tokenMenuView(contextMenu.token), actions: tokenMenuActions })}
+          items={tokenMenuItems(liveMenuToken(contextMenu.token), { ...tokenMenuView(contextMenu.token), actions: tokenMenuActions })}
           onClose={closeTokenMenu}
           onPlaced={(edge) => keepInViewBeside(contextMenu.token, edge)}
         />
@@ -5706,7 +5710,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             onKeyDown={(e) => { if (e.key === 'Enter' && e.repeat) e.preventDefault(); }}
           >
             <MapMenuRows
-              items={tokenMenuItems(contextMenu.token, { ...tokenMenuView(contextMenu.token), actions: tokenMenuActions })}
+              items={tokenMenuItems(liveMenuToken(contextMenu.token), { ...tokenMenuView(contextMenu.token), actions: tokenMenuActions })}
               onClose={closeTokenMenu}
               openSubmenu={tokenMenuSubmenu}
               onToggleSubmenu={(id) => setTokenMenuSubmenu((open) => (open === id ? null : id))}

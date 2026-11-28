@@ -222,7 +222,9 @@ export default function PersonalNotes() {
   // The top bar's AI writing help (AiWriteCard) inserts into the open note
   // at its cursor, through the draft, so the autosave carries it; a note it
   // saves joins the list.
-  const editorRef = useRef<HTMLTextAreaElement>(null);
+  // Where the GM last put the cursor in this note; none yet, and the text goes at its end.
+  const cursorRef = useRef<{ start: number; end: number } | null>(null);
+  useEffect(() => { cursorRef.current = null; }, [selectedId]);
   useEffect(() => {
     useOpenNote.setState({ refresh: () => { void loadList(); } });
     return () => useOpenNote.setState({ refresh: null });
@@ -233,9 +235,8 @@ export default function PersonalNotes() {
       note: {
         title,
         insert: (text) => setContent((prev) => {
-          const editor = editorRef.current;
-          const start = editor ? editor.selectionStart : prev.length;
-          const end = editor ? editor.selectionEnd : prev.length;
+          const start = Math.min(cursorRef.current?.start ?? prev.length, prev.length);
+          const end = Math.min(cursorRef.current?.end ?? prev.length, prev.length);
           const before = prev.slice(0, start);
           const gap = !before || before.endsWith('\n\n') ? '' : before.endsWith('\n') ? '\n' : '\n\n';
           return `${before}${gap}${text}${prev.slice(end)}`;
@@ -392,7 +393,7 @@ export default function PersonalNotes() {
               </div>
             ) : editing ? (
               <textarea
-                ref={editorRef}
+                onSelect={(e) => { cursorRef.current = { start: e.currentTarget.selectionStart, end: e.currentTarget.selectionEnd }; }}
                 value={content}
                 onChange={(e) => setContent(e.target.value)}
                 placeholder={'# Heading\n\n- a list\n- of things\n\n[a link](https://example.com)'}

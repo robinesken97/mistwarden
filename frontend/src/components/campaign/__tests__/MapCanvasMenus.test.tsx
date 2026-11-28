@@ -699,6 +699,10 @@ describe('what each item does', () => {
     expect(h.api.updateToken).toHaveBeenCalledWith('campaign-1', 'map-a', 'tok-goblin', { size: { width: 2, height: 2 }, position: { x: 0, y: 18 } });
     expect(useGameStore.getState().tokens['tok-goblin']).toMatchObject({ size: { width: 2, height: 2 }, position: { x: 0, y: 18 } });
     expect(openMenu()).not.toBeNull();
+    const size = within(theMenu()).getByRole<HTMLSelectElement>('combobox', { name: 'Size' });
+    expect(size.value).toBe('2');
+    fireEvent.change(size, { target: { value: '1' } });
+    expect(h.api.updateToken).toHaveBeenLastCalledWith('campaign-1', 'map-a', 'tok-goblin', { size: { width: 1, height: 1 }, position: { x: 0, y: 19 } });
   });
 
   it("the corner handle on the GM's selected token resizes it; a player has none", () => {

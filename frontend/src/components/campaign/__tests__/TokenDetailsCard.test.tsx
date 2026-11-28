@@ -96,3 +96,10 @@ it('offers the GM’s Stat block before Close, with its words from a tablet up a
   rerender(<TokenDetailsCard token={wolf} square={wolf.position} hp={null} mayMove onClose={vi.fn()} onStatBlock={open} statBlockIconOnly />);
   expect(screen.getByRole('button', { name: 'Stat block' })).toHaveTextContent('');
 });
+
+it('names the button Sheet for a character’s token', () => {
+  const open = vi.fn();
+  render(<TokenDetailsCard token={wolf} square={wolf.position} hp={null} mayMove onClose={vi.fn()} onStatBlock={open} statBlockLabel="Sheet" />);
+  fireEvent.click(screen.getByRole('button', { name: 'Sheet' }));
+  expect(open).toHaveBeenCalledOnce();
+});

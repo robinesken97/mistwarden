@@ -101,14 +101,14 @@ export default function FifthEditionStatBlock({ statBlock, tokenName, headless =
         {statBlock.savingThrows && Object.keys(statBlock.savingThrows).length > 0 && (
           <div>
             <span className="font-semibold text-warning-ink">Saving Throws</span>{' '}
-            {formatSaveList(statBlock.savingThrows)}
+            {!onRoll && formatSaveList(statBlock.savingThrows)}
           </div>
         )}
         {onRoll && <RollButtons rolls={saveRolls} onRoll={onRoll} />}
         {statBlock.skills && Object.keys(statBlock.skills).length > 0 && (
           <div>
             <span className="font-semibold text-warning-ink">Skills</span>{' '}
-            {formatSkillList(statBlock.skills)}
+            {!onRoll && formatSkillList(statBlock.skills)}
           </div>
         )}
         {onRoll && <RollButtons rolls={skillRolls} onRoll={onRoll} />}
