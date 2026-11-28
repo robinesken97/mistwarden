@@ -138,7 +138,7 @@ describe('Bring everyone here', () => {
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Bring everyone here' })); });
     const dialog = await screen.findByRole('dialog', { name: 'Bring everyone here' });
     expect(h.getMap).toHaveBeenCalledWith('campaign-1', 'village');
-    fireEvent.click(within(dialog).getByLabelText('Hero'));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Hero' }));
     await act(async () => { fireEvent.click(within(dialog).getByText('Switch Map')); });
     expect(h.moveTokens).toHaveBeenCalledWith('campaign-1', 'village', ['hero'], 'crypt');
     expect(h.setCurrentMap).toHaveBeenCalledWith('campaign-1', 'crypt');

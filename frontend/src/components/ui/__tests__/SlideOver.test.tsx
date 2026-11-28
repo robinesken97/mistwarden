@@ -4,7 +4,7 @@
 import { describe, it, expect, vi, beforeAll } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { AnimatePresence, MotionConfig } from 'framer-motion';
-import SlideOver, { SlideOverClose, SlideOverTitle } from '../SlideOver';
+import SlideOver, { InPanelContext, SlideOverClose, SlideOverTitle } from '../SlideOver';
 import Modal from '../Modal';
 import { waitForDialogFocus } from '@/test/dialogFocus';
 import { LayoutProvider } from '@/contexts/LayoutContext';
@@ -240,5 +240,40 @@ describe("the backdrop's layer", () => {
     expect(backdrop.className).toContain('z-50');
     expect(backdrop.className).not.toContain('z-40');
     expect(backdrop.nextElementSibling).toBe(screen.getByRole('dialog', { name: 'Token Manager' }));
+  });
+});
+
+// The campaign page shows its Library panels in its own panel slot or sheet.
+describe('in a page panel (InPanelContext)', () => {
+  const inPanel = (onClose: () => void, open = true) => (
+    <InPanelContext.Provider value={true}>
+      <div data-testid="slot">
+        <SlideOver open={open} onClose={onClose} className="max-w-xl bg-paper-white shadow-2xl flex flex-col">
+          <SlideOverTitle>Scenes</SlideOverTitle>
+          <input aria-label="Search" />
+          <SlideOverClose />
+        </SlideOver>
+      </div>
+    </InPanelContext.Provider>
+  );
+
+  it('draws in place, named by its title, without a dialog, backdrop or its slide-over width', () => {
+    render(inPanel(() => {}));
+    const region = screen.getByRole('region', { name: 'Scenes' });
+    expect(screen.getByTestId('slot')).toContainElement(region);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByTestId('slide-over-backdrop')).toBeNull();
+    expect(region.className).toContain('flex-col');
+    expect(region.className).not.toMatch(/max-w-xl|bg-paper-white|shadow-2xl/);
+  });
+
+  it('closes by its Close button and by Escape from inside, and draws nothing closed', () => {
+    const onClose = vi.fn();
+    const { rerender } = render(inPanel(onClose));
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Search' }), { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(2);
+    rerender(inPanel(onClose, false));
+    expect(screen.queryByRole('region', { name: 'Scenes' })).toBeNull();
   });
 });
