@@ -935,7 +935,7 @@ Scene templates (GM only): maps the GM keeps to make scenes from, stored with `i
 
 ### Writing help and notes
 
-`POST /api/campaigns/:id/ai/write` (GM only) answers `{ "text": "..." }` and saves nothing: it is a preview. To keep the text, edited or not, save it as a private note with `POST /api/campaigns/:id/notes` (`{ "title": "...", "content": "..." }`), which is what the web app's **Write with AI** does.
+`POST /api/campaigns/:id/ai/write` (GM only) answers `{ "text": "..." }` and saves nothing: it is a preview. To keep the text, edited or not, save it as a private note with `POST /api/campaigns/:id/notes` (`{ "title": "...", "content": "..." }`), which is what the web app's **AI writing help** (the top bar's AI) does with **Save as note**; **Insert into note** puts it into the note open in Notes, which saves it as an edit.
 
 ---
 

@@ -70,6 +70,7 @@ In a campaign of your own the tour only explains. In your practice campaign each
 On a screen 1,024 pixels wide or more (an iPad held sideways, a laptop, a desktop) the campaign page has three parts. Narrower screens keep the top bar and map and put the tabs in a dock (see [On a phone](#on-a-phone)).
 
 - **Top bar:** **Dashboard**, the campaign's title, the **Live**, **Paused** or **Inactive** chip and a sun icon when a vibe is set. A connection status shows only while it connects or is down, with **Retry**. On the right: **Library ▾** (**Scenes**, **Tokens**, **Creatures**, **Token Templates**, **Spells**, **Documents**), **AI** (when the server has an AI set up), **As player ▾** (while the map has dynamic lighting or fog of war on) and **⋯** (**Mapmaker**, **Atmosphere**, **Campaign Settings**, **Keyboard shortcuts**, **Tour**, **Display on this device**, **Campaign info**).
+- **AI writing help** (the top bar's **AI**): choose **NPC**, **Read-aloud** or **Notes**, say what to write and **Generate**. What is sent to the AI is your request, the campaign's name and its game system. The text shows as a preview, which nothing keeps until you choose **Insert into note**, which puts it at the cursor of the note open in **Notes** (greyed out while none is), or **Save as note**, which keeps it as a new private note. A card under the button; on a phone a sheet.
 - **Left tabs:** **Chat**, **Dice**, **Initiative**, **Party**, **Notes**, **Gallery**, **Table**. A tab opens its panel beside the column; press the open tab again, or the panel's fold button, to fold it away. The panel starts folded under 1,280 pixels and open from 1,280; each device remembers your choice.
 - **Map rail**, on the map's right edge: **Zoom out**, the zoom level, **Zoom in**, **Fit map**, **Grid**, **Measure**, **Spell area**, **Ping**, **Draw**, **Spirit Layer** and **GM tools**. **Grid** opens a small popover beside it; **Measure**, **Spell area**, **Draw**, **Spirit Layer** and **GM tools** each open a card left of it, one at a time, and **Mapmaker** its panel. On a phone the cards are strips across the foot of the map. On a short screen the rail becomes two columns.
 - **Token card**, at the map's bottom left: the selected or hovered token's picture, name and, where it has them, **HP**, initiative and conditions. While you carry a token, **Carried** and the distance show in it.
@@ -398,7 +399,7 @@ A scene template is a map you keep to make scenes from: an inn, a crossroads, a 
 
 ### Creature size
 
-**Creature size from stat block** (**Off** or **On**, `useCreatureSize` in the API, off by default) decides how big a token placed from a creature starts: on, as its stat block says (2×2 for a large creature); off, 1×1. It applies to the Creature Library and to the MCP server's `place_creature`; you can resize any token afterwards. Set it on the **General** tab of **Campaign Settings** (**⋯ › Campaign Settings**); it is saved at once. Or use `PUT /api/campaigns/:id` or the MCP server's `update_campaign`.
+**Creature size from stat block** (**Off** or **On**, `useCreatureSize` in the API, off by default) decides how big a token placed from a creature starts: on, as its stat block says (2×2 for a large creature); off, 1×1. It applies to the Creature Library and to the MCP server's `place_creature`; you can resize any token afterwards (see [Token size](#token-size)). Set it on the **General** tab of **Campaign Settings** (**⋯ › Campaign Settings**); it is saved at once. Or use `PUT /api/campaigns/:id` or the MCP server's `update_campaign`.
 
 ### Map Best Practices
 
@@ -537,6 +538,14 @@ After setting a token's image, you can save it back to the creature template so 
 - If a duplicate of that SRD creature already exists in your campaign, a warning appears asking if you want to create another
 - The new custom creature gets the image, and the token is relinked to it
 - Future placements from the Creature Library use the custom version with the image
+
+### Token size
+
+Every token starts at 1 × 1, a library creature's too unless [Creature size](#creature-size) is on. To make one larger or smaller, select it and drag the dot at its bottom-right corner: it snaps to whole squares from 1 × 1 to 4 × 4, shows the new size beside it while you drag and keeps the token's top-left corner where it is. Or choose **Size** in its right-click menu (on a touch screen, press and hold it), after **Rotate Right**. A rider grows from its square, since moving it would move its mount. Players cannot resize tokens.
+
+### Stat blocks during play
+
+A creature's stat block opens in a card beside the map, for you alone: **Stat block** on the token card at the map's bottom-left when the token is selected (an icon on a phone), a double-click on the token, or its name in **Initiative**, underlined with a scroll. A token with a character offers **Sheet** there instead, and a double-click opens its character sheet. The card's header gives the token's square (**Square 12 · 4**); drag it by the header to move it, and **×** closes it. Where the map is 800 px wide or more two cards fit side by side: a new one replaces the card not pinned, **Pin** keeps one open, and with both pinned the older one goes. With room for one there is no **Pin**. On a phone the stat block is a sheet at half height; drag its handle up for the whole screen. On a 5E stat block the saves, skills and actions have roll buttons (**To hit +4**, **Damage 1d6+2**) that roll into the dice log as **Roll...** does, secretly while you prepare a map the table is not on. The stat block also stays in **Edit Token**.
 
 ### Rolling for NPC Tokens
 

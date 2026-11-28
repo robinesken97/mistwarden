@@ -8,7 +8,6 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, within, cleanup, waitFor } from '@testing-library/react';
 import DesktopTable from '../DesktopTable';
 import { TableHosts } from '../tableHosts';
-import { AI_WRITE_EVENT } from '../AiWriteDialog';
 import { WIDE_PANEL_OPEN_QUERY } from '@/constants/layout';
 import { useGameStore } from '@/stores/gameStore';
 import type { Campaign } from '@/types';
@@ -241,17 +240,17 @@ describe('the AI button', () => {
     expect(screen.queryAllByRole('button', { name: 'AI writing help' })).toHaveLength(count);
   });
 
-  it('asks for the AI writing window', () => {
+  it('opens the AI writing card under its button, closed again by Escape', () => {
     state.ai = true;
-    const heard = vi.fn();
-    window.addEventListener(AI_WRITE_EVENT, heard);
-    try {
-      renderTable();
-      fireEvent.click(screen.getByRole('button', { name: 'AI writing help' }));
-      expect(heard).toHaveBeenCalledTimes(1);
-    } finally {
-      window.removeEventListener(AI_WRITE_EVENT, heard);
-    }
+    renderTable();
+    const button = screen.getByRole('button', { name: 'AI writing help' });
+    expect(screen.queryByRole('button', { name: 'Generate' })).toBeNull();
+    fireEvent.click(button);
+    expect(button).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: 'Generate' })).toBeDisabled();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('button', { name: 'Generate' })).toBeNull();
   });
 });
 
