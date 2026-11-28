@@ -42,10 +42,22 @@ interface SlideOverContextValue {
 
 const SlideOverContext = createContext<SlideOverContextValue | null>(null);
 
+/**
+ * True where a page shows its side panels in a panel of its own (the campaign
+ * page's Library panel slot or sheet): a SlideOver there draws its content in
+ * place, with the same title and close, and no backdrop, motion or trap.
+ */
+export const InPanelContext = createContext(false);
+
 function useSlideOver(part: string): SlideOverContextValue {
   const value = useContext(SlideOverContext);
   if (!value) throw new Error(`${part} must be inside a SlideOver`);
   return value;
+}
+
+/** A slide-over's classes less its width, surface and shadow, which the panel it is shown in gives (cn does not merge). */
+function inPanelClasses(className: string | undefined): string {
+  return (className ?? '').split(/\s+/).filter((c) => !/^(max-w-|w-|shadow|bg-|backdrop-)/.test(c)).join(' ');
 }
 
 export default function SlideOver({
@@ -58,6 +70,27 @@ export default function SlideOver({
 }: SlideOverProps) {
   const titleId = useId();
   const compact = useCompactLayout();
+  const inPanel = useContext(InPanelContext);
+
+  if (inPanel) {
+    return open ? (
+      <SlideOverContext.Provider value={{ titleId, close: onClose }}>
+        <section
+          aria-labelledby={titleId}
+          className={cn(inPanelClasses(className), 'relative h-full w-full')}
+          // Escape from inside closes it, as a slide-over's does; not from a window it opened, drawn elsewhere on the page.
+          onKeyDown={(e) => {
+            if (e.key !== 'Escape' || e.defaultPrevented || !e.currentTarget.contains(e.target as Node)) return;
+            e.preventDefault();
+            if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+            onClose();
+          }}
+        >
+          {children}
+        </section>
+      </SlideOverContext.Provider>
+    ) : null;
+  }
 
   // Portal to <body>: ancestors with transform/filter/backdrop-filter create
   // containing blocks that would trap position:fixed children. `propagate`

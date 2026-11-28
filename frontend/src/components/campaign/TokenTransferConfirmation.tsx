@@ -44,7 +44,7 @@ export default function TokenTransferConfirmation({
   const selectNone = () => setSelected(new Set());
 
   return (
-    <div className="mt-3 p-3 bg-warm-amber/10 border border-warm-amber/30 rounded-lg space-y-3">
+    <div className="p-3 bg-warm-amber/10 border border-warm-amber/30 rounded-lg space-y-3">
       <div className="flex items-start gap-2">
         <AlertTriangle className="w-4 h-4 text-accent-ink shrink-0 mt-0.5" />
         <div>
@@ -57,42 +57,44 @@ export default function TokenTransferConfirmation({
         </div>
       </div>
 
-      <div className="flex gap-2 text-xs">
-        <button type="button" onClick={selectAll} className="touch-target text-brand-ink hover:underline">
+      <div className="grid grid-cols-2 gap-2 text-xs">
+        <button type="button" onClick={selectAll} className="min-h-8 pointer-coarse:min-h-11 rounded-lg text-brand-ink hover:bg-brand/10">
           Select all
         </button>
-        <span className="text-stone-gray self-center">·</span>
-        <button type="button" onClick={selectNone} className="touch-target text-stone-gray hover:underline">
+        <button type="button" onClick={selectNone} className="min-h-8 pointer-coarse:min-h-11 rounded-lg text-stone-gray hover:bg-brand/10">
           Select none
         </button>
       </div>
 
-      <div className="space-y-1 max-h-36 overflow-y-auto">
-        {tokens.map((token) => (
-          <label
-            key={token.id}
-            className="flex items-center gap-2 p-1.5 pointer-coarse:min-h-11 rounded-sm hover:bg-warm-amber/10 cursor-pointer"
-          >
-            <input
-              type="checkbox"
-              checked={selected.has(token.id)}
-              onChange={() => toggleToken(token.id)}
-              className="rounded-sm accent-moss-green"
-            />
-            <span className="text-sm text-stone-gray truncate">{token.name}</span>
-            {token.layer === 'spirit' && (
-              <span className="text-xs text-spirit-ink bg-spirit-purple/10 px-1 rounded-sm">spirit</span>
-            )}
-          </label>
-        ))}
+      {/* Each token a pill that is pressed while it goes along: no check boxes. */}
+      <div role="group" aria-label="Tokens to bring" className="grid grid-cols-2 gap-2 max-h-36 overflow-y-auto p-0.5">
+        {tokens.map((token) => {
+          const on = selected.has(token.id);
+          return (
+            <button
+              key={token.id}
+              type="button"
+              aria-pressed={on}
+              onClick={() => toggleToken(token.id)}
+              className={`flex min-h-8 pointer-coarse:min-h-11 min-w-0 items-center justify-center gap-1 rounded-xl border px-3 text-sm transition-colors ${
+                on ? 'border-brand bg-brand/20 font-semibold text-brand-ink' : 'border-ink/20 text-stone-gray hover:bg-warm-amber/10'
+              }`}
+            >
+              <span className="truncate">{token.name}</span>
+              {token.layer === 'spirit' && (
+                <span className="text-xs text-spirit-ink bg-spirit-purple/10 px-1 rounded-sm">spirit</span>
+              )}
+            </button>
+          );
+        })}
       </div>
 
-      <div className="flex gap-2 pt-1">
+      <div className="grid grid-cols-2 gap-2 pt-1">
         <Button
           type="button"
           onClick={onCancel}
           disabled={isSwitching}
-          variant="secondary" className="touch-target text-xs py-1 px-3"
+          variant="secondary" className="touch-target text-xs py-1 px-3 justify-center"
         >
           Cancel
         </Button>
@@ -100,7 +102,7 @@ export default function TokenTransferConfirmation({
           type="button"
           onClick={() => onConfirm(Array.from(selected))}
           disabled={isSwitching}
-          className="touch-target text-xs py-1 px-3 flex items-center gap-1.5"
+          className="touch-target text-xs py-1 px-3 flex items-center justify-center gap-1.5"
         >
           {isSwitching ? (
             <>
