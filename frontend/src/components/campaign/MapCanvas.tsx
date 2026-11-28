@@ -2921,6 +2921,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             }
             return true;
           }
+          // A tap on the held token itself is a re-tap: it puts the token
+          // down where it is and shows its card again, closed or not.
+          if (tokenCoversCell(useGameStore.getState().tokens[draggedToken.id] ?? draggedToken, gridPoint.x, gridPoint.y, gridFrame(currentMap))) setSelectionDetailsClosedFor(null);
           const free = freeCarryAt(e, gridPoint, dragPointOffsetRef.current);
           putDown(draggedToken, carriedSquare({ square: gridCoords, offset: dragOffset, free }, draggedToken.size, currentMap));
           // A mouse's double-click: the first press took the token up, the
