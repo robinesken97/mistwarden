@@ -38,6 +38,7 @@ import { tokenIcon } from './map/tokenSymbols';
 import { TokenType, TokenDisposition, AssetType, AssetScope } from '@/types';
 import { StatBlockViewer, StatBlockEditor } from './npc-stat-blocks';
 import Button from '@/components/ui/Button';
+import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import SlideOver, { SlideOverClose, SlideOverTitle } from '@/components/ui/SlideOver';
 import AssetGrid from '@/components/assets/AssetGrid';
 import TokenVisionField, { useSheetDarkvisionFeet } from './TokenVisionField';
@@ -119,7 +120,7 @@ function OfferedCondition({ name, active, onToggle, full }: {
       disabled={off}
       aria-describedby={off ? full : undefined}
       onClick={() => onToggle(name)}
-      className={`touch-target px-2 py-1 text-xs rounded-cozy border transition-all disabled:opacity-50 disabled:cursor-not-allowed ${
+      className={`touch-target px-3 py-1 text-xs rounded-cozy border transition-all disabled:opacity-50 disabled:cursor-not-allowed ${
         active
           ? 'border-warning/50 bg-warning/15 text-warning-ink'
           : 'border-moss-green/20 hover:border-moss-green/40 text-stone-gray'
@@ -880,15 +881,12 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
                 </div>
 
                 {/* Show HP to players toggle */}
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={showHpBar}
-                    onChange={toggleShowHpBar}
-                    className="rounded-sm"
-                  />
-                  <span className="text-xs text-stone-gray">Show HP bar to players</span>
-                </label>
+                <ChoiceSegments
+                  label="Show HP bar to players"
+                  value={showHpBar ? 'on' : 'off'}
+                  onChange={(v) => { if ((v === 'on') !== showHpBar) void toggleShowHpBar(); }}
+                  options={[['off', 'Off'], ['on', 'On']]}
+                />
               </>
             ) : (
               <div className="glass-panel p-3">
@@ -943,14 +941,14 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
                       flushStatBlock();
                       setEditingStatBlock(!editingStatBlock);
                     }}
-                    className="text-xs text-brand-ink hover:underline transition-colors"
+                    className="touch-target inline-flex items-center justify-center text-xs text-brand-ink hover:underline transition-colors"
                   >
                     {editingStatBlock ? 'View' : 'Edit'}
                   </button>
                   <span className="text-ink-muted">·</span>
                   <button
                     onClick={handleRemoveStatBlock}
-                    className="text-xs text-danger-ink hover:text-danger-ink transition-colors"
+                    className="touch-target inline-flex items-center justify-center text-xs text-danger-ink hover:text-danger-ink transition-colors"
                   >
                     Remove
                   </button>
@@ -1135,7 +1133,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
 
           {/* A condition of the GM's own, in any game system */}
           <form
-            className="flex gap-1.5"
+            className="flex gap-2"
             onSubmit={(e) => {
               e.preventDefault();
               addCustomCondition();
@@ -1194,16 +1192,15 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
             <option value="auto">Automatic ({iconLabel(tokenIcon({ ...current, icon: null }, classIcons))})</option>
             {TOKEN_ICONS.map((icon) => <option key={icon} value={icon}>{iconLabel(icon)}</option>)}
           </select>
-          <label className="mt-2 flex items-center gap-2 pointer-coarse:min-h-11 text-sm text-ink cursor-pointer">
-            <input
-              type="checkbox"
-              checked={current.nameHidden ?? false}
-              onChange={(e) => { void saveUpdate({ nameHidden: e.target.checked }); }}
-              className="rounded-sm"
-            />
-            Hide name from players
-          </label>
-          <p className="text-xs text-stone-gray mt-1">
+          <ChoiceSegments
+            className="mt-2"
+            label="Hide name from players"
+            value={current.nameHidden ? 'on' : 'off'}
+            onChange={(v) => { if ((v === 'on') !== (current.nameHidden ?? false)) void saveUpdate({ nameHidden: v === 'on' }); }}
+            options={[['off', 'Off'], ['on', 'On']]}
+            describedBy={`${token.id}-name-hidden-help`}
+          />
+          <p id={`${token.id}-name-hidden-help`} className="text-xs text-stone-gray mt-1">
             Players see no name plate and the order calls it an unknown creature.
           </p>
         </section>

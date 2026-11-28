@@ -112,7 +112,7 @@ export const GM_TOUR: readonly TourStep[] = [
   {
     id: 'lights',
     title: 'Lights',
-    body: 'Place lights and set how far and in what colour they shine. With Global Illumination off, players see only what is lit or what their tokens see.',
+    body: 'Place lights and set how far and in what colour they shine. With Global light off, players see only what is lit or what their tokens see.',
     task: 'Select the lantern by the storehouse door and change how far it shines.',
     targets: ['lights'],
     openers: MAP_TOOLS,

@@ -12,6 +12,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { MonitorCog } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import Tooltip from '@/components/ui/Tooltip';
+import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { DICE_MODES, type DiceMode } from '@/dice/mode';
 import { optionalStorage } from '@/utils/optionalStorage';
 import { DICE_MODE_KEY, diceMode, FOG_MIST_EVENT, FOG_MIST_KEY, FOG_MIST_MODES, fogMistMode, type FogMistMode } from './DiceOverlay';
@@ -35,6 +36,8 @@ export function DisplaySettings() {
   const lightsId = useId();
   const namesId = useId();
   const areasId = useId();
+  const [follow, setFollow] = useState(lightsFollowDrag);
+  const [animate, setAnimate] = useState(animateAreas);
   return (
     <div className="space-y-3">
       <div>
@@ -77,29 +80,23 @@ export function DisplaySettings() {
         <p id={`${namesId}-help`} className="mt-1 text-xs text-ink-muted">A name under each token, under the one pointed at or tapped, or none. Too small a token shows none.</p>
       </div>
       <div>
-        <label className="flex items-center gap-2 pointer-coarse:min-h-11 text-sm font-semibold text-ink cursor-pointer">
-          <input
-            type="checkbox"
-            aria-describedby={`${lightsId}-help`}
-            defaultChecked={lightsFollowDrag()}
-            onChange={(e) => setLightsFollowDrag(e.target.checked)}
-            className="rounded-sm"
-          />
-          Lights follow while dragging
-        </label>
+        <ChoiceSegments
+          label="Lights follow while dragging"
+          value={follow ? 'on' : 'off'}
+          onChange={(v) => { setFollow(v === 'on'); setLightsFollowDrag(v === 'on'); }}
+          options={[['off', 'Off'], ['on', 'On']]}
+          describedBy={`${lightsId}-help`}
+        />
         <p id={`${lightsId}-help`} className="mt-1 text-xs text-ink-muted">A torch a token carries moves with it as it is dragged. Off, the light moves when the token is put down.</p>
       </div>
       <div>
-        <label className="flex items-center gap-2 pointer-coarse:min-h-11 text-sm font-semibold text-ink cursor-pointer">
-          <input
-            type="checkbox"
-            aria-describedby={`${areasId}-help`}
-            defaultChecked={animateAreas()}
-            onChange={(e) => setAnimateAreas(e.target.checked)}
-            className="rounded-sm"
-          />
-          Animate spell areas
-        </label>
+        <ChoiceSegments
+          label="Animate spell areas"
+          value={animate ? 'on' : 'off'}
+          onChange={(v) => { setAnimate(v === 'on'); setAnimateAreas(v === 'on'); }}
+          options={[['off', 'Off'], ['on', 'On']]}
+          describedBy={`${areasId}-help`}
+        />
         <p id={`${areasId}-help`} className="mt-1 text-xs text-ink-muted">Fire flickers and frost drifts in a placed area. Off, or with reduced motion, they hold still.</p>
       </div>
     </div>

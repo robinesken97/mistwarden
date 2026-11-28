@@ -83,7 +83,7 @@ export default function MapGridShapeFields({
               type="button"
               aria-pressed={gridType === type}
               onClick={() => onGridType(type)}
-              className={`px-3 py-1.5 rounded-lg text-sm transition-colors border ${
+              className={`min-h-10 pointer-coarse:min-h-11 px-3 py-1.5 rounded-lg text-sm transition-colors border ${
                 gridType === type
                   ? 'bg-moss-green text-brand-text border-moss-green'
                   : 'bg-paper-white text-stone-gray border-moss-green/30 hover:border-moss-green/60'

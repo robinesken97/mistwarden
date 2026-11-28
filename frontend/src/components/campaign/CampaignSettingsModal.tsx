@@ -60,9 +60,6 @@ const ROLE_CHOICES = [CampaignRole.PLAYER, CampaignRole.SPECTATOR] as const sati
 /** The picker's value as a role it offers. */
 const roleChoice = (value: string): AssignableCampaignRole | undefined => ROLE_CHOICES.find((role) => role === value);
 
-/** A switch's press, a finger's height around its 24 px pill on a touch screen. */
-const SWITCH_PRESS = "pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-inset-y-2.5 pointer-coarse:after:content-['']";
-
 export default function CampaignSettingsModal({
   isOpen,
   onClose,
@@ -529,29 +526,17 @@ export default function CampaignSettingsModal({
               </div>
 
               {/* ── Players may draw ── */}
-              <div className="pt-4 mt-4 border-t border-moss-green/15 flex items-center justify-between gap-4">
-                <div>
-                  <p id="cs-players-may-draw" className="text-sm font-semibold text-stone-gray">Players may draw</p>
-                  <p className="text-xs text-warm-gray mt-0.5">
-                    Players can draw on the map and point the laser, except while the session is paused or has ended. You can always draw. Saved at once.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={playersMayDrawShown ?? campaign.playersMayDraw ?? true}
-                  aria-labelledby="cs-players-may-draw"
-                  onClick={() => void handlePlayersMayDraw(!(playersMayDrawShown ?? campaign.playersMayDraw ?? true))}
-                  className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus:outline-hidden focus:ring-2 focus:ring-moss-green/50 ${SWITCH_PRESS} ${
-                    (playersMayDrawShown ?? campaign.playersMayDraw ?? true) ? 'bg-moss-green' : 'bg-warm-gray/30'
-                  }`}
-                >
-                  <span
-                    className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
-                      (playersMayDrawShown ?? campaign.playersMayDraw ?? true) ? 'translate-x-6' : 'translate-x-1'
-                    }`}
-                  />
-                </button>
+              <div className="pt-4 mt-4 border-t border-moss-green/15">
+                <ChoiceSegments
+                  label="Players may draw"
+                  value={(playersMayDrawShown ?? campaign.playersMayDraw ?? true) ? 'on' : 'off'}
+                  onChange={(v) => void handlePlayersMayDraw(v === 'on')}
+                  options={[['off', 'Off'], ['on', 'On']]}
+                  describedBy="cs-players-may-draw-help"
+                />
+                <p id="cs-players-may-draw-help" className="text-xs text-warm-gray mt-1">
+                  Players can draw on the map and point the laser, except while the session is paused or has ended. You can always draw. Saved at once.
+                </p>
               </div>
 
               {/* ── Creature size ── */}
@@ -579,27 +564,15 @@ export default function CampaignSettingsModal({
                   token templates, and all associated assets. Character data is not included for privacy.
                 </p>
 
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p id="cs-export-audio" className="text-sm text-stone-gray">Include audio assets</p>
-                    <p className="text-xs text-warm-gray">The tracks your atmosphere plays</p>
-                  </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={exportIncludeAudio}
-                    aria-labelledby="cs-export-audio"
-                    onClick={() => setExportIncludeAudio((v) => !v)}
-                    className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-hidden focus:ring-2 focus:ring-moss-green/50 ${SWITCH_PRESS} ${
-                      exportIncludeAudio ? 'bg-moss-green' : 'bg-warm-gray/30'
-                    }`}
-                  >
-                    <span
-                      className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
-                        exportIncludeAudio ? 'translate-x-6' : 'translate-x-1'
-                      }`}
-                    />
-                  </button>
+                <div>
+                  <ChoiceSegments
+                    label="Include audio assets"
+                    value={exportIncludeAudio ? 'on' : 'off'}
+                    onChange={(v) => setExportIncludeAudio(v === 'on')}
+                    options={[['off', 'Off'], ['on', 'On']]}
+                    describedBy="cs-export-audio-help"
+                  />
+                  <p id="cs-export-audio-help" className="text-xs text-warm-gray mt-1">The tracks your atmosphere plays</p>
                 </div>
 
                 <Button
@@ -659,26 +632,15 @@ export default function CampaignSettingsModal({
               </div>
 
               {/* Enable toggle */}
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-semibold text-stone-gray">Enable message cooldown</p>
-                  <p className="text-xs text-warm-gray mt-0.5">Off by default — players can chat freely</p>
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={chatCooldownEnabled}
-                  onClick={() => setChatCooldownEnabled((v) => !v)}
-                  className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-hidden focus:ring-2 focus:ring-moss-green/50 ${
-                    chatCooldownEnabled ? 'bg-moss-green' : 'bg-warm-gray/30'
-                  }`}
-                >
-                  <span
-                    className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
-                      chatCooldownEnabled ? 'translate-x-6' : 'translate-x-1'
-                    }`}
-                  />
-                </button>
+              <div>
+                <ChoiceSegments
+                  label="Message cooldown"
+                  value={chatCooldownEnabled ? 'on' : 'off'}
+                  onChange={(v) => setChatCooldownEnabled(v === 'on')}
+                  options={[['off', 'Off'], ['on', 'On']]}
+                  describedBy="cs-chat-cooldown-help"
+                />
+                <p id="cs-chat-cooldown-help" className="text-xs text-warm-gray mt-1">Off by default — players can chat freely</p>
               </div>
 
               {/* Cooldown duration */}

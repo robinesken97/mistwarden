@@ -35,6 +35,7 @@ import RemoveTokenDialog from './RemoveTokenDialog';
 import { setTokenFlag, showHpBarByDefault } from '@/utils/tokenFlags';
 import { tokenControllerStanding } from '@/utils/tokenCopy';
 import { assetNameFrom } from '@/utils/assetName';
+import ChoiceSegments from '@/components/ui/ChoiceSegments';
 
 // ============================================
 // Constants
@@ -611,15 +612,13 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
                   className="input-cozy w-full text-sm"
                 />
                 {hpMax > 0 && (
-                  <label className="flex items-center gap-2 mt-1.5 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={showHpBar}
-                      onChange={(e) => setShowHpBar(e.target.checked)}
-                      className="rounded-sm"
-                    />
-                    <span className="text-xs text-stone-gray">Show HP bar to players</span>
-                  </label>
+                  <ChoiceSegments
+                    className="mt-2"
+                    label="Show HP bar to players"
+                    value={showHpBar ? 'on' : 'off'}
+                    onChange={(v) => setShowHpBar(v === 'on')}
+                    options={[['off', 'Off'], ['on', 'On']]}
+                  />
                 )}
               </div>
 
@@ -656,16 +655,14 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
           {/* Hidden on placement — NPCs and objects, the tokens that are secrets */}
           {gmTokenControls(tokenType).placeHidden && (
             <div className="mb-3">
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={placeHidden}
-                  onChange={(e) => setPlaceHidden(e.target.checked)}
-                  className="rounded-sm"
-                />
-                <span className="text-xs text-stone-gray">Hidden from players on placement</span>
-              </label>
-              <p className="text-[10px] text-stone-gray mt-0.5">
+              <ChoiceSegments
+                label="Hidden from players on placement"
+                value={placeHidden ? 'on' : 'off'}
+                onChange={(v) => setPlaceHidden(v === 'on')}
+                options={[['off', 'Off'], ['on', 'On']]}
+                describedBy="token-place-hidden-help"
+              />
+              <p id="token-place-hidden-help" className="text-xs text-stone-gray mt-1">
                 Reveal later by right-clicking it — useful for a monster waiting in a room, a secret door, a trapped chest.
               </p>
             </div>

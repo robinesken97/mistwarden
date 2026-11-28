@@ -704,6 +704,8 @@ export default function DiceRoller() {
   ];
   const moreOptionsLabel = !moreOptions && optionsInUse.length > 0 ? `More options: ${optionsInUse.join(', ')}` : 'More options';
 
+  // A chip like its neighbours, the box itself hidden: the label is what is
+  // pressed, 44 px tall on a touch screen, tinted while the box is ticked.
   const secretRollBox = (
     <input
       id="secretRoll"
@@ -711,28 +713,27 @@ export default function DiceRoller() {
       checked={isSecret}
       onChange={(e) => setIsSecret(e.target.checked)}
       disabled={isRolling}
-      className="w-3 h-3 rounded-sm border-ink-muted/30 text-brand-ink focus:ring-brand/50 disabled:opacity-50 disabled:cursor-not-allowed"
+      className="sr-only"
     />
   );
   // Not "only you": the server sends every secret roll to the GM as well,
   // deliberately, for audit and dispute resolution. Saying otherwise promises
   // a privacy the app does not provide.
   const secretRollWords = <span>{compact ? 'Secret Roll' : 'Secret Roll (hidden from other players)'}</span>;
-  const secretRoll = compact ? (
-    // The box inside its label, which a finger presses; the label short, to share its row.
-    <label title="Hidden from other players" className="touch-target flex items-center gap-2 text-xs text-ink-secondary cursor-pointer">
+  const secretRoll = (
+    <label
+      title={compact ? 'Hidden from other players' : undefined}
+      className={cn(
+        'touch-target flex items-center gap-1 px-2 py-1 text-xs rounded-md border cursor-pointer transition-all',
+        'border-ink-muted/30 text-ink-secondary hover:bg-paper/70',
+        'has-[:checked]:border-brand has-[:checked]:bg-brand/15 has-[:checked]:text-brand-ink',
+        'has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-1 has-[:focus-visible]:outline-brand',
+        'has-[:disabled]:opacity-50 has-[:disabled]:cursor-not-allowed',
+      )}
+    >
       {secretRollBox}
-      <EyeOff className="w-3 h-3" />
+      <EyeOff className="w-3 h-3" aria-hidden="true" />
       {secretRollWords}
-    </label>
-  ) : (
-    // The box is 12 px; a finger presses it through its label, 44 px tall.
-    <label className="touch-target flex items-center gap-2 text-xs text-ink-secondary cursor-pointer">
-      {secretRollBox}
-      <span className="flex items-center gap-1">
-        <EyeOff className="w-3 h-3" />
-        {secretRollWords}
-      </span>
     </label>
   );
 
@@ -741,7 +742,7 @@ export default function DiceRoller() {
       type="submit"
       disabled={isRolling || !expression.trim() || rateLimitCooldown > 0}
       className={cn('shrink-0 touch-target', `
-        flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md
+        flex items-center justify-center gap-2 px-3 py-1.5 rounded-md
         bg-success/15 hover:bg-success/25 border border-success/30 text-success-ink font-semibold text-xs shadow-xs
         disabled:opacity-50 disabled:cursor-not-allowed
         transition-all duration-200
@@ -969,14 +970,14 @@ export default function DiceRoller() {
             the keyboard (a turned tablet once put the focus from Character on
             Secret Roll). */}
         <form onSubmit={handleSubmit} className="space-y-1.5">
-          <div key="expression" className="flex gap-1.5">
+          <div key="expression" className="flex gap-2">
             {expressionInput}
             {rollButton}
             {compact ? moreOptionsButton : clearFieldsButton}
           </div>
           {!compact && (
             // The other rolls and Secret Roll stay in sight on the desktop.
-            <div key="chips" className="flex flex-wrap items-center gap-1.5">
+            <div key="chips" className="flex flex-wrap items-center gap-2">
               {specialRollButtons}
               {savedRollButtons}
               {savedButton}
@@ -994,7 +995,7 @@ export default function DiceRoller() {
             className={cn('space-y-1.5', !moreOptions && 'hidden')}
           >
             {compact && (
-              <div className="flex flex-wrap items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-2">
                 {specialRollButtons}
                 {savedRollButtons}
                 {savedButton}

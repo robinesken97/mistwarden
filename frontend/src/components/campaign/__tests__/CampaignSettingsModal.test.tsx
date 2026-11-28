@@ -234,26 +234,26 @@ describe('the Campaign Settings panel as a dialog', () => {
 // Players may draw on the map unless the GM turns it off here; it takes
 // effect at once, for a table in play.
 describe('Players may draw', () => {
-  const toggle = () => screen.getByRole('switch', { name: 'Players may draw' });
+  const choice = (name: 'Off' | 'On') => within(screen.getByRole('radiogroup', { name: 'Players may draw' })).getByRole('radio', { name });
 
   it('shows the campaign’s setting, on unless the GM turned it off', () => {
     current = { ...campaign(), playersMayDraw: true } as Campaign;
     const { unmount } = render(<CampaignSettingsModal isOpen onDeleted={() => undefined} onClose={() => undefined} />);
-    expect(toggle()).toHaveAttribute('aria-checked', 'true');
+    expect(choice('On')).toBeChecked();
     unmount();
 
     current = { ...campaign(), playersMayDraw: false } as Campaign;
     render(<CampaignSettingsModal isOpen onDeleted={() => undefined} onClose={() => undefined} />);
-    expect(toggle()).toHaveAttribute('aria-checked', 'false');
+    expect(choice('Off')).toBeChecked();
   });
 
   it('is saved as soon as it is switched, alone', async () => {
     current = { ...campaign(), playersMayDraw: true } as Campaign;
     render(<CampaignSettingsModal isOpen onDeleted={() => undefined} onClose={() => undefined} />);
 
-    fireEvent.click(toggle());
+    fireEvent.click(choice('Off'));
 
-    expect(toggle()).toHaveAttribute('aria-checked', 'false');
+    expect(choice('Off')).toBeChecked();
     await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { playersMayDraw: false }));
     await waitFor(() => expect(showToast).toHaveBeenCalledWith('Only you can draw on the map now', 'success'));
   });
@@ -263,9 +263,9 @@ describe('Players may draw', () => {
     updateCampaign.mockRejectedValueOnce(Object.assign(new Error('nope'), { response: { data: { message: 'The server is busy' } } }));
     render(<CampaignSettingsModal isOpen onDeleted={() => undefined} onClose={() => undefined} />);
 
-    fireEvent.click(toggle());
+    fireEvent.click(choice('Off'));
 
-    await waitFor(() => expect(toggle()).toHaveAttribute('aria-checked', 'true'));
+    await waitFor(() => expect(choice('On')).toBeChecked());
     expect(showToast).toHaveBeenCalledWith(expect.any(String), 'error');
   });
 });

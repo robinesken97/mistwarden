@@ -10,7 +10,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import type { Asset, CampaignMap, UpdateMapRequest } from '@/types';
 
 const getMap = vi.fn();
@@ -129,7 +129,7 @@ describe('Edit Map and the spirit layer', () => {
   it('sends the fields the GM changed, and only those', async () => {
     open();
     await screen.findByText(`${SPIRIT}: spirit-asset`);
-    fireEvent.click(screen.getByLabelText('Fog of war on this map'));
+    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Fog of war' })).getByRole('radio', { name: 'Off' }));
     fireEvent.click(screen.getByText('10 ft'));
     fireEvent.click(screen.getByText('Save Changes'));
 
@@ -158,8 +158,8 @@ describe('Edit Map layout', () => {
     const preview = await screen.findByText('Grid Preview');
     const row = preview.closest('.grid');
     const section = screen.getByRole('group', { name: 'Lighting and Fog' });
-    for (const name of ['Enable dynamic lighting', 'Fog of war on this map', 'Global Illumination', 'Remember explored areas']) {
-      const box = screen.getByRole('checkbox', { name });
+    for (const name of ['Dynamic lighting', 'Fog of war', 'Global light', 'Remember explored areas']) {
+      const box = screen.getByRole('radiogroup', { name });
       expect(section.contains(box)).toBe(true);
       expect(row?.contains(box)).toBe(false);
     }

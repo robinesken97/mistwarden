@@ -120,7 +120,7 @@ function LibraryTile({ icon: Icon, label, tour, onSelect }: { icon: LucideIcon; 
       className="flex h-16 min-w-0 flex-col items-center justify-center gap-1 rounded-xl bg-ink/5 px-1 text-xs font-medium text-ink hover:bg-brand/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
     >
       <Icon className="w-5 h-5 shrink-0" aria-hidden="true" />
-      <span className="max-w-full truncate">{label}</span>
+      <span className="max-w-full text-center leading-tight">{label}</span>
     </button>
   );
 }

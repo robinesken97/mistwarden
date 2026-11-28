@@ -4746,7 +4746,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             await mapService.updateMap(campaign.id, mapId, { globalIllumination: on });
           } catch (err) {
             updateMap(mapId, (latest) => ({ ...latest, globalIllumination: before }));
-            showToast(apiErrorMessage(err) || 'Could not change Global Illumination', 'error');
+            showToast(apiErrorMessage(err) || 'Could not change Global light', 'error');
           }
         }}
         placementDefaults={lightPlacementDefaults}
@@ -5629,7 +5629,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             <p className="text-sm text-brand-ink mb-1">This map has no picture.</p>
             <p className="text-xs text-stone-gray">
               {isGM
-                ? 'Choose one in Edit Map, or draw one with Mapmaker; its walls, tokens and fog are kept.'
+                ? 'Choose one in Edit scene, or draw one with Mapmaker; its walls, tokens and fog are kept.'
                 : 'The GM has to choose one before the map can be shown.'}
             </p>
           </div>
@@ -5769,7 +5769,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       <ConfirmDialog
         isOpen={paint.asking}
         title="This map's picture changed"
-        message={`The picture of ${currentMap?.name ?? 'this map'} was changed elsewhere, in Edit Map or another tab or device, while you had paint here not saved. Save your painting over the new picture, or discard it?`}
+        message={`The picture of ${currentMap?.name ?? 'this map'} was changed elsewhere, in Edit scene or another tab or device, while you had paint here not saved. Save your painting over the new picture, or discard it?`}
         confirmLabel="Save my painting over it"
         cancelLabel="Not now"
         variant="warning"

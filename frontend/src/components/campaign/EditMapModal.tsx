@@ -21,6 +21,7 @@ import { Button, Modal } from '@/components/ui';
 import { extractAssetId } from '@/utils/assetUrl';
 import MapGridPreview from './MapGridPreview';
 import MapDimensionField from './MapDimensionField';
+import ChoiceSegments from '@/components/ui/ChoiceSegments';
 
 interface EditMapModalProps {
   isOpen: boolean;
@@ -386,7 +387,7 @@ export default function EditMapModal({
                             key={v}
                             type="button"
                             onClick={() => setFeetPreset(v)}
-                            className={`px-3 py-1.5 rounded-lg text-sm transition-colors border ${
+                            className={`min-h-10 pointer-coarse:min-h-11 px-3 py-1.5 rounded-lg text-sm transition-colors border ${
                               feetPreset === v
                                 ? 'bg-moss-green text-brand-text border-moss-green'
                                 : 'bg-paper-white text-stone-gray border-moss-green/30 hover:border-moss-green/60'
@@ -398,7 +399,7 @@ export default function EditMapModal({
                         <button
                           type="button"
                           onClick={() => setFeetPreset('custom')}
-                          className={`px-3 py-1.5 rounded-lg text-sm transition-colors border ${
+                          className={`min-h-10 pointer-coarse:min-h-11 px-3 py-1.5 rounded-lg text-sm transition-colors border ${
                             feetPreset === 'custom'
                               ? 'bg-moss-green text-brand-text border-moss-green'
                               : 'bg-paper-white text-stone-gray border-moss-green/30 hover:border-moss-green/60'
@@ -426,7 +427,7 @@ export default function EditMapModal({
                     <div>
                       <label className="block text-xs font-medium text-stone-gray mb-2">Diagonal Movement</label>
                       <div className="space-y-2">
-                        <label className="flex items-start gap-3 cursor-pointer group">
+                        <label className="touch-target flex items-start gap-3 cursor-pointer group">
                           <input
                             type="radio"
                             name="diagonalRule-edit"
@@ -435,14 +436,14 @@ export default function EditMapModal({
                             onChange={() => setDiagonalRule('flat')}
                             className="mt-0.5 accent-moss-green"
                           />
-                          <div>
+                          <div className="flex-1">
                             <span className="text-sm text-stone-gray group-hover:text-brand-ink transition-colors">
                               Flat — every square costs the same
                             </span>
                             <p className="text-xs text-stone-gray">{GAME_SYSTEM_SHORT_LABELS[GameSystem.FIFTH_EDITION]} default</p>
                           </div>
                         </label>
-                        <label className="flex items-start gap-3 cursor-pointer group">
+                        <label className="touch-target flex items-start gap-3 cursor-pointer group">
                           <input
                             type="radio"
                             name="diagonalRule-edit"
@@ -451,7 +452,7 @@ export default function EditMapModal({
                             onChange={() => setDiagonalRule('alternating')}
                             className="mt-0.5 accent-moss-green"
                           />
-                          <div>
+                          <div className="flex-1">
                             {/* At the Grid Scale chosen: 10/20/10/20 ft on 10 ft squares. */}
                             <span className="text-sm text-stone-gray group-hover:text-brand-ink transition-colors">
                               Alternating — {diagonalStepCosts(feetPerSquare, 'alternating').join('/')} ft diagonals
@@ -465,26 +466,19 @@ export default function EditMapModal({
 
                     {/* Tokens snap to grid: a hex map always snaps */}
                     <div>
-                      <label className={`flex items-start gap-3 group ${gridType === 'square' ? 'cursor-pointer' : 'opacity-50'}`}>
-                        <input
-                          type="checkbox"
-                          checked={gridType !== 'square' || snapTokens}
-                          disabled={gridType !== 'square'}
-                          onChange={(e) => setSnapTokens(e.target.checked)}
-                          className="mt-0.5 w-4 h-4 accent-moss-green"
-                          aria-describedby="snap-tokens-note-edit"
-                        />
-                        <div>
-                          <span className="text-sm text-stone-gray group-hover:text-brand-ink transition-colors">
-                            Tokens snap to grid
-                          </span>
-                          <p id="snap-tokens-note-edit" className="text-xs text-stone-gray">
-                            {gridType !== 'square'
-                              ? 'A hex map always snaps: every token stands on one hex.'
-                              : 'Off, anyone can stop a token between squares. On, tokens stand on whole squares; the GM can still place one freely by holding Alt.'}
-                          </p>
-                        </div>
-                      </label>
+                      <ChoiceSegments
+                        label="Tokens snap to grid"
+                        value={gridType !== 'square' || snapTokens ? 'on' : 'off'}
+                        disabled={gridType !== 'square'}
+                        onChange={(v) => setSnapTokens(v === 'on')}
+                        options={[['off', 'Off'], ['on', 'On']]}
+                        describedBy="snap-tokens-note-edit"
+                      />
+                      <p id="snap-tokens-note-edit" className="text-xs text-stone-gray mt-1">
+                        {gridType !== 'square'
+                          ? 'A hex map always snaps: every token stands on one hex.'
+                          : 'Off, anyone can stop a token between squares. On, tokens stand on whole squares; the GM can still place one freely by holding Alt.'}
+                      </p>
                     </div>
                   </div>
                 </div>
@@ -525,7 +519,7 @@ export default function EditMapModal({
                       step="0.05"
                       value={previewZoom}
                       onChange={(e) => setPreviewZoom(parseFloat(e.target.value))}
-                      className="flex-1 accent-moss-green cursor-pointer"
+                      className="flex-1 pointer-coarse:h-11 accent-moss-green cursor-pointer"
                       aria-label="Preview zoom level"
                     />
                     <ZoomIn className="w-4 h-4 text-stone-gray shrink-0" />
@@ -581,79 +575,51 @@ export default function EditMapModal({
                   <div>
                     {/* Dynamic Lighting */}
                     <div className="py-2">
-                      <label className="flex items-center gap-3 cursor-pointer group">
-                        <input
-                          type="checkbox"
-                          checked={lightingEnabled}
-                          onChange={(e) => setLightingEnabled(e.target.checked)}
-                          className="w-4 h-4 accent-moss-green"
-                          aria-label="Enable dynamic lighting"
-                        />
-                        <div>
-                          <span className="text-sm text-stone-gray group-hover:text-brand-ink transition-colors">
-                            Enable Dynamic Lighting
-                          </span>
-                          <p className="text-xs text-stone-gray">Raycasting visibility — players only see what their tokens can see through walls</p>
-                        </div>
-                      </label>
+                      <ChoiceSegments
+                        label="Dynamic lighting"
+                        value={lightingEnabled ? 'on' : 'off'}
+                        onChange={(v) => setLightingEnabled(v === 'on')}
+                        options={[['off', 'Off'], ['on', 'On']]}
+                        describedBy="edit-map-lighting-help"
+                      />
+                      <p id="edit-map-lighting-help" className="text-xs text-stone-gray mt-1">Raycasting visibility — players only see what their tokens can see through walls</p>
                     </div>
-                    {/* Global Illumination */}
+                    {/* Global light */}
                     <div className="py-2">
-                      <label className={`flex items-center gap-3 group ${lightingEnabled ? 'cursor-pointer' : 'opacity-50'}`}>
-                        <input
-                          type="checkbox"
-                          checked={globalIllumination}
-                          disabled={!lightingEnabled}
-                          onChange={(e) => setGlobalIllumination(e.target.checked)}
-                          className="w-4 h-4 accent-moss-green"
-                          aria-label="Global Illumination"
-                        />
-                        <div>
-                          <span className="text-sm text-stone-gray group-hover:text-brand-ink transition-colors">
-                            Global Illumination
-                          </span>
-                          <p className="text-xs text-stone-gray">Everything in line of sight is lit. Untick to make lights and darkvision matter</p>
-                        </div>
-                      </label>
+                      <ChoiceSegments
+                        label="Global light"
+                        value={globalIllumination ? 'on' : 'off'}
+                        disabled={!lightingEnabled}
+                        onChange={(v) => setGlobalIllumination(v === 'on')}
+                        options={[['off', 'Off'], ['on', 'On']]}
+                        describedBy="edit-map-global-light-help"
+                      />
+                      <p id="edit-map-global-light-help" className="text-xs text-stone-gray mt-1">Everything in line of sight is lit. Off, lights and darkvision matter</p>
                     </div>
                     {/* Explored memory */}
                     <div className="py-2">
-                      <label className={`flex items-center gap-3 group ${lightingEnabled ? 'cursor-pointer' : 'opacity-50'}`}>
-                        <input
-                          type="checkbox"
-                          checked={explorationEnabled}
-                          disabled={!lightingEnabled}
-                          onChange={(e) => setExplorationEnabled(e.target.checked)}
-                          className="w-4 h-4 accent-moss-green"
-                          aria-label="Remember explored areas"
-                        />
-                        <div>
-                          <span className="text-sm text-stone-gray group-hover:text-brand-ink transition-colors">
-                            Remember Explored Areas
-                          </span>
-                          <p className="text-xs text-stone-gray">Places a player has seen stay on their map, greyed, until they see them again</p>
-                        </div>
-                      </label>
+                      <ChoiceSegments
+                        label="Remember explored areas"
+                        value={explorationEnabled ? 'on' : 'off'}
+                        disabled={!lightingEnabled}
+                        onChange={(v) => setExplorationEnabled(v === 'on')}
+                        options={[['off', 'Off'], ['on', 'On']]}
+                        describedBy="edit-map-explored-help"
+                      />
+                      <p id="edit-map-explored-help" className="text-xs text-stone-gray mt-1">Places a player has seen stay on their map, greyed, until they see them again</p>
                     </div>
                   </div>
                   <div>
                     {/* Fog of War */}
                     <div className="py-2">
-                      <label className="flex items-center gap-3 cursor-pointer group">
-                        <input
-                          type="checkbox"
-                          checked={fogEnabled}
-                          onChange={(e) => setFogEnabled(e.target.checked)}
-                          className="w-4 h-4 accent-moss-green"
-                          aria-label="Fog of war on this map"
-                        />
-                        <div>
-                          <span className="text-sm text-stone-gray group-hover:text-brand-ink transition-colors">
-                            Fog of War
-                          </span>
-                          <p className="text-xs text-stone-gray">Cover the map and reveal it by hand from the Fog panel. Off, players see the whole map (dynamic lighting still applies)</p>
-                        </div>
-                      </label>
+                      <ChoiceSegments
+                        label="Fog of war"
+                        value={fogEnabled ? 'on' : 'off'}
+                        onChange={(v) => setFogEnabled(v === 'on')}
+                        options={[['off', 'Off'], ['on', 'On']]}
+                        describedBy="edit-map-fog-help"
+                      />
+                      <p id="edit-map-fog-help" className="text-xs text-stone-gray mt-1">Cover the map and reveal it by hand from the Fog panel. Off, players see the whole map (dynamic lighting still applies)</p>
                     </div>
                   </div>
                 </div>
