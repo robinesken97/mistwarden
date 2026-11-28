@@ -176,6 +176,8 @@ import { canDraw, canEraseDrawing, drawingSentTo } from '@/utils/drawingRules';
 import HeldTokenBar from '@/components/campaign/HeldTokenBar';
 import TokenDetailsCard from '@/components/campaign/TokenDetailsCard';
 import TokenResizeHandle from './map/TokenResizeHandle';
+import StatBlockCards from './map/StatBlockCards';
+import { useStatBlockCards } from './map/statCardSlots';
 import { resizeUpdate } from './map/tokenResize';
 import MapMenuRows from '@/components/campaign/MapMenuRows';
 import { flipOntoScreen } from '@/components/ui/menu';
@@ -2911,6 +2913,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           }
           const free = freeCarryAt(e, gridPoint, dragPointOffsetRef.current);
           putDown(draggedToken, carriedSquare({ square: gridCoords, offset: dragOffset, free }, draggedToken.size, currentMap));
+          // A mouse's double-click: the first press took the token up, the
+          // second puts it down where it was, and the GM gets its stat block.
+          // Not a finger's double tap, whose second tap puts a held token down.
+          if (e.kind === 'mouse' && e.detail >= 2 && isGM && !previewing) openStatBlock(draggedToken);
           return true;
         }
 
@@ -3926,6 +3932,22 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   };
 
   /**
+   * A roll from the map's roll pickers and the stat block cards, into the
+   * dice log: secret while the GM prepares a map the table is not on.
+   */
+  const rollAtTable = (expression: string, purpose: string, characterName?: string) =>
+    tableRoll({ expression, purpose, characterName, ...(isPreparing ? { secret: true } : {}) });
+
+  /**
+   * The GM's way into a token's stat block (the token card, a double-click,
+   * Initiative): a character's opens its sheet, a creature's its card.
+   */
+  const openStatBlock = (token: Token) => {
+    if (token.characterId) void tokenMenuActions.viewSheet(token);
+    else if (token.statBlock) useStatBlockCards.getState().open(token.id);
+  };
+
+  /**
    * The GM makes a token `cells` squares a side, its top-left corner kept
    * (map/tokenResize.ts): drawn at once, taken back if the server refuses.
    */
@@ -4313,6 +4335,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     && !(lastPressKind === 'mouse' && draggedToken)
     ? drawnTokens.find((t) => t.id === selectedToken.id) ?? null
     : null;
+  // The GM's Stat block on the token card, from the token as the store holds it (the drawn one may be a player's view).
+  const ownSelected = selectionDetails && isGM && !previewing ? useGameStore.getState().tokens[selectionDetails.id] : undefined;
+  const statBlockFor = ownSelected?.statBlock || ownSelected?.characterId ? ownSelected : undefined;
   const selectionAnnouncement = selectedToken
     ? `Selected ${tokenDisplayName(selectedToken)}, square ${Math.round(selectedToken.position.x)}, ${Math.round(selectedToken.position.y)}`
     : '';
@@ -4589,6 +4614,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const shownMapHeight = canvasSize.height - railBottom;
   const railTwoCol = railTwoColumns(railGroups, railCellPx, shownMapHeight);
   const railPx = railWidth(railTwoCol ? 2 : 1, coarsePointer ? 44 : 40) * rootScale;
+  // Two stat block cards side by side where the map is 800 px wide or more, else one (map/statCardSlots.ts).
+  const statSlots = !compact && canvasSize.width >= 800 ? 2 : 1;
+  useEffect(() => { useStatBlockCards.getState().setSlots(statSlots); }, [statSlots]);
   const zoomCenter = { x: canvasSize.width / 2, y: canvasSize.height / 2 };
   // GM tools' tabs, the card's body (the GM tools cell; on a phone a strip).
   const gmToolsBody = (tab: 'fog' | 'walls' | 'lights') => {
@@ -5072,6 +5100,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           imageSrc={cachedTokenImage(selectionDetails, tokenImages)?.src}
           mayMove={canMoveToken(selectionDetails)}
           onClose={() => setSelectionDetailsClosedFor(selectionDetails.id)}
+          onStatBlock={statBlockFor ? () => openStatBlock(statBlockFor) : undefined}
+          statBlockLabel={statBlockFor?.characterId ? 'Sheet' : 'Stat block'}
+          statBlockIconOnly={compact}
           above={heldDistanceCard}
           docked={docked}
         />
@@ -5479,9 +5510,19 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         );
       })()}
 
+      {/* The GM's stat block cards, left of the rail, or a phone's sheet. */}
+      {isGM && !previewing && (
+        <StatBlockCards
+          phone={compact}
+          place={{ top: BAND_GAP, right: BAND_GAP + railPx + BAND_GAP, bottom: mapCover + BAND_GAP }}
+          gameSystem={playedGameSystem(campaign?.gameSystem)}
+          onRoll={(token, expression, purpose) => rollAtTable(expression, purpose, tokenPublicName(token))}
+        />
+      )}
+
       {/* The GM's corner handle on the selected token, while no tool is up. */}
       {(() => {
-        const token = isGM && !previewing && !draggedToken && noToolUp() ? selectedShown() : undefined;
+        const token = isGM && !previewing && !draggedToken && !pingArmed && inputOwner === null && !showRuler && !showAoE ? selectedShown() : undefined;
         if (!token || !currentMap) return null;
         const cellPx = (currentMap.gridSize ?? 50) * mapControls.zoom;
         const centre = tokenCentre(token, gridFrame(currentMap));
@@ -5794,9 +5835,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           publicName={characterRollPublicName(tokens.find((t) => t.id === rollPicker.tokenId), user?.id)}
           // A token on a map the table is not on is the GM's to know of, so
           // its rolls are secret while the GM prepares that map.
-          onRoll={(expression, purpose, characterName) =>
-            tableRoll({ expression, purpose, characterName, ...(isPreparing ? { secret: true } : {}) })
-          }
+          onRoll={rollAtTable}
           // Only offered when this token is already in the initiative order and
           // this viewer may roll for it — the GM for anyone, a player for a
           // token they control. The server checks the same thing.
@@ -5819,9 +5858,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             gameSystem={playedGameSystem(campaign?.gameSystem) ?? 'FIFTH_EDITION'}
             anchorX={npcRollPicker.at.x}
             anchorY={npcRollPicker.at.y}
-            onRoll={(expression, purpose, characterName) =>
-              tableRoll({ expression, purpose, characterName, ...(isPreparing ? { secret: true } : {}) })
-            }
+            onRoll={rollAtTable}
             onClose={() => setNpcRollPicker(null)}
           />
         );

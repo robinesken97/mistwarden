@@ -161,6 +161,7 @@ import MapCanvas from '../MapCanvas';
 import { choose, gmMode, openGmTab } from '@/test/railCards';
 import { useGameStore } from '@/stores/gameStore';
 import { useTableChrome } from '@/stores/tableChromeStore';
+import { useStatBlockCards } from '../map/statCardSlots';
 
 function mapOf(id: string, extra: Partial<CampaignMap> = {}): CampaignMap {
   return {
@@ -206,6 +207,29 @@ function show(...tokens: Token[]) {
   act(() => { useGameStore.getState().setTokens(tokens, (h.state.viewedMap as { id?: string } | null)?.id ?? null); });
 }
 
+
+/** A wolf with a stat block: its bite rolls +4 to hit and 2d4+2 damage. */
+const WOLF_BLOCK = {
+  ac: 13, speed: '40 ft.', abilities: { str: 12, dex: 15, con: 12, int: 3, wis: 12, cha: 6 },
+  creatureType: 'Medium beast', skills: { perception: 3 },
+  actions: [{ name: 'Bite', description: 'Melee Weapon Attack: +4 to hit, reach 5 ft., one target. Hit: 7 (2d4 + 2) piercing damage.' }],
+};
+const wolf = () => token('tok-wolf', 0, 19, { name: 'Wolf', statBlock: WOLF_BLOCK } as Partial<Token>);
+
+/** The bite's to-hit, rolled once from the token menu's Roll... and once from the stat block card. */
+async function biteBothWays() {
+  render(<MapCanvas />);
+  show(wolf());
+  fireEvent.contextMenu(surface(), square(0, 19));
+  fireEvent.click(screen.getByText('Roll...'));
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Bite \(Attack \+4\)/ })); });
+  act(() => { useStatBlockCards.getState().open('tok-wolf'); });
+  const card = screen.getByRole('region', { name: 'Wolf stat block' });
+  expect(within(card).getByText('Square 0 · 19')).toBeInTheDocument();
+  await act(async () => { fireEvent.click(within(card).getByRole('button', { name: 'To hit +4' })); });
+  return sentOf('dice.roll') as Array<Record<string, unknown>>;
+}
+
 beforeAll(() => {
   Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', { value: () => null, configurable: true });
   class RO { observe() {} unobserve() {} disconnect() {} }
@@ -233,6 +257,7 @@ beforeEach(() => {
   h.addToken.mockReset().mockImplementation((_c: string, _m: string, body: Partial<Token>) =>
     Promise.resolve({ token: { ...token('tok-new', 0, 0), ...body, id: 'tok-new' } }));
   act(() => { useGameStore.getState().clearGameState(); });
+  useStatBlockCards.setState({ cards: [], slots: 1 });
   h.set({ tableMap: TABLE, viewedMap: PREPARED });
 });
 
@@ -419,6 +444,39 @@ describe('on a map being prepared', () => {
     fireEvent.change(screen.getByPlaceholderText('e.g. 2d6+3'), { target: { value: '1d20' } });
     await act(async () => { fireEvent.click(screen.getByTitle('Roll')); });
     expect(sentOf('dice.roll')).toEqual([expect.objectContaining({ expression: '1d20', secret: true })]);
+  });
+});
+
+describe('a stat block card’s roll buttons', () => {
+  it('roll as the token menu’s Roll... does, secret while the GM prepares', async () => {
+    const [fromMenu, fromCard] = await biteBothWays();
+    expect(fromCard).toEqual(fromMenu);
+    expect(fromCard).toEqual(expect.objectContaining({ expression: '1d20+4', purpose: 'Bite Attack', characterName: 'Wolf', secret: true }));
+  });
+
+  it('open from the token card’s Stat block, and from a double-click on the token', () => {
+    h.set({ viewedMap: TABLE });
+    render(<MapCanvas />);
+    show(wolf(), token('tok-lich', 4, 19));
+    click(square(4, 19));
+    click(square(4, 19));
+    expect(screen.queryByRole('button', { name: 'Stat block' })).toBeNull();
+    expect(useStatBlockCards.getState().cards).toEqual([]);
+
+    click(square(0, 19));
+    click(square(0, 19));
+    expect(useStatBlockCards.getState().cards.map((c) => c.tokenId)).toEqual(['tok-wolf']);
+    act(() => { useStatBlockCards.getState().close('tok-wolf'); });
+    mouse.leave(surface());
+    fireEvent.click(screen.getByRole('button', { name: 'Stat block' }));
+    expect(screen.getByRole('region', { name: 'Wolf stat block' })).toBeInTheDocument();
+  });
+
+  it('roll for the whole table on its map', async () => {
+    h.set({ viewedMap: TABLE });
+    const [fromMenu, fromCard] = await biteBothWays();
+    expect(fromCard).toEqual(fromMenu);
+    expect(fromCard.secret).toBeUndefined();
   });
 });
 

@@ -1,0 +1,60 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { GameSystem, TokenLayer, TokenType, type Token } from '@/types';
+import { useGameStore } from '@/stores/gameStore';
+import StatBlockCards from '../StatBlockCards';
+import { useStatBlockCards } from '../statCardSlots';
+
+const block = {
+  ac: 13, speed: '40 ft.', abilities: { str: 12, dex: 15, con: 12, int: 3, wis: 12, cha: 6 }, skills: { perception: 3 },
+  savingThrows: { dex: 5 },
+  actions: [{ name: 'Bite', description: 'Melee Weapon Attack: +4 to hit. Hit: 7 (2d4 + 2) piercing damage.' }],
+};
+const token = (id: string, name: string, x: number, y: number): Token => ({
+  id, name, characterId: null, imageUrl: '', position: { x, y }, size: { width: 1, height: 1 }, layer: TokenLayer.TOKEN,
+  visible: true, controlledBy: null, rotation: 0, conditions: [], metadata: {}, type: TokenType.NPC, disposition: null,
+  hp: null, showHpBar: false, initiative: null, statBlock: block,
+} as Token);
+
+const place = { top: 8, right: 64, bottom: 8 };
+
+beforeEach(() => {
+  useGameStore.getState().setTokens([token('wolf', 'Wolf', 12, 4), token('skel', 'Skeleton', 16, 12)]);
+  useStatBlockCards.setState({ cards: [], slots: 2 });
+});
+
+describe('StatBlockCards', () => {
+  it('shows each open block with its square, Pin where two fit, and rolls its lines', () => {
+    const onRoll = vi.fn();
+    render(<StatBlockCards phone={false} place={place} gameSystem={GameSystem.FIFTH_EDITION} onRoll={onRoll} />);
+    act(() => { useStatBlockCards.getState().open('wolf'); useStatBlockCards.getState().open('skel'); });
+
+    const wolf = screen.getByRole('region', { name: 'Wolf stat block' });
+    expect(within(wolf).getByText('Square 12 · 4')).toBeInTheDocument();
+    expect(within(wolf).queryByRole('heading', { name: 'Wolf', level: 3 })).toBeInTheDocument();
+    fireEvent.click(within(wolf).getByRole('button', { name: 'Pin' }));
+    expect(within(wolf).getByRole('button', { name: 'Unpin' })).toHaveAttribute('aria-pressed', 'true');
+
+    fireEvent.click(within(wolf).getByRole('button', { name: 'Perception +3' }));
+    fireEvent.click(within(wolf).getByRole('button', { name: 'DEX +5' }));
+    fireEvent.click(within(wolf).getByRole('button', { name: 'Damage 2d4+2' }));
+    expect(onRoll.mock.calls.map(([t, e, p]) => [t.id, e, p])).toEqual([
+      ['wolf', '1d20+3', 'Perception Check'],
+      ['wolf', '1d20+5', 'Dexterity Saving Throw'],
+      ['wolf', '2d4+2', 'Bite Damage'],
+    ]);
+
+    fireEvent.click(within(screen.getByRole('region', { name: 'Skeleton stat block' })).getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('region', { name: 'Skeleton stat block' })).toBeNull();
+  });
+
+  it('has no Pin with one slot, and closes a card whose token goes', () => {
+    useStatBlockCards.setState({ cards: [], slots: 1 });
+    render(<StatBlockCards phone={false} place={place} gameSystem={GameSystem.FIFTH_EDITION} onRoll={vi.fn()} />);
+    act(() => { useStatBlockCards.getState().open('wolf'); });
+    expect(screen.queryByRole('button', { name: 'Pin' })).toBeNull();
+
+    act(() => { useGameStore.getState().setTokens([token('skel', 'Skeleton', 16, 12)]); });
+    expect(useStatBlockCards.getState().cards).toEqual([]);
+  });
+});
