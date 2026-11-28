@@ -12,6 +12,7 @@ import { CampaignRole, TokenLayer, TokenType, type Token } from '@/types';
 import type { MenuAction, MenuItem } from '@/components/ui/menu';
 import { gmTokenControls } from '@/utils/gmTokenMenu';
 import { ROTATION_STEP } from '@/utils/tokenRotation';
+import { TOKEN_SIZES, sizeLabel } from './tokenResize';
 
 /** What the menu's items do, each given the token the menu is open on. */
 export interface TokenMenuActions {
@@ -22,6 +23,8 @@ export interface TokenMenuActions {
   grantTemporaryHp: (token: Token) => void;
   /** Turns the token by `step` degrees, clockwise when positive. */
   rotate: (token: Token, step: number) => void;
+  /** The GM makes the token `cells` squares a side (map/tokenResize.ts). */
+  resize: (token: Token, cells: number) => void;
   /** The GM's rolls for a creature with no character. */
   rollCreature: (token: Token) => void;
   edit: (token: Token) => void;
@@ -119,6 +122,23 @@ export function tokenMenuItems(token: Token, ctx: TokenMenuContext): MenuItem[] 
     );
   }
 
+  // The GM's Size, after the turns: 1 × 1 to 4 × 4, and a size set
+  // elsewhere (a creature's 5 × 5, an old 2 × 1) shown as it is.
+  if (ctx.role === CampaignRole.GM) {
+    const current = sizeLabel(token.size);
+    const options = TOKEN_SIZES.map((n) => ({ value: String(n), label: sizeLabel({ width: n, height: n }) }));
+    const square = token.size.width === token.size.height && (TOKEN_SIZES as readonly number[]).includes(token.size.width);
+    const value = square ? String(token.size.width) : current;
+    items.push({
+      kind: 'select',
+      id: 'size',
+      label: 'Size',
+      value,
+      options: square ? options : [{ value: current, label: current }, ...options],
+      onChange: (chosen) => { if (chosen !== value) act.resize(token, Number(chosen)); },
+    });
+  }
+
   // Riding, for anyone who may move the token: off its mount, or on one.
   if (token.mountedOn && ctx.mayDismount) {
     items.push(command('dismount', 'Dismount', () => act.dismount(token)));
@@ -201,7 +221,7 @@ export function tokenMenuItems(token: Token, ctx: TokenMenuContext): MenuItem[] 
 
 /** Actions that do nothing, for asking what the menu holds without opening it. */
 const NO_ACTIONS: TokenMenuActions = {
-  viewSheet: () => undefined, rollCharacter: () => undefined, grantTemporaryHp: () => undefined, rotate: () => undefined, rollCreature: () => undefined,
+  viewSheet: () => undefined, rollCharacter: () => undefined, grantTemporaryHp: () => undefined, rotate: () => undefined, resize: () => undefined, rollCreature: () => undefined,
   edit: () => undefined, addToInitiative: () => undefined, duplicate: () => undefined, saveAsTemplate: () => undefined,
   setVisible: () => undefined, setObscured: () => undefined, setNameHidden: () => undefined, setLayer: () => undefined, moveToMap: () => undefined,
   mountOn: () => undefined, dismount: () => undefined, remove: () => undefined,

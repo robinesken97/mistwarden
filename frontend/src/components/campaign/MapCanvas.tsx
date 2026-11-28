@@ -175,6 +175,8 @@ import ConfirmDialog from '@/components/common/ConfirmDialog';
 import { canDraw, canEraseDrawing, drawingSentTo } from '@/utils/drawingRules';
 import HeldTokenBar from '@/components/campaign/HeldTokenBar';
 import TokenDetailsCard from '@/components/campaign/TokenDetailsCard';
+import TokenResizeHandle from './map/TokenResizeHandle';
+import { resizeUpdate } from './map/tokenResize';
 import MapMenuRows from '@/components/campaign/MapMenuRows';
 import { flipOntoScreen } from '@/components/ui/menu';
 import { useWallHistory } from '@/hooks/useWallHistory';
@@ -412,9 +414,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const dockHeight = useMeasuredHeight(dockContentRef, compact);
   const [hoverToken, setHoverToken] = useState<Token | null>(null);
   /**
-   * What made the last press on the map. A finger or a pen leaves no hover
-   * behind, so after one the selected token's details show in the hover
-   * card's place; after a mouse the hover card is all there is.
+   * What made the last press on the map. A mouse carrying a token keeps the
+   * square under the pointer in the corner, where the selected token's
+   * details show otherwise.
    */
   const [lastPressKind, setLastPressKind] = useState<PointerKind | null>(null);
   /**
@@ -3924,6 +3926,24 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   };
 
   /**
+   * The GM makes a token `cells` squares a side, its top-left corner kept
+   * (map/tokenResize.ts): drawn at once, taken back if the server refuses.
+   */
+  const resizeToken = async (token: Token, cells: number) => {
+    if (!campaign?.id || !currentMap?.id) return;
+    const update = resizeUpdate(token, cells, currentMap);
+    if (!update) return;
+    const mapId = currentMap.id;
+    useGameStore.getState().patchToken(token.id, update, mapId);
+    try {
+      await api.updateToken(campaign.id, mapId, token.id, update);
+    } catch (err) {
+      useGameStore.getState().patchToken(token.id, { size: token.size, position: token.position }, mapId);
+      showToast(apiErrorMessage(err) || 'Could not resize the token', 'error');
+    }
+  };
+
+  /**
    * What the token menu's items do (map/tokenMenuItems.ts). The menu closes
    * before each runs, but for the turns, which keep it open.
    */
@@ -3946,6 +3966,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     },
     grantTemporaryHp: (token) => setTemporaryHpTokenId(token.id),
     rotate: (token, step) => { rotateToken(token.id, step); },
+    resize: (token, cells) => { void resizeToken(token, cells); },
     rollCreature: (token) => setNpcRollPicker({ tokenId: token.id, at: menuPointRef.current }),
     edit: (token) => onEditToken?.(token),
     addToInitiative: (token, mapId) => socket?.emitInitiativeAdd({ tokenId: token.id, mapId }),
@@ -4284,11 +4305,12 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // What a screen reader hears of the selection: the token and its square,
   // said again as it moves. Nothing for a token the screen does not draw.
   const selectedToken = selectedShown();
-  // The selected token's details, after a finger's or a pen's press, where
-  // no hover card shows: the token as the screen draws it (in a preview, as
-  // the previewed viewer is sent it), and nothing for one it does not draw.
+  // The selected token's details, where no hover card shows: the token as
+  // the screen draws it (in a preview, as the previewed viewer is sent it),
+  // and nothing for one it does not draw. After a mouse's press too, but
+  // while it carries the token: the card holds the GM's Stat block button.
   const selectionDetails = selectedToken && !(hoverToken && hoverCoords) && selectionDetailsClosedFor !== selectedToken.id
-    && (lastPressKind === 'touch' || lastPressKind === 'pen')
+    && !(lastPressKind === 'mouse' && draggedToken)
     ? drawnTokens.find((t) => t.id === selectedToken.id) ?? null
     : null;
   const selectionAnnouncement = selectedToken
@@ -5454,6 +5476,26 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
               </button>
             )}
           </div>
+        );
+      })()}
+
+      {/* The GM's corner handle on the selected token, while no tool is up. */}
+      {(() => {
+        const token = isGM && !previewing && !draggedToken && noToolUp() ? selectedShown() : undefined;
+        if (!token || !currentMap) return null;
+        const cellPx = (currentMap.gridSize ?? 50) * mapControls.zoom;
+        const centre = tokenCentre(token, gridFrame(currentMap));
+        const width = token.size.width * cellPx;
+        const height = token.size.height * cellPx;
+        return (
+          <TokenResizeHandle
+            key={token.id}
+            box={{ left: centre.x * mapControls.zoom + mapControls.panOffset.x - width / 2, top: centre.y * mapControls.zoom + mapControls.panOffset.y - height / 2, width, height }}
+            cells={Math.max(token.size.width, token.size.height)}
+            cellPx={cellPx}
+            name={tokenDisplayName(token)}
+            onResize={(cells) => { void resizeToken(token, cells); }}
+          />
         );
       })()}
 

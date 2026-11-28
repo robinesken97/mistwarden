@@ -15,7 +15,7 @@
  */
 
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, act, within } from '@testing-library/react';
+import { render, screen, fireEvent, act, within, cleanup } from '@testing-library/react';
 import { CampaignRole, TokenLayer, TokenType, type CampaignMap, type RosterMember, type Token } from '@/types';
 import type { WallSegment } from '@/types/walls';
 import { contact, mouse } from '@/test/pointer';
@@ -290,6 +290,9 @@ function rows(): string[] {
         else if (choice instanceof HTMLParagraphElement && choice.className === SUBMENU_WAIT) out.push(`› (${choice.textContent})`);
         else throw new Error(`an unknown row in the submenu: ${choice.outerHTML}`);
       }
+    } else if (row instanceof HTMLLabelElement && row.querySelector('select')) {
+      const select = row.querySelector('select')!;
+      out.push(`${row.firstElementChild?.textContent} [${select.selectedOptions[0]?.textContent}]`);
     } else {
       throw new Error(`an unknown row: ${row.outerHTML}`);
     }
@@ -298,6 +301,8 @@ function rows(): string[] {
 }
 
 const ROTATE = ['Rotate Left [Turn 45 degrees anticlockwise]', 'Rotate Right [Turn 45 degrees clockwise]'];
+/** The GM's turns, and Size after them. */
+const GM_ROTATE = [...ROTATE, 'Size [1 × 1]'];
 /** Offered with another token on the map to ride (map/mounts.ts). */
 const MOUNT = 'Mount on…▶ (accent, opens a submenu)';
 /** The GM's items after any Roll... of the creature's, for a creature on the material plane. */
@@ -356,7 +361,7 @@ describe("the GM's token menu", () => {
 
     expect(theMenu().className).toBe(MENU);
     expect(theMenu().getAttribute('style')).toBe('left: 10px; top: 10px; visibility: visible;');
-    expect(rows()).toEqual([...ROTATE, 'Roll...', ...GM_ITEMS]);
+    expect(rows()).toEqual([...GM_ROTATE, 'Roll...', ...GM_ITEMS]);
   });
 
   it("on a player's character: the sheet and its Roll... first, and no creature's Roll...", () => {
@@ -364,7 +369,7 @@ describe("the GM's token menu", () => {
     show(hero('char-alice', 'alice'));
     rightClick(2, 19);
 
-    expect(rows()).toEqual(['View Character Sheet', 'Roll...', ...ROTATE, ...GM_ITEMS]);
+    expect(rows()).toEqual(['View Character Sheet', 'Roll...', ...GM_ROTATE, ...GM_ITEMS]);
   });
 
   it("on a creature with a character, a companion: the character's sheet and Roll... only", () => {
@@ -372,7 +377,7 @@ describe("the GM's token menu", () => {
     show(goblin({ characterId: 'char-alice' }));
     rightClick(0, 19);
 
-    expect(rows()).toEqual(['View Character Sheet', 'Roll...', ...ROTATE, ...GM_ITEMS]);
+    expect(rows()).toEqual(['View Character Sheet', 'Roll...', ...GM_ROTATE, ...GM_ITEMS]);
   });
 
   it("on a character that has left the campaign: no sheet, and the GM's own Roll... only for a creature", () => {
@@ -380,11 +385,11 @@ describe("the GM's token menu", () => {
     show(hero('char-gone', 'alice'), goblin({ characterId: 'char-gone' }));
 
     rightClick(2, 19);
-    expect(rows()).toEqual([...ROTATE, MOUNT, ...GM_ITEMS]);
+    expect(rows()).toEqual([...GM_ROTATE, MOUNT, ...GM_ITEMS]);
     fireEvent.click(document.body);
 
     rightClick(0, 19);
-    expect(rows()).toEqual([...ROTATE, MOUNT, ...GM_ITEMS]);
+    expect(rows()).toEqual([...GM_ROTATE, MOUNT, ...GM_ITEMS]);
   });
 
   it('on an object: no Roll... and no crossing to the spirit realm', () => {
@@ -392,7 +397,7 @@ describe("the GM's token menu", () => {
     show(goblin({ type: TokenType.OBJECT }));
     rightClick(0, 19);
 
-    expect(rows()).toEqual([...ROTATE, ...GM_ITEMS.filter((r) => !r.startsWith('Send to Spirit Realm'))]);
+    expect(rows()).toEqual([...GM_ROTATE, ...GM_ITEMS.filter((r) => !r.startsWith('Send to Spirit Realm'))]);
   });
 
   it('on a token with no type: a creature without a character, a player with one', () => {
@@ -400,11 +405,11 @@ describe("the GM's token menu", () => {
     show(goblin({ type: undefined }), hero('char-alice', 'alice', { type: undefined }));
 
     rightClick(0, 19);
-    expect(rows()).toEqual([...ROTATE, MOUNT, 'Roll...', ...GM_ITEMS]);
+    expect(rows()).toEqual([...GM_ROTATE, MOUNT, 'Roll...', ...GM_ITEMS]);
     fireEvent.click(document.body);
 
     rightClick(2, 19);
-    expect(rows()).toEqual(['View Character Sheet', 'Roll...', ...ROTATE, MOUNT, ...GM_ITEMS]);
+    expect(rows()).toEqual(['View Character Sheet', 'Roll...', ...GM_ROTATE, MOUNT, ...GM_ITEMS]);
   });
 
   it('on a hidden, obscured token in the spirit realm: each switch offers the way back', () => {
@@ -413,7 +418,7 @@ describe("the GM's token menu", () => {
     rightClick(0, 19);
 
     expect(rows()).toEqual([
-      ...ROTATE,
+      ...GM_ROTATE,
       'Roll...',
       'Edit Token (brand, bold)',
       'Add to Initiative (accent)',
@@ -445,7 +450,7 @@ describe("the GM's token menu", () => {
     show(goblin());
     rightClick(0, 19);
 
-    expect(rows()).toEqual([...ROTATE, 'Roll...', ...GM_ITEMS]);
+    expect(rows()).toEqual([...GM_ROTATE, 'Roll...', ...GM_ITEMS]);
   });
 });
 
@@ -472,11 +477,11 @@ describe('the token menu in Player Preview', () => {
     fireEvent.click(within(screen.getByRole('group', { name: 'As player' })).getByRole('button', { name: 'Alice' }));
 
     rightClick(2, 19);
-    expect(rows()).toEqual(['View Character Sheet', 'Roll...', ...ROTATE, MOUNT, ...GM_ITEMS]);
+    expect(rows()).toEqual(['View Character Sheet', 'Roll...', ...GM_ROTATE, MOUNT, ...GM_ITEMS]);
     fireEvent.click(document.body);
 
     rightClick(3, 10);
-    expect(rows()).toEqual([...ROTATE, MOUNT, 'Roll...', ...GM_ITEMS.map((r) => (r === 'Hide from Players' ? 'Reveal to Players' : r))]);
+    expect(rows()).toEqual([...GM_ROTATE, MOUNT, 'Roll...', ...GM_ITEMS.map((r) => (r === 'Hide from Players' ? 'Reveal to Players' : r))]);
   });
 });
 
@@ -578,7 +583,7 @@ describe('Move to Map…', () => {
     expect(rows().slice(-6)).toEqual(['---', 'Move to Map…▶ (accent, opens a submenu)', '› Map B', '› Map C', '---', 'Remove from Map (danger)']);
 
     fireEvent.click(opener);
-    expect(rows()).toEqual([...ROTATE, 'Roll...', ...GM_ITEMS]);
+    expect(rows()).toEqual([...GM_ROTATE, 'Roll...', ...GM_ITEMS]);
   });
 
   it("opens with its submenu shut on a right-click on another token while it is open", () => {
@@ -590,7 +595,7 @@ describe('Move to Map…', () => {
 
     rightClick(4, 19);
 
-    expect(rows()).toEqual([...ROTATE, MOUNT, 'Roll...', ...GM_ITEMS]);
+    expect(rows()).toEqual([...GM_ROTATE, MOUNT, 'Roll...', ...GM_ITEMS]);
   });
 
   it('lists every map while the current one is not known to the campaign', () => {
@@ -683,6 +688,36 @@ describe('what each item does', () => {
     const { closed } = await chooseOn(goblin(), 'Roll...');
     expect(screen.getByPlaceholderText('e.g. 2d6+3')).toBeInTheDocument();
     expect(closed).toBe(true);
+  });
+
+  it('Size grows the token from its top-left corner and keeps the menu open', () => {
+    render(<MapCanvas />);
+    show(goblin());
+    rightClick(0, 19);
+    fireEvent.change(within(theMenu()).getByRole('combobox', { name: 'Size' }), { target: { value: '2' } });
+
+    expect(h.api.updateToken).toHaveBeenCalledWith('campaign-1', 'map-a', 'tok-goblin', { size: { width: 2, height: 2 }, position: { x: 0, y: 18 } });
+    expect(useGameStore.getState().tokens['tok-goblin']).toMatchObject({ size: { width: 2, height: 2 }, position: { x: 0, y: 18 } });
+    expect(openMenu()).not.toBeNull();
+  });
+
+  it("the corner handle on the GM's selected token resizes it; a player has none", () => {
+    render(<MapCanvas />);
+    show(goblin());
+    act(() => { useGameStore.getState().selectToken('tok-goblin'); });
+    const handle = screen.getByRole('button', { name: 'Resize Goblin' });
+
+    fireEvent.pointerDown(handle, { pointerId: 7, button: 0, clientX: 50, clientY: 50 });
+    fireEvent.pointerMove(handle, { pointerId: 7, clientX: 160, clientY: 60 });
+    fireEvent.pointerUp(handle, { pointerId: 7 });
+    expect(h.api.updateToken).toHaveBeenCalledWith('campaign-1', 'map-a', 'tok-goblin', { size: { width: 3, height: 3 }, position: { x: 0, y: 17 } });
+
+    cleanup();
+    h.set({ userRole: 'PLAYER' });
+    render(<MapCanvas />);
+    show(goblin());
+    act(() => { useGameStore.getState().selectToken('tok-goblin'); });
+    expect(screen.queryByRole('button', { name: /^Resize/ })).toBeNull();
   });
 
   it.each([
@@ -1064,7 +1099,7 @@ describe('when a menu opens beside the map', () => {
     act(() => { vi.advanceTimersByTime(500); });
     finger.up(surface(), at(0, 19));
 
-    expect(rows()).toEqual([...ROTATE, 'Roll...', ...GM_ITEMS]);
+    expect(rows()).toEqual([...GM_ROTATE, 'Roll...', ...GM_ITEMS]);
     expect(screen.queryByText('Loading rolls…')).toBeNull();
   });
 
@@ -1101,7 +1136,7 @@ describe('when a menu opens beside the map', () => {
     act(() => { vi.advanceTimersByTime(500); });
     finger.up(surface(), at(0, 19));
 
-    expect(rows()).toEqual([...ROTATE, 'Roll...', ...GM_ITEMS]);
+    expect(rows()).toEqual([...GM_ROTATE, 'Roll...', ...GM_ITEMS]);
     expect(openCharacterMenu()).toBeNull();
   });
 });

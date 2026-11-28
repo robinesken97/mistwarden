@@ -23,7 +23,7 @@ const spy = () => vi.fn<(...args: unknown[]) => void>();
 
 function actions(): Record<keyof TokenMenuActions, Mock<(...args: unknown[]) => void>> {
   return {
-    viewSheet: spy(), rollCharacter: spy(), grantTemporaryHp: spy(), rotate: spy(), rollCreature: spy(), edit: spy(),
+    viewSheet: spy(), rollCharacter: spy(), grantTemporaryHp: spy(), rotate: spy(), resize: spy(), rollCreature: spy(), edit: spy(),
     addToInitiative: spy(), duplicate: spy(), saveAsTemplate: spy(), setVisible: spy(), setObscured: spy(), setNameHidden: spy(),
     setLayer: spy(), moveToMap: spy(), mountOn: spy(), dismount: spy(), remove: spy(),
   };
@@ -77,9 +77,9 @@ describe('what a viewer who is not the GM is offered', () => {
 describe("the GM's items", () => {
   it('on a creature: the turns, its Roll..., then every GM item with the rules between', () => {
     const items = tokenMenuItems(token(), context());
-    expect(labels(items)).toEqual(['Rotate Left', 'Rotate Right', 'Roll...', ...GM_ITEMS]);
+    expect(labels(items)).toEqual(['Rotate Left', 'Rotate Right', 'Size', 'Roll...', ...GM_ITEMS]);
     expect(ids(items)).toEqual([
-      'rotate-left', 'rotate-right', 'roll-creature', 'edit', 'add-to-initiative', 'duplicate', 'save-as-template',
+      'rotate-left', 'rotate-right', 'size', 'roll-creature', 'edit', 'add-to-initiative', 'duplicate', 'save-as-template',
       'visibility', 'identity', 'name', 'plane', 'separator-moves', 'move-to-map', 'separator-remove', 'remove',
     ]);
   });
@@ -87,7 +87,7 @@ describe("the GM's items", () => {
   it("on a character: its sheet and Roll... first, and no creature's Roll..., whatever the token's type", () => {
     for (const type of [TokenType.PLAYER, TokenType.NPC, undefined]) {
       const items = tokenMenuItems(token({ characterId: 'char-1', type }), context({ mayViewSheet: true, mayRoll: true }));
-      expect(labels(items)).toEqual(['View Character Sheet', 'Roll...', 'Rotate Left', 'Rotate Right', ...GM_ITEMS]);
+      expect(labels(items)).toEqual(['View Character Sheet', 'Roll...', 'Rotate Left', 'Rotate Right', 'Size', ...GM_ITEMS]);
       expect(ids(items).slice(0, 2)).toEqual(['view-sheet', 'roll']);
     }
   });
@@ -105,7 +105,7 @@ describe("the GM's items", () => {
 
   it('keeps an object on its plane', () => {
     expect(labels(tokenMenuItems(token({ type: TokenType.OBJECT }), context())))
-      .toEqual(['Rotate Left', 'Rotate Right', ...GM_ITEMS.filter((l) => l !== 'Send to Spirit Realm')]);
+      .toEqual(['Rotate Left', 'Rotate Right', 'Size', ...GM_ITEMS.filter((l) => l !== 'Send to Spirit Realm')]);
   });
 
   it('offers Add to Initiative only on a map', () => {
@@ -138,7 +138,7 @@ describe('Temporary HP...', () => {
 
   it("follows a creature's Roll... for the GM", () => {
     expect(labels(tokenMenuItems(token(), context({ mayGrantTemporaryHp: true }))))
-      .toEqual(['Rotate Left', 'Rotate Right', 'Roll...', 'Temporary HP...', ...GM_ITEMS]);
+      .toEqual(['Rotate Left', 'Rotate Right', 'Size', 'Roll...', 'Temporary HP...', ...GM_ITEMS]);
   });
 
   it("is never a player's on a creature, whatever the context says", () => {
@@ -201,6 +201,35 @@ describe('the waits', () => {
   it('leaves every other item without a wait', () => {
     const items = tokenMenuItems(token({ characterId: 'char-1' }), context({ mayViewSheet: true, mayRoll: true }));
     expect(items.filter((i) => i.kind === 'command' && i.busy).map((i) => i.id)).toEqual(['plane', 'move-to-map']);
+  });
+});
+
+describe('Size', () => {
+  const sizeOf = (items: MenuItem[]) => {
+    const item = items.find((i) => i.id === 'size');
+    if (!item || item.kind !== 'select') throw new Error('no Size select');
+    return item;
+  };
+
+  it('offers the GM 1 × 1 to 4 × 4 at the token’s size, and resizes on a change', () => {
+    const ctx = context();
+    const size = sizeOf(tokenMenuItems(token({ size: { width: 2, height: 2 } }), ctx));
+    expect(size.options.map((o) => o.label)).toEqual(['1 × 1', '2 × 2', '3 × 3', '4 × 4']);
+    expect(size.value).toBe('2');
+    size.onChange('2');
+    expect(ctx.actions.resize).not.toHaveBeenCalled();
+    size.onChange('3');
+    expect(ctx.actions.resize).toHaveBeenCalledWith(expect.objectContaining({ id: 'tok-1' }), 3);
+  });
+
+  it('shows a size it does not offer as it is, first', () => {
+    const size = sizeOf(tokenMenuItems(token({ size: { width: 5, height: 5 } }), context()));
+    expect(size.options.map((o) => o.label)).toEqual(['5 × 5', '1 × 1', '2 × 2', '3 × 3', '4 × 4']);
+    expect(size.value).toBe('5 × 5');
+  });
+
+  it('is never a player’s', () => {
+    expect(ids(tokenMenuItems(token(), context({ role: CampaignRole.PLAYER })))).not.toContain('size');
   });
 });
 
