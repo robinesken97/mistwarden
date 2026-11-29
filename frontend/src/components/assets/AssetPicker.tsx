@@ -85,7 +85,7 @@ export default function AssetPicker({
             <button
               type="button"
               onClick={() => onSelect(null)}
-              className="text-xs text-danger-ink hover:text-danger-ink"
+              className="touch-target inline-flex items-center justify-center text-xs text-danger-ink hover:text-danger-ink"
             >
               Clear
             </button>

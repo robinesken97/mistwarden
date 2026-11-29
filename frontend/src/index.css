@@ -158,6 +158,17 @@
     padding-left: env(safe-area-inset-left);
   }
 
+  /* The table and the signed-in banners above it (two-factor, backup codes)
+     share the screen: the shell is exactly as tall as the browser shows it,
+     the table takes what the banners leave, and the page never scrolls, so
+     the dock and the tab row stay in sight. The shell clears the notch. */
+  div:has(> [data-table-page]) {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+    padding-top: env(safe-area-inset-top);
+  }
+
   *,
   ::after,
   ::before,

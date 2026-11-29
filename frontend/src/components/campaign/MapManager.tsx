@@ -451,7 +451,7 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
     { kind: 'separator', id: 'sep' },
     {
       kind: 'command', id: 'delete', label: 'Delete…', icon: Trash2, tone: 'danger', run: () => handleDeleteClick(map),
-      busy: { active, label: 'Cannot delete the active scene' },
+      busy: { active, label: "Can't delete active scene" },
     },
   ];
   const templateMenu = (map: CampaignMap): MenuItem[] => [

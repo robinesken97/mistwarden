@@ -53,7 +53,17 @@ describe('StatBlockCards', () => {
     act(() => { useStatBlockCards.getState().open('wolf'); });
     const card = screen.getByRole('region', { name: 'Wolf stat block' });
     const header = within(card).getByTitle('Drag to move');
+    // jsdom lays nothing out: the card 360 by 500 at (500, 50), the cards' box
+    // (the map left of the rail, above the dock) from (400, 40) to (860, 700).
+    const rect = (left: number, top: number, right: number, bottom: number) => ({ left, top, right, bottom, x: left, y: top, width: right - left, height: bottom - top, toJSON: () => ({}) }) as DOMRect;
+    vi.spyOn(card, 'getBoundingClientRect').mockReturnValue(rect(500, 50, 860, 550));
+    vi.spyOn(card.closest('[data-stat-cards]')!, 'getBoundingClientRect').mockReturnValue(rect(400, 40, 860, 700));
     fireEvent.pointerDown(header, { pointerId: 3, button: 0, clientX: 100, clientY: 100 });
+    // It stays on the map: no further left, up or down than the box lets it.
+    fireEvent.pointerMove(header, { pointerId: 3, clientX: -900, clientY: -900 });
+    expect(card.style.transform).toBe('translate(-100px, -10px)');
+    fireEvent.pointerMove(header, { pointerId: 3, clientX: 60, clientY: 900 });
+    expect(card.style.transform).toBe('translate(-40px, 150px)');
     fireEvent.pointerMove(header, { pointerId: 3, clientX: 60, clientY: 130 });
     fireEvent.pointerUp(header, { pointerId: 3 });
     expect(card.style.transform).toBe('translate(-40px, 30px)');

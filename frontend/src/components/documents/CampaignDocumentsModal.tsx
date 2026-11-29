@@ -233,7 +233,7 @@ export default function CampaignDocumentsModal({ isOpen, onClose, campaignId, is
             <div className="pt-3 border-t border-moss-green/20 space-y-2">
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <span className="text-xs text-ink-secondary">Add to this campaign</span>
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-2">
                   <Button
                     type="button"
                     variant="secondary"

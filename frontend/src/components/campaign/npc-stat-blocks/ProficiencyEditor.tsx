@@ -5,13 +5,14 @@
  * Replaces a free-text key/number editor in which a GM had to know how to spell
  * "sleightOfHand", nothing tied a bonus to the ability score two fields above
  * it, and any number at all was accepted — a commoner could be given a +30
- * Wisdom save. Here every standard save and skill is listed, ticking a box
+ * Wisdom save. Here every standard save and skill is listed, pressing its P pill
  * derives the bonus from the ability modifier and the creature's proficiency
  * bonus, and an explicit override stays available for homebrew.
  */
 
 import { AlertTriangle, Pencil, RotateCcw, Trash2 } from 'lucide-react';
 import type { NpcStatBlock, ProficiencyLevel } from '@/types';
+import { cn } from '@/utils/cn';
 import { MAX_BONUS_OVERRIDE, MIN_BONUS_OVERRIDE, formatModifier } from '@/utils/rules/fifthEdition';
 import {
   getProficiencyBonus,
@@ -39,17 +40,22 @@ interface RowProps {
   onRemoveCustom?: (key: string) => void;
 }
 
+/** A row's square buttons: 40 px with a mouse, 44 on a touch screen. */
+const ROW_BUTTON = 'inline-flex size-10 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-lg text-ink-muted focus-visible:outline-2 focus-visible:outline-brand';
+/** Proficient (P) and Expertise (E) as pills, pressed while on. */
+const PILL = 'inline-flex size-10 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-full border text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-40';
+const pill = (on: boolean) => cn(PILL, on ? 'border-brand bg-brand/20 text-brand-ink' : 'border-ink/15 text-ink-muted hover:bg-ink/5');
+
 function ProficiencyRowItem({ row, kind, onSetLevel, onSetOverride, onRemoveCustom }: RowProps) {
   const isCustom = row.level === 'custom';
   const isProficient = row.level === 'proficient' || row.level === 'expertise';
-  const rowId = `${kind}-${row.key}`;
 
   return (
-    <div className="flex items-center gap-1.5 py-0.5">
-      <span className="flex-1 truncate text-[11px] text-ink" title={row.label}>
+    <div className="flex items-center gap-2 py-0.5">
+      <span className="min-w-0 flex-1 text-xs text-ink [overflow-wrap:anywhere]" title={row.label}>
         {row.label}
         {row.ability && (
-          <span className="ml-1 text-[9px] uppercase text-ink-muted">{row.ability}</span>
+          <span className="ml-1 text-xs uppercase text-ink-muted">{row.ability}</span>
         )}
       </span>
 
@@ -70,7 +76,7 @@ function ProficiencyRowItem({ row, kind, onSetLevel, onSetOverride, onRemoveCust
                 ? `Far outside what this creature's ability scores and CR support — derived would be ${formatModifier(row.derived)}`
                 : undefined
             }
-            className={`input-cozy input-cozy-number w-14 text-center text-[11px] ${
+            className={`input-cozy input-cozy-number w-14 text-center text-xs ${
               row.implausible ? 'border-warning text-warning-ink' : ''
             }`}
           />
@@ -86,9 +92,9 @@ function ProficiencyRowItem({ row, kind, onSetLevel, onSetOverride, onRemoveCust
               onClick={() => onRemoveCustom?.(row.key)}
               title="Remove this custom skill"
               aria-label={`Remove ${row.label}`}
-              className="rounded-sm p-1 text-ink-muted hover:bg-danger/10 hover:text-danger-ink"
+              className={cn(ROW_BUTTON, 'hover:bg-danger/10 hover:text-danger-ink')}
             >
-              <Trash2 className="h-3 w-3" />
+              <Trash2 className="h-4 w-4" />
             </button>
           ) : (
             <button
@@ -96,55 +102,38 @@ function ProficiencyRowItem({ row, kind, onSetLevel, onSetOverride, onRemoveCust
               onClick={() => onSetLevel(kind, row.key, 'none')}
               title={`Back to the derived value (${formatModifier(row.derived)} if proficient)`}
               aria-label={`Reset ${row.label} to derived`}
-              className="rounded-sm p-1 text-ink-muted hover:bg-moss-green/10 hover:text-brand-ink"
+              className={cn(ROW_BUTTON, 'hover:bg-moss-green/10 hover:text-brand-ink')}
             >
-              <RotateCcw className="h-3 w-3" />
+              <RotateCcw className="h-4 w-4" />
             </button>
           )}
         </>
       ) : (
         <>
-          <label
-            className="flex cursor-pointer items-center gap-1 text-[9px] uppercase text-ink-muted"
-            htmlFor={`${rowId}-prof`}
+          <button
+            type="button"
+            aria-pressed={isProficient}
+            onClick={() => onSetLevel(kind, row.key, isProficient ? 'none' : 'proficient')}
+            aria-label={`Proficient in ${row.label}`}
             title={`Proficient in ${row.label}`}
+            className={pill(isProficient)}
           >
-            <input
-              id={`${rowId}-prof`}
-              type="checkbox"
-              checked={isProficient}
-              onChange={(e) => onSetLevel(kind, row.key, e.target.checked ? 'proficient' : 'none')}
-              className="h-3 w-3 accent-moss-green"
-            />
             P
-          </label>
-
-          <label
-            className={`flex items-center gap-1 text-[9px] uppercase ${
-              isProficient ? 'cursor-pointer text-ink-muted' : 'cursor-not-allowed text-ink-muted/40'
-            }`}
-            htmlFor={`${rowId}-exp`}
-            title={
-              isProficient
-                ? `Expertise in ${row.label} — doubles the proficiency bonus`
-                : 'Requires proficiency first'
-            }
+          </button>
+          <button
+            type="button"
+            aria-pressed={row.level === 'expertise'}
+            disabled={!isProficient}
+            onClick={() => onSetLevel(kind, row.key, row.level === 'expertise' ? 'proficient' : 'expertise')}
+            aria-label={`Expertise in ${row.label}`}
+            title={isProficient ? `Expertise in ${row.label}: doubles the proficiency bonus` : 'Requires proficiency first'}
+            className={pill(row.level === 'expertise')}
           >
-            <input
-              id={`${rowId}-exp`}
-              type="checkbox"
-              checked={row.level === 'expertise'}
-              disabled={!isProficient}
-              onChange={(e) =>
-                onSetLevel(kind, row.key, e.target.checked ? 'expertise' : 'proficient')
-              }
-              className="h-3 w-3 accent-moss-green disabled:opacity-40"
-            />
             E
-          </label>
+          </button>
 
           <span
-            className={`w-8 text-right text-[11px] tabular-nums ${
+            className={`w-8 text-right text-xs tabular-nums ${
               isProficient ? 'font-semibold text-brand-ink' : 'text-ink-muted'
             }`}
           >
@@ -156,9 +145,9 @@ function ProficiencyRowItem({ row, kind, onSetLevel, onSetOverride, onRemoveCust
             onClick={() => onSetLevel(kind, row.key, 'custom')}
             title="Set this bonus by hand instead of deriving it"
             aria-label={`Override ${row.label}`}
-            className="rounded-sm p-1 text-ink-muted hover:bg-moss-green/10 hover:text-brand-ink"
+            className={cn(ROW_BUTTON, 'hover:bg-moss-green/10 hover:text-brand-ink')}
           >
-            <Pencil className="h-3 w-3" />
+            <Pencil className="h-4 w-4" />
           </button>
         </>
       )}
@@ -187,7 +176,7 @@ export default function ProficiencyEditor({ statBlock, onChange }: ProficiencyEd
           are never a mystery. */}
       <div className="rounded-cozy border border-moss-green/20 bg-parchment/40 px-2 py-1.5">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[10px] text-ink-muted">Proficiency Bonus</span>
+          <span className="text-xs text-ink-muted">Proficiency Bonus</span>
           <div className="flex items-center gap-1.5">
             <input
               type="number"
@@ -201,7 +190,7 @@ export default function ProficiencyEditor({ statBlock, onChange }: ProficiencyEd
                   setProficiencyBonusOverride(statBlock, Number.isFinite(parsed) ? parsed : 0)
                 );
               }}
-              className="input-cozy input-cozy-number w-12 text-center text-[11px]"
+              className="input-cozy input-cozy-number w-12 text-center text-xs"
             />
             {isOverridden && (
               <button
@@ -209,14 +198,14 @@ export default function ProficiencyEditor({ statBlock, onChange }: ProficiencyEd
                 onClick={() => onChange(setProficiencyBonusOverride(statBlock, null))}
                 title="Go back to the value derived from Challenge Rating"
                 aria-label="Reset proficiency bonus"
-                className="rounded-sm p-1 text-ink-muted hover:bg-moss-green/10 hover:text-brand-ink"
+                className={cn(ROW_BUTTON, 'hover:bg-moss-green/10 hover:text-brand-ink')}
               >
-                <RotateCcw className="h-3 w-3" />
+                <RotateCcw className="h-4 w-4" />
               </button>
             )}
           </div>
         </div>
-        <p className="mt-0.5 text-[9px] text-ink-muted">
+        <p className="mt-0.5 text-xs text-ink-muted">
           {isOverridden
             ? 'Set by hand — reset to follow Challenge Rating.'
             : `From CR ${statBlock.challengeRating || '0'}.`}
@@ -225,10 +214,9 @@ export default function ProficiencyEditor({ statBlock, onChange }: ProficiencyEd
 
       <section>
         <div className="mb-1 flex items-center justify-between">
-          <h4 className="text-[10px] font-semibold uppercase tracking-wide text-stone-gray">
+          <h4 className="text-xs font-semibold uppercase tracking-wide text-stone-gray">
             Saving Throws
           </h4>
-          <span className="text-[9px] uppercase text-ink-muted">P / E</span>
         </div>
         {saveRows.map((row) => (
           <ProficiencyRowItem
@@ -243,10 +231,9 @@ export default function ProficiencyEditor({ statBlock, onChange }: ProficiencyEd
 
       <section>
         <div className="mb-1 flex items-center justify-between">
-          <h4 className="text-[10px] font-semibold uppercase tracking-wide text-stone-gray">
+          <h4 className="text-xs font-semibold uppercase tracking-wide text-stone-gray">
             Skills
           </h4>
-          <span className="text-[9px] uppercase text-ink-muted">P / E</span>
         </div>
         {skillRows.map((row) => (
           <ProficiencyRowItem

@@ -4,8 +4,10 @@
  * and dice choices in a small panel, which Escape or a press outside closes.
  */
 import { it, expect, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { DisplaySettingsButton } from '../DisplaySettings';
+
+const followChoice = (name: 'Off' | 'On') => within(screen.getByRole('radiogroup', { name: 'Lights follow while dragging' })).getByRole('radio', { name });
 
 it('opens the fog and dice choices, and closes on Escape and on a press outside', () => {
   render(<DisplaySettingsButton />);
@@ -17,7 +19,7 @@ it('opens the fog and dice choices, and closes on Escape and on a press outside'
   const panel = screen.getByRole('group', { name: 'Display on this device' });
   expect(screen.getByRole('combobox', { name: 'Fog' })).toBeInTheDocument();
   expect(screen.getByRole('combobox', { name: 'Dice animation' })).toBeInTheDocument();
-  expect(screen.getByRole('checkbox', { name: 'Lights follow while dragging' })).toBeChecked();
+  expect(followChoice('On')).toBeChecked();
 
   fireEvent.pointerDown(panel);
   expect(button).toHaveAttribute('aria-expanded', 'true');
@@ -34,11 +36,11 @@ it('keeps whether carried lights follow a drag on this device', () => {
   window.localStorage.clear();
   render(<DisplaySettingsButton />);
   fireEvent.click(screen.getByRole('button', { name: 'Display on this device' }));
-  const follow = screen.getByRole('checkbox', { name: 'Lights follow while dragging' });
-  expect(follow).toBeChecked();
-  fireEvent.click(follow);
+  expect(followChoice('On')).toBeChecked();
+  fireEvent.click(followChoice('Off'));
+  expect(followChoice('Off')).toBeChecked();
   expect(window.localStorage.getItem('mistwarden.lightsFollowDrag')).toBe('off');
-  fireEvent.click(follow);
+  fireEvent.click(followChoice('On'));
   expect(window.localStorage.getItem('mistwarden.lightsFollowDrag')).toBe('on');
 });
 

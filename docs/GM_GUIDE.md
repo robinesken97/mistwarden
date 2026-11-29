@@ -235,7 +235,7 @@ In the web app, the **Grid** cell on the map's rail opens a small popover in two
 - **On** (the default): tokens stand on whole squares, as they always have. You, the GM, can still put one between squares: hold **Alt** (**Option** on a Mac) while you move it and when you put it down, or, on a touch screen, set **Place freely** to **On** in the **Grid** popover on the map's rail. It is offered only on a square grid whose tokens snap, and not while Mapmaker is on. A player's token always lands on a whole square here.
 - **Off**: anyone moving a token, players included, can stop it between squares, to a hundredth of a square. The token is drawn, sees and is seen from exactly where it stands, and a click anywhere on it picks it up. The ruler and the carried-token readout still count whole squares, rounded, and a player still cannot end a move overlapping another creature.
 - **Turning it back on** moves every token to its nearest whole square, kept on the map, and a rider onto its mount's square.
-- A **hex map** always snaps, so the box is ticked and greyed out there; switching a map to hexes turns snapping on.
+- A **hex map** always snaps, so the choice shows On and is greyed out there; switching a map to hexes turns snapping on.
 
 Changing the grid of a map whose tokens do not snap keeps each token where it stood on the picture, to a hundredth of a square, and tokens moved to another map follow that map's setting. The server decides all of this from the map and who is moving, never from the page.
 
@@ -676,7 +676,7 @@ Click any creature in the library to expand its details, then click **Place on M
 - The creature's name
 - Its stat block (viewable and editable in the quick editor)
 - Its hit points, taken from the stat block's **HP Max** (creatures with no HP recorded start at 10 — adjust in the quick editor)
-- Its HP bar **shown to players** only when its disposition is friendly or neutral; a hostile creature, or one with no disposition, keeps its hit points secret until you tick **Show HP bar to players** in Edit Token
+- Its HP bar **shown to players** only when its disposition is friendly or neutral; a hostile creature, or one with no disposition, keeps its hit points secret until you set **Show HP bar to players** to On in Edit Token
 - Its image (if one has been associated)
 - Default disposition from the template (hostile, friendly, or neutral)
 - Display mode from the template (pog, top-down, or full-art)
@@ -1382,7 +1382,7 @@ Fog of war covers your map and lets you reveal it a piece at a time, so players 
 
 ### Turning Fog On or Off
 
-Fog is a per-map setting, and **a new map starts with it off**. Tick **Fog of war on this map** at the top of the **Fog of War** panel, or the **Fog of War** box in **Edit scene**, to turn it on; the map is fully covered until you reveal something. Untick it to switch fog off for that map: players see the whole map at once (dynamic lighting, if on, still applies). What you had revealed is kept, so turning fog back on shows the same areas as before.
+Fog is a per-map setting, and **a new map starts with it off**. Tick **Fog of war on this map** at the top of the **Fog of War** panel, or **Fog of war** in **Edit scene**, to turn it on; the map is fully covered until you reveal something. Untick it to switch fog off for that map: players see the whole map at once (dynamic lighting, if on, still applies). What you had revealed is kept, so turning fog back on shows the same areas as before.
 
 Maps made before this setting existed have fog on, exactly as they always did.
 
@@ -1648,12 +1648,12 @@ The history belongs to the map it was made on. Switching to another map starts w
 Dynamic lighting is off on a new map, unless the map was imported from a Universal VTT file that brought lights. To enable it:
 
 1. Open the **Scenes** panel and choose **Edit…** in the **⋯** menu on your scene's card
-2. In **Edit scene**, tick **Enable Dynamic Lighting**
+2. In **Edit scene**, set **Dynamic lighting** to On
 3. Click **Save Changes**
 
 Once enabled, players only see the areas their characters have line of sight to, and within that, only what is lit or within their darkvision. The rest of the map is black.
 
-A player sees through the tokens they control, and nothing else. A player who controls no token on the map sees all of it black, with **Global Illumination** on or off, and a line at the foot of their map tells them they have no token to see through and to ask you for one. Give them control of a token on the map and the line goes. The **As player** view shows you the same line while you preview that player.
+A player sees through the tokens they control, and nothing else. A player who controls no token on the map sees all of it black, with **Global light** on or off, and a line at the foot of their map tells them they have no token to see through and to ask you for one. Give them control of a token on the map and the line goes. The **As player** view shows you the same line while you preview that player.
 
 The same goes for a token while you carry it. A player sees it move only while it is somewhere they can see: carry it out of their sight and it leaves their map at that point, carry it into their sight and it appears there.
 
@@ -1661,9 +1661,9 @@ Sight is worked out from the middle of each token. A Large or Huge token sees fr
 
 *Screenshot pending — Map settings with Dynamic Lighting checkbox.*
 
-### Global Illumination
+### Global light
 
-**Global Illumination** is a per-map switch, in **Edit scene** and at the top of the **Lights** panel. With it on, everything in a token's line of sight counts as lit, so walls are all that limit what a player sees; lights only add glow. With it off, lights and darkvision decide: a player sees what their tokens' darkvision reaches, plus whatever a light source lights, and the square they stand on.
+**Global light** is a per-map switch, in **Edit scene** and at the top of the **Lights** panel. With it on, everything in a token's line of sight counts as lit, so walls are all that limit what a player sees; lights only add glow. With it off, lights and darkvision decide: a player sees what their tokens' darkvision reaches, plus whatever a light source lights, and the square they stand on.
 
 New maps start with it off. Maps made before it existed have it on, which is exactly how lighting always worked for them, so nothing changes at your table until you untick it. When you do, the Lights panel warns you if there are no lights on the map yet: until you place one, or give the party darkvision, players see almost nothing.
 
@@ -1671,7 +1671,7 @@ New maps start with it off. Maps made before it existed have it on, which is exa
 
 On a map with dynamic lighting, the places a player's tokens have seen stay on that player's map, greyed and darkened, until they can see them again. Each player has their own memory of a map, kept on the server, so it survives a reload and a change of device, and it is never used to decide what the server sends them: it only greys in map artwork they already had. The GM view never shows it; use **As player ▾** to see a player's, either by picking the player or by picking a token they control. The preview keeps up with that memory as it grows, and it adds to it: move a player's token while previewing them and the ground it sees is remembered for that player, whether or not they are connected. Only where a token is put down counts: picking a player's token up and carrying it about shows the player the token moving, but reveals nothing to them and adds nothing to their memory until you put it down, and nothing at all if you put it back.
 
-- **Remember Explored Areas** in **Edit scene** switches it per map. New maps start with it off; maps from before it existed have it on.
+- **Remember explored areas** in **Edit scene** switches it per map. New maps start with it off; maps from before it existed have it on.
 - **Reset explored areas** at the bottom of the **Fog of War** panel forgets what every player has seen of the map (it asks for a second click). Their view right now is unchanged; only the grey memory goes.
 
 ### Darkvision
@@ -1682,7 +1682,7 @@ Set it in the **Token Manager** when placing a token, or afterwards from **Edit 
 
 A 5E character sheet has a **Darkvision (ft)** box. When you change it, every token linked to that character on your maps takes it as its darkvision, converted to each map's feet per square; placing a token for the character fills it in too. A player's own entry stays on the sheet: the token's darkvision field shows it to you as **Sheet: 60 ft** with an **Apply** button. Changing a map's feet per square later does not rescale its tokens, and a value you set on one token by hand is overwritten the next time you change the sheet's value.
 
-> **Tip:** With no darkvision and no lights nearby, a player sees only the square their token stands on. If that is not what you want for a map, tick **Global Illumination** in the map's settings (see above).
+> **Tip:** With no darkvision and no lights nearby, a player sees only the square their token stands on. If that is not what you want for a map, turn on **Global light** in the map's settings (see above).
 
 ### Light Sources
 
@@ -1716,7 +1716,7 @@ Two practical consequences when you are building a map:
   room behind one *is* visible from outside. That is the tool for "you can see
   the lamp burning through the shutters".
 
-> Maps made before 1.5.0 have **Global Illumination** on, so a lit room is
+> Maps made before 1.5.0 have **Global light** on, so a lit room is
 > visible to everyone with line of sight into it, as it always was. Untick it
 > in **Edit scene** to make lights and darkvision decide what a player sees.
 
@@ -1754,7 +1754,7 @@ A carried light lights things for a player only while they can see the token car
 As GM you always see all walls, all tokens and the full map. To see what a player is actually seeing:
 
 - Open **As player ▾** in the top bar (it appears when dynamic lighting or fog of war is on, and stays pressed while you preview), then pick whose eyes to look through: **Follow my selection** (below), a player under **Players**, or a single token under **Tokens**; **Back to GM view** ends the preview
-- Your canvas switches to that view: the chosen tokens' darkvision, the lights they can see, the doors they can actually see (in their line of sight and lit, within their darkvision, or under Global Illumination), the fog exactly as it is revealed, and the ground that player remembers, kept up to date as their token moves. Tokens that view would not have been sent are not drawn
+- Your canvas switches to that view: the chosen tokens' darkvision, the lights they can see, the doors they can actually see (in their line of sight and lit, within their darkvision, or under Global light), the fog exactly as it is revealed, and the ground that player remembers, kept up to date as their token moves. Tokens that view would not have been sent are not drawn
 - Your tool panels stay, so you can place lights and walls while watching the result. The light markers are hidden, as they are for players, so to select or move a light, return to your own view first. In the same way a click picks up only a token the preview shows, so to move a hidden creature, return to your own view
 - The preview is on the plane that viewer is on: a player whose token you have sent to the spirit layer is previewed in the spirit realm, with the spirit layer image, the spirit tint and only spirit-plane tokens, seeing through their spirit token, exactly as their own screen shows it. So is a single token on the spirit layer (the picker marks those *(spirit)*), and every view while the spirit layer is open to everyone. **All player tokens** stays on the material plane unless the spirit layer is open to everyone
 - The preview shows exactly what that viewer is sent, the hover card and a token being moved included: a creature's hit points only once its HP bar is on, and an obscured token as the grey shape. **All player tokens** masks every obscured token, since nobody at a shared screen is its sole controller

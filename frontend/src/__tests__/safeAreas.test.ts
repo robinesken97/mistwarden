@@ -32,8 +32,11 @@ describe('the safe areas', () => {
     }
   });
 
+  // The shell around the table, which the signed-in banners share, pads it.
   it('has the table pad its own top, its parts their sides and foot', () => {
     expect(campaignPage).toContain('data-table-page=""');
-    expect(campaignPage).toContain('pt-[env(safe-area-inset-top)]');
+    const shell = /div:has\(> \[data-table-page\]\)\s*\{([^}]*)\}/.exec(indexCss)?.[1] ?? '';
+    expect(shell).toContain('padding-top: env(safe-area-inset-top)');
+    expect(shell).toContain('height: 100dvh');
   });
 });

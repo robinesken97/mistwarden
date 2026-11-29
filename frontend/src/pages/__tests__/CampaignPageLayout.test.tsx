@@ -291,8 +291,11 @@ describe('the desktop arrangement, from 1,024 px wide', () => {
   it('is as tall as the screen shows, toolbar or not', async () => {
     await openPage();
     const page = document.querySelector('header')!.closest<HTMLElement>('[data-table-page]')!;
-    expect(page.className.split(/\s+/)).toContain('h-dvh');
+    // The shell around it is 100dvh (index.css); the page takes what the
+    // signed-in banners leave of it, so it never scrolls under them.
+    expect(page.className.split(/\s+/)).toEqual(expect.arrayContaining(['flex-1', 'min-h-0']));
     expect(page.className.split(/\s+/)).not.toContain('h-screen');
+    expect(page.className.split(/\s+/)).not.toContain('h-dvh');
   });
 
   // The GM's tools are in the top bar's Library list. The page decides by the

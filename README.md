@@ -58,7 +58,7 @@ All pictures are taken in the built-in practice campaign, whose map and pictures
 
 ### Vision and fog
 - Fog of war by box, brush or lasso, with rounded edges and drifting mist (the mist can be set still or flat per device).
-- Dynamic lighting: walls, doors and windows with raycast line of sight, lights with presets and colours, global-illumination switch per map.
+- Dynamic lighting: walls, doors and windows with raycast line of sight, lights with presets and colours, Global light switch per map.
 - Darkvision per token, with carried lights (a torch or lantern that follows its token); lights update live while you drag them.
 - Explored areas are remembered per player and can be reset.
 - Hidden tokens and fog are filtered on the server; players are not sent what they cannot see.

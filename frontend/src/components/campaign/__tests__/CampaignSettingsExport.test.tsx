@@ -8,7 +8,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import type { Campaign } from '@/types';
 
 const { showToast, downloadCampaignExport } = vi.hoisted(() => ({ showToast: vi.fn(), downloadCampaignExport: vi.fn() }));
@@ -50,7 +50,7 @@ describe('Export Campaign', () => {
     downloadCampaignExport.mockResolvedValue('saved');
     render(<CampaignSettingsModal onDeleted={() => undefined} isOpen onClose={() => undefined} />);
 
-    fireEvent.click(screen.getByRole('switch', { name: 'Include audio assets' }));
+    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Include audio assets' })).getByRole('radio', { name: 'On' }));
     fireEvent.click(exportButton());
 
     await waitFor(() => expect(showToast).toHaveBeenCalledWith('Campaign exported successfully', 'success'));

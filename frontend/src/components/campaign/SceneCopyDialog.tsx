@@ -1,14 +1,15 @@
 // ============================================
 // SceneCopyDialog: Duplicate scene, Duplicate template and Save as template
 //
-// A dialog 400 px wide, a sheet of the same rows on a phone: the copy's
+// A dialog 400 px wide, a sheet of the same rows on a phone (with a grip; a
+// drag down past 30 percent of it closes it, as a BottomSheet's): the copy's
 // Name, then what comes along as three two-segment choices, Tokens (Leave
 // out | Copy), Fog (Reset | Copy) and Drawings (Leave out | Copy), all Copy
 // to start with, and a line on what always comes along. It always sends all
 // three choices, never leaving one to the server's default.
 // ============================================
 
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import FloatingLayer from '@/components/ui/FloatingLayer';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
@@ -17,6 +18,7 @@ import { useTableLayout } from '@/contexts/LayoutContext';
 import { MAP_LIMITS } from '@/constants/mapLimits';
 import type { DuplicateMapRequest } from '@/types';
 import { cn } from '@/utils/cn';
+import { CLOSE_DRAG_SHARE } from '@/components/campaign/compact/BottomSheet';
 
 export type SceneCopyKind = 'duplicate' | 'duplicateTemplate' | 'saveAsTemplate';
 
@@ -58,6 +60,7 @@ export default function SceneCopyDialog({ kind, sourceName, tableName, onSubmit,
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const trapRef = useFocusTrap(true, () => { if (!busy) onClose(); });
+  const dragFrom = useRef<number | null>(null);
 
   useEffect(() => {
     document.getElementById(nameId)?.focus();
@@ -95,6 +98,23 @@ export default function SceneCopyDialog({ kind, sourceName, tableName, onSubmit,
             phone ? 'max-h-[calc(100dvh-1rem)] rounded-t-2xl pb-[calc(1rem+env(safe-area-inset-bottom))]' : 'max-h-[90dvh] max-w-[25rem] rounded-xl',
           )}
         >
+          {phone && (
+            <div
+              aria-hidden="true"
+              data-sheet-handle=""
+              onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); dragFrom.current = e.clientY; }}
+              onPointerUp={(e) => {
+                const from = dragFrom.current;
+                dragFrom.current = null;
+                const sheetPx = trapRef.current?.getBoundingClientRect().height ?? 0;
+                if (from !== null && !busy && e.clientY - from > sheetPx * CLOSE_DRAG_SHARE) onClose();
+              }}
+              onPointerCancel={() => { dragFrom.current = null; }}
+              className="-mt-4 flex h-11 shrink-0 touch-none items-start justify-center pt-[15px]"
+            >
+              <span className="block h-1.5 w-10 rounded-full bg-ink-muted/40" />
+            </div>
+          )}
           <form onSubmit={(e) => { void submit(e); }} className="contents">
             <div className="-mt-3 -mr-3 flex items-center gap-2">
               <h2 id={titleId} className="min-w-0 flex-1 font-heading text-lg leading-6 font-bold text-brand-ink">{TEXT[kind].title}</h2>

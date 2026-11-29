@@ -10,7 +10,8 @@
 // resizes, and as its items change.
 //
 // The Admin Panel's tabs below 1024 px, the compact Draw strip's tools and
-// the compact Dice panel's quick rolls carry it.
+// the compact Dice panel's quick rolls carry it. A list that scrolls up and
+// down (axis 'y', the rail's popovers) fades at its top and foot the same way.
 // ============================================
 
 import { useCallback, useEffect, useState, type RefCallback, type RefObject } from 'react';
@@ -20,10 +21,14 @@ import { cn } from '@/utils/cn';
 /** Which ends of a sideways row have more beyond them. */
 export type ScrollMore = 'none' | 'start' | 'end' | 'both';
 
+/** A row scrolls sideways ('x') or a list up and down ('y'). */
+export type ScrollAxis = 'x' | 'y';
+
 /** Which ends of `row` have more beyond them, as it is scrolled now. */
-export function scrollMore(row: HTMLElement): ScrollMore {
-  const start = row.scrollLeft > 1;
-  const end = row.scrollLeft + row.clientWidth < row.scrollWidth - 1;
+export function scrollMore(row: HTMLElement, axis: ScrollAxis = 'x'): ScrollMore {
+  const [at, shown, all] = axis === 'y' ? [row.scrollTop, row.clientHeight, row.scrollHeight] : [row.scrollLeft, row.clientWidth, row.scrollWidth];
+  const start = at > 1;
+  const end = at + shown < all - 1;
   return start && end ? 'both' : start ? 'start' : end ? 'end' : 'none';
 }
 
@@ -41,9 +46,17 @@ const FADE_BELOW_LG: Record<Exclude<ScrollMore, 'none'>, string> = {
   both: 'max-lg:[mask-image:linear-gradient(to_right,transparent,black_4rem,black_calc(100%_-_4rem),transparent)]',
 };
 
-/** The row's fade for `more`, if it has more past an end; `belowLg` draws it below 1024 px only. */
-export function scrollFade(more: ScrollMore, { belowLg = false }: { belowLg?: boolean } = {}): string | undefined {
+/** A list's fade at its top, its foot or both, 3rem long. */
+const FADE_Y: Record<Exclude<ScrollMore, 'none'>, string> = {
+  start: '[mask-image:linear-gradient(to_bottom,transparent,black_3rem)]',
+  end: '[mask-image:linear-gradient(to_top,transparent,black_3rem)]',
+  both: '[mask-image:linear-gradient(to_bottom,transparent,black_3rem,black_calc(100%_-_3rem),transparent)]',
+};
+
+/** The row's fade for `more`, if it has more past an end; `belowLg` draws it below 1024 px only; `axis` 'y' fades a list's top and foot. */
+export function scrollFade(more: ScrollMore, { belowLg = false, axis = 'x' }: { belowLg?: boolean; axis?: ScrollAxis } = {}): string | undefined {
   if (more === 'none') return undefined;
+  if (axis === 'y') return FADE_Y[more];
   return (belowLg ? FADE_BELOW_LG : FADE)[more];
 }
 
@@ -53,7 +66,7 @@ export function scrollFade(more: ScrollMore, { belowLg = false }: { belowLg?: bo
  * label changes). Put `ref` on the row; `rowRef`, given, is kept pointing at
  * it too.
  */
-export function useScrollMore<T extends HTMLElement>(rowRef?: RefObject<T | null>): { ref: RefCallback<T>; more: ScrollMore } {
+export function useScrollMore<T extends HTMLElement>(rowRef?: RefObject<T | null>, axis: ScrollAxis = 'x'): { ref: RefCallback<T>; more: ScrollMore } {
   const [row, setRow] = useState<T | null>(null);
   const [more, setMore] = useState<ScrollMore>('none');
 
@@ -67,7 +80,7 @@ export function useScrollMore<T extends HTMLElement>(rowRef?: RefObject<T | null
       setMore('none');
       return undefined;
     }
-    const measure = () => setMore(scrollMore(row));
+    const measure = () => setMore(scrollMore(row, axis));
     measure();
     row.addEventListener('scroll', measure, { passive: true });
     const resized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
@@ -79,7 +92,7 @@ export function useScrollMore<T extends HTMLElement>(rowRef?: RefObject<T | null
       resized?.disconnect();
       changed?.disconnect();
     };
-  }, [row]);
+  }, [row, axis]);
 
   return { ref, more };
 }

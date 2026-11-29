@@ -60,7 +60,7 @@ import {
   type ReactNode,
 } from 'react';
 import { AnimatePresence, motion, useIsPresent, type TargetAndTransition, type Transition } from 'framer-motion';
-import { X } from 'lucide-react';
+import { X, type LucideIcon } from 'lucide-react';
 import FloatingLayer from '@/components/ui/FloatingLayer';
 import { menuShown } from '@/components/ui/openMenus';
 import { isAnyTrapOpen, useFocusTrap } from '@/hooks/useFocusTrap';
@@ -225,6 +225,8 @@ export interface BottomSheetProps {
   open: boolean;
   /** The sheet's heading, which names it. */
   title: string;
+  /** An icon before the heading, as the same window has on a wide screen. */
+  icon?: LucideIcon;
   height: SheetHeight;
   /** Called by the X, Escape, the backdrop, a drag down and the browser's Back. */
   onClose: () => void;
@@ -237,7 +239,7 @@ export interface BottomSheetProps {
   children: ReactNode;
 }
 
-export function BottomSheet({ open, title, height, onClose, onHeightChange, edges, id, children }: BottomSheetProps) {
+export function BottomSheet({ open, title, icon: Icon, height, onClose, onHeightChange, edges, id, children }: BottomSheetProps) {
   const sideways = useMediaQuery(SIDEWAYS_QUERY);
   const modal = height === 'full';
   const rootRef = useSheet(open, modal, onClose);
@@ -316,9 +318,10 @@ export function BottomSheet({ open, title, height, onClose, onHeightChange, edge
   if (dragOffset !== null) place.transform = `translateY(${dragOffset}px)`;
 
   const handleBar = <span aria-hidden="true" className="block h-1.5 w-10 rounded-full bg-ink-muted/40" />;
-  // The handle is drawn 20 px tall, and takes a press 44 px tall: from the
-  // sheet's top edge, which cuts off anything above it, to 16 px below.
-  const handleClass = "relative mx-auto mt-2 flex h-5 w-16 shrink-0 touch-none items-center justify-center rounded-full after:absolute after:-inset-x-2 after:-top-2 after:-bottom-4 after:content-['']";
+  // The handle is 44 px tall from the sheet's top edge, its bar drawn where
+  // a 20 px handle 8 px down would draw it; its lower 16 px lie over the
+  // header (-mb-4), which stays where it was.
+  const handleClass = 'relative mx-auto -mb-4 flex h-11 w-16 shrink-0 touch-none items-start justify-center rounded-full pt-[15px]';
 
   return (
     <FloatingLayer>
@@ -374,6 +377,7 @@ export function BottomSheet({ open, title, height, onClose, onHeightChange, edge
             ))}
 
           <div className={cn('flex shrink-0 items-center gap-2 pl-4 pr-2', sideways && 'pt-1')}>
+            {Icon && <Icon className="size-5 shrink-0 text-brand-ink" aria-hidden="true" />}
             <h2
               ref={headingRef}
               id={titleId}

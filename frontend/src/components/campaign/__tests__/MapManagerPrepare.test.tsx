@@ -197,6 +197,6 @@ describe("the card's action row", () => {
     const village = await card('Village');
     expect(within(village).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['More for Village']);
     fireEvent.click(within(village).getByRole('button', { name: 'More for Village' }));
-    expect(screen.getByRole('menuitem', { name: 'Cannot delete the active scene' })).toBeDisabled();
+    expect(screen.getByRole('menuitem', { name: "Can't delete active scene" })).toBeDisabled();
   });
 });

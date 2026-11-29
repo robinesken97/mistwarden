@@ -25,6 +25,7 @@ import { PAINT_COLOURS, pickedColour } from './map/paint/paintColours';
 import { DrawnPictureRefused, uploadDrawnPicture } from '@/services/drawnPicture';
 import MapGridPreview from './MapGridPreview';
 import MapDimensionField from './MapDimensionField';
+import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import MapGridShapeFields from './MapGridShapeFields';
 import type { GridType } from '@/utils/tokenCentre';
 
@@ -421,7 +422,7 @@ export default function CreateMapModal({
                   {drawing && (
                     <div>
                       <span className="block text-sm font-medium text-stone-gray mb-2">Background colour</span>
-                      <div className="flex flex-wrap gap-1.5">
+                      <div className="flex flex-wrap gap-2">
                         {PAINT_COLOURS.map((colour) => (
                           <button
                             key={colour.value}
@@ -482,7 +483,7 @@ export default function CreateMapModal({
                             key={v}
                             type="button"
                             onClick={() => setFeetPreset(v)}
-                            className={`px-3 py-1.5 rounded-lg text-sm transition-colors border ${
+                            className={`min-h-10 pointer-coarse:min-h-11 px-3 py-1.5 rounded-lg text-sm transition-colors border ${
                               feetPreset === v
                                 ? 'bg-moss-green text-brand-text border-moss-green'
                                 : 'bg-paper-white text-stone-gray border-moss-green/30 hover:border-moss-green/60'
@@ -494,7 +495,7 @@ export default function CreateMapModal({
                         <button
                           type="button"
                           onClick={() => setFeetPreset('custom')}
-                          className={`px-3 py-1.5 rounded-lg text-sm transition-colors border ${
+                          className={`min-h-10 pointer-coarse:min-h-11 px-3 py-1.5 rounded-lg text-sm transition-colors border ${
                             feetPreset === 'custom'
                               ? 'bg-moss-green text-brand-text border-moss-green'
                               : 'bg-paper-white text-stone-gray border-moss-green/30 hover:border-moss-green/60'
@@ -522,7 +523,7 @@ export default function CreateMapModal({
                     <div>
                       <label className="block text-xs font-medium text-stone-gray mb-2">Diagonal Movement</label>
                       <div className="space-y-2">
-                        <label className="flex items-start gap-3 cursor-pointer group">
+                        <label className="touch-target flex items-start gap-3 cursor-pointer group">
                           <input
                             type="radio"
                             name="diagonalRule-create"
@@ -531,14 +532,14 @@ export default function CreateMapModal({
                             onChange={() => setDiagonalRule('flat')}
                             className="mt-0.5 accent-moss-green"
                           />
-                          <div>
+                          <div className="flex-1">
                             <span className="text-sm text-stone-gray group-hover:text-brand-ink transition-colors">
                               Flat — every square costs the same
                             </span>
                             <p className="text-xs text-stone-gray">{GAME_SYSTEM_SHORT_LABELS[GameSystem.FIFTH_EDITION]} default</p>
                           </div>
                         </label>
-                        <label className="flex items-start gap-3 cursor-pointer group">
+                        <label className="touch-target flex items-start gap-3 cursor-pointer group">
                           <input
                             type="radio"
                             name="diagonalRule-create"
@@ -547,7 +548,7 @@ export default function CreateMapModal({
                             onChange={() => setDiagonalRule('alternating')}
                             className="mt-0.5 accent-moss-green"
                           />
-                          <div>
+                          <div className="flex-1">
                             {/* At the Grid Scale chosen: 10/20/10/20 ft on 10 ft squares. */}
                             <span className="text-sm text-stone-gray group-hover:text-brand-ink transition-colors">
                               Alternating — {diagonalStepCosts(feetPerSquare, 'alternating').join('/')} ft diagonals
@@ -561,26 +562,19 @@ export default function CreateMapModal({
 
                     {/* Tokens snap to grid: a hex map always snaps */}
                     <div>
-                      <label className={`flex items-start gap-3 group ${squareGrid ? 'cursor-pointer' : 'opacity-50'}`}>
-                        <input
-                          type="checkbox"
-                          checked={!squareGrid || snapTokens}
-                          disabled={!squareGrid}
-                          onChange={(e) => setSnapTokens(e.target.checked)}
-                          className="mt-0.5 w-4 h-4 accent-moss-green"
-                          aria-describedby="snap-tokens-note-create"
-                        />
-                        <div>
-                          <span className="text-sm text-stone-gray group-hover:text-brand-ink transition-colors">
-                            Tokens snap to grid
-                          </span>
-                          <p id="snap-tokens-note-create" className="text-xs text-stone-gray">
-                            {!squareGrid
-                              ? 'A hex map always snaps: every token stands on one hex.'
-                              : 'Off, anyone can stop a token between squares. On, tokens stand on whole squares; the GM can still place one freely by holding Alt.'}
-                          </p>
-                        </div>
-                      </label>
+                      <ChoiceSegments
+                        label="Tokens snap to grid"
+                        value={!squareGrid || snapTokens ? 'on' : 'off'}
+                        disabled={!squareGrid}
+                        onChange={(v) => setSnapTokens(v === 'on')}
+                        options={[['off', 'Off'], ['on', 'On']]}
+                        describedBy="snap-tokens-note-create"
+                      />
+                      <p id="snap-tokens-note-create" className="text-xs text-stone-gray mt-1">
+                        {!squareGrid
+                          ? 'A hex map always snaps: every token stands on one hex.'
+                          : 'Off, anyone can stop a token between squares. On, tokens stand on whole squares; the GM can still place one freely by holding Alt.'}
+                      </p>
                     </div>
                   </div>
                 </div>
@@ -634,7 +628,7 @@ export default function CreateMapModal({
                       step="0.05"
                       value={previewZoom}
                       onChange={(e) => setPreviewZoom(parseFloat(e.target.value))}
-                      className="flex-1 accent-moss-green cursor-pointer"
+                      className="flex-1 pointer-coarse:h-11 accent-moss-green cursor-pointer"
                       aria-label="Preview zoom level"
                     />
                     <ZoomIn className="w-4 h-4 text-stone-gray shrink-0" />

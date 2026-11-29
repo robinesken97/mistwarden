@@ -122,11 +122,12 @@ describe('the light colour box', () => {
 });
 
 // The setting is written one way wherever a user reads or hears its name: the
-// Lights panel, Edit Map and the message when a change fails. Only what a
+// Lights panel, Edit scene and the message when a change fails, as Global
+// light; its old name, Global Illumination, is shown nowhere. Only what a
 // page may show or speak is read, a JSX text or a string's or a template's
 // text, such as a label, an aria-label, a title or a message; comments and
 // code are left alone.
-describe('the name Global Illumination', () => {
+describe('the name Global light', () => {
   const sources = import.meta.glob<string>(['/src/**/*.{ts,tsx}', '!/src/**/__tests__/**', '!/src/**/*.test.{ts,tsx}'], { query: '?raw', import: 'default', eager: true });
 
   /** The text in a source a page may show or speak: JSX text, and string and template text. */
@@ -153,14 +154,13 @@ describe('the name Global Illumination', () => {
     expect(shownText('/sample.tsx', sample)).toEqual(['Lit', 'Global illumination', 'Global illumination', 'Could not change ', 'x', ' global illumination']);
   });
 
-  it('is spelled Global Illumination wherever a page shows it', () => {
+  it('is spelled Global light wherever a page shows it, and Global Illumination nowhere', () => {
     expect(Object.keys(sources)).toContain('/src/components/campaign/GmLightControls.tsx');
-    // Only a source with the word in it can show it: the rest are not parsed.
-    const naming = Object.entries(sources).filter(([, source]) => /illumination/i.test(source));
+    // Only a source with either name in it can show it: the rest are not parsed.
+    const naming = Object.entries(sources).filter(([, source]) => /global (illumination|light\b)/i.test(source));
     expect(naming.map(([file]) => file)).toContain('/src/components/campaign/GmLightControls.tsx');
-    const others = naming.flatMap(([file, source]) =>
-      shownText(file, source).flatMap((text) =>
-        [...text.matchAll(/global illumination/gi)].filter((m) => m[0] !== 'Global Illumination').map((m) => `${file}: ${m[0]}`)));
-    expect(others).toEqual([]);
+    const shown = naming.flatMap(([file, source]) => shownText(file, source).map((text) => [file, text] as const));
+    expect(shown.flatMap(([file, text]) => [...text.matchAll(/global illumination/gi)].map((m) => `${file}: ${m[0]}`))).toEqual([]);
+    expect(shown.flatMap(([file, text]) => [...text.matchAll(/global light\b/gi)].filter((m) => m[0] !== 'Global light').map((m) => `${file}: ${m[0]}`))).toEqual([]);
   });
 });

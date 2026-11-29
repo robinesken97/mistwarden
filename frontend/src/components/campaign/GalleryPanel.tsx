@@ -20,7 +20,7 @@ import { AssetScope, AssetType, type GalleryPicture } from '@/types';
 import { UPLOAD_EXTENSIONS } from '@/constants/uploadTypes';
 
 const pill = (on: boolean) =>
-  `touch-hit px-2 py-0.5 text-xs rounded-full border transition-colors ${
+  `touch-hit px-4 py-0.5 text-xs rounded-full border transition-colors ${
     on ? 'bg-warm-amber/25 border-warm-amber text-accent-ink' : 'border-warm-amber/30 text-warm-gray hover:bg-warm-amber/10'
   }`;
 
@@ -236,7 +236,7 @@ export default function GalleryPanel() {
                   {thumb(p)}
                   <div className="flex-1 min-w-0 flex flex-col gap-1">
                     <div className="flex items-center gap-1">
-                      <span className="flex-1 min-w-0 text-sm truncate" title={p.name}>{p.name}</span>
+                      <span className="flex-1 min-w-0 text-sm break-words" title={p.name}>{p.name}</span>
                       <button type="button" onClick={() => rename(p)} aria-label={`Rename ${p.name}`} title="Rename" className="touch-target inline-flex items-center justify-center p-1 text-warm-gray hover:text-accent-ink">
                         <Pencil className="w-3.5 h-3.5" />
                       </button>

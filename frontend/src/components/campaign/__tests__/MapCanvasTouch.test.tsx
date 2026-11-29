@@ -1842,6 +1842,20 @@ describe('the details of the selected token', () => {
     expect(screen.getByText('Bat')).toBeInTheDocument();
   });
 
+  // The GM's tap takes the token up; the next tap on it puts it down where it
+  // is, and is a re-tap too (the iPad report: a token tapped again after its
+  // menu closed showed nothing).
+  it('come back on a re-tap of a token the GM holds', () => {
+    render(<MapCanvas />);
+    show(wolf());
+    tap(1, square(4, 19));
+
+    fireEvent.click(close());
+    expect(screen.queryByRole('button', { name: 'Close details' })).toBeNull();
+    tap(2, square(4, 19));
+    expect(close()).toBeInTheDocument();
+  });
+
   it('stay closed while nothing selects a token again', () => {
     h.set({ userRole: 'PLAYER' });
     render(<MapCanvas />);

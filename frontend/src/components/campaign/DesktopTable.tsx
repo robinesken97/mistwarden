@@ -120,7 +120,7 @@ function LibraryTile({ icon: Icon, label, tour, onSelect }: { icon: LucideIcon; 
       className="flex h-16 min-w-0 flex-col items-center justify-center gap-1 rounded-xl bg-ink/5 px-1 text-xs font-medium text-ink hover:bg-brand/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
     >
       <Icon className="w-5 h-5 shrink-0" aria-hidden="true" />
-      <span className="max-w-full truncate">{label}</span>
+      <span className="max-w-full text-center leading-tight">{label}</span>
     </button>
   );
 }
@@ -421,7 +421,7 @@ export default function DesktopTable({
         !panel.open && dragHeight === null && 'invisible',
       )}
     >
-      {/* The grip: drag between folded, 40 % and tall; a tap switches 40 % and tall. */}
+      {/* The grip: drag between folded, 40 % and tall; a tap switches 40 % and tall. 44 px tall for a finger. */}
       <div
         role="button"
         tabIndex={0}
@@ -436,7 +436,7 @@ export default function DesktopTable({
           e.preventDefault();
           dock.choose({ open: true, party: dock.party, size: dock.size === 'mid' ? 'tall' : 'mid' });
         }}
-        className="flex h-5 shrink-0 cursor-grab touch-none items-center justify-center focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
+        className="flex h-5 pointer-coarse:h-11 shrink-0 cursor-grab touch-none items-center justify-center focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
       >
         <span className="h-1 w-9 rounded-full bg-ink/25" aria-hidden="true" />
       </div>
