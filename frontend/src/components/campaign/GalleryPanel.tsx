@@ -9,7 +9,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Images, Upload, Trash2, Pencil, Loader2 } from 'lucide-react';
+import { Images, Upload, Trash2, Pencil, Loader2, FolderInput, Eye, EyeOff } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import api from '@/services/api';
@@ -20,7 +20,7 @@ import { AssetScope, AssetType, type GalleryPicture } from '@/types';
 import { UPLOAD_EXTENSIONS } from '@/constants/uploadTypes';
 
 const pill = (on: boolean) =>
-  `touch-hit px-4 py-0.5 text-xs rounded-full border transition-colors ${
+  `touch-hit px-3 py-0.5 text-xs rounded-full border transition-colors ${
     on ? 'bg-warm-amber/25 border-warm-amber text-accent-ink' : 'border-warm-amber/30 text-warm-gray hover:bg-warm-amber/10'
   }`;
 
@@ -128,6 +128,8 @@ export default function GalleryPanel() {
     if (folder !== null && folder.trim() !== (picture.folder ?? '')) void change(picture, { folder: folder.trim() });
   };
 
+  /** How many players see a picture: all of them when it is shown to everyone. */
+  const sharedWith = (p: { shownToAll?: boolean; shownTo?: string[] | null }) => (p.shownToAll ? players.length || 1 : (p.shownTo ?? []).filter((id) => players.some((m) => m.userId === id)).length);
   const toggleAll = (picture: GalleryPicture) =>
     void change(picture, picture.shownToAll ? { shownToAll: false } : { shownToAll: true, shownTo: [] });
 
@@ -145,7 +147,7 @@ export default function GalleryPanel() {
       type="button"
       onClick={() => setViewing(picture)}
       title={`Open ${picture.name}`}
-      className="shrink-0 w-14 h-14 rounded-cozy overflow-hidden border border-warm-amber/30 bg-parchment/40"
+      className="block shrink-0 size-20 pointer-coarse:size-14 rounded-cozy overflow-hidden border border-warm-amber/30 bg-parchment/40"
     >
       <img src={picture.thumbnailUrl} alt={picture.name} className="w-full h-full object-cover" loading="lazy" />
     </button>
@@ -227,28 +229,43 @@ export default function GalleryPanel() {
 
         {isGm && folders.map((folder) => (
           <details key={folder || '(none)'} open className="group">
-            <summary className="touch-target flex items-center gap-1 cursor-pointer text-xs font-semibold uppercase tracking-wide text-warm-gray">
-              {folder || 'No folder'} <span className="font-normal">({pictures.filter((p) => (p.folder ?? '') === folder).length})</span>
+            {/* The folder's name as written, and its count in a pill of its own. */}
+            <summary className="touch-target flex items-center gap-2 cursor-pointer text-xs font-semibold tracking-wide text-warm-gray">
+              {folder || 'No folder'}
+              <span className="rounded-full bg-ink/10 px-2 py-0.5 font-medium tabular-nums">{pictures.filter((p) => (p.folder ?? '') === folder).length}</span>
             </summary>
-            <ul className="mt-2 flex flex-col gap-4">
+            <ul className="mt-3 mb-5 flex flex-col gap-5">
               {pictures.filter((p) => (p.folder ?? '') === folder).map((p) => (
-                <li key={p.id} className="flex gap-3">
-                  {thumb(p)}
-                  <div className="flex-1 min-w-0 flex flex-col gap-1.5">
-                    {/* The three actions alike: 32 px tall, 44 to a finger. */}
-                    <div className="flex items-center gap-1">
-                      <span className="flex-1 min-w-0 text-sm break-words" title={p.name}>{p.name}</span>
-                      <button type="button" onClick={() => rename(p)} aria-label={`Rename ${p.name}`} title="Rename" className="touch-target inline-flex items-center justify-center h-8 min-w-8 pointer-coarse:min-w-11 px-1.5 rounded-[10px] hover:bg-warm-amber/10 text-warm-gray hover:text-accent-ink">
-                        <Pencil className="w-3.5 h-3.5" />
+                <li key={p.id} className="grid grid-cols-[auto_minmax(0,1fr)] grid-rows-[minmax(2rem,auto)_minmax(0,1fr)_auto] pointer-coarse:grid-rows-[minmax(2.25rem,auto)_1.25rem_auto] gap-x-3 pointer-coarse:gap-y-1">
+                  {/* Beside the picture and as tall as it: the name row at its top, the pills at its
+                      foot, evenly apart. On a touch screen the larger buttons leave too little room
+                      beside it, so the picture stands beside the name and status, the pills under both. */}
+                  <div className="row-span-3 pointer-coarse:row-span-2">{thumb(p)}</div>
+                  {/* The three actions alike, outlined: 32 px (36 on a touch screen, with a 44-px hit area), the icon half the box. */}
+                    <div className="flex items-center gap-2">
+                      {/* 16 px to the first button, as the last one keeps from the panel's edge; 8 between the buttons. */}
+                      <span className="flex-1 min-w-0 mr-2 text-sm break-words" title={p.name}>{p.name}</span>
+                      <button type="button" onClick={() => rename(p)} aria-label={`Rename ${p.name}`} title="Rename" className="touch-hit inline-flex shrink-0 items-center justify-center size-8 pointer-coarse:size-9 rounded-[10px] border border-ink/20 hover:bg-warm-amber/10 text-warm-gray hover:text-accent-ink">
+                        <Pencil className="size-4 pointer-coarse:size-[18px]" />
                       </button>
-                      <button type="button" onClick={() => refile(p)} aria-label={`Move ${p.name} to another folder`} title="Move to folder" className="touch-target inline-flex items-center justify-center h-8 min-w-8 pointer-coarse:min-w-11 px-1.5 rounded-[10px] hover:bg-warm-amber/10 text-warm-gray hover:text-accent-ink text-xs">
-                        Folder
+                      <button type="button" onClick={() => refile(p)} aria-label={`Move ${p.name} to another folder`} title="Move to folder" className="touch-hit inline-flex shrink-0 items-center justify-center size-8 pointer-coarse:size-9 rounded-[10px] border border-ink/20 hover:bg-warm-amber/10 text-warm-gray hover:text-accent-ink">
+                        <FolderInput className="size-4 pointer-coarse:size-[18px]" />
                       </button>
-                      <button type="button" onClick={() => setRemoving(p)} aria-label={`Remove ${p.name}`} title="Remove" className="touch-target inline-flex items-center justify-center h-8 min-w-8 pointer-coarse:min-w-11 px-1.5 rounded-[10px] hover:bg-warm-amber/10 text-warm-gray hover:text-danger-ink">
-                        <Trash2 className="w-3.5 h-3.5" />
+                      <button type="button" onClick={() => setRemoving(p)} aria-label={`Remove ${p.name}`} title="Remove" className="touch-hit inline-flex shrink-0 items-center justify-center size-8 pointer-coarse:size-9 rounded-[10px] border border-ink/20 hover:bg-warm-amber/10 text-warm-gray hover:text-danger-ink">
+                        <Trash2 className="size-4 pointer-coarse:size-[18px]" />
                       </button>
                     </div>
-                    <div className="flex flex-wrap gap-1.5" role="group" aria-label={`Who sees ${p.name}`}>
+                    {/* Who sees it now, said plainly; the pills under it are what changes it. */}
+                    {/* Midway between the name's text (centred in its 32 px row) and the pills: 3 px up from the track's middle. */}
+                    <p className="relative -top-[3px] pointer-coarse:top-0 m-0 inline-flex items-center gap-1.5 self-center text-xs">
+                      {sharedWith(p) === 0 ? (
+                        <span className="inline-flex items-center gap-1 text-ink-muted"><EyeOff className="w-3.5 h-3.5" aria-hidden="true" />Hidden from players</span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 font-medium text-accent-ink"><Eye className="w-3.5 h-3.5" aria-hidden="true" />{p.shownToAll ? 'Shown to everyone' : `Shown to ${sharedWith(p)} ${sharedWith(p) === 1 ? 'player' : 'players'}`}</span>
+                      )}
+                    </p>
+                    <div className="flex flex-wrap items-center gap-1.5 self-end pointer-coarse:col-span-2 pointer-coarse:mt-2" role="group" aria-label={`Who sees ${p.name}`}>
+                      <span className="text-xs text-ink-muted">Show to</span>
                       <button type="button" aria-pressed={!!p.shownToAll} onClick={() => toggleAll(p)} className={pill(!!p.shownToAll)}>
                         Everyone
                       </button>
@@ -261,7 +278,6 @@ export default function GalleryPanel() {
                         );
                       })}
                     </div>
-                  </div>
                 </li>
               ))}
             </ul>

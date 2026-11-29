@@ -125,6 +125,12 @@ interface GameState {
    */
   selectedTokenId: string | null;
   /**
+   * Every selected token, the primary (`selectedTokenId`) among them: one
+   * for a click, more for the Select tool's box or a Shift-click. Empty
+   * exactly when nothing is selected.
+   */
+  selectedTokenIds: readonly string[];
+  /**
    * Characters' hit points by character id, seeded from the roster and
    * kept current by `character.hp.updated`. Read by the roster and the
    * map's HP bars; here so a change in a fight re-renders only those.
@@ -212,6 +218,10 @@ interface GameState {
   setPeekToken: (tokenId: string | null, source: 'tracker' | 'map') => void;
   /** Select a token on the map, or nothing. */
   selectToken: (tokenId: string | null) => void;
+  /** Select these tokens (the primary is `primary`, else the first), or nothing for an empty list. */
+  selectTokens: (tokenIds: readonly string[], primary?: string) => void;
+  /** Add a token to the selection, as its primary, or take it out. */
+  toggleTokenSelected: (tokenId: string) => void;
   /** `character.hp.updated`: one character's hit points. */
   setCharacterHp: (characterId: string, hp: CharacterHpInfo) => void;
   /** The roster's answer: every character it lists that has hit points. */
@@ -253,6 +263,14 @@ interface GameState {
  */
 export const MAX_HELD_TOKEN_EVENTS = 2000;
 
+/** The selection, less the tokens `keep` refuses; the primary moves to the last kept one when it goes. */
+function keptSelection(s: Pick<GameState, 'selectedTokenId' | 'selectedTokenIds'>, keep: (id: string) => boolean) {
+  const ids = s.selectedTokenIds.filter(keep);
+  const primary = s.selectedTokenId !== null && keep(s.selectedTokenId) ? s.selectedTokenId : ids[ids.length - 1] ?? null;
+  if (ids.length === s.selectedTokenIds.length && primary === s.selectedTokenId) return {};
+  return { selectedTokenIds: ids, selectedTokenId: primary };
+}
+
 export const useGameStore = create<GameState>((set, get) => ({
   heldAt: {},
   tokens: {},
@@ -264,6 +282,7 @@ export const useGameStore = create<GameState>((set, get) => ({
   peekTokenId: null,
   peekSource: null,
   selectedTokenId: null,
+  selectedTokenIds: [],
   characterHp: {},
   characterIcons: {},
   onlineUserIds: new Set(),
@@ -281,7 +300,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       tokensMapId: mapId,
       tokenOrder: list.map((t) => t.id),
       heldAt: {},
-      selectedTokenId: s.selectedTokenId !== null && list.some((t) => t.id === s.selectedTokenId) ? s.selectedTokenId : null,
+      ...keptSelection(s, (id) => list.some((t) => t.id === id)),
       ...(expected ? { loadingTokensOf: null, heldTokenEvents: [] } : {}),
     }));
     for (const apply of held) apply();
@@ -357,7 +376,7 @@ export const useGameStore = create<GameState>((set, get) => ({
         tokens,
         tokenOrder: s.tokenOrder.filter((id) => id !== tokenId),
         heldAt: withoutKey(s.heldAt, tokenId),
-        selectedTokenId: s.selectedTokenId === tokenId ? null : s.selectedTokenId,
+        ...keptSelection(s, (id) => id !== tokenId),
       };
     }),
 
@@ -384,7 +403,23 @@ export const useGameStore = create<GameState>((set, get) => ({
   },
 
   selectToken: (tokenId) => {
-    if (get().selectedTokenId !== tokenId) set({ selectedTokenId: tokenId });
+    const s = get();
+    if (s.selectedTokenId !== tokenId || s.selectedTokenIds.length > 1) set({ selectedTokenId: tokenId, selectedTokenIds: tokenId === null ? [] : [tokenId] });
+  },
+
+  selectTokens: (tokenIds, primary) => {
+    const ids = [...new Set(tokenIds)];
+    set({ selectedTokenIds: ids, selectedTokenId: primary !== undefined && ids.includes(primary) ? primary : ids[0] ?? null });
+  },
+
+  toggleTokenSelected: (tokenId) => {
+    const ids = get().selectedTokenIds;
+    if (!ids.includes(tokenId)) {
+      set({ selectedTokenIds: [...ids, tokenId], selectedTokenId: tokenId });
+      return;
+    }
+    const rest = ids.filter((id) => id !== tokenId);
+    set({ selectedTokenIds: rest, selectedTokenId: rest[rest.length - 1] ?? null });
   },
 
   setCharacterHp: (characterId, hp) => set((s) => ({ characterHp: { ...s.characterHp, [characterId]: hp } })),
@@ -433,7 +468,7 @@ export const useGameStore = create<GameState>((set, get) => ({
   clearGameState: () =>
     set({
       tokens: {}, tokensMapId: null, loadingTokensOf: null, heldTokenEvents: [],
-      tokenOrder: [], heldAt: {}, combat: EMPTY_COMBAT, peekTokenId: null, peekSource: null, selectedTokenId: null,
+      tokenOrder: [], heldAt: {}, combat: EMPTY_COMBAT, peekTokenId: null, peekSource: null, selectedTokenId: null, selectedTokenIds: [],
       characterHp: {}, characterIcons: {}, onlineUserIds: new Set(), drawings: [], drawingsMapId: null,
       sessionTab: storedSessionTab(), unreadChat: 0,
     }),
@@ -556,6 +591,11 @@ export function useTokenInitiative(tokenId: string | null): number | null | unde
 /** The pointed-at token, whichever side is pointing — for the tracker's row tint. */
 export function usePeekTokenId(): string | null {
   return useGameStore((s) => s.peekTokenId);
+}
+
+/** Every token this page has selected, the primary among them. */
+export function useSelectedTokenIds(): readonly string[] {
+  return useGameStore((s) => s.selectedTokenIds);
 }
 
 /** The token this page has selected, or null. */

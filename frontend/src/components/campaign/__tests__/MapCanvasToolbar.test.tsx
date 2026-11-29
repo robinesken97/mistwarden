@@ -235,7 +235,7 @@ describe("the rail's names", () => {
       // The Measure card beside its cell is not the rail's: its Close has a title of its own.
       const cells = within(rail()).getAllByRole('button').filter((b) => !b.closest('section') && b.closest('[data-rail-cell]'));
       expect(cells.map((b) => b.getAttribute('aria-label'))).toEqual([
-        'Zoom out', 'Zoom in', 'Fit map', 'Grid', 'Measure', 'Spell area', 'Ping', 'Draw', 'Spirit Layer', 'GM tools',
+        'Zoom out', 'Zoom in', 'Fit map', 'Grid', 'Measure', 'Spell area', 'Ping', 'Draw', 'Select tokens', 'Spirit Layer', 'GM tools',
       ]);
       for (const button of cells) {
         expect(button).not.toHaveAttribute('title');
@@ -456,24 +456,24 @@ describe('the rail', () => {
     mapIsTall(800);
 
     expect(rail()).toHaveAttribute('data-rail-columns', '1');
-    expect(railNames()).toEqual(['Zoom out', 'Zoom in', 'Fit map', 'Grid', 'Measure', 'Spell area', 'Ping', 'Draw', 'Spirit Layer', 'GM tools']);
+    expect(railNames()).toEqual(['Zoom out', 'Zoom in', 'Fit map', 'Grid', 'Measure', 'Spell area', 'Ping', 'Draw', 'Select tokens', 'Spirit Layer', 'GM tools']);
     const column = rail().lastElementChild!;
     // The zoom between its buttons, and a line before Measure and before GM tools.
     const cells = Array.from(column.children).map((c) => c.getAttribute('aria-hidden') === 'true' ? '---' : c.getAttribute('aria-label') ?? c.querySelector('button')?.getAttribute('aria-label') ?? c.textContent);
-    expect(cells).toEqual(['Zoom out', 'Zoom 100%, click to type a zoom', 'Zoom in', 'Fit map', 'Grid', '---', 'Measure', 'Spell area', 'Ping', 'Draw', 'Spirit Layer', '---', 'GM tools']);
+    expect(cells).toEqual(['Zoom out', 'Zoom 100%, click to type a zoom', 'Zoom in', 'Fit map', 'Grid', '---', 'Measure', 'Spell area', 'Ping', 'Draw', 'Select tokens', 'Spirit Layer', '---', 'GM tools']);
   });
 
-  // One column of a mouse's 11 cells is 498 pixels; with 16 to spare it no longer fits a map 500 tall.
+  // One column of a mouse's 12 cells is 542 pixels; with 16 to spare it no longer fits a map 550 tall.
   it('goes to two columns on a short map: the tools inside, the view and the GM’s layers outside', () => {
     render(<MapCanvas />);
-    mapIsTall(500);
+    mapIsTall(550);
 
     expect(rail()).toHaveAttribute('data-rail-columns', '2');
     const [inner, outer] = Array.from(rail().children) as HTMLElement[];
-    expect(railNames(inner)).toEqual(['Measure', 'Spell area', 'Ping', 'Draw', 'Spirit Layer']);
+    expect(railNames(inner)).toEqual(['Measure', 'Spell area', 'Ping', 'Draw', 'Select tokens', 'Spirit Layer']);
     expect(railNames(outer)).toEqual(['Zoom out', 'Zoom in', 'Fit map', 'Grid', 'GM tools']);
 
-    mapIsTall(520);
+    mapIsTall(560);
     expect(rail()).toHaveAttribute('data-rail-columns', '1');
   });
 
@@ -481,7 +481,7 @@ describe('the rail', () => {
   it('gives a player the view and the tools, and no layers of the GM', () => {
     h.set({ userRole: 'PLAYER' });
     render(<MapCanvas />);
-    expect(railNames()).toEqual(['Zoom out', 'Zoom in', 'Fit map', 'Grid', 'Measure', 'Spell area', 'Ping']);
+    expect(railNames()).toEqual(['Zoom out', 'Zoom in', 'Fit map', 'Grid', 'Measure', 'Spell area', 'Ping', 'Select tokens']);
   });
 
   it('offers only the view with no map open', () => {

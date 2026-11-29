@@ -177,8 +177,8 @@ Before you can use a map in your campaign, it needs to live in the **Asset Libra
 
 Once your map is in the asset library:
 
-1. Inside your campaign, choose **Library ▾ › Scenes** in the top bar
-2. The **Scenes** panel opens. On a wide screen it sits in the left panel slot beside the tab column and no tab is lit; **×** returns you to the tab that was open. On a tablet or phone it opens as a sheet
+1. Inside your campaign, open the **Scenes** tab (or **Library ▾ › Scenes** in the top bar; on a phone **⋯ › Library › Scenes**)
+2. The **Scenes** panel opens. On a wide screen it sits in the left panel slot beside the tab column with the **Scenes** tab lit; **×** returns you to the tab that was open. On a phone it opens as a sheet
 3. Click **Create scene**, then **From a map picture**, pick your uploaded image (or click **Upload New** to add one, choosing where it goes as below) and check the grid settings. Or choose **Blank scene** to draw one in CozyVTT (see [Drawing a map](#drawing-a-map)), or **From template ›** to start from a [scene template](#scene-templates)
 4. The scene is now available to switch to at any time
 
@@ -245,7 +245,7 @@ No map ready for the scene? Draw one in CozyVTT: a room or a clearing sketched w
 
 **Making one**
 
-1. Open **Library ▾ › Scenes** and click **Create scene**.
+1. Open the **Scenes** tab and click **Create scene**.
 2. Choose **Blank scene**.
 3. Fill in the map's name, its **Width** and **Height** in grid squares, its **Detail (pixels per square)** (70 at first), the **Grid Settings**, and a **Background colour**: parchment at first, one of the colours offered, or any colour with **Another colour**.
 4. Click **Create scene**. CozyVTT puts a blank picture of that colour in the campaign's Asset Library, and opens the new map on your screen only, as **Open to prepare** does (see [Preparing a map while the table plays](#preparing-a-map-while-the-table-plays)), with **Mapmaker** on (below). Your players stay where they are. When it is ready, click **Bring everyone here** on the banner, or **Set active** in the Scenes panel.

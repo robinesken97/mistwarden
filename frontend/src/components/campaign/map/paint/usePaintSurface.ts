@@ -2127,7 +2127,8 @@ export function usePaintSurface(options: PaintSurfaceOptions) {
       }
       return true;
     }
-    if (action && action.kind !== 'shortcuts') return true;
+    // S is the map's Select tool only while Mapmaker is off; here it is Mapmaker's own Select, below.
+    if (action && action.kind !== 'shortcuts' && action.kind !== 'select') return true;
     const chosen = onMap && !ctrl && !e.altKey ? TOOL_KEYS.get(letter) : undefined;
     if (chosen) {
       setSettings((prev) => ({ ...prev, tool: chosen }));

@@ -1,4 +1,4 @@
-import { MessageCircle, Dices, ListOrdered, PlayCircle, NotebookPen, Images, Users, type LucideIcon } from 'lucide-react';
+import { MessageCircle, Dices, ListOrdered, PlayCircle, NotebookPen, Images, Users, Map as MapIcon, type LucideIcon } from 'lucide-react';
 
 /**
  * The session panels (`SessionPanels.tsx`), in the order their tabs show
@@ -29,8 +29,11 @@ export const SESSION_TAB_LOOKS: Record<SessionTab, { label: string; icon: Lucide
  * The wide layout's tab column (DesktopTable.tsx), top to bottom: the session
  * panels with Party, today's left column, after Initiative. Session is named
  * Table there; the compact layout keeps its own bar and names (B2 moves it).
+ * Scenes, last, is the GM's only and not a session panel: it shows the
+ * Library's Scenes panel (tableChromeStore's `library`), so it is not stored
+ * as the open tab, and a phone keeps it in ⋯ with the rest of Library.
  */
-export const WIDE_TABS = ['chat', 'dice', 'initiative', 'party', 'notes', 'gallery', 'session'] as const;
+export const WIDE_TABS = ['chat', 'dice', 'initiative', 'party', 'notes', 'gallery', 'session', 'scenes'] as const;
 
 export type WideTab = (typeof WIDE_TABS)[number];
 
@@ -38,7 +41,13 @@ export const WIDE_TAB_LOOKS: Record<WideTab, { label: string; icon: LucideIcon }
   ...SESSION_TAB_LOOKS,
   party: { label: 'Party', icon: Users },
   session: { label: 'Table', icon: PlayCircle },
+  scenes: { label: 'Scenes', icon: MapIcon },
 };
+
+/** The tabs `layout` shows: Scenes only for the GM, and not on a phone, where Library lives in ⋯. */
+export function wideTabsFor(isGM: boolean, phone: boolean): readonly WideTab[] {
+  return isGM && !phone ? WIDE_TABS : WIDE_TABS.filter((tab) => tab !== 'scenes');
+}
 
 /**
  * The Chat tab's badge for `count` unread messages: what it shows, at most

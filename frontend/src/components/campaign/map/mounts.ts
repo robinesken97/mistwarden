@@ -63,7 +63,20 @@ export function keepCoupledOnMap(
   // follower to the nearest hex on the map on its own.
   if (isHexGrid(gridFrame(map))) return nearestHexOnMap(square, gridFrame(map));
   if (ids.size < 2) return square;
-  const group = tokens.filter((t) => ids.has(t.id));
+  return keepGroupOnMap(tokens.filter((t) => ids.has(t.id)), token, square, map);
+}
+
+/**
+ * Where `token` goes when put down on `square` with `group` keeping its
+ * places beside it: the step shortened so the whole group stays on the map.
+ * Square maps only: a hex map has no box to keep.
+ */
+export function keepGroupOnMap(
+  group: readonly Token[],
+  token: Token,
+  square: { x: number; y: number },
+  map: MapGrid
+): { x: number; y: number } {
   const at = (t: Token) => ({ x: square.x + t.position.x - token.position.x, y: square.y + t.position.y - token.position.y });
   const left = Math.min(...group.map((t) => at(t).x));
   const top = Math.min(...group.map((t) => at(t).y));

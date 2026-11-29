@@ -29,15 +29,22 @@ export function setTokenNameMode(mode: TokenNameMode): void {
 /** A token narrower than this on screen, in CSS pixels, gets no plate. */
 export const NAME_PLATE_MIN_TOKEN_PX = 28;
 
-const FONT = "600 11px 'Inter', system-ui, sans-serif";
-const HEIGHT = 17;
-const PAD_X = 6;
+const FONT = "600 12px 'Inter', system-ui, sans-serif";
+const HEIGHT = 20;
+const PAD_X = 8;
 const MAX_TEXT = 120;
 /** Room for the GM's hidden-name mark, left of the name. */
-const MARK = 13;
+const MARK = 14;
 
 /** Each name as it fits a plate, with its width: measured once, not every frame. */
 const fitted = new Map<string, { text: string; width: number }>();
+/** The font's cap height, which centres a name in its plate; measured with the widths. */
+let capHeight: number | null = null;
+// A width measured before the web font arrived is the fallback font's, which left
+// the plate's sides uneven: measure again once fonts have loaded.
+if (typeof document !== 'undefined' && document.fonts) {
+  document.fonts.addEventListener('loadingdone', () => { fitted.clear(); capHeight = null; });
+}
 
 function fit(ctx: CanvasRenderingContext2D, name: string): { text: string; width: number } {
   const known = fitted.get(name);
@@ -95,8 +102,10 @@ export function drawNamePlate(ctx: CanvasRenderingContext2D, x: number, y: numbe
     ctx.stroke();
   }
   ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
+  // Centred on the capitals, not on 'middle', which sits Inter a pixel or two low.
+  ctx.textBaseline = 'alphabetic';
+  if (capHeight === null) capHeight = ctx.measureText('H').actualBoundingBoxAscent || 9;
   ctx.fillStyle = hidden ? 'rgba(244, 241, 234, 0.8)' : '#f4f1ea';
-  ctx.fillText(text, left + PAD_X + mark, HEIGHT / 2 + 0.5);
+  ctx.fillText(text, left + PAD_X + mark, (HEIGHT + capHeight) / 2);
   ctx.restore();
 }

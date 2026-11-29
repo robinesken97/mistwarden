@@ -25,6 +25,17 @@ Fixes from the first table test of 1.1.0.
 - The stat block card's header keeps the same space above the name as at its sides.
 - "No map loaded" was shown twice; the hint now says to open a scene when the campaign has some, and tells a player the GM has not opened one.
 
+### Added (follow-up)
+
+- **Select** tool on the map's rail (key `S`): drag a box to select several tokens, Shift/Cmd-click to add or take one out; drag one to move them all (offsets kept, snapped and kept on the map, permissions per token), the arrow keys move them all; the GM's bar shows the count with Hide/Reveal and Remove for all, and `H` hides or reveals them all. Touch: with the tool on, one finger draws the box.
+- **Scenes** tab for the GM in the tab column and the tablet dock (Library ▾ › Scenes stays; on a phone it stays in ⋯ › Library).
+
+### Fixed (follow-up)
+
+- Token Manager: equal picture tiles, pictures shown whole, one picked style for every tile, None as a circle; number fields without spin arrows.
+- Gallery: folder names keep their case with a count pill; outlined, evenly spaced action buttons with a folder icon; the sharing state said plainly (Hidden from players / Shown to …) with the pills under "Show to"; rows aligned with their picture.
+- Token name plates: 12 px text centred on its capitals, more room at the sides, measured again once the font has loaded.
+
 ## [1.1.0] - 2026-11-29
 
 The first feature release: a map-first layout, a campaign gallery, 3D dice, hex grids, spell areas, a spell library, practice campaign with guided tours, optional AI writing help and an MCP server for building scenes. Upgrading needs no manual step; the database migrations run on start.

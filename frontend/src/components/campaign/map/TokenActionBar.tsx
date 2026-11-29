@@ -33,11 +33,13 @@ export function barPlace(
 }
 
 /** The bar beside the token at `anchor` (the token's centre x and its top and bottom edges on the map). */
-export function TokenActionBar({ actions, anchor, bounds, label }: {
+export function TokenActionBar({ actions, anchor, bounds, label, caption }: {
   actions: BarAction[];
   anchor: { x: number; top: number; bottom: number };
   bounds: { width: number; height: number };
   label: string;
+  /** Shown before the buttons: how many tokens a selection of several holds. */
+  caption?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -45,7 +47,7 @@ export function TokenActionBar({ actions, anchor, bounds, label }: {
     const el = ref.current;
     if (el && (el.offsetWidth !== size.width || el.offsetHeight !== size.height)) setSize({ width: el.offsetWidth, height: el.offsetHeight });
     // Its size follows the number of buttons (and a touch screen's larger ones).
-  }, [actions.length, size.width, size.height]);
+  }, [actions.length, caption, size.width, size.height]);
   const place = barPlace(anchor, size, bounds);
   return (
     <div
@@ -59,6 +61,7 @@ export function TokenActionBar({ actions, anchor, bounds, label }: {
       // The map under it takes no press from the bar.
       onPointerDown={(e) => e.stopPropagation()}
     >
+      {caption && <span className="self-center whitespace-nowrap px-2 text-sm font-medium text-ink-secondary">{caption}</span>}
       {actions.map(({ id, label: name, icon: Icon, run, danger }) => (
         <button
           key={id}

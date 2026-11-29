@@ -861,6 +861,7 @@ describe('the keyboard shortcuts the guides list', () => {
     Enter: 'enter',
     Esc: 'escape',
     '?': 'question mark',
+    S: 'press s for',
   };
   it("are each named in the map's screen-reader hint", () => {
     const hint = /export const MAP_KEYS_HINT =\s*'([^']*)'/.exec(source)?.[1];
