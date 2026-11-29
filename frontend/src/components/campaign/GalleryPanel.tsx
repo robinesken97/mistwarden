@@ -147,7 +147,7 @@ export default function GalleryPanel() {
       type="button"
       onClick={() => setViewing(picture)}
       title={`Open ${picture.name}`}
-      className="block shrink-0 size-20 pointer-coarse:size-16 rounded-cozy overflow-hidden border border-warm-amber/30 bg-parchment/40"
+      className="block shrink-0 size-20 pointer-coarse:size-14 rounded-cozy overflow-hidden border border-warm-amber/30 bg-parchment/40"
     >
       <img src={picture.thumbnailUrl} alt={picture.name} className="w-full h-full object-cover" loading="lazy" />
     </button>
@@ -236,22 +236,22 @@ export default function GalleryPanel() {
             </summary>
             <ul className="mt-3 mb-5 flex flex-col gap-5">
               {pictures.filter((p) => (p.folder ?? '') === folder).map((p) => (
-                <li key={p.id} className="grid grid-cols-[auto_minmax(0,1fr)] grid-rows-[2rem_minmax(0,1fr)_auto] pointer-coarse:grid-rows-[2.75rem_1.25rem_auto] gap-x-3">
+                <li key={p.id} className="grid grid-cols-[auto_minmax(0,1fr)] grid-rows-[2rem_minmax(0,1fr)_auto] pointer-coarse:grid-rows-[2.25rem_1.25rem_auto] gap-x-3">
                   {/* Beside the picture and as tall as it: the name row at its top, the pills at its
                       foot, evenly apart. On a touch screen the larger buttons leave too little room
                       beside it, so the picture stands beside the name and status, the pills under both. */}
                   <div className="row-span-3 pointer-coarse:row-span-2">{thumb(p)}</div>
-                  {/* The three actions alike, outlined: 32 px, 44 to a finger. */}
+                  {/* The three actions alike, outlined: 32 px (36 on a touch screen, with a 44-px hit area), the icon half the box. */}
                     <div className="flex items-center gap-1">
                       <span className="flex-1 min-w-0 text-sm break-words" title={p.name}>{p.name}</span>
-                      <button type="button" onClick={() => rename(p)} aria-label={`Rename ${p.name}`} title="Rename" className="inline-flex shrink-0 items-center justify-center size-8 pointer-coarse:size-11 rounded-[10px] border border-ink/20 hover:bg-warm-amber/10 text-warm-gray hover:text-accent-ink">
-                        <Pencil className="w-3.5 h-3.5" />
+                      <button type="button" onClick={() => rename(p)} aria-label={`Rename ${p.name}`} title="Rename" className="touch-hit inline-flex shrink-0 items-center justify-center size-8 pointer-coarse:size-9 rounded-[10px] border border-ink/20 hover:bg-warm-amber/10 text-warm-gray hover:text-accent-ink">
+                        <Pencil className="size-4 pointer-coarse:size-[18px]" />
                       </button>
-                      <button type="button" onClick={() => refile(p)} aria-label={`Move ${p.name} to another folder`} title="Move to folder" className="inline-flex shrink-0 items-center justify-center size-8 pointer-coarse:size-11 rounded-[10px] border border-ink/20 hover:bg-warm-amber/10 text-warm-gray hover:text-accent-ink">
-                        <FolderInput className="w-3.5 h-3.5" />
+                      <button type="button" onClick={() => refile(p)} aria-label={`Move ${p.name} to another folder`} title="Move to folder" className="touch-hit inline-flex shrink-0 items-center justify-center size-8 pointer-coarse:size-9 rounded-[10px] border border-ink/20 hover:bg-warm-amber/10 text-warm-gray hover:text-accent-ink">
+                        <FolderInput className="size-4 pointer-coarse:size-[18px]" />
                       </button>
-                      <button type="button" onClick={() => setRemoving(p)} aria-label={`Remove ${p.name}`} title="Remove" className="inline-flex shrink-0 items-center justify-center size-8 pointer-coarse:size-11 rounded-[10px] border border-ink/20 hover:bg-warm-amber/10 text-warm-gray hover:text-danger-ink">
-                        <Trash2 className="w-3.5 h-3.5" />
+                      <button type="button" onClick={() => setRemoving(p)} aria-label={`Remove ${p.name}`} title="Remove" className="touch-hit inline-flex shrink-0 items-center justify-center size-8 pointer-coarse:size-9 rounded-[10px] border border-ink/20 hover:bg-warm-amber/10 text-warm-gray hover:text-danger-ink">
+                        <Trash2 className="size-4 pointer-coarse:size-[18px]" />
                       </button>
                     </div>
                     {/* Who sees it now, said plainly; the pills under it are what changes it. */}
