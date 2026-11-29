@@ -17,7 +17,7 @@ import { isTokenDowned, isTokenVisibleTo, visibleTokenHp } from '../tokenHitTest
 import { facing } from '@/utils/tokenRotation';
 import type { TokenIcon } from '@/utils/tokenIcons';
 import { tokenIcon } from '../tokenSymbols';
-import { drawNamePlate, NAME_PLATE_MIN_TOKEN_PX, type TokenNameMode } from '../namePlates';
+import { drawHpBar, drawNamePlate, hpBarHeight, NAME_PLATE_MIN_TOKEN_PX, UNDER_TOKEN_GAP, type TokenNameMode } from '../namePlates';
 
 /** How much of its opacity a token at zero hit points keeps. */
 export const DOWNED_TOKEN_ALPHA = 0.45;
@@ -88,6 +88,8 @@ export interface TokenDrawState {
   classIcons: Readonly<Record<string, TokenIcon>>;
   /** This device's name plate choice (map/namePlates.ts). */
   nameMode: TokenNameMode;
+  /** This device's choice: the current and maximum HP written in the bar (map/namePlates.ts). */
+  hpNumbers: boolean;
 }
 
 // ── Turn highlight ──────────────────────────────────────────────────────────
@@ -294,6 +296,8 @@ export function drawTokens(
   let heldDrawn = false;
   /** The name plates, drawn after every token so none is covered by a neighbour. */
   const plates: Array<{ x: number; y: number; name: string; hidden: boolean }> = [];
+  /** HP bars, drawn after every token as the plates are, so a token below never covers one. */
+  const bars: Array<{ x: number; y: number; tokenPx: number; hp: { current: number; max: number; temp: number }; fill: string; alpha: number }> = [];
   /**
    * The symbol sprite a token with no picture is drawn from. Not for a token
    * whose identity this viewer is sent masked: an obscured token they do not
@@ -506,51 +510,20 @@ export function drawTokens(
     // tokens follow the character sheet. Shared with the hover panel so the
     // two cannot disagree about what a viewer may see.
     const hpSource = visibleTokenHp(token, state.characterHpCache, isGM);
-    /** Where a name plate starts: under the token, or under its HP bar. */
-    let underneath = (displayMode === 'full-art' ? tokenY + tokenHeight : centerY + radius) + 3 / zoom;
+    // The token's HP bar sits centred on its upper edge (so the square above is barely
+    // covered when zoomed out), its name a small gap under it.
+    const tokenTop = displayMode === 'full-art' ? tokenY : centerY - radius;
+    const tokenBottom = displayMode === 'full-art' ? tokenY + tokenHeight : centerY + radius;
+    /** Where a name plate starts: under the token. */
+    const underneath = tokenBottom + UNDER_TOKEN_GAP / zoom;
+    /** Where the HP bar starts, if it has one: the condition badges stand above it. */
+    let hpBarTop: number | null = null;
     if (hpSource) {
       const pct = Math.max(0, Math.min(1, hpSource.current / hpSource.max));
-      const barW = displayMode === 'full-art' ? tokenWidth : radius * 2;
-      const barH = Math.max(4, Math.round(5 / zoom));
-      const barX = displayMode === 'full-art' ? tokenX : centerX - radius;
-      const barY = (displayMode === 'full-art' ? tokenY + tokenHeight : centerY + radius) + Math.round(3 / zoom);
-      underneath = barY + barH + 2 / zoom;
-
-      // Background track
-      ctx.fillStyle = 'rgba(15, 15, 15, 0.8)';
-      ctx.beginPath();
-      if (ctx.roundRect) {
-        ctx.roundRect(barX, barY, barW, barH, 2 / zoom);
-      } else {
-        ctx.rect(barX, barY, barW, barH);
-      }
-      ctx.fill();
-
-      // HP fill
-      const hpColor = hueColour(HP_HUES[hpTier(pct)]);
-      if (pct > 0) {
-        ctx.fillStyle = hpColor;
-        ctx.beginPath();
-        if (ctx.roundRect) {
-          ctx.roundRect(barX, barY, Math.max(2 / zoom, barW * pct), barH, 2 / zoom);
-        } else {
-          ctx.rect(barX, barY, Math.max(2 / zoom, barW * pct), barH);
-        }
-        ctx.fill();
-      }
-
-      // Temp HP overlay (light blue)
-      if (hpSource.temp > 0) {
-        const tempPct = Math.min(1, hpSource.temp / hpSource.max);
-        ctx.fillStyle = TEMP_HP_FILL;
-        ctx.beginPath();
-        if (ctx.roundRect) {
-          ctx.roundRect(barX + barW * (1 - tempPct), barY, barW * tempPct, barH, 2 / zoom);
-        } else {
-          ctx.rect(barX + barW * (1 - tempPct), barY, barW * tempPct, barH);
-        }
-        ctx.fill();
-      }
+      const tokenPx = (displayMode === 'full-art' ? tokenWidth : radius * 2) * zoom;
+      const barH = hpBarHeight(state.hpNumbers) / zoom;
+      hpBarTop = tokenTop - barH / 2;
+      bars.push({ x: centerX, y: hpBarTop, tokenPx, hp: hpSource, fill: hueColour(HP_HUES[hpTier(pct)]), alpha: ctx.globalAlpha });
     }
 
     // Hidden token indicator (GM-only): a dashed ring round it, light over a
@@ -572,7 +545,8 @@ export function drawTokens(
       if (displayMode === 'full-art') {
         ctx.arc(tokenX + tokenWidth - dotRadius * 2, tokenY + dotRadius * 2, dotRadius, 0, Math.PI * 2);
       } else {
-        ctx.arc(centerX + radius * 0.6, centerY - radius * 0.6, dotRadius, 0, Math.PI * 2);
+        // Lower right when the HP bar sits across the top, so the bar does not hide it.
+        ctx.arc(centerX + radius * 0.6, centerY + (hpBarTop === null ? -1 : 1) * radius * 0.6, dotRadius, 0, Math.PI * 2);
       }
       ctx.fill();
     }
@@ -637,9 +611,9 @@ export function drawTokens(
 
       const totalW = labels.length * badgeW + (labels.length - 1) * gap;
       const startX = centerX - totalW / 2;
-      const badgeY = (displayMode === 'full-art'
+      const badgeY = (hpBarTop ?? (displayMode === 'full-art'
         ? tokenY
-        : centerY - radius) - badgeH - Math.max(3, 3 / zoom);
+        : centerY - radius)) - badgeH - Math.max(3, 3 / zoom);
 
       ctx.font = `bold ${fontSize}px 'Inter', system-ui, sans-serif`;
       ctx.textAlign = 'center';
@@ -684,6 +658,13 @@ export function drawTokens(
     }
   }
 
+  for (const bar of bars) {
+    ctx.save();
+    // A hidden, downed or held token's bar stays as faded as the token.
+    ctx.globalAlpha = bar.alpha;
+    drawHpBar(ctx, bar.x, bar.y, zoom, bar.tokenPx, bar.hp, bar.fill, TEMP_HP_FILL, state.hpNumbers);
+    ctx.restore();
+  }
   for (const plate of plates) drawNamePlate(ctx, plate.x, plate.y, zoom, plate.name, plate.hidden);
 
   // The held token as a faded ghost under the pointer carrying it, with the

@@ -155,9 +155,10 @@ export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove,
             onClick={onClose}
             aria-label="Close details"
             title="Close details"
-            className="pointer-events-auto inline-flex size-10 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-xl text-ink-muted hover:text-brand-ink hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-brand"
+            // A box like Stat block's, 8 px after it, its edge as far from the card's as the symbol's.
+            className={`pointer-events-auto inline-flex size-10 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-xl border border-ink/15 bg-ink/5 text-ink-muted hover:text-brand-ink hover:bg-ink/10 focus-visible:outline-2 focus-visible:outline-brand${onStatBlock ? ' -ml-1' : ''}`}
           >
-            <X className="w-4 h-4" aria-hidden="true" />
+            <X className="size-4" aria-hidden="true" />
           </button>
         )}
       </div>

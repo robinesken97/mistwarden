@@ -73,6 +73,7 @@ function makeMockCtx(): MockCtx {
     clearRect: record('clearRect'),
     drawImage: record('drawImage'),
     fillText: record('fillText'),
+    strokeText: record('strokeText'),
     setLineDash: record('setLineDash'),
     setTransform: record('setTransform'),
     translate: record('translate'),
@@ -149,6 +150,7 @@ function baseTokenState(overrides: Partial<TokenDrawState> = {}): TokenDrawState
     symbolSprites: new Map(),
     classIcons: {},
     nameMode: 'never',
+    hpNumbers: true,
     ...overrides,
   };
 }
@@ -843,6 +845,27 @@ describe('the selection ring', () => {
     // The ghost stands on the middle square, centre (75, 75), and carries the ring.
     const ring = ctx.calls.filter((c) => c.method === 'arc' && (c.args[2] as number) > 25);
     expect(ring.map((c) => [c.args[0], c.args[1], c.args[2]])).toEqual([[75, 75, 48], [75, 75, 48]]);
+  });
+});
+
+describe('the HP bar under a token', () => {
+  const hurt = () => makeToken('a', { position: { x: 1, y: 1 }, hp: { current: 7, max: 13, temp: 4 } });
+  it('writes current/max and temporary HP in it, for the GM', () => {
+    const ctx = makeMockCtx();
+    drawTokens(ctx, baseTokenState({ tokens: [hurt()], isGM: true }), viewport3x3);
+    expect(ctx.calls.some((c) => c.method === 'fillText' && c.args[0] === '7/13 +4')).toBe(true);
+  });
+
+  it('leaves the numbers out when this device turned them off', () => {
+    const ctx = makeMockCtx();
+    drawTokens(ctx, baseTokenState({ tokens: [hurt()], isGM: true, hpNumbers: false }), viewport3x3);
+    expect(ctx.calls.some((c) => c.method === 'fillText' && c.args[0] === '7/13 +4')).toBe(false);
+  });
+
+  it("shows a player no bar for a creature whose HP bar the GM keeps hidden", () => {
+    const ctx = makeMockCtx();
+    drawTokens(ctx, baseTokenState({ tokens: [{ ...hurt(), showHpBar: false }], isGM: false }), viewport3x3);
+    expect(ctx.calls.some((c) => c.method === 'fillText' && String(c.args[0]).includes('/13'))).toBe(false);
   });
 });
 
