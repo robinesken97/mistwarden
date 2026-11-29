@@ -194,7 +194,8 @@ function Card({ open, onClose, children }: { open: boolean; onClose: () => void;
           <X className="size-5" aria-hidden="true" />
         </button>
       </div>
-      <div className="flex max-h-[calc(100dvh-8rem)] flex-col gap-2 overflow-y-auto overscroll-contain pt-2 pb-4">{children}</div>
+      {/* The scroller spans the card's padding, so a field's focus ring is not cut at its sides. */}
+      <div className="-mx-4 flex max-h-[calc(100dvh-8rem)] flex-col gap-2 overflow-y-auto overscroll-contain px-4 pt-2 pb-4">{children}</div>
     </section>
   );
 }

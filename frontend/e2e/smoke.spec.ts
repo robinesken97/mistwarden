@@ -42,7 +42,8 @@ test('creates a campaign and opens its table, with a live connection through the
   await expect(dialog).toBeHidden({ timeout: 15_000 });
 
   const live = page.waitForEvent('websocket', (socket) => socket.url().includes('/socket.io/'));
-  await page.getByRole('button', { name: new RegExp(name) }).click();
+  // The card's title, not its Delete button, whose name holds the campaign's too.
+  await page.getByRole('heading', { name }).click();
 
   await expect(page).toHaveURL(/\/campaigns\/[0-9a-f-]{36}$/);
   await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible();

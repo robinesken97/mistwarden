@@ -210,7 +210,7 @@ On a phone, on a tablet held upright and in a browser window narrower than 1,024
 
 **On a tablet** the top bar is the wide layout's (**Library ▾**, **AI**, **As player ▾**, **⋯**), the rail has every cell, and a token's menu opens beside it.
 
-**On a phone** the top bar is slimmer: the session's state is a dot, **AI** and **As player** are icons, and **⋯** rises as a sheet with **Library** at its top as tiles (**Scenes**, **Tokens**, **Creatures**, **Token Templates**, **Spells**, **Documents**; a player sees **Spells** and **Documents**), then **Mapmaker** where it is offered, **Atmosphere**, **Campaign Settings**, **Shortcuts**, **Tour**, **Display on this device** and **Campaign info**. The rail has eight cells: the zoom (tap it to fit the map; pinch to zoom), **Grid**, **Measure**, **Spell area**, **Ping**, **Draw**, **Spirit Layer** and **GM tools**; where the map is too short for one column it splits into two. **Draw** and **Mapmaker** open their tools in a strip above the dock. Menus rise from the bottom of the screen: press and hold a token, a door, a character in the roster or a combatant. A token you pick up with a tap shows **Holding** with **Put back** in a pill at the top of the map. The browser's **Back** closes a window opened over the map, and a character editor with changes not yet saved asks **Discard Changes?** first.
+**On a phone** the top bar is slimmer: the session's state is a dot, **AI** and **As player** are icons, and **⋯** rises as a sheet with **Library** at its top as tiles (**Scenes**, **Tokens**, **Creatures**, **Token Templates**, **Spells**, **Documents**; a player sees **Spells** and **Documents**), then **Mapmaker** where it is offered, **Atmosphere**, **Campaign Settings**, **Shortcuts**, **Tour**, **Display on this device** and **Campaign info**. The rail has eight cells: the zoom (tap it to fit the map; pinch to zoom), **Grid**, **Measure**, **Spell area**, **Ping**, **Draw**, **Spirit Layer** and **GM tools**; where the map is too short for one column it splits into two. **Draw** and **Mapmaker** open their tools in a strip above the dock. Menus rise from the bottom of the screen: press and hold a token, a door, a character in the roster or a combatant. The browser's **Back** closes a window opened over the map, and a character editor with changes not yet saved asks **Discard Changes?** first.
 
 **A GM preparing a map** the table is not on sees a banner across the top of the map naming the map on their screen and the one the table is on, with **What reaches the table?**, **Back to the table** and **Bring everyone here** (on a phone upright the two buttons share a row of their own; on its side they read **Back** and **Bring everyone**). The phone's **Back** goes back to the table. Players see nothing of it (see [Preparing a map while the table plays](GM_GUIDE.md#preparing-a-map-while-the-table-plays) in the GM Guide).
 
@@ -310,7 +310,7 @@ Each token has:
 - **HP** — Hit points, which players see only for their own token or once the GM turns on the token's HP bar
 - **Size** — How many grid squares the token occupies (default 1×1)
 - **Display Mode** — **Pog** (circular), **Top-Down** (overhead art), or **Full-Art** (full rectangular image)
-- **Disposition** — Hostile (red), Friendly (teal), or Neutral (amber) — affects a creature's placeholder color and ring
+- **Disposition** — Hostile (red), Friendly (green), or Neutral (amber) — affects a creature's placeholder color and ring
 - **Conditions** — Two-letter amber badges above the token for status effects (**PO**isoned, **ST**unned, and so on). Hover any token, or tap it on a touch screen, to read its conditions in full
 - **Layer** — The material plane or the spirit layer; a spirit-layer token is seen only by players in the spirit realm
 - **Darkvision** — How far it sees without light, in grid squares
@@ -319,7 +319,7 @@ Each token has:
 
 **Colored-letter placeholders:** Tokens without an assigned image display a colored circle with the first letter of their name. Player tokens are blue; for creatures the color reflects the disposition, and objects are grey.
 
-**Moving tokens:** During a session, click a token to pick it up, move the pointer to where it should go, and click that square to put it down. Letting go of the mouse button does not put it down, so there is no need to hold it. Right-click, press **Esc**, or move the pointer off the map, to put the token back where it was. Everyone connected sees the movement as it happens.
+**Moving tokens:** During a session, press the mouse button on a token, move the pointer to where it should go with the button held, and let go over that square to put it down. A click without moving only selects the token and shows its card. While you carry it, right-click, press **Esc**, or move the pointer off the map, to put the token back where it was. Everyone connected sees the movement as it happens.
 
 **Selecting and the keyboard:** Clicking a token also selects it, marked with a dashed light-blue ring, and the keyboard then acts on it: the arrow keys move it a square (five with **Shift**), **,** and **.** step to the previous or next token you can act on, and **Enter** opens its menu. Press **?** on the map for every key, or see [Keyboard Shortcuts](PLAYER_GUIDE.md#keyboard-shortcuts).
 
@@ -782,7 +782,7 @@ The toolbar at the top left of the map holds the controls for your own view; poi
 
 | Control | What it does |
 |---|---|
-| **Zoom Out**, **Zoom In** | Change the zoom, from 10% to 300%, keeping the middle of the map view where it is. The current zoom is shown between them. The mouse wheel zooms too, towards the pointer, and on a touch screen so does pinching two fingers on the map, about your fingers |
+| **Zoom Out**, **Zoom In** | Change the zoom, from 10% to 300%, keeping the middle of the map view where it is. The current zoom is shown between them. **Ctrl** (**Cmd** on a Mac) with the mouse wheel, or a trackpad pinch, zooms too, towards the pointer, as do **Ctrl**/**Cmd** with **+** and **−**; **Ctrl**/**Cmd** with **0** fits the map. The plain wheel, or two fingers sliding on a trackpad, moves the view. On a touch screen pinching two fingers on the map zooms, about your fingers |
 | **Fit to Screen** | Shows the whole map in the space available |
 | **Toggle Grid** | Shows or hides the grid lines, which start shown. While they are shown, the **Grid Color** button beside it switches them between black and white |
 | **Ruler**, **AoE Shape** | Measure a distance and lay a spell area over the map (see [Measuring and Spell Areas](PLAYER_GUIDE.md#measuring-and-spell-areas)) |
@@ -790,15 +790,15 @@ The toolbar at the top left of the map holds the controls for your own view; poi
 | **Draw** | Opens the drawing tools: a pen, lines, arrows, rectangles, ellipses, polygons, text labels, an eraser and a laser pointer, in a colour and width you choose. The table sees what you draw as you draw it. The GM always has it; a player has it while the GM lets players draw, except while the session is paused or has ended; while they may not draw, it offers only the **Eraser** and **Clear mine**, and only while the map holds drawings of theirs; a spectator does not have it, and nobody has it on a map with no picture or one whose picture failed to load (see [Drawing and pointing](PLAYER_GUIDE.md#drawing-and-pointing) and, for the GM, [Drawing on the map](GM_GUIDE.md#drawing-on-the-map)) |
 | **Mapmaker** | The GM's, on a map drawn in CozyVTT or one with no picture: paints the map's picture with brushes and textures, shapes, rooms that add their own walls, stamps, a fill bucket, text and more, on the GM's screen until **Save** makes it the map's picture (see [Drawing a map](GM_GUIDE.md#drawing-a-map)) |
 
-To move the view, drag an empty part of the map; on a touch screen, drag it with one finger.
+To move the view, drag an empty part of the map, or scroll with the wheel or two fingers on a trackpad; on a touch screen, drag it with one finger.
 
 ### Moving Your Token
 
-When the GM has placed your character's token on the map, you can move it: **click** the token to pick it up, move the pointer to where you want it, and **click** that square to put it down. Right-click, press **Esc**, or move the pointer off the map, to put it back where it was.
+When the GM has placed your character's token on the map, you can move it: **press** the mouse button on the token, move the pointer to where you want it with the button held, and **let go** over that square to put it down. While you carry it, right-click, press **Esc**, or move the pointer off the map, to put it back where it was.
 
-Clicking the token also selects it. Then the arrow keys move it one square at a time, or five with **Shift**, and **[** and **]** turn it (see [Moving Your Token](PLAYER_GUIDE.md#moving-your-token) in the player guide).
+A click on the token selects it, and moves nothing. Then the arrow keys move it one square at a time, or five with **Shift**, and **[** and **]** turn it (see [Moving Your Token](PLAYER_GUIDE.md#moving-your-token) in the player guide).
 
-On a touch screen, put your finger on the token, slide it to the square and lift; or tap the token, then tap the square. A token you have tapped stays in your hand, drawn faded on its own square with its hit-point bar, conditions and rings, while you move the map; to put it back, tap the square it came from. See [On a touch screen](PLAYER_GUIDE.md#on-a-touch-screen) in the player guide.
+On a touch screen, put your finger on the token, slide it to the square and lift. A tap on the token only selects it and shows its card; press and hold it for its menu. See [On a touch screen](PLAYER_GUIDE.md#on-a-touch-screen) in the player guide.
 
 *GIF pending — Moving a player token.*
 

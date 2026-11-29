@@ -585,7 +585,7 @@ export default function DiceRoller() {
       onClick={() => handleQuickRoll(btn.expression)}
       disabled={isRolling}
       className={`
-        min-w-0 px-0 py-1.5 rounded-md text-xs font-medium transition-all
+        min-w-0 px-0 py-1.5 rounded-[10px] text-xs font-medium transition-all
         disabled:opacity-50 disabled:cursor-not-allowed
         text-ink
         ${btn.color} touch-target
@@ -601,7 +601,7 @@ export default function DiceRoller() {
       onClick={() => handleQuickRoll(btn.expression)}
       disabled={isRolling}
       className={`
-        px-2 py-1 rounded-md border border-warm-amber/30 text-xs font-medium
+        px-1.5 py-1 rounded-[10px] border border-warm-amber/30 text-xs font-medium
         bg-warm-amber/10 hover:bg-warm-amber/20 transition-all
         disabled:opacity-50 disabled:cursor-not-allowed
         text-ink touch-target${compact ? ' shrink-0' : ''}
@@ -618,7 +618,7 @@ export default function DiceRoller() {
       disabled={isRolling}
       title={[`${macro.name} — ${macro.expression}`, savedRollDetail(macro)].filter(Boolean).join(', ')}
       className={`
-        px-2 py-1 rounded-md border border-spirit-purple/30 text-xs font-medium
+        px-1.5 py-1 rounded-[10px] border border-spirit-purple/30 text-xs font-medium
         bg-spirit-purple/10 hover:bg-spirit-purple/20 transition-all
         disabled:opacity-50 disabled:cursor-not-allowed
         text-ink max-w-40 truncate touch-target${compact ? ' shrink-0' : ''}
@@ -634,7 +634,7 @@ export default function DiceRoller() {
       title="Saved rolls — add, edit or delete"
       aria-label="Manage saved rolls"
       className={`
-        px-2 py-1 rounded-md border border-dashed border-ink-muted/40 text-xs
+        px-1.5 py-1 rounded-[10px] border border-dashed border-ink-muted/40 text-xs
         hover:bg-surface transition-all text-ink-secondary
         flex items-center gap-1 touch-target${compact ? ' shrink-0' : ''}
       `}
@@ -724,7 +724,7 @@ export default function DiceRoller() {
     <label
       title={compact ? 'Hidden from other players' : undefined}
       className={cn(
-        'touch-target flex items-center gap-1 px-2 py-1 text-xs rounded-md border cursor-pointer transition-all',
+        'touch-target flex items-center gap-1 px-2 py-1 text-xs rounded-[10px] border cursor-pointer transition-all',
         'border-ink-muted/30 text-ink-secondary hover:bg-paper/70',
         'has-[:checked]:border-brand has-[:checked]:bg-brand/15 has-[:checked]:text-brand-ink',
         'has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-1 has-[:focus-visible]:outline-brand',
@@ -742,7 +742,7 @@ export default function DiceRoller() {
       type="submit"
       disabled={isRolling || !expression.trim() || rateLimitCooldown > 0}
       className={cn('shrink-0 touch-target', `
-        flex items-center justify-center gap-2 px-3 py-1.5 rounded-md
+        flex items-center justify-center gap-2 px-3 py-1.5 rounded-[10px]
         bg-success/15 hover:bg-success/25 border border-success/30 text-success-ink font-semibold text-xs shadow-xs
         disabled:opacity-50 disabled:cursor-not-allowed
         transition-all duration-200
@@ -774,7 +774,7 @@ export default function DiceRoller() {
       onClick={handleClear}
       disabled={isRolling}
       className={cn(`
-        px-2 py-1.5 rounded-md border border-ink-muted/30
+        px-2 py-1.5 rounded-[10px] border border-ink-muted/30
         bg-paper/50 hover:bg-paper/70
         text-ink
         disabled:opacity-50 disabled:cursor-not-allowed
@@ -796,7 +796,7 @@ export default function DiceRoller() {
       aria-controls="dice-more-options"
       aria-label={moreOptionsLabel}
       title={moreOptionsLabel}
-      className={cn('shrink-0 flex items-center justify-center gap-1 px-2 py-1 rounded-md border border-ink-muted/30 text-xs text-ink-secondary hover:bg-surface transition-all touch-target')}
+      className={cn('shrink-0 flex items-center justify-center gap-1 px-1.5 py-1 rounded-[10px] border border-ink-muted/30 text-xs text-ink-secondary hover:bg-surface transition-all touch-target')}
     >
       <ChevronDown className={cn('w-3 h-3 transition-transform', moreOptions && 'rotate-180')} aria-hidden="true" />
       {/* Short, to share the row; what it hides that the next roll carries is counted, and named in its name. */}
@@ -810,7 +810,7 @@ export default function DiceRoller() {
     <button
       onClick={() => setShowSecretRolls((show) => !show)}
       aria-pressed={showSecretRolls}
-      className={`flex items-center gap-1 px-2 py-1 text-xs rounded-md border transition-all ${
+      className={`flex items-center gap-1 px-2 py-1 text-xs rounded-[10px] border transition-all ${
         showSecretRolls
           ? 'border-ink-muted/30 bg-paper/50 text-ink hover:bg-paper/70'
           : 'border-warm-amber/40 bg-warm-amber/10 text-accent-ink'
@@ -831,7 +831,7 @@ export default function DiceRoller() {
   const clearHistoryButton = userRole === 'GM' && rolls.length > 0 && (
     <button
       onClick={handleClearHistory}
-      className={`flex items-center gap-1 px-2 py-1 text-xs rounded-md border border-danger/30 bg-danger/10 text-danger-ink hover:bg-danger/15 transition-all touch-target`}
+      className={`flex items-center gap-1 px-2 py-1 text-xs rounded-[10px] border border-danger/30 bg-danger/10 text-danger-ink hover:bg-danger/15 transition-all touch-target`}
       title="Clear all roll history"
     >
       <Trash2 className="w-3 h-3" aria-hidden="true" />
@@ -893,7 +893,7 @@ export default function DiceRoller() {
         aria-live={historyIn ? 'polite' : 'off'}
         aria-label="Dice rolls"
         aria-relevant="additions"
-        className={compact ? 'flex-1 overflow-y-auto px-2 py-1 min-h-0' : 'flex-1 overflow-y-auto p-3 min-h-0'}
+        className={compact ? 'flex-1 overflow-y-auto px-2 py-1 min-h-0' : 'flex-1 overflow-y-auto py-3 min-h-0'}
       >
         {rolls.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-full text-center p-4">
@@ -959,8 +959,9 @@ export default function DiceRoller() {
         </AnimatePresence>
 
         {/* The seven dice, one row, each a share of the width; in the desktop
-            column on a touch screen, rows of four, a finger's size each. */}
-        <div role="group" aria-label="Dice" className={cn('grid grid-cols-7 gap-1', compact ? 'mb-1.5' : 'mb-2 pointer-coarse:grid-cols-4')}>
+            column on a touch screen, two full rows of four cells, a finger's
+            size each, d20 taking two. */}
+        <div role="group" aria-label="Dice" className={cn('grid grid-cols-7 gap-1', compact ? 'mb-1.5' : 'mb-1.5 pointer-coarse:grid-cols-4 pointer-coarse:[&>:first-child]:col-span-2')}>
           {quickRollButtons}
         </div>
 
@@ -970,20 +971,26 @@ export default function DiceRoller() {
             the keyboard (a turned tablet once put the focus from Character on
             Secret Roll). */}
         <form onSubmit={handleSubmit} className="space-y-1.5">
-          <div key="expression" className="flex gap-2">
+          <div key="expression" className="flex gap-1">
             {expressionInput}
             {rollButton}
             {compact ? moreOptionsButton : clearFieldsButton}
           </div>
           {!compact && (
             // The other rolls and Secret Roll stay in sight on the desktop.
-            <div key="chips" className="flex flex-wrap items-center gap-2">
+            // Each row fills the width, flush at both edges: the chips share
+            // it equally (a chip wider than its share keeps its words and
+            // wraps); on a touch screen three a row, each wide enough for a
+            // finger. Secret Roll has a row of its own.
+            <div key="chips" className="flex flex-wrap gap-1 *:flex-1 *:min-w-max *:justify-center *:whitespace-nowrap pointer-coarse:*:basis-[30%]">
               {specialRollButtons}
               {savedRollButtons}
               {savedButton}
               {moreOptionsButton}
-              <span className="ml-auto">{secretRoll}</span>
             </div>
+          )}
+          {!compact && (
+            <div key="secret" className="flex *:flex-1 *:justify-center">{secretRoll}</div>
           )}
           <div
             key="more"
@@ -995,7 +1002,7 @@ export default function DiceRoller() {
             className={cn('space-y-1.5', !moreOptions && 'hidden')}
           >
             {compact && (
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap gap-1 *:flex-1 *:min-w-max *:justify-center *:whitespace-nowrap">
                 {specialRollButtons}
                 {savedRollButtons}
                 {savedButton}

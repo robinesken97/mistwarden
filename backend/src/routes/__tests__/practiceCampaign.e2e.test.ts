@@ -136,6 +136,37 @@ describe('POST /api/campaigns/practice', () => {
 });
 
 describe('POST /api/campaigns/:campaignId/practice/reset', () => {
+  it('gives Wolf and Skeleton the stat block of the instance creature of the same name, the SRD one first', async () => {
+    const statBlock = { ac: 13, hpMax: 11, speed: '40 ft.', abilities: { str: 12, dex: 15, con: 12, int: 3, wis: 12, cha: 6 }, challengeRating: '1/4' };
+    const imported = await prisma.creatureTemplate.create({ data: { name: 'Wolf', source: 'custom:test', statBlock: { ...statBlock, ac: 99 } } });
+    const wolf = await prisma.creatureTemplate.create({ data: { name: 'Wolf', source: 'srd', statBlock } });
+    try {
+      const gm = await signIn('Practice Creatures');
+      const res = await gm.agent.post('/api/campaigns/practice');
+      const tokens = (await contentOf(res.body.campaign.id)).maps[0].tokens as Array<Record<string, unknown>>;
+      const named = (name: string) => tokens.find((t) => t.name === name)!;
+      expect(named('Wolf')).toMatchObject({ creatureTemplateId: wolf.id, statBlock: expect.objectContaining({ ac: 13, challengeRating: '1/4' }) });
+      expect(validateTokenShapes(named('Wolf'))).toMatchObject({ ok: true });
+      // No SRD Skeleton here: it stays a plain token.
+      expect(named('Skeleton').statBlock ?? null).toBeNull();
+    } finally {
+      await prisma.creatureTemplate.deleteMany({ where: { id: { in: [wolf.id, imported.id] } } });
+    }
+  });
+
+  it('makes plain tokens when an SRD creature has a stat block the token checks refuse', async () => {
+    const skeleton = await prisma.creatureTemplate.create({ data: { name: 'Skeleton', source: 'srd', statBlock: { ac: 'not a number' } } });
+    try {
+      const gm = await signIn('Practice Bad Creature');
+      const res = await gm.agent.post('/api/campaigns/practice');
+      expect(res.status).toBe(201);
+      const tokens = (await contentOf(res.body.campaign.id)).maps[0].tokens as Array<Record<string, unknown>>;
+      expect(tokens.find((t) => t.name === 'Skeleton')!.statBlock ?? null).toBeNull();
+    } finally {
+      await prisma.creatureTemplate.delete({ where: { id: skeleton.id } });
+    }
+  });
+
   it('puts the content back, keeping members and their characters', async () => {
     const gm = await signIn('Practice Reset GM');
     const player = await signIn('Practice Reset Player');

@@ -29,6 +29,12 @@ export const mouse = {
     fireEvent.pointerMove(el, { ...MOUSE, ...at, button, buttons }),
   leave: (el: Element, buttons = 0) => fireEvent.pointerLeave(el, { ...MOUSE, buttons }),
   cancel: (el: Element) => fireEvent.pointerCancel(el, { ...MOUSE, button: -1, buttons: 0 }),
+  /** Press the left button at `from`, move to `to` with it held, and let go there: a token carried. */
+  drag: (el: Element, from: At, to: At, extra: Extra = {}) => {
+    mouse.down(el, from, 0, extra);
+    mouse.move(el, to, 1, extra);
+    mouse.up(el, to);
+  },
 };
 
 /** A finger (`touch`) or a pen with the given pointer id. */

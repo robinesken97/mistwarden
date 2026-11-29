@@ -105,6 +105,6 @@ it('lays the composer out the same on the desktop, under a heading of its own ou
   expect(screen.queryByText(KEYS)).toBeNull();
   expect(box).toHaveAttribute('placeholder', 'Type a message…');
   expect(screen.getByRole('combobox', { name: 'Send to' }).parentElement).toBe(box.parentElement);
-  expect(classes(screen.getByRole('log', { name: 'Chat messages' }))).toEqual(expect.arrayContaining(['p-4', 'space-y-3']));
+  expect(classes(screen.getByRole('log', { name: 'Chat messages' }))).toEqual(expect.arrayContaining(['py-4', 'space-y-3']));
   expect(classes(screen.getByRole('heading', { name: 'Chat' }).parentElement!)).toContain('p-4');
 });

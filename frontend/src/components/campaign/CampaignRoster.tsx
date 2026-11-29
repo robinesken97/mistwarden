@@ -507,9 +507,11 @@ function MemberCard({ member, getRoleIcon, onCharacterClick, onCharacterMenu, co
   const RoleIcon = getRoleIcon(member.role);
 
   return (
-    <div className="p-2 rounded-lg bg-parchment/50 hover:bg-parchment transition-colors">
+    // -mx-2: the card's own padding is drawn in the roster's, so its
+    // avatar stands on the roster's left edge, under the heading's icon.
+    <div className="-mx-2 p-2 rounded-lg bg-parchment/50 hover:bg-parchment transition-colors">
       {/* Member Info */}
-      <div className="flex items-center gap-2 mb-2">
+      <div className={`flex items-center gap-2${member.characters.length > 0 ? ' mb-2' : ''}`}>
         {/* Presence badge on the role icon. This replaces the "X has joined /
             left the campaign" chat messages, which fired on every refresh and
             every brief disconnect.
@@ -586,7 +588,7 @@ function MemberCard({ member, getRoleIcon, onCharacterClick, onCharacterMenu, co
               // The tiers and colours of the map's HP bars.
               const barColor = hueColour(HP_HUES[hpTier(pct)]);
               return (
-                <div className="mt-1 space-y-1" onClick={(e) => e.stopPropagation()}>
+                <div className="mt-1 px-1.5 pb-1.5 space-y-1" onClick={(e) => e.stopPropagation()}>
                   {/* HP progress bar */}
                   <div className="h-1.5 w-full rounded-full bg-black/20 overflow-hidden">
                     <div
@@ -601,40 +603,34 @@ function MemberCard({ member, getRoleIcon, onCharacterClick, onCharacterMenu, co
                     )}
                   </div>
                   {/* HP controls row */}
-                  {/* On a touch screen the buttons are 44 pixels each, and four
-                      of them do not fit one line of a narrow panel: the row
-                      wraps, keeping each pair together, the plus pair on the
-                      right. */}
+                  {/* Five equal cells across the card, the hit points in the
+                      middle one; 28 pixels tall to a mouse, 44 to a finger. */}
                   {canAdjust && (
-                    <div className="flex items-center gap-1 pointer-coarse:flex-wrap">
-                      <div className="flex items-center gap-1">
+                    <div className="grid grid-cols-5 items-center gap-1">
                         <button
                           onClick={() => onHpDelta(character.id, -5)}
-                          className="flex items-center justify-center w-5 h-5 touch-target rounded-sm text-xs font-bold text-stone-gray bg-black/10 hover:bg-danger/10 hover:text-danger-ink transition-colors"
+                          className="flex items-center justify-center h-7 touch-target rounded-[10px] text-xs font-bold text-stone-gray bg-black/10 hover:bg-danger/10 hover:text-danger-ink transition-colors"
                           title="−5 HP"
                         >−5</button>
                         <button
                           onClick={() => onHpDelta(character.id, -1)}
-                          className="flex items-center justify-center w-5 h-5 touch-target rounded-sm text-stone-gray bg-black/10 hover:bg-danger/10 hover:text-danger-ink transition-colors"
+                          className="flex items-center justify-center h-7 touch-target rounded-[10px] text-stone-gray bg-black/10 hover:bg-danger/10 hover:text-danger-ink transition-colors"
                           title="−1 HP"
                         ><Minus className="w-3 h-3" /></button>
-                      </div>
-                      <span className="flex-1 text-center text-xs font-semibold text-stone-gray">
+                      <span className="text-center text-xs font-semibold text-stone-gray whitespace-nowrap">
                         {hp.current}<span className="font-normal text-warm-gray">/{hp.max}</span>
                         {hp.temp > 0 && <span className="text-info-ink ml-0.5">+{hp.temp}</span>}
                       </span>
-                      <div className="flex items-center gap-1 pointer-coarse:ml-auto">
                         <button
                           onClick={() => onHpDelta(character.id, 1)}
-                          className="flex items-center justify-center w-5 h-5 touch-target rounded-sm text-stone-gray bg-black/10 hover:bg-success/10 hover:text-success-ink transition-colors"
+                          className="flex items-center justify-center h-7 touch-target rounded-[10px] text-stone-gray bg-black/10 hover:bg-success/10 hover:text-success-ink transition-colors"
                           title="+1 HP"
                         ><Plus className="w-3 h-3" /></button>
                         <button
                           onClick={() => onHpDelta(character.id, 5)}
-                          className="flex items-center justify-center w-5 h-5 touch-target rounded-sm text-xs font-bold text-stone-gray bg-black/10 hover:bg-success/10 hover:text-success-ink transition-colors"
+                          className="flex items-center justify-center h-7 touch-target rounded-[10px] text-xs font-bold text-stone-gray bg-black/10 hover:bg-success/10 hover:text-success-ink transition-colors"
                           title="+5 HP"
                         >+5</button>
-                      </div>
                     </div>
                   )}
                   {/* Read-only HP display for spectators/others who can't adjust */}

@@ -661,24 +661,23 @@ describe('what a reader is asked to send, and where', () => {
 describe('the guides on moving a token and on setting up', () => {
   const guides = ['README.md', 'docs/USER_GUIDE.md', 'docs/PLAYER_GUIDE.md', 'docs/GM_GUIDE.md'].map((rel) => ({ rel, text: read(rel).replace(/\*\*/g, '') }));
 
-  // The map picks a token up on one click and puts it down on the next;
-  // letting go of the button does nothing to a held token (MapCanvas).
-  // Dragging a character from the roster onto the map is a real drag, and a
-  // light can be dragged, so those are not what is looked for.
-  it('never tell a reader to drag a token to move it', () => {
+  // A click or a tap on a token only selects it; it moves by a press, a
+  // drag with the button or the finger held, and a release (MapCanvas). The
+  // old click-to-pick-up and its Put back are gone, so no guide may offer them.
+  it('never tell a reader a click or a tap picks a token up', () => {
     const wording = [
-      /\b(?:drag|dragging|dragged) (?:a |the |your |any |all )?(?:player )?tokens?\b/i,
-      /ready to drag/i,
-      /drag it (?:where|to move)/i,
-      /\bdrag to move\b/i,
+      /\b(?:click|tap) (?:a |the |your )?token to pick it up/i,
+      /\btwo taps on a token pick it up/i,
+      /\bPut back\b/,
+      /\btap (?:on )?your own token still picks it up/i,
     ];
     const found = guides.flatMap(({ rel, text }) => wording.flatMap((pattern) => (pattern.exec(text) ? [`${rel}: ${pattern}`] : [])));
     expect(found).toEqual([]);
   });
 
   // The behaviour itself is driven through MapCanvas by this suite.
-  it('describe the pick-up and put-down the map really uses', () => {
-    expect(read('frontend/src/components/campaign/__tests__/MapCanvasInput.test.tsx')).toContain("describe('moving a token: click to pick it up, click again to put it down'");
+  it('describe the press, drag and release the map really uses', () => {
+    expect(read('frontend/src/components/campaign/__tests__/MapCanvasInput.test.tsx')).toContain("describe('moving a token: press on it, drag, and let go'");
     for (const { text } of guides) expect(text).toMatch(/click/i);
   });
 

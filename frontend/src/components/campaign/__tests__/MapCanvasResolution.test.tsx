@@ -381,16 +381,15 @@ describe('a pointer at ratio 2', () => {
     expect(readout()).toBe('(0, 0)');
   });
 
-  it('picks a token up on the square pressed and puts it down on the next', () => {
+  it('carries a token from the square pressed and puts it down on the square let go on', () => {
     setRatio(2);
     render(<MapCanvas />);
     act(() => { useGameStore.getState().setTokens([token('tok-goblin', 'Goblin', 5, 13)]); });
 
     mouse.down(surface(), square(5, 13));
-    mouse.up(surface(), square(5, 13));
+    mouse.move(surface(), square(8, 2), 1);
     expect(sentOf('token.move.start')).toEqual([{ tokenId: 'tok-goblin', mapId: 'map-a' }]);
 
-    mouse.down(surface(), square(8, 2));
     mouse.up(surface(), square(8, 2));
     expect(sentOf('token.move.end')).toEqual([{ tokenId: 'tok-goblin', mapId: 'map-a', x: 8, y: 2 }]);
   });
@@ -399,7 +398,7 @@ describe('a pointer at ratio 2', () => {
 describe('each layer at ratio 2', () => {
   const drawing = recordDrawing();
 
-  it('clears every pixel and writes "No map loaded" at the CSS centre at the CSS size', async () => {
+  it('clears every pixel and draws no text of its own (the page overlay names a missing map)', async () => {
     setRatio(2);
     render(<MapCanvas />);
     await nextFrame();
@@ -407,10 +406,7 @@ describe('each layer at ratio 2', () => {
     const [terrain, tokensLayer, top] = layers();
     const drawn = drawing.take(terrain);
     expect(drawn.slice(0, 2)).toEqual(cleared(1600, 1200));
-    const text = drawn.findIndex((c) => c.method === 'fillText');
-    expect(drawn[text].args).toEqual(['No map loaded', 400, 300]);
-    const before = drawn.slice(0, text).filter((c) => c.method === 'setTransform');
-    expect(before[before.length - 1]?.args).toEqual([2, 0, 0, 2, 0, 0]);
+    expect(drawn.some((c) => c.method === 'fillText')).toBe(false);
     for (const layer of [tokensLayer, top]) {
       expect(drawing.take(layer).slice(0, 2)).toEqual(cleared(1600, 1200));
     }
@@ -568,7 +564,7 @@ describe('a new picture for the map on screen', () => {
     expect(zoom()).toBe('54%');
 
     mouse.down(surface(), fittedSquare(5, 13));
-    mouse.up(surface(), fittedSquare(5, 13));
+    mouse.move(surface(), fittedSquare(6, 13), 1);
     expect(sentOf('token.move.start')).toEqual([{ tokenId: 'tok-goblin', mapId: 'map-a' }]);
 
     act(() => { h.set({ currentMap: mapWith({ imageUrl: NEW }) }); });
@@ -579,7 +575,7 @@ describe('a new picture for the map on screen', () => {
 
     expect(zoom()).toBe('54%');
     expect(sentOf('token.move.end')).toEqual([]);
-    mouse.down(surface(), fittedSquare(8, 2));
+    mouse.move(surface(), fittedSquare(8, 2), 1);
     mouse.up(surface(), fittedSquare(8, 2));
     expect(sentOf('token.move.end')).toEqual([{ tokenId: 'tok-goblin', mapId: 'map-a', x: 8, y: 2 }]);
   });

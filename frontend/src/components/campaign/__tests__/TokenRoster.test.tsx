@@ -14,7 +14,7 @@ import userEvent from '@testing-library/user-event';
 import TokenRoster from '../TokenRoster';
 import { useGameStore } from '@/stores/gameStore';
 import type { Token } from '@/types';
-import { TokenLayer, TokenType } from '@/types';
+import { TokenDisposition, TokenLayer, TokenType } from '@/types';
 
 const showToast = vi.fn();
 const emitMapChange = vi.fn();
@@ -47,6 +47,19 @@ beforeEach(() => {
   api.deleteToken.mockResolvedValue({ message: 'ok' });
   api.updateToken.mockResolvedValue({ token: goblin });
   useGameStore.getState().setTokens([goblin], 'map-1');
+});
+
+describe("the roster's groups", () => {
+  it('follow the ring colours: Players, Allies, NPCs, Enemies, Objects, leaving out empty ones', () => {
+    const t = (id: string, type: TokenType, disposition: Token['disposition']): Token => ({ ...goblin, id, name: id, type, disposition });
+    useGameStore.getState().setTokens([
+      t('Hero', TokenType.PLAYER, TokenDisposition.FRIENDLY), t('Guard', TokenType.NPC, TokenDisposition.FRIENDLY), t('Trader', TokenType.NPC, TokenDisposition.NEUTRAL),
+      t('Wolf', TokenType.NPC, TokenDisposition.HOSTILE), t('Crate', TokenType.OBJECT, null), goblin,
+    ], 'map-1');
+    render(<TokenRoster />);
+    const headings = screen.getAllByRole('button').map((b) => b.textContent ?? '').filter((x) => /\(\d+\)$/.test(x) && !x.startsWith('Token Roster'));
+    expect(headings).toEqual(['Players (1)', 'Allies (1)', 'NPCs (2)', 'Enemies (1)', 'Objects (1)']);
+  });
 });
 
 describe('removing a token from the roster', () => {

@@ -1,5 +1,5 @@
 /**
- * While a token is held, the map's lower left shows how far it has come from
+ * While a token is carried, the map's lower left shows how far it has come from
  * its own square to where it would be put down, in feet and squares, as the
  * ruler measures (map/tokenHold.ts carriedDistance): beside the square under
  * the pointer, or above the details card when one shows there, and on the
@@ -201,21 +201,21 @@ afterEach(() => {
 const cardOf = (el: HTMLElement) => el.closest<HTMLElement>('.shadow-lg')!;
 
 describe('with a mouse', () => {
-  it('shows how far the held token has come beside the square under the pointer, and goes as it is put down', () => {
+  it('shows how far the carried token has come beside the square under the pointer, and goes as it is put down', () => {
     render(<MapCanvas />);
     show(goblin());
     mouse.move(surface(), at(0, 19));
     expect(carried()).toBeNull();
 
-    click(at(0, 19));
-    // The goblin's card shows under the pointer; its line says it only once the token has moved.
+    mouse.down(surface(), at(0, 19));
+    // A press alone carries nothing yet; the line shows once the drag has taken the token.
     expect(carried()).toBeNull();
-    mouse.move(surface(), at(3, 17));
+    mouse.move(surface(), at(3, 17), 1);
 
     expect(carried()).toBe('Carried 15 ft (3 sq)');
     expect(screen.getByText('(3, 17)').parentElement).toBe(screen.getByText(/^Carried /).parentElement);
 
-    click(at(3, 17));
+    mouse.up(surface(), at(3, 17));
     expect(sentOf('token.move.end')).toEqual([{ tokenId: 'tok-goblin', mapId: 'map-a', x: 3, y: 17 }]);
     expect(carried()).toBeNull();
   });
@@ -224,9 +224,9 @@ describe('with a mouse', () => {
     h.set({ currentMap: mapWith({ feetPerSquare: 10, diagonalRule: 'alternating' }) });
     render(<MapCanvas />);
     show(goblin());
-    click(at(0, 19));
+    mouse.down(surface(), at(0, 19));
 
-    mouse.move(surface(), at(2, 17));
+    mouse.move(surface(), at(2, 17), 1);
 
     expect(carried()).toBe('Carried 30 ft (2 sq)');
   });
@@ -235,9 +235,9 @@ describe('with a mouse', () => {
   it("shows above the card of a token the pointer is over", () => {
     render(<MapCanvas />);
     show(goblin(), token('tok-wolf', 'Wolf', 4, 19));
-    click(at(0, 19));
+    mouse.down(surface(), at(0, 19));
 
-    mouse.move(surface(), at(4, 19));
+    mouse.move(surface(), at(4, 19), 1);
 
     const card = cardOf(screen.getByText('Wolf'));
     expect(within(card).getByText(/^Carried /)).toBeInTheDocument();
@@ -247,8 +247,9 @@ describe('with a mouse', () => {
   it('goes when the token is put back', () => {
     render(<MapCanvas />);
     show(goblin());
-    click(at(0, 19));
-    mouse.move(surface(), at(3, 19));
+    mouse.down(surface(), at(0, 19));
+    mouse.move(surface(), at(3, 19), 1);
+    expect(carried()).toBe('Carried 15 ft (3 sq)');
 
     fireEvent.keyDown(window, { key: 'Escape' });
 
@@ -260,8 +261,8 @@ describe('with a mouse', () => {
     h.set({ currentMap: mapWith({ fogEnabled: true }) });
     render(<MapCanvas />);
     show(goblin({ visible: false }), token('tok-alya', 'Alya', 10, 10, { type: TokenType.PLAYER, controlledBy: 'alice' }));
-    click(at(0, 19));
-    mouse.move(surface(), at(2, 19));
+    mouse.down(surface(), at(0, 19));
+    mouse.move(surface(), at(2, 19), 1);
     expect(carried()).toBe('Carried 10 ft (2 sq)');
 
     fireEvent.click(screen.getByRole('button', { name: 'As player' }));
@@ -272,9 +273,20 @@ describe('with a mouse', () => {
   });
 });
 
-// A pen hovering over the map carries a token it tapped up, as a mouse does.
+// A pen carries a token while its tip slides on the glass, as a mouse with its button held does.
 describe('with a stylus', () => {
-  it('shows how far a hovering pen has carried the token', () => {
+  it('shows how far a pen sliding on the glass has carried the token', () => {
+    render(<MapCanvas />);
+    show(goblin());
+    const pen = contact('pen', 1);
+    pen.down(surface(), at(0, 19));
+
+    pen.move(surface(), at(3, 19));
+
+    expect(carried()).toBe('Carried 15 ft (3 sq)');
+  });
+
+  it('shows nothing after a tap, which only selects the token', () => {
     render(<MapCanvas />);
     show(goblin());
     const pen = contact('pen', 1);
@@ -283,17 +295,18 @@ describe('with a stylus', () => {
 
     fireEvent.pointerMove(surface(), { pointerType: 'pen', pointerId: 1, isPrimary: true, ...at(3, 19), button: -1, buttons: 0 });
 
-    expect(carried()).toBe('Carried 15 ft (3 sq)');
+    expect(carried()).toBeNull();
+    expect(sentOf('token.move.start')).toEqual([]);
   });
 });
 
-// A switch of map puts the held token back, and the readout goes with it.
+// A switch of map puts the carried token back, and the readout goes with it.
 describe('when the map on screen changes', () => {
   it('goes', () => {
     render(<MapCanvas />);
     show(goblin());
-    click(at(0, 19));
-    mouse.move(surface(), at(3, 19));
+    mouse.down(surface(), at(0, 19));
+    mouse.move(surface(), at(3, 19), 1);
     expect(carried()).toBe('Carried 15 ft (3 sq)');
 
     act(() => { h.set({ currentMap: mapWith({ id: 'map-b', feetPerSquare: 10 }) }); });
@@ -303,12 +316,13 @@ describe('when the map on screen changes', () => {
 });
 
 describe('from the keyboard', () => {
-  // An arrow ends a hold one square over from where the token stood.
-  it('goes when an arrow puts the held token down', () => {
+  // An arrow ends a carry one square over from where the token stood.
+  it('goes when an arrow puts the carried token down', () => {
     render(<MapCanvas />);
     show(goblin({ position: { x: 2, y: 10 } }));
     click(at(2, 10));
-    mouse.move(surface(), at(5, 10));
+    mouse.down(surface(), at(2, 10));
+    mouse.move(surface(), at(5, 10), 1);
     expect(carried()).toBe('Carried 15 ft (3 sq)');
     const map = screen.getByRole('application', { name: 'Map' });
     map.focus();
@@ -339,9 +353,8 @@ describe('with a finger', () => {
     expect(carried()).toBeNull();
   });
 
-  // A tap takes it up and selects it; its card shows where the pointer's
-  // square would, and the token waits on its own square.
-  it('shows above the selected token’s card while a tap holds it', () => {
+  // A tap only selects; its card shows where the pointer's square would, and nothing is carried.
+  it('shows nothing on the selected token’s card after a tap, which only selects it', () => {
     render(<MapCanvas />);
     show(goblin());
     const finger = contact('touch', 1);
@@ -351,8 +364,8 @@ describe('with a finger', () => {
 
     const card = cardOf(screen.getByRole('button', { name: 'Close details' }));
     expect(within(card).getByText('Goblin')).toBeInTheDocument();
-    // Nothing carried yet: the card's line says so only once the token has moved.
     expect(within(card).queryByText(/^Carried /)).toBeNull();
+    expect(sentOf('token.move.start')).toEqual([]);
   });
 });
 
@@ -376,7 +389,7 @@ describe('on the compact layout', () => {
     expect(carried()).toBe('Carried 10 ft (2 sq)');
   });
 
-  it('shows with the selected token’s card while a tap holds it', () => {
+  it('shows nothing with the selected token’s card after a tap, which only selects it', () => {
     render(compactMap());
     show(goblin());
     const finger = contact('touch', 1);
@@ -385,6 +398,6 @@ describe('on the compact layout', () => {
     finger.leave(surface());
 
     expect(screen.getAllByText('Goblin').length).toBeGreaterThan(0);
-    expect(screen.getByText(/^Carried /)).toBeInTheDocument();
+    expect(screen.queryByText(/^Carried /)).toBeNull();
   });
 });

@@ -3,14 +3,15 @@
  * colour) and its HP bar. The map draws them, and the panels that show a
  * disposition or an HP bar use the same ones, as theme tokens (token-*,
  * derived in themes.ts with a readable text shade each), so a friendly
- * creature is the same teal in the Creature Library as on the map.
+ * creature is the same green in the Creature Library as on the map.
  *
  * Channels, as in the theme (r g b).
  */
 export const TOKEN_HUES = {
   player: '59 130 246',
   hostile: '239 68 68',
-  friendly: '45 212 191',
+  // A forest green, darker than the HP bar's full green (HP_HUES.full), so the ring and the bar stay apart.
+  friendly: '21 128 61',
   neutral: '251 191 36',
   /** An object, or a token whose kind a player was not sent. */
   object: '120 113 108',

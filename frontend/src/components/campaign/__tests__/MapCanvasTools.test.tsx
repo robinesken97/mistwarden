@@ -990,13 +990,14 @@ describe('the ruler and the AoE template', () => {
     expect(aoeOn()).toBe(false);
   });
 
-  it('turn the ruler off when a player picks up their token', () => {
+  it('turn the ruler off when a player drags their token', () => {
     h.set({ userRole: 'PLAYER' });
     render(<MapCanvas />);
     show(token('tok-mine', 'Aldra', 0, 19, { type: TokenType.PLAYER, controlledBy: 'me' }));
     fireEvent.click(screen.getByRole('button', { name: 'Measure' }));
 
-    click(square(0, 19));
+    down(square(0, 19));
+    move(square(2, 19));
 
     expect(sentOf('token.move.start')).toHaveLength(1);
     expect(rulerOn()).toBe(false);
@@ -1354,11 +1355,11 @@ describe("a player's right-click on a token", () => {
   });
 });
 
-// A spectator made a player again takes their token up at once. A spectator's
+// A spectator made a player again can drag their token at once. A spectator's
 // press on it, which takes nothing, drags the map, so the token is found
 // where the map now draws it.
 describe('a spectator made a player again', () => {
-  it('picks up their own token where the map draws it', () => {
+  it('carries their own token from where the map draws it', () => {
     h.set({ userRole: 'PLAYER' });
     render(<MapCanvas />);
     show(token('tok-mine', 'Aldra', 5, 10, { type: TokenType.PLAYER, controlledBy: 'me' }));
@@ -1369,9 +1370,10 @@ describe('a spectator made a player again', () => {
 
     act(() => h.set({ userRole: 'PLAYER' }));
     // Where it stood on screen before the drag is now three squares above it.
-    click(square(5, 10));
+    drag(square(5, 10), square(6, 10));
     expect(sentOf('token.move.start')).toEqual([]);
-    click(square(5, 7));
+    // That drag panned the map a square right, so the token is now drawn at (6, 7).
+    drag(square(6, 7), square(8, 7));
     expect(sentOf('token.move.start')).toEqual([{ tokenId: 'tok-mine', mapId: 'map-a' }]);
   });
 });
@@ -1461,16 +1463,16 @@ describe('switching maps', () => {
   const mapB = () => ({ ...mapWith({ wallSegments: [seg('b1', 100, 500, 200, 500)] }), id: 'map-b', name: 'Map B' }) as unknown as CampaignMap;
   const switchMap = () => act(() => { h.set({ currentMap: mapB() }); });
 
-  it('puts a held token back on the map it came from', () => {
+  it('puts a carried token back on the map it came from', () => {
     render(<MapCanvas />);
     show(token('tok-goblin', 'Goblin', 0, 19));
-    click(square(0, 19));
-    move(square(3, 19), 0);
+    down(square(0, 19));
+    move(square(3, 19));
 
     switchMap();
 
     expect(lastOf('token.move')).toEqual({ tokenId: 'tok-goblin', mapId: 'map-a', x: 0, y: 19 });
-    click(square(5, 10));
+    up(square(5, 10));
     expect(sentOf('token.move.end')).toEqual([]);
   });
 
@@ -1510,17 +1512,17 @@ describe('switching maps', () => {
   });
 });
 
-describe('Escape with a token held', () => {
+describe('Escape with a token carried', () => {
   it('puts the token back where it was picked up', () => {
     render(<MapCanvas />);
     show(token('tok-goblin', 'Goblin', 0, 19));
-    click(square(0, 19));
-    move(square(3, 19), 0);
+    down(square(0, 19));
+    move(square(3, 19));
 
     press('Escape');
 
     expect(lastOf('token.move')).toEqual({ tokenId: 'tok-goblin', mapId: 'map-a', x: 0, y: 19 });
-    click(square(5, 19));
+    up(square(5, 19));
     expect(sentOf('token.move.end')).toEqual([]);
   });
 });
@@ -1547,30 +1549,42 @@ describe("a player's door under manual fog", () => {
   });
 });
 
-describe('a click on a token beside a door', () => {
+describe('a press on a token beside a door', () => {
   // Square (2, 17) runs from x 100 to 150 and y 100 to 150; the door is its
   // left edge. The door's reach is 12 screen pixels, which at the zoom that
   // fits a map to the screen covers most of a square.
   const door = seg('d1', 100, 100, 100, 150, 'door-closed');
 
-  it('picks the token up, leaving the door', () => {
+  it('selects the token on a click, leaving the door', () => {
     h.set({ currentMap: mapWith({ wallSegments: [door] }) });
     render(<MapCanvas />);
     show(token('tok-goblin', 'Goblin', 2, 17));
 
     click(px(105, 125));
 
-    expect(sentOf('token.move.start')).toHaveLength(1);
+    expect(useGameStore.getState().selectedTokenId).toBe('tok-goblin');
+    expect(sentOf('token.move.start')).toEqual([]);
     expect(sentOf('wall:update')).toEqual([]);
   });
 
-  it('puts a held token down there, leaving the door', () => {
+  it('carries the token on a drag, leaving the door', () => {
+    h.set({ currentMap: mapWith({ wallSegments: [door] }) });
+    render(<MapCanvas />);
+    show(token('tok-goblin', 'Goblin', 2, 17));
+
+    drag(px(105, 125), square(4, 17));
+
+    expect(sentOf('token.move.start')).toHaveLength(1);
+    expect(sentOf('token.move.end')).toEqual([expect.objectContaining({ tokenId: 'tok-goblin', x: 4, y: 17 })]);
+    expect(sentOf('wall:update')).toEqual([]);
+  });
+
+  it('puts a carried token down there, leaving the door', () => {
     h.set({ currentMap: mapWith({ wallSegments: [door] }) });
     render(<MapCanvas />);
     show(token('tok-goblin', 'Goblin', 5, 17));
-    click(square(5, 17));
 
-    click(px(105, 125));
+    drag(square(5, 17), px(105, 125));
 
     expect(sentOf('token.move.end')).toEqual([expect.objectContaining({ tokenId: 'tok-goblin', x: 2, y: 17 })]);
     expect(sentOf('wall:update')).toEqual([]);

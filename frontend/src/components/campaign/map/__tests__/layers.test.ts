@@ -640,7 +640,8 @@ describe('drawTokens', () => {
       drawTokens(gmCtx, baseTokenState({
         tokens: [hidden], currentTurnTokenId: 'h', isGM: true,
       }), viewport3x3);
-      expect(count(gmCtx, 'stroke')).toBe(2);
+      // The peek ring's two strokes, and the hidden token's dashed ring's two.
+      expect(count(gmCtx, 'stroke')).toBe(4);
     });
 
     it('never reveals an acting token hidden by fog', () => {
@@ -745,7 +746,8 @@ describe('drawTokens', () => {
       drawTokens(gmCtx, baseTokenState({
         tokens: [hidden], peekTokenId: 'h', isGM: true,
       }), viewport3x3);
-      expect(count(gmCtx, 'stroke')).toBe(2);
+      // The peek ring's two strokes, and the hidden token's dashed ring's two.
+      expect(count(gmCtx, 'stroke')).toBe(4);
     });
 
     it('sits outside the turn ring so both can show at once', () => {
@@ -841,6 +843,25 @@ describe('the selection ring', () => {
     // The ghost stands on the middle square, centre (75, 75), and carries the ring.
     const ring = ctx.calls.filter((c) => c.method === 'arc' && (c.args[2] as number) > 25);
     expect(ring.map((c) => [c.args[0], c.args[1], c.args[2]])).toEqual([[75, 75, 48], [75, 75, 48]]);
+  });
+});
+
+describe('a token hidden from the players', () => {
+  it('is drawn for the GM at three quarters, with a dashed ring round it', () => {
+    const hidden = makeToken('a', { position: { x: 1, y: 1 }, visible: false });
+    const ctx = makeMockCtx();
+    const alphas: number[] = [];
+    const arc = ctx.arc.bind(ctx);
+    ctx.arc = (x: number, y: number, r: number, s0: number, e: number, ccw?: boolean) => { alphas.push(ctx.globalAlpha); arc(x, y, r, s0, e, ccw); };
+    drawTokens(ctx, baseTokenState({ tokens: [hidden], isGM: true }), viewport3x3);
+    expect(alphas[0]).toBe(0.75);
+    expect(ctx.calls.some((c) => c.method === 'setLineDash' && (c.args[0] as number[]).length > 0)).toBe(true);
+  });
+
+  it('draws no hidden ring for a visible token', () => {
+    const ctx = makeMockCtx();
+    drawTokens(ctx, baseTokenState({ tokens: [makeToken('a', { position: { x: 1, y: 1 } })], isGM: true }), viewport3x3);
+    expect(ctx.calls.some((c) => c.method === 'setLineDash' && (c.args[0] as number[]).length > 0)).toBe(false);
   });
 });
 

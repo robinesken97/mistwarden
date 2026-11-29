@@ -115,8 +115,8 @@ describe('zoom', () => {
 });
 
 /** A wheel event as the browser sends one, over a canvas at the page's corner. */
-function wheel(deltaY: number, at = { x: 200, y: 100 }, deltaMode = 0): WheelEvent {
-  return { deltaY, deltaMode, clientX: at.x, clientY: at.y, preventDefault: () => {} } as unknown as WheelEvent;
+function wheel(deltaY: number, at = { x: 200, y: 100 }, deltaMode = 0, more: { deltaX?: number; ctrlKey?: boolean; metaKey?: boolean } = { ctrlKey: true }): WheelEvent {
+  return { deltaX: 0, deltaY, deltaMode, clientX: at.x, clientY: at.y, ctrlKey: false, metaKey: false, ...more, preventDefault: () => {} } as unknown as WheelEvent;
 }
 const RECT = { left: 0, top: 0 } as DOMRect;
 
@@ -128,7 +128,7 @@ describe('zooming', () => {
     const centre = { x: 400, y: 300 };
     const before = result.current.screenToGrid(centre);
     act(() => { result.current.zoomIn(centre); });
-    expect(result.current.zoom).toBe(1.25);
+    expect(result.current.zoom).toBeCloseTo(1.1);
     expect(result.current.screenToGrid(centre)).toEqual(before);
     act(() => { result.current.zoomOut(centre); });
     expect(result.current.screenToGrid(centre)).toEqual(before);
@@ -136,23 +136,33 @@ describe('zooming', () => {
 
   // Each event read the zoom of the last render, so a second notch before the
   // page drew again was lost.
-  it('counts every wheel notch, even two before the next render', () => {
+  it('counts every Ctrl wheel notch, even two before the next render', () => {
     const { result } = setup();
     const handleWheel = result.current.handleWheel;
     act(() => {
       handleWheel(wheel(-100), RECT);
       handleWheel(wheel(-100), RECT);
     });
-    expect(result.current.zoom).toBeCloseTo(1.2);
+    expect(result.current.zoom).toBeCloseTo(Math.exp(0.2));
   });
 
-  // A trackpad sends many small deltas; each counted as a whole notch.
-  it('zooms by how far the wheel turned', () => {
+  // A trackpad pinch arrives as a Ctrl wheel with small deltas: each zooms a little.
+  it('zooms a pinch by how far the fingers moved, and Cmd with the wheel too', () => {
     const { result } = setup();
-    act(() => { result.current.handleWheel(wheel(-10), RECT); });
-    expect(result.current.zoom).toBeCloseTo(1.01);
-    act(() => { result.current.handleWheel(wheel(-3, undefined, 1), RECT); });
-    expect(result.current.zoom).toBeCloseTo(1.11);
+    act(() => { result.current.handleWheel(wheel(-5), RECT); });
+    expect(result.current.zoom).toBeCloseTo(Math.exp(0.05));
+    act(() => { result.current.handleWheel(wheel(3, undefined, 1, { metaKey: true }), RECT); });
+    expect(result.current.zoom).toBeCloseTo(Math.exp(-0.05));
+  });
+
+  // A trackpad's two-finger scroll (and a plain mouse wheel) moves the map.
+  it('pans by a wheel without Ctrl or Cmd, keeping the zoom', () => {
+    const { result } = setup();
+    act(() => { result.current.handleWheel(wheel(20, undefined, 0, { deltaX: 10 }), RECT); });
+    expect(result.current.panOffset).toEqual({ x: -10, y: -20 });
+    act(() => { result.current.handleWheel(wheel(3, undefined, 1, {}), RECT); });
+    expect(result.current.panOffset).toEqual({ x: -10, y: -120 });
+    expect(result.current.zoom).toBe(1);
   });
 });
 
@@ -204,7 +214,7 @@ describe('panning by an amount', () => {
     act(() => result.current.panBy(30, -20));
 
     expect(result.current.panOffset).toEqual({ x: 30, y: -20 });
-    expect(result.current.zoom).toBe(1.25);
+    expect(result.current.zoom).toBeCloseTo(1.1);
   });
 
   it('adds up two pans made before the next render', () => {

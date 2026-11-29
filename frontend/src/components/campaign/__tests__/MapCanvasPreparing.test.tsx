@@ -277,17 +277,19 @@ const EDITS: Array<[string, string, () => void]> = [
     gmMode('Fog', 'Reveal');
     drag(px(60, 60), px(160, 110));
   }],
-  ['picking up a token', 'token.move.start', () => { show(token('tok-lich', 0, 19)); click(square(0, 19)); }],
+  ['picking up a token', 'token.move.start', () => {
+    show(token('tok-lich', 0, 19));
+    mouse.down(surface(), square(0, 19), 0);
+    mouse.move(surface(), square(3, 19), 1);
+  }],
   ['carrying a token', 'token.move', () => {
     show(token('tok-lich', 0, 19));
-    click(square(0, 19));
-    mouse.move(surface(), square(3, 19), 0);
+    mouse.down(surface(), square(0, 19), 0);
+    mouse.move(surface(), square(3, 19), 1);
   }],
   ['putting a token down', 'token.move.end', () => {
     show(token('tok-lich', 0, 19));
-    click(square(0, 19));
-    mouse.move(surface(), square(3, 19), 0);
-    click(square(3, 19));
+    mouse.drag(surface(), square(0, 19), square(3, 19));
   }],
 ];
 
@@ -448,10 +450,25 @@ describe('on a map being prepared', () => {
 });
 
 describe('a stat block card’s roll buttons', () => {
+  /** The token card's Stat block (the token bar over the token has one too). */
+  const cardStatBlock = () => screen.getAllByRole('button', { name: 'Stat block' }).find((b) => !b.closest('[role=toolbar]'))!;
+
   it('roll as the token menu’s Roll... does, secret while the GM prepares', async () => {
     const [fromMenu, fromCard] = await biteBothWays();
     expect(fromCard).toEqual(fromMenu);
     expect(fromCard).toEqual(expect.objectContaining({ expression: '1d20+4', purpose: 'Bite Attack', characterName: 'Wolf', secret: true }));
+  });
+
+  // The card the click brings up holds Stat block while the pointer still rests on the token.
+  it('offer Stat block on the card of a clicked token the pointer is still over', () => {
+    h.set({ viewedMap: TABLE });
+    render(<MapCanvas />);
+    show(wolf());
+    mouse.move(surface(), square(0, 19));
+    expect(screen.queryByRole('button', { name: 'Stat block' })).toBeNull();
+    click(square(0, 19));
+    mouse.move(surface(), square(0, 19));
+    expect(cardStatBlock()).toBeInTheDocument();
   });
 
   it('open from the token card’s Stat block, and from a double-click on the token', () => {
@@ -468,7 +485,7 @@ describe('a stat block card’s roll buttons', () => {
     expect(useStatBlockCards.getState().cards.map((c) => c.tokenId)).toEqual(['tok-wolf']);
     act(() => { useStatBlockCards.getState().close('tok-wolf'); });
     mouse.leave(surface());
-    fireEvent.click(screen.getByRole('button', { name: 'Stat block' }));
+    fireEvent.click(cardStatBlock());
     expect(screen.getByRole('region', { name: 'Wolf stat block' })).toBeInTheDocument();
   });
 

@@ -31,7 +31,7 @@ export function InvitePlayerButton() {
     <>
       <button
         onClick={() => { setInviteKey((k) => k + 1); setShowInviteModal(true); }}
-        className="touch-target flex items-center gap-2 px-3 py-2 w-full rounded-lg bg-moss-green/10 text-brand-ink hover:bg-moss-green/15 transition-colors text-sm font-medium"
+        className="touch-target flex items-center gap-2 px-4 py-2 w-full rounded-[10px] bg-moss-green/10 text-brand-ink hover:bg-moss-green/15 transition-colors text-sm font-medium"
       >
         <UserPlus className="w-4 h-4" />
         Invite Player

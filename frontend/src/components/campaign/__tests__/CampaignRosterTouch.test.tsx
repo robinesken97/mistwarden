@@ -80,19 +80,16 @@ it('makes the hit point buttons big enough for a finger', async () => {
   }
 });
 
-it('lets the hit point row wrap, keeping −5 with −1 and +1 with +5', async () => {
+it('lays the hit point row out as five equal cells, the hit points in the middle', async () => {
   render(<CampaignRoster />);
   await screen.findByText("Ash's hero");
 
-  const minus = screen.getByTitle('−5 HP').parentElement;
-  const plus = screen.getByTitle('+5 HP').parentElement;
-  expect(screen.getByTitle('−1 HP').parentElement).toBe(minus);
-  expect(screen.getByTitle('+1 HP').parentElement).toBe(plus);
-  expect(minus).not.toBe(plus);
-  expect(minus?.parentElement).toBe(plus?.parentElement);
-  expect(classesOf(minus?.parentElement ?? null)).toContain('pointer-coarse:flex-wrap');
-  // Alone on its line, the plus pair keeps to the right.
-  expect(classesOf(plus)).toContain('pointer-coarse:ml-auto');
+  const row = screen.getByTitle('−5 HP').parentElement;
+  for (const name of ['−1 HP', '+1 HP', '+5 HP']) {
+    expect(screen.getByTitle(name).parentElement).toBe(row);
+  }
+  expect(classesOf(row)).toEqual(expect.arrayContaining(['grid', 'grid-cols-5']));
+  expect(row?.children).toHaveLength(5);
 });
 
 it("drops the characters' indent, so the hit points fit beside a pair", async () => {

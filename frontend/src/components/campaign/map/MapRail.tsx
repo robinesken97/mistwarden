@@ -32,8 +32,6 @@ export interface RailCellProps {
   /** A cell that opens a popover or card: aria-expanded, and drawn pressed while open. */
   expanded?: boolean;
   disabled?: boolean;
-  /** Drawn pressed without being a toggle, as Grid while the grid shows. */
-  lit?: boolean;
   tour?: string;
   spirit?: boolean;
   buttonRef?: Ref<HTMLButtonElement>;
@@ -43,7 +41,7 @@ export interface RailCellProps {
   children?: ReactNode;
 }
 
-export function RailCell({ label, icon: Icon, text, onClick, pressed, expanded, disabled, lit, tour, spirit, buttonRef, onNameHeld, children }: RailCellProps) {
+export function RailCell({ label, icon: Icon, text, onClick, pressed, expanded, disabled, tour, spirit, buttonRef, onNameHeld, children }: RailCellProps) {
   const [named, setNamed] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const held = useRef(false);
@@ -60,7 +58,7 @@ export function RailCell({ label, icon: Icon, text, onClick, pressed, expanded, 
     clear();
     timer.current = setTimeout(() => setNamed(false), ms);
   };
-  const on = pressed === true || expanded === true || lit === true;
+  const on = pressed === true || expanded === true;
 
   return (
     <div className="relative" data-rail-cell="">
@@ -116,12 +114,40 @@ export function RailCell({ label, icon: Icon, text, onClick, pressed, expanded, 
   );
 }
 
-/** The zoom level, one cell of the rail. */
-export function RailReadout({ children }: { children: ReactNode }) {
+const READOUT = 'flex size-10 pointer-coarse:size-11 items-center justify-center rounded-[10px] text-[0.8125rem] leading-4 text-ink-secondary tabular-nums';
+
+/** The zoom in percent; a click lets any zoom be typed (Enter sets it, Escape leaves it). */
+export function RailZoom({ zoom, onSet }: { zoom: number; onSet: (percent: number) => void }) {
+  const [editing, setEditing] = useState(false);
+  const cancelled = useRef(false);
+  const percent = Math.round(zoom * 100);
+  if (editing) {
+    return (
+      <input
+        autoFocus
+        aria-label="Zoom in percent"
+        inputMode="numeric"
+        defaultValue={percent}
+        onFocus={(e) => e.currentTarget.select()}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') e.currentTarget.blur();
+          else if (e.key === 'Escape') { cancelled.current = true; e.currentTarget.blur(); }
+        }}
+        onBlur={(e) => {
+          const typed = parseFloat(e.currentTarget.value);
+          if (!cancelled.current && Number.isFinite(typed) && typed > 0) onSet(typed);
+          cancelled.current = false;
+          setEditing(false);
+        }}
+        className={`${READOUT} border border-brand bg-paper px-0 text-center text-ink outline-hidden pointer-coarse:text-base`}
+      />
+    );
+  }
   return (
-    <span className="flex size-10 pointer-coarse:size-11 items-center justify-center text-[0.8125rem] leading-4 text-ink-secondary tabular-nums">
-      {children}
-    </span>
+    <button type="button" aria-label={`Zoom ${percent}%, click to type a zoom`} onClick={() => setEditing(true)}
+      className={`${READOUT} hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-brand`}>
+      {percent}%
+    </button>
   );
 }
 

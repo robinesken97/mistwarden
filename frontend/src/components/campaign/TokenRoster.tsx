@@ -5,7 +5,7 @@
 // Actions: Edit (NPC/Object), Duplicate, Remove
 // ============================================
 
-import { hpTier } from '@/utils/tokenColours';
+import { hpTier, tokenKind, type TokenKind } from '@/utils/tokenColours';
 import { TokenSymbolAvatar } from './TokenSymbol';
 import { useState, useCallback } from 'react';
 import {
@@ -139,7 +139,7 @@ function TokenRow({ token, campaignId, mapId, onEditToken }: TokenRowProps) {
   return (
     // On a touch screen the actions are 44 pixels each, too wide to sit beside
     // the name in a narrow panel: the row lets them go under it.
-    <div className="flex items-center gap-2 px-2 py-1.5 rounded-cozy hover:bg-moss-green/5 group pointer-coarse:flex-wrap">
+    <div className="flex items-center gap-2 pr-4 pl-[2.125rem] py-1.5 rounded-cozy hover:bg-moss-green/5 group pointer-coarse:flex-wrap">
       {/* Token image */}
       {token.imageUrl ? (
         <img
@@ -247,6 +247,7 @@ function TokenRow({ token, campaignId, mapId, onEditToken }: TokenRowProps) {
 
 interface TokenGroupProps {
   label: string;
+  kind: TokenKind;
   tokens: Token[];
   campaignId: string;
   mapId: string;
@@ -254,7 +255,12 @@ interface TokenGroupProps {
   defaultOpen?: boolean;
 }
 
-function TokenGroup({ label, tokens, campaignId, mapId, onEditToken, defaultOpen = true }: TokenGroupProps) {
+/** Each group's dot, in its kind's ring colour; its name says the kind too. */
+const KIND_DOT: Record<TokenKind, string> = {
+  player: 'bg-token-player', friendly: 'bg-token-friendly', neutral: 'bg-token-neutral', hostile: 'bg-token-hostile', object: 'bg-token-object',
+};
+
+function TokenGroup({ label, kind, tokens, campaignId, mapId, onEditToken, defaultOpen = true }: TokenGroupProps) {
   const [isOpen, setIsOpen] = useState(defaultOpen);
   if (tokens.length === 0) return null;
 
@@ -262,9 +268,10 @@ function TokenGroup({ label, tokens, campaignId, mapId, onEditToken, defaultOpen
     <div>
       <button
         onClick={() => setIsOpen(!isOpen)}
-        className="touch-target w-full flex items-center gap-1.5 px-2 py-1 text-xs font-semibold text-stone-gray uppercase tracking-wider hover:text-stone-gray transition-colors"
+        className="touch-target w-full flex items-center gap-1.5 px-4 py-1 text-xs font-semibold text-stone-gray tracking-wide hover:text-stone-gray transition-colors"
       >
         {isOpen ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
+        <span className={`size-2.5 shrink-0 rounded-full ${KIND_DOT[kind]}`} aria-hidden="true" />
         {label} ({tokens.length})
       </button>
       {isOpen && (
@@ -284,6 +291,15 @@ function TokenGroup({ label, tokens, campaignId, mapId, onEditToken, defaultOpen
   );
 }
 
+/** The roster's groups, in order; an empty one is not shown. */
+const GROUPS: ReadonlyArray<{ kind: TokenKind; label: string; open: boolean }> = [
+  { kind: 'player', label: 'Players', open: true },
+  { kind: 'friendly', label: 'Allies', open: true },
+  { kind: 'neutral', label: 'NPCs', open: true },
+  { kind: 'hostile', label: 'Enemies', open: true },
+  { kind: 'object', label: 'Objects', open: false },
+];
+
 // ============================================
 // Main Component
 // ============================================
@@ -297,9 +313,13 @@ export default function TokenRoster({ onEditToken }: TokenRosterProps) {
 
   if (!viewedMap || !campaign) return null;
 
-  const players  = tokens.filter((t) => getEffectiveType(t) === TokenType.PLAYER);
-  const npcs     = tokens.filter((t) => getEffectiveType(t) === TokenType.NPC);
-  const objects  = tokens.filter((t) => getEffectiveType(t) === TokenType.OBJECT);
+  // Grouped as the map's rings colour them (utils/tokenColours.ts tokenKind), but for a
+  // creature with no disposition yet (a grey ring), which stays with the NPCs, not the folded Objects.
+  const groupOf = (t: Token): TokenKind => {
+    const type = getEffectiveType(t);
+    return type === TokenType.NPC && !t.disposition ? 'neutral' : tokenKind(type, t.disposition);
+  };
+  const ofKind = (kind: TokenKind) => tokens.filter((t) => groupOf(t) === kind);
 
   if (tokens.length === 0) return null;
 
@@ -308,7 +328,7 @@ export default function TokenRoster({ onEditToken }: TokenRosterProps) {
       {/* Header */}
       <button
         onClick={() => setIsCollapsed(!isCollapsed)}
-        className="touch-target w-full flex items-center justify-between px-3 py-2.5 hover:bg-moss-green/5 transition-colors"
+        className="touch-target w-full flex items-center justify-between px-4 py-2.5 hover:bg-moss-green/5 transition-colors"
       >
         <div className="flex items-center gap-2">
           <span className="text-sm font-semibold text-brand-ink">Token Roster</span>
@@ -324,30 +344,18 @@ export default function TokenRoster({ onEditToken }: TokenRosterProps) {
       {/* Token list */}
       {!isCollapsed && (
         <div className="border-t border-moss-green/10 py-1 space-y-0.5">
-          <TokenGroup
-            label="Players"
-            tokens={players}
-            campaignId={campaign.id}
-            mapId={viewedMap.id}
-            onEditToken={onEditToken}
-            defaultOpen={true}
-          />
-          <TokenGroup
-            label="NPCs"
-            tokens={npcs}
-            campaignId={campaign.id}
-            mapId={viewedMap.id}
-            onEditToken={onEditToken}
-            defaultOpen={true}
-          />
-          <TokenGroup
-            label="Objects"
-            tokens={objects}
-            campaignId={campaign.id}
-            mapId={viewedMap.id}
-            onEditToken={onEditToken}
-            defaultOpen={false}
-          />
+          {GROUPS.map(({ kind, label, open }) => (
+            <TokenGroup
+              key={kind}
+              label={label}
+              kind={kind}
+              tokens={ofKind(kind)}
+              campaignId={campaign.id}
+              mapId={viewedMap.id}
+              onEditToken={onEditToken}
+              defaultOpen={open}
+            />
+          ))}
         </div>
       )}
     </div>

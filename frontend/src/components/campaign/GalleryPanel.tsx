@@ -168,7 +168,7 @@ export default function GalleryPanel() {
 
       <div className="flex flex-col gap-3">
         {isGm && (
-          <div className="flex items-center gap-2">
+          <div className="flex items-stretch gap-2">
             <input
               list="gallery-folders"
               value={uploadFolder}
@@ -193,7 +193,7 @@ export default function GalleryPanel() {
               type="button"
               onClick={() => fileInput.current?.click()}
               disabled={uploading}
-              className="touch-target inline-flex items-center gap-1 px-2 py-1 text-sm rounded-cozy border border-warm-amber/40 bg-warm-amber/10 text-accent-ink hover:bg-warm-amber/15 disabled:opacity-60"
+              className="touch-target inline-flex items-center justify-center gap-1.5 px-3 py-1 text-sm rounded-cozy border border-warm-amber/40 bg-warm-amber/10 text-accent-ink hover:bg-warm-amber/15 disabled:opacity-60"
             >
               {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
               Add
@@ -227,27 +227,28 @@ export default function GalleryPanel() {
 
         {isGm && folders.map((folder) => (
           <details key={folder || '(none)'} open className="group">
-            <summary className="touch-target flex items-center cursor-pointer text-xs font-semibold uppercase tracking-wide text-warm-gray">
+            <summary className="touch-target flex items-center gap-1 cursor-pointer text-xs font-semibold uppercase tracking-wide text-warm-gray">
               {folder || 'No folder'} <span className="font-normal">({pictures.filter((p) => (p.folder ?? '') === folder).length})</span>
             </summary>
-            <ul className="mt-2 flex flex-col gap-2">
+            <ul className="mt-2 flex flex-col gap-4">
               {pictures.filter((p) => (p.folder ?? '') === folder).map((p) => (
-                <li key={p.id} className="flex gap-2">
+                <li key={p.id} className="flex gap-3">
                   {thumb(p)}
-                  <div className="flex-1 min-w-0 flex flex-col gap-1">
+                  <div className="flex-1 min-w-0 flex flex-col gap-1.5">
+                    {/* The three actions alike: 32 px tall, 44 to a finger. */}
                     <div className="flex items-center gap-1">
                       <span className="flex-1 min-w-0 text-sm break-words" title={p.name}>{p.name}</span>
-                      <button type="button" onClick={() => rename(p)} aria-label={`Rename ${p.name}`} title="Rename" className="touch-target inline-flex items-center justify-center p-1 text-warm-gray hover:text-accent-ink">
+                      <button type="button" onClick={() => rename(p)} aria-label={`Rename ${p.name}`} title="Rename" className="touch-target inline-flex items-center justify-center h-8 min-w-8 pointer-coarse:min-w-11 px-1.5 rounded-[10px] hover:bg-warm-amber/10 text-warm-gray hover:text-accent-ink">
                         <Pencil className="w-3.5 h-3.5" />
                       </button>
-                      <button type="button" onClick={() => refile(p)} aria-label={`Move ${p.name} to another folder`} title="Move to folder" className="touch-target inline-flex items-center justify-center p-1 text-warm-gray hover:text-accent-ink text-xs">
+                      <button type="button" onClick={() => refile(p)} aria-label={`Move ${p.name} to another folder`} title="Move to folder" className="touch-target inline-flex items-center justify-center h-8 min-w-8 pointer-coarse:min-w-11 px-1.5 rounded-[10px] hover:bg-warm-amber/10 text-warm-gray hover:text-accent-ink text-xs">
                         Folder
                       </button>
-                      <button type="button" onClick={() => setRemoving(p)} aria-label={`Remove ${p.name}`} title="Remove" className="touch-target inline-flex items-center justify-center p-1 text-warm-gray hover:text-danger-ink">
+                      <button type="button" onClick={() => setRemoving(p)} aria-label={`Remove ${p.name}`} title="Remove" className="touch-target inline-flex items-center justify-center h-8 min-w-8 pointer-coarse:min-w-11 px-1.5 rounded-[10px] hover:bg-warm-amber/10 text-warm-gray hover:text-danger-ink">
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     </div>
-                    <div className="flex flex-wrap gap-1" role="group" aria-label={`Who sees ${p.name}`}>
+                    <div className="flex flex-wrap gap-1.5" role="group" aria-label={`Who sees ${p.name}`}>
                       <button type="button" aria-pressed={!!p.shownToAll} onClick={() => toggleAll(p)} className={pill(!!p.shownToAll)}>
                         Everyone
                       </button>

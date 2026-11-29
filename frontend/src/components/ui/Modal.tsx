@@ -119,14 +119,19 @@ export default function Modal({
               onClick={(e) => e.stopPropagation()}
             >
               {/* Header */}
-              <div className="flex items-center justify-between mb-6 shrink-0">
-                <div className="flex items-center gap-3">
+              {/* Top-aligned, so a title that wraps keeps the X level with
+                  its first line: a line is 32 px, the icon chip 40, and the
+                  X's box is centred on whichever the first line is centred
+                  on. Its box ends on the right padding edge, where the
+                  footer's buttons end. */}
+              <div className="flex items-start justify-between gap-3 mb-6 shrink-0">
+                <div className="flex items-start gap-3 min-w-0">
                   {Icon && (
-                    <div className="p-2 rounded-lg bg-brand/10" aria-hidden="true">
+                    <div className="p-2 rounded-lg bg-brand/10 shrink-0" aria-hidden="true">
                       <Icon className="w-6 h-6 text-brand-ink" />
                     </div>
                   )}
-                  <h2 id={titleId} className="text-2xl font-semibold text-brand-ink font-heading">
+                  <h2 id={titleId} className={cn('min-w-0 break-words text-2xl font-semibold text-brand-ink font-heading', Icon && 'mt-1')}>
                     {title}
                   </h2>
                 </div>
@@ -136,9 +141,11 @@ export default function Modal({
                   type="button"
                   onClick={handleClose}
                   disabled={closeDisabled}
-                  className="p-2 rounded-lg hover:bg-ink/10 transition-colors touch-target pointer-coarse:[&>svg]:mx-auto
-                             disabled:opacity-50 disabled:cursor-not-allowed
-                             focus:outline-hidden focus:ring-2 focus:ring-brand"
+                  className={cn(
+                    'shrink-0 p-2 rounded-lg hover:bg-ink/10 transition-colors touch-target pointer-coarse:[&>svg]:mx-auto',
+                    'disabled:opacity-50 disabled:cursor-not-allowed focus:outline-hidden focus:ring-2 focus:ring-brand',
+                    Icon ? 'mt-0.5 pointer-coarse:-mt-0.5' : '-my-0.5 pointer-coarse:-my-1.5',
+                  )}
                   aria-label="Close dialog"
                 >
                   <X className="w-5 h-5 text-ink-muted" aria-hidden="true" />

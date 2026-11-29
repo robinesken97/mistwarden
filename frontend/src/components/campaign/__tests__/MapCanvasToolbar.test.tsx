@@ -15,7 +15,7 @@ import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vite
 import { render, screen, fireEvent, act, within } from '@testing-library/react';
 import type { CampaignMap, Token } from '@/types';
 import type { WallSegment } from '@/types/walls';
-import { contact, mouse } from '@/test/pointer';
+import { mouse } from '@/test/pointer';
 
 const h = vi.hoisted(() => {
   const listeners = new Set<() => void>();
@@ -196,12 +196,31 @@ beforeEach(() => {
 const rail = () => screen.getByRole('navigation', { name: 'Map tools' });
 /** The rail's buttons, by their names, in the order they stand. */
 const railNames = (el: HTMLElement = rail()) =>
-  within(el).getAllByRole('button').map((b) => b.getAttribute('aria-label'));
+  within(el).getAllByRole('button').filter((b) => b.closest('[data-rail-cell]')).map((b) => b.getAttribute('aria-label'));
 /** Open the rail's popover behind the cell named `cell`. */
 function openPopover(cell: string) {
   fireEvent.click(within(rail()).getByRole('button', { name: cell }));
   return screen.getByRole('group', { name: cell });
 }
+
+describe('the zoom readout', () => {
+  it('takes a typed zoom on Enter, and leaves the zoom on Escape', () => {
+    render(<MapCanvas />);
+    fireEvent.click(screen.getByRole('button', { name: /^Zoom 100%/ }));
+    const field = screen.getByRole('textbox', { name: 'Zoom in percent' });
+    fireEvent.change(field, { target: { value: '137' } });
+    fireEvent.keyDown(field, { key: 'Enter' });
+    fireEvent.blur(field);
+    expect(screen.getByRole('button', { name: /^Zoom 137%/ })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /^Zoom 137%/ }));
+    const again = screen.getByRole('textbox', { name: 'Zoom in percent' });
+    fireEvent.change(again, { target: { value: '50' } });
+    fireEvent.keyDown(again, { key: 'Escape' });
+    fireEvent.blur(again);
+    expect(screen.getByRole('button', { name: /^Zoom 137%/ })).toBeInTheDocument();
+  });
+});
 
 describe("the rail's names", () => {
   // Each button shows only an icon; its name is its aria-label, and the
@@ -214,7 +233,7 @@ describe("the rail's names", () => {
       fireEvent.click(within(rail()).getByRole('button', { name: 'Measure' }));
 
       // The Measure card beside its cell is not the rail's: its Close has a title of its own.
-      const cells = within(rail()).getAllByRole('button').filter((b) => !b.closest('section'));
+      const cells = within(rail()).getAllByRole('button').filter((b) => !b.closest('section') && b.closest('[data-rail-cell]'));
       expect(cells.map((b) => b.getAttribute('aria-label'))).toEqual([
         'Zoom out', 'Zoom in', 'Fit map', 'Grid', 'Measure', 'Spell area', 'Ping', 'Draw', 'Spirit Layer', 'GM tools',
       ]);
@@ -288,6 +307,24 @@ describe("the rail's names", () => {
     expect(radio('Grid', 'Hidden', grid)).toBeChecked();
     fireEvent.pointerDown(document.body);
     expect(screen.queryByRole('group', { name: 'Grid' })).toBeNull();
+  });
+
+  // Grid was drawn pressed whenever the grid showed, and its popover stayed
+  // open beside another card: one thing at a time on the rail.
+  it('draws Grid pressed only while its popover is open, and opens one rail popover at a time', () => {
+    render(<MapCanvas />);
+    const gridCell = () => within(rail()).getByRole('button', { name: 'Grid' });
+    expect(gridCell().className).not.toContain('bg-brand/20');
+    openPopover('Grid');
+    fireEvent.click(within(rail()).getByRole('button', { name: 'Ping' }));
+    expect(screen.queryByRole('group', { name: 'Grid' })).toBeNull();
+    expect(within(rail()).getByRole('button', { name: 'Ping' })).toHaveAttribute('aria-pressed', 'true');
+
+    openPopover('Grid');
+    expect(within(rail()).getByRole('button', { name: 'Ping' })).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(within(rail()).getByRole('button', { name: 'Measure' }));
+    expect(screen.queryByRole('group', { name: 'Grid' })).toBeNull();
+    expect(gridCell()).toHaveAttribute('aria-expanded', 'false');
   });
 });
 
@@ -423,7 +460,7 @@ describe('the rail', () => {
     const column = rail().lastElementChild!;
     // The zoom between its buttons, and a line before Measure and before GM tools.
     const cells = Array.from(column.children).map((c) => c.getAttribute('aria-hidden') === 'true' ? '---' : c.getAttribute('aria-label') ?? c.querySelector('button')?.getAttribute('aria-label') ?? c.textContent);
-    expect(cells).toEqual(['Zoom out', '100%', 'Zoom in', 'Fit map', 'Grid', '---', 'Measure', 'Spell area', 'Ping', 'Draw', 'Spirit Layer', '---', 'GM tools']);
+    expect(cells).toEqual(['Zoom out', 'Zoom 100%, click to type a zoom', 'Zoom in', 'Fit map', 'Grid', '---', 'Measure', 'Spell area', 'Ping', 'Draw', 'Spirit Layer', '---', 'GM tools']);
   });
 
   // One column of a mouse's 11 cells is 498 pixels; with 16 to spare it no longer fits a map 500 tall.
@@ -529,31 +566,18 @@ describe('what sits at the map’s top', () => {
 
   /**
    * The boxes a browser would give a map 800 wide and `height` tall at the
-   * page's top left corner, and Put back, while it shows, 254 wide and
-   * `barHeight` tall at the top it is given; then a resize.
+   * page's top left corner; then a resize.
    */
-  function layOut(height = 800, barHeight = 52) {
+  function layOut(height = 800) {
     const container = rail().parentElement!;
     container.getBoundingClientRect = () => box(0, 0, 800, height);
-    const bar = screen.queryByRole('button', { name: 'Put back' })?.parentElement;
-    if (bar) bar.getBoundingClientRect = () => box(273, parseFloat(bar.style.top) || 80, 254, barHeight);
     act(() => {
       window.dispatchEvent(new Event('resize'));
       for (const callback of observed) callback([], {} as ResizeObserver);
     });
   }
 
-  const putBackBar = () => screen.getByRole('button', { name: 'Put back' }).parentElement!;
   const showGmTools = () => fireEvent.click(within(rail()).getByRole('button', { name: 'GM tools' }));
-
-  /** The GM holds the goblin with a tap of a finger, so the Put back bar shows. */
-  function holdByTap() {
-    act(() => { useGameStore.getState().setTokens([token('tok-goblin', 'Goblin', 10, 5)]); });
-    const finger = contact('touch', 1);
-    finger.down(surface(), square(10, 5));
-    finger.up(surface(), square(10, 5));
-    finger.leave(surface());
-  }
 
   // No toolbar on the map's top: the GM tools card starts 8 pixels under it,
   // left of the rail, 8 from the rail's edge.
@@ -573,14 +597,6 @@ describe('what sits at the map’s top', () => {
     expect(column.style.top).toBe('-642px');
     // Its right edge 8 left of the rail's left edge, from the cell's right: 787 - 742 + 8.
     expect(column.style.right).toBe('53px');
-  });
-
-  it('starts Put back 8 pixels under the map’s top', () => {
-    render(<MapCanvas />);
-    holdByTap();
-    layOut();
-
-    expect(putBackBar().style.top).toBe('8px');
   });
 
   // A touch screen's 44-pixel cells make the rail taller; on a short map it takes two columns.

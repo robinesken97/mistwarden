@@ -4,11 +4,19 @@
 // Bento-box aesthetic with hover effects
 // ============================================
 
+import { useState } from 'react';
 import { useNavigate } from 'react-router';
-import { CAMPAIGN_ROLE_LABEL, campaignGmName, campaignOwnerName, ownerDiffersFromGm } from '@/utils/campaignRoles';
+import { useQueryClient } from '@tanstack/react-query';
+import { CAMPAIGN_ROLE_LABEL, campaignGmName, campaignOwnerName, isCampaignOwner, ownerDiffersFromGm } from '@/utils/campaignRoles';
+import { useAuth } from '@/contexts/AuthContext';
+import { useToast } from '@/contexts/ToastContext';
+import { queryKeys } from '@/hooks/queries';
+import campaignService from '@/services/campaign.service';
+import { apiErrorMessage } from '@/utils/errors';
+import ConfirmDialog from '@/components/common/ConfirmDialog';
 import { CampaignRole } from '@/types';
 import type { Campaign, CampaignStatus } from '@/types';
-import { Users, Calendar, Crown, Eye, Gamepad2, KeyRound} from 'lucide-react';
+import { Users, Calendar, Crown, Eye, Gamepad2, KeyRound, Trash2 } from 'lucide-react';
 import GameSystemBadge from './common/GameSystemBadge';
 
 interface CampaignCardProps {
@@ -18,6 +26,25 @@ interface CampaignCardProps {
 
 export default function CampaignCard({ campaign, userRole }: CampaignCardProps) {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const { user } = useAuth();
+  const { showToast } = useToast();
+  // As Campaign Settings' Danger Zone: the owner, or an admin.
+  const mayDelete = isCampaignOwner(campaign, user?.id) || user?.platformRole === 'ADMIN';
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const deleteCampaign = async () => {
+    setDeleting(true);
+    try {
+      await campaignService.deleteCampaign(campaign.id);
+      queryClient.setQueryData<Campaign[]>(queryKeys.campaigns, (prev) => prev?.filter((c) => c.id !== campaign.id));
+      showToast(`${campaign.name} was deleted.`, 'success');
+    } catch (err) {
+      showToast(apiErrorMessage(err) ?? 'Failed to delete campaign', 'error');
+      setDeleting(false);
+      setConfirmDelete(false);
+    }
+  };
 
   // Get status badge styling
   const getStatusBadge = (status: CampaignStatus) => {
@@ -106,12 +133,13 @@ export default function CampaignCard({ campaign, userRole }: CampaignCardProps) 
   const ownerName = campaignOwnerName(campaign);
 
   return (
+    // The card and its delete button grow together on hover and focus.
+    <div className="group relative grid transition-transform duration-300 hover:scale-105 focus-within:scale-105 has-[>button:active]:scale-100">
     <button
       onClick={() => navigate(`/campaigns/${campaign.id}`)}
-      className="group relative glass-panel p-6 text-left transition-all duration-300
-                 hover:scale-105 hover:shadow-xl hover:shadow-moss-green/20
-                 focus:outline-hidden focus:ring-2 focus:ring-moss-green/50 focus:scale-105
-                 active:scale-100"
+      className="relative glass-panel p-6 text-left transition-all duration-300
+                 hover:shadow-xl hover:shadow-moss-green/20
+                 focus:outline-hidden focus:ring-2 focus:ring-moss-green/50"
       style={{
         transformStyle: 'preserve-3d',
       }}
@@ -189,5 +217,28 @@ export default function CampaignCard({ campaign, userRole }: CampaignCardProps) 
                       opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"
            style={{ transform: 'translateZ(-1px)' }} />
     </button>
+    {mayDelete && (
+      <button
+        type="button"
+        onClick={() => setConfirmDelete(true)}
+        aria-label={`Delete ${campaign.name}`}
+        title="Delete campaign"
+        className="absolute bottom-1.5 right-1.5 inline-flex size-10 pointer-coarse:size-11 items-center justify-center rounded-[10px]
+                   text-warm-gray hover:bg-danger-fill/15 hover:text-danger-ink focus-visible:outline-2 focus-visible:outline-brand"
+      >
+        <Trash2 className="size-5" />
+      </button>
+    )}
+    <ConfirmDialog
+      isOpen={confirmDelete}
+      title="Delete Campaign"
+      message={`Are you absolutely sure you want to permanently delete "${campaign.name}"? This cannot be undone.`}
+      confirmLabel="Delete Forever"
+      variant="danger"
+      isLoading={deleting}
+      onConfirm={deleteCampaign}
+      onCancel={() => setConfirmDelete(false)}
+    />
+    </div>
   );
 }

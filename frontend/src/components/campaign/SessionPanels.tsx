@@ -68,8 +68,8 @@ export default function SessionPanels() {
   /** What a panel is: a tab panel named by its tab, in the column, the dock or the top bar. */
   const panel = (tab: SessionTab) => ({ role: 'tabpanel', 'aria-labelledby': `session-tab-${tab}` });
 
-  // Narrow layouts keep a little less room round the panels.
-  const pad = compact ? 'p-2' : 'p-3';
+  // Narrow layouts keep a little less room round the panels; a wide one's content starts under its 16 px title.
+  const pad = compact ? 'p-2' : 'p-4';
   // A panel that scrolls inside itself clips what is taller than it: the
   // four not shown stay in the page, only invisible, and one taller than the
   // sheet made the sheet itself scroll on past its content, whichever tab was
