@@ -20,6 +20,7 @@ Fixes from the first table test of 1.1.0.
 ### Fixed
 
 - Alignment and spacing: Dice tab rows and roll history, dialogs (title, close button, icon, buttons), the token card's padding, the Party panel, the Gallery list and the panels' content inset (now under the panel title), the Spell area number fields (no native spin arrows beside the select).
+- The AI writing help card no longer cuts off the focus ring of its request field at the sides.
 - The stat block card's header keeps the same space above the name as at its sides.
 - "No map loaded" was shown twice; the hint now says to open a scene when the campaign has some, and tells a player the GM has not opened one.
 
