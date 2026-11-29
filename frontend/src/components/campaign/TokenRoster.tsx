@@ -139,7 +139,7 @@ function TokenRow({ token, campaignId, mapId, onEditToken }: TokenRowProps) {
   return (
     // On a touch screen the actions are 44 pixels each, too wide to sit beside
     // the name in a narrow panel: the row lets them go under it.
-    <div className="flex items-center gap-2 px-4 py-1.5 rounded-cozy hover:bg-moss-green/5 group pointer-coarse:flex-wrap">
+    <div className="flex items-center gap-2 pr-4 pl-[2.125rem] py-1.5 rounded-cozy hover:bg-moss-green/5 group pointer-coarse:flex-wrap">
       {/* Token image */}
       {token.imageUrl ? (
         <img
