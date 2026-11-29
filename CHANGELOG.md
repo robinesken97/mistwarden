@@ -25,6 +25,11 @@ Fixes from the first table test of 1.1.0.
 - The stat block card's header keeps the same space above the name as at its sides.
 - "No map loaded" was shown twice; the hint now says to open a scene when the campaign has some, and tells a player the GM has not opened one.
 
+### Changed (under the token)
+
+- The HP bar sits across a token's top edge with its hit points in it ("7/13 +4"), screen-sized and readable at any zoom; the name plate (13 px) sits under the token; condition badges stand above the bar. **HP numbers** under Display on this device turns the numbers off for a thin bar. Who sees a bar is unchanged.
+- Campaign card: one role pill, status pills of equal size, the delete button beside the role pill. Token card: Close drawn as a box like Stat block, the same inset on both sides.
+
 ### Added (follow-up)
 
 - **Select** tool on the map's rail (key `S`): drag a box to select several tokens, Shift/Cmd-click to add or take one out; drag one to move them all (offsets kept, snapped and kept on the map, permissions per token), the arrow keys move them all; the GM's bar shows the count with Hide/Reveal and Remove for all, and `H` hides or reveals them all. Touch: with the tool on, one finger draws the box.

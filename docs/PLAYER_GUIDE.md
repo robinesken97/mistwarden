@@ -427,6 +427,8 @@ Hover any token and a card appears in the bottom-left with a large view of its p
 
 When you select a token of yours, a small bar of buttons stands over it with what you can do from its menu, such as turning it or opening its character's sheet; **⋯** opens the rest of the menu.
 
+A token's HP bar sits across its top edge with its hit points written in it, such as **7/13**, and **+4** for temporary hit points; its name sits under it. If the numbers make the map busy, turn them off under **⋯ › Display on this device › HP numbers**: a thin bar then shows how much is left.
+
 You will only ever see what you are meant to. Another player's hit points come from their character sheet, which you can already read. A creature's are the GM's to reveal, and appear only once they turn its HP bar on. A grey token with a question mark is something you can see but cannot make out: the GM has obscured it, and your browser is not sent its name, picture, conditions, hit points or who controls it until they reveal it. And a token standing in unrevealed fog tells you nothing at all — no name, no picture, nothing.
 
 ### Temporary hit points
