@@ -1417,7 +1417,7 @@ function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, heading
               key={d}
               type="button"
               onClick={() => setDisposition(d)}
-              className={`flex-1 py-1 text-xs rounded-cozy border transition-all ${
+              className={`flex-1 min-h-10 pointer-coarse:min-h-11 py-1 text-xs rounded-cozy border transition-all ${
                 disposition === d
                   ? color === 'teal'  ? DISPOSITION_PICKED.friendly
                   : color === 'amber' ? DISPOSITION_PICKED.neutral
@@ -1436,7 +1436,7 @@ function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, heading
         <button
           type="button"
           onClick={() => setShowAdvanced(!showAdvanced)}
-          className="flex items-center gap-1 text-xs text-brand-ink hover:underline font-medium"
+          className="flex min-h-10 pointer-coarse:min-h-11 items-center gap-1 text-xs text-brand-ink hover:underline font-medium"
         >
           {showAdvanced ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
           Advanced Stats

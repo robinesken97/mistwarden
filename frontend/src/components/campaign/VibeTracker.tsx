@@ -93,13 +93,13 @@ export default function VibeTracker() {
                 className="w-4 h-4 rounded-full shrink-0 ring-1 ring-ink/40"
                 style={{ backgroundColor: activePeriod.hue }}
               />
-              <div className="flex items-center gap-1.5 text-stone-gray">
+              <div className="flex items-center gap-2 text-stone-gray">
                 {getPeriodIcon(activePeriod.name)}
                 <span className="text-sm font-medium capitalize">{activePeriod.name}</span>
               </div>
             </>
           ) : (
-            <div className="flex items-center gap-1.5 text-warm-gray">
+            <div className="flex items-center gap-2 text-warm-gray">
               <Clock className="w-4 h-4" />
               <span className="text-sm italic">No vibe set</span>
             </div>
