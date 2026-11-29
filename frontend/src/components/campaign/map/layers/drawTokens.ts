@@ -510,15 +510,20 @@ export function drawTokens(
     // tokens follow the character sheet. Shared with the hover panel so the
     // two cannot disagree about what a viewer may see.
     const hpSource = visibleTokenHp(token, state.characterHpCache, isGM);
-    // Under the token, one stack with the same gap between each: the token, its HP bar, its name.
+    // The token's HP bar sits centred on its upper edge (so the square above is barely
+    // covered when zoomed out), its name a small gap under it.
+    const tokenTop = displayMode === 'full-art' ? tokenY : centerY - radius;
     const tokenBottom = displayMode === 'full-art' ? tokenY + tokenHeight : centerY + radius;
-    /** Where a name plate starts: under the token, or under its HP bar. */
-    let underneath = tokenBottom + UNDER_TOKEN_GAP / zoom;
+    /** Where a name plate starts: under the token. */
+    const underneath = tokenBottom + UNDER_TOKEN_GAP / zoom;
+    /** Where the HP bar starts, if it has one: the condition badges stand above it. */
+    let hpBarTop: number | null = null;
     if (hpSource) {
       const pct = Math.max(0, Math.min(1, hpSource.current / hpSource.max));
       const tokenPx = (displayMode === 'full-art' ? tokenWidth : radius * 2) * zoom;
-      bars.push({ x: centerX, y: underneath, tokenPx, hp: hpSource, fill: hueColour(HP_HUES[hpTier(pct)]), alpha: ctx.globalAlpha });
-      underneath += (hpBarHeight(state.hpNumbers) + UNDER_TOKEN_GAP) / zoom;
+      const barH = hpBarHeight(state.hpNumbers) / zoom;
+      hpBarTop = tokenTop - barH / 2;
+      bars.push({ x: centerX, y: hpBarTop, tokenPx, hp: hpSource, fill: hueColour(HP_HUES[hpTier(pct)]), alpha: ctx.globalAlpha });
     }
 
     // Hidden token indicator (GM-only): a dashed ring round it, light over a
@@ -540,7 +545,8 @@ export function drawTokens(
       if (displayMode === 'full-art') {
         ctx.arc(tokenX + tokenWidth - dotRadius * 2, tokenY + dotRadius * 2, dotRadius, 0, Math.PI * 2);
       } else {
-        ctx.arc(centerX + radius * 0.6, centerY - radius * 0.6, dotRadius, 0, Math.PI * 2);
+        // Lower right when the HP bar sits across the top, so the bar does not hide it.
+        ctx.arc(centerX + radius * 0.6, centerY + (hpBarTop === null ? -1 : 1) * radius * 0.6, dotRadius, 0, Math.PI * 2);
       }
       ctx.fill();
     }
@@ -605,9 +611,9 @@ export function drawTokens(
 
       const totalW = labels.length * badgeW + (labels.length - 1) * gap;
       const startX = centerX - totalW / 2;
-      const badgeY = (displayMode === 'full-art'
+      const badgeY = (hpBarTop ?? (displayMode === 'full-art'
         ? tokenY
-        : centerY - radius) - badgeH - Math.max(3, 3 / zoom);
+        : centerY - radius)) - badgeH - Math.max(3, 3 / zoom);
 
       ctx.font = `bold ${fontSize}px 'Inter', system-ui, sans-serif`;
       ctx.textAlign = 'center';
