@@ -120,7 +120,7 @@ export default function ThemePicker({
                 style={{ backgroundColor: `rgb(${bgR},${bgG},${bgB})` }}
                 aria-pressed={isSelected}
               >
-                <div className="flex gap-1.5 mb-2">
+                <div className="flex gap-2 mb-2">
                   <span
                     className="w-5 h-5 rounded-full border border-black/10"
                     style={{ backgroundColor: `rgb(${brandR},${brandG},${brandB})` }}
@@ -141,13 +141,13 @@ export default function ThemePicker({
                   {theme.name}
                 </p>
                 <p
-                  className="text-[10px] mt-0.5 leading-tight"
+                  className="text-xs mt-0.5 leading-tight"
                   style={{ color: `rgb(${inkR},${inkG},${inkB}, 0.6)` }}
                 >
                   {theme.description}
                 </p>
                 {isSelected && (
-                  <span className="absolute top-1.5 right-1.5 w-4 h-4 rounded-full bg-moss-green text-brand-text flex items-center justify-center text-[10px]">
+                  <span className="absolute top-2 right-2 w-5 h-5 rounded-full bg-moss-green text-brand-text flex items-center justify-center text-xs">
                     ✓
                   </span>
                 )}
@@ -166,7 +166,7 @@ export default function ThemePicker({
             }`}
             aria-pressed={themeId === 'custom'}
           >
-            <div className="flex gap-1.5 mb-2">
+            <div className="flex gap-2 mb-2">
               <span
                 className="w-5 h-5 rounded-full border border-black/10"
                 style={{ backgroundColor: customColors.primary }}
@@ -181,11 +181,11 @@ export default function ThemePicker({
               />
             </div>
             <p className="text-xs font-medium text-charcoal">Custom</p>
-            <p className="text-[10px] mt-0.5 text-warm-gray leading-tight">
+            <p className="text-xs mt-0.5 text-warm-gray leading-tight">
               Pick your own colors
             </p>
             {themeId === 'custom' && (
-              <span className="absolute top-1.5 right-1.5 w-4 h-4 rounded-full bg-moss-green text-brand-text flex items-center justify-center text-[10px]">
+              <span className="absolute top-2 right-2 w-5 h-5 rounded-full bg-moss-green text-brand-text flex items-center justify-center text-xs">
                 ✓
               </span>
             )}

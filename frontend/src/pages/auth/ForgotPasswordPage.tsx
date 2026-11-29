@@ -87,7 +87,7 @@ export default function ForgotPasswordPage() {
             </p>
             <Link
               to="/auth/login"
-              className="inline-flex items-center gap-2 text-sm text-brand-ink hover:underline font-medium transition-colors"
+              className="touch-target inline-flex items-center gap-2 text-sm text-brand-ink hover:underline font-medium transition-colors"
             >
               <ArrowLeft className="w-4 h-4" aria-hidden="true" />
               Back to Sign In
@@ -112,7 +112,7 @@ export default function ForgotPasswordPage() {
             </p>
             <Link
               to="/auth/login"
-              className="inline-flex items-center gap-2 text-sm text-brand-ink hover:underline font-medium transition-colors"
+              className="touch-target inline-flex items-center gap-2 text-sm text-brand-ink hover:underline font-medium transition-colors"
             >
               <ArrowLeft className="w-4 h-4" aria-hidden="true" />
               Back to Sign In
@@ -186,7 +186,7 @@ export default function ForgotPasswordPage() {
             <div className="text-center">
               <Link
                 to="/auth/login"
-                className="inline-flex items-center gap-1.5 text-sm text-brand-ink hover:underline transition-colors"
+                className="touch-target inline-flex items-center gap-1.5 text-sm text-brand-ink hover:underline transition-colors"
               >
                 <ArrowLeft className="w-4 h-4" aria-hidden="true" />
                 Back to Sign In

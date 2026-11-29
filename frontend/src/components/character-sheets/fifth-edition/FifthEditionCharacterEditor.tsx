@@ -86,6 +86,7 @@ import {
 } from '@/constants/sheetLimits';
 import { COLOR_PRESETS } from './colorPresets';
 import Button from '@/components/ui/Button';
+import CheckChip from '@/components/ui/CheckChip';
 import { SheetTabs, sheetTabPanel, type SheetTab } from '../SheetTabs';
 import { SHEET_BOX, SHEET_BOX_HEADING, SHEET_BOX_TITLE, sheetAccentVariables } from './sheetStyle';
 
@@ -1247,7 +1248,7 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
           is a stacking context (Safari 17), the colour picker hanging out of
           the box would otherwise be painted under the tab bar after it. */}
       <section data-sheet-header className={`${SHEET_BOX} relative z-10 @container`}>
-      <div className="flex flex-col gap-4 @min-[37.5rem]:flex-row @min-[37.5rem]:items-start @min-[37.5rem]:gap-5">
+      <div className="flex flex-col gap-4 @min-[37.5rem]:flex-row @min-[37.5rem]:items-start @min-[37.5rem]:gap-6">
           {/* Token Image Upload. As wide as the portrait, so its caption
               wraps under it. */}
           {allowTokenPicture && (
@@ -1449,7 +1450,7 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
             {/* Level, race, class and experience in one grid: two to a row,
                 and one row once the column has 31 rem, where race and class
                 still get 8 rem each. */}
-            <div className="grid grid-cols-2 gap-2.5 @min-[31rem]:grid-cols-[4.5rem_minmax(0,1fr)_minmax(0,1fr)_8rem]">
+            <div className="grid grid-cols-2 gap-3 @min-[31rem]:grid-cols-[4.5rem_minmax(0,1fr)_minmax(0,1fr)_8rem]">
               <div>
                 <label htmlFor="fifth-edition-level" className={FIELD_LABEL}>Level</label>
                 <span
@@ -1574,17 +1575,10 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
             </p>
           )}
         </div>
-        <div className="flex items-center space-x-2 pt-6">
-          <input
-            type="checkbox"
-            id="inspiration"
-            checked={formData.inspiration || false}
-            onChange={(e) => updateField('inspiration', e.target.checked)}
-            className="w-5 h-5 accent-accent border-ink/20 rounded-sm focus:ring-2 focus:ring-brand"
-          />
-          <label htmlFor="inspiration" className="text-sm font-semibold text-ink-secondary">
+        <div className="pt-6">
+          <CheckChip id="inspiration" checked={formData.inspiration || false} onChange={(e) => updateField('inspiration', e.target.checked)}>
             Inspiration
-          </label>
+          </CheckChip>
         </div>
       </div>
 
@@ -1638,20 +1632,14 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
             const saveData = formData.savingThrows?.[ability] || { proficient: false, bonus: 0 };
             return (
               <div key={ability} className="flex items-center justify-between p-2 hover:bg-ink/10 rounded-sm">
-                <div className="flex items-center space-x-2">
-                  <input
-                    type="checkbox"
-                    id={`save-${ability}`}
-                    checked={saveData.proficient}
-                    onChange={(e) =>
-                      updateField(`savingThrows.${ability}.proficient`, e.target.checked)
-                    }
-                    className="w-4 h-4 accent-accent border-ink/20 rounded-sm focus:ring-2 focus:ring-brand"
-                  />
-                  <label htmlFor={`save-${ability}`} className="text-sm font-medium text-ink capitalize">
-                    {ability}
-                  </label>
-                </div>
+                <CheckChip
+                  id={`save-${ability}`}
+                  checked={saveData.proficient}
+                  onChange={(e) => updateField(`savingThrows.${ability}.proficient`, e.target.checked)}
+                  className="capitalize"
+                >
+                  {ability}
+                </CheckChip>
                 <div className="flex items-center gap-2">
                   <NumberField
                     value={saveData.otherBonus ?? 0}
@@ -1690,10 +1678,8 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
 
             return (
               <div key={skill} className="flex items-center justify-between p-2 hover:bg-ink/10 rounded-sm">
-                <div className="flex items-center space-x-2">
-                  {/* Proficiency Checkbox */}
-                  <input
-                    type="checkbox"
+                <div className="flex flex-wrap items-center gap-2">
+                  <CheckChip
                     id={`skill-prof-${skill}`}
                     checked={skillData.proficient}
                     onChange={(e) => {
@@ -1703,29 +1689,28 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
                         updateField(`skills.${skill}.expertise`, false);
                       }
                     }}
-                    className="w-4 h-4 accent-accent border-ink/20 rounded-sm focus:ring-2 focus:ring-brand"
-                  />
-                  {/* Expertise Checkbox (double circle) */}
-                  <input
-                    type="checkbox"
-                    id={`skill-exp-${skill}`}
-                    checked={skillData.expertise}
-                    disabled={!skillData.proficient}
-                    onChange={(e) => updateField(`skills.${skill}.expertise`, e.target.checked)}
-                    className="w-4 h-4 accent-accent border-ink/20 rounded-full focus:ring-2 focus:ring-brand disabled:opacity-30"
-                    title="Expertise (double proficiency)"
-                  />
-                  <label
-                    htmlFor={`skill-prof-${skill}`}
-                    className="text-sm font-medium text-ink cursor-pointer"
                   >
                     {skillLabel}
                     {/* Where the row is narrow the ability goes under the
                         name; with nothing between them the two never broke
                         apart and pushed the bonus box out of line. */}
                     <wbr />
-                    <span className="text-xs text-ink-muted ml-1">({abilityAbbr})</span>
-                  </label>
+                    <span className="text-xs text-ink-muted">({abilityAbbr})</span>
+                  </CheckChip>
+                  {/* Expertise builds on proficiency: offered once the skill is proficient (or while a stored expertise is still there to clear). */}
+                  {(skillData.proficient || skillData.expertise) && (
+                    <CheckChip
+                      id={`skill-exp-${skill}`}
+                      checked={skillData.expertise}
+                      disabled={!skillData.proficient}
+                      onChange={(e) => updateField(`skills.${skill}.expertise`, e.target.checked)}
+                      aria-label={`${skillLabel} expertise`}
+                      title="Expertise (double proficiency)"
+                      tone="spirit"
+                    >
+                      Expert
+                    </CheckChip>
+                  )}
                 </div>
                 <div className="flex items-center gap-2">
                   <NumberField
@@ -1818,32 +1803,27 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
                   ))}
                 </select>
 
-                <label className="flex items-center gap-1 text-xs text-ink-secondary">
-                  <input
-                    type="checkbox"
-                    checked={!!custom.proficient}
-                    onChange={(e) => {
-                      updateField(`customSkills.${index}.proficient`, e.target.checked);
-                      if (!e.target.checked) {
-                        updateField(`customSkills.${index}.expertise`, false);
-                      }
-                    }}
-                    className="w-4 h-4 accent-accent border-ink/20 rounded-sm focus:ring-2 focus:ring-brand"
-                  />
+                <CheckChip
+                  checked={!!custom.proficient}
+                  onChange={(e) => {
+                    updateField(`customSkills.${index}.proficient`, e.target.checked);
+                    if (!e.target.checked) {
+                      updateField(`customSkills.${index}.expertise`, false);
+                    }
+                  }}
+                >
                   Prof
-                </label>
+                </CheckChip>
 
-                <label className="flex items-center gap-1 text-xs text-ink-secondary">
-                  <input
-                    type="checkbox"
-                    checked={!!custom.expertise}
-                    disabled={!custom.proficient}
-                    onChange={(e) => updateField(`customSkills.${index}.expertise`, e.target.checked)}
-                    className="w-4 h-4 accent-accent border-ink/20 rounded-full focus:ring-2 focus:ring-brand disabled:opacity-30"
-                    title="Expertise (double proficiency)"
-                  />
+                <CheckChip
+                  checked={!!custom.expertise}
+                  disabled={!custom.proficient}
+                  onChange={(e) => updateField(`customSkills.${index}.expertise`, e.target.checked)}
+                  title="Expertise (double proficiency)"
+                  tone="spirit"
+                >
                   Exp
-                </label>
+                </CheckChip>
 
                 <div className="flex items-center gap-1">
                   <label htmlFor={`custom-skill-${index}-other`} className="text-xs text-ink-muted">Other</label>
@@ -2009,18 +1989,9 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
           </p>
         </div>
         <div className="sm:col-span-2 sm:pt-7">
-          <div className="flex items-center space-x-2">
-            <input
-              type="checkbox"
-              id="initiative-advantage"
-              checked={formData.initiativeAdvantage === true}
-              onChange={(e) => updateField('initiativeAdvantage', e.target.checked)}
-              className="w-5 h-5 accent-accent border-ink/20 rounded-sm focus:ring-2 focus:ring-brand"
-            />
-            <label htmlFor="initiative-advantage" className="text-sm font-semibold text-ink-secondary">
-              Advantage on initiative
-            </label>
-          </div>
+          <CheckChip id="initiative-advantage" checked={formData.initiativeAdvantage === true} onChange={(e) => updateField('initiativeAdvantage', e.target.checked)}>
+            Advantage on initiative
+          </CheckChip>
           <p className="mt-1 text-xs text-ink-muted">
             Initiative rolls two d20s and keeps the higher. A level of exhaustion
             or the Poisoned condition cancels it, and one d20 is rolled.
@@ -2199,11 +2170,11 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
         <div className="grid grid-cols-2 gap-4">
           <div>
             <label className="block text-sm font-semibold text-success-ink mb-2">Successes</label>
-            <div className="flex space-x-2">
+            <div className="flex gap-2">
               {[1, 2, 3].map((i) => (
-                <input
+                <CheckChip
                   key={`success-${i}`}
-                  type="checkbox"
+                  tone="success"
                   aria-label={`Death save success ${i}`}
                   checked={(formData.deathSaves?.successes || 0) >= i}
                   onChange={(e) => {
@@ -2213,18 +2184,17 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
                       updateField('deathSaves.successes', i - 1);
                     }
                   }}
-                  className="w-6 h-6 accent-success border-ink/20 rounded-sm focus:ring-2 focus:ring-brand"
                 />
               ))}
             </div>
           </div>
           <div>
             <label className="block text-sm font-semibold text-danger-ink mb-2">Failures</label>
-            <div className="flex space-x-2">
+            <div className="flex gap-2">
               {[1, 2, 3].map((i) => (
-                <input
+                <CheckChip
                   key={`failure-${i}`}
-                  type="checkbox"
+                  tone="danger"
                   aria-label={`Death save failure ${i}`}
                   checked={(formData.deathSaves?.failures || 0) >= i}
                   onChange={(e) => {
@@ -2234,7 +2204,6 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
                       updateField('deathSaves.failures', i - 1);
                     }
                   }}
-                  className="w-6 h-6 accent-danger border-ink/20 rounded-sm focus:ring-2 focus:ring-brand"
                 />
               ))}
             </div>
@@ -2247,22 +2216,21 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
         <h3 className={SHEET_BOX_HEADING}>Conditions</h3>
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
           {conditions.map((condition) => (
-            <label key={condition} className="flex items-center space-x-2 cursor-pointer hover:bg-ink/10 p-1 rounded-sm">
-              <input
-                type="checkbox"
-                checked={(formData.conditions || []).includes(condition.toLowerCase())}
-                onChange={(e) => {
-                  const currentConditions = formData.conditions || [];
-                  if (e.target.checked) {
-                    updateField('conditions', [...currentConditions, condition.toLowerCase()]);
-                  } else {
-                    updateField('conditions', currentConditions.filter((c: string) => c !== condition.toLowerCase()));
-                  }
-                }}
-                className="w-4 h-4 accent-accent border-ink/20 rounded-sm focus:ring-2 focus:ring-brand"
-              />
-              <span className="text-sm text-ink-secondary">{condition}</span>
-            </label>
+            <CheckChip
+              key={condition}
+              className="w-full justify-start"
+              checked={(formData.conditions || []).includes(condition.toLowerCase())}
+              onChange={(e) => {
+                const currentConditions = formData.conditions || [];
+                if (e.target.checked) {
+                  updateField('conditions', [...currentConditions, condition.toLowerCase()]);
+                } else {
+                  updateField('conditions', currentConditions.filter((c: string) => c !== condition.toLowerCase()));
+                }
+              }}
+            >
+              {condition}
+            </CheckChip>
           ))}
         </div>
       </div>
@@ -2286,7 +2254,7 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
                 onClick={() => updateField('exhaustionLevel', level)}
                 aria-label={level === 0 ? 'No exhaustion' : `Exhaustion level ${level}`}
                 aria-pressed={active}
-                className={`px-3 py-1 rounded-cozy border text-sm transition-all ${
+                className={`touch-target px-3 py-1 rounded-cozy border text-sm transition-all ${
                   !active
                     ? 'bg-paper text-ink-secondary border-ink/20 hover:bg-ink/10'
                     : level === 0
@@ -2814,33 +2782,29 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
                 // (3.5 rem and the 0.75 rem gap), so the tick boxes go under.
                 className="min-w-0 flex-1 basis-[calc(100%-4.25rem)] sm:basis-0 px-2 py-1 border border-ink/20 rounded-sm font-medium focus:outline-hidden focus:ring-2 focus:ring-brand"
               />
-              <label className="flex items-center space-x-1 cursor-pointer" title="Prepared">
-                <input
-                  type="checkbox"
-                  checked={spell.prepared || false}
-                  onChange={(e) => updateField(`spellcasting.spells.${index}.prepared`, e.target.checked)}
-                  className="w-4 h-4 accent-accent border-ink/20 rounded-sm focus:ring-2 focus:ring-brand"
-                />
-                <span className="text-xs text-ink-secondary">Prep</span>
-              </label>
-              <label className="flex items-center space-x-1 cursor-pointer" title="Ritual">
-                <input
-                  type="checkbox"
-                  checked={spell.ritual || false}
-                  onChange={(e) => updateField(`spellcasting.spells.${index}.ritual`, e.target.checked)}
-                  className="w-4 h-4 accent-info border-ink/20 rounded-sm focus:ring-2 focus:ring-brand"
-                />
-                <span className="text-xs text-ink-secondary">Rit</span>
-              </label>
-              <label className="flex items-center space-x-1 cursor-pointer" title="Concentration">
-                <input
-                  type="checkbox"
-                  checked={spell.concentration || false}
-                  onChange={(e) => updateField(`spellcasting.spells.${index}.concentration`, e.target.checked)}
-                  className="w-4 h-4 accent-spirit border-ink/20 rounded-sm focus:ring-2 focus:ring-brand"
-                />
-                <span className="text-xs text-ink-secondary">Con</span>
-              </label>
+              <CheckChip
+                checked={spell.prepared || false}
+                onChange={(e) => updateField(`spellcasting.spells.${index}.prepared`, e.target.checked)}
+                title="Prepared"
+              >
+                Prep
+              </CheckChip>
+              <CheckChip
+                checked={spell.ritual || false}
+                onChange={(e) => updateField(`spellcasting.spells.${index}.ritual`, e.target.checked)}
+                title="Ritual"
+                tone="info"
+              >
+                Rit
+              </CheckChip>
+              <CheckChip
+                checked={spell.concentration || false}
+                onChange={(e) => updateField(`spellcasting.spells.${index}.concentration`, e.target.checked)}
+                title="Concentration"
+                tone="spirit"
+              >
+                Con
+              </CheckChip>
               <button
                 onClick={() => {
                   const newSpells = (formData.spellcasting?.spells ?? []).filter((_, i) => i !== index);
@@ -3003,41 +2967,27 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
                 />
               </div>
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm sm:flex-nowrap">
-                <label className="flex items-center space-x-1 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={item.equipped || false}
-                    onChange={(e) => updateField(`inventory.${index}.equipped`, e.target.checked)}
-                    className="w-4 h-4 accent-accent border-ink/20 rounded-sm focus:ring-2 focus:ring-brand"
-                  />
-                  <span className="text-ink-secondary">Equipped</span>
-                </label>
-                <label className="flex items-center space-x-1 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={item.requiresAttunement || false}
-                    onChange={(e) => {
-                      updateField(`inventory.${index}.requiresAttunement`, e.target.checked);
-                      // An item that needs no attunement is not attuned, and
-                      // would otherwise go on taking one of the three slots.
-                      if (!e.target.checked) updateField(`inventory.${index}.attuned`, false);
-                    }}
-                    className="w-4 h-4 accent-spirit border-ink/20 rounded-sm focus:ring-2 focus:ring-brand"
-                  />
-                  <span className="text-ink-secondary">Requires Attunement</span>
-                </label>
+                <CheckChip checked={item.equipped || false} onChange={(e) => updateField(`inventory.${index}.equipped`, e.target.checked)}>
+                  Equipped
+                </CheckChip>
+                <CheckChip
+                  tone="spirit"
+                  checked={item.requiresAttunement || false}
+                  onChange={(e) => {
+                    updateField(`inventory.${index}.requiresAttunement`, e.target.checked);
+                    // An item that needs no attunement is not attuned, and
+                    // would otherwise go on taking one of the three slots.
+                    if (!e.target.checked) updateField(`inventory.${index}.attuned`, false);
+                  }}
+                >
+                  Requires Attunement
+                </CheckChip>
                 {/* Also on an item stored attuned without requiring it, so
                     that can be cleared. */}
                 {(item.requiresAttunement || item.attuned) && (
-                  <label className="flex items-center space-x-1 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={item.attuned || false}
-                      onChange={(e) => updateField(`inventory.${index}.attuned`, e.target.checked)}
-                      className="w-4 h-4 accent-spirit border-ink/20 rounded-sm focus:ring-2 focus:ring-brand"
-                    />
-                    <span className="text-ink-secondary">Attuned</span>
-                  </label>
+                  <CheckChip tone="spirit" checked={item.attuned || false} onChange={(e) => updateField(`inventory.${index}.attuned`, e.target.checked)}>
+                    Attuned
+                  </CheckChip>
                 )}
               </div>
             </div>

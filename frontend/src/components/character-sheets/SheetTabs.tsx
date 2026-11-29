@@ -81,7 +81,7 @@ export function SheetTabs<Id extends string>({ id, tabs, active, onSelect, under
       role="tablist"
       aria-label="Sheet sections"
       className={boxed
-        ? `grid gap-1.5 rounded-[15px] border-4 border-(--sheet-accent) bg-(--sheet-accent-bg) p-1.5 ${BOXED_COLUMNS[longLabels ? 'long' : 'short']}`
+        ? `grid gap-2 rounded-[15px] border-4 border-(--sheet-accent) bg-(--sheet-accent-bg) p-2 ${BOXED_COLUMNS[longLabels ? 'long' : 'short']}`
         : 'flex flex-wrap gap-1 border-b-2 border-ink/10 bg-ink/5 px-4'}
     >
       {tabs.map(({ id: tab, label, icon: Icon }, index) => {
@@ -99,7 +99,7 @@ export function SheetTabs<Id extends string>({ id, tabs, active, onSelect, under
             onClick={() => onSelect(tab)}
             onKeyDown={(event) => onKeyDown(event, index)}
             className={boxed
-              ? `flex min-h-11 min-w-0 items-center justify-center gap-1.5 rounded-[10px] px-1 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent) ${
+              ? `flex min-h-11 min-w-0 items-center justify-center gap-2 rounded-[10px] px-1 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent) ${
                 isActive ? 'bg-(--sheet-fill) text-(--sheet-on-fill)' : 'text-ink hover:bg-ink/10'
               }`
               : `flex items-center gap-2 px-4 py-3 font-medium transition-colors ${

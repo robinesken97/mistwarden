@@ -369,7 +369,7 @@ export default function CharacterEditorPage() {
       onConfirm={() => navigate('/characters')}
       onCancel={() => setConfirmLeave(false)}
     />
-    <div className="min-h-page bg-linear-to-br/srgb from-soft-cream via-parchment to-warm-amber/20">
+    <div className="touch-fingers min-h-page bg-linear-to-br/srgb from-soft-cream via-parchment to-warm-amber/20">
       {/* Header */}
       <div className="glass-panel m-4 p-4">
         {/* Wraps so the buttons drop below the name on a phone narrower

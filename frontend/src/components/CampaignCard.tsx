@@ -117,7 +117,7 @@ export default function CampaignCard({ campaign, userRole }: CampaignCardProps) 
       }}
     >
       {/* Role Badge (Top Right) */}
-      <div className="absolute top-4 right-4 flex items-center gap-1.5 px-2.5 py-1
+      <div className="absolute top-4 right-4 flex items-center gap-2 px-2.5 py-1
                       rounded-full border text-xs font-medium"
            style={{ transform: 'translateZ(10px)' }}>
         <RoleIcon className="w-3.5 h-3.5" />
