@@ -137,24 +137,24 @@ export default function CampaignCard({ campaign, userRole }: CampaignCardProps) 
     <div className="group relative grid transition-transform duration-300 hover:scale-105 focus-within:scale-105 has-[>button:active]:scale-100">
     <button
       onClick={() => navigate(`/campaigns/${campaign.id}`)}
-      className="relative glass-panel p-6 text-left transition-all duration-300
+      className="relative flex flex-col glass-panel p-6 text-left transition-all duration-300
                  hover:shadow-xl hover:shadow-moss-green/20
                  focus:outline-hidden focus:ring-2 focus:ring-moss-green/50"
       style={{
         transformStyle: 'preserve-3d',
       }}
     >
-      {/* Role Badge (Top Right) */}
-      <div className="absolute top-4 right-4 flex items-center gap-2 px-2.5 py-1
-                      rounded-full border text-xs font-medium"
+      {/* Role Badge (Top Right): one pill, its colours on the pill itself, level with the title, at the content's right edge (24 px padding and the 1-px border). */}
+      <div className={`absolute top-[1.625rem] ${mayDelete ? 'right-[3.6875rem]' : 'right-[1.5625rem]'} flex items-center gap-1.5 px-2.5 py-1
+                      rounded-full border text-xs font-medium ${roleBadge.class}`}
            style={{ transform: 'translateZ(10px)' }}>
         <RoleIcon className="w-3.5 h-3.5" />
-        <span className={roleBadge.class}>{roleBadge.label}</span>
+        <span>{roleBadge.label}</span>
       </div>
 
       {/* Campaign Name */}
-      <h3 className="text-xl font-semibold text-brand-ink mb-2 pr-20
-                     group-hover:text-spirit-ink transition-colors">
+      <h3 className={`text-xl font-semibold text-brand-ink mb-2 ${mayDelete ? 'pr-28' : 'pr-20'}
+                     group-hover:text-spirit-ink transition-colors`}>
         {campaign.name}
       </h3>
 
@@ -167,12 +167,12 @@ export default function CampaignCard({ campaign, userRole }: CampaignCardProps) 
 
       {/* Status and Game System Badges */}
       <div className="mb-4 flex items-center gap-2 flex-wrap">
-        <span className={`inline-block px-2.5 py-1 rounded-full border text-xs font-medium ${statusBadge.class}`}>
+        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full border text-xs font-medium ${statusBadge.class}`}>
           {statusBadge.label}
         </span>
         <GameSystemBadge gameSystem={campaign.gameSystem} size="md" />
         {campaign.isPractice && (
-          <span className="inline-block px-2.5 py-1 rounded-full border text-xs font-medium bg-spirit-purple/15 text-spirit-ink border-spirit-purple/30">
+          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full border text-xs font-medium bg-spirit-purple/15 text-spirit-ink border-spirit-purple/30">
             Practice
           </span>
         )}
@@ -217,17 +217,21 @@ export default function CampaignCard({ campaign, userRole }: CampaignCardProps) 
                       opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"
            style={{ transform: 'translateZ(-1px)' }} />
     </button>
+    {/* Beside the role pill, as tall as it and 8 px from it, at the content's right edge;
+        outlined like the other icon buttons, a 44-px hit area on touch. */}
     {mayDelete && (
-      <button
-        type="button"
-        onClick={() => setConfirmDelete(true)}
-        aria-label={`Delete ${campaign.name}`}
-        title="Delete campaign"
-        className="absolute bottom-1.5 right-1.5 inline-flex size-10 pointer-coarse:size-11 items-center justify-center rounded-[10px]
-                   text-warm-gray hover:bg-danger-fill/15 hover:text-danger-ink focus-visible:outline-2 focus-visible:outline-brand"
-      >
-        <Trash2 className="size-5" />
-      </button>
+      <span className="absolute top-[1.625rem] right-[1.5625rem] flex">
+        <button
+          type="button"
+          onClick={() => setConfirmDelete(true)}
+          aria-label={`Delete ${campaign.name}`}
+          title="Delete campaign"
+          className="touch-hit inline-flex size-[1.625rem] items-center justify-center rounded-full border border-ink/20
+                     text-warm-gray hover:bg-danger-fill/15 hover:text-danger-ink focus-visible:outline-2 focus-visible:outline-brand"
+        >
+          <Trash2 className="size-3.5" />
+        </button>
+      </span>
     )}
     <ConfirmDialog
       isOpen={confirmDelete}
