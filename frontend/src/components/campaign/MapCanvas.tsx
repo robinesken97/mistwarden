@@ -4401,7 +4401,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // the screen draws it (in a preview, as the previewed viewer is sent it),
   // and nothing for one it does not draw. After a mouse's press too, but
   // while it carries the token: the card holds the GM's Stat block button.
-  const selectionDetails = selectedToken && !(hoverToken && hoverCoords) && selectionDetailsClosedFor !== selectedToken.id
+  // Hovering the selected token keeps its selection card (with its actions) rather than the hover card.
+  const hoverCardShown = !!hoverToken && hoverCoords !== null
+    && !(selectedToken && hoverToken.id === selectedToken.id && selectionDetailsClosedFor !== selectedToken.id && !(lastPressKind === 'mouse' && draggedToken));
+  const selectionDetails = selectedToken && !hoverCardShown && selectionDetailsClosedFor !== selectedToken.id
     && !(lastPressKind === 'mouse' && draggedToken)
     ? drawnTokens.find((t) => t.id === selectedToken.id) ?? null
     : null;
@@ -5150,7 +5153,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           every campaign member can already read; an NPC's own hit points are
           the GM's to reveal, so they appear only once the HP bar is turned
           on, the rule the bar on the token itself draws by. */}
-      {hoverToken && hoverCoords && (
+      {hoverToken && hoverCoords && hoverCardShown && (
         <TokenDetailsCard
           token={hoverToken}
           square={hoverCoords}
@@ -5694,8 +5697,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             <p className="text-sm text-warm-gray mb-2">No map loaded</p>
             <p className="text-xs text-stone-gray">
               {!isGM ? 'The GM has not opened a scene yet.'
-                : campaign?.maps?.some((m) => !m.isTemplate) ? 'Open a scene from Library › Scenes.'
-                : 'Upload a map in Library › Scenes to get started.'}
+                : campaign?.maps?.some((m) => !m.isTemplate) ? 'Open a scene from Scenes in the Library.'
+                : 'Create a scene under Scenes in the Library to get started.'}
             </p>
           </div>
         </div>

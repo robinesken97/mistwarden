@@ -139,7 +139,7 @@ export function RailZoom({ zoom, onSet }: { zoom: number; onSet: (percent: numbe
           cancelled.current = false;
           setEditing(false);
         }}
-        className={`${READOUT} border border-brand bg-paper px-0 text-center text-ink outline-hidden`}
+        className={`${READOUT} border border-brand bg-paper px-0 text-center text-ink outline-hidden pointer-coarse:text-base`}
       />
     );
   }

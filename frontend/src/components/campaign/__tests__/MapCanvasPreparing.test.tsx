@@ -456,6 +456,18 @@ describe('a stat block card’s roll buttons', () => {
     expect(fromCard).toEqual(expect.objectContaining({ expression: '1d20+4', purpose: 'Bite Attack', characterName: 'Wolf', secret: true }));
   });
 
+  // The card the click brings up holds Stat block while the pointer still rests on the token.
+  it('offer Stat block on the card of a clicked token the pointer is still over', () => {
+    h.set({ viewedMap: TABLE });
+    render(<MapCanvas />);
+    show(wolf());
+    mouse.move(surface(), square(0, 19));
+    expect(screen.queryByRole('button', { name: 'Stat block' })).toBeNull();
+    click(square(0, 19));
+    mouse.move(surface(), square(0, 19));
+    expect(screen.getByRole('button', { name: 'Stat block' })).toBeInTheDocument();
+  });
+
   it('open from the token card’s Stat block, and from a double-click on the token', () => {
     h.set({ viewedMap: TABLE });
     render(<MapCanvas />);

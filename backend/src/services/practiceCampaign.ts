@@ -196,7 +196,7 @@ async function removeFiles(files: Array<string | null | undefined>): Promise<voi
 
 const filesOf = (stored: StoredPicture[]) => stored.flatMap((p) => [p.row.filePath, p.row.thumbnailPath]);
 
-/** The creatures the practice tokens of the same name take their stat block from, when the instance has them. */
+/** The creatures the practice tokens of the same name take their stat block from, when the instance has them (the SRD's first). */
 export const PRACTICE_CREATURES = ['Wolf', 'Skeleton'];
 /** An SRD creature found for a practice token: its id and stat block. */
 export type LinkedCreature = { id: string; statBlock: unknown };
@@ -265,10 +265,25 @@ function heroSheet(ownerName: string) {
  * put back as it was when the campaign still has it.
  */
 async function writeContent(tx: Prisma.TransactionClient, campaignId: string, gmId: string, assets: Record<PictureKey, string>): Promise<string> {
-  // Wolf and Skeleton show their stat block when this instance has the SRD creatures; without them they stay plain tokens.
-  const found = await tx.creatureTemplate.findMany({ where: { name: { in: PRACTICE_CREATURES }, source: 'srd' }, select: { id: true, name: true, statBlock: true } });
-  const creatures = Object.fromEntries(found.map((c) => [c.name, { id: c.id, statBlock: c.statBlock }]));
-  const prepared = preparePracticeMap(assets.map, creatures);
+  // Wolf and Skeleton show the stat block of the instance's creature of the same name, the SRD one first,
+  // else one imported for the whole instance; without either they stay plain tokens.
+  const found = await tx.creatureTemplate.findMany({
+    where: { name: { in: PRACTICE_CREATURES }, campaignId: null },
+    select: { id: true, name: true, source: true, statBlock: true },
+    orderBy: { createdAt: 'asc' },
+  });
+  const creatures: Record<string, LinkedCreature> = {};
+  for (const c of [...found.filter((f) => f.source === 'srd'), ...found.filter((f) => f.source !== 'srd')]) {
+    creatures[c.name] ??= { id: c.id, statBlock: c.statBlock };
+  }
+  let prepared: ReturnType<typeof preparePracticeMap>;
+  try {
+    prepared = preparePracticeMap(assets.map, creatures);
+  } catch (err) {
+    // A stat block the token checks refuse: the practice map is made with plain tokens instead.
+    if (!(err instanceof PracticeContentError) || Object.keys(creatures).length === 0) throw err;
+    prepared = preparePracticeMap(assets.map);
+  }
   const mapId = randomUUID();
   await tx.map.create({ data: { ...prepared.data, id: mapId, campaignId } });
   await tx.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });

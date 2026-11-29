@@ -12,7 +12,7 @@ Fixes from the first table test of 1.1.0.
 - Map navigation: a two-finger trackpad scroll or the mouse wheel pans the map; a trackpad pinch, Ctrl/Cmd with the wheel, or Ctrl/Cmd + and − zoom (Ctrl/Cmd 0 fits). The zoom buttons step by 10 %, and a click on the zoom percentage lets you type any zoom. Touch is unchanged: one finger pans, two fingers pinch.
 - The rail's **Grid** cell is drawn pressed only while its popover is open, and only one rail popover or card is open at a time (opening one closes the others and disarms **Ping**).
 - Dashboard: the practice campaign is no longer listed under **Your Campaigns** (open it with **Practice campaign**); the owner or an admin can delete a campaign from its card.
-- Practice campaign: Wolf and Skeleton carry the stat block of the SRD creature of the same name when the instance has the SRD creatures (a reset brings it to an existing practice campaign).
+- Practice campaign: Wolf and Skeleton carry the stat block of the instance's creature of the same name (the SRD one first, else one imported for the whole instance); a reset brings it to an existing practice campaign.
 
 ### Fixed
 
