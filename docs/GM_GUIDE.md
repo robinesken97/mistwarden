@@ -474,7 +474,7 @@ Tokens support three display modes that control how they appear on the map:
 
 Choose the display mode in the Token Manager's **Add Token** section when you place a token. It can't be changed once the token is on the map.
 
-**Colored-Letter Placeholders:** Tokens without an image show a colored circle with the first letter of the token's name. Player tokens are blue; creatures are red when hostile, teal when friendly and amber when neutral; objects and creatures with no disposition are grey — making it easy to distinguish dispositions at a glance. An obscured token keeps its color and letter on your own map, with a small **?** badge as a reminder; players who do not control it, and **As player**, see a grey circle with a question mark whatever it is.
+**Colored-Letter Placeholders:** Tokens without an image show a colored circle with the first letter of the token's name. Player tokens are blue; creatures are red when hostile, green when friendly and amber when neutral; objects and creatures with no disposition are grey — making it easy to distinguish dispositions at a glance. An obscured token keeps its color and letter on your own map, with a small **?** badge as a reminder; players who do not control it, and **As player**, see a grey circle with a question mark whatever it is.
 
 ### Editing Tokens During Play
 

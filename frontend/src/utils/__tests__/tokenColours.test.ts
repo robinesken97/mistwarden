@@ -11,9 +11,9 @@ import { TOKEN_HUES, HP_HUES, TEMP_HP_FILL, hpTier, tokenKind } from '../tokenCo
 const hex = (channels: string) => `#${channels.split(' ').map((c) => Number(c).toString(16).padStart(2, '0')).join('')}`;
 
 describe('the token colours', () => {
-  it('are the colours the map has always drawn', () => {
+  it('are the colours the map draws (friendly a forest green since 1.1.x)', () => {
     expect(Object.fromEntries(Object.entries(TOKEN_HUES).map(([k, v]) => [k, hex(v)]))).toEqual({
-      player: '#3b82f6', hostile: '#ef4444', friendly: '#2dd4bf', neutral: '#fbbf24', object: '#78716c',
+      player: '#3b82f6', hostile: '#ef4444', friendly: '#15803d', neutral: '#fbbf24', object: '#78716c',
     });
     expect(Object.fromEntries(Object.entries(HP_HUES).map(([k, v]) => [k, hex(v)]))).toEqual({
       full: '#22c55e', good: '#84cc16', low: '#f59e0b', critical: '#ef4444',
