@@ -5,11 +5,12 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, within, cleanup, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, within, cleanup, waitFor, act } from '@testing-library/react';
 import DesktopTable from '../DesktopTable';
 import { TableHosts } from '../tableHosts';
 import { WIDE_PANEL_OPEN_QUERY } from '@/constants/layout';
 import { useGameStore } from '@/stores/gameStore';
+import { useTableChrome } from '@/stores/tableChromeStore';
 import type { Campaign } from '@/types';
 
 const state = vi.hoisted(() => ({
@@ -95,9 +96,33 @@ describe('the tabs and their panel', () => {
   it('starts folded below 1,280 px wide, with no tab selected', () => {
     renderTable();
     expect(screen.getAllByRole('tab').map((t) => t.textContent))
-      .toEqual(['Chat', 'Dice', 'Initiative', 'Party', 'Notes', 'Gallery', 'Table']);
+      .toEqual(['Chat', 'Dice', 'Initiative', 'Party', 'Notes', 'Gallery', 'Table', 'Scenes']);
     expect(selectedTabs()).toHaveLength(0);
     expect(folded()).toBe(true);
+  });
+
+  it.each(['PLAYER', 'SPECTATOR'])('gives the Scenes tab to the GM only, not to %s', (role) => {
+    state.role = role;
+    renderTable();
+    expect(screen.getAllByRole('tab').map((t) => t.textContent))
+      .toEqual(['Chat', 'Dice', 'Initiative', 'Party', 'Notes', 'Gallery', 'Table']);
+  });
+
+  it('opens the Scenes panel from its tab, shows it selected, and closes it on a second press', () => {
+    const props = renderTable();
+    fireEvent.click(tab('Scenes'));
+    expect(props.onOpenTool).toHaveBeenCalledWith('maps');
+    // The page opens it (CampaignPage): Library's Scenes panel.
+    act(() => useTableChrome.setState({ library: 'scenes' }));
+    expect(selectedTabs()).toEqual([tab('Scenes')]);
+    expect(panel()).toHaveAccessibleName('Scenes');
+
+    fireEvent.click(tab('Scenes'));
+    expect(useTableChrome.getState().library).toBeNull();
+    expect(selectedTabs()).toHaveLength(0);
+    expect(folded()).toBe(true);
+    // Nothing about it is stored as the open tab.
+    expect(useGameStore.getState().sessionTab).toBe('chat');
   });
 
   it('starts open on the chosen tab from 1,280 px wide', () => {

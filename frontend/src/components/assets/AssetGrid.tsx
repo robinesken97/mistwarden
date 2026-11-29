@@ -11,6 +11,7 @@
 // shell lives one level up instead of behind `showSearch`-style flags.
 // ============================================
 
+import { ASSET_TILE_CHECK, ASSET_TILE_PICKED, assetTileClass } from './assetTile';
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
 import { assetDirectory } from '@/utils/assetUrl';
 import { Check, Loader2 } from 'lucide-react';
@@ -197,11 +198,7 @@ export default function AssetGrid({
               type="button"
               title={asset.name}
               onClick={() => onSelect(isSelected ? null : asset)}
-              className={`relative rounded-cozy overflow-hidden border-2 transition-all aspect-square ${
-                isSelected
-                  ? 'border-moss-green ring-2 ring-moss-green/30'
-                  : 'border-transparent hover:border-moss-green/40'
-              }`}
+              className={assetTileClass(isSelected)}
             >
               {/* A thumbnail that fails to load is shown as the asset's name,
                   rendered by React as text, so a name like `<img onerror=...>`
@@ -216,13 +213,14 @@ export default function AssetGrid({
                 <img
                   src={dir === 'maps' || dir === 'tokens' ? api.getAssetThumbnailUrl(asset.id, dir) : api.getAssetUrl(asset.id, dir)}
                   alt={asset.name}
-                  className="w-full h-full object-cover"
+                  // A token picture is round art: shown whole, never cropped by its tile.
+                  className={dir === 'tokens' ? 'w-full h-full object-contain p-1' : 'w-full h-full object-cover'}
                   onError={() => setFailed((prev) => new Set(prev).add(asset.id))}
                 />
               )}
               {isSelected && (
-                <div className="absolute inset-0 bg-moss-green/25 flex items-center justify-center">
-                  <Check className={`${checkSize} text-brand-ink drop-shadow-sm`} />
+                <div className={ASSET_TILE_PICKED}>
+                  <Check className={`${checkSize} ${ASSET_TILE_CHECK}`} />
                 </div>
               )}
               {showNames && (

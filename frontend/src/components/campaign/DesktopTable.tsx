@@ -3,7 +3,9 @@
 //
 // A slim top bar (back · title · connection · Live · Library ▾ · AI ·
 // As player ▾ · ⋯) over the map, and the panel tabs (Chat, Dice,
-// Initiative, Party, Notes, Gallery, Table), placed by `layout`:
+// Initiative, Party, Notes, Gallery, Table, and for the GM Scenes, which
+// shows the Library's Scenes panel; not on a phone, where it stays in ⋯),
+// placed by `layout`:
 //
 // - wide (from 1,024 px): a labelled tab column on the left and the chosen
 //   tab's panel beside it. Tapping the open tab folds the panel to the
@@ -49,7 +51,7 @@ import { DisplaySettings, DISPLAY_SETTINGS_LABEL } from '@/components/campaign/D
 import { startTour } from '@/components/campaign/tour/tourSteps';
 import { type SessionToolKey } from '@/components/campaign/SessionToolbar';
 import { partHoldingFocus, useTableSlot } from '@/components/campaign/tableHosts';
-import { WIDE_TABS, WIDE_TAB_LOOKS, unreadBadge, type WideTab } from '@/components/campaign/sessionTabs';
+import { WIDE_TAB_LOOKS, unreadBadge, wideTabsFor, type WideTab } from '@/components/campaign/sessionTabs';
 import CampaignInfo from '@/components/campaign/CampaignInfo';
 import AiWriteCard from '@/components/campaign/AiWriteCard';
 import TopBarMenu, { BAR_BUTTON, BAR_BUTTON_ON, MenuRow, MenuSeparator } from '@/components/campaign/TopBarMenu';
@@ -158,6 +160,9 @@ export default function DesktopTable({
   const dock = useDockPanel();
   const panel = docked ? dock : widePanel;
   const activeTab: WideTab = panel.party ? 'party' : sessionTab;
+  const tabKeys = wideTabsFor(isGM, phone);
+  /** The tab that takes the keyboard: Scenes while its panel shows, else the panel's. */
+  const focusTab: WideTab = library === 'scenes' ? 'scenes' : activeTab;
   /** The panel beside the tabs shows: a tab's, or a Library panel over it. */
   const sideShown = panel.open || library !== null;
 
@@ -186,6 +191,13 @@ export default function DesktopTable({
 
   /** Show `tab`, or fold the panel when `tab` is the one open; a folded dock opens at 40 %. */
   const selectTab = (tab: WideTab) => {
+    // Scenes is the Library's panel: pressed again it closes and folds, as an open tab folds.
+    if (tab === 'scenes') {
+      if (library !== 'scenes') { onOpenTool('maps'); return; }
+      closeLibrary();
+      if (panel.open) panel.choose({ open: false, party: panel.party });
+      return;
+    }
     // Over a Library panel a tab shows its own panel, never folds it.
     if (library !== null) closeLibrary();
     if (panel.open && tab === activeTab && library === null) {
@@ -200,7 +212,7 @@ export default function DesktopTable({
   // The arrows, Home and End move between the tabs and show the one reached:
   // up and down in the column, left and right in a row.
   const onTabKey = (e: KeyboardEvent<HTMLButtonElement>, index: number) => {
-    const count = WIDE_TABS.length;
+    const count = tabKeys.length;
     const back = layout === 'wide' ? 'ArrowUp' : 'ArrowLeft';
     const forward = layout === 'wide' ? 'ArrowDown' : 'ArrowRight';
     const target = e.key === back ? (index - 1 + count) % count
@@ -208,9 +220,13 @@ export default function DesktopTable({
         : e.key === 'Home' ? 0 : e.key === 'End' ? count - 1 : null;
     if (target === null) return;
     e.preventDefault();
-    const next = WIDE_TABS[target];
-    if (next !== 'party') setSessionTab(next);
-    panel.choose({ open: true, party: next === 'party' });
+    const next = tabKeys[target];
+    if (next === 'scenes') onOpenTool('maps');
+    else {
+      if (library !== null) closeLibrary();
+      if (next !== 'party') setSessionTab(next);
+      panel.choose({ open: true, party: next === 'party' });
+    }
     document.getElementById(`session-tab-${next}`)?.focus();
   };
 
@@ -310,9 +326,9 @@ export default function DesktopTable({
         layout === 'phone-landscape' && 'h-full',
       )}
     >
-      {WIDE_TABS.map((key, index) => {
+      {tabKeys.map((key, index) => {
         const { label, icon: Icon } = WIDE_TAB_LOOKS[key];
-        const shown = panel.open && library === null && activeTab === key;
+        const shown = key === 'scenes' ? library === 'scenes' : panel.open && library === null && activeTab === key;
         return (
           <button
             key={key}
@@ -322,7 +338,7 @@ export default function DesktopTable({
             role="tab"
             aria-selected={shown}
             aria-controls="wide-panel"
-            tabIndex={activeTab === key ? 0 : -1}
+            tabIndex={focusTab === key ? 0 : -1}
             onClick={() => selectTab(key)}
             onKeyDown={(e) => onTabKey(e, index)}
             className={cn(

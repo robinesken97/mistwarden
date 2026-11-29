@@ -17,6 +17,7 @@ import {
   ChevronRight,
   Plus,
   Upload,
+  Check,
 } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useGameStore, useTokenListIgnoringMovement } from '@/stores/gameStore';
@@ -28,6 +29,7 @@ import { apiErrorMessage } from '@/utils/errors';
 import Button from '@/components/ui/Button';
 import SlideOver, { SlideOverClose, SlideOverTitle } from '@/components/ui/SlideOver';
 import AssetGrid from '@/components/assets/AssetGrid';
+import { ASSET_TILE_CHECK, ASSET_TILE_PICKED, assetTileClass } from '@/components/assets/assetTile';
 import TokenVisionField, { squaresForFeet, useSheetDarkvisionFeet } from './TokenVisionField';
 import TokenLightField from './TokenLightField';
 import type { CarriedLight } from '@/types/walls';
@@ -467,8 +469,8 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
               onChange={handleFileChange}
             />
 
-            <div className="flex items-center justify-between mb-2">
-              <p className="text-xs text-stone-gray">Token image <span>(optional — uses placeholder if empty)</span>:</p>
+            <div className="flex items-center justify-between gap-2 mb-1">
+              <p className="text-xs text-stone-gray">Token image (optional)</p>
               <button
                 onClick={() => fileInputRef.current?.click()}
                 disabled={isUploading}
@@ -503,20 +505,22 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
               selectedId={selectedAsset?.id ?? null}
               onSelect={(asset) => (asset ? handleSelectAsset(asset) : setSelectedAsset(null))}
               columns={4}
-              maxHeightClass="max-h-44"
+              // Two whole rows and the top of a third, so it reads as a list that scrolls.
+              maxHeightClass="max-h-56"
               leadingItem={
                 <button
                   type="button"
                   onClick={() => setSelectedAsset(null)}
                   title="Use colored-letter placeholder"
-                  className={`relative rounded-cozy overflow-hidden border-2 aspect-square transition-all flex items-center justify-center ${
-                    !selectedAsset
-                      ? 'border-moss-green ring-2 ring-moss-green/30 bg-ink-muted/25'
-                      : 'border-transparent hover:border-moss-green/40 bg-ink-muted/20'
-                  }`}
+                  className={assetTileClass(!selectedAsset)}
                 >
-                  <span className="text-lg font-bold text-ink-secondary">?</span>
-                  <span className="absolute bottom-0.5 text-xs text-ink-muted">None</span>
+                  {/* A circle the size of the token pictures' (shown whole, 4 px in from the tile), with its name in it. */}
+                  <span className="absolute inset-1 flex items-center justify-center rounded-full border-[3px] border-ink-muted/40 bg-ink-muted/15 text-sm font-medium text-ink-secondary">None</span>
+                  {!selectedAsset && (
+                    <span className={ASSET_TILE_PICKED}>
+                      <Check className={`size-4 ${ASSET_TILE_CHECK}`} />
+                    </span>
+                  )}
                 </button>
               }
             />
@@ -609,7 +613,7 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
                   min={0}
                   value={hpMax}
                   onChange={(e) => setHpMax(Math.max(0, parseInt(e.target.value, 10) || 0))}
-                  className="input-cozy w-full text-sm"
+                  className="input-cozy input-cozy-number w-full text-sm"
                 />
                 {hpMax > 0 && (
                   <ChoiceSegments
@@ -632,7 +636,7 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
                   value={initiative}
                   onChange={(e) => setInitiative(e.target.value)}
                   placeholder="e.g. 14"
-                  className="input-cozy w-full text-sm"
+                  className="input-cozy input-cozy-number w-full text-sm"
                 />
               </div>
 

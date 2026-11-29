@@ -57,6 +57,18 @@ describe('GalleryPanel for the GM', () => {
     await waitFor(() => expect(api.updateGalleryPicture).toHaveBeenCalledWith('c1', 'g1', { shownToAll: false, shownTo: ['p1'] }));
   });
 
+  it('says plainly who sees a picture now: hidden, everyone or some players', async () => {
+    vi.mocked(api.listGallery).mockResolvedValue({ pictures: [
+      picture({ id: 'g1', name: 'Hidden one' }),
+      picture({ id: 'g2', name: 'For all', shownToAll: true }),
+      picture({ id: 'g3', name: 'For one', shownTo: ['p1'] }),
+    ] });
+    render(<GalleryPanel />);
+    expect(await screen.findByText('Hidden from players')).toBeInTheDocument();
+    expect(screen.getByText('Shown to everyone')).toBeInTheDocument();
+    expect(screen.getByText('Shown to 1 player')).toBeInTheDocument();
+  });
+
   it('takes a player out of everyone when Everyone is on', async () => {
     vi.mocked(api.listGallery).mockResolvedValue({ pictures: [picture({ shownToAll: true })] });
     render(<GalleryPanel />);
