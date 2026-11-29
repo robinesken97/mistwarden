@@ -130,6 +130,10 @@ const PEEK_WASH = 'rgba(255, 255, 255, 0.18)';
 const SELECT_RING_CASING = 'rgba(0, 0, 0, 0.85)';
 export const SELECT_RING_CORE = '#4dd8ff';
 export const SELECT_RING_GAP = 23;
+/** How opaque a token hidden from the players is drawn for the GM. */
+export const HIDDEN_TOKEN_ALPHA = 0.75;
+/** The hidden token's dashed ring, this many screen pixels out from the token. */
+const HIDDEN_RING_GAP = 4;
 const SELECT_RING_CASING_WIDTH = 4;
 const SELECT_RING_CORE_WIDTH = 2;
 const SELECT_RING_DASH = [7, 4];
@@ -337,12 +341,12 @@ export function drawTokens(
     const radius = Math.min(tokenWidth, tokenHeight) / 2;
     const sprite = spriteFor(token, !!tokenImg);
 
-    // Hidden tokens shown to GM at 50% opacity
+    // Hidden tokens shown to the GM faded, and ringed with a dash below
     const isHiddenFromPlayers = !token.visible;
 
     ctx.save();
     if (isHiddenFromPlayers && isGM) {
-      ctx.globalAlpha = 0.5;
+      ctx.globalAlpha = HIDDEN_TOKEN_ALPHA;
     }
     // Spirit tokens seen by GM get reduced alpha so they don't overwhelm material tokens
     if (isGM && token.layer === TokenLayer.SPIRIT) {
@@ -544,8 +548,19 @@ export function drawTokens(
       }
     }
 
-    // Hidden token indicator (GM-only small red dot)
+    // Hidden token indicator (GM-only): a dashed ring round it, light over a
+    // dark under-stroke so it reads on any map, and a small red dot.
     if (isHiddenFromPlayers && isGM) {
+      const gap = HIDDEN_RING_GAP / zoom;
+      ctx.setLineDash([4 / zoom, 3 / zoom]);
+      for (const [colour, width] of [['rgba(20, 16, 28, 0.85)', 3.5], ['rgba(255, 255, 255, 0.95)', 1.75]] as const) {
+        ctx.strokeStyle = colour;
+        ctx.lineWidth = width / zoom;
+        traceTokenOutline(ctx, displayMode, gap, zoom, { tokenX, tokenY, tokenWidth, tokenHeight, centerX, centerY, radius });
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+
       const dotRadius = Math.max(4, 4 / zoom);
       ctx.fillStyle = 'rgba(239, 68, 68, 0.9)';
       ctx.beginPath();
