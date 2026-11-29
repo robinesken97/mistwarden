@@ -200,7 +200,7 @@ export default function AssetLibraryPage() {
         </div>
       </div>
 
-      <main id="main-content" className="max-w-7xl mx-auto px-6 py-8">
+      <main id="main-content" className="touch-fingers max-w-7xl mx-auto px-6 py-8">
         {/* Toolbar */}
         <div className="bg-parchment/50 border border-moss-green/20 rounded-xl p-4 mb-4">
           <div className="flex flex-col lg:flex-row gap-4">
@@ -269,7 +269,7 @@ export default function AssetLibraryPage() {
             <div role="group" aria-label="View mode" className="flex gap-2">
               <button
                 onClick={() => setViewMode('grid')}
-                className={`p-2 rounded-lg transition-colors ${
+                className={`touch-target inline-flex items-center justify-center p-2 rounded-lg transition-colors ${
                   viewMode === 'grid'
                     ? 'bg-moss-green text-brand-text'
                     : 'bg-paper-white text-stone-gray hover:bg-moss-green/10 border border-moss-green/20'
@@ -281,7 +281,7 @@ export default function AssetLibraryPage() {
               </button>
               <button
                 onClick={() => setViewMode('list')}
-                className={`p-2 rounded-lg transition-colors ${
+                className={`touch-target inline-flex items-center justify-center p-2 rounded-lg transition-colors ${
                   viewMode === 'list'
                     ? 'bg-moss-green text-brand-text'
                     : 'bg-paper-white text-stone-gray hover:bg-moss-green/10 border border-moss-green/20'
@@ -316,7 +316,7 @@ export default function AssetLibraryPage() {
                   <button
                     key={tag}
                     onClick={() => toggleTag(tag)}
-                    className={`px-2 py-0.5 rounded-full text-xs font-medium border transition-colors ${
+                    className={`touch-target px-3 py-1 rounded-full text-xs font-medium border transition-colors ${
                       selectedTags.includes(tag)
                         ? 'bg-moss-green text-brand-text border-moss-green'
                         : 'bg-parchment/50 text-stone-gray border-moss-green/20 hover:border-moss-green/50'

@@ -11,6 +11,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { isValidEmail } from '@/utils/validation';
 import { api } from '@/services/api';
 import Button from '@/components/ui/Button';
+import CheckChip from '@/components/ui/CheckChip';
 import { AboutButton } from '@/components/common/AboutDialog';
 import { apiErrorMessage, apiErrorStatus, apiErrorText } from '@/utils/errors';
 import { readSignInNotice, forgetSignInNotice } from '@/services/signInNotice';
@@ -216,26 +217,13 @@ export default function LoginPage() {
 
           {/* Remember Me & Forgot Password */}
           <div className="flex items-center justify-between">
-            <div className="flex items-center">
-              <input
-                id="remember-me"
-                type="checkbox"
-                checked={rememberMe}
-                onChange={(e) => setRememberMe(e.target.checked)}
-                className="h-4 w-4 text-accent-ink focus:ring-warm-amber border-warm-gray/30 rounded-sm"
-                disabled={loading}
-              />
-              <label
-                htmlFor="remember-me"
-                className="ml-2 block text-sm text-warm-gray"
-              >
-                Remember me
-              </label>
-            </div>
+            <CheckChip id="remember-me" checked={rememberMe} onChange={(e) => setRememberMe(e.target.checked)} disabled={loading}>
+              Remember me
+            </CheckChip>
 
             <Link
               to="/auth/forgot-password"
-              className="text-sm text-brand-ink hover:underline transition-colors"
+              className="touch-target inline-flex items-center text-sm text-brand-ink hover:underline transition-colors"
             >
               Forgot password?
             </Link>

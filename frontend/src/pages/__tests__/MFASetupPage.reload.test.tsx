@@ -76,7 +76,7 @@ describe('leaving with the backup codes on screen', () => {
     // The listener is added by an effect that can run after the codes show.
     await waitFor(() => expect(leavingIsQuestioned()).toBe(true));
 
-    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(screen.getByRole('radio', { name: 'Yes' }));
     expect(leavingIsQuestioned()).toBe(false);
   });
 });

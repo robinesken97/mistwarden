@@ -97,7 +97,7 @@ describe('settings that could not be loaded', () => {
 
     expect(await screen.findByText('Failed to fetch settings')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Save Settings' })).toBeNull();
-    expect(screen.queryByRole('switch')).toBeNull();
+    expect(screen.queryByRole('radiogroup')).toBeNull();
 
     await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(await screen.findByDisplayValue('Friday Night Table')).toBeInTheDocument();
