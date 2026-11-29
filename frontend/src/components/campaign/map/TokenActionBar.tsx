@@ -1,0 +1,81 @@
+// Mistwarden, 2026-11-29: a row of icon buttons beside the selected token,
+// the token menu's most used commands one press away. What each does, and
+// whether it is offered, comes from the token menu (tokenMenuItems.ts).
+
+import { useLayoutEffect, useRef, useState } from 'react';
+import type { LucideIcon } from 'lucide-react';
+
+export interface BarAction {
+  id: string;
+  label: string;
+  icon: LucideIcon;
+  /** Given the button's centre on the page, where a picker it opens should stand. */
+  run: (at: { x: number; y: number }) => void;
+  danger?: boolean;
+}
+
+/** Room kept between the bar and the token, and between the bar and the map's edges. */
+const GAP = 8;
+
+/**
+ * Where the bar stands, in the map's pixels: centred over the token, or
+ * under it when there is no room above; kept inside `bounds` on both sides.
+ */
+export function barPlace(
+  anchor: { x: number; top: number; bottom: number },
+  bar: { width: number; height: number },
+  bounds: { width: number; height: number },
+): { left: number; top: number } {
+  const left = Math.max(GAP, Math.min(bounds.width - bar.width - GAP, anchor.x - bar.width / 2));
+  const above = anchor.top - GAP - bar.height;
+  const top = above >= GAP ? above : Math.min(anchor.bottom + GAP, bounds.height - bar.height - GAP);
+  return { left, top };
+}
+
+/** The bar beside the token at `anchor` (the token's centre x and its top and bottom edges on the map). */
+export function TokenActionBar({ actions, anchor, bounds, label }: {
+  actions: BarAction[];
+  anchor: { x: number; top: number; bottom: number };
+  bounds: { width: number; height: number };
+  label: string;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState({ width: 0, height: 0 });
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (el && (el.offsetWidth !== size.width || el.offsetHeight !== size.height)) setSize({ width: el.offsetWidth, height: el.offsetHeight });
+    // Its size follows the number of buttons (and a touch screen's larger ones).
+  }, [actions.length, size.width, size.height]);
+  const place = barPlace(anchor, size, bounds);
+  return (
+    <div
+      ref={ref}
+      role="toolbar"
+      aria-label={label}
+      data-token-bar=""
+      className="absolute z-30 flex gap-1 rounded-xl border border-brand/20 bg-surface/95 p-1 shadow-[0_4px_12px_var(--color-canvas)] backdrop-blur-xs"
+      // Faded in once measured, so it never shows first at the wrong place.
+      style={{ left: place.left, top: place.top, opacity: size.width ? 1 : 0 }}
+      // The map under it takes no press from the bar.
+      onPointerDown={(e) => e.stopPropagation()}
+    >
+      {actions.map(({ id, label: name, icon: Icon, run, danger }) => (
+        <button
+          key={id}
+          type="button"
+          aria-label={name}
+          title={name}
+          onClick={(e) => {
+            const r = e.currentTarget.getBoundingClientRect();
+            run({ x: r.left + r.width / 2, y: r.bottom });
+          }}
+          className={`inline-flex size-9 pointer-coarse:size-11 items-center justify-center rounded-[10px] focus-visible:outline-2 focus-visible:outline-brand ${
+            danger ? 'text-danger-ink hover:bg-danger-fill/15' : 'text-ink-secondary hover:bg-ink/5 hover:text-ink'
+          }`}
+        >
+          <Icon className="size-5" aria-hidden="true" />
+        </button>
+      ))}
+    </div>
+  );
+}

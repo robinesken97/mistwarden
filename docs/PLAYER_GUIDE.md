@@ -425,6 +425,8 @@ If your token ends up underneath another one anyway — your GM can place tokens
 
 Hover any token and a card appears in the bottom-left with a large view of its picture, its **HP**, any **conditions** it has, and its **Initiative** if it is in the current fight. It stays useful while you are carrying a token: the card follows the square under your cursor, so you can see who is already standing where you are about to land. On a touch screen, which has no hover, tap a token instead: the card shows the token you selected, and taps on the map under it still reach the map. With a mouse, a click selects a token too, and its card stays at the bottom left once the pointer leaves it. Close it with **✕**; it shows again the next time you tap or click a token.
 
+When you select a token of yours, a small bar of buttons stands over it with what you can do from its menu, such as turning it or opening its character's sheet; **⋯** opens the rest of the menu.
+
 You will only ever see what you are meant to. Another player's hit points come from their character sheet, which you can already read. A creature's are the GM's to reveal, and appear only once they turn its HP bar on. A grey token with a question mark is something you can see but cannot make out: the GM has obscured it, and your browser is not sent its name, picture, conditions, hit points or who controls it until they reveal it. And a token standing in unrevealed fog tells you nothing at all — no name, no picture, nothing.
 
 ### Temporary hit points

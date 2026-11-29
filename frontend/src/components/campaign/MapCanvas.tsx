@@ -6,11 +6,12 @@
 // ============================================
 
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, useCallback, useMemo, type ReactNode } from 'react';
-import { ZoomIn, ZoomOut, Maximize2, Grid3x3, Ghost, Ruler, Zap, MapPin, Pencil, Paintbrush, Eye, Layers, ScanEye, ChevronRight } from 'lucide-react';
+import { ZoomIn, ZoomOut, Maximize2, Grid3x3, Ghost, Ruler, Zap, MapPin, Pencil, Paintbrush, Eye, EyeOff, Layers, ScanEye, ChevronRight, BookOpen, ScrollText, Dices, RotateCcw, RotateCw, Trash2, Ellipsis, type LucideIcon } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import TopBarMenu, { MenuHeading, MenuRow, MenuSeparator } from './TopBarMenu';
 import { MapRail, RailCell, RailHint, RailPopover, RailZoom, useRailHint } from './map/MapRail';
+import { TokenActionBar, type BarAction } from './map/TokenActionBar';
 import { railTwoColumns, railWidth } from './map/railLayout';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useWebSocket } from '@/contexts/WebSocketContext';
@@ -76,7 +77,7 @@ import {
 import { createVisionCache } from './map/vision';
 import { pickTokenAt, pickMovableTokenAt, blockingTokensAt, visibleTokenHp, isTokenVisibleTo, tokenCoversCell } from './map/tokenHitTest';
 import { mountCandidates, keepCoupledOnMap, shiftFollowers } from './map/mounts';
-import { cachedTokenImage } from './map/layers/drawTokens';
+import { cachedTokenImage, SELECT_RING_GAP } from './map/layers/drawTokens';
 import { revealedSetFromFogState } from './map/fogSelection';
 import { exploredCellsFromCoverage, diffNew } from './map/exploration';
 import { explorationReports } from './map/fogSends';
@@ -179,7 +180,7 @@ import StatBlockCards from './map/StatBlockCards';
 import { useStatBlockCards } from './map/statCardSlots';
 import { resizeUpdate } from './map/tokenResize';
 import MapMenuRows from '@/components/campaign/MapMenuRows';
-import { flipOntoScreen } from '@/components/ui/menu';
+import { flipOntoScreen, type MenuAction } from '@/components/ui/menu';
 import { useWallHistory } from '@/hooks/useWallHistory';
 import Toast, { useToast } from '@/components/Toast';
 import FloatingLayer from '@/components/ui/FloatingLayer';
@@ -3930,6 +3931,13 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         if (!selected || !tokenMenuHasItems(selected, tokenMenuView(selected))) return false;
         if (!e.repeat) openTokenMenuAt(selected);
         break;
+      case 'visibility': {
+        // The token menu's own Hide from / Reveal to Players, for the GM, outside a preview.
+        const item = selected && isGM && !previewing ? tokenMenuCommand(selected, 'visibility') : undefined;
+        if (!item) return false;
+        if (!e.repeat) item.run();
+        break;
+      }
       case 'shortcuts':
         if (!onShowShortcuts) return false;
         if (!e.repeat) onShowShortcuts();
@@ -3967,6 +3975,38 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       mapId: currentMap.id,
       characterName: token ? tokenPublicName(token) : undefined,
     });
+  };
+
+  /** One command of the token menu (map/tokenMenuItems.ts) for this viewer, if the menu offers it. */
+  const tokenMenuCommand = (token: Token, id: string): MenuAction | undefined => {
+    const item = tokenMenuItems(liveMenuToken(token), { ...tokenMenuView(token), actions: tokenMenuActions }).find((i) => i.id === id);
+    return item?.kind === 'command' && item.run ? item : undefined;
+  };
+
+  /**
+   * The token bar's buttons: the token menu's most used commands for this
+   * viewer, the GM's Stat block, and More for the rest of the menu.
+   */
+  const tokenBarActions = (token: Token): BarAction[] => {
+    const items = tokenMenuItems(liveMenuToken(token), { ...tokenMenuView(token), actions: tokenMenuActions });
+    const out: BarAction[] = [];
+    if (isGM && !previewing && token.statBlock && !token.characterId) out.push({ id: 'stat-block', label: 'Stat block', icon: BookOpen, run: () => openStatBlock(token) });
+    const icons: Array<[string, LucideIcon, boolean?]> = [
+      ['view-sheet', ScrollText], ['roll', Dices], ['roll-creature', Dices], ['edit', Pencil],
+      ['visibility', token.visible ? EyeOff : Eye],
+      // A player's turns; the GM's stay in the menu, to keep the bar short.
+      ...(isGM ? [] : [['rotate-left', RotateCcw], ['rotate-right', RotateCw]] as Array<[string, LucideIcon]>),
+      ['remove', Trash2, true],
+    ];
+    for (const [id, icon, danger] of icons) {
+      const item = items.find((i) => i.id === id);
+      if (item?.kind !== 'command' || !item.run) continue;
+      const run = item.run;
+      out.push({ id, label: item.label, icon, danger, run: (at) => { rememberMenuPoint(at.x, at.y); run(); } });
+    }
+    const commands = items.filter((i) => i.kind === 'command').length;
+    if (commands > out.filter((a) => a.id !== 'stat-block').length) out.push({ id: 'more', label: 'More actions', icon: Ellipsis, run: () => openTokenMenuAt(token) });
+    return out;
   };
 
   /** The token a menu opened on, as it is now: Size keeps the menu open and shows its change. */
@@ -5377,6 +5417,29 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         mapmakerSlot,
       )}
 
+
+      {/* The selected token's bar, over or under it, while nothing else has the map. */}
+      {(() => {
+        if (!currentMap || !selectedToken || draggedToken || inputOwner !== null || contextMenu || previewing || showRuler || showAoE || pingArmed) return null;
+        const actions = tokenBarActions(selectedToken);
+        if (actions.length === 0) return null;
+        const centre = tokenCentre(selectedToken, gridFrame(currentMap));
+        const cell = currentMap.gridSize * mapControls.zoom;
+        const half = (selectedToken.size.height * cell) / 2;
+        const x = centre.x * mapControls.zoom + mapControls.panOffset.x;
+        const y = centre.y * mapControls.zoom + mapControls.panOffset.y;
+        // Off screen, it has nothing to stand beside.
+        if (canvasSize.width > 0 && (x < 0 || y < 0 || x > canvasSize.width || y > canvasSize.height)) return null;
+        return (
+          <TokenActionBar
+            label={`${tokenDisplayName(selectedToken)} actions`}
+            actions={actions}
+            // Clear of the selection ring round it (a fixed gap on screen) and its line.
+            anchor={{ x, top: y - half - SELECT_RING_GAP - 4, bottom: y + half + SELECT_RING_GAP + 4 }}
+            bounds={{ width: canvasSize.width - railPx - BAND_GAP, height: canvasSize.height }}
+          />
+        );
+      })()}
 
       {/* Mapmaker's panel, in a stack that can be dragged, left of the rail
           on the wide layout and a tablet; on a phone a strip at the map's

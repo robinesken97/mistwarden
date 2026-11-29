@@ -454,6 +454,8 @@ Tokens aren't automatically placed on the map. Where they come from depends on w
 
 Everything except a character dragged from the roster lands in the middle of the current map. Move it where it belongs the way you move any token: **press** the mouse button on it, move the pointer to the square with the button held, and **let go** to put it down; a click without moving only selects it. While you carry it, right-click, press **Esc**, or move the pointer off the map, to put the token back where it was. While you carry one, the bottom left of the map shows how far it has come from its square, such as "Carried 15 ft (3 sq)", measured as the ruler measures (the player guide's [Moving Your Token](PLAYER_GUIDE.md#moving-your-token) has it in full); in Player Preview it shows only for a token the preview draws. You can move any token at any time, a paused or ended session included. On a touch screen, put your finger on a token and slide it to the square (a tap only selects it), as the player guide's [On a touch screen](PLAYER_GUIDE.md#on-a-touch-screen) describes; with a wall, fog or light tool or **Draw** up, your finger goes to the tool instead.
 
+A selected token gets a small bar of buttons over it (under it near the map's top edge): **Stat block** for a creature, **Roll...**, **Edit Token** (hit points, conditions and the rest), **Hide from Players** or **Reveal to Players**, **Remove from Map**, and **⋯** for the rest of its menu. `H` hides or reveals the selected token too.
+
 Clicking a token selects it, with a dashed light-blue ring, and right-clicking a token selects the one whose menu opens. A click on empty ground clears the selection; dragging the map leaves it alone. While a wall, fog or light tool, **Draw**, the ruler or the area template is up, or **Ping** is pressed, a click goes to that tool, so the selection stays as it was. Switching maps starts with nothing selected.
 
 **From the keyboard.** Once you have clicked the map, the arrow keys move the selected token a square, or five with **Shift**, with the view following it, and **[** and **]** turn it 45 degrees. **,** and **.** (or **<** and **>**) step through every token the map shows you, hidden ones included: in the turn order during a fight, the rest row by row from the top, and the view pans to keep the selection in sight, two squares in from the edge. **Enter** opens the token's menu at the token, panning it into view first and keeping the menu inside the map. **Esc** lets go of one thing a press: the menu, the armed **Ping**, a carried token, your tool, then the selection. While the wall **Select** tool holds walls, the arrow keys move the walls instead (see [Selecting and Moving Walls](#selecting-and-moving-walls)). The keys go to the map only while it has the keyboard: a click anywhere else, such as on the chat or a panel, gives them to that, a window open over the map takes them, and **Shift+Tab** takes the keyboard back to the page. A selected token your screen no longer draws, such as one in a preview that the previewed player cannot see, stays selected and the keys leave it alone.
@@ -1194,10 +1196,11 @@ Switching the period as the story moves on, from a bright afternoon to a cold ni
 
 ### Keyboard Shortcuts
 
-Every key in the player guide's [Keyboard Shortcuts](PLAYER_GUIDE.md#keyboard-shortcuts) works for you too, on every token the map shows you. Press `?` on the map, or choose **⋯ › Keyboard shortcuts**, to see them all on screen. These are yours alone, for the walls (see [Selecting and Moving Walls](#selecting-and-moving-walls)) and their undo, and for **Mapmaker** (see [Drawing a map](#drawing-a-map)):
+Every key in the player guide's [Keyboard Shortcuts](PLAYER_GUIDE.md#keyboard-shortcuts) works for you too, on every token the map shows you. Press `?` on the map, or choose **⋯ › Keyboard shortcuts**, to see them all on screen. These are yours alone: `H` for a token's visibility, keys for the walls (see [Selecting and Moving Walls](#selecting-and-moving-walls)) and their undo, and for **Mapmaker** (see [Drawing a map](#drawing-a-map)):
 
 | Action | Shortcut |
 |--------|---------|
+| Hide the selected token from players, or reveal it | `H` |
 | Nudge the selected walls one pixel | `Arrow keys` |
 | Nudge the selected walls one square | `Shift + arrow keys` |
 | Select every wall, in **Select** mode | `Ctrl + A` |

@@ -10,6 +10,7 @@ Fixes from the first table test of 1.1.0.
 
 - Moving tokens: a click or a tap on a token only selects it and shows its card; press on it and drag (button or finger held) to move it, and let go to put it down. Press and hold (touch) or right-click still opens its menu. The tap-to-hold state and its **Put back** bar are gone.
 - Map navigation: a two-finger trackpad scroll or the mouse wheel pans the map; a trackpad pinch, Ctrl/Cmd with the wheel, or Ctrl/Cmd + and − zoom (Ctrl/Cmd 0 fits). The zoom buttons step by 10 %, and a click on the zoom percentage lets you type any zoom. Touch is unchanged: one finger pans, two fingers pinch.
+- Token bar: a selected token gets a small bar of buttons over it with its menu's most used commands (the GM's **Stat block**, **Roll...**, **Edit Token**, **Hide from Players**/**Reveal to Players**, **Remove from Map**; a player's turns and sheet) and **⋯** for the rest. `H` hides or reveals the GM's selected token.
 - The rail's **Grid** cell is drawn pressed only while its popover is open, and only one rail popover or card is open at a time (opening one closes the others and disarms **Ping**).
 - Dashboard: the practice campaign is no longer listed under **Your Campaigns** (open it with **Practice campaign**); the owner or an admin can delete a campaign from its card.
 - Practice campaign: Wolf and Skeleton carry the stat block of the instance's creature of the same name (the SRD one first, else one imported for the whole instance); a reset brings it to an existing practice campaign.
@@ -17,6 +18,7 @@ Fixes from the first table test of 1.1.0.
 ### Fixed
 
 - Alignment and spacing: Dice tab rows and roll history, dialogs (title, close button, icon, buttons), the token card's padding, the Party panel, the Gallery list and the panels' content inset (now under the panel title), the Spell area number fields (no native spin arrows beside the select).
+- The stat block card's header keeps the same space above the name as at its sides.
 - "No map loaded" was shown twice; the hint now says to open a scene when the campaign has some, and tells a player the GM has not opened one.
 
 ## [1.1.0] - 2026-11-29

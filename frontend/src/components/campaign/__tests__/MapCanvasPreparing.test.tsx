@@ -450,6 +450,9 @@ describe('on a map being prepared', () => {
 });
 
 describe('a stat block card’s roll buttons', () => {
+  /** The token card's Stat block (the token bar over the token has one too). */
+  const cardStatBlock = () => screen.getAllByRole('button', { name: 'Stat block' }).find((b) => !b.closest('[role=toolbar]'))!;
+
   it('roll as the token menu’s Roll... does, secret while the GM prepares', async () => {
     const [fromMenu, fromCard] = await biteBothWays();
     expect(fromCard).toEqual(fromMenu);
@@ -465,7 +468,7 @@ describe('a stat block card’s roll buttons', () => {
     expect(screen.queryByRole('button', { name: 'Stat block' })).toBeNull();
     click(square(0, 19));
     mouse.move(surface(), square(0, 19));
-    expect(screen.getByRole('button', { name: 'Stat block' })).toBeInTheDocument();
+    expect(cardStatBlock()).toBeInTheDocument();
   });
 
   it('open from the token card’s Stat block, and from a double-click on the token', () => {
@@ -482,7 +485,7 @@ describe('a stat block card’s roll buttons', () => {
     expect(useStatBlockCards.getState().cards.map((c) => c.tokenId)).toEqual(['tok-wolf']);
     act(() => { useStatBlockCards.getState().close('tok-wolf'); });
     mouse.leave(surface());
-    fireEvent.click(screen.getByRole('button', { name: 'Stat block' }));
+    fireEvent.click(cardStatBlock());
     expect(screen.getByRole('region', { name: 'Wolf stat block' })).toBeInTheDocument();
   });
 

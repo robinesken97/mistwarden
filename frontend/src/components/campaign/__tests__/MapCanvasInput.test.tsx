@@ -406,6 +406,33 @@ describe('a right-click', () => {
   );
 });
 
+describe('the bar beside the selected token', () => {
+  it("shows the GM the menu's commands as buttons, and H hides the token as the menu does", async () => {
+    render(<MapCanvas />);
+    // On the map the hide is sent for, so the store takes its answer.
+    act(() => { useGameStore.getState().setTokens([token('tok-any', 'Anything', 0, 19, { type: TokenType.NPC })], 'map-a'); });
+    expect(screen.queryByRole('toolbar', { name: 'Anything actions' })).toBeNull();
+
+    click(at(0, 19));
+    const bar = screen.getByRole('toolbar', { name: 'Anything actions' });
+    expect(within(bar).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(
+      ['Roll...', 'Edit Token', 'Hide from Players', 'Remove from Map', 'More actions'],
+    );
+
+    // A key on the map, as after a click on it: its focus stop has the keyboard.
+    const map = screen.getByRole('application', { name: 'Map' });
+    map.focus();
+    await act(async () => { fireEvent.keyDown(map, { key: 'h' }); });
+    expect(useGameStore.getState().tokens['tok-any'].visible).toBe(false);
+    expect(within(screen.getByRole('toolbar', { name: 'Anything actions' })).getByRole('button', { name: 'Reveal to Players' })).toBeInTheDocument();
+
+    // More opens the whole menu, and the bar steps aside for it.
+    fireEvent.click(within(screen.getByRole('toolbar', { name: 'Anything actions' })).getByRole('button', { name: 'More actions' }));
+    expect(screen.getByText('Duplicate Token')).toBeInTheDocument();
+    expect(screen.queryByRole('toolbar', { name: 'Anything actions' })).toBeNull();
+  });
+});
+
 // Nothing pinned the hover card before it moved into its own component
 // (TokenDetailsCard): what it shows, by who is looking.
 describe('the card a hovered token shows', () => {

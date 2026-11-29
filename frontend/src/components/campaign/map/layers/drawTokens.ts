@@ -129,7 +129,7 @@ const PEEK_WASH = 'rgba(255, 255, 255, 0.18)';
 // something happening.
 const SELECT_RING_CASING = 'rgba(0, 0, 0, 0.85)';
 export const SELECT_RING_CORE = '#4dd8ff';
-const SELECT_RING_GAP = 23;
+export const SELECT_RING_GAP = 23;
 const SELECT_RING_CASING_WIDTH = 4;
 const SELECT_RING_CORE_WIDTH = 2;
 const SELECT_RING_DASH = [7, 4];

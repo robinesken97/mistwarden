@@ -62,6 +62,7 @@ export type MapKeyAction =
   | { kind: 'turn'; step: 1 | -1 }
   | { kind: 'step'; direction: StepDirection }
   | { kind: 'menu' }
+  | { kind: 'visibility' }
   | { kind: 'shortcuts' };
 
 /** The parts of a key press the map reads. */
@@ -101,6 +102,8 @@ export function mapKeyAction(e: KeyPress): MapKeyAction | null {
   const direction = STEPS.get(e.key);
   if (direction !== undefined) return punctuationFree(e) ? { kind: 'step', direction } : null;
   if (e.key === SHORTCUTS_KEY) return punctuationFree(e) ? { kind: 'shortcuts' } : null;
+  // H hides the selected token from the players or reveals it (the GM's); Ctrl, Cmd and Alt are left to the browser.
+  if (e.key === 'h' || e.key === 'H') return e.ctrlKey || e.metaKey || e.altKey ? null : { kind: 'visibility' };
   return null;
 }
 
@@ -156,6 +159,7 @@ export const MAP_SHORTCUTS: readonly MapShortcut[] = [
   { keys: ['Double tap'], does: 'Ping the map, on a touch screen, where there is no token or door and no tool is up', who: 'everyone' },
   { keys: ['Alt + click'], does: 'Place a spell area off the grid, with the AoE tool', who: 'everyone' },
   { keys: ['?'], does: 'Show these shortcuts', who: 'everyone' },
+  { keys: ['H'], does: 'Hide the selected token from players, or reveal it', who: 'gm' },
   { keys: ['Arrow keys'], does: 'Nudge the selected walls one pixel', who: 'gm' },
   { keys: ['Shift + arrow keys'], does: 'Nudge the selected walls one square', who: 'gm' },
   { keys: ['Ctrl + A'], does: 'Select every wall, in Select mode', who: 'gm' },
