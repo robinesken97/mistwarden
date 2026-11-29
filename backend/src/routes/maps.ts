@@ -2071,9 +2071,32 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       return res.status(400).json({ error: 'Validation Error', message: TOKEN_IMAGE_NOT_A_TOKEN_PICTURE_MESSAGE });
     }
 
+    // A token newly linked to a creature without a stat block of its own in the
+    // request takes the creature's, and its full hit points when it has none, as
+    // placing the creature from the library does: the card's Stat block reads
+    // the token's. Only a creature this campaign may use (its own or a global one).
+    let linked: Partial<Token> = {};
+    const linkTo = updates.creatureTemplateId !== undefined ? shapes.value.creatureTemplateId ?? null : null;
+    if (linkTo && linkTo !== existingToken.creatureTemplateId && updates.statBlock === undefined) {
+      const creature = await prisma.creatureTemplate.findFirst({
+        where: { id: linkTo, OR: [{ campaignId: null }, { campaignId }] },
+        select: { statBlock: true },
+      });
+      if (!creature) {
+        return res.status(404).json({ error: 'Not Found', message: 'Creature template not found' });
+      }
+      const hpMax = (creature.statBlock as { hpMax?: unknown } | null)?.hpMax;
+      linked = {
+        statBlock: creature.statBlock as Token['statBlock'],
+        ...(!existingToken.hp && updates.hp === undefined && typeof hpMax === 'number' && hpMax > 0
+          && { hp: { current: hpMax, max: hpMax, temp: 0 } }),
+      };
+    }
+
     // Build updated token (merge updates with existing). The position and the
     // metadata are worked out under the lock, below.
     const changes: Partial<Token> = {
+      ...linked,
       ...(shapes.value.name && { name: shapes.value.name }),
       ...(nextImageUrl !== undefined && { imageUrl: nextImageUrl }),
       ...(shapes.value.size && { size: shapes.value.size }),

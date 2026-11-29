@@ -25,6 +25,11 @@ Fixes from the first table test of 1.1.0.
 - The stat block card's header keeps the same space above the name as at its sides.
 - "No map loaded" was shown twice; the hint now says to open a scene when the campaign has some, and tells a player the GM has not opened one.
 
+### Fixed (token links)
+
+- A token linked to a creature through the token update route (as the MCP's `update_token` does) now takes the creature's stat block, and its full hit points when it has none, so the token card offers its Stat block; a creature of another campaign is refused.
+- Stat block card: the same space under the header as above the name, the divider midway.
+
 ### Added (follow-up)
 
 - **Select** tool on the map's rail (key `S`): drag a box to select several tokens, Shift/Cmd-click to add or take one out; drag one to move them all (offsets kept, snapped and kept on the map, permissions per token), the arrow keys move them all; the GM's bar shows the count with Hide/Reveal and Remove for all, and `H` hides or reveals them all. Touch: with the tool on, one finger draws the box.
