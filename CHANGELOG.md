@@ -25,6 +25,11 @@ Fixes from the first table test of 1.1.0.
 - The stat block card's header keeps the same space above the name as at its sides.
 - "No map loaded" was shown twice; the hint now says to open a scene when the campaign has some, and tells a player the GM has not opened one.
 
+### Fixed (token links)
+
+- A token linked to a creature through the token update route (as the MCP's `update_token` does) now takes the creature's stat block, and its full hit points when it has none, so the token card offers its Stat block; a creature of another campaign is refused.
+- Stat block card: the same space under the header as above the name, the divider midway.
+
 ### Changed (under the token)
 
 - The HP bar sits across a token's top edge with its hit points in it ("7/13 +4"), screen-sized and readable at any zoom; the name plate (13 px) sits under the token; condition badges stand above the bar. **HP numbers** under Display on this device turns the numbers off for a thin bar. Who sees a bar is unchanged.

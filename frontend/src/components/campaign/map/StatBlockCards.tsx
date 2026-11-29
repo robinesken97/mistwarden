@@ -134,7 +134,7 @@ function StatCard({ name, square, pinned, onPin, onClose, children }: {
       className="pointer-events-auto flex max-h-full w-[22.5rem] max-w-[calc(100vw-2rem)] min-h-0 flex-col rounded-xl border border-brand/20 bg-surface/95 text-ink shadow-[0_10px_25px_var(--color-canvas)] backdrop-blur-xs"
       style={{ transform: `translate(${offset.x}px, ${offset.y}px)` }}
     >
-      <div {...grip} className={cn('flex shrink-0 touch-none items-center gap-2 pt-4 pb-1 pr-1.5 pl-2 select-none', drag ? 'cursor-grabbing' : 'cursor-grab')} title="Drag to move">
+      <div {...grip} className={cn('flex shrink-0 touch-none items-center gap-2 pt-4 pb-2 pr-1.5 pl-2 select-none', drag ? 'cursor-grabbing' : 'cursor-grab')} title="Drag to move">
         <GripVertical className="size-4 shrink-0 text-ink-muted" aria-hidden="true" />
         <div className="min-w-0 flex-1">
           <h3 className="m-0 truncate font-heading text-lg leading-6 font-bold text-brand-ink">{name}</h3>
@@ -156,7 +156,8 @@ function StatCard({ name, square, pinned, onPin, onClose, children }: {
           <X className="size-5" aria-hidden="true" />
         </button>
       </div>
-      <div className="min-h-0 overflow-y-auto overscroll-contain px-4 pt-1 pb-4">{children}</div>
+      {/* 16 px under the header as above the name, the line where the text scrolls under it midway. */}
+      <div className="min-h-0 overflow-y-auto overscroll-contain border-t border-ink/10 px-4 pt-[0.4375rem] pb-4">{children}</div>
     </section>
   );
 }
