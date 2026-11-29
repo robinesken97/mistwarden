@@ -2,30 +2,82 @@
 
 All notable changes to Mistwarden are documented in this file. Mistwarden is based on [CozyVTT](https://github.com/CheekyChinchilla/CozyVTT) 1.7.0 by CheekyChinchilla (AGPL-3.0); CozyVTT's own history follows below the Mistwarden releases.
 
-## [Unreleased]
+## [1.1.0] - 2026-11-29
+
+The first feature release: a map-first layout, a campaign gallery, 3D dice, hex grids, spell areas, a spell library, practice campaign with guided tours, optional AI writing help and an MCP server for building scenes. Upgrading needs no manual step; the database migrations run on start.
+
+**Known limits:** not yet tested on a real iPad or in Safari 17.
 
 ### Added
 
+**Layout and scenes**
+
+- Map-first layout. On wide screens a top bar (**Library**, **AI**, **As player**, **⋯**, the session chip), a tab column and a tool rail with cards beside the map; on tablets and phones a dock below the map (folded at first, 40 % and full), a ⋯ sheet with the Library tiles and an action-sheet token menu. All selects share one look.
 - Duplicate scene: **Duplicate…** in a scene card's **⋯** menu copies the scene, with **Tokens**, **Fog** and **Drawings** each set to **Leave out**/**Reset** or **Copy**, and opens the copy to prepare on your screen only.
 - Scene templates: **Save as template…** keeps a scene as a template of the campaign, listed under **Templates (n)** in the Scenes panel; **Use template** (or **Create scene › From template ›**) makes a fresh scene from it. Templates are never active and never reach players.
 - **Create scene** asks where to start: **Blank scene**, **From a map picture** or **From template ›**.
-- **Creature size from stat block** in Campaign Settings (**Off** or **On**, off at first): on, a token placed from a creature takes its stat block's size.
+- Grid look per scene: line colour, opacity and line width, set in the **Grid** card and applied to every screen; each viewer can still hide the grid on their own screen.
+- Hex grids (point-up or flat-top), a grid offset and fractional grid sizes. Grid detection reads both axes, finds sub-pixel periods and an offset, and **Apply** sets size and offset.
+- Optional snapping per scene: with **Snap tokens** off, tokens rest between squares; the GM can place freely on a snapped scene with Alt-drag or **Place tokens freely**.
+- Large map pictures are stored shrunk to 4,096 px on the longer side so tablets with little memory can hold them.
+
+**Tokens and creatures**
+
 - Stat block cards for the GM: **Stat block** on the token card, a double-click on the token or its name in **Initiative** opens a card beside the map (two where there is room, **Pin** keeps one; a sheet on a phone) with roll buttons for saves, skills, attacks and damage.
 - Token size: the GM drags the corner handle of a selected token, or chooses **Size** (1 × 1 to 4 × 4) in its menu.
+- **Creature size from stat block** in Campaign Settings (**Off** or **On**, off at first): on, a token placed from a creature takes its stat block's size.
+- Tokens without a picture are drawn as a symbol for the creature type or character class (27 symbols from game-icons.net, CC BY 3.0) with a ring in the disposition's colour, and tokens can show a name plate under them. The GM can keep a token's name from the table.
+- Riding: **Mount on…** and **Dismount** in a token's menu couple a rider to a mount; the pair moves as one, also live while dragged.
+- Carried lights: a torch or lantern on a token that follows it; players see it only if they own the token or have the bearer in sight.
+- Darkvision on the 5E sheet; the GM's save sets the sight radius of the linked tokens.
+- HP bars of hostile and unaffiliated tokens are hidden from players at first; friendly and neutral tokens show theirs.
+
+**Spells**
+
+- Spell areas on the map (sphere, cylinder, cone, line, cube, with a look per element, shared or GM-only), placed by hand, from the sheet or from a spell.
+- Spell Library under **Library › Spells**: the SRD 5.1 spells with areas read from their text, campaign spells and spells an admin imports from Markdown.
+- Admins can import 5e-style stat blocks as Markdown creatures, and spells as Markdown, each with a dry run, a report and replace-by-tag; a dash as challenge rating counts as no rating.
+
+**Table**
+
+- Campaign gallery: pictures filed in named folders and shown to everyone or to chosen players, who see them as a handout.
+- 3D dice: every visible roll tumbles across the table and lands on the server's result, the same on every device; a CSS version is the fallback and **Display on this device** can turn it off.
+- Fog by **Box**, **Brush** or **Lasso**, rounded edges, and drifting mist over the GM's fog.
+- Asset Library: **Import ZIP** of pictures, with folders becoming tags, as a job with progress.
+- Backups also write the uploaded files, and the restore script takes them back.
+- Practice campaign: every user can open one small campaign of their own to try the tools on and reset it.
+- Guided tours for GMs and players, started only from the **Tour** button.
+
+**AI and automation**
+
+- Optional AI writing help for GMs (an NPC, read-aloud text or notes) through Claude or a local OpenAI-compatible model; off unless the server sets `AI_PROVIDER`.
+- MCP server (`mcp/`) that lets a coding assistant build scenes from your own notes and map pictures as the GM: tools for maps, walls, lights, fog, tokens, creatures, spells, areas, notes, gallery, chat, dice and initiative, with a manifest of what it created and an optional co-GM mode.
+- REST routes for the GM's table actions (chat, dice, vibe, atmosphere, spell areas, exploration reset) and for the initiative tracker.
 
 ### Changed
 
 - Campaign maps are called scenes. The Map Library is now **Library › Scenes** and opens in the left panel slot beside the tab column on wide screens, as a sheet on tablets and phones. **Open to prepare** keeps the panel open on wide screens.
 - **Library › Tokens**, **Creatures**, **Token Templates** and **Spells** open in the panel slot the same way, and their forms open as a step in the panel.
+- Rail tools open cards (grid, tools, GM tools, drawing); drawing uses the player's colour.
+- **As player** replaces Preview Player View, and the 5E sheet has an Overview tab, accent boxes and an optional portrait.
 - A scene card's pencil, download and bin buttons moved into its **⋯** menu (**Duplicate…**, **Save as template…**, **Edit…**, **Export as .uvtt file**, **Delete…**).
-- The checkboxes in the delete-scene question and the Universal VTT import became two-segment choices: **Keep**/**Delete** for the picture, **Sight passes**/**Blocks sight** for furniture.
+- The checkboxes in the delete-scene question, the Universal VTT import, Campaign Settings, Display and the token editors became two-segment choices such as **Keep**/**Delete**, **Off**/**On** or **Sight passes**/**Blocks sight**.
 - AI writing help moved from Notes to a card under the top bar's **AI**, with a preview, **Insert into note** and **Save as note**.
 - Move to Map offers no scene templates. A mouse's selection keeps the token card, as a finger's does.
-- Stat block labels are 12 px.
+- The favicon is a crisp transparent lantern.
+- Touch targets are 44 px on touch screens only, UI labels are at least 12 px, light themes keep readable text contrast, GM panels follow light themes, and the page scales on 4K screens.
+- On phones the map fits the screen with the Admin 2FA and backup-code banners shown, and the 5E sheet follows its own width.
 
 ### Removed
 
 - The unused `react-resizable-panels` dependency.
+
+### Fixed
+
+- Mist no longer reads as a repeating pattern when zoomed out, and does not cover the darkness of dynamic lighting.
+- Clipped texts wrap, rail labels hide when they would be clipped, and the tour fits phones.
+
+[Compare 1.0.0...1.1.0](https://github.com/robinesken97/mistwarden/compare/v1.0.0...v1.1.0)
 
 ## [1.0.0] - 2026-11-24
 

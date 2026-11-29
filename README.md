@@ -12,9 +12,21 @@ Mistwarden is a self-hosted, browser-based virtual tabletop for tabletop role-pl
 
 All pictures are taken in the built-in practice campaign, whose map and pictures are drawn for Mistwarden.
 
-![The map table: a map with tokens, the initiative tracker beside it](docs/screenshots/map-table.png)
+![The map table: top bar, tab column with the Chat panel, tool rail, the practice map](docs/screenshots/map-table.png)
 
-*The map table with the initiative tracker.*
+*The map table on a wide screen: top bar (Library, As player), tab column with the Chat panel, tool rail.*
+
+![The GM tools card beside the tool rail](docs/screenshots/gm-tools.png)
+
+*The GM tools card (Fog, Walls, Lights), opened from the tool rail.*
+
+![The Scenes panel with a scene's menu: Duplicate, Save as template, Edit, Export, Delete](docs/screenshots/scenes.png)
+
+*Library › Scenes: scene cards, and a card's ⋯ menu with Duplicate and Save as template.*
+
+![Two stat block cards beside the map, with the Initiative panel](docs/screenshots/stat-blocks.png)
+
+*Stat block cards for two creatures, opened from the Initiative panel, with roll buttons.*
 
 ![Dynamic lighting and fog: the GM's view on the left, the player's view on the right](docs/screenshots/fog-lighting.png)
 
@@ -28,28 +40,29 @@ All pictures are taken in the built-in practice campaign, whose map and pictures
 
 *The 5E character sheet, Overview tab.*
 
-![A 3D d20 rolling across the map beside the Dice panel](docs/screenshots/dice-3d.png)
-
-*A 3D d20 mid-roll, with the roll history in the Dice panel.*
-
 ![A handout opened from the campaign gallery](docs/screenshots/gallery.png)
 
 *A picture from the campaign gallery, shown as a handout.*
 
-![The compact layout on a tablet held upright, with the bottom bar](docs/screenshots/tablet-layout.png)
+![A tablet held upright: top bar, rail, and the Initiative panel in the dock above the tab bar](docs/screenshots/tablet-layout.png)
 
-*The compact layout on a tablet held upright: map across the screen, bottom bar.*
+*A tablet held upright: the panel sits in a dock above the tab bar.*
+
+![A phone: map, tool rail and a docked Initiative panel](docs/screenshots/phone-layout.png)
+
+*A phone: the same tabs in a dock below the map.*
 
 ## Features
 
 ### Table and map
 - Multiple campaigns on one server, isolated from each other; roles Platform Admin, GM, Player and Spectator.
-- Map canvas with tokens (player, NPC, object), HP bars, conditions, stat blocks, facing and three display modes. Click a token to pick it up, click a square to put it down; arrow keys also move a selected token.
+- Map-first layout: a top bar (**Library**, **AI**, **As player**, **⋯**), a tab column with its panel and a tool rail with cards on wide screens; a dock below the map on tablets and phones.
+- Map canvas with tokens (player, NPC, object), HP bars, conditions, stat blocks (GM cards with roll buttons), token size (1 × 1 to 4 × 4, set by a corner handle or a menu), facing and three display modes. Click a token to pick it up, click a square to put it down; arrow keys also move a selected token.
 - Upload maps, import Universal VTT files (`.uvtt`, `.dd2vtt`, `.df2vtt`) with walls, doors and lights, export maps back out, or draw a map in the built-in Mapmaker.
 - Square or hex grids (point-up or flat-top), a grid offset, and grid auto-detection that suggests a size and offset for an uploaded map picture. Tokens snap to the grid by default; a map can let them rest between squares.
 - Tokens can ride a mount and move with it. A token without a picture is drawn as a symbol for its creature type (from game-icons.net, CC BY 3.0) with a name plate, and the GM can keep a token's name from the table.
 - Spell areas on the map (circle, cone, line, cube, with a fire, cold or similar look), placed by hand or from a spell in the Spell Library, with the tokens they touch listed.
-- GM can prepare another map on their own screen while the table plays, then bring everyone over.
+- Scenes: the GM can prepare another scene on their own screen while the table plays, then bring everyone over. Scenes can be duplicated (with or without tokens, fog and drawings) and saved as templates; the grid's colour, opacity and line width are set per scene.
 - Initiative tracker, map pings, drawing tools and a laser pointer, vibe tracker (time-of-day tints), ambient effects and audio, session start/pause/end with recaps.
 - Asset library: upload pictures and sound, or import a ZIP of pictures.
 - Campaign gallery: pictures filed in folders and shown to chosen players.
@@ -71,7 +84,7 @@ All pictures are taken in the built-in practice campaign, whose map and pictures
 - Dice notation (`1d20+5`, `4d6kh3`, advantage/disadvantage), secret rolls, saved rolls, roll history, NPC rolls from stat blocks, and 3D dice animation (a CSS fallback is used where it is not available).
 
 ### Players and devices
-- Compact layout below 1,024 px width: map across the screen, a bottom bar, panels as sheets; touch gestures for tokens, pings and drawing; 44 px touch targets.
+- Compact layouts below 1,024 px width: a dock below the map with a tab bar (tablet held upright), or a phone arrangement with the Library in a sheet; touch gestures for tokens, pings and drawing; 44 px touch targets.
 - "Display on this device" settings (fog look, dice animation) are stored per browser.
 - Keyboard and screen reader support for dialogs, chat, dice and token movement.
 - Installable to the home screen (web app manifest).
@@ -79,7 +92,7 @@ All pictures are taken in the built-in practice campaign, whose map and pictures
 - Two-factor authentication (TOTP) with backup codes, required for administrators.
 
 ### GM tools
-- Optional writing help for GMs (an NPC, read-aloud text, notes) through an AI provider you configure. Off unless `AI_PROVIDER` is set; the key stays on the server.
+- Optional writing help for GMs (an NPC, read-aloud text, notes) in a card under the top bar's **AI**, through an AI provider you configure. Off unless `AI_PROVIDER` is set; the key stays on the server.
 - Admin Panel: users, invitations, settings, activity log, uploaded files, instance backups.
 - Practice campaign: every user can open one small campaign of their own (map, walls, a door, a light, fog, a character, a note) to try the tools on, and reset it to how it was made.
 - Guided tours: a **Tour** button walks a GM through map, fog, walls, lights, tokens, initiative, spell areas and the session, and a player through their token, dice, sheet and chat. It starts only when asked; in the practice campaign each step can be tried out.
