@@ -139,7 +139,7 @@ function TokenRow({ token, campaignId, mapId, onEditToken }: TokenRowProps) {
   return (
     // On a touch screen the actions are 44 pixels each, too wide to sit beside
     // the name in a narrow panel: the row lets them go under it.
-    <div className="flex items-center gap-2 px-2 py-1.5 rounded-cozy hover:bg-moss-green/5 group pointer-coarse:flex-wrap">
+    <div className="flex items-center gap-2 px-4 py-1.5 rounded-cozy hover:bg-moss-green/5 group pointer-coarse:flex-wrap">
       {/* Token image */}
       {token.imageUrl ? (
         <img
@@ -262,7 +262,7 @@ function TokenGroup({ label, tokens, campaignId, mapId, onEditToken, defaultOpen
     <div>
       <button
         onClick={() => setIsOpen(!isOpen)}
-        className="touch-target w-full flex items-center gap-1.5 px-2 py-1 text-xs font-semibold text-stone-gray uppercase tracking-wider hover:text-stone-gray transition-colors"
+        className="touch-target w-full flex items-center gap-1.5 px-4 py-1 text-xs font-semibold text-stone-gray uppercase tracking-wider hover:text-stone-gray transition-colors"
       >
         {isOpen ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
         {label} ({tokens.length})
@@ -308,7 +308,7 @@ export default function TokenRoster({ onEditToken }: TokenRosterProps) {
       {/* Header */}
       <button
         onClick={() => setIsCollapsed(!isCollapsed)}
-        className="touch-target w-full flex items-center justify-between px-3 py-2.5 hover:bg-moss-green/5 transition-colors"
+        className="touch-target w-full flex items-center justify-between px-4 py-2.5 hover:bg-moss-green/5 transition-colors"
       >
         <div className="flex items-center gap-2">
           <span className="text-sm font-semibold text-brand-ink">Token Roster</span>

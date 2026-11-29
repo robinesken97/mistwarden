@@ -196,8 +196,17 @@ async function removeFiles(files: Array<string | null | undefined>): Promise<voi
 
 const filesOf = (stored: StoredPicture[]) => stored.flatMap((p) => [p.row.filePath, p.row.thumbnailPath]);
 
+/** The creatures the practice tokens of the same name take their stat block from, when the instance has them. */
+export const PRACTICE_CREATURES = ['Wolf', 'Skeleton'];
+/** An SRD creature found for a practice token: its id and stat block. */
+export type LinkedCreature = { id: string; statBlock: unknown };
+
+/** The tokens, each named in `creatures` carrying that creature's stat block, as a creature placed from the library does. */
+const linkedTokens = (creatures: Record<string, LinkedCreature>) =>
+  TOKENS.map((t) => (creatures[t.name] ? { ...t, statBlock: creatures[t.name].statBlock, creatureTemplateId: creatures[t.name].id } : t));
+
 /** The map as prepareMap takes one from an archive, its picture named by asset id. */
-export function practiceMapSource(mapAssetId: string) {
+export function practiceMapSource(mapAssetId: string, creatures: Record<string, LinkedCreature> = {}) {
   return {
     name: 'Practice courtyard',
     imageAssetRef: mapAssetId,
@@ -208,7 +217,7 @@ export function practiceMapSource(mapAssetId: string) {
     feetPerSquare: 5,
     diagonalRule: 'flat',
     snapTokens: true,
-    tokens: TOKENS,
+    tokens: linkedTokens(creatures),
     wallSegments: WALLS,
     lights: LIGHTS,
     fogData: practiceFog(),
@@ -220,14 +229,14 @@ export function practiceMapSource(mapAssetId: string) {
 }
 
 /** The map, ready to write, or a PracticeContentError naming what a check changed or left out. */
-export function preparePracticeMap(mapAssetId: string) {
-  for (const t of TOKENS) {
+export function preparePracticeMap(mapAssetId: string, creatures: Record<string, LinkedCreature> = {}) {
+  for (const t of linkedTokens(creatures)) {
     const shapes = validateTokenShapes(t);
     if (!shapes.ok) throw new PracticeContentError(`Practice token ${t.name}: ${shapes.message}`);
   }
   const report = new ImportReport();
   const isMapPicture = (ref: string) => ref === mapAssetId;
-  const prepared = prepareMap(practiceMapSource(mapAssetId), {
+  const prepared = prepareMap(practiceMapSource(mapAssetId, creatures), {
     index: 0,
     importTokens: true,
     remapAsset: (ref) => (ref === mapAssetId ? `/api/assets/maps/${mapAssetId}` : null),
@@ -256,7 +265,10 @@ function heroSheet(ownerName: string) {
  * put back as it was when the campaign still has it.
  */
 async function writeContent(tx: Prisma.TransactionClient, campaignId: string, gmId: string, assets: Record<PictureKey, string>): Promise<string> {
-  const prepared = preparePracticeMap(assets.map);
+  // Wolf and Skeleton show their stat block when this instance has the SRD creatures; without them they stay plain tokens.
+  const found = await tx.creatureTemplate.findMany({ where: { name: { in: PRACTICE_CREATURES }, source: 'srd' }, select: { id: true, name: true, statBlock: true } });
+  const creatures = Object.fromEntries(found.map((c) => [c.name, { id: c.id, statBlock: c.statBlock }]));
+  const prepared = preparePracticeMap(assets.map, creatures);
   const mapId = randomUUID();
   await tx.map.create({ data: { ...prepared.data, id: mapId, campaignId } });
   await tx.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });

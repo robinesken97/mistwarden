@@ -112,7 +112,8 @@ export default function ConfirmDialog({
         <div className={`p-2.5 rounded-full ${iconBg} shrink-0`} aria-hidden="true">
           {icon}
         </div>
-        <div className="pt-2 space-y-3">
+        {/* pt-3 centres the message's first 20 px line on the 44 px icon. */}
+        <div className="min-w-0 pt-3 space-y-3">
           <p className="text-sm text-ink-secondary">{message}</p>
           {children}
         </div>

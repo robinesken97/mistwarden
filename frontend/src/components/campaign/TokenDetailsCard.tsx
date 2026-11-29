@@ -108,7 +108,7 @@ export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove,
   // Carried while a held token has moved), and Close.
   if (!docked) {
     return (
-      <div className={`absolute bottom-2 left-2 z-20 flex w-max max-w-[calc(100%-1rem)] items-center gap-3 py-2 pl-2 pr-1 rounded-xl border border-ink/15 bg-surface/90 shadow-lg backdrop-blur-xs${onClose ? ' pointer-events-none' : ''}`}>
+      <div className={`absolute bottom-2 left-2 z-20 flex w-max max-w-[calc(100%-1rem)] items-center gap-3 px-3 py-2 rounded-xl border border-ink/15 bg-surface/90 shadow-lg backdrop-blur-xs${onClose ? ' pointer-events-none' : ''}`}>
         {symbol('w-11 h-11')}
         <div className="min-w-0">
           <div className="truncate text-base leading-5 font-semibold text-brand-ink">{tokenDisplayName(token)}</div>

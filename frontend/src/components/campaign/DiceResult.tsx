@@ -135,9 +135,9 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
         initial={{ opacity: 0, y: -10, scale: 0.95 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ duration: 0.3, ease: 'easeOut' }}
-        className={`flex items-center gap-2 rounded-md border ${getBorderColor()} ${getBgColor()} px-2 py-px`}
+        className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 rounded-md border ${getBorderColor()} ${getBgColor()} px-2 py-px`}
       >
-        <div className="min-w-0 flex-1 text-xs leading-4">
+        <div className="min-w-0 text-xs leading-4">
           <div className="flex items-center gap-1">
             {/* Who keeps its width up to two thirds of the line, so it is
                 cut only when it is that long, from its end, another's
@@ -175,7 +175,9 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
             ))}
           </div>
         </div>
-        <span className={`shrink-0 text-xl leading-7 font-bold ${getResultColor()}`}>
+        {/* A column as wide as three digits whatever the total, so the time
+            beside it stands at the same place in every entry. */}
+        <span className={`min-w-10 text-right text-xl leading-7 font-bold tabular-nums ${getResultColor()}`}>
           <span className="sr-only">= </span>
           {result}
         </span>

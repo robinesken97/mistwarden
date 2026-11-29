@@ -303,10 +303,9 @@ describe('pointer capture', () => {
   });
 });
 
-describe('a token picked up by a tap', () => {
-  // A finger leaves the canvas after every lift, and a pen when it goes out
-  // of range. Leaving puts back a token held by the mouse, but not by them.
-  it.each(['touch', 'pen'] as const)('stays held when the %s leaves the map, and a second tap puts it down', (kind) => {
+describe('a tap on a token', () => {
+  // A tap only selects; the token moves by a drag of the same finger or pen.
+  it.each(['touch', 'pen'] as const)('only selects it for a %s, telling the table nothing, and a drag carries it', (kind) => {
     render(<MapCanvas />);
     show(token('tok-goblin', 'Goblin', 0, 19));
 
@@ -314,86 +313,105 @@ describe('a token picked up by a tap', () => {
     first.down(surface(), square(0, 19));
     first.up(surface(), square(0, 19));
     first.leave(surface());
-    expect(sentOf('token.move.start')).toHaveLength(1);
+    expect(useGameStore.getState().selectedTokenId).toBe('tok-goblin');
+    expect(sentOf('token.move.start')).toEqual([]);
     expect(sentOf('token.move')).toEqual([]);
+    expect(sentOf('token.move.end')).toEqual([]);
 
     const second = contact(kind, 3);
-    second.down(surface(), square(3, 19));
+    second.down(surface(), square(0, 19));
+    second.move(surface(), square(1, 19));
+    second.move(surface(), square(3, 19));
     second.up(surface(), square(3, 19));
+    expect(sentOf('token.move.start')).toEqual([{ tokenId: 'tok-goblin', mapId: 'map-a' }]);
     expect(sentOf('token.move.end')).toEqual([{ tokenId: 'tok-goblin', mapId: 'map-a', x: 3, y: 19 }]);
   });
 });
 
-describe('a held token that leaves the map', () => {
-  // Since a finger or a pen can hold a token for as long as it likes, the GM
-  // can remove, hide or move it meanwhile. The page must not go on holding a
-  // token it no longer has, and send its put-down.
-  it('is let go when the GM removes it, and the next tap sends nothing for it', () => {
+describe('a carried token that leaves the map', () => {
+  /** A finger presses the token on (0, 19) and carries it to (2, 19), still down. */
+  function carry() {
+    const finger = contact('touch', 1);
+    finger.down(surface(), square(0, 19));
+    finger.move(surface(), square(1, 19));
+    finger.move(surface(), square(2, 19));
+    return finger;
+  }
+  // The GM can remove, hide or move a token while someone carries it. The
+  // page must not go on carrying a token it no longer has, and send its put-down.
+  it('is let go when the GM removes it, and the lift sends nothing for it', () => {
     render(<MapCanvas />);
     show(token('tok-goblin', 'Goblin', 0, 19), token('tok-wolf', 'Wolf', 9, 9));
-    tap(1, square(0, 19));
+    const finger = carry();
     expect(sentOf('token.move.start')).toHaveLength(1);
+    h.sent.length = 0;
 
     // The map the server sends after the removal no longer has it.
     fire('map.changed', { mapId: 'map-a', mapData: mapWith({ tokens: [token('tok-wolf', 'Wolf', 9, 9)] }) });
-    tap(2, square(3, 19));
+    finger.move(surface(), square(3, 19));
+    finger.up(surface(), square(3, 19));
 
     expect(sentOf('token.move.end')).toEqual([]);
     expect(sentOf('token.move')).toEqual([]);
   });
 
-  it('is let go when the server takes it out of sight, and the next tap sends nothing for it', () => {
+  it('is let go when the server takes it out of sight, and the lift sends nothing for it', () => {
     h.set({ userRole: 'PLAYER' });
     render(<MapCanvas />);
     show(token('tok-mine', 'Aldra', 0, 19, { type: TokenType.PLAYER, controlledBy: 'me' }));
-    tap(1, square(0, 19));
+    const finger = carry();
     expect(sentOf('token.move.start')).toHaveLength(1);
+    h.sent.length = 0;
 
     fire('token:disappeared', { tokenId: 'tok-mine', mapId: 'map-a' });
-    tap(2, square(3, 19));
+    finger.move(surface(), square(3, 19));
+    finger.up(surface(), square(3, 19));
 
     expect(sentOf('token.move.end')).toEqual([]);
     expect(sentOf('token.move')).toEqual([]);
   });
 
-  it('stays held through a resend of its map that still has it', () => {
+  it('stays carried through a resend of its map that still has it', () => {
     render(<MapCanvas />);
     show(token('tok-goblin', 'Goblin', 0, 19));
-    tap(1, square(0, 19));
+    const finger = carry();
 
     fire('map.changed', { mapId: 'map-a', mapData: mapWith({ tokens: [token('tok-goblin', 'Goblin', 0, 19)] }) });
-    tap(2, square(3, 19));
+    finger.move(surface(), square(3, 19));
+    finger.up(surface(), square(3, 19));
 
     expect(sentOf('token.move.end')).toEqual([{ tokenId: 'tok-goblin', mapId: 'map-a', x: 3, y: 19 }]);
   });
 
   // A switch replaces the token list too, and the list can arrive a render
-  // before the map: the hold is the switch's to end, by putting the token
+  // before the map: the carry is the switch's to end, by putting the token
   // back on the map it came from.
   it('goes back on the map it came from when the token list for the next map arrives first', () => {
     render(<MapCanvas />);
     show(token('tok-goblin', 'Goblin', 0, 19));
     const pen = contact('pen', 5);
     pen.down(surface(), square(0, 19));
-    pen.up(surface(), square(0, 19));
-    pen.move(surface(), square(3, 19), { buttons: 0 });
+    pen.move(surface(), square(3, 19));
 
     act(() => { useGameStore.getState().setTokens([token('tok-x', 'X', 1, 1)]); });
     act(() => { h.set({ currentMap: { ...mapWith(), id: 'map-b', name: 'Map B' } as unknown as CampaignMap }); });
 
     expect(sentOf('token.move').slice(-1)).toEqual([{ tokenId: 'tok-goblin', mapId: 'map-a', x: 0, y: 19 }]);
+    expect(sentOf('token.move.end')).toEqual([]);
   });
 
   it('goes back to the square the table last saw it on, after someone else moved it', () => {
     render(<MapCanvas />);
     show(token('tok-goblin', 'Goblin', 0, 19));
-    tap(1, square(0, 19));
+    mouse.down(surface(), square(0, 19));
+    mouse.move(surface(), square(3, 19), 1);
 
-    // Another page put it down on (5, 10) while this one held it.
+    // Another page put it down on (5, 10) while this one carried it.
     act(() => { useGameStore.getState().applyTokenMove('tok-goblin', { x: 5, y: 10 }); });
     fireEvent.keyDown(window, { key: 'Escape' });
+    mouse.up(surface(), square(3, 19));
 
-    expect(sentOf('token.move')).toEqual([{ tokenId: 'tok-goblin', mapId: 'map-a', x: 5, y: 10 }]);
+    expect(sentOf('token.move').slice(-1)).toEqual([{ tokenId: 'tok-goblin', mapId: 'map-a', x: 5, y: 10 }]);
     expect(sentOf('token.move.end')).toEqual([]);
   });
 
@@ -405,8 +423,7 @@ describe('a held token that leaves the map', () => {
     show(token('tok-goblin', 'Goblin', 0, 19));
     const pen = contact('pen', 5);
     pen.down(surface(), square(0, 19));
-    pen.up(surface(), square(0, 19));
-    pen.move(surface(), square(3, 19), { buttons: 0 });
+    pen.move(surface(), square(3, 19));
     expect(sentOf('token.move.start')).toHaveLength(1);
 
     unmount();
@@ -452,11 +469,7 @@ describe('a finger carrying a token', () => {
       .map(([e, p]) => `${e} ${Object.keys(p as object).sort().join(',')}`)
       .filter((line, i, all) => all.indexOf(line) === i);
 
-    mouse.down(surface(), square(0, 19));
-    mouse.up(surface(), square(0, 19));
-    mouse.move(surface(), square(3, 19));
-    mouse.down(surface(), square(3, 19));
-    mouse.up(surface(), square(3, 19));
+    mouse.drag(surface(), square(0, 19), square(3, 19));
     mouse.leave(surface());
     const byMouse = shapes();
     h.sent.length = 0;
@@ -588,8 +601,8 @@ describe('a carry let go of before the finger lifts', () => {
   });
 });
 
-// One finger picks up, pans and places.
-describe('a token held by a tap, and the next finger', () => {
+// A tap selects; a drag from the token then carries it.
+describe('a token selected by a tap, and the next finger', () => {
   const goblin = () => token('tok-goblin', 'Goblin', 0, 19);
 
   it('is carried by a drag that starts on its own square, and put down where the finger lifts', () => {
@@ -602,59 +615,9 @@ describe('a token held by a tap, and the next finger', () => {
     expect(sentOf('token.move.start')).toHaveLength(1);
     expect(sentOf('token.move.end')).toEqual([{ tokenId: 'tok-goblin', mapId: 'map-a', x: 4, y: 19 }]);
   });
-
-  it('stays held while a drag anywhere else pans the map, and a tap then puts it down where it lands', () => {
-    render(<MapCanvas />);
-    show(goblin());
-    tap(1, square(0, 19));
-
-    swipe(2, px(500, 500), px(520, 500), px(550, 500));
-    expect(sentOf('token.move')).toEqual([]);
-    expect(sentOf('token.move.end')).toEqual([]);
-
-    // The map moved 50 pixels right: screen (575, 525) is square (10, 9).
-    tap(3, px(575, 525));
-    expect(sentOf('token.move.end')).toEqual([{ tokenId: 'tok-goblin', mapId: 'map-a', x: 10, y: 9 }]);
-  });
-
-  it.each([
-    ['from a still finger', false],
-    ['whose first finger slid first', true],
-  ])('stays held through a pinch %s, and a tap then puts it down', (_how, slid) => {
-    render(<MapCanvas />);
-    show(goblin());
-    tap(1, square(0, 19));
-
-    const a = contact('touch', 2);
-    const b = contact('touch', 3, false);
-    a.down(surface(), px(400, 500));
-    if (slid) a.move(surface(), px(420, 500));
-    b.down(surface(), px(600, 500));
-    a.move(surface(), px(350, 500));
-    b.move(surface(), px(650, 500));
-    a.up(surface(), px(350, 500));
-    b.up(surface(), px(650, 500));
-    expect(sentOf('token.move')).toEqual([]);
-
-    tap(4, px(500, 400));
-    expect(sentOf('token.move.end')).toEqual([expect.objectContaining({ tokenId: 'tok-goblin' })]);
-  });
-
-  it('stays held while the zoom buttons change the view', () => {
-    render(<MapCanvas />);
-    show(goblin());
-    tap(1, square(0, 19));
-
-    fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Zoom out' }));
-    tap(2, square(5, 19));
-
-    expect(sentOf('token.move')).toEqual([]);
-    expect(sentOf('token.move.end')).toEqual([{ tokenId: 'tok-goblin', mapId: 'map-a', x: 5, y: 19 }]);
-  });
 });
 
-describe('where a held token is drawn', () => {
+describe('where a carried token is drawn', () => {
   const drawing = recordDrawing();
   const tokenLayer = () => document.querySelectorAll('canvas')[1];
   /** The circles the token layer drew in its last frame, in map pixels. */
@@ -672,7 +635,7 @@ describe('where a held token is drawn', () => {
   // Square (0, 19) is the top-left corner: its circle is centred on (25, 25).
   const onItsSquare: [number, number, number] = [25, 25, 25];
 
-  it('stays drawn on its own square after the tap that took it lifts', async () => {
+  it('stays drawn on its own square after a tap on it', async () => {
     await shown();
     tap(1, square(0, 19));
 
@@ -706,30 +669,25 @@ describe('where a held token is drawn', () => {
   it('stays at the map\'s edge while a mouse carries it past the edge', async () => {
     await shown();
     mouse.down(surface(), square(0, 19));
-    mouse.up(surface(), square(0, 19));
-    mouse.move(surface(), square(19, 19));
-    mouse.move(surface(), px(1040, 25));
+    mouse.move(surface(), square(19, 19), 1);
+    mouse.move(surface(), px(1040, 25), 1);
 
     // Square (19, 19), the top-right corner, is centred on (975, 25).
     expect(await circles()).toContainEqual([975, 25, 25]);
   });
 
-  it('goes back to its square, for the table too, when a pen that carried it goes out of range', async () => {
+  it('follows a pen that carries it, and is put down where the pen lifts', async () => {
     await shown();
     const pen = contact('pen', 5);
     pen.down(surface(), square(0, 19));
-    pen.up(surface(), square(0, 19));
-    pen.move(surface(), square(3, 19), { buttons: 0 });
+    pen.move(surface(), square(3, 19));
     expect(sentOf('token.move')).toEqual([{ tokenId: 'tok-goblin', mapId: 'map-a', x: 3, y: 19 }]);
+    expect(await circles()).toContainEqual([175, 25, 25]);
 
+    pen.up(surface(), square(3, 19));
     pen.leave(surface());
 
-    expect(sentOf('token.move').slice(-1)).toEqual([{ tokenId: 'tok-goblin', mapId: 'map-a', x: 0, y: 19 }]);
-    expect(await circles()).toContainEqual(onItsSquare);
-    // Still held: the pen's next tap puts it down.
-    pen.down(surface(), square(6, 19));
-    pen.up(surface(), square(6, 19));
-    expect(sentOf('token.move.end')).toEqual([{ tokenId: 'tok-goblin', mapId: 'map-a', x: 6, y: 19 }]);
+    expect(sentOf('token.move.end')).toEqual([{ tokenId: 'tok-goblin', mapId: 'map-a', x: 3, y: 19 }]);
   });
 });
 
@@ -897,19 +855,6 @@ describe('a long-press', () => {
 
     expect(menuLabels()).toEqual([]);
     expect(sentOf('map.ping')).toEqual([{ mapId: 'map-a', x: 25, y: 25 }]);
-  });
-
-  it('puts a token held by a tap back, and opens the menu of the token it presses', () => {
-    render(<MapCanvas />);
-    show(goblin(), token('tok-wolf', 'Wolf', 4, 19));
-    tap(1, square(0, 19));
-
-    hold(2, square(4, 19)).lift();
-
-    expect(sentOf('token.move')).toEqual([{ tokenId: 'tok-goblin', mapId: 'map-a', x: 0, y: 19 }]);
-    expect(sentOf('token.move.end')).toEqual([]);
-    expect(useGameStore.getState().selectedTokenId).toBe('tok-wolf');
-    expect(screen.getByText('Remove from Map')).toBeInTheDocument();
   });
 
   it('is still a long-press with a finger that jitters under the slop, and none with one that moves past it first', () => {
@@ -1081,84 +1026,28 @@ describe('Put back', () => {
   const goblin = () => token('tok-goblin', 'Goblin', 0, 19);
   const putBack = () => screen.queryByRole('button', { name: 'Put back' });
 
-  it.each(['touch', 'pen'] as const)('shows while a %s holds a token, and puts it back as Esc does', (kind) => {
+  it.each(['touch', 'pen'] as const)('does not show after a %s taps a token, which only selects it', (kind) => {
     render(<MapCanvas />);
     show(goblin());
-    expect(putBack()).toBeNull();
 
     const pointer = contact(kind, 2);
     pointer.down(surface(), square(0, 19));
     pointer.up(surface(), square(0, 19));
     pointer.leave(surface());
-    expect(putBack()!.parentElement).toHaveTextContent('Holding Goblin');
-    fireEvent.click(putBack()!);
 
-    expect(sentOf('token.move')).toEqual([{ tokenId: 'tok-goblin', mapId: 'map-a', x: 0, y: 19 }]);
-    expect(sentOf('token.move.end')).toEqual([]);
+    expect(useGameStore.getState().selectedTokenId).toBe('tok-goblin');
     expect(putBack()).toBeNull();
-    // Nothing is held: a tap on empty ground puts nothing down.
-    tap(3, square(9, 9));
-    expect(sentOf('token.move.end')).toEqual([]);
+    expect(sentOf('token.move.start')).toEqual([]);
   });
 
-  // Leaving the map puts a mouse's hold back, so a bar beside it would go
-  // as the pointer reached it.
-  it("never shows for a mouse's hold", () => {
+  it("never shows for a mouse's carry", () => {
     render(<MapCanvas />);
     show(goblin());
 
     mouse.down(surface(), square(0, 19));
-    mouse.up(surface(), square(0, 19));
-    mouse.move(surface(), square(2, 19));
+    mouse.move(surface(), square(2, 19), 1);
 
     expect(putBack()).toBeNull();
-  });
-
-  it('hides while a finger carries the token it holds, and shows again once it is held still', () => {
-    render(<MapCanvas />);
-    show(goblin());
-    tap(1, square(0, 19));
-    expect(putBack()).not.toBeNull();
-
-    const finger = contact('touch', 2);
-    finger.down(surface(), square(0, 19));
-    finger.move(surface(), square(2, 19));
-    expect(putBack()).toBeNull();
-    finger.up(surface(), square(2, 19));
-
-    tap(3, square(2, 19));
-    expect(putBack()).not.toBeNull();
-  });
-
-  it('gives the map the keys back once it has put the token back', () => {
-    render(<MapCanvas />);
-    show(goblin());
-    tap(1, square(0, 19));
-
-    // A tap on the button gives it focus first, and then it goes.
-    putBack()!.focus();
-    fireEvent.click(putBack()!);
-
-    expect(document.activeElement).toBe(screen.getByRole('application', { name: 'Map' }));
-  });
-
-  // A shared screen in Player Preview shows only what the previewed player
-  // is sent.
-  it('names no token the preview does not draw', () => {
-    h.set({
-      currentMap: mapWith({ fogEnabled: true }),
-      memberships: [{ userId: 'alice', role: 'PLAYER', user: { displayName: 'Alice' } }],
-    });
-    render(<MapCanvas />);
-    show(token('tok-a', 'Alya', 2, 10, { type: TokenType.PLAYER, controlledBy: 'alice' }), token('tok-wolf', 'Dire Wolf', 4, 19, { visible: false }));
-    fire('fog:updated', { mapId: 'map-a', fogState: { fogCols: 20, fogRows: 20, cellPx: 50, revealed: new Array(400).fill(true) } });
-    tap(1, square(4, 19));
-    expect(putBack()!.parentElement).toHaveTextContent('Holding Dire Wolf');
-
-    previewAs('Alice');
-
-    expect(putBack()!.parentElement).not.toHaveTextContent('Dire Wolf');
-    expect(putBack()!.parentElement).toHaveTextContent('Holding Unknown creature');
   });
 
   it("does not show while a finger's drag carries a token, which its lift puts down", () => {
@@ -1177,7 +1066,7 @@ describe('the Ping button', () => {
   const pingButton = () => screen.getByRole('button', { name: /^Ping/ });
   const goblin = () => token('tok-goblin', 'Goblin', 0, 19);
 
-  it('arms one ping: the next tap pings there and picks nothing up, and the one after works as usual', () => {
+  it('arms one ping: the next tap pings there and selects nothing, and the one after works as usual', () => {
     render(<MapCanvas />);
     show(goblin());
 
@@ -1186,11 +1075,12 @@ describe('the Ping button', () => {
     tap(1, square(0, 19));
 
     expect(sentOf('map.ping')).toEqual([{ mapId: 'map-a', x: 25, y: 25 }]);
-    expect(sentOf('token.move.start')).toEqual([]);
+    expect(useGameStore.getState().selectedTokenId).toBeNull();
     expect(pingButton()).toHaveAttribute('aria-pressed', 'false');
     tap(2, square(0, 19));
     expect(sentOf('map.ping')).toHaveLength(1);
-    expect(sentOf('token.move.start')).toHaveLength(1);
+    expect(useGameStore.getState().selectedTokenId).toBe('tok-goblin');
+    expect(sentOf('token.move.start')).toEqual([]);
   });
 
   // The button is a way to do what Tab does without a keyboard.
@@ -1271,13 +1161,13 @@ describe('the Ping button', () => {
   });
 
   // The Esc order: the menu open on the map, then the armed ping, then the
-  // held token, then the tools and the selection.
-  it('is put away by Esc after a menu open on the map, and before a held token is put back', async () => {
+  // tools and the selection.
+  it('is put away by Esc after a menu open on the map, and before the selection goes', async () => {
     render(<MapCanvas />);
     show(goblin());
     tap(1, square(0, 19));
     fireEvent.click(pingButton());
-    // The tap gave the map the keys; Enter opens the held token's menu.
+    // The tap gave the map the keys; Enter opens the selected token's menu.
     fireEvent.keyDown(document.activeElement!, { key: 'Enter' });
     expect(await screen.findByText('Remove from Map')).toBeInTheDocument();
 
@@ -1287,10 +1177,11 @@ describe('the Ping button', () => {
 
     fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
     expect(pingButton()).toHaveAttribute('aria-pressed', 'false');
-    expect(sentOf('token.move')).toEqual([]);
+    expect(useGameStore.getState().selectedTokenId).toBe('tok-goblin');
 
     fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
-    expect(sentOf('token.move')).toEqual([{ tokenId: 'tok-goblin', mapId: 'map-a', x: 0, y: 19 }]);
+    expect(useGameStore.getState().selectedTokenId).toBeNull();
+    expect(sentOf('token.move')).toEqual([]);
     expect(sentOf('map.ping')).toEqual([]);
   });
 });
@@ -1488,7 +1379,7 @@ describe('a double tap', () => {
   it.each([
     ['a player, on their own token', 'PLAYER', () => token('tok-mine', 'Aldra', 0, 19, { type: TokenType.PLAYER, controlledBy: 'me' })],
     ['the GM, on a creature', 'GM', () => token('tok-goblin', 'Goblin', 0, 19)],
-  ] as const)('picks the token up and puts it back for %s, and pings nothing', (_who, userRole, which) => {
+  ] as const)('selects the token for %s, moving nothing, and pings nothing', (_who, userRole, which) => {
     h.set({ userRole });
     render(<MapCanvas />);
     show(which());
@@ -1497,7 +1388,8 @@ describe('a double tap', () => {
     tap(2, square(0, 19));
 
     const sent = h.sent.map(([event]) => event).filter((event) => event.startsWith('token.move') || event === 'map.ping');
-    expect(sent).toEqual(['token.move.start', 'token.move.end']);
+    expect(sent).toEqual([]);
+    expect(useGameStore.getState().selectedTokenId).toBe(which().id);
   });
 
   it('pings nothing for a door opened and closed by two taps', () => {
@@ -1511,20 +1403,6 @@ describe('a double tap', () => {
       expect.objectContaining({ segment: expect.objectContaining({ id: 'd1', type: 'door-open' }) }),
       expect.objectContaining({ segment: expect.objectContaining({ id: 'd1', type: 'door-closed' }) }),
     ]);
-    expect(pings()).toEqual([]);
-  });
-
-  // The token goes down on square 10 of its row; the next tap, 4 pixels on,
-  // lands on square 11, which is empty.
-  it('does not count the tap that puts a held token down', () => {
-    render(<MapCanvas />);
-    show(goblin());
-    tap(1, square(0, 19));
-
-    tap(2, px(548, 500));
-    tap(3, px(552, 500));
-
-    expect(sentOf('token.move.end')).toEqual([expect.objectContaining({ tokenId: 'tok-goblin', x: 10, y: 9 })]);
     expect(pings()).toEqual([]);
   });
 
@@ -1842,10 +1720,9 @@ describe('the details of the selected token', () => {
     expect(screen.getByText('Bat')).toBeInTheDocument();
   });
 
-  // The GM's tap takes the token up; the next tap on it puts it down where it
-  // is, and is a re-tap too (the iPad report: a token tapped again after its
-  // menu closed showed nothing).
-  it('come back on a re-tap of a token the GM holds', () => {
+  // A re-tap of a token the GM may move shows its card again (the iPad
+  // report: a token tapped again after its menu closed showed nothing).
+  it('come back on a re-tap of a token the GM may move', () => {
     render(<MapCanvas />);
     show(wolf());
     tap(1, square(4, 19));
@@ -1900,7 +1777,7 @@ describe('the details of the selected token', () => {
     it('let a tap on a square under the card reach the map', () => {
       h.set({ userRole: 'PLAYER' });
       render(<MapCanvas />);
-      show(mine());
+      show(mine(), token('tok-bat', 'Bat', 2, 1));
       tap(1, square(12, 10));
       expect(screen.getByRole('button', { name: 'Close details' })).toBeInTheDocument();
 
@@ -1911,7 +1788,7 @@ describe('the details of the selected token', () => {
       finger.down(target, point);
       finger.up(target, point);
 
-      expect(sentOf('token.move.end')).toEqual([{ tokenId: 'tok-mine', mapId: 'map-a', x: 2, y: 1 }]);
+      expect(useGameStore.getState().selectedTokenId).toBe('tok-bat');
     });
 
     it('keep Close details for a tap on it', () => {
@@ -2773,14 +2650,17 @@ describe('the ruler by touch', () => {
     expect(sentOf('token.move.start')).toEqual([]);
   });
 
-  it("still picks up a player's own token on a tap, and puts the ruler away", async () => {
+  it("selects a player's own token on a tap, and a drag from it carries it and puts the ruler away", async () => {
     h.set({ userRole: 'PLAYER' });
     await shown();
     show(token('tok-mine', 'Aldra', 0, 19, { type: TokenType.PLAYER, controlledBy: 'me' }));
 
     tap(1, square(0, 19));
+    expect(useGameStore.getState().selectedTokenId).toBe('tok-mine');
+    expect(sentOf('token.move.start')).toEqual([]);
 
-    expect(sentOf('token.move.start')).toHaveLength(1);
+    swipe(2, square(0, 19), square(1, 19), square(3, 19));
+    expect(sentOf('token.move.end')).toEqual([{ tokenId: 'tok-mine', mapId: 'map-a', x: 3, y: 19 }]);
     expect(screen.getByRole('button', { name: 'Measure' })).toHaveAttribute('aria-pressed', 'false');
   });
 
@@ -2794,34 +2674,26 @@ describe('the ruler by touch', () => {
     expect((await rulerDrawn()).dotAt(0, 19)).toBe(false);
   });
 
-  // A token held by a tap stays held while the ruler goes up, and the ruler
-  // took every tap, so the token could not be put down.
-  it.each([['the GM', 'GM'], ['a player', 'PLAYER']])("lets %s put a token held by a tap down with a tap while the ruler is up", async (_who, role) => {
-    h.set({ userRole: role });
-    render(<MapCanvas />);
-    pictures.find((p) => p.src === '/api/assets/maps/x')!.load();
-    await nextFrame();
+  // The GM's ruler takes every press, so only a player's drag from their token carries it.
+  it("lets a player carry their token by a drag while the ruler is up", async () => {
+    h.set({ userRole: 'PLAYER' });
+    await shown();
     show(token('tok-mine', 'Aldra', 0, 19, { type: TokenType.PLAYER, controlledBy: 'me' }));
-    tap(1, square(0, 19));
-    fireEvent.click(screen.getByRole('button', { name: 'Measure' }));
 
-    tap(2, square(3, 19));
+    swipe(1, square(0, 19), square(1, 19), square(3, 19));
 
     expect(sentOf('token.move.end')).toEqual([{ tokenId: 'tok-mine', mapId: 'map-a', x: 3, y: 19 }]);
     expect(await measured()).toBeNull();
   });
 
-  it('goes back to taking taps once nothing is held', async () => {
+  it('takes taps again once the ruler is put back up after a carry', async () => {
     h.set({ userRole: 'PLAYER' });
-    render(<MapCanvas />);
-    pictures.find((p) => p.src === '/api/assets/maps/x')!.load();
-    await nextFrame();
+    await shown();
     show(token('tok-mine', 'Aldra', 0, 19, { type: TokenType.PLAYER, controlledBy: 'me' }));
-    tap(1, square(0, 19));
+    swipe(1, square(0, 19), square(1, 19), square(3, 19));
     fireEvent.click(screen.getByRole('button', { name: 'Measure' }));
-    tap(2, square(3, 19));
 
-    tap(3, square(5, 19));
+    tap(2, square(5, 19));
 
     expect(sentOf('token.move.end')).toHaveLength(1);
     expect(await measured()).toBe('10 ft  (2 sq)');

@@ -41,6 +41,8 @@ interface PanOffset {
 
 /** How far past the whole-map fit a filling fit may zoom (fitToScreen). */
 const FILL_LIMIT = 3;
+/** The zoom buttons and Ctrl/Cmd + and - scale by a tenth: fine steps, the same share at every zoom. */
+const BUTTON_STEP = 1.1;
 
 /**
  * The pan that keeps the map point under the screen point `about` where it
@@ -111,22 +113,22 @@ export function useMapControls(config: MapControlsConfig) {
     [clampZoom, setView]
   );
 
-  /** Zoom in by 0.25, about `about` (the canvas centre, for the button). */
+  /** Zoom in by a tenth, about `about` (the canvas centre, for the button). */
   const zoomIn = useCallback((about?: ScreenCoordinates) => {
-    zoomTo(viewRef.current.zoom + 0.25, about);
+    zoomTo(viewRef.current.zoom * BUTTON_STEP, about);
   }, [zoomTo]);
 
-  /** Zoom out by 0.25, about `about` (the canvas centre, for the button). */
+  /** Zoom out by a tenth, about `about` (the canvas centre, for the button). */
   const zoomOut = useCallback((about?: ScreenCoordinates) => {
-    zoomTo(viewRef.current.zoom - 0.25, about);
+    zoomTo(viewRef.current.zoom / BUTTON_STEP, about);
   }, [zoomTo]);
 
   /**
-   * Set zoom to specific value
+   * Set zoom to specific value, about `about` when given
    */
   const setZoomLevel = useCallback(
-    (value: number) => {
-      zoomTo(value);
+    (value: number, about?: ScreenCoordinates) => {
+      zoomTo(value, about);
     },
     [zoomTo]
   );
@@ -172,28 +174,33 @@ export function useMapControls(config: MapControlsConfig) {
     [mapWidth, mapHeight, gridSize, clampZoom, setView]
   );
 
+  /** Pan the view by `dx`, `dy` canvas pixels, keeping the zoom. */
+  const panBy = useCallback((dx: number, dy: number) => {
+    const { zoom: current, pan } = viewRef.current;
+    setView(current, { x: pan.x + dx, y: pan.y + dy });
+  }, [setView]);
+
   /**
-   * Handle mouse wheel zoom
-   * Zooms towards mouse cursor position
+   * A wheel event: a trackpad's two-finger scroll (or a mouse wheel) pans
+   * the map; a trackpad pinch, which browsers send as a wheel with Ctrl
+   * held, or Ctrl/Cmd with the wheel, zooms towards the pointer.
    */
   const handleWheel = useCallback(
     (e: WheelEvent, canvasRect: DOMRect) => {
       e.preventDefault();
-
-      // Calculate mouse position relative to canvas
-      const mouseX = e.clientX - canvasRect.left;
-      const mouseY = e.clientY - canvasRect.top;
-
-      // A tenth per mouse notch, which browsers send as 100 pixels or 3
-      // lines; a trackpad's small deltas zoom a little each. Capped at a
-      // button's step, for a hard flick.
-      const pixels = e.deltaMode === 1 ? e.deltaY * (100 / 3) : e.deltaMode === 2 ? e.deltaY * 800 : e.deltaY;
-      const step = Math.max(-0.25, Math.min(0.25, -pixels / 1000));
-
+      // Lines (a mouse notch is 3) and pages in pixels.
+      const unit = e.deltaMode === 1 ? 100 / 3 : e.deltaMode === 2 ? 800 : 1;
+      if (!e.ctrlKey && !e.metaKey) {
+        panBy(-e.deltaX * unit, -e.deltaY * unit);
+        return;
+      }
+      // A pinch's small deltas zoom a little each, continuously; a mouse
+      // notch (100 px) is capped near a button's step.
+      const step = Math.max(-0.1, Math.min(0.1, -e.deltaY * unit / 100));
       // Zoom towards the cursor: the world coordinate under the mouse stays fixed.
-      zoomTo(viewRef.current.zoom + step, { x: mouseX, y: mouseY });
+      zoomTo(viewRef.current.zoom * Math.exp(step), { x: e.clientX - canvasRect.left, y: e.clientY - canvasRect.top });
     },
-    [zoomTo]
+    [zoomTo, panBy]
   );
 
   // The zoom a two-finger pinch began at, which each step of it scales.
@@ -203,6 +210,11 @@ export function useMapControls(config: MapControlsConfig) {
   const pinchStart = useCallback(() => {
     pinchZoomRef.current = viewRef.current.zoom;
   }, []);
+
+  /** A step of Safari's trackpad pinch (a GestureEvent's scale since it began), about `about`. */
+  const gestureBy = useCallback((scale: number, about: ScreenCoordinates) => {
+    zoomTo(pinchZoomRef.current * scale, about);
+  }, [zoomTo]);
 
   /**
    * A step of a pinch: the pan follows the fingers' centre by `dx`, `dy`, then
@@ -219,12 +231,6 @@ export function useMapControls(config: MapControlsConfig) {
     },
     [clampZoom, setView]
   );
-
-  /** Pan the view by `dx`, `dy` canvas pixels, keeping the zoom. */
-  const panBy = useCallback((dx: number, dy: number) => {
-    const { zoom: current, pan } = viewRef.current;
-    setView(current, { x: pan.x + dx, y: pan.y + dy });
-  }, [setView]);
 
   /**
    * Start dragging (pan) from a pointer's page position
@@ -342,6 +348,7 @@ export function useMapControls(config: MapControlsConfig) {
     handleWheel,
     pinchStart,
     pinchBy,
+    gestureBy,
 
     // Bounds
     minZoom,

@@ -57,7 +57,7 @@ All pictures are taken in the built-in practice campaign, whose map and pictures
 ### Table and map
 - Multiple campaigns on one server, isolated from each other; roles Platform Admin, GM, Player and Spectator.
 - Map-first layout: a top bar (**Library**, **AI**, **As player**, **⋯**), a tab column with its panel and a tool rail with cards on wide screens; a dock below the map on tablets and phones.
-- Map canvas with tokens (player, NPC, object), HP bars, conditions, stat blocks (GM cards with roll buttons), token size (1 × 1 to 4 × 4, set by a corner handle or a menu), facing and three display modes. Click a token to pick it up, click a square to put it down; arrow keys also move a selected token.
+- Map canvas with tokens (player, NPC, object), HP bars, conditions, stat blocks (GM cards with roll buttons), token size (1 × 1 to 4 × 4, set by a corner handle or a menu), facing and three display modes. Click a token to select it; press on it and move with the button held to carry it, and let go to put it down (on a touch screen, slide it with a finger); arrow keys also move a selected token.
 - Upload maps, import Universal VTT files (`.uvtt`, `.dd2vtt`, `.df2vtt`) with walls, doors and lights, export maps back out, or draw a map in the built-in Mapmaker.
 - Square or hex grids (point-up or flat-top), a grid offset, and grid auto-detection that suggests a size and offset for an uploaded map picture. Tokens snap to the grid by default; a map can let them rest between squares.
 - Tokens can ride a mount and move with it. A token without a picture is drawn as a symbol for its creature type (from game-icons.net, CC BY 3.0) with a name plate, and the GM can keep a token's name from the table.

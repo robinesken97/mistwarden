@@ -248,13 +248,13 @@ async function previewAs(who: string) {
 }
 
 describe('what a click selects', () => {
-  it('picks up a token you may move, as before, and selects it too', () => {
+  it('only selects a token you may move, and picks nothing up', () => {
     render(<MapCanvas />);
     show(goblin());
 
     click(at(0, 19));
 
-    expect(sentOf('token.move.start')).toEqual([{ tokenId: 'tok-goblin', mapId: 'map-a' }]);
+    expect(sentOf('token.move.start')).toEqual([]);
     expect(selected()).toBe('tok-goblin');
     expect(announced()).toBe('Selected Goblin, square 0, 19');
   });
@@ -270,13 +270,11 @@ describe('what a click selects', () => {
     expect(selected()).toBe('tok-goblin');
   });
 
-  it('keeps the token selected where it is put down, and says the new square', () => {
+  it('keeps the token selected where a drag puts it down, and says the new square', () => {
     render(<MapCanvas />);
     show(goblin());
 
-    click(at(0, 19));
-    mouse.move(surface(), at(3, 17));
-    click(at(3, 17));
+    mouse.drag(surface(), at(0, 19), at(3, 17));
 
     expect(sentOf('token.move.end')).toEqual([{ tokenId: 'tok-goblin', mapId: 'map-a', x: 3, y: 17 }]);
     expect(selected()).toBe('tok-goblin');
@@ -383,15 +381,19 @@ describe('selecting in Player Preview', () => {
     expect(selected()).toBe('tok-a');
   });
 
-  it('picks up only a token the preview draws, and drags the view on any other square', async () => {
+  it('carries only a token the preview draws, and drags the view on any other square', async () => {
     render(<MapCanvas />);
     show(alya(), lurker());
     await previewAsAlice();
 
-    click(at(3, 10));
+    // A drag from the lurker's square and back pans the view there and back.
+    mouse.down(surface(), at(3, 10));
+    mouse.move(surface(), at(5, 10), 1);
+    mouse.move(surface(), at(3, 10), 1);
+    mouse.up(surface(), at(3, 10));
     expect(sentOf('token.move.start')).toEqual([]);
-    // Nothing is held, so the next click picks Alya up.
-    click(at(2, 10));
+    // Nothing is carried, so a drag from Alya takes her up.
+    mouse.drag(surface(), at(2, 10), at(2, 12));
     expect(sentOf('token.move.start')).toEqual([{ tokenId: 'tok-a', mapId: 'map-a' }]);
   });
 
@@ -466,10 +468,11 @@ describe('an Escape something else on the page used', () => {
     expect(screen.getByRole('region', { name: 'Spell area' })).toBeInTheDocument();
   });
 
-  it('leaves a held token held', () => {
+  it('leaves a carried token carried', () => {
     render(<MapCanvas />);
     show(goblin());
-    click(at(0, 19));
+    mouse.down(surface(), at(0, 19));
+    mouse.move(surface(), at(1, 19), 1);
     const usesEscape = (e: KeyboardEvent) => { if (e.key === 'Escape') e.preventDefault(); };
     document.addEventListener('keydown', usesEscape);
     try {
@@ -478,8 +481,9 @@ describe('an Escape something else on the page used', () => {
       document.removeEventListener('keydown', usesEscape);
     }
 
-    expect(sentOf('token.move')).toEqual([]);
-    click(at(2, 19));
+    expect(sentOf('token.move')).toEqual([{ tokenId: 'tok-goblin', mapId: 'map-a', x: 1, y: 19 }]);
+    mouse.move(surface(), at(2, 19), 1);
+    mouse.up(surface(), at(2, 19));
     expect(sentOf('token.move.end')).toEqual([{ tokenId: 'tok-goblin', mapId: 'map-a', x: 2, y: 19 }]);
   });
 });
@@ -1022,11 +1026,12 @@ describe('Enter on a token out of sight', () => {
 });
 
 describe('Escape', () => {
-  it('lets go of one thing a press: the menu, the held token, the tool, then the selection', async () => {
+  it('lets go of one thing a press: the menu, the carried token, the tool, then the selection', async () => {
     render(<MapCanvas />);
     show(token('tok-goblin', 'Goblin', 2, 18));
     click(at(2, 18));
-    mouse.move(surface(), at(6, 14));
+    mouse.down(surface(), at(2, 18));
+    mouse.move(surface(), at(6, 14), 1);
     fireEvent.click(screen.getByRole('button', { name: 'Spell area' }));
     await act(async () => { press('Enter'); });
     expect(screen.getByText('Rotate Left')).toBeInTheDocument();
@@ -1105,13 +1110,11 @@ describe('where the token keys apply', () => {
     render(<MapCanvas />);
     show(token('tok-goblin', 'Goblin', 5, 10));
     click(at(5, 10));
-    click(at(5, 10));
     expect(document.activeElement).toBe(theMap());
 
     press('ArrowUp');
 
     expect(sentOf('token.move.end')).toEqual([
-      { tokenId: 'tok-goblin', mapId: 'map-a', x: 5, y: 10 },
       { tokenId: 'tok-goblin', mapId: 'map-a', x: 5, y: 11 },
     ]);
   });

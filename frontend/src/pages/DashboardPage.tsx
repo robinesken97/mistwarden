@@ -47,7 +47,8 @@ export default function DashboardPage() {
   const charactersQuery = useCharactersQuery();
   const invitationsQuery = usePendingInvitationsQuery();
 
-  const campaigns = campaignsQuery.data ?? [];
+  // The practice campaign opens from its own button, never from the list.
+  const campaigns = (campaignsQuery.data ?? []).filter((c) => !c.isPractice);
   const characters = charactersQuery.data ?? [];
   const invitations = invitationsQuery.data ?? [];
   const loading = campaignsQuery.isPending || charactersQuery.isPending || invitationsQuery.isPending;

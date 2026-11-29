@@ -205,34 +205,49 @@ describe('the square under the pointer', () => {
 });
 
 describe('zooming', () => {
-  it('goes a tenth per wheel notch, keeping the square under the pointer where it was', () => {
+  it('zooms with Ctrl and the wheel (a trackpad pinch), keeping the square under the pointer where it was', () => {
     render(<MapCanvas />);
     expect(zoom()).toBe('100%');
 
-    fireEvent.wheel(surface(), { deltaY: -100, clientX: 260, clientY: 260 });
-    expect(zoom()).toBe('110%');
+    fireEvent.wheel(surface(), { deltaY: -100, ctrlKey: true, clientX: 260, clientY: 260 });
+    expect(zoom()).toBe('111%');
     mouse.move(surface(), { clientX: 260, clientY: 260 });
     expect(readout()).toBe('(5, 14)');
 
-    fireEvent.wheel(surface(), { deltaY: 100, clientX: 260, clientY: 260 });
+    fireEvent.wheel(surface(), { deltaY: 100, ctrlKey: true, clientX: 260, clientY: 260 });
     expect(zoom()).toBe('100%');
   });
 
-  it('goes a quarter per button press, between 10% and 300%', () => {
+  it('pans with a wheel without Ctrl (a trackpad two-finger scroll), keeping the zoom', () => {
+    render(<MapCanvas />);
+    fireEvent.wheel(surface(), { deltaX: -50, deltaY: 0, clientX: 260, clientY: 260 });
+    expect(zoom()).toBe('100%');
+    // The map moved one square right, so the first column is now under x 60.
+    mouse.move(surface(), { clientX: 60, clientY: 10 });
+    expect(readout()).toBe('(0, 19)');
+  });
+
+  it('zooms with Ctrl/Cmd + and -, not the page', () => {
+    render(<MapCanvas />);
+    fireEvent.keyDown(window, { key: '+', metaKey: true });
+    expect(zoom()).toBe('110%');
+    fireEvent.keyDown(window, { key: '-', ctrlKey: true });
+    expect(zoom()).toBe('100%');
+  });
+
+  it('goes a tenth per button press, between 10% and 300%', () => {
     render(<MapCanvas />);
     const press = (name: string, times: number) => {
       for (let i = 0; i < times; i++) fireEvent.click(screen.getByRole('button', { name }));
     };
 
     press('Zoom in', 1);
-    expect(zoom()).toBe('125%');
-    press('Zoom in', 7);
+    expect(zoom()).toBe('110%');
+    press('Zoom in', 11);
     expect(zoom()).toBe('300%');
     expect(screen.getByRole('button', { name: 'Zoom in' })).toBeDisabled();
 
-    press('Zoom out', 10);
-    expect(zoom()).toBe('50%');
-    press('Zoom out', 2);
+    press('Zoom out', 40);
     expect(zoom()).toBe('10%');
     expect(screen.getByRole('button', { name: 'Zoom out' })).toBeDisabled();
   });
@@ -252,40 +267,66 @@ describe('panning', () => {
   });
 });
 
-describe('moving a token: click to pick it up, click again to put it down', () => {
+describe('moving a token: press on it, drag, and let go', () => {
+  it('only selects it on a click, and tells the table nothing', () => {
+    render(<MapCanvas />);
+    show(goblin());
+
+    click(at(0, 19));
+
+    expect(useGameStore.getState().selectedTokenId).toBe('tok-goblin');
+    expect(sentOf('token.move.start')).toEqual([]);
+    expect(sentOf('token.move.end')).toEqual([]);
+    expect(useGameStore.getState().tokens['tok-goblin'].position).toEqual({ x: 0, y: 19 });
+  });
+
+  it('does not pick it up for a press that moves less than the slop', () => {
+    render(<MapCanvas />);
+    show(goblin());
+
+    mouse.down(surface(), at(0, 19));
+    mouse.move(surface(), { clientX: 15, clientY: 14 }, 1);
+    mouse.up(surface(), { clientX: 15, clientY: 14 });
+
+    expect(sentOf('token.move.start')).toEqual([]);
+    expect(sentOf('token.move.end')).toEqual([]);
+    expect(useGameStore.getState().selectedTokenId).toBe('tok-goblin');
+  });
+
   it('tells the table when it is picked up, as it follows the pointer, and where it is put down', () => {
     render(<MapCanvas />);
     show(goblin());
 
-    click(at(0, 19));
-    expect(sentOf('token.move.start')).toEqual([{ tokenId: 'tok-goblin', mapId: 'map-a' }]);
+    mouse.down(surface(), at(0, 19));
+    expect(sentOf('token.move.start')).toEqual([]);
 
-    mouse.move(surface(), at(3, 19));
+    mouse.move(surface(), at(3, 19), 1);
+    expect(sentOf('token.move.start')).toEqual([{ tokenId: 'tok-goblin', mapId: 'map-a' }]);
     expect(sentOf('token.move')).toEqual([{ tokenId: 'tok-goblin', mapId: 'map-a', x: 3, y: 19 }]);
 
-    click(at(3, 19));
+    mouse.up(surface(), at(3, 19));
     expect(sentOf('token.move.end')).toEqual([{ tokenId: 'tok-goblin', mapId: 'map-a', x: 3, y: 19 }]);
     expect(useGameStore.getState().tokens['tok-goblin'].position).toEqual({ x: 3, y: 19 });
   });
 
-  it('puts a held token back where it was when the pointer leaves the map', () => {
+  it('puts a carried token back where it was when the pointer leaves the map', () => {
     render(<MapCanvas />);
     show(goblin());
-    click(at(0, 19));
-    mouse.move(surface(), at(3, 19));
+    mouse.down(surface(), at(0, 19));
+    mouse.move(surface(), at(3, 19), 1);
 
-    mouse.leave(surface());
+    mouse.leave(surface(), 1);
 
     expect(lastOf('token.move')).toEqual({ tokenId: 'tok-goblin', mapId: 'map-a', x: 0, y: 19 });
     expect(sentOf('token.move.end')).toEqual([]);
     expect(useGameStore.getState().tokens['tok-goblin'].position).toEqual({ x: 0, y: 19 });
   });
 
-  it('puts a held token back on a right-click', () => {
+  it('puts a carried token back on a right-click', () => {
     render(<MapCanvas />);
     show(goblin());
-    click(at(0, 19));
-    mouse.move(surface(), at(3, 19));
+    mouse.down(surface(), at(0, 19));
+    mouse.move(surface(), at(3, 19), 1);
 
     fireEvent.contextMenu(surface(), at(3, 19));
 
@@ -297,8 +338,7 @@ describe('moving a token: click to pick it up, click again to put it down', () =
     render(<MapCanvas />);
     show(goblin(), token('tok-wolf', 'Wolf', 3, 19));
 
-    click(at(0, 19));
-    click(at(3, 19));
+    mouse.drag(surface(), at(0, 19), at(3, 19));
 
     expect(sentOf('token.move.end')).toEqual([{ tokenId: 'tok-goblin', mapId: 'map-a', x: 3, y: 19 }]);
   });
@@ -308,9 +348,10 @@ describe('moving a token: click to pick it up, click again to put it down', () =
     render(<MapCanvas />);
     show(goblin());
 
-    click(at(0, 19));
+    mouse.drag(surface(), at(0, 19), at(3, 19));
 
     expect(sentOf('token.move.start')).toEqual([]);
+    expect(sentOf('token.move.end')).toEqual([]);
   });
 
   it('lets a player move a token they control', () => {
@@ -318,8 +359,7 @@ describe('moving a token: click to pick it up, click again to put it down', () =
     render(<MapCanvas />);
     show(token('tok-mine', 'Aldra', 0, 19, { type: TokenType.PLAYER, controlledBy: 'me' }));
 
-    click(at(0, 19));
-    click(at(2, 18));
+    mouse.drag(surface(), at(0, 19), at(2, 18));
 
     expect(sentOf('token.move.start')).toEqual([{ tokenId: 'tok-mine', mapId: 'map-a' }]);
     expect(sentOf('token.move.end')).toEqual([{ tokenId: 'tok-mine', mapId: 'map-a', x: 2, y: 18 }]);
@@ -330,8 +370,7 @@ describe('moving a token: click to pick it up, click again to put it down', () =
     render(<MapCanvas />);
     show(token('tok-mine', 'Aldra', 0, 19, { type: TokenType.PLAYER, controlledBy: 'me' }), token('tok-wolf', 'Wolf', 3, 19));
 
-    click(at(0, 19));
-    click(at(3, 19));
+    mouse.drag(surface(), at(0, 19), at(3, 19));
 
     expect(await screen.findByText('Wolf is already standing there.')).toBeInTheDocument();
     expect(sentOf('token.move.end')).toEqual([]);
