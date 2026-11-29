@@ -18,7 +18,7 @@ import { optionalStorage } from '@/utils/optionalStorage';
 import { DICE_MODE_KEY, diceMode, FOG_MIST_EVENT, FOG_MIST_KEY, FOG_MIST_MODES, fogMistMode, type FogMistMode } from './DiceOverlay';
 import { lightsFollowDrag, setLightsFollowDrag } from './map/lightsFollow';
 import { animateAreas, setAnimateAreas } from './map/areaAnimation';
-import { setTokenNameMode, tokenNameMode, TOKEN_NAME_MODES, type TokenNameMode } from './map/namePlates';
+import { hpNumbersShown, setHpNumbersShown, setTokenNameMode, tokenNameMode, TOKEN_NAME_MODES, type TokenNameMode } from './map/namePlates';
 
 export const DISPLAY_SETTINGS_LABEL = 'Display on this device';
 
@@ -36,7 +36,9 @@ export function DisplaySettings() {
   const lightsId = useId();
   const namesId = useId();
   const areasId = useId();
+  const hpId = useId();
   const [follow, setFollow] = useState(lightsFollowDrag);
+  const [hpNumbers, setHpNumbers] = useState(hpNumbersShown);
   const [animate, setAnimate] = useState(animateAreas);
   return (
     <div className="space-y-3">
@@ -78,6 +80,16 @@ export function DisplaySettings() {
           {TOKEN_NAME_MODES.map((mode) => <option key={mode} value={mode}>{NAME_LABELS[mode]}</option>)}
         </select>
         <p id={`${namesId}-help`} className="mt-1 text-xs text-ink-muted">A name under each token, under the one pointed at or tapped, or none. Too small a token shows none.</p>
+      </div>
+      <div>
+        <ChoiceSegments
+          label="HP numbers"
+          value={hpNumbers ? 'on' : 'off'}
+          onChange={(v) => { setHpNumbers(v === 'on'); setHpNumbersShown(v === 'on'); }}
+          options={[['off', 'Off'], ['on', 'On']]}
+          describedBy={`${hpId}-help`}
+        />
+        <p id={`${hpId}-help`} className="mt-1 text-xs text-ink-muted">The hit points written in the bar under a token, where you may see them. Off, a thin bar shows how much is left.</p>
       </div>
       <div>
         <ChoiceSegments

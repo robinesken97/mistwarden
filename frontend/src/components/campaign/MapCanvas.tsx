@@ -21,7 +21,7 @@ import { tokenTemporaryHp, type TemporaryHpTarget } from '@/utils/temporaryHp';
 import { useTableRoll } from '@/hooks/useTableRoll';
 import { useGameStore, useTokenList, useCurrentTurnTokenId, useMapPeekTokenId, useCharacterHp, useSelectedTokenId, useSelectedTokenIds, useCharacterIcons } from '@/stores/gameStore';
 import { tokenIcon, useTokenSymbolSprites } from '@/components/campaign/map/tokenSymbols';
-import { tokenNameMode, TOKEN_NAMES_EVENT } from '@/components/campaign/map/namePlates';
+import { hpNumbersShown, tokenNameMode, TOKEN_NAMES_EVENT } from '@/components/campaign/map/namePlates';
 import { useMapControls } from '@/hooks/useMapControls';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { useCoarsePointer } from '@/hooks/useMediaQuery';
@@ -537,8 +537,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const mistDrifts = mist === 'mist' && !prefersReducedMotion;
   // This device's name plates (map/namePlates.ts).
   const [nameMode, setNameMode] = useState(tokenNameMode);
+  const [hpNumbers, setHpNumbers] = useState(hpNumbersShown);
   useEffect(() => {
-    const read = () => setNameMode(tokenNameMode());
+    const read = () => { setNameMode(tokenNameMode()); setHpNumbers(hpNumbersShown()); };
     window.addEventListener(TOKEN_NAMES_EVENT, read);
     return () => window.removeEventListener(TOKEN_NAMES_EVENT, read);
   }, []);
@@ -2273,9 +2274,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         symbolSprites,
         classIcons,
         nameMode,
+        hpNumbers,
       }, viewport);
     });
-  }, [symbolSprites, classIcons, nameMode, currentMap, mapShown, mapControls.panOffset, mapControls.zoom, dpr, campaign?.spiritLayerStyle, tokens, tokenImages, animatingTokens, drawnHeldAt, heldHere, draggedToken, dragOffset, carrierSquare, freeCarry, hoverToken, viewerRevealed, viewerOwn, previewing, previewedPlane, ruleFor, gmShowSpiritTokens, gmViewBothPlanes, characterHpCache, currentTurnTokenId, prefersReducedMotion, peekTokenId, selectedTokenId, selectedIdSet, carriedFaded, isGM, previewControls]);
+  }, [symbolSprites, classIcons, nameMode, hpNumbers, currentMap, mapShown, mapControls.panOffset, mapControls.zoom, dpr, campaign?.spiritLayerStyle, tokens, tokenImages, animatingTokens, drawnHeldAt, heldHere, draggedToken, dragOffset, carrierSquare, freeCarry, hoverToken, viewerRevealed, viewerOwn, previewing, previewedPlane, ruleFor, gmShowSpiritTokens, gmViewBothPlanes, characterHpCache, currentTurnTokenId, prefersReducedMotion, peekTokenId, selectedTokenId, selectedIdSet, carriedFaded, isGM, previewControls]);
 
   /**
    * Draw the OVERLAY layer (top canvas): dynamic-lighting darkness, GM light
@@ -2601,7 +2603,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   useEffect(() => {
     markDirty('tokens');
     if (currentMap?.lightingEnabled) markDirty('overlay');
-  }, [markDirty, tokens, tokenImages, symbolSprites, classIcons, nameMode, animatingTokens, hoverToken, characterHpCache, gmShowSpiritTokens, currentMap?.lightingEnabled, currentTurnTokenId, peekTokenId, selectedTokenId, selectedIdSet, previewing, previewViewer]);
+  }, [markDirty, tokens, tokenImages, symbolSprites, classIcons, nameMode, hpNumbers, animatingTokens, hoverToken, characterHpCache, gmShowSpiritTokens, currentMap?.lightingEnabled, currentTurnTokenId, peekTokenId, selectedTokenId, selectedIdSet, previewing, previewViewer]);
 
   // Publish this map's own token hover so the initiative tracker can tint the
   // matching row — the other half of the cross-highlight.
