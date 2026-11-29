@@ -63,6 +63,7 @@ export type MapKeyAction =
   | { kind: 'step'; direction: StepDirection }
   | { kind: 'menu' }
   | { kind: 'visibility' }
+  | { kind: 'select' }
   | { kind: 'shortcuts' };
 
 /** The parts of a key press the map reads. */
@@ -104,6 +105,8 @@ export function mapKeyAction(e: KeyPress): MapKeyAction | null {
   if (e.key === SHORTCUTS_KEY) return punctuationFree(e) ? { kind: 'shortcuts' } : null;
   // H hides the selected token from the players or reveals it (the GM's); Ctrl, Cmd and Alt are left to the browser.
   if (e.key === 'h' || e.key === 'H') return e.ctrlKey || e.metaKey || e.altKey ? null : { kind: 'visibility' };
+  // S turns the Select tool on or off. Mapmaker's own S is heard first, while it is on.
+  if (e.key === 's' || e.key === 'S') return e.ctrlKey || e.metaKey || e.altKey ? null : { kind: 'select' };
   return null;
 }
 
@@ -159,6 +162,8 @@ export const MAP_SHORTCUTS: readonly MapShortcut[] = [
   { keys: ['Double tap'], does: 'Ping the map, on a touch screen, where there is no token or door and no tool is up', who: 'everyone' },
   { keys: ['Alt + click'], does: 'Place a spell area off the grid, with the AoE tool', who: 'everyone' },
   { keys: ['?'], does: 'Show these shortcuts', who: 'everyone' },
+  { keys: ['S'], does: 'Turn the Select tool on or off: drag a box round tokens to select them, then drag one to move them all', who: 'everyone' },
+  { keys: ['Shift + click'], does: 'Add a token to the selection, or take it out (Cmd or Ctrl + click too)', who: 'everyone' },
   { keys: ['H'], does: 'Hide the selected token from players, or reveal it', who: 'gm' },
   { keys: ['Arrow keys'], does: 'Nudge the selected walls one pixel', who: 'gm' },
   { keys: ['Shift + arrow keys'], does: 'Nudge the selected walls one square', who: 'gm' },
@@ -198,7 +203,7 @@ export const MAP_SHORTCUTS: readonly MapShortcut[] = [
  * keys in words, which read better than the symbols. A backend check holds
  * it to MAP_SHORTCUTS, so a token key added there must be named here too.
  */
-export const MAP_KEYS_HINT = 'Click a token, or press full stop or comma, to select one. Arrow keys move it, five squares with Shift, square brackets turn it, and Enter opens its menu. Escape lets go. Question mark lists every key. Shift+Tab leaves the map.';
+export const MAP_KEYS_HINT = 'Click a token, or press full stop or comma, to select one. Arrow keys move it, five squares with Shift, square brackets turn it, and Enter opens its menu. Escape lets go. Press S for the Select tool, which selects every token in a box you drag. Question mark lists every key. Shift+Tab leaves the map.';
 
 /** The shortcuts that do something for a viewer of this role. */
 export function shortcutsFor(role: string | null | undefined): MapShortcut[] {

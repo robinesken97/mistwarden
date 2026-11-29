@@ -243,7 +243,8 @@ export default function GalleryPanel() {
                   <div className="row-span-3 pointer-coarse:row-span-2">{thumb(p)}</div>
                   {/* The three actions alike, outlined: 32 px (36 on a touch screen, with a 44-px hit area), the icon half the box. */}
                     <div className="flex items-center gap-2">
-                      <span className="flex-1 min-w-0 text-sm break-words" title={p.name}>{p.name}</span>
+                      {/* 16 px to the first button, as the last one keeps from the panel's edge; 8 between the buttons. */}
+                      <span className="flex-1 min-w-0 mr-2 text-sm break-words" title={p.name}>{p.name}</span>
                       <button type="button" onClick={() => rename(p)} aria-label={`Rename ${p.name}`} title="Rename" className="touch-hit inline-flex shrink-0 items-center justify-center size-8 pointer-coarse:size-9 rounded-[10px] border border-ink/20 hover:bg-warm-amber/10 text-warm-gray hover:text-accent-ink">
                         <Pencil className="size-4 pointer-coarse:size-[18px]" />
                       </button>

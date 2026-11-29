@@ -787,6 +787,8 @@ On the map, once you've clicked it. Press `?` on the map, or choose **⋯ › Ke
 | Ping the map, on a touch screen, where there is no token or door and no tool is up | `Double tap` |
 | Place a spell area off the grid | `Alt + click` (AoE tool) |
 | Show these shortcuts | `?` |
+| Turn the **Select** tool on or off: drag a box round tokens to select them, then drag one of them to move them all | `S` |
+| Add a token to the selection, or take it out (Cmd or Ctrl + click works too) | `Shift + click` |
 
 **Shift+Tab** moves the keyboard from the map back to the page's controls.
 

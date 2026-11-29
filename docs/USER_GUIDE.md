@@ -792,6 +792,10 @@ The toolbar at the top left of the map holds the controls for your own view; poi
 
 To move the view, drag an empty part of the map, or scroll with the wheel or two fingers on a trackpad; on a touch screen, drag it with one finger.
 
+### Selecting Several Tokens
+
+The **Select** tool on the map's rail (key `S`) selects several tokens at once: drag a box over the map, and every token you can see whose middle lies in it is selected; hold **Shift** to add to what is selected. **Shift**-click (or **Cmd**/**Ctrl**-click) adds a token to the selection or takes it out, with or without the tool. Drag one of the selected tokens and all of them you may move go with it, keeping their places to one another; the arrow keys move them all too. A player moves only their own tokens this way. With the tool on, a finger dragged over empty ground draws the box instead of moving the map (two fingers still move and zoom it), and the right mouse button moves the map. Press **Esc** to put the tool away, and again to clear the selection. For the GM, the bar over a selection of several tokens shows how many there are, with **Hide from Players**/**Reveal to Players** and **Remove from Map** for all of them; `H` hides or reveals them all.
+
 ### Moving Your Token
 
 When the GM has placed your character's token on the map, you can move it: **press** the mouse button on the token, move the pointer to where you want it with the button held, and **let go** over that square to put it down. While you carry it, right-click, press **Esc**, or move the pointer off the map, to put it back where it was.

@@ -77,6 +77,10 @@ export interface TokenDrawState {
    * this viewer cannot see shows nothing.
    */
   selectedTokenId: string | null;
+  /** Every selected token (the Select tool, Shift-click), each ringed as the selected one is. */
+  selectedTokenIds?: ReadonlySet<string> | null;
+  /** Tokens this page carries along with the held one, drawn faded where they would land (`heldAt`). */
+  heldFaded?: ReadonlySet<string> | null;
   // Mistwarden, 2026-11-27: the look of a token with no picture, and the name plates.
   /** The symbols' sprites made so far (map/tokenSymbols.ts). */
   symbolSprites: ReadonlyMap<TokenIcon, HTMLCanvasElement>;
@@ -299,6 +303,7 @@ export function drawTokens(
     hasPicture || (token.obscured === true && !isGM && !state.isOwnToken(token))
       ? undefined
       : state.symbolSprites.get(tokenIcon(token, state.classIcons));
+  const isSelected = (id: string) => state.selectedTokenId === id || state.selectedTokenIds?.has(id) === true;
   for (const token of state.tokens) {
     if (!isTokenVisibleTo(token, view)) continue;
 
@@ -360,7 +365,7 @@ export function drawTokens(
     if (isTokenDowned(token, state.characterHpCache)) {
       ctx.globalAlpha *= DOWNED_TOKEN_ALPHA;
     }
-    if (heldHere) ctx.globalAlpha *= HELD_TOKEN_ALPHA;
+    if (heldHere || state.heldFaded?.has(token.id)) ctx.globalAlpha *= HELD_TOKEN_ALPHA;
     // Which way the token faces: its picture, or its letter, turns about its
     // centre. The restore below undoes it, so the rings, the hit point bar
     // and the badges drawn after stay upright. An obscured token reaches a
@@ -440,7 +445,7 @@ export function drawTokens(
 
     // Selection ring, outside the other two, inside the loop for the same
     // reason as the turn ring: only a token this viewer can see is ringed.
-    if (state.selectedTokenId === token.id) {
+    if (isSelected(token.id)) {
       drawSelectionRing(ctx, displayMode, zoom, geom);
     }
 
@@ -671,6 +676,7 @@ export function drawTokens(
     // it marked.
     const masked = token.obscured === true && !isGM && !state.isOwnToken(token);
     const plateName = masked ? '?' : token.name.trim();
+    // The primary selected token only: names under a whole selection would crowd each other.
     const pointedAt = state.hoverTokenId === token.id || state.selectedTokenId === token.id;
     if (plateName && Math.min(tokenWidth, tokenHeight) * zoom >= NAME_PLATE_MIN_TOKEN_PX
       && (state.nameMode === 'always' || (state.nameMode === 'hover' && pointedAt))) {
@@ -722,7 +728,7 @@ export function drawTokens(
 
     ctx.restore();
 
-    if (state.selectedTokenId === draggedToken.id) {
+    if (isSelected(draggedToken.id)) {
       drawSelectionRing(ctx, ghostDisplayMode, zoom, {
         tokenX: ghostX, tokenY: ghostY, tokenWidth: ghostW, tokenHeight: ghostH, centerX: ghostCX, centerY: ghostCY, radius: ghostR,
       });
