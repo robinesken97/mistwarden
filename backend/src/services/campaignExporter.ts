@@ -330,7 +330,7 @@ export async function prepareCampaignExport(
   const manifest = {
     formatVersion: 1,
     exportedAt: new Date().toISOString(),
-    exportedFrom: `Mistwarden v${process.env.npm_package_version || '1.0.0'}`,
+    exportedFrom: `Mistwarden v${process.env.npm_package_version || '1.1.0'}`,
     campaignName: campaign.name,
     gameSystem: campaign.gameSystem || 'NONE',
     mapCount: mapDataArray.length,
