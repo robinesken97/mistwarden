@@ -111,7 +111,7 @@ function CharacterCardInner({
         <div className="absolute top-4 right-4 z-20">
           <button
             onClick={handleMenuToggle}
-            className="p-2 rounded-lg hover:bg-warm-gray/20 transition-colors
+            className="touch-target inline-flex items-center justify-center p-2 rounded-lg hover:bg-warm-gray/20 transition-colors
                      focus:outline-hidden focus:ring-2 focus:ring-moss-green/50"
             aria-label="Character actions"
             type="button"

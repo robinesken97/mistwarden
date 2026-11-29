@@ -74,6 +74,7 @@ import PortraitNotes from '../PortraitNotes';
 import { tokenPictureProblem, uploadTokenPicture } from '@/utils/tokenPicture';
 import { useServerConfigQuery } from '@/hooks/queries';
 import { COLOR_PRESETS } from './colorPresets';
+import CheckChip from '@/components/ui/CheckChip';
 import { SheetTabs, sheetTabPanel, type SheetTab } from '../SheetTabs';
 
 interface HorrorD100CharacterEditorProps {
@@ -664,20 +665,18 @@ export const HorrorD100CharacterEditor: React.FC<HorrorD100CharacterEditorProps>
             />
           ))}
         </div>
-        <label className="mt-3 flex items-center gap-2 text-sm text-ink cursor-pointer">
-          <input
-            type="checkbox"
-            checked={usesEdu}
-            onChange={(e) => {
-              // Unticked by mistake and ticked again, EDU comes back as it was.
-              if (!e.target.checked && characteristics.EDU !== undefined) droppedEduRef.current = characteristics.EDU;
-              const edu = droppedEduRef.current;
-              setFormData((prev) => withHorrorD100Edu(prev, e.target.checked, edu));
-            }}
-            className="rounded-sm border-ink/20 accent-brand focus:ring-brand"
-          />
+        <CheckChip
+          className="mt-3"
+          checked={usesEdu}
+          onChange={(e) => {
+            // Unticked by mistake and ticked again, EDU comes back as it was.
+            if (!e.target.checked && characteristics.EDU !== undefined) droppedEduRef.current = characteristics.EDU;
+            const edu = droppedEduRef.current;
+            setFormData((prev) => withHorrorD100Edu(prev, e.target.checked, edu));
+          }}
+        >
           Use EDU, the optional characteristic for education
-        </label>
+        </CheckChip>
         <p className="mt-1 text-xs text-ink-secondary">
           Under each characteristic is the roll it gives, at five times its value. Luck is the POW roll.
         </p>
@@ -806,15 +805,15 @@ export const HorrorD100CharacterEditor: React.FC<HorrorD100CharacterEditorProps>
         <h3 className="text-lg font-bold text-ink mb-3">Current Conditions</h3>
         <div className="bg-paper border border-ink/20 rounded-md p-3 grid grid-cols-2 md:grid-cols-4 gap-3">
           {HORROR_D100_CONDITIONS.map(({ key, label }) => (
-            <label key={key} className="flex items-center gap-2 text-sm text-ink cursor-pointer">
-              <input
-                type="checkbox"
-                checked={formData.conditions?.[key] ?? false}
-                onChange={(e) => setFormData((prev) => ({ ...prev, conditions: { ...prev.conditions, [key]: e.target.checked } }))}
-                className="rounded-sm border-ink/20 accent-danger focus:ring-brand"
-              />
+            <CheckChip
+              key={key}
+              tone="danger"
+              className="w-full justify-start"
+              checked={formData.conditions?.[key] ?? false}
+              onChange={(e) => setFormData((prev) => ({ ...prev, conditions: { ...prev.conditions, [key]: e.target.checked } }))}
+            >
               {label}
-            </label>
+            </CheckChip>
           ))}
         </div>
       </div>

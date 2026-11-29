@@ -15,6 +15,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import ServerUnreachablePanel from '@/components/ServerUnreachablePanel';
 import { Shield, Copy, CheckCircle, AlertTriangle, Loader2, ChevronRight } from 'lucide-react';
 import Button from '@/components/ui/Button';
+import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { apiErrorMessage } from '@/utils/errors';
 import { copyText } from '@/utils/clipboard';
 
@@ -388,17 +389,12 @@ export default function MFASetupPage() {
             </div>
 
             {/* Acknowledge + Done */}
-            <label className="flex items-start gap-3 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={codesAcknowledged}
-                onChange={(e) => setCodesAcknowledged(e.target.checked)}
-                className="mt-0.5 w-4 h-4 rounded-sm border-moss-green/30 text-brand-ink focus:ring-moss-green/50"
-              />
-              <span className="text-sm text-stone-gray">
-                I have saved my backup codes in a secure location.
-              </span>
-            </label>
+            <ChoiceSegments
+              label="I have saved my backup codes in a secure location"
+              value={codesAcknowledged ? 'on' : 'off'}
+              onChange={(v) => setCodesAcknowledged(v === 'on')}
+              options={[['off', 'No'], ['on', 'Yes']]}
+            />
 
             <Button
               onClick={handleDone}

@@ -41,6 +41,7 @@ import { apiErrorMessage, errorSummary } from '@/utils/errors';
 import { useServerConfigQuery } from '@/hooks/queries';
 import { tokenPictureProblem, uploadTokenPicture } from '@/utils/tokenPicture';
 import Button from '@/components/ui/Button';
+import CheckChip from '@/components/ui/CheckChip';
 import NumberField from '../../ui/NumberField';
 import ListField, { parseCommaList, formatCommaList } from '../../ui/ListField';
 import ListLimitNote, { listIsFull } from '../ListLimitNote';
@@ -1607,10 +1608,9 @@ aria-label={`Rank ${rank} slots used`} min={0} max={slots.total || 0} value={slo
                     ))}
                   </select>
                   {formData.spellcasting!.type === 'prepared' && (
-                    <label className="flex items-center text-sm">
-                      <input type="checkbox" checked={spell.prepared || false} onChange={(e) => updateField(`spellcasting.spells.${index}.prepared`, e.target.checked)} className="mr-1" />
+                    <CheckChip checked={spell.prepared || false} onChange={(e) => updateField(`spellcasting.spells.${index}.prepared`, e.target.checked)}>
                       Prepared
-                    </label>
+                    </CheckChip>
                   )}
                 </div>
               </div>
@@ -1794,15 +1794,13 @@ min={0} aria-label={`Quantity of item ${index + 1}`} value={item.quantity} onCha
                 {/* Prices run to silver and copper: 5 sp is 0.5 gp. */}
                 <NumberField
 min={0} step="0.01" integer={false} aria-label={`Value of item ${index + 1}`} value={item.value} onChange={(v: number) => updateField(`inventory.${index}.value`, v)} placeholder="Value" className="px-2 py-1 border border-ink/20 rounded-sm text-sm text-center focus:outline-hidden focus:ring-2 focus:ring-brand" fallback={0} />
-                <div className="flex items-center space-x-1 text-xs">
-                  <label className="flex items-center">
-                    <input type="checkbox" checked={item.equipped || false} onChange={(e) => updateField(`inventory.${index}.equipped`, e.target.checked)} className="mr-1" />
+                <div className="flex items-center gap-2">
+                  <CheckChip checked={item.equipped || false} onChange={(e) => updateField(`inventory.${index}.equipped`, e.target.checked)}>
                     Equip
-                  </label>
-                  <label className="flex items-center">
-                    <input type="checkbox" checked={item.invested || false} onChange={(e) => updateField(`inventory.${index}.invested`, e.target.checked)} className="mr-1" />
+                  </CheckChip>
+                  <CheckChip checked={item.invested || false} onChange={(e) => updateField(`inventory.${index}.invested`, e.target.checked)}>
                     Invest
-                  </label>
+                  </CheckChip>
                 </div>
               </div>
               <input type="text" aria-label={`Notes for item ${index + 1}`} maxLength={SHEET_LONG_TEXT_MAX} value={item.notes || ''} onChange={(e) => updateField(`inventory.${index}.notes`, e.target.value)} placeholder="Notes" className="w-full px-2 py-1 mt-2 border border-ink/20 rounded-sm text-sm focus:outline-hidden focus:ring-2 focus:ring-brand" />

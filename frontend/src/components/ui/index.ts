@@ -5,4 +5,5 @@ export { default as SlideOver, SlideOverTitle, SlideOverClose, type SlideOverPro
 export { default as FloatingLayer, type FloatingLayerProps } from './FloatingLayer';
 export { Input, Textarea, Select, type InputProps } from './Input';
 export { default as Field, type FieldProps, type FieldControlProps } from './Field';
+export { default as CheckChip, type CheckChipProps, type CheckChipTone } from './CheckChip';
 export { default as Tooltip, type TooltipProps } from './Tooltip';

@@ -19,6 +19,7 @@ import {
   type PasswordStrength,
 } from '@/utils/validation';
 import Button from '@/components/ui/Button';
+import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import PasswordStrengthIndicator from '@/components/PasswordStrengthIndicator';
 import { apiErrorMessage, apiErrorStatus, apiErrorText, errorSummary } from '@/utils/errors';
 import { DISPLAY_NAME_MIN_LENGTH, DISPLAY_NAME_MAX_LENGTH } from '@/constants/accountLimits';
@@ -653,31 +654,21 @@ function Step3SystemConfig({ data, setData, fieldErrors }: Step3Props) {
 
         {/* Enable Registration */}
         <div className="glass-panel p-4 bg-warm-amber/5">
-          <div className="flex items-start gap-3">
-            <input
-              id="enableRegistration"
-              type="checkbox"
-              checked={data.enableRegistration}
-              onChange={(e) =>
-                setData({ ...data, enableRegistration: e.target.checked })
-              }
-              className="mt-1 h-4 w-4 text-accent-ink focus:ring-warm-amber border-warm-gray/30 rounded-sm"
-            />
-            <div className="flex-1">
-              <label
-                htmlFor="enableRegistration"
-                className="block text-sm font-medium text-brand-ink cursor-pointer"
-              >
-                Enable Public Registration
-              </label>
-              <p className="mt-1 text-xs text-stone-gray">
-                Allow anyone to create an account on this instance. You can change this
-                later in system settings.
-              </p>
-              <p className="mt-2 text-xs text-accent-ink font-medium">
-                ⚠️ Recommended: Keep this disabled for private instances
-              </p>
-            </div>
+          <ChoiceSegments
+            label="Public registration"
+            value={data.enableRegistration ? 'on' : 'off'}
+            onChange={(v) => setData({ ...data, enableRegistration: v === 'on' })}
+            options={[['off', 'Off'], ['on', 'On']]}
+            describedBy="enableRegistration-help"
+          />
+          <div id="enableRegistration-help" className="mt-2">
+            <p className="text-xs text-stone-gray">
+              Allow anyone to create an account on this instance. You can change this
+              later in system settings.
+            </p>
+            <p className="mt-2 text-xs text-accent-ink font-medium">
+              ⚠️ Recommended: Keep this off for private instances
+            </p>
           </div>
         </div>
       </div>

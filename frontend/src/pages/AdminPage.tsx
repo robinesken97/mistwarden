@@ -89,6 +89,7 @@ import ConfirmDialog from '@/components/common/ConfirmDialog';
 import Button from '@/components/ui/Button';
 import { apiErrorMessage, apiErrorStatus, apiDeletionBlockers } from '@/utils/errors';
 import Modal from '@/components/ui/Modal';
+import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { ScrollChevrons, scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import { cn } from '@/utils/cn';
 import { assetScopeLabel } from '@/utils/assetUrl';
@@ -1346,7 +1347,7 @@ export default function AdminPage() {
                                       disabled={isSelf || isRoleChanging}
                                       aria-label={`Change role of ${u.displayName} (currently ${u.platformRole})`}
                                       title={isSelf ? 'Cannot change your own role' : 'Change role (asks to confirm)'}
-                                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium transition-colors ${
+                                      className={`touch-target inline-flex items-center justify-center gap-1 px-4 py-1 rounded-full text-xs font-medium transition-colors ${
                                         u.platformRole === PlatformRole.ADMIN
                                           ? 'bg-moss-green/15 text-brand-ink hover:bg-moss-green/30'
                                           : 'bg-warm-gray/20 text-warm-gray hover:bg-warm-gray/30'
@@ -1361,7 +1362,7 @@ export default function AdminPage() {
                                         onClick={() => !isSelf && togglingGlobalAssets !== u.id && handleToggleGlobalAssets(u)}
                                         disabled={isSelf || togglingGlobalAssets === u.id}
                                         title="Can upload and delete global assets"
-                                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium transition-colors ${
+                                        className={`touch-target inline-flex items-center justify-center gap-1 px-4 py-1 rounded-full text-xs font-medium transition-colors ${
                                           u.globalAssetManager
                                             ? 'bg-warm-amber/15 text-accent-ink hover:bg-warm-amber/30'
                                             : 'bg-warm-gray/10 text-warm-gray hover:bg-warm-gray/20'
@@ -1380,7 +1381,7 @@ export default function AdminPage() {
                                         onClick={() => !isSelf && togglingTemplateEditor !== u.id && handleToggleTemplateEditor(u)}
                                         disabled={isSelf || togglingTemplateEditor === u.id}
                                         title="Can edit and delete anyone's character template"
-                                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium transition-colors ${
+                                        className={`touch-target inline-flex items-center justify-center gap-1 px-4 py-1 rounded-full text-xs font-medium transition-colors ${
                                           u.templateEditor
                                             ? 'bg-spirit-purple/15 text-spirit-ink hover:bg-spirit-purple/30'
                                             : 'bg-warm-gray/10 text-warm-gray hover:bg-warm-gray/20'
@@ -1408,14 +1409,14 @@ export default function AdminPage() {
                                   {u.lastLoginAt ? (
                                     formatDate(u.lastLoginAt)
                                   ) : (
-                                    <span className="inline-flex items-center rounded-full bg-warm-amber/15 text-accent-ink px-2 py-0.5 text-[10px] font-medium">
+                                    <span className="inline-flex items-center rounded-full bg-warm-amber/15 text-accent-ink px-2 py-0.5 text-xs font-medium">
                                       Never signed in
                                     </span>
                                   )}
                                 </td>
                                 {/* Actions */}
                                 <td className="px-4 py-3">
-                                  <div className="flex items-center justify-end gap-1.5">
+                                  <div className="flex items-center justify-end gap-2">
                                     {/* Resend invite — only useful before a first sign-in */}
                                     {!u.lastLoginAt && serverConfig?.smtp.configured && (
                                       <button
@@ -1913,7 +1914,7 @@ export default function AdminPage() {
                               </td>
                               {/* Actions */}
                               <td className="px-3 py-2">
-                                <div className="flex items-center justify-end gap-1.5">
+                                <div className="flex items-center justify-end gap-2">
                                   {/* Scope change dropdown */}
                                   <div className="relative">
                                     <select
@@ -2073,51 +2074,31 @@ export default function AdminPage() {
                 </div>
 
                 {/* Allow Registration */}
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm font-medium text-stone-gray">Allow Public Registration</p>
-                    <p className="text-xs text-warm-gray mt-0.5">
-                      When enabled, anyone can create an account via the registration page.
-                    </p>
-                  </div>
-                  <button
-                    onClick={() => setSettingsForm(f => ({ ...f, allowRegistration: !f.allowRegistration }))}
-                    className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-                      settingsForm.allowRegistration ? 'bg-moss-green' : 'bg-warm-gray/40'
-                    }`}
-                    role="switch"
-                    aria-checked={settingsForm.allowRegistration}
-                  >
-                    <span
-                      className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
-                        settingsForm.allowRegistration ? 'translate-x-6' : 'translate-x-1'
-                      }`}
-                    />
-                  </button>
+                <div>
+                  <ChoiceSegments
+                    label="Allow Public Registration"
+                    value={settingsForm.allowRegistration ? 'on' : 'off'}
+                    onChange={(v) => setSettingsForm(f => ({ ...f, allowRegistration: v === 'on' }))}
+                    options={[['off', 'Off'], ['on', 'On']]}
+                    describedBy="allowRegistration-help"
+                  />
+                  <p id="allowRegistration-help" className="text-xs text-warm-gray mt-1">
+                    When enabled, anyone can create an account via the registration page.
+                  </p>
                 </div>
 
                 {/* Require Admin Approval */}
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm font-medium text-stone-gray">Require Admin Approval</p>
-                    <p className="text-xs text-warm-gray mt-0.5">
-                      New accounts must be approved by an admin before they can log in.
-                    </p>
-                  </div>
-                  <button
-                    onClick={() => setSettingsForm(f => ({ ...f, requireAdminApproval: !f.requireAdminApproval }))}
-                    className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-                      settingsForm.requireAdminApproval ? 'bg-moss-green' : 'bg-warm-gray/40'
-                    }`}
-                    role="switch"
-                    aria-checked={settingsForm.requireAdminApproval}
-                  >
-                    <span
-                      className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
-                        settingsForm.requireAdminApproval ? 'translate-x-6' : 'translate-x-1'
-                      }`}
-                    />
-                  </button>
+                <div>
+                  <ChoiceSegments
+                    label="Require Admin Approval"
+                    value={settingsForm.requireAdminApproval ? 'on' : 'off'}
+                    onChange={(v) => setSettingsForm(f => ({ ...f, requireAdminApproval: v === 'on' }))}
+                    options={[['off', 'Off'], ['on', 'On']]}
+                    describedBy="requireAdminApproval-help"
+                  />
+                  <p id="requireAdminApproval-help" className="text-xs text-warm-gray mt-1">
+                    New accounts must be approved by an admin before they can log in.
+                  </p>
                 </div>
 
                 <div className="pt-2 border-t border-warm-gray/20 flex items-center gap-3">
@@ -2456,7 +2437,7 @@ export default function AdminPage() {
                           <td className="px-4 py-2.5 text-warm-gray text-xs">{formatFileSize(b.sizeBytes, ADMIN_SIZES)}</td>
                           <td className="px-4 py-2.5 text-warm-gray text-xs">{formatRelativeTime(b.createdAt)}</td>
                           <td className="px-4 py-2.5">
-                            <div className="flex items-center justify-end gap-1.5">
+                            <div className="flex items-center justify-end gap-2">
                               <a
                                 href={adminService.getBackupDownloadUrl(b.filename)}
                                 download={b.filename}
@@ -3082,7 +3063,7 @@ function HealthCard({ health, failed, answers }: { health: AdminHealth | null; f
         ))}
       </dl>
       {health && (
-        <p className="text-[10px] text-warm-gray mt-1">
+        <p className="text-xs text-warm-gray mt-1">
           {health.connections} live {health.connections === 1 ? 'connection' : 'connections'}
         </p>
       )}

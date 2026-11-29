@@ -3,7 +3,7 @@
  *
  * Exhaustion is shown in the danger colour on the sheet and was picked in the
  * theme's accent in the editor; the death save boxes were given text colours,
- * which a checkbox does not draw, so every tick took the same colour.
+ * which a checkbox does not draw, so every tick took the same colour; they are chips now, tinted per kind.
  */
 import { it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
@@ -28,6 +28,7 @@ it('picks an exhaustion level in the danger colour', () => {
 it('ticks death saves in their own colours', () => {
   open();
   const boxes = screen.getAllByRole('checkbox', { name: /death save/i });
-  expect(boxes.some((box) => box.classList.contains('accent-success'))).toBe(true);
-  expect(boxes.some((box) => box.classList.contains('accent-danger'))).toBe(true);
+  const chips = boxes.map((box) => box.closest('label')!);
+  expect(chips.some((chip) => chip.classList.contains('has-[:checked]:border-success'))).toBe(true);
+  expect(chips.some((chip) => chip.classList.contains('has-[:checked]:border-danger'))).toBe(true);
 });

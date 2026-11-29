@@ -25,6 +25,7 @@ import ConfirmDialog from '@/components/common/ConfirmDialog';
 import NewCharacterTemplateModal from '@/components/character/NewCharacterTemplateModal';
 import CharacterTemplateEditorModal from '@/components/character/CharacterTemplateEditorModal';
 import ImportCharacterModal from '@/components/character/ImportCharacterModal';
+import CheckChip from '@/components/ui/CheckChip';
 
 /**
  * A template's sheet as a new character starts from it. A Horror d100
@@ -158,7 +159,7 @@ export default function CharacterTemplatesPage() {
         </div>
       </div>
 
-      <main id="main-content" className="max-w-7xl mx-auto px-6 py-8">
+      <main id="main-content" className="touch-fingers max-w-7xl mx-auto px-6 py-8">
         {/* Filters */}
         <div className="bg-parchment/50 border border-moss-green/20 rounded-xl p-4 mb-6">
           <div className="flex flex-col lg:flex-row gap-4">
@@ -198,15 +199,9 @@ export default function CharacterTemplatesPage() {
               <option value="flexible">Flexible (No System)</option>
             </select>
 
-            <label className="flex items-center gap-2 text-sm text-stone-gray cursor-pointer whitespace-nowrap">
-              <input
-                type="checkbox"
-                checked={mineOnly}
-                onChange={(e) => setMineOnly(e.target.checked)}
-                className="accent-moss-green"
-              />
+            <CheckChip checked={mineOnly} onChange={(e) => setMineOnly(e.target.checked)} className="whitespace-nowrap">
               Only mine
-            </label>
+            </CheckChip>
           </div>
         </div>
 

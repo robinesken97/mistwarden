@@ -155,11 +155,11 @@ export default function DocumentsPage() {
                     <button
                       type="button"
                       onClick={() => setReading(doc)}
-                      className="text-sm font-medium text-brand-ink hover:underline truncate block text-left max-w-full"
+                      className="touch-target flex items-center text-sm font-medium text-brand-ink hover:underline text-left max-w-full break-words"
                     >
                       {doc.name}
                     </button>
-                    <p className="text-xs text-warm-gray truncate">
+                    <p className="text-xs text-warm-gray break-words">
                       {FORMAT_LABEL[format]} · {formatFileSize(doc.fileSize, { kbDecimals: 0, largest: 'MB' })} · {assetScopeLabel(doc.scope)}
                       {doc.description ? ` · ${doc.description}` : ''}
                     </p>

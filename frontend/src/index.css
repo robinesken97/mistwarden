@@ -617,6 +617,23 @@ select:not([multiple], [size]) {
   min-height: 2.75rem;
 }
 
+/* The same for a page outside the table (a sheet's boxes, the library's
+   search): marked `touch-fingers`, its text boxes, selects and buttons are a
+   finger's size where the primary pointer is coarse, and a mouse keeps the
+   drawn size. */
+@media (pointer: coarse) {
+  .touch-fingers
+    :is(
+      button:not([role='switch']),
+      select,
+      [role='button'],
+      [role='tab'],
+      input:not([type='checkbox'], [type='radio'], [type='range'], [type='hidden'], [type='color'], [type='file'])
+    ) {
+    min-height: 2.75rem;
+  }
+}
+
 /* The GM's tool panels (GmToolPanelContainer and the Fog, Walls, Lights,
    Draw and Paint cards in it) are drawn in Tailwind's stone and its hues, a
    dark island over the map. On a light theme (data-scheme, set by

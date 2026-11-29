@@ -229,7 +229,7 @@ export default function ResetPasswordPage({ invite = false }: ResetPasswordPageP
             <div className="text-center">
               <Link
                 to="/auth/login"
-                className="inline-flex items-center gap-1.5 text-sm text-brand-ink hover:underline transition-colors"
+                className="touch-target inline-flex items-center gap-1.5 text-sm text-brand-ink hover:underline transition-colors"
               >
                 <ArrowLeft className="w-4 h-4" aria-hidden="true" />
                 Back to Sign In
