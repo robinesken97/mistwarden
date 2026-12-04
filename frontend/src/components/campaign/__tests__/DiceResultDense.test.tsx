@@ -2,7 +2,7 @@
  * A roll in the Dice log is a card: a left edge in the kind's colour, line 1
  * whose it is (with the Secret pill), line 2 the kind word, the label and an
  * Advantage/Disadvantage pill, line 3 the dice as chips with the modifier and
- * the expression (its own line above the dice, not on a phone); a 64-px right column with the time, the total and a
+ * the expression (its own line above the dice, not on a phone); a right column as wide as its widest line with the time, the total and a
  * critical's text. A GM's copy of a roll for a token kept from the table
  * names the token, marked hidden.
  */
@@ -100,7 +100,7 @@ it('edges the card in the kind colour and names the kind, label and time', () =>
   expect(within(what).getByText('Attack').className).toContain('text-warning-ink');
   expect(time).toHaveTextContent('8m ago');
   expect(total).toHaveTextContent('18');
-  expect(right.className).toContain('w-16');
+  expect(right.className).toContain('items-center');
 });
 
 it('keeps a neutral edge for initiative, hit dice and free rolls', () => {

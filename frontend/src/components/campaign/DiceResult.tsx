@@ -239,7 +239,8 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
             {mods && <span className="ml-u4 font-mono text-sm text-ink-secondary">{mods}</span>}
           </div>
         </div>
-        <div data-dice-right className="flex w-16 shrink-0 flex-col items-center gap-u4 text-center">
+        {/* As wide as its widest line, so that line keeps the card's padding from the right edge. */}
+        <div data-dice-right className="flex shrink-0 flex-col items-center gap-u4 text-center">
           <span className="whitespace-nowrap text-xs leading-4 text-ink-muted">{formatTimestamp(timestamp)}</span>
           <span className="text-[30px] leading-8 font-extrabold tabular-nums text-ink">
             <span className="sr-only">= </span>
