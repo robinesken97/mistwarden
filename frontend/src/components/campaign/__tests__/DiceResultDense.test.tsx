@@ -82,11 +82,11 @@ function renderDense(r: DiceRolledEvent, isCurrentUser = true, rollerIsGM = fals
   return view.container.firstElementChild as HTMLElement;
 }
 
-/** The entry's cells: line 1, line 2 and the right column (the time, then the total with any crit's mark). */
+/** The entry's cells: line 1, line 2 and the right column (the time, then the total over any crit's mark). */
 function parts(entry: HTMLElement) {
   const [first, second, right] = [...entry.children] as HTMLElement[];
   const [time, totalBox] = [...right.children] as HTMLElement[];
-  return { first, second, right, time, totalBox, total: totalBox.lastElementChild as HTMLElement };
+  return { first, second, right, time, totalBox, total: totalBox.firstElementChild as HTMLElement };
 }
 
 const classes = (el: Element) => el.className.split(' ');
@@ -119,7 +119,7 @@ it('puts the time over the total in one right column, both flush right, the tota
   expect(classes(second)).toContain('text-sm');
 });
 
-it('sets a crit\'s mark beside the total, not on a line of its own', () => {
+it('sets a crit\'s mark under the total, in its column, not on a line of its own', () => {
   const entry = renderDense(advantage([9, 20], 20));
   const { second, totalBox } = parts(entry);
   expect(totalBox).toHaveTextContent('Critical success!');

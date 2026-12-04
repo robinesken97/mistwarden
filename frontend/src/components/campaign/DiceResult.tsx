@@ -132,7 +132,7 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
    * The Dice panel's log: one grid a roll. Line 1 says whose it is and what
    * for; line 2 the expression and its working, the dice as plain text with
    * a dropped die struck through. The right column holds the time, level
-   * with line 1, and under it the total (a crit's mark beside it), both
+   * with line 1, and under it the total (a crit's mark under that), all
    * flush with the row's right edge; the total is centred in the room the
    * time leaves, so beside line 2 on a short row. Nothing is cut short: a
    * long name, purpose or row of dice wraps, and a line never starts with
@@ -140,8 +140,8 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
    */
   if (dense) {
     const crits = [
-      ...(isCriticalSuccess ? [{ shown: '🎉 Crit!', said: 'Critical success!', ink: 'text-success-ink' }] : []),
-      ...(isCriticalFail ? [{ shown: '💥 Fumble!', said: 'Critical fail!', ink: 'text-danger-ink' }] : []),
+      ...(isCriticalSuccess ? [{ shown: 'Crit!', said: 'Critical success!', ink: 'text-success-ink' }] : []),
+      ...(isCriticalFail ? [{ shown: 'Fumble!', said: 'Critical fail!', ink: 'text-danger-ink' }] : []),
     ];
     // Your own roll's tag is read out and not shown: the line says whose it is already.
     const shownAttribution = attribution && !isCurrentUser;
@@ -187,17 +187,18 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
         </div>
         <div className="col-start-2 row-span-2 row-start-1 grid grid-rows-[auto_1fr] justify-items-end">
           <span className="whitespace-nowrap text-xs leading-5 text-ink-muted">{formatTimestamp(timestamp)}</span>
-          <span className="flex items-baseline gap-u8 self-center">
-            {crits.map((crit) => (
-              <span key={crit.said} className={`whitespace-nowrap text-sm font-bold ${crit.ink}`}>
-                <span aria-hidden="true">{crit.shown}</span>
-                <span className="sr-only">{crit.said}</span>
-              </span>
-            ))}
+          {/* The total with a crit's mark under it, small, so the column stays as narrow as the time. */}
+          <span className="flex flex-col items-end self-center">
             <span className={cn('min-w-[3ch] text-right leading-6 font-bold tabular-nums', compact ? 'text-[22px]' : 'text-2xl', getResultColor())}>
               <span className="sr-only">= </span>
               {result}
             </span>
+            {crits.map((crit) => (
+              <span key={crit.said} className={`whitespace-nowrap text-xs leading-4 font-bold ${crit.ink}`}>
+                <span aria-hidden="true">{crit.shown}</span>
+                <span className="sr-only">{crit.said}</span>
+              </span>
+            ))}
           </span>
         </div>
       </motion.div>
