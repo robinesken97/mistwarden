@@ -61,8 +61,9 @@ export interface ModalProps {
  * button, stacks them full width. Nothing is cut short.
  */
 export const DIALOG_ACTIONS = cn(
-  // A label stays on one line, so one too long for half a row wraps the row, not the label.
-  'flex flex-wrap gap-u12 *:justify-center *:whitespace-nowrap *:grow *:basis-[calc(50%-0.375rem)] has-[>:nth-child(3)]:flex-col',
+  // A label stays on one line, so one too long for half a row wraps the row, not the label;
+  // min-w-fit, as touch-target's 44-px min-width would let the label run out of its button.
+  'flex flex-wrap gap-u12 *:justify-center *:whitespace-nowrap *:min-w-fit *:grow *:basis-[calc(50%-0.375rem)] has-[>:nth-child(3)]:flex-col',
   'sm:justify-end sm:*:grow-0 sm:*:basis-auto sm:*:min-w-24 sm:has-[>:nth-child(3)]:flex-row'
 );
 
