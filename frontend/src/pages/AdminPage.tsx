@@ -1048,7 +1048,7 @@ export default function AdminPage() {
                   className={`flex items-center gap-2 shrink-0 px-4 py-2 pointer-coarse:min-h-11 rounded-t-lg text-sm font-medium transition-colors ${
                     activeTab === tab.id
                       ? 'bg-paper text-brand-ink border border-b-paper border-moss-green/20 -mb-px'
-                      : 'text-warm-gray hover:text-brand-ink hover:bg-paper/50'
+                      : 'border border-transparent text-warm-gray hover:text-brand-ink hover:bg-paper/50'
                   }`}
                 >
                   <span aria-hidden="true">{tab.icon}</span>

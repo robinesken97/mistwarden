@@ -271,7 +271,7 @@ export default function AssetLibraryPage() {
                 onClick={() => setViewMode('grid')}
                 className={`touch-target inline-flex items-center justify-center p-2 rounded-lg transition-colors ${
                   viewMode === 'grid'
-                    ? 'bg-moss-green text-brand-text'
+                    ? 'bg-moss-green text-brand-text border border-transparent'
                     : 'bg-paper-white text-stone-gray hover:bg-moss-green/10 border border-moss-green/20'
                 }`}
                 aria-label="Grid view"
@@ -283,7 +283,7 @@ export default function AssetLibraryPage() {
                 onClick={() => setViewMode('list')}
                 className={`touch-target inline-flex items-center justify-center p-2 rounded-lg transition-colors ${
                   viewMode === 'list'
-                    ? 'bg-moss-green text-brand-text'
+                    ? 'bg-moss-green text-brand-text border border-transparent'
                     : 'bg-paper-white text-stone-gray hover:bg-moss-green/10 border border-moss-green/20'
                 }`}
                 aria-label="List view"
