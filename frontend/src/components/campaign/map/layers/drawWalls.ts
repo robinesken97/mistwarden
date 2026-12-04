@@ -17,6 +17,11 @@ export interface WallsDrawState {
   hoveredDoorId: string | null;
   /** Show endpoint/junction nodes (any wall tool active). */
   showEndpoints: boolean;
+  /**
+   * The GM's wall and window lines (map/gmView.ts). Off, the GM is drawn the
+   * doors alone, which they open by clicking.
+   */
+  showMarkers: boolean;
   /** Endpoint currently being dragged (select mode). */
   dragEndpoint: { x: number; y: number } | null;
   selectedEndpoint: { x: number; y: number } | null;
@@ -27,6 +32,10 @@ export interface WallsDrawState {
    * visibility rule. Decides which doors a player is shown under lighting.
    */
   canSee: (x: number, y: number) => boolean;
+}
+
+function isDoor(seg: WallSegment): boolean {
+  return seg.type === 'door-closed' || seg.type === 'door-open' || seg.type === 'door-locked';
 }
 
 function hexToRgba(hex: string, alpha: number): string {
@@ -116,6 +125,7 @@ export function drawWalls(
   if (state.isGM) {
     // GM sees all walls
     for (const seg of state.wallSegments) {
+      if (!state.showMarkers && !isDoor(seg)) continue;
       drawWallSegment(ctx, seg, zoom, state.wallColor, seg.id === state.hoveredWallId || state.selectedWallIds.has(seg.id));
     }
     // Endpoint/junction nodes — shown whenever a wall tool is active.

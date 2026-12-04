@@ -74,7 +74,7 @@ import {
   viewportGrid,
   viewportFrame,
 } from './map/layers';
-import { createVisionCache } from './map/vision';
+import { createVisionCache, wholeMapSight } from './map/vision';
 import { pickTokenAt, pickMovableTokenAt, blockingTokensAt, visibleTokenHp, isTokenVisibleTo, tokenCoversCell } from './map/tokenHitTest';
 import { mountCandidates, keepCoupledOnMap, shiftFollowers, coupledIds } from './map/mounts';
 import { groupLanding, tokensInBox } from './map/tokenGroup';
@@ -163,6 +163,7 @@ import GmFogControls, { type FogToolMode } from '@/components/campaign/GmFogCont
 import type { FogShape } from '@/components/campaign/map/tools/useFogTool';
 import { fogMistMode, FOG_MIST_EVENT } from '@/components/campaign/DiceOverlay';
 import { heldLightSquares, lightsFollowDrag, LIGHTS_FOLLOW_EVENT } from './map/lightsFollow';
+import { gmLightingPreview, gmMarkersShown, GM_VIEW_EVENT, setGmLightingPreview, setGmMarkersShown } from './map/gmView';
 import GmWallControls, { type WallToolMode } from '@/components/campaign/GmWallControls';
 import GmLightControls, { type LightToolMode } from '@/components/campaign/GmLightControls';
 import GmToolPanelContainer from '@/components/campaign/GmToolPanelContainer';
@@ -542,6 +543,14 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     const read = () => { setNameMode(tokenNameMode()); setHpNumbers(hpNumbersShown()); };
     window.addEventListener(TOKEN_NAMES_EVENT, read);
     return () => window.removeEventListener(TOKEN_NAMES_EVENT, read);
+  }, []);
+  // This device's choices for the GM's own view (map/gmView.ts).
+  const [gmMarkers, setGmMarkers] = useState(gmMarkersShown);
+  const [gmLightPreviewOn, setGmLightPreviewOn] = useState(gmLightingPreview);
+  useEffect(() => {
+    const read = () => { setGmMarkers(gmMarkersShown()); setGmLightPreviewOn(gmLightingPreview()); };
+    window.addEventListener(GM_VIEW_EVENT, read);
+    return () => window.removeEventListener(GM_VIEW_EVENT, read);
   }, []);
   // This device's choice: carried lights drawn where a held token is (map/lightsFollow.ts).
   const [lightsFollow, setLightsFollow] = useState(lightsFollowDrag);
@@ -2026,8 +2035,11 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
    * The visibility rule's inputs for a set of viewer tokens on this map, from
    * the memoized raycasts. The token layer (what to draw in preview), the
    * lighting layer and the door filter all ask this, so they cannot disagree.
+   * `seesAll` is the GM's lighting preview, which has no viewer: every light a
+   * token carries counts, still only those a player could be sent (visible, on
+   * the material plane), as a light on a hidden token never shines for one.
    */
-  const ruleFor = useCallback((myTokens: readonly Token[], viewport: Viewport, held: ReadonlyMap<string, Position> | null = null) => {
+  const ruleFor = useCallback((myTokens: readonly Token[], viewport: Viewport, held: ReadonlyMap<string, Position> | null = null, seesAll = false) => {
     const globalIllumination = currentMap?.globalIllumination ?? true;
     const inside: InsideFn = (p, poly) => poly.points.length >= 3 && isPointVisible(p, poly);
     // Lights tokens carry, at their centres. Like sight, a light moves when
@@ -2054,7 +2066,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     // A carried light shines for this viewer only while its bearer is theirs
     // or in their line of sight (carriedLightCounts): what the server counts.
     const mine = new Set(myTokens.map((t) => t.id));
-    const keep = candidates.map((l, i) => i < mapLights.length
+    const keep = candidates.map((l, i) => seesAll || i < mapLights.length
       || carriedLightCounts(mine.has(bearers[i - mapLights.length].id), l, viewers, inside));
     const enabledLights = carried.length > 0 ? candidates.filter((_, i) => keep[i]) : candidates;
     const vision = carried.length > 0 ? { ...all, lightVision: all.lightVision.filter((_, i) => keep[i]) } : all;
@@ -2109,6 +2121,16 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     tokenTakesClick: ({ gridPoint }) => draggedToken !== null || getMovableTokenAtPosition(gridPoint.x, gridPoint.y) !== null,
     carryWallHistory, socket, ownEdits, showToast, markDirty,
   });
+
+  // The GM's own view (map/gmView.ts). A wall or light tool always shows what it edits.
+  const showMarkers = gmMarkers || wallMode !== null || lightMode !== null;
+  // Not in a player preview, which is its own view, nor while fog is edited or
+  // the picture painted: those need the plain map and the fog tint.
+  const lightPreview = isGM && !previewing && gmLightPreviewOn && (currentMap?.lightingEnabled ?? false) && !paint.on && fogMode === null;
+  // Kept between frames: the lighting composite is reused while its polygons are the same objects.
+  const mapWidthPx = (currentMap?.width ?? 0) * (currentMap?.gridSize ?? 0);
+  const mapHeightPx = (currentMap?.height ?? 0) * (currentMap?.gridSize ?? 0);
+  const wholeMapSights = useMemo(() => [wholeMapSight(mapWidthPx, mapHeightPx)], [mapWidthPx, mapHeightPx]);
 
   /**
    * Draw the TERRAIN layer (bottom canvas): map image, grid, manual fog,
@@ -2179,7 +2201,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       // 3. The GM's translucent fog, under the spirit layer and tokens so they
       //    stay visible through it. A player's fog is opaque and has to cover
       //    walls, doors and light glows too, so it is drawn on the overlay.
-      if (renderIsGM && !paint.on) {
+      if (renderIsGM && !paint.on && !lightPreview) {
         drawFog(ctx, {
           isGM: true,
           fogState: effectiveFogState,
@@ -2200,8 +2222,35 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           gmViewBothPlanes,
         }, viewport);
       }
+
+      // 4b. The GM's lighting preview: the map as its lights fall, looking
+      //     through no token, so nothing is explored. On this layer, under the
+      //     tokens, so the GM's tokens, hidden ones too, stay in view over it.
+      //     Carried lights shine where their tokens stand, not where a drag
+      //     holds them: following a drag would redraw this layer every frame.
+      if (lightPreview) {
+        const rule = ruleFor([], viewport, null, true);
+        drawDynamicLighting(ctx, {
+          myTokens: [],
+          enabledLights: rule.enabledLights,
+          tokenVision: [],
+          tokenSight: wholeMapSights,
+          lightVision: rule.vision.lightVision,
+          globalIllumination: rule.globalIllumination,
+          lightingCanvas: lightingOffscreenRef,
+          coverageCanvas: lightCoverageOffscreenRef,
+          lightCanvas: lightOnlyOffscreenRef,
+          explored: null,
+          terrainCanvas: null,
+          memoryMaskCanvas: memoryMaskOffscreenRef,
+          memoryCanvas: memoryOffscreenRef,
+          dpr,
+          compositeCache: lightingCompositeRef,
+          gmPreview: true,
+        }, viewport);
+      }
     });
-  }, [mist, currentMap, terrainSource, paint.on, mapControls.panOffset, mapControls.zoom, dpr, userRole, campaign?.spiritLayerEnabled, playerSpiritVisible, gmViewBothPlanes, showGrid, effectiveFogState, previewing, previewedPlane, spiritLayerImage, spiritLayerOpacity, isGM, revealOpacityRef, canvasSize.width, canvasSize.height, mapDrawings.drawings, drawingCache]);
+  }, [lightPreview, ruleFor, wholeMapSights, mist, currentMap, terrainSource, paint.on, mapControls.panOffset, mapControls.zoom, dpr, userRole, campaign?.spiritLayerEnabled, playerSpiritVisible, gmViewBothPlanes, showGrid, effectiveFogState, previewing, previewedPlane, spiritLayerImage, spiritLayerOpacity, isGM, revealOpacityRef, canvasSize.width, canvasSize.height, mapDrawings.drawings, drawingCache]);
 
   /**
    * Draw the TOKENS layer (middle canvas): every token + the drag ghost.
@@ -2372,7 +2421,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
 
         // 7. GM light source markers, in the GM's own view only: a preview is a
         //    player's view, and a marker would give away every light on the map
-        if (isGM) {
+        if (isGM && showMarkers) {
           drawLightIcons(ctx, {
             lights: lightSources,
             selectedLightId,
@@ -2391,6 +2440,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           selectedWallIds,
           hoveredDoorId,
           showEndpoints: wallMode !== null,
+          showMarkers,
           dragEndpoint: wallDragEndpointRef.current?.point ?? null,
           selectedEndpoint,
           lightingEnabled,
@@ -2567,7 +2617,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         drawPings(ctx, { pings, now: Date.now(), reducedMotion: prefersReducedMotion }, viewport);
       }
     });
-  }, [mist, mistOnScreen, currentMap, mapShown, mapControls.zoom, mapControls.panOffset, dpr, tokens, lightSources, selectedLightId, lightMode, wallSegments, wallColor, hoveredWallId, selectedWallIds, hoveredDoorId, wallMode, selectedEndpoint, wallInProgress, wallType, brushSize, splitHoverPoint, polygonPoints, showRuler, rulerColor, effectiveRulerOrigin, rulerEnd, rulerStartByTouch, showAoE, aoeConfig, aoeAnchor, aoeSnap, hoverCoords, fogMode, isGM, fogGrid, viewerRevealed, viewerOwn, previewing, ruleFor, ownTokenCells, explorationEnabled, exploringAs, exploredCells, exploredRaster, heldLights, socket, fogDragCurrent, fogShape, fogBrushSquares, fogLasso, wallMarquee, tokenBox, pings, prefersReducedMotion, POLYGON_CLOSE_RADIUS, WALL_ERASE_RADIUS, addExplored, aoeAimRef, aoeAltHeldRef, findWallAtPoint, fogDragAnchorRef, revealOpacityRef, snapPoint, wallBrushPointsRef, wallDragEndpointRef, wallErasedIdsRef, mapDrawings.previews, mapDrawings.drawings, drawingCache, canvasSize.width, canvasSize.height, drawTool, paintStrokes, coneRule, areaFrame, mapAreas.areas, areasMoving, selectedAreaId]);
+  }, [mist, mistOnScreen, currentMap, mapShown, mapControls.zoom, mapControls.panOffset, dpr, tokens, lightSources, selectedLightId, lightMode, wallSegments, wallColor, hoveredWallId, selectedWallIds, hoveredDoorId, wallMode, selectedEndpoint, wallInProgress, wallType, brushSize, splitHoverPoint, polygonPoints, showRuler, rulerColor, effectiveRulerOrigin, rulerEnd, rulerStartByTouch, showAoE, aoeConfig, aoeAnchor, aoeSnap, hoverCoords, fogMode, isGM, fogGrid, viewerRevealed, viewerOwn, previewing, ruleFor, ownTokenCells, explorationEnabled, exploringAs, exploredCells, exploredRaster, heldLights, showMarkers, socket, fogDragCurrent, fogShape, fogBrushSquares, fogLasso, wallMarquee, tokenBox, pings, prefersReducedMotion, POLYGON_CLOSE_RADIUS, WALL_ERASE_RADIUS, addExplored, aoeAimRef, aoeAltHeldRef, findWallAtPoint, fogDragAnchorRef, revealOpacityRef, snapPoint, wallBrushPointsRef, wallDragEndpointRef, wallErasedIdsRef, mapDrawings.previews, mapDrawings.drawings, drawingCache, canvasSize.width, canvasSize.height, drawTool, paintStrokes, coneRule, areaFrame, mapAreas.areas, areasMoving, selectedAreaId]);
 
   // ── Layer draw dispatch + dirty-flag scheduling ──────────
   // A single rAF coalesces every repaint request; only the dirty layers
@@ -2590,7 +2640,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // Terrain-only content.
   useEffect(() => {
     markDirty('terrain');
-  }, [markDirty, showGrid, currentMap?.gridColor, currentMap?.gridOpacity, currentMap?.gridLineWidth, effectiveFogState, previewing, previewedPlane, spiritLayerImage, spiritLayerOpacity, mapDrawings.drawings]);
+  }, [markDirty, lightPreview, showGrid, currentMap?.gridColor, currentMap?.gridOpacity, currentMap?.gridLineWidth, effectiveFogState, previewing, previewedPlane, spiritLayerImage, spiritLayerOpacity, mapDrawings.drawings]);
 
   // Spirit flags affect the base/spirit images (terrain) and spirit-token
   // alpha (tokens).
@@ -2619,10 +2669,15 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     if (wallMode || showRuler || showAoE || fogMode) markDirty('overlay');
   }, [markDirty, hoverCoords, draggedToken, dragOffset, carrierSquare, wallMode, showRuler, showAoE, fogMode]);
 
+  // The lighting preview is drawn from the lights and walls, on the terrain layer.
+  useEffect(() => {
+    if (lightPreview) markDirty('terrain');
+  }, [markDirty, lightPreview, ruleFor]);
+
   // Overlay content — walls, lights, GM tools, measurement, pings, fog cursor.
   useEffect(() => {
     markDirty('overlay');
-  }, [markDirty, wallSegments, wallColor, wallMode, wallInProgress, polygonPoints, hoveredWallId, selectedWallIds, hoveredDoorId, splitHoverPoint, selectedEndpoint, wallType, snapToGrid, brushSize, lightSources, selectedLightId, lightMode, gmPreviewPlayerView, showRuler, rulerOrigin, rulerEnd, rulerStartByTouch, rulerColor, effectiveRulerOrigin, showAoE, aoeConfig, aoeAnchor, aoeSnap, fogMode, fogDragCurrent, fogShape, fogLasso, fogState, viewerRevealed, previewing, ownTokenCells, exploredRaster, pings, mapDrawings.drawings]);
+  }, [markDirty, showMarkers, wallSegments, wallColor, wallMode, wallInProgress, polygonPoints, hoveredWallId, selectedWallIds, hoveredDoorId, splitHoverPoint, selectedEndpoint, wallType, snapToGrid, brushSize, lightSources, selectedLightId, lightMode, gmPreviewPlayerView, showRuler, rulerOrigin, rulerEnd, rulerStartByTouch, rulerColor, effectiveRulerOrigin, showAoE, aoeConfig, aoeAnchor, aoeSnap, fogMode, fogDragCurrent, fogShape, fogLasso, fogState, viewerRevealed, previewing, ownTokenCells, exploredRaster, pings, mapDrawings.drawings]);
 
   // ============================================
   // Token Hit Testing
@@ -4162,6 +4217,11 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         if (!currentMap || paint.on) return false;
         if (!e.repeat) toggleSelect();
         break;
+      case 'markers':
+        // The GM's walls and lights on this screen (map/gmView.ts).
+        if (!isGM) return false;
+        if (!e.repeat) setGmMarkersShown(!gmMarkersShown());
+        break;
       case 'shortcuts':
         if (!onShowShortcuts) return false;
         if (!e.repeat) onShowShortcuts();
@@ -5145,6 +5205,14 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     <div className="flex flex-col gap-2 px-4 pt-3 pb-2">
       <GroupHeading>Only on your screen</GroupHeading>
       <Binary label="Grid" off="Hidden" on="Shown" value={showGrid} onChange={setShowGrid} />
+      {isGM && (<>
+        <Binary label="Markers" off="Hidden" on="Shown" value={gmMarkers} onChange={setGmMarkersShown} />
+        <Help>Walls and lights. Doors always show, and a wall or light tool shows its own.</Help>
+        {currentMap?.lightingEnabled && (<>
+          <Binary label="Lighting preview" value={gmLightPreviewOn} onChange={setGmLightingPreview} />
+          <Help>The map as its lights fall, without the fog tint.</Help>
+        </>)}
+      </>)}
       {placeFreelyOffered && (<>
         <Binary label="Place freely" value={placeFreely} onChange={setPlaceFreely} />
         <Help>On: tokens you move stop between squares, as with Alt held.</Help>
