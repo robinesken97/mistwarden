@@ -60,7 +60,7 @@ describeOnPosix('backup.sh', () => {
     expect(await modeOf(backups)).toBe(0o700);
     expect(await modeOf(older)).toBe(0o600);
     const written = (await fs.readdir(backups)).filter((f) => f !== path.basename(older));
-    expect(written).toEqual([expect.stringMatching(/^cozyvtt_\d{8}_\d{6}\.sql\.gz$/)]);
+    expect(written).toEqual([expect.stringMatching(/^mistwarden_\d{8}_\d{6}\.sql\.gz$/)]);
     expect(await modeOf(path.join(backups, written[0]))).toBe(0o600);
   });
 
@@ -174,14 +174,16 @@ describeOnPosix('backup.sh', () => {
       expect((await fs.readdir(backups)).filter((f) => f.endsWith('.uploads.tar.gz'))).toEqual([]);
     });
 
-    it('prunes old uploads archives with the dumps', async () => {
+    it('prunes old dumps and uploads archives, under the name before the rename too', async () => {
       await fs.mkdir(backups);
-      const old = path.join(backups, 'cozyvtt_20200101_000000.uploads.tar.gz');
-      await fs.writeFile(old, 'x');
       const longAgo = new Date('2020-01-01');
-      await fs.utimes(old, longAgo, longAgo);
+      const old = ['mistwarden_20200101_000000.sql.gz', 'mistwarden_20200101_000000.uploads.tar.gz', 'cozyvtt_20200101_000000.sql.gz', 'cozyvtt_20200101_000000.uploads.tar.gz'];
+      for (const name of old) {
+        await fs.writeFile(path.join(backups, name), 'x');
+        await fs.utimes(path.join(backups, name), longAgo, longAgo);
+      }
       expect(runWith({}).status).toBe(0);
-      await expect(fs.access(old)).rejects.toThrow();
+      expect((await fs.readdir(backups)).filter((f) => old.includes(f))).toEqual([]);
     });
 
     it('under Docker, tars /app/uploads inside the backend container and fails the run if that fails', async () => {

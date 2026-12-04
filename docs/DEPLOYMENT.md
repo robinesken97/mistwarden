@@ -1208,7 +1208,7 @@ On an install without Docker the backend writes them to a `backups` folder in it
 
 Because a backup holds every credential on the instance, the backend keeps the folder and each file in it readable by its own user alone (the folder is mode `700`, each backup `600`), and `backup.sh` does the same for its folder and the dumps in it, including any an earlier version left readable. While a backup or a restore runs, the working copy of the database it keeps in the system's temporary folder (`/tmp` unless `TMPDIR` says otherwise) sits in a folder of its own with the same protection, and is removed when it finishes, whether it worked or not. On a Docker host that user is the container's `appuser`, so copying a backup off the machine by hand needs `sudo`; downloading it from the Admin Panel needs nothing. The database password is never on a tool's command line either: `pg_dump` and `psql` read it from their environment, where the process list cannot show it.
 
-If the backend is stopped part-way through a backup or a restore (killed, or the machine loses power), its temporary folder (`cozyvtt-db-…` or `cozyvtt-restore-…`) is left behind. On Docker, the backend's `/tmp` is a volume of its own, `backend_tmp`, which outlives the container, and the backend removes such a folder each time it starts, for example with `docker compose restart backend`. On a manual install it stays until you delete it.
+If the backend is stopped part-way through a backup or a restore (killed, or the machine loses power), its temporary folder (`mistwarden-db-…` or `mistwarden-restore-…`; `cozyvtt-…` before the rename) is left behind. On Docker, the backend's `/tmp` is a volume of its own, `backend_tmp`, which outlives the container, and the backend removes such a folder each time it starts, for example with `docker compose restart backend`. On a manual install it stays until you delete it.
 
 For large or multi-server deployments, consider mounting an S3-compatible object store (MinIO, AWS S3) as a FUSE filesystem at `backend/uploads/`. No code changes required.
 
@@ -1364,11 +1364,11 @@ A manual install also needs a `psql` from August 2025 or later (PostgreSQL 13.22
 Run these from the folder you installed CozyVTT into, with the stack running:
 
 ```bash
-# Create a backup — written to ./backups/cozyvtt_YYYYMMDD_HHMMSS.sql.gz
+# Create a backup — written to ./backups/mistwarden_YYYYMMDD_HHMMSS.sql.gz
 ./backend/scripts/backup.sh
 
 # Restore one (this REPLACES the current database — it asks you to confirm)
-./backend/scripts/restore.sh ./backups/cozyvtt_20260101_030000.sql.gz
+./backend/scripts/restore.sh ./backups/mistwarden_20260101_030000.sql.gz
 ```
 
 Both notice that you are running under Docker and do the work inside the
@@ -1376,11 +1376,13 @@ database container, so you do **not** need PostgreSQL installed on the host.
 
 `backup.sh` also archives the uploaded files (maps, tokens, pictures, audio,
 documents: `backend/uploads/`, mounted at `/app/uploads`) to
-`./backups/cozyvtt_YYYYMMDD_HHMMSS.uploads.tar.gz`, with the same timestamp as
+`./backups/mistwarden_YYYYMMDD_HHMMSS.uploads.tar.gz`, with the same timestamp as
 the dump, inside the backend container under Docker, from `./backend/uploads`
 otherwise (`UPLOADS_DIR` changes that folder). It exits non-zero if the
 archive fails, and prunes archives and dumps older than `BACKUP_RETAIN_DAYS`
-together. The archive is a full copy every time, so check the free disk space
+together. Dumps and archives from before the rename, named `cozyvtt_…`, are
+pruned and listed the same way; a script of your own that copies backups off
+the machine by name should match both. The archive is a full copy every time, so check the free disk space
 (`du -sh backend/uploads`, `df -h .`) and set `BACKUP_UPLOADS=no` if the
 library is too large to copy before each deploy. `restore.sh` extracts the
 `.uploads.tar.gz` that sits beside the dump you name over the uploads folder
@@ -1427,7 +1429,7 @@ Where `/tmp` is small (it is held in memory on some systems), point it
 somewhere with more room:
 
 ```bash
-TMPDIR=/var/tmp ./backend/scripts/restore.sh ./backups/cozyvtt_20260101_030000.sql.gz
+TMPDIR=/var/tmp ./backend/scripts/restore.sh ./backups/mistwarden_20260101_030000.sql.gz
 ```
 
 If you run CozyVTT without Docker, give them a `DATABASE_URL` instead:
@@ -1488,7 +1490,7 @@ Only for a manual install whose `DATABASE_URL` ends in `?schema=` and a name, an
 2. Load the backup into it as that user, putting your file name and database password in place of the examples:
 
    ```bash
-   gunzip -c backups/cozyvtt_20261001_020000.sql.gz \
+   gunzip -c backups/mistwarden_20261001_020000.sql.gz \
      | psql "postgresql://cozyvtt:YOUR_PASSWORD@localhost:5432/cozyvtt_restored" -v ON_ERROR_STOP=1 -q
    ```
 
@@ -1813,7 +1815,7 @@ From the CozyVTT folder, with your own backup's name in the second line and the 
 
 ```bash
 docker compose stop backend
-./backend/scripts/restore.sh ./backups/cozyvtt_20260101_030000.sql.gz
+./backend/scripts/restore.sh ./backups/mistwarden_20260101_030000.sql.gz
 git checkout v1.6.0
 docker compose up -d --build
 ```

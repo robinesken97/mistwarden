@@ -1089,11 +1089,12 @@ Instance backups (`backup-{timestamp}.zip`) are kept outside this tree, in
 directory (`backend/src/utils/backupDir.ts`). A backup is written as
 `<name>.partial` and renamed once complete; the backup list removes a partial
 file that no backup is writing. Its database dump waits in a folder of its own
-in the system's temporary directory (`cozyvtt-db-…`, made by `mkdtemp`, so only
+in the system's temporary directory (`mistwarden-db-…`, made by `mkdtemp`, so only
 the backend's user can open it), and a restore unpacks the archive into another
-(`cozyvtt-restore-…`). Each is removed when its work ends. Under Docker that
+(`mistwarden-restore-…`). Each is removed when its work ends. Under Docker that
 directory is `/tmp`, the `backend_tmp` volume, which outlives the container, so
-`scripts/start.sh` also removes any that a stopped backend left.
+`scripts/start.sh` also removes any that a stopped backend left, under the
+`cozyvtt-…` names from before the rename too.
 
 A backup and a campaign export are written by `utils/zipWriter.ts`, which
 streams the archive and opens each file only when its turn comes, so tens of
