@@ -379,8 +379,9 @@ const WILDS_DRAWINGS = [
   { kind: 'rect', color: '#ff8844', width: 4, points: [[200, 730], [600, 960]] },
   { kind: 'ellipse', color: '#cc99ff', fillColor: '#cc99ff', width: 3, points: [[180, 120], [480, 420]] },
   { kind: 'polygon', color: '#66ccff', width: 3, points: [[640, 520], [760, 470], [800, 560], [700, 600]] },
-  { kind: 'text', color: '#ffffff', width: 24, points: [[400, 1000]], text: 'Camp' },
-  { kind: 'text', color: '#ff6666', width: 24, points: [[1110, 430]], text: 'Bandits wait in the woods', audience: 'GM' },
+  // A text label's letters are its width times 4 pixels high (DrawControls).
+  { kind: 'text', color: '#ffffff', width: 8, points: [[400, 1000]], text: 'Camp' },
+  { kind: 'text', color: '#ff6666', width: 6, points: [[1060, 430]], text: 'Bandits in the woods', audience: 'GM' },
 ].map((d) => ({ audience: 'ALL', share: 'GM', ...d }));
 
 /** The wilds are revealed up to the river; the woods beyond (from column 15 on) are fogged. */
