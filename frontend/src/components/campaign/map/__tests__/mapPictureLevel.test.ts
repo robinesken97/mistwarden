@@ -1,5 +1,6 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import {
+  CLIMB_MARKER_EXPIRY_MS,
   clearClimb, clearOwnClimbs, hasLevels, holdsLittle, markClimb, nextLevel, pictureAddress, pictureLevels,
   setMapDetailLight, type PictureLevel,
 } from '../mapPictureLevel';
@@ -79,16 +80,22 @@ describe('pictureLevels and the climb marker', () => {
 
   it("does not read this page's own climb under way as a page that closed", () => {
     markClimb('abc', 8192);
-    expect(localStorage.getItem('mistwarden.mapPictureTry.abc.8192')).toBe('1');
+    expect(Number(localStorage.getItem('mistwarden.mapPictureTry.abc.8192'))).toBeGreaterThan(0);
     expect(pictureLevels(url, true).cut).toBe(false);
     clearClimb('abc', 8192);
     expect(localStorage.getItem('mistwarden.mapPictureTry.abc.8192')).toBeNull();
   });
 
   it('stops below a level a page closed while climbing to, for that picture only', () => {
-    localStorage.setItem('mistwarden.mapPictureTry.abc.8192', '1');
+    localStorage.setItem('mistwarden.mapPictureTry.abc.8192', String(Date.now() - 60_000));
     expect(pictureLevels(url, true)).toEqual({ levels: [4096], cut: true });
     expect(pictureLevels('/api/assets/maps/other', true)).toEqual({ levels: [4096, 8192], cut: false });
+  });
+
+  it('forgets a marker older than a week and climbs again', () => {
+    localStorage.setItem('mistwarden.mapPictureTry.abc.8192', String(Date.now() - CLIMB_MARKER_EXPIRY_MS - 1));
+    expect(pictureLevels(url, true)).toEqual({ levels: [4096, 8192], cut: false });
+    expect(localStorage.getItem('mistwarden.mapPictureTry.abc.8192')).toBeNull();
   });
 
   it('clears its own climbs when the page is left on purpose', () => {
