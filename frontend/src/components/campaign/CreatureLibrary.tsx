@@ -486,7 +486,8 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
                 value={crFilter}
                 onChange={(e) => setCrFilter(e.target.value)}
                 aria-label="Challenge rating"
-                className="text-xs w-28"
+                // A basis, not a width: Select's w-full would win over w-28 (cn does not merge).
+                className="text-xs basis-28 shrink-0"
               >
                 <option value="">All CR</option>
                 {CR_OPTIONS.map((cr) => (
