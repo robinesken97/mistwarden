@@ -418,6 +418,8 @@ const scenesWithTemplates = async (page) => {
   const scenes = await libraryPanel(page, 'tool-maps', 'Scenes');
   const show = scenes.getByRole('button', { name: 'Show templates' });
   if (await show.isVisible().catch(() => false)) await show.click();
+  // Off the toggle, so its hover fill is not measured as a box.
+  await page.mouse.move(0, 0);
   return scenes;
 };
 // A dialog of Campaign info, under ⋯.

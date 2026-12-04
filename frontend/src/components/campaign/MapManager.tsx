@@ -50,7 +50,9 @@ import ScenesMenu from './ScenesMenu';
 import SceneCopyDialog, { SCENE_BUTTON_PRIMARY, SCENE_BUTTON_SECONDARY, type SceneCopyKind } from './SceneCopyDialog';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
-import SlideOver, { SlideOverClose, SlideOverTitle } from '@/components/ui/SlideOver';
+import SlideOver, { SlideOverHeader } from '@/components/ui/SlideOver';
+import { SectionHeader } from '@/components/ui/PanelHeader';
+import StatusPill from '@/components/ui/StatusPill';
 import { optionalStorage } from '@/utils/optionalStorage';
 import { assetAddressVersion, extractAssetId } from '@/utils/assetUrl';
 import { pictureIsDrawn, rememberPictureAsset } from './map/paint/mapPicture';
@@ -76,8 +78,6 @@ export const SCENE_TEMPLATES_KEY = 'mistwarden.sceneTemplates';
 
 /** A scene's grid in short: "24×18 · 70 px". */
 export const sceneGridInfo = (map: CampaignMap) => `${map.width}×${map.height} · ${map.gridSize} px`;
-
-const BADGE = 'inline-flex h-5 items-center gap-1 rounded-full px-2 text-xs font-semibold';
 
 // ============================================
 // Scene card
@@ -124,12 +124,12 @@ function SceneCard({ map, state, menu, children }: SceneCardProps) {
           )}
         </div>
         <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
-          {/* Two lines at most, balanced, never cut short by an ellipsis on one line. */}
-          <h3 className="line-clamp-2 max-w-full font-heading text-base leading-5 font-bold text-brand-ink [overflow-wrap:anywhere] [text-wrap:balance]">{map.name}</h3>
+          {/* Wrapped, balanced, never cut short: the card grows with a long title. */}
+          <h3 className="max-w-full font-heading text-base leading-5 font-bold text-brand-ink [overflow-wrap:anywhere] [text-wrap:balance]">{map.name}</h3>
           <p className="whitespace-nowrap text-xs text-ink-muted">{sceneGridInfo(map)}</p>
-          {state === 'active' && <span className={cn(BADGE, 'bg-brand text-brand-text')}><CircleCheck className="w-3 h-3" aria-hidden="true" />Active</span>}
-          {state === 'preparing' && <span className={cn(BADGE, 'bg-paper text-info-ink ring-1 ring-inset ring-info-ink')}><Eye className="w-3 h-3" aria-hidden="true" />Preparing</span>}
-          {state === 'template' && <span className={cn(BADGE, 'bg-paper text-brand-ink ring-1 ring-inset ring-brand-ink')}><LayoutTemplate className="w-3 h-3" aria-hidden="true" />Template</span>}
+          {state === 'active' && <StatusPill tone="accent" icon={CircleCheck}>Active</StatusPill>}
+          {state === 'preparing' && <StatusPill tone="info" icon={Eye}>Preparing</StatusPill>}
+          {state === 'template' && <StatusPill tone="brand" icon={LayoutTemplate}>Template</StatusPill>}
         </div>
         <ScenesMenu
           label={`More for ${map.name}`}
@@ -478,16 +478,7 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
         onClose={onClose}
         className="flex h-full max-w-xl flex-col overflow-hidden bg-paper-white shadow-2xl"
       >
-        {/* Header: the panel's own, as the tab panels' */}
-        <div className="flex h-13 shrink-0 items-center gap-2 pl-4 pr-1 border-b border-ink/10">
-          <SlideOverTitle className="min-w-0 flex-1 truncate font-heading text-xl font-bold text-brand-ink">Scenes</SlideOverTitle>
-          <span className="shrink-0 text-[0.8125rem] text-ink-muted" aria-label={`${scenes.length} scenes`}>{scenes.length}</span>
-          <SlideOverClose
-            className="inline-flex size-10 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-xl text-ink-muted hover:bg-ink/5 hover:text-ink"
-            iconClassName="w-5 h-5"
-            title="Close"
-          />
-        </div>
+        <SlideOverHeader title="Scenes" count={scenes.length} countLabel={`${scenes.length} scenes`} />
 
         <div className="grid shrink-0 grid-cols-2 gap-2 px-4 pt-4">
           <button
@@ -536,9 +527,10 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
           </div>
         )}
 
-        {/* The scenes: they scroll, the templates stay pinned under them */}
-        <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain p-4">
-          <div className="text-xs font-medium text-ink-muted">Scenes</div>
+        {/* The scenes, then the templates under their own header, in one scroll:
+            pinned under the list, the templates' section cut a scene card in two. */}
+        <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain scroll-py-u8 p-4">
+          <SectionHeader title="Scenes" />
           {isLoading ? (
             <div className="flex items-center justify-center py-12">
               <Loader2 className="w-8 h-8 text-brand-ink animate-spin" aria-label="Loading scenes" />
@@ -605,48 +597,50 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
               })}
             </AnimatePresence>
           )}
-        </div>
 
-        <section
-          aria-label="Templates"
-          className={cn('flex max-h-[60%] shrink-0 flex-col gap-2 overflow-y-auto border-t border-ink/10 bg-surface px-4 pt-1', templatesOpen ? 'pb-3' : 'pb-1')}
-        >
-          <div className="flex min-h-10 pointer-coarse:min-h-11 shrink-0 items-center justify-between text-xs font-medium text-ink-muted">
-            <span>Templates ({templates.length})</span>
-            <button
-              type="button"
-              onClick={() => showTemplates(!templatesOpen)}
-              aria-expanded={templatesOpen}
-              aria-label={templatesOpen ? 'Fold templates' : 'Show templates'}
-              title={templatesOpen ? 'Fold templates' : 'Show templates'}
-              className="-mr-1 inline-flex size-10 pointer-coarse:size-11 items-center justify-center rounded-xl text-ink-muted hover:bg-ink/5 hover:text-ink focus-visible:outline-2 focus-visible:outline-brand"
-            >
-              {templatesOpen ? <ChevronDown className="w-5 h-5" aria-hidden="true" /> : <ChevronRight className="w-5 h-5" aria-hidden="true" />}
-            </button>
-          </div>
-          {templatesOpen && (
-            <>
-              {templates.length === 0 && (
-                <p className="text-[0.8125rem] leading-[18px] text-ink-muted">No templates yet. Save as template… in a scene’s ⋯ keeps one for this campaign.</p>
-              )}
-              {templates.map((map) => (
-                <SceneCard key={map.id} map={map} state="template" menu={templateMenu(map)}>
-                  <button
-                    type="button"
-                    onClick={() => { void handleUseTemplate(map); }}
-                    disabled={openingId === map.id}
-                    title="Makes a fresh copy of this template and opens it on your screen only, to prepare"
-                    className={cn(SCENE_BUTTON_SECONDARY, 'col-span-2')}
-                  >
-                    {openingId === map.id && spinner}
-                    Use template
-                  </button>
-                </SceneCard>
-              ))}
-              <p className="text-[0.8125rem] leading-[18px] text-ink-muted">Templates are never active and never reach players.</p>
-            </>
-          )}
-        </section>
+          <section aria-label="Templates" className="mt-u8 flex shrink-0 flex-col gap-2 border-t border-ink/10 pt-u8">
+            <SectionHeader
+              title="Templates"
+              count={templates.length}
+              className="min-h-10 pointer-coarse:min-h-11"
+              actions={
+                <button
+                  type="button"
+                  onClick={() => showTemplates(!templatesOpen)}
+                  aria-expanded={templatesOpen}
+                  aria-label={templatesOpen ? 'Fold templates' : 'Show templates'}
+                  title={templatesOpen ? 'Fold templates' : 'Show templates'}
+                  // Its icon on the body's 16-px edge, as the header's X is; the box hangs into the padding, so its ring is drawn inside it.
+                  className="-mr-3 pointer-coarse:-mr-3.5 inline-flex size-10 pointer-coarse:size-11 items-center justify-center rounded-xl text-ink-muted hover:bg-ink/5 hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
+                >
+                  {templatesOpen ? <ChevronDown className="w-4 h-4" aria-hidden="true" /> : <ChevronRight className="w-4 h-4" aria-hidden="true" />}
+                </button>
+              }
+            />
+            {templatesOpen && (
+              <>
+                {templates.length === 0 && (
+                  <p className="text-[0.8125rem] leading-[18px] text-ink-muted">No templates yet. Save as template… in a scene’s ⋯ keeps one for this campaign.</p>
+                )}
+                {templates.map((map) => (
+                  <SceneCard key={map.id} map={map} state="template" menu={templateMenu(map)}>
+                    <button
+                      type="button"
+                      onClick={() => { void handleUseTemplate(map); }}
+                      disabled={openingId === map.id}
+                      title="Makes a fresh copy of this template and opens it on your screen only, to prepare"
+                      className={cn(SCENE_BUTTON_SECONDARY, 'col-span-2')}
+                    >
+                      {openingId === map.id && spinner}
+                      Use template
+                    </button>
+                  </SceneCard>
+                ))}
+                <p className="text-[0.8125rem] leading-[18px] text-ink-muted">Templates are never active and never reach players.</p>
+              </>
+            )}
+          </section>
+        </div>
       </SlideOver>
 
       {/* Create scene: blank or from a picture */}
