@@ -8,6 +8,7 @@
  *     [--viewports 1440,1024t,390t] [--roles gm,ana] \
  *     [--panels Chat,Dice,Initiative,Party,Notes,Gallery,Table,Scenes] \
  *     [--out geometry-sweep]
+ *   node scripts/geometry-sweep.mjs --selftest
  *
  * --creds is a JSON file of `<role>Email` / `<role>Password` pairs (gmEmail,
  * gmPassword, anaEmail, …); each role signs in once through the API and its
@@ -32,7 +33,10 @@
  * and saves a screenshot of each panel to --out. Findings are printed by
  * panel and rule and written to <out>/findings.json; the exit code is 1
  * when there are any. Nothing is changed on the instance: it only signs in
- * and opens panels.
+ * and opens panels. Each view also prints how many controls it measured and
+ * how many focus stops it tabbed through, so a quiet view is told apart from
+ * one that measured nothing. --selftest runs the rules on a made-up panel
+ * that breaks each of them once and fails unless every rule catches it.
  */
 
 import { chromium } from '@playwright/test';
@@ -49,14 +53,15 @@ const { values: args } = parseArgs({
     roles: { type: 'string' },
     panels: { type: 'string', default: 'Chat,Dice,Initiative,Party,Notes,Gallery,Table,Scenes' },
     out: { type: 'string', default: 'geometry-sweep' },
+    selftest: { type: 'boolean', default: false },
   },
 });
-if (!args.base || !args.creds || !args.campaign) {
+if (!args.selftest && (!args.base || !args.creds || !args.campaign)) {
   console.error('Usage: node scripts/geometry-sweep.mjs --base <url> --creds <file.json> --campaign <id> [--viewports 1440,1024t,390t] [--roles gm,ana] [--panels Chat,Dice] [--out dir]');
   process.exit(2);
 }
 
-const creds = JSON.parse(fs.readFileSync(args.creds, 'utf8'));
+const creds = args.selftest ? {} : JSON.parse(fs.readFileSync(args.creds, 'utf8'));
 const allRoles = Object.keys(creds).filter((k) => k.endsWith('Email')).map((k) => k.slice(0, -'Email'.length));
 const roles = args.roles ? args.roles.split(',') : ['gm', allRoles.find((r) => r !== 'gm')].filter(Boolean);
 const HEIGHTS = { 1440: 900, 1024: 768, 390: 844 };
@@ -65,12 +70,12 @@ const viewports = args.viewports.split(',').map((v) => {
   return { name: v, width, height: HEIGHTS[width] ?? 900, touch: v.endsWith('t') };
 });
 const panels = args.panels.split(',');
-fs.mkdirSync(args.out, { recursive: true });
+if (!args.selftest) fs.mkdirSync(args.out, { recursive: true });
 
 /** Runs in the page: every rule but focus, over the open panel. */
 function measure({ touch }) {
   const root = document.querySelector('#wide-panel');
-  if (!root) return [{ rule: 'panel', detail: 'no #wide-panel on the page' }];
+  if (!root) return { findings: [{ rule: 'panel', el: '', detail: 'no #wide-panel on the page' }], controls: 0 };
   const findings = [];
   const add = (rule, el, detail) => findings.push({ rule, el: describe(el), detail });
   function describe(el) {
@@ -155,15 +160,20 @@ function measure({ touch }) {
       for (const lr of range.getClientRects()) if (lr.width > 0) atoms.push({ el, left: lr.left, right: lr.right });
     }
   }
-  let L = { gap: Infinity };
-  let R = { gap: Infinity };
-  for (const a of atoms) {
-    const box = clientBox(scrollerOf(a.el));
-    if (a.left - box.left < L.gap) L = { gap: a.left - box.left, el: a.el };
-    if (box.right - a.right < R.gap) R = { gap: box.right - a.right, el: a.el };
-  }
-  if (atoms.length && Math.abs(L.gap - R.gap) > 1.5) {
-    findings.push({ rule: 'insets', el: `left ${describe(L.el)} | right ${describe(R.el)}`, detail: `left ${L.gap.toFixed(1)} px, right ${R.gap.toFixed(1)} px` });
+  // Per region: the heading row (whose borderless buttons sit by their icons) and the body under it.
+  const header = [...root.querySelectorAll('h2')].find(shown)?.parentElement ?? null;
+  for (const [region, mine] of [['header', (el) => header?.contains(el)], ['body', (el) => !header?.contains(el)]]) {
+    let L = { gap: Infinity };
+    let R = { gap: Infinity };
+    const list = atoms.filter((a) => mine(a.el));
+    for (const a of list) {
+      const box = clientBox(scrollerOf(a.el));
+      if (a.left - box.left < L.gap) L = { gap: a.left - box.left, el: a.el };
+      if (box.right - a.right < R.gap) R = { gap: box.right - a.right, el: a.el };
+    }
+    if (list.length && Math.abs(L.gap - R.gap) > 1.5) {
+      findings.push({ rule: 'insets', el: `${region}: left ${describe(L.el)} | right ${describe(R.el)}`, detail: `left ${L.gap.toFixed(1)} px, right ${R.gap.toFixed(1)} px` });
+    }
   }
 
   // rows: a row of controls fills its box at both edges, line by line.
@@ -194,7 +204,7 @@ function measure({ touch }) {
       if (first > 1.5 || last > 1.5) add('rows', el, `line ${i + 1}: ${first.toFixed(0)} px free at the start, ${last.toFixed(0)} px at the end`);
     });
   }
-  return findings;
+  return { findings, controls: controls.length };
 }
 
 /** Runs in the page on the focused element: whether its ring is clipped, or it has none. */
@@ -227,7 +237,50 @@ function focusRing() {
   return null;
 }
 
+/** Measures the open panel, then tabs through it from its heading. */
+async function sweepView(page, touch) {
+  const { findings, controls } = await page.evaluate(measure, { touch });
+  await page.locator('#wide-panel h2').first().click({ position: { x: 2, y: 2 } }).catch(() => {});
+  const seen = new Set();
+  let stops = 0;
+  for (let i = 0; i < 60; i += 1) {
+    await page.keyboard.press('Tab');
+    const inside = await page.evaluate(() => document.querySelector('#wide-panel')?.contains(document.activeElement) ?? false);
+    if (!inside) break;
+    stops += 1;
+    const f = await page.evaluate(focusRing);
+    if (f && !seen.has(f.el)) { seen.add(f.el); findings.push(f); }
+  }
+  return { findings, controls, stops };
+}
+
 const browser = await chromium.launch();
+
+if (args.selftest) {
+  // A 320-px panel whose heading row is even and whose body breaks each rule once.
+  const page = await browser.newPage({ viewport: { width: 400, height: 600 }, hasTouch: true });
+  await page.setContent(`<section id="wide-panel" style="width:320px;font:14px sans-serif">
+    <div style="display:flex;align-items:center;height:52px;padding:0 16px"><h2 style="flex:1;margin:0;font-size:20px">Panel</h2><button style="width:44px;height:44px;border:1px solid #888">x</button></div>
+    <div style="padding:16px 24px 16px 16px">
+      <div style="height:20px;border:1px solid #888"></div>
+      <div style="display:flex;gap:8px"><span>Show to</span><button style="width:30px;height:30px;border:1px solid #888">a</button><button style="width:30px;height:30px;border:1px solid #888">b</button></div>
+      <p style="font-size:10px">tiny</p>
+      <div style="overflow:hidden;width:100px"><button style="width:100px;height:44px;outline-offset:2px">c</button></div>
+    </div></section>`);
+  const { findings, stops } = await sweepView(page, true);
+  await browser.close();
+  for (const f of findings) console.log(`  ${f.rule}  ${f.el}  ${f.detail}`);
+  console.log(`  ${stops} focus stops`);
+  const missed = ['insets', 'rows', 'touch', 'text', 'focus'].filter((rule) => !findings.some((f) => f.rule === rule));
+  const header = findings.some((f) => f.rule === 'insets' && f.el.startsWith('header'));
+  if (missed.length || header) {
+    console.error(`selftest failed:${missed.length ? ` not caught: ${missed.join(', ')}` : ''}${header ? ' the even heading row was flagged' : ''}`);
+    process.exit(1);
+  }
+  console.log('selftest passed: every rule caught its break');
+  process.exit(0);
+}
+
 const states = {};
 for (const role of roles) {
   const ctx = await browser.newContext({ baseURL: args.base });
@@ -238,7 +291,7 @@ for (const role of roles) {
 }
 
 const report = [];
-let views = 0;
+const counts = [];
 for (const role of roles) {
   for (const vp of viewports) {
     const ctx = await browser.newContext({ baseURL: args.base, storageState: states[role], viewport: { width: vp.width, height: vp.height }, hasTouch: vp.touch });
@@ -256,21 +309,11 @@ for (const role of roles) {
       // A press on the open tab folds its panel.
       if ((await tab.getAttribute('aria-selected')) !== 'true') await tab.click();
       await page.waitForTimeout(800);
-      views += 1;
-      const found = await page.evaluate(measure, { touch: vp.touch });
-      // focus: start from the panel's heading, Tab through what is inside it.
-      await page.locator('#wide-panel h2').first().click({ position: { x: 2, y: 2 } }).catch(() => {});
-      const seen = new Set();
-      for (let i = 0; i < 60; i += 1) {
-        await page.keyboard.press('Tab');
-        const inside = await page.evaluate(() => document.querySelector('#wide-panel')?.contains(document.activeElement) ?? false);
-        if (!inside) break;
-        const f = await page.evaluate(focusRing);
-        if (f && !seen.has(f.el)) { seen.add(f.el); found.push(f); }
-      }
-      await page.keyboard.press('Escape');
+      // Before tabbing, which scrolls the panel.
       await page.screenshot({ path: path.join(args.out, `${role}-${vp.name}-${panel}.png`) });
-      for (const f of found) report.push({ where, ...f });
+      const { findings, controls, stops } = await sweepView(page, vp.touch);
+      counts.push(`${where}: ${controls} controls, ${stops} focus stops`);
+      for (const f of findings) report.push({ where, ...f });
     }
     await ctx.close();
   }
@@ -288,5 +331,6 @@ for (const [where, list] of byPanel) {
     if (items.length > 6) console.log(`    … ${items.length - 6} more in findings.json`);
   }
 }
-console.log(`\n${failures.length} findings over ${views} panel views; screenshots and findings.json in ${args.out}`);
+console.log(`\nMeasured:\n  ${counts.join('\n  ')}`);
+console.log(`\n${failures.length} findings over ${counts.length} panel views; screenshots and findings.json in ${args.out}`);
 process.exit(failures.length ? 1 : 0);
