@@ -1931,7 +1931,7 @@ Before going live:
 - [ ] **Visitor addresses** — CozyVTT sees each visitor's own address, not your tunnel's or proxy's. Check it as described in [Visitor addresses and sign-in limits](#visitor-addresses-and-sign-in-limits)
 - [ ] **Stable update plan** — You watch the [CozyVTT repo](https://github.com/CheekyChinchilla/CozyVTT) for releases and apply security patches promptly (no auto-update is bundled — that's your choice)
 - [ ] **Vulnerability reporting path** — You've read [SECURITY.md](../SECURITY.md) and know how to report issues responsibly
-- [ ] **Credits reachable**: if other people use your instance, **About CozyVTT** still opens from the sign-in page, the dashboard, the profile page and a campaign's **Campaign Info** panel. The licences of the game rules CozyVTT uses ask for their credits wherever the rules are used, and that window is where CozyVTT shows them. If you change the app, keep the window and its credits as they are (see [Credits](USER_GUIDE.md#credits))
+- [ ] **Credits reachable**: if other people use your instance, **About Mistwarden** still opens from the sign-in page, the dashboard, the profile page and a campaign's **Campaign Info** panel. The licences of the game rules Mistwarden uses ask for their credits wherever the rules are used, and that window is where Mistwarden shows them. If you change the app, keep the window and its credits as they are (see [Credits](USER_GUIDE.md#credits))
 - [ ] **Origin hidden (optional but recommended)** — Instance is fronted by a Cloudflare Tunnel, Tailscale Funnel, or equivalent so the server's real IP is never exposed (see below)
 
 ---

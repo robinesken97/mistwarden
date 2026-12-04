@@ -1,5 +1,8 @@
+// Modified for Mistwarden on 2026-12-04: the lines speak as Mistwarden, and
+// its own ORC statements credit CozyVTT's Adapted Licensed Material.
+
 /**
- * The credits for the game rules CozyVTT uses, as About CozyVTT, the
+ * The credits for the game rules Mistwarden uses, as About Mistwarden, the
  * Creature Library and the Spell Library show them. GAME_CONTENT_NOTICES.md has the full notices;
  * every line here is a line of it, and of Section 2 of
  * THIRD_PARTY_NOTICES.txt, word for word. The backend's documentedFacts test
@@ -23,7 +26,7 @@ export const SRD_ATTRIBUTION =
  * given as it writes it.
  */
 export const SRD_MODIFIED =
-  `CozyVTT has reformatted this material and, in places, reworded it.`;
+  `CozyVTT and Mistwarden have reformatted this material and, in places, reworded it.`;
 
 /** The ORC licence's own lead-in to the material a product is based on. */
 const BASED_ON =
@@ -36,7 +39,7 @@ export const GAME_CONTENT_NOTICES: readonly { system: string; lines: readonly st
     lines: [
       SRD_ATTRIBUTION,
       SRD_MODIFIED,
-      `The creatures and spells an administrator imports reach CozyVTT through Open5e (https://open5e.com), a community project that serves the SRD 5.1 in a structured form. Our thanks to the people who maintain it.`,
+      `The SRD 5.1 creatures and spells an administrator imports reach Mistwarden through Open5e (https://open5e.com), a community project that serves the SRD 5.1 in a structured form. Our thanks to the people who maintain it.`,
     ],
   },
   {
@@ -54,19 +57,25 @@ export const GAME_CONTENT_NOTICES: readonly { system: string; lines: readonly st
       `This product is licensed under the ORC License held in the Library of Congress at TX 9-307-067 and available online at various locations including www.chaosium.com/orclicense, www.azoralaw.com/orclicense, www.gencon.com/orclicense and others. All warranties are disclaimed as set forth therein.`,
       BASED_ON,
       `"Basic Roleplaying: Universal Game Engine," copyright © 2024 Chaosium Inc., by Jason Durall and Steve Perrin.`,
-      `CozyVTT's Horror d100 sheet follows this document's rules for a character, in CozyVTT's own words.`,
+      `Mistwarden's Horror d100 sheet follows this document's rules for a character, in its own words rather than the document's.`,
     ],
   },
 ];
 
-/** What the ORC licence asks CozyVTT to say of its own material, beside the two ORC notices. */
-export const COZYVTT_ORC_STATEMENTS: readonly string[] = [
-  `Reserved Material elements in this product include, but may not be limited to: CozyVTT's name, logo, mascot, artwork and visual themes, and all elements designated as Reserved Material under the ORC License.`,
+/**
+ * What the ORC licence asks Mistwarden to say of its own material, beside the
+ * two ORC notices: its Reserved Material, that it designates none of it as
+ * Licensed Material, the upstream work its Adapted Licensed Material comes
+ * from (CozyVTT, credited as CozyVTT asks), and how to credit Mistwarden.
+ */
+export const MISTWARDEN_ORC_STATEMENTS: readonly string[] = [
+  `Reserved Material elements in this product include, but may not be limited to: Mistwarden's name and logo, and all elements designated as Reserved Material under the ORC License.`,
   `This product contains no Expressly Designated Licensed Material.`,
-  `CozyVTT's code is under the AGPL-3.0. The rules it expresses in the files listed in docs/GAME_SYSTEMS.md are Adapted Licensed Material, which CozyVTT offers under the ORC License.`,
-  `If you use our Licensed Material in your own published works, please credit us as follows: CozyVTT, © 2026 CozyVTT Development Team, https://github.com/CheekyChinchilla/CozyVTT.`,
+  `Mistwarden's code is under the AGPL-3.0. The rules it expresses in the files listed in docs/GAME_SYSTEMS.md are Adapted Licensed Material, which Mistwarden offers under the ORC License.`,
+  `Mistwarden's Adapted Licensed Material is based on CozyVTT's, which CozyVTT asks to be credited as follows: CozyVTT, © 2026 CozyVTT Development Team, https://github.com/CheekyChinchilla/CozyVTT.`,
+  `If you use our Licensed Material in your own published works, please credit us as follows: Mistwarden, © 2026 Mistwarden contributors, https://github.com/robinesken97/mistwarden.`,
 ];
 
 /** Said once, above the credits. */
 export const INDEPENDENT_PRODUCT =
-  `CozyVTT is an independent product. It is not affiliated with, endorsed, sponsored or approved by any game publisher.`;
+  `Mistwarden is an independent product. It is not affiliated with, endorsed, sponsored or approved by any game publisher.`;

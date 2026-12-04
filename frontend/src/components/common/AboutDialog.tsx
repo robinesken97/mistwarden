@@ -4,8 +4,11 @@
 //
 // Modified for Mistwarden on 2026-11-24: titled for Mistwarden, says it is
 // based on CozyVTT, and links the Mistwarden source code.
+// Modified for Mistwarden on 2026-12-04: the licence notices and the credits
+// speak as Mistwarden; CozyVTT is named as its base and credited for the ORC
+// material Mistwarden takes from it.
 //
-// CozyVTT's licence and where its source code is, and the credits the
+// Mistwarden's licence and where its source code is, and the credits the
 // licences of the game rules ask for wherever those rules are used. It does
 // not show the version: the sign-in page is public, and an exact version tells
 // anyone which instances have not taken a fix. The credits are constants/gameContentNotices.ts, word for word.
@@ -18,7 +21,7 @@ import { Info } from 'lucide-react';
 import Modal from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
 import NoticeText from '@/components/common/NoticeText';
-import { COZYVTT_ORC_STATEMENTS, GAME_CONTENT_NOTICES, INDEPENDENT_PRODUCT } from '@/constants/gameContentNotices';
+import { GAME_CONTENT_NOTICES, INDEPENDENT_PRODUCT, MISTWARDEN_ORC_STATEMENTS } from '@/constants/gameContentNotices';
 import { cn } from '@/utils/cn';
 
 /** The licence's text, which the window links. */
@@ -76,14 +79,14 @@ export default function AboutDialog({ open, onClose }: AboutDialogProps) {
           </p>
           {/* The notices the licence asks a program to show: that it may be passed on under the licence, with no warranty, and where the licence is. */}
           <p>
-            CozyVTT is free software: you can redistribute it and modify it under the terms of the{' '}
+            Mistwarden is free software: you can redistribute it and/or modify it under the terms of the{' '}
             <a href={LICENCE_URL} target="_blank" rel="noopener noreferrer" className={LINK_CLASS}>
               GNU Affero General Public License v3.0
             </a>
             , as published by the Free Software Foundation.
           </p>
           <p>
-            CozyVTT is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the
+            Mistwarden is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the
             implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero General Public
             License for more details.
           </p>
@@ -96,7 +99,7 @@ export default function AboutDialog({ open, onClose }: AboutDialogProps) {
 
         <div className="space-y-4 border-t border-brand/15 pt-4">
           <p>
-            The open game rules CozyVTT&apos;s sheets draw on are not under its licence. Each is credited here as its
+            The open game rules Mistwarden&apos;s sheets draw on are not under its licence. Each is credited here as its
             own licence asks.
           </p>
           <NoticeText text={INDEPENDENT_PRODUCT} />
@@ -107,8 +110,8 @@ export default function AboutDialog({ open, onClose }: AboutDialogProps) {
               ))}
             </Part>
           ))}
-          <Part title="CozyVTT's own material">
-            {COZYVTT_ORC_STATEMENTS.map((line) => (
+          <Part title="Mistwarden's own material">
+            {MISTWARDEN_ORC_STATEMENTS.map((line) => (
               <NoticeText key={line} text={line} className="text-xs" />
             ))}
           </Part>
