@@ -33,7 +33,7 @@ it('makes the roll and says nothing more when it is made', async () => {
   await act(async () => { made = await result.current({ expression: '1d20+5', purpose: 'Athletics', characterName: 'Corvel' }); });
 
   expect(made).toBe(true);
-  expect(rollDice).toHaveBeenCalledWith({ expression: '1d20+5', purpose: 'Athletics', characterName: 'Corvel' });
+  expect(rollDice).toHaveBeenCalledWith({ expression: '1d20+5', purpose: 'Athletics', characterName: 'Corvel', kind: 'custom', label: 'Athletics' });
   expect(showToast).not.toHaveBeenCalled();
 });
 

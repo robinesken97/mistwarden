@@ -42,6 +42,8 @@ export interface RollSent {
   result: number;
   breakdown: RollResult;
   purpose: string | null;
+  kind: string | null;
+  label: string | null;
   timestamp: string;
   secret: boolean;
   /** GMs' copies only: the token's own name, where `characterName` hides it. */
@@ -88,7 +90,8 @@ export async function rollForMember(
   if (!parsed.success) {
     return { ok: false, status: 400, error: parsed.error.issues[0]?.message ?? 'Dice expression required' };
   }
-  const { expression, purpose, tokenId, mapId } = parsed.data;
+  const { expression, tokenId, mapId } = parsed.data;
+  const kind = parsed.data.kind ?? null;
 
   // Validate expression syntax (without rolling)
   try {
@@ -106,6 +109,11 @@ export async function rollForMember(
   const masked = characterRollPublicName(token, roller.userId);
   const characterName = masked ?? parsed.data.characterName ?? null;
   const realName = masked && token?.name ? token.name : null;
+  // The purpose and label are sent to the table too: a client that put the
+  // kept name into them ("Goblin Initiative") gets the placeholder there.
+  const redact = (text: string | null | undefined) => (text && realName ? text.split(realName).join(masked) : text) || null;
+  const purpose = redact(parsed.data.purpose);
+  const label = redact(parsed.data.label);
   // A hidden token's roll would tell the table something hidden acts: secret
   // unless the roller said otherwise (Mistwarden, 2026-12-04).
   const secret = parsed.data.secret ?? token?.visible === false;
@@ -130,6 +138,8 @@ export async function rollForMember(
       characterName: characterName || null,
       realName,
       purpose: purpose || null,
+      kind,
+      label,
       secret, // Mark as secret for visibility filtering
     },
   });
@@ -161,6 +171,8 @@ export async function rollForMember(
     result: rollResult.total,
     breakdown: rollResult,
     purpose: purpose || null,
+    kind,
+    label,
     timestamp: diceRoll.rolledAt.toISOString(),
     secret,
   };

@@ -57,6 +57,9 @@
   --color-warning-ink: rgb(var(--rgb-warning-ink));
   --color-info: rgb(var(--rgb-info));
   --color-info-ink: rgb(var(--rgb-info-ink));
+  /* The dice log's damage and check kinds. */
+  --color-damage-ink: rgb(var(--rgb-damage-ink));
+  --color-check-ink: rgb(var(--rgb-check-ink));
 
   /* ── Colour names the components use (the same channels as the theme tokens above) ── */
   --color-moss-green: rgb(var(--rgb-brand));
@@ -451,6 +454,8 @@
     --rgb-warning-ink: 236 174 66;
     --rgb-info: 37 99 190;
     --rgb-info-ink: 129 170 230;
+    --rgb-damage-ink: 224 148 192;
+    --rgb-check-ink: 41 201 215;
     --rgb-token-player: 59 130 246;
     --rgb-token-player-ink: 142 181 250;
     --rgb-token-hostile: 239 68 68;

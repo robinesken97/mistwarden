@@ -131,6 +131,26 @@ describe('a roll for a token whose name is kept from the table', () => {
     expect(await prisma.diceRoll.findUniqueOrThrow({ where: { id: gmRoll.id as string } })).toMatchObject({ characterName: 'Unknown creature', realName: SECRET_NAME });
   });
 
+  it('puts the placeholder for the name in the purpose and label too, and keeps the kind', async () => {
+    const heard = [waitForEvent<Payload>(p1, 'dice.rolled'), waitForEvent<Payload>(p2, 'dice.rolled')];
+    const toGm = waitForEvent<Payload>(gm, 'dice.rolled');
+    gm.emit('dice.roll', { expression: '1d20', purpose: `${SECRET_NAME} Initiative`, kind: 'initiative', label: SECRET_NAME, tokenId: 'veiled', mapId });
+    for (const roll of await Promise.all(heard)) {
+      expect(roll).toMatchObject({ purpose: 'Unknown creature Initiative', kind: 'initiative', label: 'Unknown creature' });
+      expectMasked(roll);
+    }
+    const gmRoll = await toGm;
+    const history = await playerRest.get(`${base()}/dice-rolls`);
+    const replayed = history.body.rolls.find((r: Payload) => r.id === gmRoll.id);
+    expect(replayed).toMatchObject({ kind: 'initiative', label: 'Unknown creature' });
+    expectMasked(replayed);
+  });
+
+  it('refuses a kind it does not know', async () => {
+    const res = await gmRest.post(`${base()}/dice-rolls`).send({ expression: '1d20', kind: 'spell' });
+    expect(res.status).toBe(400);
+  });
+
   it('keeps the client\'s label and stores no real name for a token the table may name', async () => {
     const heard = waitForEvent<Payload>(p1, 'dice.rolled');
     const res = await gmRest.post(`${base()}/dice-rolls`).send({ expression: '1d20', characterName: 'Wolf', tokenId: 'plain', mapId });

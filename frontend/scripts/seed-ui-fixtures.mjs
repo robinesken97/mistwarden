@@ -14,7 +14,9 @@
  * one among them; chat messages and a whisper; a combat with combatants; a
  * GM note and a player's own note; and dice rolls that stress the dice log
  * (a long roller name and purpose, many dice, a d20 crit and fumble, a
- * secret roll). It never deletes or changes what is already there, and it
+ * secret roll), and one roll of each kind the log colours: advantage,
+ * disadvantage, a natural 20 and 1 on one d20, a d100, a long label, a hidden
+ * token's secret roll, initiative, a hit die and a free roll of many terms. It never deletes or changes what is already there, and it
  * does not switch the current map.
  */
 
@@ -195,6 +197,30 @@ for (const [purpose, expression, want] of [['Fixture: attack (a natural 20)', '3
     const { roll: r } = await roll({ expression, characterName: 'Fixture Bandit', purpose });
     if (keptD20(r) === want) { done.push(`d20 ${want}`); break; }
     if (keptD20(r) === undefined) throw new Error(`Cannot read the kept d20 of a roll: ${JSON.stringify(r).slice(0, 300)}`);
+  }
+}
+
+// One roll per kind, as the sheets send them (kind and label beside the purpose).
+// `want` rolls one d20 again until it lands (about 1 in 20 a try; the misses stay in the log).
+const lurker = tokenIds['Fixture Lurker'];
+const KINDS = [
+  { expression: '2d20kh1+5', characterName: 'Fixture Ranger', kind: 'attack', label: 'Longsword', purpose: 'Longsword Attack (Advantage)' },
+  { expression: '2d20kl1+3', characterName: 'Fixture Guard', kind: 'save', label: 'Dexterity', purpose: 'Dexterity Saving Throw (Disadvantage)' },
+  { expression: '1d20+4', characterName: 'Fixture Ranger', kind: 'check', label: 'Perception', purpose: 'Perception Check', want: 20 },
+  { expression: '8d6+5', characterName: 'Fixture Ranger', kind: 'damage', label: 'Fireball', purpose: 'Fireball Damage' },
+  { expression: '1d20+6', characterName: 'Fixture Guard', kind: 'attack', label: 'Shortbow', purpose: 'Shortbow Attack', want: 20 },
+  { expression: '1d20+1', kind: 'save', label: 'Wisdom', purpose: 'Wisdom Saving Throw', tokenId: lurker, mapId, want: 1 },
+  { expression: '1d100', characterName: 'Old Pell the Ferryman Who Remembers Every Crossing', kind: 'check', label: 'Climb · target 45 %', purpose: 'Climb — target: 45%' },
+  { expression: '2d20kh1+7', characterName: 'Fixture Ranger', kind: 'attack', label: 'Flame-tongued Longsword (Two-handed, versatile)', purpose: 'Flame-tongued Longsword (Two-handed, versatile) Attack (Advantage)' },
+  { expression: '1d20+2', characterName: 'Fixture Bandit', kind: 'initiative', label: 'Fixture Bandit', purpose: 'Fixture Bandit Initiative' },
+  { expression: '1d10+2', characterName: 'Fixture Guard', kind: 'hitdie', label: 'Fighter', purpose: 'Spend a Hit Die (Fighter)' },
+  { expression: '2d6+1d4+2', characterName: null, purpose: 'Free roll' },
+];
+for (const { want, ...body } of KINDS) {
+  if (rolled(body.purpose).some((r) => want === undefined || keptD20(r) === want)) continue;
+  for (let tries = 0; tries < (want ? 40 : 1); tries++) {
+    const { roll: r } = await roll(body);
+    if (want === undefined || keptD20(r) === want) { done.push(`${body.kind ?? 'free'} ${body.label ?? body.purpose}`); break; }
   }
 }
 

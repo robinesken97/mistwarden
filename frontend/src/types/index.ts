@@ -1510,6 +1510,9 @@ export interface DiceRollEvent {
   expression: string;
   characterName?: string;
   purpose?: string;
+  /** What the roll is (attack, save, ...) and what for without that word; a free roll sends neither. */
+  kind?: string;
+  label?: string;
   /** Omitted: secret when the token rolled for is hidden, else public. */
   secret?: boolean;
   /** The token rolled for, on its map: the server names the roll by it. */
@@ -1539,6 +1542,9 @@ export interface DiceRolledEvent {
   result: number;
   breakdown: DiceRollBreakdown;
   purpose: string | null;
+  /** Null for free rolls and rolls from before kinds; the log then reads `purpose`. */
+  kind?: string | null;
+  label?: string | null;
   timestamp: string;
   secret?: boolean;
   /** GM only: the token's own name where `characterName` is the placeholder. */

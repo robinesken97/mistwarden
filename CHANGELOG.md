@@ -15,11 +15,13 @@ Fixes from the first table test of 1.1.0.
 - Friendly tokens are drawn in a forest green instead of teal, everywhere the disposition colour shows; it stays darker than the HP bar's green.
 - The rail's **Grid** cell is drawn pressed only while its popover is open, and only one rail popover or card is open at a time (opening one closes the others and disarms **Ping**).
 - Dashboard: the practice campaign is no longer listed under **Your Campaigns** (open it with **Practice campaign**); the owner or an admin can delete a campaign from its card.
+- Dice log: each roll is a card with a coloured edge and word for its kind (attack, save, check, damage, initiative, hit die), what it was for, an **Advantage**/**Disadvantage** pill, each die as a tile (the kept die outlined, the dropped one struck through) and the expression; the total stays large on the right, with **Critical Hit!**, **Critical Success!** or **Critical Miss!** under it for a natural 20 or 1 on a single d20. Rolls now store their kind and label; older rows are read from their purpose. The MCP `roll_dice` tool takes an optional kind and label.
 - Practice campaign: Wolf and Skeleton carry the stat block of the instance's creature of the same name (the SRD one first, else one imported for the whole instance); a reset brings it to an existing practice campaign.
 
 ### Fixed
 
 - Alignment and spacing: Dice tab rows and roll history, dialogs (title, close button, icon, buttons), the token card's padding, the Party panel, the Gallery list and the panels' content inset (now under the panel title), the Spell area number fields (no native spin arrows beside the select).
+- A public roll for a token whose name is hidden no longer carries the name in its purpose or label; the server replaces it with *Unknown creature*, as it already did for the roller's name.
 - Hidden tokens show on the GM's map at three quarters instead of half, with a dashed ring besides the red dot, so they stand out on dark maps.
 - The AI writing help card no longer cuts off the focus ring of its request field at the sides.
 - The stat block card's header keeps the same space above the name as at its sides.

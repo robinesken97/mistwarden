@@ -574,6 +574,9 @@ export const STATE_HUES = {
   success: '34 139 68',
   warning: '191 129 20',
   info: '37 99 190',
+  // The dice log's damage and check rolls (rollKinds.ts).
+  damage: '200 60 140',
+  check: '30 150 160',
 } as const;
 
 /**
@@ -637,6 +640,8 @@ export function deriveReadableTokens(colors: ThemeColors): Record<string, string
     '--rgb-warning-ink': ensureReadableOnAll(STATE_HUES.warning, andItsTint(STATE_HUES.warning)),
     '--rgb-info': STATE_HUES.info,
     '--rgb-info-ink': ensureReadableOnAll(STATE_HUES.info, andItsTint(STATE_HUES.info)),
+    '--rgb-damage-ink': ensureReadableOnAll(STATE_HUES.damage, andItsTint(STATE_HUES.damage)),
+    '--rgb-check-ink': ensureReadableOnAll(STATE_HUES.check, andItsTint(STATE_HUES.check)),
     // The map's token colours (utils/tokenColours.ts), fixed in every theme,
     // each with a readable shade for text in the panels.
     ...Object.fromEntries((['player', 'hostile', 'friendly', 'neutral', 'object'] as const).flatMap((kind) => [
