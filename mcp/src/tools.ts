@@ -233,7 +233,7 @@ export function registerTools(server: McpServer, ctx: Context): string[] {
 
   // ---- Backup ----
 
-  tool('create_backup', `Download an export of the campaign (maps with their pictures, tokens, notes) to a local folder. The gallery is not in it: a picture shown only in the gallery is lost with its file, and a map picture keeps its file but not its gallery name, folder or sharing. Nor are the instance's imported creatures and spells (undo an import with delete_imported_creatures / delete_imported_spells). ${BACKUP_FIRST} The delete tools refuse without a recent one. The server allows only a few exports per hour.`, { campaignId: campaignIdArg }, async ({ campaignId }) => {
+  tool('create_backup', `Download an export of the campaign (maps with their pictures, tokens, notes) to a local folder. The gallery is not in it: a picture shown only in the gallery is lost with its file, and a map picture keeps its file but not its gallery name, folder or sharing. Nor are the instance's imported creatures, spells and items (undo an import with delete_imported_creatures / delete_imported_spells / delete_imported_items). ${BACKUP_FIRST} The delete tools refuse without a recent one. The server allows only a few exports per hour.`, { campaignId: campaignIdArg }, async ({ campaignId }) => {
     const { campaign, manifest } = await campaignAsGm(ctx, campaignId);
     const started = Date.now();
     const res = await ctx.api.request('GET', `/api/campaigns/${campaignId}/export`);
@@ -843,6 +843,47 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     return ctx.api.json('GET', `/api/campaigns/${campaignId}/spells/${spellId}`);
   }, true);
 
+  interface Item { id: string; name: string; source: string; kind: string; subtype: string | null; rarity: string | null; costCp: number | null; weightLb: number | null; requiresAttunement: boolean; hidden: boolean; baseItemId: string | null }
+
+  tool('search_items', 'Search the items this campaign may use (the instance\'s, imported ones included, and the campaign\'s own; a campaign\'s override listed in place of the item it changes), filtered here by name, kind and rarity: id, name, source, kind, subtype, rarity (null for a mundane item), cost in copper (costCp; a 5E sheet\'s value is costCp / 100 gp), weight, attunement, hidden.', {
+    campaignId: campaignIdArg,
+    query: z.string().max(200).optional().describe('Part of the name.'),
+    kind: z.string().max(20).optional().describe('weapon, armor, shield, gear, tool, mount, vehicle, trade, wondrous, potion, ring, rod, scroll, staff or wand.'),
+    rarity: z.string().max(20).optional().describe('common, uncommon, rare, very rare, legendary, artifact or varies.'),
+    limit: z.number().int().min(1).max(200).optional().describe('Default 50.'),
+  }, async ({ campaignId, query, kind, rarity, limit }) => {
+    await campaignAsGm(ctx, campaignId);
+    const needle = query?.toLocaleLowerCase();
+    const { items } = await ctx.api.json<{ items: Item[] }>('GET', `/api/campaigns/${campaignId}/items`);
+    const found = items.filter((i) => (!needle || i.name.toLocaleLowerCase().includes(needle)) && (!kind || i.kind === kind) && (!rarity || i.rarity === rarity));
+    return {
+      total: found.length,
+      items: found.slice(0, limit ?? 50).map((i) => ({
+        id: i.id, name: i.name, source: i.source, kind: i.kind, subtype: i.subtype, rarity: i.rarity, costCp: i.costCp, weightLb: i.weightLb,
+        requiresAttunement: i.requiresAttunement, hidden: i.hidden, overrides: i.baseItemId,
+      })),
+    };
+  }, true);
+
+  tool('get_item', 'One item in full, with its description. An instance item the campaign overrides answers as its override.', { campaignId: campaignIdArg, itemId: id('Item id (from search_items).') }, async ({ campaignId, itemId }) => {
+    await campaignAsGm(ctx, campaignId);
+    return ctx.api.json('GET', `/api/campaigns/${campaignId}/items/${itemId}`);
+  }, true);
+
+  tool('give_item', 'Give a 5E character of the campaign an item from the library: a new inventory row copied from it, or more of one the character holds already. A hidden item becomes visible to that character\'s player. Players see the change at once; an editor open on the sheet must reload. Needs MISTWARDEN_MCP_COGM=1.', {
+    campaignId: campaignIdArg, characterId: id('Character id (from list_characters).'), itemId: id('Item id (from search_items).'),
+    quantity: z.number().int().min(1).max(10_000).optional().describe('Default 1.'),
+  }, async ({ campaignId, characterId, itemId, quantity }) => {
+    await campaignAsGm(ctx, campaignId);
+    if (!ctx.settings.coGm) throw new GuardError('Refused: giving items changes a player\'s sheet at the table. Start the server with MISTWARDEN_MCP_COGM=1.');
+    assertUuid(characterId, 'characterId');
+    assertUuid(itemId, 'itemId');
+    const { character: _sheet, ...given } = await ctx.api.json<Record<string, unknown>>('POST', `/api/campaigns/${campaignId}/characters/${characterId}/inventory`, {
+      json: { itemId, quantity: quantity ?? 1 },
+    });
+    return given;
+  });
+
   // ---- Spell areas (game state) ----
 
   const areaLook = {
@@ -1163,8 +1204,18 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     json: { markdown: await importBody(a.path), sourceTag: a.sourceTag, dryRun: a.dryRun ?? true },
   })));
 
-  for (const [name, route, what] of [['delete_imported_creatures', '/api/creatures/imported/', 'creatures'], ['delete_imported_spells', '/api/spells/imported/', 'spells']] as const) {
-    tool(name, `Delete every ${what} imported under a sourceTag. Cannot be undone; needs confirm: true. ${INSTANCE}`, {
+  tool('import_items_markdown', `Import items from a Markdown file under MISTWARDEN_MCP_FILE_ROOT into the instance's items, under a sourceTag: equipment tables (a name and a Cost column) and magic item entries (a heading, then a type line such as "Wondrous item, rare (requires attunement)"). DRY RUN by default (dryRun: true): answers what would be imported, updated, left unchanged, skipped and refused; call again with dryRun: false to write. ${INSTANCE}`, {
+    path: z.string().max(1000), sourceTag, dryRun: z.boolean().optional().describe('Default true.'),
+  }, async (a) => importReport(await ctx.api.json('POST', '/api/items/import-markdown', {
+    json: { markdown: await importBody(a.path), sourceTag: a.sourceTag, dryRun: a.dryRun ?? true },
+  })));
+
+  for (const [name, route, what, more] of [
+    ['delete_imported_creatures', '/api/creatures/imported/', 'creatures', ''],
+    ['delete_imported_spells', '/api/spells/imported/', 'spells', ''],
+    ['delete_imported_items', '/api/items/imported/', 'items', ' Campaigns\' overrides of them stay, as items of their own.'],
+  ] as const) {
+    tool(name, `Delete every ${what} imported under a sourceTag. Cannot be undone; needs confirm: true.${more} ${INSTANCE}`, {
       sourceTag, confirm: z.literal(true).describe('Must be true.'),
     }, async (a) => ctx.api.json('DELETE', `${route}${a.sourceTag}`));
   }
