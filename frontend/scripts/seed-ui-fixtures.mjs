@@ -81,7 +81,10 @@ function gradientPng(w, h) {
 const gm = await signIn('gm');
 const player = await signIn(playerRole);
 const { campaign } = await gm.call('GET', C);
-const playerMember = campaign.memberships.find((m) => m.user?.email === creds[`${playerRole}Email`]) ?? campaign.memberships.find((m) => m.role === 'PLAYER');
+// The campaign's members carry no email: the player is who their own session says.
+const me = await player.call('GET', '/api/auth/me');
+const playerMember = campaign.memberships.find((m) => m.userId === (me.user ?? me).id);
+if (!playerMember) throw new Error(`${playerRole} is not a member of the campaign`);
 const mapId = campaign.currentMapId;
 if (!mapId) throw new Error('The campaign has no current map');
 const done = [];
