@@ -335,19 +335,19 @@ export default function CampaignRoster() {
 
   return (
     <>
-    <div data-tour="roster" className="glass-panel p-4 space-y-4">
+    <div data-tour="roster" className="glass-panel p-u16 space-y-u16">
       {/* Header */}
-      <div className="flex items-center gap-2 pb-2 border-b border-moss-green/20">
+      <div className="flex items-center gap-u8 pb-u8 border-b border-moss-green/20">
         <Users className="w-5 h-5 text-brand-ink" />
         <h3 className="text-lg font-semibold text-brand-ink">Campaign Roster</h3>
       </div>
 
       {loading ? (
-        <div className="text-center py-4">
+        <div className="text-center py-u16">
           <p className="text-sm text-warm-gray">Loading roster...</p>
         </div>
       ) : roster.length === 0 && loadFailed ? (
-        <div className="text-center py-4 space-y-2">
+        <div className="text-center py-u16 space-y-u8">
           <p className="text-sm text-warm-gray">The roster could not be loaded.</p>
           <button
             type="button"
@@ -358,18 +358,18 @@ export default function CampaignRoster() {
           </button>
         </div>
       ) : roster.length === 0 ? (
-        <div className="text-center py-4">
+        <div className="text-center py-u16">
           <p className="text-sm text-warm-gray">No members yet</p>
         </div>
       ) : (
-        <div className="space-y-4">
+        <div className="space-y-u16">
           {/* GM Section */}
           {groupedRoster.GM.length > 0 && (
             <div>
-              <h4 className="text-xs font-semibold text-brand-ink uppercase tracking-wider mb-2">
+              <h4 className="text-xs font-semibold text-brand-ink uppercase tracking-wider mb-u8">
                 {CAMPAIGN_ROLE_LABEL[CampaignRole.GM]}
               </h4>
-              <div className="space-y-2">
+              <div className="space-y-u8">
                 {groupedRoster.GM.map((member) => (
                   <MemberCard key={member.userId} member={member} getRoleIcon={getRoleIcon} onCharacterClick={handleCharacterClick} onCharacterMenu={handleCharacterMenu} coarsePointer={coarsePointer} isGM={userRole === 'GM'} currentUserId={user?.id ?? ''} canAdjustOwn={userMembership?.role === 'PLAYER'} characterHpCache={characterHpCache} onHpDelta={handleHpDelta} isOnline={onlineUserIds.has(member.userId)} />
                 ))}
@@ -380,10 +380,10 @@ export default function CampaignRoster() {
           {/* Players Section */}
           {groupedRoster.PLAYER.length > 0 && (
             <div>
-              <h4 className="text-xs font-semibold text-brand-ink uppercase tracking-wider mb-2">
+              <h4 className="text-xs font-semibold text-brand-ink uppercase tracking-wider mb-u8">
                 Players
               </h4>
-              <div className="space-y-2">
+              <div className="space-y-u8">
                 {groupedRoster.PLAYER.map((member) => (
                   <MemberCard key={member.userId} member={member} getRoleIcon={getRoleIcon} onCharacterClick={handleCharacterClick} onCharacterMenu={handleCharacterMenu} coarsePointer={coarsePointer} isGM={userRole === 'GM'} currentUserId={user?.id ?? ''} canAdjustOwn={userMembership?.role === 'PLAYER'} characterHpCache={characterHpCache} onHpDelta={handleHpDelta} isOnline={onlineUserIds.has(member.userId)} />
                 ))}
@@ -394,10 +394,10 @@ export default function CampaignRoster() {
           {/* Spectators Section */}
           {groupedRoster.SPECTATOR.length > 0 && (
             <div>
-              <h4 className="text-xs font-semibold text-brand-ink uppercase tracking-wider mb-2">
+              <h4 className="text-xs font-semibold text-brand-ink uppercase tracking-wider mb-u8">
                 Spectators
               </h4>
-              <div className="space-y-2">
+              <div className="space-y-u8">
                 {groupedRoster.SPECTATOR.map((member) => (
                   <MemberCard key={member.userId} member={member} getRoleIcon={getRoleIcon} onCharacterClick={handleCharacterClick} onCharacterMenu={handleCharacterMenu} coarsePointer={coarsePointer} isGM={userRole === 'GM'} currentUserId={user?.id ?? ''} canAdjustOwn={userMembership?.role === 'PLAYER'} characterHpCache={characterHpCache} onHpDelta={handleHpDelta} isOnline={onlineUserIds.has(member.userId)} />
                 ))}
@@ -509,9 +509,9 @@ function MemberCard({ member, getRoleIcon, onCharacterClick, onCharacterMenu, co
   return (
     // -mx-2: the card's own padding is drawn in the roster's, so its
     // avatar stands on the roster's left edge, under the heading's icon.
-    <div className="-mx-2 p-2 rounded-lg bg-parchment/50 hover:bg-parchment transition-colors">
+    <div className="-mx-u8 p-u8 rounded-lg bg-parchment/50 hover:bg-parchment transition-colors">
       {/* Member Info */}
-      <div className={`flex items-center gap-2${member.characters.length > 0 ? ' mb-2' : ''}`}>
+      <div className={`flex items-center gap-u8${member.characters.length > 0 ? ' mb-u8' : ''}`}>
         {/* Presence badge on the role icon. This replaces the "X has joined /
             left the campaign" chat messages, which fired on every refresh and
             every brief disconnect.
@@ -558,7 +558,7 @@ function MemberCard({ member, getRoleIcon, onCharacterClick, onCharacterMenu, co
       {/* Not indented on a touch screen, where the hit point buttons are 44
           pixels each and need the room. */}
       {member.characters.length > 0 && (
-        <div className="ml-9 pointer-coarse:ml-0 space-y-1">
+        <div className="ml-9 pointer-coarse:ml-0 space-y-u4">
           {member.characters.map((character) => {
             // The GM may place any character. This used to also require a token
             // picture, which meant the handle only existed on characters that
@@ -588,7 +588,7 @@ function MemberCard({ member, getRoleIcon, onCharacterClick, onCharacterMenu, co
               // The tiers and colours of the map's HP bars.
               const barColor = hueColour(HP_HUES[hpTier(pct)]);
               return (
-                <div className="mt-1 px-1.5 pb-1.5 space-y-1" onClick={(e) => e.stopPropagation()}>
+                <div className="mt-u4 px-1.5 pb-1.5 space-y-u4" onClick={(e) => e.stopPropagation()}>
                   {/* HP progress bar */}
                   <div className="h-1.5 w-full rounded-full bg-black/20 overflow-hidden">
                     <div
@@ -606,7 +606,7 @@ function MemberCard({ member, getRoleIcon, onCharacterClick, onCharacterMenu, co
                   {/* Five equal cells across the card, the hit points in the
                       middle one; 28 pixels tall to a mouse, 44 to a finger. */}
                   {canAdjust && (
-                    <div className="grid grid-cols-5 items-center gap-1">
+                    <div className="grid grid-cols-5 items-center gap-u4">
                         <button
                           onClick={() => onHpDelta(character.id, -5)}
                           className="flex items-center justify-center h-7 touch-target rounded-[10px] text-xs font-bold text-stone-gray bg-black/10 hover:bg-danger/10 hover:text-danger-ink transition-colors"
@@ -699,7 +699,7 @@ function CharacterRow({ character, canDrag, coarsePointer, onClick, onMenu }: Ch
         })));
       } : undefined}
       title={rowDrags ? dragTitle : undefined}
-      className={`flex items-center gap-2 p-1.5 cursor-pointer select-none [-webkit-touch-callout:none] ${rowDrags ? 'active:cursor-grabbing' : ''}`}
+      className={`flex items-center gap-u8 p-1.5 cursor-pointer select-none [-webkit-touch-callout:none] ${rowDrags ? 'active:cursor-grabbing' : ''}`}
     >
       {/* 44 pixels square to a finger, but 24 of the row's width: its
           target reaches 10 pixels into the padding and the gap either side,
@@ -738,7 +738,7 @@ function CharacterRow({ character, canDrag, coarsePointer, onClick, onMenu }: Ch
       {/* Character name and game system badge, side by side; on a touch
           screen, where the grip and the bigger targets take the room, the
           badge goes under the name. */}
-      <div className="flex-1 min-w-0 flex items-center gap-2 pointer-coarse:flex-col pointer-coarse:items-start pointer-coarse:gap-0.5">
+      <div className="flex-1 min-w-0 flex items-center gap-u8 pointer-coarse:flex-col pointer-coarse:items-start pointer-coarse:gap-0.5">
         <p className="text-xs font-medium text-stone-gray flex-1 max-w-full truncate">
           {character.name}
         </p>

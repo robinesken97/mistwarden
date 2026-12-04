@@ -85,6 +85,7 @@ it('gives the tabs 56 pixels and the bar a finger its 44 and a mouse its 40', ()
   for (const name of ['Dashboard', 'Library', 'More']) {
     expect(classes(screen.getByRole('button', { name })), name).toEqual(expect.arrayContaining(['h-10', 'pointer-coarse:h-11']));
   }
+  // Drawn 40 px, so its icon sits 16 px from the edge as the title does; a finger gets 44 (touch-hit).
   expect(classes(screen.getByRole('button', { name: 'Fold panel', hidden: true })))
-    .toEqual(expect.arrayContaining(['size-10', 'pointer-coarse:size-11']));
+    .toEqual(expect.arrayContaining(['size-10', 'touch-hit']));
 });

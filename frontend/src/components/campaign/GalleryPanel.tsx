@@ -16,18 +16,18 @@ import api from '@/services/api';
 import { apiErrorMessage } from '@/utils/errors';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import Modal from '@/components/ui/Modal';
-import IconButton from '@/components/ui/IconButton';
+import { IconButton, ListRow, SectionHeader } from '@/components/ui';
 import { AssetScope, AssetType, type GalleryPicture } from '@/types';
 import { UPLOAD_EXTENSIONS } from '@/constants/uploadTypes';
 import { FIRST_LEVEL, pictureAddress } from './map/mapPictureLevel';
 
 const pill = (on: boolean) =>
-  `touch-hit px-3 py-0.5 text-xs rounded-full border transition-colors ${
+  `touch-hit px-u12 py-0.5 text-xs rounded-full border transition-colors ${
     on ? 'bg-warm-amber/25 border-warm-amber text-accent-ink' : 'border-warm-amber/30 text-warm-gray hover:bg-warm-amber/10'
   }`;
 
 const field =
-  'px-2 py-1 text-sm border border-warm-amber/30 rounded-cozy bg-parchment/60 focus:outline-hidden focus:ring-2 focus:ring-warm-amber';
+  'px-u8 py-u4 text-sm border border-warm-amber/30 rounded-cozy bg-parchment/60 focus:outline-hidden focus:ring-2 focus:ring-warm-amber';
 
 /** The file's name without its extension, as a picture's first name. */
 const baseName = (file: File) => file.name.replace(/\.[^.]+$/, '').slice(0, 120) || 'Picture';
@@ -170,9 +170,9 @@ export default function GalleryPanel() {
         {viewing && <img src={pictureAddress(viewing.url, FIRST_LEVEL)} alt={viewing.name} className="w-full h-auto max-h-[75vh] object-contain" />}
       </Modal>
 
-      <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-u12">
         {isGm && (
-          <div className="flex items-stretch gap-2">
+          <div className="flex items-stretch gap-u8">
             <input
               list="gallery-folders"
               value={uploadFolder}
@@ -197,7 +197,7 @@ export default function GalleryPanel() {
               type="button"
               onClick={() => fileInput.current?.click()}
               disabled={uploading}
-              className="touch-target inline-flex items-center justify-center gap-1.5 px-3 py-1 text-sm rounded-cozy border border-warm-amber/40 bg-warm-amber/10 text-accent-ink hover:bg-warm-amber/15 disabled:opacity-60"
+              className="touch-target inline-flex items-center justify-center gap-1.5 px-u12 py-u4 text-sm rounded-cozy border border-warm-amber/40 bg-warm-amber/10 text-accent-ink hover:bg-warm-amber/15 disabled:opacity-60"
             >
               {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
               Add
@@ -208,8 +208,8 @@ export default function GalleryPanel() {
         {error && <p className="text-xs text-danger-ink">{error}</p>}
 
         {pictures.length === 0 && (
-          <div className="flex flex-col items-center text-center px-4 py-8">
-            <Images className="w-9 h-9 text-warm-gray/40 mb-2" />
+          <div className="flex flex-col items-center text-center px-u16 py-8">
+            <Images className="w-9 h-9 text-warm-gray/40 mb-u8" />
             <p className="text-sm text-warm-gray">
               {isGm ? 'No pictures yet. Add some, file them in folders and show them to your players.' : 'Nothing has been shown to you yet.'}
             </p>
@@ -217,12 +217,12 @@ export default function GalleryPanel() {
         )}
 
         {!isGm && pictures.length > 0 && (
-          <ul className="grid grid-cols-2 gap-2">
+          <ul className="grid grid-cols-2 gap-u8">
             {pictures.map((p) => (
               <li key={p.id}>
                 <button type="button" onClick={() => setViewing(p)} className="w-full text-left">
                   <img src={p.thumbnailUrl} alt="" className="w-full aspect-square object-cover rounded-cozy border border-warm-amber/30" loading="lazy" />
-                  <span className="block mt-1 text-xs truncate">{p.name}</span>
+                  <span className="block mt-u4 text-xs truncate">{p.name}</span>
                 </button>
               </li>
             ))}
@@ -232,36 +232,33 @@ export default function GalleryPanel() {
         {isGm && folders.map((folder) => (
           <details key={folder || '(none)'} open className="group">
             {/* The folder's name as written, and its count in a pill of its own. */}
-            <summary className="touch-target flex items-center gap-2 cursor-pointer text-xs font-semibold tracking-wide text-warm-gray">
-              {folder || 'No folder'}
-              <span className="rounded-full bg-ink/10 px-2 py-0.5 font-medium tabular-nums">{pictures.filter((p) => (p.folder ?? '') === folder).length}</span>
-            </summary>
-            <ul className="mt-3 mb-5 flex flex-col gap-5">
+            <SectionHeader as="summary" title={folder || 'No folder'} count={pictures.filter((p) => (p.folder ?? '') === folder).length} />
+            <ul className="mt-u12 mb-5 flex flex-col gap-5">
               {pictures.filter((p) => (p.folder ?? '') === folder).map((p) => (
-                <li key={p.id} className="grid grid-cols-[auto_minmax(0,1fr)] grid-rows-[minmax(2rem,auto)_minmax(0,1fr)_auto] pointer-coarse:grid-rows-[minmax(2.25rem,auto)_1.25rem_auto] gap-x-3 pointer-coarse:gap-y-1">
-                  {/* Beside the picture and as tall as it: the name row at its top, the pills at its
-                      foot, evenly apart. On a touch screen the larger buttons leave too little room
-                      beside it, so the picture stands beside the name and status, the pills under both. */}
-                  <div className="row-span-3 pointer-coarse:row-span-2">{thumb(p)}</div>
-                  {/* The three actions alike, outlined: 32 px (36 on a touch screen, with a 44-px hit area), the icon half the box. */}
-                    <div className="flex items-center gap-2">
-                      {/* 16 px to the first button, as the last one keeps from the panel's edge; 8 between the buttons. */}
-                      <span className="flex-1 min-w-0 mr-2 text-sm break-words" title={p.name}>{p.name}</span>
-                      <IconButton icon={Pencil} onClick={() => rename(p)} label={`Rename ${p.name}`} title="Rename" />
-                      <IconButton icon={FolderInput} onClick={() => refile(p)} label={`Move ${p.name} to another folder`} title="Move to folder" />
-                      <IconButton icon={Trash2} tone="danger" onClick={() => setRemoving(p)} label={`Remove ${p.name}`} title="Remove" />
-                    </div>
-                    {/* Who sees it now, said plainly; the pills under it are what changes it. */}
-                    {/* Midway between the name's text (centred in its 32 px row) and the pills: 3 px up from the track's middle. */}
-                    <p className="relative -top-[3px] pointer-coarse:top-0 m-0 inline-flex items-center gap-1.5 self-center text-xs">
-                      {sharedWith(p) === 0 ? (
-                        <span className="inline-flex items-center gap-1 text-ink-muted"><EyeOff className="w-3.5 h-3.5" aria-hidden="true" />Hidden from players</span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 font-medium text-accent-ink"><Eye className="w-3.5 h-3.5" aria-hidden="true" />{p.shownToAll ? 'Shown to everyone' : `Shown to ${sharedWith(p)} ${sharedWith(p) === 1 ? 'player' : 'players'}`}</span>
-                      )}
-                    </p>
-                    <div className="flex flex-wrap items-center gap-1.5 self-end pointer-coarse:col-span-2 pointer-coarse:mt-2" role="group" aria-label={`Who sees ${p.name}`}>
-                      <span className="text-xs text-ink-muted">Show to</span>
+                // Beside the picture and as tall as it: the name row at its top, the pills at its
+                // foot, evenly apart; on a touch screen the pills go under both (ListRow).
+                <ListRow
+                  key={p.id}
+                  thumbnail={thumb(p)}
+                  title={<span title={p.name}>{p.name}</span>}
+                  actions={<>
+                    <IconButton icon={Pencil} onClick={() => rename(p)} label={`Rename ${p.name}`} title="Rename" />
+                    <IconButton icon={FolderInput} onClick={() => refile(p)} label={`Move ${p.name} to another folder`} title="Move to folder" />
+                    <IconButton icon={Trash2} tone="danger" onClick={() => setRemoving(p)} label={`Remove ${p.name}`} title="Remove" />
+                  </>}
+                  // Who sees it now, said plainly; the pills under it are what changes it.
+                  meta={sharedWith(p) === 0 ? (
+                    <span className="inline-flex items-center gap-u4 text-ink-muted"><EyeOff className="w-3.5 h-3.5" aria-hidden="true" />Hidden from players</span>
+                  ) : (
+                    <span className="inline-flex items-center gap-u4 font-medium text-accent-ink"><Eye className="w-3.5 h-3.5" aria-hidden="true" />{p.shownToAll ? 'Shown to everyone' : `Shown to ${sharedWith(p)} ${sharedWith(p) === 1 ? 'player' : 'players'}`}</span>
+                  )}
+                  footer={
+                    // A chip group (decision 04.12.): pills at their own width, left-aligned, the last line ragged;
+                    // wrapped lines start under the first pill, not under the label.
+                    <div className="flex items-start gap-1.5">
+                    {/* py-[3px]: the pill's 2-px padding plus its 1-px border, so the label sits on the first pill line. */}
+                    <span className="shrink-0 py-[3px] text-xs text-ink-muted">Show to</span>
+                    <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={`Who sees ${p.name}`} data-sweep="chips">
                       <button type="button" aria-pressed={!!p.shownToAll} onClick={() => toggleAll(p)} className={pill(!!p.shownToAll)}>
                         Everyone
                       </button>
@@ -274,7 +271,9 @@ export default function GalleryPanel() {
                         );
                       })}
                     </div>
-                </li>
+                    </div>
+                  }
+                />
               ))}
             </ul>
           </details>
