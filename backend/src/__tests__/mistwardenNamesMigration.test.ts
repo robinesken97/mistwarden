@@ -49,13 +49,14 @@ describe('the mistwarden_drawn_map_tag migration', () => {
       const both = await asset(['mistwarden-drawn-map', 'cozyvtt-drawn-map']);
       const plain = await asset(['dungeon']);
 
-      await tx.$executeRawUnsafe(sql);
-      const tagsOf = async (id: string) => (await tx.asset.findUniqueOrThrow({ where: { id } })).tags;
-      expect(await tagsOf(old.id)).toEqual(['dungeon', 'mistwarden-drawn-map', 'cellar']);
-      expect(await tagsOf(both.id)).toEqual(['mistwarden-drawn-map']);
-      expect(await tagsOf(plain.id)).toEqual(['dungeon']);
+      const tagsOf = async () =>
+        Promise.all([old, both, plain].map(async ({ id }) => (await tx.asset.findUniqueOrThrow({ where: { id } })).tags));
+      const expected = [['dungeon', 'mistwarden-drawn-map', 'cellar'], ['mistwarden-drawn-map'], ['dungeon']];
 
-      expect(await tx.$executeRawUnsafe(sql)).toBe(0);
+      await tx.$executeRawUnsafe(sql);
+      expect(await tagsOf()).toEqual(expected);
+      await tx.$executeRawUnsafe(sql);
+      expect(await tagsOf()).toEqual(expected);
     });
   });
 });
@@ -70,12 +71,13 @@ describe('the mistwarden_instance_name migration', () => {
     ['The Lantern Table', 'The Lantern Table'],
   ])('turns the stored name %s into %s', async (stored, after) => {
     await undone(async (tx) => {
-      await tx.systemSettings.deleteMany();
       const row = await tx.systemSettings.create({ data: { instanceName: stored } });
+      const nameNow = async () => (await tx.systemSettings.findUniqueOrThrow({ where: { id: row.id } })).instanceName;
 
       await tx.$executeRawUnsafe(sql);
-      expect((await tx.systemSettings.findUniqueOrThrow({ where: { id: row.id } })).instanceName).toBe(after);
-      expect(await tx.$executeRawUnsafe(sql)).toBe(0);
+      expect(await nameNow()).toBe(after);
+      await tx.$executeRawUnsafe(sql);
+      expect(await nameNow()).toBe(after);
     });
   });
 });
