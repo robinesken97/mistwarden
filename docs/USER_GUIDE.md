@@ -1005,9 +1005,9 @@ Click **Sign Out** in the Danger Zone section, or **Logout** at the top of the d
 
 ## Credits
 
-CozyVTT's three game systems draw on rules their publishers released under open licences, and those licences ask for a credit wherever the rules are used. **About CozyVTT** shows those credits, with CozyVTT's own licence, its no-warranty notice and a link to its source code.
+Mistwarden's three game systems draw on rules their publishers released under open licences, and those licences ask for a credit wherever the rules are used. **About Mistwarden** shows those credits, with Mistwarden's own licence, its no-warranty notice and a link to its source code.
 
-To open it, click **About CozyVTT**:
+To open it, click **About Mistwarden**:
 
 | Where | What you see |
 |---|---|
@@ -1016,13 +1016,13 @@ To open it, click **About CozyVTT**:
 | The sign-in page | Under the sign-in form, so it can be read without an account |
 | A campaign | At the foot of the **Campaign Info** panel, under **Your role** (on a phone, in **Party**) |
 
-The window lists each game system's credit under the system's name, then the statements CozyVTT makes about its own material. The web addresses in a credit open in a new tab. Close the window with **Close**, the **X** or `Esc`.
+The window lists each game system's credit under the system's name, then the statements Mistwarden makes about its own material, among them the credit for the material it takes from CozyVTT, which Mistwarden is based on. The web addresses in a credit open in a new tab. Close the window with **Close**, the **X** or `Esc`.
 
-The full notices are in [GAME_CONTENT_NOTICES.md](../GAME_CONTENT_NOTICES.md), which also says what each game system takes from its open rules. The open game rules CozyVTT draws on are not offered under its own licence, the AGPL-3.0: each stays under its own.
+The full notices are in [GAME_CONTENT_NOTICES.md](../GAME_CONTENT_NOTICES.md), which also says what each game system takes from its open rules. The open game rules Mistwarden draws on are not offered under its own licence, the AGPL-3.0: each stays under its own.
 
 The Creature Library also credits the SRD 5.1 at its foot while it may show SRD material: when it lists an SRD creature, in its list or under **Favorites**, or any creature on an instance that holds SRD creatures, since a copy of one is marked only **Custom**.
 
-If you host CozyVTT for other people, leave **About CozyVTT** where they can open it; [the hardening checklist](DEPLOYMENT.md#hardening-checklist) says why.
+If you host Mistwarden for other people, leave **About Mistwarden** where they can open it; [the hardening checklist](DEPLOYMENT.md#hardening-checklist) says why.
 
 ---
 
