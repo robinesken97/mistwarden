@@ -166,9 +166,10 @@ export function drawDynamicLighting(
 ): void {
   const { w: mapWidthPx, h: mapHeightPx } = mapSizePx(viewport);
 
-  if (state.myTokens.length === 0) {
+  if (state.tokenSight.length === 0) {
     // Nobody on the map to look through: full darkness, whatever the lights.
     // A light is not a viewer, and the server sends this player nothing.
+    // (The GM's lighting preview has no tokens but one sight, the whole map.)
     ctx.save();
     ctx.fillStyle = 'rgba(15, 12, 25, 1)';
     ctx.fillRect(0, 0, mapWidthPx, mapHeightPx);

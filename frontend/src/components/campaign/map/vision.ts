@@ -105,6 +105,18 @@ export function computeVisionState(
 }
 
 /**
+ * The sight of the GM's lighting preview (map/gmView.ts), which looks
+ * through no token: the whole map, so only the lights decide what is dark.
+ */
+export function wholeMapSight(mapWidthPx: number, mapHeightPx: number): VisionSource {
+  return {
+    poly: { points: [{ x: 0, y: 0 }, { x: mapWidthPx, y: 0 }, { x: mapWidthPx, y: mapHeightPx }, { x: 0, y: mapHeightPx }] },
+    cx: mapWidthPx / 2,
+    cy: mapHeightPx / 2,
+  };
+}
+
+/**
  * Memoized visibility computation. Raycasting a source
  * against every wall is the dominant per-frame cost on lit maps, so
  * cache each source's polygon and recompute ONLY when that source's

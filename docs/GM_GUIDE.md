@@ -226,7 +226,7 @@ Under **Grid Settings** in From a map picture and Edit scene, **Grid Type** pick
 
 A map stores how its grid is drawn, the same for everyone at the table: a colour (`gridColor`, `#rrggbb`), how opaque it is (`gridOpacity`, 0.1 to 1) and how wide its lines are on screen (`gridLineWidth`, 1 thin, 2 medium or 3 thick pixels, whatever the zoom). Every map starts with the look the grid always had: black at 0.4, 2 pixels. You set it with `PUT /api/campaigns/:id/maps/:mapId` or the MCP server's `update_map_settings`; every member's page is told at once, and it travels with the map in a campaign export and in a copy of the map. Each player keeps only their own **show grid** on or off.
 
-In the web app, the **Grid** cell on the map's rail opens a small popover in two groups. **Only on your screen**: **Grid: Hidden | Shown**, and for you **Place freely: Off | On** (below). **For everyone on this scene**: **Line colour** (five colours, or any other with the pipette), **Opacity** (10 to 100 %), **Line width** (**Thin | Medium | Thick**), **Snap tokens: Grid | Off** (the setting below) and **Grid settings…**, which opens the scene's settings at the grid. Each change is drawn at once and reaches every player's map.
+In the web app, the **Grid** cell on the map's rail opens a small popover in two groups. **Only on your screen**: **Grid: Hidden | Shown**, **Markers: Hidden | Shown**, on a map with dynamic lighting **Lighting preview: Off | On**, and for you **Place freely: Off | On** (below). **Markers** hides the wall and window lines and the light icons (`W` does the same), so a large map's picture shows through; doors stay, so you can still open them, and a wall or light tool shows its markers anyway. **Lighting preview** shows you the map as its lights fall, dark where nothing lights it, without the fog tint and without picking a token; your tokens, hidden ones too, stay drawn over the dark. It records nothing as explored, and steps aside while a fog tool is up. Both are remembered on this device only. **For everyone on this scene**: **Line colour** (five colours, or any other with the pipette), **Opacity** (10 to 100 %), **Line width** (**Thin | Medium | Thick**), **Snap tokens: Grid | Off** (the setting below) and **Grid settings…**, which opens the scene's settings at the grid. Each change is drawn at once and reaches every player's map.
 
 ### Tokens between squares
 
@@ -1196,11 +1196,12 @@ Switching the period as the story moves on, from a bright afternoon to a cold ni
 
 ### Keyboard Shortcuts
 
-Every key in the player guide's [Keyboard Shortcuts](PLAYER_GUIDE.md#keyboard-shortcuts) works for you too, on every token the map shows you. Press `?` on the map, or choose **⋯ › Keyboard shortcuts**, to see them all on screen. These are yours alone: `H` for a token's visibility, keys for the walls (see [Selecting and Moving Walls](#selecting-and-moving-walls)) and their undo, and for **Mapmaker** (see [Drawing a map](#drawing-a-map)):
+Every key in the player guide's [Keyboard Shortcuts](PLAYER_GUIDE.md#keyboard-shortcuts) works for you too, on every token the map shows you. Press `?` on the map, or choose **⋯ › Keyboard shortcuts**, to see them all on screen. These are yours alone: `H` for a token's visibility, `W` for the walls and lights on your screen, keys for the walls (see [Selecting and Moving Walls](#selecting-and-moving-walls)) and their undo, and for **Mapmaker** (see [Drawing a map](#drawing-a-map)):
 
 | Action | Shortcut |
 |--------|---------|
 | Hide the selected token from players, or reveal it | `H` |
+| Show or hide the walls and lights on your screen | `W` |
 | Nudge the selected walls one pixel | `Arrow keys` |
 | Nudge the selected walls one square | `Shift + arrow keys` |
 | Select every wall, in **Select** mode | `Ctrl + A` |

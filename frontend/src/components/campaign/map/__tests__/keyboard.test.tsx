@@ -189,6 +189,13 @@ describe('what a key asks the map for', () => {
     expect(mapKeyAction(key('?', { shiftKey: true, metaKey: true }))).toBeNull();
   });
 
+  it('shows or hides the GM\'s walls and lights with W alone', () => {
+    expect(mapKeyAction(key('w'))).toEqual({ kind: 'markers' });
+    expect(mapKeyAction(key('W', { shiftKey: true }))).toEqual({ kind: 'markers' });
+    expect(mapKeyAction(key('w', { metaKey: true }))).toBeNull();
+    expect(mapKeyAction(key('w', { ctrlKey: true }))).toBeNull();
+  });
+
   it('asks for nothing on any other key', () => {
     expect(mapKeyAction(key('a'))).toBeNull();
     expect(mapKeyAction(key('Tab'))).toBeNull();
