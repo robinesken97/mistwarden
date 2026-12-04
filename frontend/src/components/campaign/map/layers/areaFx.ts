@@ -235,7 +235,7 @@ export const LOOKS: Record<string, Look> = {
     rim: 0.5, stops: [[0, 40, 8, 4, 0], [0.12, 70, 12, 6, 0.32], [0.35, 170, 40, 10, 0.45], [0.6, 234, 100, 16, 0.45], [0.82, 252, 170, 50, 0.5], [1, 255, 232, 160, 0.56]],
     body(f, px, x, y) {
       const t = f.t, n = flow(px, x, y, t, 18, 2.6, 1.1), d = nz(x * 5.5 + t * 11, y * 5.5 - t * 13);
-      return clamp((n * 0.8 + d * 0.45 + px.E * 0.3 - 0.42 - 0.25) * 2.2 * f.boost);
+      return clamp((n * 0.8 + d * 0.45 + px.E * 0.3 - 0.46 - 0.25) * 2.2 * f.boost);
     },
   },
   cold: {
