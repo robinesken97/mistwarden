@@ -195,3 +195,29 @@ describe("the admin asset list's ownerless filter", () => {
     expect((theirs.body.assets as { id: string }[]).map((a) => a.id)).not.toContain(ownerless.id);
   });
 });
+
+// Mistwarden, 2026-12-04: smaller copies of map pictures (utils/mapPicture.ts).
+describe('the smaller copies of map pictures in uploads/cache', () => {
+  let kept: string;
+  let leftover: string;
+
+  beforeAll(async () => {
+    const relative = plant(`maps/global/${randomUUID()}.png`);
+    const asset = await assetNaming(relative, null, admin.user.id);
+    kept = plant(`cache/maps/${asset.id}-4096.png`);
+    leftover = plant(`cache/maps/${randomUUID()}-8192.png`);
+  });
+
+  it("are listed only when their picture's asset is gone, and can then be deleted", async () => {
+    const report = await admin.agent.get('/api/admin/orphaned-files');
+    const listed = (report.body.files as { path: string }[]).map((f) => f.path);
+    expect(listed).toContain(leftover);
+    expect(listed).not.toContain(kept);
+
+    const res = await admin.agent.delete('/api/admin/orphaned-files').send({ paths: [kept, leftover] });
+    expect(res.body.deleted).toEqual([leftover]);
+    expect(res.body.skipped).toEqual([kept]);
+    expect(exists(kept)).toBe(true);
+    expect(exists(leftover)).toBe(false);
+  });
+});

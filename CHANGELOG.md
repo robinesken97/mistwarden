@@ -46,6 +46,11 @@ Fixes from the first table test of 1.1.0.
 - Gallery: folder names keep their case with a count pill; outlined, evenly spaced action buttons with a folder icon; the sharing state said plainly (Hidden from players / Shown to …) with the pills under "Show to"; rows aligned with their picture.
 - Token name plates: 12 px text centred on its capitals, more room at the sides, measured again once the font has loaded.
 
+### Added (large map pictures, server)
+
+- `MAP_PICTURE_MAX_SIDE` sets the longest side a map picture is kept at (1024 to 16384 px, default 4096 as before), so large battle maps can stay sharp; `GET /api/config` reports it as `mapPictureMaxSide`. Raise `MAX_MAP_SIZE_MB`, `NGINX_MAX_BODY_SIZE` and `BACKEND_MEMORY_LIMIT` with it (see Upload Size Limits in `docs/DEPLOYMENT.md`). Pictures shrunk before stay shrunk; upload them again.
+- `GET /api/assets/maps/:id?size=4096` or `?size=8192` serves a smaller copy of a large map picture, for devices that cannot hold the picture itself. Copies are made on the first request, one at a time, kept in `uploads/cache/maps/`, deleted with their picture, and left out of Admin Panel backups and campaign exports; the leftover-file report lists a copy whose picture is gone. The client does not ask for them yet.
+
 ## [1.1.0] - 2026-11-29
 
 The first feature release: a map-first layout, a campaign gallery, 3D dice, hex grids, spell areas, a spell library, practice campaign with guided tours, optional AI writing help and an MCP server for building scenes. Upgrading needs no manual step; the database migrations run on start.

@@ -682,7 +682,7 @@ async function importUvttFile(req: AuthenticatedRequest, res: Response, signal: 
         });
       }
 
-      // A map larger than a tablet can hold is stored shrunk (utils/mapPicture.ts).
+      // A map larger than MAP_PICTURE_MAX_SIDE is stored shrunk (utils/mapPicture.ts).
       const imageBuffer = (await shrinkMapPicture(parsed.imageBuffer)) ?? parsed.imageBuffer;
 
       // ── Save the embedded image as an asset ──────────────────────────────

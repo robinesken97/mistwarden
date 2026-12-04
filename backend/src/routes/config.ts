@@ -1,5 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { UPLOAD_LIMITS, MAX_UPLOAD_BYTES } from '../utils/fileUtils';
+import { MAP_PICTURE_MAX_SIDE } from '../utils/mapPicture';
 import { isSmtpConfigured } from '../services/email';
 import { aiConfig } from '../services/aiWriter';
 
@@ -30,6 +31,8 @@ router.get('/', (_req: Request, res: Response) => {
   res.json({
     uploadLimits: { ...UPLOAD_LIMITS },
     maxUploadBytes: MAX_UPLOAD_BYTES,
+    // Mistwarden, 2026-12-04: the longest side a map picture is kept at (MAP_PICTURE_MAX_SIDE).
+    mapPictureMaxSide: MAP_PICTURE_MAX_SIDE,
     smtp: { configured: isSmtpConfigured() },
     // Mistwarden: whether GMs get writing help; which provider and its key stay on the server.
     ai: { enabled: aiConfig() !== null },

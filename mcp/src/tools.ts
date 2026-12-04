@@ -250,7 +250,7 @@ export function registerTools(server: McpServer, ctx: Context): string[] {
   // ---- Maps ----
 
   tool('create_map_from_image', `Create a map (GM-only until shown) from a local picture under MISTWARDEN_MCP_FILE_ROOT (PNG, JPEG, WebP).
-Give the grid as gridPx (pixels of the ORIGINAL picture per square) or squaresAcross (number of squares across the picture). The map size in squares is computed from the original picture, so the map-pixel frame equals the original picture's pixels when the picture divides evenly: wall and light coordinates can be read straight off the source file, even though the server shrinks pictures larger than 4096 px on a side for storage.
+Give the grid as gridPx (pixels of the ORIGINAL picture per square) or squaresAcross (number of squares across the picture). The map size in squares is computed from the original picture, so the map-pixel frame equals the original picture's pixels when the picture divides evenly: wall and light coordinates can be read straight off the source file, even though the server shrinks pictures larger than its MAP_PICTURE_MAX_SIDE setting (4096 px by default) on a side for storage.
 Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already used by a map in this campaign unless allowDuplicate is true. ${BACKUP_FIRST}`, {
     campaignId: campaignIdArg,
     path: z.string().describe('Picture path, relative to MISTWARDEN_MCP_FILE_ROOT or absolute inside it.'),
@@ -267,6 +267,7 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     const grid = gridForPicture(info.width, info.height, { gridPx: a.gridPx, squaresAcross: a.squaresAcross });
     const asset = await uploadPicture(ctx, a.campaignId, 'MAP', a.name, file, bytes, info.mime);
     await manifest.add('asset', [asset.id]);
+    const { mapPictureMaxSide } = await ctx.api.json<{ mapPictureMaxSide: number }>('GET', '/api/config');
     const { map } = await ctx.api.json<{ map: MapRow }>('POST', `/api/campaigns/${a.campaignId}/maps`, {
       json: { name: a.name, imageUrl: asset.id, width: grid.width, height: grid.height, gridSize: grid.gridSize, feetPerSquare: a.feetPerSquare },
     });
@@ -275,7 +276,7 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
       mapId: map.id, name: map.name, width: map.width, height: map.height, gridSize: map.gridSize,
       pixelWidth: map.width * map.gridSize, pixelHeight: map.height * map.gridSize,
       originalPicture: { width: info.width, height: info.height },
-      storedPictureShrunk: Math.max(info.width, info.height) > 4096,
+      storedPictureShrunk: Math.max(info.width, info.height) > mapPictureMaxSide,
       note: grid.exact ? 'Map pixels equal the original picture pixels.' : 'The picture does not divide evenly into squares: map pixels differ slightly from picture pixels (the picture is stretched to the map).',
     };
   });
@@ -713,7 +714,7 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
 
   // ---- Gallery ----
 
-  tool('add_gallery_picture', 'Add a local picture (under MISTWARDEN_MCP_FILE_ROOT) to the campaign gallery, NOT shown to players. Pictures over 4096 px on a side are shrunk by the server. Refuses a name already in the gallery unless allowDuplicate is true.', {
+  tool('add_gallery_picture', 'Add a local picture (under MISTWARDEN_MCP_FILE_ROOT) to the campaign gallery, NOT shown to players. Pictures larger than the MAP_PICTURE_MAX_SIDE setting of the server (4096 px by default) on a side are shrunk by it. Refuses a name already in the gallery unless allowDuplicate is true.', {
     campaignId: campaignIdArg, path: z.string(), name: z.string().min(1).max(120), folder: z.string().max(80).optional(), allowDuplicate: z.boolean().optional(),
   }, async (a) => {
     const { manifest } = await campaignAsGm(ctx, a.campaignId);

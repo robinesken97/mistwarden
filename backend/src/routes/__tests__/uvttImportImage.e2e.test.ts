@@ -34,6 +34,7 @@ import {
   cleanupCampaigns,
   TEST_PASSWORD,
 } from '../../__tests__/helpers/db';
+import { MAP_PICTURE_MAX_SIDE } from '../../utils/mapPicture';
 
 const app = createTestApp();
 
@@ -189,7 +190,7 @@ describe('a UVTT whose picture is larger than a tablet can hold', () => {
       orderBy: { createdAt: 'desc' },
     });
     const stored = await sharp(asset!.filePath).metadata();
-    expect([stored.width, stored.height]).toEqual([4096, 2048]);
+    expect([stored.width, stored.height]).toEqual([MAP_PICTURE_MAX_SIDE, MAP_PICTURE_MAX_SIDE / 2]);
     expect(asset!.fileSize).toBe(fs.statSync(asset!.filePath).size);
     const map = await prisma.map.findFirstOrThrow({ where: { campaignId } });
     expect([map.width, map.height, map.gridSize]).toEqual([10, 10, 70]);

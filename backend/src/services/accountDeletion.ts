@@ -1,3 +1,4 @@
+// Modified for Mistwarden on 2026-12-04: a deleted account's map pictures take their smaller copies with them.
 /**
  * Deleting an account, from the account itself or by an admin.
  *
@@ -35,6 +36,7 @@ import { prisma } from '../config/database';
 import { findUses, isAssetInUse, type FoundUse } from './assetUsage';
 import { writeSystemLog } from './systemLog';
 import { deleteFile } from '../utils/fileUtils';
+import { removeMapPictureVariants } from '../utils/mapPicture';
 import logger from '../utils/logger';
 import { destroyUserLoginSessions } from './sessionStore';
 import { isOnlyAdmin } from './platformAdmins';
@@ -267,11 +269,14 @@ export async function removePersonalFiles(personal: PersonalAsset[]): Promise<vo
     if (doomed.length === 0) return;
     // Owned by no one now; nobody but an admin could have claimed one since.
     const where = { id: { in: doomed }, uploadedById: null };
-    const files = await prisma.asset.findMany({ where, select: { filePath: true, thumbnailPath: true } });
+    const files = await prisma.asset.findMany({ where, select: { id: true, type: true, filePath: true, thumbnailPath: true } });
     await prisma.asset.deleteMany({ where });
     for (const file of files.flatMap((f) => [f.filePath, f.thumbnailPath])) {
       if (!file) continue;
       await deleteFile(file).catch((error) => logger.error("Could not delete a deleted account's file", { err: error }));
+    }
+    for (const map of files.filter((f) => f.type === 'MAP')) {
+      await removeMapPictureVariants(map.id, map.filePath).catch((error) => logger.error("Could not delete a deleted account's map picture copies", { err: error }));
     }
   } catch (error) {
     logger.error("Account deleted, but its personal files could not all be removed", { err: error });

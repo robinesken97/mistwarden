@@ -129,6 +129,7 @@ Copy `backend/.env.example` to `backend/.env` and fill in the values.
 | `MAX_AUDIO_SIZE_MB` | No | `20` | Upload size limit for audio files |
 | `MAX_AVATAR_SIZE_MB` | No | `2` | Upload size limit for avatar images |
 | `MAX_DOCUMENT_SIZE_MB` | No | `50` | Upload size limit for PDF, text and Markdown documents |
+| `MAP_PICTURE_MAX_SIDE` | No | `4096` | Longest side in pixels a map picture is kept at, 1024 to 16384; a larger one is shrunk on upload or import. Smaller copies (`?size=4096` or `8192` on the picture's address) are made on request in `uploads/cache/maps` |
 | `NGINX_MAX_BODY_SIZE` | No | — | Request body cap for the bundled Nginx (`client_max_body_size`, `55M` in `docker-compose.yml`); must cover the largest limit above. The backend only reads it for a startup warning, so leave it unset here: unset, it takes it that a proxy of your own is in front and says what that proxy must allow |
 | `ASSET_UPLOAD_RATE_LIMIT` | No | `30` | Asset uploads per minute per user |
 | `ASSET_ZIP_IMPORT_RATE_LIMIT` | No | `10` | ZIP imports into the asset library per user per hour |

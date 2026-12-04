@@ -41,7 +41,7 @@ import { removeAvatars, clearAvatarIfNoneLeft } from '../services/avatars';
 import path from 'path';
 import fs from 'fs';
 import { pipeline } from 'stream';
-import { shrinkMapPicture } from '../utils/mapPicture';
+import { shrinkMapPicture, mapPictureLevel, mapPictureVariant, removeMapPictureVariants, MAP_PICTURE_LEVELS } from '../utils/mapPicture';
 import { generateThumbnail } from '../utils/thumbnails';
 import logger from '../utils/logger';
 import { errorCode } from '../utils/errors';
@@ -566,7 +566,7 @@ router.post(
       const mimeType = req.detectedMimeType ?? 'application/octet-stream';
       const originalName = shortenFileName(file.originalname, MAX_ORIGINAL_NAME_LENGTH);
 
-      // A map larger than a tablet can hold is stored shrunk (utils/mapPicture.ts).
+      // A map larger than MAP_PICTURE_MAX_SIDE is stored shrunk (utils/mapPicture.ts).
       if (req.assetType === 'MAP' && mimeType.startsWith('image/')) {
         const shrunk = await shrinkMapPicture(file.path);
         if (shrunk) {
@@ -979,6 +979,13 @@ router.delete('/:id', authenticated, async (req: AuthenticatedRequest, res: Resp
       } catch (thumbError) {
         logger.error('Error deleting thumbnail', { err: thumbError });
       }
+    }
+
+    // Mistwarden, 2026-12-04: the smaller copies made of a map picture go with it.
+    if (asset.type === 'MAP') {
+      await removeMapPictureVariants(asset.id, asset.filePath).catch((err) =>
+        logger.error('Error deleting the smaller copies of a map picture', { err, assetId: asset.id })
+      );
     }
 
     // The last avatar picture gone leaves the profile with no avatar, so
@@ -1514,10 +1521,19 @@ router.get('/documents/:id', authenticated, async (req: AuthenticatedRequest, re
  * GET /api/assets/maps/:id
  * Serve a map image
  * Requires: Authentication + access to asset
+ * Query: size=4096|8192 asks for a copy at most that long on its longer side
+ * (utils/mapPicture.ts), for a device that cannot hold the picture itself.
  */
 router.get('/maps/:id', authenticated, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { id } = req.params;
+    const level = mapPictureLevel(req.query.size);
+    if (req.query.size !== undefined && level === null) {
+      return res.status(400).json({
+        error: 'Validation Error',
+        message: `size must be one of ${MAP_PICTURE_LEVELS.join(', ')}.`,
+      });
+    }
 
     const asset = await prisma.asset.findUnique({
       where: { id, type: 'MAP' },
@@ -1542,6 +1558,13 @@ router.get('/maps/:id', authenticated, async (req: AuthenticatedRequest, res: Re
         error: 'Not Found',
         message: 'Asset file not found on server',
       });
+    }
+
+    // Mistwarden, 2026-12-04: a smaller copy for a device that cannot hold the picture.
+    // A drawn picture is rewritten in place and kept within what any device holds, so it has no copies.
+    if (level !== null && !isDrawnPicture(asset)) {
+      if (handleAssetCaching(req, res, `${asset.id}-${level}`)) return;
+      return sendImageAsset(res, (await mapPictureVariant(asset.id, mapPath, level)) ?? mapPath);
     }
 
     // Send file with appropriate content type

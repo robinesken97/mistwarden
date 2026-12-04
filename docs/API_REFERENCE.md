@@ -1818,9 +1818,12 @@ Public. Returns the upload limits the server enforces, derived from the `MAX_<TY
     "DOCUMENT": 52428800
   },
   "maxUploadBytes": 52428800,
+  "mapPictureMaxSide": 4096,
   "smtp": { "configured": true }
 }
 ```
+
+`mapPictureMaxSide` (Mistwarden) is the longest side in pixels a map picture is kept at, from `MAP_PICTURE_MAX_SIDE` (1024 to 16384, default 4096); a larger one is shrunk when it is uploaded or imported. `GET /api/assets/maps/:id?size=4096` or `?size=8192` serves a copy at most that long on its longer side, made on the first request and kept until the picture is deleted, with the ETag `"<id>-<size>"`; a picture that already fits, an animated one or a drawn one is sent as it is, and any other `size` answers `400`.
 
 Sizes are in bytes. `maxUploadBytes` is the largest configured limit — the cap applied while parsing an upload, before the asset type is known. See [Upload Size Limits](DEPLOYMENT.md#upload-size-limits) for the environment variables and the matching reverse-proxy setting.
 

@@ -59,6 +59,7 @@ services:
       MAX_AUDIO_SIZE_MB: ${MAX_AUDIO_SIZE_MB}
       MAX_AVATAR_SIZE_MB: ${MAX_AVATAR_SIZE_MB}
       MAX_DOCUMENT_SIZE_MB: ${MAX_DOCUMENT_SIZE_MB}
+      MAP_PICTURE_MAX_SIDE: ${MAP_PICTURE_MAX_SIDE}
       # No bundled Nginx in dev — Vite proxies directly to the backend, so this
       # only affects the startup warning about proxy body caps.
       NGINX_MAX_BODY_SIZE: ${NGINX_MAX_BODY_SIZE:-}
