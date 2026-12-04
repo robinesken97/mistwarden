@@ -18,7 +18,7 @@
 import type { MapArea } from '@/types/areas';
 import { traceArea, type AreaFrame, type AreaOutline, type AreaPath, type Pt } from '../aoeGeometry';
 import {
-  AreaBudget, BODY_MAX_SIDE, BODY_PX, BURST_S, FX_HALF_RES, FX_NO_PARTICLES, FX_STILL, STILL_T,
+  AreaBudget, BODY_MAX_SIDE, BODY_PX, BURST_S, DESIGN_PX, FX_HALF_RES, FX_NO_PARTICLES, FX_STILL, STILL_T,
   burstEnvelope, fillBody, frameState, geomFromAlpha, hashId, lookFor, nz, particleCap, rng, rngFor, slotAt,
   type AreaGeom, type Slot,
 } from './areaFx';
@@ -29,8 +29,8 @@ type Ctx = CanvasRenderingContext2D;
 /** Ground marks: pixels per square, and the longest side of their canvas. */
 const DECAL_PX = 38;
 const DECAL_MAX_SIDE = 256;
-/** Areas kept ready at once; the least recently drawn is dropped first. */
-const MAX_ENTRIES = 16;
+/** Areas kept ready at once; the least recently drawn is dropped first, never one drawn this repaint. */
+const MAX_ENTRIES = 24;
 const TAU = Math.PI * 2;
 
 interface Body {
@@ -40,6 +40,8 @@ interface Body {
 
 interface Entry {
   key: string;
+  /** The repaint it was last drawn in (AreaFxCache.frame). */
+  drawn: number;
   seed: number;
   element: string;
   shape: string;
@@ -74,9 +76,11 @@ export interface AreaFxCache {
   areas: readonly MapArea[] | null;
   /** How many things were made for the areas so far: a frame that made one is not counted against the budget. */
   builds: number;
+  /** The repaint being drawn, counted by drawAreas. */
+  frame: number;
 }
 
-export const createAreaFxCache = (): AreaFxCache => ({ entries: new Map(), seen: new Set(), bursts: new Map(), budget: new AreaBudget(), areas: null, builds: 0 });
+export const createAreaFxCache = (): AreaFxCache => ({ entries: new Map(), seen: new Set(), bursts: new Map(), budget: new AreaBudget(), areas: null, builds: 0, frame: 0 });
 
 function canvas2d(w: number, h: number): { c: HTMLCanvasElement; x: Ctx } | null {
   try {
@@ -178,7 +182,7 @@ function makeEntry(area: MapArea, path: AreaPath, box: Box, frame: AreaFrame, fi
   const squares = covered / 255 / (full.pps * full.pps);
   const seed = hashId(area.id);
   const e: Entry = {
-    key: frameKey(frame), seed, element: area.element, shape: area.shape, fill, ...base, angle: area.angle, squares, cap: particleCap(squares),
+    key: frameKey(frame), drawn: 0, seed, element: area.element, shape: area.shape, fill, ...base, angle: area.angle, squares, cap: particleCap(squares),
     full, bodies: new Map(), buf: buf.c, bctx: buf.x, decal: null, decalPps: 1, still: null,
   };
   paintDecal(e);
@@ -192,13 +196,20 @@ function entryFor(cache: AreaFxCache, area: MapArea, path: AreaPath, box: Box, f
     // Most recently drawn last, so the oldest is dropped first.
     cache.entries.delete(area);
     cache.entries.set(area, e);
+    if (e) e.drawn = cache.frame;
     return e;
+  }
+  cache.entries.delete(area);
+  if (cache.entries.size >= MAX_ENTRIES) {
+    const [oldArea, old] = cache.entries.entries().next().value!;
+    // More areas on the screen than are kept: this one is a plain template, rather than every one being made again each repaint.
+    if (old && old.drawn === cache.frame) return null;
+    cache.entries.delete(oldArea);
   }
   e = makeEntry(area, path, box, frame, fill);
   cache.builds++;
-  cache.entries.delete(area);
+  if (e) e.drawn = cache.frame;
   cache.entries.set(area, e);
-  if (cache.entries.size > MAX_ENTRIES) cache.entries.delete(cache.entries.keys().next().value!);
   return e;
 }
 
@@ -274,11 +285,13 @@ function paintDecal(e: Entry): void {
   const img = ctx.createImageData(g.w, g.h), d = img.data;
   const r = rng(e.seed);
   const ox = r() * 256, oy = r() * 256;
-  // The design's marks were painted at 224 px across 6 squares, its noise at 0.9 of that.
+  // The design's marks were painted at 224 px across 6 squares, its noise at 0.9 of that. Its grain
+  // is counted in squares at the full rate; a large area, at fewer pixels a square, keeps the grain
+  // in pixels instead, so its marks grow rather than turn to static.
   const DP = 224 / 6;
-  const scale = (DP * 0.9) / pps;
-  // Frost facets: one jittered point per cell of 0.72 squares; where the nearest two are about as near, a crystal edge.
-  const C = 0.72 * pps;
+  const scale = (DP * 0.9) / DECAL_PX;
+  // Frost facets: one jittered point per cell of 0.72 squares (at the full rate); where the nearest two are about as near, a crystal edge.
+  const C = 0.72 * DECAL_PX;
   const cols = Math.ceil(g.w / C) + 2, rows = Math.ceil(g.h / C) + 2;
   const pts: Array<[number, number, number]> = [];
   if (k === 'cold') for (let cy = 0; cy < rows; cy++) for (let cx = 0; cx < cols; cx++) {
@@ -299,7 +312,7 @@ function paintDecal(e: Entry): void {
         const dd = (p[0] - px) ** 2 + (p[1] - py) ** 2;
         if (dd < f1) { f2 = f1; f1 = dd; id = p[2]; } else if (dd < f2) f2 = dd;
       }
-      const edge = clampN(1 - ((Math.sqrt(f2) - Math.sqrt(f1)) * (DP / pps)) / 3), crust = clampN(1.3 - en * 1.3 + (n - 0.5) * 0.9);
+      const edge = clampN(1 - ((Math.sqrt(f2) - Math.sqrt(f1)) * (DP / DECAL_PX)) / 3), crust = clampN(1.3 - en * 1.3 + (n - 0.5) * 0.9);
       col = edge > 0.5 ? [24, 92, 150] : [196, 228, 250];
       al = crust * (edge > 0.5 ? 0.75 * edge : 0.5 + id * 0.3);
     }
@@ -663,7 +676,8 @@ function thunder(ctx: Ctx, e: Entry, a: FxArgs): void {
 
 function force(ctx: Ctx, e: Entry, a: FxArgs): void {
   const c = e.gs, { box } = e, bw = box.maxX - box.minX, bh = box.maxY - box.minY;
-  const h = (c * 6) / 14, w = Math.sqrt(3) * h, sheen = ((a.t * 0.28) % 1.8) - 0.4;
+  // Cells of 0.43 squares as designed, but no more than about 30 across a large area.
+  const h = Math.max((c * 6) / 14, Math.max(bw, bh) / (Math.sqrt(3) * 30)), w = Math.sqrt(3) * h, sheen = ((a.t * 0.28) % 1.8) - 0.4;
   // The honeycomb, in a few brightness steps so a large area strokes a few paths, not one per cell.
   const STEPS = 6;
   const cells: number[][] = Array.from({ length: STEPS }, () => []);
@@ -730,7 +744,8 @@ function paintFrame(ctx: Ctx, e: Entry, a: FxArgs, scale: number): void {
   const look = lookFor(e.element);
   const b = look ? bodyAt(e, scale) : null;
   if (look && b) {
-    fillBody(b.img.data, b.g, look, frameState(e.element, e.seed, a.t, a.env), e.seed);
+    // The noise's grain in buffer pixels at the full rate: a large area (capped buffer) grows its grain rather than aliasing.
+    fillBody(b.img.data, b.g, look, frameState(e.element, e.seed, a.t, a.env), e.seed, (DESIGN_PX * e.full.pps) / (BODY_PX * b.g.pps));
     if (e.buf.width !== b.g.w || e.buf.height !== b.g.h) {
       e.buf.width = b.g.w;
       e.buf.height = b.g.h;

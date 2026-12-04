@@ -889,7 +889,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     };
     timer = window.setTimeout(tick, areasMoving ? 33 : 100);
     return () => window.clearTimeout(timer);
-  }, [mistOnScreen, areasMoving, markDirty, areaFxCache]);
+    // mapAreas.areas: a changed list resets the budget (drawAreaFx.ts areasChanged), so the timer starts again with it.
+  }, [mistOnScreen, areasMoving, markDirty, areaFxCache, mapAreas.areas]);
 
   // Whether this member may draw now (utils/drawingRules.ts, the server's
   // rule), on a map whose picture shows: nothing is drawn on one without it.

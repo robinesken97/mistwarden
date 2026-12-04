@@ -360,13 +360,13 @@ export const noiseOffset = (seed: number) => ({ x: seed & 255, y: (seed >>> 8) &
 /**
  * The body of one frame into `data` (rgba, the geometry's size): each
  * inside pixel's value through the element's ramp, its alpha by how much
- * of the pixel the area covers. Pixels outside stay clear.
+ * of the pixel the area covers. Pixels outside stay clear. `k` is design
+ * pixels per buffer pixel.
  */
-export function fillBody(data: Uint8ClampedArray, g: AreaGeom, look: Look, f: FrameState, seed: number): void {
+export function fillBody(data: Uint8ClampedArray, g: AreaGeom, look: Look, f: FrameState, seed: number, k = DESIGN_PX / g.pps): void {
   const lut = look.lut ?? (look.lut = rampTable(look.stops));
   const rim = look.rim;
   const off = noiseOffset(seed);
-  const k = DESIGN_PX / g.pps;
   const px: Pixel = { E: 0, RN: 0, DX: 0, DY: 0, A: 0, u: 0, v: 0 };
   data.fill(0);
   for (let j = 0; j < g.idx.length; j++) {

@@ -93,6 +93,7 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
   const { zoom } = viewport;
   const fx = state.cache;
   areasChanged(fx, state.areas);
+  fx.frame++;
   const level = fx.budget.level;
   const builds = fx.builds;
   let movingMs = 0;

@@ -181,6 +181,20 @@ describe('the area layer', () => {
     expect(both).toEqual([first[0], first[0]]);
   });
 
+  it('keeps a bounded number of areas ready, and draws the rest plainly rather than remaking them each repaint', () => {
+    const { ctx, fills } = overlay();
+    const cache = createAreaFxCache();
+    const many = Array.from({ length: 30 }, (_, i) => area('fire', { id: `a${i}`, shape: 'sphere', sizeFt: 5, anchorX: 25 + (i % 6) * 100, anchorY: 25 + Math.floor(i / 6) * 100 }));
+    const state = { areas: many, frame: frame(), showGmOnly: false, now: 1234, selectedId: null, highlighted: [], visible: null, cache };
+    drawAreas(ctx, state, viewport);
+    const built = cache.builds;
+    fills.length = 0;
+    drawAreas(ctx, { ...state, now: 1300 }, viewport);
+    expect(cache.builds).toBe(built);
+    expect(cache.entries.size).toBeLessThanOrEqual(24);
+    expect(fills.filter((f) => f === AREA_ELEMENT_STYLES.fire.fill)).toHaveLength(30 - cache.entries.size);
+  });
+
   it('draws `none` and an element it does not know as a plain template', () => {
     const { ctx, calls, fills } = overlay();
     drawAreas(ctx, { areas: [area('none'), area('banana')], frame: frame(), showGmOnly: false, now: 1234, selectedId: null, highlighted: [], visible: null, cache: createAreaFxCache() }, viewport);
