@@ -58,6 +58,7 @@ import TopBarMenu, { BAR_BUTTON, BAR_BUTTON_ON, MenuRow, MenuSeparator } from '@
 import ConnectionStatus from '@/components/ConnectionStatus';
 import { SESSION_STATUS_LABELS, SessionPausedBanner } from '@/components/campaign/sessionStatus';
 import Modal from '@/components/ui/Modal';
+import { PanelHeader } from '@/components/ui';
 import { CampaignStatus } from '@/types';
 import type { AccessRevoked, Campaign } from '@/types';
 import { cn } from '@/utils/cn';
@@ -397,8 +398,16 @@ export default function DesktopTable({
       {docked ? <ChevronDown className="w-4 h-4" aria-hidden="true" /> : <PanelLeftClose className="w-4 h-4" aria-hidden="true" />}
     </button>
   );
-  const panelHeading = (
-    <h2 className="min-w-0 flex-1 truncate font-heading text-xl font-bold text-brand-ink">{WIDE_TAB_LOOKS[activeTab].label}</h2>
+  // The tab's name, what its panel puts in the header slot, and the fold button.
+  const panelHeader = (size: 'panel' | 'dock') => (
+    <PanelHeader
+      size={size}
+      title={WIDE_TAB_LOOKS[activeTab].label}
+      actions={<>
+        <div ref={setHeaderSlot} className="flex shrink-0 items-center gap-u4 text-[0.8125rem] text-ink-muted" />
+        {foldButton}
+      </>}
+    />
   );
   const sidePanel = (
     <section
@@ -414,11 +423,7 @@ export default function DesktopTable({
       {library && <div ref={librarySlot.ref} className={cn('absolute inset-y-0 left-0 z-10 flex w-80 xl:w-96 flex-col overflow-y-auto bg-inherit', layout !== 'wide' && 'finger-controls')} />}
       {/* 320 px below 1,280 px wide, 384 from there (in rem, so a 4K screen's larger text widens it too). */}
       <div className={cn('flex h-full w-80 xl:w-96 flex-col', library && 'invisible')} inert={library !== null || undefined}>
-        <div className="flex h-13 shrink-0 items-center gap-2 pl-4 pr-1 border-b border-ink/10">
-          {panelHeading}
-          <div ref={setHeaderSlot} className="flex shrink-0 items-center gap-1 text-[0.8125rem] text-ink-muted" />
-          {foldButton}
-        </div>
+        {panelHeader('panel')}
         {panelBody}
       </div>
     </section>
@@ -456,11 +461,7 @@ export default function DesktopTable({
       >
         <span className="h-1 w-9 rounded-full bg-ink/25" aria-hidden="true" />
       </div>
-      <div className="flex h-11 shrink-0 items-center gap-2 pl-4 pr-1 border-b border-ink/10">
-        {panelHeading}
-        <div ref={setHeaderSlot} className="flex shrink-0 items-center gap-1 text-[0.8125rem] text-ink-muted" />
-        {foldButton}
-      </div>
+      {panelHeader('dock')}
       {panelBody}
     </section>
   );
