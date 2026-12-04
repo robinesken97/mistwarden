@@ -110,7 +110,7 @@ it("keeps Secret and the GM's Clear on the compact layout behind More options, u
   const secret = await within(controls).findByRole('button', { name: 'Secret' });
   const clear = within(controls).getByRole('button', { name: 'Clear' });
   expect(secret).toHaveAttribute('aria-pressed', 'true');
-  for (const button of [secret, clear]) expect(button.className.split(/\s+/)).toContain('touch-target');
+  for (const button of [secret, clear]) expect(button.className.split(/\s+/)).toContain('touch-hit');
 });
 
 it('shows a player no row for them when there is nothing to show or clear', async () => {
