@@ -21,8 +21,9 @@ import { AssetScope, AssetType, type GalleryPicture } from '@/types';
 import { UPLOAD_EXTENSIONS } from '@/constants/uploadTypes';
 import { FIRST_LEVEL, pictureAddress } from './map/mapPictureLevel';
 
+// Each grows to fill its line, so every line of the row is flush at both edges.
 const pill = (on: boolean) =>
-  `touch-hit px-u12 py-0.5 text-xs rounded-full border transition-colors ${
+  `touch-hit grow px-u12 py-0.5 text-xs rounded-full border transition-colors ${
     on ? 'bg-warm-amber/25 border-warm-amber text-accent-ink' : 'border-warm-amber/30 text-warm-gray hover:bg-warm-amber/10'
   }`;
 

@@ -21,7 +21,8 @@
  * Inside each open panel (#wide-panel) it asserts:
  *   insets  the visible content's left and right insets are equal (±1.5 px),
  *           measured to what is drawn: text, pictures, icons, and boxes with
- *           a border or a fill; a borderless button counts by its icon
+ *           a border or a fill; a borderless button counts by its icon, and
+ *           text cut off by an ancestor (an ellipsis) by what is left of it
  *   rows    a row of controls (flex or grid, at least half the panel wide)
  *           starts and ends flush with its box, on every wrapped line
  *           (words beside the controls, such as a label, count as part of it)
@@ -143,7 +144,25 @@ function measure({ touch }) {
     }
     return root;
   };
+  // What the ancestors up to the panel let show across: a truncated name is drawn only that far.
+  const shownAcross = (el) => {
+    let left = -Infinity;
+    let right = Infinity;
+    for (let a = el; a && a !== root; a = a.parentElement) {
+      if (getComputedStyle(a).overflowX === 'visible') continue;
+      const box = clientBox(a);
+      left = Math.max(left, box.left);
+      right = Math.min(right, box.right);
+    }
+    return { left, right };
+  };
   const atoms = [];
+  const push = (el, left, right) => {
+    const clip = shownAcross(el);
+    const l = Math.max(left, clip.left);
+    const r = Math.min(right, clip.right);
+    if (r > l) atoms.push({ el, left: l, right: r });
+  };
   const fullWidth = panelRect.width - 2;
   for (const el of all) {
     const st = getComputedStyle(el);
@@ -151,13 +170,13 @@ function measure({ touch }) {
     if (r.width >= fullWidth) continue; // a full-bleed line or fill says nothing about the insets
     if (el.matches('img, svg, canvas, video') || drawnBox(st)) {
       if (el.closest('svg') !== el && el.closest('svg')) continue;
-      atoms.push({ el, left: r.left, right: r.right });
+      push(el, r.left, r.right);
     }
     for (const n of el.childNodes) {
       if (n.nodeType !== 3 || !n.textContent.trim()) continue;
       const range = document.createRange();
       range.selectNodeContents(n);
-      for (const lr of range.getClientRects()) if (lr.width > 0) atoms.push({ el, left: lr.left, right: lr.right });
+      for (const lr of range.getClientRects()) if (lr.width > 0) push(el, lr.left, lr.right);
     }
   }
   // Per region: the heading row (whose borderless buttons sit by their icons) and the body under it.
@@ -243,7 +262,8 @@ async function sweepView(page, touch) {
   await page.locator('#wide-panel h2').first().click({ position: { x: 2, y: 2 } }).catch(() => {});
   const seen = new Set();
   let stops = 0;
-  for (let i = 0; i < 60; i += 1) {
+  // Enough for a long roster (every row's actions); the loop ends when focus leaves the panel.
+  for (let i = 0; i < 300; i += 1) {
     await page.keyboard.press('Tab');
     const inside = await page.evaluate(() => document.querySelector('#wide-panel')?.contains(document.activeElement) ?? false);
     if (!inside) break;
@@ -268,7 +288,20 @@ if (args.selftest) {
       <div style="overflow:hidden;width:100px"><button style="width:100px;height:44px;outline-offset:2px">c</button></div>
     </div></section>`);
   const { findings, stops } = await sweepView(page, true);
+  // Text cut off with an ellipsis counts by what is shown; text running out of the panel still fails.
+  const cut = async (overflow) => {
+    await page.setContent(`<section id="wide-panel" style="width:320px;font:14px sans-serif"><div style="padding:16px">
+      <div style="height:20px;border:1px solid #888"></div>
+      <p style="margin:0;white-space:nowrap;overflow:${overflow};text-overflow:ellipsis">${'A very long token name '.repeat(4)}</p>
+    </div></section>`);
+    return (await page.evaluate(measure, { touch: false })).findings.filter((f) => f.rule === 'insets');
+  };
+  const [clipped, overflowing] = [await cut('hidden'), await cut('visible')];
   await browser.close();
+  if (clipped.length || !overflowing.length) {
+    console.error(`selftest failed: ${clipped.length ? 'truncated text was measured past its ellipsis' : 'text running out of the panel was not caught'}`);
+    process.exit(1);
+  }
   for (const f of findings) console.log(`  ${f.rule}  ${f.el}  ${f.detail}`);
   console.log(`  ${stops} focus stops`);
   const missed = ['insets', 'rows', 'touch', 'text', 'focus'].filter((rule) => !findings.some((f) => f.rule === rule));

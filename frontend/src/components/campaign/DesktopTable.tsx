@@ -383,7 +383,7 @@ export default function DesktopTable({
         role="tabpanel"
         aria-labelledby="session-tab-party"
         data-tour="panel-party"
-        className={cn('absolute inset-0 overflow-y-auto p-4', layout !== 'wide' && 'finger-controls', !panel.party && 'invisible')}
+        className={cn('absolute inset-0 overflow-y-auto scroll-py-u8 p-4', layout !== 'wide' && 'finger-controls', !panel.party && 'invisible')}
       />
     </div>
   );
@@ -393,7 +393,8 @@ export default function DesktopTable({
       onClick={() => panel.choose({ open: false, party: panel.party })}
       aria-label="Fold panel"
       title="Fold panel"
-      className="inline-flex size-10 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-xl text-ink-muted hover:text-ink hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-brand"
+      // 40 px drawn, as PanelHeader expects (its icon 16 px from the edge); a finger gets 44 (touch-hit).
+      className="touch-hit inline-flex size-10 shrink-0 items-center justify-center rounded-xl text-ink-muted hover:text-ink hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-brand"
     >
       {docked ? <ChevronDown className="w-4 h-4" aria-hidden="true" /> : <PanelLeftClose className="w-4 h-4" aria-hidden="true" />}
     </button>

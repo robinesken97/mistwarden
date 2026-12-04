@@ -324,11 +324,13 @@ export default function TokenRoster({ onEditToken }: TokenRosterProps) {
   if (tokens.length === 0) return null;
 
   return (
-    <div data-tour="token-roster" className="glass-panel overflow-hidden">
+    // Not overflow-hidden, which cut off the focus rings of the full-width buttons: the
+    // header rounds its own hover tint to the card's corners instead.
+    <div data-tour="token-roster" className="glass-panel">
       {/* Header */}
       <button
         onClick={() => setIsCollapsed(!isCollapsed)}
-        className="touch-target w-full flex items-center justify-between px-u16 py-2.5 hover:bg-moss-green/5 transition-colors"
+        className={`touch-target w-full flex items-center justify-between px-u16 py-2.5 hover:bg-moss-green/5 transition-colors ${isCollapsed ? 'rounded-[inherit]' : 'rounded-t-[inherit]'}`}
       >
         <div className="flex items-center gap-u8">
           <span className="text-sm font-semibold text-brand-ink">Token Roster</span>
