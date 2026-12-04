@@ -827,7 +827,7 @@ export default function DiceRoller() {
         showSecretRolls
           ? 'border-ink-muted/30 bg-paper/50 text-ink hover:bg-paper/70'
           : 'border-warm-amber/40 bg-warm-amber/10 text-accent-ink'
-      } touch-target`}
+      } touch-hit ${compact ? 'size-9 px-0 py-0' : ''}`}
       title={
         showSecretRolls
           ? 'Hide secret rolls in this list (only affects your view)'
@@ -840,11 +840,12 @@ export default function DiceRoller() {
     </button>
   );
 
-  // GM only.
+  // GM only. On a phone both header buttons are drawn 36 px (IconButton's
+  // touch size) with a 44-px touch area, clear of the header's divider.
   const clearHistoryButton = userRole === 'GM' && rolls.length > 0 && (
     <button
       onClick={handleClearHistory}
-      className={`flex items-center justify-center gap-1 px-2 py-1 text-xs rounded-[10px] border border-danger/30 bg-danger/10 text-danger-ink hover:bg-danger/15 transition-all touch-target`}
+      className={`flex items-center justify-center gap-1 px-2 py-1 text-xs rounded-[10px] border border-danger/30 bg-danger/10 text-danger-ink hover:bg-danger/15 transition-all touch-hit ${compact ? 'size-9 px-0 py-0' : ''}`}
       title="Clear all roll history"
     >
       <Trash2 className="size-4 shrink-0 pointer-coarse:size-[18px]" aria-hidden="true" />
