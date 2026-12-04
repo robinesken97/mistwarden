@@ -59,3 +59,23 @@ describe('the mistwarden_drawn_map_tag migration', () => {
     });
   });
 });
+
+describe('the mistwarden_instance_name migration', () => {
+  const sql = sqlOf('_mistwarden_instance_name');
+
+  it.each([
+    ['CozyVTT', 'Mistwarden'],
+    ['CozyVTT Tavern', 'CozyVTT Tavern'],
+    ['cozyvtt', 'cozyvtt'],
+    ['The Lantern Table', 'The Lantern Table'],
+  ])('turns the stored name %s into %s', async (stored, after) => {
+    await undone(async (tx) => {
+      await tx.systemSettings.deleteMany();
+      const row = await tx.systemSettings.create({ data: { instanceName: stored } });
+
+      await tx.$executeRawUnsafe(sql);
+      expect((await tx.systemSettings.findUniqueOrThrow({ where: { id: row.id } })).instanceName).toBe(after);
+      expect(await tx.$executeRawUnsafe(sql)).toBe(0);
+    });
+  });
+});
