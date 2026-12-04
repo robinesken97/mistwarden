@@ -16,6 +16,7 @@ import api from '@/services/api';
 import { apiErrorMessage } from '@/utils/errors';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import Modal from '@/components/ui/Modal';
+import IconButton from '@/components/ui/IconButton';
 import { AssetScope, AssetType, type GalleryPicture } from '@/types';
 import { UPLOAD_EXTENSIONS } from '@/constants/uploadTypes';
 import { FIRST_LEVEL, pictureAddress } from './map/mapPictureLevel';
@@ -246,15 +247,9 @@ export default function GalleryPanel() {
                     <div className="flex items-center gap-2">
                       {/* 16 px to the first button, as the last one keeps from the panel's edge; 8 between the buttons. */}
                       <span className="flex-1 min-w-0 mr-2 text-sm break-words" title={p.name}>{p.name}</span>
-                      <button type="button" onClick={() => rename(p)} aria-label={`Rename ${p.name}`} title="Rename" className="touch-hit inline-flex shrink-0 items-center justify-center size-8 pointer-coarse:size-9 rounded-[10px] border border-ink/20 hover:bg-warm-amber/10 text-warm-gray hover:text-accent-ink">
-                        <Pencil className="size-4 pointer-coarse:size-[18px]" />
-                      </button>
-                      <button type="button" onClick={() => refile(p)} aria-label={`Move ${p.name} to another folder`} title="Move to folder" className="touch-hit inline-flex shrink-0 items-center justify-center size-8 pointer-coarse:size-9 rounded-[10px] border border-ink/20 hover:bg-warm-amber/10 text-warm-gray hover:text-accent-ink">
-                        <FolderInput className="size-4 pointer-coarse:size-[18px]" />
-                      </button>
-                      <button type="button" onClick={() => setRemoving(p)} aria-label={`Remove ${p.name}`} title="Remove" className="touch-hit inline-flex shrink-0 items-center justify-center size-8 pointer-coarse:size-9 rounded-[10px] border border-ink/20 hover:bg-warm-amber/10 text-warm-gray hover:text-danger-ink">
-                        <Trash2 className="size-4 pointer-coarse:size-[18px]" />
-                      </button>
+                      <IconButton icon={Pencil} onClick={() => rename(p)} label={`Rename ${p.name}`} title="Rename" />
+                      <IconButton icon={FolderInput} onClick={() => refile(p)} label={`Move ${p.name} to another folder`} title="Move to folder" />
+                      <IconButton icon={Trash2} tone="danger" onClick={() => setRemoving(p)} label={`Remove ${p.name}`} title="Remove" />
                     </div>
                     {/* Who sees it now, said plainly; the pills under it are what changes it. */}
                     {/* Midway between the name's text (centred in its 32 px row) and the pills: 3 px up from the track's middle. */}

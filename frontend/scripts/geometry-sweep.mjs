@@ -1,0 +1,292 @@
+// Added for Mistwarden on 2026-12-04.
+/**
+ * Geometry sweep: opens the table's side panels in a real browser and checks
+ * the house layout rules by measuring, not by comparing pictures.
+ *
+ *   node scripts/geometry-sweep.mjs --base http://localhost:3160 \
+ *     --creds creds.json --campaign <id> \
+ *     [--viewports 1440,1024t,390t] [--roles gm,ana] \
+ *     [--panels Chat,Dice,Initiative,Party,Notes,Gallery,Table,Scenes] \
+ *     [--out geometry-sweep]
+ *
+ * --creds is a JSON file of `<role>Email` / `<role>Password` pairs (gmEmail,
+ * gmPassword, anaEmail, …); each role signs in once through the API and its
+ * session is reused for every viewport. A viewport is its width, `t` for a
+ * touch screen (1440 is 1440x900 with a mouse, 1024t 1024x768 and 390t
+ * 390x844 with a finger). --roles defaults to gm and the first other role in
+ * the file. A panel whose tab a layout does not show (Scenes on a phone, GM
+ * tabs for a player) is noted and skipped.
+ *
+ * Inside each open panel (#wide-panel) it asserts:
+ *   insets  the visible content's left and right insets are equal (±1.5 px),
+ *           measured to what is drawn: text, pictures, icons, and boxes with
+ *           a border or a fill; a borderless button counts by its icon
+ *   rows    a row of controls (flex or grid, at least half the panel wide)
+ *           starts and ends flush with its box, on every wrapped line
+ *           (words beside the controls, such as a label, count as part of it)
+ *   touch   on a touch screen every control takes a 44 by 44 px touch,
+ *           its touch-hit area (::after) included
+ *   text    no text under 12 px
+ *   focus   a keyboard focus ring (outline or ring shadow) is not clipped
+ *           by a scrolling or overflow-hidden ancestor
+ * and saves a screenshot of each panel to --out. Findings are printed by
+ * panel and rule and written to <out>/findings.json; the exit code is 1
+ * when there are any. Nothing is changed on the instance: it only signs in
+ * and opens panels.
+ */
+
+import { chromium } from '@playwright/test';
+import fs from 'node:fs';
+import path from 'node:path';
+import { parseArgs } from 'node:util';
+
+const { values: args } = parseArgs({
+  options: {
+    base: { type: 'string' },
+    creds: { type: 'string' },
+    campaign: { type: 'string' },
+    viewports: { type: 'string', default: '1440,1024t,390t' },
+    roles: { type: 'string' },
+    panels: { type: 'string', default: 'Chat,Dice,Initiative,Party,Notes,Gallery,Table,Scenes' },
+    out: { type: 'string', default: 'geometry-sweep' },
+  },
+});
+if (!args.base || !args.creds || !args.campaign) {
+  console.error('Usage: node scripts/geometry-sweep.mjs --base <url> --creds <file.json> --campaign <id> [--viewports 1440,1024t,390t] [--roles gm,ana] [--panels Chat,Dice] [--out dir]');
+  process.exit(2);
+}
+
+const creds = JSON.parse(fs.readFileSync(args.creds, 'utf8'));
+const allRoles = Object.keys(creds).filter((k) => k.endsWith('Email')).map((k) => k.slice(0, -'Email'.length));
+const roles = args.roles ? args.roles.split(',') : ['gm', allRoles.find((r) => r !== 'gm')].filter(Boolean);
+const HEIGHTS = { 1440: 900, 1024: 768, 390: 844 };
+const viewports = args.viewports.split(',').map((v) => {
+  const width = Number.parseInt(v, 10);
+  return { name: v, width, height: HEIGHTS[width] ?? 900, touch: v.endsWith('t') };
+});
+const panels = args.panels.split(',');
+fs.mkdirSync(args.out, { recursive: true });
+
+/** Runs in the page: every rule but focus, over the open panel. */
+function measure({ touch }) {
+  const root = document.querySelector('#wide-panel');
+  if (!root) return [{ rule: 'panel', detail: 'no #wide-panel on the page' }];
+  const findings = [];
+  const add = (rule, el, detail) => findings.push({ rule, el: describe(el), detail });
+  function describe(el) {
+    if (!el || el.nodeType !== 1) return '';
+    const name = el.getAttribute('aria-label') || el.getAttribute('title') || (el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 40);
+    return `<${el.tagName.toLowerCase()}> ${name}`.trim();
+  }
+  const shown = (el) => {
+    // Laid out but not seen: a hidden tab's panel, screen-reader-only text.
+    if (el.closest('[inert], .sr-only')) return false;
+    const r = el.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1) return false;
+    const st = getComputedStyle(el);
+    return st.visibility === 'visible' && Number(st.opacity) > 0;
+  };
+  const alpha = (color) => {
+    if (!color || color === 'transparent') return 0;
+    const m = color.match(/rgba?\(([^)]+)\)/) || color.match(/color\([^ ]+ ([^)]+)\)/);
+    if (!m) return 1;
+    const parts = m[1].split(/[ ,/]+/).filter(Boolean);
+    return parts.length >= 4 ? Number.parseFloat(parts[3]) : 1;
+  };
+  const drawnBox = (st) =>
+    alpha(st.backgroundColor) > 0.02 || st.backgroundImage !== 'none' ||
+    ['Left', 'Right', 'Top', 'Bottom'].some((s) => Number.parseFloat(st[`border${s}Width`]) > 0 && st[`border${s}Style`] !== 'none' && alpha(st[`border${s}Color`]) > 0.02);
+  const all = [...root.querySelectorAll('*')].filter(shown);
+  const panelRect = root.getBoundingClientRect();
+
+  // text: every element that holds text of its own.
+  const seenText = new Set();
+  for (const el of all) {
+    const own = [...el.childNodes].filter((n) => n.nodeType === 3 && n.textContent.trim()).map((n) => n.textContent.trim()).join(' ');
+    if (!own) continue;
+    const px = Number.parseFloat(getComputedStyle(el).fontSize);
+    const key = `${px}|${own.slice(0, 30)}`;
+    if (px < 11.95 && !seenText.has(key)) { seenText.add(key); add('text', el, `${px}px "${own.slice(0, 30)}"`); }
+  }
+
+  // touch: each control's own box, or its touch-hit ::after when larger.
+  const CONTROLS = 'button, a[href], select, textarea, summary, [role=button], [role=tab], [role=switch], [role=menuitem], input:not([type=hidden], [type=checkbox], [type=radio]), label:has(> input[type=checkbox], > input[type=radio])';
+  const controls = all.filter((el) => el.matches(CONTROLS) && !el.matches('.sr-only'));
+  if (touch) {
+    for (const el of controls) {
+      const r = el.getBoundingClientRect();
+      let w = r.width;
+      let h = r.height;
+      const after = getComputedStyle(el, '::after');
+      if (after.content !== 'none' && after.position === 'absolute') {
+        w = Math.max(w, Number.parseFloat(after.width) || 0);
+        h = Math.max(h, Number.parseFloat(after.height) || 0);
+      }
+      if (w < 43.5 || h < 43.5) add('touch', el, `${Math.round(w)}x${Math.round(h)}`);
+    }
+  }
+
+  // insets: what is drawn, against the client box of the scroller it sits in.
+  const clientBox = (el) => {
+    const r = el.getBoundingClientRect();
+    return { left: r.left + el.clientLeft, right: r.left + el.clientLeft + el.clientWidth };
+  };
+  const scrollerOf = (el) => {
+    for (let a = el.parentElement; a && a !== root; a = a.parentElement) {
+      const st = getComputedStyle(a);
+      if (/auto|scroll/.test(st.overflowY) && a.scrollHeight > a.clientHeight) return a;
+    }
+    return root;
+  };
+  const atoms = [];
+  const fullWidth = panelRect.width - 2;
+  for (const el of all) {
+    const st = getComputedStyle(el);
+    const r = el.getBoundingClientRect();
+    if (r.width >= fullWidth) continue; // a full-bleed line or fill says nothing about the insets
+    if (el.matches('img, svg, canvas, video') || drawnBox(st)) {
+      if (el.closest('svg') !== el && el.closest('svg')) continue;
+      atoms.push({ el, left: r.left, right: r.right });
+    }
+    for (const n of el.childNodes) {
+      if (n.nodeType !== 3 || !n.textContent.trim()) continue;
+      const range = document.createRange();
+      range.selectNodeContents(n);
+      for (const lr of range.getClientRects()) if (lr.width > 0) atoms.push({ el, left: lr.left, right: lr.right });
+    }
+  }
+  let L = { gap: Infinity };
+  let R = { gap: Infinity };
+  for (const a of atoms) {
+    const box = clientBox(scrollerOf(a.el));
+    if (a.left - box.left < L.gap) L = { gap: a.left - box.left, el: a.el };
+    if (box.right - a.right < R.gap) R = { gap: box.right - a.right, el: a.el };
+  }
+  if (atoms.length && Math.abs(L.gap - R.gap) > 1.5) {
+    findings.push({ rule: 'insets', el: `left ${describe(L.el)} | right ${describe(R.el)}`, detail: `left ${L.gap.toFixed(1)} px, right ${R.gap.toFixed(1)} px` });
+  }
+
+  // rows: a row of controls fills its box at both edges, line by line.
+  const isControl = (el) => el.matches(CONTROLS) || el.matches('label:has(input), [role=group]');
+  for (const el of all) {
+    const st = getComputedStyle(el);
+    const row = (st.display.includes('flex') && st.flexDirection.startsWith('row')) || st.display.includes('grid');
+    if (!row) continue;
+    const kids = [...el.children].filter((k) => shown(k) && getComputedStyle(k).position !== 'absolute');
+    // Controls, and at most words beside them ("Show to" before a row of pills).
+    if (kids.filter(isControl).length < 2 || !kids.every((k) => isControl(k) || !k.querySelector(CONTROLS))) continue;
+    const r = el.getBoundingClientRect();
+    if (r.width < panelRect.width / 2) continue;
+    const inner = {
+      left: r.left + Number.parseFloat(st.borderLeftWidth) + Number.parseFloat(st.paddingLeft),
+      right: r.right - Number.parseFloat(st.borderRightWidth) - Number.parseFloat(st.paddingRight),
+    };
+    // A line is what overlaps vertically: a 32-px button and the text centred beside it share one.
+    const lines = [];
+    for (const kr of kids.map((k) => k.getBoundingClientRect())) {
+      const line = lines.find((l) => kr.top < l.bottom - 2 && kr.bottom > l.top + 2);
+      if (line) { line.items.push(kr); line.top = Math.min(line.top, kr.top); line.bottom = Math.max(line.bottom, kr.bottom); }
+      else lines.push({ top: kr.top, bottom: kr.bottom, items: [kr] });
+    }
+    lines.map((l) => l.items).forEach((line, i) => {
+      const first = Math.min(...line.map((k) => k.left)) - inner.left;
+      const last = inner.right - Math.max(...line.map((k) => k.right));
+      if (first > 1.5 || last > 1.5) add('rows', el, `line ${i + 1}: ${first.toFixed(0)} px free at the start, ${last.toFixed(0)} px at the end`);
+    });
+  }
+  return findings;
+}
+
+/** Runs in the page on the focused element: whether its ring is clipped, or it has none. */
+function focusRing() {
+  const root = document.querySelector('#wide-panel');
+  const el = document.activeElement;
+  if (!root || !el || !root.contains(el) || el === root) return null;
+  // The ring may still be fading in (input-cozy's transition-all): read where it ends.
+  const transition = el.style.transition;
+  el.style.transition = 'none';
+  const st = getComputedStyle(el);
+  const outline = st.outlineStyle !== 'none' ? Number.parseFloat(st.outlineWidth) + Number.parseFloat(st.outlineOffset) : 0;
+  const shadow = Math.max(0, ...[...st.boxShadow.matchAll(/(-?[\d.]+)px (-?[\d.]+)px (-?[\d.]+)px (-?[\d.]+)px/g)].map((m) => Number.parseFloat(m[4])));
+  const ring = Math.max(outline, shadow);
+  el.style.transition = transition;
+  const name = `<${el.tagName.toLowerCase()}> ${el.getAttribute('aria-label') || (el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 40)}`;
+  if (ring <= 0) return { rule: 'focus', el: name, detail: 'no visible focus ring' };
+  const r = el.getBoundingClientRect();
+  const ringBox = { left: r.left - ring, right: r.right + ring, top: r.top - ring, bottom: r.bottom + ring };
+  for (let a = el.parentElement; a; a = a.parentElement) {
+    const ast = getComputedStyle(a);
+    if (ast.overflowX !== 'visible' || ast.overflowY !== 'visible') {
+      const ar = a.getBoundingClientRect();
+      const clip = { left: ar.left + a.clientLeft, top: ar.top + a.clientTop, right: ar.left + a.clientLeft + a.clientWidth, bottom: ar.top + a.clientTop + a.clientHeight };
+      const sides = ['left', 'top'].filter((s) => ringBox[s] < clip[s] - 0.5).concat(['right', 'bottom'].filter((s) => ringBox[s] > clip[s] + 0.5));
+      if (sides.length) return { rule: 'focus', el: name, detail: `ring (${ring.toFixed(0)} px) clipped at ${sides.join(', ')} by <${a.tagName.toLowerCase()}${a.id ? `#${a.id}` : ''}>` };
+    }
+    if (a === root) break;
+  }
+  return null;
+}
+
+const browser = await chromium.launch();
+const states = {};
+for (const role of roles) {
+  const ctx = await browser.newContext({ baseURL: args.base });
+  const res = await ctx.request.post('/api/auth/login', { data: { email: creds[`${role}Email`], password: creds[`${role}Password`] } });
+  if (!res.ok()) throw new Error(`${role} could not sign in: ${res.status()}`);
+  states[role] = await ctx.storageState();
+  await ctx.close();
+}
+
+const report = [];
+let views = 0;
+for (const role of roles) {
+  for (const vp of viewports) {
+    const ctx = await browser.newContext({ baseURL: args.base, storageState: states[role], viewport: { width: vp.width, height: vp.height }, hasTouch: vp.touch });
+    const page = await ctx.newPage();
+    await page.goto(`/campaigns/${args.campaign}`);
+    await page.getByRole('tab', { name: /^Chat/ }).first().waitFor({ timeout: 30_000 });
+    if (vp.touch && !(await page.evaluate(() => matchMedia('(pointer: coarse)').matches))) throw new Error(`${vp.name}: the browser does not report a coarse pointer`);
+    for (const panel of panels) {
+      const where = `${role} ${vp.name} ${panel}`;
+      const tab = page.getByRole('tab', { name: new RegExp(`^${panel}`) }).first();
+      if (!(await tab.isVisible().catch(() => false))) {
+        report.push({ where, rule: 'skipped', el: '', detail: 'no tab for it in this layout' });
+        continue;
+      }
+      // A press on the open tab folds its panel.
+      if ((await tab.getAttribute('aria-selected')) !== 'true') await tab.click();
+      await page.waitForTimeout(800);
+      views += 1;
+      const found = await page.evaluate(measure, { touch: vp.touch });
+      // focus: start from the panel's heading, Tab through what is inside it.
+      await page.locator('#wide-panel h2').first().click({ position: { x: 2, y: 2 } }).catch(() => {});
+      const seen = new Set();
+      for (let i = 0; i < 60; i += 1) {
+        await page.keyboard.press('Tab');
+        const inside = await page.evaluate(() => document.querySelector('#wide-panel')?.contains(document.activeElement) ?? false);
+        if (!inside) break;
+        const f = await page.evaluate(focusRing);
+        if (f && !seen.has(f.el)) { seen.add(f.el); found.push(f); }
+      }
+      await page.keyboard.press('Escape');
+      await page.screenshot({ path: path.join(args.out, `${role}-${vp.name}-${panel}.png`) });
+      for (const f of found) report.push({ where, ...f });
+    }
+    await ctx.close();
+  }
+}
+await browser.close();
+
+fs.writeFileSync(path.join(args.out, 'findings.json'), JSON.stringify(report, null, 2));
+const failures = report.filter((f) => f.rule !== 'skipped');
+const byPanel = Map.groupBy(report, (f) => f.where);
+for (const [where, list] of byPanel) {
+  console.log(`\n${where}`);
+  for (const [rule, items] of Map.groupBy(list, (f) => f.rule)) {
+    console.log(`  ${rule} (${items.length})`);
+    for (const f of items.slice(0, 6)) console.log(`    ${f.el}  ${f.detail}`);
+    if (items.length > 6) console.log(`    … ${items.length - 6} more in findings.json`);
+  }
+}
+console.log(`\n${failures.length} findings over ${views} panel views; screenshots and findings.json in ${args.out}`);
+process.exit(failures.length ? 1 : 0);
