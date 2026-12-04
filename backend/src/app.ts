@@ -39,6 +39,9 @@ import creatureRoutes from './routes/creatures';
 import spellRoutes from './routes/spells';
 import creatureImportRoutes from './routes/creatureImport';
 import campaignSpellRoutes from './routes/campaignSpells';
+import itemRoutes from './routes/items';
+import campaignItemRoutes from './routes/campaignItems';
+import campaignInventoryRoutes from './routes/campaignInventory';
 import tokenTemplateRoutes from './routes/tokenTemplates';
 import adminRoutes from './routes/admin';
 import adminStorageRoutes from './routes/adminStorage';
@@ -266,6 +269,11 @@ export function createApp(options: AppOptions): express.Express {
   // Spell Library: the instance's spells and the SRD import, and each campaign's
   app.use('/api/spells', spellRoutes);
   app.use('/api/campaigns/:campaignId/spells', campaignSpellRoutes);
+
+  // Item Library: the instance's items and the Markdown import, each campaign's, and giving one to a character
+  app.use('/api/items', itemRoutes);
+  app.use('/api/campaigns/:campaignId/items', campaignItemRoutes);
+  app.use('/api/campaigns/:campaignId/characters/:characterId/inventory', campaignInventoryRoutes);
 
   // Token Templates (nested under campaigns)
   app.use('/api/campaigns/:campaignId/token-templates', tokenTemplateRoutes);

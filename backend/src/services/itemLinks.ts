@@ -1,0 +1,162 @@
+/**
+ * Who sees which Item Library row in a campaign, and the links a 5E sheet
+ * holds to the Item and Spell Library.
+ *
+ * A campaign's members see the instance's items and the campaign's own. A
+ * campaign row with a baseItemId overrides that instance row there: the
+ * instance row is left out of the campaign's list, and a link to it resolves
+ * to the override. A hidden campaign row is shown to the GM, and to a member
+ * one of whose characters in the campaign links to it (or to its base); to
+ * anyone else it is not there, its id included. This is decided here, on the
+ * server, for the list, one item, a sheet save and every sheet sent.
+ *
+ * A sheet's inventory row links by `libraryItemId`, the row it was given from
+ * at its root (an override's base, so the link outlives the override), and
+ * `libraryAppliedId`, the row whose fields were copied (the override, where
+ * there is one). The same root is the same item: giving it again adds to the
+ * quantity.
+ */
+
+import type { GameSystem, Prisma } from '@prisma/client';
+import { prisma } from '../config/database';
+
+export interface ItemReader {
+  userId: string;
+  isGm: boolean;
+}
+
+/** Every field but the description, which a list leaves out. */
+export const ITEM_LIST_SELECT = {
+  id: true, name: true, source: true, gameSystem: true, campaignId: true, kind: true, subtype: true, rarity: true,
+  requiresAttunement: true, attunementNote: true, costCp: true, weightLb: true, damage: true, properties: true,
+  armorClass: true, strengthReq: true, stealthDisadvantage: true, hidden: true, baseItemId: true, updatedAt: true,
+} as const satisfies Prisma.ItemTemplateSelect;
+
+type ListedItem = Prisma.ItemTemplateGetPayload<{ select: typeof ITEM_LIST_SELECT }>;
+type Shown = { id: string; campaignId: string | null; hidden: boolean; baseItemId: string | null };
+
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const rowsOf = (data: unknown, list: 'inventory' | 'spells'): Record<string, unknown>[] => {
+  const holder = list === 'spells' ? (isObject(data) ? data.spellcasting : undefined) : data;
+  const rows = isObject(holder) ? holder[list] : undefined;
+  return Array.isArray(rows) ? rows.filter(isObject) : [];
+};
+const idsIn = (rows: Record<string, unknown>[], keys: string[]): string[] =>
+  rows.flatMap((r) => keys.map((k) => r[k]).filter((v): v is string => typeof v === 'string'));
+
+/** The Item Library ids a sheet's inventory links to. */
+export const sheetItemLinks = (data: unknown): string[] => idsIn(rowsOf(data, 'inventory'), ['libraryItemId', 'libraryAppliedId']);
+/** The Spell Library ids a sheet's spells link to. */
+export const sheetSpellLinks = (data: unknown): string[] => idsIn(rowsOf(data, 'spells'), ['librarySpellId', 'libraryAppliedId']);
+
+/** The ids the reader's own characters in the campaign link to. */
+async function heldItemIds(campaignId: string, userId: string): Promise<Set<string>> {
+  const characters = await prisma.character.findMany({ where: { userId, campaignId }, select: { data: true } });
+  return new Set(characters.flatMap((c) => sheetItemLinks(c.data)));
+}
+
+/** Whether a campaign row is shown to a reader holding these ids (null: the GM, shown everything). */
+const shownTo = (row: Shown, held: Set<string> | null): boolean =>
+  !row.hidden || held === null || held.has(row.id) || (row.baseItemId !== null && held.has(row.baseItemId));
+
+/** The rows a campaign's reader is shown, without descriptions, by name. */
+export async function campaignItems(campaignId: string, reader: ItemReader): Promise<ListedItem[]> {
+  const rows = await prisma.itemTemplate.findMany({
+    where: { OR: [{ campaignId: null }, { campaignId }] },
+    select: ITEM_LIST_SELECT,
+    orderBy: [{ name: 'asc' }, { source: 'asc' }, { id: 'asc' }],
+  });
+  const held = reader.isGm ? null : await heldItemIds(campaignId, reader.userId);
+  const overridden = new Set(rows.flatMap((r) => (r.campaignId !== null && r.baseItemId !== null ? [r.baseItemId] : [])));
+  return rows.filter((r) => (r.campaignId === null ? !overridden.has(r.id) : shownTo(r, held)));
+}
+
+/**
+ * One row as the campaign's reader sees it: an instance row overridden in
+ * the campaign answers as its override. Null for a row that is not there
+ * for them: another campaign's, or a hidden one they hold no link to.
+ */
+export async function campaignItem(campaignId: string, reader: ItemReader, itemId: string) {
+  const row = await prisma.itemTemplate.findUnique({ where: { id: itemId } });
+  if (!row || (row.campaignId !== null && row.campaignId !== campaignId)) return null;
+  const shown = row.campaignId === null
+    ? (await prisma.itemTemplate.findUnique({ where: { campaignId_baseItemId: { campaignId, baseItemId: row.id } } })) ?? row
+    : row;
+  if (shown.hidden && !reader.isGm && !shownTo(shown, await heldItemIds(campaignId, reader.userId))) return null;
+  return shown;
+}
+
+/** The ids a sheet in the campaign (or in none) may newly link to: each row shown, and an override's base. */
+async function linkableItemIds(campaignId: string | null, reader: ItemReader): Promise<Set<string>> {
+  if (!campaignId) {
+    return new Set((await prisma.itemTemplate.findMany({ where: { campaignId: null }, select: { id: true } })).map((r) => r.id));
+  }
+  return new Set((await campaignItems(campaignId, reader)).flatMap((r) => (r.baseItemId ? [r.id, r.baseItemId] : [r.id])));
+}
+
+export const SHEET_LINK_REFUSAL = 'The sheet links to a library item or spell this character cannot use. Remove the link, or add the item from the library.';
+
+/**
+ * Null when every library link a sheet save brings is one the stored sheet
+ * already has or one the editor is shown in the character's campaign; the
+ * refusal otherwise. A player who could write any id into their sheet could
+ * otherwise read a hidden item by linking to it.
+ */
+export async function refuseUnknownLinks(
+  gameSystem: GameSystem | null,
+  campaignId: string | null,
+  editor: ItemReader,
+  incoming: unknown,
+  stored: unknown,
+): Promise<string | null> {
+  if (gameSystem !== 'FIFTH_EDITION') return null;
+  const newOnes = (links: string[], had: string[]) => [...new Set(links)].filter((id) => !had.includes(id));
+  const items = newOnes(sheetItemLinks(incoming), sheetItemLinks(stored));
+  const spells = newOnes(sheetSpellLinks(incoming), sheetSpellLinks(stored));
+  if (items.length) {
+    const linkable = await linkableItemIds(campaignId, editor);
+    if (items.some((id) => !linkable.has(id))) return SHEET_LINK_REFUSAL;
+  }
+  if (spells.length) {
+    const found = await prisma.spellTemplate.count({
+      where: { id: { in: spells }, OR: campaignId ? [{ campaignId: null }, { campaignId }] : [{ campaignId: null }] },
+    });
+    if (found !== spells.length) return SHEET_LINK_REFUSAL;
+  }
+  return null;
+}
+
+/**
+ * How a sheet is sent to each member: null when it links to no hidden row,
+ * which is nearly always; otherwise a function giving the sheet for one
+ * reader, without the links to the hidden rows that reader is not shown.
+ * The rows themselves (name, notes) are the sheet's and stay.
+ */
+export async function hiddenLinkFilter(campaignId: string | null, data: unknown): Promise<null | ((userId: string) => Promise<unknown>)> {
+  const links = sheetItemLinks(data);
+  if (!campaignId || links.length === 0) return null;
+  const hidden = await prisma.itemTemplate.findMany({
+    where: { campaignId, hidden: true, OR: [{ id: { in: links } }, { baseItemId: { in: links } }] },
+    select: { id: true, campaignId: true, hidden: true, baseItemId: true },
+  });
+  if (hidden.length === 0) return null;
+  return async (userId: string) => {
+    const held = await heldItemIds(campaignId, userId);
+    const secret = new Set(hidden.filter((h) => !shownTo(h, held)).flatMap((h) => (h.baseItemId ? [h.id, h.baseItemId] : [h.id])));
+    if (secret.size === 0 || !isObject(data) || !Array.isArray(data.inventory)) return data;
+    return {
+      ...data,
+      inventory: data.inventory.map((row: unknown) => {
+        if (!isObject(row) || !idsIn([row], ['libraryItemId', 'libraryAppliedId']).some((id) => secret.has(id))) return row;
+        const { libraryItemId: _i, libraryAppliedId: _a, librarySyncedAt: _s, ...rest } = row;
+        return rest;
+      }),
+    };
+  };
+}
+
+/** The character as a member who is not the GM is sent it, its hidden links taken out. */
+export async function withoutHiddenLinks<C extends { data: Prisma.JsonValue }>(campaignId: string | null, character: C, userId: string): Promise<C> {
+  const filter = await hiddenLinkFilter(campaignId, character.data);
+  return filter ? { ...character, data: (await filter(userId)) as Prisma.JsonValue } : character;
+}
