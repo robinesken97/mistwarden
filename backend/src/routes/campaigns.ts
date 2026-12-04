@@ -1,3 +1,4 @@
+// Modified for Mistwarden on 2026-12-04: campaign archives are exported as .mistwarden; .cozyvtt still imports.
 import { Router, Request, Response, NextFunction } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
@@ -119,20 +120,20 @@ const importUpload = multer({
         })
         .catch((err: Error) => cb(err, IMPORT_TEMP_DIR));
     },
-    filename: (_req, _file, cb) => cb(null, `${randomUUID()}.cozyvtt`),
+    filename: (_req, _file, cb) => cb(null, `${randomUUID()}.mistwarden`),
   }),
   limits: { fileSize: CAMPAIGN_ARCHIVE_MAX_BYTES, files: 1, ...MULTIPART_FIELD_LIMITS },
   fileFilter: (_req, file, cb) => {
-    // Accept .cozyvtt or .zip MIME types
+    // A ZIP type, or the archive's extension: .mistwarden, or .cozyvtt from before the rename
     const allowed = [
       'application/zip',
       'application/x-zip-compressed',
       'application/octet-stream',
     ];
-    if (allowed.includes(file.mimetype) || file.originalname.endsWith('.cozyvtt')) {
+    if (allowed.includes(file.mimetype) || ['.mistwarden', '.cozyvtt'].some((ext) => file.originalname.endsWith(ext))) {
       cb(null, true);
     } else {
-      cb(new Error('Invalid file type. Only .cozyvtt archives are accepted.'));
+      cb(new Error('Invalid file type. Only .mistwarden and .cozyvtt archives are accepted.'));
     }
   },
 });
@@ -2586,7 +2587,7 @@ router.put('/:campaignId/resume', campaignGM, async (req: AuthenticatedRequest, 
 
 /**
  * GET /api/campaigns/:campaignId/export
- * Export campaign as a .cozyvtt ZIP archive.
+ * Export campaign as a .mistwarden ZIP archive.
  * Query params:
  *   includeAudio (boolean, default false)
  *   includeTokens (boolean, default true)
@@ -2691,7 +2692,7 @@ async function answerAfterRemovingArchive(
 
 /**
  * POST /api/campaigns/import/preview
- * Upload a .cozyvtt archive and return its manifest preview.
+ * Upload a .mistwarden (or older .cozyvtt) archive and return its manifest preview.
  * Does NOT create anything — just reads manifest.json.
  * Requires: Authentication. Per user: CAMPAIGN_ARCHIVE_RATE_LIMIT an hour
  * (20 by default), and one archive operation at a time.
@@ -2715,7 +2716,7 @@ router.post('/import/preview', authenticated, oneCampaignArchiveAtATime, campaig
 
 /**
  * POST /api/campaigns/import
- * Upload a .cozyvtt archive and create a new campaign from it.
+ * Upload a .mistwarden (or older .cozyvtt) archive and create a new campaign from it.
  * Body (multipart): file + optional JSON fields:
  *   campaignName (string) — override campaign name
  *   importTokens (boolean, default true)

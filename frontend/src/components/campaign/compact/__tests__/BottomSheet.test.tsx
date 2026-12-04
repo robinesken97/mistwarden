@@ -19,7 +19,7 @@ import { LayoutProvider } from '@/contexts/LayoutContext';
 const nextFrame = () => act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
 
 /** Whether the browser's current history entry is a sheet's. */
-const onSheetEntry = () => (window.history.state as Record<string, unknown> | null)?.cozyvttSheet === true;
+const onSheetEntry = () => (window.history.state as Record<string, unknown> | null)?.mistwardenSheet === true;
 
 afterEach(async () => {
   cleanup();
@@ -425,7 +425,7 @@ describe("a sheet opened while the browser is still going back for the last one'
       rerender(<Sheet open />);
       // The browser lands on the page's own entry, the sheet still open.
       act(() => {
-        const { cozyvttSheet: _mark, ...page } = (window.history.state ?? {}) as Record<string, unknown>;
+        const { mistwardenSheet: _mark, ...page } = (window.history.state ?? {}) as Record<string, unknown>;
         window.history.replaceState(page, '');
         window.dispatchEvent(new PopStateEvent('popstate', { state: page }));
       });

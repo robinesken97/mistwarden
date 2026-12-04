@@ -1,3 +1,4 @@
+// Modified for Mistwarden on 2026-12-04: the history mark is mistwardenSheet; the old cozyvttSheet still counts.
 // ============================================
 // The browser's Back closes the open sheet
 //
@@ -51,7 +52,9 @@
 //   phone, has closed.
 // ============================================
 
-const MARK = 'cozyvttSheet';
+const MARK = 'mistwardenSheet';
+/** The mark's name before the rename, still on entries a tab made before the upgrade. */
+const OLD_MARK = 'cozyvttSheet';
 
 interface OpenSheet {
   /**
@@ -95,7 +98,9 @@ let listening = false;
 
 function onMarkedEntry(): boolean {
   const state: unknown = window.history.state;
-  return typeof state === 'object' && state !== null && (state as Record<string, unknown>)[MARK] === true;
+  if (typeof state !== 'object' || state === null) return false;
+  const marks = state as Record<string, unknown>;
+  return marks[MARK] === true || marks[OLD_MARK] === true;
 }
 
 function pushMarkedEntry(): void {

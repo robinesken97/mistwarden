@@ -1,7 +1,7 @@
 <!-- This file holds material under the ORC License, beside CozyVTT's own text under the AGPL-3.0. -->
 <!-- See GAME_CONTENT_NOTICES.md for the notice and credits. -->
 
-# CozyVTT Player Guide
+# Mistwarden Player Guide
 
 Welcome, adventurer! This guide will get you from "I got an invitation link" to "I'm rolling dice with my friends" as quickly and painlessly as possible.
 
@@ -49,7 +49,7 @@ The link is valid for **7 days**. If it expires, ask your administrator to send 
 
 **If you receive a temporary password instead:**
 
-1. Go to the CozyVTT URL
+1. Go to the Mistwarden URL
 2. Sign in with your email and the temporary password
 3. You'll be asked immediately to choose your own password — this is required, and until you do, the temporary one won't get you anywhere else in the app
 
@@ -65,7 +65,7 @@ Either way you end up with a password only you know. Pick something you'll actua
 
 Your GM invites you by typing part of your display name into a search and picking your account from the people who match. Two people can have the same display name, and your profile picture is how your GM tells you apart. Here's what happens next:
 
-1. **Log in** to CozyVTT
+1. **Log in** to Mistwarden
 2. On your **Dashboard**, a **Pending Invitations** section appears below the Your Characters, Asset Library, Documents and Character Templates cards. An invitation sent while the dashboard is open shows up when you come back to the tab, or within a minute
 3. Each invitation shows the campaign name and, after **GM:**, who runs the campaign
 4. Click **View Invitation →** to open it. Tick the characters you want to bring, if you have any created already, then click **Accept Invitation**. Only characters of the campaign's game system are offered, and only ones not already in a campaign: a 5E campaign takes 5E characters, and a campaign set to Flexible takes Flexible characters
@@ -150,7 +150,7 @@ On a computer, or a tablet held sideways, the page has three main areas, describ
 - **Leave Campaign** at the top of the tab, which takes you out of the campaign after asking (see [Leaving a campaign](#leaving-a-campaign)), and **About Mistwarden**, which shows the credits for the game rules the sheets use (see [Credits](USER_GUIDE.md#credits))
 
 ### Center — The Map
-This is the battle map. During a session, you'll see your token here and can move it: press the mouse button on it, move it to where it should go and let go ([Moving Your Token](#moving-your-token)); a click only selects it. On a tablet or a phone, see [On a touch screen](#on-a-touch-screen). The rail on its right edge zooms and fits the view, and you move the view by dragging an empty part of the map ([Moving Around the Map](USER_GUIDE.md#moving-around-the-map)). The map may be a picture your GM uploaded or one they drew in CozyVTT; it works the same either way. When the GM saves a change to the map you are on, its picture changes where you are: your view, and a token you are carrying, stay as they were.
+This is the battle map. During a session, you'll see your token here and can move it: press the mouse button on it, move it to where it should go and let go ([Moving Your Token](#moving-your-token)); a click only selects it. On a tablet or a phone, see [On a touch screen](#on-a-touch-screen). The rail on its right edge zooms and fits the view, and you move the view by dragging an empty part of the map ([Moving Around the Map](USER_GUIDE.md#moving-around-the-map)). The map may be a picture your GM uploaded or one they drew in Mistwarden; it works the same either way. When the GM saves a change to the map you are on, its picture changes where you are: your view, and a token you are carrying, stay as they were.
 
 ### The Other Tabs — Your Tools
 A tabbed panel — click a tab to switch between:
@@ -186,7 +186,7 @@ On a phone, on a tablet held upright and in a browser window narrower than 1,024
 
 On a phone the top bar is slimmer: **Live** is a dot, and **⋯** rises as a sheet with **Spells** and **Documents** at its top. The map's rail on the right keeps eight cells: the zoom (tap it to fit the map; pinch to zoom), **Grid**, **Measure**, **Spell area**, **Ping** and **Draw**. **Draw** opens its tools in a strip above the dock. Press and hold your token for its menu, which rises from the bottom of the screen. Turn the phone on its side and the tabs move into the top bar, with a panel opening on the left. See [The campaign page on a phone or tablet](USER_GUIDE.md#the-campaign-page-on-a-phone-or-tablet) for the whole of it.
 
-To open CozyVTT from your phone's home screen like an app, full screen, see [Adding CozyVTT to your home screen](USER_GUIDE.md#adding-cozyvtt-to-your-home-screen).
+To open Mistwarden from your phone's home screen like an app, full screen, see [Adding Mistwarden to your home screen](USER_GUIDE.md#adding-mistwarden-to-your-home-screen).
 
 ### The guided tour
 
@@ -202,9 +202,9 @@ You can keep documents of your own too, from **Documents** on your dashboard: up
 
 ### Connection Status
 
-When you first load the campaign page, CozyVTT connects to the live session. The top bar shows the connection only while it is not working: a spinning icon while it connects, and an icon with a red dot when it has dropped. Nothing there means you are connected. If you see a loading spinner, just wait a moment.
+When you first load the campaign page, Mistwarden connects to the live session. The top bar shows the connection only while it is not working: a spinning icon while it connects, and an icon with a red dot when it has dropped. Nothing there means you are connected. If you see a loading spinner, just wait a moment.
 
-If you lose connection (WiFi hiccup, a server restart), CozyVTT keeps trying to reconnect by itself for as long as it takes: every few seconds at first, then every 30 seconds, and at once when you come back to the tab. The top bar shows **Connecting...** while it tries. When it shows **Disconnected** or **Connection Error** in red, the **Retry** button beside it tries straight away.
+If you lose connection (WiFi hiccup, a server restart), Mistwarden keeps trying to reconnect by itself for as long as it takes: every few seconds at first, then every 30 seconds, and at once when you come back to the tab. The top bar shows **Connecting...** while it tries. When it shows **Disconnected** or **Connection Error** in red, the **Retry** button beside it tries straight away.
 
 ### If your GM hands you the game
 
@@ -329,7 +329,7 @@ Your list of saved rolls is **yours alone** — not even your GM can see it, onl
 the roll you make with one, with its character and its purpose or name — and saved rolls stay
 with the campaign you made them in, so one table's homebrew doesn't clutter
 another game. You can rename, edit or delete them from the same **Saved** button,
-and you can keep up to 50 per campaign. If an expression can't be rolled, CozyVTT
+and you can keep up to 50 per campaign. If an expression can't be rolled, Mistwarden
 says so when you save it rather than letting you find out later with a button
 that never works.
 
@@ -685,13 +685,13 @@ It rolls **one** die, not the whole pool — spending is one die at a time, and 
 
 **A hit die that isn't a plain die.** If your game uses something else — a homebrew class whose hit die is `2d6`, or one with a flat bonus like `1d10+1` — type that in the die box and it rolls exactly as written, with your Constitution added on top. Anything the dice roller understands works here.
 
-**Add the hit points yourself.** CozyVTT rolls the die and keeps count of what you have left, but it doesn't change your HP for you — use the **+** button on your roster card for the amount you rolled. (If your Constitution modifier is negative and the total comes out below zero, you regain nothing rather than losing hit points.)
+**Add the hit points yourself.** Mistwarden rolls the die and keeps count of what you have left, but it doesn't change your HP for you — use the **+** button on your roster card for the amount you rolled. (If your Constitution modifier is negative and the total comes out below zero, you regain nothing rather than losing hit points.)
 
 Once the pool is empty the number stops being clickable. Your GM can also spend one on your behalf if you're not at the table, and it comes off your sheet the same way.
 
 **Getting them back.** A short rest is when you *spend* hit dice — it doesn't give any back. A **long rest** does: you regain all your lost hit points, plus spent hit dice up to **half your total, rounded down, and always at least one**. So a level 5 fighter with `5d10` gets two back, not five, and a level 1 character gets their single die back.
 
-CozyVTT doesn't apply that for you yet. After a long rest, click **Edit** on your sheet and set the remaining number for each pool yourself — **Max** is there so you can see what you're counting back up towards.
+Mistwarden doesn't apply that for you yet. After a long rest, click **Edit** on your sheet and set the remaining number for each pool yourself — **Max** is there so you can see what you're counting back up towards.
 
 ### Weapons that do more than one thing
 
@@ -809,9 +809,9 @@ In the chat box:
 
 **I can't move my token.** Check that the session isn't Paused or Inactive, and that the token is yours to move (your GM sets that in **Edit Token**).
 
-**CozyVTT won't open on my tablet or old computer.** It needs Chrome or Edge 111, Firefox 128 or Safari 16.4 (iPadOS 16.4 on an iPad), or newer: Chrome, Edge and Safari from 2023, Firefox from 2024. An older browser may not load the app, or may draw parts of it wrongly, so update the browser or use another device.
+**Mistwarden won't open on my tablet or old computer.** It needs Chrome or Edge 111, Firefox 128 or Safari 16.4 (iPadOS 16.4 on an iPad), or newer: Chrome, Edge and Safari from 2023, Firefox from 2024. An older browser may not load the app, or may draw parts of it wrongly, so update the browser or use another device.
 
-**I lost connection.** CozyVTT reconnects by itself; **Retry** beside the connection status in the top bar tries at once. Your session state is saved on the server.
+**I lost connection.** Mistwarden reconnects by itself; **Retry** beside the connection status in the top bar tries at once. Your session state is saved on the server.
 
 **Someone edited my character.** Only you and your campaign's GM can edit your characters. If you have concerns, speak with your platform administrator.
 

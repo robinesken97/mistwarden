@@ -3054,7 +3054,7 @@ describe('paint not saved, asked about before it is left', () => {
     expect(hasUnsavedWork()).toBe(false);
     drag({ clientX: 100, clientY: 100 }, { clientX: 300, clientY: 200 });
     expect(hasUnsavedWork()).toBe(true);
-    expect((window.history.state as Record<string, unknown> | null)?.cozyvttSheet).toBe(true);
+    expect((window.history.state as Record<string, unknown> | null)?.mistwardenSheet).toBe(true);
     const reload = new Event('beforeunload', { cancelable: true });
     window.dispatchEvent(reload);
     expect(reload.defaultPrevented).toBe(true);

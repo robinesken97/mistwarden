@@ -17,7 +17,7 @@ describe('nameFromFile', () => {
 
 describe('tagsFor', () => {
   it('puts the given tags first, keeps each once and never the tag kept for Paint', () => {
-    expect(tagsFor(['Beasts', 'beasts', 'cozyvtt-drawn-map', 'Höhle'], ['Drive'])).toEqual(['Drive', 'Beasts', 'beasts', 'Höhle']);
+    expect(tagsFor(['Beasts', 'beasts', 'cozyvtt-drawn-map', 'Mistwarden-Drawn-Map', 'Höhle'], ['Drive'])).toEqual(['Drive', 'Beasts', 'beasts', 'Höhle']);
   });
 
   it('cuts a long folder name and keeps at most 50 tags', () => {

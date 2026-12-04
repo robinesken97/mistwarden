@@ -1,9 +1,9 @@
 openapi: 3.0.3
 info:
-  title: CozyVTT Backend Route Reference
+  title: Mistwarden Backend Route Reference
   description: |
-    The HTTP routes CozyVTT's own web client calls, described for people working
-    on CozyVTT itself.
+    The HTTP routes Mistwarden's own web client calls, described for people working
+    on Mistwarden itself.
 
     ## No stability guarantee
     This is an internal surface, not a public API. It is **not versioned**, it
@@ -16,7 +16,7 @@ info:
     password to `/api/auth/login` and keeping the cookie it returns. That cookie
     also authenticates the Socket.io connection, which shares the same session.
 
-    So scripting CozyVTT is possible, and people have done it. What it does not
+    So scripting Mistwarden is possible, and people have done it. What it does not
     come with is a promise: a script authenticates **as a specific user** and can
     do only what that user could do in the browser, the session expires after an
     hour of inactivity by default (`SESSION_MAX_AGE`; 30 days when signing in
@@ -270,8 +270,8 @@ info:
 
   version: 1.1.0
   contact:
-    name: CozyVTT
-    url: https://cozyvtt.com
+    name: Mistwarden
+    url: https://github.com/robinesken97/mistwarden
   license:
     name: AGPL-3.0
     url: https://www.gnu.org/licenses/agpl-3.0.html
@@ -320,7 +320,7 @@ tags:
   - name: Invitations
     description: Campaign invitation lifecycle (send, list, accept, decline)
   - name: Campaign Export/Import
-    description: Export and import campaigns as portable `.cozyvtt` archives
+    description: Export and import campaigns as portable `.mistwarden` archives (older `.cozyvtt` ones still import)
   - name: Messages
     description: Chat message history
   - name: Documents
@@ -543,7 +543,7 @@ paths:
                     empty is refused with 400 `Display name is required`.
                 instanceName:
                   type: string
-                  default: CozyVTT
+                  default: Mistwarden
                   description: >-
                     Shown in the browser tab and in the emails the instance
                     sends. Angle brackets are removed, the value is trimmed,
@@ -6135,7 +6135,7 @@ paths:
           any of the three values or null. The body's shape is checked before the
           character is looked up: a `name` that is empty or over 200
           characters, a `gameSystem` that is not one of the three values or
-          null (`CozyVTT does not support that game system.`), a `tokenImageUrl` that is not text, or a malformed `updatedAt`
+          null (`Mistwarden does not support that game system.`), a `tokenImageUrl` that is not text, or a malformed `updatedAt`
           answers 400 to anyone, even for an id that does not exist.
         - If the character has a `gameSystem`, `data` is validated against
           that system's sheet schema (after moving sheet fields from before
@@ -6908,7 +6908,7 @@ paths:
                   description: >-
                     Comma-separated tags; each is trimmed, empty ones are
                     dropped and a repeated one is kept once. At most 50 tags of
-                    at most 50 characters each. `cozyvtt-drawn-map`, in any
+                    at most 50 characters each. `mistwarden-drawn-map`, in any
                     case, marks a picture Mapmaker made, which Mapmaker may change
                     and a later save writes over in place
                     (`PUT /api/assets/{id}/picture`): it is taken only on a MAP of
@@ -6943,16 +6943,17 @@ paths:
             more than 1,000 frames. An animated picture can have at most
             1,000.", "This animation is 400
             million pixels across its frames. An animated map can be at most
-            200 million.") or whose size cannot be read ("CozyVTT could not
+            200 million.") or whose size cannot be read ("Mistwarden could not
             read the size of this picture, so it cannot be checked. Save it
             again in an image editor and try once more."); a `name` over 200 characters
             ("The asset name must be 200 characters or fewer"), a
             `description` over 1,000 ("The asset description must be 1000
             characters or fewer"), more than 50 tags ("An asset can have at
             most 50 tags") or a tag over 50 characters ("Each tag must be 50
-            characters or fewer"); the tag `cozyvtt-drawn-map` on anything
-            but a CAMPAIGN MAP ("The tag cozyvtt-drawn-map is kept for maps
-            drawn in CozyVTT."); or `name`, `description` or `tags` sent
+            characters or fewer"); the tag `mistwarden-drawn-map` (or its old name
+            `cozyvtt-drawn-map`) on anything
+            but a CAMPAIGN MAP ("The tag mistwarden-drawn-map is kept for maps
+            drawn in Mistwarden."); or `name`, `description` or `tags` sent
             more than once ("Send the name once, as text.", and so on; this
             answered 500 before); or a field or the file's name holding
             U+0000 ("Text cannot contain the null character (U+0000).";
@@ -7003,7 +7004,7 @@ paths:
         (`Beasts/Horses/brown_horse.png` is "brown horse"), and tagged with
         the folders it sits in (`Beasts`, `Horses`), after any `tags` sent.
         Names and tags are NFC-normalised, held to the upload limits (200
-        characters, 50 tags of 50 characters), and `cozyvtt-drawn-map` is
+        characters, 50 tags of 50 characters), and `mistwarden-drawn-map` is
         never given. When every picture sits in one folder, that folder is
         left out of the tags unless `dropTopFolder` is `false`.
 
@@ -7544,8 +7545,8 @@ paths:
       summary: Save a new painting over a drawn map's picture
       description: >-
         What **Save** in Mapmaker calls. Writes the uploaded picture over the
-        file of an existing picture drawn in CozyVTT: a `MAP` asset of
-        `CAMPAIGN` scope tagged exactly `cozyvtt-drawn-map`. The asset keeps
+        file of an existing picture drawn in Mistwarden: a `MAP` asset of
+        `CAMPAIGN` scope tagged exactly `mistwarden-drawn-map`. The asset keeps
         its id, so every address naming it (a map, a shared Document, a
         note) shows the new picture; no earlier version is kept. Only the
         current GM of the asset's campaign may call it; a platform admin who
@@ -7607,7 +7608,7 @@ paths:
         '400':
           description: >-
             The asset is not a drawn picture of a campaign ("Only a picture
-            drawn in CozyVTT can be saved over. Upload a new picture
+            drawn in Mistwarden can be saved over. Upload a new picture
             instead."), checked before the file is read; or the file is
             refused as the map upload refuses it (no file, "MAP files must be
             smaller than <n>MB", "Could not determine file type. File may be
@@ -7621,7 +7622,7 @@ paths:
                 $ref: '#/components/schemas/Error'
               example:
                 error: Validation Error
-                message: Only a picture drawn in CozyVTT can be saved over. Upload a new picture instead.
+                message: Only a picture drawn in Mistwarden can be saved over. Upload a new picture instead.
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -7897,7 +7898,7 @@ paths:
         `Content-Security-Policy: default-src 'none'; sandbox` that applies
         whenever the browser renders the response as a document. Note it does
         not sandbox a PDF; a client embedding one should sandbox the frame
-        itself, as CozyVTT's reader does. Caching differs by format: a PDF
+        itself, as Mistwarden's reader does. Caching differs by format: a PDF
         cannot change under its id and is cacheable as immutable, while text
         and Markdown can be rewritten in place, so they are served
         `Cache-Control: private, no-cache` with an ETag that changes with the
@@ -7982,7 +7983,7 @@ paths:
         `application/octet-stream`) and `X-Content-Type-Options: nosniff`.
         It is cached as `private, max-age=31536000, immutable` with the ETag
         `"<asset id>"`; send that in `If-None-Match` for a 304. A picture
-        drawn in CozyVTT (tagged `cozyvtt-drawn-map`) is written over in place
+        drawn in Mistwarden (tagged `mistwarden-drawn-map`) is written over in place
         by `PUT /api/assets/{id}/picture`, so it is served
         `private, no-cache` instead, with the ETag
         `"<asset id>-<size in bytes>-<modified time in ms>"`, which changes
@@ -8492,7 +8493,7 @@ paths:
                 drawnBackground:
                   type: string
                   example: '#e8dcc4'
-                  description: For a map drawn in CozyVTT, the colour its picture is made in, as `#rrggbb`. Null when omitted or written any other way.
+                  description: For a map drawn in Mistwarden, the colour its picture is made in, as `#rrggbb`. Null when omitted or written any other way.
                 spiritLayerUrl:
                   type: string
                   description: Asset id or exact asset address. Omitted or empty means none.
@@ -10633,7 +10634,7 @@ paths:
                 $ref: '#/components/schemas/Error'
               example:
                 error: Validation Error
-                message: CozyVTT does not support that game system.
+                message: Mistwarden does not support that game system.
         '403':
           $ref: '#/components/responses/Forbidden'
 
@@ -12200,7 +12201,7 @@ paths:
       tags: [Campaign Export/Import]
       summary: Export campaign
       description: |
-        Export a campaign as a .cozyvtt ZIP archive (GM only). The archive is
+        Export a campaign as a .mistwarden ZIP archive (GM only). The archive is
         sent as it is made, with no `Content-Length`; asset files are stored
         in it uncompressed. Before anything is sent, the asset files' recorded
         sizes, the JSON files and the ZIP's own overhead are added up, and an
@@ -12261,7 +12262,7 @@ paths:
             ZIP archive, sent with `Content-Disposition: attachment` and a file
             name of the campaign's name (characters other than letters, digits,
             `_` and `-` replaced by `_`, cut to 50) followed by
-            `-export.cozyvtt`.
+            `-export.mistwarden`.
           content:
             application/zip:
               schema:
@@ -12336,7 +12337,7 @@ paths:
       tags: [Campaign Export/Import]
       summary: Preview import archive
       description: >-
-        Upload a .cozyvtt archive and return its manifest without creating
+        Upload a .mistwarden (or older .cozyvtt) archive and return its manifest without creating
         anything. Only `manifest.json` is read and validated. The app's import
         window reads the manifest in the browser and calls this only for an
         archive it cannot read there, so that the server says what is wrong
@@ -12344,7 +12345,7 @@ paths:
         and one archive operation at a time. The upload is one file in the `file` field, at most
         500 MB, accepted when its MIME type is `application/zip`,
         `application/x-zip-compressed` or `application/octet-stream`, or its
-        name ends in `.cozyvtt`. The archive must also be no larger than the
+        name ends in `.mistwarden` or `.cozyvtt`. The archive must also be no larger than the
         instance's `campaignExportSizeLimit` setting (500 MB; no route
         changes it, and a stored value above 500 MB counts as 500 MB), list
         no more than 1,000 files, and have a
@@ -12438,7 +12439,7 @@ paths:
       tags: [Campaign Export/Import]
       summary: Import campaign
       description: |
-        Upload a .cozyvtt archive and create a new campaign from it. Any
+        Upload a .mistwarden (or older .cozyvtt) archive and create a new campaign from it. Any
         signed-in user may call it; they become the new campaign's owner and
         GM. The upload rules are those of the preview route, and the
         `campaignExportSizeLimit` setting bounds both the archive and the
@@ -13975,7 +13976,7 @@ paths:
                 $ref: '#/components/schemas/Error'
               example:
                 error: Validation Error
-                message: CozyVTT does not support that game system.
+                message: Mistwarden does not support that game system.
         '401':
           $ref: '#/components/responses/Unauthorized'
     post:
@@ -14335,7 +14336,7 @@ paths:
                     type: object
                     description: The sheet, in the shape that game system's data takes; for a flexible template (null gameSystem), the `FlexibleCharacterData` layout.
         '400':
-          description: '`gameSystem` is neither `null`/`undefined` nor a recognised game system: `CozyVTT does not support that game system.`, which does not repeat the value sent.'
+          description: '`gameSystem` is neither `null`/`undefined` nor a recognised game system: `Mistwarden does not support that game system.`, which does not repeat the value sent.'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
@@ -14662,7 +14663,7 @@ paths:
         position, or without a `range` above 0, is left out. Its bright
         radius is the light's
         `bright_range` when that is a number of 0 or more, capped at the dim
-        radius (CozyVTT's own export writes it), and otherwise half the
+        radius (Mistwarden's own export writes it), and otherwise half the
         range. A light with `enabled: false` is imported switched off. A
         file that is not JSON or lacks `resolution.map_size`, `image` or
         `line_of_sight` answers 400 with `error: Parse Error`.
@@ -14900,7 +14901,7 @@ paths:
         closed), its windows as open portals (a window does not block sight, so
         it is not written as a wall), and every light, switched off ones
         included, each with its dim radius as `range`, `intensity` 0 when it is
-        off, and two keys of CozyVTT's own, `bright_range` and `enabled`, which
+        off, and two keys of Mistwarden's own, `bright_range` and `enabled`, which
         other tools skip and a re-import reads back. Walls are joined into
         polylines in time proportional to their number. Tokens, fog and the
         spirit layer are not included.
@@ -15027,7 +15028,7 @@ paths:
         place). Needs pg_dump and psql present in the backend image. The archive's
         database.sql is
         checked before anything runs: it must be a complete pg_dump of a
-        CozyVTT database (pg_dump's closing line present, the User and
+        Mistwarden database (pg_dump's closing line present, the User and
         _prisma_migrations tables created in the schema the instance keeps
         its data in, and on an instance whose `DATABASE_URL` names a schema,
         no table in any other) holding nothing but SQL; a line
@@ -15104,11 +15105,11 @@ paths:
             upload could not be read: <reason>. Nothing was changed.`; a file
             that is not a ZIP archive; an archive listing more than 100,000
             entries or holding an unsafe path; a ZIP that is not a complete
-            CozyVTT backup; or a backup of a database schema other than the
+            Mistwarden backup; or a backup of a database schema other than the
             one the instance keeps its data in (the one `?schema=` in
             `DATABASE_URL` names, `public` without it), which names both
             schemas. A ZIP without `database.sql` answers `This file
-            does not appear to be a valid CozyVTT backup (database.sql not
+            does not appear to be a valid Mistwarden backup (database.sql not
             found inside ZIP)`; the other `Invalid Backup` messages give the
             reason and end "Nothing was changed." None of these changes
             anything. Before 1.5.2 every refusal here but the missing file and
@@ -16150,7 +16151,7 @@ components:
         drawnBackground:
           type: string
           nullable: true
-          description: The colour a map drawn in CozyVTT was made in, as `#rrggbb`, which Mapmaker's eraser paints. Null for a map made from a picture.
+          description: The colour a map drawn in Mistwarden was made in, as `#rrggbb`, which Mapmaker's eraser paints. Null for a map made from a picture.
         gridColor:
           type: string
           default: '#000000'

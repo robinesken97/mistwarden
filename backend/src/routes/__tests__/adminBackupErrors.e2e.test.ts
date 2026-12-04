@@ -64,7 +64,7 @@ it('says pg_dump is missing when pg_dump cannot be started', async () => {
 });
 
 it('does not blame pg_dump when the temporary folder cannot be used', async () => {
-  jest.spyOn(fs, 'mkdtemp').mockRejectedValueOnce(Object.assign(new Error("ENOENT: no such file or directory, mkdtemp '/tmp/cozyvtt-db-'"), { code: 'ENOENT' }));
+  jest.spyOn(fs, 'mkdtemp').mockRejectedValueOnce(Object.assign(new Error("ENOENT: no such file or directory, mkdtemp '/tmp/mistwarden-db-'"), { code: 'ENOENT' }));
   const res = await admin.post('/api/admin/backups');
   expect(res.status).toBe(500);
   expect(res.body.message).not.toMatch(/not installed/);

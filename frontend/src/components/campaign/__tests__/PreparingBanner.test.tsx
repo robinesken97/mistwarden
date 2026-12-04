@@ -167,7 +167,7 @@ describe('Bring everyone here', () => {
 });
 
 /** Whether the browser's current history entry is a sheet's. */
-const onSheetEntry = () => (window.history.state as Record<string, unknown> | null)?.cozyvttSheet === true;
+const onSheetEntry = () => (window.history.state as Record<string, unknown> | null)?.mistwardenSheet === true;
 
 describe('on the compact layout', () => {
   beforeEach(() => {

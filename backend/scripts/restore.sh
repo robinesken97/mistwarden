@@ -1,14 +1,15 @@
 #!/bin/bash
+# Modified for Mistwarden on 2026-12-04: lists mistwarden_* and cozyvtt_* backups.
 # Mistwarden Restore Script (database + uploaded files)
 #
 # Usage (Docker):
-#   ./backend/scripts/restore.sh ./backups/cozyvtt_20260101_030000.sql.gz
+#   ./backend/scripts/restore.sh ./backups/mistwarden_20260101_030000.sql.gz
 #
 # Usage (non-Docker, with explicit DATABASE_URL):
 #   DATABASE_URL="postgresql://user:pass@host:5432/dbname" \
-#     ./backend/scripts/restore.sh ./backups/cozyvtt_20260101_030000.sql.gz
+#     ./backend/scripts/restore.sh ./backups/mistwarden_20260101_030000.sql.gz
 #
-# If a matching cozyvtt_<timestamp>.uploads.tar.gz sits beside the dump, the
+# If a matching mistwarden_<timestamp>.uploads.tar.gz sits beside the dump, the
 # uploaded files are restored too (extracted over ./backend/uploads; files not
 # in the archive are kept). RESTORE_UPLOADS=no skips this.
 #
@@ -28,7 +29,10 @@ if [[ -z "$BACKUP_FILE" ]]; then
   echo "Usage: $0 <backup-file.sql.gz>"
   echo ""
   echo "Available backups:"
-  ls -lh "${BACKUP_DIR:-./backups}"/cozyvtt_*.sql.gz 2>/dev/null || echo "  (none found in ./backups/)"
+  # cozyvtt_* are the dumps made before the rename.
+  shopt -s nullglob
+  dumps=("${BACKUP_DIR:-./backups}"/mistwarden_*.sql.gz "${BACKUP_DIR:-./backups}"/cozyvtt_*.sql.gz)
+  if [[ ${#dumps[@]} -gt 0 ]]; then ls -lh "${dumps[@]}"; else echo "  (none found in ${BACKUP_DIR:-./backups}/)"; fi
   exit 1
 fi
 
@@ -83,7 +87,7 @@ fi
 # The whole backup is unpacked into this working file, so its folder needs
 # room for all of it; TMPDIR moves it somewhere with more.
 SCRATCH="${TMPDIR:-/tmp}"
-if ! PREPARED=$(mktemp "$SCRATCH/cozyvtt-restore.XXXXXX"); then
+if ! PREPARED=$(mktemp "$SCRATCH/mistwarden-restore.XXXXXX"); then
   echo "❌ Could not create a working file in $SCRATCH. Nothing was changed."
   echo "   Point TMPDIR at a folder you can write to, for example:"
   echo "   TMPDIR=/var/tmp $0 $BACKUP_FILE"
@@ -143,7 +147,7 @@ gunzip -c "$BACKUP_FILE" | LC_ALL=C awk -v key="$RESTRICT_KEY" -v trailer="$REST
     if (refused == "") {
       if (in_copy) refused = "it stops partway through a table'"'"'s rows, so it was cut short"
       else if (!complete) refused = "it does not end the way a complete pg_dump backup does, so it was cut short or is not a pg_dump backup"
-      else if (!has_user || !has_migrations) refused = "it does not create the User and _prisma_migrations tables, so it is not a CozyVTT backup"
+      else if (!has_user || !has_migrations) refused = "it does not create the User and _prisma_migrations tables, so it is not a Mistwarden backup"
     }
     if (refused != "") {
       print "❌ This file cannot be restored because " refused ". Nothing was changed." > "/dev/stderr"

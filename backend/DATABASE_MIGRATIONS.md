@@ -2,7 +2,7 @@
 
 ## Overview
 
-CozyVTT uses Prisma 7 for database management and migrations. Database migrations are automatically run when the backend container starts.
+Mistwarden uses Prisma 7 for database management and migrations. Database migrations are automatically run when the backend container starts.
 
 The `prisma` commands below read their settings from `backend/prisma.config.ts`:
 where the schema and the migrations are, and the database address, taken from
@@ -12,7 +12,7 @@ Docker). The app itself connects through the `pg` driver, with the same
 
 ## Automatic Migrations (Default)
 
-When you start CozyVTT with Docker Compose, the backend container will automatically:
+When you start Mistwarden with Docker Compose, the backend container will automatically:
 
 1. Wait for the PostgreSQL database to be ready
 2. Run all pending migrations with `prisma migrate deploy`
@@ -203,13 +203,13 @@ about; the list is not exhaustive.
   column. A document saved by 1.5.4 keeps the rows of its earlier text until
   it is next saved on this version.
 - `20261108215941_add_map_drawn_background` - `Map.drawnBackground`, the
-  colour a map drawn in CozyVTT is made in, written `#rrggbb`, which
+  colour a map drawn in Mistwarden is made in, written `#rrggbb`, which
   Mapmaker's eraser paints. One `ALTER TABLE ... ADD COLUMN` with no default,
   so every existing map gets null; Mapmaker then reads the colour off the
   picture's top-left pixel, as before. No existing row is changed or removed.
   1.5.4 runs on an upgraded database: it reads no such column.
 - `20261112013825_name_systems_and_gm_role` - The game systems and the game
-  master's role get CozyVTT's own names: `GameSystem` holds `FIFTH_EDITION`,
+  master's role get Mistwarden's own names: `GameSystem` holds `FIFTH_EDITION`,
   `FANTASY_D20` and `HORROR_D100`, and `CampaignRole`, `MessageType` and
   `DrawingAudience` hold `GM` for the game master. This one changes rows, and
   like every migration it runs by itself when the backend starts. It is
@@ -248,6 +248,17 @@ about; the list is not exhaustive.
   values, so going back means restoring a backup taken before the upgrade.
   `src/legacy/__tests__/storedNamesMigration.test.ts` builds a 1.6.0 database
   from the migrations before it and checks every step.
+- `20261204160000_mistwarden_drawn_map_tag` - Renames the tag on the picture
+  of a map drawn in the app from `cozyvtt-drawn-map` to `mistwarden-drawn-map`
+  in `Asset.tags`, keeping every other tag in its place. The code still reads
+  the old tag, so a backup restored from before it keeps its drawn maps
+  paintable. Rolling back to an earlier release after it needs a backup taken
+  before the upgrade, since that release knows only the old tag.
+- `20261204160100_mistwarden_instance_name` - Sets `SystemSettings.instanceName`
+  to `Mistwarden` where it is exactly `CozyVTT`, the default before
+  `20261124120000_mistwarden_defaults`. A name the admin chose stays.
+  `src/__tests__/mistwardenNamesMigration.test.ts` checks both, and that a
+  second run changes nothing.
 
 ## Data migrations (one-off scripts)
 
@@ -398,7 +409,7 @@ field.
 
 If you see errors like "The table `public.SystemSettings` does not exist", it means migrations haven't been run. This can happen if:
 
-1. You're setting up CozyVTT for the first time
+1. You're setting up Mistwarden for the first time
 2. You manually created the database without running migrations
 3. The migration script failed
 

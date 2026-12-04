@@ -1,5 +1,6 @@
 #!/bin/bash
-# CozyVTT Backend Startup Script
+# Modified for Mistwarden on 2026-12-04: names Mistwarden; removes leftover temporary folders under the old and new names.
+# Mistwarden Backend Startup Script
 # Runs database migrations before starting the application
 
 set -e
@@ -53,13 +54,13 @@ if [ "$(id -u)" = "0" ]; then
 fi
 
 echo "================================================"
-echo "🏰 CozyVTT Backend Startup"
+echo "🏰 Mistwarden Backend Startup"
 echo "================================================"
 
 # A backup or restore that was stopped part-way leaves its working copy of
 # the database in /tmp, which is a volume in the Docker setup and outlives
 # the container. Nothing is running yet, so any found now is a leftover.
-if ! rm -rf /tmp/cozyvtt-db-* /tmp/cozyvtt-restore-* 2>/dev/null; then
+if ! rm -rf /tmp/mistwarden-db-* /tmp/mistwarden-restore-* /tmp/cozyvtt-db-* /tmp/cozyvtt-restore-* 2>/dev/null; then
   echo "⚠️  Could not remove a leftover backup or restore folder from /tmp; it holds a copy of the database." >&2
 fi
 
@@ -123,7 +124,7 @@ else
 fi
 
 echo ""
-echo "🚀 Starting CozyVTT backend..."
+echo "🚀 Starting Mistwarden backend..."
 echo "================================================"
 echo ""
 

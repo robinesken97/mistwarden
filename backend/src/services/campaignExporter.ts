@@ -1,7 +1,8 @@
+// Modified for Mistwarden on 2026-12-04: campaign archives are exported as .mistwarden; .cozyvtt still imports.
 // Modified for Mistwarden on 2026-11-24: archives name Mistwarden and its version.
 /**
  * Campaign Export Service
- * Builds a .cozyvtt ZIP archive containing all campaign data:
+ * Builds a .mistwarden ZIP archive containing all campaign data:
  * maps, tokens, creatures (custom only), token templates, and asset files.
  *
  * The archive is written to the response as it is made, never held whole:
@@ -419,7 +420,7 @@ export async function prepareCampaignExport(
   }
 
   const safeName = campaign.name.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 50);
-  const filename = `${safeName}-export.cozyvtt`;
+  const filename = `${safeName}-export.mistwarden`;
 
   return {
     filename,

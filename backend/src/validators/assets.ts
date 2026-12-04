@@ -1,3 +1,4 @@
+// Modified for Mistwarden on 2026-12-04: the drawn-map tag matches under its old name too.
 /**
  * What an upload may say about itself, beside the file: its name,
  * description and tags.
@@ -9,7 +10,7 @@
 
 import path from 'path';
 import { z } from 'zod';
-import { ASSET_LIMITS, DRAWN_MAP_TAG, DRAWN_MAP_TAG_REFUSAL } from './assetLimits';
+import { ASSET_LIMITS, DRAWN_MAP_TAGS, DRAWN_MAP_TAG_REFUSAL } from './assetLimits';
 import { cutText } from '../utils/cutText';
 
 export const MAX_ASSET_NAME_LENGTH = ASSET_LIMITS.maxNameLength;
@@ -32,19 +33,19 @@ export function tidyTags(tags: readonly string[]): string[] {
 
 /** Whether a tag is the one kept for the pictures Paint makes, in any case. */
 export function isDrawnMapTag(tag: string): boolean {
-  return tag.toLowerCase() === DRAWN_MAP_TAG;
+  return DRAWN_MAP_TAGS.includes(tag.toLowerCase());
 }
 
 export { DRAWN_MAP_TAG_REFUSAL };
 
 /**
  * A picture Paint made, which a save writes over in place: a map picture
- * carrying exactly DRAWN_MAP_TAG, as the web app reads it. Any case of the
+ * carrying exactly one of DRAWN_MAP_TAGS, as the web app reads it. Any case of the
  * tag is refused on upload and dropped on import, so no other picture
  * carries it.
  */
 export function isDrawnPicture(asset: { type: string; tags: readonly string[] }): boolean {
-  return asset.type === 'MAP' && asset.tags.includes(DRAWN_MAP_TAG);
+  return asset.type === 'MAP' && asset.tags.some((tag) => DRAWN_MAP_TAGS.includes(tag));
 }
 
 /**

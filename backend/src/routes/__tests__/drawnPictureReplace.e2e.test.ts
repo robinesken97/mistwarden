@@ -4,7 +4,8 @@
  * (the map, a shared Document, a note) shows the newest painting.
  *
  * Only a picture Paint made may be written over (a campaign map picture
- * tagged cozyvtt-drawn-map), only by its campaign's GM, and only with what
+ * tagged mistwarden-drawn-map, or cozyvtt-drawn-map from before the rename),
+ * only by its campaign's GM, and only with what
  * the map upload would take: within MAX_MAP_SIZE_MB, a picture by its bytes,
  * within the picture limits, and of the format it replaces. A refused
  * picture leaves the old one as it was. The new file is renamed over the

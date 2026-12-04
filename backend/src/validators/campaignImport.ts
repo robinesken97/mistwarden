@@ -1,6 +1,6 @@
 /**
  * Campaign Import Zod Validation Schemas
- * Strict schemas for every JSON file inside a .cozyvtt archive.
+ * Strict schemas for every JSON file inside a .mistwarden (or older .cozyvtt) archive.
  * All unknown/extra fields are stripped (.strip() mode).
  */
 

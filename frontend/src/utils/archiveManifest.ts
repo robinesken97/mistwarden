@@ -4,7 +4,7 @@
 //
 // The import window shows what an archive holds before importing it. That
 // came from the server, which meant sending the whole archive (up to 500 MB)
-// once to be looked at and again to be imported. A .cozyvtt archive is a ZIP
+// once to be looked at and again to be imported. A .mistwarden archive is a ZIP
 // whose manifest.json says what is in it, and a ZIP lists its files at its
 // end, so the manifest can be found and unpacked here from a few kilobytes of
 // the file.

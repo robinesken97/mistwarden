@@ -1,3 +1,4 @@
+// Modified for Mistwarden on 2026-12-04: campaign archives are exported as .mistwarden; .cozyvtt still imports.
 // Modified for Mistwarden on 2026-11-24: messages name Mistwarden.
 import axios, { AxiosInstance, AxiosError, InternalAxiosRequestConfig } from 'axios';
 import { handleUnauthorized } from '@/services/unsavedWork';
@@ -1556,7 +1557,7 @@ class ApiClient {
       try {
         target = await pick({
           suggestedName: fileName,
-          types: [{ description: 'Mistwarden campaign archive', accept: { 'application/zip': ['.cozyvtt'] } }],
+          types: [{ description: 'Mistwarden campaign archive', accept: { 'application/zip': ['.mistwarden'] } }],
         });
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') {

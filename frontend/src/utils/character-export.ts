@@ -1,3 +1,4 @@
+// Modified for Mistwarden on 2026-12-04: files are written with mistwardenVersion; cozyVttVersion still imports.
 // Modified for Mistwarden on 2026-11-24: messages name Mistwarden.
 /**
  * Character Export/Import Utilities
@@ -17,7 +18,7 @@ export const RETIRED_SYSTEM_FILE_NOTICE =
   "This file's game system is no longer supported, so the character is imported with none, as a Flexible sheet.";
 
 export interface ExportMetadata {
-  cozyVttVersion: string;
+  mistwardenVersion: string;
   exportedAt: string;
   character: {
     name: string;
@@ -33,7 +34,7 @@ export interface ExportMetadata {
  */
 export function exportCharacterToJSON(character: Character): ExportMetadata {
   return {
-    cozyVttVersion: '1.0',
+    mistwardenVersion: '1.0',
     exportedAt: new Date().toISOString(),
     character: {
       name: character.name,
@@ -84,21 +85,23 @@ export function validateImportedCharacter(data: unknown): {
   // can be assumed. Everything below is a check; this names what is being
   // checked for, and leaves the values `unknown` so each one still has to be.
   const candidate = data as {
+    mistwardenVersion?: unknown;
+    /** The field's name in files from before the rename. */
     cozyVttVersion?: unknown;
     character?: { name?: unknown; gameSystem?: unknown; data?: unknown };
   };
 
-  // Check for cozyVttVersion
-  if (!candidate.cozyVttVersion) {
-    return { valid: false, error: 'Missing cozyVttVersion field' };
+  const version = candidate.mistwardenVersion ?? candidate.cozyVttVersion;
+  if (!version) {
+    return { valid: false, error: 'Missing mistwardenVersion field' };
   }
 
   // Check version compatibility
   const supportedVersions = ['1.0'];
-  if (typeof candidate.cozyVttVersion !== 'string' || !supportedVersions.includes(candidate.cozyVttVersion)) {
+  if (typeof version !== 'string' || !supportedVersions.includes(version)) {
     return {
       valid: false,
-      error: `Unsupported cozyVttVersion: ${candidate.cozyVttVersion}. Supported versions: ${supportedVersions.join(', ')}`,
+      error: `Unsupported mistwardenVersion: ${String(version)}. Supported versions: ${supportedVersions.join(', ')}`,
     };
   }
 

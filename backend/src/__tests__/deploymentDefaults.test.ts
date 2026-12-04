@@ -393,7 +393,7 @@ describe('the containers', () => {
       // On the backend_tmp volume they would survive an upgrade, and each is a
       // copy of every credential on the instance.
       const removal = /\brm -rf ([^;|&\n]*)/.exec(appuserPhase)?.[1] ?? '';
-      expect(removal.split(/\s+/)).toEqual(expect.arrayContaining(['/tmp/cozyvtt-db-*', '/tmp/cozyvtt-restore-*']));
+      expect(removal.split(/\s+/)).toEqual(expect.arrayContaining(['/tmp/mistwarden-db-*', '/tmp/mistwarden-restore-*', '/tmp/cozyvtt-db-*', '/tmp/cozyvtt-restore-*']));
       expect(appuserPhase.indexOf('rm -rf')).toBeLessThan(appuserPhase.lastIndexOf('exec "$@"'));
       expect(appuserPhase.indexOf('rm -rf')).toBeGreaterThan(0);
     });
