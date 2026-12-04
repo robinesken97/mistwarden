@@ -50,7 +50,7 @@ let userId: string;
 const campaigns: string[] = [];
 
 beforeAll(async () => {
-  userId = (await createTestUser({ email: `import-geometry-${Date.now()}@test.cozyvtt.local` })).id;
+  userId = (await createTestUser({ email: `import-geometry-${Date.now()}@test.mistwarden.local` })).id;
 });
 
 afterAll(async () => {

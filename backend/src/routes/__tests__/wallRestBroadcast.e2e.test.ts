@@ -28,8 +28,8 @@ const wall = () => ({ id: randomUUID(), x1: 0, y1: 0, x2: 50, y2: 0, type: 'wall
 
 beforeAll(async () => {
   const stamp = randomUUID().slice(0, 8);
-  const gmUser = await createTestUser({ email: `wallrest-dm-${stamp}@test.cozyvtt.local`, displayName: 'GM' });
-  const playerUser = await createTestUser({ email: `wallrest-p-${stamp}@test.cozyvtt.local`, displayName: 'Player' });
+  const gmUser = await createTestUser({ email: `wallrest-dm-${stamp}@test.mistwarden.local`, displayName: 'GM' });
+  const playerUser = await createTestUser({ email: `wallrest-p-${stamp}@test.mistwarden.local`, displayName: 'Player' });
   gmId = gmUser.id;
   playerId = playerUser.id;
   campaignId = (await createTestCampaign(gmId, { name: `Wall REST ${stamp}` })).id;

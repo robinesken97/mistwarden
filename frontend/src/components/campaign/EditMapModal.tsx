@@ -320,7 +320,7 @@ export default function EditMapModal({
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="Map name..."
-                  className="input-cozy"
+                  className="input-field"
                   maxLength={100}
                 />
               </div>
@@ -414,7 +414,7 @@ export default function EditMapModal({
                             onChange={(e) => setFeetCustom(feetPerSquareWithinLimits(e.target.value))}
                             min={MAP_LIMITS.minFeetPerSquare}
                             max={MAP_LIMITS.maxFeetPerSquare}
-                            className="input-cozy w-20"
+                            className="input-field w-20"
                             placeholder="ft"
                           />
                         )}

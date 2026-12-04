@@ -112,7 +112,7 @@ async function documentFilesOpenedBy(run: () => Promise<unknown>): Promise<numbe
 beforeAll(async () => {
   const stamp = Date.now();
   const [d, p] = await Promise.all((['gm', 'player'] as const).map((who) =>
-    createTestUser({ email: `doc-pictures-${who}-${stamp}@test.cozyvtt.local`, displayName: `Doc pictures ${who}` })));
+    createTestUser({ email: `doc-pictures-${who}-${stamp}@test.mistwarden.local`, displayName: `Doc pictures ${who}` })));
   [user.gm, user.player] = [d.id, p.id];
   campaignId = (await createTestCampaign(user.gm, { name: `Doc pictures ${stamp}` })).id;
   await prisma.campaignMembership.createMany({

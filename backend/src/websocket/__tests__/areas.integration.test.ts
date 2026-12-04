@@ -61,7 +61,7 @@ const leave = (table: Seated) => Object.values(table).forEach((c) => c.disconnec
 beforeAll(async () => {
   const users = await Promise.all(
     (Object.keys(ids) as Array<keyof typeof ids>).map((who) => {
-      emails[who] = `areas-${who}-${runId}@test.cozyvtt.local`;
+      emails[who] = `areas-${who}-${runId}@test.mistwarden.local`;
       return createTestUser({ email: emails[who], displayName: `Area ${who}` });
     })
   );

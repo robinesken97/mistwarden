@@ -90,7 +90,7 @@ function holdTheNextPickUp() {
 
 beforeAll(async () => {
   const [gm, mover, other] = await Promise.all(['dm', 'mover', 'other'].map((name) =>
-    prisma.user.create({ data: { email: `droppickup-${name}-${runId}@test.cozyvtt.local`, passwordHash: 'not-used-by-socket-auth', displayName: `Drop ${name}` } })));
+    prisma.user.create({ data: { email: `droppickup-${name}-${runId}@test.mistwarden.local`, passwordHash: 'not-used-by-socket-auth', displayName: `Drop ${name}` } })));
   gmId = gm.id;
   moverId = mover.id;
   otherId = other.id;

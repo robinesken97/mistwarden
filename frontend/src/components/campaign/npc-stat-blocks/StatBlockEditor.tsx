@@ -110,7 +110,7 @@ export default function StatBlockEditor({
                 onChange={(e) => update({ creatureType: e.target.value })}
                 placeholder="Medium humanoid"
                 maxLength={STAT_BLOCK_LIMITS.maxCreatureTypeLength}
-                className="input-cozy w-full text-xs"
+                className="input-field w-full text-xs"
               />
             </div>
             <div>
@@ -121,7 +121,7 @@ export default function StatBlockEditor({
                 onChange={(e) => update({ alignment: e.target.value })}
                 placeholder="neutral evil"
                 maxLength={STAT_BLOCK_LIMITS.maxAlignmentLength}
-                className="input-cozy w-full text-xs"
+                className="input-field w-full text-xs"
               />
             </div>
           </div>
@@ -132,7 +132,7 @@ export default function StatBlockEditor({
                 type="number"
                 value={statBlock.ac}
                 onChange={(e) => update({ ac: parseInt(e.target.value, 10) || 0 })}
-                className="input-cozy input-cozy-number w-full text-xs text-center"
+                className="input-field input-field-number w-full text-xs text-center"
               />
             </div>
             {isFantasyD20 ? (
@@ -150,7 +150,7 @@ export default function StatBlockEditor({
                     update({ level: Number.isFinite(parsed) ? parsed : undefined });
                   }}
                   placeholder="5"
-                  className="input-cozy input-cozy-number w-full text-xs text-center"
+                  className="input-field input-field-number w-full text-xs text-center"
                 />
               </div>
             ) : model === 'derived' ? (
@@ -162,7 +162,7 @@ export default function StatBlockEditor({
                   id="statblock-cr"
                   value={statBlock.challengeRating || ''}
                   onChange={(e) => updateChallengeRating(e.target.value)}
-                  className="input-cozy w-full text-xs"
+                  className="input-field w-full text-xs"
                 >
                   <option value="">—</option>
                   {CHALLENGE_RATINGS.map((cr) => (
@@ -177,7 +177,7 @@ export default function StatBlockEditor({
                 type="number"
                 value={statBlock.xp ?? ''}
                 onChange={(e) => update({ xp: e.target.value ? parseInt(e.target.value, 10) : undefined })}
-                className="input-cozy input-cozy-number w-full text-xs text-center"
+                className="input-field input-field-number w-full text-xs text-center"
               />
             </div>
           </div>
@@ -189,7 +189,7 @@ export default function StatBlockEditor({
               onChange={(e) => update({ speed: e.target.value })}
               placeholder="30 ft., fly 60 ft."
               maxLength={STAT_BLOCK_LIMITS.maxSpeedLength}
-              className="input-cozy w-full text-xs"
+              className="input-field w-full text-xs"
             />
           </div>
         </div>
@@ -278,7 +278,7 @@ export default function StatBlockEditor({
                 value={(statBlock[field] as string) || ''}
                 onChange={(e) => update({ [field]: e.target.value || undefined })}
                 maxLength={STAT_BLOCK_LIMITS.maxDetailLength}
-                className="input-cozy w-full text-xs"
+                className="input-field w-full text-xs"
               />
             </div>
           ))}
@@ -318,7 +318,7 @@ export default function StatBlockEditor({
             placeholder="Additional notes..."
             maxLength={STAT_BLOCK_LIMITS.maxNotesLength}
             rows={2}
-            className="input-cozy w-full text-xs resize-none"
+            className="input-field w-full text-xs resize-none"
           />
         </div>
       )}
@@ -381,7 +381,7 @@ function ActionListEditor({
               onChange={(e) => updateItem(i, { name: e.target.value })}
               placeholder="Ability name"
               maxLength={STAT_BLOCK_LIMITS.maxEntryNameLength}
-              className="input-cozy w-full text-xs font-semibold"
+              className="input-field w-full text-xs font-semibold"
             />
             <textarea
               value={item.description}
@@ -389,7 +389,7 @@ function ActionListEditor({
               placeholder="Description..."
               maxLength={STAT_BLOCK_LIMITS.maxEntryDescriptionLength}
               rows={2}
-              className="input-cozy w-full text-xs resize-none"
+              className="input-field w-full text-xs resize-none"
             />
           </div>
           <button

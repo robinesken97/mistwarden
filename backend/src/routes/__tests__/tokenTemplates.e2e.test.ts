@@ -72,9 +72,9 @@ async function login(email: string) {
 
 beforeAll(async () => {
   const stamp = Date.now();
-  const gmUser = await createTestUser({ email: `tt-dm-${stamp}@test.cozyvtt.local`, displayName: 'Template GM' });
-  const playerUser = await createTestUser({ email: `tt-player-${stamp}@test.cozyvtt.local`, displayName: 'Template Player' });
-  const spectatorUser = await createTestUser({ email: `tt-spec-${stamp}@test.cozyvtt.local`, displayName: 'Template Spectator' });
+  const gmUser = await createTestUser({ email: `tt-dm-${stamp}@test.mistwarden.local`, displayName: 'Template GM' });
+  const playerUser = await createTestUser({ email: `tt-player-${stamp}@test.mistwarden.local`, displayName: 'Template Player' });
+  const spectatorUser = await createTestUser({ email: `tt-spec-${stamp}@test.mistwarden.local`, displayName: 'Template Spectator' });
   gmId = gmUser.id;
   playerId = playerUser.id;
   spectatorId = spectatorUser.id;

@@ -193,7 +193,7 @@ export default function RegisterPage() {
                 setDisplayName(e.target.value);
                 setFieldErrors((prev) => ({ ...prev, displayName: undefined }));
               }}
-              className={`input-cozy w-full ${
+              className={`input-field w-full ${
                 fieldErrors.displayName
                   ? 'border-spirit-red focus:ring-spirit-red'
                   : ''
@@ -229,7 +229,7 @@ export default function RegisterPage() {
                 setEmail(e.target.value);
                 setFieldErrors((prev) => ({ ...prev, email: undefined }));
               }}
-              className={`input-cozy w-full ${
+              className={`input-field w-full ${
                 fieldErrors.email ? 'border-spirit-red focus:ring-spirit-red' : ''
               }`}
               placeholder="your@email.com"
@@ -260,7 +260,7 @@ export default function RegisterPage() {
                 setPassword(e.target.value);
                 setFieldErrors((prev) => ({ ...prev, password: undefined }));
               }}
-              className={`input-cozy w-full ${
+              className={`input-field w-full ${
                 fieldErrors.password
                   ? 'border-spirit-red focus:ring-spirit-red'
                   : ''
@@ -303,7 +303,7 @@ export default function RegisterPage() {
                   confirmPassword: undefined,
                 }));
               }}
-              className={`input-cozy w-full ${
+              className={`input-field w-full ${
                 fieldErrors.confirmPassword
                   ? 'border-spirit-red focus:ring-spirit-red'
                   : ''

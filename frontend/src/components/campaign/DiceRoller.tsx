@@ -670,7 +670,7 @@ export default function DiceRoller() {
       // focus to the page after every roll.
       readOnly={isRolling}
       aria-disabled={isRolling}
-      className={cn('input-cozy px-2 py-1.5 font-mono text-xs read-only:opacity-50 read-only:cursor-not-allowed', compact && 'flex-1 min-w-0 touch-target')}
+      className={cn('input-field px-2 py-1.5 font-mono text-xs read-only:opacity-50 read-only:cursor-not-allowed', compact && 'flex-1 min-w-0 touch-target')}
     />
   );
 
@@ -689,7 +689,7 @@ export default function DiceRoller() {
         // focus to the page after every roll.
         readOnly={isRolling}
         aria-disabled={isRolling}
-        className={cn('input-cozy px-2 py-1.5 text-xs read-only:opacity-50 read-only:cursor-not-allowed', compact && 'touch-target')}
+        className={cn('input-field px-2 py-1.5 text-xs read-only:opacity-50 read-only:cursor-not-allowed', compact && 'touch-target')}
       />
 
       <input
@@ -704,7 +704,7 @@ export default function DiceRoller() {
         // focus to the page after every roll.
         readOnly={isRolling}
         aria-disabled={isRolling}
-        className={cn('input-cozy px-2 py-1.5 text-xs read-only:opacity-50 read-only:cursor-not-allowed', compact && 'touch-target')}
+        className={cn('input-field px-2 py-1.5 text-xs read-only:opacity-50 read-only:cursor-not-allowed', compact && 'touch-target')}
       />
     </div>
   );

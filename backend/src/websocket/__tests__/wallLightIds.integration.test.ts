@@ -34,7 +34,7 @@ async function newMap(data: { wallSegments?: unknown[]; lights?: unknown[] } = {
 const stored = (mapId: string) => prisma.map.findUniqueOrThrow({ where: { id: mapId }, select: { wallSegments: true, lights: true } });
 
 beforeAll(async () => {
-  const gm = await prisma.user.create({ data: { email: `wli-dm-${runId}@test.cozyvtt.local`, passwordHash: 'x', displayName: 'Ids GM' } });
+  const gm = await prisma.user.create({ data: { email: `wli-dm-${runId}@test.mistwarden.local`, passwordHash: 'x', displayName: 'Ids GM' } });
   gmId = gm.id;
   campaignId = (await prisma.campaign.create({ data: { name: `Socket ids ${runId}`, ownerId: gmId, vibeSettings: {} } })).id;
   await prisma.campaignMembership.create({ data: { userId: gmId, campaignId, role: 'GM', characterIds: [] } });

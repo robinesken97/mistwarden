@@ -18,7 +18,7 @@ import { toJson } from '../../utils/prisma-json';
 jest.setTimeout(20000);
 
 const runId = randomUUID().slice(0, 8);
-const email = (name: string) => `spec-char-${name}-${runId}@test.cozyvtt.local`;
+const email = (name: string) => `spec-char-${name}-${runId}@test.mistwarden.local`;
 
 let server: WsTestServer;
 let gmId: string;

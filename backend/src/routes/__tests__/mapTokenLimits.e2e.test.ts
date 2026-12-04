@@ -45,7 +45,7 @@ const add = (mapId: string, body: Record<string, unknown> = {}) =>
 
 beforeAll(async () => {
   const stamp = Date.now();
-  const user = await createTestUser({ email: `tokenlimits-${stamp}@test.cozyvtt.local` });
+  const user = await createTestUser({ email: `tokenlimits-${stamp}@test.mistwarden.local` });
   gmId = user.id;
   campaignId = (await createTestCampaign(gmId, { name: `Token limits ${stamp}` })).id;
   await prisma.campaignMembership.create({ data: { userId: gmId, campaignId, role: 'GM', characterIds: [] } });

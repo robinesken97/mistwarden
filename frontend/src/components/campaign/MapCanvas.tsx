@@ -5361,7 +5361,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         value={aoeConfig.sizeFt}
         onChange={(e) => setAoEConfig((prev) => ({ ...prev, sizeFt: Math.max(5, parseInt(e.target.value) || 5) }))}
         aria-label={`${aoeSizeLabel} in feet`}
-        className="input-cozy input-cozy-number h-10 pointer-coarse:h-11 w-full shrink-0 text-sm pointer-coarse:text-base"
+        className="input-field input-field-number h-10 pointer-coarse:h-11 w-full shrink-0 text-sm pointer-coarse:text-base"
       />
       <Seg
         label="Common sizes (ft)"
@@ -5379,7 +5379,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           value={aoeConfig.widthFt ?? 5}
           onChange={(e) => setAoEConfig((prev) => ({ ...prev, widthFt: Math.max(5, parseInt(e.target.value) || 5) }))}
           aria-label="Width in feet"
-          className="input-cozy input-cozy-number h-10 pointer-coarse:h-11 w-full shrink-0 text-sm pointer-coarse:text-base"
+          className="input-field input-field-number h-10 pointer-coarse:h-11 w-full shrink-0 text-sm pointer-coarse:text-base"
         />
       </>)}
       {/* Alt's free placement, for a finger or a pen. */}
@@ -5404,7 +5404,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             onChange={(e) => setAreaLabel(e.target.value)}
             placeholder="Optional"
             aria-label="Area label"
-            className="input-cozy h-10 pointer-coarse:h-11 w-full shrink-0 text-sm pointer-coarse:text-base"
+            className="input-field h-10 pointer-coarse:h-11 w-full shrink-0 text-sm pointer-coarse:text-base"
           />
           {isGM && <Binary label="Who sees it" off="Everyone" on="Only me" value={areaGmOnly} onChange={setAreaGmOnly} />}
         </>)}
@@ -5787,8 +5787,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           // An opaque backing under the tint, as the zoom panel has, so the
           // words read over any map.
           // On the wide layout at the map's top left, clear of the rail.
-          <div className="z-10 rounded-cozy bg-parchment animate-pulse-soft pointer-events-auto">
-            <div className="flex items-center gap-2 px-3 py-1.5 rounded-cozy bg-spirit-purple/20 border border-spirit-purple/40">
+          <div className="z-10 rounded-ui bg-parchment animate-pulse-soft pointer-events-auto">
+            <div className="flex items-center gap-2 px-3 py-1.5 rounded-ui bg-spirit-purple/20 border border-spirit-purple/40">
               <Ghost className="w-3.5 h-3.5 text-spirit-ink" />
               <span className="text-xs font-semibold text-spirit-ink">Spirit Realm</span>
             </div>

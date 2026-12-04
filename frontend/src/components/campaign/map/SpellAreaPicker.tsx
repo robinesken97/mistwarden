@@ -51,7 +51,7 @@ function SpellSearch({ campaignId, onPick }: { campaignId: string; onPick: (aoe:
         onChange={(e) => setSearch(e.target.value)}
         placeholder="Spell name"
         aria-label="Spell name"
-        className="input-cozy h-10 pointer-coarse:h-11 w-full text-sm pointer-coarse:text-base"
+        className="input-field h-10 pointer-coarse:h-11 w-full text-sm pointer-coarse:text-base"
       />
       <Select aria-label="Spell level" value={level} onChange={(e) => setLevel(e.target.value)} className="text-sm pointer-coarse:text-base">
         <option value="">All levels</option>

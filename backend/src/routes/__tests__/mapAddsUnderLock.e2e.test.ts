@@ -88,7 +88,7 @@ async function changeMapWhileWaiting(
 
 beforeAll(async () => {
   const stamp = randomUUID().slice(0, 8);
-  const user = await createTestUser({ email: `addslock-${stamp}@test.cozyvtt.local` });
+  const user = await createTestUser({ email: `addslock-${stamp}@test.mistwarden.local` });
   gmId = user.id;
   campaignId = (await createTestCampaign(gmId, { name: `Adds under lock ${stamp}` })).id;
   await prisma.campaignMembership.create({ data: { userId: gmId, campaignId, role: 'GM', characterIds: [] } });

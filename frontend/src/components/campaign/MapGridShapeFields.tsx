@@ -50,7 +50,7 @@ function OffsetBox({ id, value, onChange }: { id: string; value: number; onChang
         onChange(next);
       }}
       onBlur={() => setText(String(value))}
-      className="input-cozy w-24"
+      className="input-field w-24"
     />
   );
 }

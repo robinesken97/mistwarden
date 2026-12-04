@@ -34,7 +34,7 @@ type Answer = { ok: true; id?: string } | { ok: false; error: string };
 beforeAll(async () => {
   const users = await Promise.all(
     ['gm', 'player', 'watcher', 'flood'].map((name) =>
-      prisma.user.create({ data: { email: `diceack-${name}-${runId}@test.cozyvtt.local`, passwordHash: 'not-used-by-socket-auth', displayName: `Dice ${name}` } })
+      prisma.user.create({ data: { email: `diceack-${name}-${runId}@test.mistwarden.local`, passwordHash: 'not-used-by-socket-auth', displayName: `Dice ${name}` } })
     )
   );
   [gmId, playerId, watcherId, floodId] = users.map((u) => u.id);

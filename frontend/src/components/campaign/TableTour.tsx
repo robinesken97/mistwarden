@@ -202,7 +202,7 @@ export default function TableTour({ campaignId, kind, practice, live, userId, ro
         // The ring, and the page dimmed around it; neither takes a press.
         <div
           aria-hidden="true"
-          className="absolute rounded-cozy outline-3 outline-brand"
+          className="absolute rounded-ui outline-3 outline-brand"
           style={{ top: box.top - 4, left: box.left - 4, width: box.width + 8, height: box.height + 8, boxShadow: '0 0 0 100vmax rgb(0 0 0 / 0.35)' }}
         />
       )}
@@ -214,7 +214,7 @@ export default function TableTour({ campaignId, kind, practice, live, userId, ro
         aria-labelledby={titleId}
         aria-describedby={bodyId}
         tabIndex={-1}
-        className={`pointer-events-auto absolute ${folded ? 'w-auto' : 'w-[min(22rem,calc(100vw-2rem))]'} card-cozy max-h-[calc(100%-2rem)] overflow-y-auto space-y-2 shadow-2xl outline-hidden focus-visible:ring-2 focus-visible:ring-brand ${place ? '' : 'top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2'}`}
+        className={`pointer-events-auto absolute ${folded ? 'w-auto' : 'w-[min(22rem,calc(100vw-2rem))]'} card-panel max-h-[calc(100%-2rem)] overflow-y-auto space-y-2 shadow-2xl outline-hidden focus-visible:ring-2 focus-visible:ring-brand ${place ? '' : 'top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2'}`}
         style={place ?? undefined}
       >
         <div className="flex items-center gap-2">
@@ -228,7 +228,7 @@ export default function TableTour({ campaignId, kind, practice, live, userId, ro
             aria-expanded={!folded}
             aria-controls={bodyId}
             title={folded ? 'Show the step' : 'Fold the step away'}
-            className="inline-flex size-11 shrink-0 items-center justify-center rounded-cozy text-ink-muted hover:bg-ink/10 hover:text-ink focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand"
+            className="inline-flex size-11 shrink-0 items-center justify-center rounded-ui text-ink-muted hover:bg-ink/10 hover:text-ink focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand"
           >
             {folded ? <ChevronUp className="h-5 w-5" aria-hidden="true" /> : <ChevronDown className="h-5 w-5" aria-hidden="true" />}
           </button>
@@ -237,7 +237,7 @@ export default function TableTour({ campaignId, kind, practice, live, userId, ro
             onClick={end}
             aria-label="End tour"
             title="End tour"
-            className="inline-flex size-11 shrink-0 items-center justify-center rounded-cozy text-ink-muted hover:bg-ink/10 hover:text-ink focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand"
+            className="inline-flex size-11 shrink-0 items-center justify-center rounded-ui text-ink-muted hover:bg-ink/10 hover:text-ink focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand"
           >
             <X className="h-5 w-5" aria-hidden="true" />
           </button>

@@ -27,7 +27,7 @@ let campaignId: string;
 let agent: ReturnType<typeof request.agent>;
 
 beforeAll(async () => {
-  const gm = await createTestUser({ email: `cu-dm-${Date.now()}@test.cozyvtt.local`, displayName: 'GM' });
+  const gm = await createTestUser({ email: `cu-dm-${Date.now()}@test.mistwarden.local`, displayName: 'GM' });
   gmId = gm.id;
   const campaign = await createTestCampaign(gm.id, { name: 'Update me' });
   campaignId = campaign.id;

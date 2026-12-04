@@ -61,7 +61,7 @@ const mapCount = () => prisma.map.count({ where: { campaignId } });
 
 beforeAll(async () => {
   const stamp = Date.now();
-  const user = await createTestUser({ email: `uvtt-errors-${stamp}@test.cozyvtt.local`, displayName: 'UVTT Errors GM' });
+  const user = await createTestUser({ email: `uvtt-errors-${stamp}@test.mistwarden.local`, displayName: 'UVTT Errors GM' });
   gmId = user.id;
   campaignId = (await createTestCampaign(gmId, { name: `UVTT errors ${stamp}` })).id;
   await prisma.campaignMembership.create({ data: { userId: gmId, campaignId, role: 'GM', characterIds: [] } });

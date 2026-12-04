@@ -36,8 +36,8 @@ const annotation = { id: 'note', type: 'circle', position: { x: 1, y: 1 }, color
 
 beforeAll(async () => {
   const stamp = randomUUID().slice(0, 8);
-  const gmUser = await createTestUser({ email: `mfs-dm-${stamp}@test.cozyvtt.local`, displayName: 'GM' });
-  const playerUser = await createTestUser({ email: `mfs-player-${stamp}@test.cozyvtt.local`, displayName: 'Player' });
+  const gmUser = await createTestUser({ email: `mfs-dm-${stamp}@test.mistwarden.local`, displayName: 'GM' });
+  const playerUser = await createTestUser({ email: `mfs-player-${stamp}@test.mistwarden.local`, displayName: 'Player' });
   gmId = gmUser.id;
   playerId = playerUser.id;
   campaignId = (await createTestCampaign(gmId, { name: `Map fields sent ${stamp}` })).id;

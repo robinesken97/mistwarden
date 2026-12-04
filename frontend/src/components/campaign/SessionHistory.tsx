@@ -153,7 +153,7 @@ export default function SessionHistory() {
             return (
               <article
                 key={session.id}
-                className="rounded-cozy border border-warm-amber/30 bg-parchment/40 p-3"
+                className="rounded-ui border border-warm-amber/30 bg-parchment/40 p-3"
               >
                 <header className="flex items-baseline justify-between gap-2 mb-1">
                   <h4 className="text-xs font-semibold text-brand-ink">
@@ -189,7 +189,7 @@ export default function SessionHistory() {
                       rows={5}
                       aria-label={`Notes for session ${session.sessionNumber}`}
                       placeholder="What happened this session? Leave empty to clear these notes."
-                      className="w-full px-2 py-1.5 text-xs border border-warm-amber/30 rounded-cozy bg-parchment/60 resize-y focus:outline-hidden focus:ring-2 focus:ring-warm-amber"
+                      className="w-full px-2 py-1.5 text-xs border border-warm-amber/30 rounded-ui bg-parchment/60 resize-y focus:outline-hidden focus:ring-2 focus:ring-warm-amber"
                     />
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[11px] text-warm-gray">

@@ -91,7 +91,7 @@ export default function TemporaryHpDialog({ name, current, system, onTake, onClo
               value={text}
               onChange={(e) => setText(e.target.value)}
               autoFocus
-              className="input-cozy w-full text-sm pointer-coarse:min-h-11"
+              className="input-field w-full text-sm pointer-coarse:min-h-11"
             />
             {current > 0 && (
               <p className="text-xs text-warm-gray mt-1">They have {current} now.</p>

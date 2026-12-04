@@ -1,8 +1,8 @@
 // ============================================
 // Input / Textarea / Select — shared form control primitives
 //
-// All three emit the `.input-cozy` style (theme-token driven) plus the
-// standard disabled treatment, so migrating raw `className="input-cozy …"`
+// All three emit the `.input-field` style (theme-token driven) plus the
+// standard disabled treatment, so migrating raw `className="input-field …"`
 // elements is visually a no-op. Pair with <Field> for label + hint + error.
 //
 // Select's height (40 px, 44 on a touch screen) and its inset chevron come from
@@ -27,7 +27,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
       ref={ref}
       aria-invalid={invalid || undefined}
       className={cn(
-        'input-cozy w-full disabled:opacity-50 disabled:cursor-not-allowed',
+        'input-field w-full disabled:opacity-50 disabled:cursor-not-allowed',
         invalid && 'ring-2 ring-danger/60 border-transparent',
         className
       )}
@@ -49,7 +49,7 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(function 
       ref={ref}
       aria-invalid={invalid || undefined}
       className={cn(
-        'input-cozy w-full resize-none disabled:opacity-50 disabled:cursor-not-allowed',
+        'input-field w-full resize-none disabled:opacity-50 disabled:cursor-not-allowed',
         invalid && 'ring-2 ring-danger/60 border-transparent',
         className
       )}
@@ -71,7 +71,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
       ref={ref}
       aria-invalid={invalid || undefined}
       className={cn(
-        'input-cozy w-full disabled:opacity-50 disabled:cursor-not-allowed',
+        'input-field w-full disabled:opacity-50 disabled:cursor-not-allowed',
         invalid && 'ring-2 ring-danger/60 border-transparent',
         className
       )}

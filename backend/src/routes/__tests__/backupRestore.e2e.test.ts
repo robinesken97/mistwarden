@@ -248,8 +248,8 @@ async function login(email: string) {
 
 beforeAll(async () => {
   const stamp = Date.now();
-  const a = await createTestUser({ email: `restore-admin-${stamp}@test.cozyvtt.local`, role: PlatformRole.ADMIN });
-  const u = await createTestUser({ email: `restore-user-${stamp}@test.cozyvtt.local` });
+  const a = await createTestUser({ email: `restore-admin-${stamp}@test.mistwarden.local`, role: PlatformRole.ADMIN });
+  const u = await createTestUser({ email: `restore-user-${stamp}@test.mistwarden.local` });
   adminId = a.id;
   userId = u.id;
   admin = await login(a.email);

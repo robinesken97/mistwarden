@@ -68,7 +68,7 @@ function filesOnDisk(): string[] {
 
 beforeAll(async () => {
   const stamp = Date.now();
-  const user = await createTestUser({ email: `uvtt-limits-${stamp}@test.cozyvtt.local`, displayName: 'UVTT Limits GM' });
+  const user = await createTestUser({ email: `uvtt-limits-${stamp}@test.mistwarden.local`, displayName: 'UVTT Limits GM' });
   gmId = user.id;
   campaignId = (await createTestCampaign(gmId, { name: `UVTT limits ${stamp}` })).id;
   await prisma.campaignMembership.create({ data: { userId: gmId, campaignId, role: 'GM', characterIds: [] } });

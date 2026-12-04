@@ -304,7 +304,7 @@ export function ColourGrid({ label, swatches, value, onChange, valueName, hex = 
               if (colour) onChange(colour);
             }}
             onBlur={() => setDraft(null)}
-            className="input-cozy h-10 pointer-coarse:h-11 w-full min-w-0 justify-self-stretch font-mono text-sm pointer-coarse:text-base"
+            className="input-field h-10 pointer-coarse:h-11 w-full min-w-0 justify-self-stretch font-mono text-sm pointer-coarse:text-base"
             style={{ gridColumn: `span ${span}` }}
           />
         )}

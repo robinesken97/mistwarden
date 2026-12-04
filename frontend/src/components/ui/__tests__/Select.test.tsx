@@ -16,7 +16,7 @@ it('is a single-choice select in the input style', () => {
   render(<Select aria-label="Texture"><option>Stone</option></Select>);
   const select = screen.getByRole('combobox', { name: 'Texture' });
   expect(select).not.toHaveAttribute('multiple');
-  expect(select.className).toContain('input-cozy');
+  expect(select.className).toContain('input-field');
 });
 
 it('takes the global select style: 40 px, 44 on a touch screen, the chevron inset and the text clear of it', () => {

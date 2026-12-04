@@ -101,7 +101,7 @@ function PeriodEditor({ period, index, canDelete, audioAssets, audioLoading, onC
             value={period.name}
             maxLength={CAMPAIGN_LIMITS.maxVibePeriodNameLength}
             onChange={(e) => onChange(index, { ...period, name: e.target.value })}
-            className="input-cozy w-full"
+            className="input-field w-full"
             placeholder="e.g. dawn, midday, twilight..."
           />
         </div>
@@ -136,7 +136,7 @@ function PeriodEditor({ period, index, canDelete, audioAssets, audioLoading, onC
                 onChange(index, { ...period, hue: v });
               }
             }}
-            className="input-cozy w-32 font-mono text-sm"
+            className="input-field w-32 font-mono text-sm"
             placeholder="#FF9966"
           />
           {/* Preview swatch */}
@@ -248,7 +248,7 @@ function PeriodEditor({ period, index, canDelete, audioAssets, audioLoading, onC
             return id && audioAssets.some((a) => a.id === id) ? id : '';
           })()}
           onChange={(e) => onChange(index, { ...period, audio: e.target.value || null })}
-          className="input-cozy w-full"
+          className="input-field w-full"
           disabled={audioLoading}
           aria-label={`Audio track for ${period.name}`}
         >

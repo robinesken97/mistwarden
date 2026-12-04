@@ -121,7 +121,7 @@ export default function TokenVisionField({ value, feetPerSquare, onChange, onCom
         onBlur={commit}
         onKeyDown={(e) => { if (e.key === 'Enter') commit(); }}
         aria-label="Darkvision in grid squares"
-        className="input-cozy input-cozy-number w-full text-sm"
+        className="input-field input-field-number w-full text-sm"
       />
       {sheetSquares !== undefined && sheetSquares !== value && (
         <div className="flex items-center justify-between gap-2 mt-1">

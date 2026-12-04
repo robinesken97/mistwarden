@@ -479,7 +479,7 @@ export default function CampaignSettingsModal({
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   maxLength={CAMPAIGN_LIMITS.maxNameLength}
-                  className="input-cozy w-full"
+                  className="input-field w-full"
                   placeholder="My Campaign"
                 />
               </div>
@@ -497,7 +497,7 @@ export default function CampaignSettingsModal({
                   onChange={(e) => setDescription(e.target.value)}
                   rows={4}
                   maxLength={CAMPAIGN_LIMITS.maxDescriptionLength}
-                  className="input-cozy w-full resize-none"
+                  className="input-field w-full resize-none"
                   placeholder="Describe your campaign…"
                 />
                 <p className="mt-1 text-xs text-warm-gray text-right">
@@ -664,7 +664,7 @@ export default function CampaignSettingsModal({
                         const v = Math.max(1, Math.min(300, Number(e.target.value)));
                         setChatCooldownSeconds(v);
                       }}
-                      className="input-cozy w-28"
+                      className="input-field w-28"
                     />
                     <span className="text-sm text-warm-gray">
                       {chatCooldownSeconds === 1
@@ -773,7 +773,7 @@ export default function CampaignSettingsModal({
                               const role = roleChoice(e.target.value);
                               if (role) void handleChangeRole(membership, role);
                             }}
-                            className="touch-target rounded-cozy border border-ink-muted/30 bg-paper/80 px-2 py-1 text-xs font-medium text-ink focus:outline-hidden focus:ring-2 focus:ring-brand aria-disabled:opacity-60"
+                            className="touch-target rounded-ui border border-ink-muted/30 bg-paper/80 px-2 py-1 text-xs font-medium text-ink focus:outline-hidden focus:ring-2 focus:ring-brand aria-disabled:opacity-60"
                           >
                             {ROLE_CHOICES.map((role) => (
                               <option key={role} value={role}>{CAMPAIGN_ROLE_LABEL[role]}</option>
@@ -909,7 +909,7 @@ export default function CampaignSettingsModal({
                       type="text"
                       value={deleteConfirmName}
                       onChange={(e) => setDeleteConfirmName(e.target.value)}
-                      className="input-cozy w-full border-danger/30 focus:border-danger/60 focus:ring-danger/20"
+                      className="input-field w-full border-danger/30 focus:border-danger/60 focus:ring-danger/20"
                       placeholder={campaign.name}
                       autoComplete="off"
                     />

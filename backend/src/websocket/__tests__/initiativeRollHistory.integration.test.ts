@@ -31,7 +31,7 @@ import { getState, setState, clearState } from '../initiativeState';
 jest.setTimeout(30000);
 
 const runId = randomUUID().slice(0, 8);
-const email = (name: string) => `inithistory-${name}-${runId}@test.cozyvtt.local`;
+const email = (name: string) => `inithistory-${name}-${runId}@test.mistwarden.local`;
 
 let server: WsTestServer;
 let gmId: string;

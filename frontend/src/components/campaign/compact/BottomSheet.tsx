@@ -391,7 +391,7 @@ export function BottomSheet({ open, title, icon: Icon, height, onClose, onHeight
               type="button"
               onClick={onClose}
               aria-label={`Close ${title}`}
-              className="inline-flex size-11 shrink-0 items-center justify-center rounded-cozy text-ink-muted transition-colors hover:bg-ink/10 hover:text-ink focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand"
+              className="inline-flex size-11 shrink-0 items-center justify-center rounded-ui text-ink-muted transition-colors hover:bg-ink/10 hover:text-ink focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand"
             >
               <X className="h-5 w-5" aria-hidden="true" />
             </button>

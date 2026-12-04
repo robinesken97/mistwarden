@@ -103,8 +103,8 @@
   --text-3xl--line-height: 2.25rem;
   --text-4xl--line-height: 2.5rem;
 
-  --radius-cozy: 12px;
-  --radius-cozy-lg: 20px;
+  --radius-ui: 12px;
+  --radius-ui-lg: 20px;
 
   /* Mistwarden, 2026-12-04: the panel spacing scale, 4 / 8 / 12 / 16 / 24 px,
      named for its pixels (p-u16, gap-u8, gap-x-u12). The only paddings and
@@ -118,7 +118,7 @@
   --spacing-u16: 1rem;
   --spacing-u24: 1.5rem;
 
-  --backdrop-blur-cozy: 10px;
+  --backdrop-blur-panel: 10px;
 
   --animate-fade-in: fadeIn 0.3s ease-in-out;
   --animate-slide-in: slideIn 0.4s ease-out;
@@ -227,7 +227,7 @@
 @utility glass-panel {
   /* Glassmorphism Panel. Mistwarden: the theme's surface, nearly opaque, so a
      card reads as the mockup's panel over the night scene. */
-  @apply bg-surface/90 backdrop-blur-cozy border border-ink/15 rounded-cozy shadow-lg;
+  @apply bg-surface/90 backdrop-blur-panel border border-ink/15 rounded-ui shadow-lg;
 }
 
 @utility btn-primary {
@@ -237,13 +237,13 @@
      classes and adds loading/icon/disabled handling). Direct use is only
      for link-as-button cases (<a>, <Link>, <label>) where a real <button>
      is semantically wrong. */
-  @apply bg-accent text-accent-text px-4 py-2 rounded-cozy font-medium
+  @apply bg-accent text-accent-text px-4 py-2 rounded-ui font-medium
            hover:bg-accent-hover transition-colors duration-200
            focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent;
 }
 
 @utility btn-secondary {
-  @apply bg-transparent border border-brand text-brand-ink px-4 py-2 rounded-cozy font-medium
+  @apply bg-transparent border border-brand text-brand-ink px-4 py-2 rounded-ui font-medium
            hover:bg-brand hover:text-brand-text transition-colors duration-200
            focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand;
 }
@@ -251,14 +251,14 @@
 @utility btn-danger {
   /* danger-fill is the theme's danger colour, darkened where white would not
      read on it (themes.ts, deriveReadableTokens). */
-  @apply bg-danger-fill text-white px-4 py-2 rounded-cozy font-medium
+  @apply bg-danger-fill text-white px-4 py-2 rounded-ui font-medium
            hover:brightness-90 transition-[color,background-color,filter] duration-200
            focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-danger-fill;
 }
 
-@utility input-cozy {
+@utility input-field {
   /* Cozy Input */
-  @apply w-full px-4 py-2 border border-ink-muted/30 rounded-cozy
+  @apply w-full px-4 py-2 border border-ink-muted/30 rounded-ui
            bg-paper/80 backdrop-blur-xs text-ink placeholder:text-ink-muted
            focus:outline-hidden focus:ring-2 focus:ring-brand focus:border-transparent
            transition-all duration-200;
@@ -268,7 +268,7 @@
   }
 }
 
-@utility card-cozy {
+@utility card-panel {
   /* Card */
   @apply glass-panel p-6 hover:shadow-xl transition-shadow duration-300;
 }
@@ -285,19 +285,19 @@
 
      For a message that is only text (no panel), use text-danger-ink /
      text-success-ink / text-warning-ink / text-info-ink directly. */
-  @apply bg-danger/10 border border-danger/30 text-danger-ink rounded-cozy px-3 py-2 text-sm;
+  @apply bg-danger/10 border border-danger/30 text-danger-ink rounded-ui px-3 py-2 text-sm;
 }
 
 @utility alert-success {
-  @apply bg-success/10 border border-success/30 text-success-ink rounded-cozy px-3 py-2 text-sm;
+  @apply bg-success/10 border border-success/30 text-success-ink rounded-ui px-3 py-2 text-sm;
 }
 
 @utility alert-warning {
-  @apply bg-warning/10 border border-warning/30 text-warning-ink rounded-cozy px-3 py-2 text-sm;
+  @apply bg-warning/10 border border-warning/30 text-warning-ink rounded-ui px-3 py-2 text-sm;
 }
 
 @utility alert-info {
-  @apply bg-info/10 border border-info/30 text-info-ink rounded-cozy px-3 py-2 text-sm;
+  @apply bg-info/10 border border-info/30 text-info-ink rounded-ui px-3 py-2 text-sm;
 }
 
 @utility toast-danger {
@@ -382,7 +382,7 @@
   }
 }
 
-@utility input-cozy-number {
+@utility input-field-number {
   /* Compact number input — hides native spinner arrows so values aren't
      clipped by the browser-rendered up/down controls. Arrow keys still
      increment/decrement when focused. */

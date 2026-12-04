@@ -89,13 +89,13 @@ export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove,
     <img
       src={imageSrc}
       alt=""
-      className={`${size} rounded-cozy object-cover border-2 border-warm-amber/50 shrink-0`}
+      className={`${size} rounded-ui object-cover border-2 border-warm-amber/50 shrink-0`}
     />
   ) : !(token.obscured && !token.name) ? (
     <TokenSymbol icon={tokenIcon(token, classIcons)} type={token.type} disposition={token.disposition} className={size} />
   ) : (
     <div
-      className={`${size} rounded-cozy border-2 border-warm-amber/50 shrink-0 flex items-center justify-center text-2xl font-semibold text-white`}
+      className={`${size} rounded-ui border-2 border-warm-amber/50 shrink-0 flex items-center justify-center text-2xl font-semibold text-white`}
       style={{ backgroundColor: placeholderColor(token) }}
       aria-hidden="true"
     >
@@ -130,7 +130,7 @@ export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove,
           {conditions.length > 0 && (
             <div className="mt-1 flex flex-wrap gap-1" aria-label="Conditions">
               {conditions.map((condition) => (
-                <span key={condition} className="px-1.5 py-0.5 rounded-cozy bg-warm-amber/20 border border-warm-amber/40 text-xs font-medium text-brand-ink capitalize">
+                <span key={condition} className="px-1.5 py-0.5 rounded-ui bg-warm-amber/20 border border-warm-amber/40 text-xs font-medium text-brand-ink capitalize">
                   {condition}
                 </span>
               ))}
@@ -202,7 +202,7 @@ export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove,
                     {conditions.map((condition) => (
                       <span
                         key={condition}
-                        className="px-1.5 py-0.5 rounded-cozy bg-warm-amber/20 border border-warm-amber/40 text-xs font-medium text-brand-ink capitalize"
+                        className="px-1.5 py-0.5 rounded-ui bg-warm-amber/20 border border-warm-amber/40 text-xs font-medium text-brand-ink capitalize"
                       >
                         {condition}
                       </span>
@@ -233,7 +233,7 @@ export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove,
               onClick={onClose}
               aria-label="Close details"
               title="Close details"
-              className="pointer-events-auto -mr-2 -mt-1 p-2 shrink-0 touch-target inline-flex items-center justify-center rounded-cozy text-stone-gray hover:text-brand-ink hover:bg-moss-green/10 transition-colors"
+              className="pointer-events-auto -mr-2 -mt-1 p-2 shrink-0 touch-target inline-flex items-center justify-center rounded-ui text-stone-gray hover:text-brand-ink hover:bg-moss-green/10 transition-colors"
             >
               <X className="w-4 h-4" aria-hidden="true" />
             </button>

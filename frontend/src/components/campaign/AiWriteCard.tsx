@@ -124,7 +124,7 @@ export default function AiWriteCard({ open, onClose, campaignId, phone, root, bu
         aria-label="What the text is about"
         maxLength={2000}
         rows={3}
-        className="input-cozy mt-1 w-full shrink-0 resize-none text-sm pointer-coarse:text-base"
+        className="input-field mt-1 w-full shrink-0 resize-none text-sm pointer-coarse:text-base"
       />
       <Help>Sent to the AI this server is set up with: your request, the campaign&apos;s name and its game system.</Help>
       <button type="button" onClick={() => { void generate(); }} disabled={busy !== null || !prompt.trim()} className={PRIMARY}>

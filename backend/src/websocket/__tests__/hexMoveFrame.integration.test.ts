@@ -39,7 +39,7 @@ const storedPosition = async (mapId: string) =>
   readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true } })).tokens)[0].position;
 
 beforeAll(async () => {
-  const gm = await prisma.user.create({ data: { email: `hexdrop-dm-${runId}@test.cozyvtt.local`, passwordHash: 'x', displayName: 'Hex drop GM' } });
+  const gm = await prisma.user.create({ data: { email: `hexdrop-dm-${runId}@test.mistwarden.local`, passwordHash: 'x', displayName: 'Hex drop GM' } });
   gmId = gm.id;
   campaignId = (await prisma.campaign.create({ data: { name: `Hex drop ${runId}`, ownerId: gmId, vibeSettings: {}, status: 'ACTIVE' } })).id;
   await prisma.campaignMembership.create({ data: { userId: gmId, campaignId, role: 'GM', characterIds: [] } });

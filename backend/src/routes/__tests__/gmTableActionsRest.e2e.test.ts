@@ -43,7 +43,7 @@ const cone = (audience: 'ALL' | 'GM') => ({ shape: 'cone', anchorX: 125, anchorY
 
 beforeAll(async () => {
   const users = await Promise.all(
-    (['gm', 'p1', 'p2'] as const).map((who) => createTestUser({ email: `rest-table-${who}-${runId}@test.cozyvtt.local`, displayName: `Rest ${who}` }))
+    (['gm', 'p1', 'p2'] as const).map((who) => createTestUser({ email: `rest-table-${who}-${runId}@test.mistwarden.local`, displayName: `Rest ${who}` }))
   );
   [ids.gm, ids.p1, ids.p2] = users.map((u) => u.id);
   campaignId = (await prisma.campaign.create({

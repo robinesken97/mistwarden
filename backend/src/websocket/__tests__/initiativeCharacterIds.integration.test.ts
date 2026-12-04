@@ -24,7 +24,7 @@ import { readTokens, toJson } from '../../utils/prisma-json';
 jest.setTimeout(20000);
 
 const runId = randomUUID().slice(0, 8);
-const email = (name: string) => `init-chars-${name}-${runId}@test.cozyvtt.local`;
+const email = (name: string) => `init-chars-${name}-${runId}@test.mistwarden.local`;
 
 type Entry = { tokenId: string; mapId: string; name: string; characterId?: string | null };
 type State = { combatants: Entry[] };

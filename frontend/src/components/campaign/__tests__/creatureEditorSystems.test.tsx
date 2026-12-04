@@ -131,7 +131,7 @@ describe('the Creature Library\'s form', () => {
 // its digits fit in a sixth of the narrowest editor.
 describe('the score boxes', () => {
   const roomForFourDigits = (box: HTMLElement) => {
-    expect(box.className.split(' ')).toEqual(expect.arrayContaining(['px-1', 'input-cozy-number', 'tabular-nums']));
+    expect(box.className.split(' ')).toEqual(expect.arrayContaining(['px-1', 'input-field-number', 'tabular-nums']));
   };
   const scores = ['STR', 'DEX', 'CON', 'INT', 'POW', 'CHA'];
 

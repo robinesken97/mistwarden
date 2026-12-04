@@ -48,7 +48,7 @@ export default function MapMenuRows({ items, onClose, openSubmenu = null, onTogg
             return (
               <label key={item.id} className="block px-4 py-2">
                 <span className="mb-1 block text-xs font-medium text-ink-muted">{item.label}</span>
-                <select aria-label={item.label} value={item.value} onChange={(e) => item.onChange(e.target.value)} className="input-cozy w-full text-sm pointer-coarse:text-base">
+                <select aria-label={item.label} value={item.value} onChange={(e) => item.onChange(e.target.value)} className="input-field w-full text-sm pointer-coarse:text-base">
                   {item.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                 </select>
               </label>

@@ -390,7 +390,7 @@ export default function PersonalNotes() {
               /* Rendered preview, through the app's one Markdown component:
                  raw HTML off, unsafe links stripped, tables and single-newline
                  breaks on. */
-              <div className="flex-1 min-h-0 overflow-y-auto px-3 py-2 border border-warm-amber/30 rounded-cozy bg-parchment/60 prose-notes">
+              <div className="flex-1 min-h-0 overflow-y-auto px-3 py-2 border border-warm-amber/30 rounded-ui bg-parchment/60 prose-notes">
                 {content.trim() ? (
                   <Markdown>{content}</Markdown>
                 ) : (

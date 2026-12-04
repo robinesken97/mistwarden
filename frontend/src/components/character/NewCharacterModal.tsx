@@ -311,7 +311,7 @@ export default function NewCharacterModal({
                     placeholder="Aria Moonshadow"
                     disabled={loading}
                     maxLength={SHEET_NAME_MAX}
-                    className="input-cozy w-full disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="input-field w-full disabled:opacity-50 disabled:cursor-not-allowed"
                     data-autofocus
                     required
                   />
@@ -334,7 +334,7 @@ export default function NewCharacterModal({
                       value={selectedCampaignId || ''}
                       onChange={(e) => chooseCampaign(e.target.value || null)}
                       disabled={loading || loadingCampaigns}
-                      className="input-cozy w-full disabled:opacity-50 disabled:cursor-not-allowed"
+                      className="input-field w-full disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       <option value="">Unassigned Character</option>
                       {availableCampaigns.map((c) => (
@@ -371,7 +371,7 @@ export default function NewCharacterModal({
                       setSelectedTemplate('blank'); // Reset template when game system changes
                     }}
                     disabled={loading || isGameSystemLocked()}
-                    className="input-cozy w-full disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="input-field w-full disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     <option value="">Flexible (No System)</option>
                     {GAME_SYSTEM_OPTIONS.map((option) => (

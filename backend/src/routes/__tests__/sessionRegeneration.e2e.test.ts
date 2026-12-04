@@ -24,7 +24,7 @@ const sidOf = (res: request.Response): string | undefined => {
 };
 
 beforeAll(async () => {
-  const u = await createTestUser({ email: `regen-${Date.now()}@test.cozyvtt.local`, displayName: 'Regen' });
+  const u = await createTestUser({ email: `regen-${Date.now()}@test.mistwarden.local`, displayName: 'Regen' });
   userId = u.id;
   email = u.email;
 });

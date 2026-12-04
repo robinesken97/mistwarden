@@ -246,7 +246,7 @@ export default function CampaignImportDialog({
                   value={campaignName}
                   onChange={(e) => setCampaignName(e.target.value)}
                   maxLength={200}
-                  className="input-cozy w-full"
+                  className="input-field w-full"
                   placeholder={preview.campaignName}
                 />
               </div>

@@ -90,9 +90,9 @@ const storedTokens = async (mapId: string) =>
 
 beforeAll(async () => {
   const stamp = randomUUID().slice(0, 8);
-  const gmUser = await createTestUser({ email: `dup-gm-${stamp}@test.cozyvtt.local`, displayName: 'GM' });
-  const playerUser = await createTestUser({ email: `dup-player-${stamp}@test.cozyvtt.local`, displayName: 'Player' });
-  const otherUser = await createTestUser({ email: `dup-other-${stamp}@test.cozyvtt.local`, displayName: 'Other GM' });
+  const gmUser = await createTestUser({ email: `dup-gm-${stamp}@test.mistwarden.local`, displayName: 'GM' });
+  const playerUser = await createTestUser({ email: `dup-player-${stamp}@test.mistwarden.local`, displayName: 'Player' });
+  const otherUser = await createTestUser({ email: `dup-other-${stamp}@test.mistwarden.local`, displayName: 'Other GM' });
   gmId = gmUser.id;
   playerId = playerUser.id;
   otherGmId = otherUser.id;

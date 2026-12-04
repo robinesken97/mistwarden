@@ -381,7 +381,7 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
       <div className="min-h-0 flex-1 overflow-y-auto scroll-py-u8 p-u16 space-y-u24">
         {/* Error */}
         {error && (
-          <div className="px-u16 py-u12 bg-danger/10 border border-danger/20 text-danger-ink text-sm rounded-cozy">
+          <div className="px-u16 py-u12 bg-danger/10 border border-danger/20 text-danger-ink text-sm rounded-ui">
             {error}
           </div>
         )}
@@ -404,7 +404,7 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
                 <button
                   key={type}
                   onClick={() => { setTokenType(type); setPlaceHidden(type === TokenType.OBJECT); }}
-                  className={`touch-target flex-1 py-1.5 text-xs rounded-cozy border transition-all ${
+                  className={`touch-target flex-1 py-1.5 text-xs rounded-ui border transition-all ${
                     tokenType === type
                       ? 'border-moss-green bg-moss-green/10 text-brand-ink font-semibold'
                       : 'border-moss-green/20 hover:border-moss-green/40 text-stone-gray'
@@ -483,7 +483,7 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
               onChange={(e) => setPictureSearch(e.target.value)}
               aria-label="Search token pictures"
               placeholder="Search by name or tag"
-              className="input-cozy w-full text-sm mb-u8"
+              className="input-field w-full text-sm mb-u8"
             />
             <AssetGrid
               type={AssetType.TOKEN}
@@ -525,7 +525,7 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
               value={tokenName}
               onChange={(e) => setTokenName(e.target.value)}
               placeholder="e.g. Goblin, Party Wizard…"
-              className="input-cozy w-full text-sm"
+              className="input-field w-full text-sm"
             />
           </div>
 
@@ -544,7 +544,7 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
                   key={mode}
                   onClick={() => setDisplayMode(mode)}
                   title={desc}
-                  className={`touch-target flex-1 py-1.5 text-xs rounded-cozy border transition-all ${
+                  className={`touch-target flex-1 py-1.5 text-xs rounded-ui border transition-all ${
                     displayMode === mode
                       ? 'border-moss-green bg-moss-green/10 text-brand-ink font-semibold'
                       : 'border-moss-green/20 hover:border-moss-green/40 text-stone-gray'
@@ -578,7 +578,7 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
                     <button
                       key={d}
                       onClick={() => { setDisposition(d); setShowHpBar(showHpBarByDefault(d)); }}
-                      className={`touch-target flex-1 py-1.5 text-xs rounded-cozy border transition-all ${
+                      className={`touch-target flex-1 py-1.5 text-xs rounded-ui border transition-all ${
                         disposition === d
                           ? color === 'teal'  ? DISPOSITION_PICKED.friendly
                           : color === 'amber' ? DISPOSITION_PICKED.neutral
@@ -602,7 +602,7 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
                   min={0}
                   value={hpMax}
                   onChange={(e) => setHpMax(Math.max(0, parseInt(e.target.value, 10) || 0))}
-                  className="input-cozy input-cozy-number w-full text-sm"
+                  className="input-field input-field-number w-full text-sm"
                 />
                 {hpMax > 0 && (
                   <ChoiceSegments
@@ -625,7 +625,7 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
                   value={initiative}
                   onChange={(e) => setInitiative(e.target.value)}
                   placeholder="e.g. 14"
-                  className="input-cozy input-cozy-number w-full text-sm"
+                  className="input-field input-field-number w-full text-sm"
                 />
               </div>
 
@@ -639,7 +639,7 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
                   onChange={(e) => setTokenNotes(e.target.value)}
                   placeholder="Guard post, key holder…"
                   rows={2}
-                  className="input-cozy w-full text-sm resize-none"
+                  className="input-field w-full text-sm resize-none"
                 />
               </div>
             </>
@@ -674,7 +674,7 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
                   onChange={(e) => setTokenNotes(e.target.value)}
                   placeholder="Locked with iron key…"
                   rows={2}
-                  className="input-cozy w-full text-sm resize-none"
+                  className="input-field w-full text-sm resize-none"
                 />
               </div>
             </>
@@ -692,7 +692,7 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
                   <button
                     key={opt.label}
                     onClick={() => setTokenSize(opt.value)}
-                    className={`touch-target flex-1 py-1.5 text-center text-xs rounded-cozy border transition-all ${
+                    className={`touch-target flex-1 py-1.5 text-center text-xs rounded-ui border transition-all ${
                       isSelected
                         ? 'border-moss-green bg-moss-green/10 text-brand-ink font-semibold'
                         : 'border-moss-green/20 hover:border-moss-green/40 text-stone-gray'
@@ -715,7 +715,7 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
               <div className="flex gap-u8">
                 <button
                   onClick={() => setTokenLayer(TokenLayer.TOKEN)}
-                  className={`touch-target flex-1 py-1.5 text-xs rounded-cozy border transition-all ${
+                  className={`touch-target flex-1 py-1.5 text-xs rounded-ui border transition-all ${
                     tokenLayer === TokenLayer.TOKEN
                       ? 'border-moss-green bg-moss-green/10 text-brand-ink font-semibold'
                       : 'border-moss-green/20 hover:border-moss-green/40 text-stone-gray'
@@ -725,7 +725,7 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
                 </button>
                 <button
                   onClick={() => setTokenLayer(TokenLayer.SPIRIT)}
-                  className={`touch-target flex-1 py-1.5 text-xs rounded-cozy border transition-all ${
+                  className={`touch-target flex-1 py-1.5 text-xs rounded-ui border transition-all ${
                     tokenLayer === TokenLayer.SPIRIT
                       ? 'border-spirit-purple bg-spirit-purple/10 text-spirit-ink font-semibold'
                       : 'border-moss-green/20 hover:border-moss-green/40 text-stone-gray'

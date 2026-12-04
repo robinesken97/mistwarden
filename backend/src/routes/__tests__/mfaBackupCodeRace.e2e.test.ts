@@ -38,7 +38,7 @@ const created: string[] = [];
  * inside Jest's five seconds on a slow machine.
  */
 async function withCodes(label: string) {
-  const user = await createTestUser({ email: `mfa-race-${label}-${stamp}@test.cozyvtt.local` });
+  const user = await createTestUser({ email: `mfa-race-${label}-${stamp}@test.mistwarden.local` });
   created.push(user.id);
   const codes = generateBackupCodes(3);
   await prisma.user.update({

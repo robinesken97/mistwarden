@@ -37,7 +37,7 @@ const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   // Ghost is new with this component — quiet toolbar/inline actions.
   // Theme tokens only, so it follows all 28 themes.
   ghost:
-    'bg-transparent text-ink px-4 py-2 rounded-cozy font-medium ' +
+    'bg-transparent text-ink px-4 py-2 rounded-ui font-medium ' +
     'hover:bg-surface transition-colors duration-200 ' +
     'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
 };

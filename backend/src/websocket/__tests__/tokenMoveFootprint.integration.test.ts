@@ -43,8 +43,8 @@ const storedPosition = async (mapId: string) =>
   readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true } })).tokens)[0].position;
 
 beforeAll(async () => {
-  const gm = await prisma.user.create({ data: { email: `drop-dm-${runId}@test.cozyvtt.local`, passwordHash: 'x', displayName: 'Drop GM' } });
-  const player = await prisma.user.create({ data: { email: `drop-pl-${runId}@test.cozyvtt.local`, passwordHash: 'x', displayName: 'Drop Player' } });
+  const gm = await prisma.user.create({ data: { email: `drop-dm-${runId}@test.mistwarden.local`, passwordHash: 'x', displayName: 'Drop GM' } });
+  const player = await prisma.user.create({ data: { email: `drop-pl-${runId}@test.mistwarden.local`, passwordHash: 'x', displayName: 'Drop Player' } });
   gmId = gm.id;
   playerId = player.id;
   campaignId = (await prisma.campaign.create({ data: { name: `Drop ${runId}`, ownerId: gmId, vibeSettings: {}, status: 'ACTIVE' } })).id;

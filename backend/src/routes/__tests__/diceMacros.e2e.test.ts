@@ -50,7 +50,7 @@ describe('/api/campaigns/:campaignId/macros', () => {
   beforeAll(async () => {
     const stamp = Date.now();
     for (const who of ['gm', 'player', 'outsider']) {
-      emails[who] = `macros-${who}-${stamp}@test.cozyvtt.local`;
+      emails[who] = `macros-${who}-${stamp}@test.mistwarden.local`;
     }
 
     const [gm, player, outsider] = await Promise.all([

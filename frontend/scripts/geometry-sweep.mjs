@@ -268,7 +268,7 @@ function focusRing(rootSelector = '#wide-panel') {
   const root = document.querySelector(rootSelector);
   const el = document.activeElement;
   if (!root || !el || !root.contains(el) || el === root) return null;
-  // The ring may still be fading in (input-cozy's transition-all): read where it ends.
+  // The ring may still be fading in (input-field's transition-all): read where it ends.
   const transition = el.style.transition;
   el.style.transition = 'none';
   const st = getComputedStyle(el);

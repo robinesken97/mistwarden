@@ -48,7 +48,7 @@ async function until(asked: () => boolean): Promise<void> {
 // end of a test file, let each finish: a link written and its email cut off
 // sends nothing more for the cooldown's five minutes.
 it('answers a known address before the email has been sent, and counts the send until it has been', async () => {
-  const u = await createTestUser({ email: `forgot-timing-${Date.now()}@test.cozyvtt.local` });
+  const u = await createTestUser({ email: `forgot-timing-${Date.now()}@test.mistwarden.local` });
   created.push(u.id);
   let releaseSend = () => {};
   sendPasswordResetEmail.mockImplementationOnce(() => new Promise<void>((resolve) => { releaseSend = resolve; }));
@@ -73,7 +73,7 @@ it('answers a known address before the email has been sent, and counts the send 
 // Issuing a link takes several database round trips that an unknown address
 // never makes, so waiting for them told the two apart by the time taken.
 it('answers a known address before its link has been issued', async () => {
-  const u = await createTestUser({ email: `forgot-issue-${Date.now()}@test.cozyvtt.local` });
+  const u = await createTestUser({ email: `forgot-issue-${Date.now()}@test.mistwarden.local` });
   created.push(u.id);
   let releaseIssue: () => void = () => {};
   const held = new Promise<string>((resolve) => { releaseIssue = () => resolve('never-sent'); });
@@ -94,7 +94,7 @@ it('answers a known address before its link has been issued', async () => {
 // Requests while a link is on its way find it as they would find one just
 // issued, so a burst of requests still sends one email.
 it('issues one link for requests that arrive while one is on its way', async () => {
-  const u = await createTestUser({ email: `forgot-burst-${Date.now()}@test.cozyvtt.local` });
+  const u = await createTestUser({ email: `forgot-burst-${Date.now()}@test.mistwarden.local` });
   created.push(u.id);
   const issued = jest.spyOn(passwordResetTokens, 'issueResetToken');
   try {

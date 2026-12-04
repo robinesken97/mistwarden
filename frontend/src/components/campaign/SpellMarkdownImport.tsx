@@ -75,7 +75,7 @@ export default function SpellMarkdownImport({ onChanged }: { onChanged: () => vo
   };
 
   return (
-    <details className="text-xs border border-moss-green/20 rounded-cozy">
+    <details className="text-xs border border-moss-green/20 rounded-ui">
       <summary className="touch-target flex items-center gap-1 px-2 py-1.5 cursor-pointer text-brand-ink font-medium">
         <FileText className="w-3 h-3" aria-hidden="true" /> Import from Markdown
       </summary>
@@ -96,7 +96,7 @@ export default function SpellMarkdownImport({ onChanged }: { onChanged: () => vo
         </label>
         <label className="block">
           <span className="block mb-0.5">Source tag</span>
-          <input value={tag} onChange={(e) => setTag(e.target.value)} placeholder="e.g. homebrew" maxLength={32} className="input-cozy w-full min-h-11 text-xs" />
+          <input value={tag} onChange={(e) => setTag(e.target.value)} placeholder="e.g. homebrew" maxLength={32} className="input-field w-full min-h-11 text-xs" />
         </label>
         <div className="grid grid-cols-3 gap-2">
           <Button size="sm" variant="secondary" loading={busy === 'dry'} disabled={!files.length || !sourceTag || busy !== null} onClick={() => run(true)}>

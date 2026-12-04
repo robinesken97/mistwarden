@@ -122,7 +122,7 @@ export default function ChangeEmailForm({ userId, currentEmail, sendsEmail, onCh
           value={newEmail}
           onChange={(e) => setNewEmail(e.target.value)}
           maxLength={MAX_EMAIL_LENGTH}
-          className="input-cozy w-full"
+          className="input-field w-full"
           autoComplete="email"
           aria-describedby={noticeId}
           autoFocus
@@ -135,7 +135,7 @@ export default function ChangeEmailForm({ userId, currentEmail, sendsEmail, onCh
           type="password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          className="input-cozy w-full"
+          className="input-field w-full"
           autoComplete="current-password"
         />
       </div>

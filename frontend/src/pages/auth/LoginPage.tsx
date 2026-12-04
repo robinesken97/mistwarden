@@ -170,7 +170,7 @@ export default function LoginPage() {
                 setEmail(e.target.value);
                 setFieldErrors((prev) => ({ ...prev, email: undefined }));
               }}
-              className={`input-cozy w-full ${
+              className={`input-field w-full ${
                 fieldErrors.email ? 'border-spirit-red focus:ring-spirit-red' : ''
               }`}
               placeholder="your@email.com"
@@ -201,7 +201,7 @@ export default function LoginPage() {
                 setPassword(e.target.value);
                 setFieldErrors((prev) => ({ ...prev, password: undefined }));
               }}
-              className={`input-cozy w-full ${
+              className={`input-field w-full ${
                 fieldErrors.password ? 'border-spirit-red focus:ring-spirit-red' : ''
               }`}
               placeholder="Enter your password"

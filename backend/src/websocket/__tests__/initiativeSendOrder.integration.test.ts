@@ -27,7 +27,7 @@ import { sendInitiativeState } from '../handlers/initiative';
 jest.setTimeout(30000);
 
 const runId = randomUUID().slice(0, 8);
-const email = (name: string) => `sendorder-${name}-${runId}@test.cozyvtt.local`;
+const email = (name: string) => `sendorder-${name}-${runId}@test.mistwarden.local`;
 const GOBLIN = randomUUID();
 const HERO = randomUUID();
 

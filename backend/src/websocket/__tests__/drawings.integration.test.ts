@@ -85,7 +85,7 @@ function leave(table: Seated): void {
 beforeAll(async () => {
   const users = await Promise.all(
     (Object.keys(ids) as Array<keyof typeof ids>).map((who) =>
-      prisma.user.create({ data: { email: `drawings-${who}-${runId}@test.cozyvtt.local`, passwordHash: 'not-used-by-socket-auth', displayName: `Drawing ${who}` } })
+      prisma.user.create({ data: { email: `drawings-${who}-${runId}@test.mistwarden.local`, passwordHash: 'not-used-by-socket-auth', displayName: `Drawing ${who}` } })
     )
   );
   (Object.keys(ids) as Array<keyof typeof ids>).forEach((who, i) => { ids[who] = users[i].id; });
