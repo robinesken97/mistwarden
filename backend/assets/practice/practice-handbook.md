@@ -9,4 +9,4 @@ A sample document of the practice campaign. Documents hold rules, handouts and n
 
 ## Trying things with a player
 
-Invite a second account to the campaign, then reset it from Campaign Settings. The reset gives that player Practice Hero and the Horse in the wilds and shows them the Sketch of the wilds in the Gallery.
+Invite a second account to the campaign, then reset it from Campaign Settings. The reset gives that player the Scout on the courtyard and Practice Hero and the Horse in the wilds, shows them the Sketch of the wilds in the Gallery and whispers to them in the chat.
