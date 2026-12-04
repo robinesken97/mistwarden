@@ -49,13 +49,14 @@ import { SpellAreaCampaign } from '@/utils/spells';
 import TokenTemplateLibrary from '@/components/campaign/TokenTemplateLibrary';
 import TokenRoster from '@/components/campaign/TokenRoster';
 import CampaignSettingsModal from '@/components/campaign/CampaignSettingsModal';
-import CampaignDocumentsModal from '@/components/documents/CampaignDocumentsModal';
+import CampaignDocumentsPanel from '@/components/documents/CampaignDocumentsPanel';
+import LibraryTabs from '@/components/campaign/LibraryTabs';
 import ShortcutsPanel from '@/components/campaign/ShortcutsPanel';
 import TableTour from '@/components/campaign/TableTour';
 import SessionPanels from '@/components/campaign/SessionPanels';
 import DesktopTable from '@/components/campaign/DesktopTable';
 import { TableHosts, type TableParts } from '@/components/campaign/tableHosts';
-import { InPanelContext } from '@/components/ui/SlideOver';
+import { InPanelContext, PanelTabsContext } from '@/components/ui/SlideOver';
 import { closeLibrary, openLibrary, useTableChrome } from '@/stores/tableChromeStore';
 import { type SessionToolKey } from '@/components/campaign/SessionToolbar';
 import { CampaignStatus } from '@/types';
@@ -129,11 +130,10 @@ function CampaignPageContent() {
   }, [socket, refreshCurrentMap]);
   const [isAtmospherePanelOpen, setIsAtmospherePanelOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  const [isDocumentsOpen, setIsDocumentsOpen] = useState(false);
   // The keyboard shortcuts window, opened from the header or by ? on the map.
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
-  // Scenes, Tokens, Creatures, Token Templates and Spells: shown in the
-  // panel slot, or a sheet on a compact layout (DesktopTable).
+  // Scenes, the Library tab's panels and Documents: shown in the panel slot,
+  // or a sheet on a compact layout (DesktopTable).
   const library = useTableChrome((s) => s.library);
   // The token in the quick editor, with the map it was opened on, which its
   // saves name: the map on screen can change under it (the table moved from
@@ -284,16 +284,21 @@ function CampaignPageContent() {
     // The Library panel: each library's content, drawn in the panel slot (wide) or a sheet (compact).
     library: (
       <InPanelContext.Provider value={true}>
-        {userRole === 'GM' && (
-          <>
-            <MapManager isOpen={library === 'scenes'} onClose={closeLibrary} />
-            <TokenManager isOpen={library === 'tokens'} onClose={closeLibrary} />
-            <CreatureLibrary isOpen={library === 'creatures'} onClose={closeLibrary} />
-            <TokenTemplateLibrary isOpen={library === 'templates'} onClose={closeLibrary} />
-          </>
-        )}
-        {/* Every member reads the Spell Library. */}
-        <SpellLibrary isOpen={library === 'spells'} onClose={closeLibrary} />
+        {userRole === 'GM' && <MapManager isOpen={library === 'scenes'} onClose={closeLibrary} />}
+        {/* The Library tab: one header, its sub-tabs under it (LibraryTabs). */}
+        <PanelTabsContext.Provider value={{ title: 'Library', tabs: <LibraryTabs isGM={userRole === 'GM'} /> }}>
+          {userRole === 'GM' && (
+            <>
+              <TokenManager isOpen={library === 'tokens'} onClose={closeLibrary} />
+              <CreatureLibrary isOpen={library === 'creatures'} onClose={closeLibrary} />
+              <TokenTemplateLibrary isOpen={library === 'templates'} onClose={closeLibrary} />
+            </>
+          )}
+          {/* Every member reads the Spell Library. */}
+          <SpellLibrary isOpen={library === 'spells'} onClose={closeLibrary} />
+        </PanelTabsContext.Provider>
+        {/* Every member reads what is shared; the GM also shares (the server checks). */}
+        <CampaignDocumentsPanel isOpen={library === 'documents'} onClose={closeLibrary} campaignId={campaign.id} isGM={userRole === 'GM'} />
       </InPanelContext.Provider>
     ),
   };
@@ -312,8 +317,6 @@ function CampaignPageContent() {
           campaign={campaign}
           isOwner={isOwner}
           onOpenTool={(key) => sessionPanelOpeners[key]()}
-          onOpenDocuments={() => setIsDocumentsOpen(true)}
-          onOpenSpells={() => openLibrary('spells')}
           onOpenShortcuts={() => setIsShortcutsOpen(true)}
           onLeft={endTable}
         />
@@ -352,15 +355,6 @@ function CampaignPageContent() {
           isOpen={isSettingsOpen}
           onClose={() => setIsSettingsOpen(false)}
           onDeleted={endTable}
-        />
-      )}
-
-      {campaign?.id && (
-        <CampaignDocumentsModal
-          isOpen={isDocumentsOpen}
-          onClose={() => setIsDocumentsOpen(false)}
-          campaignId={campaign.id}
-          isGM={userRole === 'GM'}
         />
       )}
 

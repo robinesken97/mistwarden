@@ -48,7 +48,7 @@ vi.mock('@/components/campaign/CampaignRoster', nothing);
 vi.mock('@/components/campaign/AtmospherePlayer', nothing);
 vi.mock('@/components/campaign/TableRefusals', nothing);
 vi.mock('@/components/campaign/CampaignSettingsModal', nothing);
-vi.mock('@/components/documents/CampaignDocumentsModal', nothing);
+vi.mock('@/components/documents/CampaignDocumentsPanel', nothing);
 vi.mock('@/components/campaign/SessionPanels', nothing);
 vi.mock('@/components/campaign/LeaveCampaign', nothing);
 vi.mock('@/components/ConnectionStatus', nothing);

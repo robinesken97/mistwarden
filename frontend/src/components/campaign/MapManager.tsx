@@ -1,5 +1,5 @@
 // ============================================
-// MapManager: the Scenes panel (Library › Scenes)
+// MapManager: the Scenes panel (the Scenes tab)
 //
 // A campaign's maps are its scenes. Shown in the page's panel slot, or a
 // sheet on a compact layout (InPanelContext). Import UVTT | Create scene at

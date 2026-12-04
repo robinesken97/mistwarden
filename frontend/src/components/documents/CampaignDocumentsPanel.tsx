@@ -1,5 +1,7 @@
 /**
- * The documents shared with this campaign, from inside the campaign.
+ * The documents shared with this campaign, from inside the campaign: the
+ * table's Documents tab, a Library panel (tableChromeStore's `library`) in
+ * the side panel or, on a compact layout, a sheet.
  *
  * Every member sees the same list and can read any of it; that is what sharing
  * means. The GM also shares and unshares here, choosing from documents they can
@@ -14,7 +16,8 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { BookOpen, ExternalLink, FilePlus, Link2, Loader2, Trash2, Unlink, Upload } from 'lucide-react';
-import { Modal, Button } from '@/components/ui';
+import { Button, IconButton, SectionHeader } from '@/components/ui';
+import SlideOver, { SlideOverHeader } from '@/components/ui/SlideOver';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import DocumentReader, { documentFormat, FORMAT_LABEL } from './DocumentReader';
 import NewDocumentDialog from './NewDocumentDialog';
@@ -26,7 +29,7 @@ import { apiErrorMessage } from '@/utils/errors';
 import { AssetType, AssetScope, type Asset, type CampaignDocument } from '@/types';
 import { listEveryAsset } from '@/services/assetPages';
 
-interface CampaignDocumentsModalProps {
+interface CampaignDocumentsPanelProps {
   isOpen: boolean;
   onClose: () => void;
   campaignId: string;
@@ -34,7 +37,7 @@ interface CampaignDocumentsModalProps {
   isGM: boolean;
 }
 
-export default function CampaignDocumentsModal({ isOpen, onClose, campaignId, isGM }: CampaignDocumentsModalProps) {
+export default function CampaignDocumentsPanel({ isOpen, onClose, campaignId, isGM }: CampaignDocumentsPanelProps) {
   const [shared, setShared] = useState<CampaignDocument[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -139,8 +142,9 @@ export default function CampaignDocumentsModal({ isOpen, onClose, campaignId, is
 
   return (
     <>
-      <Modal open={isOpen} onClose={onClose} title="Campaign documents" icon={BookOpen} size="lg">
-        <div className="space-y-4">
+      <SlideOver open={isOpen} onClose={onClose} side="left" backdropClassName="bg-black/40" className="max-w-md bg-paper-white shadow-2xl flex flex-col">
+        <SlideOverHeader title="Documents" count={loading ? undefined : shared.length} countLabel={`${shared.length} document${shared.length === 1 ? '' : 's'}`} />
+        <div className="min-h-0 flex-1 overflow-y-auto scroll-py-u8 p-u16 space-y-u16">
           <p className="text-xs text-ink-secondary">
             {isGM
               ? 'Everyone in the campaign can read what is shared here. Share from your own documents or any global one.'
@@ -163,66 +167,56 @@ export default function CampaignDocumentsModal({ isOpen, onClose, campaignId, is
               {isGM ? 'Nothing shared yet.' : 'Nothing has been shared with this campaign yet.'}
             </p>
           ) : (
-            <ul className="space-y-1.5">
+            <ul className="space-y-u8">
               {shared.map((doc) => (
                 <li
                   key={doc.id}
-                  className="flex items-center gap-2 p-2 rounded-lg border border-moss-green/20 bg-surface/40"
+                  className="flex items-start gap-u8 rounded-lg border border-moss-green/20 bg-surface/40 py-u8 pl-u12 pr-u8"
                 >
-                  <div className="flex-1 min-w-0">
+                  {/* Nothing cut: a long name wraps. */}
+                  <div className="min-w-0 flex-1 self-center">
                     <button
                       type="button"
                       onClick={() => setReading(doc)}
-                      className="text-sm text-ink hover:underline truncate block text-left max-w-full"
+                      className="touch-hit block max-w-full text-left text-sm text-ink break-words hover:underline"
                     >
                       {doc.name}
                     </button>
-                    <p className="text-[11px] text-ink-secondary truncate">
+                    <p className="text-xs text-ink-secondary break-words">
                       {FORMAT_LABEL[documentFormat(doc.filename)]} · shared by {doc.linkedBy?.displayName ?? 'a deleted account'}
                     </p>
                   </div>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    onClick={() => setReading(doc)}
-                    className="flex items-center gap-1.5 text-xs"
-                  >
-                    <BookOpen className="w-3.5 h-3.5" />
-                    Read
-                  </Button>
+                  <IconButton icon={BookOpen} label={`Read ${doc.name}`} title="Read" onClick={() => setReading(doc)} />
                   <a
                     href={api.getDocumentUrl(doc.id)}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="touch-target inline-flex items-center justify-center p-1.5 rounded-lg text-ink-secondary hover:bg-surface"
+                    // IconButton's look, as a link.
+                    className="touch-hit inline-flex size-8 pointer-coarse:size-9 shrink-0 items-center justify-center rounded-[10px] border border-ink/20 text-warm-gray hover:bg-warm-amber/10 hover:text-accent-ink"
                     aria-label={`Open ${doc.name} in a new tab`}
                     title="Open in a new tab"
                   >
-                    <ExternalLink className="w-4 h-4" />
+                    <ExternalLink className="size-4 shrink-0 pointer-coarse:size-[18px]" aria-hidden="true" />
                   </a>
                   {isGM && doc.shared && (
-                    <button
-                      type="button"
+                    <IconButton
+                      icon={busyId === doc.id ? Loader2 : Unlink}
+                      tone="danger"
                       onClick={() => setToUnshare(doc)}
                       disabled={busyId === doc.id}
-                      className="touch-target inline-flex items-center justify-center p-1.5 rounded-lg text-danger-ink hover:bg-danger/10 disabled:opacity-40"
-                      aria-label={`Stop sharing ${doc.name}`}
+                      label={`Stop sharing ${doc.name}`}
                       title="Stop sharing"
-                    >
-                      {busyId === doc.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Unlink className="w-4 h-4" />}
-                    </button>
+                    />
                   )}
                   {isGM && !doc.shared && (
-                    <button
-                      type="button"
+                    <IconButton
+                      icon={busyId === doc.id ? Loader2 : Trash2}
+                      tone="danger"
                       onClick={() => setToDelete(doc)}
                       disabled={busyId === doc.id}
-                      className="touch-target inline-flex items-center justify-center p-1.5 rounded-lg text-danger-ink hover:bg-danger/10 disabled:opacity-40"
-                      aria-label={`Delete ${doc.name}`}
+                      label={`Delete ${doc.name}`}
                       title="Delete"
-                    >
-                      {busyId === doc.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
-                    </button>
+                    />
                   )}
                 </li>
               ))}
@@ -230,41 +224,40 @@ export default function CampaignDocumentsModal({ isOpen, onClose, campaignId, is
           )}
 
           {isGM && (
-            <div className="pt-3 border-t border-moss-green/20 space-y-2">
-              <div className="flex items-center justify-between gap-2 flex-wrap">
-                <span className="text-xs text-ink-secondary">Add to this campaign</span>
-                <div className="flex items-center gap-2">
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    onClick={() => setShowNew(true)}
-                    className="flex items-center gap-1.5 text-xs"
-                    title="Write a text or Markdown document for this campaign"
-                  >
-                    <FilePlus className="w-3.5 h-3.5" />
-                    Write
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    onClick={() => setShowUpload(true)}
-                    className="flex items-center gap-1.5 text-xs"
-                    title="Upload a file for this campaign"
-                  >
-                    <Upload className="w-3.5 h-3.5" />
-                    Upload
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    onClick={() => setPickerOpen((v) => !v)}
-                    className="flex items-center gap-1.5 text-xs"
-                    title="Share one of your existing documents"
-                  >
-                    <Link2 className="w-3.5 h-3.5" />
-                    {pickerOpen ? 'Hide' : 'Share existing'}
-                  </Button>
-                </div>
+            <div className="pt-u16 border-t border-moss-green/20 space-y-u8">
+              <SectionHeader title="Add to this campaign" />
+              {/* Two equal columns, Share existing under both: flush at both edges at any panel width. */}
+              <div className="grid grid-cols-2 gap-u8">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => setShowNew(true)}
+                  className="flex items-center justify-center gap-1.5"
+                  title="Write a text or Markdown document for this campaign"
+                >
+                  <FilePlus className="w-4 h-4" aria-hidden="true" />
+                  Write
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => setShowUpload(true)}
+                  className="flex items-center justify-center gap-1.5"
+                  title="Upload a file for this campaign"
+                >
+                  <Upload className="w-4 h-4" aria-hidden="true" />
+                  Upload
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => setPickerOpen((v) => !v)}
+                  className="col-span-2 flex items-center justify-center gap-1.5"
+                  title="Share one of your existing documents"
+                >
+                  <Link2 className="w-4 h-4" aria-hidden="true" />
+                  {pickerOpen ? 'Hide' : 'Share existing'}
+                </Button>
               </div>
               {pickerOpen &&
                 (shareable.length === 0 ? (
@@ -274,14 +267,14 @@ export default function CampaignDocumentsModal({ isOpen, onClose, campaignId, is
                       : 'Everything you can share is already shared.'}
                   </p>
                 ) : (
-                  <ul className="space-y-1.5">
+                  <ul className="space-y-u8">
                     {shareable.map((asset) => (
                       <li
                         key={asset.id}
-                        className="flex items-center gap-2 p-2 rounded-lg border border-dashed border-moss-green/30"
+                        className="flex items-center gap-u8 py-u8 pl-u12 pr-u8 rounded-lg border border-dashed border-moss-green/30"
                       >
-                        <span className="flex-1 min-w-0 truncate text-sm text-ink">{asset.name}</span>
-                        <span className="text-[11px] text-ink-secondary shrink-0">
+                        <span className="flex-1 min-w-0 break-words text-sm text-ink">{asset.name}</span>
+                        <span className="text-xs text-ink-secondary shrink-0">
                           {FORMAT_LABEL[documentFormat(asset.filename)]}
                         </span>
                         <Button
@@ -300,7 +293,7 @@ export default function CampaignDocumentsModal({ isOpen, onClose, campaignId, is
             </div>
           )}
         </div>
-      </Modal>
+      </SlideOver>
 
       <DocumentReader
         isOpen={reading !== null}

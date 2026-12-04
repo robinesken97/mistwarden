@@ -202,15 +202,15 @@ You can **drag the dividers** between the columns to resize them, and collapse t
 
 ### The campaign page on a phone or tablet
 
-On a phone, on a tablet held upright and in a browser window narrower than 1,024 pixels, the map fills the screen under the top bar, with the map's rail on its right and the seven tabs in a dock along the bottom. Nothing is left out: every tab, tool and window of the wide layout is one or two taps away. The layout starts below 64 times the browser's text size, which is 1,024 pixels at the usual 16. Every control on the map and in the panels is at least 44 by 44 pixels.
+On a phone, on a tablet held upright and in a browser window narrower than 1,024 pixels, the map fills the screen under the top bar, with the map's rail on its right and the tabs in a dock along the bottom (seven on a phone; a tablet adds **Library** and **Documents**, and for the GM **Scenes**). Nothing is left out: every tab, tool and window of the wide layout is one or two taps away. The layout starts below 64 times the browser's text size, which is 1,024 pixels at the usual 16. Every control on the map and in the panels is at least 44 by 44 pixels.
 
 *Screenshot pending — The campaign page on a phone, with the Dice panel open.*
 
 **The dock** is folded to its tab row until you use it. Tap a tab and its panel rises over the foot of the map to 40 % of the screen; tap the tab again, or the panel's **⌄**, to fold it. Drag the bar at the top of the panel to resize it: on a tablet it snaps to folded, 40 % or 60 %, on a phone to folded, 40 % or the whole screen under the top bar. The map keeps its zoom and place underneath, and its rail and the token card move up to stay above the panel. Each device remembers the dock as you left it.
 
-**On a tablet** the top bar is the wide layout's (**Library ▾**, **AI**, **As player ▾**, **⋯**), the rail has every cell, and a token's menu opens beside it.
+**On a tablet** the top bar is the wide layout's (**AI**, **As player ▾**, for the GM **Atmosphere** and **Campaign Settings** as icons, **⋯**), the dock's tab row has every tab, the rail has every cell, and a token's menu opens beside it.
 
-**On a phone** the top bar is slimmer: the session's state is a dot, **AI** and **As player** are icons, and **⋯** rises as a sheet with **Library** at its top as tiles (**Scenes**, **Tokens**, **Creatures**, **Token Templates**, **Spells**, **Documents**; a player sees **Spells** and **Documents**), then **Mapmaker** where it is offered, **Atmosphere**, **Campaign Settings**, **Shortcuts**, **Tour**, **Display on this device** and **Campaign info**. The rail has eight cells: the zoom (tap it to fit the map; pinch to zoom), **Grid**, **Measure**, **Spell area**, **Ping**, **Draw**, **Spirit Layer** and **GM tools**; where the map is too short for one column it splits into two. **Draw** and **Mapmaker** open their tools in a strip above the dock. Menus rise from the bottom of the screen: press and hold a token, a door, a character in the roster or a combatant. The browser's **Back** closes a window opened over the map, and a character editor with changes not yet saved asks **Discard Changes?** first.
+**On a phone** the top bar is slimmer: the session's state is a dot, **AI** and **As player** are icons, and **⋯** rises as a sheet with the **Scenes**, **Library** and **Documents** tabs at its top as tiles (**Scenes**, **Tokens**, **Creatures**, **Spells**, **Documents**; a player sees **Spells** and **Documents**; templates are under **Tokens › Templates**), then **Mapmaker** where it is offered, **Atmosphere**, **Campaign Settings**, **Shortcuts**, **Tour**, **Display on this device** and **Campaign info**. The rail has eight cells: the zoom (tap it to fit the map; pinch to zoom), **Grid**, **Measure**, **Spell area**, **Ping**, **Draw**, **Spirit Layer** and **GM tools**; where the map is too short for one column it splits into two. **Draw** and **Mapmaker** open their tools in a strip above the dock. Menus rise from the bottom of the screen: press and hold a token, a door, a character in the roster or a combatant. The browser's **Back** closes a window opened over the map, and a character editor with changes not yet saved asks **Discard Changes?** first.
 
 **A GM preparing a map** the table is not on sees a banner across the top of the map naming the map on their screen and the one the table is on, with **What reaches the table?**, **Back to the table** and **Bring everyone here** (on a phone upright the two buttons share a row of their own; on its side they read **Back** and **Bring everyone**). The phone's **Back** goes back to the table. Players see nothing of it (see [Preparing a map while the table plays](GM_GUIDE.md#preparing-a-map-while-the-table-plays) in the GM Guide).
 
@@ -264,7 +264,7 @@ Other browsers have the same option in their own menu, often named **Add to Home
 
 Maps are the battlegrounds, taverns, and dungeons your players will explore. Before a session, upload your map images to the **Asset Library** (see [The Asset Library](#the-asset-library)), then add them to your campaign, or draw a map in Mistwarden.
 
-As the GM, choose **Library ▾ › Scenes** in the top bar (on a phone, **⋯ › Library › Scenes**). The panel opens beside the tab column on a wide screen, and as a sheet on a tablet or phone.
+As the GM, open the **Scenes** tab (on a phone, **⋯ › Scenes**). The panel opens beside the tab column on a wide screen, and as a sheet on a tablet or phone.
 
 *Screenshot pending — Scenes panel.*
 
@@ -302,7 +302,7 @@ the seat back later. See
 
 Tokens represent characters, monsters, NPCs, and objects on the map.
 
-**Placing tokens:** Open the **Token Manager** (the crossed-swords icon in the header) to add, configure, and manage all tokens in your campaign. GMs can also place tokens directly from the **Creature Library** (see [GM Guide](GM_GUIDE.md#the-creature-library)).
+**Placing tokens:** Open the **Token Manager** (**Library › Tokens › Manager**) to add, configure, and manage all tokens in your campaign. GMs can also place tokens directly from the **Creature Library** (see [GM Guide](GM_GUIDE.md#the-creature-library)).
 
 *Screenshot pending — Token Manager panel.*
 

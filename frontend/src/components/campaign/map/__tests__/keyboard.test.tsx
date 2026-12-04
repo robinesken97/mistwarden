@@ -196,6 +196,13 @@ describe('what a key asks the map for', () => {
     expect(mapKeyAction(key('w', { ctrlKey: true }))).toBeNull();
   });
 
+  it('turns the GM\'s lighting preview on or off with V alone', () => {
+    expect(mapKeyAction(key('v'))).toEqual({ kind: 'lighting' });
+    expect(mapKeyAction(key('V', { shiftKey: true }))).toEqual({ kind: 'lighting' });
+    expect(mapKeyAction(key('v', { metaKey: true }))).toBeNull();
+    expect(mapKeyAction(key('v', { ctrlKey: true }))).toBeNull();
+  });
+
   it('asks for nothing on any other key', () => {
     expect(mapKeyAction(key('a'))).toBeNull();
     expect(mapKeyAction(key('Tab'))).toBeNull();

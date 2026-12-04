@@ -1,4 +1,5 @@
-import { MessageCircle, Dices, ListOrdered, PlayCircle, NotebookPen, Images, Users, Map as MapIcon, type LucideIcon } from 'lucide-react';
+import { MessageCircle, Dices, ListOrdered, PlayCircle, NotebookPen, Images, Users, Map as MapIcon, LibraryBig, BookOpen, type LucideIcon } from 'lucide-react';
+import type { LibraryPanel } from '@/stores/tableChromeStore';
 
 /**
  * The session panels (`SessionPanels.tsx`), in the order their tabs show
@@ -26,27 +27,47 @@ export const SESSION_TAB_LOOKS: Record<SessionTab, { label: string; icon: Lucide
 };
 
 /**
- * The wide layout's tab column (DesktopTable.tsx), top to bottom: the session
- * panels with Party, today's left column, after Initiative. Session is named
- * Table there; the compact layout keeps its own bar and names (B2 moves it).
- * Scenes, last, is the GM's only and not a session panel: it shows the
- * Library's Scenes panel (tableChromeStore's `library`), so it is not stored
- * as the open tab, and a phone keeps it in ⋯ with the rest of Library.
+ * The wide layout's tab column (DesktopTable.tsx), top to bottom, and the
+ * dock's row, left to right, in groups with a thin line between them: play
+ * (Party, Initiative, Dice, Chat), reading (Notes, Gallery), the GM's prep
+ * (Scenes, Library), reference (Documents), and last the Table. Session is
+ * named Table there. Scenes, Library and Documents are not session panels:
+ * each shows a Library panel (tableChromeStore's `library`), so none is
+ * stored as the open tab, and a phone keeps them in ⋯ (seven tabs fill its row).
  */
-export const WIDE_TABS = ['chat', 'dice', 'initiative', 'party', 'notes', 'gallery', 'session', 'scenes'] as const;
+export const WIDE_TABS = ['party', 'initiative', 'dice', 'chat', 'notes', 'gallery', 'scenes', 'library', 'documents', 'session'] as const;
 
 export type WideTab = (typeof WIDE_TABS)[number];
+
+/** Each tab's group; a line is drawn where the group changes. */
+export const WIDE_TAB_GROUP: Record<WideTab, number> = {
+  party: 0, initiative: 0, dice: 0, chat: 0, notes: 1, gallery: 1, scenes: 2, library: 2, documents: 3, session: 4,
+};
 
 export const WIDE_TAB_LOOKS: Record<WideTab, { label: string; icon: LucideIcon }> = {
   ...SESSION_TAB_LOOKS,
   party: { label: 'Party', icon: Users },
   session: { label: 'Table', icon: PlayCircle },
   scenes: { label: 'Scenes', icon: MapIcon },
+  library: { label: 'Library', icon: LibraryBig },
+  documents: { label: 'Documents', icon: BookOpen },
 };
 
-/** The tabs `layout` shows: Scenes only for the GM, and not on a phone, where Library lives in ⋯. */
+/** The tabs that show a Library panel rather than a session panel. */
+export const LIBRARY_TABS: readonly WideTab[] = ['scenes', 'library', 'documents'];
+
+/**
+ * The tabs `layout` shows: Scenes only for the GM; a player's Library holds
+ * the Spells alone. On a phone the Library tabs stay in ⋯.
+ */
 export function wideTabsFor(isGM: boolean, phone: boolean): readonly WideTab[] {
-  return isGM && !phone ? WIDE_TABS : WIDE_TABS.filter((tab) => tab !== 'scenes');
+  return WIDE_TABS.filter((tab) => (phone ? !LIBRARY_TABS.includes(tab) : isGM || tab !== 'scenes'));
+}
+
+/** The tab that shows `library`: Scenes, Documents, or Library for the rest (a template under Tokens). */
+export function tabOfLibrary(library: LibraryPanel | null): WideTab | null {
+  if (library === null) return null;
+  return library === 'scenes' || library === 'documents' ? library : 'library';
 }
 
 /**

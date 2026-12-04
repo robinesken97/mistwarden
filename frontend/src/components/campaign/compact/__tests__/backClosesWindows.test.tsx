@@ -92,7 +92,6 @@ function CompactPage({ party = <button type="button">party content</button> }: {
           campaign={campaign}
           isOwner
           onOpenTool={(key: SessionToolKey) => { if (key === 'maps') setMaps(true); }}
-          onOpenDocuments={() => undefined}
           onOpenShortcuts={() => undefined}
           onLeft={() => undefined}
         />
