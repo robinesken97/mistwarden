@@ -40,7 +40,7 @@ export function newTotpSecret(): string {
   return generateSecret({ length: 20 });
 }
 
-/** The otpauth:// address the setup QR code holds, which names the account as CozyVTT:<email>. */
+/** The otpauth:// address the setup QR code holds, which names the account as Mistwarden:<email>. */
 export function totpSetupUri(secret: string, email: string): string {
   return generateURI({ issuer: 'Mistwarden', label: email, secret });
 }

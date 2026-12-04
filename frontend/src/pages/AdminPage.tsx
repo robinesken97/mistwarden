@@ -1,3 +1,4 @@
+// Modified for Mistwarden on 2026-12-04: the deployment guide link points at the Mistwarden repository.
 // ============================================
 // AdminPage
 //
@@ -3018,7 +3019,7 @@ const PART_COLOUR: Record<PartState, string> = {
 };
 
 /** The deployment guide, where the card's hints send a self-hoster. */
-const DEPLOYMENT_GUIDE = 'https://github.com/CheekyChinchilla/CozyVTT/blob/main/docs/DEPLOYMENT.md';
+const DEPLOYMENT_GUIDE = 'https://github.com/robinesken97/mistwarden/blob/main/docs/DEPLOYMENT.md';
 
 /**
  * The dashboard's status card. API and DB are as GET /api/admin/health says;

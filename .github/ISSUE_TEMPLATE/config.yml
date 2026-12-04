@@ -4,5 +4,5 @@
 blank_issues_enabled: false
 contact_links:
   - name: Report a security vulnerability
-    url: https://github.com/CheekyChinchilla/CozyVTT/security/advisories/new
+    url: https://github.com/robinesken97/mistwarden/security/advisories/new
     about: Do not open a public issue for a vulnerability. This sends it privately to the maintainer.

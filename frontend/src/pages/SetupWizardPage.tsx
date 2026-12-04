@@ -1,6 +1,7 @@
+// Modified for Mistwarden on 2026-12-04: the tagline drops the upstream's word.
 // ============================================
 // Setup Wizard Page
-// First-time setup for CozyVTT installation
+// First-time setup for a Mistwarden installation
 // Multi-step wizard with form validation
 // Modified for Mistwarden on 2026-11-24: Mistwarden name, lantern and night scene.
 // ============================================
@@ -431,7 +432,7 @@ function Step1Welcome() {
         </h2>
         <p className="text-stone-gray max-w-xl mx-auto">
           This wizard will guide you through setting up your self-hosted Virtual
-          Tabletop for cozy, narrative-driven campaigns.
+          Tabletop for narrative-driven campaigns.
         </p>
       </div>
 

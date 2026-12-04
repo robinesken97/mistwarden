@@ -1,9 +1,9 @@
 <!-- This file holds material under the ORC License, beside CozyVTT's own text under the AGPL-3.0. -->
 <!-- See GAME_CONTENT_NOTICES.md for the notice and credits. -->
 
-# CozyVTT GM Guide
+# Mistwarden GM Guide
 
-So you're running the show as the game master, the GM for short. Welcome to the GM side of CozyVTT — where you get all the tools to build worlds, set the atmosphere, and guide your players through whatever story you have waiting for them.
+So you're running the show as the game master, the GM for short. Welcome to the GM side of Mistwarden — where you get all the tools to build worlds, set the atmosphere, and guide your players through whatever story you have waiting for them.
 
 This guide focuses on GM-specific features. For general platform features (character sheets, dice, chat, etc.), refer to the [User Guide](USER_GUIDE.md).
 
@@ -88,7 +88,7 @@ To invite a player to your campaign:
 
 **About that checkbox.** It's off by default, and the invitation reaches them either way — the dashboard is what they actually accept from. Tick it only when a nudge in their inbox is genuinely useful; if they're sitting across the table from you, it isn't. If your instance has no mail server set up the option is greyed out and says so, rather than pretending to send something.
 
-The email's subject line names your instance and nothing else ("You have a new campaign invitation on CozyVTT"); the campaign's name, its description and your display name are in the body. Each GM can have the instance send 20 invitation emails an hour. Past that, **Send Invitation** with the box ticked says so and how many minutes to wait; untick the box and the invitation goes through at once, without the email.
+The email's subject line names your instance and nothing else ("You have a new campaign invitation on Mistwarden"); the campaign's name, its description and your display name are in the body. Each GM can have the instance send 20 invitation emails an hour. Past that, **Send Invitation** with the box ticked says so and how many minutes to wait; untick the box and the invitation goes through at once, without the email.
 
 The search deliberately shows display names and profile pictures and not email addresses, and lists nobody until you type, so running a campaign doesn't become a way to collect everyone's address or a list of everyone on the instance. Two people can have the same display name; their profile pictures are how to tell them apart, and if neither has one, ask your player which they are.
 
@@ -135,7 +135,7 @@ What happens:
 
 **A campaign has exactly one GM**, so handing it over is a swap rather than an
 addition. If you want two people running a game at once, that is not something
-CozyVTT does yet.
+Mistwarden does yet.
 
 > **Getting it back.** The new GM can hand it back the same way. And if the
 > campaign is yours — you created it — you keep a way in regardless: an **Owner
@@ -156,7 +156,7 @@ yours and you no longer want it, delete it from the **Danger Zone** tab of
 
 ## Preparing Your Maps
 
-Good maps make great sessions. Here's how to get them into CozyVTT.
+Good maps make great sessions. Here's how to get them into Mistwarden.
 
 ### Uploading Map Assets
 
@@ -168,7 +168,7 @@ Before you can use a map in your campaign, it needs to live in the **Asset Libra
 4. Set the type to **Map**
 5. Set the scope to **Campaign** (shared with the campaign: its players and spectators see a map picture in the asset library only while the table is on a map using it) or **Personal** (private to you until the players are shown something that uses it)
 6. Give it a descriptive name — you'll thank yourself later when you have twenty maps
-7. Add tags if you like (e.g., "dungeon", "outdoor", "tavern"). The tag `mistwarden-drawn-map` is kept for maps drawn in CozyVTT, and the window does not add it
+7. Add tags if you like (e.g., "dungeon", "outdoor", "tavern"). The tag `mistwarden-drawn-map` is kept for maps drawn in Mistwarden, and the window does not add it
 8. Click **Upload**
 
 *GIF pending — Uploading a map to the asset library.*
@@ -179,7 +179,7 @@ Once your map is in the asset library:
 
 1. Inside your campaign, open the **Scenes** tab (or **Library ▾ › Scenes** in the top bar; on a phone **⋯ › Library › Scenes**)
 2. The **Scenes** panel opens. On a wide screen it sits in the left panel slot beside the tab column with the **Scenes** tab lit; **×** returns you to the tab that was open. On a phone it opens as a sheet
-3. Click **Create scene**, then **From a map picture**, pick your uploaded image (or click **Upload New** to add one, choosing where it goes as below) and check the grid settings. Or choose **Blank scene** to draw one in CozyVTT (see [Drawing a map](#drawing-a-map)), or **From template ›** to start from a [scene template](#scene-templates)
+3. Click **Create scene**, then **From a map picture**, pick your uploaded image (or click **Upload New** to add one, choosing where it goes as below) and check the grid settings. Or choose **Blank scene** to draw one in Mistwarden (see [Drawing a map](#drawing-a-map)), or **From template ›** to start from a [scene template](#scene-templates)
 4. The scene is now available to switch to at any time
 
 **Where an Upload New picture goes.** The upload window offers two places for the map picture, and for the spirit layer picture, with a line under each saying what it means. **Personal** is selected at first.
@@ -202,7 +202,7 @@ You can change a map's **Width**, **Height** and **Grid Size** later with **Edit
 | Grid Offset X and Y (pixels) | -500 | 500 |
 | Feet per square (**Grid Scale**) | 1 | 100 |
 
-From a map picture and Edit scene offer nothing outside these, and applying a **Grid detected** suggestion keeps it inside them. A Universal VTT file whose map is more than 500 squares on a side is refused when you import it. A map you draw in CozyVTT has a limit of its own besides (see [Drawing a map](#drawing-a-map)).
+From a map picture and Edit scene offer nothing outside these, and applying a **Grid detected** suggestion keeps it inside them. A Universal VTT file whose map is more than 500 squares on a side is refused when you import it. A map you draw in Mistwarden has a limit of its own besides (see [Drawing a map](#drawing-a-map)).
 
 A map holds up to **1,000 tokens**. Adding one more, or moving tokens onto a map that would take it past 1,000, is refused with a message; a map that already had more before version 1.5.1 keeps them, and you can still move, edit and remove them.
 
@@ -241,14 +241,14 @@ Changing the grid of a map whose tokens do not snap keeps each token where it st
 
 ### Drawing a map
 
-No map ready for the scene? Draw one in CozyVTT: a room or a clearing sketched while your players wait, or a dungeon drawn with care before the session. A drawn map is a map like any other: tokens, walls, lights, fog of war, export and import work on it as on an uploaded one.
+No map ready for the scene? Draw one in Mistwarden: a room or a clearing sketched while your players wait, or a dungeon drawn with care before the session. A drawn map is a map like any other: tokens, walls, lights, fog of war, export and import work on it as on an uploaded one.
 
 **Making one**
 
 1. Open the **Scenes** tab and click **Create scene**.
 2. Choose **Blank scene**.
 3. Fill in the map's name, its **Width** and **Height** in grid squares, its **Detail (pixels per square)** (70 at first), the **Grid Settings**, and a **Background colour**: parchment at first, one of the colours offered, or any colour with **Another colour**.
-4. Click **Create scene**. CozyVTT puts a blank picture of that colour in the campaign's Asset Library, and opens the new map on your screen only, as **Open to prepare** does (see [Preparing a map while the table plays](#preparing-a-map-while-the-table-plays)), with **Mapmaker** on (below). Your players stay where they are. When it is ready, click **Bring everyone here** on the banner, or **Set active** in the Scenes panel.
+4. Click **Create scene**. Mistwarden puts a blank picture of that colour in the campaign's Asset Library, and opens the new map on your screen only, as **Open to prepare** does (see [Preparing a map while the table plays](#preparing-a-map-while-the-table-plays)), with **Mapmaker** on (below). Your players stay where they are. When it is ready, click **Bring everyone here** on the banner, or **Set active** in the Scenes panel.
 
 If the picture cannot be made, the window says so and nothing is created: "This browser could not make the map's picture" means the device ran short, so choose fewer squares and try again.
 
@@ -334,9 +334,9 @@ A draft is kept in that browser only, for you and that map, and for each tab: tw
 
 Deleting the scene in the Scenes panel asks "Discard your painting?" with **Discard my painting** and **Not now** only: a picture saved then would go with the map. **Bring everyone here**, and **Set active** on the scene you are on, ask nothing: the map stays on your screen and your paint with it, not yet saved, so your players see the picture as it was last saved until you click **Save** (if a save is under way, they are brought once it has landed).
 
-Reloading the page, closing the tab or typing another address gets your browser's own question instead, in the browser's words; if the browser does not ask, the draft keeps your painting. While you have paint not saved, CozyVTT keeps you signed in, and if you are signed out anyway the page stays where it is and the Mapmaker panel says so: sign in again in a new tab, then click **Save**.
+Reloading the page, closing the tab or typing another address gets your browser's own question instead, in the browser's words; if the browser does not ask, the draft keeps your painting. While you have paint not saved, Mistwarden keeps you signed in, and if you are signed out anyway the page stays where it is and the Mapmaker panel says so: sign in again in a new tab, then click **Save**.
 
-If the table is moved to another map from somewhere else (another tab of yours, say) while you have paint not saved on its map, your screen stays on that map, as a map you are preparing, with your paint. If the map leaves your screen without asking (it is deleted from another tab or device, or someone else becomes the GM), CozyVTT says "Your painting was not saved" and offers **Download my painting**, which saves it on your device as a PNG picture, or **Discard my painting**; until you choose, leaving the page is asked about as with paint not saved.
+If the table is moved to another map from somewhere else (another tab of yours, say) while you have paint not saved on its map, your screen stays on that map, as a map you are preparing, with your paint. If the map leaves your screen without asking (it is deleted from another tab or device, or someone else becomes the GM), Mistwarden says "Your painting was not saved" and offers **Download my painting**, which saves it on your device as a PNG picture, or **Discard my painting**; until you choose, leaving the page is asked about as with paint not saved.
 
 **Download picture**, in the Mapmaker panel, saves the picture as it is now on your device, as a PNG named after the map, with what you painted and whether or not it is saved. It is the way to keep paint that cannot be saved: a picture over the server's size limit, a campaign deleted while you paint, or a sign-in that must be changed before anything else is saved.
 
@@ -509,7 +509,7 @@ A Horror d100 sheet keeps no temporary hit points, since its rules give a charac
 
 #### Turning a Token
 
-A token can face any direction, to show which way a creature is looking or a cart is pointing ([#89](https://github.com/CheekyChinchilla/CozyVTT/issues/89)):
+A token can face any direction, to show which way a creature is looking or a cart is pointing:
 
 - **Right-click the token** and choose **Rotate Left** or **Rotate Right** to turn it 45 degrees. The menu stays open, so press again to keep turning.
 - **Select the token and press [ or ]** to turn it 45 degrees anticlockwise or clockwise, held or not.
@@ -535,7 +535,7 @@ After setting a token's image, you can save it back to the creature template so 
 
 1. In the quick editor, below the token image, click **Save image to creature template**
 
-**SRD creatures are read-only.** If the token is based on an SRD creature (imported from Open5e), CozyVTT will automatically create a custom duplicate of that creature for your campaign:
+**SRD creatures are read-only.** If the token is based on an SRD creature (imported from Open5e), Mistwarden will automatically create a custom duplicate of that creature for your campaign:
 
 - You'll be prompted to **name the duplicate** (e.g., "Ancient Red Dragon (Fire Variant)"), then click **Create & Save Image**
 - If a duplicate of that SRD creature already exists in your campaign, a warning appears asking if you want to create another
@@ -715,7 +715,7 @@ Each list of traits, actions, bonus actions, reactions or legendary actions hold
 ### Saving Throws and Skills
 
 Rather than typing a number for each save and skill, you tick what the creature is
-good at and CozyVTT works out the bonus. This applies everywhere a stat block is
+good at and Mistwarden works out the bonus. This applies everywhere a stat block is
 edited: the Creature Library, the Token Template editor, and the quick editor on a
 token already on the map.
 
@@ -754,7 +754,7 @@ warning triangle — the value is still saved, it's just flagged so a typo doesn
 pass unnoticed. You can also override the proficiency bonus itself.
 
 **Existing creatures keep their numbers.** SRD creatures and anything you made
-earlier are read, not rewritten. CozyVTT works backwards from the printed bonus to
+earlier are read, not rewritten. Mistwarden works backwards from the printed bonus to
 show the right checkboxes — an SRD Goblin opens already showing Stealth as
 expertise, still at its printed +6. Where a printed value doesn't fit the rules
 (the Night Hag is one), it's kept exactly as published and shown as an override.
@@ -770,7 +770,7 @@ differently: creature stat blocks print final modifiers rather than deriving the
 from proficiency ranks. You'll see **Fortitude, Reflex and Will** instead of six
 ability saves, a **Level** instead of a Challenge Rating, **Attribute Modifiers**
 (Str +4, Dex -1) instead of ability scores, and you enter each modifier directly.
-CozyVTT warns if a number looks far off for the creature's level, but never
+Mistwarden warns if a number looks far off for the creature's level, but never
 changes it. The stat block then reads as that system prints one: its level, its
 modifiers, and Fort, Ref and Will. A 5E creature used in a Fantasy d20 campaign
 keeps its Challenge Rating, shown as CR.
@@ -889,7 +889,7 @@ Export your campaign as a portable `.mistwarden` archive and import it on anothe
 4. Click **Export Campaign**
 5. In Chrome and Edge, choose where to save the file; the archive is written there as it arrives. Other browsers download it as they would any file, and save it once it has all arrived
 
-A large campaign takes as long to export as your connection needs; nothing gives up after a set time. Choose where to save within a minute or so: on a large campaign, the web proxy that comes with CozyVTT gives up on a download that nothing has taken for longer than that, and the export has to be started again.
+A large campaign takes as long to export as your connection needs; nothing gives up after a set time. Choose where to save within a minute or so: on a large campaign, the web proxy that comes with Mistwarden gives up on a download that nothing has taken for longer than that, and the export has to be started again.
 
 **Size limit.** A campaign archive can hold up to **500 MB** of pictures, sound and campaign data, which is the most an import accepts. If the campaign's files add up to more, **Export Campaign** says how large they are instead of making an archive no server could import. If leaving out audio would bring it under the limit, the message says so; otherwise remove maps or pictures the campaign no longer uses and export again. Each person can export 20 campaigns an hour, one at a time.
 
@@ -921,22 +921,22 @@ A large campaign takes as long to export as your connection needs; nothing gives
 
 While **Importing campaign...** is showing, the window cannot be closed: Escape, a click outside it and the X do nothing, so you always see how the import ended. The window can be closed again once it says the import is complete or has failed.
 
-An archive can be up to **500 MB**. Anyone with an account can import one, players included, and becomes the new campaign's GM. Each person can import 20 campaigns an hour, one at a time. If the import window says the archive is larger than the server accepts, the web proxy in front of the server has a lower size limit than CozyVTT's; whoever runs the server can raise it as the deployment guide describes.
+An archive can be up to **500 MB**. Anyone with an account can import one, players included, and becomes the new campaign's GM. Each person can import 20 campaigns an hour, one at a time. If the import window says the archive is larger than the server accepts, the web proxy in front of the server has a lower size limit than Mistwarden's; whoever runs the server can raise it as the deployment guide describes.
 
 The imported campaign is created fresh with new IDs — it does not interfere with any existing campaigns. You become the GM automatically.
 
 An archive exported by an older version of CozyVTT imports into a newer one, with its game system and its drawings for the GM alone. It does not work the other way: 1.7.0 changed the names an archive gives the game systems and the GM, so 1.6.0 and older import an archive from 1.7.0 or later with no game system and without the drawings for the GM alone.
 
-**What comes back as it was, what is shortened, and what is left out.** Everything in the archive is held to what CozyVTT itself can store, so whatever arrives can be opened, edited and saved again. When the import finishes, its window lists anything it had to change under **Changed to fit**, and anything it could not bring in under **Left out**, each with the reason. The map count it shows is the maps it made.
+**What comes back as it was, what is shortened, and what is left out.** Everything in the archive is held to what Mistwarden itself can store, so whatever arrives can be opened, edited and saved again. When the import finishes, its window lists anything it had to change under **Changed to fit**, and anything it could not bring in under **Left out**, each with the reason. The map count it shows is the maps it made.
 
-- **Kept as it was:** everything a campaign made in CozyVTT holds, up to the limits the app itself has: maps up to 500 by 500 squares with any grid size from 10 to 500, up to 1,000 tokens, 5,000 walls and doors and 200 lights on each map, and their fog. The Map Library lists the maps in the order the original did, and the campaign opens on the oldest.
+- **Kept as it was:** everything a campaign made in Mistwarden holds, up to the limits the app itself has: maps up to 500 by 500 squares with any grid size from 10 to 500, up to 1,000 tokens, 5,000 walls and doors and 200 lights on each map, and their fog. The Map Library lists the maps in the order the original did, and the campaign opens on the oldest.
 - **Refused as a whole:** an archive of more than 1,000 files (one for each map and each picture or sound file), or with more than 10 MB of creatures, of token templates or of one map's data. Nothing is imported. Exporting checks the same limits and says when a campaign is over them, so a campaign that exports can be imported again.
 - **Creatures and token templates past 2,000:** an archive carries up to 2,000 of each. Any after the first 2,000 are left out and listed under **Left out** as one line. Exporting a campaign with more than 2,000 custom creatures or token templates says so instead of saving an archive.
 - **Shortened:** a map name over 200 characters, a token name over 200 characters, an asset's name over 200 characters or description over 1,000, token notes over 5,000 characters, and text or lists in a stat block longer than the creature editor allows (an action's description over 5,000 characters, say, or more than 50 actions). Older versions of CozyVTT stored some of these at any length, and an imported creature that kept them could not be placed on a map or saved.
 - **Game system:** a campaign or creature whose game system this server does not know, from a hand-edited archive for example, is imported with none.
 - **Moved:** a token that is not on a whole square, or that hangs off the edge of its map, is put on the nearest whole square inside it. On a map whose tokens do not snap, a token between squares keeps its place, to a hundredth of a square.
-- **Left out on its own:** a token that CozyVTT cannot store (one with no position, for example), and any tokens past the first 1,000 on a map. The rest of the map is imported. A stat block that cannot be stored even when shortened is left off its token or template, which are kept; a creature, which needs one, is left out.
-- **Walls, doors and lights left behind:** a wall, door or light that CozyVTT cannot store, one more than 500 squares outside its map, and any past the first 5,000 walls and doors or the first 200 lights on a map are not imported. The rest of the map is. The window lists these under **Changed to fit**, as a note on the map they belonged to, and not under **Left out**.
+- **Left out on its own:** a token that Mistwarden cannot store (one with no position, for example), and any tokens past the first 1,000 on a map. The rest of the map is imported. A stat block that cannot be stored even when shortened is left off its token or template, which are kept; a creature, which needs one, is left out.
+- **Walls, doors and lights left behind:** a wall, door or light that Mistwarden cannot store, one more than 500 squares outside its map, and any past the first 5,000 walls and doors or the first 200 lights on a map are not imported. The rest of the map is. The window lists these under **Changed to fit**, as a note on the map they belonged to, and not under **Left out**.
 - **Left out whole:** a map larger than the map limits (more than 500 squares on a side, a grid size outside 10 to 500, or more than 100 feet per square). Make the map smaller on the server it came from, export again and import that.
 - **Files built too deeply:** a data file built far more deeply than any export writes, as a damaged or hand-made file can be, costs only what it holds. For a map, that map is left out; the creatures file leaves out every creature, and the token templates file every template, each listed under **Left out**. In the campaign's own files (its settings and the lists of what the archive holds) it stops the import, with a message naming the file.
 - **Pictures and sound** that are missing from the archive, larger than an upload of their kind may be, or not a format the upload window accepts, are left out, and whatever used them arrives without them. So is a picture over the size and frame limits an upload has (see [Asset Types](USER_GUIDE.md#asset-types) in the User Guide), with the limit it is over as the reason.
@@ -1168,7 +1168,7 @@ or the **cross** to cancel.
 list — it is a record that the session happened — but it goes back to reading
 "No notes were written."
 
-This exists for a specific reason. CozyVTT saved session notes long before
+This exists for a specific reason. Mistwarden saved session notes long before
 anything displayed them, so the first time you open Past Sessions you may find
 recaps going back months that nobody has ever seen — including any you wrote as
 private reminders to yourself, back when nothing showed them to anyone. Read
@@ -1343,7 +1343,7 @@ This works for players too, and it's read-only — hovering never selects, moves
 
 ### A Combatant's Sheet and Rolls
 
-You can roll for a combatant, or look something up on their sheet, straight from the tracker, without finding their token on the map ([#90](https://github.com/CheekyChinchilla/CozyVTT/issues/90)):
+You can roll for a combatant, or look something up on their sheet, straight from the tracker, without finding their token on the map:
 
 - **Click or tap a combatant's name, or right-click its row,** for the same sheet and roll choices as right-clicking their token on the map: **View Character Sheet** for a player's character, and **Roll...**, which opens the character's rolls or, for a creature, the rolls from its stat block. On a touch screen you can also press and hold the row. The menu opens under the name.
 - **Double-click a player character's row** to open their sheet at once; on the name, the menu its first click opened closes as the sheet opens. Double-clicking a creature does nothing.
@@ -1519,14 +1519,14 @@ The **Brush** tool lets you paint over the map to quickly trace walls:
 
 ### Snap-to-Wall for Doors and Windows
 
-When drawing a **door** or **window**, CozyVTT can automatically **snap to an existing wall** and replace a section of it — saving you from manually splitting walls.
+When drawing a **door** or **window**, Mistwarden can automatically **snap to an existing wall** and replace a section of it — saving you from manually splitting walls.
 
 **How it works:**
 
 1. Select a door or **Window** from the **Draw type** buttons
 2. Click near an existing wall to start — the starting point snaps to the nearest wall (shown as a green dot)
 3. Click a second point along the **same wall** — the endpoint also snaps
-4. CozyVTT automatically:
+4. Mistwarden automatically:
    - Removes the original wall segment between your two points
    - Creates the door or window segment in its place
    - Preserves the remaining wall stubs on either side
@@ -1599,7 +1599,7 @@ option to import it as Personal; moving it to **Personal** afterwards (under
 **Move to…** in the Asset Library) changes only what happens to it if you
 leave the campaign (see [Adding Maps to Your Campaign](#adding-maps-to-your-campaign)).
 
-**Size limits.** The picture inside the file must be a PNG, JPEG or WebP no larger than the map size limit (50 MB unless your host changed it), and at most 16,384 pixels on each side. An animated WebP also has the frame limits an uploaded map has (see [Asset Types](USER_GUIDE.md#asset-types) in the User Guide). A file whose picture is over a limit is refused with a message saying which, and nothing is imported. It travels inside the file as text, which makes the file about a third bigger than the picture, so the import accepts a file of up to the map limit plus a third plus 8 MB (75 MB at 50 MB). A file over that is refused straight away with a message saying so. A map holds at most 5,000 wall segments, doors included, and 200 lights; a file with more is refused before anything is imported, and if it would fit without its furniture walls the message says so. A file holding more than a million points, doors, lights and settings in all, far more than any map uses even with its furniture walls left in the file, is refused straight away. The map's name can be up to 200 characters. A PDF is not accepted as a map picture, here or anywhere else, since a PDF cannot be drawn on the map. If the file is refused although it is under these limits, the proxy in front of CozyVTT may have a smaller limit (your host can raise it; see *Upload Size Limits* in the Deployment guide).
+**Size limits.** The picture inside the file must be a PNG, JPEG or WebP no larger than the map size limit (50 MB unless your host changed it), and at most 16,384 pixels on each side. An animated WebP also has the frame limits an uploaded map has (see [Asset Types](USER_GUIDE.md#asset-types) in the User Guide). A file whose picture is over a limit is refused with a message saying which, and nothing is imported. It travels inside the file as text, which makes the file about a third bigger than the picture, so the import accepts a file of up to the map limit plus a third plus 8 MB (75 MB at 50 MB). A file over that is refused straight away with a message saying so. A map holds at most 5,000 wall segments, doors included, and 200 lights; a file with more is refused before anything is imported, and if it would fit without its furniture walls the message says so. A file holding more than a million points, doors, lights and settings in all, far more than any map uses even with its furniture walls left in the file, is refused straight away. The map's name can be up to 200 characters. A PDF is not accepted as a map picture, here or anywhere else, since a PDF cannot be drawn on the map. If the file is refused although it is under these limits, the proxy in front of Mistwarden may have a smaller limit (your host can raise it; see *Upload Size Limits* in the Deployment guide).
 
 **One import at a time.** Start the next import once the last one has finished. A second file sent while one is still being read is refused with "Another import is still running", and nothing is lost: send it again. Importing a folder of maps one after another is never slowed down. If another GM on the same server is importing a map at the same moment, yours waits until theirs has been read and then goes ahead; with very large files that can add a few seconds. While yours uploads, waits and runs, the **Import UVTT** button shows a spinning circle. Two limits keep one import from holding up everyone else's, and either way the answer comes within a minute of your file finishing its upload, in red at the top of the Map Library:
 
@@ -1612,7 +1612,7 @@ If you close the page or lose your connection while your import is waiting its t
 
 **One file is one map.** A Universal VTT holds a single picture, so a dungeon
 with several levels comes as one file per level, and each one becomes its own
-map in CozyVTT. That is how the format works everywhere, not a CozyVTT limit.
+map in Mistwarden. That is how the format works everywhere, not a Mistwarden limit.
 
 **Furniture walls.** Some tools keep the walls for furniture, pillars and
 crates apart from the room walls. They block sight the same way a wall does, so
@@ -1620,11 +1620,11 @@ whether a table should hide what is behind it is your call: when a file has
 them, the import asks "Furniture:" with **Sight passes** or **Blocks sight**; **Sight passes** means only the architecture
 blocks sight.
 
-**If CozyVTT asks "Some walls sit outside this map's picture".** The file
+**If Mistwarden asks "Some walls sit outside this map's picture".** The file
 describes walls in places its own picture does not reach. That normally means
 the tool that exported it cropped the picture to part of the map but wrote out
 the walls for all of it, which is a fault in that tool rather than in the file
-you chose or in CozyVTT. Import it and everything inside the picture works
+you chose or in Mistwarden. Import it and everything inside the picture works
 normally; the walls beyond the edge arrive with nothing underneath them, and
 they cannot block sight, because sight stops at the edge of the map. If a whole
 section of your map is missing its artwork, check whether the tool you exported
@@ -1850,7 +1850,7 @@ Upload audio files to your Asset Library (type: **Audio**; MP3, Ogg or WAV, an O
 
 **Vibes carry their own music.** A track picked in the period editor starts whenever you switch to that period. The Atmosphere panel then acts as a live override: stop its track, or let a non-looping one finish, and the vibe's music comes back on its own. Stopping the vibe's own track from the panel silences the table until the next vibe switch. The return after a finished one-shot is sent by your browser, so keep your tab open while one plays.
 
-**What your players can hear.** The sound is not relayed from your computer; each player's browser fetches the track from your CozyVTT instance. So while a track is playing, everyone in the campaign can fetch that one track, including a track from your personal library. Stop it, and it is private to you again. Nothing else in your library is exposed, and no one can browse or list your audio.
+**What your players can hear.** The sound is not relayed from your computer; each player's browser fetches the track from your Mistwarden instance. So while a track is playing, everyone in the campaign can fetch that one track, including a track from your personal library. Stop it, and it is private to you again. Nothing else in your library is exposed, and no one can browse or list your audio.
 
 *GIF pending — Setting ambient audio and the player hearing it start.*
 
@@ -1875,7 +1875,7 @@ Visual particle overlays render on top of the map to complement your audio. Choo
 
 ## Session State and Continuity
 
-CozyVTT remembers your campaign between sessions, so you can pick up exactly where you left off.
+Mistwarden remembers your campaign between sessions, so you can pick up exactly where you left off.
 
 ### What Gets Saved
 
@@ -1928,7 +1928,7 @@ As a GM, you can run as many campaigns as you like simultaneously. Each campaign
 
 ### Working with the Admin
 
-If you're on a shared CozyVTT instance, coordinate with your platform administrator for:
+If you're on a shared Mistwarden instance, coordinate with your platform administrator for:
 - Creating accounts for new players before you invite them
 - Uploading assets to the Global scope (available to all GMs on the platform)
 - Recovering from any platform-level issues

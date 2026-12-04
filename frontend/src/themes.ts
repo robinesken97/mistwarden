@@ -1,3 +1,4 @@
+// Modified for Mistwarden on 2026-12-04: the Cozy Default theme is shown as Warm Earth; its id stays.
 /**
  * CozyVTT Theme Definitions
  *
@@ -94,8 +95,8 @@ export const PRESET_THEMES: ThemeDefinition[] = [
   // ── WARM ──
   {
     id: 'cozy-default',
-    name: 'Cozy Default',
-    description: 'The original warm, earthy CozyVTT palette',
+    name: 'Warm Earth',
+    description: 'The original warm, earthy palette',
     category: 'warm',
     colors: {
       brand: '74 93 78',

@@ -311,7 +311,7 @@ describe('the game systems named in the guides', () => {
   // number of systems counted it. Every system the code has can be chosen.
   it('are counted in GAME_SYSTEMS.md as the ones that can be chosen', () => {
     expect(selectable).toEqual([...SUPPORTED_GAME_SYSTEMS]);
-    expect(read('docs/GAME_SYSTEMS.md')).toContain(`CozyVTT currently ships ${words[selectable.length]} systems you can choose`);
+    expect(read('docs/GAME_SYSTEMS.md')).toContain(`Mistwarden currently ships ${words[selectable.length]} systems you can choose`);
   });
 });
 
@@ -627,13 +627,13 @@ describe('backend/DATABASE_MIGRATIONS.md', () => {
 describe('what a reader is asked to send, and where', () => {
   const template = read('.github/ISSUE_TEMPLATE/bug_report.md').toLowerCase();
 
-  // CONTRIBUTING.md asks for the CozyVTT version and more; the template was
+  // CONTRIBUTING.md asks for the Mistwarden version and more; the template was
   // GitHub's stock one, which asks for the browser's version and nothing about
   // the install, and says nothing about secrets in a pasted .env or log.
   it('the bug report template asks for what CONTRIBUTING.md asks for', () => {
-    const asked = [...read('docs/CONTRIBUTING.md').matchAll(/^- (CozyVTT version|Browser and OS|Steps to reproduce|Expected vs actual behavior|Console output)/gm)].map((m) => m[1]);
+    const asked = [...read('docs/CONTRIBUTING.md').matchAll(/^- (Mistwarden version|Browser and OS|Steps to reproduce|Expected vs actual behavior|Console output)/gm)].map((m) => m[1]);
     expect(asked).toHaveLength(5);
-    for (const key of ['cozyvtt version', 'browser', 'steps to reproduce', 'expected', 'console']) expect(template).toContain(key);
+    for (const key of ['mistwarden version', 'browser', 'steps to reproduce', 'expected', 'console']) expect(template).toContain(key);
   });
 
   it('the bug report template asks how it is installed and warns against pasting secrets', () => {
@@ -1146,7 +1146,7 @@ describe('the game content checklist for a new game system', () => {
   // The guide settles where a system's content comes from before any code.
   it.each([
     'An open licence',
-    'A CozyVTT name',
+    'A Mistwarden name',
     'Our own sentences',
     'GAME_CONTENT_NOTICES.md',
     'frontend/src/constants/gameContentNotices.ts',

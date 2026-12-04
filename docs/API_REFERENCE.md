@@ -1,6 +1,6 @@
-# CozyVTT — API Reference
+# Mistwarden — API Reference
 
-This document covers the CozyVTT REST API and WebSocket event protocol.
+This document covers the Mistwarden REST API and WebSocket event protocol.
 
 The backend also ships a full **OpenAPI 3.0 specification** at `backend/docs/API_DOCUMENTATION.yaml`. Load it into [Swagger UI](https://swagger.io/tools/swagger-ui/) or [Redoc](https://redocly.github.io/redoc/) for interactive documentation with request/response schemas.
 
@@ -30,7 +30,7 @@ The backend also ships a full **OpenAPI 3.0 specification** at `backend/docs/API
 
 ## Authentication
 
-CozyVTT uses **session-based authentication**. The session cookie is set on login and must be included in every subsequent request (browsers do this automatically with `credentials: 'include'`).
+Mistwarden uses **session-based authentication**. The session cookie is set on login and must be included in every subsequent request (browsers do this automatically with `credentials: 'include'`).
 
 ### Session Cookie
 
@@ -294,7 +294,7 @@ Returns the instance's appearance settings, with its name, which the browser tab
 **Response:**
 ```json
 {
-  "instanceName": "CozyVTT",
+  "instanceName": "Mistwarden",
   "themeId": "cozy-default",
   "customThemeColors": null,
   "fontId": "default",
@@ -1438,12 +1438,12 @@ live refresh.
 
 ### `PUT /api/assets/:id/picture`
 
-Write a new picture over a picture drawn in CozyVTT, as **Save** in Mapmaker
+Write a new picture over a picture drawn in Mistwarden, as **Save** in Mapmaker
 does: a campaign map picture tagged `mistwarden-drawn-map` (or `cozyvtt-drawn-map`, its name before the rename). The asset keeps its
 id, so every address naming it shows the new picture; no earlier version is
 kept. **Only the GM of the asset's campaign**, a platform admin included in
 the refusal (`403`). An asset the caller may not read answers `404`; any other
-picture answers `400` with `Only a picture drawn in CozyVTT can be saved over.
+picture answers `400` with `Only a picture drawn in Mistwarden can be saved over.
 Upload a new picture instead.` The multipart body carries one `file`, checked
 as a map upload is (`MAX_MAP_SIZE_MB`, the type from its bytes, the picture
 limits), and of the same format as the picture it replaces. A refused save
@@ -1793,7 +1793,7 @@ it was is written to the backup list first, and the response names it as `safety
 
 One restore runs at a time: a second sent while the first takes its upload or writes that
 backup answers `409`. A refused file answers `400` (not named `.zip`, not a ZIP archive,
-more than 100,000 entries, a file name it cannot write, not a complete CozyVTT backup, a backup of a schema other than
+more than 100,000 entries, a file name it cannot write, not a complete Mistwarden backup, a backup of a schema other than
 the one `DATABASE_URL` names, or an upload that could not be read, such as one cut off) or `413` (over 4 GB, or
 unpacking to more than 10 GiB), with the reason. While the database is being replaced,
 live connections are closed and every other API request, a second restore included,

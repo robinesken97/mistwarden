@@ -1,15 +1,15 @@
-# Redocly CLI configuration for CozyVTT's API spec.
+# Redocly CLI configuration for Mistwarden's API spec.
 # Run lint:  npx @redocly/cli lint docs/API_DOCUMENTATION.yaml
 # Run docs:  npx @redocly/cli build-docs docs/API_DOCUMENTATION.yaml
 #
 # This config tunes off four lint rules that are intentionally-noisy for
-# CozyVTT's design:
+# Mistwarden's design:
 #   • operation-4xx-response  — turned off because several genuinely-public
 #       endpoints (/health, /api/setup/status, /api/auth/registration-status,
 #       /api/auth/appearance) never return 4xx by design; they always return
 #       safe defaults so the login page is renderable even mid-incident.
-#   • no-server-example.com   — cozyvtt.com is the real project URL, not a
-#       placeholder, but the rule's heuristic flags any "single-word" host.
+#   • no-server-example.com   — the first server, vtt.example.com, stands for
+#       each instance's own address, which no spec can know.
 #   • no-unused-components    — a handful of response components (Conflict,
 #       UnprocessableEntity, ServerError) are pre-defined so future endpoints
 #       can $ref them consistently without us adding the schema later.

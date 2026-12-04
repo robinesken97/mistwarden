@@ -1,11 +1,11 @@
 <!-- This file holds material under the ORC License, beside CozyVTT's own text under the AGPL-3.0. -->
 <!-- See GAME_CONTENT_NOTICES.md for the notice and credits. -->
 
-# CozyVTT — Adding a Game System
+# Mistwarden — Adding a Game System
 
-This guide explains how to add a new tabletop game system to CozyVTT end to end. It names the files, the functions you extend and the reference systems to copy from, as the code ships them.
+This guide explains how to add a new tabletop game system to Mistwarden end to end. It names the files, the functions you extend and the reference systems to copy from, as the code ships them.
 
-CozyVTT currently ships three systems you can choose: **5E**, **Fantasy d20** and **Horror d100**. Adding another system means touching a fixed set of registration points, all listed in the [Full checklist](#full-checklist). There is no plugin loader and no config file. Most of those points are `switch` statements with a `default` branch, so neither the compiler nor the tests point you at them: work through the checklist.
+Mistwarden currently ships three systems you can choose: **5E**, **Fantasy d20** and **Horror d100**. Adding another system means touching a fixed set of registration points, all listed in the [Full checklist](#full-checklist). There is no plugin loader and no config file. Most of those points are `switch` statements with a `default` branch, so neither the compiler nor the tests point you at them: work through the checklist.
 
 ---
 
@@ -39,7 +39,7 @@ CozyVTT currently ships three systems you can choose: **5E**, **Fantasy d20** an
 
 A character's data is stored as an unstructured JSON blob on the `Character.data` column. The `Character.gameSystem` column (a Prisma enum) tells the rest of the app how to interpret that blob. Nothing about the JSON is enforced by the database — **the Zod schema is the single enforcement point** and runs on every character create/update.
 
-So a "game system" in CozyVTT is really seven coordinated pieces:
+So a "game system" in Mistwarden is really seven coordinated pieces:
 
 | # | Piece | Location |
 |---|-------|----------|
@@ -984,7 +984,7 @@ Only the maps typed `Record<GameSystem, …>` fail to compile when a system is m
 **Agreed first**
 - [ ] **Game content settled first**, each condition in [Game content sources](#game-content-sources):
   - [ ] The rules are published under an open licence (condition 1)
-  - [ ] A CozyVTT name for the label, the enum value and the stored keys (condition 2)
+  - [ ] A Mistwarden name for the label, the enum value and the stored keys (condition 2)
   - [ ] Content only from the open document, in our own sentences (condition 3)
   - [ ] The notice in both places (condition 4)
   - [ ] The system's names added to the names check (condition 5)
@@ -1045,19 +1045,19 @@ Nothing to do in these: `utils/sheetFieldMigrations.ts` moves the fields of shee
 
 ## Game content sources
 
-CozyVTT's sheets hold the structure of a game's rules (attribute names, skill lists, formulas, what a sheet records) in CozyVTT's own sentences. They hold no rulebook text, adventures, stat blocks or artwork. Every game system in CozyVTT uses rules published under an open licence, under a CozyVTT name, and shows that licence's notice.
+Mistwarden's sheets hold the structure of a game's rules (attribute names, skill lists, formulas, what a sheet records) in Mistwarden's own sentences. They hold no rulebook text, adventures, stat blocks or artwork. Every game system in Mistwarden uses rules published under an open licence, under a Mistwarden name, and shows that licence's notice.
 
 **Settle these nine things before you write any code for a new system.** If one cannot be met, open an issue and stop.
 
 1. **An open licence.** The system's rules are published under an open licence: one whose own text lets anyone use the rules in any software, with nothing further to ask for. Name the licence and link it in the issue and in the pull request.
-2. **A CozyVTT name.** The system gets a label of CozyVTT's own, made of the rules' licence and the kind of game. Its enum value and stored keys use that name too. Add it to `frontend/src/constants/game-systems.ts`.
-3. **Our own sentences.** Content comes only from the open document, and every sentence is written in CozyVTT's own words. Take the mechanics (numbers, lists of skills, formulas) and write the prose yourself. Anything the licence marks as closed or reserved stays out.
+2. **A Mistwarden name.** The system gets a label of Mistwarden's own, made of the rules' licence and the kind of game. Its enum value and stored keys use that name too. Add it to `frontend/src/constants/game-systems.ts`.
+3. **Our own sentences.** Content comes only from the open document, and every sentence is written in Mistwarden's own words. Take the mechanics (numbers, lists of skills, formulas) and write the prose yourself. Anything the licence marks as closed or reserved stays out.
 4. **Its notice is shown.** Add the licence's required notice to [`GAME_CONTENT_NOTICES.md`](../GAME_CONTENT_NOTICES.md), which links every licence in use, and to `frontend/src/constants/gameContentNotices.ts`, which the **About Mistwarden** window shows. A test checks the two against each other. For rules under the ORC License, list each file that holds them in [Files that hold ORC material](#files-that-hold-orc-material) and give it the header shown there.
-5. **The names check knows it.** Tracked files call a system by its CozyVTT name, and `scripts/tests/test_system_names.py` fails on a line or a path that names a game, its publisher or its setting, outside the licence attribution lines. Add the new system's names of that kind to it as a new encoded group in `GROUPS`, with samples of each name form in the test (the file stores them hex-encoded, so the list itself does not name them). Join the words of a name with `[\s_-]+`, so a file name's hyphens and underscores count, and match a name no ordinary word shares in any letter case, outside identifiers, paths and web addresses, as the existing groups do.
-6. **Say what you changed.** CC BY 4.0 asks a work to say whether it changed the material. Beside the credit, on a line of its own and apart from any sentence the licensor asks for word for word, say that CozyVTT changed it, as the 5E notice's "reformatted and, in places, reworded" line does.
+5. **The names check knows it.** Tracked files call a system by its Mistwarden name, and `scripts/tests/test_system_names.py` fails on a line or a path that names a game, its publisher or its setting, outside the licence attribution lines. Add the new system's names of that kind to it as a new encoded group in `GROUPS`, with samples of each name form in the test (the file stores them hex-encoded, so the list itself does not name them). Join the words of a name with `[\s_-]+`, so a file name's hyphens and underscores count, and match a name no ordinary word shares in any letter case, outside identifiers, paths and web addresses, as the existing groups do.
+6. **Say what you changed.** CC BY 4.0 asks a work to say whether it changed the material. Beside the credit, on a line of its own and apart from any sentence the licensor asks for word for word, say that Mistwarden changed it, as the 5E notice's "reformatted and, in places, reworded" line does.
 7. **Rules features stay open.** A feature that expresses rules under the ORC License offers those rules under the ORC License as well, as its share-alike terms ask, so it goes in the file table below like any other.
 8. **The numbers and the structure too.** The numbers, formulas, skill lists, base values and the sheet's structure come from the open document too. Credit a licence only for what comes from its document.
-9. **Every source checked.** Check the licence of any source the content passes through on its way to CozyVTT, such as a site or an API that serves an open document in another form, as well as the document's own.
+9. **Every source checked.** Check the licence of any source the content passes through on its way to Mistwarden, such as a site or an API that serves an open document in another form, as well as the document's own.
 
 Tracked files never write a game's, a publisher's or a setting's name, in code, comments, tests, docs, the changelog or a commit message; say "the system's publisher".
 
@@ -1076,7 +1076,7 @@ These files hold material under the ORC License, beside CozyVTT's own code under
 
 A guide starts with the same two lines as HTML comments, saying *text* where these say *code*, and a JSON file, which can hold no comment, is covered by this list alone. When you add rules from an ORC document to a file, add the file here and give it the header; when a file no longer holds any, take it out of both.
 
-The Horror d100 sheet follows the open d100 rules: its characteristics and their rolls, its derived attributes, its skills with their categories and base chances, its weapons table and damage notation, three of its four conditions (Dying is CozyVTT's name for the state at 0 hit points) and its terms are that document's, written in CozyVTT's own sentences, as are the professions, weapons, wealth levels and equipment names in the example characters. The rows below list every file outside the tests that holds them; test files and their fixtures repeat the same names and numbers. The sheet's arrangement, its header colours and its titled notes are not from that document.
+The Horror d100 sheet follows the open d100 rules: its characteristics and their rolls, its derived attributes, its skills with their categories and base chances, its weapons table and damage notation, three of its four conditions (Dying is Mistwarden's name for the state at 0 hit points) and its terms are that document's, written in Mistwarden's own sentences, as are the professions, weapons, wealth levels and equipment names in the example characters. The rows below list every file outside the tests that holds them; test files and their fixtures repeat the same names and numbers. The sheet's arrangement, its header colours and its titled notes are not from that document.
 
 | System | Files | What they hold |
 |---|---|---|

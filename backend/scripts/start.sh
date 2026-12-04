@@ -1,6 +1,6 @@
 #!/bin/bash
-# Modified for Mistwarden on 2026-12-04: removes leftover temporary folders under the old and new names.
-# CozyVTT Backend Startup Script
+# Modified for Mistwarden on 2026-12-04: names Mistwarden; removes leftover temporary folders under the old and new names.
+# Mistwarden Backend Startup Script
 # Runs database migrations before starting the application
 
 set -e
@@ -54,7 +54,7 @@ if [ "$(id -u)" = "0" ]; then
 fi
 
 echo "================================================"
-echo "🏰 CozyVTT Backend Startup"
+echo "🏰 Mistwarden Backend Startup"
 echo "================================================"
 
 # A backup or restore that was stopped part-way leaves its working copy of
@@ -124,7 +124,7 @@ else
 fi
 
 echo ""
-echo "🚀 Starting CozyVTT backend..."
+echo "🚀 Starting Mistwarden backend..."
 echo "================================================"
 echo ""
 

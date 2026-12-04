@@ -1,9 +1,9 @@
 # Backend Docs
 
-Reference material for the CozyVTT backend, for people working on CozyVTT
+Reference material for the Mistwarden backend, for people working on Mistwarden
 itself.
 
-> **This is not a public API.** The routes described here are the ones CozyVTT's
+> **This is not a public API.** The routes described here are the ones Mistwarden's
 > own web client calls. They are not versioned, carry no compatibility promise,
 > and may change shape or disappear in a point release.
 >
@@ -32,7 +32,7 @@ Two checks, run from the repository root:
 ```bash
 python3 scripts/spec-coverage.py       # HTTP routes
 python3 scripts/websocket-events.py --check   # Socket.io events
-python3 -m unittest discover -s scripts/tests # their tests, the nginx and coverage scripts', no other company's product named in a tracked file, every game system under its CozyVTT name, every guide calling the game master the GM, every guide describing CozyVTT as self-hosted, and every Markdown link finding its file and heading
+python3 -m unittest discover -s scripts/tests # their tests, the nginx and coverage scripts', no other company's product named in a tracked file, every game system under its Mistwarden name, every guide calling the game master the GM, every guide describing Mistwarden as self-hosted, and every Markdown link finding its file and heading
 ```
 
 The first covers `API_DOCUMENTATION.yaml`, which must be complete in both

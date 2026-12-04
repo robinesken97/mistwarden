@@ -1,6 +1,6 @@
-# CozyVTT — Development Setup
+# Mistwarden — Development Setup
 
-This guide covers everything you need to run CozyVTT locally **for development work** — hot reload, exposed ports for debugging, source-mounted volumes.
+This guide covers everything you need to run Mistwarden locally **for development work** — hot reload, exposed ports for debugging, source-mounted volumes.
 
 > 🚨 **Looking to deploy a production instance?** You're in the wrong file. See **[DEPLOYMENT.md](./DEPLOYMENT.md)** for the production setup guide (hardened Docker stack, Nginx reverse proxy, SSL/TLS, backups). Deploying the dev stack to a public-facing server is a security risk — it exposes the database port and runs services with hot-reload tooling and verbose logging.
 
@@ -116,7 +116,7 @@ Copy `backend/.env.example` to `backend/.env` and fill in the values.
 | `AI_MODEL` | For `openai` | `claude-opus-5-5` | The model to ask |
 | `AI_BASE_URL` | For `openai` | — | The OpenAI-compatible server's address ending in `/v1`; for `anthropic`, an optional proxy |
 | `AI_RATE_LIMIT` | No | `10` | Writing-help requests a minute per GM |
-| `INSTANCE_NAME` | No | — | The name emails use while the name in Admin > Settings is empty or still CozyVTT |
+| `INSTANCE_NAME` | No | — | The name emails use while the name in Admin > Settings is empty or still Mistwarden |
 | `SETUP_TOKEN` | No | — | The token the setup wizard asks for; unset, the backend makes one and prints it in its log until setup has run |
 | `UPLOAD_DIR` | No | `uploads` | Where uploaded files are stored, relative to the backend folder |
 | `BACKUP_DIR` | No | `backups` | Where the Admin Panel writes backups; must not be inside the uploads folder |
@@ -596,7 +596,7 @@ python3 -m unittest discover -s scripts/tests
 Some of those deserve a note:
 
 - **No other company's product names a feature of ours.** Describe a tool in
-  CozyVTT's own words: `scripts/tests/test_product_names.py` fails on a tracked
+  Mistwarden's own words: `scripts/tests/test_product_names.py` fails on a tracked
   file that names another company's drawing program, an animation studio or
   another tabletop program, and keep such names out of commit messages too.
 - **The campaign's game master is the GM.** `scripts/tests/test_gm_wording.py`
@@ -604,12 +604,12 @@ Some of those deserve a note:
   the role. The stored role is `GM` too; where a
   page must name the value older versions stored, it goes in a code span,
   and code spans and fenced blocks are not read.
-- **A game system goes by its CozyVTT name.** `scripts/tests/test_system_names.py`
+- **A game system goes by its Mistwarden name.** `scripts/tests/test_system_names.py`
   fails on a tracked line or path that names a game, its publisher or its
   setting, outside the licence attribution lines, and on a game system value
   older versions stored anywhere but where old values are read, or quoted in
   a code span of the changelog. Both checks read the whole changelog.
-- **CozyVTT is a self-hosted project.** `scripts/tests/test_self_hosted_wording.py`
+- **Mistwarden is a self-hosted project.** `scripts/tests/test_self_hosted_wording.py`
   holds the tracked text to that.
 - **A renamed heading or a moved file takes its links with it.**
   `scripts/tests/test_doc_anchors.py` reads every link in tracked Markdown
@@ -928,7 +928,7 @@ not be installed. Self-hosters upgrade with `git pull` and
 `docker compose up -d --build` and nothing else, so before a release is
 tagged, rehearse exactly that:
 
-1. In a second checkout (`git worktree add ../cozy-rehearsal <previous-tag>`),
+1. In a second checkout (`git worktree add ../mistwarden-rehearsal <previous-tag>`),
    copy `.env.example` to `.env`, give it ports of its own (`HTTP_PORT`,
    `HTTPS_PORT`) and its own secrets, and start the production stack with
    `docker compose up -d --build`. Its containers are named `cozyvtt-*`, like
@@ -1097,4 +1097,4 @@ current layer and crossover status.
 
 ### Contributing
 
-CozyVTT does not accept cold Pull Requests. If you'd like to contribute to the official project, please read [CONTRIBUTING.md](CONTRIBUTING.md) first.
+Mistwarden does not accept cold Pull Requests. If you'd like to contribute to the official project, please read [CONTRIBUTING.md](CONTRIBUTING.md) first.
