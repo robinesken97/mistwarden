@@ -233,7 +233,7 @@ it('restores the token layer and draws the overlay when a token cannot be drawn'
   });
   render(<MapCanvas />);
   act(() => { useGameStore.getState().setTokens([token('tok-goblin', 'Goblin', 5, 13)]); });
-  pictures.find((p) => p.src === '/api/assets/maps/x')!.load();
+  pictures.find((p) => p.src === '/api/assets/maps/x?size=4096')!.load();
   await nextFrame();
   const [, tokenLayer, overlay] = layers();
   for (const layer of layers()) drawing.take(layer);
@@ -259,7 +259,7 @@ it('draws a player\'s fog over the map when a layer drawn before it on the overl
   });
   h.set({ userRole: 'PLAYER', currentMap: mapWith({ fogEnabled: true }) });
   render(<MapCanvas />);
-  pictures.find((p) => p.src === '/api/assets/maps/x')!.load();
+  pictures.find((p) => p.src === '/api/assets/maps/x?size=4096')!.load();
   await nextFrame();
   vi.mocked(drawFog).mockClear();
   for (const layer of layers()) drawing.take(layer);
@@ -286,7 +286,7 @@ it('draws a player\'s fog over the whole map, in a fresh state, when a step befo
   });
   h.set({ userRole: 'PLAYER', currentMap: mapWith({ fogEnabled: true }) });
   render(<MapCanvas />);
-  pictures.find((p) => p.src === '/api/assets/maps/x')!.load();
+  pictures.find((p) => p.src === '/api/assets/maps/x?size=4096')!.load();
   await nextFrame();
   for (const layer of layers()) drawing.take(layer);
 

@@ -22,7 +22,7 @@ import { useTableRoll } from '@/hooks/useTableRoll';
 import { useGameStore, useTokenList, useCurrentTurnTokenId, useMapPeekTokenId, useCharacterHp, useSelectedTokenId, useSelectedTokenIds, useCharacterIcons } from '@/stores/gameStore';
 import { tokenIcon, useTokenSymbolSprites } from '@/components/campaign/map/tokenSymbols';
 import { hpNumbersShown, tokenNameMode, TOKEN_NAMES_EVENT } from '@/components/campaign/map/namePlates';
-import { useMapControls } from '@/hooks/useMapControls';
+import { useMapControls, wholeMapFit } from '@/hooks/useMapControls';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { useCoarsePointer } from '@/hooks/useMediaQuery';
 import type {
@@ -193,6 +193,7 @@ import { TokenSheetPicture, tokenSheetLine } from '@/components/campaign/compact
 import { anyMenuShown, menuOpened, menuShown, whenMenuOpens } from '@/components/ui/openMenus';
 import '@/styles/spirit-effects.css';
 import { mapImageState, pictureFor, PICTURE_DECODE_WAIT_MS, type LoadedPicture } from './map/mapImageState';
+import { CLIMB_SETTLED_MS, clearClimb, clearOwnClimbs, FIRST_LEVEL, hasLevels, holdsLittle, markClimb, nextLevel, pictureAddress, pictureLevels, type PictureLevel } from './map/mapPictureLevel';
 import { useTokenImages } from './map/useTokenImages';
 import { useTopBand, useMeasuredHeight, BAND_GAP } from './map/toolbarLayout';
 import { playedGameSystem } from '@/constants/game-systems';
@@ -348,7 +349,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // The last map picture loaded, and the map and address of one that did
   // not load. The picture drawn is decided from them for the map on screen
   // (map/mapImageState.ts), so no map is drawn on another map's picture.
-  const [loadedPicture, setLoadedPicture] = useState<LoadedPicture<HTMLImageElement> | null>(null);
+  // With the level it was asked at (map/mapPictureLevel.ts); `url` stays the map's own address.
+  const [loadedPicture, setLoadedPicture] = useState<(LoadedPicture<HTMLImageElement> & { level: PictureLevel }) | null>(null);
   const [failedPicture, setFailedPicture] = useState<{ mapId: string; url: string } | null>(null);
   const mapImage = pictureFor(loadedPicture, currentMap);
   const mapImageRef = useRef(mapImage);
@@ -803,7 +805,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     gridType: currentMap?.gridType,
     gridOffsetX: currentMap?.gridOffsetX,
     gridOffsetY: currentMap?.gridOffsetY,
-    minZoom: 0.1, // Allow large maps to fully fit
+    // Down to the whole-map fit, which for a large map is below a tenth.
+    minZoom: Math.min(0.1, wholeMapFit(canvasSize, currentMap)),
     maxZoom: 3,
   });
 
@@ -1255,6 +1258,12 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // back: a picture loaded meanwhile is decoded ahead too.
   const paintSourceRef = useRef(paint.source);
   paintSourceRef.current = paint.source;
+  // The level the picture is asked at (map/mapPictureLevel.ts): the first for
+  // a new picture, higher once the view is zoomed in past what it resolves.
+  const [levelAsked, setLevelAsked] = useState<{ url: string; level: PictureLevel } | null>(null);
+  // Another picture starts again at the first level, this map's own when it is opened again too.
+  if (levelAsked !== null && levelAsked.url !== pictureUrl) setLevelAsked(null);
+  const pictureLevel = levelAsked !== null && levelAsked.url === pictureUrl ? levelAsked.level : FIRST_LEVEL;
   useEffect(() => {
     setFailedPicture(null);
     if (!pictureMapId || !pictureUrl || pictureHeld) {
@@ -1265,6 +1274,12 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     let current = true;
     const img = new Image();
     img.crossOrigin = 'anonymous'; // For CORS support
+    // A climb is marked until its picture has been drawn, so a page iOS
+    // closes for it is not sent up again (map/mapPictureLevel.ts).
+    const assetId = extractAssetId(pictureUrl);
+    const climb = pictureLevel !== FIRST_LEVEL && assetId !== null ? assetId : null;
+    if (climb) markClimb(climb, pictureLevel);
+    let settled: ReturnType<typeof setTimeout> | undefined;
 
     let shown = false;
     let decodeWait: ReturnType<typeof setTimeout> | undefined;
@@ -1272,7 +1287,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       if (!current || shown) return;
       shown = true;
       clearTimeout(decodeWait);
-      setLoadedPicture({ mapId: pictureMapId, url: pictureUrl, image: img });
+      setLoadedPicture({ mapId: pictureMapId, url: pictureUrl, image: img, level: pictureLevel });
+      // Cleared once its first draws are well past (CLIMB_SETTLED_MS).
+      if (climb) settled = setTimeout(() => clearClimb(climb, pictureLevel), CLIMB_SETTLED_MS);
     };
     img.onload = () => {
       if (mapImageRef.current === null && paintSourceRef.current === null) {
@@ -1286,19 +1303,54 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     };
 
     img.onerror = () => {
+      if (climb) clearClimb(climb, pictureLevel);
+      // A larger copy that did not load leaves the one drawn, and is not asked for again.
+      if (climb && mapImageRef.current !== null) return;
       setFailedPicture({ mapId: pictureMapId, url: pictureUrl });
     };
 
-    // Use the imageUrl directly - backend now returns full paths
-    img.src = pictureUrl;
+    // The level goes on the address loaded, never on the map's own.
+    img.src = pictureAddress(pictureUrl, pictureLevel);
 
     return () => {
       current = false;
       clearTimeout(decodeWait);
+      clearTimeout(settled);
+      if (climb) clearClimb(climb, pictureLevel);
       img.onload = null;
       img.onerror = null;
     };
-  }, [pictureMapId, pictureUrl, pictureHeld]);
+  }, [pictureMapId, pictureUrl, pictureHeld, pictureLevel]);
+
+  // A page left on purpose clears its climbs under way; one iOS closes cannot.
+  useEffect(() => {
+    window.addEventListener('pagehide', clearOwnClimbs);
+    return () => window.removeEventListener('pagehide', clearOwnClimbs);
+  }, []);
+
+  // Climb a level when the view shows more of the map than the picture drawn
+  // holds, as far as this device goes for it (map/mapPictureLevel.ts). Never
+  // down again, and a drawn picture has only itself. Not before the map is
+  // fitted: until then the view is at 100%, which would climb at once.
+  const zoomNow = mapControls.zoom;
+  const levelPicture = loadedPicture !== null && loadedPicture.url === pictureUrl && loadedPicture.mapId === pictureMapId ? loadedPicture : null;
+  const frameSide = currentMap ? Math.max(currentMap.width, currentMap.height) * currentMap.gridSize : 0;
+  useEffect(() => {
+    if (!levelPicture || !pictureUrl || pictureKind === 'drawn' || !hasLevels(pictureUrl)) return;
+    if (lastFittedMapIdRef.current !== levelPicture.mapId) return;
+    const { image } = levelPicture;
+    const natural = Math.max(image.naturalWidth || 0, image.naturalHeight || 0);
+    const next = nextLevel(levelPicture.level, natural, frameSide, zoomNow * dpr, pictureLevels(pictureUrl).levels);
+    if (next !== null && next !== pictureLevel) setLevelAsked({ url: pictureUrl, level: next });
+  }, [levelPicture, pictureUrl, pictureKind, frameSide, zoomNow, dpr, pictureLevel]);
+
+  // A picture this device was kept from climbing for says so once, as it opens.
+  const toldKept = useRef(new Set<string>());
+  useEffect(() => {
+    if (!pictureUrl || !hasLevels(pictureUrl) || toldKept.current.has(pictureUrl) || !pictureLevels(pictureUrl).cut) return;
+    toldKept.current.add(pictureUrl);
+    showToast('This map is shown less sharp here: the page closed while loading it sharper last time.', 'info');
+  }, [pictureUrl, showToast]);
 
   // ============================================
   // Spirit Layer Image Loading
@@ -1314,7 +1366,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
 
     img.onload = () => setLoadedSpirit({ mapId: spiritMapId, url: spiritUrl, image: img });
     img.onerror = () => setLoadedSpirit(null);
-    img.src = spiritUrl;
+    // Not climbed: a device that holds little keeps the first level of it.
+    img.src = pictureAddress(spiritUrl, holdsLittle() ? FIRST_LEVEL : 'full');
 
     return () => {
       img.onload = null;

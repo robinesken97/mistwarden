@@ -436,7 +436,7 @@ describe('the spirit layer picture on a switch of map', () => {
 
     act(() => { h.set({ currentMap: mapWith({ id: 'map-b', name: 'Map B', imageUrl: '/api/assets/maps/y', spiritLayerUrl: '/api/assets/maps/spirit-b' }) }); });
     // Map B's own picture loads; its spirit picture is slow.
-    for (const picture of pictures.filter((p) => p.src === '/api/assets/maps/y')) picture.load();
+    for (const picture of pictures.filter((p) => p.src === '/api/assets/maps/y?size=4096')) picture.load();
     await nextFrame();
     expect(drawsPicture('/api/assets/maps/spirit-a')).toBe(false);
 

@@ -49,7 +49,17 @@ Fixes from the first table test of 1.1.0.
 ### Added (large map pictures, server)
 
 - `MAP_PICTURE_MAX_SIDE` sets the longest side a map picture is kept at (1024 to 16384 px, default 4096 as before), so large battle maps can stay sharp; `GET /api/config` reports it as `mapPictureMaxSide`. Raise `MAX_MAP_SIZE_MB`, `NGINX_MAX_BODY_SIZE` and `BACKEND_MEMORY_LIMIT` with it (see Upload Size Limits in `docs/DEPLOYMENT.md`). Pictures shrunk before stay shrunk; upload them again.
-- `GET /api/assets/maps/:id?size=4096` or `?size=8192` serves a smaller copy of a large map picture, for devices that cannot hold the picture itself. Copies are made on the first request, one at a time, kept in `uploads/cache/maps/`, deleted with their picture, and left out of Admin Panel backups and campaign exports; the leftover-file report lists a copy whose picture is gone. The client does not ask for them yet.
+- `GET /api/assets/maps/:id?size=4096` or `?size=8192` serves a smaller copy of a large map picture, for devices that cannot hold the picture itself. Copies are made on the first request, one at a time, kept in `uploads/cache/maps/`, deleted with their picture, and left out of Admin Panel backups and campaign exports; the leftover-file report lists a copy whose picture is gone.
+
+### Added (large map pictures, client)
+
+- The map loads a map picture's 4,096 px copy first and a sharper one once zoomed in past it: the picture itself on a laptop or desktop, the 8,192 px copy on an iPhone or iPad or a device reporting 4 GB of memory or less. The copy stays drawn until the sharper picture has decoded, and every copy is stretched across the map, so walls and tokens stay aligned. The grid preview in Create/Edit scene and the Gallery viewers always use the 4,096 px copy; the spirit layer does on an iPhone, iPad or low-memory device.
+- A device whose page closed while loading the sharper picture keeps that map at the smaller copy and says so when it opens (a marker per picture and level in the browser's storage, set before the larger load and cleared five seconds after it is shown).
+- **Display on this device › Large map pictures**: **Light** keeps every map at the 4,096 px copy on that device.
+
+### Changed (large map pictures, client)
+
+- Zoom out goes down to the whole map: the floor of 10 % is lowered to the fit of a larger map, so a 16,000 px map fits on a tablet; **Fit map** and Ctrl/Cmd 0 fit it whole.
 
 ## [1.1.0] - 2026-11-29
 

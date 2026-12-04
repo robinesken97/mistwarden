@@ -13,6 +13,7 @@ import { useWebSocket } from '@/contexts/WebSocketContext';
 import api from '@/services/api';
 import Modal from '@/components/ui/Modal';
 import type { GalleryPicture } from '@/types';
+import { FIRST_LEVEL, pictureAddress } from './map/mapPictureLevel';
 
 export default function GalleryPopup() {
   const { campaign, userRole } = useCampaign();
@@ -43,7 +44,7 @@ export default function GalleryPopup() {
 
   return (
     <Modal open={picture !== null} onClose={() => setPicture(null)} title={picture?.name ?? ''} icon={Images} size="xl">
-      {picture && <img src={picture.url} alt={picture.name} className="w-full h-auto max-h-[75vh] object-contain" />}
+      {picture && <img src={pictureAddress(picture.url, FIRST_LEVEL)} alt={picture.name} className="w-full h-auto max-h-[75vh] object-contain" />}
     </Modal>
   );
 }

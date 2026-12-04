@@ -18,6 +18,7 @@ import ConfirmDialog from '@/components/common/ConfirmDialog';
 import Modal from '@/components/ui/Modal';
 import { AssetScope, AssetType, type GalleryPicture } from '@/types';
 import { UPLOAD_EXTENSIONS } from '@/constants/uploadTypes';
+import { FIRST_LEVEL, pictureAddress } from './map/mapPictureLevel';
 
 const pill = (on: boolean) =>
   `touch-hit px-3 py-0.5 text-xs rounded-full border transition-colors ${
@@ -165,7 +166,7 @@ export default function GalleryPanel() {
         onCancel={() => setRemoving(null)}
       />
       <Modal open={viewing !== null} onClose={() => setViewing(null)} title={viewing?.name ?? ''} icon={Images} size="xl">
-        {viewing && <img src={viewing.url} alt={viewing.name} className="w-full h-auto max-h-[75vh] object-contain" />}
+        {viewing && <img src={pictureAddress(viewing.url, FIRST_LEVEL)} alt={viewing.name} className="w-full h-auto max-h-[75vh] object-contain" />}
       </Modal>
 
       <div className="flex flex-col gap-3">
