@@ -415,7 +415,7 @@ describe('each layer at ratio 2', () => {
   it('draws the map through one transform that holds the ratio, the zoom and the pan', async () => {
     setRatio(2);
     render(<MapCanvas />);
-    pictures.find((p) => p.src === '/api/assets/maps/x')!.load();
+    pictures.find((p) => p.src === '/api/assets/maps/x?size=4096')!.load();
     await nextFrame();
 
     // Fitted to 800 by 600 with a 5% margin: 54%, centred.
@@ -439,7 +439,7 @@ describe('each layer at ratio 2', () => {
     render(<MapCanvas />);
     act(() => { useGameStore.getState().setTokens([{ ...token('tok-me', 'Me', 5, 13), controlledBy: 'me' } as Token]); });
     fire('exploration:state', { mapId: 'map-a', userId: 'me', cells: [0, 1, 2, 21] });
-    pictures.find((p) => p.src === '/api/assets/maps/x')!.load();
+    pictures.find((p) => p.src === '/api/assets/maps/x?size=4096')!.load();
     await nextFrame();
 
     // The remembered squares, one pixel each, drawn onto a screen-sized mask.
@@ -468,7 +468,7 @@ describe('fitting a new map to the view', () => {
   });
 
   const zoom = () => screen.getByText(/^\d+%$/).textContent;
-  const loadMap = () => pictures.find((p) => p.src === '/api/assets/maps/x')!.load();
+  const loadMap = () => pictures.find((p) => p.src === '/api/assets/maps/x?size=4096')!.load();
 
   // A map opened while its panel is collapsed or still being laid out
   // measures 0 by 0 when the picture arrives.
@@ -506,8 +506,8 @@ describe('a new picture for the map on screen', () => {
   const NEW = '/api/assets/maps/y';
   const NEWER = '/api/assets/maps/w';
   const OTHER = '/api/assets/maps/z';
-  /** The last picture asked for at an address. */
-  const pictureAt = (src: string) => pictures.filter((p) => p.src === src).pop()!;
+  /** The last picture asked for at an address, which is loaded at the first level (map/mapPictureLevel.ts). */
+  const pictureAt = (src: string) => pictures.filter((p) => p.src === `${src}?size=4096`).pop()!;
   /** The pictures a layer drew among its calls. */
   const picturesIn = (calls: Array<{ method: string; args: unknown[] }>) =>
     calls.filter((c) => c.method === 'drawImage' && c.args[0] instanceof FakeImage).map((c) => c.args[0]);
@@ -669,7 +669,7 @@ describe('a new picture for the map on screen', () => {
     await nextFrame();
     /** The addresses of the pictures the terrain drew since the last look, each once. */
     const srcs = () => [...new Set(picturesIn(drawing.take(layers()[0])).map((p) => (p as FakeImage).src))];
-    expect(srcs()).toEqual([OLD]);
+    expect(srcs()).toEqual([`${OLD}?size=4096`]);
 
     forB.load();
     pictureAt(OLD).load();
@@ -677,7 +677,7 @@ describe('a new picture for the map on screen', () => {
     await nextFrame();
     act(() => { fireEvent.click(screen.getByRole('button', { name: 'Zoom in' })); });
     await nextFrame();
-    expect(srcs()).toEqual([OLD]);
+    expect(srcs()).toEqual([`${OLD}?size=4096`]);
     expect(screen.queryByText('Loading map...')).toBeNull();
   });
 
@@ -707,5 +707,135 @@ describe('a new picture for the map on screen', () => {
 
     expect(screen.getByText('Failed to load map image')).toBeInTheDocument();
     expect(picturesIn(drawing.take(layers()[0]))).toEqual([]);
+  });
+});
+
+// ── A large map's picture, by level ──────────────────────────────────────────
+// A large map loads a 4096 copy of its picture first and a larger one when
+// zoomed in past it (map/mapPictureLevel.ts). Every copy is drawn across the
+// whole map, so walls and tokens, kept in map pixels, stay on it.
+
+describe("a large map's picture, by level", () => {
+  const drawing = recordDrawing();
+  /** 320 by 224 squares of 50 pixels: 16,000 by 11,200 map pixels. */
+  const big = () => mapWith({ width: 320, height: 224 });
+  const FIRST = '/api/assets/maps/x?size=4096';
+  /** The last picture asked for at an address. */
+  const asked = (src: string) => pictures.filter((p) => p.src === src).pop();
+  /** The map pictures the terrain drew since the last look, with where and how large. */
+  const drawn = () => drawing.take(layers()[0])
+    .filter((c) => c.method === 'drawImage' && c.args[0] instanceof FakeImage)
+    .map((c) => c.args);
+  const sized = (picture: FakeImage | undefined, width: number, height: number) =>
+    Object.assign(picture!, { naturalWidth: width, naturalHeight: height });
+  const zoomIn = (times: number) => {
+    for (let i = 0; i < times; i++) fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
+  };
+  const zoomPercent = () => parseInt(screen.getByText(/^\d+%$/).textContent ?? '', 10);
+  const realAgent = navigator.userAgent;
+  const asIpad = () => {
+    // An iPad asking for desktop sites: a Mac's agent, with touch points.
+    Object.defineProperty(navigator, 'userAgent', { value: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15', configurable: true });
+    Object.defineProperty(navigator, 'maxTouchPoints', { value: 5, configurable: true });
+  };
+
+  beforeEach(() => {
+    localStorage.clear();
+    h.set({ currentMap: big() });
+  });
+  afterEach(() => {
+    Object.defineProperty(navigator, 'userAgent', { value: realAgent, configurable: true });
+    Object.defineProperty(navigator, 'maxTouchPoints', { value: 0, configurable: true });
+    localStorage.clear();
+  });
+
+  it('fits the whole map, below a tenth, and draws the first copy across it', async () => {
+    render(<MapCanvas />);
+    sized(asked(FIRST), 4096, 2867).load();
+    await nextFrame();
+    expect(zoomPercent()).toBeLessThan(10);
+    expect(drawn()).toEqual([[asked(FIRST), 0, 0, 16000, 11200]]);
+    expect(asked('/api/assets/maps/x')).toBeUndefined();
+  });
+
+  it('on a desktop, climbs to the picture itself when zoomed in past the copy, drawing the copy until it is ready', async () => {
+    render(<MapCanvas />);
+    const first = sized(asked(FIRST), 4096, 2867);
+    first.load();
+    await nextFrame();
+    drawn();
+
+    zoomIn(20);
+    await nextFrame();
+    const full = sized(asked('/api/assets/maps/x'), 16000, 11200);
+    expect(full).toBeDefined();
+    full.load();
+    await nextFrame();
+    expect(drawn().every(([picture]) => picture === first)).toBe(true);
+
+    await full.decoded();
+    await nextFrame();
+    // Drawn across the same map as the copy was: the walls stay on it.
+    expect(drawn()).toEqual([[full, 0, 0, 16000, 11200]]);
+  });
+
+  it('on an iPad, stops at 8192, and marks the climb until it has been drawn', async () => {
+    asIpad();
+    render(<MapCanvas />);
+    sized(asked(FIRST), 4096, 2867).load();
+    await nextFrame();
+
+    zoomIn(20);
+    await nextFrame();
+    const larger = sized(asked('/api/assets/maps/x?size=8192'), 8192, 5734);
+    expect(localStorage.getItem('mistwarden.mapPictureTry.x.8192')).toBe('1');
+    larger.load();
+    await larger.decoded();
+    await nextFrame();
+    await nextFrame();
+    await nextFrame();
+    expect(localStorage.getItem('mistwarden.mapPictureTry.x.8192')).toBeNull();
+
+    zoomIn(20);
+    await nextFrame();
+    expect(asked('/api/assets/maps/x')).toBeUndefined();
+  });
+
+  it('stays on the copy, and says so, for a picture a page closed while climbing for', async () => {
+    asIpad();
+    localStorage.setItem('mistwarden.mapPictureTry.x.8192', '1');
+    render(<MapCanvas />);
+    sized(asked(FIRST), 4096, 2867).load();
+    await nextFrame();
+    expect(screen.getByText(/shown less sharp here/)).toBeInTheDocument();
+
+    zoomIn(30);
+    await nextFrame();
+    expect(asked('/api/assets/maps/x?size=8192')).toBeUndefined();
+  });
+
+  it('starts at the first level again when the map is opened again', async () => {
+    render(<MapCanvas />);
+    sized(asked(FIRST), 4096, 2867).load();
+    await nextFrame();
+    zoomIn(20);
+    await nextFrame();
+    expect(asked('/api/assets/maps/x')).toBeDefined();
+
+    act(() => { h.set({ currentMap: mapWith({ id: 'map-b', imageUrl: '/api/assets/maps/z' }) }); });
+    asked('/api/assets/maps/z?size=4096')!.load();
+    await nextFrame();
+    act(() => { h.set({ currentMap: big() }); });
+    await nextFrame();
+    expect(pictures[pictures.length - 1].src).toBe(FIRST);
+  });
+
+  it('does not climb for a picture that came smaller than the copy asked for: it is the picture itself', async () => {
+    render(<MapCanvas />);
+    sized(asked(FIRST), 3000, 2100).load();
+    await nextFrame();
+    zoomIn(30);
+    await nextFrame();
+    expect(pictures.map((p) => p.src)).toEqual([FIRST]);
   });
 });

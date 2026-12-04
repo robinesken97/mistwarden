@@ -1744,7 +1744,7 @@ describe('a picture changed elsewhere', () => {
     expect(screen.getByRole('button', { name: 'Mapmaker' })).toHaveAttribute('aria-pressed', 'false');
     // The page loads the new picture, and draws it, not the paint.
     const fresh = pictures[pictures.length - 1];
-    expect(fresh.src).toBe('/api/assets/maps/uploaded-1');
+    expect(fresh.src).toBe('/api/assets/maps/uploaded-1?size=4096');
     fresh.load();
     take(terrain());
     await nextFrame();
@@ -2158,7 +2158,7 @@ describe('a new picture for the map on screen', () => {
     const before = pictures[0];
     const next = await savedOnTheTablet();
     const fresh = pictures[pictures.length - 1];
-    expect(fresh.src).toBe(next);
+    expect(fresh.src).toBe(`${next}?size=4096`);
     // The picture before is still drawn, and Paint is not offered on it.
     expect(paintButton()).toBeNull();
     // Paint asked for meanwhile, as Draw a map asks, waits for the new picture.

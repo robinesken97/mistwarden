@@ -241,7 +241,7 @@ const lastWalls = () => last(vi.mocked(drawWalls).mock.calls)[1];
 async function shown(...tokens: Token[]) {
   render(<MapCanvas />);
   act(() => { useGameStore.getState().setTokens(tokens); });
-  pictures.find((p) => p.src === '/api/assets/maps/x')!.load();
+  pictures.find((p) => p.src === '/api/assets/maps/x?size=4096')!.load();
   await nextFrame();
 }
 

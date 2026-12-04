@@ -628,7 +628,7 @@ describe('where a carried token is drawn', () => {
   }
   async function shown() {
     render(<MapCanvas />);
-    pictures.find((p) => p.src === '/api/assets/maps/x')!.load();
+    pictures.find((p) => p.src === '/api/assets/maps/x?size=4096')!.load();
     show(token('tok-goblin', 'Goblin', 0, 19));
     await nextFrame();
   }
@@ -2482,7 +2482,7 @@ describe('the wall tool with no hover', () => {
   // A finger has no hover, and the corners waited for a mouse's to be drawn.
   it('draws each corner in the frame after its tap', async () => {
     render(<MapCanvas />);
-    pictures.find((p) => p.src === '/api/assets/maps/x')!.load();
+    pictures.find((p) => p.src === '/api/assets/maps/x?size=4096')!.load();
     await nextFrame();
     wallTool('Polygon');
     await nextFrame();
@@ -2497,7 +2497,7 @@ describe('the wall tool with no hover', () => {
   it('draws the walls in a colour picked under Walls in the next frame', async () => {
     h.set({ currentMap: mapWith({ wallSegments: [WALL_A] }) });
     render(<MapCanvas />);
-    pictures.find((p) => p.src === '/api/assets/maps/x')!.load();
+    pictures.find((p) => p.src === '/api/assets/maps/x?size=4096')!.load();
     await nextFrame();
     wallTool('Draw');
     await nextFrame();
@@ -2521,7 +2521,7 @@ describe('the AoE template by touch', () => {
   }
   async function shown() {
     render(<MapCanvas />);
-    pictures.find((p) => p.src === '/api/assets/maps/x')!.load();
+    pictures.find((p) => p.src === '/api/assets/maps/x?size=4096')!.load();
     await nextFrame();
     fireEvent.click(screen.getByRole('button', { name: 'Spell area' }));
   }
@@ -2594,7 +2594,7 @@ describe('the ruler by touch', () => {
   }
   async function shown() {
     render(<MapCanvas />);
-    pictures.find((p) => p.src === '/api/assets/maps/x')!.load();
+    pictures.find((p) => p.src === '/api/assets/maps/x?size=4096')!.load();
     await nextFrame();
     fireEvent.click(screen.getByRole('button', { name: 'Measure' }));
   }

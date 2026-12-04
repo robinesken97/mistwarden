@@ -2,7 +2,7 @@
 /**
  * How this device draws the table: the fog's mist, the dice animation,
  * token names, whether carried lights follow a token while it is dragged,
- * and whether spell areas move.
+ * whether spell areas move, and how sharp large map pictures load.
  * Each choice stays on the device that made it (localStorage), so a slow
  * tablet can go flat while the laptop keeps the mist. The desk layout opens
  * it from the header (DisplaySettingsButton), the compact one from More.
@@ -18,6 +18,7 @@ import { optionalStorage } from '@/utils/optionalStorage';
 import { DICE_MODE_KEY, diceMode, FOG_MIST_EVENT, FOG_MIST_KEY, FOG_MIST_MODES, fogMistMode, type FogMistMode } from './DiceOverlay';
 import { lightsFollowDrag, setLightsFollowDrag } from './map/lightsFollow';
 import { animateAreas, setAnimateAreas } from './map/areaAnimation';
+import { mapDetailLight, setMapDetailLight } from './map/mapPictureLevel';
 import { hpNumbersShown, setHpNumbersShown, setTokenNameMode, tokenNameMode, TOKEN_NAME_MODES, type TokenNameMode } from './map/namePlates';
 
 export const DISPLAY_SETTINGS_LABEL = 'Display on this device';
@@ -37,9 +38,11 @@ export function DisplaySettings() {
   const namesId = useId();
   const areasId = useId();
   const hpId = useId();
+  const detailId = useId();
   const [follow, setFollow] = useState(lightsFollowDrag);
   const [hpNumbers, setHpNumbers] = useState(hpNumbersShown);
   const [animate, setAnimate] = useState(animateAreas);
+  const [light, setLight] = useState(mapDetailLight);
   return (
     <div className="space-y-3">
       <div>
@@ -110,6 +113,16 @@ export function DisplaySettings() {
           describedBy={`${areasId}-help`}
         />
         <p id={`${areasId}-help`} className="mt-1 text-xs text-ink-muted">Fire flickers and frost drifts in a placed area. Off, or with reduced motion, they hold still.</p>
+      </div>
+      <div>
+        <ChoiceSegments
+          label="Large map pictures"
+          value={light ? 'light' : 'full'}
+          onChange={(v) => { setLight(v === 'light'); setMapDetailLight(v === 'light'); }}
+          options={[['full', 'Sharp'], ['light', 'Light']]}
+          describedBy={`${detailId}-help`}
+        />
+        <p id={`${detailId}-help`} className="mt-1 text-xs text-ink-muted">A large map loads a smaller copy first and a sharper one as you zoom in. Light keeps the smaller copy, for a device that struggles. A sharper copy already loaded stays until the map is opened again.</p>
       </div>
     </div>
   );

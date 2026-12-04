@@ -13,6 +13,7 @@
 import { useEffect, useRef } from 'react';
 import { effectiveDpr } from './map/layerCanvas';
 import { drawGrid, GRID_LOOK_DEFAULT } from './map/layers/drawGrid';
+import { FIRST_LEVEL, pictureAddress } from './map/mapPictureLevel';
 
 const PREVIEW_PX = 280;
 
@@ -104,7 +105,8 @@ export default function MapGridPreview({
       });
       cx.restore();
     };
-    img.src = imageUrl;
+    // A 280-pixel preview needs no more than the first level of a large picture.
+    img.src = pictureAddress(imageUrl, FIRST_LEVEL);
   }, [imageUrl, width, height, gridSize, zoom, dpr, gridType, gridOffsetX, gridOffsetY]);
 
   return (
