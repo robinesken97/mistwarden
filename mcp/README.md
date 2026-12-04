@@ -138,7 +138,8 @@ Every delete also needs a recent backup (below), whatever the switches.
   sharing. The descriptions of
   the write tools ask the assistant to call it before a batch of changes. On
   the local test stack an export of a small campaign took about 0.01 s
-  (220 KB with one 4096 px picture); it grows with the size of the pictures.
+  (220 KB with one 4096 px picture); it grows with the size of the pictures,
+  which the server keeps up to its `MAP_PICTURE_MAX_SIDE` setting.
   The server allows only a few exports per hour, so call it once per batch,
   not before every change.
 - **GM-only by default.** The tools that show something to the players at
@@ -282,8 +283,9 @@ to check it before the session.
   build went wrong; deleting is possible only for what this server created.
 - **Rate limits** per address: 300 requests a minute in general, 30 uploads a
   minute, a few exports an hour.
-- **Pictures** larger than 4096 px on a side are shrunk by the server when
-  stored; the map keeps the grid of the original. 1 to 500 squares a side,
+- **Pictures** larger than the server's `MAP_PICTURE_MAX_SIDE` setting (4096 px
+  by default, `mapPictureMaxSide` in `/api/config`) on a side are shrunk by the
+  server when stored; the map keeps the grid of the original. 1 to 500 squares a side,
   10 to 500 pixels a square, 5,000 walls, 200 lights and 1,000 tokens a map,
   200 notes a campaign.
 - **Uploaded token pictures** are campaign pictures, like those uploaded in
