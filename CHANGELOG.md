@@ -82,7 +82,6 @@ Fixes from the first table test of 1.1.0.
 
 ### Changed (the Mistwarden name)
 
-- **Everyone signs in once more after the upgrade.** The session cookie is now `mistwarden.sid`; the old `cozyvtt.sid` is no longer read, and signing out clears it. The MCP server's saved sign-in stops working too: sign it in again.
 - Campaign exports are `.mistwarden` files. `.cozyvtt` archives from earlier versions still import.
 - Exported character files carry `mistwardenVersion`; files with the old `cozyVttVersion`, such as those in `Examples/`, still import.
 - An instance whose name was still the old default, `CozyVTT`, is renamed `Mistwarden` (Admin Panel → Settings). A name you chose stays.
