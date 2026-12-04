@@ -42,9 +42,12 @@ export function rollKindLabel(roll: { kind?: string | null; label?: string | nul
   return { kind: null, label: bare };
 }
 
+// A JSON column: an old or imported row may come without `rolls`.
+const diceOf = (breakdown: DiceRollBreakdown | undefined) => (Array.isArray(breakdown?.rolls) ? breakdown.rolls.filter((r) => r.type === 'dice') : []);
+
 /** Advantage or disadvantage: only a roll of exactly 2d20 keeping one. */
 export function rollMode(breakdown: DiceRollBreakdown | undefined): 'advantage' | 'disadvantage' | null {
-  const dice = breakdown?.rolls.filter((r) => r.type === 'dice') ?? [];
+  const dice = diceOf(breakdown);
   if (dice.length !== 1) return null;
   const m = (dice[0].notation ?? '').match(/^2d20k([hl])1$/i);
   if (!m) return null;
@@ -62,7 +65,7 @@ export function displayExpression(expression: string, breakdown?: DiceRollBreakd
  */
 export function critText(kind: RollKind | null, breakdown: DiceRollBreakdown | undefined): { text: string; tone: 'success' | 'danger'; face: 20 | 1 } | null {
   if (kind === 'damage') return null;
-  const dice = breakdown?.rolls.filter((r) => r.type === 'dice') ?? [];
+  const dice = diceOf(breakdown);
   if (dice.length !== 1 || dice[0].sides !== 20) return null;
   const kept = dice[0].kept ?? dice[0].results ?? [];
   if (kept.length !== 1) return null;

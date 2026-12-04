@@ -575,8 +575,8 @@ export const STATE_HUES = {
   warning: '191 129 20',
   info: '37 99 190',
   // The dice log's damage and check rolls (rollKinds.ts).
-  damage: '219 39 119',
-  check: '8 145 178',
+  damage: '200 60 140',
+  check: '30 150 160',
 } as const;
 
 /**
