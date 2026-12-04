@@ -241,6 +241,18 @@ const currencySchema = z.object({
 });
 
 /**
+ * A sheet row's link to the Item or Spell Library (services/itemLinks.ts):
+ * the row it was added from, the row whose fields were last applied (a
+ * campaign's override of it, where there is one), and that row's updatedAt
+ * then, so the sheet can tell when the library changed since.
+ */
+const libraryId = z.string().max(36).regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, 'A library link is an id');
+const libraryLink = {
+  libraryAppliedId: libraryId.optional(),
+  librarySyncedAt: z.string().max(40).refine((s) => !Number.isNaN(Date.parse(s)), 'librarySyncedAt is a date and time').optional(),
+};
+
+/**
  * Inventory item
  * Most fields optional for quick item addition
  */
@@ -253,7 +265,10 @@ const inventoryItemSchema = z.object({
   equipped: z.boolean().optional(),
   requiresAttunement: z.boolean().optional(),
   attuned: z.boolean().optional(),
+  /** In gold pieces: an Item Library cost of costCp copper is costCp / 100. */
   value: z.number().min(0).optional(),
+  libraryItemId: libraryId.optional(),
+  ...libraryLink,
 });
 
 /**
@@ -296,6 +311,8 @@ const spellSchema = z.object({
   prepared: z.boolean(),
   ritual: z.boolean(),
   concentration: z.boolean(),
+  librarySpellId: libraryId.optional(),
+  ...libraryLink,
 });
 
 /**
