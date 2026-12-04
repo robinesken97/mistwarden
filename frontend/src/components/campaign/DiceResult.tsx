@@ -1,6 +1,7 @@
 import { Fragment, type ReactNode } from 'react';
 import { motion } from 'framer-motion';
-import { Dices, User, Target } from 'lucide-react';
+import { Dices, User, Target, Lock } from 'lucide-react';
+import { StatusPill } from '@/components/ui';
 import type { DiceRollDetail, DiceRolledEvent } from '@/types';
 import { cn } from '@/utils/cn';
 
@@ -34,7 +35,13 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
    */
   // A deleted account's rolls stay in the history with no one attached.
   const roller = userName ?? 'a deleted account';
-  const subject = characterName || userName || 'A deleted account';
+  // A GM's copy of a roll for a token kept from the table carries its own
+  // name (`realName`, never in a player's copy): shown in place of the
+  // placeholder, marked "(hidden)". Keyed on the field alone, so a secret
+  // initiative roll that keeps the real name in `characterName` is unchanged.
+  const realName = roll.realName || null;
+  const subject = realName ?? (characterName || userName || 'A deleted account');
+  const hiddenMark = realName && <span className="font-normal text-ink-muted"> (hidden)</span>;
   const attribution = characterName
     // Once the heading is a character, "(You)" would read as *being* them, so
     // the tag names the action instead: who pressed the button, not who it is.
@@ -119,11 +126,12 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
   };
 
   /**
-   * The compact layout's log, where a sheet half a phone's height should show
-   * several rolls: two lines a roll. The first says whose it is, what for and
-   * when; the second the expression and its working, the dice as plain text
-   * with a dropped die struck through. The total stands beside both, large.
-   * Long lines are cut short on the screen and read in full.
+   * The Dice panel's log: one grid a roll, every cell on one axis. Line 1
+   * says whose it is and what for, the time beside it on the same baseline;
+   * line 2 the expression and its working, the dice as plain text with a
+   * dropped die struck through. The total stands right of both, centred over
+   * them, in a column three digits wide so totals line up down the log.
+   * Nothing is cut short: a long name, purpose or row of dice wraps.
    */
   if (dense) {
     const crits = [
@@ -135,49 +143,46 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
         initial={{ opacity: 0, y: -10, scale: 0.95 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ duration: 0.3, ease: 'easeOut' }}
-        className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 rounded-md border ${getBorderColor()} ${getBgColor()} px-2 py-px`}
+        className={`grid grid-cols-[minmax(0,1fr)_auto_auto] items-baseline gap-x-u12 gap-y-u4 rounded-md border ${getBorderColor()} ${getBgColor()} px-u12 py-u8`}
       >
-        <div className="min-w-0 text-xs leading-4">
-          <div className="flex items-center gap-1">
-            {/* Who keeps its width up to two thirds of the line, so it is
-                cut only when it is that long, from its end, another's
-                "(rolled by …)" going before the name does. Your own roll's
-                tag is read out and not shown: the line says whose it is
-                already. */}
-            <span className="min-w-0 max-w-[65%] shrink-0 truncate text-ink-secondary">
-              <span className="font-medium text-ink">{subject}</span>
-              {attribution && <span className={isCurrentUser ? 'sr-only' : undefined}> {attribution}</span>}
+        {/* Your own roll's tag is read out and not shown: the line says whose it is already. */}
+        <div className="col-start-1 row-start-1 min-w-0 text-sm leading-5 text-ink-secondary [overflow-wrap:anywhere]">
+          <span className="font-medium text-ink">{subject}</span>
+          {hiddenMark}
+          {attribution && <span className={isCurrentUser ? 'sr-only' : undefined}> {attribution}</span>}
+          {secret && (
+            <>
+              {' '}
+              <span title={secretTitle} className="inline-block align-top">
+                <StatusPill tone="muted" icon={Lock}>
+                  Secret
+                  {secretWhose && <span className="sr-only">{secretWhose}</span>}
+                </StatusPill>
+              </span>
+            </>
+          )}
+          {purpose && (
+            <span>
+              {/* The dot goes to the next line with the purpose, never alone at the end of one. */}
+              {' '}
+              <span aria-hidden="true">·{'\u00a0'}</span>
+              {purpose}
             </span>
-            {secret && (
-              <span className="shrink-0 rounded-sm bg-ink/10 px-1 text-ink-muted" title={secretTitle}>
-                🔒 Secret
-                {secretWhose && <span className="sr-only">{secretWhose}</span>}
-              </span>
-            )}
-            {/* What for gives way on a narrow line; the name, the Secret mark
-                and the time keep their width. */}
-            {purpose && (
-              <span className="min-w-0 shrink truncate text-ink-secondary">
-                <span aria-hidden="true">· </span>
-                {purpose}
-              </span>
-            )}
-            <span className="ml-auto shrink-0 pl-1 text-ink-muted">{formatTimestamp(timestamp)}</span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <span className="shrink-0 font-mono text-ink">{expression}</span>
-            <span className="min-w-0 truncate font-mono text-ink-secondary">{workingOf(breakdown?.formula, detail)}</span>
-            {crits.map((crit) => (
-              <span key={crit.said} className={`shrink-0 font-bold ${crit.ink}`}>
-                <span aria-hidden="true">{crit.shown}</span>
-                <span className="sr-only">{crit.said}</span>
-              </span>
-            ))}
-          </div>
+          )}
         </div>
-        {/* A column as wide as three digits whatever the total, so the time
-            beside it stands at the same place in every entry. */}
-        <span className={`min-w-10 text-right text-xl leading-7 font-bold tabular-nums ${getResultColor()}`}>
+        <span className="col-start-2 row-start-1 whitespace-nowrap text-xs text-ink-muted">{formatTimestamp(timestamp)}</span>
+        <div className="col-span-2 col-start-1 row-start-2 min-w-0 font-mono text-sm leading-5 [overflow-wrap:anywhere]">
+          <span className="text-ink">{expression}</span>
+          {' '}
+          <span className="text-ink-secondary">{workingOf(breakdown?.formula, detail)}</span>
+          {crits.map((crit) => (
+            <span key={crit.said} className={`ml-u8 whitespace-nowrap font-sans text-sm font-bold ${crit.ink}`}>
+              <span aria-hidden="true">{crit.shown}</span>
+              <span className="sr-only">{crit.said}</span>
+            </span>
+          ))}
+        </div>
+        <span className={`col-start-3 row-span-2 row-start-1 min-w-[3ch] self-center text-right text-2xl leading-8 font-bold tabular-nums ${getResultColor()}`}>
           <span className="sr-only">= </span>
           {result}
         </span>
@@ -195,10 +200,11 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
       {/* Header: User, Character, Purpose */}
       <div className="flex items-start justify-between mb-2">
         <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 mb-1">
+          <div className="flex flex-wrap items-center gap-x-2 mb-1">
             <User className="w-4 h-4 shrink-0 text-ink-secondary" />
-            <span className="font-medium text-sm text-ink truncate">
+            <span className="min-w-0 font-medium text-sm text-ink [overflow-wrap:anywhere]">
               {subject}
+              {hiddenMark}
               {/* Every secret roll in the list is labelled, whoever is looking.
                   It used to be marked only on someone *else's* roll — the GM's
                   audit view — which left your own secret rolls indistinguishable
@@ -213,7 +219,7 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
               )}
             </span>
             {attribution && (
-              <span className="text-xs text-ink-secondary truncate">
+              <span className="text-xs text-ink-secondary">
                 {attribution}
               </span>
             )}
@@ -222,7 +228,7 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
           {purpose && (
             <div className="flex items-center gap-1 text-xs text-ink-secondary">
               <Target className="w-3 h-3 shrink-0" />
-              <span className="truncate">{purpose}</span>
+              <span className="min-w-0 [overflow-wrap:anywhere]">{purpose}</span>
             </div>
           )}
         </div>

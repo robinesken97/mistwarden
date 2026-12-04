@@ -906,7 +906,7 @@ export default function DiceRoller() {
           // Oldest at the top, newest at the bottom, like the chat panel beside
           // it. `shownRolls` is newest-first in state, so this reverses a copy
           // rather than mutating it.
-          <div className={compact ? 'space-y-1' : 'space-y-1.5'}>
+          <div className={compact ? 'space-y-u4' : 'space-y-u8'}>
             {[...shownRolls].reverse().map((roll) => (
               <DiceResult
                 key={rollKey(roll)}

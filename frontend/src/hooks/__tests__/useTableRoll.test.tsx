@@ -17,7 +17,7 @@ let socket: { rollDice: typeof rollDice } | null = { rollDice };
 
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast }) }));
 
-import { useTableRoll } from '../useTableRoll';
+import { tokenRollFields, useTableRoll } from '../useTableRoll';
 
 beforeEach(() => {
   showToast.mockReset();
@@ -72,4 +72,10 @@ it('sends nothing the dice cannot roll, and says why as the server would', async
   expect(made).toBe(false);
   expect(rollDice).not.toHaveBeenCalled();
   expect(showToast).toHaveBeenCalledWith('Roll not made: Invalid dice expression: Missing an operator between "1d8" and "slashing"', 'error');
+});
+
+it('names a token for a roll only with its map, never with a null', () => {
+  expect(tokenRollFields('tok-1', 'map-1')).toEqual({ tokenId: 'tok-1', mapId: 'map-1' });
+  expect(tokenRollFields('tok-1', null)).toEqual({});
+  expect(tokenRollFields(undefined, 'map-1')).toEqual({});
 });

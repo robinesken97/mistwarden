@@ -34,3 +34,11 @@ export function useTableRoll(
     return answer.ok;
   }, [socket, showToast]);
 }
+
+/**
+ * The fields that name the token a roll is made for: both or neither, since
+ * the server takes a token only with its map (and refuses a null in either).
+ */
+export function tokenRollFields(tokenId: string | null | undefined, mapId: string | null | undefined): Pick<DiceRollEvent, 'tokenId' | 'mapId'> {
+  return tokenId && mapId ? { tokenId, mapId } : {};
+}

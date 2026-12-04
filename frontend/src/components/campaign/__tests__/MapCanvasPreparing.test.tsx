@@ -445,7 +445,7 @@ describe('on a map being prepared', () => {
     fireEvent.click(screen.getByText('Roll...'));
     fireEvent.change(screen.getByPlaceholderText('e.g. 2d6+3'), { target: { value: '1d20' } });
     await act(async () => { fireEvent.click(screen.getByTitle('Roll')); });
-    expect(sentOf('dice.roll')).toEqual([expect.objectContaining({ expression: '1d20', secret: true })]);
+    expect(sentOf('dice.roll')).toEqual([expect.objectContaining({ expression: '1d20', secret: true, tokenId: 'tok-lich', mapId: 'map-prepared' })]);
   });
 });
 
@@ -456,7 +456,7 @@ describe('a stat block card’s roll buttons', () => {
   it('roll as the token menu’s Roll... does, secret while the GM prepares', async () => {
     const [fromMenu, fromCard] = await biteBothWays();
     expect(fromCard).toEqual(fromMenu);
-    expect(fromCard).toEqual(expect.objectContaining({ expression: '1d20+4', purpose: 'Bite Attack', characterName: 'Wolf', secret: true }));
+    expect(fromCard).toEqual(expect.objectContaining({ expression: '1d20+4', purpose: 'Bite Attack', characterName: 'Wolf', secret: true, tokenId: 'tok-wolf', mapId: 'map-prepared' }));
   });
 
   // The card the click brings up holds Stat block while the pointer still rests on the token.
@@ -493,7 +493,9 @@ describe('a stat block card’s roll buttons', () => {
     h.set({ viewedMap: TABLE });
     const [fromMenu, fromCard] = await biteBothWays();
     expect(fromCard).toEqual(fromMenu);
-    expect(fromCard.secret).toBeUndefined();
+    // Left to the server, which keeps a hidden token's roll secret: it is told the token.
+    expect(fromCard).not.toHaveProperty('secret');
+    expect(fromCard).toEqual(expect.objectContaining({ tokenId: 'tok-wolf', mapId: 'map-table' }));
   });
 });
 
@@ -508,7 +510,8 @@ describe("on the table's map", () => {
     fireEvent.change(screen.getByPlaceholderText('e.g. 2d6+3'), { target: { value: '1d20' } });
     await act(async () => { fireEvent.click(screen.getByTitle('Roll')); });
     const [roll] = sentOf('dice.roll') as Array<{ secret?: boolean }>;
-    expect(roll.secret).toBeUndefined();
+    expect(roll).not.toHaveProperty('secret');
+    expect(roll).toEqual(expect.objectContaining({ tokenId: 'tok-lich', mapId: 'map-table' }));
   });
 
   it('offers Player Preview', () => {
