@@ -13,6 +13,7 @@ import { useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEve
 import { Pipette, User, X, type LucideIcon } from 'lucide-react';
 import { cn } from '@/utils/cn';
 import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
+import { Select } from '@/components/ui/Input';
 
 /** A caption above its control: 12 px sentence case, muted; a value may sit at its right. */
 export function Caption({ children, value, slider = false, id }: { children: ReactNode; value?: ReactNode; slider?: boolean; id?: string }) {
@@ -206,9 +207,9 @@ export function CardSelect({ label, value, onChange, children }: { label: string
   return (
     <>
       <Caption>{label}</Caption>
-      <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} className="input-cozy w-full shrink-0 text-sm pointer-coarse:text-base">
+      <Select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} className="shrink-0 text-sm pointer-coarse:text-base">
         {children}
-      </select>
+      </Select>
     </>
   );
 }
@@ -400,7 +401,8 @@ export function RailCard({ title, label = title, icon: Icon, onClose, closeLabel
       )}
     >
       <div className={cn('flex shrink-0 flex-col', strip ? 'pt-1' : 'pt-1')}>
-        <div className="-mr-3 flex items-center gap-2">
+        {/* The X's 20-px icon, centred in its 40-px box (44 on a touch screen), ends on the content edge, 16 px in like the title. */}
+        <div className="-mr-2.5 pointer-coarse:-mr-3 flex items-center gap-u8">
           {Icon && <Icon className="size-5 shrink-0 text-spirit-ink" aria-hidden="true" />}
           <h3 className="m-0 min-w-0 flex-1 truncate font-heading text-lg leading-6 font-bold text-brand-ink">{title}</h3>
           <button
@@ -415,7 +417,8 @@ export function RailCard({ title, label = title, icon: Icon, onClose, closeLabel
         </div>
         {tabs}
       </div>
-      <div ref={bodyCue} data-card-body="" className={cn('-mx-4 flex min-h-0 flex-col gap-2 overflow-y-auto overscroll-contain px-4 pt-2 pb-4', scrollFade(more))}>
+      {/* Its scroll padding brings a focused control in with its ring, not cut off at the edge. */}
+      <div ref={bodyCue} data-card-body="" className={cn('-mx-u16 flex min-h-0 flex-col gap-u8 overflow-y-auto overscroll-contain scroll-py-u8 px-u16 pt-u8 pb-u16', scrollFade(more))}>
         {children}
       </div>
     </section>

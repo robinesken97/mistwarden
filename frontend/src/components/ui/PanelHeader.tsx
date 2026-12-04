@@ -25,13 +25,15 @@ export interface PanelHeaderProps {
   actions?: React.ReactNode;
   /** 'panel' is the side column's 52-px row, 'dock' the phone dock's 44. */
   size?: 'panel' | 'dock';
+  /** The heading's id, for a dialog or region it names (aria-labelledby). */
+  titleId?: string;
   className?: string;
 }
 
-export function PanelHeader({ title, count, countLabel, actions, size = 'panel', className }: PanelHeaderProps) {
+export function PanelHeader({ title, count, countLabel, actions, size = 'panel', titleId, className }: PanelHeaderProps) {
   return (
     <div className={cn('flex shrink-0 items-center gap-u8 pl-u16 pr-u4 border-b border-ink/10', size === 'dock' ? 'h-11' : 'h-13', className)}>
-      <h2 className="min-w-0 flex-1 truncate font-heading text-xl font-bold text-brand-ink">{title}</h2>
+      <h2 id={titleId} className="min-w-0 flex-1 truncate font-heading text-xl font-bold text-brand-ink">{title}</h2>
       {count !== undefined && <span className="shrink-0 text-[0.8125rem] text-ink-muted" aria-label={countLabel}>{count}</span>}
       {actions}
     </div>

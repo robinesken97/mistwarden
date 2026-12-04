@@ -8,6 +8,7 @@
 import { useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { useCampaignSpellsQuery } from '@/hooks/queries';
+import { Select } from '@/components/ui';
 import { areaInWords, levelInWords, spellAoE, withFallbackArea, type SpellAoE } from '@/utils/spells';
 
 /** How many matches the list shows at once; a search narrows the rest. */
@@ -16,12 +17,12 @@ const SHOWN = 40;
 export default function SpellAreaPicker({ campaignId, onPick }: { campaignId: string; onPick: (aoe: SpellAoE) => void }) {
   const [open, setOpen] = useState(false);
   return (
-    <div className="flex shrink-0 flex-col gap-2">
+    <div className="flex shrink-0 flex-col gap-u8">
       <button
         type="button"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
-        className="flex min-h-10 pointer-coarse:min-h-11 items-center gap-2 self-start text-sm font-medium text-brand-ink hover:underline"
+        className="flex min-h-10 pointer-coarse:min-h-11 items-center gap-u8 self-start text-sm font-medium text-brand-ink hover:underline"
       >
         {open ? <ChevronDown className="size-4" aria-hidden="true" /> : <ChevronRight className="size-4" aria-hidden="true" />}
         From spell…
@@ -52,13 +53,14 @@ function SpellSearch({ campaignId, onPick }: { campaignId: string; onPick: (aoe:
         aria-label="Spell name"
         className="input-cozy h-10 pointer-coarse:h-11 w-full text-sm pointer-coarse:text-base"
       />
-      <select aria-label="Spell level" value={level} onChange={(e) => setLevel(e.target.value)} className="input-cozy w-full text-sm pointer-coarse:text-base">
+      <Select aria-label="Spell level" value={level} onChange={(e) => setLevel(e.target.value)} className="text-sm pointer-coarse:text-base">
         <option value="">All levels</option>
         {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((l) => <option key={l} value={l}>{levelInWords(l)}</option>)}
-      </select>
+      </Select>
       {spells.isLoading && <p className="text-xs text-stone-gray">Loading spells...</p>}
       {spells.isSuccess && matches.length === 0 && <p className="text-xs text-stone-gray">No spell of that name.</p>}
-      <ul aria-label="Spells" className="max-h-48 overflow-y-auto overscroll-contain space-y-0.5">
+      {/* Its focus rings drawn inside the buttons: the list scrolls, which would cut off a ring outside them. */}
+      <ul aria-label="Spells" className="max-h-48 overflow-y-auto overscroll-contain space-y-u4">
         {matches.slice(0, SHOWN).map((listed) => {
           const spell = withFallbackArea(listed, spells.data ?? []);
           const aoe = spellAoE(spell);
@@ -68,7 +70,7 @@ function SpellSearch({ campaignId, onPick }: { campaignId: string; onPick: (aoe:
                 type="button"
                 disabled={!aoe}
                 onClick={() => aoe && onPick(aoe)}
-                className="touch-target w-full text-left px-2 py-1 rounded-sm text-xs hover:bg-moss-green/10 disabled:opacity-50 disabled:hover:bg-transparent"
+                className="touch-target w-full text-left px-u8 py-u4 rounded-sm text-xs hover:bg-moss-green/10 disabled:opacity-50 disabled:hover:bg-transparent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
               >
                 <span className="block font-medium text-ink">{spell.name}</span>
                 <span className="block text-ink-muted">{spell.area ? areaInWords(spell.area) : 'no area'}</span>

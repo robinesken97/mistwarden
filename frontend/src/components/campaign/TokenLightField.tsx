@@ -67,7 +67,7 @@ export default function TokenLightField({ value, onChange, disabled }: TokenLigh
 
   return (
     <div className="mb-3">
-      <label className="flex items-center gap-2 cursor-pointer">
+      <label className="touch-target flex items-center gap-2 cursor-pointer">
         <input
           type="checkbox"
           checked={lit}

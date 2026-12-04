@@ -17,6 +17,11 @@ it('titles a panel with a heading, then its count, then the actions', () => {
   expect(classesOf(heading)).toContain('flex-1');
 });
 
+it('gives its heading the id a dialog is labelled by', () => {
+  render(<section role="dialog" aria-labelledby="tm-title"><PanelHeader title="Token Manager" titleId="tm-title" /></section>);
+  expect(screen.getByRole('dialog', { name: 'Token Manager' })).toBeInTheDocument();
+});
+
 it('shows a count of 0 and leaves it out when there is none', () => {
   const { rerender } = render(<PanelHeader title="Scenes" count={0} />);
   expect(screen.getByText('0')).toBeInTheDocument();

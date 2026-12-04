@@ -67,14 +67,14 @@ describe('Modal on a phone', () => {
 
   it('keeps 8 px from the screen edge on a phone and 16 px from sm up', () => {
     const { margin } = show();
-    expect(classes(margin)).toEqual(expect.arrayContaining(['p-2', 'sm:p-4']));
-    expect(classes(margin)).not.toContain('p-4');
+    expect(classes(margin)).toEqual(expect.arrayContaining(['p-u8', 'sm:p-u16']));
+    expect(classes(margin)).not.toContain('p-u16');
   });
 
   it('pads 16 px on a phone and 24 px from sm up', () => {
     const { dialog } = show();
-    expect(classes(dialog)).toEqual(expect.arrayContaining(['p-4', 'sm:p-6']));
-    expect(classes(dialog)).not.toContain('p-6');
+    expect(classes(dialog)).toEqual(expect.arrayContaining(['p-u16', 'sm:p-u24']));
+    expect(classes(dialog)).not.toContain('p-u24');
   });
 
   it('takes its height from what the browser shows', () => {
@@ -94,9 +94,11 @@ describe('Modal on a phone', () => {
     expect(classes(footer)).toEqual(expect.arrayContaining(['flex', 'flex-wrap', 'sm:flex-nowrap', 'justify-end']));
   });
 
-  it('gives its X 44 px on a touch screen, with the X centred in it', () => {
+  it('gives its X 44 px on a touch screen around its drawn box, its icon on the padding edge', () => {
     show();
     const close = screen.getByRole('button', { name: 'Close dialog' });
-    expect(classes(close)).toEqual(expect.arrayContaining(['touch-target', 'pointer-coarse:[&>svg]:mx-auto', 'p-2']));
+    // touch-hit keeps the 36-px box (p-2 round a 20-px icon) and adds the 44-px area; -mr-2 hangs the padding past the edge.
+    expect(classes(close)).toEqual(expect.arrayContaining(['touch-hit', 'p-2', '-mr-2']));
+    expect(classes(close)).not.toContain('touch-target');
   });
 });

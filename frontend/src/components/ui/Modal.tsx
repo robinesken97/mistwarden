@@ -97,10 +97,11 @@ export default function Modal({
 
           {/* Dialog. On a phone (below sm) its margin is 8 px where it was
               16, its padding 16 px where it was 24, and its footer's buttons
-              wrap; from sm up it is laid out as it always was.
+              wrap; from sm up it is laid out as it always was. Paddings and
+              gaps are on the panel spacing scale.
               Its height is a share of what the browser shows (dvh), so a
               phone's toolbar never covers its foot. */}
-          <div className={cn('fixed inset-0 flex items-center justify-center p-2 sm:p-4', zDialog)}>
+          <div className={cn('fixed inset-0 flex items-center justify-center p-u8 sm:p-u16', zDialog)}>
             <motion.div
               ref={modalRef}
               role="dialog"
@@ -111,7 +112,7 @@ export default function Modal({
               exit={dialogExit}
               transition={{ duration: 0.2 }}
               className={cn(
-                'w-full p-4 sm:p-6 relative rounded-cozy-lg border border-brand/20 shadow-2xl',
+                'w-full p-u16 sm:p-u24 relative rounded-cozy-lg border border-brand/20 shadow-2xl',
                 'bg-surface-light/95 backdrop-blur-cozy',
                 fitViewport ? 'h-[90dvh] flex flex-col overflow-hidden' : 'max-h-[90dvh] overflow-y-auto',
                 SIZE_CLASSES[size]
@@ -121,11 +122,12 @@ export default function Modal({
               {/* Header */}
               {/* Top-aligned, so a title that wraps keeps the X level with
                   its first line: a line is 32 px, the icon chip 40, and the
-                  X's box is centred on whichever the first line is centred
-                  on. Its box ends on the right padding edge, where the
-                  footer's buttons end. */}
-              <div className="flex items-start justify-between gap-3 mb-6 shrink-0">
-                <div className="flex items-start gap-3 min-w-0">
+                  X's 36-px box is centred on whichever the first line is
+                  centred on. Its icon ends on the right padding edge, where
+                  the footer's buttons end, as the title starts on the left
+                  one (the box's 8 px of padding hang past it). */}
+              <div className="flex items-start justify-between gap-u12 mb-u24 shrink-0">
+                <div className="flex items-start gap-u12 min-w-0">
                   {Icon && (
                     <div className="p-2 rounded-lg bg-brand/10 shrink-0" aria-hidden="true">
                       <Icon className="w-6 h-6 text-brand-ink" />
@@ -136,15 +138,15 @@ export default function Modal({
                   </h2>
                 </div>
 
-                {/* 44 by 44 for a finger on a touch screen, as <Button iconOnly> is. */}
+                {/* Drawn 36 px for every pointer; a finger gets 44 (touch-hit), as the panel header's buttons do. */}
                 <button
                   type="button"
                   onClick={handleClose}
                   disabled={closeDisabled}
                   className={cn(
-                    'shrink-0 p-2 rounded-lg hover:bg-ink/10 transition-colors touch-target pointer-coarse:[&>svg]:mx-auto',
+                    'touch-hit -mr-2 shrink-0 p-2 rounded-lg hover:bg-ink/10 transition-colors',
                     'disabled:opacity-50 disabled:cursor-not-allowed focus:outline-hidden focus:ring-2 focus:ring-brand',
-                    Icon ? 'mt-0.5 pointer-coarse:-mt-0.5' : '-my-0.5 pointer-coarse:-my-1.5',
+                    Icon ? 'mt-0.5' : '-my-0.5',
                   )}
                   aria-label="Close dialog"
                 >
@@ -156,7 +158,7 @@ export default function Modal({
               {fitViewport ? <div className="flex-1 min-h-0 flex flex-col">{children}</div> : children}
 
               {/* Footer */}
-              {footer && <div className="flex flex-wrap sm:flex-nowrap gap-3 justify-end pt-4 shrink-0">{footer}</div>}
+              {footer && <div className="flex flex-wrap sm:flex-nowrap gap-u12 justify-end pt-u16 shrink-0">{footer}</div>}
             </motion.div>
           </div>
         </>
