@@ -44,7 +44,7 @@ vi.mock('@/services/api', () => ({ api: { getUser: vi.fn(), getCharacter: vi.fn(
 import DesktopTable from '../../DesktopTable';
 
 /** Whether the browser's current history entry is a sheet's. */
-const onSheetEntry = () => (window.history.state as Record<string, unknown> | null)?.cozyvttSheet === true;
+const onSheetEntry = () => (window.history.state as Record<string, unknown> | null)?.mistwardenSheet === true;
 
 /** The campaign page's address, with the page the player came from before it. */
 function arriveAt(path: string) {

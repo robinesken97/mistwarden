@@ -17,7 +17,7 @@ import { TokenLayer, TokenType } from '@/types';
 import type { FlatMenuItem } from '@/components/ui/menu';
 
 const nextFrame = () => act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
-const onSheetEntry = () => (window.history.state as Record<string, unknown> | null)?.cozyvttSheet === true;
+const onSheetEntry = () => (window.history.state as Record<string, unknown> | null)?.mistwardenSheet === true;
 
 afterEach(async () => {
   cleanup();

@@ -207,7 +207,7 @@ const invite = () => screen.queryByRole('button', { name: 'Invite Player', hidde
 const openLibrary = () => fireEvent.click(screen.getByRole('button', { name: 'Library' }));
 /** The screen turns, or the window is resized, across 1,024 px. */
 const arrange = (compact: boolean) => act(() => screenWidth.set(compact));
-const onSheetEntry = () => (window.history.state as Record<string, unknown> | null)?.cozyvttSheet === true;
+const onSheetEntry = () => (window.history.state as Record<string, unknown> | null)?.mistwardenSheet === true;
 
 /** The page, once the map's code has loaded. */
 async function openPage() {

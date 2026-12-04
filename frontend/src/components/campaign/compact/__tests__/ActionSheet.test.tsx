@@ -20,7 +20,7 @@ import ActionSheet from '../ActionSheet';
 import { SIDEWAYS_QUERY } from '@/constants/layout';
 
 const nextFrame = () => act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
-const onSheetEntry = () => (window.history.state as Record<string, unknown> | null)?.cozyvttSheet === true;
+const onSheetEntry = () => (window.history.state as Record<string, unknown> | null)?.mistwardenSheet === true;
 
 afterEach(async () => {
   cleanup();
