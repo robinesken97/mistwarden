@@ -253,9 +253,12 @@ export default function GalleryPanel() {
                     <span className="inline-flex items-center gap-u4 font-medium text-accent-ink"><Eye className="w-3.5 h-3.5" aria-hidden="true" />{p.shownToAll ? 'Shown to everyone' : `Shown to ${sharedWith(p)} ${sharedWith(p) === 1 ? 'player' : 'players'}`}</span>
                   )}
                   footer={
-                    // A chip group (decision 04.12.): pills at their own width, left-aligned, the last line ragged.
+                    // A chip group (decision 04.12.): pills at their own width, left-aligned, the last line ragged;
+                    // wrapped lines start under the first pill, not under the label.
+                    <div className="flex items-start gap-1.5">
+                    {/* py-[3px]: the pill's 2-px padding plus its 1-px border, so the label sits on the first pill line. */}
+                    <span className="shrink-0 py-[3px] text-xs text-ink-muted">Show to</span>
                     <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={`Who sees ${p.name}`} data-sweep="chips">
-                      <span className="text-xs text-ink-muted">Show to</span>
                       <button type="button" aria-pressed={!!p.shownToAll} onClick={() => toggleAll(p)} className={pill(!!p.shownToAll)}>
                         Everyone
                       </button>
@@ -267,6 +270,7 @@ export default function GalleryPanel() {
                           </button>
                         );
                       })}
+                    </div>
                     </div>
                   }
                 />
