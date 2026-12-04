@@ -67,7 +67,7 @@ import path from 'path';
 import fsp from 'fs/promises';
 import { resendDrawings } from '../services/mapDrawings';
 import { resendAreas } from '../services/mapAreas';
-import { openPracticeCampaign, resetPracticeCampaign, PRACTICE_WEATHER } from '../services/practiceCampaign';
+import { openPracticeCampaign, resetPracticeCampaign, seedPracticeTable, PRACTICE_WEATHER } from '../services/practiceCampaign';
 import { practiceCampaignLimiter } from '../middleware/practiceCampaignLimiter';
 import { currentMapChanged } from '../websocket/handlers/drawings';
 const router = Router();
@@ -301,6 +301,13 @@ router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response)
 router.post('/practice', authenticated, practiceCampaignLimiter, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { campaignId, created } = await openPracticeCampaign(req.session.userId!);
+    if (created) {
+      try {
+        await seedPracticeTable(getSocketInstance(), campaignId, req.session.userId!);
+      } catch (err) {
+        logger.warn('Practice campaign made, but its table not set', { err, campaignId });
+      }
+    }
     // SECURITY: see note in GET /api/campaigns — never embed `email` in member-facing payloads.
     const campaign = await prisma.campaign.findUnique({
       where: { id: campaignId },
@@ -333,7 +340,8 @@ router.post('/:campaignId/practice/reset', campaignGM, practiceCampaignLimiter, 
     }
 
     // The live half: the order in memory goes, and every page goes onto the
-    // new map. Best effort; the reset is saved.
+    // new map, its dice log cleared; then the order, chat and dice log are
+    // set again. Best effort; the reset is saved.
     clearCombatState(campaignId);
     currentMapChanged(campaignId);
     try {
@@ -347,8 +355,14 @@ router.post('/:campaignId/practice/reset', campaignGM, practiceCampaignLimiter, 
         campaignId, vibeSettings: atmosphere?.vibeSettings, currentVibe: atmosphere?.currentVibe ?? null, updatedBy: req.session.userId, timestamp,
       });
       broadcastToCampaign(campaignId, 'atmosphere.effect.updated', { effect: PRACTICE_WEATHER, setBy: req.session.userId, timestamp });
+      broadcastToCampaign(campaignId, 'dice.historyCleared', undefined);
     } catch (err) {
       logger.warn('Practice campaign reset, but not sent to the table', { err, campaignId });
+    }
+    try {
+      await seedPracticeTable(getSocketInstance(), campaignId, req.session.userId!);
+    } catch (err) {
+      logger.warn('Practice campaign reset, but its table not set', { err, campaignId });
     }
     await resendInitiative(campaignId, { evenWhenEmpty: true });
 

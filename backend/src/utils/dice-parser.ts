@@ -75,10 +75,10 @@ interface DiceTerm {
 }
 
 /**
- * Roll a single die
+ * Roll a single die; `random` gives a number in [0, 1), as Math.random does.
  */
-function rollDie(sides: number): number {
-  return Math.floor(Math.random() * sides) + 1;
+function rollDie(sides: number, random: () => number): number {
+  return Math.floor(random() * sides) + 1;
 }
 
 /**
@@ -129,10 +129,10 @@ function keptCount(term: DiceTerm): number {
 }
 
 /** Roll a dice term. */
-function rollDiceTerm(term: DiceTerm): DiceRoll {
+function rollDiceTerm(term: DiceTerm, random: () => number): DiceRoll {
   const results: number[] = [];
   for (let i = 0; i < term.count; i++) {
-    results.push(rollDie(term.sides));
+    results.push(rollDie(term.sides, random));
   }
 
   // Keep highest or lowest N, or drop the lowest N
@@ -282,9 +282,10 @@ const ranges: Arithmetic<Range> = {
 /**
  * Parse dice expression and calculate result
  * @param expression Dice expression like "2d6+3", "4d6kh3", "2d20kh1+5"
+ * @param random Where each die's result comes from; set results only for the practice campaign's sample rolls
  * @returns RollResult with detailed breakdown
  */
-export function rollDice(expression: string): RollResult {
+export function rollDice(expression: string, random: () => number = Math.random): RollResult {
   // Validation
   if (!expression || expression.trim().length === 0) {
     throw new DiceParserError('Empty expression');
@@ -357,7 +358,7 @@ export function rollDice(expression: string): RollResult {
         values.set(index, read);
         formulaParts.push(read.toString());
       } else {
-        const diceRoll = rollDiceTerm(read);
+        const diceRoll = rollDiceTerm(read, random);
         rolls.push(diceRoll);
         values.set(index, diceRoll.total!);
         formulaParts.push(diceRoll.total!.toString());
