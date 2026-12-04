@@ -311,7 +311,10 @@ function skip(job: ZipImportJob, file: SkippedFile): void {
   if (job.skipped.length < LISTED) job.skipped.push(file);
 }
 
-/** Import every planned picture, one after another, recording each outcome on `job`. */
+/**
+ * Import every planned picture, one after another, recording each outcome on
+ * `job`, then remove the archive at `archivePath`.
+ */
 export async function runZipImport(
   job: ZipImportJob,
   archivePath: string,
@@ -319,6 +322,7 @@ export async function runZipImport(
   options: ZipImportOptions,
   limits: AssetZipLimits = ASSET_ZIP_LIMITS
 ): Promise<void> {
+  let status: ZipImportJob['status'] = 'done';
   try {
     const known = options.allowDuplicates ? new Set<string>() : await keysInLibrary(options);
     const total = new UnpackedTotal(limits.maxUnpackedBytes);
@@ -340,14 +344,16 @@ export async function runZipImport(
       // Room for other requests between pictures.
       await nextTurn();
     }
-    job.status = 'done';
   } catch (error) {
-    job.status = 'failed';
+    status = 'failed';
     job.message = error instanceof ArchiveLimitError && error.limit === 'total'
       ? `The archive unpacks to more than ${megabytes(limits.maxUnpackedBytes)}, the most an import may. The pictures before that were imported.`
       : 'The import stopped because of an error on the server. The pictures before that were imported.';
     if (!(error instanceof ArchiveLimitError)) logger.error('Asset ZIP import failed', { err: error, jobId: job.id });
   } finally {
+    // Removed before the job reports its end, so whoever sees it end finds no archive left.
+    await fs.rm(archivePath, { force: true }).catch(() => undefined);
+    job.status = status;
     job.finishedAt = Date.now();
   }
 }
@@ -376,9 +382,7 @@ export function startZipImport(
   };
   for (const file of plan.skipped) skip(job, file);
   jobs.set(job.id, job);
-  void runZipImport(job, archivePath, plan.pictures, options).finally(() =>
-    fs.rm(archivePath, { force: true }).catch(() => undefined)
-  );
+  void runZipImport(job, archivePath, plan.pictures, options);
   return job;
 }
 

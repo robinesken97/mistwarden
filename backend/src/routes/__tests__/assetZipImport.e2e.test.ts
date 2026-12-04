@@ -263,11 +263,9 @@ describe('POST /api/assets/import-zip', () => {
     expect((await player.get(`/api/assets/import-zip/${started.body.job.id}`)).status).toBe(404);
   });
 
-  it('leaves no archive behind', async () => {
+  it('leaves no archive behind', () => {
     const dir = path.join(UPLOAD_DIR, 'temp', 'asset-zip-imports');
-    const left = () => (fs.existsSync(dir) ? fs.readdirSync(dir) : []);
-    // A job reports done before its archive's removal settles, so give that a moment.
-    for (let i = 0; i < 40 && left().length > 0; i++) await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(left()).toEqual([]);
+    // A job reports its end, and a refused import its answer, only once the archive is removed.
+    expect(fs.existsSync(dir) ? fs.readdirSync(dir) : []).toEqual([]);
   });
 });

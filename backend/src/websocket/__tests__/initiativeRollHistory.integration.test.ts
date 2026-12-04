@@ -58,6 +58,23 @@ async function placeTokens(tokens: ReturnType<typeof token>[], inOrder: string[]
 
 const connect = (who: string): Promise<ClientSocket> => server.connectAndAuth(cookies[who], campaignId);
 
+/** The next order `client` is sent whose combatants' token ids pass `test`. */
+function stateWhere(client: ClientSocket, test: (tokenIds: string[]) => boolean, timeoutMs = 3000): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      client.off('initiative.state', check);
+      reject(new Error(`stateWhere: no matching "initiative.state" within ${timeoutMs}ms`));
+    }, timeoutMs);
+    function check(state: { combatants: { tokenId: string }[] }) {
+      if (!test(state.combatants.map((c) => c.tokenId))) return;
+      clearTimeout(timer);
+      client.off('initiative.state', check);
+      resolve();
+    }
+    client.on('initiative.state', check);
+  });
+}
+
 beforeAll(async () => {
   const users = await Promise.all(['gm', 'player', 'flood'].map((name) =>
     prisma.user.create({ data: { email: email(name), passwordHash: 'not-used-by-socket-auth', displayName: `History ${name}` } })));
@@ -180,11 +197,13 @@ describe('a player\'s roll', () => {
     expect((await refused).message).toBe('You have rolled initiative for this fight already. Ask your GM to change it.');
     expect(await prisma.diceRoll.count({ where: { campaignId } })).toBe(1);
 
-    // Out of the order and back in: a new roll.
-    const removed = waitForEvent(gm, 'initiative.state');
+    // Out of the order and back in: a new roll. Waited for by what the order
+    // holds: the order the first roll sends can still be on its way, and taken
+    // for the add's, the roll below reaches the server before the add.
+    const removed = stateWhere(gm, (ids) => !ids.includes('Corvel'));
     gm.emit('initiative.remove', { tokenId: 'Corvel' });
     await removed;
-    const added = waitForEvent(gm, 'initiative.state');
+    const added = stateWhere(gm, (ids) => ids.includes('Corvel'));
     gm.emit('initiative.add', { tokenId: 'Corvel', mapId });
     await added;
     const again = waitForEvent<Rolled>(player, 'dice.rolled');

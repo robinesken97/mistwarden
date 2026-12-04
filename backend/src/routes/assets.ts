@@ -739,7 +739,11 @@ router.post(
   async (req: AuthenticatedRequest, res: Response) => {
     const archive = req.file?.path;
     let started = false;
-    const refuse = (status: number, error: string, message: string) => res.status(status).json({ error, message });
+    // The archive is removed before the answer, so whoever is refused finds none left.
+    const refuse = async (status: number, error: string, message: string) => {
+      if (archive && !started) await fs.promises.rm(archive, { force: true }).catch(() => undefined);
+      return res.status(status).json({ error, message });
+    };
     try {
       if (!archive) return refuse(400, 'Validation Error', 'No file uploaded.');
       const userId = req.session.userId!;
@@ -792,8 +796,6 @@ router.post(
     } catch (error) {
       logger.error('Error starting an asset ZIP import', { err: error });
       return refuse(500, 'Internal Server Error', 'Failed to import the archive');
-    } finally {
-      if (!started && archive) await fs.promises.rm(archive, { force: true }).catch(() => undefined);
     }
   }
 );
