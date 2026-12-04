@@ -113,9 +113,9 @@ const NOTE_TEXT = [
   '- Drawings of every kind (one only you see) and spell areas of the other shapes.',
   '- Try As player in the top bar to see the scene as the table does.',
   '',
-  'Also here: Template: river camp under Scenes, to make a scene from; Session 0 with notes under Session; the Practice handbook under Library › Documents; two gallery folders; the Bandit and Campfire token templates; the Dusk vibe and falling leaves under Atmosphere.',
+  'Also here: Template: river camp under Scenes, to make a scene from; Session 0 with notes under Table › Past Sessions (Session on a phone); the Practice handbook under Library › Documents; two gallery folders; the Bandit and Campfire token templates; the Dusk vibe and falling leaves under Atmosphere.',
   '',
-  'To try things with a player, invite a second account, then reset the campaign: the reset gives that player Practice Hero\'s token in the wilds and shows them the Sketch of the wilds.',
+  'To try things with a player, invite a second account, then reset the campaign: the reset gives that player Practice Hero and the Horse in the wilds and shows them the Sketch of the wilds.',
   '',
   'A reset keeps the members and their characters; maps, notes, the gallery, sessions, token templates, the atmosphere, spell areas, drawings and the initiative order start over.',
 ].join('\n');
@@ -473,15 +473,17 @@ export function preparePracticeMap(mapAssetId: string, creatures: Record<string,
 
 /**
  * The wilds' tokens with the links prepareMap leaves out: Practice Hero's
- * token bound to the sample character, controlled by `playerId` when there
- * is one (as the token route takes a controller: a player of the campaign),
- * and riding the Horse (by the mount rules the token routes apply).
+ * token bound to the sample character and riding the Horse (by the mount
+ * rules the token routes apply), both controlled by `playerId` when there
+ * is one (as the token route takes a controller: a player of the campaign).
+ * The Horse goes to the player too, since the token route lets a player
+ * ride only a token they control: moving the rider moves the mount.
  */
 function linkWildsTokens(tokens: Token[], heroId: string, playerId: string | null): Token[] {
   const hero = tokens.find((t) => t.name === PRACTICE_CHARACTER_NAME);
   const horse = tokens.find((t) => t.name === PRACTICE_MOUNT_NAME);
   if (!hero || !horse) throw new PracticeContentError('The wilds lack Practice Hero or the Horse');
-  const linked = tokens.map((t) => (t.id === hero.id ? { ...t, characterId: heroId, controlledBy: playerId } : t));
+  const linked = tokens.map((t) => (t.id === hero.id ? { ...t, characterId: heroId, controlledBy: playerId } : t.id === horse.id ? { ...t, controlledBy: playerId } : t));
   const refusal = mountRefusal(linked, hero, horse);
   if (refusal) throw new PracticeContentError(`Practice Hero cannot ride the Horse: ${refusal}`);
   const mounted = mount(linked, hero.id, horse.id);

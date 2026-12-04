@@ -164,9 +164,10 @@ describe('the practice campaign', () => {
     expect(hero.id).toBe(made.characters[0].id);
     expect(after.memberships.find((m) => m.userId === gm.id)!.characterIds).toEqual([hero.id]);
 
-    // The player controls Practice Hero's token, still riding the Horse, and is shown the sketch.
+    // The player controls Practice Hero's token, still riding the Horse, and the Horse (a player rides only a token they control), and is shown the sketch.
     const tokens = tokensOf(after);
     const horse = tokens.find((t) => t.name === PRACTICE_MOUNT_NAME)!;
+    expect(horse.controlledBy).toBe(player.id);
     expect(tokens.find((t) => t.name === PRACTICE_CHARACTER_NAME)).toMatchObject({
       controlledBy: player.id, characterId: hero.id, mountedOn: horse.id, position: horse.position,
     });
