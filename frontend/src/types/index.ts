@@ -1510,7 +1510,11 @@ export interface DiceRollEvent {
   expression: string;
   characterName?: string;
   purpose?: string;
+  /** Omitted: secret when the token rolled for is hidden, else public. */
   secret?: boolean;
+  /** The token rolled for, on its map: the server names the roll by it. */
+  tokenId?: string;
+  mapId?: string;
 }
 
 /** The server's answer to a `dice.roll` sent with an acknowledgement: the stored roll's id, or why not. */
@@ -1537,6 +1541,8 @@ export interface DiceRolledEvent {
   purpose: string | null;
   timestamp: string;
   secret?: boolean;
+  /** GM only: the token's own name where `characterName` is the placeholder. */
+  realName?: string | null;
 }
 
 export interface DiceRolledSecretEvent extends DiceRolledEvent {

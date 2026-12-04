@@ -23,6 +23,10 @@ export const DiceRollSchema = z.object(
       .max(MAX_ROLL_PURPOSE_LENGTH, { error: `Purpose must be ${MAX_ROLL_PURPOSE_LENGTH} characters or fewer` })
       .nullish(),
     secret: z.boolean({ error: 'secret must be true or false' }).optional(),
+    // The token rolled for, on its map: the server reads its name and
+    // whether it is hidden off the token itself (services/dice.ts).
+    tokenId: z.string({ error: 'tokenId must be text' }).max(100, { error: 'tokenId must be 100 characters or fewer' }).nullish(),
+    mapId: z.string({ error: 'mapId must be text' }).max(100, { error: 'mapId must be 100 characters or fewer' }).nullish(),
   },
   { error: 'Dice expression required' }
 );

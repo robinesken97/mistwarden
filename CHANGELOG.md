@@ -61,6 +61,11 @@ Fixes from the first table test of 1.1.0.
 
 - Zoom out goes down to the whole map: the floor of 10 % is lowered to the fit of a larger map, so a 16,000 px map fits on a tablet; **Fit map** and Ctrl/Cmd 0 fit it whole.
 
+### Changed (dice rolls for tokens, server)
+
+- `dice.roll` and `POST /api/campaigns/:id/dice-rolls` take an optional `tokenId` and `mapId`. The server then names the roll by the token: one whose name is kept from the table (obscured, name hidden, hidden or on the spirit layer) goes under "Unknown creature" whatever name the client sends, and its own name is stored in a new `DiceRoll.realName` column (migration `dice_roll_real_name`) and sent as `realName` to GMs only, live and in `GET …/dice-rolls`; a player's copy has no such key. Initiative rolls store and send it the same way. Older rolls keep a null `realName`.
+- A roll for a hidden token (`visible: false`) is secret unless the request sends `secret`, so the table is not told that something hidden acts. A player naming a token they are not sent gets an ordinary roll.
+
 ## [1.1.0] - 2026-11-29
 
 The first feature release: a map-first layout, a campaign gallery, 3D dice, hex grids, spell areas, a spell library, practice campaign with guided tours, optional AI writing help and an MCP server for building scenes. Upgrading needs no manual step; the database migrations run on start.
