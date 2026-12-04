@@ -58,6 +58,7 @@ function dataFileLabel(name: string): string {
   if (name.startsWith('creatures/')) return 'creatures';
   if (name.startsWith('token-templates/')) return 'token templates';
   if (name.startsWith('spells/')) return 'spells';
+  if (name.startsWith('items/')) return 'items';
   if (name.startsWith('assets/')) return 'picture and sound list';
   return 'settings';
 }
@@ -151,6 +152,8 @@ export async function prepareCampaignExport(
       tokenTemplates: true,
       // The campaign's own; the SRD's and the instance's have no campaign.
       spellTemplates: { orderBy: [{ name: 'asc' }, { id: 'asc' }] },
+      // The campaign's own items, hidden ones and overrides included; the instance's have no campaign.
+      itemTemplates: { orderBy: [{ name: 'asc' }, { id: 'asc' }], include: { baseItem: { select: { source: true, name: true } } } },
     },
   });
 
@@ -306,6 +309,30 @@ export async function prepareCampaignExport(
     element: spell.element,
   }));
 
+  // 5c. The campaign's own items, as the Item Library takes them. An override
+  // names its instance item by source and name, which an import on another
+  // server looks for; ids would mean nothing there.
+  const itemsData = campaign.itemTemplates.map((item) => ({
+    name: item.name,
+    source: item.source,
+    gameSystem: item.gameSystem,
+    kind: item.kind,
+    subtype: item.subtype,
+    rarity: item.rarity,
+    requiresAttunement: item.requiresAttunement,
+    attunementNote: item.attunementNote,
+    costCp: item.costCp,
+    weightLb: item.weightLb,
+    damage: item.damage,
+    properties: item.properties,
+    armorClass: item.armorClass,
+    strengthReq: item.strengthReq,
+    stealthDisadvantage: item.stealthDisadvantage,
+    description: item.description,
+    hidden: item.hidden,
+    base: item.baseItem,
+  }));
+
   // 6. Build asset manifest
   const assetManifest: Record<string, Omit<ArchivedAsset, 'filePath' | 'details'> & Partial<AssetDetails>> = {};
   for (const [id, info] of assetMap.entries()) {
@@ -375,6 +402,9 @@ export async function prepareCampaignExport(
   if (spellsData.length > 0) {
     dataFiles.push({ name: 'spells/spells.json', content: JSON.stringify(spellsData, null, 2) });
   }
+  if (itemsData.length > 0) {
+    dataFiles.push({ name: 'items/items.json', content: JSON.stringify(itemsData, null, 2) });
+  }
   const assetManifestFile = { name: 'assets/asset-manifest.json', content: JSON.stringify(assetManifest, null, 2) };
 
   // 11. Refuse an archive an import would refuse or cut, before sending any
@@ -385,6 +415,7 @@ export async function prepareCampaignExport(
     [creaturesData.length, IMPORT_LIMITS.MAX_CREATURES, 'custom creatures'],
     [tokenTemplatesData.length, IMPORT_LIMITS.MAX_TOKEN_TEMPLATES, 'token templates'],
     [spellsData.length, IMPORT_LIMITS.MAX_SPELLS, 'spells'],
+    [itemsData.length, IMPORT_LIMITS.MAX_ITEMS, 'items'],
   ] as const) {
     if (count > max) {
       throw new ExportTooLargeError(

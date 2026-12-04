@@ -25,6 +25,7 @@ import {
   CreatureTemplateSchema,
   TokenTemplateImportSchema,
   SpellTemplateImportSchema,
+  ItemTemplateImportSchema,
   type ImportToken,
 } from '../validators/campaignImport';
 import { MAP_LIMITS, GEOMETRY_MARGIN_SQUARES, wallWithinMap, lightWithinMap } from '../validators/maps';
@@ -690,5 +691,33 @@ export function prepareSpell(raw: unknown, report: ImportReport): SpellRow | nul
     gameSystem: importedGameSystem(gameSystem, `${whose}: its`, `${whose}: its game system is no longer supported, so it was imported with none.`, report),
     source: 'custom',
     area: spellAreaJson(area),
+  };
+}
+
+type ItemRow = Omit<Prisma.ItemTemplateCreateManyInput, 'id' | 'createdById' | 'campaignId' | 'baseItemId'>;
+
+/**
+ * A campaign's own item from the archive, held to what the Item Library
+ * saves, with the instance item it overrides named by source and name; or
+ * null when it cannot be stored, which is said among the warnings (the
+ * import window lists left-out maps, tokens, creatures and spells by kind).
+ */
+export function prepareItem(raw: unknown, report: ImportReport): { row: ItemRow; base: { source: string; name: string } | null } | null {
+  const fallback = 'Unnamed item';
+  const rawName = raw !== null && typeof raw === 'object' ? (raw as Record<string, unknown>).name : undefined;
+  const fitted = fitToSchema(ItemTemplateImportSchema, raw);
+  if (!fitted.ok) {
+    report.warn(`Left out item "${label(rawName, fallback)}": ${describeIssue(fitted.issue)}`);
+    return null;
+  }
+  const { gameSystem, base, ...item } = fitted.value;
+  const whose = `Item "${label(item.name, fallback)}"`;
+  sayCut(fitted.cut, (what) => report.warn(`${whose}: ${what}`));
+  return {
+    row: {
+      ...item,
+      gameSystem: importedGameSystem(gameSystem, `${whose}: its`, `${whose}: its game system is no longer supported, so it was imported with none.`, report),
+    },
+    base: base ?? null,
   };
 }

@@ -6,6 +6,7 @@
 
 import { z } from 'zod';
 import { CreateSpellSchema } from './spells';
+import { CreateItemSchema } from './items';
 import { GameSystemSchema } from './gameSystem';
 import { normaliseGameSystem } from '../legacy/gameSystemAliases';
 import { ImportVibeSettingsSchema } from './campaigns';
@@ -39,6 +40,8 @@ export const IMPORT_LIMITS = {
   MAX_TOKEN_TEMPLATES: 2000,
   // A campaign holds as many spells of its own (services/spellLibrary.ts).
   MAX_SPELLS: 2000,
+  // And as many items (services/itemLibrary.ts).
+  MAX_ITEMS: 2000,
   // How deeply a data file may nest objects and lists. An export reaches
   // six, at a map token's stat block's proficiencies; this is five times that.
   MAX_JSON_DEPTH: 32,
@@ -364,5 +367,11 @@ export type CreatureTemplateData = z.infer<typeof CreatureTemplateSchema>;
 
 /** A campaign's own spell, as the Spell Library takes one; its game system is read as a creature's is. */
 export const SpellTemplateImportSchema = CreateSpellSchema.extend({ gameSystem: z.unknown().optional() }).strip();
+/** A campaign's own item as an archive carries it: its source kept, and the instance item it overrides by source and name. */
+export const ItemTemplateImportSchema = CreateItemSchema.extend({
+  gameSystem: z.unknown().optional(),
+  source: z.string().regex(/^custom(:[a-z0-9][a-z0-9-]{0,31})?$/).catch('custom').default('custom'),
+  base: z.object({ source: z.string().max(40), name: z.string().max(200) }).nullable().optional().catch(null),
+}).strip();
 export type TokenTemplateImportData = z.infer<typeof TokenTemplateImportSchema>;
 export type AssetManifestData = z.infer<typeof AssetManifestSchema>;
