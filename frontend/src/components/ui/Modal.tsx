@@ -133,7 +133,7 @@ export default function Modal({
                   centred on. Its icon ends on the right padding edge, where
                   the footer's buttons end, as the title starts on the left
                   one (the box's 8 px of padding hang past it). */}
-              <div className="flex items-start justify-between gap-u12 mb-u24 shrink-0">
+              <div className="flex items-start justify-between gap-u12 mb-u16 shrink-0">
                 <div className="flex items-start gap-u12 min-w-0">
                   {Icon && (
                     <div className="p-2 rounded-lg bg-brand/10 shrink-0" aria-hidden="true">
