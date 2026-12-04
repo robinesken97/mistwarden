@@ -3,34 +3,42 @@ import { it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import ListRow from '../ListRow';
 
-it('is a list item with the picture, the title, the meta and the actions', () => {
-  render(
-    <ul>
-      <ListRow
-        thumbnail={<img src="x.png" alt="Map 3" className="size-14" />}
-        title="Map 3"
-        meta="Shown to everyone"
-        actions={<button type="button">Rename</button>}
-      />
-    </ul>
-  );
-  const row = screen.getByRole('listitem');
-  expect(row).toContainElement(screen.getByRole('img', { name: 'Map 3' }));
-  expect(row).toHaveTextContent('Map 3');
-  expect(row).toHaveTextContent('Shown to everyone');
-  expect(row).toContainElement(screen.getByRole('button', { name: 'Rename' }));
+const row = (extra: Partial<React.ComponentProps<typeof ListRow>> = {}) => (
+  <ul>
+    <ListRow
+      thumbnail={<img src="x.png" alt="Map 3" className="size-20" />}
+      title="Map 3"
+      actions={<button type="button">Rename</button>}
+      {...extra}
+    />
+  </ul>
+);
+
+it('is a list item with the picture, the title, the actions, the meta and the footer', () => {
+  render(row({ meta: 'Hidden from players', footer: <div role="group" aria-label="Who sees Map 3" /> }));
+  const item = screen.getByRole('listitem');
+  expect(item).toContainElement(screen.getByRole('img', { name: 'Map 3' }));
+  expect(item).toHaveTextContent('Map 3');
+  expect(item).toHaveTextContent('Hidden from players');
+  expect(item).toContainElement(screen.getByRole('button', { name: 'Rename' }));
+  expect(item).toContainElement(screen.getByRole('group', { name: 'Who sees Map 3' }));
 });
 
-it('puts the title line at the top and the meta at the foot of the picture, or the title in its middle alone', () => {
-  const { rerender } = render(<ListRow as="div" thumbnail={<span />} title="Map 3" meta="Hidden" />);
-  const column = screen.getByText('Map 3').parentElement!.parentElement!;
-  expect(column.className).toContain('justify-between');
-  rerender(<ListRow as="div" thumbnail={<span />} title="Map 3" />);
-  expect(screen.getByText('Map 3').parentElement!.parentElement!.className).toContain('justify-center');
+it('places every cell, so a row without meta keeps the footer at its foot', () => {
+  render(row({ footer: <div role="group" aria-label="pills" /> }));
+  const footerCell = screen.getByRole('group', { name: 'pills' }).parentElement!;
+  expect(footerCell.className).toContain('row-start-3');
+  expect(screen.getByRole('img').parentElement!.className).toContain('row-span-3');
+});
+
+it('puts the footer under the picture on a touch screen', () => {
+  render(row({ footer: <div role="group" aria-label="pills" /> }));
+  const classes = screen.getByRole('group', { name: 'pills' }).parentElement!.className.split(/\s+/);
+  expect(classes).toEqual(expect.arrayContaining(['pointer-coarse:col-start-1', 'pointer-coarse:col-span-2']));
 });
 
 it('wraps a long title rather than cutting it off', () => {
-  render(<ListRow as="div" thumbnail={<span />} title="A very long picture name" />);
+  render(row({ title: 'A very long picture name' }));
   const title = screen.getByText('A very long picture name');
   expect(title.className).toContain('break-words');
   expect(title.className).not.toContain('truncate');

@@ -537,7 +537,9 @@ node scripts/geometry-sweep.mjs --base http://localhost:3000 \
 in `t` is a touch screen. Findings are printed by panel and rule and written
 to `<out>/findings.json` beside a screenshot of each panel; the exit code is 1
 while there are any. CI does not run it yet: today's panels still have
-findings, which the primitives migration (`components/ui`) works through.
+findings, which the primitives migration (`components/ui`) works through; CI runs
+only `node scripts/geometry-sweep.mjs --selftest`, which checks that each rule
+still catches a made-up break.
 
 ### Checking sign-in by hand
 

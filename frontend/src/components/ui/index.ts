@@ -8,6 +8,6 @@ export { default as Field, type FieldProps, type FieldControlProps } from './Fie
 export { default as CheckChip, type CheckChipProps, type CheckChipTone } from './CheckChip';
 export { default as Tooltip, type TooltipProps } from './Tooltip';
 export { default as IconButton, type IconButtonProps, type IconButtonTone } from './IconButton';
-export { PanelHeader, SectionHeader } from './PanelHeader';
+export { PanelHeader, SectionHeader, type PanelHeaderProps, type SectionHeaderProps } from './PanelHeader';
 export { default as ListRow, type ListRowProps } from './ListRow';
 export { default as StatusPill, type StatusPillProps, type StatusPillTone } from './StatusPill';

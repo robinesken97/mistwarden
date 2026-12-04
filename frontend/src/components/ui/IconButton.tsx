@@ -44,7 +44,8 @@ const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(function IconB
       aria-label={showLabel ? undefined : label}
       className={cn(
         'touch-hit inline-flex shrink-0 items-center justify-center rounded-[10px] border border-ink/20 text-warm-gray',
-        'hover:bg-warm-amber/10 focus-visible:outline-2 focus-visible:outline-brand',
+        // No focus style of its own: the browser's ring, as the Gallery's buttons had.
+        'hover:bg-warm-amber/10',
         'disabled:opacity-50 disabled:cursor-not-allowed',
         showLabel ? 'h-8 pointer-coarse:h-9 gap-u8 px-u8 text-sm' : 'size-8 pointer-coarse:size-9',
         HOVER[tone],

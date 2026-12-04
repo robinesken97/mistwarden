@@ -29,9 +29,9 @@ it('is 32 px with a mouse, 36 on a touch screen, with a 44-px hit area and the i
   expect(classesOf(button.querySelector('svg')!)).toEqual(expect.arrayContaining(['size-4', 'pointer-coarse:size-[18px]']));
 });
 
-it('shows a focus ring for the keyboard', () => {
+it('keeps the browser’s own focus ring, as the Gallery buttons it replaced', () => {
   render(<IconButton icon={Pencil} label="Rename" />);
-  expect(classesOf(screen.getByRole('button'))).toEqual(expect.arrayContaining(['focus-visible:outline-2', 'focus-visible:outline-brand']));
+  expect(classesOf(screen.getByRole('button')).filter((c) => c.startsWith('focus'))).toEqual([]);
 });
 
 it('writes its label beside the icon when asked, and the text names it', () => {
