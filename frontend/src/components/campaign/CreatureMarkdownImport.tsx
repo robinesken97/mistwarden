@@ -117,7 +117,7 @@ export default function CreatureMarkdownImport({ onChanged }: { onChanged: () =>
           <span className="block mb-0.5">Only under heading (optional)</span>
           <input value={heading} onChange={(e) => setHeading(e.target.value)} placeholder="e.g. ## Checked Blocks" maxLength={200} className="input-cozy w-full min-h-11 text-xs" />
         </label>
-        <div className="flex flex-wrap gap-2">
+        <div className="grid grid-cols-2 gap-2">
           <Button size="sm" variant="secondary" loading={busy === 'dry'} disabled={!files.length || !sourceTag || busy !== null} onClick={() => run(true)}>
             Dry run
           </Button>

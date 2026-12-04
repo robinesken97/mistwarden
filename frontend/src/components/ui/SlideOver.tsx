@@ -21,6 +21,7 @@ import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { useCompactLayout } from '@/contexts/LayoutContext';
 import { useMotionExit } from '@/utils/motion';
 import { cn } from '@/utils/cn';
+import { PanelHeader } from './PanelHeader';
 
 export interface SlideOverProps {
   open: boolean;
@@ -205,5 +206,35 @@ export function SlideOverClose({ className, iconClassName = 'w-5 h-5', title }: 
     >
       <X className={iconClassName} aria-hidden="true" />
     </button>
+  );
+}
+
+/**
+ * A Library panel's header (Mistwarden, 2026-12-04): the tab panels'
+ * PanelHeader, its heading naming the panel, the count beside it and the X
+ * last, drawn 40 px with its icon 16 px from the edge (a finger gets 44,
+ * touch-hit), as the Token Manager's is.
+ */
+export function SlideOverHeader({ title, count, countLabel }: { title: string; count?: number; countLabel?: string }) {
+  const { titleId, close } = useSlideOver('SlideOverHeader');
+  return (
+    <PanelHeader
+      title={title}
+      titleId={titleId}
+      count={count}
+      countLabel={countLabel}
+      actions={
+        <button
+          type="button"
+          onClick={close}
+          aria-label="Close"
+          title="Close"
+          // A compact layout's sheet (finger-controls) draws it 44 px: 2 px further out keeps the icon 16 px in.
+          className="touch-hit in-[.finger-controls]:-mr-0.5 inline-flex size-10 shrink-0 items-center justify-center rounded-xl text-ink-muted hover:text-ink hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-brand"
+        >
+          <X className="w-4 h-4" aria-hidden="true" />
+        </button>
+      }
+    />
   );
 }

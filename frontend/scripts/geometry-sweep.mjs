@@ -272,12 +272,14 @@ function focusRing(rootSelector = '#wide-panel') {
   const transition = el.style.transition;
   el.style.transition = 'none';
   const st = getComputedStyle(el);
-  const outline = st.outlineStyle !== 'none' ? Number.parseFloat(st.outlineWidth) + Number.parseFloat(st.outlineOffset) : 0;
+  const outlineWidth = st.outlineStyle !== 'none' ? Number.parseFloat(st.outlineWidth) : 0;
   const shadow = Math.max(0, ...[...st.boxShadow.matchAll(/(-?[\d.]+)px (-?[\d.]+)px (-?[\d.]+)px (-?[\d.]+)px/g)].map((m) => Number.parseFloat(m[4])));
-  const ring = Math.max(outline, shadow);
+  // An outline drawn inside the box (a negative offset) is seen and reaches nothing outside it.
+  const ring = Math.max(0, outlineWidth > 0 ? outlineWidth + Number.parseFloat(st.outlineOffset) : 0, shadow);
   el.style.transition = transition;
   const name = `<${el.tagName.toLowerCase()}> ${el.getAttribute('aria-label') || (el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 40)}`;
-  if (ring <= 0) return { rule: 'focus', el: name, detail: 'no visible focus ring' };
+  if (outlineWidth <= 0 && shadow <= 0) return { rule: 'focus', el: name, detail: 'no visible focus ring' };
+  if (ring <= 0) return null;
   const r = el.getBoundingClientRect();
   const ringBox = { left: r.left - ring, right: r.right + ring, top: r.top - ring, bottom: r.bottom + ring };
   for (let a = el.parentElement; a; a = a.parentElement) {

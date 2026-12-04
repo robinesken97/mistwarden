@@ -50,7 +50,8 @@ import { SCORE_BOX_CLASS } from './npc-stat-blocks/scoreBox';
 import { ABILITY_KEYS, CHALLENGE_RATINGS, type AbilityKey } from '@/utils/rules/fifthEdition';
 import { GAME_SYSTEM_SHORT_LABELS, isGameSystem, playedGameSystem } from '@/constants/game-systems';
 import Button from '@/components/ui/Button';
-import SlideOver, { SlideOverClose, SlideOverTitle } from '@/components/ui/SlideOver';
+import SlideOver, { SlideOverHeader } from '@/components/ui/SlideOver';
+import { Input, Select } from '@/components/ui/Input';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import NoticeText from '@/components/common/NoticeText';
 import { SRD_ATTRIBUTION, SRD_MODIFIED } from '@/constants/gameContentNotices';
@@ -435,16 +436,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
       className="max-w-md bg-paper-white shadow-2xl flex flex-col"
     >
       {/* ── Header ── */}
-      <div className="flex items-center gap-3 px-5 py-4 border-b border-moss-green/20 bg-parchment/60 sticky top-0 z-10">
-        <Skull className="w-5 h-5 text-brand-ink shrink-0" />
-        <SlideOverTitle className="flex-1 text-base font-bold text-brand-ink">
-          Creature Library
-        </SlideOverTitle>
-        <span className="text-xs text-stone-gray">
-          {total} creature{total !== 1 ? 's' : ''}
-        </span>
-        <SlideOverClose className="btn-secondary p-1.5 shrink-0" iconClassName="w-4 h-4" title="Close" />
-      </div>
+      <SlideOverHeader title="Creature Library" count={total} countLabel={`${total} creature${total !== 1 ? 's' : ''}`} />
 
       {/* ── The list, with its search and filters: out of sight while the
           form is a step of its own, and kept mounted, so the control that
@@ -456,13 +448,14 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
       <div className="px-4 py-3 border-b border-moss-green/10 space-y-2">
         {/* Search bar */}
         <div className="relative">
-          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-stone-gray" />
-          <input
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 z-10 -translate-y-1/2 w-4 h-4 text-stone-gray" aria-hidden="true" />
+          <Input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search creatures..."
-            className="input-cozy w-full pl-8 text-sm"
+            aria-label="Search creatures"
+            className="pl-8 text-sm"
           />
         </div>
 
@@ -479,39 +472,41 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
         {showFilters && (
           <div className="space-y-2">
             <div className="flex gap-2">
-              <select
+              <Select
                 value={sourceFilter}
                 onChange={(e) => setSourceFilter(e.target.value)}
-                className="input-cozy text-xs flex-1"
+                aria-label="Source"
+                className="text-xs flex-1"
               >
                 {SOURCE_FILTERS.map((f) => (
                   <option key={f.value} value={f.value}>{f.label}</option>
                 ))}
-              </select>
-              <select
+              </Select>
+              <Select
                 value={crFilter}
                 onChange={(e) => setCrFilter(e.target.value)}
-                className="input-cozy text-xs w-20"
+                aria-label="Challenge rating"
+                className="text-xs w-28"
               >
                 <option value="">All CR</option>
                 {CR_OPTIONS.map((cr) => (
                   <option key={cr} value={cr}>CR {cr}</option>
                 ))}
-              </select>
+              </Select>
             </div>
             {/* Only meaningful when the campaign has a system to match. */}
             {campaignSystem && (
-              <select
+              <Select
                 aria-label="Game system filter"
                 value={matchGameSystem ? 'campaign' : 'all'}
                 onChange={(e) => setMatchGameSystem(e.target.value === 'campaign')}
-                className="input-cozy text-xs w-full"
+                className="text-xs"
               >
                 <option value="campaign">
                   {GAME_SYSTEM_SHORT_LABELS[campaignSystem]} only (this campaign)
                 </option>
                 <option value="all">All game systems</option>
-              </select>
+              </Select>
             )}
           </div>
         )}
@@ -803,7 +798,7 @@ function CreatureRow({
           type="button"
           onClick={onToggle}
           aria-expanded={isExpanded}
-          className="w-full text-left px-4 py-2.5 flex items-center gap-3"
+          className="w-full text-left px-4 py-2.5 flex items-center gap-3 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
         >
           {/* Creature avatar — image if available, colored initial otherwise */}
           {creature.imageUrl ? (
@@ -821,7 +816,7 @@ function CreatureRow({
           )}
 
           <div className="flex-1 min-w-0">
-            <div className="text-sm font-medium text-ink-black truncate">{creature.name}</div>
+            <div className="text-sm font-medium text-ink-black break-words">{creature.name}</div>
             <div className="text-xs text-stone-gray flex gap-2">
               {/* A rating kept from before on a creature of a system with none (creatureModel) stays stored, unshown. */}
               {creature.challengeRating && creatureModel(creature.gameSystem) !== 'printed' && <span>CR {creature.challengeRating}</span>}

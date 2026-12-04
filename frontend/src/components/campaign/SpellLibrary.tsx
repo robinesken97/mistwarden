@@ -12,14 +12,15 @@
 
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { BookOpen, ChevronDown, ChevronRight, Loader2, Pencil, Plus, Search, Sparkles, Trash2 } from 'lucide-react';
+import { BookOpen, ChevronDown, ChevronRight, Loader2, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import api from '@/services/api';
 import { queryKeys, useCampaignSpellsQuery } from '@/hooks/queries';
 import { apiErrorMessage } from '@/utils/errors';
 import { AREA_ELEMENTS, AREA_LIMITS, AREA_SHAPES, type AreaElement, type AreaShape } from '@/constants/areaLimits';
 import { AREA_ELEMENT_STYLES } from './map/layers/drawAreas';
-import SlideOver, { SlideOverClose, SlideOverTitle } from '@/components/ui/SlideOver';
+import SlideOver, { SlideOverHeader } from '@/components/ui/SlideOver';
+import { Input, Select } from '@/components/ui/Input';
 import NoticeText from '@/components/common/NoticeText';
 import { SRD_ATTRIBUTION, SRD_MODIFIED } from '@/constants/gameContentNotices';
 import { IMPORTED_SPELL_PREFIX, SPELL_SCOPE_LABELS, areaInWords, levelInWords, spellScope, type SpellScopeName } from '@/utils/spells';
@@ -34,8 +35,10 @@ interface SpellLibraryProps {
 
 const LEVELS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 const SHAPE_LABELS: Record<AreaShape, string> = { sphere: 'Circle', cylinder: 'Cylinder', cone: 'Cone', line: 'Line', cube: 'Cube' };
-const ROW = 'touch-target min-h-11 w-full flex items-center gap-2 px-4 py-2 text-left hover:bg-moss-green/5 transition-colors';
+const ROW = 'touch-target min-h-11 w-full flex items-center gap-2 px-4 py-2 text-left hover:bg-moss-green/5 transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand';
 const SMALL_ACTION = 'touch-target inline-flex items-center gap-1 text-xs text-brand-ink hover:underline transition-colors';
+/** New spell and the SRD import: equal columns across the panel, as the Creature Library's Create Custom row. */
+const PANEL_ACTION = 'touch-target flex min-h-10 pointer-coarse:min-h-11 items-center justify-center gap-1 rounded-cozy border border-moss-green/20 px-2 text-xs text-brand-ink hover:bg-moss-green/10 transition-colors disabled:opacity-50';
 
 /** The form's state: text fields as typed, numbers as text until saved. */
 interface Draft {
@@ -180,12 +183,7 @@ function SpellLibraryContent() {
 
   return (
     <>
-      <div className="flex items-center gap-3 px-5 py-4 border-b border-moss-green/20 bg-parchment/60 sticky top-0 z-10">
-        <Sparkles className="w-5 h-5 text-brand-ink shrink-0" aria-hidden="true" />
-        <SlideOverTitle className="flex-1 text-base font-bold text-brand-ink">Spell Library</SlideOverTitle>
-        <span className="text-xs text-stone-gray">{shown.length} spell{shown.length === 1 ? '' : 's'}</span>
-        <SlideOverClose className="btn-secondary p-1.5 shrink-0" iconClassName="w-4 h-4" title="Close" />
-      </div>
+      <SlideOverHeader title="Spell Library" count={shown.length} countLabel={`${shown.length} spell${shown.length === 1 ? '' : 's'}`} />
 
       {message && (
         <p role="status" className={cn('mx-4 mt-2 text-xs rounded-sm px-2 py-1', message.ok ? 'text-success-ink bg-success/10' : 'text-danger-ink bg-danger/10')}>{message.text}</p>
@@ -196,27 +194,27 @@ function SpellLibraryContent() {
         <>
           <div className="px-4 py-3 border-b border-moss-green/10 space-y-2">
             <div className="relative">
-              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-stone-gray" aria-hidden="true" />
-              <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search spells..." aria-label="Search spells" className="input-cozy w-full pl-8 text-sm" />
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 z-10 -translate-y-1/2 w-4 h-4 text-stone-gray" aria-hidden="true" />
+              <Input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search spells..." aria-label="Search spells" className="pl-8 text-sm" />
             </div>
             <div className="flex gap-2">
-              <select aria-label="Level" value={level} onChange={(e) => setLevel(e.target.value)} className="input-cozy text-sm flex-1">
+              <Select aria-label="Level" value={level} onChange={(e) => setLevel(e.target.value)} className="text-sm flex-1">
                 <option value="">All levels</option>
                 {LEVELS.map((l) => <option key={l} value={l}>{levelInWords(l)}</option>)}
-              </select>
-              <select aria-label="Source" value={source} onChange={(e) => setSource(e.target.value as SpellScopeName | '')} className="input-cozy text-sm flex-1">
+              </Select>
+              <Select aria-label="Source" value={source} onChange={(e) => setSource(e.target.value as SpellScopeName | '')} className="text-sm flex-1">
                 <option value="">All sources</option>
                 {(Object.keys(SPELL_SCOPE_LABELS) as SpellScopeName[]).map((k) => <option key={k} value={k}>{SPELL_SCOPE_LABELS[k]}</option>)}
-              </select>
+              </Select>
             </div>
-            <div className="flex flex-wrap gap-x-4">
+            <div className="grid grid-flow-col auto-cols-fr gap-2">
               {(isGM || isAdmin) && (
-                <button type="button" className={SMALL_ACTION} onClick={() => setDraft({ ...EMPTY_DRAFT, scope: isGM ? 'campaign' : 'instance' })}>
+                <button type="button" className={PANEL_ACTION} onClick={() => setDraft({ ...EMPTY_DRAFT, scope: isGM ? 'campaign' : 'instance' })}>
                   <Plus className="w-3 h-3" aria-hidden="true" /> New spell
                 </button>
               )}
               {isAdmin && (
-                <button type="button" className={SMALL_ACTION} onClick={seed} disabled={busy}>
+                <button type="button" className={PANEL_ACTION} onClick={seed} disabled={busy}>
                   {busy ? <Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" /> : <BookOpen className="w-3 h-3" aria-hidden="true" />}
                   {(status.data?.srdCount ?? 0) > 0 ? 'Update SRD spells' : 'Import SRD spells'}
                 </button>
@@ -239,7 +237,7 @@ function SpellLibraryContent() {
                   <button type="button" className={ROW} aria-expanded={openId === s.id} onClick={() => setOpenId(openId === s.id ? null : s.id)}>
                     {openId === s.id ? <ChevronDown className="w-4 h-4 shrink-0" aria-hidden="true" /> : <ChevronRight className="w-4 h-4 shrink-0" aria-hidden="true" />}
                     <span className="flex-1 min-w-0">
-                      <span className="block text-sm font-medium text-ink truncate">{s.name}</span>
+                      <span className="block text-sm font-medium text-ink break-words">{s.name}</span>
                       <span className="block text-xs text-ink-muted">
                         {levelInWords(s.level)}{s.school ? ` · ${s.school}` : ''}{s.area ? ` · ${areaInWords(s.area)}` : ''}
                       </span>
