@@ -9,7 +9,7 @@
  * --creds is the sweep's JSON file of `<role>Email` / `<role>Password` pairs;
  * it needs gm and one player (the first other role, e.g. ana). Only the API
  * is used, as those two members. It adds, each only once, so it can be run
- * again: a gallery picture (drawn here) shown to that one player; tokens in
+ * again: two gallery pictures (drawn here) shown to that one player; tokens in
  * every roster group on the campaign's current map, long names and a hidden
  * one among them; chat messages and a whisper; a combat with combatants; a
  * GM note and a player's own note; and dice rolls that stress the dice log
@@ -89,17 +89,18 @@ const mapId = campaign.currentMapId;
 if (!mapId) throw new Error('The campaign has no current map');
 const done = [];
 
-// ── Gallery: a picture shown to the one player ──
-const GALLERY_NAME = 'Fixture: the long-named sketch of the old watchtower ruins';
+// ── Gallery: two pictures shown to the one player (one has a long name) ──
+const GALLERY = [['Fixture: the long-named sketch of the old watchtower ruins', 'fixture-sketch'], ['Fixture: ferry crossing', 'fixture-ferry']];
 const { pictures } = await gm.call('GET', `${C}/gallery`);
-if (!pictures.some((p) => p.name === GALLERY_NAME)) {
+for (const [name, file] of GALLERY) {
+  if (pictures.some((p) => p.name === name)) continue;
   // The type first: the server reads the parts in order.
   const { asset } = await gm.call('POST', '/api/assets/upload', {
-    multipart: { type: 'MAP', scope: 'CAMPAIGN', campaignId: args.campaign, name: 'fixture-sketch', tags: 'gallery', file: { name: 'fixture-sketch.png', mimeType: 'image/png', buffer: gradientPng(320, 240) } },
+    multipart: { type: 'MAP', scope: 'CAMPAIGN', campaignId: args.campaign, name: file, tags: 'gallery', file: { name: `${file}.png`, mimeType: 'image/png', buffer: gradientPng(320, 240) } },
   });
-  const { picture } = await gm.call('POST', `${C}/gallery`, { data: { assetId: asset.id, name: GALLERY_NAME, folder: 'Fixtures' } });
+  const { picture } = await gm.call('POST', `${C}/gallery`, { data: { assetId: asset.id, name, folder: 'Fixtures' } });
   await gm.call('PATCH', `${C}/gallery/${picture.id}`, { data: { shownToAll: false, shownTo: [playerMember.userId] } });
-  done.push('gallery picture');
+  done.push(`gallery picture ${name}`);
 }
 
 // ── Tokens: every roster group, long names, one hidden ──
@@ -111,7 +112,7 @@ const TOKENS = [
   { name: 'Fixture Innkeeper', type: 'npc', disposition: 'neutral' },
   { name: 'Old Pell the Ferryman Who Remembers Every Crossing', type: 'npc', disposition: 'neutral', hp: 9 },
   { name: 'Fixture Bandit', type: 'npc', disposition: 'hostile', hp: 11 },
-  { name: 'Fixture Lurker (hidden)', type: 'npc', disposition: 'hostile', hp: 27, visible: false },
+  { name: 'Fixture Lurker', type: 'npc', disposition: 'hostile', hp: 27, visible: false },
   { name: 'The Unspeakably Patient Thing Beneath the Well', type: 'npc', disposition: 'hostile', hp: 85, obscured: true },
   { name: 'Fixture Chest', type: 'object' },
   { name: 'Fixture Lever by the Rusted Portcullis', type: 'object' },
@@ -141,7 +142,7 @@ for (const [i, t] of TOKENS.entries()) {
 // ── Combat: a few combatants with values, started ──
 const { state } = await gm.call('GET', `${C}/initiative`);
 if (!state.active && state.combatants.length === 0) {
-  const fighters = [['Fixture Ranger', 17], ['Brother Aldwin of the Seventh Lantern, Keeper of Quiet Roads', 12], ['Fixture Bandit', 14], ['Fixture Lurker (hidden)', 20], ['Captain Imelda Sorrowgate of the Harbour Watch', 9]];
+  const fighters = [['Fixture Ranger', 17], ['Brother Aldwin of the Seventh Lantern, Keeper of Quiet Roads', 12], ['Fixture Bandit', 14], ['Fixture Lurker', 20], ['Captain Imelda Sorrowgate of the Harbour Watch', 9]];
   for (const [name, value] of fighters) {
     await gm.call('POST', `${C}/initiative/combatants`, { data: { tokenId: tokenIds[name], mapId } });
     await gm.call('PUT', `${C}/initiative/combatants/${tokenIds[name]}`, { data: { value } });
