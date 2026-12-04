@@ -34,7 +34,7 @@ The SIL Open Font License (OFL) allows fonts to be used, studied, modified, and 
 
 ## Game Content
 
-CozyVTT contains game content: the sheets of its three game systems, the arithmetic they work out, and their example characters. An administrator can also import creature and spell data from the [Open5e](https://open5e.com/) SRD API into an instance's own database. The 5E content comes from the System Reference Document 5.1, under the Creative Commons Attribution 4.0 International License (CC BY 4.0), and the Fantasy d20 content from rules released under the ORC License. The Horror d100 sheet follows rules released under the ORC License too: its characteristics and their rolls, its derived attributes, its skills, its weapons table and most of its conditions are theirs, in CozyVTT's own words, as are the professions, weapons, wealth levels and equipment names its example characters use; its arrangement, its story notes and the boxes themselves are not from those rules. The licensed material is not offered under CozyVTT's AGPL-3.0 licence. [GAME_CONTENT_NOTICES.md](GAME_CONTENT_NOTICES.md) has each licence's notice and the credits it asks for, and the app shows them in **About Mistwarden**.
+Mistwarden contains game content, which it takes from CozyVTT: the sheets of its three game systems, the arithmetic they work out, and their example characters. An administrator can also import creature and spell data from the [Open5e](https://open5e.com/) SRD API into an instance's own database. The 5E content comes from the System Reference Document 5.1, under the Creative Commons Attribution 4.0 International License (CC BY 4.0), and the Fantasy d20 content from rules released under the ORC License. The Horror d100 sheet follows rules released under the ORC License too: its characteristics and their rolls, its derived attributes, its skills, its weapons table and most of its conditions are theirs, in Mistwarden's own words rather than the rules', as are the professions, weapons, wealth levels and equipment names its example characters use; its arrangement, its story notes and the boxes themselves are not from those rules. The licensed material is not offered under Mistwarden's AGPL-3.0 licence. [GAME_CONTENT_NOTICES.md](GAME_CONTENT_NOTICES.md) has each licence's notice and the credits it asks for, and the app shows them in **About Mistwarden**.
 
 ## Icons
 
@@ -42,7 +42,7 @@ UI icons are provided by [Lucide](https://lucide.dev/), licensed under the ISC L
 
 ## Pictures
 
-The pictures in the repository are CozyVTT's own artwork, its logo, its mascot and the app's icons, except the token symbols below, which come from game-icons.net. None came from a game publisher.
+The pictures in the repository are Mistwarden's own work, except the token symbols below, which come from game-icons.net. The logo, the picture the app uses as its mascot and the app's icons are the Mistwarden lantern (drawn in `frontend/src/components/common/MistwardenArt.tsx`, 2026-11-24), which replaced CozyVTT's artwork. None came from a game publisher.
 
 - `assets/default-logo.png` and `frontend/public/default-logo.png`: the logo
 - `frontend/public/default-mascot.png`: the mascot
