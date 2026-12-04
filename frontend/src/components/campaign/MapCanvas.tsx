@@ -18,7 +18,7 @@ import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { campaignHasCharacter as campaignHasTokenCharacter, canRollTokenCharacter } from '@/utils/tokenCharacter';
 import { tokenTemporaryHp, type TemporaryHpTarget } from '@/utils/temporaryHp';
-import { useTableRoll } from '@/hooks/useTableRoll';
+import { tokenRollFields, useTableRoll } from '@/hooks/useTableRoll';
 import { useGameStore, useTokenList, useCurrentTurnTokenId, useMapPeekTokenId, useCharacterHp, useSelectedTokenId, useSelectedTokenIds, useCharacterIcons } from '@/stores/gameStore';
 import { tokenIcon, useTokenSymbolSprites } from '@/components/campaign/map/tokenSymbols';
 import { hpNumbersShown, tokenNameMode, TOKEN_NAMES_EVENT } from '@/components/campaign/map/namePlates';
@@ -4380,10 +4380,12 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
 
   /**
    * A roll from the map's roll pickers and the stat block cards, into the
-   * dice log: secret while the GM prepares a map the table is not on.
+   * dice log: secret while the GM prepares a map the table is not on. It
+   * names the token it is for, so the server names the roll by it and keeps
+   * a hidden token's roll secret; otherwise `secret` is left to the server.
    */
-  const rollAtTable = (expression: string, purpose: string, characterName?: string) =>
-    tableRoll({ expression, purpose, characterName, ...(isPreparing ? { secret: true } : {}) });
+  const rollAtTable = (tokenId: string) => (expression: string, purpose: string, characterName?: string) =>
+    tableRoll({ expression, purpose, characterName, ...tokenRollFields(tokenId, currentMap?.id), ...(isPreparing ? { secret: true } : {}) });
 
   /**
    * The GM's way into a token's stat block (the token card, a double-click,
@@ -6024,7 +6026,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           phone={compact}
           place={{ top: BAND_GAP, right: BAND_GAP + railPx + BAND_GAP, bottom: mapCover + BAND_GAP }}
           gameSystem={playedGameSystem(campaign?.gameSystem)}
-          onRoll={(token, expression, purpose) => rollAtTable(expression, purpose, tokenPublicName(token))}
+          onRoll={(token, expression, purpose) => rollAtTable(token.id)(expression, purpose, tokenPublicName(token))}
         />
       )}
 
@@ -6343,6 +6345,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             // or the GM alone from a map being prepared.
             publicName={characterRollPublicName(tokens.find((t) => t.id === viewingSheet.tokenId), user?.id)}
             secretRolls={isPreparing}
+            rollToken={tokenRollFields(viewingSheet.tokenId, currentMap?.id)}
             onClose={() => setViewingSheet(null)}
           />
         );
@@ -6362,7 +6365,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           publicName={characterRollPublicName(tokens.find((t) => t.id === rollPicker.tokenId), user?.id)}
           // A token on a map the table is not on is the GM's to know of, so
           // its rolls are secret while the GM prepares that map.
-          onRoll={rollAtTable}
+          onRoll={rollAtTable(rollPicker.tokenId)}
           // Only offered when this token is already in the initiative order and
           // this viewer may roll for it — the GM for anyone, a player for a
           // token they control. The server checks the same thing.
@@ -6385,7 +6388,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             gameSystem={playedGameSystem(campaign?.gameSystem) ?? 'FIFTH_EDITION'}
             anchorX={npcRollPicker.at.x}
             anchorY={npcRollPicker.at.y}
-            onRoll={rollAtTable}
+            onRoll={rollAtTable(npcToken.id)}
             onClose={() => setNpcRollPicker(null)}
           />
         );

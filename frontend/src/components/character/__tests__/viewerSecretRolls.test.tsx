@@ -47,4 +47,12 @@ describe('rolls from a character sheet', () => {
     await act(async () => { fireEvent.click(screen.getByText('Perception')); });
     expect(rollDice).toHaveBeenCalledWith(expect.not.objectContaining({ secret: true }));
   });
+
+  // The server names the roll by the token and keeps a hidden token's roll secret.
+  it('name the token the sheet was opened from, and leave secret to the server', async () => {
+    render(<CharacterSheetViewerModal character={character} campaignId="camp-1" membership={membership} rollToken={{ tokenId: 'tok-1', mapId: 'map-1' }} onClose={() => {}} />);
+    await act(async () => { fireEvent.click(screen.getByText('Perception')); });
+    expect(rollDice).toHaveBeenCalledWith(expect.objectContaining({ expression: '1d20+3', tokenId: 'tok-1', mapId: 'map-1' }));
+    expect(rollDice.mock.calls[0][0]).not.toHaveProperty('secret');
+  });
 });

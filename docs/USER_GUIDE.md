@@ -696,7 +696,7 @@ If the person leaves the campaign, the **To** list keeps them and says they are 
 
 ### Rolling Dice
 
-The **Dice Roller** has its own **Dice** tab beside Chat. Each roll in its list takes two lines: who rolled it, what for and when, then the expression and the dice, with the total large beside them. Click one of the seven dice under the list (**d20** first, then d4 to d100) to roll it, or type a custom expression and press **Enter** or **Roll**. **Adv**, **Dis**, **4d6kh3**, your saved rolls, **Saved** and **Secret Roll** sit in the row under the expression; **More** opens the **Character** and **Purpose** boxes.
+The **Dice Roller** has its own **Dice** tab beside Chat. Each roll in its list takes two lines, which wrap and are never cut short: who rolled it and what for, then the expression and the dice; on the right the time, and under it the total, large and bold (green for a natural 20, red for a natural 1). Click one of the seven dice under the list (**d20** first, then d4 to d100; on a phone they are under **More**) to roll it, or type a custom expression and press **Enter** or **Roll**. **Adv**, **Dis**, **4d6kh3**, your saved rolls, **Saved** and **Secret Roll** sit in the row under the expression; **More** opens the **Character** and **Purpose** boxes.
 
 *GIF pending — Rolling dice and seeing the result in the Dice panel.*
 

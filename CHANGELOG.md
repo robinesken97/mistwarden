@@ -66,6 +66,13 @@ Fixes from the first table test of 1.1.0.
 - `dice.roll` and `POST /api/campaigns/:id/dice-rolls` take an optional `tokenId` and `mapId`. The server then names the roll by the token: one whose name is kept from the table (obscured, name hidden, hidden or on the spirit layer) goes under "Unknown creature" whatever name the client sends, and its own name is stored in a new `DiceRoll.realName` column (migration `dice_roll_real_name`) and sent as `realName` to GMs only, live and in `GET …/dice-rolls`; a player's copy has no such key. Initiative rolls store and send it the same way. Older rolls keep a null `realName`.
 - A roll for a hidden token (`visible: false`) is secret unless the request sends `secret`, so the table is not told that something hidden acts. A player naming a token they are not sent gets an ordinary roll.
 
+### Changed (dice history and rolls for tokens, client)
+
+- The Dice log's rows are larger and cut nothing short: line 1 names who rolled and what for, wrapping, with the time on its baseline; line 2 the expression and the dice; on the right the time, and under it the total, larger and bold (green for a natural 20, red for a natural 1, with **Crit!** or **Fumble!** under it). No line starts with the "·", "(hidden)" or the Secret mark.
+- A GM sees a roll for a token kept from the table under the token's own name, marked "(hidden)"; players still see "Unknown creature".
+- On a phone the seven dice wait behind **More options** with the other choices, so the half-height Dice sheet shows a whole roll; the expression and **Roll** stay in sight.
+- Rolls from a token's Roll..., its stat block card, its sheet and the Initiative rows name the token (`tokenId`, `mapId`) and leave `secret` to the server, so a hidden token's roll is secret by itself. Rolls while the GM prepares a map the table is not on stay secret as before.
+
 ## [1.1.0] - 2026-11-29
 
 The first feature release: a map-first layout, a campaign gallery, 3D dice, hex grids, spell areas, a spell library, practice campaign with guided tours, optional AI writing help and an MCP server for building scenes. Upgrading needs no manual step; the database migrations run on start.

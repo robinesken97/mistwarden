@@ -7,9 +7,11 @@
  * 1280 by 720 screen less than one. Now the seven dice sit in one row, d20
  * first, each a share of the width; Roll and More options sit beside the
  * expression; and the rest waits behind More options: on the compact layout
- * Adv, Dis, the saved rolls, Saved, Character, Purpose, Secret Roll, clearing
- * the fields, the secret-rolls eye and the GM's Clear; on the desktop
- * Character and Purpose, the other chips and Secret Roll staying in sight.
+ * the seven dice (Robin, 4.12.2026: the half-height sheet must show a whole
+ * roll of the taller log rows), Adv, Dis, the saved rolls, Saved, Character,
+ * Purpose, Secret Roll, clearing the fields, the secret-rolls eye and the
+ * GM's Clear; on the desktop Character and Purpose, the dice, the other
+ * chips and Secret Roll staying in sight.
  * The log takes the room the controls leave, the panel's one scroll area.
  *
  * jsdom lays nothing out, so the layout is read from the classes that set
@@ -82,7 +84,10 @@ beforeEach(() => {
   rollDice.mockReset().mockResolvedValue({ ok: true, id: 'r1' });
 });
 
-it.each([['compact', renderCompact], ['desktop', () => render(<DiceRoller />)]])(
+it.each([
+  ['compact, behind More options', () => { renderCompact(); fireEvent.click(screen.getByRole('button', { name: 'More options' })); }],
+  ['desktop', () => render(<DiceRoller />)],
+])(
   'puts the seven dice in one row, d20 first, each a share of the width (%s)',
   async (_name, show) => {
     show();
@@ -94,12 +99,12 @@ it.each([['compact', renderCompact], ['desktop', () => render(<DiceRoller />)]])
   },
 );
 
-it('keeps everything but the dice, the expression and Roll behind More options on the compact layout', async () => {
+it('keeps everything but the expression and Roll behind More options on the compact layout, the dice included', async () => {
   renderCompact();
   const toggle = screen.getByRole('button', { name: 'More options' });
   expect(toggle.getAttribute('aria-expanded')).toBe('false');
   const longsword = await screen.findByRole('button', { name: 'Longsword', hidden: true });
-  for (const el of [longsword, screen.getByRole('button', { name: 'Adv', hidden: true }), screen.getByRole('checkbox', { name: /Secret Roll/, hidden: true })]) {
+  for (const el of [longsword, screen.getByRole('group', { name: 'Dice', hidden: true }), screen.getByRole('button', { name: 'Adv', hidden: true }), screen.getByRole('checkbox', { name: /Secret Roll/, hidden: true })]) {
     expect(tucked(el)).toBe(true);
   }
   expect(screen.queryByRole('textbox', { name: 'Character name' })).toBeNull();
@@ -114,6 +119,7 @@ it('keeps everything but the dice, the expression and Roll behind More options o
   fireEvent.click(toggle);
   expect(screen.getByRole('button', { name: 'More options: Purpose, Secret' })).toBe(toggle);
 
+  fireEvent.click(toggle);
   fireEvent.click(screen.getByRole('button', { name: 'd20' }));
   await waitFor(() => expect(rollDice).toHaveBeenCalledTimes(1));
   expect(rollDice.mock.calls[0][0]).toMatchObject({ expression: '1d20', purpose: 'Stealth', secret: true });
@@ -151,7 +157,8 @@ async function footerControls() {
 it('gives every control under the log a 44 pixel target on a touch screen, More options open or shut', async () => {
   renderCompact();
   const shut = await footerControls();
-  expect(shut).toHaveLength(10);
+  // The expression, Roll and More options.
+  expect(shut).toHaveLength(3);
   fireEvent.click(screen.getByRole('button', { name: 'More options' }));
   const open = await footerControls();
   expect(open.length).toBeGreaterThan(shut.length);

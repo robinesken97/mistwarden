@@ -88,10 +88,10 @@ it('draws each roll in the log as a two-line entry on the compact layout', async
   renderPanel(true);
   const { log } = logAndControls();
   await within(log).findAllByText('Bram Holt');
-  expect(log.textContent).toContain('1d8+2[8] + 2');
+  expect(log.textContent).toContain('1d8+2 [8] + 2');
   expect(within(log).queryByText(/Formula/)).toBeNull();
   expect(log.textContent).toContain('Bram Holt');
-  expect(log.textContent).toContain('· Damage');
+  expect(log.textContent).toContain('\u00a0· Damage');
 });
 
 it('leaves the panel its own title on the desktop, and to the sheet on the compact layout', async () => {
