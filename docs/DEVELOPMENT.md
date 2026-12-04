@@ -133,6 +133,7 @@ Copy `backend/.env.example` to `backend/.env` and fill in the values.
 | `ASSET_UPLOAD_RATE_LIMIT` | No | `30` | Asset uploads per minute per user |
 | `ASSET_ZIP_IMPORT_RATE_LIMIT` | No | `10` | ZIP imports into the asset library per user per hour |
 | `ASSET_ZIP_MAX_MB` | No | `500` | Largest ZIP the asset library imports; the bundled Nginx lets 512 MB through on `/api/assets/import-zip`, so a larger value needs `nginx/locations.conf` raised too |
+| `CAMPAIGN_ARCHIVE_MAX_MB` | No | `500` | Largest campaign archive exported or imported; the bundled Nginx lets 512 MB through on the import routes, so a larger value needs `nginx/locations.conf` raised too |
 | `ASSET_ZIP_MAX_FILES` | No | `5000` | Most entries, folders included, a ZIP import may list |
 | `ASSET_ZIP_MAX_UNPACKED_MB` | No | `2048` | Most a ZIP import may unpack to; each picture is also held to its type's `MAX_*_SIZE_MB` |
 

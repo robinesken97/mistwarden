@@ -8,18 +8,30 @@
  * allows a little more (a test compares the two).
  */
 import { prisma } from '../config/database';
+import { positiveIntegerFromEnv } from '../config/env';
 
-/** The import upload's own cap: 500 MB. The setting below can lower the limit, not raise it. */
-export const CAMPAIGN_ARCHIVE_MAX_BYTES = 500 * 1024 * 1024;
+/** The stored setting's default (the column default), which counts as "not lowered". */
+const SETTING_DEFAULT_BYTES = 500 * 1024 * 1024;
+
+/**
+ * The import upload's own cap: `CAMPAIGN_ARCHIVE_MAX_MB`, 500 MB by default.
+ * The setting below can lower the limit, not raise it. Above 500 MB the
+ * bundled nginx's import locations (512M in nginx/locations.conf) must be
+ * raised too, or a backup this server makes cannot be imported through it.
+ */
+export const CAMPAIGN_ARCHIVE_MAX_BYTES = positiveIntegerFromEnv('CAMPAIGN_ARCHIVE_MAX_MB', 500) * 1024 * 1024;
 
 /**
  * The archive limit in force: the instance's `campaignExportSizeLimit`
- * setting, which defaults to 500 MB and has no control in the admin panel,
- * and never more than the upload accepts.
+ * setting when it was lowered below its 500 MB default (it has no control in
+ * the admin panel), else `CAMPAIGN_ARCHIVE_MAX_BYTES`; never more than the
+ * upload accepts.
  */
 export async function getCampaignArchiveSizeLimit(): Promise<number> {
   const settings = await prisma.systemSettings.findFirst();
-  return Math.min(settings?.campaignExportSizeLimit ?? CAMPAIGN_ARCHIVE_MAX_BYTES, CAMPAIGN_ARCHIVE_MAX_BYTES);
+  const stored = settings?.campaignExportSizeLimit;
+  const lowered = stored !== undefined && stored < SETTING_DEFAULT_BYTES ? stored : CAMPAIGN_ARCHIVE_MAX_BYTES;
+  return Math.min(lowered, CAMPAIGN_ARCHIVE_MAX_BYTES);
 }
 
 /** A size in whole megabytes, for a message. */
