@@ -121,9 +121,10 @@ export const SELECTION_BUTTONS: ReadonlyArray<{ label: string; act: keyof Omit<P
 const CHOSEN = 'aria-pressed:bg-amber-400/30 aria-pressed:text-amber-100 aria-pressed:border-amber-400/70';
 
 // touch-hit, not touch-target: five 44-px boxes are wider than the panel's
-// row; the drawn button fills its column and a finger's 44 px overlap.
+// row; the drawn button fills its column (44 px tall on a touch screen, so
+// rows do not overlap) and a finger's 44 px overlap only across the gaps.
 const toolButton = (on: boolean) =>
-  `touch-hit inline-flex items-center justify-center h-8 rounded border transition-colors ${
+  `touch-hit inline-flex items-center justify-center h-8 pointer-coarse:h-11 rounded border transition-colors ${
     on ? 'bg-amber-400/30 text-amber-200 border-amber-400/60' : 'bg-stone-700/60 text-stone-300 border-stone-600/50 hover:bg-stone-700'
   }`;
 
@@ -149,16 +150,20 @@ export default function PaintControls({ settings, onSettingsChange, canUndo, can
             <button
               type="button"
               onPointerDown={(e) => e.stopPropagation()}
+              onDoubleClick={(e) => e.stopPropagation()}
               onClick={onSave}
               disabled={!unsaved || saving}
+              // While saving, the spinner alone: "Saving…" would not fit beside the title.
+              aria-label={saving ? 'Saving…' : undefined}
+              title={saving ? 'Saving…' : 'Save the picture as the map\'s'}
               className="touch-target inline-flex shrink-0 items-center justify-center gap-1.5 h-8 px-2 rounded border text-xs font-semibold bg-amber-400 text-stone-900 border-amber-300 hover:brightness-110 disabled:bg-transparent disabled:text-stone-400 disabled:border-stone-600/60 disabled:cursor-not-allowed"
             >
-              {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />}
-              {saving ? 'Saving…' : 'Save'}
+              {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" /> : 'Save'}
             </button>
             <button
               type="button"
               onPointerDown={(e) => e.stopPropagation()}
+              onDoubleClick={(e) => e.stopPropagation()}
               onClick={onClose}
               aria-label="Done painting"
               title="Put Mapmaker away; what is not saved stays on the map"
@@ -270,7 +275,7 @@ export default function PaintControls({ settings, onSettingsChange, canUndo, can
               aria-pressed={chosen === colour.value}
               title={colour.name}
               onClick={() => onSettingsChange({ [slot]: colour.value })}
-              className="touch-hit inline-flex items-center justify-center h-6"
+              className="touch-hit inline-flex items-center justify-center h-6 pointer-coarse:h-11"
             >
               <span
                 className={`block w-5 h-5 rounded-full border-2 ${chosen === colour.value ? 'border-amber-300 scale-110' : 'border-stone-500'}`}
@@ -278,7 +283,7 @@ export default function PaintControls({ settings, onSettingsChange, canUndo, can
               />
             </button>
           ))}
-          <label className="inline-flex items-center justify-center h-6" title="Another colour">
+          <label className="inline-flex items-center justify-center h-6 pointer-coarse:h-11" title="Another colour">
             <input
               type="color"
               aria-label="Another colour"
