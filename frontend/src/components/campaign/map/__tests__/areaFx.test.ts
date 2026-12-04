@@ -114,25 +114,31 @@ describe('the time budget', () => {
     expect(n).toBeLessThanOrEqual(15 * 21);
   });
 
-  it('steps back up after a calm while, waiting twice as long (at most four times) when it see-saws', () => {
-    const b = new AreaBudget(6, 10, 2);
+  it('steps back up after a calm while, waiting twice as long (at most sixteen times) when it see-saws', () => {
+    const b = new AreaBudget(6, 10, 1);
     frames(b, 9, 10);
-    expect(b.level).toBe(FX_NO_PARTICLES);
-    frames(b, 1, 20);
-    expect(b.level).toBe(FX_FULL);
-    // Down again right after going up: four calm windows, then eight, and no more.
-    frames(b, 9, 10);
-    frames(b, 1, 30);
     expect(b.level).toBe(FX_NO_PARTICLES);
     frames(b, 1, 10);
     expect(b.level).toBe(FX_FULL);
-    for (let i = 0; i < 2; i++) {
+    // Down again right after going up: 2, 4, 8, 16 calm windows, and no more.
+    for (const wait of [2, 4, 8, 16, 16]) {
       frames(b, 9, 10);
-      frames(b, 1, 70);
+      frames(b, 1, 10 * (wait - 1));
       expect(b.level).toBe(FX_NO_PARTICLES);
       frames(b, 1, 10);
       expect(b.level).toBe(FX_FULL);
     }
+  });
+
+  it('tries half resolution at once from the still picture when the zoom changes, and keeps other levels', () => {
+    const b = new AreaBudget(6, 15, 20);
+    frames(b, 9, 15);
+    b.zoomed();
+    expect(b.level).toBe(FX_NO_PARTICLES);
+    frames(b, 9, 30);
+    expect(b.level).toBe(FX_STILL);
+    b.zoomed();
+    expect(b.level).toBe(FX_HALF_RES);
   });
 
   it('does not step for a frame between the limits', () => {

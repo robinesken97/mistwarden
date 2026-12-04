@@ -434,9 +434,10 @@ export const FX_STILL = 3;
  * average across a window of frames, one level down (no particles, then
  * half the buffer resolution, then the still picture). At or under half of
  * it for `retry` windows, one level up again. A step down soon after a step
- * up doubles that wait (at most four times), so it does not see-saw. The
+ * up doubles that wait (at most sixteen times), so it does not see-saw. The
  * still picture records nothing, so `tick` tries half resolution again
- * after `stillMs` (longer after a failed try).
+ * after `stillMs`, doubling after each failed try (3, 6, 12, 24, 48 s), and
+ * `zoomed` tries it at once.
  */
 export class AreaBudget {
   level = FX_FULL;
@@ -463,7 +464,7 @@ export class AreaBudget {
     this.sum = 0;
     this.n = 0;
     if (avg > this.limitMs) {
-      if (this.climbed) this.wait = Math.min(this.wait * 2, this.retry * 4);
+      if (this.climbed) this.wait = Math.min(this.wait * 2, this.retry * 16);
       this.climbed = false;
       this.level++;
       this.calm = 0;
@@ -479,14 +480,22 @@ export class AreaBudget {
   tick(t: number): void {
     if (this.level < FX_STILL) return;
     if (this.stillAt < 0) this.stillAt = t;
-    else if (t - this.stillAt >= (this.stillMs * this.wait) / this.retry) {
-      this.level = FX_HALF_RES;
-      this.sum = 0;
-      this.n = 0;
-      this.calm = 0;
-      this.climbed = true;
-      this.stillAt = -1;
-    }
+    else if (t - this.stillAt >= (this.stillMs * this.wait) / this.retry) this.probe();
+  }
+
+  /** The zoom changed what the areas cost: the still picture tries half resolution; other levels stay. */
+  zoomed(): void {
+    if (this.level >= FX_STILL) this.probe();
+  }
+
+  /** Half resolution again, as a step up: going still again doubles the wait. */
+  private probe(): void {
+    this.level = FX_HALF_RES;
+    this.sum = 0;
+    this.n = 0;
+    this.calm = 0;
+    this.climbed = true;
+    this.stillAt = -1;
   }
 
   reset(): void {

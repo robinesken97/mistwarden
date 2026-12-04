@@ -64,6 +64,20 @@ type Box = { minX: number; minY: number; maxX: number; maxY: number };
 const overlaps = (a: Box, b: Box | null) => !b || (a.minX <= b.maxX && a.maxX >= b.minX && a.minY <= b.maxY && a.maxY >= b.minY);
 
 /**
+ * The overlay timer's next delay in ms, or null for no timer. About thirty
+ * frames a second while an area moves and a repaint costs under 8 ms, else
+ * ten, as the mist alone always has. Areas the budget made still tick twice
+ * a second, so its retry can move them again; areas that do not move here
+ * (device switch off, reduced motion, not animated, off screen) need no
+ * timer at all unless the mist does.
+ */
+export function overlayTickMs(areasMoving: boolean, level: number, mist: boolean, overlayMs: number): number | null {
+  if (!areasMoving && !mist) return null;
+  const live = areasMoving && level < FX_STILL;
+  return live && overlayMs < 8 ? 33 : live || mist ? 100 : 500;
+}
+
+/**
  * Whether any area this viewer is shown would move on the screen now:
  * animated, of an element that moves, and in `visible`. The overlay's timer
  * runs for it, so a map whose areas are off screen or still costs nothing.
@@ -94,11 +108,11 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
   const fx = state.cache;
   areasChanged(fx, state.areas);
   fx.frame++;
-  // Another zoom costs differently: the budget starts over (zooming back in after the still picture moves again).
+  // Another zoom costs differently: still areas try moving again (zooming back in after the still picture).
   const zoomStep = Math.round(Math.log2(zoom));
   if (zoomStep !== fx.zoomStep) {
     fx.zoomStep = zoomStep;
-    fx.budget.reset();
+    fx.budget.zoomed();
   }
   fx.budget.tick(performance.now());
   const level = fx.budget.level;

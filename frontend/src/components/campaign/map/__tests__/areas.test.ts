@@ -7,7 +7,8 @@
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { aimAngle, areaPath, pointInArea, tokensInArea, type AreaFrame, type AreaSpec } from '../aoeGeometry';
-import { AREA_ELEMENT_STYLES, areasAnimate, drawAreas } from '../layers/drawAreas';
+import { AREA_ELEMENT_STYLES, areasAnimate, drawAreas, overlayTickMs } from '../layers/drawAreas';
+import { FX_FULL, FX_STILL } from '../layers/areaFx';
 import { areasChanged, createAreaFxCache } from '../layers/drawAreaFx';
 import { isTokenVisibleTo } from '../tokenHitTest';
 import { tokenFogCell } from '../coords';
@@ -233,6 +234,16 @@ describe('the area layer', () => {
     expect(calls.some((c) => c.method === 'fillText')).toBe(false);
     drawAreas(ctx, { ...state, showGmOnly: true }, viewport);
     expect(calls.find((c) => c.method === 'fillText')?.args[0]).toBe('Trap');
+  });
+
+  it('ticks slowly for areas only when the budget made them still, and not at all for areas that do not move', () => {
+    // Device switch off, reduced motion, not animated or off screen: areasMoving is false.
+    for (const level of [FX_FULL, FX_STILL]) expect(overlayTickMs(false, level, false, 2)).toBeNull();
+    expect(overlayTickMs(false, FX_STILL, true, 2)).toBe(100);
+    expect(overlayTickMs(true, FX_FULL, false, 2)).toBe(33);
+    expect(overlayTickMs(true, FX_FULL, false, 9)).toBe(100);
+    expect(overlayTickMs(true, FX_STILL, false, 2)).toBe(500);
+    expect(overlayTickMs(true, FX_STILL, true, 2)).toBe(100);
   });
 
   it('asks for the timer only while a moving area is on the screen', () => {

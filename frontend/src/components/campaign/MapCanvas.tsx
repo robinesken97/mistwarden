@@ -111,9 +111,8 @@ import { useFogStateRequest } from './map/useFogStateRequest';
 import { useWallLightRequest } from './map/useWallLightRequest';
 import { useMapDrawings } from './map/useMapDrawings';
 import { useMapAreas } from './map/useMapAreas';
-import { AREA_ELEMENT_STYLES, areasAnimate, areaStyle, drawAreas } from './map/layers/drawAreas';
+import { AREA_ELEMENT_STYLES, areasAnimate, areaStyle, drawAreas, overlayTickMs } from './map/layers/drawAreas';
 import { areasChanged, createAreaFxCache } from './map/layers/drawAreaFx';
-import { FX_STILL } from './map/layers/areaFx';
 import { aimAngle, areaBounds, areaPath, pointInArea, tokensInArea, type AreaFrame } from './map/aoeGeometry';
 import { animateAreas, ANIMATE_AREAS_EVENT } from './map/areaAnimation';
 import SpellAreaPicker from './map/SpellAreaPicker';
@@ -874,21 +873,20 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     };
     return areasAnimate(mapAreas.areas, areaFrame, isGM && !previewing, visible);
   }, [areasMoveHere, prefersReducedMotion, areaFrame, mapAreas.areas, isGM, previewing, mapControls.zoom, mapControls.panOffset, canvasSize.width, canvasSize.height]);
-  // The mist and moving areas repaint the overlay together: about thirty
-  // frames a second while an area moves and a repaint costs under 8 ms,
-  // else ten, as the mist alone always has. Areas the budget has made still
-  // (map/layers/areaFx.ts) tick twice a second, so its retry and a zoom can move them again.
+  // The mist and moving areas repaint the overlay together, at the pace
+  // overlayTickMs (map/layers/drawAreas.ts) picks from the budget and the repaint's cost.
   useEffect(() => {
     // A changed list (also an emptied one) drops the old areas' effects and resets the budget before the first tick.
     areasChanged(areaFxCache, mapAreas.areas);
-    if (!mistOnScreen && !areasMoving) return;
+    const next = () => overlayTickMs(areasMoving, areaFxCache.budget.level, mistOnScreen, overlayMsRef.current);
+    const first = next();
+    if (first === null) return;
     let timer = 0;
     const tick = () => {
       markDirty('overlay');
-      const areasLive = areasMoving && areaFxCache.budget.level < FX_STILL;
-      timer = window.setTimeout(tick, areasLive && overlayMsRef.current < 8 ? 33 : areasLive || mistOnScreen ? 100 : 500);
+      timer = window.setTimeout(tick, next() ?? 100);
     };
-    timer = window.setTimeout(tick, areasMoving ? 33 : 100);
+    timer = window.setTimeout(tick, first);
     return () => window.clearTimeout(timer);
   }, [mistOnScreen, areasMoving, markDirty, areaFxCache, mapAreas.areas]);
 
