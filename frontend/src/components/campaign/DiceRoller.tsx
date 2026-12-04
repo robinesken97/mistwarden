@@ -1054,7 +1054,7 @@ export default function DiceRoller() {
           <button
             type="button"
             onClick={() => setSecretRollResult(null)}
-            className="w-full px-3 py-2 rounded-md bg-brand hover:bg-brand-hover text-brand-text font-semibold text-sm shadow-xs transition-all"
+            className="px-3 py-2 rounded-md bg-brand hover:bg-brand-hover text-brand-text font-semibold text-sm shadow-xs transition-all"
           >
             Close
           </button>

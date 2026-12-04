@@ -31,7 +31,7 @@ import {
   Move,
 } from 'lucide-react';
 import Button from '@/components/ui/Button';
-import Modal from '@/components/ui/Modal';
+import Modal, { DIALOG_ACTIONS } from '@/components/ui/Modal';
 import { AboutButton } from '@/components/common/AboutDialog';
 import { cn } from '@/utils/cn';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
@@ -282,9 +282,9 @@ function AvatarCropModal({ imageSrc, onConfirm, onClose }: AvatarCropModalProps)
             <Move className="w-3 h-3 shrink-0" aria-hidden="true" />
             Saved as 512×512 JPEG. Drag the picture or use the arrow keys to move it; slide to zoom.
           </p>
-          <div className="flex gap-3">
-            <Button onClick={onClose} variant="secondary" className="flex-1 touch-target">Cancel</Button>
-            <Button onClick={handleConfirm} disabled={!imgLoaded} className="flex-1 touch-target">
+          <div className={DIALOG_ACTIONS}>
+            <Button onClick={onClose} variant="secondary" className="touch-target">Cancel</Button>
+            <Button onClick={handleConfirm} disabled={!imgLoaded} className="touch-target">
               Apply & Upload
             </Button>
           </div>

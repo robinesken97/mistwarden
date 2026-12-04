@@ -40,7 +40,9 @@
  *           starts and ends flush with its box, on every wrapped line
  *           (words beside the controls, such as a label, count as part of it);
  *           a chip group, marked data-sweep="chips", is exempt: its pills
- *           keep their own width, left-aligned, the last line ragged
+ *           keep their own width, left-aligned, the last line ragged; an
+ *           end-aligned row (justify-content: end, a dialog's footer from
+ *           640 px up) need only end flush
  *   touch   on a touch screen every control takes a 44 by 44 px touch,
  *           its touch-hit area (::after) included
  *   text    no text under 12 px
@@ -250,8 +252,10 @@ function measure({ touch, root: rootSelector = '#wide-panel' }) {
       if (line) { line.items.push(kr); line.top = Math.min(line.top, kr.top); line.bottom = Math.max(line.bottom, kr.bottom); }
       else lines.push({ top: kr.top, bottom: kr.bottom, items: [kr] });
     }
+    // An end-aligned row (a dialog's footer from 640 px up) keeps its buttons' own width at the right.
+    const endAligned = /end/.test(st.justifyContent);
     lines.map((l) => l.items).forEach((line, i) => {
-      const first = Math.min(...line.map((k) => k.left)) - inner.left;
+      const first = endAligned ? 0 : Math.min(...line.map((k) => k.left)) - inner.left;
       const last = inner.right - Math.max(...line.map((k) => k.right));
       if (first > 1.5 || last > 1.5) add('rows', el, `line ${i + 1}: ${first.toFixed(0)} px free at the start, ${last.toFixed(0)} px at the end`);
     });
@@ -341,6 +345,7 @@ if (args.selftest) {
   await page.setContent(`<section id="wide-panel" style="width:320px;font:14px sans-serif"><div style="padding:16px">
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><div style="height:60px;border:1px solid #888"></div></div>
       <div data-sweep="chips" style="display:flex;flex-wrap:wrap;gap:6px"><span>Show to</span><button style="height:30px">one</button><button style="height:30px">two</button></div>
+      <div style="display:flex;justify-content:flex-end;gap:12px"><button style="height:30px">Cancel</button><button style="height:30px">Save</button></div>
     </div></section>`);
   const lenient = (await page.evaluate(measure, { touch: false })).findings.filter((f) => f.rule === 'insets' || f.rule === 'rows');
   // A dialog root: measured inside it, not #wide-panel; its title row is the one holding the X; Tab comes round.
@@ -360,7 +365,7 @@ if (args.selftest) {
   const broken = [
     clipped.length && 'truncated text was measured past its ellipsis',
     !overflowing.length && 'text running out of the panel was not caught',
-    lenient.length && `a short last grid row or a chip group was flagged: ${lenient.map((f) => f.detail).join('; ')}`,
+    lenient.length && `a short last grid row, a chip group or an end-aligned footer was flagged: ${lenient.map((f) => f.detail).join('; ')}`,
     ...rooted,
   ].filter(Boolean);
   if (broken.length) {

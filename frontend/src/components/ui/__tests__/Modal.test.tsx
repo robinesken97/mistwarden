@@ -89,9 +89,12 @@ describe('Modal on a phone', () => {
     expect(classes(dialog).filter((c) => /vh\]$/.test(c) && !c.includes('dvh'))).toEqual([]);
   });
 
-  it('wraps its buttons on a phone and keeps them on one line from sm up', () => {
+  it('shares its row between the buttons on a phone and keeps their own width at the right from sm up', () => {
     const { footer } = show();
-    expect(classes(footer)).toEqual(expect.arrayContaining(['flex', 'flex-wrap', 'sm:flex-nowrap', 'justify-end']));
+    expect(classes(footer)).toEqual(expect.arrayContaining([
+      'flex', 'flex-wrap', '*:whitespace-nowrap', '*:grow', '*:basis-[calc(50%-0.375rem)]', 'has-[>:nth-child(3)]:flex-col',
+      'sm:justify-end', 'sm:*:grow-0', 'sm:*:basis-auto', 'sm:*:min-w-24', 'sm:has-[>:nth-child(3)]:flex-row',
+    ]));
   });
 
   it('gives its X 44 px on a touch screen around its drawn box, its icon on the padding edge', () => {

@@ -91,7 +91,7 @@ describe('ConfigureVibeModal', () => {
 
     expect(group?.parentElement).toBe(row);
     expect(classes(row)).toEqual(expect.arrayContaining(['flex', 'flex-wrap', 'sm:flex-nowrap', 'justify-between']));
-    expect(classes(group)).toContain('ml-auto');
+    expect(classes(group)).toEqual(expect.arrayContaining(['sm:ml-auto', 'sm:justify-end']));
   });
 
   it('puts the period cards inside a scrollable region', async () => {

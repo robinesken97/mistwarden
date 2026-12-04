@@ -9,7 +9,8 @@
 
 import { useState } from 'react';
 import { Square, Save, Clock, Hash } from 'lucide-react';
-import { Button, Modal } from '@/components/ui';
+import { Button, DIALOG_ACTIONS, Modal } from '@/components/ui';
+import { cn } from '@/utils/cn';
 import { formatDuration } from '@/utils/format';
 
 /** How long ago, in milliseconds, the session started. */
@@ -126,7 +127,7 @@ export default function EndSessionModal({
           </div>
 
           {/* Footer */}
-          <div className="flex items-center justify-end gap-3 pt-2">
+          <div className={cn(DIALOG_ACTIONS, 'pt-2')}>
             <Button
               type="button"
               onClick={onClose}

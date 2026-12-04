@@ -11,7 +11,7 @@ import { Upload, AlertCircle, CheckCircle, FileText } from 'lucide-react';
 import { readJSONFile, validateImportedCharacter } from '@/utils/character-export';
 import GameSystemBadge from '@/components/common/GameSystemBadge';
 import type { GameSystem } from '@/types';
-import { Button, Modal } from '@/components/ui';
+import { Button, DIALOG_ACTIONS, Modal } from '@/components/ui';
 import { apiErrorMessage, errorMessage } from '@/utils/errors';
 import type { CharacterData } from '@/types';
 
@@ -345,7 +345,7 @@ export default function ImportCharacterModal({
             </div>
 
             {/* Actions */}
-            <div className="flex justify-end gap-3">
+            <div className={DIALOG_ACTIONS}>
               <Button
                 onClick={onClose}
                 disabled={isLoading}

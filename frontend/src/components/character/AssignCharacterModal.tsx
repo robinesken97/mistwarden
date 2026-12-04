@@ -8,7 +8,8 @@ import { Loader2, Link2, AlertCircle } from 'lucide-react';
 import type { CharacterSummary, Campaign } from '@/types';
 import api from '@/services/api';
 import GameSystemBadge from '@/components/common/GameSystemBadge';
-import { Button, Modal } from '@/components/ui';
+import { Button, DIALOG_ACTIONS, Modal } from '@/components/ui';
+import { cn } from '@/utils/cn';
 import { apiErrorMessage } from '@/utils/errors';
 import { gameSystemName, playedGameSystem } from '@/constants/game-systems';
 import { systemsCompatible } from '@/utils/gameSystemCompatibility';
@@ -250,13 +251,12 @@ export default function AssignCharacterModal({
               </div>
 
       {/* Actions */}
-      <div className="flex gap-3 pt-6">
+      <div className={cn(DIALOG_ACTIONS, 'pt-6')}>
         <Button
           type="button"
           onClick={handleClose}
           disabled={loading}
           variant="secondary"
-          className="flex-1"
         >
           Cancel
         </Button>
@@ -267,7 +267,6 @@ export default function AssignCharacterModal({
           disabled={loadingCampaigns || !!hasIncompatibleSelection}
           loading={loading}
           icon={Link2}
-          className="flex-1"
         >
           {loading
             ? 'Assigning...'

@@ -84,7 +84,7 @@ export default function ConfirmDialog({
       size="sm"
       layer="overlay"
       closeDisabled={isLoading}
-      // The two buttons share the footer's line, so the row is flush at both edges.
+      // Laid out by the footer's rule (DIALOG_ACTIONS): Cancel, then the confirm at the right.
       footer={
         <>
           <Button
@@ -92,7 +92,6 @@ export default function ConfirmDialog({
             variant="secondary"
             onClick={handleCancel}
             disabled={isLoading}
-            className="flex-1"
           >
             {cancelLabel}
           </Button>
@@ -101,7 +100,7 @@ export default function ConfirmDialog({
             variant={button}
             onClick={onConfirm}
             loading={isLoading}
-            className={confirmClass ? `flex-1 ${confirmClass}` : 'flex-1'}
+            className={confirmClass}
           >
             {confirmLabel}
           </Button>

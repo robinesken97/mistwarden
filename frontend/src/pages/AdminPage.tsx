@@ -89,7 +89,7 @@ import TableSkeleton from '@/components/skeletons/TableSkeleton';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import Button from '@/components/ui/Button';
 import { apiErrorMessage, apiErrorStatus, apiDeletionBlockers } from '@/utils/errors';
-import Modal from '@/components/ui/Modal';
+import Modal, { DIALOG_ACTIONS } from '@/components/ui/Modal';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { ScrollChevrons, scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import { cn } from '@/utils/cn';
@@ -2902,21 +2902,21 @@ export default function AdminPage() {
               </div>
             </div>
 
-            <div className="pt-2 flex gap-2">
-              <Button
-                onClick={handleCreateUser}
-                disabled={creatingUser || !createUserForm.email.trim()}
-                className="flex-1 flex items-center justify-center gap-2"
-              >
-                {creatingUser && <Loader2 className="w-4 h-4 animate-spin" />}
-                {createUserMode === 'invite' ? 'Send Invitation' : 'Create User'}
-              </Button>
+            <div className={cn(DIALOG_ACTIONS, 'pt-2')}>
               <Button
                 onClick={closeCreateUserModal}
                 disabled={creatingUser}
-                variant="secondary" className="flex-1"
+                variant="secondary"
               >
                 Cancel
+              </Button>
+              <Button
+                onClick={handleCreateUser}
+                disabled={creatingUser || !createUserForm.email.trim()}
+                className="flex items-center justify-center gap-2"
+              >
+                {creatingUser && <Loader2 className="w-4 h-4 animate-spin" />}
+                {createUserMode === 'invite' ? 'Send Invitation' : 'Create User'}
               </Button>
             </div>
           </div>

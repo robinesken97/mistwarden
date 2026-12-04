@@ -35,7 +35,7 @@ export interface ModalProps {
    */
   titleIcon?: React.ReactNode;
   size?: ModalSize;
-  /** Right-aligned action row rendered below the body. */
+  /** The action row below the body, laid out by DIALOG_ACTIONS: the buttons as siblings, the primary last. */
   footer?: React.ReactNode;
   /** Disables closing (X/Escape) while an operation is in flight. */
   closeDisabled?: boolean;
@@ -51,6 +51,20 @@ export interface ModalProps {
   fitViewport?: boolean;
   children: React.ReactNode;
 }
+
+/**
+ * A dialog's row of buttons, the one rule for every footer (Modal's `footer`,
+ * and a row a dialog draws in its body). From 640 px wide (sm) the buttons
+ * keep their own width, at least 96 px, at the right, the primary last in the
+ * DOM, so it is rightmost and last in the focus order. Below that they share
+ * the row at equal width; a label too long for half a row, or a third
+ * button, stacks them full width. Nothing is cut short.
+ */
+export const DIALOG_ACTIONS = cn(
+  // A label stays on one line, so one too long for half a row wraps the row, not the label.
+  'flex flex-wrap gap-u12 *:justify-center *:whitespace-nowrap *:grow *:basis-[calc(50%-0.375rem)] has-[>:nth-child(3)]:flex-col',
+  'sm:justify-end sm:*:grow-0 sm:*:basis-auto sm:*:min-w-24 sm:has-[>:nth-child(3)]:flex-row'
+);
 
 const SIZE_CLASSES: Record<ModalSize, string> = {
   sm: 'max-w-sm',
@@ -104,7 +118,7 @@ export default function Modal({
 
           {/* Dialog. On a phone (below sm) its margin is 8 px where it was
               16, its padding 16 px where it was 24, and its footer's buttons
-              wrap; from sm up it is laid out as it always was. Paddings and
+              share the row (DIALOG_ACTIONS); from sm up it is laid out as it always was. Paddings and
               gaps are on the panel spacing scale.
               Its height is a share of what the browser shows (dvh), so a
               phone's toolbar never covers its foot. */}
@@ -169,7 +183,7 @@ export default function Modal({
               {fitViewport ? <div className="flex-1 min-h-0 flex flex-col">{children}</div> : children}
 
               {/* Footer */}
-              {footer && <div className="flex flex-wrap sm:flex-nowrap gap-u12 justify-end pt-u16 shrink-0">{footer}</div>}
+              {footer && <div className={cn(DIALOG_ACTIONS, 'pt-u16 shrink-0')}>{footer}</div>}
             </motion.div>
           </div>
         </>

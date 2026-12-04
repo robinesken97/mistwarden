@@ -21,7 +21,8 @@ import {
 import api from '@/services/api';
 import type { CampaignImportPreview, CampaignImportResult, CampaignImportSkipped } from '@/types';
 import Button from '@/components/ui/Button';
-import Modal from '@/components/ui/Modal';
+import Modal, { DIALOG_ACTIONS } from '@/components/ui/Modal';
+import { cn } from '@/utils/cn';
 import { apiErrorMessage, apiErrorStatus, errorMessage as thrownMessage } from '@/utils/errors';
 import { readArchiveManifest } from '@/utils/archiveManifest';
 import { formatFileSize } from '@/utils/format';
@@ -274,17 +275,17 @@ export default function CampaignImportDialog({
             </div>
 
             {/* Actions */}
-            <div className="flex items-center gap-3 pt-2">
+            <div className={cn(DIALOG_ACTIONS, 'pt-2')}>
               <Button
                 onClick={handleClose}
-                variant="secondary" className="flex-1"
+                variant="secondary"
               >
                 Cancel
               </Button>
               <Button
                 onClick={handleImport}
                 disabled={!campaignName.trim()}
-                className="flex-1 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                className="flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <Upload className="w-4 h-4" />
                 Import Campaign
@@ -326,8 +327,8 @@ export default function CampaignImportDialog({
 
             <ImportReport skipped={result.skipped ?? []} warnings={result.warnings ?? []} />
 
-            <div className="flex items-center gap-3 pt-2">
-              <Button onClick={handleClose} variant="secondary" className="flex-1">
+            <div className={cn(DIALOG_ACTIONS, 'pt-2')}>
+              <Button onClick={handleClose} variant="secondary">
                 Close
               </Button>
               <Button
@@ -335,7 +336,6 @@ export default function CampaignImportDialog({
                 handleClose();
                 navigate(`/campaigns/${result.campaignId}`);
                 }}
-                className="flex-1"
               >
                 Open Campaign
               </Button>
@@ -351,11 +351,11 @@ export default function CampaignImportDialog({
               <p className="text-lg font-bold text-danger-ink mb-1">Import Failed</p>
               <p className="text-sm text-stone-gray">{errorMessage}</p>
             </div>
-            <div className="flex items-center gap-3 pt-2">
-              <Button onClick={handleClose} variant="secondary" className="flex-1">
+            <div className={cn(DIALOG_ACTIONS, 'pt-2')}>
+              <Button onClick={handleClose} variant="secondary">
                 Close
               </Button>
-              <Button onClick={resetState} className="flex-1">
+              <Button onClick={resetState}>
                 Try Again
               </Button>
             </div>
