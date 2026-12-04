@@ -2003,6 +2003,8 @@ router.get('/:campaignId/dice-rolls', campaignMember, async (req: AuthenticatedR
       result: roll.result,
       breakdown: roll.breakdown,
       purpose: roll.purpose,
+      kind: roll.kind,
+      label: roll.label,
       secret: roll.secret,
       timestamp: roll.rolledAt.toISOString(),
       // The token's own name behind a placeholder is the GM's alone.

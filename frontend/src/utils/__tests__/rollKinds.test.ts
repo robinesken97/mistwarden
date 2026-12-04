@@ -1,0 +1,60 @@
+import { describe, it, expect } from 'vitest';
+import { rollKindLabel, rollMode, displayExpression, critText } from '../rollKinds';
+import type { DiceRollBreakdown } from '@/types';
+
+const d = (notation: string, sides: number, results: number[], kept?: number[]): DiceRollBreakdown => ({
+  expression: notation, total: 0, formula: '',
+  rolls: [{ type: 'dice', notation, sides, count: results.length, results, ...(kept ? { kept } : {}) }, { type: 'modifier', value: 5 }],
+});
+
+describe('rollMode', () => {
+  it('is advantage or disadvantage only for exactly 2d20 keeping one', () => {
+    expect(rollMode(d('2d20kh1', 20, [17, 6], [17]))).toBe('advantage');
+    expect(rollMode(d('2d20kl1', 20, [15, 4], [4]))).toBe('disadvantage');
+    expect(rollMode(d('4d6kh3', 6, [6, 5, 4, 1], [6, 5, 4]))).toBeNull();
+    expect(rollMode(d('3d20kh1', 20, [3, 9, 12], [12]))).toBeNull();
+    expect(rollMode(d('1d20', 20, [12]))).toBeNull();
+  });
+  it('prints an advantage roll as 1d20', () => {
+    expect(displayExpression('2d20kh1+5', d('2d20kh1', 20, [17, 6], [17]))).toBe('1d20+5');
+    expect(displayExpression('4d6kh3', d('4d6kh3', 6, [6, 5, 4, 1], [6, 5, 4]))).toBe('4d6kh3');
+  });
+});
+
+describe('critText', () => {
+  it('names a natural 20 by kind and a natural 1 a miss', () => {
+    expect(critText('attack', d('1d20', 20, [20]))?.text).toBe('Critical\nHit!');
+    expect(critText('check', d('1d20', 20, [20]))?.text).toBe('Critical\nSuccess!');
+    expect(critText(null, d('1d20', 20, [20]))?.text).toBe('Critical\nSuccess!');
+    expect(critText('initiative', d('1d20', 20, [20]))?.text).toBe('Critical\nSuccess!');
+    expect(critText('save', d('1d20', 20, [1]))).toMatchObject({ text: 'Critical\nMiss!', tone: 'danger' });
+    expect(critText('attack', d('2d20kh1', 20, [20, 3], [20]))?.text).toBe('Critical\nHit!');
+  });
+  it('is none for damage, a dropped 20 or many dice', () => {
+    expect(critText('damage', d('1d20', 20, [20]))).toBeNull();
+    expect(critText('attack', d('2d20kl1', 20, [20, 3], [3]))).toBeNull();
+    expect(critText('check', d('2d20', 20, [20, 3]))).toBeNull();
+  });
+});
+
+describe('rollKindLabel', () => {
+  it('uses the roll\'s own kind and label', () => {
+    expect(rollKindLabel({ kind: 'attack', label: 'Longsword (Two-handed)', purpose: 'Longsword Attack (Advantage)' }))
+      .toEqual({ kind: 'attack', label: 'Longsword (Two-handed)' });
+  });
+  it('reads old rows off their purpose', () => {
+    expect(rollKindLabel({ purpose: 'Longsword Attack (Advantage)' })).toEqual({ kind: 'attack', label: 'Longsword' });
+    expect(rollKindLabel({ purpose: 'Longsword Strike' })).toEqual({ kind: 'attack', label: 'Longsword' });
+    expect(rollKindLabel({ purpose: 'Dexterity Saving Throw' })).toEqual({ kind: 'save', label: 'Dexterity' });
+    expect(rollKindLabel({ purpose: 'Wisdom Save (Disadvantage)' })).toEqual({ kind: 'save', label: 'Wisdom' });
+    expect(rollKindLabel({ purpose: 'Perception Check' })).toEqual({ kind: 'check', label: 'Perception' });
+    expect(rollKindLabel({ purpose: 'Longsword Damage (Two-handed)' })).toEqual({ kind: 'damage', label: 'Longsword (Two-handed)' });
+    expect(rollKindLabel({ purpose: 'Bite Damage 2' })).toEqual({ kind: 'damage', label: 'Bite 2' });
+    expect(rollKindLabel({ purpose: 'Goblin Initiative' })).toEqual({ kind: 'initiative', label: 'Goblin' });
+    expect(rollKindLabel({ purpose: 'Spend a Hit Die (Fighter)' })).toEqual({ kind: 'hitdie', label: 'Fighter' });
+  });
+  it('leaves anything else a plain roll', () => {
+    expect(rollKindLabel({ purpose: 'Climb — target: 45%' })).toEqual({ kind: null, label: 'Climb — target: 45%' });
+    expect(rollKindLabel({ purpose: null })).toEqual({ kind: null, label: '' });
+  });
+});

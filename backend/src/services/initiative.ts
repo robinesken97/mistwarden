@@ -546,6 +546,8 @@ export async function rollInitiative(
         characterName: publicName,
         realName: publicName !== token.name && token.name ? token.name : null,
         purpose: `${publicName} Initiative`,
+        kind: 'initiative',
+        label: publicName,
         secret,
       },
     });
@@ -558,10 +560,12 @@ export async function rollInitiative(
       result: rolledValue,
       breakdown: roll,
       purpose: `${publicName} Initiative`,
+      kind: 'initiative',
+      label: publicName,
       timestamp: stored.rolledAt.toISOString(),
       secret,
     };
-    const named = { ...rollData, characterName: token.name, purpose: `${token.name} Initiative` };
+    const named = { ...rollData, characterName: token.name, purpose: `${token.name} Initiative`, label: token.name };
     // A GM's copies also carry the name behind the placeholder; no one else's does.
     const forRole = <T extends object>(copy: T, role: string | undefined) => (role === 'GM' ? { ...copy, realName: stored.realName } : copy);
     const recipients = await recipientsSentToken(io, campaignId, token, mapId);

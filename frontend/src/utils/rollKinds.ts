@@ -1,0 +1,72 @@
+/**
+ * What a roll in the dice log is: its kind (the coloured word and edge), its
+ * label (what it is for, without that word), its mode (advantage or
+ * disadvantage, only for exactly 2d20 keeping one) and its critical text.
+ */
+
+import type { DiceRollBreakdown } from '@/types';
+
+export const ROLL_KINDS = ['attack', 'save', 'check', 'damage', 'initiative', 'hitdie', 'custom'] as const;
+export type RollKind = (typeof ROLL_KINDS)[number];
+
+/** The word the log shows for each kind; a roll with none shows "Roll". */
+export const KIND_WORD: Record<RollKind, string> = {
+  attack: 'Attack', save: 'Save', check: 'Check', damage: 'Damage',
+  initiative: 'Initiative', hitdie: 'Hit Die', custom: 'Roll',
+};
+
+const MODE_SUFFIX = /\s*\((Advantage|Disadvantage|Fortune|Misfortune)\)\s*$/;
+
+// Old rows (and other clients) carry only the purpose: read its kind word,
+// which ends it or comes before a variant ("(Two-handed)", " 2").
+const SUFFIXES: Array<[RegExp, RollKind]> = [
+  [/^(.+?)\s+(?:Attack|Strike)(\s*\(.*\)|\s+\d+)?$/, 'attack'],
+  [/^(.+?)\s+(?:Saving Throw|Save)(\s*\(.*\)|\s+\d+)?$/, 'save'],
+  [/^(.+?)\s+Check(\s*\(.*\)|\s+\d+)?$/, 'check'],
+  [/^(.+?)\s+Damage(\s*\(.*\)|\s+\d+)?$/, 'damage'],
+  [/^(.+?)\s+Initiative()$/, 'initiative'],
+];
+
+/** The kind and label a roll shows: its own, else read off its purpose. */
+export function rollKindLabel(roll: { kind?: string | null; label?: string | null; purpose?: string | null }): { kind: RollKind | null; label: string } {
+  const purpose = (roll.purpose ?? '').trim();
+  if (roll.kind && (ROLL_KINDS as readonly string[]).includes(roll.kind)) {
+    return { kind: roll.kind as RollKind, label: roll.label?.trim() || purpose.replace(MODE_SUFFIX, '') };
+  }
+  const bare = purpose.replace(MODE_SUFFIX, '');
+  if (/^Spend a Hit Die\b/.test(bare)) return { kind: 'hitdie', label: bare.replace(/^Spend a Hit Die\s*/, '').replace(/^\((.*)\)$/, '$1') };
+  for (const [re, kind] of SUFFIXES) {
+    const m = bare.match(re);
+    if (m) return { kind, label: `${m[1]}${m[2] ?? ''}`.trim() };
+  }
+  return { kind: null, label: bare };
+}
+
+/** Advantage or disadvantage: only a roll of exactly 2d20 keeping one. */
+export function rollMode(breakdown: DiceRollBreakdown | undefined): 'advantage' | 'disadvantage' | null {
+  const dice = breakdown?.rolls.filter((r) => r.type === 'dice') ?? [];
+  if (dice.length !== 1) return null;
+  const m = (dice[0].notation ?? '').match(/^2d20k([hl])1$/i);
+  if (!m) return null;
+  return m[1].toLowerCase() === 'h' ? 'advantage' : 'disadvantage';
+}
+
+/** The expression as the log prints it: an advantage roll's 2d20kh1 reads 1d20. */
+export function displayExpression(expression: string, breakdown?: DiceRollBreakdown): string {
+  return rollMode(breakdown) ? expression.replace(/^2d20k[hl]1/i, '1d20') : expression;
+}
+
+/**
+ * The critical text under the total: only for one d20 (an advantage roll's
+ * kept die counts as one), never for damage. Two lines, always.
+ */
+export function critText(kind: RollKind | null, breakdown: DiceRollBreakdown | undefined): { text: string; tone: 'success' | 'danger'; face: 20 | 1 } | null {
+  if (kind === 'damage') return null;
+  const dice = breakdown?.rolls.filter((r) => r.type === 'dice') ?? [];
+  if (dice.length !== 1 || dice[0].sides !== 20) return null;
+  const kept = dice[0].kept ?? dice[0].results ?? [];
+  if (kept.length !== 1) return null;
+  if (kept[0] === 20) return { text: kind === 'attack' ? 'Critical\nHit!' : 'Critical\nSuccess!', tone: 'success', face: 20 };
+  if (kept[0] === 1) return { text: 'Critical\nMiss!', tone: 'danger', face: 1 };
+  return null;
+}

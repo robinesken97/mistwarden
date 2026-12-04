@@ -844,6 +844,11 @@ model DiceRoll {
   // server reads it off the token, never from the client, and sends it to
   // GMs only. Null for every other roll, and for rolls from before it.
   realName      String?
+  // What the roll is (attack, save, check, damage, initiative, hitdie,
+  // custom) and what it is for without that word ("Longsword"). Null for
+  // free rolls and rolls from before them; the log then reads `purpose`.
+  kind          String?
+  label         String?
 
   // Visibility
   secret Boolean @default(false) // Secret rolls visible only to roller and GM
