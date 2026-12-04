@@ -25,6 +25,7 @@ import type { CampaignMap, Token } from '@/types';
 import { mouse } from '@/test/pointer';
 import { recordDrawing, nextFrame, pictures, FakeImage } from '@/test/recordingCanvas';
 import { PICTURE_DECODE_WAIT_MS } from '../map/mapImageState';
+import { CLIMB_SETTLED_MS } from '../map/mapPictureLevel';
 
 const h = vi.hoisted(() => {
   const listeners = new Set<() => void>();
@@ -779,22 +780,29 @@ describe("a large map's picture, by level", () => {
     expect(drawn()).toEqual([[full, 0, 0, 16000, 11200]]);
   });
 
-  it('on an iPad, stops at 8192, and marks the climb until it has been drawn', async () => {
+  it('on an iPad, stops at 8192, and marks the climb until its first draws are past', async () => {
     asIpad();
     render(<MapCanvas />);
     sized(asked(FIRST), 4096, 2867).load();
     await nextFrame();
 
-    zoomIn(20);
-    await nextFrame();
-    const larger = sized(asked('/api/assets/maps/x?size=8192'), 8192, 5734);
-    expect(localStorage.getItem('mistwarden.mapPictureTry.x.8192')).toBe('1');
-    larger.load();
-    await larger.decoded();
-    await nextFrame();
-    await nextFrame();
-    await nextFrame();
-    expect(localStorage.getItem('mistwarden.mapPictureTry.x.8192')).toBeNull();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      zoomIn(20);
+      await nextFrame();
+      const larger = sized(asked('/api/assets/maps/x?size=8192'), 8192, 5734);
+      expect(localStorage.getItem('mistwarden.mapPictureTry.x.8192')).toBe('1');
+      larger.load();
+      await larger.decoded();
+      await nextFrame();
+      await nextFrame();
+      expect(drawn().pop()?.[0]).toBe(larger);
+      expect(localStorage.getItem('mistwarden.mapPictureTry.x.8192')).toBe('1');
+      act(() => { vi.advanceTimersByTime(CLIMB_SETTLED_MS); });
+      expect(localStorage.getItem('mistwarden.mapPictureTry.x.8192')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
 
     zoomIn(20);
     await nextFrame();

@@ -17,7 +17,7 @@
  *
  * A climb that takes the page down (iOS closes a tab that holds too much)
  * leaves a marker behind: it is set before the larger copy loads and cleared
- * once it has been drawn. A marker left by an earlier page keeps this device
+ * a few seconds after it is shown, once it has been drawn. A marker left by an earlier page keeps this device
  * below that level for that picture from then on.
  */
 
@@ -74,6 +74,13 @@ export const MAP_DETAIL_KEY = 'mistwarden.mapDetail';
 export const mapDetailLight = (): boolean => optionalStorage.getItem(MAP_DETAIL_KEY) === 'light';
 export const setMapDetailLight = (light: boolean): void => optionalStorage.setItem(MAP_DETAIL_KEY, light ? 'light' : 'full');
 
+/**
+ * How long a climb stays marked after its picture is shown: its first draw,
+ * where a picture not decoded ahead is decoded and handed to the GPU, comes
+ * on a later frame and may take a second or more on a tablet.
+ */
+export const CLIMB_SETTLED_MS = 5000;
+
 const MARKER = 'mistwarden.mapPictureTry';
 const markerKey = (assetId: string, level: PictureLevel) => `${MARKER}.${assetId}.${level}`;
 /** The markers this page set, which are its own climbs under way and not a page that closed. */
@@ -86,7 +93,7 @@ export function markClimb(assetId: string, level: PictureLevel): void {
   optionalStorage.setItem(key, '1');
 }
 
-/** Cleared once the picture at `level` has been drawn, or its load was given up. */
+/** Cleared CLIMB_SETTLED_MS after the picture at `level` is shown, or when its load was given up. */
 export function clearClimb(assetId: string, level: PictureLevel): void {
   const key = markerKey(assetId, level);
   ours.delete(key);

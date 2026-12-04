@@ -193,7 +193,7 @@ import { TokenSheetPicture, tokenSheetLine } from '@/components/campaign/compact
 import { anyMenuShown, menuOpened, menuShown, whenMenuOpens } from '@/components/ui/openMenus';
 import '@/styles/spirit-effects.css';
 import { mapImageState, pictureFor, PICTURE_DECODE_WAIT_MS, type LoadedPicture } from './map/mapImageState';
-import { clearClimb, clearOwnClimbs, FIRST_LEVEL, hasLevels, holdsLittle, markClimb, nextLevel, pictureAddress, pictureLevels, type PictureLevel } from './map/mapPictureLevel';
+import { CLIMB_SETTLED_MS, clearClimb, clearOwnClimbs, FIRST_LEVEL, hasLevels, holdsLittle, markClimb, nextLevel, pictureAddress, pictureLevels, type PictureLevel } from './map/mapPictureLevel';
 import { useTokenImages } from './map/useTokenImages';
 import { useTopBand, useMeasuredHeight, BAND_GAP } from './map/toolbarLayout';
 import { playedGameSystem } from '@/constants/game-systems';
@@ -1279,7 +1279,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     const assetId = extractAssetId(pictureUrl);
     const climb = pictureLevel !== FIRST_LEVEL && assetId !== null ? assetId : null;
     if (climb) markClimb(climb, pictureLevel);
-    let drawnFrame = 0;
+    let settled: ReturnType<typeof setTimeout> | undefined;
 
     let shown = false;
     let decodeWait: ReturnType<typeof setTimeout> | undefined;
@@ -1288,8 +1288,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       shown = true;
       clearTimeout(decodeWait);
       setLoadedPicture({ mapId: pictureMapId, url: pictureUrl, image: img, level: pictureLevel });
-      // Drawn on the render loop's next frame; cleared on the one after.
-      if (climb) drawnFrame = requestAnimationFrame(() => { drawnFrame = requestAnimationFrame(() => clearClimb(climb, pictureLevel)); });
+      // Cleared once its first draws are well past (CLIMB_SETTLED_MS).
+      if (climb) settled = setTimeout(() => clearClimb(climb, pictureLevel), CLIMB_SETTLED_MS);
     };
     img.onload = () => {
       if (mapImageRef.current === null && paintSourceRef.current === null) {
@@ -1315,7 +1315,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     return () => {
       current = false;
       clearTimeout(decodeWait);
-      cancelAnimationFrame(drawnFrame);
+      clearTimeout(settled);
       if (climb) clearClimb(climb, pictureLevel);
       img.onload = null;
       img.onerror = null;

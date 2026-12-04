@@ -54,7 +54,7 @@ Fixes from the first table test of 1.1.0.
 ### Added (large map pictures, client)
 
 - The map loads a map picture's 4,096 px copy first and a sharper one once zoomed in past it: the picture itself on a laptop or desktop, the 8,192 px copy on an iPhone or iPad or a device reporting 4 GB of memory or less. The copy stays drawn until the sharper picture has decoded, and every copy is stretched across the map, so walls and tokens stay aligned. The grid preview in Create/Edit scene and the Gallery viewers always use the 4,096 px copy; the spirit layer does on an iPhone, iPad or low-memory device.
-- A device whose page closed while loading the sharper picture keeps that map at the smaller copy and says so when it opens (a marker per picture and level in the browser's storage, set before the larger load and cleared once it is drawn).
+- A device whose page closed while loading the sharper picture keeps that map at the smaller copy and says so when it opens (a marker per picture and level in the browser's storage, set before the larger load and cleared five seconds after it is shown).
 - **Display on this device › Large map pictures**: **Light** keeps every map at the 4,096 px copy on that device.
 
 ### Changed (large map pictures, client)
