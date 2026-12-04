@@ -113,6 +113,9 @@ describe('POST /api/campaigns/practice', () => {
     // The courtyard is revealed, the cellar (lower right) is not.
     expect(fog.revealed[10 * 24 + 5]).toBe(true);
     expect(fog.revealed[13 * 24 + 20]).toBe(false);
+    // One spell area of each element, named after it, for everyone, the GM's.
+    expect(map.areas.map((a) => a.element).sort()).toEqual(['acid', 'cold', 'fire', 'force', 'lightning', 'necrotic', 'poison', 'psychic', 'radiant', 'thunder', 'water']);
+    expect(map.areas.every((a) => a.audience === 'ALL' && a.authorId === gm.id && a.animated && a.label?.toLowerCase() === a.element)).toBe(true);
 
     // Both pictures are stored files of the campaign, one shown on the map, one in the gallery.
     expect(campaign.assets).toHaveLength(2);
@@ -192,7 +195,8 @@ describe('POST /api/campaigns/:campaignId/practice/reset', () => {
     expect(after.maps).toHaveLength(1);
     expect(after.maps[0].id).toBe(res.body.mapId);
     expect(after.currentMapId).toBe(res.body.mapId);
-    expect(after.maps[0].areas).toEqual([]);
+    // The area added is gone; the practice areas are made again.
+    expect(after.maps[0].areas.map((a) => a.shape)).toEqual(Array(11).fill('sphere'));
     expect(after.maps[0]).toMatchObject({ gridColor: '#000000', gridOpacity: 0.4, gridLineWidth: 2 });
     expect(after.personalNotes.map((n) => n.title)).toEqual([PRACTICE_NOTE_TITLE]);
     expect(after.galleryPictures).toHaveLength(1);

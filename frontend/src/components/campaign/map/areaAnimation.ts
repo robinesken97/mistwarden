@@ -1,9 +1,9 @@
 // ============================================
 // Whether spell areas move on this device
 //
-// A device setting (Display on this device): an animated area's fire
-// flickers, its frost drifts, its rings go out. Off, every area is drawn
-// still, as under reduced motion, so a slow tablet keeps its frames.
+// A device setting (Display on this device): an animated area's effect
+// moves (map/layers/drawAreaFx.ts). Off, every area is drawn as its still
+// picture, as under reduced motion, so a slow tablet keeps its frames.
 // ============================================
 
 import { optionalStorage } from '@/utils/optionalStorage';

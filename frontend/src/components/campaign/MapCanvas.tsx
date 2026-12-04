@@ -112,6 +112,8 @@ import { useWallLightRequest } from './map/useWallLightRequest';
 import { useMapDrawings } from './map/useMapDrawings';
 import { useMapAreas } from './map/useMapAreas';
 import { AREA_ELEMENT_STYLES, areasAnimate, areaStyle, drawAreas } from './map/layers/drawAreas';
+import { createAreaFxCache } from './map/layers/drawAreaFx';
+import { FX_STILL } from './map/layers/areaFx';
 import { aimAngle, areaBounds, areaPath, pointInArea, tokensInArea, type AreaFrame } from './map/aoeGeometry';
 import { animateAreas, ANIMATE_AREAS_EVENT } from './map/areaAnimation';
 import SpellAreaPicker from './map/SpellAreaPicker';
@@ -856,7 +858,12 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     [currentMap, coneRule]
   );
   const selectedArea = mapAreas.areas.find((a) => a.id === selectedAreaId && (isGM && !previewing ? true : a.audience === 'ALL')) ?? null;
-  // An animated area on the screen moves on the mist's timer, unless this
+  // The areas' effects and their time budget (map/layers/drawAreaFx.ts), kept across repaints.
+  const [areaFxCache] = useState(createAreaFxCache);
+  // What one overlay repaint costs here, on average (ms): the areas' faster
+  // timer runs only while it is cheap, so a slow device keeps its frames.
+  const overlayMsRef = useRef(0);
+  // An animated area on the screen moves on the overlay's timer, unless this
   // device holds them still or asks for reduced motion.
   const areasMoving = useMemo(() => {
     if (!areasMoveHere || prefersReducedMotion || !areaFrame || canvasSize.width === 0) return false;
@@ -867,12 +874,22 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     };
     return areasAnimate(mapAreas.areas, areaFrame, isGM && !previewing, visible);
   }, [areasMoveHere, prefersReducedMotion, areaFrame, mapAreas.areas, isGM, previewing, mapControls.zoom, mapControls.panOffset, canvasSize.width, canvasSize.height]);
-  // The mist and moving areas repaint the overlay together, about ten frames a second.
+  // The mist and moving areas repaint the overlay together: about thirty
+  // frames a second while an area moves and a repaint costs under 8 ms,
+  // else ten, as the mist alone always has. Areas the budget has made still
+  // (map/layers/areaFx.ts) stop the faster ticks, and the timer when there is no mist.
   useEffect(() => {
     if (!mistOnScreen && !areasMoving) return;
-    const timer = window.setInterval(() => markDirty('overlay'), 100);
-    return () => window.clearInterval(timer);
-  }, [mistOnScreen, areasMoving, markDirty]);
+    let timer = 0;
+    const tick = () => {
+      markDirty('overlay');
+      const areasLive = areasMoving && areaFxCache.budget.level < FX_STILL;
+      if (!areasLive && !mistOnScreen) return;
+      timer = window.setTimeout(tick, areasLive && overlayMsRef.current < 8 ? 33 : 100);
+    };
+    timer = window.setTimeout(tick, areasMoving ? 33 : 100);
+    return () => window.clearTimeout(timer);
+  }, [mistOnScreen, areasMoving, markDirty, areaFxCache]);
 
   // Whether this member may draw now (utils/drawingRules.ts, the server's
   // rule), on a map whose picture shows: nothing is drawn on one without it.
@@ -2649,7 +2666,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         drawAreas(ctx, {
           areas: mapAreas.areas, frame: areaFrame, showGmOnly: renderIsGM, visible,
           now: areasMoving ? performance.now() : null,
-          selectedId: selectedAreaId, highlighted: areaHighlightRef.current,
+          selectedId: selectedAreaId, highlighted: areaHighlightRef.current, cache: areaFxCache,
         }, viewport);
       }
       drawMarkupLayer(ctx, { drawings: mapDrawings.drawings, showGmOnly: renderIsGM, visible, cache: drawingCache }, viewport);
@@ -2670,7 +2687,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         drawPings(ctx, { pings, now: Date.now(), reducedMotion: prefersReducedMotion }, viewport);
       }
     });
-  }, [mist, mistOnScreen, currentMap, mapShown, mapControls.zoom, mapControls.panOffset, dpr, tokens, lightSources, selectedLightId, lightMode, wallSegments, wallColor, hoveredWallId, selectedWallIds, hoveredDoorId, wallMode, selectedEndpoint, wallInProgress, wallType, brushSize, splitHoverPoint, polygonPoints, showRuler, rulerColor, effectiveRulerOrigin, rulerEnd, rulerStartByTouch, showAoE, aoeConfig, aoeAnchor, aoeSnap, hoverCoords, fogMode, isGM, fogGrid, viewerRevealed, viewerOwn, previewing, ruleFor, ownTokenCells, explorationEnabled, exploringAs, exploredCells, exploredRaster, heldLights, showMarkers, socket, fogDragCurrent, fogShape, fogBrushSquares, fogLasso, wallMarquee, tokenBox, pings, prefersReducedMotion, POLYGON_CLOSE_RADIUS, WALL_ERASE_RADIUS, addExplored, aoeAimRef, aoeAltHeldRef, findWallAtPoint, fogDragAnchorRef, revealOpacityRef, snapPoint, wallBrushPointsRef, wallDragEndpointRef, wallErasedIdsRef, mapDrawings.previews, mapDrawings.drawings, drawingCache, canvasSize.width, canvasSize.height, drawTool, paintStrokes, coneRule, areaFrame, mapAreas.areas, areasMoving, selectedAreaId]);
+  }, [mist, mistOnScreen, currentMap, mapShown, mapControls.zoom, mapControls.panOffset, dpr, tokens, lightSources, selectedLightId, lightMode, wallSegments, wallColor, hoveredWallId, selectedWallIds, hoveredDoorId, wallMode, selectedEndpoint, wallInProgress, wallType, brushSize, splitHoverPoint, polygonPoints, showRuler, rulerColor, effectiveRulerOrigin, rulerEnd, rulerStartByTouch, showAoE, aoeConfig, aoeAnchor, aoeSnap, hoverCoords, fogMode, isGM, fogGrid, viewerRevealed, viewerOwn, previewing, ruleFor, ownTokenCells, explorationEnabled, exploringAs, exploredCells, exploredRaster, heldLights, showMarkers, socket, fogDragCurrent, fogShape, fogBrushSquares, fogLasso, wallMarquee, tokenBox, pings, prefersReducedMotion, POLYGON_CLOSE_RADIUS, WALL_ERASE_RADIUS, addExplored, aoeAimRef, aoeAltHeldRef, findWallAtPoint, fogDragAnchorRef, revealOpacityRef, snapPoint, wallBrushPointsRef, wallDragEndpointRef, wallErasedIdsRef, mapDrawings.previews, mapDrawings.drawings, drawingCache, canvasSize.width, canvasSize.height, drawTool, paintStrokes, coneRule, areaFrame, mapAreas.areas, areasMoving, selectedAreaId, areaFxCache]);
 
   // ── Layer draw dispatch + dirty-flag scheduling ──────────
   // A single rAF coalesces every repaint request; only the dirty layers
@@ -2679,7 +2696,11 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const drawLayer = useCallback((layer: MapLayer) => {
     if (layer === 'terrain') drawTerrain();
     else if (layer === 'tokens') drawTokensLayer();
-    else drawOverlay();
+    else {
+      const started = performance.now();
+      drawOverlay();
+      overlayMsRef.current = overlayMsRef.current * 0.9 + (performance.now() - started) * 0.1;
+    }
   }, [drawTerrain, drawTokensLayer, drawOverlay]);
   drawLayerRef.current = drawLayer;
 

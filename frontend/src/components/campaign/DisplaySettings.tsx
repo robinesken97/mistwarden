@@ -112,7 +112,7 @@ export function DisplaySettings() {
           options={[['off', 'Off'], ['on', 'On']]}
           describedBy={`${areasId}-help`}
         />
-        <p id={`${areasId}-help`} className="mt-1 text-xs text-ink-muted">Fire flickers and frost drifts in a placed area. Off, or with reduced motion, they hold still.</p>
+        <p id={`${areasId}-help`} className="mt-1 text-xs text-ink-muted">Fire burns, frost glints and lightning strikes in a placed area. Off, or with reduced motion, each shows as a still picture.</p>
       </div>
       <div>
         <ChoiceSegments
