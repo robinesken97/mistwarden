@@ -652,7 +652,7 @@ export default function DiceRoller() {
         flex items-center gap-1 touch-target${compact ? ' shrink-0' : ''}
       `}
     >
-      <Plus className="w-3 h-3" />
+      <Plus className="size-4 shrink-0 pointer-coarse:size-[18px]" />
       Saved
     </button>
   );
@@ -737,7 +737,7 @@ export default function DiceRoller() {
     <label
       title={compact ? 'Hidden from other players' : undefined}
       className={cn(
-        'touch-target flex items-center gap-1 px-2 py-1 text-xs rounded-[10px] border cursor-pointer transition-all',
+        'touch-target flex items-center justify-center gap-1 px-2 py-1 text-xs rounded-[10px] border cursor-pointer transition-all',
         'border-ink-muted/30 text-ink-secondary hover:bg-paper/70',
         'has-[:checked]:border-brand has-[:checked]:bg-brand/15 has-[:checked]:text-brand-ink',
         'has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-1 has-[:focus-visible]:outline-brand',
@@ -745,7 +745,7 @@ export default function DiceRoller() {
       )}
     >
       {secretRollBox}
-      <EyeOff className="w-3 h-3" aria-hidden="true" />
+      <EyeOff className="size-4 shrink-0 pointer-coarse:size-[18px]" aria-hidden="true" />
       {secretRollWords}
     </label>
   );
@@ -768,13 +768,13 @@ export default function DiceRoller() {
             animate={{ rotate: 360 }}
             transition={{ duration: 1, repeat: Infinity, ease: 'linear' }}
           >
-            <Dices className="w-4 h-4" />
+            <Dices className="size-4 shrink-0 pointer-coarse:size-[18px]" />
           </motion.div>
           <span>Rolling...</span>
         </>
       ) : (
         <>
-          <Send className="w-4 h-4" />
+          <Send className="size-4 shrink-0 pointer-coarse:size-[18px]" />
           <span>Roll</span>
         </>
       )}
@@ -797,7 +797,7 @@ export default function DiceRoller() {
       title="Clear all fields"
       aria-label="Clear all fields"
     >
-      <RotateCcw className="w-4 h-4" />
+      <RotateCcw className="size-4 shrink-0 pointer-coarse:size-[18px]" />
     </button>
   );
 
@@ -811,7 +811,7 @@ export default function DiceRoller() {
       title={moreOptionsLabel}
       className={cn('shrink-0 flex items-center justify-center gap-1 px-1.5 py-1 rounded-[10px] border border-ink-muted/30 text-xs text-ink-secondary hover:bg-surface transition-all touch-target')}
     >
-      <ChevronDown className={cn('w-3 h-3 transition-transform', moreOptions && 'rotate-180')} aria-hidden="true" />
+      <ChevronDown className={cn('size-4 shrink-0 pointer-coarse:size-[18px] transition-transform', moreOptions && 'rotate-180')} aria-hidden="true" />
       {/* Short, to share the row; what it hides that the next roll carries is counted, and named in its name. */}
       {!moreOptions && optionsInUse.length > 0 ? `More (${optionsInUse.length})` : 'More'}
     </button>
@@ -823,7 +823,7 @@ export default function DiceRoller() {
     <button
       onClick={() => setShowSecretRolls((show) => !show)}
       aria-pressed={showSecretRolls}
-      className={`flex items-center gap-1 px-2 py-1 text-xs rounded-[10px] border transition-all ${
+      className={`flex items-center justify-center gap-1 px-2 py-1 text-xs rounded-[10px] border transition-all ${
         showSecretRolls
           ? 'border-ink-muted/30 bg-paper/50 text-ink hover:bg-paper/70'
           : 'border-warm-amber/40 bg-warm-amber/10 text-accent-ink'
@@ -834,7 +834,7 @@ export default function DiceRoller() {
           : 'Show secret rolls in this list (only affects your view)'
       }
     >
-      {showSecretRolls ? <Eye className="w-3 h-3" aria-hidden="true" /> : <EyeOff className="w-3 h-3" aria-hidden="true" />}
+      {showSecretRolls ? <Eye className="size-4 shrink-0 pointer-coarse:size-[18px]" aria-hidden="true" /> : <EyeOff className="size-4 shrink-0 pointer-coarse:size-[18px]" aria-hidden="true" />}
       {/* On a phone, the icon alone, to share the row with Secret Roll. */}
       {compact ? <span className="sr-only">Secret</span> : <span>Secret</span>}
     </button>
@@ -844,10 +844,10 @@ export default function DiceRoller() {
   const clearHistoryButton = userRole === 'GM' && rolls.length > 0 && (
     <button
       onClick={handleClearHistory}
-      className={`flex items-center gap-1 px-2 py-1 text-xs rounded-[10px] border border-danger/30 bg-danger/10 text-danger-ink hover:bg-danger/15 transition-all touch-target`}
+      className={`flex items-center justify-center gap-1 px-2 py-1 text-xs rounded-[10px] border border-danger/30 bg-danger/10 text-danger-ink hover:bg-danger/15 transition-all touch-target`}
       title="Clear all roll history"
     >
-      <Trash2 className="w-3 h-3" aria-hidden="true" />
+      <Trash2 className="size-4 shrink-0 pointer-coarse:size-[18px]" aria-hidden="true" />
       {compact ? <span className="sr-only">Clear</span> : <span>Clear</span>}
     </button>
   );
