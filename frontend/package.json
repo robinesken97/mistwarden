@@ -65,6 +65,8 @@
     "fsevents": true
   },
   "overrides": {
-    "ws": "^8.23.1"
+    "engine.io-client": {
+      "ws": "8.23.1"
+    }
   }
 }
