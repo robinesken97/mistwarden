@@ -6,8 +6,9 @@
  *
  * Its content goes through the checks every other way in goes through: the
  * campaign's fields through the create schema, the map, its tokens, walls,
- * doors, light and fog through the campaign importer's prepareMap (which
- * holds each to what the map, token, wall and light routes store), the
+ * doors, light, fog and spell areas through the campaign importer's
+ * prepareMap (which holds each to what the map, token, wall, light and area
+ * routes store), the
  * character through its game system's sheet schema, the note and the
  * gallery picture through their routes' schemas. Anything any of them would
  * change or leave out stops the build, so what is stored is what is written
@@ -73,6 +74,7 @@ const NOTE_TEXT = [
   '- Add the Wolf and the Skeleton to the initiative tracker and run a round.',
   '- Show the Practice notice to your players from the Gallery.',
   '- Practice Hero is a sample 5E character with darkvision.',
+  '- The courtyard holds one spell area of each element, named after it, to see how each looks; the two on the east wall reach into the fog. Erase them from the AoE tool.',
   '',
   'A reset keeps the members and their characters; maps, notes, the gallery, spell areas, drawings and the initiative order start over.',
 ].join('\n');
@@ -107,6 +109,23 @@ function practiceFog() {
   for (let row = 0; row < ROWS; row++) for (let col = 0; col < COLS; col++) revealed.push(col < 16);
   return { fogCols: COLS, fogRows: ROWS, cellPx: SQ, revealed };
 }
+
+/** One spell area of each element, 10 ft across, in rows over the courtyard, so each can be seen on its own; the east column reaches into the fog. */
+const AREA_ELEMENTS_SHOWN = ['fire', 'cold', 'water', 'lightning', 'acid', 'poison', 'necrotic', 'radiant', 'thunder', 'force', 'psychic'];
+const AREAS = AREA_ELEMENTS_SHOWN.map((element, i) => ({
+  shape: 'sphere',
+  anchorX: (3 + 4 * (i % 4) + 0.5) * SQ,
+  anchorY: (3 + 4 * Math.floor(i / 4) + 0.5) * SQ,
+  angle: 0,
+  sizeFt: 5,
+  widthFt: null,
+  exact: false,
+  element,
+  animated: true,
+  label: element[0].toUpperCase() + element.slice(1),
+  audience: 'ALL',
+  share: 'GM',
+}));
 
 const token = (fields: { name: string } & Record<string, unknown>) => ({
   size: { width: 1, height: 1 },
@@ -225,6 +244,7 @@ export function practiceMapSource(mapAssetId: string, creatures: Record<string, 
     lightingEnabled: true,
     globalIllumination: true,
     explorationEnabled: true,
+    areas: AREAS,
   };
 }
 
@@ -245,7 +265,7 @@ export function preparePracticeMap(mapAssetId: string, creatures: Record<string,
     report,
   });
   const { warnings, skipped } = report.result();
-  if (!prepared || warnings.length > 0 || skipped.length > 0 || prepared.data.fogData === null) {
+  if (!prepared || warnings.length > 0 || skipped.length > 0 || prepared.data.fogData === null || prepared.areas.length !== AREAS.length) {
     throw new PracticeContentError(`The practice map does not pass its checks: ${JSON.stringify({ warnings, skipped })}`);
   }
   return prepared;
@@ -260,8 +280,8 @@ function heroSheet(ownerName: string) {
 }
 
 /**
- * Write the content into a campaign that has none: the map (made current),
- * the gallery picture, the GM's note and the sample character, which is
+ * Write the content into a campaign that has none: the map (made current)
+ * with its spell areas, the gallery picture, the GM's note and the sample character, which is
  * put back as it was when the campaign still has it.
  */
 async function writeContent(tx: Prisma.TransactionClient, campaignId: string, gmId: string, assets: Record<PictureKey, string>): Promise<string> {
@@ -286,6 +306,8 @@ async function writeContent(tx: Prisma.TransactionClient, campaignId: string, gm
   }
   const mapId = randomUUID();
   await tx.map.create({ data: { ...prepared.data, id: mapId, campaignId } });
+  // The spell areas, the GM's, as an import gives the GM's share back to the importing GM.
+  await tx.mapArea.createMany({ data: prepared.areas.map(({ share: _share, ...area }) => ({ ...area, mapId, authorId: gmId })) });
   await tx.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
 
   const picture = AddGalleryPictureSchema.parse({ assetId: assets.notice, name: PICTURES.notice.name, folder: 'Handouts' });

@@ -504,6 +504,8 @@ Press **Esc** to drop the placement, and again to put the tool away.
 
 Shapes cover whole squares wherever the grid allows it. A cone's spreading edges are at an angle so they'll still clip across squares — that's the shape, not a bug. Judge the edge cases the way you would at the table, and if it matters, ask your GM.
 
+**Placed areas.** An area placed on the map, by you or the GM, shows its element as an effect inside a crisp edge: fire burns over scorched ground with drifting embers, cold lays a frost crust with drifting snow, water rolls in wave crests, lightning crawls and strikes, acid bubbles, poison smog drifts, necrotic veins creep inwards, radiant light turns, thunder sends a wave out over cracked ground, force shows a honeycomb, psychic rings run outwards. **None** is a plain grey template. Every screen draws the same area the same way. A just-placed area starts strong for a moment, then calms down. It lies over tokens, fog and darkness and never shows what the fog hides. Animated areas move about thirty times a second while one is on your screen. Turn **⋯ › Display on this device › Animate spell areas** off, or turn on reduced motion in your system, and each shows as a still picture. A slow device steps the effects down by itself (fewer particles, then a coarser effect, then the still picture) to keep the map smooth.
+
 ### Pointing at the Map
 
 Saying "no, the *other* door" never works. Instead, click the map, put your mouse where you mean and press **Tab**. A dot appears with rings radiating out of it, in your colour and labelled with your name, and everyone at the table sees it in the same spot for a couple of seconds.

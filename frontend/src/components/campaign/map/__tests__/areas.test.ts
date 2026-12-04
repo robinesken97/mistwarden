@@ -7,7 +7,9 @@
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { aimAngle, areaPath, pointInArea, tokensInArea, type AreaFrame, type AreaSpec } from '../aoeGeometry';
-import { AREA_ELEMENT_STYLES, areasAnimate, drawAreas } from '../layers/drawAreas';
+import { AREA_ELEMENT_STYLES, areasAnimate, drawAreas, overlayTickMs } from '../layers/drawAreas';
+import { FX_FULL, FX_STILL } from '../layers/areaFx';
+import { areasChanged, createAreaFxCache } from '../layers/drawAreaFx';
 import { isTokenVisibleTo } from '../tokenHitTest';
 import { tokenFogCell } from '../coords';
 import { recordingContext } from '@/test/recordingCanvas';
@@ -123,37 +125,125 @@ describe('the area layer', () => {
     exact: false, element, animated: true, label: null, spellId: null, createdAt: '2026-11-28T00:00:00.000Z', ...over,
   });
 
-  it('draws every element with its colour, pattern and label, moving or still', () => {
-    // Tiles are painted on canvases of their own; give them a recording context too.
+  /**
+   * Every canvas gets a recording context; the effect's own buffers read the
+   * outline back as fully covered, so the effects are drawn. The overlay's
+   * context records every call and each composite operation it was given.
+   */
+  function overlay() {
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
-      return recordingContext(this).ctx as never;
+      const { ctx } = recordingContext(this);
+      const full = (w: number, h: number) => {
+        // As a browser does: no pixels to read is an error.
+        if (!(w > 0 && h > 0)) throw new RangeError('getImageData: empty or invalid size');
+        return { width: w, height: h, data: new Uint8ClampedArray(w * h * 4).fill(255) };
+      };
+      return new Proxy(ctx, { get: (t, p) => (p === 'getImageData' ? (_x: number, _y: number, w: number, h: number) => full(w, h) : Reflect.get(t, p)) }) as never;
     });
+    const { ctx, calls } = recordingContext(document.createElement('canvas'));
+    const fills: unknown[] = [];
+    const ops: unknown[] = [];
+    const recorded = new Proxy(ctx, {
+      get(target, prop) {
+        if (prop === 'fill') return () => fills.push((target as unknown as { fillStyle: unknown }).fillStyle);
+        const v = Reflect.get(target, prop);
+        return typeof v === 'function' ? v.bind(target) : v;
+      },
+      set(target, prop, value) {
+        if (prop === 'globalCompositeOperation') ops.push(value);
+        return Reflect.set(target, prop, value);
+      },
+    }) as CanvasRenderingContext2D;
+    return { ctx: recorded, calls, fills, ops };
+  }
+
+  it('draws every element with its colour and label, moving or still, and only paints over the overlay', () => {
     const areas = AREA_ELEMENTS.map((e) => area(e));
     for (const now of [1234, null]) {
-      const { ctx, calls } = recordingContext(document.createElement('canvas'));
-      const fills: unknown[] = [];
-      const fill = new Proxy(ctx, {
-        get(target, prop) {
-          if (prop === 'fill') return () => fills.push((target as unknown as { fillStyle: unknown }).fillStyle);
-          const v = Reflect.get(target, prop);
-          return typeof v === 'function' ? v.bind(target) : v;
-        },
-        set(target, prop, value) { return Reflect.set(target, prop, value); },
-      });
-      drawAreas(fill as CanvasRenderingContext2D, { areas, frame: frame(), showGmOnly: false, now, selectedId: 'fire', highlighted: [{ x: 1, y: 1, r: 5 }], visible: null }, viewport);
-      for (const e of AREA_ELEMENTS) expect(fills).toContain(AREA_ELEMENT_STYLES[e].fill);
+      const { ctx, calls, fills, ops } = overlay();
+      drawAreas(ctx, { areas, frame: frame(), showGmOnly: false, now, selectedId: 'fire', highlighted: [{ x: 1, y: 1, r: 5 }], visible: null, cache: createAreaFxCache() }, viewport);
+      // `none` is a plain fill; every other element is drawn as its effect, its fill inside it.
+      expect(fills).toContain(AREA_ELEMENT_STYLES.none.fill);
       expect(calls.filter((c) => c.method === 'fillText')).toHaveLength(AREA_ELEMENTS.length);
-      expect(calls.some((c) => c.method === 'createPattern')).toBe(true);
+      expect(calls.filter((c) => c.method === 'drawImage').length).toBeGreaterThanOrEqual(AREA_ELEMENTS.length - 1);
+      // Nothing that clears or replaces pixels: that would show what the fog hides.
+      expect(calls.some((c) => c.method === 'clearRect' || c.method === 'putImageData')).toBe(false);
+      expect(ops.every((op) => op === 'source-over' || op === 'lighter')).toBe(true);
+      vi.restoreAllMocks();
     }
+  });
+
+  it('draws the still picture each repaint from what it made once', () => {
+    const { ctx, calls } = overlay();
+    const cache = createAreaFxCache();
+    const state = { areas: [area('fire', { animated: false })], frame: frame(), showGmOnly: false, now: 5000, selectedId: null, highlighted: [], visible: null, cache };
+    drawAreas(ctx, state, viewport);
+    const first = calls.filter((c) => c.method === 'drawImage').map((c) => c.args[0]);
+    drawAreas(ctx, state, viewport);
+    const both = calls.filter((c) => c.method === 'drawImage').map((c) => c.args[0]);
+    // One copied picture per repaint, the same picture both times.
+    expect(first).toHaveLength(1);
+    expect(both).toEqual([first[0], first[0]]);
+  });
+
+  it('keeps a bounded number of areas ready, and draws the rest plainly rather than remaking them each repaint', () => {
+    const { ctx, fills } = overlay();
+    const cache = createAreaFxCache();
+    const many = Array.from({ length: 30 }, (_, i) => area('fire', { id: `a${i}`, shape: 'sphere', sizeFt: 5, anchorX: 25 + (i % 6) * 100, anchorY: 25 + Math.floor(i / 6) * 100 }));
+    const state = { areas: many, frame: frame(), showGmOnly: false, now: 1234, selectedId: null, highlighted: [], visible: null, cache };
+    drawAreas(ctx, state, viewport);
+    const built = cache.builds;
+    fills.length = 0;
+    drawAreas(ctx, { ...state, now: 1300 }, viewport);
+    expect(cache.builds).toBe(built);
+    expect(cache.entries.size).toBeLessThanOrEqual(24);
+    expect(fills.filter((f) => f === AREA_ELEMENT_STYLES.fire.fill)).toHaveLength(30 - cache.entries.size);
+  });
+
+  it('lets go of the effects and their canvases when the list empties', () => {
+    const { ctx } = overlay();
+    const cache = createAreaFxCache();
+    drawAreas(ctx, { areas: [area('fire')], frame: frame(), showGmOnly: false, now: 1234, selectedId: null, highlighted: [], visible: null, cache }, viewport);
+    const [made] = [...cache.entries.values()];
+    expect(made?.buf.width).toBeGreaterThan(0);
+    areasChanged(cache, []);
+    expect(cache.entries.size).toBe(0);
+    expect(cache.seen.size).toBe(0);
+    expect(made?.buf.width).toBe(0);
+  });
+
+  it('draws a plain template on a map without a grid size', () => {
+    const { ctx, fills } = overlay();
+    const state = { areas: [area('fire')], frame: frame({ gridSize: 0 }), showGmOnly: false, now: 1234, selectedId: null, highlighted: [], visible: null, cache: createAreaFxCache() };
+    expect(() => drawAreas(ctx, state, viewport)).not.toThrow();
+    expect(fills).toContain(AREA_ELEMENT_STYLES.fire.fill);
+  });
+
+  it('draws `none` and an element it does not know as a plain template', () => {
+    const { ctx, calls, fills } = overlay();
+    drawAreas(ctx, { areas: [area('none'), area('banana')], frame: frame(), showGmOnly: false, now: 1234, selectedId: null, highlighted: [], visible: null, cache: createAreaFxCache() }, viewport);
+    expect(fills).toEqual([AREA_ELEMENT_STYLES.none.fill, AREA_ELEMENT_STYLES.none.fill]);
+    expect(calls.some((c) => c.method === 'drawImage')).toBe(false);
+    expect(areasAnimate([area('banana')], frame(), false, null)).toBe(false);
   });
 
   it('draws an area for the GM alone for the GM only', () => {
     const { ctx, calls } = recordingContext(document.createElement('canvas'));
-    const state = { areas: [area('fire', { audience: 'GM', label: 'Trap' })], frame: frame(), now: null, selectedId: null, highlighted: [], visible: null };
+    const state = { areas: [area('fire', { audience: 'GM', label: 'Trap' })], frame: frame(), now: null, selectedId: null, highlighted: [], visible: null, cache: createAreaFxCache() };
     drawAreas(ctx, { ...state, showGmOnly: false }, viewport);
     expect(calls.some((c) => c.method === 'fillText')).toBe(false);
     drawAreas(ctx, { ...state, showGmOnly: true }, viewport);
     expect(calls.find((c) => c.method === 'fillText')?.args[0]).toBe('Trap');
+  });
+
+  it('ticks slowly for areas only when the budget made them still, and not at all for areas that do not move', () => {
+    // Device switch off, reduced motion, not animated or off screen: areasMoving is false.
+    for (const level of [FX_FULL, FX_STILL]) expect(overlayTickMs(false, level, false, 2)).toBeNull();
+    expect(overlayTickMs(false, FX_STILL, true, 2)).toBe(100);
+    expect(overlayTickMs(true, FX_FULL, false, 2)).toBe(33);
+    expect(overlayTickMs(true, FX_FULL, false, 9)).toBe(100);
+    expect(overlayTickMs(true, FX_STILL, false, 2)).toBe(500);
+    expect(overlayTickMs(true, FX_STILL, true, 2)).toBe(100);
   });
 
   it('asks for the timer only while a moving area is on the screen', () => {
