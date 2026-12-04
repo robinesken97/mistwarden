@@ -19,10 +19,15 @@
  * tabs for a player) is noted and skipped.
  *
  * --panels also takes surfaces that are not a tab's panel (SURFACES below):
- * Tokens (the Token Manager), SpellArea, SpellAreaPlace and Measure (the map rail's cards), Shortcuts (a
- * Modal) and Confirm (a ConfirmDialog). Each is opened on a fresh page, never
- * confirmed, and measured inside its own root instead of #wide-panel; a
- * dialog keeps Tab inside, so its focus walk ends where it comes round.
+ * Tokens (the Token Manager), NoteOpen (the Notes tab with a note open), SceneList (Scenes with its Templates shown, a
+ * sheet on a phone too), Creatures, TokenTemplates and Spells (the Library's
+ * other panels), Mapmaker (on the scene seed-ui-fixtures.mjs draws, opened to
+ * prepare), SpellArea, SpellAreaPlace and Measure (the map rail's cards),
+ * Shortcuts (a Modal), Confirm (a ConfirmDialog), Invite, About and
+ * CropAvatar (dialogs with a footer). Each is opened in a browser context of
+ * its own, never confirmed, and measured inside its own root instead of
+ * #wide-panel; a dialog keeps Tab inside, so its focus walk ends where it
+ * comes round.
  *
  * Inside each open panel (#wide-panel) it asserts:
  *   insets  the visible content's left and right insets are equal (±1.5 px),
@@ -394,6 +399,29 @@ const openTab = async (page, name) => {
   const tab = page.getByRole('tab', { name: new RegExp(`^${name}`) }).first();
   if ((await tab.getAttribute('aria-selected')) !== 'true') await tab.click();
 };
+// A Library panel, from the bar's Library menu or, on a phone, the tiles at the top of ⋯.
+const libraryPanel = async (page, tour, name) => {
+  const library = page.getByRole('button', { name: 'Library', exact: true });
+  await ((await library.isVisible()) ? library : page.getByRole('button', { name: 'More', exact: true })).click();
+  await page.locator(`[data-tour="${tour}"]:visible`).first().click();
+  return page.getByRole('region', { name, exact: true }).or(page.getByRole('dialog', { name, exact: true })).first();
+};
+// The Scenes panel with its Templates shown (seed-ui-fixtures.mjs adds one).
+const scenesWithTemplates = async (page) => {
+  const scenes = await libraryPanel(page, 'tool-maps', 'Scenes');
+  const show = scenes.getByRole('button', { name: 'Show templates' });
+  if (await show.isVisible().catch(() => false)) await show.click();
+  return scenes;
+};
+// A dialog of Campaign info, under ⋯.
+const fromCampaignInfo = async (page, button, dialog) => {
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('button', { name: /^Campaign info/ }).click();
+  await page.getByRole('dialog', { name: 'Campaign info' }).getByRole('button', { name: button }).click();
+  return page.getByRole('dialog', { name: dialog });
+};
+/** The scene seed-ui-fixtures.mjs makes for Mapmaker: drawn here, so Mapmaker is offered on it. */
+const BLANK_SCENE = 'Fixture: blank scene for Mapmaker';
 const railCard = async (page, name) => {
   await page.getByRole('button', { name, exact: true }).click();
   return page.locator(`section[aria-label="${name}"]`);
@@ -427,6 +455,61 @@ const SURFACES = {
     },
   },
   Measure: { open: (page) => railCard(page, 'Measure') },
+  // The Notes tab with a note open (the longest title of the member's own).
+  NoteOpen: {
+    open: async (page) => {
+      await openTab(page, 'Notes');
+      const picker = page.getByRole('combobox', { name: 'Choose a note' });
+      // A phone's dock is still rising.
+      await picker.waitFor();
+      await page.waitForTimeout(800);
+      const titles = await picker.locator('option:not([disabled])').allTextContents();
+      await picker.selectOption({ label: titles.reduce((a, b) => (b.length > a.length ? b : a)) });
+      await page.getByRole('textbox', { name: 'Note title' }).waitFor();
+      return page.locator('#wide-panel');
+    },
+  },
+  // The Library's Scenes panel (a sheet on a phone, where it has no tab), Templates shown.
+  SceneList: { roles: ['gm'], open: scenesWithTemplates },
+  Creatures: { roles: ['gm'], open: (page) => libraryPanel(page, 'tool-creatures', 'Creature Library') },
+  TokenTemplates: { roles: ['gm'], open: (page) => libraryPanel(page, 'tool-templates', 'Token Templates') },
+  Spells: { open: (page) => libraryPanel(page, 'spells', 'Spell Library') },
+  // Mapmaker on the fixture's blank scene, opened to prepare (the table stays where it is):
+  // the GM tool stack it heads with a mouse and on a tablet, the strip at the map's foot on a phone.
+  Mapmaker: {
+    roles: ['gm'],
+    open: async (page) => {
+      const scenes = await libraryPanel(page, 'tool-maps', 'Scenes');
+      const title = page.getByRole('heading', { name: BLANK_SCENE, exact: true });
+      const prepare = page.getByRole('button', { name: 'Open to prepare' });
+      // The innermost box holding both is the scene's card.
+      await scenes.locator('div').filter({ has: title }).filter({ has: prepare }).last().getByRole('button', { name: 'Open to prepare' }).click();
+      await page.getByRole('button', { name: 'More', exact: true }).click();
+      await page.getByRole('button', { name: 'Mapmaker', exact: true }).click();
+      const panel = page.getByRole('region', { name: 'Mapmaker' });
+      await panel.waitFor({ timeout: 10_000 });
+      const stack = page.locator('.gm-panels').filter({ has: panel });
+      return (await stack.count()) ? stack : panel;
+    },
+  },
+  // Dialogs with a footer: Invite Player (GM) and About, from Campaign info.
+  Invite: { roles: ['gm'], open: (page) => fromCampaignInfo(page, 'Invite Player', 'Invite Player') },
+  About: { open: (page) => fromCampaignInfo(page, 'About Mistwarden', /^About/) },
+  // Crop Avatar, on the profile page, with a picture drawn here.
+  CropAvatar: {
+    open: async (page) => {
+      await page.goto('/profile');
+      const png = await page.evaluate(() => {
+        const c = document.createElement('canvas');
+        c.width = 320; c.height = 240;
+        const g = c.getContext('2d');
+        g.fillStyle = '#5a7'; g.fillRect(0, 0, 320, 240); g.fillStyle = '#a53'; g.fillRect(80, 40, 160, 160);
+        return c.toDataURL('image/png').split(',')[1];
+      });
+      await page.locator('input[type=file][accept*="image/png"]').setInputFiles({ name: 'avatar.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
+      return page.getByRole('dialog', { name: 'Crop Avatar' });
+    },
+  },
   // A Modal with an icon and no footer.
   Shortcuts: {
     open: async (page) => {
@@ -456,12 +539,12 @@ const report = [];
 const counts = [];
 for (const role of roles) {
   for (const vp of viewports) {
-    const ctx = await browser.newContext({ baseURL: args.base, storageState: states[role], viewport: { width: vp.width, height: vp.height }, hasTouch: vp.touch });
+    const contextOptions = { baseURL: args.base, storageState: states[role], viewport: { width: vp.width, height: vp.height }, hasTouch: vp.touch };
+    const ctx = await browser.newContext(contextOptions);
     const page = await ctx.newPage();
     await page.goto(`/campaigns/${args.campaign}`);
     await page.getByRole('tab', { name: /^Chat/ }).first().waitFor({ timeout: 30_000 });
     if (vp.touch && !(await page.evaluate(() => matchMedia('(pointer: coarse)').matches))) throw new Error(`${vp.name}: the browser does not report a coarse pointer`);
-    let dirty = false;
     for (const panel of panels) {
       const where = `${role} ${vp.name} ${panel}`;
       const surface = SURFACES[panel];
@@ -470,30 +553,28 @@ for (const role of roles) {
           report.push({ where, rule: 'skipped', el: '', detail: `not offered to ${role}` });
           continue;
         }
-        await page.goto(`/campaigns/${args.campaign}`);
-        await page.getByRole('tab', { name: /^Chat/ }).first().waitFor({ timeout: 30_000 });
-        await page.waitForTimeout(800);
-        dirty = true;
-        const root = await surface.open(page, role);
+        // A context of its own: what a surface leaves in the browser's storage (an open
+        // dock or tab, a scene being prepared) would otherwise greet the next one.
+        const sctx = await browser.newContext(contextOptions);
+        const spage = await sctx.newPage();
+        await spage.goto(`/campaigns/${args.campaign}`);
+        await spage.getByRole('tab', { name: /^Chat/ }).first().waitFor({ timeout: 30_000 });
+        await spage.waitForTimeout(800);
+        const root = await surface.open(spage, role);
         await root.waitFor({ timeout: 10_000 });
         await root.evaluate((el) => el.setAttribute('data-sweep-root', ''));
-        await page.waitForTimeout(800);
-        await page.screenshot({ path: path.join(args.out, `${role}-${vp.name}-${panel}.png`) });
-        const { findings, controls, stops } = await sweepView(page, vp.touch, '[data-sweep-root]');
+        await spage.waitForTimeout(800);
+        await spage.screenshot({ path: path.join(args.out, `${role}-${vp.name}-${panel}.png`) });
+        const { findings, controls, stops } = await sweepView(spage, vp.touch, '[data-sweep-root]');
         counts.push(`${where}: ${controls} controls, ${stops} focus stops`);
         for (const f of findings) report.push({ where, ...f });
+        await sctx.close();
         continue;
       }
       const tab = page.getByRole('tab', { name: new RegExp(`^${panel}`) }).first();
       if (!(await tab.isVisible().catch(() => false))) {
         report.push({ where, rule: 'skipped', el: '', detail: 'no tab for it in this layout' });
         continue;
-      }
-      // A surface swept before it left a dialog or a card open.
-      if (dirty) {
-        dirty = false;
-        await page.goto(`/campaigns/${args.campaign}`);
-        await page.getByRole('tab', { name: /^Chat/ }).first().waitFor({ timeout: 30_000 });
       }
       // A press on the open tab folds its panel.
       if ((await tab.getAttribute('aria-selected')) !== 'true') await tab.click();

@@ -11,8 +11,10 @@
  * is used, as those two members. It adds, each only once, so it can be run
  * again: two gallery pictures (drawn here) shown to that one player; tokens in
  * every roster group on the campaign's current map, long names and a hidden
- * one among them; chat messages and a whisper; a combat with combatants; a
- * GM note and a player's own note; and dice rolls that stress the dice log
+ * one among them; chat messages and a whisper; a combat with combatants; GM
+ * notes (one long) and a player's own note; three scenes (a blank one drawn
+ * here, which offers Mapmaker; one with a long title) and a scene template;
+ * two creatures, two token templates and a spell for the Library; and dice rolls that stress the dice log
  * (a long roller name and purpose, many dice, a d20 crit and fumble, a
  * secret roll), and one roll of each kind the log colours: advantage,
  * disadvantage, a natural 20 and 1 on one d20, a d100, a long label, a hidden
@@ -36,6 +38,8 @@ const creds = JSON.parse(fs.readFileSync(args.creds, 'utf8'));
 const playerRole = Object.keys(creds).filter((k) => k.endsWith('Email')).map((k) => k.slice(0, -5)).find((r) => r !== 'gm');
 if (!creds.gmEmail || !playerRole) throw new Error('--creds needs gm and one player');
 const C = `/api/campaigns/${args.campaign}`;
+/** The scene Mapmaker opens on; the geometry sweep looks for it by name. */
+const BLANK_SCENE = 'Fixture: blank scene for Mapmaker';
 
 /** A member's API session; every call throws on a refusal, naming it. */
 async function signIn(role) {
@@ -172,10 +176,68 @@ if (!(await gm.call('GET', `${C}/notes`)).notes.some((n) => n.title === GM_NOTE)
   await gm.call('POST', `${C}/notes`, { data: { title: GM_NOTE, content: '## Secrets\n\n- The bell was stolen.\n- The ferryman knows who took it.' } });
   done.push('GM note');
 }
+const LONG_NOTE = 'Fixture: everything the ferryman said about the bell, the flood and the lantern-keeper, in order';
+if (!(await gm.call('GET', `${C}/notes`)).notes.some((n) => n.title === LONG_NOTE)) {
+  await gm.call('POST', `${C}/notes`, { data: { title: LONG_NOTE, content: `## The bell\n\n${'The bell hung in the tower until the spring flood took the lower galleries. '.repeat(6)}\n\n## The lantern-keeper\n\n- Lights the lamps at dusk.\n- Has not been seen since the flood.\n- Kept a ledger of every crossing.\n` } });
+  done.push('long GM note');
+}
 const PLAYER_NOTE = 'Fixture: what my character remembers';
 if (!(await player.call('GET', `${C}/notes`)).notes.some((n) => n.title === PLAYER_NOTE)) {
   await player.call('POST', `${C}/notes`, { data: { title: PLAYER_NOTE, content: 'The ferryman owes us a favour.' } });
   done.push('player note');
+}
+
+// ── Scenes: a blank one Mapmaker opens on, a long title, a template ──
+// None is made active: the table stays on its map. The blank scene's picture
+// is tagged as one drawn here (constants/assetLimits.ts DRAWN_MAP_TAG), which
+// is what offers Mapmaker on it.
+const { maps } = await gm.call('GET', `${C}/maps`);
+const upload = async (name, buffer, tags) => (await gm.call('POST', '/api/assets/upload', {
+  multipart: { type: 'MAP', scope: 'CAMPAIGN', campaignId: args.campaign, name, tags, file: { name: `${name}.png`, mimeType: 'image/png', buffer } },
+})).asset;
+const SCENES = [
+  { name: BLANK_SCENE, width: 24, height: 18, drawn: true },
+  { name: 'The Lantern-Keeper\u2019s Flooded Undercroft \u2013 Lower Galleries', width: 30, height: 20 },
+  { name: 'Fixture: ferry landing', width: 20, height: 14 },
+];
+const sceneIds = {};
+for (const m of maps) sceneIds[m.name] = m.id;
+for (const s of SCENES) {
+  if (sceneIds[s.name]) continue;
+  const asset = s.drawn
+    ? await upload('Drawn map', gradientPng(s.width, s.height), 'cozyvtt-drawn-map')
+    : await upload('fixture-scene', gradientPng(s.width * 10, s.height * 10), 'fixture');
+  const { map: made } = await gm.call('POST', `${C}/maps`, {
+    data: { name: s.name, imageUrl: asset.id, width: s.width, height: s.height, gridSize: s.drawn ? 1 : 10, ...(s.drawn ? { drawnBackground: '#e8dcc0' } : {}) },
+  });
+  sceneIds[s.name] = made.id;
+  done.push(`scene ${s.name}`);
+}
+const TEMPLATE = 'Fixture template: the moss-choked watch post on the ferry road';
+if (!maps.some((m) => m.isTemplate && m.name === TEMPLATE)) {
+  await gm.call('POST', `${C}/maps/${sceneIds['Fixture: ferry landing']}/save-as-template`, { data: { name: TEMPLATE } });
+  done.push('scene template');
+}
+
+// ── Library: creatures, token templates and a spell, one long name each ──
+const { creatures } = await gm.call('GET', `${C}/creatures`);
+for (const name of ['Fixture Ferry Rat', 'Fixture: the marsh wight of the drowned bell tower']) {
+  if (creatures.some((c) => c.name === name)) continue;
+  await gm.call('POST', `${C}/creatures`, { data: { name, statBlock: { ac: 12, speed: '30 ft.', abilities: { str: 8, dex: 14, con: 11, int: 6, wis: 10, cha: 4 } } } });
+  done.push(`creature ${name}`);
+}
+const tokenTemplates = await gm.call('GET', `${C}/token-templates`);
+const tokenTemplateList = Array.isArray(tokenTemplates) ? tokenTemplates : tokenTemplates.templates ?? [];
+for (const name of ['Fixture Lantern Post', 'Fixture: the long rope bridge over the drowned mill race']) {
+  if (tokenTemplateList.some((t) => t.name === name)) continue;
+  await gm.call('POST', `${C}/token-templates`, { data: { name } });
+  done.push(`token template ${name}`);
+}
+const { spells = [] } = await gm.call('GET', `${C}/spells`);
+const SPELL = 'Fixture: the lantern-keeper\u2019s drifting ward';
+if (!spells.some((s) => s.name === SPELL)) {
+  await gm.call('POST', `${C}/spells`, { data: { name: SPELL, level: 2 } });
+  done.push('spell');
 }
 
 // ── Dice: rolls that stress the dice log ──
