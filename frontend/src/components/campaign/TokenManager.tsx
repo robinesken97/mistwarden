@@ -846,12 +846,6 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
                               Hidden
                             </span>
                           )}
-                          {/* Said here, as the icon's colour said it before it was an IconButton. */}
-                          {token.obscured && (
-                            <span className="text-xs px-1.5 py-0.5 rounded-sm font-medium bg-moss-green/10 text-brand-ink">
-                              Obscured
-                            </span>
-                          )}
                           {controller.kind === 'player' && (
                             <span className="text-xs px-1.5 py-0.5 rounded-sm font-medium bg-warm-amber/10 text-accent-ink">
                               {controller.name}
@@ -871,8 +865,10 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
                         // As wide as its buttons, left-aligned under the name: a row that does not claim the line.
                         <div className="flex w-fit items-center gap-u8">
                           {/* Obscure / reveal identity */}
+                          {/* Drawn pressed while the toggle is on, as the icon's colour said it before. */}
                           <IconButton
                             icon={HelpCircle}
+                            active={token.obscured}
                             label={obscureTitle}
                             title={obscureTitle}
                             onClick={() => handleToggleObscured(token)}
@@ -882,6 +878,7 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
                           {/* Visibility toggle */}
                           <IconButton
                             icon={isTogglingVis ? Loader2 : token.visible ? Eye : EyeOff}
+                            active={!token.visible}
                             label={visibleTitle}
                             title={visibleTitle}
                             onClick={() => handleToggleVisibility(token)}
@@ -895,6 +892,7 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
                           {(gmTokenControls(token.type).crossPlanes || isSpirit) && (
                             <IconButton
                               icon={isTogglingLyr ? Loader2 : Ghost}
+                              active={isSpirit}
                               label={layerTitle}
                               title={layerTitle}
                               onClick={() => handleToggleLayer(token)}
@@ -910,8 +908,8 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
                               label="Move to another map"
                               title="Move to another map"
                               aria-expanded={isShowingMapPicker}
+                              active={isShowingMapPicker}
                               onClick={() => setMovingTokenId(isShowingMapPicker ? null : token.id)}
-                              className={isShowingMapPicker ? 'bg-warm-amber/15' : undefined}
                             />
                           )}
 

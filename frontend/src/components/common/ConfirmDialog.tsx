@@ -35,25 +35,23 @@ interface ConfirmDialogProps {
 // The confirm is a <Button>: danger is its danger look, warning its primary
 // (the accent fill); info keeps the brand fill, which no Button variant has,
 // set over the primary's with ! so it wins whatever the stylesheet order.
+// The variant's icon sits in the title, 20 px, so the message runs the full
+// width from the same left edge as the title and the buttons.
 const VARIANT_CONFIG: Record<ConfirmVariant, {
   icon: React.ReactNode;
-  iconBg: string;
   button: ButtonVariant;
   confirmClass?: string;
 }> = {
   danger: {
-    icon: <AlertTriangle className="w-6 h-6 text-danger-ink" aria-hidden="true" />,
-    iconBg: 'bg-danger/10',
+    icon: <AlertTriangle className="w-5 h-5 text-danger-ink" aria-hidden="true" />,
     button: 'danger',
   },
   warning: {
-    icon: <AlertCircle className="w-6 h-6 text-accent-ink" aria-hidden="true" />,
-    iconBg: 'bg-warm-amber/10',
+    icon: <AlertCircle className="w-5 h-5 text-accent-ink" aria-hidden="true" />,
     button: 'primary',
   },
   info: {
-    icon: <HelpCircle className="w-6 h-6 text-brand-ink" aria-hidden="true" />,
-    iconBg: 'bg-brand/10',
+    icon: <HelpCircle className="w-5 h-5 text-brand-ink" aria-hidden="true" />,
     button: 'primary',
     confirmClass: 'bg-brand! hover:bg-brand-hover! text-brand-text! focus:ring-brand!',
   },
@@ -75,13 +73,14 @@ export default function ConfirmDialog({
     if (!isLoading) onCancel();
   }, [isLoading, onCancel]);
 
-  const { icon, iconBg, button, confirmClass } = VARIANT_CONFIG[variant];
+  const { icon, button, confirmClass } = VARIANT_CONFIG[variant];
 
   return (
     <Modal
       open={isOpen}
       onClose={handleCancel}
       title={title}
+      titleIcon={icon}
       size="sm"
       layer="overlay"
       closeDisabled={isLoading}
@@ -109,15 +108,9 @@ export default function ConfirmDialog({
         </>
       }
     >
-      <div className="flex items-start gap-u16">
-        <div className={`p-2.5 rounded-full ${iconBg} shrink-0`} aria-hidden="true">
-          {icon}
-        </div>
-        {/* pt-u12 centres the message's first 20 px line on the 44 px icon. */}
-        <div className="min-w-0 pt-u12 space-y-u12">
-          <p className="text-sm text-ink-secondary">{message}</p>
-          {children}
-        </div>
+      <div className="space-y-u12">
+        <p className="text-sm text-ink-secondary">{message}</p>
+        {children}
       </div>
     </Modal>
   );

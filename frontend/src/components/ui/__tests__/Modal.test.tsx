@@ -102,3 +102,17 @@ describe('Modal on a phone', () => {
     expect(classes(close)).not.toContain('touch-target');
   });
 });
+
+describe('Modal title icon', () => {
+  it('draws it inside the heading, hidden, so the title alone names the dialog', () => {
+    render(
+      <Modal open onClose={vi.fn()} title="Remove token" titleIcon={<svg data-testid="mark" />}>
+        <p>Remove it?</p>
+      </Modal>
+    );
+    const heading = screen.getByRole('heading', { name: 'Remove token' });
+    expect(heading).toContainElement(screen.getByTestId('mark'));
+    expect(screen.getByTestId('mark').parentElement).toHaveAttribute('aria-hidden', 'true');
+    expect(screen.getByRole('dialog', { name: 'Remove token' })).toBeInTheDocument();
+  });
+});

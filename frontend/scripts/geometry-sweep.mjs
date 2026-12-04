@@ -19,7 +19,7 @@
  * tabs for a player) is noted and skipped.
  *
  * --panels also takes surfaces that are not a tab's panel (SURFACES below):
- * Tokens (the Token Manager), SpellArea and Measure (the map rail's cards), Shortcuts (a
+ * Tokens (the Token Manager), SpellArea, SpellAreaPlace and Measure (the map rail's cards), Shortcuts (a
  * Modal) and Confirm (a ConfirmDialog). Each is opened on a fresh page, never
  * confirmed, and measured inside its own root instead of #wide-panel; a
  * dialog keeps Tab inside, so its focus walk ends where it comes round.
@@ -415,6 +415,14 @@ const SURFACES = {
       const card = await railCard(page, 'Spell area');
       // With its spell search open.
       await card.getByRole('button', { name: /^From spell/ }).click();
+      return card;
+    },
+  },
+  // Place for everyone on: its Element select, Label field and (GM) Who sees it.
+  SpellAreaPlace: {
+    open: async (page) => {
+      const card = await railCard(page, 'Spell area');
+      await card.getByRole('radiogroup', { name: 'Place for everyone' }).getByRole('radio', { name: 'On' }).click();
       return card;
     },
   },

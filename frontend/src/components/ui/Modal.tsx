@@ -28,6 +28,12 @@ export interface ModalProps {
   title: string;
   /** Optional lucide icon shown beside the title in a soft brand chip. */
   icon?: LucideIcon;
+  /**
+   * A small icon inside the title, before its first line and centred on it
+   * (ConfirmDialog's variant mark, in the variant's colour). Hidden from
+   * screen readers: the title alone names the dialog.
+   */
+  titleIcon?: React.ReactNode;
   size?: ModalSize;
   /** Right-aligned action row rendered below the body. */
   footer?: React.ReactNode;
@@ -58,6 +64,7 @@ export default function Modal({
   onClose,
   title,
   icon: Icon,
+  titleIcon,
   size = 'md',
   footer,
   closeDisabled = false,
@@ -133,8 +140,12 @@ export default function Modal({
                       <Icon className="w-6 h-6 text-brand-ink" />
                     </div>
                   )}
-                  <h2 id={titleId} className={cn('min-w-0 break-words text-2xl font-semibold text-brand-ink font-heading', Icon && 'mt-1')}>
-                    {title}
+                  <h2 id={titleId} className={cn('min-w-0 break-words text-2xl font-semibold text-brand-ink font-heading', Icon && 'mt-1', titleIcon != null && 'flex items-start gap-u8')}>
+                    {titleIcon ? (<>
+                      {/* As tall as the title's 32-px line, so the icon sits on its middle. */}
+                      <span aria-hidden="true" className="flex h-8 shrink-0 items-center">{titleIcon}</span>
+                      <span className="min-w-0">{title}</span>
+                    </>) : title}
                   </h2>
                 </div>
 

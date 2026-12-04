@@ -48,3 +48,13 @@ it('turns its icon the danger colour on hover for a destructive action', () => {
   expect(classesOf(screen.getByRole('button'))).toContain('hover:text-danger-ink');
   expect(classesOf(screen.getByRole('button'))).not.toContain('hover:text-accent-ink');
 });
+
+it('is drawn pressed while its toggle is on, without aria-pressed beside a label that says the state', () => {
+  const { rerender } = render(<IconButton icon={Pencil} label="Reveal identity" active />);
+  const button = screen.getByRole('button', { name: 'Reveal identity' });
+  expect(classesOf(button)).toEqual(expect.arrayContaining(['border-brand', 'bg-brand/15', 'text-brand-ink']));
+  expect(classesOf(button)).not.toContain('text-warm-gray');
+  expect(button).not.toHaveAttribute('aria-pressed');
+  rerender(<IconButton icon={Pencil} label="Obscure identity" />);
+  expect(classesOf(screen.getByRole('button', { name: 'Obscure identity' }))).not.toContain('border-brand');
+});

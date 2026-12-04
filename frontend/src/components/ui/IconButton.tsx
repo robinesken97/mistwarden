@@ -24,6 +24,12 @@ export interface IconButtonProps extends Omit<React.ButtonHTMLAttributes<HTMLBut
   showLabel?: boolean;
   /** The colour the icon turns on hover. Default 'accent'. */
   tone?: IconButtonTone;
+  /**
+   * Drawn pressed (brand border, tint and icon), for a toggle that is on
+   * (a token hidden or obscured). Looks only: where the label already says
+   * the state ("Reveal identity"), aria-pressed would say it twice.
+   */
+  active?: boolean;
 }
 
 // Whole class names, so Tailwind finds them.
@@ -33,7 +39,7 @@ const HOVER: Record<IconButtonTone, string> = {
 };
 
 const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(function IconButton(
-  { icon: Icon, label, showLabel = false, tone = 'accent', type = 'button', className, ...rest },
+  { icon: Icon, label, showLabel = false, tone = 'accent', active = false, type = 'button', className, ...rest },
   ref
 ) {
   return (
@@ -43,12 +49,12 @@ const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(function IconB
       // Shown, the text names it; alone, the icon needs the label.
       aria-label={showLabel ? undefined : label}
       className={cn(
-        'touch-hit inline-flex shrink-0 items-center justify-center rounded-[10px] border border-ink/20 text-warm-gray',
+        'touch-hit inline-flex shrink-0 items-center justify-center rounded-[10px] border',
         // No focus style of its own: the browser's ring, as the Gallery's buttons had.
-        'hover:bg-warm-amber/10',
+        active ? 'border-brand bg-brand/15 text-brand-ink' : 'border-ink/20 text-warm-gray hover:bg-warm-amber/10',
         'disabled:opacity-50 disabled:cursor-not-allowed',
         showLabel ? 'h-8 pointer-coarse:h-9 gap-u8 px-u8 text-sm' : 'size-8 pointer-coarse:size-9',
-        HOVER[tone],
+        !active && HOVER[tone],
         className
       )}
       {...rest}
