@@ -161,7 +161,7 @@ it("shows the placeholder where the roll has no real name, as a player's copy ne
   expect(name).not.toHaveTextContent('(hidden)');
 });
 
-it('writes the expression on its own line, then each die as a chip and the modifier', () => {
+it('writes the expression on its own line, then each die as a chip, the modifier only on a phone', () => {
   const { expr, dice } = parts(renderDense(roll({
     expression: '1d8+1d6-2', result: 7, kind: 'damage', label: 'Longsword',
     breakdown: {
@@ -174,7 +174,7 @@ it('writes the expression on its own line, then each die as a chip and the modif
     },
   })));
   expect(expr).toHaveTextContent('1d8+1d6-2');
-  expect([...dice.children].map((c) => c.textContent)).toEqual(['5', '4', '- 2']);
+  expect([...dice.children].map((c) => c.textContent)).toEqual(['5', '4']);
 });
 
 it('uses the compact padding and smaller chips on the compact layout, without the expression', () => {
@@ -182,6 +182,8 @@ it('uses the compact padding and smaller chips on the compact layout, without th
   expect(entry.className).toContain('p-u8');
   expect((parts(entry).dice.firstElementChild as HTMLElement).className).toContain('h-6');
   expect(parts(entry).expr).toBeNull();
+  expect(parts(entry).dice).toHaveTextContent('+ 5');
+  expect(parts(renderDense(roll())).dice).not.toHaveTextContent('+');
   expect(entry).not.toHaveTextContent('1d20+5');
   expect(renderDense(roll()).className).toContain('p-u12');
 });
