@@ -68,8 +68,9 @@ Fixes from the first table test of 1.1.0.
 
 ### Changed (dice history and rolls for tokens, client)
 
-- The Dice log's rows are larger and cut nothing short: line 1 names who rolled and what for, wrapping, with the time on its baseline; line 2 the expression and the dice; the total, larger and bold (green for a natural 20, red for a natural 1), stands right of both, centred over them.
+- The Dice log's rows are larger and cut nothing short: line 1 names who rolled and what for, wrapping, with the time on its baseline; line 2 the expression and the dice; on the right the time, and under it the total, larger and bold (green for a natural 20, red for a natural 1, with **Crit!** or **Fumble!** under it). No line starts with the "·", "(hidden)" or the Secret mark.
 - A GM sees a roll for a token kept from the table under the token's own name, marked "(hidden)"; players still see "Unknown creature".
+- On a phone the seven dice wait behind **More options** with the other choices, so the half-height Dice sheet shows a whole roll; the expression and **Roll** stay in sight.
 - Rolls from a token's Roll..., its stat block card, its sheet and the Initiative rows name the token (`tokenId`, `mapId`) and leave `secret` to the server, so a hidden token's roll is secret by itself. Rolls while the GM prepares a map the table is not on stay secret as before.
 
 ## [1.1.0] - 2026-11-29

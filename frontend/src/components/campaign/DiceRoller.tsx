@@ -113,9 +113,9 @@ export default function DiceRoller() {
   const [error, setError] = useState<string | null>(null);
 
   /**
-   * The compact layout's footer: the seven dice in one row, Roll beside the
-   * expression, and the rest behind More options, so in a short sheet the
-   * log keeps its room.
+   * The compact layout's footer: Roll beside the expression, and the rest,
+   * the seven dice first, behind More options, so in a short sheet the log
+   * keeps its room.
    */
   const compact = useCompactLayout();
   // On the wide layout the panel's header names the dice and takes Secret and Clear.
@@ -582,6 +582,7 @@ export default function DiceRoller() {
   const quickRollButtons = QUICK_ROLLS.map((btn) => (
     <button
       key={btn.label}
+      type="button"
       onClick={() => handleQuickRoll(btn.expression)}
       disabled={isRolling}
       className={`
@@ -594,6 +595,18 @@ export default function DiceRoller() {
       {btn.label}
     </button>
   ));
+
+  /**
+   * The seven dice, one row, each a share of the width; in the desktop
+   * column on a touch screen, two full rows of four cells, a finger's size
+   * each, d20 taking two. On the compact layout (Robin, 4.12.) they wait
+   * behind More options, so the half-height sheet shows a whole roll.
+   */
+  const diceRow = (
+    <div key="dice" role="group" aria-label="Dice" className={cn('grid grid-cols-7 gap-1', !compact && 'mb-1.5 pointer-coarse:grid-cols-4 pointer-coarse:[&>:first-child]:col-span-2')}>
+      {quickRollButtons}
+    </div>
+  );
 
   const specialRollButtons = SPECIAL_ROLLS.map((btn) => (
     <button
@@ -958,12 +971,9 @@ export default function DiceRoller() {
           )}
         </AnimatePresence>
 
-        {/* The seven dice, one row, each a share of the width; in the desktop
-            column on a touch screen, two full rows of four cells, a finger's
-            size each, d20 taking two. */}
-        <div role="group" aria-label="Dice" className={cn('grid grid-cols-7 gap-1', compact ? 'mb-1.5' : 'mb-1.5 pointer-coarse:grid-cols-4 pointer-coarse:[&>:first-child]:col-span-2')}>
-          {quickRollButtons}
-        </div>
+        {/* On the desktop the seven dice stand over the expression; on the
+            compact layout they are the first thing behind More options. */}
+        {!compact && diceRow}
 
         {/* The expression, Roll and More options, then what More options hides.
             The two arrangements put the same parts in different places; each
@@ -1001,6 +1011,7 @@ export default function DiceRoller() {
             onFocus={() => setMoreOptions(true)}
             className={cn('space-y-1.5', !moreOptions && 'hidden')}
           >
+            {compact && diceRow}
             {compact && (
               <div className="flex flex-wrap gap-1 *:flex-1 *:min-w-max *:justify-center *:whitespace-nowrap">
                 {specialRollButtons}
