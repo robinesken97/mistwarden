@@ -4,8 +4,6 @@
  * be one this instance does not have.
  */
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'fs';
-import { resolve } from 'path';
 import { exportCharacterToJSON, validateImportedCharacter } from '../character-export';
 import type { Character } from '@/types';
 import { LEGACY_GAME_SYSTEMS } from '@/legacy/gameSystemAliases';
@@ -13,6 +11,8 @@ import { RETIRED_GAME_SYSTEM } from '@/legacy/retiredGameSystem';
 // A Horror d100 sheet as 1.6.0 stored and exported it, from the server's
 // fixtures of the shape before 1.7.0.
 import horrorD100Sheet160 from '../../../../backend/src/legacy/__fixtures__/horror-d100-sheets/v1.6.0-example.json';
+// An example file as the docs ship it, with the version field's old name.
+import exampleFile from '../../../../Examples/5e_character_minimal.json';
 
 const file = (gameSystem: unknown) => ({
   mistwardenVersion: '1.0',
@@ -32,7 +32,7 @@ describe('validateImportedCharacter', () => {
   it('takes a file from before the rename, which names its version cozyVttVersion', () => {
     const { mistwardenVersion, ...rest } = file('FIFTH_EDITION');
     expect(validateImportedCharacter({ ...rest, cozyVttVersion: mistwardenVersion })).toMatchObject({ valid: true });
-    expect(validateImportedCharacter(JSON.parse(readFileSync(resolve(__dirname, '../../../../Examples/5e_character_minimal.json'), 'utf8')))).toMatchObject({ valid: true });
+    expect(validateImportedCharacter(exampleFile)).toMatchObject({ valid: true });
   });
 
   it('refuses a file with neither version field, or an unknown version', () => {
