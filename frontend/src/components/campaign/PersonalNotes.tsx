@@ -24,6 +24,7 @@ import { useCampaign } from '@/contexts/CampaignContext';
 import api from '@/services/api';
 import { apiErrorMessage } from '@/utils/errors';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
+import { IconButton, Input, Select, Textarea } from '@/components/ui';
 import { useOpenNote } from './AiWriteCard';
 import type { PersonalNoteSummary } from '@/types';
 import '@/styles/note-markdown.css';
@@ -52,8 +53,6 @@ function isUnsaved(draft: NoteSnapshot | null, saved: NoteSnapshot | null): bool
 }
 
 export default function PersonalNotes() {
-  // In the compact layout's Notes sheet the icon buttons take a finger.
-  const fingerSized = ' touch-target inline-flex items-center justify-center';
   const { campaign } = useCampaign();
   const campaignId = campaign?.id;
 
@@ -319,15 +318,15 @@ export default function PersonalNotes() {
         onCancel={() => setConfirmDelete(false)}
       />
 
-      <div className="h-full flex flex-col gap-2">
+      <div className="h-full flex flex-col gap-u8">
         {/* Picker */}
-        <div className="flex items-center gap-2">
-          <NotebookPen className="w-4 h-4 text-accent-ink shrink-0" />
-          <select
+        <div className="flex items-center gap-u8">
+          <NotebookPen className="w-4 h-4 text-accent-ink shrink-0" aria-hidden="true" />
+          <Select
             value={selectedId ?? ''}
             onChange={(e) => { void openNote(e.target.value); }}
             aria-label="Choose a note"
-            className="flex-1 min-w-0 px-2 py-1.5 text-sm border border-warm-amber/30 rounded-cozy bg-parchment/60 focus:outline-hidden focus:ring-2 focus:ring-warm-amber"
+            className="flex-1 min-w-0 text-sm"
           >
             <option value="" disabled>
               {notes.length ? 'Choose a note…' : 'No notes yet'}
@@ -337,15 +336,8 @@ export default function PersonalNotes() {
                 {note.title}
               </option>
             ))}
-          </select>
-          <button
-            onClick={handleCreate}
-            title="New note"
-            aria-label="New note"
-            className={`p-1.5 rounded-cozy border border-warm-amber/40 bg-warm-amber/10 text-accent-ink hover:bg-warm-amber/15 shrink-0${fingerSized}`}
-          >
-            <Plus className="w-4 h-4" />
-          </button>
+          </Select>
+          <IconButton icon={Plus} label="New note" title="New note" onClick={handleCreate} />
         </div>
 
         {error && <p className="text-xs text-danger-ink">{error}</p>}
@@ -361,30 +353,21 @@ export default function PersonalNotes() {
         ) : (
           <>
             {/* Title + mode */}
-            <div className="flex items-center gap-2">
-              <input
+            <div className="flex items-center gap-u8">
+              <Input
                 value={title}
                 onChange={(e) => handleRename(e.target.value)}
                 maxLength={120}
                 aria-label="Note title"
-                className="flex-1 min-w-0 px-2 py-1 text-sm font-semibold border border-warm-amber/30 rounded-cozy bg-parchment/60 focus:outline-hidden focus:ring-2 focus:ring-warm-amber"
+                className="flex-1 min-w-0 text-sm font-semibold"
               />
-              <button
-                onClick={() => setEditing((on) => !on)}
+              <IconButton
+                icon={editing ? Eye : Pencil}
+                label={editing ? 'Preview' : 'Edit'}
                 title={editing ? 'Preview' : 'Edit'}
-                aria-label={editing ? 'Preview' : 'Edit'}
-                className={`p-1.5 rounded-cozy border border-warm-amber/30 bg-parchment/60 text-stone-gray hover:text-brand-ink shrink-0${fingerSized}`}
-              >
-                {editing ? <Eye className="w-4 h-4" /> : <Pencil className="w-4 h-4" />}
-              </button>
-              <button
-                onClick={() => setConfirmDelete(true)}
-                title="Delete note"
-                aria-label="Delete note"
-                className={`p-1.5 rounded-cozy border border-danger/30 bg-danger/10 text-danger-ink hover:bg-danger/15 shrink-0${fingerSized}`}
-              >
-                <Trash2 className="w-4 h-4" />
-              </button>
+                onClick={() => setEditing((on) => !on)}
+              />
+              <IconButton icon={Trash2} label="Delete note" title="Delete note" tone="danger" onClick={() => setConfirmDelete(true)} />
             </div>
 
             {loading ? (
@@ -392,7 +375,7 @@ export default function PersonalNotes() {
                 <Loader2 className="w-5 h-5 animate-spin" />
               </div>
             ) : editing ? (
-              <textarea
+              <Textarea
                 onSelect={(e) => { cursorRef.current = { start: e.currentTarget.selectionStart, end: e.currentTarget.selectionEnd }; }}
                 value={content}
                 onChange={(e) => setContent(e.target.value)}
@@ -401,7 +384,7 @@ export default function PersonalNotes() {
                 // Matches the server's cap, so the editor cannot get into a
                 // state where every autosave is refused.
                 maxLength={MAX_CONTENT}
-                className="flex-1 min-h-0 w-full px-3 py-2 text-sm font-mono border border-warm-amber/30 rounded-cozy bg-parchment/60 resize-none focus:outline-hidden focus:ring-2 focus:ring-warm-amber"
+                className="flex-1 min-h-0 text-sm font-mono"
               />
             ) : (
               /* Rendered preview, through the app's one Markdown component:
@@ -416,7 +399,7 @@ export default function PersonalNotes() {
               </div>
             )}
 
-            <div className="flex items-center justify-between text-[11px] text-warm-gray">
+            <div className="flex items-center justify-between text-xs text-warm-gray">
               <span aria-live="polite">
                 {saving ? 'Saving…' : unsaved ? 'Unsaved changes…' : 'Saved'}
               </span>
