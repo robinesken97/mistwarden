@@ -1,3 +1,4 @@
+// Modified for Mistwarden on 2026-12-04: the drawn-map tag is kept out under its old name too.
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { X, Upload, FileImage, FileAudio, User, MapPin, Loader, Tag as TagIcon, Globe, Users } from 'lucide-react';
@@ -10,7 +11,7 @@ import { useServerConfigQuery } from '@/hooks/queries';
 import { getUploadLimit, formatUploadLimit } from '@/utils/uploadLimits';
 import { apiErrorMessage } from '@/utils/errors';
 import { campaignsToPlaceAssetIn } from '@/utils/campaignRoles';
-import { ASSET_LIMITS, DRAWN_MAP_TAG, DRAWN_MAP_TAG_REFUSAL } from '@/constants/assetLimits';
+import { ASSET_LIMITS, DRAWN_MAP_TAGS, DRAWN_MAP_TAG_REFUSAL } from '@/constants/assetLimits';
 import { assetNameFrom } from '@/utils/assetName';
 import { UPLOAD_EXTENSIONS } from '@/constants/uploadTypes';
 
@@ -227,10 +228,10 @@ export default function AssetUploadModal({
       // own, and is one here. Paint's tag marks a picture it may change and a
       // save may delete; a picture uploaded here never carries it, in any case.
       const pieces = tagInput.split(',').map((piece) => piece.trim()).filter((piece) => piece.length > 0);
-      const kept = pieces.some((piece) => piece.toLowerCase() === DRAWN_MAP_TAG);
+      const kept = pieces.some((piece) => DRAWN_MAP_TAGS.includes(piece.toLowerCase()));
       const next = [...tags];
       for (const piece of pieces) {
-        if (piece.toLowerCase() === DRAWN_MAP_TAG || next.includes(piece) || next.length >= ASSET_LIMITS.maxTags) continue;
+        if (DRAWN_MAP_TAGS.includes(piece.toLowerCase()) || next.includes(piece) || next.length >= ASSET_LIMITS.maxTags) continue;
         next.push(piece);
       }
       // The notice stays until a tag is added after it.

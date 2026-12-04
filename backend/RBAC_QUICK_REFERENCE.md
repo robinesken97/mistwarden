@@ -523,7 +523,7 @@ artwork and token art of a prepared map stay the GM's until they switch to it.
 `PUT /api/assets/:id/picture` (Mapmaker's **Save**) writes a new file over a
 picture's own. An asset the caller may not read (`canReadAsset`) answers 404;
 one that is not a drawn picture of a campaign (`isDrawnPicture` in
-`validators/assets.ts`: a `MAP` tagged exactly `cozyvtt-drawn-map`, at
+`validators/assets.ts`: a `MAP` tagged exactly `mistwarden-drawn-map` (or `cozyvtt-drawn-map`, its name before the rename), at
 `CAMPAIGN` scope with a campaign) answers 400; and a caller who is not the
 GM of the asset's campaign answers 403, a platform admin included. The GM
 seat decides, read from the membership at the time of the request, not who

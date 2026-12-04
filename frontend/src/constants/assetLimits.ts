@@ -1,3 +1,4 @@
+// Modified for Mistwarden on 2026-12-04: the drawn-map tag is mistwarden-drawn-map; the old name still counts.
 // Modified for Mistwarden on 2026-11-24: messages name Mistwarden.
 /**
  * The limits on what an upload says about itself: its name, description and
@@ -24,10 +25,16 @@ export const ASSET_LIMITS = {
  * known to be one Paint may change and a save may write over: matched exactly,
  * case included. Only a campaign map picture, which only the campaign's GM
  * may upload, may carry it; every other upload is refused it, in any case,
- * and a campaign archive's import leaves it out. A tag no earlier version
- * made, so none a GM typed then means this.
+ * and a campaign archive's import leaves it out.
  */
-export const DRAWN_MAP_TAG = 'cozyvtt-drawn-map';
+export const DRAWN_MAP_TAG = 'mistwarden-drawn-map';
+
+/**
+ * Every name the tag has had, matched alike: a migration renamed the old one
+ * on stored pictures, but a backup restored from before it, or a page still
+ * open from before the upgrade, can bring it back.
+ */
+export const DRAWN_MAP_TAGS: readonly string[] = [DRAWN_MAP_TAG, 'cozyvtt-drawn-map'];
 
 /** What an upload that may not carry DRAWN_MAP_TAG is told, by the server and by the upload window. */
 export const DRAWN_MAP_TAG_REFUSAL = `The tag ${DRAWN_MAP_TAG} is kept for maps drawn in Mistwarden.`;

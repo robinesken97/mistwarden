@@ -6908,7 +6908,7 @@ paths:
                   description: >-
                     Comma-separated tags; each is trimmed, empty ones are
                     dropped and a repeated one is kept once. At most 50 tags of
-                    at most 50 characters each. `cozyvtt-drawn-map`, in any
+                    at most 50 characters each. `mistwarden-drawn-map`, in any
                     case, marks a picture Mapmaker made, which Mapmaker may change
                     and a later save writes over in place
                     (`PUT /api/assets/{id}/picture`): it is taken only on a MAP of
@@ -6950,8 +6950,9 @@ paths:
             `description` over 1,000 ("The asset description must be 1000
             characters or fewer"), more than 50 tags ("An asset can have at
             most 50 tags") or a tag over 50 characters ("Each tag must be 50
-            characters or fewer"); the tag `cozyvtt-drawn-map` on anything
-            but a CAMPAIGN MAP ("The tag cozyvtt-drawn-map is kept for maps
+            characters or fewer"); the tag `mistwarden-drawn-map` (or its old name
+            `cozyvtt-drawn-map`) on anything
+            but a CAMPAIGN MAP ("The tag mistwarden-drawn-map is kept for maps
             drawn in CozyVTT."); or `name`, `description` or `tags` sent
             more than once ("Send the name once, as text.", and so on; this
             answered 500 before); or a field or the file's name holding
@@ -7003,7 +7004,7 @@ paths:
         (`Beasts/Horses/brown_horse.png` is "brown horse"), and tagged with
         the folders it sits in (`Beasts`, `Horses`), after any `tags` sent.
         Names and tags are NFC-normalised, held to the upload limits (200
-        characters, 50 tags of 50 characters), and `cozyvtt-drawn-map` is
+        characters, 50 tags of 50 characters), and `mistwarden-drawn-map` is
         never given. When every picture sits in one folder, that folder is
         left out of the tags unless `dropTopFolder` is `false`.
 
@@ -7545,7 +7546,7 @@ paths:
       description: >-
         What **Save** in Mapmaker calls. Writes the uploaded picture over the
         file of an existing picture drawn in CozyVTT: a `MAP` asset of
-        `CAMPAIGN` scope tagged exactly `cozyvtt-drawn-map`. The asset keeps
+        `CAMPAIGN` scope tagged exactly `mistwarden-drawn-map`. The asset keeps
         its id, so every address naming it (a map, a shared Document, a
         note) shows the new picture; no earlier version is kept. Only the
         current GM of the asset's campaign may call it; a platform admin who
@@ -7982,7 +7983,7 @@ paths:
         `application/octet-stream`) and `X-Content-Type-Options: nosniff`.
         It is cached as `private, max-age=31536000, immutable` with the ETag
         `"<asset id>"`; send that in `If-None-Match` for a 304. A picture
-        drawn in CozyVTT (tagged `cozyvtt-drawn-map`) is written over in place
+        drawn in CozyVTT (tagged `mistwarden-drawn-map`) is written over in place
         by `PUT /api/assets/{id}/picture`, so it is served
         `private, no-cache` instead, with the ETag
         `"<asset id>-<size in bytes>-<modified time in ms>"`, which changes

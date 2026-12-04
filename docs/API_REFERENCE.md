@@ -1439,7 +1439,7 @@ live refresh.
 ### `PUT /api/assets/:id/picture`
 
 Write a new picture over a picture drawn in CozyVTT, as **Save** in Mapmaker
-does: a campaign map picture tagged `cozyvtt-drawn-map`. The asset keeps its
+does: a campaign map picture tagged `mistwarden-drawn-map` (or `cozyvtt-drawn-map`, its name before the rename). The asset keeps its
 id, so every address naming it shows the new picture; no earlier version is
 kept. **Only the GM of the asset's campaign**, a platform admin included in
 the refusal (`403`). An asset the caller may not read answers `404`; any other

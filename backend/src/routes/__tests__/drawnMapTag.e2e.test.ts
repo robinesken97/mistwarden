@@ -1,5 +1,7 @@
 /**
- * The tag that marks a picture drawn in CozyVTT.
+ * The tag that marks a picture drawn in Mistwarden, and its name before the
+ * rename, cozyvtt-drawn-map, which a restored backup or a page still open
+ * from before the upgrade can bring back and which counts the same.
  *
  * Paint takes a campaign map picture carrying the tag as one it made: the GM
  * is offered Paint on it, and a later Save writes over it. Any uploader could
@@ -98,6 +100,19 @@ describe(`the ${DRAWN_MAP_TAG} tag on an upload`, () => {
     expect(res.status).toBe(400);
     expect(res.body.message).toBe(REFUSAL);
     expect(await prisma.asset.count({ where: { uploadedById: { in: Object.values(users) } } })).toBe(before);
+  });
+
+  it('is refused under its old name too', async () => {
+    const res = await upload(player, { type: 'MAP', scope: 'USER', tags: 'cozyvtt-drawn-map' });
+    expect(res.status).toBe(400);
+    expect(res.body.message).toBe(REFUSAL);
+  });
+
+  it('marks a campaign map picture under its old name as drawn: Save writes over it', async () => {
+    const res = await upload(gm, { type: 'MAP', scope: 'CAMPAIGN', campaignId, tags: 'cozyvtt-drawn-map' });
+    expect(res.status).toBe(201);
+    const saved = await gm.put(`/api/assets/${res.body.asset.id}/picture`).attach('file', PNG, 'drawn-map.png');
+    expect(saved.status).toBe(200);
   });
 
   it('leaves drawn-map an ordinary tag', async () => {

@@ -1,3 +1,4 @@
+// Modified for Mistwarden on 2026-12-04: the drawn-map tag matches under its old name too.
 // ============================================
 // Whether a map's picture is one Paint may change.
 //
@@ -14,7 +15,7 @@ import { api } from '@/services/api';
 import type { Asset } from '@/types';
 import { extractAssetId } from '@/utils/assetUrl';
 import { apiErrorStatus, errorSummary } from '@/utils/errors';
-import { DRAWN_MAP_TAG } from '@/constants/assetLimits';
+import { DRAWN_MAP_TAGS } from '@/constants/assetLimits';
 
 /**
  * What a map's picture is, for Paint: none at all; drawn in CozyVTT;
@@ -22,12 +23,12 @@ import { DRAWN_MAP_TAG } from '@/constants/assetLimits';
  */
 export type MapPictureKind = 'none' | 'drawn' | 'uploaded' | 'gone' | 'unknown';
 
-/** A map picture of this campaign carrying exactly DRAWN_MAP_TAG. */
+/** A map picture of this campaign carrying exactly one of DRAWN_MAP_TAGS. */
 export function isDrawnPicture(
   asset: { type: string; campaignId: string | null; tags: readonly string[] } | null | undefined,
   campaignId: string | undefined,
 ): boolean {
-  return !!asset && !!campaignId && asset.type === 'MAP' && asset.campaignId === campaignId && asset.tags.includes(DRAWN_MAP_TAG);
+  return !!asset && !!campaignId && asset.type === 'MAP' && asset.campaignId === campaignId && asset.tags.some((tag) => DRAWN_MAP_TAGS.includes(tag));
 }
 
 type Answer = Asset | 'gone' | null;
