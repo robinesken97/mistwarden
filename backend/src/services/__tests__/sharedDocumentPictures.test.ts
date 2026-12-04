@@ -303,17 +303,20 @@ describe('a campaign with many handouts', () => {
     const ours = new Set(handouts.map((h) => h.filePath));
 
     const opened = jest.spyOn(fs.promises, 'open');
-    const timings: number[] = [];
-    for (let call = 0; call < 3; call += 1) {
-      const start = performance.now();
-      const found = await picturesInSharedDocuments([campaignId], new Set(candidates));
-      timings.push(performance.now() - start);
-      expect(found.get(campaignId)?.size).toBe(candidates.length);
-    }
-    if (process.env.PRINT_TIMINGS) console.table(timings.map((ms) => ({ ms: Math.round(ms) })));
+    // Every statement the call sends, as the database driver is handed it:
+    // counted, not timed, so a busy CI runner cannot fail it.
+    let sent = 0;
+    const realQuery = Client.prototype.query;
+    jest.spyOn(Client.prototype, 'query').mockImplementation(function (this: Client, ...args: unknown[]) {
+      sent += 1;
+      return (realQuery as (...a: unknown[]) => unknown).apply(this, args);
+    } as never);
+    const found = await picturesInSharedDocuments([campaignId], new Set(candidates));
+    expect(found.get(campaignId)?.size).toBe(candidates.length);
     expect(opened.mock.calls.filter(([file]) => ours.has(String(file)))).toHaveLength(0);
-    // The fastest of three calls, so a busy CI runner can't fail it; the old regression took ~7.5 s.
-    expect(Math.min(...timings)).toBeLessThan(1000);
+    // A few statements whatever the number of handouts (7 now), not one per handout.
+    expect(sent).toBeGreaterThan(0);
+    expect(sent).toBeLessThan(20);
   });
 });
 
