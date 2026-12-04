@@ -1,10 +1,18 @@
-import { Fragment, type ReactNode } from 'react';
 import { motion } from 'framer-motion';
-import { Dices, User, Target, Lock } from 'lucide-react';
+import { Dices, User, Target } from 'lucide-react';
 import { StatusPill } from '@/components/ui';
 import { useCompactLayout } from '@/contexts/LayoutContext';
 import type { DiceRollDetail, DiceRolledEvent } from '@/types';
 import { cn } from '@/utils/cn';
+import { rollKindLabel, rollMode, displayExpression, critText, KIND_WORD, type RollKind } from '@/utils/rollKinds';
+
+// Whole class names, so Tailwind finds them. Initiative, hit die and custom keep the neutral edge.
+const KIND_INK: Partial<Record<RollKind, { edge: string; text: string }>> = {
+  attack: { edge: 'border-l-warning-ink', text: 'text-warning-ink' },
+  save: { edge: 'border-l-info-ink', text: 'text-info-ink' },
+  damage: { edge: 'border-l-damage-ink', text: 'text-damage-ink' },
+  check: { edge: 'border-l-check-ink', text: 'text-check-ink' },
+};
 
 interface DiceResultProps {
   roll: DiceRolledEvent;
@@ -139,67 +147,102 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
    * the "·" or with a lone "(hidden)" or Secret mark.
    */
   if (dense) {
-    const crits = [
-      ...(isCriticalSuccess ? [{ shown: 'Crit!', said: 'Critical success!', ink: 'text-success-ink' }] : []),
-      ...(isCriticalFail ? [{ shown: 'Fumble!', said: 'Critical fail!', ink: 'text-danger-ink' }] : []),
-    ];
-    // Your own roll's tag is read out and not shown: the line says whose it is already.
-    const shownAttribution = attribution && !isCurrentUser;
-    const dot = purpose && <span aria-hidden="true">{'\u00a0·'}</span>;
+    const { kind, label } = rollKindLabel(roll);
+    const mode = rollMode(breakdown);
+    const crit = critText(kind, breakdown);
+    const ink = kind ? KIND_INK[kind] : null;
+    const operatorList = operators;
+    const mods = detail
+      .map((group, i) => (group.type === 'modifier' && group.value !== undefined ? modifierText(group.value, operatorList[i]).replace(/^([-+×÷])/, '$1 ') : null))
+      .filter(Boolean)
+      .join(' ');
     return (
       <motion.div
         initial={{ opacity: 0, y: -10, scale: 0.95 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ duration: 0.3, ease: 'easeOut' }}
+        data-dice-card
         className={cn(
-          'grid grid-cols-[minmax(0,1fr)_auto] gap-x-u12 gap-y-u4 rounded-md border',
-          getBorderColor(), getBgColor(),
-          compact ? 'px-u8 py-u4' : 'px-u12 py-u8'
+          'flex items-start gap-u12 rounded-md border border-l-4 border-ink/15 bg-surface-light',
+          ink ? ink.edge : 'border-l-ink-muted/40',
+          compact ? 'p-u8' : 'p-u12'
         )}
       >
-        {/* No-break spaces keep the name's last word, "(hidden)" and the "·"
-            on one line, where a long word can still break; the Secret mark,
-            a box the browser would break before, goes in a span that does
-            not wrap, with the "·" when nothing else follows it. */}
-        <div className="col-start-1 row-start-1 min-w-0 text-sm leading-5 text-ink-secondary [overflow-wrap:anywhere]">
-          <span className="font-medium text-ink">{subject}</span>
-          {hiddenMark}
-          {secret && (
-            <span className="whitespace-nowrap">
-              {'\u00a0'}
-              <span title={secretTitle} className="inline-block align-top">
-                <StatusPill tone="muted" icon={Lock}>
-                  Secret
-                  {secretWhose && <span className="sr-only">{secretWhose}</span>}
-                </StatusPill>
-              </span>
-              {!shownAttribution && dot}
-            </span>
-          )}
-          {attribution && <span className={isCurrentUser ? 'sr-only' : undefined}> {attribution}</span>}
-          {(!secret || shownAttribution) && dot}
-          {purpose && <> {purpose}</>}
+        <div className="flex min-w-0 flex-1 flex-col">
+          {/* Line 1: who; the Secret pill in the 20-px line box (align-top). */}
+          <div data-dice-line="name" className="text-base leading-5 font-semibold text-ink [overflow-wrap:anywhere]">
+            {subject}
+            {hiddenMark}
+            {secret && (
+              <>
+                {' '}
+                <span title={secretTitle} className="inline-block whitespace-nowrap align-top">
+                  <StatusPill tone="brand">
+                    Secret
+                    {secretWhose && <span className="sr-only">{secretWhose}</span>}
+                  </StatusPill>
+                </span>
+              </>
+            )}
+            {attribution && <span className="sr-only"> {attribution}</span>}
+          </div>
+          {/* Line 2: kind word, label and mode, one run of text. */}
+          <div data-dice-line="what" className="mt-u4 text-sm leading-5 text-ink [overflow-wrap:anywhere]">
+            <span className={cn('text-xs font-bold uppercase tracking-[.05em]', ink ? ink.text : 'text-ink-muted')}>{kind ? KIND_WORD[kind] : 'Roll'}</span>
+            {label && <> <span className="font-medium">{label}</span></>}
+            {mode && (
+              <>
+                {' '}
+                <span
+                  data-dice-mode
+                  className={cn(
+                    'inline-flex h-5 items-center whitespace-nowrap rounded-full px-u8 align-top text-xs font-semibold ring-1 ring-inset',
+                    mode === 'advantage' ? 'text-success-ink ring-success' : 'text-danger-ink ring-danger'
+                  )}
+                >
+                  {mode === 'advantage' ? 'Advantage' : 'Disadvantage'}
+                </span>
+              </>
+            )}
+          </div>
+          {/* Line 3: the dice, the modifier and the expression as written. */}
+          <div className={cn('flex flex-wrap items-center gap-u4', compact ? 'mt-u4' : 'mt-u8')}>
+            {detail.flatMap((group, g) => {
+              if (group.type !== 'dice') return [];
+              const kept = keptMarks(group);
+              return (group.results ?? []).map((face, i) => {
+                const isCrit = crit !== null && kept[i] && face === crit.face;
+                return (
+                  <span
+                    key={`${g}-${i}`}
+                    className={cn(
+                      'inline-flex items-center justify-center rounded-[6px] border border-ink-muted/30 bg-surface-dark px-u4 font-mono text-sm text-ink',
+                      compact ? 'h-6 min-w-6' : 'h-7 min-w-7',
+                      mode && kept[i] && cn('border-2 font-extrabold', mode === 'advantage' ? 'border-success' : 'border-danger'),
+                      !kept[i] && 'text-ink-muted line-through',
+                      isCrit && crit.face === 20 && 'border-2 border-warning-ink font-extrabold text-warning-ink',
+                      isCrit && crit.face === 1 && 'border-2 border-ink-muted font-extrabold'
+                    )}
+                  >
+                    {face}
+                    {!kept[i] && <span className="sr-only"> dropped</span>}
+                  </span>
+                );
+              });
+            })}
+            {mods && <span className="ml-u4 font-mono text-sm text-ink-secondary">{mods}</span>}
+            {!compact && <span className="ml-u8 font-mono text-xs text-ink-muted">{displayExpression(expression, breakdown)}</span>}
+          </div>
         </div>
-        <div className="col-start-1 row-start-2 min-w-0 font-mono text-sm leading-5 [overflow-wrap:anywhere]">
-          <span className="text-ink">{expression}</span>
-          {' '}
-          <span className="text-ink-secondary">{workingOf(breakdown?.formula, detail)}</span>
-        </div>
-        <div className="col-start-2 row-span-2 row-start-1 grid grid-rows-[auto_1fr] justify-items-end">
-          <span className="whitespace-nowrap text-xs leading-5 text-ink-muted">{formatTimestamp(timestamp)}</span>
-          {/* The total with a crit's mark under it, small, so the column stays as narrow as the time. */}
-          <span className="flex flex-col items-end self-center">
-            <span className={cn('min-w-[3ch] text-right leading-6 font-bold tabular-nums', compact ? 'text-[22px]' : 'text-2xl', getResultColor())}>
-              <span className="sr-only">= </span>
-              {result}
-            </span>
-            {crits.map((crit) => (
-              <span key={crit.said} className={`whitespace-nowrap text-xs leading-4 font-bold ${crit.ink}`}>
-                <span aria-hidden="true">{crit.shown}</span>
-                <span className="sr-only">{crit.said}</span>
-              </span>
-            ))}
+        <div data-dice-right className="flex w-16 shrink-0 flex-col items-center gap-u4 text-center">
+          <span className="whitespace-nowrap text-xs leading-4 text-ink-muted">{formatTimestamp(timestamp)}</span>
+          <span className="text-[30px] leading-8 font-extrabold tabular-nums text-ink">
+            <span className="sr-only">= </span>
+            {result}
           </span>
+          {crit && (
+            <span className={cn('whitespace-pre-line text-xs leading-4 font-bold', crit.tone === 'success' ? 'text-success-ink' : 'text-danger-ink')}>{crit.text}</span>
+          )}
         </div>
       </motion.div>
     );
@@ -363,27 +406,6 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
 const FORMULA_NUMBER = /^\d+$/;
 
 /**
- * A roll's working as its formula reads, each group of dice written as its
- * faces in brackets: "[9 20]" for 2d20kh1, "[13] + 5" for 1d20+5. A roll
- * whose formula does not name its groups one for one, as an imported or old
- * one may not, lists the groups in order.
- */
-function workingOf(formula: string | undefined, detail: DiceRollDetail[]): ReactNode {
-  const tokens = typeof formula === 'string' ? formula.split(' ').filter(Boolean) : [];
-  const byFormula = tokens.filter((token) => FORMULA_NUMBER.test(token)).length === detail.length;
-  let next = 0;
-  const parts: ReactNode[] = byFormula
-    ? tokens.map((token) => (FORMULA_NUMBER.test(token) ? groupText(detail[next++], false) : token))
-    : detail.map((group) => groupText(group, true));
-  return parts.map((part, i) => (
-    <Fragment key={i}>
-      {i > 0 && ' '}
-      {part}
-    </Fragment>
-  ));
-}
-
-/**
  * The operator the formula writes before each group of a roll, in the
  * groups' order ('' for the first, or after a bracket), or an empty list
  * where the formula does not name the groups one for one. The server stores
@@ -403,40 +425,6 @@ function modifierText(value: number, operator: string | undefined): string {
   if (operator === '*') return `×${value}`;
   if (operator === '/') return `÷${value}`;
   return `${value >= 0 ? '+' : ''}${value}`;
-}
-
-/** A group of a roll as text: its dice's faces, or a modifier, signed where no formula gives the sign. */
-function groupText(group: DiceRollDetail, signed: boolean): ReactNode {
-  if (group.type === 'modifier') {
-    if (group.value === undefined) return null;
-    return `${signed && group.value >= 0 ? '+' : ''}${group.value}`;
-  }
-  const faces = group.results ?? [];
-  if (faces.length === 0) return group.total === undefined ? null : `[${group.total}]`;
-  const kept = keptMarks(group);
-  return (
-    <>
-      [
-      {faces.map((face, i) => (
-        <Fragment key={i}>
-          {i > 0 && ' '}
-          <span
-            className={cn(
-              !kept[i] && 'line-through',
-              group.sides === 20 && face === 20 && 'font-bold text-success-ink',
-              group.sides === 20 && face === 1 && 'font-bold text-danger-ink',
-              // A dropped die is muted, unless a crit's colour marks it already.
-              !kept[i] && !(group.sides === 20 && (face === 20 || face === 1)) && 'text-ink-muted'
-            )}
-          >
-            {face}
-          </span>
-          {!kept[i] && <span className="sr-only"> dropped</span>}
-        </Fragment>
-      ))}
-      ]
-    </>
-  );
 }
 
 /**
