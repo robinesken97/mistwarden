@@ -14,7 +14,8 @@ import { useAuth } from '@/contexts/AuthContext';
 import Toast, { useToast } from '@/components/Toast';
 import api from '@/services/api';
 import type { Asset, VibePeriod, VibeSettings } from '@/types';
-import { Button, Modal } from '@/components/ui';
+import { Button, DIALOG_ACTIONS, Modal } from '@/components/ui';
+import { cn } from '@/utils/cn';
 import { apiErrorMessage, errorSummary } from '@/utils/errors';
 import { assetScopeLabel } from '@/utils/assetUrl';
 import { settableAudioAssets } from '@/utils/audioAssets';
@@ -437,7 +438,7 @@ export default function ConfigureVibeModal({ onClose }: ConfigureVibeModalProps)
               Restore Defaults
             </button>
 
-            <div className="flex items-center gap-3 ml-auto">
+            <div className={cn(DIALOG_ACTIONS, 'max-sm:w-full sm:ml-auto')}>
               <Button
                 onClick={onClose}
                 disabled={isSaving}

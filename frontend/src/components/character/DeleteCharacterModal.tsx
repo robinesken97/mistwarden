@@ -6,7 +6,8 @@
 import { useState } from 'react';
 import { AlertTriangle, Trash2 } from 'lucide-react';
 import type { CharacterSummary, Campaign } from '@/types';
-import { Button, Modal } from '@/components/ui';
+import { Button, DIALOG_ACTIONS, Modal } from '@/components/ui';
+import { cn } from '@/utils/cn';
 import { apiErrorMessage } from '@/utils/errors';
 import { gameSystemName } from '@/constants/game-systems';
 
@@ -149,13 +150,12 @@ export default function DeleteCharacterModal({
               </div>
 
       {/* Actions */}
-      <div className="flex gap-3 pt-6">
+      <div className={cn(DIALOG_ACTIONS, 'pt-6')}>
         <Button
           type="button"
           onClick={handleClose}
           disabled={loading}
           variant="secondary"
-          className="flex-1"
         >
           Cancel
         </Button>
@@ -166,7 +166,6 @@ export default function DeleteCharacterModal({
           loading={loading}
           icon={Trash2}
           variant="danger"
-          className="flex-1"
         >
           {loading ? 'Deleting...' : 'Delete Character'}
         </Button>

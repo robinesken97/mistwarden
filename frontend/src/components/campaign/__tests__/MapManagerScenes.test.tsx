@@ -133,10 +133,14 @@ describe('Duplicate scene', () => {
   });
 });
 
+/** The count in the Templates header's pill. */
+const templatesCount = () => within(screen.getByRole('region', { name: 'Templates' })).getByRole('heading', { name: 'Templates' }).nextElementSibling?.textContent;
+
 describe('Templates', () => {
   it('Save as template… keeps the scene\'s name, sends all three choices and shows the template, folded section opened', async () => {
     render(<MapManager isOpen onClose={() => {}} />);
-    expect(await screen.findByText('Templates (1)')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Templates' })).toBeInTheDocument();
+    expect(templatesCount()).toBe('1');
     expect(screen.getByRole('button', { name: 'Show templates' })).toHaveAttribute('aria-expanded', 'false');
     await menuRow('Crypt', 'Save as template…');
     const dialog = screen.getByRole('dialog', { name: 'Save as template' });
@@ -146,7 +150,7 @@ describe('Templates', () => {
     expect(h.openToPrepare).not.toHaveBeenCalled();
     const templates = screen.getByRole('region', { name: 'Templates' });
     expect(within(templates).getByRole('heading', { name: 'Copy 1' })).toBeInTheDocument();
-    expect(screen.getByText('Templates (2)')).toBeInTheDocument();
+    expect(templatesCount()).toBe('2');
     expect(window.localStorage.getItem('mistwarden.sceneTemplates')).toBe('open');
   });
 

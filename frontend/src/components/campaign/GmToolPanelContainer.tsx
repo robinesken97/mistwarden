@@ -10,7 +10,7 @@
  * the map's band.
  */
 
-import { useState, useRef, useCallback, useEffect, type ReactNode, type RefObject } from 'react';
+import { createContext, useContext, useState, useRef, useCallback, useEffect, type ReactNode, type RefObject } from 'react';
 import { GripHorizontal, X } from 'lucide-react';
 import { stackCornerTop, type TopBand } from './map/toolbarLayout';
 
@@ -34,8 +34,12 @@ interface GmToolPanelContainerProps {
    * the compact layout's dock at the map's foot, as tall as it is.
    */
   roomBelow?: number;
-  /** The card's heading: "GM tools", or what a player's Draw panel is under. */
-  label?: string;
+  /**
+   * The card's heading: "GM tools", or what a player's Draw panel is under.
+   * null for none: the first panel heads the card, its header inside a
+   * StackHandle (Mapmaker), so the card has one header.
+   */
+  label?: string | null;
   /** Its place before it is dragged, in px from the map's top and right edges: on the wide layout, left of the rail. */
   corner?: { top: number; right: number };
 }
@@ -67,6 +71,33 @@ const STACK_WIDTH_REM = 13.5;
 const ROOM_BELOW = '8rem';
 /** The stack is never cut shorter than this, wherever it is dropped. */
 const SHORTEST = '6rem';
+
+const HANDLE_TITLE = 'Drag to move the panels; double-click to put them back in the corner';
+const HANDLE_CLASSES = 'touch-none cursor-grab active:cursor-grabbing select-none';
+
+/** The drag handle's events, and Reset position once the stack is moved. */
+interface StackHandleValue {
+  events: Pick<React.HTMLAttributes<HTMLDivElement>, 'onPointerDown' | 'onPointerMove' | 'onPointerUp' | 'onPointerCancel' | 'onDoubleClick'>;
+  reset: ReactNode;
+}
+const StackHandleContext = createContext<StackHandleValue | null>(null);
+
+/**
+ * A panel's own header as the stack's drag handle, kept in view while the
+ * stack scrolls (the stack's label is null). A button in it stops its
+ * pointerdown, or the press starts a move. Outside a stack it is the header
+ * alone.
+ */
+export function StackHandle({ children }: { children: ReactNode }) {
+  const stack = useContext(StackHandleContext);
+  if (!stack) return <>{children}</>;
+  return (
+    <div {...stack.events} title={HANDLE_TITLE} className={`sticky top-0 z-10 bg-parchment/95 ${HANDLE_CLASSES}`}>
+      {children}
+      {stack.reset && <div className="flex justify-end pt-u4">{stack.reset}</div>}
+    </div>
+  );
+}
 
 export default function GmToolPanelContainer({ children, containerRef, band = null, hidden = false, onHide, topLimit = 0, roomBelow, label = 'GM tools', corner: cornerAt }: GmToolPanelContainerProps) {
   // Where the stack was dropped, in pixels from the map container's top left
@@ -150,6 +181,26 @@ export default function GmToolPanelContainer({ children, containerRef, band = nu
     maxHeight: `max(${SHORTEST}, calc(100% - ${top} - ${roomBelow !== undefined ? `${roomBelow}px` : ROOM_BELOW}))`,
   };
 
+  const reset = position && (
+    <button
+      type="button"
+      // A press here is the button's, not the start of a move.
+      onPointerDown={(e) => e.stopPropagation()}
+      onClick={() => setPosition(null)}
+      title="Put the panels back in the corner"
+      className="touch-target shrink-0 px-1.5 py-0.5 rounded-sm text-xs leading-none text-ink-muted hover:text-ink hover:bg-ink/10 transition-colors"
+    >
+      Reset position
+    </button>
+  );
+  const events: StackHandleValue['events'] = {
+    onPointerDown: handlePointerDown,
+    onPointerMove: handlePointerMove,
+    onPointerUp: handlePointerUp,
+    onPointerCancel: handlePointerUp,
+    onDoubleClick: () => setPosition(null),
+  };
+
   // One width for the stack, the one Walls and Lights take, so a section's
   // notes wrap instead of widening every panel when it is opened. The card is
   // the toolbar's (glass-panel p-2 bg-parchment/90 backdrop-blur-xs).
@@ -162,29 +213,14 @@ export default function GmToolPanelContainer({ children, containerRef, band = nu
           Reset position, the double-click's way back, which a finger rarely
           lands; on a touch screen the row then grows to hold the button's
           44 pixels. */}
-      <div
-        className={`sticky top-0 z-10 flex items-center gap-1 pl-1 pb-1 border-b border-ink/10 bg-parchment/95 ${onHide ? 'min-h-11' : position ? 'pointer-coarse:min-h-6' : 'pointer-coarse:h-6'} touch-none cursor-grab active:cursor-grabbing select-none`}
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={handlePointerUp}
-        onPointerCancel={handlePointerUp}
-        onDoubleClick={() => setPosition(null)}
-        title="Drag to move the panels; double-click to put them back in the corner"
+      {label !== null && <div
+        className={`sticky top-0 z-10 flex items-center gap-1 pl-1 pb-1 border-b border-ink/10 bg-parchment/95 ${onHide ? 'min-h-11' : position ? 'pointer-coarse:min-h-6' : 'pointer-coarse:h-6'} ${HANDLE_CLASSES}`}
+        {...events}
+        title={HANDLE_TITLE}
       >
         <span className="text-xs font-semibold uppercase tracking-wider text-ink-muted">{label}</span>
         <GripHorizontal className="ml-auto w-4 h-4 shrink-0 text-ink-muted" aria-hidden="true" />
-        {position && (
-          <button
-            type="button"
-            // A press here is the button's, not the start of a move.
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={() => setPosition(null)}
-            title="Put the panels back in the corner"
-            className="touch-target shrink-0 px-1.5 py-0.5 rounded-sm text-[10px] leading-none text-ink-muted hover:text-ink hover:bg-ink/10 transition-colors"
-          >
-            Reset position
-          </button>
-        )}
+        {reset}
         {/* The compact layout's way to put the stack away, beside Map
             controls' Hide tools: the row is 44 pixels tall to hold it. */}
         {onHide && (
@@ -199,8 +235,8 @@ export default function GmToolPanelContainer({ children, containerRef, band = nu
             <X className="w-4 h-4" aria-hidden="true" />
           </button>
         )}
-      </div>
-      {children}
+      </div>}
+      <StackHandleContext.Provider value={label === null ? { events, reset } : null}>{children}</StackHandleContext.Provider>
     </div>
   );
 }

@@ -11,7 +11,7 @@
 
 import { useId, useState } from 'react';
 import { ShieldPlus } from 'lucide-react';
-import { Button, Modal } from '@/components/ui';
+import { Button, DIALOG_ACTIONS, Modal } from '@/components/ui';
 import { grantTemporaryHitPoints, MAX_TEMPORARY_HIT_POINTS } from '@/utils/rules/hitPoints';
 
 interface TemporaryHpDialogProps {
@@ -66,7 +66,7 @@ export default function TemporaryHpDialog({ name, current, system, onTake, onClo
             {name} already has {choice.keep} temporary hit points. Temporary hit points don't add together: keep the{' '}
             {choice.keep} they have, or take the {choice.take} new ones.
           </p>
-          <div className="flex items-center justify-end gap-3">
+          <div className={DIALOG_ACTIONS}>
             <Button type="button" variant="secondary" className="touch-target" aria-describedby={questionId} onClick={onClose}>
               Keep {choice.keep}
             </Button>
@@ -97,7 +97,7 @@ export default function TemporaryHpDialog({ name, current, system, onTake, onClo
               <p className="text-xs text-warm-gray mt-1">They have {current} now.</p>
             )}
           </div>
-          <div className="flex items-center justify-end gap-3">
+          <div className={DIALOG_ACTIONS}>
             <Button type="button" variant="secondary" className="touch-target" onClick={onClose}>Cancel</Button>
             <Button type="submit" className="touch-target" disabled={granted === null}>Grant</Button>
           </div>

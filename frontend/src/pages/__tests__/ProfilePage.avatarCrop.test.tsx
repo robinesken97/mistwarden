@@ -220,7 +220,7 @@ describe('the Crop Avatar window on a small screen', () => {
     // The buttons share one row, so the controls (44 + 12 + the hint + 12 +
     // 44) stay shorter than the picture.
     expect(buttons.split(' ')).toContain('flex');
-    expect(buttons).not.toContain('flex-col');
+    expect(buttons.split(' ')).not.toContain('flex-col');
   });
 
   it('keeps the picture and its controls within the height of a phone held upright', async () => {

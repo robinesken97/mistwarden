@@ -271,13 +271,14 @@ describe('PersonalNotes autosave', () => {
 });
 
 // In the compact layout's Notes sheet the icon buttons were 30 px, under a
-// fingertip's 44.
+// fingertip's 44. They are IconButtons: 36 px drawn on a touch screen, with a
+// 44-px hit area round them (touch-hit).
 describe('in the compact layout', () => {
   it('sizes its icon buttons for a finger', async () => {
     listNotes.mockResolvedValue({ notes: [] });
     const { unmount } = render(<LayoutProvider compact><PersonalNotes /></LayoutProvider>);
     const compactButton = await screen.findByRole('button', { name: 'New note' });
-    expect(compactButton.className.split(/\s+/)).toContain('touch-target');
+    expect(compactButton.className.split(/\s+/)).toEqual(expect.arrayContaining(['touch-hit', 'pointer-coarse:size-9']));
     unmount();
   });
 });

@@ -8,7 +8,8 @@ import { Plus } from 'lucide-react';
 import campaignService from '@/services/campaign.service';
 import type { Campaign, GameSystem } from '@/types';
 import { GAME_SYSTEM_OPTIONS } from '@/constants/game-systems';
-import { Button, Modal, Field, Input, Textarea, Select } from '@/components/ui';
+import { Button, DIALOG_ACTIONS, Modal, Field, Input, Textarea, Select } from '@/components/ui';
+import { cn } from '@/utils/cn';
 import { apiErrorMessage } from '@/utils/errors';
 import { CAMPAIGN_LIMITS } from '@/constants/campaignLimits';
 
@@ -147,13 +148,12 @@ export default function CreateCampaignModal({
         </div>
 
         {/* Actions */}
-        <div className="flex gap-3 pt-2">
+        <div className={cn(DIALOG_ACTIONS, 'pt-2')}>
           <Button
             type="button"
             onClick={handleClose}
             disabled={loading}
             variant="secondary"
-            className="flex-1"
           >
             Cancel
           </Button>
@@ -163,7 +163,6 @@ export default function CreateCampaignModal({
             disabled={!name.trim()}
             loading={loading}
             icon={Plus}
-            className="flex-1"
           >
             {loading ? 'Creating...' : 'Create Campaign'}
           </Button>

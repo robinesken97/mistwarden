@@ -98,7 +98,7 @@ export default function SpellMarkdownImport({ onChanged }: { onChanged: () => vo
           <span className="block mb-0.5">Source tag</span>
           <input value={tag} onChange={(e) => setTag(e.target.value)} placeholder="e.g. homebrew" maxLength={32} className="input-cozy w-full min-h-11 text-xs" />
         </label>
-        <div className="flex flex-wrap gap-2">
+        <div className="grid grid-cols-3 gap-2">
           <Button size="sm" variant="secondary" loading={busy === 'dry'} disabled={!files.length || !sourceTag || busy !== null} onClick={() => run(true)}>
             Dry run
           </Button>

@@ -9,7 +9,7 @@ import Toast, { useToast } from '@/components/Toast';
 import { CampaignRole } from '@/types';
 import type { CampaignInvitation, CharacterSummary } from '@/types';
 import { CAMPAIGN_ROLE_LABEL } from '@/utils/campaignRoles';
-import { Modal } from '@/components/ui';
+import { DIALOG_ACTIONS, Modal } from '@/components/ui';
 import { apiErrorMessage } from '@/utils/errors';
 import { gameSystemName, playedGameSystem } from '@/constants/game-systems';
 import { systemsCompatible } from '@/utils/gameSystemCompatibility';
@@ -202,7 +202,7 @@ export default function InvitationModal({
           </div>
 
           {/* Actions */}
-          <div className="flex items-center justify-end gap-3">
+          <div className={DIALOG_ACTIONS}>
             <button
               onClick={handleDecline}
               disabled={processing}

@@ -153,19 +153,17 @@ export default function AssetZipImportModal({ isOpen, onClose, onImported }: Ass
       size="lg"
       closeDisabled={uploading}
       footer={
-        <div className="flex justify-end gap-3">
-          {finished ? (
-            <>
-              <Button variant="secondary" onClick={reset} className="min-h-11">Import another</Button>
-              <Button onClick={handleClose} className="min-h-11">Done</Button>
-            </>
-          ) : (
-            <>
-              <Button variant="secondary" onClick={handleClose} disabled={uploading} className="min-h-11">Cancel</Button>
-              <Button onClick={start} disabled={!file || running} className="min-h-11">Import</Button>
-            </>
-          )}
-        </div>
+        finished ? (
+          <>
+            <Button variant="secondary" onClick={reset} className="min-h-11">Import another</Button>
+            <Button onClick={handleClose} className="min-h-11">Done</Button>
+          </>
+        ) : (
+          <>
+            <Button variant="secondary" onClick={handleClose} disabled={uploading} className="min-h-11">Cancel</Button>
+            <Button onClick={start} disabled={!file || running} className="min-h-11">Import</Button>
+          </>
+        )
       }
     >
       <div className="space-y-5">

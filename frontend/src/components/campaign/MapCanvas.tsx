@@ -5860,7 +5860,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         <GmToolPanelContainer
           containerRef={containerRef}
           band={topBand}
-          label="Mapmaker"
+          // Mapmaker's own header heads the stack and is its handle (StackHandle).
+          label={null}
           corner={{ top: BAND_GAP, right: BAND_GAP + railPx + BAND_GAP }}
           // Above an open dock, and on a phone the strip and notes at the map's foot, however tall.
           roomBelow={compact && dockHeight !== null ? mapCover + dockHeight + BAND_GAP : mapCover > 0 ? mapCover + BAND_GAP : undefined}

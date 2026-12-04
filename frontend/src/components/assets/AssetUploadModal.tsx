@@ -6,7 +6,8 @@ import { api } from '../../services/api';
 import { Asset, AssetType, AssetScope, PlatformRole, Campaign } from '../../types';
 import { useAuth } from '../../contexts/AuthContext';
 import campaignService from '../../services/campaign.service';
-import { Button, Modal } from '@/components/ui';
+import { Button, DIALOG_ACTIONS, Modal } from '@/components/ui';
+import { cn } from '@/utils/cn';
 import { useServerConfigQuery } from '@/hooks/queries';
 import { getUploadLimit, formatUploadLimit } from '@/utils/uploadLimits';
 import { apiErrorMessage } from '@/utils/errors';
@@ -664,7 +665,7 @@ export default function AssetUploadModal({
           </div>
 
           {/* Footer */}
-          <div className="flex items-center justify-end gap-3 p-6 border-t border-moss-green/20">
+          <div className={cn(DIALOG_ACTIONS, 'mt-u16 pt-u16 border-t border-moss-green/20')}>
             <Button
               onClick={handleClose}
               disabled={uploading}

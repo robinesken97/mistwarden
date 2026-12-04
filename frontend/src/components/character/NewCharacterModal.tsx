@@ -5,7 +5,8 @@
 
 import { useState, FormEvent, useEffect, useRef } from 'react';
 import { Loader2, User, Sparkles } from 'lucide-react';
-import { Modal } from '@/components/ui';
+import { DIALOG_ACTIONS, Modal } from '@/components/ui';
+import { cn } from '@/utils/cn';
 import { Character, GameSystem, Campaign } from '@/types';
 import { GAME_SYSTEM_OPTIONS, gameSystemName, playedGameSystem } from '@/constants/game-systems';
 import { SHEET_NAME_MAX } from '@/constants/sheetLimits';
@@ -447,12 +448,12 @@ export default function NewCharacterModal({
                 </div>
 
                 {/* Actions */}
-                <div className="flex gap-3 pt-2">
+                <div className={cn(DIALOG_ACTIONS, 'pt-2')}>
                   <Button
                     type="button"
                     onClick={handleClose}
                     disabled={loading}
-                    variant="secondary" className="flex-1 disabled:opacity-50 disabled:cursor-not-allowed"
+                    variant="secondary" className="disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     Cancel
                   </Button>
@@ -460,7 +461,7 @@ export default function NewCharacterModal({
                   <Button
                     type="submit"
                     disabled={loading || !isFormValid}
-                    className="flex-1 disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     {loading ? (
                       <>
