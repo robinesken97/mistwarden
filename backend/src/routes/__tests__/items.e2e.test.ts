@@ -217,6 +217,18 @@ describe('a hidden item, and giving items', () => {
     hero = await prisma.character.findUniqueOrThrow({ where: { id: hero.id } });
   });
 
+  it('drops, on a new character, links its creator cannot use, keeping the rows (a character file from elsewhere)', async () => {
+    const made = await otherPlayer.agent.post('/api/characters').send({
+      name: `Courier ${run}`, gameSystem: 'FIFTH_EDITION',
+      data: sheet([{ name: 'Key', libraryItemId: secretId, libraryAppliedId: secretId }, { name: 'Lantern', libraryItemId: lanternId, libraryAppliedId: lanternId }]),
+    });
+    expect(made.status).toBe(201);
+    const [key, lantern] = made.body.character.data.inventory;
+    expect(key).toMatchObject({ name: 'Key' });
+    expect(key).not.toHaveProperty('libraryItemId');
+    expect(lantern).toMatchObject({ name: 'Lantern', libraryItemId: lanternId });
+  });
+
   it('is given by the GM alone, to a character of the campaign, and more of it adds to the row', async () => {
     const give = (agent: Agent, characterId: string, body: object) => agent.post(`/api/campaigns/${campaignId}/characters/${characterId}/inventory`).send(body);
     expect((await give(player.agent, hero.id, { itemId: secretId, quantity: 1 })).status).toBe(403);

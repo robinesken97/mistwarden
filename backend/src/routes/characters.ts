@@ -18,7 +18,7 @@ import {
   sheetNameFor,
 } from '../validators/game-systems';
 import { CreateCharacterSchema, UpdateCharacterSchema } from '../validators/characters';
-import { refuseUnknownLinks, withoutHiddenLinks } from '../services/itemLinks';
+import { dropUnknownLinks, refuseUnknownLinks, withoutHiddenLinks } from '../services/itemLinks';
 import { TOKEN_IMAGE_NOT_A_TOKEN_PICTURE_MESSAGE, TokenSightRadiusSchema } from '../validators/tokens';
 import { broadcastToCampaign, emitCharacterUpdated, getSocketInstance } from '../websocket/utils';
 import { broadcastMapData } from '../websocket/shared';
@@ -279,9 +279,9 @@ router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response)
     // the character is created in. Anyone else's are not stored.
     const isGm = await isGmOf(userId, campaignId || null);
     if (!isGm) sheetData = sheetWithoutGmNotes(finalGameSystem ?? null, sheetData);
-    // Library links only to rows the creator is shown where the character goes.
-    const linkRefusal = await refuseUnknownLinks(finalGameSystem ?? null, campaignId || null, { userId, isGm }, sheetData, undefined);
-    if (linkRefusal) return res.status(400).json({ error: 'Validation Error', message: linkRefusal });
+    // Library links only to rows the creator is shown where the character goes;
+    // others (a character file from elsewhere) are dropped, the rows kept.
+    sheetData = await dropUnknownLinks(finalGameSystem ?? null, campaignId || null, { userId, isGm }, sheetData) as typeof sheetData;
 
     // Both halves in one transaction. Written separately, a failure between
     // them would produce exactly the state this fixes: a character carrying a

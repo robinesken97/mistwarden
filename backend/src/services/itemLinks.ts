@@ -127,6 +127,40 @@ export async function refuseUnknownLinks(
 }
 
 /**
+ * A new character's sheet with the library links its creator cannot use
+ * taken out (the rows stay): a character file from another campaign or
+ * server keeps importing, without links that would mean nothing here.
+ */
+export async function dropUnknownLinks(gameSystem: GameSystem | null, campaignId: string | null, editor: ItemReader, data: unknown): Promise<unknown> {
+  if (gameSystem !== 'FIFTH_EDITION' || !isObject(data)) return data;
+  const items = sheetItemLinks(data);
+  const spells = sheetSpellLinks(data);
+  if (items.length === 0 && spells.length === 0) return data;
+  const linkable = items.length ? await linkableItemIds(campaignId, editor) : new Set<string>();
+  const spellsFound = spells.length
+    ? new Set((await prisma.spellTemplate.findMany({
+      where: { id: { in: spells }, OR: campaignId ? [{ campaignId: null }, { campaignId }] : [{ campaignId: null }] },
+      select: { id: true },
+    })).map((r) => r.id))
+    : new Set<string>();
+  const keep = (row: unknown, keys: string[], known: Set<string>, fields: string[]) => {
+    if (!isObject(row) || idsIn([row], keys).every((id) => known.has(id))) return row;
+    return Object.fromEntries(Object.entries(row).filter(([k]) => !fields.includes(k)));
+  };
+  const out: Record<string, unknown> = { ...data };
+  if (Array.isArray(data.inventory)) {
+    out.inventory = data.inventory.map((r: unknown) => keep(r, ['libraryItemId', 'libraryAppliedId'], linkable, ['libraryItemId', 'libraryAppliedId', 'librarySyncedAt']));
+  }
+  if (isObject(data.spellcasting) && Array.isArray(data.spellcasting.spells)) {
+    out.spellcasting = {
+      ...data.spellcasting,
+      spells: data.spellcasting.spells.map((r: unknown) => keep(r, ['librarySpellId', 'libraryAppliedId'], spellsFound, ['librarySpellId', 'libraryAppliedId', 'librarySyncedAt'])),
+    };
+  }
+  return out;
+}
+
+/**
  * How a sheet is sent to each member: null when it links to no hidden row,
  * which is nearly always; otherwise a function giving the sheet for one
  * reader, without the links to the hidden rows that reader is not shown.
