@@ -199,13 +199,17 @@ const SCENES = [
   { name: BLANK_SCENE, width: 24, height: 18, drawn: true },
   { name: 'The Lantern-Keeper\u2019s Flooded Undercroft \u2013 Lower Galleries', width: 30, height: 20 },
   { name: 'Fixture: ferry landing', width: 20, height: 14 },
+  // Enough scenes that the list scrolls, to show where Templates sits after it.
+  { name: 'Fixture: salt marsh causeway', width: 20, height: 14 },
+  { name: 'Fixture: night market under the bridge', width: 20, height: 14 },
+  { name: 'Fixture: bell tower, upper floor', width: 20, height: 14 },
 ];
 const sceneIds = {};
 for (const m of maps) sceneIds[m.name] = m.id;
 for (const s of SCENES) {
   if (sceneIds[s.name]) continue;
   const asset = s.drawn
-    ? await upload('Drawn map', gradientPng(s.width, s.height), 'cozyvtt-drawn-map')
+    ? await upload('Drawn map', gradientPng(s.width, s.height), 'mistwarden-drawn-map')
     : await upload('fixture-scene', gradientPng(s.width * 10, s.height * 10), 'fixture');
   const { map: made } = await gm.call('POST', `${C}/maps`, {
     data: { name: s.name, imageUrl: asset.id, width: s.width, height: s.height, gridSize: s.drawn ? 1 : 10, ...(s.drawn ? { drawnBackground: '#e8dcc0' } : {}) },
