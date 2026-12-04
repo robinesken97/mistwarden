@@ -37,7 +37,7 @@ export default function MapDimensionField({
         min={min}
         max={max}
         step={decimals ? 'any' : undefined}
-        className="input-cozy"
+        className="input-field"
       />
       <input
         type="range"

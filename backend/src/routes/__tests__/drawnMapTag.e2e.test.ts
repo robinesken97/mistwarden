@@ -58,7 +58,7 @@ const REFUSAL = `The tag ${DRAWN_MAP_TAG} is kept for maps drawn in Mistwarden.`
 beforeAll(async () => {
   const stamp = Date.now();
   const made = await Promise.all((['gm', 'player', 'manager'] as const).map((who) =>
-    createTestUser({ email: `drawn-tag-${who}-${stamp}@test.cozyvtt.local`, displayName: `Drawn tag ${who}` })));
+    createTestUser({ email: `drawn-tag-${who}-${stamp}@test.mistwarden.local`, displayName: `Drawn tag ${who}` })));
   [users.gm, users.player, users.manager] = made.map((u) => u.id);
   await prisma.user.update({ where: { id: users.manager }, data: { globalAssetManager: true } });
   campaignId = (await createTestCampaign(users.gm, { name: `Drawn tag ${stamp}` })).id;

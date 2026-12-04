@@ -71,7 +71,7 @@ const importUvtt = (file: Buffer, gridSize?: string) => {
 
 beforeAll(async () => {
   const stamp = Date.now();
-  const user = await createTestUser({ email: `maplimits-${stamp}@test.cozyvtt.local` });
+  const user = await createTestUser({ email: `maplimits-${stamp}@test.mistwarden.local` });
   gmId = user.id;
   campaignId = (await createTestCampaign(gmId, { name: `Map limits ${stamp}` })).id;
   await prisma.campaignMembership.create({ data: { userId: gmId, campaignId, role: 'GM', characterIds: [] } });

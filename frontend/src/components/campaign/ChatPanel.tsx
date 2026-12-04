@@ -799,7 +799,7 @@ export default function ChatPanel() {
       aria-label="Send to"
       value={recipient?.id ?? ''}
       onChange={chooseRecipient}
-      className="input-cozy w-32 min-w-0 shrink-0 px-3 text-sm"
+      className="input-field w-32 min-w-0 shrink-0 px-3 text-sm"
     >
       <option value="">Everyone</option>
       {recipientGone && recipient && <option value={recipient.id}>{recipient.name} (no longer in the campaign)</option>}
@@ -837,7 +837,7 @@ export default function ChatPanel() {
       // The keys, said on hover and to a screen reader rather than in a line under the row.
       title={CHAT_KEYS_HINT}
       aria-description={CHAT_KEYS_HINT}
-      className={`input-cozy flex-1 min-w-0 min-h-10 pointer-coarse:min-h-11 px-3 py-2 pointer-coarse:py-2.5 text-sm leading-5 resize-none ${canSend ? '' : 'opacity-50 cursor-not-allowed'}`}
+      className={`input-field flex-1 min-w-0 min-h-10 pointer-coarse:min-h-11 px-3 py-2 pointer-coarse:py-2.5 text-sm leading-5 resize-none ${canSend ? '' : 'opacity-50 cursor-not-allowed'}`}
       rows={1}
       maxLength={slashInBox ? MAX_CHAT_MESSAGE_LENGTH + WHISPER_PREFIX_ROOM : MAX_CHAT_MESSAGE_LENGTH}
       // Read-only through the cooldown, not disabled: disabling the

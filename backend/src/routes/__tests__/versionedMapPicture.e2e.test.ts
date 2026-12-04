@@ -42,7 +42,7 @@ async function login(email: string): Promise<Agent> {
 beforeAll(async () => {
   const stamp = Date.now();
   const made = await Promise.all((['gm', 'player'] as const).map((who) =>
-    createTestUser({ email: `versioned-${who}-${stamp}@test.cozyvtt.local`, displayName: `Versioned ${who}` })));
+    createTestUser({ email: `versioned-${who}-${stamp}@test.mistwarden.local`, displayName: `Versioned ${who}` })));
   [users.gm, users.player] = made.map((u) => u.id);
   campaignId = (await createTestCampaign(users.gm, { name: `Versioned ${stamp}` })).id;
   await prisma.campaignMembership.createMany({

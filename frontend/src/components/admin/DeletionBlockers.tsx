@@ -54,7 +54,7 @@ export default function DeletionBlockers({ campaigns, onCleared, onError }: Dele
                   value={heir}
                   onChange={(e) => setHeirs((prev) => ({ ...prev, [c.id]: e.target.value }))}
                   disabled={busy}
-                  className="input-cozy text-xs flex-1"
+                  className="input-field text-xs flex-1"
                 >
                   {c.members.map((m) => (
                     <option key={m.userId} value={m.userId}>

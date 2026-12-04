@@ -116,7 +116,7 @@ export default function EndSessionModal({
               rows={3}
               maxLength={2000}
               placeholder="What happened this session? Any notes for next time..."
-              className="input-cozy w-full resize-none text-sm"
+              className="input-field w-full resize-none text-sm"
             />
             <p className="text-xs text-warm-gray mt-1 text-right">{notes.length}/2000</p>
             <p className="text-xs text-warm-gray mt-1">

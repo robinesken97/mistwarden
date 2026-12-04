@@ -1,6 +1,6 @@
 /** A tile of an asset grid, its picked state the same for every tile (a leading item such as None uses it too). */
 export const assetTileClass = (selected: boolean): string =>
-  `relative rounded-cozy overflow-hidden border-2 transition-all aspect-square ${
+  `relative rounded-ui overflow-hidden border-2 transition-all aspect-square ${
     selected ? 'border-moss-green ring-2 ring-moss-green/30' : 'border-transparent hover:border-moss-green/40'
   }`;
 

@@ -171,7 +171,7 @@ export default function CharacterTemplatesPage() {
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search templates..."
                 aria-label="Search templates"
-                className="input-cozy w-full pl-9 pr-9"
+                className="input-field w-full pl-9 pr-9"
               />
               {search && (
                 <button
@@ -188,7 +188,7 @@ export default function CharacterTemplatesPage() {
               value={systemFilter}
               onChange={(e) => setSystemFilter(e.target.value)}
               aria-label="Filter by game system"
-              className="input-cozy lg:w-64"
+              className="input-field lg:w-64"
             >
               <option value="">All game systems</option>
               {GAME_SYSTEM_OPTIONS.map((opt) => (

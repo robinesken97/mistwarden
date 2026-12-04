@@ -52,7 +52,7 @@ let mapId: string;
 
 beforeAll(async () => {
   const [gm, otherGm, player] = await Promise.all(['dm', 'otherdm', 'player'].map((name) =>
-    prisma.user.create({ data: { email: `dragswitch-${name}-${runId}@test.cozyvtt.local`, passwordHash: 'not-used-by-socket-auth', displayName: `Switch ${name}` } })));
+    prisma.user.create({ data: { email: `dragswitch-${name}-${runId}@test.mistwarden.local`, passwordHash: 'not-used-by-socket-auth', displayName: `Switch ${name}` } })));
   gmId = gm.id;
   otherGmId = otherGm.id;
   playerId = player.id;

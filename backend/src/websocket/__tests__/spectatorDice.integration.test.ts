@@ -15,7 +15,7 @@ import { createWsTestServer, expectNoEvent, waitForEvent, WsTestServer } from '.
 jest.setTimeout(20000);
 
 const runId = randomUUID().slice(0, 8);
-const email = (name: string) => `spectator-${name}-${runId}@test.cozyvtt.local`;
+const email = (name: string) => `spectator-${name}-${runId}@test.mistwarden.local`;
 
 let server: WsTestServer;
 let gmId: string;

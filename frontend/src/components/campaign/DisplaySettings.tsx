@@ -28,7 +28,7 @@ const MIST_LABELS: Record<FogMistMode, string> = { mist: 'Mist', still: 'Still m
 const NAME_LABELS: Record<TokenNameMode, string> = { always: 'Always', hover: 'On hover or tap', never: 'Never' };
 
 // A height, not a min-height: WebKit ignores min-height on a styled select.
-const SELECT = 'w-full px-2 py-1 pointer-coarse:h-11 text-sm border border-warm-amber/30 rounded-cozy bg-parchment/60';
+const SELECT = 'w-full px-2 py-1 pointer-coarse:h-11 text-sm border border-warm-amber/30 rounded-ui bg-parchment/60';
 
 /** The choices, each with a line saying what it does. */
 export function DisplaySettings() {
@@ -176,7 +176,7 @@ export function DisplaySettingsButton() {
           data-tour="display-panel"
           role="group"
           aria-label={DISPLAY_SETTINGS_LABEL}
-          className="absolute right-0 top-full z-80 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-cozy border border-ink/10 bg-paper p-3 shadow-xl"
+          className="absolute right-0 top-full z-80 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-ui border border-ink/10 bg-paper p-3 shadow-xl"
         >
           <h2 className="mb-2 text-sm font-semibold text-ink">{DISPLAY_SETTINGS_LABEL}</h2>
           <DisplaySettings />

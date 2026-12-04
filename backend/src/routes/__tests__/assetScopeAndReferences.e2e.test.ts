@@ -89,9 +89,9 @@ async function makeAsset(type: 'MAP' | 'TOKEN' | 'DOCUMENT', scope: 'USER' | 'CA
 
 beforeAll(async () => {
   const stamp = Date.now();
-  const gmUser = await createTestUser({ email: `scope-dm-${stamp}@test.cozyvtt.local`, displayName: 'Scope GM' });
-  const playerUser = await createTestUser({ email: `scope-player-${stamp}@test.cozyvtt.local`, displayName: 'Scope Player' });
-  const spectatorUser = await createTestUser({ email: `scope-spec-${stamp}@test.cozyvtt.local`, displayName: 'Scope Spectator' });
+  const gmUser = await createTestUser({ email: `scope-dm-${stamp}@test.mistwarden.local`, displayName: 'Scope GM' });
+  const playerUser = await createTestUser({ email: `scope-player-${stamp}@test.mistwarden.local`, displayName: 'Scope Player' });
+  const spectatorUser = await createTestUser({ email: `scope-spec-${stamp}@test.mistwarden.local`, displayName: 'Scope Spectator' });
   gmId = gmUser.id;
   playerId = playerUser.id;
   spectatorId = spectatorUser.id;
@@ -372,7 +372,7 @@ describe('what the asset library tells a member', () => {
 describe("an admin's picture pickers", () => {
   it('list only what the admin may use when asked for usable assets', async () => {
     const stamp = Date.now();
-    const adminUser = await createTestUser({ email: `scope-admin-${stamp}@test.cozyvtt.local`, displayName: 'Scope Admin', role: 'ADMIN' });
+    const adminUser = await createTestUser({ email: `scope-admin-${stamp}@test.mistwarden.local`, displayName: 'Scope Admin', role: 'ADMIN' });
     try {
       const admin = await login(adminUser.email);
       const theirs = await makeAsset('MAP', 'USER', playerId, 'players-private-map');
@@ -405,7 +405,7 @@ describe("a campaign asset's uploader", () => {
 
   it('may neither delete nor move it once they have left', async () => {
     const stamp = Date.now();
-    const leftUser = await createTestUser({ email: `scope-left-${stamp}@test.cozyvtt.local`, displayName: 'Scope Left' });
+    const leftUser = await createTestUser({ email: `scope-left-${stamp}@test.mistwarden.local`, displayName: 'Scope Left' });
     try {
       const left = await login(leftUser.email);
       const art = await makeAsset('MAP', 'CAMPAIGN', leftUser.id, 'departed-campaign-map');

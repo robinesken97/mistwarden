@@ -50,7 +50,7 @@ async function eventually<T>(read: () => Promise<T>, ok: (value: T) => boolean):
 }
 
 beforeAll(async () => {
-  gmId = (await prisma.user.create({ data: { email: `fanout-dm-${runId}@test.cozyvtt.local`, passwordHash: 'x', displayName: 'Fanout GM' } })).id;
+  gmId = (await prisma.user.create({ data: { email: `fanout-dm-${runId}@test.mistwarden.local`, passwordHash: 'x', displayName: 'Fanout GM' } })).id;
   campaignId = (await prisma.campaign.create({ data: { name: `Fanout ${runId}`, ownerId: gmId, vibeSettings: {} } })).id;
   await prisma.campaignMembership.create({ data: { userId: gmId, campaignId, role: 'GM', characterIds: [] } });
   mapId = (await prisma.map.create({

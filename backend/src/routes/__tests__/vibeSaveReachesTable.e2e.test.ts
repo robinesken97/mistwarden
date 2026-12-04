@@ -72,8 +72,8 @@ const stored = async () => {
 
 beforeAll(async () => {
   const stamp = randomUUID().slice(0, 8);
-  const gmUser = await createTestUser({ email: `vibesave-table-dm-${stamp}@test.cozyvtt.local`, displayName: 'GM' });
-  const playerUser = await createTestUser({ email: `vibesave-table-player-${stamp}@test.cozyvtt.local`, displayName: 'Player' });
+  const gmUser = await createTestUser({ email: `vibesave-table-dm-${stamp}@test.mistwarden.local`, displayName: 'GM' });
+  const playerUser = await createTestUser({ email: `vibesave-table-player-${stamp}@test.mistwarden.local`, displayName: 'Player' });
   gmId = gmUser.id;
   playerId = playerUser.id;
   campaignId = (await createTestCampaign(gmId, { name: `Vibe save reaches the table ${stamp}` })).id;

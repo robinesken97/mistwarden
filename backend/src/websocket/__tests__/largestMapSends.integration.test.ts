@@ -58,7 +58,7 @@ async function revealedCount(): Promise<number> {
 beforeAll(async () => {
   const [gm, player] = await Promise.all(
     ['dm', 'player'].map((name) =>
-      prisma.user.create({ data: { email: `largestsends-${name}-${runId}@test.cozyvtt.local`, passwordHash: 'not-used-by-socket-auth', displayName: `Largest ${name}` } })
+      prisma.user.create({ data: { email: `largestsends-${name}-${runId}@test.mistwarden.local`, passwordHash: 'not-used-by-socket-auth', displayName: `Largest ${name}` } })
     )
   );
   gmId = gm.id;

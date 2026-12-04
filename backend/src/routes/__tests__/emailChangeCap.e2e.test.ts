@@ -32,7 +32,7 @@ const created: string[] = [];
 let counter = 0;
 const fresh = (label: string) => {
   counter += 1;
-  return `emailcap-${label}-${counter}-${stamp}@test.cozyvtt.local`;
+  return `emailcap-${label}-${counter}-${stamp}@test.mistwarden.local`;
 };
 
 const CAPPED = { error: 'Rate Limited', message: EMAIL_CHANGE_LIMIT_MESSAGE };

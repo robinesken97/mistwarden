@@ -130,7 +130,7 @@ describe('an action sheet', () => {
     render(<Sheet items={tokenMenuItems(token(), { ...GM_VIEW, actions: tokenActions() })} />);
     const sheet = screen.getByRole('dialog', { name: 'Goblin' });
     expect(sheet.className).toContain('pointer-events-none');
-    const card = within(sheet).getByRole('heading', { name: 'Goblin' }).closest('.rounded-cozy-lg') as HTMLElement;
+    const card = within(sheet).getByRole('heading', { name: 'Goblin' }).closest('.rounded-ui-lg') as HTMLElement;
     expect(card.className).toContain('pointer-events-auto');
     expect(within(sheet).getByRole('button', { name: 'Cancel' }).className).toContain('pointer-events-auto');
   });

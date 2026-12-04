@@ -92,7 +92,7 @@ function DisableForm({ onClose }: { onClose: () => void }) {
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           disabled={submitting}
-          className="input-cozy w-full text-sm"
+          className="input-field w-full text-sm"
           placeholder="Enter your password"
           autoComplete="current-password"
         />
@@ -109,7 +109,7 @@ function DisableForm({ onClose }: { onClose: () => void }) {
           value={token}
           onChange={(e) => setToken(e.target.value.replace(/[^0-9]/g, ''))}
           disabled={submitting}
-          className="input-cozy w-full text-sm font-mono tracking-widest text-center"
+          className="input-field w-full text-sm font-mono tracking-widest text-center"
           placeholder="000000"
           autoComplete="one-time-code"
         />
@@ -219,7 +219,7 @@ function RegenerateForm({ onClose }: { onClose: () => void }) {
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           disabled={submitting}
-          className="input-cozy w-full text-sm"
+          className="input-field w-full text-sm"
           placeholder="Enter your password"
           autoComplete="current-password"
         />

@@ -142,7 +142,7 @@ export function AboutButton({ className }: { className?: string }) {
         type="button"
         onClick={() => setOpen(true)}
         className={cn(
-          'touch-target inline-flex items-center justify-center gap-1.5 rounded-cozy px-2 py-1 text-sm text-warm-gray',
+          'touch-target inline-flex items-center justify-center gap-1.5 rounded-ui px-2 py-1 text-sm text-warm-gray',
           'hover:text-brand-ink hover:underline underline-offset-2 transition-colors',
           'focus:outline-hidden focus:ring-2 focus:ring-brand',
           className

@@ -66,8 +66,8 @@ beforeAll(async () => {
   // Neither is a platform admin: an admin may read everything by design, which
   // would hide the bug under test.
   const [o, v] = await Promise.all([
-    createTestUser({ email: `creature-out-${stamp}@test.cozyvtt.local`, displayName: 'Outsider GM' }),
-    createTestUser({ email: `creature-vic-${stamp}@test.cozyvtt.local`, displayName: 'Victim GM' }),
+    createTestUser({ email: `creature-out-${stamp}@test.mistwarden.local`, displayName: 'Outsider GM' }),
+    createTestUser({ email: `creature-vic-${stamp}@test.mistwarden.local`, displayName: 'Victim GM' }),
   ]);
   outsiderId = o.id;
   victimId = v.id;

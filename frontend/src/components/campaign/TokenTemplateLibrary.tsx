@@ -299,12 +299,12 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
 
       {/* Error */}
       {error && (
-        <div className="mx-4 mt-2 text-xs text-danger-ink bg-danger/10 border border-danger/20 rounded-cozy px-3 py-2">
+        <div className="mx-4 mt-2 text-xs text-danger-ink bg-danger/10 border border-danger/20 rounded-ui px-3 py-2">
           {error}
         </div>
       )}
       {notice && (
-        <div role="status" className="mx-4 mt-2 text-xs text-success-ink bg-success/10 border border-success/20 rounded-cozy px-3 py-2">
+        <div role="status" className="mx-4 mt-2 text-xs text-success-ink bg-success/10 border border-success/20 rounded-ui px-3 py-2">
           {notice}
         </div>
       )}
@@ -473,14 +473,14 @@ function TemplateRow({
             <button
               onClick={onPlace}
               disabled={isPlacing}
-              className="flex-1 flex items-center justify-center gap-1.5 py-1.5 text-xs rounded-cozy bg-moss-green/10 text-brand-ink border border-moss-green/30 hover:bg-moss-green/15 transition-colors font-medium"
+              className="flex-1 flex items-center justify-center gap-1.5 py-1.5 text-xs rounded-ui bg-moss-green/10 text-brand-ink border border-moss-green/30 hover:bg-moss-green/15 transition-colors font-medium"
             >
               {isPlacing ? <Loader2 className="w-3 h-3 animate-spin" /> : <MapPin className="w-3 h-3" />}
               {isPlacing ? 'Placing...' : 'Place on Map'}
             </button>
             <button
               onClick={(e) => onEdit(e.currentTarget)}
-              className="flex items-center gap-1 px-3 py-1.5 text-xs rounded-cozy border border-moss-green/20 text-brand-ink hover:bg-moss-green/10 transition-colors"
+              className="flex items-center gap-1 px-3 py-1.5 text-xs rounded-ui border border-moss-green/20 text-brand-ink hover:bg-moss-green/10 transition-colors"
               title="Edit template"
             >
               <Pencil className="w-3 h-3" /> Edit
@@ -488,13 +488,13 @@ function TemplateRow({
             <div className="relative">
               <button
                 onClick={onToggleCopyMenu}
-                className="flex items-center gap-1 px-3 py-1.5 text-xs rounded-cozy border border-moss-green/20 text-stone-gray hover:border-moss-green/40 transition-colors"
+                className="flex items-center gap-1 px-3 py-1.5 text-xs rounded-ui border border-moss-green/20 text-stone-gray hover:border-moss-green/40 transition-colors"
                 title="Copy to another campaign"
               >
                 <Copy className="w-3 h-3" /> Copy
               </button>
               {showCopyMenu && gmCampaigns.length > 0 && (
-                <div className="absolute left-0 top-full mt-1 z-20 bg-paper-white border border-moss-green/20 rounded-cozy shadow-lg py-1 min-w-[180px] max-h-48 overflow-y-auto">
+                <div className="absolute left-0 top-full mt-1 z-20 bg-paper-white border border-moss-green/20 rounded-ui shadow-lg py-1 min-w-[180px] max-h-48 overflow-y-auto">
                   <div className="px-2 py-1 text-[9px] text-stone-gray uppercase tracking-wide font-semibold">
                     Copy to campaign
                   </div>
@@ -511,7 +511,7 @@ function TemplateRow({
                 </div>
               )}
               {showCopyMenu && gmCampaigns.length === 0 && (
-                <div className="absolute left-0 top-full mt-1 z-20 bg-paper-white border border-moss-green/20 rounded-cozy shadow-lg p-3 min-w-[180px]">
+                <div className="absolute left-0 top-full mt-1 z-20 bg-paper-white border border-moss-green/20 rounded-ui shadow-lg p-3 min-w-[180px]">
                   <p className="text-[10px] text-stone-gray">No other campaigns where you are GM.</p>
                 </div>
               )}
@@ -519,7 +519,7 @@ function TemplateRow({
             <button
               onClick={onDelete}
               aria-label={`Delete ${template.name}`}
-              className="flex items-center gap-1 px-3 py-1.5 text-xs rounded-cozy border border-danger/20 text-danger-ink hover:bg-danger/10 transition-colors"
+              className="flex items-center gap-1 px-3 py-1.5 text-xs rounded-ui border border-danger/20 text-danger-ink hover:bg-danger/10 transition-colors"
             >
               <Trash2 className="w-3 h-3" /> Delete
             </button>
@@ -751,7 +751,7 @@ function TemplateForm({ campaignId, editingTemplate, asStep, headingRef, onCreat
       {/* Name */}
       <div>
         <label className="text-[10px] text-stone-gray block mb-0.5">Name *</label>
-        <input type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Treasure Chest" maxLength={STAT_BLOCK_LIMITS.maxNameLength} className="input-cozy w-full text-sm" />
+        <input type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Treasure Chest" maxLength={STAT_BLOCK_LIMITS.maxNameLength} className="input-field w-full text-sm" />
       </div>
 
       {/* Image */}
@@ -781,7 +781,7 @@ function TemplateForm({ campaignId, editingTemplate, asStep, headingRef, onCreat
       <div className="grid grid-cols-2 gap-2">
         <div>
           <label className="text-[10px] text-stone-gray block mb-0.5">Token Type</label>
-          <select value={type} onChange={(e) => setType(e.target.value)} className="input-cozy w-full text-xs">
+          <select value={type} onChange={(e) => setType(e.target.value)} className="input-field w-full text-xs">
             <option value="object">Object</option>
             <option value="npc">NPC</option>
             <option value="player">Player</option>
@@ -789,7 +789,7 @@ function TemplateForm({ campaignId, editingTemplate, asStep, headingRef, onCreat
         </div>
         <div>
           <label className="text-[10px] text-stone-gray block mb-0.5">Display Mode</label>
-          <select value={displayMode} onChange={(e) => setDisplayMode(e.target.value as TokenDisplayMode)} className="input-cozy w-full text-xs">
+          <select value={displayMode} onChange={(e) => setDisplayMode(e.target.value as TokenDisplayMode)} className="input-field w-full text-xs">
             <option value="pog">Pog (circular)</option>
             <option value="top-down">Top-Down</option>
             <option value="full-art">Full Art</option>
@@ -801,15 +801,15 @@ function TemplateForm({ campaignId, editingTemplate, asStep, headingRef, onCreat
       <div className="grid grid-cols-3 gap-2">
         <div>
           <label className="text-[10px] text-stone-gray block mb-0.5">Width</label>
-          <input type="number" value={width} onChange={(e) => setWidth(Math.max(1, Math.min(10, parseInt(e.target.value, 10) || 1)))} min={1} max={10} className="input-cozy input-cozy-number w-full text-xs text-center" />
+          <input type="number" value={width} onChange={(e) => setWidth(Math.max(1, Math.min(10, parseInt(e.target.value, 10) || 1)))} min={1} max={10} className="input-field input-field-number w-full text-xs text-center" />
         </div>
         <div>
           <label className="text-[10px] text-stone-gray block mb-0.5">Height</label>
-          <input type="number" value={height} onChange={(e) => setHeight(Math.max(1, Math.min(10, parseInt(e.target.value, 10) || 1)))} min={1} max={10} className="input-cozy input-cozy-number w-full text-xs text-center" />
+          <input type="number" value={height} onChange={(e) => setHeight(Math.max(1, Math.min(10, parseInt(e.target.value, 10) || 1)))} min={1} max={10} className="input-field input-field-number w-full text-xs text-center" />
         </div>
         <div>
           <label className="text-[10px] text-stone-gray block mb-0.5">Disposition</label>
-          <select value={disposition} onChange={(e) => setDisposition(e.target.value)} className="input-cozy w-full text-xs">
+          <select value={disposition} onChange={(e) => setDisposition(e.target.value)} className="input-field w-full text-xs">
             <option value="">None</option>
             <option value="friendly">Friendly</option>
             <option value="neutral">Neutral</option>
@@ -829,7 +829,7 @@ function TemplateForm({ campaignId, editingTemplate, asStep, headingRef, onCreat
           onChange={(e) => setHpMaxText(e.target.value)}
           min={1}
           max={MAX_TEMPLATE_HP}
-          className="input-cozy input-cozy-number w-16 text-xs text-center"
+          className="input-field input-field-number w-16 text-xs text-center"
           placeholder="None"
         />
         <input
@@ -883,7 +883,7 @@ function TemplateForm({ campaignId, editingTemplate, asStep, headingRef, onCreat
       {/* Notes */}
       <div>
         <label className="text-[10px] text-stone-gray block mb-0.5">Notes</label>
-        <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} className="input-cozy w-full text-xs resize-y" placeholder="Optional description or notes" maxLength={STAT_BLOCK_LIMITS.maxNotesLength} />
+        <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} className="input-field w-full text-xs resize-y" placeholder="Optional description or notes" maxLength={STAT_BLOCK_LIMITS.maxNotesLength} />
       </div>
 
       {/* Submit */}

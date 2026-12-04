@@ -54,7 +54,7 @@ function RadiusInput({ label, value, onCommit, disabled }: { label: string; valu
         onBlur={commit}
         onKeyDown={(e) => { if (e.key === 'Enter') commit(); }}
         aria-label={`${label} light radius in grid squares`}
-        className="input-cozy input-cozy-number w-full text-sm mt-1"
+        className="input-field input-field-number w-full text-sm mt-1"
       />
     </label>
   );

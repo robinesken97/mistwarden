@@ -112,7 +112,7 @@ export default function ThemePicker({
                 key={theme.id}
                 type="button"
                 onClick={() => handlePreset(theme.id)}
-                className={`relative p-3 rounded-cozy border-2 text-left transition-all ${
+                className={`relative p-3 rounded-ui border-2 text-left transition-all ${
                   isSelected
                     ? 'border-moss-green shadow-md ring-2 ring-moss-green/30'
                     : 'border-warm-gray/20 hover:border-warm-gray/40'
@@ -159,7 +159,7 @@ export default function ThemePicker({
           <button
             type="button"
             onClick={handleCustom}
-            className={`relative p-3 rounded-cozy border-2 border-dashed text-left transition-all ${
+            className={`relative p-3 rounded-ui border-2 border-dashed text-left transition-all ${
               themeId === 'custom'
                 ? 'border-moss-green shadow-md ring-2 ring-moss-green/30'
                 : 'border-warm-gray/30 hover:border-warm-gray/50'
@@ -237,7 +237,7 @@ export default function ThemePicker({
                 key={font.id}
                 type="button"
                 onClick={() => handleFont(font)}
-                className={`p-3 rounded-cozy border-2 text-left transition-all ${
+                className={`p-3 rounded-ui border-2 text-left transition-all ${
                   isSelected
                     ? 'border-moss-green shadow-md ring-2 ring-moss-green/30'
                     : 'border-warm-gray/20 hover:border-warm-gray/40'

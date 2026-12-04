@@ -137,7 +137,7 @@ export default function PaintStrip({ settings, onSettingsChange, canUndo, canRed
         e.stopPropagation();
         closeOver();
       }}
-      className="absolute bottom-full left-[max(1rem,env(safe-area-inset-left))] z-10 mb-2 flex max-h-[calc(50cqh-1rem)] w-[min(22rem,calc(100cqw-2rem))] flex-col gap-2 overflow-y-auto overscroll-contain rounded-cozy border border-brand/20 bg-surface-light p-2 shadow-2xl short:w-[min(40rem,calc(100cqw-2rem))] short:flex-row short:items-start"
+      className="absolute bottom-full left-[max(1rem,env(safe-area-inset-left))] z-10 mb-2 flex max-h-[calc(50cqh-1rem)] w-[min(22rem,calc(100cqw-2rem))] flex-col gap-2 overflow-y-auto overscroll-contain rounded-ui border border-brand/20 bg-surface-light p-2 shadow-2xl short:w-[min(40rem,calc(100cqw-2rem))] short:flex-row short:items-start"
     >
       <div className="flex flex-col gap-2 short:w-60 short:shrink-0">
         {/* The two colours; the palette sets the one chosen here. The eraser has none: it paints the map's own colour. */}
@@ -150,7 +150,7 @@ export default function PaintStrip({ settings, onSettingsChange, canUndo, canRed
               aria-pressed={slot === which}
               onClick={() => setSlot(which)}
               className={cn(
-                'inline-flex min-h-11 items-center gap-2 rounded-cozy border px-2 text-sm',
+                'inline-flex min-h-11 items-center gap-2 rounded-ui border px-2 text-sm',
                 slot === which ? 'border-brand bg-brand/15 text-brand-ink' : 'border-ink/15 bg-paper text-ink'
               )}
             >
@@ -255,7 +255,7 @@ export default function PaintStrip({ settings, onSettingsChange, canUndo, canRed
           aria-expanded={overOpen}
           aria-controls={overOpen ? overId : undefined}
           aria-label={overLabel(tool, nameOf(settings.colour), settings.width, settings.stampSize).aria}
-          className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-cozy border border-ink/15 bg-paper pr-3 pl-2 text-sm text-ink transition-colors hover:bg-ink/5 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand"
+          className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-ui border border-ink/15 bg-paper pr-3 pl-2 text-sm text-ink transition-colors hover:bg-ink/5 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand"
         >
           <span aria-hidden="true" className="relative block size-7">
             <span className="absolute right-0 bottom-0 block size-5 rounded-sm border border-ink/30" style={{ backgroundColor: settings.second }} />
@@ -268,7 +268,7 @@ export default function PaintStrip({ settings, onSettingsChange, canUndo, canRed
       {TEXTURED_TOOLS.has(tool) && (
         <label className={CHIP}>
           Texture
-          <select value={settings.texture ?? ''} onChange={(e) => onSettingsChange({ texture: textureOf(e.target.value) })} className="min-h-9 rounded-cozy border border-ink/15 bg-paper px-2 text-sm text-ink">
+          <select value={settings.texture ?? ''} onChange={(e) => onSettingsChange({ texture: textureOf(e.target.value) })} className="min-h-9 rounded-ui border border-ink/15 bg-paper px-2 text-sm text-ink">
             <option value="">None</option>
             {PAINT_TEXTURES.map(({ kind, label }) => <option key={kind} value={kind}>{label}</option>)}
           </select>

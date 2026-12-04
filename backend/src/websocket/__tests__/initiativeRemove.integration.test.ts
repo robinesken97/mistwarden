@@ -31,7 +31,7 @@ const entry = (tokenId: string, initiative: number): CombatantEntry => ({
 type Sent = { active: boolean; currentTokenId: string | null; combatants: Array<{ tokenId: string }> };
 
 beforeAll(async () => {
-  gmId = (await prisma.user.create({ data: { email: `initremove-${runId}@test.cozyvtt.local`, passwordHash: 'x', displayName: 'GM' } })).id;
+  gmId = (await prisma.user.create({ data: { email: `initremove-${runId}@test.mistwarden.local`, passwordHash: 'x', displayName: 'GM' } })).id;
   campaignId = (await prisma.campaign.create({ data: { name: `Remove ${runId}`, ownerId: gmId, vibeSettings: {} } })).id;
   await prisma.campaignMembership.create({ data: { userId: gmId, campaignId, role: 'GM', characterIds: [] } });
   mapId = (await prisma.map.create({

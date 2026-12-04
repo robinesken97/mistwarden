@@ -94,7 +94,7 @@ export function StaleSaveDialog({
             <h3 id="stale-save-applied" className="font-semibold text-ink mb-1">
               Your changes
             </h3>
-            <ul className="max-h-48 overflow-y-auto space-y-1 rounded-cozy border border-ink/10 p-2">
+            <ul className="max-h-48 overflow-y-auto space-y-1 rounded-ui border border-ink/10 p-2">
               {applied.map((edit) => (
                 <li key={edit.path.join('.')}>
                   <span className="font-medium text-ink">{describePath(edit.path, merged)}:</span>{' '}
@@ -119,7 +119,7 @@ export function StaleSaveDialog({
             {conflicts.map((conflict, i) => {
               const key = conflict.path.join('.');
               return (
-                <fieldset key={key} className="rounded-cozy border border-ink/10 p-2">
+                <fieldset key={key} className="rounded-ui border border-ink/10 p-2">
                   <legend className="px-1 font-medium text-ink">{describePath(conflict.path, merged)}</legend>
                   <label className="flex items-start gap-2">
                     <input

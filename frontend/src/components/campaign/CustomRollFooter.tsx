@@ -54,11 +54,11 @@ export default function CustomRollFooter({ onRoll, compact = false }: CustomRoll
           onChange={(e) => { setExpression(e.target.value); setError(null); }}
           onKeyDown={onEnter}
           placeholder="e.g. 2d6+3"
-          className={`input-cozy flex-1 text-xs py-1${tall}`}
+          className={`input-field flex-1 text-xs py-1${tall}`}
         />
         <button
           onClick={submit}
-          className={`flex items-center gap-1 px-2 py-1 text-xs rounded-cozy bg-moss-green/10 text-brand-ink border border-moss-green/30 hover:bg-moss-green/15 transition-colors${tall}`}
+          className={`flex items-center gap-1 px-2 py-1 text-xs rounded-ui bg-moss-green/10 text-brand-ink border border-moss-green/30 hover:bg-moss-green/15 transition-colors${tall}`}
           title="Roll"
         >
           <Plus className="w-3 h-3" /> Roll
@@ -70,7 +70,7 @@ export default function CustomRollFooter({ onRoll, compact = false }: CustomRoll
         onChange={(e) => setLabel(e.target.value)}
         onKeyDown={onEnter}
         placeholder="Label (optional, e.g. Fireball Damage)"
-        className={`input-cozy w-full text-xs py-1${tall}`}
+        className={`input-field w-full text-xs py-1${tall}`}
       />
       {error && <div className="text-[10px] text-danger-ink">{error}</div>}
     </div>

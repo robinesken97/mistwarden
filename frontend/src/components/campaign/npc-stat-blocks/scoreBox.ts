@@ -5,4 +5,4 @@
  * panel: the input's own padding is narrowed, and its spinner hidden, so
  * four digits fit.
  */
-export const SCORE_BOX_CLASS = 'input-cozy input-cozy-number w-full min-w-0 px-1 text-xs text-center tabular-nums';
+export const SCORE_BOX_CLASS = 'input-field input-field-number w-full min-w-0 px-1 text-xs text-center tabular-nums';

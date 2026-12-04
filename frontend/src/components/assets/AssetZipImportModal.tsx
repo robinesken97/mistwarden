@@ -199,7 +199,7 @@ export default function AssetZipImportModal({ isOpen, onClose, onImported }: Ass
                   aria-label="Campaign"
                   value={campaignId}
                   onChange={(e) => setCampaignId(e.target.value)}
-                  className="input-cozy mt-2"
+                  className="input-field mt-2"
                 >
                   <option value="">Choose a campaign</option>
                   {campaigns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
@@ -218,7 +218,7 @@ export default function AssetZipImportModal({ isOpen, onClose, onImported }: Ass
                 onChange={(e) => setTags(e.target.value)}
                 disabled={running}
                 placeholder="e.g. Token pack"
-                className="input-cozy min-h-11"
+                className="input-field min-h-11"
               />
             </div>
 

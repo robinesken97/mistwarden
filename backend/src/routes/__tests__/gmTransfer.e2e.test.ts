@@ -51,7 +51,7 @@ describe('PUT /api/campaigns/:campaignId/gm', () => {
   beforeAll(async () => {
     const stamp = Date.now();
     for (const who of ['owner', 'gm', 'player', 'spectator', 'admin', 'outsider']) {
-      emails[who] = `dmtransfer-${who}-${stamp}@test.cozyvtt.local`;
+      emails[who] = `dmtransfer-${who}-${stamp}@test.mistwarden.local`;
     }
 
     const [owner, gm, player, spectator, admin, outsider] = await Promise.all([

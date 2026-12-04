@@ -134,8 +134,8 @@ export default function Modal({
               exit={dialogExit}
               transition={{ duration: 0.2 }}
               className={cn(
-                'w-full p-u16 sm:p-u24 relative rounded-cozy-lg border border-brand/20 shadow-2xl',
-                'bg-surface-light/95 backdrop-blur-cozy',
+                'w-full p-u16 sm:p-u24 relative rounded-ui-lg border border-brand/20 shadow-2xl',
+                'bg-surface-light/95 backdrop-blur-panel',
                 fitViewport ? 'h-[90dvh] flex flex-col overflow-hidden' : 'max-h-[90dvh] overflow-y-auto',
                 SIZE_CLASSES[size]
               )}

@@ -197,7 +197,7 @@ export default function MFAVerifyPage() {
                   setToken(value);
                   setError(null);
                 }}
-                className="input-cozy w-full text-center text-2xl tracking-widest font-mono"
+                className="input-field w-full text-center text-2xl tracking-widest font-mono"
                 placeholder="000000"
                 disabled={loading}
                 autoFocus
@@ -271,7 +271,7 @@ export default function MFAVerifyPage() {
                   setBackupCode(value);
                   setError(null);
                 }}
-                className="input-cozy w-full text-center text-xl tracking-wider font-mono"
+                className="input-field w-full text-center text-xl tracking-wider font-mono"
                 placeholder="XXXX-XXXX"
                 disabled={loading}
                 autoFocus

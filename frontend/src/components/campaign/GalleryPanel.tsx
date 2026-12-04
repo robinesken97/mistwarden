@@ -27,7 +27,7 @@ const pill = (on: boolean) =>
   }`;
 
 const field =
-  'px-u8 py-u4 text-sm border border-warm-amber/30 rounded-cozy bg-parchment/60 focus:outline-hidden focus:ring-2 focus:ring-warm-amber';
+  'px-u8 py-u4 text-sm border border-warm-amber/30 rounded-ui bg-parchment/60 focus:outline-hidden focus:ring-2 focus:ring-warm-amber';
 
 /** The file's name without its extension, as a picture's first name. */
 const baseName = (file: File) => file.name.replace(/\.[^.]+$/, '').slice(0, 120) || 'Picture';
@@ -149,7 +149,7 @@ export default function GalleryPanel() {
       type="button"
       onClick={() => setViewing(picture)}
       title={`Open ${picture.name}`}
-      className="block shrink-0 size-20 pointer-coarse:size-14 rounded-cozy overflow-hidden border border-warm-amber/30 bg-parchment/40"
+      className="block shrink-0 size-20 pointer-coarse:size-14 rounded-ui overflow-hidden border border-warm-amber/30 bg-parchment/40"
     >
       <img src={picture.thumbnailUrl} alt={picture.name} className="w-full h-full object-cover" loading="lazy" />
     </button>
@@ -197,7 +197,7 @@ export default function GalleryPanel() {
               type="button"
               onClick={() => fileInput.current?.click()}
               disabled={uploading}
-              className="touch-target inline-flex items-center justify-center gap-1.5 px-u12 py-u4 text-sm rounded-cozy border border-warm-amber/40 bg-warm-amber/10 text-accent-ink hover:bg-warm-amber/15 disabled:opacity-60"
+              className="touch-target inline-flex items-center justify-center gap-1.5 px-u12 py-u4 text-sm rounded-ui border border-warm-amber/40 bg-warm-amber/10 text-accent-ink hover:bg-warm-amber/15 disabled:opacity-60"
             >
               {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
               Add
@@ -221,7 +221,7 @@ export default function GalleryPanel() {
             {pictures.map((p) => (
               <li key={p.id}>
                 <button type="button" onClick={() => setViewing(p)} className="w-full text-left">
-                  <img src={p.thumbnailUrl} alt="" className="w-full aspect-square object-cover rounded-cozy border border-warm-amber/30" loading="lazy" />
+                  <img src={p.thumbnailUrl} alt="" className="w-full aspect-square object-cover rounded-ui border border-warm-amber/30" loading="lazy" />
                   <span className="block mt-u4 text-xs truncate">{p.name}</span>
                 </button>
               </li>

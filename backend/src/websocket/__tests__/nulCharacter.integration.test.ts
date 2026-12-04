@@ -30,7 +30,7 @@ const stored = () => prisma.message.findMany({ where: { campaignId, type: { not:
 
 beforeAll(async () => {
   const gm = await prisma.user.create({
-    data: { email: `nul-dm-${runId}@test.cozyvtt.local`, passwordHash: 'not-used-by-socket-auth', displayName: 'Nul GM' },
+    data: { email: `nul-dm-${runId}@test.mistwarden.local`, passwordHash: 'not-used-by-socket-auth', displayName: 'Nul GM' },
   });
   gmId = gm.id;
   campaignId = (await prisma.campaign.create({ data: { name: `Nul ${runId}`, ownerId: gmId, vibeSettings: {}, status: 'ACTIVE' } })).id;

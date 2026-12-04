@@ -2254,7 +2254,7 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
                 onClick={() => updateField('exhaustionLevel', level)}
                 aria-label={level === 0 ? 'No exhaustion' : `Exhaustion level ${level}`}
                 aria-pressed={active}
-                className={`touch-target px-3 py-1 rounded-cozy border text-sm transition-all ${
+                className={`touch-target px-3 py-1 rounded-ui border text-sm transition-all ${
                   !active
                     ? 'bg-paper text-ink-secondary border-ink/20 hover:bg-ink/10'
                     : level === 0

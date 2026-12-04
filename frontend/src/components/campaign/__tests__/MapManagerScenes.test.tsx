@@ -6,7 +6,7 @@
  */
 
 import { it, expect, vi, beforeEach, afterEach, describe } from 'vitest';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { AxiosAdapter, AxiosInstance, AxiosResponse } from 'axios';
 import MapManager from '../MapManager';
 import { api } from '@/services/api';
@@ -140,7 +140,8 @@ describe('Templates', () => {
   it('Save as template… keeps the scene\'s name, sends all three choices and shows the template, folded section opened', async () => {
     render(<MapManager isOpen onClose={() => {}} />);
     expect(await screen.findByRole('heading', { name: 'Templates' })).toBeInTheDocument();
-    expect(templatesCount()).toBe('1');
+    // The header shows before the templates load; wait for the count, not the heading.
+    await waitFor(() => expect(templatesCount()).toBe('1'));
     expect(screen.getByRole('button', { name: 'Show templates' })).toHaveAttribute('aria-expanded', 'false');
     await menuRow('Crypt', 'Save as template…');
     const dialog = screen.getByRole('dialog', { name: 'Save as template' });

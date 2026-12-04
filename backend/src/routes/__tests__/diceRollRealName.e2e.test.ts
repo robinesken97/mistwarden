@@ -61,7 +61,7 @@ function expectMasked(payload: Payload) {
 
 beforeAll(async () => {
   const users = await Promise.all(
-    (['gm', 'gm2', 'p1', 'p2'] as const).map((who) => createTestUser({ email: `realname-${who}-${runId}@test.cozyvtt.local`, displayName: `Real ${who}` }))
+    (['gm', 'gm2', 'p1', 'p2'] as const).map((who) => createTestUser({ email: `realname-${who}-${runId}@test.mistwarden.local`, displayName: `Real ${who}` }))
   );
   [ids.gm, ids.gm2, ids.p1, ids.p2] = users.map((u) => u.id);
   campaignId = (await prisma.campaign.create({ data: { name: `Real names ${runId}`, ownerId: ids.gm, status: 'ACTIVE', vibeSettings: {} } })).id;

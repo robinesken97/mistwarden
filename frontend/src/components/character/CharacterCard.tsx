@@ -128,7 +128,7 @@ function CharacterCardInner({
                 exit={menuExit}
                 transition={{ duration: 0.15 }}
                 className="absolute right-0 mt-2 w-48 rounded-lg shadow-xl z-50
-                           bg-surface-light/95 backdrop-blur-cozy border border-brand/20"
+                           bg-surface-light/95 backdrop-blur-panel border border-brand/20"
               >
                 <div className="py-1">
                   {canEdit && (

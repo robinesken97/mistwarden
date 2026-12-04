@@ -185,7 +185,7 @@ export default function MFASetupPage() {
                   setPasswordError('');
                 }}
                 disabled={starting}
-                className={`input-cozy w-full ${passwordError ? 'border-danger/60 focus:ring-danger' : ''}`}
+                className={`input-field w-full ${passwordError ? 'border-danger/60 focus:ring-danger' : ''}`}
                 autoFocus
                 autoComplete="current-password"
               />
@@ -282,7 +282,7 @@ export default function MFASetupPage() {
                     setTokenError('');
                   }}
                   placeholder="000000"
-                  className={`input-cozy w-full text-center text-2xl tracking-widest font-mono ${
+                  className={`input-field w-full text-center text-2xl tracking-widest font-mono ${
                     tokenError ? 'border-danger/60 focus:ring-danger' : ''
                   }`}
                   autoFocus

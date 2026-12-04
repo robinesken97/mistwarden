@@ -59,7 +59,7 @@ async function litMap(name: string, globalIllumination: boolean, walls: unknown[
 
 beforeAll(async () => {
   const [gm, player] = await Promise.all(['dm', 'player'].map((n) =>
-    prisma.user.create({ data: { email: `sight-${n}-${runId}@test.cozyvtt.local`, passwordHash: 'unused', displayName: `Sight ${n}` } })));
+    prisma.user.create({ data: { email: `sight-${n}-${runId}@test.mistwarden.local`, passwordHash: 'unused', displayName: `Sight ${n}` } })));
   gmId = gm.id;
   playerId = player.id;
   campaignId = (await prisma.campaign.create({ data: { name: `Sight ${runId}`, ownerId: gmId, vibeSettings: {} } })).id;

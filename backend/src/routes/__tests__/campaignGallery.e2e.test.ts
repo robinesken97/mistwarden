@@ -45,7 +45,7 @@ async function signIn(email: string): Promise<Agent> {
 beforeAll(async () => {
   const stamp = Date.now();
   for (const who of ['gm', 'a', 'b', 'stranger'] as const) {
-    ids[who] = (await createTestUser({ email: `gallery-${who}-${stamp}@test.cozyvtt.local`, displayName: `Gallery ${who}` })).id;
+    ids[who] = (await createTestUser({ email: `gallery-${who}-${stamp}@test.mistwarden.local`, displayName: `Gallery ${who}` })).id;
   }
   campaignId = (await createTestCampaign(ids.gm, { name: `Gallery ${stamp}` })).id;
   otherCampaignId = (await createTestCampaign(ids.stranger, { name: `Elsewhere ${stamp}` })).id;
@@ -57,9 +57,9 @@ beforeAll(async () => {
       { userId: ids.stranger, campaignId: otherCampaignId, role: 'GM', characterIds: [] },
     ],
   });
-  agents.gm = await signIn(`gallery-gm-${stamp}@test.cozyvtt.local`);
-  agents.a = await signIn(`gallery-a-${stamp}@test.cozyvtt.local`);
-  agents.b = await signIn(`gallery-b-${stamp}@test.cozyvtt.local`);
+  agents.gm = await signIn(`gallery-gm-${stamp}@test.mistwarden.local`);
+  agents.a = await signIn(`gallery-a-${stamp}@test.mistwarden.local`);
+  agents.b = await signIn(`gallery-b-${stamp}@test.mistwarden.local`);
 
   const png = await sharp({ create: { width: 64, height: 48, channels: 3, background: '#553344' } }).png().toBuffer();
   const upload = await agents.gm

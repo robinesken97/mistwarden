@@ -169,7 +169,7 @@ export interface PaintStats {
 declare global {
   interface Window {
     /** Development builds only: what Paint holds now, for measuring memory. */
-    cozyPaintStats?: () => PaintStats | null;
+    paintStats?: () => PaintStats | null;
   }
 }
 
@@ -1113,7 +1113,7 @@ export function usePaintSurface(options: PaintSurfaceOptions) {
   // Development builds: a measurement of what Paint holds.
   useEffect(() => {
     if (!import.meta.env.DEV) return undefined;
-    window.cozyPaintStats = () => {
+    window.paintStats = () => {
       const s = surfaceRef.current;
       if (!s) return null;
       return {
@@ -1124,7 +1124,7 @@ export function usePaintSurface(options: PaintSurfaceOptions) {
       };
     };
     return () => {
-      delete window.cozyPaintStats;
+      delete window.paintStats;
     };
   }, []);
 

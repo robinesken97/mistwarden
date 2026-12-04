@@ -67,7 +67,7 @@ function whisper(client: ClientSocket, to: string, content: string, clientId?: s
 beforeAll(async () => {
   for (const who of Object.keys(NAMES) as Person[]) {
     const user = await prisma.user.create({
-      data: { email: `whisper-${who}-${runId}@test.cozyvtt.local`, passwordHash: 'not-used-by-socket-auth', displayName: NAMES[who] },
+      data: { email: `whisper-${who}-${runId}@test.mistwarden.local`, passwordHash: 'not-used-by-socket-auth', displayName: NAMES[who] },
     });
     ids[who] = user.id;
   }

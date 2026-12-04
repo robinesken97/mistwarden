@@ -22,7 +22,7 @@ import { clearState } from '../initiativeState';
 jest.setTimeout(20000);
 
 const runId = randomUUID().slice(0, 8);
-const email = (name: string) => `init-foreign-${name}-${runId}@test.cozyvtt.local`;
+const email = (name: string) => `init-foreign-${name}-${runId}@test.mistwarden.local`;
 
 let server: WsTestServer;
 let gmId: string;

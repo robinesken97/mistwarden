@@ -38,7 +38,7 @@ const SHAPE_LABELS: Record<AreaShape, string> = { sphere: 'Circle', cylinder: 'C
 const ROW = 'touch-target min-h-11 w-full flex items-center gap-2 px-4 py-2 text-left hover:bg-moss-green/5 transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand';
 const SMALL_ACTION = 'touch-target inline-flex items-center gap-1 text-xs text-brand-ink hover:underline transition-colors';
 /** New spell and the SRD import: equal columns across the panel, as the Creature Library's Create Custom row. */
-const PANEL_ACTION = 'touch-target flex min-h-10 pointer-coarse:min-h-11 items-center justify-center gap-1 rounded-cozy border border-moss-green/20 px-2 text-xs text-brand-ink hover:bg-moss-green/10 transition-colors disabled:opacity-50';
+const PANEL_ACTION = 'touch-target flex min-h-10 pointer-coarse:min-h-11 items-center justify-center gap-1 rounded-ui border border-moss-green/20 px-2 text-xs text-brand-ink hover:bg-moss-green/10 transition-colors disabled:opacity-50';
 
 /** The form's state: text fields as typed, numbers as text until saved. */
 interface Draft {
@@ -314,20 +314,20 @@ function SpellForm({ draft, setDraft, onSubmit, busy, isAdmin, isGM }: SpellForm
   const text = (key: 'school' | 'castingTime' | 'range' | 'components' | 'duration', label: string) => (
     <label className="block space-y-1">
       <span className="text-xs font-medium text-stone-gray">{label}</span>
-      <input type="text" value={draft[key]} onChange={(e) => set(key, e.target.value)} className="input-cozy w-full text-sm" />
+      <input type="text" value={draft[key]} onChange={(e) => set(key, e.target.value)} className="input-field w-full text-sm" />
     </label>
   );
   return (
     <form onSubmit={onSubmit} className="flex-1 overflow-y-auto px-4 py-3 space-y-3">
       <label className="block space-y-1">
         <span className="text-xs font-medium text-stone-gray">Name</span>
-        <input type="text" required value={draft.name} onChange={(e) => set('name', e.target.value)} className="input-cozy w-full text-sm" />
+        <input type="text" required value={draft.name} onChange={(e) => set('name', e.target.value)} className="input-field w-full text-sm" />
       </label>
       {/* Only a new spell may choose: an existing one stays where it is. */}
       {draft.id === null && isAdmin && isGM && (
         <label className="block space-y-1">
           <span className="text-xs font-medium text-stone-gray">For</span>
-          <select value={draft.scope} onChange={(e) => set('scope', e.target.value as Draft['scope'])} className="input-cozy w-full text-sm">
+          <select value={draft.scope} onChange={(e) => set('scope', e.target.value as Draft['scope'])} className="input-field w-full text-sm">
             <option value="campaign">This campaign</option>
             <option value="instance">Every campaign on this server</option>
           </select>
@@ -335,7 +335,7 @@ function SpellForm({ draft, setDraft, onSubmit, busy, isAdmin, isGM }: SpellForm
       )}
       <label className="block space-y-1">
         <span className="text-xs font-medium text-stone-gray">Level</span>
-        <select value={draft.level} onChange={(e) => set('level', e.target.value)} className="input-cozy w-full text-sm">
+        <select value={draft.level} onChange={(e) => set('level', e.target.value)} className="input-field w-full text-sm">
           {LEVELS.map((l) => <option key={l} value={l}>{levelInWords(l)}</option>)}
         </select>
       </label>
@@ -350,7 +350,7 @@ function SpellForm({ draft, setDraft, onSubmit, busy, isAdmin, isGM }: SpellForm
       </div>
       <fieldset className="space-y-2 border-t border-moss-green/20 pt-2">
         <legend className="text-xs font-semibold text-brand-ink">Area</legend>
-        <select aria-label="Area shape" value={draft.shape} onChange={(e) => set('shape', e.target.value as AreaShape | '')} className="input-cozy w-full text-sm">
+        <select aria-label="Area shape" value={draft.shape} onChange={(e) => set('shape', e.target.value as AreaShape | '')} className="input-field w-full text-sm">
           <option value="">No area</option>
           {AREA_SHAPES.map((shape) => <option key={shape} value={shape}>{SHAPE_LABELS[shape]}</option>)}
         </select>
@@ -358,26 +358,26 @@ function SpellForm({ draft, setDraft, onSubmit, busy, isAdmin, isGM }: SpellForm
           <div className="flex gap-2">
             <label className="flex-1 space-y-1">
               <span className="text-xs font-medium text-stone-gray">{draft.shape === 'sphere' || draft.shape === 'cylinder' ? 'Radius' : draft.shape === 'cube' ? 'Side' : 'Length'} (ft)</span>
-              <input type="number" min={AREA_LIMITS.minSizeFt} max={AREA_LIMITS.maxSizeFt} step={5} value={draft.sizeFt} onChange={(e) => set('sizeFt', e.target.value)} className="input-cozy w-full text-sm" />
+              <input type="number" min={AREA_LIMITS.minSizeFt} max={AREA_LIMITS.maxSizeFt} step={5} value={draft.sizeFt} onChange={(e) => set('sizeFt', e.target.value)} className="input-field w-full text-sm" />
             </label>
             {draft.shape === 'line' && (
               <label className="flex-1 space-y-1">
                 <span className="text-xs font-medium text-stone-gray">Width (ft)</span>
-                <input type="number" min={AREA_LIMITS.minWidthFt} max={AREA_LIMITS.maxWidthFt} step={5} value={draft.widthFt} onChange={(e) => set('widthFt', e.target.value)} className="input-cozy w-full text-sm" />
+                <input type="number" min={AREA_LIMITS.minWidthFt} max={AREA_LIMITS.maxWidthFt} step={5} value={draft.widthFt} onChange={(e) => set('widthFt', e.target.value)} className="input-field w-full text-sm" />
               </label>
             )}
           </div>
         )}
         <label className="block space-y-1">
           <span className="text-xs font-medium text-stone-gray">Look</span>
-          <select value={draft.element} onChange={(e) => set('element', e.target.value as AreaElement)} className="input-cozy w-full text-sm">
+          <select value={draft.element} onChange={(e) => set('element', e.target.value as AreaElement)} className="input-field w-full text-sm">
             {AREA_ELEMENTS.map((el) => <option key={el} value={el}>{AREA_ELEMENT_STYLES[el].name}</option>)}
           </select>
         </label>
       </fieldset>
       <label className="block space-y-1">
         <span className="text-xs font-medium text-stone-gray">Description</span>
-        <textarea value={draft.description} onChange={(e) => set('description', e.target.value)} rows={6} className="input-cozy w-full text-sm" />
+        <textarea value={draft.description} onChange={(e) => set('description', e.target.value)} rows={6} className="input-field w-full text-sm" />
       </label>
       <div className="flex gap-2 justify-end">
         <button type="button" className="btn-secondary touch-target px-3 py-1.5 text-sm" onClick={() => setDraft(null)}>Cancel</button>

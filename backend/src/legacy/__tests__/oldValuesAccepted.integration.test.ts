@@ -34,8 +34,8 @@ function ask(client: ClientSocket, event: string, payload: unknown): Promise<Ack
 
 beforeAll(async () => {
   const stamp = randomUUID().slice(0, 8);
-  const gmUser = await createTestUser({ email: `old-values-gm-${stamp}@test.cozyvtt.local`, displayName: 'GM' });
-  const playerUser = await createTestUser({ email: `old-values-player-${stamp}@test.cozyvtt.local`, displayName: 'Player' });
+  const gmUser = await createTestUser({ email: `old-values-gm-${stamp}@test.mistwarden.local`, displayName: 'GM' });
+  const playerUser = await createTestUser({ email: `old-values-player-${stamp}@test.mistwarden.local`, displayName: 'Player' });
   gmId = gmUser.id;
   playerId = playerUser.id;
   campaignId = (await prisma.campaign.create({ data: { name: `Old values ${stamp}`, ownerId: gmId, vibeSettings: {}, status: 'ACTIVE' } })).id;

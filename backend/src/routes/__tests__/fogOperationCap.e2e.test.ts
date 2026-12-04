@@ -56,7 +56,7 @@ function firstOf(client: ClientSocket, events: string[], timeoutMs = 5000): Prom
 
 beforeAll(async () => {
   const stamp = randomUUID().slice(0, 8);
-  const gm = await createTestUser({ email: `fogcells-dm-${stamp}@test.cozyvtt.local`, displayName: 'GM' });
+  const gm = await createTestUser({ email: `fogcells-dm-${stamp}@test.mistwarden.local`, displayName: 'GM' });
   gmId = gm.id;
   campaignId = (await createTestCampaign(gmId, { name: `Fog cells ${stamp}` })).id;
   await prisma.campaignMembership.create({ data: { userId: gmId, campaignId, role: 'GM', characterIds: [] } });

@@ -53,7 +53,7 @@ export default function PrintedSkillsEditor({ statBlock, onChange, gameSystem }:
               const parsed = parseInt(e.target.value, 10);
               setSkills({ ...skills, [name]: clampSkill(Number.isFinite(parsed) ? parsed : 0) });
             }}
-            className="input-cozy input-cozy-number w-14 text-center text-[11px]"
+            className="input-field input-field-number w-14 text-center text-[11px]"
           />
           <button
             type="button"
@@ -83,7 +83,7 @@ export default function PrintedSkillsEditor({ statBlock, onChange, gameSystem }:
               add();
             }
           }}
-          className="input-cozy min-w-0 flex-1 text-[11px]"
+          className="input-field min-w-0 flex-1 text-[11px]"
         />
         <button
           type="button"

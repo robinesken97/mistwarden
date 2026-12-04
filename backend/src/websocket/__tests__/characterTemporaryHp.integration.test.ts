@@ -25,7 +25,7 @@ import { toJson } from '../../utils/prisma-json';
 jest.setTimeout(20000);
 
 const runId = randomUUID().slice(0, 8);
-const email = (name: string) => `temphp-${name}-${runId}@test.cozyvtt.local`;
+const email = (name: string) => `temphp-${name}-${runId}@test.mistwarden.local`;
 
 type Client = Awaited<ReturnType<WsTestServer['connectAndAuth']>>;
 type Hp = { current: number; maximum: number; temporary: number };

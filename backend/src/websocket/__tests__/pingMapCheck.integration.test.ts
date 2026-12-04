@@ -34,7 +34,7 @@ const mapData = (campaign: string, name: string) => ({
 
 beforeAll(async () => {
   const [gm, player] = await Promise.all(['dm', 'player'].map((name) =>
-    prisma.user.create({ data: { email: `pingmap-${name}-${runId}@test.cozyvtt.local`, passwordHash: 'not-used-by-socket-auth', displayName: `Ping ${name}` } })));
+    prisma.user.create({ data: { email: `pingmap-${name}-${runId}@test.mistwarden.local`, passwordHash: 'not-used-by-socket-auth', displayName: `Ping ${name}` } })));
   gmId = gm.id;
   playerId = player.id;
   campaignId = (await prisma.campaign.create({ data: { name: `Ping ${runId}`, ownerId: gmId, vibeSettings: {} } })).id;

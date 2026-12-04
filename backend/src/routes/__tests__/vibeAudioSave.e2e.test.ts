@@ -64,8 +64,8 @@ const save = (audio: string | null) =>
 beforeAll(async () => {
   const stamp = Date.now();
   const [d, o] = await Promise.all([
-    createTestUser({ email: `vibesave-dm-${stamp}@test.cozyvtt.local`, displayName: 'VibeSave GM' }),
-    createTestUser({ email: `vibesave-outsider-${stamp}@test.cozyvtt.local`, displayName: 'VibeSave Outsider' }),
+    createTestUser({ email: `vibesave-dm-${stamp}@test.mistwarden.local`, displayName: 'VibeSave GM' }),
+    createTestUser({ email: `vibesave-outsider-${stamp}@test.mistwarden.local`, displayName: 'VibeSave Outsider' }),
   ]);
   gmId = d.id;
   outsiderId = o.id;
@@ -82,7 +82,7 @@ beforeAll(async () => {
   otherCampaignTrackId = await asset(outsiderId, 'AUDIO', 'CAMPAIGN', otherCampaignId, 'their-theme');
   pictureId = await asset(gmId, 'TOKEN', 'USER', null, 'a-picture');
 
-  gm = await login(`vibesave-dm-${stamp}@test.cozyvtt.local`);
+  gm = await login(`vibesave-dm-${stamp}@test.mistwarden.local`);
 });
 
 afterAll(async () => {
