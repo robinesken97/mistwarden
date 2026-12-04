@@ -42,7 +42,7 @@ export function registerDiceHandlers(io: Server, socket: AuthenticatedSocket): v
 
       // The payload and the expression are checked in the service
       // (services/dice.ts), which the REST route shares.
-      const outcome = await rollForMember(io, { campaignId: socket.campaignId, userId: socket.userId! }, data, socket);
+      const outcome = await rollForMember(io, { campaignId: socket.campaignId, userId: socket.userId!, role: socket.role }, data, socket);
       if (!outcome.ok) {
         refuse(outcome.error);
         return;

@@ -113,6 +113,18 @@ it('carries no chat message, a whisper least of all', async () => {
   await cleanupUsers([player.id]);
 });
 
+it('carries no dice roll, a hidden token\'s real name least of all', async () => {
+  const campaignId = await campaignOf('Dicey', 1, 0);
+  await prisma.diceRoll.create({
+    data: { campaignId, userId: gmId, expression: '1d20', result: 7, breakdown: {}, characterName: 'Unknown creature', realName: 'rolled-in-secret-4b2e', secret: true },
+  });
+
+  const exported = await exportOf(campaignId);
+
+  expect(exported.status).toBe(200);
+  for (const entry of await readZip(exported.body as Buffer)) expect(entry.data.toString('utf8')).not.toContain('rolled-in-secret-4b2e');
+});
+
 it('refuses to export a campaign whose archive would hold more files than an import takes, saying why', async () => {
   const campaignId = await campaignOf('Too many rooms', IMPORT_LIMITS.MAX_FILE_COUNT, 0);
   const res = await exportOf(campaignId);

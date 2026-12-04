@@ -14353,7 +14353,8 @@ paths:
         receives everything. Initiative rolls that threw dice are included,
         as a secret roll when the token was not sent to every player. Rolls
         older than the last history clear are omitted; the rows themselves
-        are kept, so a GM can still audit them.
+        are kept, so a GM can still audit them. `realName` is in a GM's copy
+        only; a player's has no such key.
       operationId: getCampaignDiceRolls
       security:
         - cookieAuth: []
@@ -14400,6 +14401,14 @@ paths:
                         purpose: { type: string, nullable: true }
                         secret: { type: boolean }
                         timestamp: { type: string, format: date-time }
+                        realName:
+                          type: string
+                          nullable: true
+                          description: >
+                            GM only. The token's own name, where the roll was
+                            made for a token whose name is kept from the table
+                            and `characterName` is "Unknown creature". Null
+                            otherwise, and for rolls from before it was kept.
                   pagination:
                     type: object
                     properties:
@@ -14423,7 +14432,12 @@ paths:
         sent as `dice.rolled` with the fields in the body; a secret roll goes
         to the GM's own sockets in this campaign and as `dice.rolled.secret` to
         any other GM, never to a player. An expression that does not parse is
-        a 400.
+        a 400. With `tokenId` and `mapId` the roll is named by that token: one
+        whose name is kept from the table (obscured, name hidden, hidden or on
+        the spirit layer) goes under "Unknown creature", whatever
+        `characterName` says, with its own name as `realName` for GMs; a
+        hidden token's roll is secret unless `secret` is sent. A token that is
+        not found is ignored.
         Shares the GM's table-action limit with the other REST table actions:
         120 requests a minute per user (429 past it).
       operationId: rollDiceAsGm
@@ -14443,6 +14457,8 @@ paths:
                 secret: { type: boolean }
                 purpose: { type: string, nullable: true, maxLength: 300 }
                 characterName: { type: string, nullable: true, maxLength: 200 }
+                tokenId: { type: string, nullable: true, maxLength: 100 }
+                mapId: { type: string, nullable: true, maxLength: 100 }
       responses:
         '201':
           description: The roll as `dice.rolled` sends it.
@@ -14464,6 +14480,7 @@ paths:
                       purpose: { type: string, nullable: true }
                       timestamp: { type: string, format: date-time }
                       secret: { type: boolean }
+                      realName: { type: string, nullable: true, description: 'Set only where `characterName` is the placeholder (see the history).' }
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':

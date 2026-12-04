@@ -778,7 +778,7 @@ router.post('/:campaignId/messages', campaignGM, gmActionLimiter, async (req: Au
  * Roll dice as the GM, as the socket's dice.roll does. A secret roll goes
  * to the GM's own sockets in the campaign (and as the audit copy to any
  * other GM), never to a player.
- * Body: { expression, secret?, purpose?, characterName? }. 201 { roll } as `dice.rolled` sends it.
+ * Body: { expression, secret?, purpose?, characterName?, tokenId?, mapId? }. 201 { roll } as `dice.rolled` sends it.
  */
 router.post('/:campaignId/dice-rolls', campaignGM, gmActionLimiter, async (req: AuthenticatedRequest, res: Response) => {
   try {
@@ -789,7 +789,7 @@ router.post('/:campaignId/dice-rolls', campaignGM, gmActionLimiter, async (req: 
     }
     const outcome = await rollForMember(
       getSocketInstance(),
-      { campaignId: req.params.campaignId, userId: req.session.userId! },
+      { campaignId: req.params.campaignId, userId: req.session.userId!, role: req.campaignMembership!.role },
       parsed.data,
     );
     if (!outcome.ok) return res.status(outcome.status).json({ error: 'Refused', message: outcome.error });
@@ -2005,6 +2005,8 @@ router.get('/:campaignId/dice-rolls', campaignMember, async (req: AuthenticatedR
       purpose: roll.purpose,
       secret: roll.secret,
       timestamp: roll.rolledAt.toISOString(),
+      // The token's own name behind a placeholder is the GM's alone.
+      ...(isGM ? { realName: roll.realName } : {}),
     }));
 
     return res.status(200).json({

@@ -544,6 +544,7 @@ export async function rollInitiative(
         result: rolledValue,
         breakdown: toJson(roll),
         characterName: publicName,
+        realName: publicName !== token.name && token.name ? token.name : null,
         purpose: `${publicName} Initiative`,
         secret,
       },
@@ -561,14 +562,16 @@ export async function rollInitiative(
       secret,
     };
     const named = { ...rollData, characterName: token.name, purpose: `${token.name} Initiative` };
+    // A GM's copies also carry the name behind the placeholder; no one else's does.
+    const forRole = <T extends object>(copy: T, role: string | undefined) => (role === 'GM' ? { ...copy, realName: stored.realName } : copy);
     const recipients = await recipientsSentToken(io, campaignId, token, mapId);
     for (const r of recipients) {
       const isRoller = r.userId === actor.userId;
       if (secret && !isRoller && r.role !== 'GM') continue;
       if (secret && !isRoller) {
-        r.emit('dice.rolled.secret', { ...rollData, originalRoller: actor.userId, isAuditView: true });
+        r.emit('dice.rolled.secret', { ...forRole(rollData, 'GM'), originalRoller: actor.userId, isAuditView: true });
       } else {
-        r.emit('dice.rolled', isRoller ? named : rollData);
+        r.emit('dice.rolled', forRole(isRoller ? named : rollData, r.role));
       }
     }
   });

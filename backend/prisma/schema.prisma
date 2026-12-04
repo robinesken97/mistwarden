@@ -839,6 +839,11 @@ model DiceRoll {
   // Character Context
   characterName String?
   purpose       String? // e.g., "Attack roll", "Perception check"
+  // The token's own name, when the roll was made for a token whose name is
+  // kept from the table (characterName then holds the placeholder). The
+  // server reads it off the token, never from the client, and sends it to
+  // GMs only. Null for every other roll, and for rolls from before it.
+  realName      String?
 
   // Visibility
   secret Boolean @default(false) // Secret rolls visible only to roller and GM
