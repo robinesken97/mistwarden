@@ -2,7 +2,7 @@
  * A roll in the Dice log is a card: a left edge in the kind's colour, line 1
  * whose it is (with the Secret pill), line 2 the kind word, the label and an
  * Advantage/Disadvantage pill, line 3 the dice as chips with the modifier and
- * the expression; a 64-px right column with the time, the total and a
+ * the expression (its own line above the dice, not on a phone); a 64-px right column with the time, the total and a
  * critical's text. A GM's copy of a roll for a token kept from the table
  * names the token, marked hidden.
  */
@@ -84,9 +84,11 @@ function renderDense(r: DiceRolledEvent, isCurrentUser = true, rollerIsGM = fals
 /** The card's parts: the left column's three lines and the right column (time, total, crit). */
 function parts(entry: HTMLElement) {
   const [left, right] = [...entry.children] as HTMLElement[];
-  const [name, what, dice] = [...left.children] as HTMLElement[];
+  const line = (n: string) => left.querySelector(`[data-dice-line="${n}"]`) as HTMLElement;
+  const [name, what, expr] = [line('name'), line('what'), line('expr')];
+  const dice = left.lastElementChild as HTMLElement;
   const [time, total, crit] = [...right.children] as HTMLElement[];
-  return { name, what, dice, right, time, total, crit };
+  return { name, what, expr, dice, right, time, total, crit };
 }
 
 it('edges the card in the kind colour and names the kind, label and time', () => {
@@ -115,7 +117,7 @@ it('reads an old row\'s kind and label off its purpose', () => {
 
 it('shows both d20s of an advantage roll, the dropped one struck, with the mode pill and 1d20 as the expression', () => {
   const entry = renderDense(advantage([17, 6], 17));
-  const { what, dice } = parts(entry);
+  const { what, expr, dice } = parts(entry);
   expect(within(what).getByText('Advantage').className).toContain('text-success-ink');
   const [kept, dropped] = [...dice.children] as HTMLElement[];
   expect(kept).toHaveTextContent('17');
@@ -123,8 +125,8 @@ it('shows both d20s of an advantage roll, the dropped one struck, with the mode 
   expect(dropped).toHaveTextContent('6 dropped');
   expect(dropped.className).toContain('line-through');
   expect(dropped.className).not.toContain('opacity');
-  expect(dice).toHaveTextContent('1d20');
-  expect(dice).not.toHaveTextContent('kh');
+  expect(expr).toHaveTextContent('1d20');
+  expect(expr).not.toHaveTextContent('kh');
 });
 
 it('puts a critical\'s text under the total, on two lines, by kind', () => {
@@ -159,8 +161,8 @@ it("shows the placeholder where the roll has no real name, as a player's copy ne
   expect(name).not.toHaveTextContent('(hidden)');
 });
 
-it('writes each die as a chip, then the modifier and the expression', () => {
-  const { dice } = parts(renderDense(roll({
+it('writes the expression on its own line, then each die as a chip and the modifier', () => {
+  const { expr, dice } = parts(renderDense(roll({
     expression: '1d8+1d6-2', result: 7, kind: 'damage', label: 'Longsword',
     breakdown: {
       expression: '1d8+1d6-2', formula: '5 + 4 - 2', total: 7,
@@ -171,19 +173,21 @@ it('writes each die as a chip, then the modifier and the expression', () => {
       ],
     },
   })));
-  expect([...dice.children].map((c) => c.textContent)).toEqual(['5', '4', '- 2', '1d8+1d6-2']);
+  expect(expr).toHaveTextContent('1d8+1d6-2');
+  expect([...dice.children].map((c) => c.textContent)).toEqual(['5', '4', '- 2']);
 });
 
 it('uses the compact padding and smaller chips on the compact layout, without the expression', () => {
   const entry = renderDense(roll(), true, false, true);
   expect(entry.className).toContain('p-u8');
   expect((parts(entry).dice.firstElementChild as HTMLElement).className).toContain('h-6');
-  expect(parts(entry).dice).not.toHaveTextContent('1d20+5');
+  expect(parts(entry).expr).toBeNull();
+  expect(entry).not.toHaveTextContent('1d20+5');
   expect(renderDense(roll()).className).toContain('p-u12');
 });
 
 it('still shows the total of a roll stored without its dice', () => {
   const entry = renderDense(roll({ breakdown: {} as DiceRolledEvent['breakdown'] }));
   expect(parts(entry).total).toHaveTextContent('18');
-  expect(parts(entry).dice).toHaveTextContent('1d20+5');
+  expect(parts(entry).expr).toHaveTextContent('1d20+5');
 });

@@ -205,7 +205,9 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
               </>
             )}
           </div>
-          {/* Line 3: the dice, the modifier and the expression as written. */}
+          {/* Line 3 (not on a phone): the expression as written, in one place on every card. */}
+          {!compact && <div data-dice-line="expr" className="mt-u4 font-mono text-xs leading-4 text-ink-muted [overflow-wrap:anywhere]">{displayExpression(expression, breakdown)}</div>}
+          {/* Line 4: the dice and the modifier. */}
           <div className={cn('flex flex-wrap items-center gap-u4', compact ? 'mt-u4' : 'mt-u8')}>
             {detail.flatMap((group, g) => {
               if (group.type !== 'dice') return [];
@@ -235,7 +237,6 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
               });
             })}
             {mods && <span className="ml-u4 font-mono text-sm text-ink-secondary">{mods}</span>}
-            {!compact && <span className="ml-u8 font-mono text-xs text-ink-muted">{displayExpression(expression, breakdown)}</span>}
           </div>
         </div>
         <div data-dice-right className="flex w-16 shrink-0 flex-col items-center gap-u4 text-center">
