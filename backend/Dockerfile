@@ -1,6 +1,8 @@
 # Development Dockerfile
 # For production, use Dockerfile.prod (multi-stage, non-root, compiled output)
-FROM node:26-alpine
+# shortcut: Alpine pinned to 3.24, the last with postgresql16-client (3.25 dropped it on 2026-12-04);
+# move to a newer client only together with a dump/restore check against the postgres:15 database.
+FROM node:26-alpine3.24
 
 # bash: required by start.sh (#!/bin/bash shebang); not included in alpine by default
 # postgresql16-client: pg_dump (backup) and psql (restore). Pinned to the major

@@ -1,6 +1,6 @@
 # Production Dockerfile — builds the React SPA
 # Output: frontend/dist/, served by the nginx stage below
-FROM node:26-alpine AS builder
+FROM node:26-alpine3.24 AS builder
 
 WORKDIR /app
 
