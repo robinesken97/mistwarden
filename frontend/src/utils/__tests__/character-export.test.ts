@@ -1,10 +1,13 @@
 /**
  * Checking a character file before it is imported. The file comes off the
- * user's disk, possibly from another CozyVTT instance, so its game system may
+ * user's disk, possibly from another Mistwarden instance, so its game system may
  * be one this instance does not have.
  */
 import { describe, it, expect } from 'vitest';
-import { validateImportedCharacter } from '../character-export';
+import { readFileSync } from 'fs';
+import { resolve } from 'path';
+import { exportCharacterToJSON, validateImportedCharacter } from '../character-export';
+import type { Character } from '@/types';
 import { LEGACY_GAME_SYSTEMS } from '@/legacy/gameSystemAliases';
 import { RETIRED_GAME_SYSTEM } from '@/legacy/retiredGameSystem';
 // A Horror d100 sheet as 1.6.0 stored and exported it, from the server's
@@ -12,11 +15,32 @@ import { RETIRED_GAME_SYSTEM } from '@/legacy/retiredGameSystem';
 import horrorD100Sheet160 from '../../../../backend/src/legacy/__fixtures__/horror-d100-sheets/v1.6.0-example.json';
 
 const file = (gameSystem: unknown) => ({
-  cozyVttVersion: '1.0',
+  mistwardenVersion: '1.0',
   character: { name: 'Aldra', gameSystem, data: { characterName: 'Aldra' } },
 });
 
+describe('exportCharacterToJSON', () => {
+  it('writes mistwardenVersion, which the import reads back', () => {
+    const exported = exportCharacterToJSON({ name: 'Aldra', gameSystem: null, data: {} } as unknown as Character);
+    expect(exported).toMatchObject({ mistwardenVersion: '1.0' });
+    expect(exported).not.toHaveProperty('cozyVttVersion');
+    expect(validateImportedCharacter(exported)).toMatchObject({ valid: true });
+  });
+});
+
 describe('validateImportedCharacter', () => {
+  it('takes a file from before the rename, which names its version cozyVttVersion', () => {
+    const { mistwardenVersion, ...rest } = file('FIFTH_EDITION');
+    expect(validateImportedCharacter({ ...rest, cozyVttVersion: mistwardenVersion })).toMatchObject({ valid: true });
+    expect(validateImportedCharacter(JSON.parse(readFileSync(resolve(__dirname, '../../../../Examples/5e_character_minimal.json'), 'utf8')))).toMatchObject({ valid: true });
+  });
+
+  it('refuses a file with neither version field, or an unknown version', () => {
+    const { mistwardenVersion: _version, ...rest } = file(null);
+    expect(validateImportedCharacter(rest)).toEqual({ valid: false, error: 'Missing mistwardenVersion field' });
+    expect(validateImportedCharacter({ ...rest, cozyVttVersion: '9.9' })).toMatchObject({ valid: false, error: expect.stringMatching(/^Unsupported mistwardenVersion: 9\.9\./) });
+  });
+
   it('takes a file for a system this instance has, and one with none', () => {
     expect(validateImportedCharacter(file('FIFTH_EDITION'))).toMatchObject({ valid: true, character: { gameSystem: 'FIFTH_EDITION' } });
     expect(validateImportedCharacter(file(null))).toMatchObject({ valid: true, character: { gameSystem: null } });
@@ -54,7 +78,7 @@ describe('validateImportedCharacter', () => {
   it('takes a Horror d100 character file 1.6.0 exported, its sheet as the file holds it', () => {
     const oldValue = Object.keys(LEGACY_GAME_SYSTEMS).find((old) => LEGACY_GAME_SYSTEMS[old] === 'HORROR_D100');
     const exported = {
-      cozyVttVersion: '1.0',
+      cozyVttVersion: '1.0', // as 1.6.0 wrote it
       exportedAt: '2026-11-01T00:00:00.000Z',
       character: { name: 'Dr. Ilse Varga', gameSystem: oldValue, data: horrorD100Sheet160 },
     };
