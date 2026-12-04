@@ -80,6 +80,16 @@ Fixes from the first table test of 1.1.0.
 - On a phone the seven dice wait behind **More options** with the other choices, so the half-height Dice sheet shows a whole roll; the expression and **Roll** stay in sight.
 - Rolls from a token's Roll..., its stat block card, its sheet and the Initiative rows name the token (`tokenId`, `mapId`) and leave `secret` to the server, so a hidden token's roll is secret by itself. Rolls while the GM prepares a map the table is not on stay secret as before.
 
+### Changed (the Mistwarden name)
+
+- **Everyone signs in once more after the upgrade.** The session cookie is now `mistwarden.sid`; the old `cozyvtt.sid` is no longer read, and signing out clears it. The MCP server's saved sign-in stops working too: sign it in again.
+- Campaign exports are `.mistwarden` files. `.cozyvtt` archives from earlier versions still import.
+- Exported character files carry `mistwardenVersion`; files with the old `cozyVttVersion`, such as those in `Examples/`, still import.
+- An instance whose name was still the old default, `CozyVTT`, is renamed `Mistwarden` (Admin Panel → Settings). A name you chose stays.
+- `backup.sh` writes `mistwarden_*.sql.gz` and `mistwarden_*.uploads.tar.gz`. Older `cozyvtt_*` files are still kept private, pruned and listed by `restore.sh`; a script of your own that copies backups by name should match both.
+- The picture of a drawn map is tagged `mistwarden-drawn-map`; a migration renames the old `cozyvtt-drawn-map` tag, and the old tag still counts, so a backup from before the upgrade restores with its drawn maps paintable. Going back to an earlier release after the upgrade needs a backup taken before it.
+- The theme once called **Cozy Default** is **Warm Earth**; a user or instance that chose it keeps it. The guides, `SECURITY.md` and the issue templates name Mistwarden and link to this repository.
+
 ## [1.1.0] - 2026-11-29
 
 The first feature release: a map-first layout, a campaign gallery, 3D dice, hex grids, spell areas, a spell library, practice campaign with guided tours, optional AI writing help and an MCP server for building scenes. Upgrading needs no manual step; the database migrations run on start.
