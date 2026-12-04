@@ -8,9 +8,9 @@
  */
 
 import { describe, it, expect, beforeAll, vi } from 'vitest';
-import { render, fireEvent, screen, act } from '@testing-library/react';
+import { render, fireEvent, screen, act, within } from '@testing-library/react';
 import { createRef, useRef } from 'react';
-import GmToolPanelContainer from '../GmToolPanelContainer';
+import GmToolPanelContainer, { StackHandle } from '../GmToolPanelContainer';
 import type { TopBand } from '../map/toolbarLayout';
 
 describe('GmToolPanelContainer', () => {
@@ -333,5 +333,67 @@ describe('the stack behind Tools', () => {
     resize(500, 400);
     expect(stack.style.left).toBe('300px');
     expect(stack.style.top).toBe('100px');
+  });
+});
+
+// Mistwarden, 2026-12-04: Mapmaker's own header heads the stack, which has
+// no label: one header, and it is the handle.
+describe('a stack headed by its panel', () => {
+  beforeAll(() => {
+    HTMLElement.prototype.setPointerCapture = () => {};
+  });
+
+  function Headed({ onSave }: { onSave: () => void }) {
+    const ref = useRef<HTMLDivElement>(null);
+    return (
+      <div ref={ref} data-testid="map">
+        <GmToolPanelContainer containerRef={ref} label={null}>
+          <section aria-label="Mapmaker">
+            <StackHandle>
+              <h2>Mapmaker</h2>
+              <button type="button" onPointerDown={(e) => e.stopPropagation()} onClick={onSave}>Save</button>
+            </StackHandle>
+          </section>
+        </GmToolPanelContainer>
+      </div>
+    );
+  }
+
+  it('has no header of its own; the panel\'s header is the handle, kept in view', () => {
+    render(<Headed onSave={vi.fn()} />);
+    expect(screen.queryByText('GM tools')).toBeNull();
+    const handles = screen.getAllByTitle(/Drag to move the panels/);
+    expect(handles).toHaveLength(1);
+    expect(handles[0]).toHaveTextContent('Mapmaker');
+    expect(handles[0].className.split(/\s+/)).toEqual(expect.arrayContaining(['sticky', 'top-0', 'touch-none']));
+  });
+
+  it('moves from the panel\'s header, not from its buttons, and offers Reset position under it once moved', () => {
+    const onSave = vi.fn();
+    render(<Headed onSave={onSave} />);
+    const map = screen.getByTestId('map');
+    const stack = map.firstElementChild as HTMLElement;
+    map.getBoundingClientRect = () => box(100, 50, 800, 600);
+    stack.getBoundingClientRect = () => box(692, 106, 200, 300);
+    const save = screen.getByRole('button', { name: 'Save' });
+    fireEvent.pointerDown(save, { clientX: 500, clientY: 200, pointerId: 1 });
+    fireEvent.pointerMove(save, { clientX: 400, clientY: 300, pointerId: 1 });
+    fireEvent.click(save);
+    expect(stack.style.left).toBe('');
+    expect(onSave).toHaveBeenCalled();
+
+    const handle = screen.getByTitle(/Drag to move the panels/);
+    fireEvent.pointerDown(handle, { clientX: 500, clientY: 200, pointerId: 1 });
+    fireEvent.pointerMove(handle, { clientX: 400, clientY: 300, pointerId: 1 });
+    fireEvent.pointerUp(handle, { pointerId: 1 });
+    expect(stack.style.left).toBe('492px');
+    fireEvent.click(within(handle).getByRole('button', { name: 'Reset position' }));
+    expect(stack.style.left).toBe('');
+  });
+
+  it('is the header alone outside a stack', () => {
+    render(<StackHandle><h2>Mapmaker</h2></StackHandle>);
+    expect(screen.queryByTitle(/Drag to move the panels/)).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Mapmaker' })).toBeInTheDocument();
   });
 });

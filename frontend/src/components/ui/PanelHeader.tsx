@@ -23,8 +23,12 @@ export interface PanelHeaderProps {
   countLabel?: string;
   /** At the right edge, 8 px apart, as given. */
   actions?: React.ReactNode;
-  /** 'panel' is the side column's 52-px row, 'dock' the phone dock's 44. */
-  size?: 'panel' | 'dock';
+  /**
+   * 'panel' is the side column's 52-px row, 'dock' the phone dock's 44,
+   * 'card' a small floating card's (Mapmaker): no inset of its own, as the
+   * card's padding is its inset, and a 16-px title.
+   */
+  size?: 'panel' | 'dock' | 'card';
   /** The heading's id, for a dialog or region it names (aria-labelledby). */
   titleId?: string;
   className?: string;
@@ -32,8 +36,8 @@ export interface PanelHeaderProps {
 
 export function PanelHeader({ title, count, countLabel, actions, size = 'panel', titleId, className }: PanelHeaderProps) {
   return (
-    <div className={cn('flex shrink-0 items-center gap-u8 pl-u16 pr-u4 border-b border-ink/10', size === 'dock' ? 'h-11' : 'h-13', className)}>
-      <h2 id={titleId} className="min-w-0 flex-1 truncate font-heading text-xl font-bold text-brand-ink">{title}</h2>
+    <div className={cn('flex shrink-0 items-center border-b border-ink/10', size === 'card' ? 'min-h-8 gap-u4 pb-u8' : cn('gap-u8 pl-u16 pr-u4', size === 'dock' ? 'h-11' : 'h-13'), className)}>
+      <h2 id={titleId} className={cn('min-w-0 flex-1 truncate font-heading font-bold text-brand-ink', size === 'card' ? 'text-base' : 'text-xl')}>{title}</h2>
       {count !== undefined && <span className="shrink-0 text-[0.8125rem] text-ink-muted" aria-label={countLabel}>{count}</span>}
       {actions}
     </div>
