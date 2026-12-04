@@ -22,10 +22,14 @@
  *   insets  the visible content's left and right insets are equal (±1.5 px),
  *           measured to what is drawn: text, pictures, icons, and boxes with
  *           a border or a fill; a borderless button counts by its icon, and
- *           text cut off by an ancestor (an ellipsis) by what is left of it
+ *           text cut off by an ancestor (an ellipsis) by what is left of it;
+ *           a grid of equal columns whose last row is short (one picture in
+ *           a two-column gallery) counts by its columns, not by its items
  *   rows    a row of controls (flex or grid, at least half the panel wide)
  *           starts and ends flush with its box, on every wrapped line
- *           (words beside the controls, such as a label, count as part of it)
+ *           (words beside the controls, such as a label, count as part of it);
+ *           a chip group, marked data-sweep="chips", is exempt: its pills
+ *           keep their own width, left-aligned, the last line ragged
  *   touch   on a touch screen every control takes a 44 by 44 px touch,
  *           its touch-hit area (::after) included
  *   text    no text under 12 px
@@ -164,6 +168,20 @@ function measure({ touch }) {
     if (r > l) atoms.push({ el, left: l, right: r });
   };
   const fullWidth = panelRect.width - 2;
+  // A grid of equal columns with a short last row: its columns are its extent.
+  for (const el of all) {
+    const st = getComputedStyle(el);
+    if (!st.display.includes('grid')) continue;
+    const tracks = st.gridTemplateColumns.split(' ').map(Number.parseFloat).filter((n) => n > 0);
+    if (tracks.length < 2 || Math.max(...tracks) - Math.min(...tracks) > 1) continue;
+    const kids = [...el.children].filter(shown);
+    if (!kids.length) continue;
+    const lastTop = Math.max(...kids.map((k) => k.getBoundingClientRect().top));
+    if (kids.filter((k) => Math.abs(k.getBoundingClientRect().top - lastTop) < 1).length >= tracks.length) continue;
+    const r = el.getBoundingClientRect();
+    const left = r.left + Number.parseFloat(st.borderLeftWidth) + Number.parseFloat(st.paddingLeft);
+    push(el, left, left + tracks.reduce((a, b) => a + b, 0) + Number.parseFloat(st.columnGap || '0') * (tracks.length - 1));
+  }
   for (const el of all) {
     const st = getComputedStyle(el);
     const r = el.getBoundingClientRect();
@@ -200,7 +218,7 @@ function measure({ touch }) {
   for (const el of all) {
     const st = getComputedStyle(el);
     const row = (st.display.includes('flex') && st.flexDirection.startsWith('row')) || st.display.includes('grid');
-    if (!row) continue;
+    if (!row || el.closest('[data-sweep~="chips"]')) continue;
     const kids = [...el.children].filter((k) => shown(k) && getComputedStyle(k).position !== 'absolute');
     // Controls, and at most words beside them ("Show to" before a row of pills).
     if (kids.filter(isControl).length < 2 || !kids.every((k) => isControl(k) || !k.querySelector(CONTROLS))) continue;
@@ -297,9 +315,20 @@ if (args.selftest) {
     return (await page.evaluate(measure, { touch: false })).findings.filter((f) => f.rule === 'insets');
   };
   const [clipped, overflowing] = [await cut('hidden'), await cut('visible')];
+  // One picture in a two-column grid counts by its columns; a chip group may end ragged.
+  await page.setContent(`<section id="wide-panel" style="width:320px;font:14px sans-serif"><div style="padding:16px">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><div style="height:60px;border:1px solid #888"></div></div>
+      <div data-sweep="chips" style="display:flex;flex-wrap:wrap;gap:6px"><span>Show to</span><button style="height:30px">one</button><button style="height:30px">two</button></div>
+    </div></section>`);
+  const lenient = (await page.evaluate(measure, { touch: false })).findings.filter((f) => f.rule === 'insets' || f.rule === 'rows');
   await browser.close();
-  if (clipped.length || !overflowing.length) {
-    console.error(`selftest failed: ${clipped.length ? 'truncated text was measured past its ellipsis' : 'text running out of the panel was not caught'}`);
+  const broken = [
+    clipped.length && 'truncated text was measured past its ellipsis',
+    !overflowing.length && 'text running out of the panel was not caught',
+    lenient.length && `a short last grid row or a chip group was flagged: ${lenient.map((f) => f.detail).join('; ')}`,
+  ].filter(Boolean);
+  if (broken.length) {
+    console.error(`selftest failed: ${broken.join('; ')}`);
     process.exit(1);
   }
   for (const f of findings) console.log(`  ${f.rule}  ${f.el}  ${f.detail}`);

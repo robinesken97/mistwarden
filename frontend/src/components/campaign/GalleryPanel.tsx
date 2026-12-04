@@ -21,9 +21,8 @@ import { AssetScope, AssetType, type GalleryPicture } from '@/types';
 import { UPLOAD_EXTENSIONS } from '@/constants/uploadTypes';
 import { FIRST_LEVEL, pictureAddress } from './map/mapPictureLevel';
 
-// Each grows to fill its line, so every line of the row is flush at both edges.
 const pill = (on: boolean) =>
-  `touch-hit grow px-u12 py-0.5 text-xs rounded-full border transition-colors ${
+  `touch-hit px-u12 py-0.5 text-xs rounded-full border transition-colors ${
     on ? 'bg-warm-amber/25 border-warm-amber text-accent-ink' : 'border-warm-amber/30 text-warm-gray hover:bg-warm-amber/10'
   }`;
 
@@ -254,7 +253,8 @@ export default function GalleryPanel() {
                     <span className="inline-flex items-center gap-u4 font-medium text-accent-ink"><Eye className="w-3.5 h-3.5" aria-hidden="true" />{p.shownToAll ? 'Shown to everyone' : `Shown to ${sharedWith(p)} ${sharedWith(p) === 1 ? 'player' : 'players'}`}</span>
                   )}
                   footer={
-                    <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={`Who sees ${p.name}`}>
+                    // A chip group (decision 04.12.): pills at their own width, left-aligned, the last line ragged.
+                    <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={`Who sees ${p.name}`} data-sweep="chips">
                       <span className="text-xs text-ink-muted">Show to</span>
                       <button type="button" aria-pressed={!!p.shownToAll} onClick={() => toggleAll(p)} className={pill(!!p.shownToAll)}>
                         Everyone
