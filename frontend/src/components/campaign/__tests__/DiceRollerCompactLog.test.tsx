@@ -84,14 +84,15 @@ beforeEach(() => {
   history.rolls = [roll('r2', { secret: true, userId: 'p2', userName: 'Cass Wren', purpose: 'Stealth' }), roll('r1')];
 });
 
-it('draws each roll in the log as a two-line entry on the compact layout', async () => {
+it('draws each roll in the log as a compact card', async () => {
   renderPanel(true);
   const { log } = logAndControls();
   await within(log).findAllByText('Bram Holt');
-  expect(log.textContent).toContain('1d8+2 [8] + 2');
+  // The compact card: the die as a chip, then the modifier; no expression.
+  expect(log.textContent).toContain('8+ 2');
   expect(within(log).queryByText(/Formula/)).toBeNull();
   expect(log.textContent).toContain('Bram Holt');
-  expect(log.textContent).toContain('\u00a0· Damage');
+  expect(log.textContent).toContain('Damage');
 });
 
 it('leaves the panel its own title on the desktop, and to the sheet on the compact layout', async () => {
@@ -109,7 +110,7 @@ it("keeps Secret and the GM's Clear on the compact layout behind More options, u
   const secret = await within(controls).findByRole('button', { name: 'Secret' });
   const clear = within(controls).getByRole('button', { name: 'Clear' });
   expect(secret).toHaveAttribute('aria-pressed', 'true');
-  for (const button of [secret, clear]) expect(button.className.split(/\s+/)).toContain('touch-target');
+  for (const button of [secret, clear]) expect(button.className.split(/\s+/)).toContain('touch-hit');
 });
 
 it('shows a player no row for them when there is nothing to show or clear', async () => {

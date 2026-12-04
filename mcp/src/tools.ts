@@ -955,6 +955,8 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     secret: z.boolean().optional().describe('Default false.'),
     purpose: z.string().max(200).optional().describe('What the roll is for, shown with it.'),
     characterName: z.string().max(200).optional().describe('Who rolls, shown with it.'),
+    kind: z.enum(['attack', 'save', 'check', 'damage', 'initiative', 'hitdie', 'custom']).optional().describe('What the roll is, for the dice log\'s colour and word.'),
+    label: z.string().max(300).optional().describe('What it is for without the kind word, e.g. "Longsword".'),
   }, async ({ campaignId, ...roll }) => {
     await campaignAsGm(ctx, campaignId);
     if (!roll.secret) assertTableAction(ctx.settings, 'a public roll');
