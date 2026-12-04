@@ -4,6 +4,10 @@
 // All three emit the `.input-cozy` style (theme-token driven) plus the
 // standard disabled treatment, so migrating raw `className="input-cozy …"`
 // elements is visually a no-op. Pair with <Field> for label + hint + error.
+//
+// Select's height (40 px, 44 on a touch screen) and its inset chevron come from
+// the app's one select rule in index.css (Mistwarden, 2026-12-04: the primitives'
+// Select; __tests__/Select.test.tsx reads the rule).
 // ============================================
 
 import { forwardRef } from 'react';

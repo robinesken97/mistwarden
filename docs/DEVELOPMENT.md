@@ -73,6 +73,7 @@ cozyvtt/
 │   │   ├── types/         TypeScript type definitions
 │   │   └── utils/         Client-side helpers
 │   ├── e2e/               Playwright smoke tests against a running instance
+│   ├── scripts/           The panel geometry sweep (Playwright, run by hand)
 │   └── public/            Static assets
 │
 ├── .github/               The CI workflow, Dependabot's settings and the issue templates
@@ -514,6 +515,31 @@ no bar. Each run makes a campaign named `Smoke <project> <time>`; delete it
 afterwards on an instance that is not throwaway. WebKit here is Playwright's build, not Safari:
 it catches layout and engine differences, but final checks on iOS belong on a
 real device.
+
+### Panel geometry sweep (Playwright)
+
+`frontend/scripts/geometry-sweep.mjs` opens the table's side panels in
+Chromium and measures them against the layout rules instead of comparing
+pictures: equal left and right insets, rows of controls flush at both edges,
+44-px touch targets on a touch screen, no text under 12 px, and keyboard focus
+rings that no scrolling box clips. It signs in through the API and only opens
+panels, so it changes nothing on the instance:
+
+```bash
+cd frontend
+node scripts/geometry-sweep.mjs --base http://localhost:3000 \
+  --creds creds.json --campaign <campaign id> \
+  --viewports 1440,1024t,390t --roles gm,ana --out geometry-sweep
+```
+
+`creds.json` holds `<role>Email` and `<role>Password` pairs (`gmEmail`,
+`gmPassword`, `anaEmail`, …); keep it out of the repository. A viewport ending
+in `t` is a touch screen. Findings are printed by panel and rule and written
+to `<out>/findings.json` beside a screenshot of each panel; the exit code is 1
+while there are any. CI does not run it yet: today's panels still have
+findings, which the primitives migration (`components/ui`) works through; CI runs
+only `node scripts/geometry-sweep.mjs --selftest`, which checks that each rule
+still catches a made-up break.
 
 ### Checking sign-in by hand
 

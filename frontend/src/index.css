@@ -103,6 +103,18 @@
   --radius-cozy: 12px;
   --radius-cozy-lg: 20px;
 
+  /* Mistwarden, 2026-12-04: the panel spacing scale, 4 / 8 / 12 / 16 / 24 px,
+     named for its pixels (p-u16, gap-u8, gap-x-u12). The only paddings and
+     gaps a panel and the components/ui primitives use; a value between them
+     is a sign the row is laid out by hand. In rem, so a 4K screen's larger
+     root font scales them with everything else. Not bare numbers, which
+     would redefine Tailwind's own p-4 and friends. */
+  --spacing-u4: 0.25rem;
+  --spacing-u8: 0.5rem;
+  --spacing-u12: 0.75rem;
+  --spacing-u16: 1rem;
+  --spacing-u24: 1.5rem;
+
   --backdrop-blur-cozy: 10px;
 
   --animate-fade-in: fadeIn 0.3s ease-in-out;
