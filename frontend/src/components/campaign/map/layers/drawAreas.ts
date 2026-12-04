@@ -94,6 +94,13 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
   const fx = state.cache;
   areasChanged(fx, state.areas);
   fx.frame++;
+  // Another zoom costs differently: the budget starts over (zooming back in after the still picture moves again).
+  const zoomStep = Math.round(Math.log2(zoom));
+  if (zoomStep !== fx.zoomStep) {
+    fx.zoomStep = zoomStep;
+    fx.budget.reset();
+  }
+  fx.budget.tick(performance.now());
   const level = fx.budget.level;
   const builds = fx.builds;
   let movingMs = 0;

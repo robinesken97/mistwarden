@@ -432,10 +432,11 @@ export const FX_STILL = 3;
 /**
  * Steps the effects down while the areas cost too much: over `limitMs` on
  * average across a window of frames, one level down (no particles, then
- * half the buffer resolution, then the still picture). Under a third of it
- * for `retry` windows, one level up again, the wait doubling each time it
- * has to step down again, so it does not see-saw. The still level stays
- * until `reset` (the areas changed).
+ * half the buffer resolution, then the still picture). At or under half of
+ * it for `retry` windows, one level up again. A step down soon after a step
+ * up doubles that wait (at most four times), so it does not see-saw. The
+ * still picture records nothing, so `tick` tries half resolution again
+ * after `stillMs` (longer after a failed try).
  */
 export class AreaBudget {
   level = FX_FULL;
@@ -443,25 +444,48 @@ export class AreaBudget {
   private n = 0;
   private calm = 0;
   private wait: number;
+  private climbed = false;
+  private stillAt = -1;
 
-  constructor(private readonly limitMs = 6, private readonly window = 15, private readonly retry = 20) {
+  constructor(
+    private readonly limitMs = 6, private readonly window = 15,
+    private readonly retry = 20, private readonly stillMs = 3000,
+  ) {
     this.wait = retry;
   }
 
   /** One animated frame's cost of the areas, in milliseconds. */
   record(ms: number): void {
+    if (this.level >= FX_STILL) return;
     this.sum += ms;
     if (++this.n < this.window) return;
     const avg = this.sum / this.n;
     this.sum = 0;
     this.n = 0;
     if (avg > this.limitMs) {
-      if (this.level < FX_STILL) this.level++;
+      if (this.climbed) this.wait = Math.min(this.wait * 2, this.retry * 4);
+      this.climbed = false;
+      this.level++;
       this.calm = 0;
-      this.wait *= 2;
-    } else if (avg < this.limitMs / 3 && this.level > FX_FULL && this.level < FX_STILL && ++this.calm >= this.wait) {
+      this.stillAt = -1;
+    } else if (avg <= this.limitMs / 2 && this.level > FX_FULL && ++this.calm >= this.wait) {
       this.level--;
       this.calm = 0;
+      this.climbed = true;
+    }
+  }
+
+  /** Each repaint, at `t` ms: the still picture tries half resolution again after a while. */
+  tick(t: number): void {
+    if (this.level < FX_STILL) return;
+    if (this.stillAt < 0) this.stillAt = t;
+    else if (t - this.stillAt >= (this.stillMs * this.wait) / this.retry) {
+      this.level = FX_HALF_RES;
+      this.sum = 0;
+      this.n = 0;
+      this.calm = 0;
+      this.climbed = true;
+      this.stillAt = -1;
     }
   }
 
@@ -471,5 +495,7 @@ export class AreaBudget {
     this.n = 0;
     this.calm = 0;
     this.wait = this.retry;
+    this.climbed = false;
+    this.stillAt = -1;
   }
 }

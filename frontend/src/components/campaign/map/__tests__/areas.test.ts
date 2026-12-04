@@ -8,7 +8,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { aimAngle, areaPath, pointInArea, tokensInArea, type AreaFrame, type AreaSpec } from '../aoeGeometry';
 import { AREA_ELEMENT_STYLES, areasAnimate, drawAreas } from '../layers/drawAreas';
-import { createAreaFxCache } from '../layers/drawAreaFx';
+import { areasChanged, createAreaFxCache } from '../layers/drawAreaFx';
 import { isTokenVisibleTo } from '../tokenHitTest';
 import { tokenFogCell } from '../coords';
 import { recordingContext } from '@/test/recordingCanvas';
@@ -132,7 +132,11 @@ describe('the area layer', () => {
   function overlay() {
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
       const { ctx } = recordingContext(this);
-      const full = (w: number, h: number) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4).fill(255) });
+      const full = (w: number, h: number) => {
+        // As a browser does: no pixels to read is an error.
+        if (!(w > 0 && h > 0)) throw new RangeError('getImageData: empty or invalid size');
+        return { width: w, height: h, data: new Uint8ClampedArray(w * h * 4).fill(255) };
+      };
       return new Proxy(ctx, { get: (t, p) => (p === 'getImageData' ? (_x: number, _y: number, w: number, h: number) => full(w, h) : Reflect.get(t, p)) }) as never;
     });
     const { ctx, calls } = recordingContext(document.createElement('canvas'));
@@ -193,6 +197,25 @@ describe('the area layer', () => {
     expect(cache.builds).toBe(built);
     expect(cache.entries.size).toBeLessThanOrEqual(24);
     expect(fills.filter((f) => f === AREA_ELEMENT_STYLES.fire.fill)).toHaveLength(30 - cache.entries.size);
+  });
+
+  it('lets go of the effects and their canvases when the list empties', () => {
+    const { ctx } = overlay();
+    const cache = createAreaFxCache();
+    drawAreas(ctx, { areas: [area('fire')], frame: frame(), showGmOnly: false, now: 1234, selectedId: null, highlighted: [], visible: null, cache }, viewport);
+    const [made] = [...cache.entries.values()];
+    expect(made?.buf.width).toBeGreaterThan(0);
+    areasChanged(cache, []);
+    expect(cache.entries.size).toBe(0);
+    expect(cache.seen.size).toBe(0);
+    expect(made?.buf.width).toBe(0);
+  });
+
+  it('draws a plain template on a map without a grid size', () => {
+    const { ctx, fills } = overlay();
+    const state = { areas: [area('fire')], frame: frame({ gridSize: 0 }), showGmOnly: false, now: 1234, selectedId: null, highlighted: [], visible: null, cache: createAreaFxCache() };
+    expect(() => drawAreas(ctx, state, viewport)).not.toThrow();
+    expect(fills).toContain(AREA_ELEMENT_STYLES.fire.fill);
   });
 
   it('draws `none` and an element it does not know as a plain template', () => {

@@ -57,7 +57,7 @@ interface Entry {
   cap: number;
   /** The geometry at full resolution, which particles are placed by, and the body at each resolution used. */
   full: AreaGeom;
-  bodies: Map<number, Body>;
+  bodies: Map<number, Body | null>;
   buf: HTMLCanvasElement;
   bctx: Ctx;
   decal: HTMLCanvasElement | null;
@@ -78,9 +78,11 @@ export interface AreaFxCache {
   builds: number;
   /** The repaint being drawn, counted by drawAreas. */
   frame: number;
+  /** The zoom's power of two the budget was last reset for (drawAreas). */
+  zoomStep: number;
 }
 
-export const createAreaFxCache = (): AreaFxCache => ({ entries: new Map(), seen: new Set(), bursts: new Map(), budget: new AreaBudget(), areas: null, builds: 0, frame: 0 });
+export const createAreaFxCache = (): AreaFxCache => ({ entries: new Map(), seen: new Set(), bursts: new Map(), budget: new AreaBudget(), areas: null, builds: 0, frame: 0, zoomStep: NaN });
 
 function canvas2d(w: number, h: number): { c: HTMLCanvasElement; x: Ctx } | null {
   try {
@@ -189,6 +191,12 @@ function makeEntry(area: MapArea, path: AreaPath, box: Box, frame: AreaFrame, fi
   return e;
 }
 
+/** Let go of an entry's canvases now: iOS Safari frees a canvas's memory late unless it is shrunk. */
+function drop(e: Entry | null | undefined): void {
+  if (!e) return;
+  for (const c of [e.buf, e.decal, e.still]) if (c) c.width = c.height = 0;
+}
+
 /** The entry for an area, made the first time it is drawn and again when the map's grid changed. */
 function entryFor(cache: AreaFxCache, area: MapArea, path: AreaPath, box: Box, frame: AreaFrame, fill: string): Entry | null {
   let e = cache.entries.get(area);
@@ -200,11 +208,13 @@ function entryFor(cache: AreaFxCache, area: MapArea, path: AreaPath, box: Box, f
     return e;
   }
   cache.entries.delete(area);
+  drop(e);
   if (cache.entries.size >= MAX_ENTRIES) {
     const [oldArea, old] = cache.entries.entries().next().value!;
     // More areas on the screen than are kept: this one is a plain template, rather than every one being made again each repaint.
     if (old && old.drawn === cache.frame) return null;
     cache.entries.delete(oldArea);
+    drop(old);
   }
   e = makeEntry(area, path, box, frame, fill);
   cache.builds++;
@@ -214,11 +224,11 @@ function entryFor(cache: AreaFxCache, area: MapArea, path: AreaPath, box: Box, f
 }
 
 function bodyAt(e: Entry, scale: number): Body | null {
-  let b = e.bodies.get(scale);
-  if (b) return b;
+  const had = e.bodies.get(scale);
+  if (had !== undefined) return had;
   const g = scale === 1 ? e.full : geomAt(e, e.full.pps * scale);
-  if (!g || g.idx.length === 0) return null;
-  b = { g, img: e.bctx.createImageData(g.w, g.h) };
+  // An area too thin at this resolution stays without a body, rather than being tried every repaint.
+  const b = g && g.idx.length > 0 ? { g, img: e.bctx.createImageData(g.w, g.h) } : null;
   e.bodies.set(scale, b);
   return b;
 }
@@ -342,6 +352,15 @@ function paintCracks(e: Entry, ctx: Ctx, pps: number, r: () => number): void {
   ctx.clip();
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
+  // A light hem under a dark line, for each piece of a crack.
+  const two = (w: number) => {
+    ctx.strokeStyle = 'rgba(214,211,209,.35)';
+    ctx.lineWidth = w * 2.2;
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(20,18,16,.75)';
+    ctx.lineWidth = w;
+    ctx.stroke();
+  };
   const crack = (x: number, y: number, ang: number, len: number, w: number, depth: number) => {
     ctx.beginPath();
     ctx.moveTo(x, y);
@@ -352,18 +371,13 @@ function paintCracks(e: Entry, ctx: Ctx, pps: number, r: () => number): void {
       py += (Math.sin(ang) * len) / 6;
       ctx.lineTo(px, py);
       if (depth && r() < 0.3) {
-        ctx.stroke();
+        two(w);
         crack(px, py, ang + (r() < 0.5 ? -1 : 1) * (0.5 + r() * 0.5), len * 0.45, w * 0.6, depth - 1);
         ctx.beginPath();
         ctx.moveTo(px, py);
       }
     }
-    ctx.strokeStyle = 'rgba(214,211,209,.35)';
-    ctx.lineWidth = w * 2.2;
-    ctx.stroke();
-    ctx.strokeStyle = 'rgba(20,18,16,.75)';
-    ctx.lineWidth = w;
-    ctx.stroke();
+    two(w);
   };
   const reach = reachOf(e) / e.gs;
   const small = reach < 1;
@@ -784,7 +798,8 @@ export function drawAreaFx(
   ctx: Ctx, cache: AreaFxCache, area: MapArea, path: AreaPath, box: Box, frame: AreaFrame,
   fill: string, zoom: number, now: number | null, level: number,
 ): boolean {
-  if (!lookFor(area.element)) return false;
+  // No grid size, no squares to size the effect by: a plain template.
+  if (!lookFor(area.element) || !(frame.gridSize > 0)) return false;
   if (!cache.seen.has(area.id)) {
     cache.seen.add(area.id);
     // Just placed (the server's clock and this one may differ a little): a strong start, calming down.
@@ -832,6 +847,13 @@ export function areasChanged(cache: AreaFxCache, areas: readonly MapArea[]): voi
   cache.areas = areas;
   cache.budget.reset();
   const kept = new Set(areas);
-  for (const a of [...cache.entries.keys()]) if (!kept.has(a)) cache.entries.delete(a);
+  for (const [a, e] of [...cache.entries]) {
+    if (kept.has(a)) continue;
+    cache.entries.delete(a);
+    drop(e);
+  }
+  const ids = new Set(areas.map((a) => a.id));
+  for (const id of [...cache.seen]) if (!ids.has(id)) cache.seen.delete(id);
+  for (const id of [...cache.bursts.keys()]) if (!ids.has(id)) cache.bursts.delete(id);
 }
 

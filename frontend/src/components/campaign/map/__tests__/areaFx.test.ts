@@ -82,31 +82,57 @@ describe('the time budget', () => {
     expect(b.level).toBe(FX_STILL);
   });
 
-  it('stays still once still, until the areas change', () => {
-    const b = new AreaBudget(6, 15, 1);
+  it('tries again from the still picture after a while, waiting longer after a failed try', () => {
+    const b = new AreaBudget(6, 15, 1, 3000);
     frames(b, 9, 45);
     expect(b.level).toBe(FX_STILL);
     frames(b, 0.1, 15 * 50);
+    b.tick(0);
+    b.tick(2999);
     expect(b.level).toBe(FX_STILL);
-    b.reset();
+    b.tick(3000);
+    expect(b.level).toBe(FX_HALF_RES);
+    // Still too slow: still again, and the next try waits twice as long.
+    frames(b, 9, 15);
+    expect(b.level).toBe(FX_STILL);
+    b.tick(10000);
+    b.tick(15999);
+    expect(b.level).toBe(FX_STILL);
+    b.tick(16000);
+    expect(b.level).toBe(FX_HALF_RES);
+    // Cheap now: back up to everything.
+    frames(b, 1, 15 * 4);
     expect(b.level).toBe(FX_FULL);
   });
 
-  it('steps back up after a calm while, waiting twice as long each time it had to step down again', () => {
+  it('comes back to everything after one hitch and steady 3 ms frames', () => {
+    const b = new AreaBudget();
+    b.record(100);
+    let n = 0;
+    while (b.level !== FX_FULL && n < 2000) { b.record(3); n++; }
+    expect(b.level).toBe(FX_FULL);
+    expect(n).toBeLessThanOrEqual(15 * 21);
+  });
+
+  it('steps back up after a calm while, waiting twice as long (at most four times) when it see-saws', () => {
     const b = new AreaBudget(6, 10, 2);
     frames(b, 9, 10);
     expect(b.level).toBe(FX_NO_PARTICLES);
-    // The wait doubled with the step down: four calm windows, not two.
+    frames(b, 1, 20);
+    expect(b.level).toBe(FX_FULL);
+    // Down again right after going up: four calm windows, then eight, and no more.
+    frames(b, 9, 10);
     frames(b, 1, 30);
     expect(b.level).toBe(FX_NO_PARTICLES);
     frames(b, 1, 10);
     expect(b.level).toBe(FX_FULL);
-    frames(b, 9, 10);
-    expect(b.level).toBe(FX_NO_PARTICLES);
-    frames(b, 1, 70);
-    expect(b.level).toBe(FX_NO_PARTICLES);
-    frames(b, 1, 10);
-    expect(b.level).toBe(FX_FULL);
+    for (let i = 0; i < 2; i++) {
+      frames(b, 9, 10);
+      frames(b, 1, 70);
+      expect(b.level).toBe(FX_NO_PARTICLES);
+      frames(b, 1, 10);
+      expect(b.level).toBe(FX_FULL);
+    }
   });
 
   it('does not step for a frame between the limits', () => {
