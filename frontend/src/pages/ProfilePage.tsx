@@ -215,12 +215,12 @@ function AvatarCropModal({ imageSrc, onConfirm, onClose }: AvatarCropModalProps)
 
   // The window fits a phone 360 px tall on its side, with a finger as the
   // pointer. Modal is at most 90dvh (324 px there); its padding (24 px from
-  // 640 px wide), border and header (the 44 px close button and 24 px below
-  // it) take 118, leaving 206 for the picture beside its controls. The
+  // 640 px wide), border and header (the 44 px close button and 16 px below
+  // it) take 110, leaving 214 for the picture beside its controls. The
   // picture takes 90dvh less 7.5rem, 204; the controls are the 44 px slider,
   // the hint and the buttons in one 44 px row, 12 px apart, so they stay
   // shorter. Held upright the controls go under the picture: the padding,
-  // border and header take 102 on a phone, and the controls with the gap
+  // border and header take 94 on a phone, and the controls with the gap
   // above them at most 176, so the picture takes 90dvh less 18rem (288), and
   // at most the width there is. The test of this window holds the classes.
   return (
