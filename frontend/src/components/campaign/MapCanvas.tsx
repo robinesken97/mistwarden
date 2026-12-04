@@ -188,6 +188,7 @@ import { flipOntoScreen, type MenuAction } from '@/components/ui/menu';
 import { useWallHistory } from '@/hooks/useWallHistory';
 import Toast, { useToast } from '@/components/Toast';
 import FloatingLayer from '@/components/ui/FloatingLayer';
+import { Select } from '@/components/ui/Input';
 import { isPhoneLayout, useCompactLayout, useTableLayout } from '@/contexts/LayoutContext';
 import ActionSheet, { headedMenu, type SheetEdge } from '@/components/campaign/compact/ActionSheet';
 import { TokenSheetPicture, tokenSheetLine } from '@/components/campaign/compact/tokenSheetHeader';
@@ -5391,9 +5392,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           <Caption>Element</Caption>
           <div className="relative shrink-0">
             <i aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 rounded-full" style={{ background: AREA_ELEMENT_STYLES[areaElement].stroke }} />
-            <select aria-label="Element" value={areaElement} onChange={(e) => setAreaElement(e.target.value as AreaElement)} className="input-cozy w-full pl-9 text-sm pointer-coarse:text-base">
+            <Select aria-label="Element" value={areaElement} onChange={(e) => setAreaElement(e.target.value as AreaElement)} className="pl-9 text-sm pointer-coarse:text-base">
               {AREA_ELEMENTS.map((element) => <option key={element} value={element}>{AREA_ELEMENT_STYLES[element].name}</option>)}
-            </select>
+            </Select>
           </div>
           <Caption>Label</Caption>
           <input

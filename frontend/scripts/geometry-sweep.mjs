@@ -7,7 +7,7 @@
  *     --creds creds.json --campaign <id> \
  *     [--viewports 1440,1024t,390t] [--roles gm,ana] \
  *     [--panels Chat,Dice,Initiative,Party,Notes,Gallery,Table,Scenes] \
- *     [--out geometry-sweep]
+ *     [--out geometry-sweep] [--browser chromium|webkit]
  *   node scripts/geometry-sweep.mjs --selftest
  *
  * --creds is a JSON file of `<role>Email` / `<role>Password` pairs (gmEmail,
@@ -17,6 +17,12 @@
  * 390x844 with a finger). --roles defaults to gm and the first other role in
  * the file. A panel whose tab a layout does not show (Scenes on a phone, GM
  * tabs for a player) is noted and skipped.
+ *
+ * --panels also takes surfaces that are not a tab's panel (SURFACES below):
+ * Tokens (the Token Manager), SpellArea, SpellAreaPlace and Measure (the map rail's cards), Shortcuts (a
+ * Modal) and Confirm (a ConfirmDialog). Each is opened on a fresh page, never
+ * confirmed, and measured inside its own root instead of #wide-panel; a
+ * dialog keeps Tab inside, so its focus walk ends where it comes round.
  *
  * Inside each open panel (#wide-panel) it asserts:
  *   insets  the visible content's left and right insets are equal (±1.5 px),
@@ -44,7 +50,7 @@
  * that breaks each of them once and fails unless every rule catches it.
  */
 
-import { chromium } from '@playwright/test';
+import { chromium, webkit } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
@@ -58,11 +64,12 @@ const { values: args } = parseArgs({
     roles: { type: 'string' },
     panels: { type: 'string', default: 'Chat,Dice,Initiative,Party,Notes,Gallery,Table,Scenes' },
     out: { type: 'string', default: 'geometry-sweep' },
+    browser: { type: 'string', default: 'chromium' },
     selftest: { type: 'boolean', default: false },
   },
 });
 if (!args.selftest && (!args.base || !args.creds || !args.campaign)) {
-  console.error('Usage: node scripts/geometry-sweep.mjs --base <url> --creds <file.json> --campaign <id> [--viewports 1440,1024t,390t] [--roles gm,ana] [--panels Chat,Dice] [--out dir]');
+  console.error('Usage: node scripts/geometry-sweep.mjs --base <url> --creds <file.json> --campaign <id> [--viewports 1440,1024t,390t] [--roles gm,ana] [--panels Chat,Dice,Tokens,SpellArea,Shortcuts,Confirm] [--out dir] [--browser chromium|webkit]');
   process.exit(2);
 }
 
@@ -77,10 +84,10 @@ const viewports = args.viewports.split(',').map((v) => {
 const panels = args.panels.split(',');
 if (!args.selftest) fs.mkdirSync(args.out, { recursive: true });
 
-/** Runs in the page: every rule but focus, over the open panel. */
-function measure({ touch }) {
-  const root = document.querySelector('#wide-panel');
-  if (!root) return { findings: [{ rule: 'panel', el: '', detail: 'no #wide-panel on the page' }], controls: 0 };
+/** Runs in the page: every rule but focus, over the open panel (or the surface `root` names). */
+function measure({ touch, root: rootSelector = '#wide-panel' }) {
+  const root = document.querySelector(rootSelector);
+  if (!root) return { findings: [{ rule: 'panel', el: '', detail: `no ${rootSelector} on the page` }], controls: 0 };
   const findings = [];
   const add = (rule, el, detail) => findings.push({ rule, el: describe(el), detail });
   function describe(el) {
@@ -198,7 +205,10 @@ function measure({ touch }) {
     }
   }
   // Per region: the heading row (whose borderless buttons sit by their icons) and the body under it.
-  const header = [...root.querySelectorAll('h2')].find(shown)?.parentElement ?? null;
+  // The row is the heading's parent, or up to two levels above it until it holds the close button
+  // (a dialog's title sits in a group with its icon, the X beside that group); a card's title is an h3.
+  let header = [...root.querySelectorAll('h2, h3')].find(shown)?.parentElement ?? null;
+  for (let up = 0; header && up < 2 && !header.querySelector('button') && header.parentElement !== root; up += 1) header = header.parentElement;
   for (const [region, mine] of [['header', (el) => header?.contains(el)], ['body', (el) => !header?.contains(el)]]) {
     let L = { gap: Infinity };
     let R = { gap: Infinity };
@@ -245,8 +255,8 @@ function measure({ touch }) {
 }
 
 /** Runs in the page on the focused element: whether its ring is clipped, or it has none. */
-function focusRing() {
-  const root = document.querySelector('#wide-panel');
+function focusRing(rootSelector = '#wide-panel') {
+  const root = document.querySelector(rootSelector);
   const el = document.activeElement;
   if (!root || !el || !root.contains(el) || el === root) return null;
   // The ring may still be fading in (input-cozy's transition-all): read where it ends.
@@ -274,25 +284,32 @@ function focusRing() {
   return null;
 }
 
-/** Measures the open panel, then tabs through it from its heading. */
-async function sweepView(page, touch) {
-  const { findings, controls } = await page.evaluate(measure, { touch });
-  await page.locator('#wide-panel h2').first().click({ position: { x: 2, y: 2 } }).catch(() => {});
+/** Measures the open panel (or `root`), then tabs through it from its heading. */
+async function sweepView(page, touch, root = '#wide-panel') {
+  const { findings, controls } = await page.evaluate(measure, { touch, root });
+  await page.locator(root).locator('h2, h3').first().click({ position: { x: 2, y: 2 }, timeout: 2000 }).catch(() => {});
+  await page.evaluate(() => document.querySelectorAll('[data-sweep-stop]').forEach((el) => el.removeAttribute('data-sweep-stop')));
   const seen = new Set();
   let stops = 0;
-  // Enough for a long roster (every row's actions); the loop ends when focus leaves the panel.
+  // Enough for a long roster (every row's actions); the loop ends when focus leaves the panel,
+  // or comes round to a stop again (a dialog keeps Tab inside).
   for (let i = 0; i < 300; i += 1) {
     await page.keyboard.press('Tab');
-    const inside = await page.evaluate(() => document.querySelector('#wide-panel')?.contains(document.activeElement) ?? false);
+    const inside = await page.evaluate((sel) => {
+      const el = document.activeElement;
+      if (!document.querySelector(sel)?.contains(el) || el.hasAttribute('data-sweep-stop')) return false;
+      el.setAttribute('data-sweep-stop', '');
+      return true;
+    }, root);
     if (!inside) break;
     stops += 1;
-    const f = await page.evaluate(focusRing);
+    const f = await page.evaluate(focusRing, root);
     if (f && !seen.has(f.el)) { seen.add(f.el); findings.push(f); }
   }
   return { findings, controls, stops };
 }
 
-const browser = await chromium.launch();
+const browser = await (args.browser === 'webkit' ? webkit : chromium).launch();
 
 if (args.selftest) {
   // A 320-px panel whose heading row is even and whose body breaks each rule once.
@@ -321,11 +338,25 @@ if (args.selftest) {
       <div data-sweep="chips" style="display:flex;flex-wrap:wrap;gap:6px"><span>Show to</span><button style="height:30px">one</button><button style="height:30px">two</button></div>
     </div></section>`);
   const lenient = (await page.evaluate(measure, { touch: false })).findings.filter((f) => f.rule === 'insets' || f.rule === 'rows');
+  // A dialog root: measured inside it, not #wide-panel; its title row is the one holding the X; Tab comes round.
+  await page.setContent(`<section id="wide-panel" style="width:320px"><p style="margin:0 40px 0 0">beside</p></section>
+    <div role="dialog" id="dlg" style="width:320px;padding:16px;font:14px sans-serif">
+      <div style="display:flex;justify-content:space-between"><div style="display:flex"><h2 style="margin:0">Title</h2></div><button style="width:32px;height:32px;border:1px solid #888">x</button></div>
+      <div style="height:20px;border:1px solid #888"></div><button style="width:30px;height:30px">y</button>
+    </div>`);
+  await page.evaluate(() => document.getElementById('dlg').addEventListener('focusout', (e) => { if (!e.relatedTarget || !e.currentTarget.contains(e.relatedTarget)) e.currentTarget.querySelector('button').focus(); }));
+  const dialog = await sweepView(page, true, '#dlg');
+  const rooted = [
+    dialog.findings.some((f) => f.rule === 'insets') && `the dialog was not measured alone: ${dialog.findings.filter((f) => f.rule === 'insets').map((f) => f.detail).join('; ')}`,
+    !dialog.findings.some((f) => f.rule === 'touch' && f.el.includes('y')) && 'the dialog\'s small button was not caught',
+    dialog.stops !== 2 && `the dialog's focus walk took ${dialog.stops} stops, not 2`,
+  ].filter(Boolean);
   await browser.close();
   const broken = [
     clipped.length && 'truncated text was measured past its ellipsis',
     !overflowing.length && 'text running out of the panel was not caught',
     lenient.length && `a short last grid row or a chip group was flagged: ${lenient.map((f) => f.detail).join('; ')}`,
+    ...rooted,
   ].filter(Boolean);
   if (broken.length) {
     console.error(`selftest failed: ${broken.join('; ')}`);
@@ -352,6 +383,75 @@ for (const role of roles) {
   await ctx.close();
 }
 
+/**
+ * Surfaces that are not a tab's panel, by the name --panels takes: how to open
+ * one (read-only: a dialog is never confirmed) and the element it is measured
+ * in, which is marked data-sweep-root. Each starts from a fresh page. A role
+ * the surface is not offered to (`roles`) is noted and skipped.
+ */
+// A press on the open tab folds its panel, so only a closed one is pressed.
+const openTab = async (page, name) => {
+  const tab = page.getByRole('tab', { name: new RegExp(`^${name}`) }).first();
+  if ((await tab.getAttribute('aria-selected')) !== 'true') await tab.click();
+};
+const railCard = async (page, name) => {
+  await page.getByRole('button', { name, exact: true }).click();
+  return page.locator(`section[aria-label="${name}"]`);
+};
+const SURFACES = {
+  // The Library's Token Manager: in the side panel (wide) or a sheet (compact).
+  Tokens: {
+    roles: ['gm'],
+    open: async (page) => {
+      const library = page.getByRole('button', { name: 'Library', exact: true });
+      await ((await library.isVisible()) ? library : page.getByRole('button', { name: 'More', exact: true })).click();
+      await page.locator('[data-tour="tool-tokens"]:visible').first().click();
+      return page.getByRole('region', { name: 'Token Manager' });
+    },
+  },
+  // The map rail's Spell area card, a strip across the map's foot on a phone; Measure shares its frame.
+  SpellArea: {
+    open: async (page) => {
+      const card = await railCard(page, 'Spell area');
+      // With its spell search open.
+      await card.getByRole('button', { name: /^From spell/ }).click();
+      return card;
+    },
+  },
+  // Place for everyone on: its Element select, Label field and (GM) Who sees it.
+  SpellAreaPlace: {
+    open: async (page) => {
+      const card = await railCard(page, 'Spell area');
+      await card.getByRole('radiogroup', { name: 'Place for everyone' }).getByRole('radio', { name: 'On' }).click();
+      return card;
+    },
+  },
+  Measure: { open: (page) => railCard(page, 'Measure') },
+  // A Modal with an icon and no footer.
+  Shortcuts: {
+    open: async (page) => {
+      await page.getByRole('button', { name: 'More', exact: true }).click();
+      await page.getByRole('button', { name: /shortcuts/i }).click();
+      return page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+    },
+  },
+  // A ConfirmDialog (its footer, the overlay layer): Remove token for the GM, Leave Campaign for a player.
+  Confirm: {
+    open: async (page, role) => {
+      if (role === 'gm') {
+        await openTab(page, 'Party');
+        await page.getByRole('button', { name: /^Remove .+ from map$/ }).first().click();
+      } else {
+        // In Campaign info, under ⋯.
+        await page.getByRole('button', { name: 'More', exact: true }).click();
+        await page.getByRole('button', { name: /^Campaign info/ }).click();
+        await page.locator('button:visible', { hasText: /^\s*Leave Campaign\s*$/ }).first().click();
+      }
+      return page.locator('[role=dialog][aria-modal=true]').last();
+    },
+  },
+};
+
 const report = [];
 const counts = [];
 for (const role of roles) {
@@ -361,12 +461,39 @@ for (const role of roles) {
     await page.goto(`/campaigns/${args.campaign}`);
     await page.getByRole('tab', { name: /^Chat/ }).first().waitFor({ timeout: 30_000 });
     if (vp.touch && !(await page.evaluate(() => matchMedia('(pointer: coarse)').matches))) throw new Error(`${vp.name}: the browser does not report a coarse pointer`);
+    let dirty = false;
     for (const panel of panels) {
       const where = `${role} ${vp.name} ${panel}`;
+      const surface = SURFACES[panel];
+      if (surface) {
+        if (surface.roles && !surface.roles.includes(role)) {
+          report.push({ where, rule: 'skipped', el: '', detail: `not offered to ${role}` });
+          continue;
+        }
+        await page.goto(`/campaigns/${args.campaign}`);
+        await page.getByRole('tab', { name: /^Chat/ }).first().waitFor({ timeout: 30_000 });
+        await page.waitForTimeout(800);
+        dirty = true;
+        const root = await surface.open(page, role);
+        await root.waitFor({ timeout: 10_000 });
+        await root.evaluate((el) => el.setAttribute('data-sweep-root', ''));
+        await page.waitForTimeout(800);
+        await page.screenshot({ path: path.join(args.out, `${role}-${vp.name}-${panel}.png`) });
+        const { findings, controls, stops } = await sweepView(page, vp.touch, '[data-sweep-root]');
+        counts.push(`${where}: ${controls} controls, ${stops} focus stops`);
+        for (const f of findings) report.push({ where, ...f });
+        continue;
+      }
       const tab = page.getByRole('tab', { name: new RegExp(`^${panel}`) }).first();
       if (!(await tab.isVisible().catch(() => false))) {
         report.push({ where, rule: 'skipped', el: '', detail: 'no tab for it in this layout' });
         continue;
+      }
+      // A surface swept before it left a dialog or a card open.
+      if (dirty) {
+        dirty = false;
+        await page.goto(`/campaigns/${args.campaign}`);
+        await page.getByRole('tab', { name: /^Chat/ }).first().waitFor({ timeout: 30_000 });
       }
       // A press on the open tab folds its panel.
       if ((await tab.getAttribute('aria-selected')) !== 'true') await tab.click();

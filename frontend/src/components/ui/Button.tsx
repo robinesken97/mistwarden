@@ -39,7 +39,7 @@ const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   ghost:
     'bg-transparent text-ink px-4 py-2 rounded-cozy font-medium ' +
     'hover:bg-surface transition-colors duration-200 ' +
-    'focus:outline-hidden focus:ring-2 focus:ring-brand focus:ring-offset-2',
+    'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
 };
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {

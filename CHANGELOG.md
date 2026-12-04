@@ -25,6 +25,7 @@ Fixes from the first table test of 1.1.0.
 ### Fixed
 
 - Alignment and spacing: Dice tab rows and roll history, dialogs (title, close button, icon, buttons), the token card's padding, the Party panel, the Gallery list and the panels' content inset (now under the panel title), the Spell area number fields (no native spin arrows beside the select).
+- Token Manager, Spell area card and dialogs on the shared UI parts: the Token Manager's header is the panels' header, its rows list each token's name and pills with the actions as outlined buttons under them (Hide, Obscure, Spirit and Move drawn pressed while on), and it has no text under 12 px; dialogs keep their close button's icon on the padding edge and give it a 44-px touch area around its drawn box; a confirmation's warning icon sits small in its title, its message runs from the same left edge as the title and the buttons, and its two buttons share the footer's width; the cards beside the map's rail keep their close icon 16 px in and a focused control's ring in view. The developer geometry sweep can now measure these surfaces too.
 - A public roll for a token whose name is hidden no longer carries the name in its purpose or label; the server replaces it with *Unknown creature*, as it already did for the roller's name.
 - Hidden tokens show on the GM's map at three quarters instead of half, with a dashed ring besides the red dot, so they stand out on dark maps.
 - The AI writing help card no longer cuts off the focus ring of its request field at the sides.

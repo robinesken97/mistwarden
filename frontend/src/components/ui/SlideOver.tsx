@@ -164,6 +164,11 @@ function SlideOverPanel({ onClose, side, className, titleId, children }: SlideOv
   );
 }
 
+/** The id that names the panel, for a heading drawn by another component (PanelHeader's titleId). */
+export function useSlideOverTitleId(): string {
+  return useSlideOver('useSlideOverTitleId').titleId;
+}
+
 /** The panel's heading, which names the dialog. Renders an h2. */
 export function SlideOverTitle({ children, ...rest }: HTMLAttributes<HTMLHeadingElement>) {
   const { titleId } = useSlideOver('SlideOverTitle');
