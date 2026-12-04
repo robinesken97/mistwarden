@@ -21,12 +21,13 @@ import { ImportMarkdownSchema, SourceTagSchema, importSource, type ImportOutcome
 import { normaliseCreatureName as normaliseName } from './statblockMarkdown';
 import { readSpellMarkdown, type SpellBlockRow } from './spellMarkdown';
 import { SPELL_SEED_LOCK_KEY, spellAreaJson } from './spellSeed';
+import { sameFields } from '../utils/sameFields';
 
 const ImportSpellMarkdownSchema = ImportMarkdownSchema.omit({ onlyUnderHeading: true }).strict();
 const IMPORT_WRITE_TIMEOUT_MS = 120_000;
 
 type ReportRow =
-  | { line: number; name: string; status: 'imported' | 'updated'; warnings: string[] }
+  | { line: number; name: string; status: 'imported' | 'updated' | 'unchanged'; warnings: string[] }
   | { line: number; name: string; status: 'skipped'; reason: string }
   | { line: number; name: string; status: 'error'; errors: string[]; warnings: string[] };
 
@@ -41,8 +42,8 @@ export async function importSpellMarkdown(input: unknown): Promise<ImportOutcome
   const source = importSource(sourceTag);
 
   const run = async (db: Prisma.TransactionClient): Promise<ReportRow[]> => {
-    const existing = await db.spellTemplate.findMany({ where: { source, campaignId: null }, select: { id: true, name: true } });
-    const byName = new Map(existing.map((e) => [normaliseName(e.name), e.id]));
+    const existing = await db.spellTemplate.findMany({ where: { source, campaignId: null } });
+    const byName = new Map(existing.map((e) => [normaliseName(e.name), e]));
     const seen = new Set<string>();
     const rows: ReportRow[] = [];
     const toCreate: Prisma.SpellTemplateCreateManyInput[] = [];
@@ -66,7 +67,7 @@ export async function importSpellMarkdown(input: unknown): Promise<ImportOutcome
       sourceTag,
       dryRun,
       castingTimeLines: read.castingTimeLines,
-      counts: { imported: count('imported'), updated: count('updated'), skipped: count('skipped'), errors: count('error') },
+      counts: { imported: count('imported'), updated: count('updated'), unchanged: count('unchanged'), skipped: count('skipped'), errors: count('error') },
       rows,
     },
   };
@@ -77,7 +78,7 @@ async function place(
   db: Prisma.TransactionClient,
   row: SpellBlockRow,
   source: string,
-  byName: Map<string, string>,
+  byName: Map<string, Record<string, unknown> & { id: string }>,
   seen: Set<string>,
   dryRun: boolean,
   toCreate: Prisma.SpellTemplateCreateManyInput[],
@@ -90,9 +91,11 @@ async function place(
   seen.add(key);
 
   const fields = { ...row.spell, area: spellAreaJson(row.spell.area) };
-  const id = byName.get(key);
-  if (id) {
-    if (!dryRun) await db.spellTemplate.update({ where: { id }, data: fields });
+  const stored = byName.get(key);
+  if (stored) {
+    // Left alone when nothing changed, so its updatedAt says when the library last did.
+    if (sameFields(stored, fields)) return { line: row.line, name: row.name, status: 'unchanged', warnings: row.warnings };
+    if (!dryRun) await db.spellTemplate.update({ where: { id: stored.id }, data: fields });
     return { line: row.line, name: row.name, status: 'updated', warnings: row.warnings };
   }
   toCreate.push({ ...fields, id: randomUUID(), source, campaignId: null, createdById: null });

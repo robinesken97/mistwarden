@@ -16,6 +16,7 @@ import { CreateSpellSchema } from '../validators/spells';
 import type { AreaElement } from '../validators/areaLimits';
 import { toJson } from '../utils/prisma-json';
 import logger from '../utils/logger';
+import { sameFields } from '../utils/sameFields';
 
 /** The fields of an Open5e v1 spell the seed reads. */
 interface Open5eSpell {
@@ -83,6 +84,8 @@ export interface SpellSeedResult {
   created: number;
   /** SRD spells already stored, brought up to what Open5e and the parser give now. */
   updated: number;
+  /** SRD spells already stored as Open5e and the parser give them now: not written. */
+  unchanged: number;
   /** Spells Open5e listed that the library would refuse, so not stored. */
   rejected: number;
 }
@@ -95,8 +98,8 @@ const SEED_WRITE_TIMEOUT_MS = 120_000;
  * Seed the SRD spells. Safe to run again: a spell is found by its name among
  * the SRD ones (a unique index cannot hold where campaignId is null), under
  * a lock, so two seeds at once cannot both add it. An SRD spell no one can
- * edit, so a second run brings each stored one up to date instead of
- * skipping it. Custom spells are never touched. Throws SeedSourceError,
+ * edit, so a second run brings each stored one up to date, and leaves one
+ * already so untouched (its updatedAt is when it last changed). Custom spells are never touched. Throws SeedSourceError,
  * having written nothing, when Open5e cannot be read.
  */
 export async function seedSrdSpells(prisma: PrismaClient, options: SeedOptions = {}): Promise<SpellSeedResult> {
@@ -116,23 +119,26 @@ export async function seedSrdSpells(prisma: PrismaClient, options: SeedOptions =
 
   return prisma.$transaction(async (tx: Prisma.TransactionClient): Promise<SpellSeedResult> => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(${SPELL_SEED_LOCK_KEY})`;
-    const existing = await tx.spellTemplate.findMany({ where: { source: 'srd' }, select: { id: true, name: true } });
-    const idByName = new Map(existing.map((e) => [e.name, e.id]));
+    const existing = await tx.spellTemplate.findMany({ where: { source: 'srd' } });
+    const byName = new Map(existing.map((e) => [e.name, e]));
 
     let updated = 0;
+    let unchanged = 0;
     const toCreate: Prisma.SpellTemplateCreateManyInput[] = [];
     for (const data of ready.values()) {
       const row = { ...data, area: spellAreaJson(data.area) };
-      const id = idByName.get(data.name);
-      if (id) {
-        await tx.spellTemplate.update({ where: { id }, data: row });
+      const stored = byName.get(data.name);
+      if (stored && sameFields(stored, row)) {
+        unchanged++;
+      } else if (stored) {
+        await tx.spellTemplate.update({ where: { id: stored.id }, data: row });
         updated++;
       } else {
         toCreate.push({ ...row, id: randomUUID(), source: 'srd', campaignId: null, createdById: null });
       }
     }
     if (toCreate.length > 0) await tx.spellTemplate.createMany({ data: toCreate });
-    return { fetched: spells.length, created: toCreate.length, updated, rejected };
+    return { fetched: spells.length, created: toCreate.length, updated, unchanged, rejected };
   }, { timeout: SEED_WRITE_TIMEOUT_MS, maxWait: SEED_WRITE_TIMEOUT_MS });
 }
 
