@@ -127,7 +127,7 @@ describe('a campaign export', () => {
 
     expect(res.status).toBe(200);
     expect(res.headers['content-type']).toBe('application/zip');
-    expect(res.headers['content-disposition']).toBe('attachment; filename="Big_Maps-export.cozyvtt"');
+    expect(res.headers['content-disposition']).toBe('attachment; filename="Big_Maps-export.mistwarden"');
     expect(finishedAtFirstChunk).toBe(false);
     expect(finished()).toBe(true);
     // And it is a whole archive, picture included.

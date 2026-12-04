@@ -1,3 +1,4 @@
+// Modified for Mistwarden on 2026-12-04: campaign archives are exported as .mistwarden; .cozyvtt still imports.
 // Modified for Mistwarden on 2026-11-24: messages name Mistwarden.
 // ============================================
 // CampaignImportDialog
@@ -192,7 +193,7 @@ export default function CampaignImportDialog({
                 <>
                   <Upload className="w-10 h-10 text-brand-ink/50 mx-auto mb-3" />
                   <p className="text-sm font-medium text-stone-gray mb-1">
-                    Drop a <span className="font-mono text-brand-ink">.cozyvtt</span> file here
+                    Drop a <span className="font-mono text-brand-ink">.mistwarden</span> file here
                   </p>
                   <p className="text-xs text-warm-gray">or click to browse</p>
                 </>
@@ -201,7 +202,7 @@ export default function CampaignImportDialog({
             <input
               ref={fileInputRef}
               type="file"
-              accept=".cozyvtt,.zip"
+              accept=".mistwarden,.cozyvtt,.zip"
               className="hidden"
               onChange={(e) => {
                 const f = e.target.files?.[0];

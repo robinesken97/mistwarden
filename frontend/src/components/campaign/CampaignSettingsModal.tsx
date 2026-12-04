@@ -1,3 +1,4 @@
+// Modified for Mistwarden on 2026-12-04: campaign archives are exported as .mistwarden; .cozyvtt still imports.
 // ============================================
 // CampaignSettingsModal
 // GM-only slide-over panel for campaign settings
@@ -384,7 +385,7 @@ export default function CampaignSettingsModal({
       const outcome = await api.downloadCampaignExport(
         campaign.id,
         { includeAudio: exportIncludeAudio },
-        `${safeName}-export.cozyvtt`
+        `${safeName}-export.mistwarden`
       );
       if (outcome === 'saved') showToast('Campaign exported successfully', 'success');
     } catch (err) {
@@ -560,7 +561,7 @@ export default function CampaignSettingsModal({
                   Export Campaign
                 </div>
                 <p className="text-xs text-warm-gray">
-                  Download a <span className="font-mono">.cozyvtt</span> archive containing maps, creatures,
+                  Download a <span className="font-mono">.mistwarden</span> archive containing maps, creatures,
                   token templates, and all associated assets. Character data is not included for privacy.
                 </p>
 

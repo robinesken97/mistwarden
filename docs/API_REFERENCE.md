@@ -726,7 +726,7 @@ Copy a token template to another campaign. Requires GM role in both the source a
 
 ### `GET /api/campaigns/:campaignId/export`
 
-Export a campaign as a `.cozyvtt` ZIP archive. Requires GM role. Each user may export 20 campaigns an hour, and run one archive operation (export, import or preview) at a time; a request past either answers `429` with a `message` saying so.
+Export a campaign as a `.mistwarden` ZIP archive. Requires GM role. Each user may export 20 campaigns an hour, and run one archive operation (export, import or preview) at a time; a request past either answers `429` with a `message` saying so.
 
 **Query params:**
 - `includeAudio` — `true` to include audio assets (default: `false`): the tracks of the campaign's atmosphere periods and its ambient track. An import plays the imported copies.
@@ -738,7 +738,7 @@ Export a campaign as a `.cozyvtt` ZIP archive. Requires GM role. Each user may e
 
 ### `POST /api/campaigns/import/preview`
 
-Upload a `.cozyvtt` archive and return its manifest preview without creating anything. The app's import window reads the manifest in the browser and uses this route only for an archive it cannot read there. Requires authentication. Each user may preview 20 archives an hour, one archive operation at a time; past either answers `429`.
+Upload a `.mistwarden` (or older `.cozyvtt`) archive and return its manifest preview without creating anything. The app's import window reads the manifest in the browser and uses this route only for an archive it cannot read there. Requires authentication. Each user may preview 20 archives an hour, one archive operation at a time; past either answers `429`.
 
 **Request:** `multipart/form-data` with field `file` containing the archive, at most 500 MB; a larger one answers `413`. The bundled nginx gives this route and the import 512 MB, apart from `NGINX_MAX_BODY_SIZE`, and five minutes to answer.
 
@@ -766,10 +766,10 @@ Upload a `.cozyvtt` archive and return its manifest preview without creating any
 
 ### `POST /api/campaigns/import`
 
-Import a `.cozyvtt` archive and create a new campaign. Requires authentication; any signed-in user may import, and becomes the new campaign's GM. Each user may import 20 campaigns an hour, one archive operation at a time; past either answers `429`.
+Import a `.mistwarden` (or older `.cozyvtt`) archive and create a new campaign. Requires authentication; any signed-in user may import, and becomes the new campaign's GM. Each user may import 20 campaigns an hour, one archive operation at a time; past either answers `429`.
 
 **Request:** `multipart/form-data` with fields:
-- `file` — the `.cozyvtt` archive (required)
+- `file` — the `.mistwarden` or `.cozyvtt` archive (required)
 - `campaignName` — override the campaign name (optional, string)
 - `importTokens` — `false` to skip token import (optional, default `true`)
 

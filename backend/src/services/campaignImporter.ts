@@ -1,7 +1,7 @@
 // Modified for Mistwarden on 2026-11-24: messages name Mistwarden.
 /**
  * Campaign Import Service
- * Securely imports a .cozyvtt archive into a new campaign.
+ * Securely imports a .mistwarden (or older .cozyvtt) archive into a new campaign.
  *
  * Security mitigations:
  * - Path traversal: every entry path is checked, and files are written under

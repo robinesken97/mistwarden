@@ -320,7 +320,7 @@ tags:
   - name: Invitations
     description: Campaign invitation lifecycle (send, list, accept, decline)
   - name: Campaign Export/Import
-    description: Export and import campaigns as portable `.cozyvtt` archives
+    description: Export and import campaigns as portable `.mistwarden` archives (older `.cozyvtt` ones still import)
   - name: Messages
     description: Chat message history
   - name: Documents
@@ -12200,7 +12200,7 @@ paths:
       tags: [Campaign Export/Import]
       summary: Export campaign
       description: |
-        Export a campaign as a .cozyvtt ZIP archive (GM only). The archive is
+        Export a campaign as a .mistwarden ZIP archive (GM only). The archive is
         sent as it is made, with no `Content-Length`; asset files are stored
         in it uncompressed. Before anything is sent, the asset files' recorded
         sizes, the JSON files and the ZIP's own overhead are added up, and an
@@ -12261,7 +12261,7 @@ paths:
             ZIP archive, sent with `Content-Disposition: attachment` and a file
             name of the campaign's name (characters other than letters, digits,
             `_` and `-` replaced by `_`, cut to 50) followed by
-            `-export.cozyvtt`.
+            `-export.mistwarden`.
           content:
             application/zip:
               schema:
@@ -12336,7 +12336,7 @@ paths:
       tags: [Campaign Export/Import]
       summary: Preview import archive
       description: >-
-        Upload a .cozyvtt archive and return its manifest without creating
+        Upload a .mistwarden (or older .cozyvtt) archive and return its manifest without creating
         anything. Only `manifest.json` is read and validated. The app's import
         window reads the manifest in the browser and calls this only for an
         archive it cannot read there, so that the server says what is wrong
@@ -12344,7 +12344,7 @@ paths:
         and one archive operation at a time. The upload is one file in the `file` field, at most
         500 MB, accepted when its MIME type is `application/zip`,
         `application/x-zip-compressed` or `application/octet-stream`, or its
-        name ends in `.cozyvtt`. The archive must also be no larger than the
+        name ends in `.mistwarden` or `.cozyvtt`. The archive must also be no larger than the
         instance's `campaignExportSizeLimit` setting (500 MB; no route
         changes it, and a stored value above 500 MB counts as 500 MB), list
         no more than 1,000 files, and have a
@@ -12438,7 +12438,7 @@ paths:
       tags: [Campaign Export/Import]
       summary: Import campaign
       description: |
-        Upload a .cozyvtt archive and create a new campaign from it. Any
+        Upload a .mistwarden (or older .cozyvtt) archive and create a new campaign from it. Any
         signed-in user may call it; they become the new campaign's owner and
         GM. The upload rules are those of the preview route, and the
         `campaignExportSizeLimit` setting bounds both the archive and the

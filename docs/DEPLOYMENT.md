@@ -1118,7 +1118,7 @@ The Admin Panel shows the same numbers under **Settings → Upload Size Limits**
 
 ### Campaign Import and Export Limits
 
-A campaign archive (the `.cozyvtt` file made by **Export Campaign** and read by **Import**) can be up to 500 MB, and the server reads all of it. So each user may, in any hour:
+A campaign archive (the `.mistwarden` file made by **Export Campaign** and read by **Import**) can be up to 500 MB, and the server reads all of it. So each user may, in any hour:
 
 - preview 20 archives (the step where the import window shows what an archive holds),
 - import 20 campaigns,

@@ -67,7 +67,7 @@ All pictures are taken in the built-in practice campaign, whose map and pictures
 - Asset library: upload pictures and sound, or import a ZIP of pictures.
 - Campaign gallery: pictures filed in folders and shown to chosen players.
 - Documents (PDF, text, Markdown), personal notes, whispers and chat.
-- Campaign export/import as `.cozyvtt` archives (the gallery is not part of the export).
+- Campaign export/import as `.mistwarden` archives; older `.cozyvtt` archives still import (the gallery is not part of the export).
 
 ### Vision and fog
 - Fog of war by box, brush or lasso, with rounded edges and drifting mist (the mist can be set still or flat per device).
