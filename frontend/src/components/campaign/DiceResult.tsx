@@ -2,6 +2,7 @@ import { Fragment, type ReactNode } from 'react';
 import { motion } from 'framer-motion';
 import { Dices, User, Target, Lock } from 'lucide-react';
 import { StatusPill } from '@/components/ui';
+import { useCompactLayout } from '@/contexts/LayoutContext';
 import type { DiceRollDetail, DiceRolledEvent } from '@/types';
 import { cn } from '@/utils/cn';
 
@@ -23,6 +24,8 @@ interface DiceResultProps {
  */
 export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = false }: DiceResultProps) {
   const { userName, characterName, expression, result, breakdown, purpose, timestamp, secret } = roll;
+  // The phone's and the narrow tablet's log: tighter rows, so the sheet shows more of them.
+  const compact = useCompactLayout();
 
   /**
    * A roll is about a character or a creature; the person who pressed the
@@ -41,7 +44,7 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
   // initiative roll that keeps the real name in `characterName` is unchanged.
   const realName = roll.realName || null;
   const subject = realName ?? (characterName || userName || 'A deleted account');
-  const hiddenMark = realName && <span className="font-normal text-ink-muted"> (hidden)</span>;
+  const hiddenMark = realName && <span className="font-normal text-ink-muted">{'\u00a0'}(hidden)</span>;
   const attribution = characterName
     // Once the heading is a character, "(You)" would read as *being* them, so
     // the tag names the action instead: who pressed the button, not who it is.
@@ -126,66 +129,77 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
   };
 
   /**
-   * The Dice panel's log: one grid a roll, every cell on one axis. Line 1
-   * says whose it is and what for, the time beside it on the same baseline;
-   * line 2 the expression and its working, the dice as plain text with a
-   * dropped die struck through. The total stands right of both, centred over
-   * them, in a column three digits wide so totals line up down the log.
-   * Nothing is cut short: a long name, purpose or row of dice wraps.
+   * The Dice panel's log: one grid a roll. Line 1 says whose it is and what
+   * for; line 2 the expression and its working, the dice as plain text with
+   * a dropped die struck through. The right column holds the time, level
+   * with line 1, and under it the total (a crit's mark beside it), both
+   * flush with the row's right edge; the total is centred in the room the
+   * time leaves, so beside line 2 on a short row. Nothing is cut short: a
+   * long name, purpose or row of dice wraps, and a line never starts with
+   * the "·" or with a lone "(hidden)" or Secret mark.
    */
   if (dense) {
     const crits = [
       ...(isCriticalSuccess ? [{ shown: '🎉 Crit!', said: 'Critical success!', ink: 'text-success-ink' }] : []),
       ...(isCriticalFail ? [{ shown: '💥 Fumble!', said: 'Critical fail!', ink: 'text-danger-ink' }] : []),
     ];
+    // Your own roll's tag is read out and not shown: the line says whose it is already.
+    const shownAttribution = attribution && !isCurrentUser;
+    const dot = purpose && <span aria-hidden="true">{'\u00a0·'}</span>;
     return (
       <motion.div
         initial={{ opacity: 0, y: -10, scale: 0.95 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ duration: 0.3, ease: 'easeOut' }}
-        className={`grid grid-cols-[minmax(0,1fr)_auto_auto] items-baseline gap-x-u12 gap-y-u4 rounded-md border ${getBorderColor()} ${getBgColor()} px-u12 py-u8`}
+        className={cn(
+          'grid grid-cols-[minmax(0,1fr)_auto] gap-x-u12 gap-y-u4 rounded-md border',
+          getBorderColor(), getBgColor(),
+          compact ? 'px-u8 py-u4' : 'px-u12 py-u8'
+        )}
       >
-        {/* Your own roll's tag is read out and not shown: the line says whose it is already. */}
+        {/* No-break spaces keep the name's last word, "(hidden)" and the "·"
+            on one line, where a long word can still break; the Secret mark,
+            a box the browser would break before, goes in a span that does
+            not wrap, with the "·" when nothing else follows it. */}
         <div className="col-start-1 row-start-1 min-w-0 text-sm leading-5 text-ink-secondary [overflow-wrap:anywhere]">
           <span className="font-medium text-ink">{subject}</span>
           {hiddenMark}
-          {attribution && <span className={isCurrentUser ? 'sr-only' : undefined}> {attribution}</span>}
           {secret && (
-            <>
-              {' '}
+            <span className="whitespace-nowrap">
+              {'\u00a0'}
               <span title={secretTitle} className="inline-block align-top">
                 <StatusPill tone="muted" icon={Lock}>
                   Secret
                   {secretWhose && <span className="sr-only">{secretWhose}</span>}
                 </StatusPill>
               </span>
-            </>
-          )}
-          {purpose && (
-            <span>
-              {/* The dot goes to the next line with the purpose, never alone at the end of one. */}
-              {' '}
-              <span aria-hidden="true">·{'\u00a0'}</span>
-              {purpose}
+              {!shownAttribution && dot}
             </span>
           )}
+          {attribution && <span className={isCurrentUser ? 'sr-only' : undefined}> {attribution}</span>}
+          {(!secret || shownAttribution) && dot}
+          {purpose && <> {purpose}</>}
         </div>
-        <span className="col-start-2 row-start-1 whitespace-nowrap text-xs text-ink-muted">{formatTimestamp(timestamp)}</span>
-        <div className="col-span-2 col-start-1 row-start-2 min-w-0 font-mono text-sm leading-5 [overflow-wrap:anywhere]">
+        <div className="col-start-1 row-start-2 min-w-0 font-mono text-sm leading-5 [overflow-wrap:anywhere]">
           <span className="text-ink">{expression}</span>
           {' '}
           <span className="text-ink-secondary">{workingOf(breakdown?.formula, detail)}</span>
-          {crits.map((crit) => (
-            <span key={crit.said} className={`ml-u8 whitespace-nowrap font-sans text-sm font-bold ${crit.ink}`}>
-              <span aria-hidden="true">{crit.shown}</span>
-              <span className="sr-only">{crit.said}</span>
-            </span>
-          ))}
         </div>
-        <span className={`col-start-3 row-span-2 row-start-1 min-w-[3ch] self-center text-right text-2xl leading-8 font-bold tabular-nums ${getResultColor()}`}>
-          <span className="sr-only">= </span>
-          {result}
-        </span>
+        <div className="col-start-2 row-span-2 row-start-1 grid grid-rows-[auto_1fr] justify-items-end">
+          <span className="whitespace-nowrap text-xs leading-5 text-ink-muted">{formatTimestamp(timestamp)}</span>
+          <span className="flex items-baseline gap-u8 self-center">
+            {crits.map((crit) => (
+              <span key={crit.said} className={`whitespace-nowrap text-sm font-bold ${crit.ink}`}>
+                <span aria-hidden="true">{crit.shown}</span>
+                <span className="sr-only">{crit.said}</span>
+              </span>
+            ))}
+            <span className={cn('min-w-[3ch] text-right leading-6 font-bold tabular-nums', compact ? 'text-[22px]' : 'text-2xl', getResultColor())}>
+              <span className="sr-only">= </span>
+              {result}
+            </span>
+          </span>
+        </div>
       </motion.div>
     );
   }
