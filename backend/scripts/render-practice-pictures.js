@@ -7,8 +7,9 @@
 //
 //   node scripts/render-practice-pictures.js
 //
-// The map is 24 x 18 squares of 70 px. Its walls, doors, light, fog and
-// tokens are set in services/practiceCampaign.ts and follow this layout.
+// The courtyard is 24 x 18 squares of 70 px, the wilds 20 x 15. Their walls,
+// doors, light, fog and tokens are set in services/practiceCampaign.ts and
+// follow this layout.
 
 const path = require('path');
 const sharp = require('sharp');
@@ -80,6 +81,9 @@ function mapSvg() {
   s += '<rect x="84" y="630" width="16" height="70" fill="#7a5530" transform="rotate(35 84 700)"/>';
   s += '<rect x="1134" y="280" width="62" height="10" fill="#7a5530" transform="rotate(20 1134 280)"/>';
   s += '<rect x="1330" y="586" width="70" height="18" fill="#7a5530" stroke="#3e2a14" stroke-width="3"/>';
+  // The storehouse window, and the cellar's locked back door in the east wall.
+  s += '<rect x="1110" y="420" width="20" height="70" fill="#a9d4ea" stroke="#3e2a14" stroke-width="3"/>';
+  s += '<rect x="1601" y="840" width="18" height="70" fill="#7a5530" stroke="#3e2a14" stroke-width="3"/><circle cx="1610" cy="875" r="5" fill="#d8b24a"/>';
   // A well in the courtyard, crates and barrels in the storehouse, stairs down in the cellar's corner.
   s += '<circle cx="560" cy="630" r="58" fill="#6e6a62"/><circle cx="560" cy="630" r="38" fill="#24303a"/>';
   s += crate(1500, 120) + crate(1440, 120) + crate(1500, 180) + crate(1180, 460);
@@ -113,9 +117,82 @@ function noticeSvg() {
     '</g></svg>';
 }
 
+// The wilds: a meadow with a river and a ford, a stone ring, a camp and woods; a hex grid is laid over it.
+const WW = 20 * SQ;
+const WH = 15 * SQ;
+
+function tree(x, y, r) {
+  return `<circle cx="${x}" cy="${y}" r="${r}" fill="#2f5a26"/><circle cx="${x - r * 0.3}" cy="${y - r * 0.3}" r="${r * 0.6}" fill="#3d7030"/>`;
+}
+
+function wildsSvg() {
+  let s = `<svg xmlns="http://www.w3.org/2000/svg" width="${WW}" height="${WH}" viewBox="0 0 ${WW} ${WH}">`;
+  s += `<rect width="${WW}" height="${WH}" fill="#6f8f4a"/>`;
+  // Patches of darker and lighter grass.
+  for (let i = 0; i < 60; i++) {
+    const x = rand() * WW;
+    const y = rand() * WH;
+    s += `<ellipse cx="${x}" cy="${y}" rx="${40 + rand() * 60}" ry="${25 + rand() * 40}" fill="${rand() < 0.5 ? '#668544' : '#7a9a52'}"/>`;
+  }
+  // The river from the north edge to the south, with a ford of stones.
+  s += '<path d="M 980 0 C 900 200, 1080 380, 960 560 S 820 860, 900 1050" fill="none" stroke="#3f6f8f" stroke-width="90"/>';
+  s += '<path d="M 980 0 C 900 200, 1080 380, 960 560 S 820 860, 900 1050" fill="none" stroke="#5b8fb0" stroke-width="50"/>';
+  for (const [x, y] of [[900, 590], [940, 570], [985, 560], [1020, 575], [880, 610]]) {
+    s += `<ellipse cx="${x}" cy="${y}" rx="22" ry="16" fill="#9a958a" stroke="#5f5a52" stroke-width="3"/>`;
+  }
+  // A path from the west edge to the ford.
+  s += '<path d="M 0 640 C 200 600, 500 680, 860 600" fill="none" stroke="#a6916a" stroke-width="44"/>';
+  // The stone ring in the north-west.
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    s += `<rect x="${330 + Math.cos(a) * 120 - 14}" y="${270 + Math.sin(a) * 120 - 20}" width="28" height="40" rx="6" fill="#8d8a84" stroke="#4e4c48" stroke-width="3"/>`;
+  }
+  s += '<circle cx="330" cy="270" r="40" fill="#7d8f62"/>';
+  // The camp in the south-west: a fire and two tents.
+  s += '<circle cx="380" cy="860" r="26" fill="#5a4636"/><circle cx="380" cy="860" r="14" fill="#e0812c"/>';
+  s += '<polygon points="230,800 290,800 260,750" fill="#b7a27a" stroke="#6e5a38" stroke-width="4"/>';
+  s += '<polygon points="470,920 540,920 505,862" fill="#b7a27a" stroke="#6e5a38" stroke-width="4"/>';
+  // Woods along the east edge and in the north-east, a few trees elsewhere.
+  for (let i = 0; i < 40; i++) {
+    s += tree(1120 + rand() * 260, rand() * WH, 28 + rand() * 18);
+  }
+  for (const [x, y] of [[620, 120], [700, 180], [150, 480], [640, 980], [760, 900], [120, 1000]]) s += tree(x, y, 34);
+  // Reeds by the river bank in the south.
+  for (let i = 0; i < 30; i++) {
+    const x = 760 + rand() * 120;
+    const y = 760 + rand() * 200;
+    s += `<line x1="${x}" y1="${y}" x2="${x + 4}" y2="${y - 26}" stroke="#4d6b2e" stroke-width="4"/>`;
+  }
+  s += '</svg>';
+  return s;
+}
+
+// A sketch of the wilds, a second handout, filed in another gallery folder.
+function sketchSvg() {
+  const w = 900;
+  const h = 600;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">` +
+    `<rect width="${w}" height="${h}" fill="#e9dcbc"/>` +
+    '<rect x="20" y="20" width="860" height="560" fill="none" stroke="#7a5d3a" stroke-width="4" stroke-dasharray="14 8"/>' +
+    '<g fill="none" stroke="#4a3a28" stroke-width="4" stroke-linecap="round">' +
+    '<path d="M 620 40 C 570 140, 680 230, 600 320 S 520 480, 560 560"/>' +
+    '<path d="M 40 380 C 160 350, 330 410, 560 350"/>' +
+    '<circle cx="220" cy="180" r="70"/>' +
+    '</g>' +
+    '<g font-family="Georgia, \'Times New Roman\', serif" fill="#4a3a28" text-anchor="middle">' +
+    '<text x="450" y="70" font-size="40" font-weight="bold">The Wilds</text>' +
+    '<text x="220" y="290" font-size="24">stone ring</text>' +
+    '<text x="250" y="470" font-size="24">camp</text>' +
+    '<text x="700" y="380" font-size="24">ford</text>' +
+    '<text x="780" y="200" font-size="24">woods</text>' +
+    '</g></svg>';
+}
+
 async function main() {
   await sharp(Buffer.from(mapSvg())).png({ compressionLevel: 9, palette: true, quality: 90 }).toFile(path.join(OUT, 'courtyard.png'));
   await sharp(Buffer.from(noticeSvg())).png({ compressionLevel: 9, palette: true, quality: 90 }).toFile(path.join(OUT, 'practice-notice.png'));
+  await sharp(Buffer.from(wildsSvg())).png({ compressionLevel: 9, palette: true, quality: 90 }).toFile(path.join(OUT, 'wilds.png'));
+  await sharp(Buffer.from(sketchSvg())).png({ compressionLevel: 9, palette: true, quality: 90 }).toFile(path.join(OUT, 'practice-sketch.png'));
 }
 
 main().catch((error) => {

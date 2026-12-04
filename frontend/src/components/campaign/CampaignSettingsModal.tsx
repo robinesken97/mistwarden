@@ -603,7 +603,7 @@ export default function CampaignSettingsModal({
                     Practice campaign
                   </div>
                   <p className="text-xs text-warm-gray">
-                    Puts the map, tokens, fog, notes and gallery back as they were. Members and their characters stay.
+                    Puts the scenes, tokens, fog, notes, gallery, past sessions, token templates, atmosphere and handbook back as they were. Members and their characters stay. Invite a second account first, and the reset gives that player a token and a picture to try.
                   </p>
                   <Button
                     type="button"
@@ -966,7 +966,7 @@ export default function CampaignSettingsModal({
       <ConfirmDialog
         isOpen={showResetConfirm}
         title="Reset practice campaign"
-        message={`Reset "${campaign.name}"? Its maps, tokens, drawings, spell areas, notes, gallery and initiative order start over, and the dice history is cleared. Members and their characters stay.`}
+        message={`Reset "${campaign.name}"? Its scenes, tokens, drawings, spell areas, notes, gallery, past sessions, token templates, atmosphere and initiative order start over, the handbook's text is put back, and the dice history is cleared. Members and their characters stay; a session still open stays too.`}
         confirmLabel="Reset"
         cancelLabel="Cancel"
         variant="danger"

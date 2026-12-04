@@ -452,11 +452,12 @@ assert.equal(practice.campaign.isPractice, true);
 assert.equal((await rest<{ campaign: { id: string } }>('POST', '/api/campaigns/practice')).campaign.id, practice.campaign.id);
 const practiceId = practice.campaign.id;
 const { map: practiceMap } = await rest<{ map: { imageUrl: string; tokens: unknown[] } }>('GET', `/api/campaigns/${practiceId}/maps/${practice.campaign.currentMapId}`);
-assert.equal(practiceMap.tokens.length, 5);
+// Not counted: the practice content grows with the app (backend practiceCampaignCoverage.e2e.test.ts checks it).
+assert.ok(practiceMap.tokens.length > 0, 'the practice map has no tokens');
 await rest('GET', practiceMap.imageUrl);
 const practicePictures = await rest<{ pictures: Array<{ url: string }> }>('GET', `/api/campaigns/${practiceId}/gallery`);
-assert.equal(practicePictures.pictures.length, 1);
-await rest('GET', practicePictures.pictures[0].url);
+assert.ok(practicePictures.pictures.length > 0, 'the practice gallery is empty');
+for (const picture of practicePictures.pictures) await rest('GET', picture.url);
 const { mapId: resetMapId } = await rest<{ mapId: string }>('POST', `/api/campaigns/${practiceId}/practice/reset`);
 assert.notEqual(resetMapId, practice.campaign.currentMapId);
 await rest('DELETE', `/api/campaigns/${practiceId}`);

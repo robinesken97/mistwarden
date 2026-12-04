@@ -47,7 +47,7 @@ The pictures in the repository are Mistwarden's own work, except the token symbo
 - `assets/default-logo.png` and `frontend/public/default-logo.png`: the logo
 - `frontend/public/default-mascot.png`: the mascot
 - `frontend/public/favicon.svg`, `frontend/public/favicon-32.png`, `frontend/public/favicon-192.png`, `frontend/public/icon-512.png` and `frontend/public/apple-touch-icon.png`: the app's icons, which a browser shows in a tab or on a home screen
-- `backend/assets/practice/courtyard.png` and `backend/assets/practice/practice-notice.png`: the practice campaign's map and handout, Mistwarden's own work, drawn as SVG by `backend/scripts/render-practice-pictures.js` (2026-11-28)
+- `backend/assets/practice/courtyard.png`, `backend/assets/practice/practice-notice.png`, `backend/assets/practice/wilds.png` and `backend/assets/practice/practice-sketch.png`: the practice campaign's maps and handouts, Mistwarden's own work, drawn as SVG by `backend/scripts/render-practice-pictures.js` (2026-11-28, 2026-12-04); `backend/assets/practice/practice-handbook.md`, its sample document, Mistwarden's own text (2026-12-04)
 - `docs/screenshots/character-sheet-5e.png`, `docs/screenshots/fog-lighting.png`, `docs/screenshots/gallery.png`, `docs/screenshots/gm-tools.png`, `docs/screenshots/map-table.png`, `docs/screenshots/phone-layout.png`, `docs/screenshots/scenes.png`, `docs/screenshots/spell-area.png`, `docs/screenshots/stat-blocks.png`, `docs/screenshots/tablet-layout.png`: screenshots of Mistwarden showing the practice campaign above (2026-11-28, 2026-11-29); the token symbols in them are from game-icons.net, credited below
 
 ### Token symbols

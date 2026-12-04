@@ -129,7 +129,7 @@ export const GM_TOUR: readonly TourStep[] = [
     id: 'assign',
     title: 'Give a token to a player',
     body: 'The Token Roster lists the tokens on this map. Edit one and choose who controls it: that player can then move it. A player has to join the campaign first, through Invite Player at the top of Party.',
-    task: 'Invite a second account, then edit the Scout and make that player its controller.',
+    task: 'Invite a second account, then edit the Scout and make that player its controller. Or reset the practice campaign: the reset gives that player Practice Hero in the wilds.',
     targets: ['token-roster'],
     openers: PARTY,
   },

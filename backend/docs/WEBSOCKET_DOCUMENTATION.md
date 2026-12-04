@@ -1405,7 +1405,7 @@ _Sent to: map readers are every member while the map is the one the campaign is 
 | `areas:cleared` | Map readers, as their role sees it | `mapAreas.ts` |
 | `areas:state` | Map readers, as their role sees it; the sender | `areas.ts` |
 | `atmosphere.audio.updated` | The campaign | `atmosphereAudio.ts` |
-| `atmosphere.effect.updated` | The campaign | `atmosphereAudio.ts` |
+| `atmosphere.effect.updated` | The campaign | `campaigns.ts` |
 | `authenticated` | The sender | `events.ts` |
 | `campaign.access.revoked` | One socket | `utils.ts` |
 | `campaign.dm.transferred` | The campaign | `campaigns.ts` |
@@ -1456,7 +1456,7 @@ _Sent to: map readers are every member while the map is the one the campaign is 
 | `token:disappeared` | Members the handler picks | `tokens.ts` |
 | `user.joined` | The campaign but the sender | `events.ts` |
 | `user.left` | The campaign but the sender | `events.ts` |
-| `vibe.settings.updated` | The campaign | `vibeSave.ts` |
+| `vibe.settings.updated` | The campaign | `campaigns.ts` |
 | `vibe.updated` | The campaign | `vibeSave.ts` |
 | `wall:added` | Map readers, as their role sees it | `walls.ts` |
 | `wall:removed` | Map readers | `walls.ts` |
