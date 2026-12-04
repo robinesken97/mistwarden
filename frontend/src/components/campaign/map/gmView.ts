@@ -2,11 +2,12 @@
 // The GM's own view of the map: two device settings, offered in the Grid
 // card, that change only the GM's screen.
 //
-// Markers: the wall and window lines, wall endpoints and light icons. Off,
-// the picture shows through; the doors stay, as the GM opens them by
-// clicking, and a wall or light tool shows its markers whatever this says.
+// Markers: the wall and window lines, wall endpoints and light icons. Off
+// unless turned on, so the picture shows through; the doors stay, as the GM
+// opens them by clicking, and a wall or light tool shows its markers
+// whatever this says.
 //
-// Lighting preview: the map as its lights fall on it, dark where nothing
+// Lighting preview: the map as its lights fall on it, dimmed where nothing
 // lights it, without the hidden-fog tint and without looking through any
 // token. Nothing is recorded as explored (MapCanvas).
 // ============================================
@@ -18,8 +19,8 @@ export const GM_LIGHTING_PREVIEW_KEY = 'mistwarden.gmLightingPreview';
 /** Sent when either choice changes, so the map redraws without a reload. */
 export const GM_VIEW_EVENT = 'mistwarden:gmview';
 
-/** This device's choice; markers shown unless it was turned off. */
-export const gmMarkersShown = (): boolean => optionalStorage.getItem(GM_MARKERS_KEY) !== 'off';
+/** This device's choice; markers hidden unless it was turned on. */
+export const gmMarkersShown = (): boolean => optionalStorage.getItem(GM_MARKERS_KEY) === 'on';
 
 export function setGmMarkersShown(on: boolean): void {
   optionalStorage.setItem(GM_MARKERS_KEY, on ? 'on' : 'off');

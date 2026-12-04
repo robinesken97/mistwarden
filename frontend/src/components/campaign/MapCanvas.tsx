@@ -2035,8 +2035,11 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
    * The visibility rule's inputs for a set of viewer tokens on this map, from
    * the memoized raycasts. The token layer (what to draw in preview), the
    * lighting layer and the door filter all ask this, so they cannot disagree.
+   * `seesAll` is the GM's lighting preview, which has no viewer: every light a
+   * token carries counts, still only those a player could be sent (visible, on
+   * the material plane), as a light on a hidden token never shines for one.
    */
-  const ruleFor = useCallback((myTokens: readonly Token[], viewport: Viewport, held: ReadonlyMap<string, Position> | null = null) => {
+  const ruleFor = useCallback((myTokens: readonly Token[], viewport: Viewport, held: ReadonlyMap<string, Position> | null = null, seesAll = false) => {
     const globalIllumination = currentMap?.globalIllumination ?? true;
     const inside: InsideFn = (p, poly) => poly.points.length >= 3 && isPointVisible(p, poly);
     // Lights tokens carry, at their centres. Like sight, a light moves when
@@ -2063,7 +2066,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     // A carried light shines for this viewer only while its bearer is theirs
     // or in their line of sight (carriedLightCounts): what the server counts.
     const mine = new Set(myTokens.map((t) => t.id));
-    const keep = candidates.map((l, i) => i < mapLights.length
+    const keep = candidates.map((l, i) => seesAll || i < mapLights.length
       || carriedLightCounts(mine.has(bearers[i - mapLights.length].id), l, viewers, inside));
     const enabledLights = carried.length > 0 ? candidates.filter((_, i) => keep[i]) : candidates;
     const vision = carried.length > 0 ? { ...all, lightVision: all.lightVision.filter((_, i) => keep[i]) } : all;
@@ -2223,9 +2226,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       // 4b. The GM's lighting preview: the map as its lights fall, looking
       //     through no token, so nothing is explored. On this layer, under the
       //     tokens, so the GM's tokens, hidden ones too, stay in view over it.
-      //     Token-carried lights count only for a viewer, so none shine here.
+      //     Carried lights shine where their tokens stand, not where a drag
+      //     holds them: following a drag would redraw this layer every frame.
       if (lightPreview) {
-        const rule = ruleFor([], viewport);
+        const rule = ruleFor([], viewport, null, true);
         drawDynamicLighting(ctx, {
           myTokens: [],
           enabledLights: rule.enabledLights,
@@ -2242,6 +2246,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           memoryCanvas: memoryOffscreenRef,
           dpr,
           compositeCache: lightingCompositeRef,
+          gmPreview: true,
         }, viewport);
       }
     });
@@ -5202,7 +5207,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       <Binary label="Grid" off="Hidden" on="Shown" value={showGrid} onChange={setShowGrid} />
       {isGM && (<>
         <Binary label="Markers" off="Hidden" on="Shown" value={gmMarkers} onChange={setGmMarkersShown} />
-        <Help>Walls and lights. Doors stay, and a wall or light tool shows its own.</Help>
+        <Help>Walls and lights. Doors always show, and a wall or light tool shows its own.</Help>
         {currentMap?.lightingEnabled && (<>
           <Binary label="Lighting preview" value={gmLightPreviewOn} onChange={setGmLightingPreview} />
           <Help>The map as its lights fall, without the fog tint.</Help>

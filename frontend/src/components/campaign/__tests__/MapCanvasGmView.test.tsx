@@ -19,6 +19,8 @@ const h = vi.hoisted(() => {
   const state = {
     userRole: 'GM' as string,
     currentMap: null as unknown,
+    /** The GM has this map open to prepare while the table is on another. */
+    preparing: false,
   };
   const handlers = new Map<string, Set<(data: never) => void>>();
   const sent: Array<[string, unknown]> = [];
@@ -62,8 +64,9 @@ vi.mock('@/contexts/CampaignContext', async () => {
     useCampaign: () => {
       useSyncExternalStore(h.subscribe, h.snapshot);
       return {
-        currentMap: h.state.currentMap,
+        currentMap: h.state.preparing ? { id: 'map-table' } : h.state.currentMap,
         viewedMap: h.state.currentMap,
+        isPreparing: h.state.preparing,
         setCurrentMap: noop,
         ...mapActions,
         userRole: h.state.userRole,
@@ -217,7 +220,7 @@ beforeEach(() => {
   h.sent.length = 0;
   h.handlers.clear();
   useGameStore.getState().setTokens([]);
-  h.set({ userRole: 'GM', currentMap: mapWith(MARKED) });
+  h.set({ userRole: 'GM', currentMap: mapWith(MARKED), preparing: false });
 });
 
 afterEach(() => {
@@ -243,21 +246,20 @@ async function shown(...tokens: Token[]) {
 }
 
 describe('Markers', () => {
-  it('are shown by default: every wall line and the light icons', async () => {
-    await shown();
-    expect(lastWalls()).toMatchObject({ isGM: true, showMarkers: true });
-    expect(drawLightIcons).toHaveBeenCalled();
-  });
-
-  it('hidden, leave out the GM\'s wall lines and light icons, and keep the doors', async () => {
-    window.localStorage.setItem('mistwarden.gmMarkers', 'off');
+  it('are hidden by default: no wall lines but the doors, and no light icons', async () => {
     await shown();
     expect(lastWalls()).toMatchObject({ isGM: true, showMarkers: false });
     expect(drawLightIcons).not.toHaveBeenCalled();
   });
 
+  it('turned on, show every wall line and the light icons', async () => {
+    window.localStorage.setItem('mistwarden.gmMarkers', 'on');
+    await shown();
+    expect(lastWalls()).toMatchObject({ isGM: true, showMarkers: true });
+    expect(drawLightIcons).toHaveBeenCalled();
+  });
+
   it('show anyway while a wall tool is up, which must show what it edits', async () => {
-    window.localStorage.setItem('mistwarden.gmMarkers', 'off');
     await shown();
     gmMode('Walls', 'Select');
     await nextFrame();
@@ -265,7 +267,6 @@ describe('Markers', () => {
   });
 
   it('show anyway while a light tool is up', async () => {
-    window.localStorage.setItem('mistwarden.gmMarkers', 'off');
     await shown();
     expect(drawLightIcons).not.toHaveBeenCalled();
     gmMode('Lights', 'Select');
@@ -273,20 +274,20 @@ describe('Markers', () => {
     expect(drawLightIcons).toHaveBeenCalled();
   });
 
-  it('turn off and on from the Grid card and with W, on this device', async () => {
+  it('turn on and off from the Grid card and with W, on this device', async () => {
     await shown();
-    choose('Markers', 'Hidden', openGrid());
+    choose('Markers', 'Shown', openGrid());
     await nextFrame();
-    expect(window.localStorage.getItem('mistwarden.gmMarkers')).toBe('off');
-    expect(lastWalls()).toMatchObject({ showMarkers: false });
+    expect(window.localStorage.getItem('mistwarden.gmMarkers')).toBe('on');
+    expect(lastWalls()).toMatchObject({ showMarkers: true });
     fireEvent.keyDown(document, { key: 'Escape' });
     // As after a click on the map: its focus stop has the keyboard.
     const map = screen.getByRole('application', { name: 'Map' });
     map.focus();
     fireEvent.keyDown(map, { key: 'w' });
     await nextFrame();
-    expect(window.localStorage.getItem('mistwarden.gmMarkers')).toBe('on');
-    expect(lastWalls()).toMatchObject({ showMarkers: true });
+    expect(window.localStorage.getItem('mistwarden.gmMarkers')).toBe('off');
+    expect(lastWalls()).toMatchObject({ showMarkers: false });
   });
 });
 
@@ -312,6 +313,7 @@ describe('Lighting preview', () => {
     expect(state.myTokens).toEqual([]);
     expect(state.tokenVision).toEqual([]);
     expect(state.explored).toBeNull();
+    expect(state.gmPreview).toBe(true);
     expect(state.tokenSight).toHaveLength(1);
     expect(state.tokenSight[0].poly.points).toEqual([{ x: 0, y: 0 }, { x: 1000, y: 0 }, { x: 1000, y: 1000 }, { x: 0, y: 1000 }]);
     expect(state.enabledLights.map((l) => l.id)).toEqual(['l1']);
@@ -319,6 +321,44 @@ describe('Lighting preview', () => {
     act(() => { useGameStore.getState().setTokens([token('tok-a', 'A', 6, 5)]); });
     await nextFrame();
     expect(vi.mocked(drawFog).mock.calls.some(([, s]) => s.isGM)).toBe(false);
+    expect(h.sent.filter(([event]) => event === 'exploration:reveal')).toEqual([]);
+  });
+
+  it('does nothing on a map without lighting, though turned on here: the fog tint is back', async () => {
+    window.localStorage.setItem('mistwarden.gmLightingPreview', 'on');
+    h.set({ currentMap: mapWith({ ...MARKED, lightingEnabled: false, fogEnabled: true }) });
+    await shown(token('tok-a', 'A', 5, 5));
+    expect(drawDynamicLighting).not.toHaveBeenCalled();
+    expect(vi.mocked(drawFog).mock.calls.some(([, state]) => state.isGM)).toBe(true);
+  });
+
+  // A player is sent a carried light only with its token: visible, on the
+  // material plane. The preview counts those, with no viewer to see them.
+  it('counts the lights tokens carry, but not one on a hidden token', async () => {
+    window.localStorage.setItem('mistwarden.gmLightingPreview', 'on');
+    const torch = { brightRadius: 4, dimRadius: 8, color: '#ffcc66', enabled: true };
+    const bearer = { ...token('bearer', 'Bearer', 2, 2), light: torch } as Token;
+    const hidden = { ...token('sneak', 'Sneak', 9, 9), light: torch, visible: false } as Token;
+    await shown(bearer, hidden);
+    const [, state] = last(vi.mocked(drawDynamicLighting).mock.calls);
+    expect(state.gmPreview).toBe(true);
+    expect(state.enabledLights.map((l) => l.id)).toEqual(['l1', 'carried:bearer']);
+    expect(state.lightVision).toHaveLength(2);
+  });
+
+  // Open to prepare: Player Preview is off there, these two are not.
+  it('and Markers work on a map open to prepare', async () => {
+    h.set({ preparing: true });
+    await shown(token('tok-a', 'A', 5, 5));
+    const grid = openGrid();
+    choose('Lighting preview', 'On', grid);
+    choose('Markers', 'Shown', grid);
+    await nextFrame();
+    const [ctx, state] = last(vi.mocked(drawDynamicLighting).mock.calls);
+    expect(ctx.canvas).toBe(terrain());
+    expect(state).toMatchObject({ myTokens: [], gmPreview: true, explored: null });
+    expect(lastWalls()).toMatchObject({ isGM: true, showMarkers: true });
+    expect(drawLightIcons).toHaveBeenCalled();
     expect(h.sent.filter(([event]) => event === 'exploration:reveal')).toEqual([]);
   });
 
@@ -332,7 +372,7 @@ describe('Lighting preview', () => {
 
   it('changes nothing on a player\'s screen, nor do Markers', async () => {
     window.localStorage.setItem('mistwarden.gmLightingPreview', 'on');
-    window.localStorage.setItem('mistwarden.gmMarkers', 'off');
+    window.localStorage.setItem('mistwarden.gmMarkers', 'on');
     h.set({ userRole: 'PLAYER' });
     const mine = { ...token('tok-me', 'Me', 5, 5), controlledBy: 'me' } as Token;
     await shown(mine);
@@ -342,6 +382,7 @@ describe('Lighting preview', () => {
     const [ctx, state] = last(vi.mocked(drawDynamicLighting).mock.calls);
     expect(ctx.canvas).not.toBe(terrain());
     expect(state.myTokens.map((t) => t.id)).toEqual(['tok-me']);
+    expect(state.gmPreview).toBeUndefined();
     expect(lastWalls()).toMatchObject({ isGM: false });
   });
 });

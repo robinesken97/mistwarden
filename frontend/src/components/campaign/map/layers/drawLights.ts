@@ -69,7 +69,16 @@ export interface LightingDrawState {
    * repaints the overlay without drawing them again.
    */
   compositeCache: CompositeHolder;
+  /**
+   * The GM's lighting preview (map/gmView.ts): no viewer token, the whole map
+   * passed as the one sight, and the darkness drawn at GM_PREVIEW_DARKNESS_ALPHA
+   * so unlit ground stays readable. Never set for a player.
+   */
+  gmPreview?: boolean;
 }
+
+/** How dark the GM's lighting preview draws unlit ground: lit and dark tell apart, and both show. */
+export const GM_PREVIEW_DARKNESS_ALPHA = 0.6;
 
 /**
  * What the map-space lighting composite is made from, compared by value from
@@ -166,10 +175,9 @@ export function drawDynamicLighting(
 ): void {
   const { w: mapWidthPx, h: mapHeightPx } = mapSizePx(viewport);
 
-  if (state.tokenSight.length === 0) {
+  if (state.myTokens.length === 0 && !state.gmPreview) {
     // Nobody on the map to look through: full darkness, whatever the lights.
     // A light is not a viewer, and the server sends this player nothing.
-    // (The GM's lighting preview has no tokens but one sight, the whole map.)
     ctx.save();
     ctx.fillStyle = 'rgba(15, 12, 25, 1)';
     ctx.fillRect(0, 0, mapWidthPx, mapHeightPx);
@@ -255,7 +263,9 @@ export function drawDynamicLighting(
   const band = (3 * DARKNESS_BLUR_CSS_PX) / viewport.zoom;
   const innerWidth = Math.max(0, mapWidthPx - 2 * band);
   const innerHeight = Math.max(0, mapHeightPx - 2 * band);
+  const darkness = state.gmPreview ? GM_PREVIEW_DARKNESS_ALPHA : 1;
   ctx.save();
+  ctx.globalAlpha = darkness;
   ctx.beginPath();
   ctx.rect(band, band, innerWidth, innerHeight);
   ctx.clip();
@@ -265,6 +275,7 @@ export function drawDynamicLighting(
   ctx.restore();
 
   ctx.save();
+  ctx.globalAlpha = darkness;
   ctx.beginPath();
   ctx.rect(0, 0, mapWidthPx, mapHeightPx);
   ctx.rect(band, band, innerWidth, innerHeight);
