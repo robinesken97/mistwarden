@@ -1,21 +1,35 @@
 // Added for Mistwarden on 2026-11-28.
 /**
- * The practice campaign: one per user, opened from the dashboard, with a
- * small map that has something of everything to try, and a reset that puts
- * it back as it was.
+ * The practice campaign: one per user, opened from the dashboard, with
+ * something of every feature to try, and a reset that puts it back as it
+ * was. Two scenes: the courtyard (square grid, walls, doors, a light, fog,
+ * one spell area of each element) and the wilds (hex grid, hidden, obscured
+ * and object tokens, a rider on a mount, conditions, temporary hit points,
+ * the spirit plane, drawings, the other spell area shapes), and a scene
+ * template on a flat-topped hex grid. Besides them: the sample character,
+ * a note, a past session with notes, two gallery pictures in two folders, a
+ * document, token templates, a weather effect and a vibe. The coverage test
+ * (practiceCampaignCoverage.e2e.test.ts) fails when a kind of thing the app
+ * knows is missing here.
  *
  * Its content goes through the checks every other way in goes through: the
- * campaign's fields through the create schema, the map, its tokens, walls,
- * doors, light, fog and spell areas through the campaign importer's
- * prepareMap (which holds each to what the map, token, wall, light and area
- * routes store), the
- * character through its game system's sheet schema, the note and the
- * gallery picture through their routes' schemas. Anything any of them would
+ * campaign's fields through the create and update schemas, each map, its
+ * tokens, walls, doors, light, fog, drawings and spell areas through the
+ * campaign importer's prepareMap (which holds each to what the map, token,
+ * wall, light, drawing and area routes store), the token links the importer
+ * leaves out (character, controller, mount) through the token checks and
+ * the mount rules, the character through its game system's sheet schema,
+ * and the note, session notes, gallery pictures, document and token
+ * templates through their routes' schemas. Anything any of them would
  * change or leave out stops the build, so what is stored is what is written
- * below. The pictures are bundled with the backend (assets/practice, drawn
- * by scripts/render-practice-pictures.js) and stored as the ZIP import
- * stores a picture: copied into the campaign's uploads folder, written again
- * by sharp, with a thumbnail.
+ * below. The pictures and the document are bundled with the backend
+ * (assets/practice; the pictures drawn by scripts/render-practice-pictures.js)
+ * and stored as the ZIP import stores a file: copied into the campaign's
+ * uploads folder, a picture written again by sharp, with a thumbnail.
+ *
+ * What depends on a player (Practice Hero's token in the wilds given to
+ * them, the sketch shown to them) is set only when the campaign has a
+ * player when it is made or reset; without one it is left out.
  *
  * Only the server sets Campaign.isPractice, here; no route writes it and an
  * import never carries it.
@@ -24,16 +38,24 @@
 import { randomUUID } from 'crypto';
 import fs from 'fs/promises';
 import path from 'path';
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
-import { CreateCampaignSchema } from '../validators/campaigns';
+import { z } from 'zod';
+import { CreateCampaignSchema, UpdateCampaignSchema } from '../validators/campaigns';
 import { CreatePersonalNoteSchema } from '../validators/personalNotes';
-import { AddGalleryPictureSchema } from '../validators/gallery';
+import { AddGalleryPictureSchema, UpdateGalleryPictureSchema } from '../validators/gallery';
 import { CreateCharacterSchema } from '../validators/characters';
 import { validateTokenShapes } from '../validators/tokens';
+import { CreateTokenTemplateSchema } from '../validators/tokenTemplates';
+import { UpdateSessionNotesSchema } from '../validators/sessionNotes';
+import { CreateDocumentSchema, TYPED_DOCUMENT_MIME } from '../validators/documents';
 import { applyIdentityToSheet, validateCharacterData } from '../validators/game-systems';
 import { ImportReport, prepareMap } from './campaignImportContent';
-import { DEFAULT_VIBE_SETTINGS } from '../utils/vibe-presets';
+import { ATMOSPHERE_EFFECTS } from './atmosphereAudio';
+import { DEFAULT_VIBE_SETTINGS, findVibePeriod, normalizeVibeSettings, preserveAtmosphereAudio } from '../utils/vibe-presets';
+import { cellAt, cellOnMap, type GridFrame } from '../utils/tokenCentre';
+import { mount, mountRefusal, untangleMounts } from '../utils/mounts';
+import type { Token } from '../websocket/shared';
 import { toJson } from '../utils/prisma-json';
 import { holdOwnerCreates } from '../utils/ownerLimit';
 import { addToMemberCharacters } from '../utils/memberCharacters';
@@ -51,17 +73,24 @@ export const PRACTICE_TAG = 'practice campaign';
 export const PRACTICE_CAMPAIGN_NAME = 'Practice campaign';
 export const PRACTICE_CHARACTER_NAME = 'Practice Hero';
 export const PRACTICE_NOTE_TITLE = 'How this practice campaign works';
+export const PRACTICE_COURTYARD_NAME = 'Practice courtyard';
+export const PRACTICE_WILDS_NAME = 'Practice wilds';
+export const PRACTICE_TEMPLATE_NAME = 'Template: river camp';
 
 const SQ = 70;
 const COLS = 24;
 const ROWS = 18;
 
-/** The bundled pictures, by the file each is drawn into. */
+/** The bundled files, by the file each is: the pictures drawn by the render script, and one typed document. */
 const PICTURES = {
-  map: { file: 'courtyard.png', name: 'Practice courtyard' },
-  notice: { file: 'practice-notice.png', name: 'Practice notice' },
+  map: { file: 'courtyard.png', name: PRACTICE_COURTYARD_NAME, type: 'MAP' },
+  notice: { file: 'practice-notice.png', name: 'Practice notice', type: 'MAP' },
+  wilds: { file: 'wilds.png', name: PRACTICE_WILDS_NAME, type: 'MAP' },
+  sketch: { file: 'practice-sketch.png', name: 'Sketch of the wilds', type: 'MAP' },
+  handbook: { file: 'practice-handbook.md', name: 'Practice handbook', type: 'DOCUMENT' },
 } as const;
 type PictureKey = keyof typeof PICTURES;
+const PICTURE_KEYS = Object.keys(PICTURES) as PictureKey[];
 
 const NOTE_TEXT = [
   'This campaign is for trying things out. Nothing here matters, and Reset practice campaign in Campaign Settings puts it back as it was.',
@@ -69,14 +98,26 @@ const NOTE_TEXT = [
   'Try these:',
   '- Invite a player, then give them the Scout or the Warden: open the token and set who controls it.',
   '- The fog hides the storehouse and the cellar. Reveal them with the fog tools.',
-  '- The storehouse door is open; the cellar door is closed. Open and close doors from the wall tools.',
+  '- The storehouse door is open; the cellar door is closed; the cellar\'s back door in the east wall is locked. Open and close doors from the wall tools. The storehouse window is a wall that lets sight through.',
   '- A lantern burns by the storehouse door. Lights are in the light tools.',
   '- Add the Wolf and the Skeleton to the initiative tracker and run a round.',
   '- Show the Practice notice to your players from the Gallery.',
   '- Practice Hero is a sample 5E character with darkvision.',
   '- The courtyard holds one spell area of each element, named after it, to see how each looks; the two on the east wall reach into the fog. Erase them from the AoE tool.',
   '',
-  'A reset keeps the members and their characters; maps, notes, the gallery, spell areas, drawings and the initiative order start over.',
+  'The second scene, Practice wilds (Library › Scenes), has a hex grid and:',
+  '- Practice Hero riding a horse: move either and both go.',
+  '- A Lurking Bandit hidden from the players, a Shape in the Reeds they see without its name or picture, and a Hooded Stranger whose name they do not see.',
+  '- A Supply Chest, an object token; a Wounded Guard who is poisoned and prone, with temporary hit points; a Torchbearer carrying a light.',
+  '- A Restless Spirit on the spirit plane, which players see once the spirit layer is on for them (Spirit Layer on the map rail).',
+  '- Drawings of every kind (one only you see) and spell areas of the other shapes.',
+  '- Try As player in the top bar to see the scene as the table does.',
+  '',
+  'Also here: Template: river camp under Scenes, to make a scene from; Session 0 with notes under Session; the Practice handbook under Library › Documents; two gallery folders; the Bandit and Campfire token templates; the Dusk vibe and falling leaves under Atmosphere.',
+  '',
+  'To try things with a player, invite a second account, then reset the campaign: the reset gives that player Practice Hero\'s token in the wilds and shows them the Sketch of the wilds.',
+  '',
+  'A reset keeps the members and their characters; maps, notes, the gallery, sessions, token templates, the atmosphere, spell areas, drawings and the initiative order start over.',
 ].join('\n');
 
 /** A wall from one point to another, in squares. */
@@ -89,11 +130,16 @@ const WALLS = [
   wall(1, 17, 23, 17),
   wall(1, 1, 1, 7),
   wall(1, 10, 1, 17),
-  wall(23, 1, 23, 17),
-  // The building's west wall, with the storehouse door.
+  // The east wall, with the cellar's locked back door.
+  wall(23, 1, 23, 12),
+  wall(23, 12, 23, 13, 'door-locked'),
+  wall(23, 13, 23, 17),
+  // The building's west wall, with the storehouse door and a storehouse window.
   wall(16, 1, 16, 4),
   wall(16, 4, 16, 5, 'door-open'),
-  wall(16, 5, 16, 17),
+  wall(16, 5, 16, 6),
+  wall(16, 6, 16, 7, 'window'),
+  wall(16, 7, 16, 17),
   // Between storehouse and cellar, with the cellar door.
   wall(16, 8.5, 19, 8.5),
   wall(19, 8.5, 20, 8.5, 'door-closed'),
@@ -173,14 +219,46 @@ const HERO_SHEET = {
 /** Why a practice campaign could not be made or reset; a fault in the content above, never the caller's. */
 export class PracticeContentError extends Error {}
 
-/** A bundled picture stored in a campaign's uploads folder, its row not yet written. */
+/** A bundled picture or document stored in a campaign's uploads folder, its row not yet written. */
 interface StoredPicture {
   key: PictureKey;
   row: Prisma.AssetCreateManyInput;
 }
 
-/** Copy, re-encode and thumbnail one bundled picture into the campaign's map folder. */
+/** The bundled document's text, as the typed-document route takes it. */
+async function handbookBytes(campaignId: string): Promise<Buffer> {
+  const content = await fs.readFile(path.join(PRACTICE_PICTURES_DIR, PICTURES.handbook.file), 'utf8');
+  const doc = CreateDocumentSchema.parse({ name: PICTURES.handbook.name, format: 'md', content, scope: 'CAMPAIGN', campaignId });
+  return Buffer.from(doc.content, 'utf8');
+}
+
+/** Write the bundled document into the campaign's document folder, as the typed-document route writes one. */
+async function storeDocument(campaignId: string, userId: string): Promise<StoredPicture> {
+  const { file, name } = PICTURES.handbook;
+  const bytes = await handbookBytes(campaignId);
+  const dir = getFilePath('DOCUMENT', 'CAMPAIGN', campaignId);
+  await ensureDirectory(dir);
+  const id = randomUUID();
+  const filePath = path.join(dir, `${id}.md`);
+  try {
+    await writeFileAtomically(filePath, bytes);
+  } catch (error) {
+    await removeFiles([filePath]);
+    throw error;
+  }
+  return {
+    key: 'handbook',
+    row: {
+      id, type: 'DOCUMENT', scope: 'CAMPAIGN', uploadedById: userId, campaignId,
+      filename: path.basename(filePath), originalName: file, mimeType: TYPED_DOCUMENT_MIME.md, fileSize: bytes.length,
+      filePath: filePath.replace(/\\/g, '/'), thumbnailPath: null, name, description: null, tags: [PRACTICE_TAG],
+    },
+  };
+}
+
+/** Copy, re-encode and thumbnail one bundled picture into the campaign's map folder; the document is written as one. */
 async function storePicture(key: PictureKey, campaignId: string, userId: string): Promise<StoredPicture> {
+  if (key === 'handbook') return storeDocument(campaignId, userId);
   const { file, name } = PICTURES[key];
   const dir = getFilePath('MAP', 'CAMPAIGN', campaignId);
   await ensureDirectory(dir);
@@ -227,7 +305,7 @@ const linkedTokens = (creatures: Record<string, LinkedCreature>) =>
 /** The map as prepareMap takes one from an archive, its picture named by asset id. */
 export function practiceMapSource(mapAssetId: string, creatures: Record<string, LinkedCreature> = {}) {
   return {
-    name: 'Practice courtyard',
+    name: PRACTICE_COURTYARD_NAME,
     imageAssetRef: mapAssetId,
     width: COLS,
     height: ROWS,
@@ -248,27 +326,170 @@ export function practiceMapSource(mapAssetId: string, creatures: Record<string, 
   };
 }
 
-/** The map, ready to write, or a PracticeContentError naming what a check changed or left out. */
-export function preparePracticeMap(mapAssetId: string, creatures: Record<string, LinkedCreature> = {}) {
-  for (const t of linkedTokens(creatures)) {
+// ── The wilds: a hex grid, and every kind of token the courtyard has not ────
+
+const WILDS_COLS = 20;
+const WILDS_ROWS = 15;
+const WILDS: GridFrame = { width: WILDS_COLS, height: WILDS_ROWS, gridSize: SQ, gridType: 'hexPointy', gridOffsetX: 0, gridOffsetY: 0 };
+/** The scene template: the wilds' picture under a flat-topped hex grid. */
+const TEMPLATE: GridFrame = { ...WILDS, gridType: 'hexFlat' };
+
+/** The hex at a point of the picture, in map pixels from the top left; it must be on the map. */
+function hexAt(frame: GridFrame, x: number, y: number) {
+  const cell = cellAt({ x, y }, frame);
+  if (!cellOnMap(cell, frame)) throw new PracticeContentError(`Practice hex at ${x}, ${y} is off the map`);
+  return cell;
+}
+
+export const PRACTICE_MOUNT_NAME = 'Horse';
+
+/**
+ * The wilds' tokens, placed on the picture (scripts/render-practice-pictures.js
+ * wildsSvg). Practice Hero rides the Horse and is linked to the sample
+ * character; both links are set after prepareMap, which leaves them out.
+ */
+const WILDS_TOKENS = [
+  token({ name: PRACTICE_MOUNT_NAME, type: 'npc', disposition: 'friendly', icon: 'beast', position: hexAt(WILDS, 520, 630), hp: { current: 13, max: 13, temp: 0 } }),
+  token({ name: PRACTICE_CHARACTER_NAME, type: 'player', disposition: 'friendly', icon: 'fighter', position: hexAt(WILDS, 520, 630), sightRadius: 12, showHpBar: true, hp: { current: 12, max: 12, temp: 0 } }),
+  token({
+    name: 'Wounded Guard', type: 'npc', disposition: 'friendly', icon: 'humanoid', position: hexAt(WILDS, 300, 880),
+    hp: { current: 4, max: 11, temp: 5 }, showHpBar: true, conditions: ['Poisoned', 'Prone'],
+  }),
+  token({ name: 'Torchbearer', type: 'npc', disposition: 'friendly', icon: 'person', position: hexAt(WILDS, 440, 790), light: { brightRadius: 2, dimRadius: 4, color: '#ffaa44', enabled: true } }),
+  token({ name: 'Supply Chest', type: 'object', disposition: null, icon: null, position: hexAt(WILDS, 560, 860), notes: 'An object token: something on the map that is not a creature.' }),
+  token({ name: 'Lurking Bandit', type: 'npc', disposition: 'hostile', icon: 'humanoid', position: hexAt(WILDS, 1180, 600), visible: false, notes: 'Hidden: only the GM sees this token.' }),
+  token({ name: 'Shape in the Reeds', type: 'npc', disposition: 'hostile', icon: 'beast', position: hexAt(WILDS, 830, 860), obscured: true, notes: 'Obscured: players see that something is there, not what.' }),
+  token({ name: 'Hooded Stranger', type: 'npc', disposition: 'neutral', icon: 'humanoid', position: hexAt(WILDS, 700, 400), nameHidden: true }),
+  token({ name: 'Restless Spirit', type: 'npc', disposition: 'neutral', icon: 'undead', layer: 'spirit', position: hexAt(WILDS, 330, 270) }),
+];
+
+/** One spell area of each shape the courtyard lacks, one plain template (element none), one for the GM alone. */
+const WILDS_AREAS = [
+  { shape: 'cone', anchorX: 640, anchorY: 330, angle: 0, sizeFt: 15, widthFt: null, element: 'none', label: 'Cone, no element' },
+  { shape: 'line', anchorX: 160, anchorY: 470, angle: 0, sizeFt: 30, widthFt: 5, element: 'lightning', label: 'Line' },
+  { shape: 'cube', anchorX: 700, anchorY: 980, angle: 0, sizeFt: 10, widthFt: null, element: 'acid', label: 'Cube' },
+  { shape: 'cylinder', anchorX: 560, anchorY: 140, angle: 0, sizeFt: 10, widthFt: null, element: 'cold', label: 'Cylinder, GM only', audience: 'GM' },
+].map((a) => ({ exact: false, animated: true, audience: 'ALL', share: 'GM', ...a }));
+
+/** One drawing of each kind, the GM's; the text over the woods is for the GM alone. */
+const WILDS_DRAWINGS = [
+  { kind: 'pen', color: '#ffffff', width: 4, points: [[60, 560], [120, 540], [180, 556], [240, 530], [300, 548]] },
+  { kind: 'line', color: '#ffe066', width: 4, points: [[90, 700], [330, 700]] },
+  { kind: 'arrow', color: '#ffe066', width: 6, points: [[860, 520], [1100, 470]] },
+  { kind: 'rect', color: '#ff8844', width: 4, points: [[200, 730], [600, 960]] },
+  { kind: 'ellipse', color: '#cc99ff', fillColor: '#cc99ff', width: 3, points: [[180, 120], [480, 420]] },
+  { kind: 'polygon', color: '#66ccff', width: 3, points: [[640, 520], [760, 470], [800, 560], [700, 600]] },
+  { kind: 'text', color: '#ffffff', width: 24, points: [[400, 1000]], text: 'Camp' },
+  { kind: 'text', color: '#ff6666', width: 24, points: [[1110, 430]], text: 'Bandits wait in the woods', audience: 'GM' },
+].map((d) => ({ audience: 'ALL', share: 'GM', ...d }));
+
+/** The wilds are revealed up to the river; the woods beyond (from column 15 on) are fogged. */
+function wildsFog() {
+  const revealed: boolean[] = [];
+  for (let row = 0; row < WILDS_ROWS; row++) for (let col = 0; col < WILDS_COLS; col++) revealed.push(col < 15);
+  return { fogCols: WILDS_COLS, fogRows: WILDS_ROWS, cellPx: SQ, revealed };
+}
+
+function wildsSource(assetId: string) {
+  return {
+    name: PRACTICE_WILDS_NAME,
+    imageAssetRef: assetId,
+    width: WILDS_COLS,
+    height: WILDS_ROWS,
+    gridSize: SQ,
+    gridType: WILDS.gridType,
+    feetPerSquare: 5,
+    diagonalRule: 'flat',
+    snapTokens: true,
+    gridColor: '#ffffff',
+    gridOpacity: 0.3,
+    tokens: WILDS_TOKENS,
+    fogData: wildsFog(),
+    fogEnabled: true,
+    lightingEnabled: true,
+    globalIllumination: true,
+    explorationEnabled: true,
+    areas: WILDS_AREAS,
+    drawings: WILDS_DRAWINGS,
+  };
+}
+
+/** A scene template: what the GM copies a scene from. Never current, never sent to a player. */
+function templateSource(assetId: string) {
+  return {
+    name: PRACTICE_TEMPLATE_NAME,
+    imageAssetRef: assetId,
+    width: WILDS_COLS,
+    height: WILDS_ROWS,
+    gridSize: SQ,
+    gridType: TEMPLATE.gridType,
+    feetPerSquare: 5,
+    snapTokens: true,
+    isTemplate: true,
+    fogEnabled: false,
+    tokens: [
+      token({ name: 'Camp Guard', type: 'npc', disposition: 'friendly', icon: 'humanoid', position: hexAt(TEMPLATE, 300, 820) }),
+      token({ name: 'Campfire', type: 'object', disposition: null, icon: null, position: hexAt(TEMPLATE, 380, 860) }),
+    ],
+  };
+}
+
+type MapSource = ReturnType<typeof practiceMapSource> | ReturnType<typeof wildsSource> | ReturnType<typeof templateSource>;
+
+/** A map, ready to write, or a PracticeContentError naming what a check changed or left out. */
+function prepareChecked(source: MapSource, mapPictures: string[]) {
+  for (const t of source.tokens) {
     const shapes = validateTokenShapes(t);
     if (!shapes.ok) throw new PracticeContentError(`Practice token ${t.name}: ${shapes.message}`);
   }
   const report = new ImportReport();
-  const isMapPicture = (ref: string) => ref === mapAssetId;
-  const prepared = prepareMap(practiceMapSource(mapAssetId, creatures), {
+  const prepared = prepareMap(source, {
     index: 0,
     importTokens: true,
-    remapAsset: (ref) => (ref === mapAssetId ? `/api/assets/maps/${mapAssetId}` : null),
-    isMapPicture,
+    remapAsset: (ref) => (ref && mapPictures.includes(ref) ? `/api/assets/maps/${ref}` : null),
+    isMapPicture: (ref) => mapPictures.includes(ref),
     isTokenPicture: () => false,
     report,
   });
   const { warnings, skipped } = report.result();
-  if (!prepared || warnings.length > 0 || skipped.length > 0 || prepared.data.fogData === null || prepared.areas.length !== AREAS.length) {
-    throw new PracticeContentError(`The practice map does not pass its checks: ${JSON.stringify({ warnings, skipped })}`);
+  const expected = (list: unknown) => (Array.isArray(list) ? list.length : 0);
+  if (
+    !prepared || warnings.length > 0 || skipped.length > 0
+    || ('fogData' in source && prepared.data.fogData === null)
+    || prepared.tokenCount !== source.tokens.length
+    || prepared.areas.length !== expected('areas' in source ? source.areas : undefined)
+    || prepared.drawings.length !== expected('drawings' in source ? source.drawings : undefined)
+  ) {
+    throw new PracticeContentError(`The practice map "${source.name}" does not pass its checks: ${JSON.stringify({ warnings, skipped })}`);
   }
   return prepared;
+}
+
+/** The courtyard, ready to write, or a PracticeContentError naming what a check changed or left out. */
+export function preparePracticeMap(mapAssetId: string, creatures: Record<string, LinkedCreature> = {}) {
+  return prepareChecked(practiceMapSource(mapAssetId, creatures), [mapAssetId]);
+}
+
+/**
+ * The wilds' tokens with the links prepareMap leaves out: Practice Hero's
+ * token bound to the sample character, controlled by `playerId` when there
+ * is one (as the token route takes a controller: a player of the campaign),
+ * and riding the Horse (by the mount rules the token routes apply).
+ */
+function linkWildsTokens(tokens: Token[], heroId: string, playerId: string | null): Token[] {
+  const hero = tokens.find((t) => t.name === PRACTICE_CHARACTER_NAME);
+  const horse = tokens.find((t) => t.name === PRACTICE_MOUNT_NAME);
+  if (!hero || !horse) throw new PracticeContentError('The wilds lack Practice Hero or the Horse');
+  const linked = tokens.map((t) => (t.id === hero.id ? { ...t, characterId: heroId, controlledBy: playerId } : t));
+  const refusal = mountRefusal(linked, hero, horse);
+  if (refusal) throw new PracticeContentError(`Practice Hero cannot ride the Horse: ${refusal}`);
+  const mounted = mount(linked, hero.id, horse.id);
+  if (JSON.stringify(untangleMounts(mounted)) !== JSON.stringify(mounted)) throw new PracticeContentError('The Horse does not hold its rider');
+  for (const t of mounted) {
+    const shapes = validateTokenShapes(t);
+    if (!shapes.ok) throw new PracticeContentError(`Practice token ${t.name}: ${shapes.message}`);
+  }
+  return mounted;
 }
 
 /** The sample character's sheet as its game system's schema keeps it. */
@@ -279,12 +500,55 @@ function heroSheet(ownerName: string) {
   return checked.data;
 }
 
+/** The weather, vibe and spirit layer look the practice campaign starts with. */
+export const PRACTICE_WEATHER = 'leaves';
+export const PRACTICE_VIBE = 'dusk';
+const PRACTICE_SPIRIT_STYLE = 'ethereal';
+
+/** The past session, numbered 0 so a session the GM starts is 1 and never shares its number. */
+export const PRACTICE_SESSION_NUMBER = 0;
+const SESSION_NOTES = [
+  'A sample of a past session, with the notes the GM wrote when it ended.',
+  '',
+  'The party met the Hooded Stranger by the ford and followed the path to the camp. The guard there was hurt; something moves in the reeds.',
+  '',
+  'Next time: the woods east of the river.',
+].join('\n');
+
+/** Two token templates for Library › Token Templates: a creature and an object. */
+const TOKEN_TEMPLATES = [
+  { name: 'Bandit', type: 'npc', disposition: 'hostile', hp: { current: 11, max: 11, temp: 0 }, notes: 'A sample token template: place it from Library › Token Templates.' },
+  { name: 'Campfire', type: 'object', notes: 'An object template: no hit points, no initiative.' },
+];
+
 /**
- * Write the content into a campaign that has none: the map (made current)
- * with its spell areas, the gallery picture, the GM's note and the sample character, which is
- * put back as it was when the campaign still has it.
+ * Write the content into a campaign that has none: the courtyard (made
+ * current), the wilds and the scene template with their spell areas and
+ * drawings, the gallery pictures, the GM's note, the past session, the
+ * token templates and the campaign's atmosphere; and the sample character,
+ * put back as it was when the campaign still has it. What depends on a
+ * player goes to the campaign's first player, if it has one.
  */
 async function writeContent(tx: Prisma.TransactionClient, campaignId: string, gmId: string, assets: Record<PictureKey, string>): Promise<string> {
+  const gm = await tx.user.findUniqueOrThrow({ where: { id: gmId }, select: { displayName: true } });
+  const sheet = toJson(heroSheet(gm.displayName));
+  let hero = await tx.character.findFirst({ where: { campaignId, userId: gmId, name: PRACTICE_CHARACTER_NAME }, select: { id: true } });
+  if (hero) {
+    await tx.character.update({ where: { id: hero.id }, data: { data: sheet, gameSystem: 'FIFTH_EDITION' } });
+  } else {
+    const fields = CreateCharacterSchema.parse({ name: PRACTICE_CHARACTER_NAME, gameSystem: 'FIFTH_EDITION', campaignId });
+    hero = await tx.character.create({
+      data: { userId: gmId, name: fields.name, data: sheet, gameSystem: 'FIFTH_EDITION', campaignId, tokenImageUrl: null },
+      select: { id: true },
+    });
+    await addToMemberCharacters(tx, gmId, campaignId, hero.id);
+  }
+  const player = await tx.campaignMembership.findFirst({
+    where: { campaignId, role: 'PLAYER' },
+    orderBy: { joinedAt: 'asc' },
+    select: { userId: true },
+  });
+
   // Wolf and Skeleton show the stat block of the instance's creature of the same name, the SRD one first,
   // else one imported for the whole instance; without either they stay plain tokens.
   const found = await tx.creatureTemplate.findMany({
@@ -296,37 +560,71 @@ async function writeContent(tx: Prisma.TransactionClient, campaignId: string, gm
   for (const c of [...found.filter((f) => f.source === 'srd'), ...found.filter((f) => f.source !== 'srd')]) {
     creatures[c.name] ??= { id: c.id, statBlock: c.statBlock };
   }
-  let prepared: ReturnType<typeof preparePracticeMap>;
+  let courtyard: ReturnType<typeof preparePracticeMap>;
   try {
-    prepared = preparePracticeMap(assets.map, creatures);
+    courtyard = preparePracticeMap(assets.map, creatures);
   } catch (err) {
     // A stat block the token checks refuse: the practice map is made with plain tokens instead.
     if (!(err instanceof PracticeContentError) || Object.keys(creatures).length === 0) throw err;
-    prepared = preparePracticeMap(assets.map);
+    courtyard = preparePracticeMap(assets.map);
   }
-  const mapId = randomUUID();
-  await tx.map.create({ data: { ...prepared.data, id: mapId, campaignId } });
-  // The spell areas, the GM's, as an import gives the GM's share back to the importing GM.
-  await tx.mapArea.createMany({ data: prepared.areas.map(({ share: _share, ...area }) => ({ ...area, mapId, authorId: gmId })) });
-  await tx.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
+  const wilds = prepareChecked(wildsSource(assets.wilds), [assets.wilds]);
+  wilds.data.tokens = linkWildsTokens(wilds.data.tokens as unknown as Token[], hero.id, player?.userId ?? null) as unknown as Prisma.InputJsonValue;
+  const template = prepareChecked(templateSource(assets.wilds), [assets.wilds]);
 
-  const picture = AddGalleryPictureSchema.parse({ assetId: assets.notice, name: PICTURES.notice.name, folder: 'Handouts' });
-  await tx.galleryPicture.create({ data: { campaignId, assetId: picture.assetId, name: picture.name, folder: picture.folder ?? '' } });
+  let mapId = '';
+  for (const prepared of [courtyard, wilds, template]) {
+    const id = randomUUID();
+    if (prepared === courtyard) mapId = id;
+    await tx.map.create({ data: { ...prepared.data, id, campaignId } });
+    // The spell areas and drawings, the GM's, as an import gives the GM's share back to the importing GM.
+    await tx.mapArea.createMany({ data: prepared.areas.map(({ share: _share, ...area }) => ({ ...area, mapId: id, authorId: gmId })) });
+    await tx.mapDrawing.createMany({ data: prepared.drawings.map(({ share: _share, ...drawing }) => ({ ...drawing, mapId: id, authorId: gmId })) });
+  }
+
+  // The atmosphere, as the settings routes take it; the ambient track playing is the live controls' and is kept.
+  const stored = await tx.campaign.findUniqueOrThrow({ where: { id: campaignId }, select: { vibeSettings: true } });
+  const settings = UpdateCampaignSchema.parse({
+    vibeSettings: { ...DEFAULT_VIBE_SETTINGS, atmosphereEffect: z.enum(ATMOSPHERE_EFFECTS).parse(PRACTICE_WEATHER) },
+    spiritLayerEnabled: false,
+    spiritLayerStyle: PRACTICE_SPIRIT_STYLE,
+  });
+  const vibeSettings = preserveAtmosphereAudio(settings.vibeSettings, stored.vibeSettings);
+  const vibe = findVibePeriod(normalizeVibeSettings(vibeSettings), PRACTICE_VIBE);
+  if (!vibe) throw new PracticeContentError(`The practice vibe ${PRACTICE_VIBE} is not a period`);
+  await tx.campaign.update({
+    where: { id: campaignId },
+    data: {
+      currentMapId: mapId, vibeSettings: toJson(vibeSettings), currentVibe: vibe.name,
+      spiritLayerEnabled: settings.spiritLayerEnabled, spiritLayerStyle: settings.spiritLayerStyle,
+    },
+  });
+
+  const notice = AddGalleryPictureSchema.parse({ assetId: assets.notice, name: PICTURES.notice.name, folder: 'Handouts' });
+  const sketch = AddGalleryPictureSchema.parse({ assetId: assets.sketch, name: PICTURES.sketch.name, folder: 'Maps' });
+  // Shown to the campaign's first player, when it has one, to see what a picture shown to one player looks like.
+  const shown = UpdateGalleryPictureSchema.parse({ shownTo: player ? [player.userId] : [] });
+  for (const [picture, shownTo] of [[notice, []], [sketch, shown.shownTo ?? []]] as const) {
+    await tx.galleryPicture.create({ data: { campaignId, assetId: picture.assetId, name: picture.name, folder: picture.folder ?? '', shownTo: [...shownTo] } });
+  }
 
   const note = CreatePersonalNoteSchema.parse({ title: PRACTICE_NOTE_TITLE, content: NOTE_TEXT });
   await tx.personalNote.create({ data: { userId: gmId, campaignId, title: note.title, content: note.content ?? '' } });
 
-  const gm = await tx.user.findUniqueOrThrow({ where: { id: gmId }, select: { displayName: true } });
-  const sheet = toJson(heroSheet(gm.displayName));
-  const hero = await tx.character.findFirst({ where: { campaignId, userId: gmId, name: PRACTICE_CHARACTER_NAME }, select: { id: true } });
-  if (hero) {
-    await tx.character.update({ where: { id: hero.id }, data: { data: sheet, gameSystem: 'FIFTH_EDITION' } });
-  } else {
-    const fields = CreateCharacterSchema.parse({ name: PRACTICE_CHARACTER_NAME, gameSystem: 'FIFTH_EDITION', campaignId });
-    const created = await tx.character.create({
-      data: { userId: gmId, name: fields.name, data: sheet, gameSystem: 'FIFTH_EDITION', campaignId, tokenImageUrl: null },
+  const recap = UpdateSessionNotesSchema.parse({ notes: SESSION_NOTES });
+  const endedAt = new Date(Date.now() - 7 * 24 * 3600 * 1000);
+  await tx.session.create({
+    data: { campaignId, sessionNumber: PRACTICE_SESSION_NUMBER, startedAt: new Date(endedAt.getTime() - 3 * 3600 * 1000), endedAt, notes: recap.notes },
+  });
+
+  for (const raw of TOKEN_TEMPLATES) {
+    const t = CreateTokenTemplateSchema.parse(raw);
+    await tx.tokenTemplate.create({
+      data: {
+        ...t, hp: t.hp ?? Prisma.JsonNull, statBlock: t.statBlock ? toJson(t.statBlock) : Prisma.JsonNull,
+        disposition: t.disposition ?? null, createdById: gmId, campaignId,
+      },
     });
-    await addToMemberCharacters(tx, gmId, campaignId, created.id);
   }
   return mapId;
 }
@@ -354,7 +652,7 @@ export async function openPracticeCampaign(userId: string): Promise<{ campaignId
   const campaignId = randomUUID();
   const stored: StoredPicture[] = [];
   try {
-    for (const key of Object.keys(PICTURES) as PictureKey[]) stored.push(await storePicture(key, campaignId, userId));
+    for (const key of PICTURE_KEYS) stored.push(await storePicture(key, campaignId, userId));
     const fields = CreateCampaignSchema.parse({
       name: PRACTICE_CAMPAIGN_NAME,
       description: 'A small campaign to try things out in. Reset it from Campaign Settings.',
@@ -390,30 +688,37 @@ export type ResetOutcome = { reset: true; mapId: string } | { reset: false; reas
 
 /**
  * Put a practice campaign back as it was made. Its maps go, and with them
- * their drawings, spell areas and explored memory; its notes and gallery go;
- * its dice history is cleared (the watermark the dice panel's clear sets).
- * The members, their characters and the campaign's own pictures stay; the
- * sample character's sheet is put back, or the character made again if it
- * was deleted. The initiative order, kept in memory, is the caller's to clear.
+ * their drawings, spell areas and explored memory; its notes, gallery,
+ * token templates and ended sessions go (a session still open stays); its
+ * dice history is cleared (the watermark the dice panel's clear sets); the
+ * atmosphere is set again. The members, their characters and the campaign's
+ * own pictures and document stay, the document's text put back; the sample
+ * character's sheet is put back, or the character made again if it was
+ * deleted. The initiative order, kept in memory, is the caller's to clear.
  */
 export async function resetPracticeCampaign(campaignId: string, gmId: string): Promise<ResetOutcome> {
   const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { isPractice: true } });
   if (!campaign) return { reset: false, reason: 'not-found' };
   if (!campaign.isPractice) return { reset: false, reason: 'not-practice' };
 
-  // The campaign's own pictures are used again; one the GM deleted is stored anew.
+  // The campaign's own pictures and document are used again; one the GM deleted is stored anew,
+  // and one a campaign from before it was added gets now.
   const existing = await prisma.asset.findMany({
-    where: { campaignId, scope: 'CAMPAIGN', type: 'MAP', tags: { has: PRACTICE_TAG } },
-    select: { id: true, originalName: true },
+    where: { campaignId, scope: 'CAMPAIGN', type: { in: ['MAP', 'DOCUMENT'] }, tags: { has: PRACTICE_TAG } },
+    select: { id: true, originalName: true, type: true, filePath: true },
   });
   const kept: Partial<Record<PictureKey, string>> = {};
-  for (const key of Object.keys(PICTURES) as PictureKey[]) {
-    const found = existing.find((a) => a.originalName === PICTURES[key].file);
+  for (const key of PICTURE_KEYS) {
+    const found = existing.find((a) => a.originalName === PICTURES[key].file && a.type === PICTURES[key].type);
     if (found) kept[key] = found.id;
   }
+  // The document can be edited: its text is put back.
+  const handbook = existing.find((a) => a.id === kept.handbook);
+  const handbookText = handbook ? await handbookBytes(campaignId) : null;
+  if (handbook && handbookText) await writeFileAtomically(path.resolve(handbook.filePath), handbookText);
   const stored: StoredPicture[] = [];
   try {
-    for (const key of Object.keys(PICTURES) as PictureKey[]) if (!kept[key]) stored.push(await storePicture(key, campaignId, gmId));
+    for (const key of PICTURE_KEYS) if (!kept[key]) stored.push(await storePicture(key, campaignId, gmId));
     const outcome = await prisma.$transaction(async (tx): Promise<ResetOutcome> => {
       // Under the campaign's row lock, which making a map current and deleting one also take.
       const [row] = await tx.$queryRaw<Array<{ isPractice: boolean }>>`SELECT "isPractice" FROM "Campaign" WHERE id = ${campaignId} FOR UPDATE`;
@@ -423,6 +728,10 @@ export async function resetPracticeCampaign(campaignId: string, gmId: string): P
       await tx.map.deleteMany({ where: { campaignId } });
       await tx.galleryPicture.deleteMany({ where: { campaignId } });
       await tx.personalNote.deleteMany({ where: { campaignId } });
+      await tx.tokenTemplate.deleteMany({ where: { campaignId } });
+      // A session still open (running or paused) stays, so the campaign's status keeps matching it.
+      await tx.session.deleteMany({ where: { campaignId, endedAt: { not: null } } });
+      if (handbook) await tx.asset.update({ where: { id: handbook.id }, data: { fileSize: handbookText?.length ?? 0, name: PICTURES.handbook.name } });
       if (stored.length > 0) await tx.asset.createMany({ data: stored.map((p) => p.row) });
       const mapId = await writeContent(tx, campaignId, gmId, assetIds(stored, kept));
       return { reset: true, mapId };

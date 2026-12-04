@@ -67,7 +67,7 @@ import path from 'path';
 import fsp from 'fs/promises';
 import { resendDrawings } from '../services/mapDrawings';
 import { resendAreas } from '../services/mapAreas';
-import { openPracticeCampaign, resetPracticeCampaign } from '../services/practiceCampaign';
+import { openPracticeCampaign, resetPracticeCampaign, PRACTICE_WEATHER } from '../services/practiceCampaign';
 import { practiceCampaignLimiter } from '../middleware/practiceCampaignLimiter';
 import { currentMapChanged } from '../websocket/handlers/drawings';
 const router = Router();
@@ -340,6 +340,13 @@ router.post('/:campaignId/practice/reset', campaignGM, practiceCampaignLimiter, 
       const map = await prisma.map.findUnique({ where: { id: outcome.mapId } });
       if (map) await broadcastMapData(getSocketInstance(), campaignId, map);
       broadcastToCampaign(campaignId, 'gallery.changed', { campaignId });
+      // The atmosphere is set again too: the vibe and its periods, and the weather.
+      const atmosphere = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { vibeSettings: true, currentVibe: true } });
+      const timestamp = new Date().toISOString();
+      broadcastToCampaign(campaignId, 'vibe.settings.updated', {
+        campaignId, vibeSettings: atmosphere?.vibeSettings, currentVibe: atmosphere?.currentVibe ?? null, updatedBy: req.session.userId, timestamp,
+      });
+      broadcastToCampaign(campaignId, 'atmosphere.effect.updated', { effect: PRACTICE_WEATHER, setBy: req.session.userId, timestamp });
     } catch (err) {
       logger.warn('Practice campaign reset, but not sent to the table', { err, campaignId });
     }
