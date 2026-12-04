@@ -103,7 +103,7 @@ export default function DashboardPage() {
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 py-6">
             {/* Left: Logo + Title */}
             <div className="flex items-center gap-4">
-              <div className="p-1 rounded-lg bg-moss-green/10" aria-hidden="true">
+              <div className="p-2 rounded-lg bg-moss-green/10" aria-hidden="true">
                 <img src={mascotUrl} alt="" className="w-10 h-10 object-contain" />
               </div>
               <div>
