@@ -27,9 +27,15 @@
  * and stored as the ZIP import stores a file: copied into the campaign's
  * uploads folder, a picture written again by sharp, with a thumbnail.
  *
- * What depends on a player (Practice Hero's token in the wilds given to
- * them, the sketch shown to them) is set only when the campaign has a
- * player when it is made or reset; without one it is left out.
+ * What depends on a player (the Scout on the courtyard and Practice Hero's
+ * token in the wilds given to them, the sketch shown to them, a whisper) is
+ * set only when the campaign has a player when it is made or reset; without
+ * one it is left out.
+ *
+ * Once that is saved, seedPracticeTable sets the table as if a fight were
+ * under way: an initiative order on the courtyard, a few chat messages and
+ * one dice roll of each kind, each through the service a GM's own request
+ * goes through. The order lives in memory, so a server restart clears it.
  *
  * Only the server sets Campaign.isPractice, here; no route writes it and an
  * import never carries it.
@@ -63,6 +69,15 @@ import { deleteFile, ensureDirectory, getFilePath, writeFileAtomically } from '.
 import { reencodePicture } from '../utils/reencodePicture';
 import { generateThumbnail } from '../utils/thumbnails';
 import logger from '../utils/logger';
+import type { Server } from 'socket.io';
+import { readTokens } from '../utils/prisma-json';
+import { ChatMessageSchema } from '../validators/chat';
+import type { DiceRollInput } from '../validators/dice';
+import { sendChatMessage } from './chat';
+import { rollForMember } from './dice';
+import { addCombatant, setInitiative, startCombat } from './initiative';
+import { clearState as clearCombatState } from '../websocket/initiativeState';
+import { sendSystemMessage } from '../websocket/utils';
 
 /** Where the bundled pictures are: backend/assets/practice, beside src and dist alike. */
 export const PRACTICE_PICTURES_DIR = path.resolve(__dirname, '../../assets/practice');
@@ -96,11 +111,12 @@ const NOTE_TEXT = [
   'This campaign is for trying things out. Nothing here matters, and Reset practice campaign in Campaign Settings puts it back as it was.',
   '',
   'Try these:',
-  '- Invite a player, then give them the Scout or the Warden: open the token and set who controls it.',
+  '- Invite a player, then give them the Warden: open the token and set who controls it.',
   '- The fog hides the storehouse and the cellar. Reveal them with the fog tools.',
   '- The storehouse door is open; the cellar door is closed; the cellar\'s back door in the east wall is locked. Open and close doors from the wall tools. The storehouse window is a wall that lets sight through.',
   '- A lantern burns by the storehouse door. Lights are in the light tools.',
-  '- Add the Wolf and the Skeleton to the initiative tracker and run a round.',
+  '- A fight is under way: the initiative tracker holds the Scout, the Wolf, the Warden, the Skeleton and a Cellar Rat hidden from the players. Step through a round, then add the Merchant.',
+  '- The Dice panel holds one roll of each kind, among them a natural 20, a roll with advantage and a secret roll only you see; the chat holds a few sample messages.',
   '- Show the Practice notice to your players from the Gallery.',
   '- Practice Hero is a sample 5E character with darkvision.',
   '- The courtyard holds one spell area of each element, named after it, to see how each looks; the two on the east wall reach into the fog. Erase them from the AoE tool.',
@@ -115,9 +131,9 @@ const NOTE_TEXT = [
   '',
   'Also here: Template: river camp under Scenes, to make a scene from; Session 0 with notes under Table › Past Sessions (Session on a phone); the Practice handbook under Library › Documents; two gallery folders; the Bandit and Campfire token templates; the Dusk vibe and falling leaves under Atmosphere.',
   '',
-  'To try things with a player, invite a second account, then reset the campaign: the reset gives that player Practice Hero and the Horse in the wilds and shows them the Sketch of the wilds.',
+  'To try things with a player, invite a second account, then reset the campaign: the reset gives that player the Scout on the courtyard and Practice Hero and the Horse in the wilds, shows them the Sketch of the wilds and whispers to them in the chat.',
   '',
-  'A reset keeps the members and their characters; maps, notes, the gallery, sessions, token templates, the atmosphere, spell areas, drawings and the initiative order start over.',
+  'A reset keeps the members and their characters; maps, notes, the gallery, sessions, token templates, the atmosphere, spell areas, drawings, the chat, the dice log and the initiative order start over. The initiative order is kept only while the server runs: after a server restart the tracker is empty until the next reset.',
 ].join('\n');
 
 /** A wall from one point to another, in squares. */
@@ -188,12 +204,13 @@ const token = (fields: { name: string } & Record<string, unknown>) => ({
 /** A token's square, given by column and row from the top; a stored token position counts rows from the map's bottom (frontend utils/tokenCentre.ts). */
 const at = (col: number, row: number) => ({ x: col, y: ROWS - 1 - row });
 
-/** Two friendly tokens with no controller for the GM to hand out, two hostile and one neutral. */
+/** Two friendly tokens for the GM to hand out (the Scout goes to the first player, if any), three hostile, one of them hidden, and one neutral. */
 const TOKENS = [
   token({ name: 'Scout', type: 'player', disposition: 'friendly', icon: 'ranger', position: at(2, 8), hp: { current: 10, max: 10, temp: 0 }, showHpBar: true }),
   token({ name: 'Warden', type: 'player', disposition: 'friendly', icon: 'fighter', position: at(2, 9), hp: { current: 12, max: 12, temp: 0 }, showHpBar: true }),
   token({ name: 'Wolf', type: 'npc', disposition: 'hostile', icon: 'beast', position: at(12, 13), hp: { current: 11, max: 11, temp: 0 } }),
   token({ name: 'Skeleton', type: 'npc', disposition: 'hostile', icon: 'undead', position: at(20, 13), hp: { current: 13, max: 13, temp: 0 } }),
+  token({ name: 'Cellar Rat', type: 'npc', disposition: 'hostile', icon: 'beast', position: at(18, 15), hp: { current: 1, max: 1, temp: 0 }, visible: false, notes: 'Hidden: in the initiative order, but only the GM sees it.' }),
   token({ name: 'Merchant', type: 'npc', disposition: 'neutral', icon: 'humanoid', position: at(6, 4), notes: 'Sells rope and lamp oil.' }),
 ];
 
@@ -495,6 +512,16 @@ function linkWildsTokens(tokens: Token[], heroId: string, playerId: string | nul
   return mounted;
 }
 
+/** The tokens with the one named `name` controlled by `playerId`, as the token route takes a controller. */
+function giveToken(tokens: Token[], name: string, playerId: string): Token[] {
+  const given = tokens.find((t) => t.name === name);
+  if (!given) throw new PracticeContentError(`The courtyard lacks the ${name}`);
+  const linked = { ...given, controlledBy: playerId };
+  const shapes = validateTokenShapes(linked);
+  if (!shapes.ok) throw new PracticeContentError(`Practice token ${name}: ${shapes.message}`);
+  return tokens.map((t) => (t.id === given.id ? linked : t));
+}
+
 /** The sample character's sheet as its game system's schema keeps it. */
 function heroSheet(ownerName: string) {
   const sheet = applyIdentityToSheet('FIFTH_EDITION', HERO_SHEET, PRACTICE_CHARACTER_NAME, ownerName);
@@ -571,6 +598,8 @@ async function writeContent(tx: Prisma.TransactionClient, campaignId: string, gm
     if (!(err instanceof PracticeContentError) || Object.keys(creatures).length === 0) throw err;
     courtyard = preparePracticeMap(assets.map);
   }
+  // The Scout goes to the first player, so the player tour's token step finds a token of theirs on the current map.
+  if (player) courtyard.data.tokens = giveToken(courtyard.data.tokens as unknown as Token[], 'Scout', player.userId) as unknown as Prisma.InputJsonValue;
   const wilds = prepareChecked(wildsSource(assets.wilds), [assets.wilds]);
   wilds.data.tokens = linkWildsTokens(wilds.data.tokens as unknown as Token[], hero.id, player?.userId ?? null) as unknown as Prisma.InputJsonValue;
   const template = prepareChecked(templateSource(assets.wilds), [assets.wilds]);
@@ -693,11 +722,12 @@ export type ResetOutcome = { reset: true; mapId: string } | { reset: false; reas
  * Put a practice campaign back as it was made. Its maps go, and with them
  * their drawings, spell areas and explored memory; its notes, gallery,
  * token templates and ended sessions go (a session still open stays); its
- * dice history is cleared (the watermark the dice panel's clear sets); the
- * atmosphere is set again. The members, their characters and the campaign's
+ * dice history is cleared (the watermark the dice panel's clear sets) and
+ * its chat deleted; the atmosphere is set again. The members, their characters and the campaign's
  * own pictures and document stay, the document's text put back; the sample
  * character's sheet is put back, or the character made again if it was
- * deleted. The initiative order, kept in memory, is the caller's to clear.
+ * deleted. The initiative order, chat and dice log are the caller's to set
+ * again, with seedPracticeTable.
  */
 export async function resetPracticeCampaign(campaignId: string, gmId: string): Promise<ResetOutcome> {
   const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { isPractice: true } });
@@ -732,6 +762,8 @@ export async function resetPracticeCampaign(campaignId: string, gmId: string): P
       await tx.galleryPicture.deleteMany({ where: { campaignId } });
       await tx.personalNote.deleteMany({ where: { campaignId } });
       await tx.tokenTemplate.deleteMany({ where: { campaignId } });
+      // The chat goes, so seedPracticeTable's messages are not doubled.
+      await tx.message.deleteMany({ where: { campaignId } });
       // A session still open (running or paused) stays, so the campaign's status keeps matching it.
       await tx.session.deleteMany({ where: { campaignId, endedAt: { not: null } } });
       if (handbook) await tx.asset.update({ where: { id: handbook.id }, data: { fileSize: handbookText?.length ?? 0, name: PICTURES.handbook.name } });
@@ -744,5 +776,99 @@ export async function resetPracticeCampaign(campaignId: string, gmId: string): P
   } catch (error) {
     await removeFiles(filesOf(stored));
     throw error;
+  }
+}
+
+/** The fight under way on the courtyard: each combatant's initiative, as typed into the tracker. The Merchant is left out, to add. */
+const PRACTICE_INITIATIVE: ReadonlyArray<readonly [string, number]> = [['Scout', 18], ['Wolf', 15], ['Cellar Rat', 14], ['Warden', 12], ['Skeleton', 8]];
+
+/** The GM's sample chat: in character, then out of character (sent as a player's message, as the chat's OOC switch does). */
+const PRACTICE_CHAT: ReadonlyArray<{ content: string; type?: 'GM' | 'PLAYER' }> = [
+  { content: 'The gate creaks open. A wolf pads out from behind the well, and something rattles in the cellar.' },
+  { content: 'Out of character: these are sample messages. Type below to add your own; a reset brings these back.', type: 'PLAYER' },
+];
+const PRACTICE_WHISPER = 'Only you can read this: your Scout hears scratching behind the cellar door.';
+
+/**
+ * One roll of each kind the dice log knows and one with none, by the GM:
+ * `faces` are the dice's results, in the order the expression rolls them, so
+ * the log is the same after every reset (a natural 20, an advantage roll
+ * whose higher die is kept). `token` names the token rolled for on the
+ * courtyard, as a roll from the tracker or a token's menu sends it; the
+ * Cellar Rat's roll is secret.
+ */
+const PRACTICE_ROLLS: ReadonlyArray<{ roll: DiceRollInput; faces: number[]; token?: string }> = [
+  { roll: { expression: '1d20+5', kind: 'attack', characterName: 'Warden', purpose: 'Longsword Attack', label: 'Longsword (Attack +5)' }, faces: [20] },
+  { roll: { expression: '1d8+3', kind: 'damage', characterName: 'Warden', purpose: 'Longsword Damage', label: 'Longsword (Damage 1d8+3)' }, faces: [6] },
+  { roll: { expression: '2d20kh1+2', kind: 'save', characterName: 'Scout', purpose: 'Dexterity Saving Throw (Advantage)', label: 'Dexterity Save +2' }, faces: [7, 16] },
+  { roll: { expression: '1d20+3', kind: 'check', characterName: 'Scout', purpose: 'Perception Check', label: 'Perception +3' }, faces: [12] },
+  { roll: { expression: '1d20+2', kind: 'initiative', characterName: 'Wolf', purpose: 'Initiative', label: 'Initiative +2' }, faces: [13], token: 'Wolf' },
+  { roll: { expression: '1d10+2', kind: 'hitdie', characterName: PRACTICE_CHARACTER_NAME, purpose: 'Spend a Hit Die (Fighter)', label: 'Fighter d10 (1)' }, faces: [8] },
+  { roll: { expression: '1d20', kind: 'custom', characterName: 'Warden', purpose: 'Climbing Check', label: 'Climbing +0' }, faces: [9] },
+  { roll: { expression: '3d6' }, faces: [4, 2, 5] },
+  { roll: { expression: '1d20+2', kind: 'check', characterName: 'Cellar Rat', purpose: 'Stealth Check', label: 'Stealth +2', secret: true }, faces: [17], token: 'Cellar Rat' },
+];
+
+/** A die source giving `faces` in turn, for a roll of one kind of die with `sides` sides. */
+function fixedDice(faces: number[], sides: number): () => number {
+  let next = 0;
+  return () => {
+    if (next >= faces.length) throw new PracticeContentError(`A practice roll needs more than ${faces.length} dice`);
+    return (faces[next++] - 0.5) / sides;
+  };
+}
+
+/**
+ * Set the practice campaign's table as if a fight were under way, after it
+ * was made or reset: the initiative order on the courtyard (in memory, so
+ * a server restart clears it), the GM's sample chat (and a whisper to the
+ * first player, if any) and the dice log. Each goes through the service the
+ * GM's own request goes through, and is sent to the table as that sends it.
+ * A refusal is a fault in the content above and throws, except a chat
+ * message the campaign's chat cooldown holds back, which is left out.
+ */
+export async function seedPracticeTable(io: Server, campaignId: string, gmId: string): Promise<void> {
+  const campaign = await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId }, select: { currentMapId: true } });
+  const map = campaign.currentMapId ? await prisma.map.findUnique({ where: { id: campaign.currentMapId }, select: { id: true, tokens: true } }) : null;
+  if (!map) throw new PracticeContentError('The practice campaign has no current map');
+  const tokens = readTokens(map.tokens);
+  const tokenId = (name: string) => {
+    const found = tokens.find((t) => t.name === name);
+    if (!found) throw new PracticeContentError(`The courtyard lacks the ${name}`);
+    return found.id;
+  };
+  const gm = { campaignId, userId: gmId, role: 'GM' };
+  const refused = (what: string, outcome: { ok: boolean; error?: string }) => {
+    if (!outcome.ok) throw new PracticeContentError(`${what} was refused: ${outcome.error}`);
+  };
+
+  clearCombatState(campaignId);
+  for (const [name, value] of PRACTICE_INITIATIVE) {
+    const id = tokenId(name);
+    refused(`Adding ${name} to the order`, await addCombatant(io, gm, { tokenId: id, mapId: map.id }));
+    refused(`${name}'s initiative`, await setInitiative(io, gm, { tokenId: id, mapId: map.id, value }));
+  }
+  refused('Starting the fight', await startCombat(io, gm));
+
+  await sendSystemMessage(campaignId, 'Practice campaign ready: a fight has started in the courtyard.');
+  const player = await prisma.campaignMembership.findFirst({
+    where: { campaignId, role: 'PLAYER' },
+    orderBy: { joinedAt: 'asc' },
+    select: { userId: true },
+  });
+  const messages = player ? [...PRACTICE_CHAT, { content: PRACTICE_WHISPER, recipientId: player.userId }] : PRACTICE_CHAT;
+  for (const message of messages) {
+    const outcome = await sendChatMessage(io, gm, ChatMessageSchema.parse(message));
+    if (!outcome.ok && outcome.status === 429) {
+      logger.warn('A practice chat message was held back by the chat cooldown', { campaignId });
+      continue;
+    }
+    refused('A practice chat message', outcome);
+  }
+
+  for (const { roll, faces, token } of PRACTICE_ROLLS) {
+    const sides = Number(/d(\d+)/.exec(roll.expression)?.[1]);
+    const data = token ? { ...roll, tokenId: tokenId(token), mapId: map.id } : roll;
+    refused(`The practice roll ${roll.expression}`, await rollForMember(io, gm, data, undefined, fixedDice(faces, sides)));
   }
 }

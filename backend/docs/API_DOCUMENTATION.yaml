@@ -14531,9 +14531,11 @@ paths:
       summary: Open the caller's practice campaign
       description: >
         The practice campaign the caller runs as GM, or a new one made now:
-        one per user. It holds a small map with walls, doors, a light, fog and
-        tokens, a sample 5E character, a GM note and a gallery picture, all
-        made with Mistwarden's own pictures. Per user: 20 requests an hour,
+        one per user. It holds a sample of every feature (two scenes, a scene
+        template, a sample 5E character, a GM note, gallery pictures, a
+        document, a past session, token templates, an atmosphere), all made
+        with Mistwarden's own pictures, and a fight under way: an initiative
+        order, chat messages and a dice log. Per user: 20 requests an hour,
         together with the reset.
       operationId: openPracticeCampaign
       security:
@@ -14573,8 +14575,9 @@ paths:
       description: >
         GM only. Puts a practice campaign back as it was made: its maps (with
         their drawings, spell areas and explored memory), notes and gallery go
-        and are made again, the initiative order is cleared and the dice
-        history hidden. Members and their characters stay; the sample
+        and are made again, the chat is deleted, the dice history hidden, and
+        the sample initiative order, chat and dice rolls set again. Members
+        and their characters stay; the sample
         character's sheet is put back. Any other campaign is refused with 409
         and left as it is.
       operationId: resetPracticeCampaign

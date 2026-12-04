@@ -22,13 +22,18 @@ import { validateTokenShapes } from '../../validators/tokens';
 import { WallSegmentsArraySchema, LightSourcesArraySchema } from '../../validators/walls';
 import { ImportFogSchema, CampaignSettingsSchema } from '../../validators/campaignImport';
 import { validateCharacterData } from '../../validators/game-systems';
+import { Server } from 'socket.io';
 import { getState, setState } from '../../websocket/initiativeState';
+import { setSocketInstance } from '../../websocket/utils';
 import { PRACTICE_CHARACTER_NAME, PRACTICE_NOTE_TITLE, PRACTICE_COURTYARD_NAME } from '../../services/practiceCampaign';
 
 jest.setTimeout(60000);
 
 const app = createTestApp();
 const userIds: string[] = [];
+// A socket server with no one connected, for the reset's live half.
+const io = new Server();
+setSocketInstance(io);
 
 async function signIn(displayName: string) {
   const user = await createTestUser({ displayName });
@@ -105,7 +110,7 @@ describe('POST /api/campaigns/practice', () => {
     const by = (disposition: string) => tokens.filter((t) => t.disposition === disposition);
     expect(by('friendly')).toHaveLength(2);
     expect(by('friendly').every((t) => t.controlledBy === null)).toBe(true);
-    expect(by('hostile').map((t) => t.icon).sort()).toEqual(['beast', 'undead']);
+    expect(by('hostile').map((t) => t.icon).sort()).toEqual(['beast', 'beast', 'undead']);
     expect(by('neutral')).toHaveLength(1);
     // In the cellar, row 13 from the top: a stored position counts rows from the bottom.
     expect(tokens.find((t) => t.name === 'Skeleton')?.position).toEqual({ x: 20, y: 4 });
@@ -195,7 +200,7 @@ describe('POST /api/campaigns/:campaignId/practice/reset', () => {
     await prisma.personalNote.create({ data: { userId: player.id, campaignId, title: 'Mine', content: '' } });
     await prisma.map.create({ data: { campaignId, name: 'Extra', imageUrl: '', baseLayerUrl: '', width: 5, height: 5, tokens: [], annotations: [] } });
     await prisma.character.update({ where: { id: before.characters[0].id }, data: { data: { characterName: 'Changed' } } });
-    setState(campaignId, { active: true, round: 3, currentTokenId: null, combatants: [] });
+    setState(campaignId, { active: true, round: 3, currentTokenId: 'gone', combatants: [] });
 
     const res = await gm.agent.post(`/api/campaigns/${campaignId}/practice/reset`);
     expect(res.status).toBe(200);
@@ -209,7 +214,12 @@ describe('POST /api/campaigns/:campaignId/practice/reset', () => {
     expect(courtyardOf(after)).toMatchObject({ gridColor: '#000000', gridOpacity: 0.4, gridLineWidth: 2 });
     expect(after.personalNotes.map((n) => n.title)).toEqual([PRACTICE_NOTE_TITLE]);
     expect(after.galleryPictures).toHaveLength(2);
-    expect(getState(campaignId)).toMatchObject({ active: false, combatants: [] });
+    // The order is the practice fight again, on the new courtyard, in round 1.
+    const order = getState(campaignId);
+    expect(order).toMatchObject({ active: true, round: 1 });
+    expect(order.combatants.map((c) => c.name)).toEqual(['Scout', 'Wolf', 'Cellar Rat', 'Warden', 'Skeleton']);
+    expect(order.combatants.every((c) => c.mapId === res.body.mapId)).toBe(true);
+    expect(order.currentTokenId).toBe(order.combatants[0].tokenId);
     expect(after.rollHistoryClearedAt).not.toBeNull();
 
     // Members and their characters stay; the sample character is put back, not made twice.

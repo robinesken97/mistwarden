@@ -2,10 +2,12 @@
  * The practice campaign holds one of every kind of thing the app knows, so
  * each can be tried there on its own. The lists below are the app's own:
  * a new spell area element, token type, drawing kind, wall type, grid type
- * or game system fails this test until services/practiceCampaign.ts seeds a
- * sample of it, or NOT_SEEDED says why it cannot. And a reset, done twice
- * with a player in the campaign, gives that player what depends on one and
- * makes nothing twice.
+ * game system or dice roll kind fails this test until
+ * services/practiceCampaign.ts seeds a sample of it, or NOT_SEEDED says why
+ * it cannot. The table is set too: an initiative order with a hidden
+ * combatant, chat, and the dice log. And a reset, done twice with a player
+ * in the campaign, gives that player what depends on one and makes nothing
+ * twice, and each member is sent only what they may see.
  *
  * Requires PostgreSQL at DATABASE_URL.
  */
@@ -18,6 +20,7 @@ const SCRATCH = fs.mkdtempSync(path.join(os.tmpdir(), 'mistwarden-practice-cover
 process.env.UPLOAD_DIR = path.join(SCRATCH, 'uploads');
 
 import request from 'supertest';
+import { Server } from 'socket.io';
 import { GameSystem } from '@prisma/client';
 import { createTestApp } from '../../__tests__/helpers/test-app';
 import { prisma, createTestUser, cleanupUsers, TEST_PASSWORD } from '../../__tests__/helpers/db';
@@ -29,11 +32,18 @@ import { GRID_TYPES } from '../../utils/tokenCentre';
 import { ATMOSPHERE_EFFECTS } from '../../services/atmosphereAudio';
 import { PRACTICE_CHARACTER_NAME, PRACTICE_MOUNT_NAME, PRACTICE_SESSION_NUMBER } from '../../services/practiceCampaign';
 import type { Token } from '../../websocket/shared';
+import { ROLL_KINDS } from '../../validators/dice';
+import { getState, type CombatState } from '../../websocket/initiativeState';
+import { sendInitiativeState } from '../../services/initiative';
+import { setSocketInstance } from '../../websocket/utils';
 
 jest.setTimeout(60000);
 
 const app = createTestApp();
 const userIds: string[] = [];
+// A socket server with no one connected: the table is set through the services that send to it.
+const io = new Server();
+setSocketInstance(io);
 
 /** What the practice campaign leaves out on purpose, and why. Anything else the app knows must be in it. */
 const NOT_SEEDED: Record<string, string> = {
@@ -75,6 +85,18 @@ const contentOf = (campaignId: string) =>
 type Content = Awaited<ReturnType<typeof contentOf>>;
 const tokensOf = (c: Content) => c.maps.flatMap((m) => m.tokens as unknown as Token[]);
 
+type Agent = ReturnType<typeof request.agent>;
+type Roll = { kind: string | null; expression: string; secret: boolean; breakdown: { rolls: Array<{ results?: number[]; kept?: number[] }> } };
+const rollsFor = async (agent: Agent, campaignId: string) => (await agent.get(`/api/campaigns/${campaignId}/dice-rolls`).expect(200)).body.rolls as Roll[];
+const messagesFor = async (agent: Agent, campaignId: string) =>
+  (await agent.get(`/api/campaigns/${campaignId}/messages`).expect(200)).body.messages as Array<{ type: string; content: string }>;
+/** The order as `initiative.state` sends it to one member. */
+async function orderFor(campaignId: string, userId: string, role: string): Promise<CombatState> {
+  const sent: CombatState[] = [];
+  await sendInitiativeState(io, campaignId, [{ userId, role, campaignId, emit: (_event: string, state: unknown) => sent.push(state as CombatState) } as never]);
+  return sent[0];
+}
+
 /** "<what> <value>" for each value of `all` the campaign lacks and NOT_SEEDED does not excuse. */
 function lacking(what: string, all: readonly unknown[], seeded: Iterable<unknown>): string[] {
   const have = new Set(seeded);
@@ -85,6 +107,9 @@ describe('the practice campaign', () => {
   it('holds one of every kind of thing the app knows', async () => {
     const gm = await signIn('Practice Coverage');
     const c = await contentOf((await gm.agent.post('/api/campaigns/practice')).body.campaign.id);
+    const rolls = await rollsFor(gm.agent, c.id);
+    const messages = await messagesFor(gm.agent, c.id);
+    const order = getState(c.id);
     const tokens = tokensOf(c);
     const areas = c.maps.flatMap((m) => m.areas);
     const drawings = c.maps.flatMap((m) => m.drawings);
@@ -118,6 +143,14 @@ describe('the practice campaign', () => {
         ...(t.characterId ? ['linked to a character'] : []),
       ])),
       ...lacking('scene', ['current', 'not current', 'template'], c.maps.map((m) => (m.isTemplate ? 'template' : m.id === c.currentMapId ? 'current' : 'not current'))),
+      ...lacking('roll kind', [...ROLL_KINDS, null], rolls.map((r) => r.kind)),
+      // A natural 20 is one kept d20 showing 20 (frontend utils/rollKinds.ts); advantage is 2d20kh1.
+      ...lacking('roll', ['secret', 'advantage', 'natural 20'], rolls.flatMap((r) => [
+        ...(r.secret ? ['secret'] : []),
+        ...(r.expression.startsWith('2d20kh1') ? ['advantage'] : []),
+        ...(r.expression.startsWith('1d20') && r.breakdown.rolls[0]?.kept?.[0] === 20 ? ['natural 20'] : []),
+      ])),
+      ...lacking('chat message type', ['SYSTEM', 'GM', 'PLAYER'], messages.map((m) => m.type)),
     ];
     expect(missing).toEqual([]);
 
@@ -131,17 +164,30 @@ describe('the practice campaign', () => {
     expect(c.assets.filter((a) => a.type === 'DOCUMENT')).toHaveLength(1);
     expect(lacking('token template type', ['npc', 'object'], c.tokenTemplates.map((t) => t.type))).toEqual([]);
     expect(c.personalNotes).toHaveLength(1);
+
+    // A fight under way on the courtyard, a hidden token in it.
+    const courtyard = c.maps.find((m) => m.id === c.currentMapId)!;
+    const hidden = (courtyard.tokens as unknown as Token[]).filter((t) => !t.visible).map((t) => t.id);
+    expect(order).toMatchObject({ active: true, round: 1 });
+    expect(order.combatants.length).toBeGreaterThanOrEqual(3);
+    expect(order.combatants.every((e) => e.mapId === courtyard.id && e.initiative !== null)).toBe(true);
+    expect(order.combatants.some((e) => hidden.includes(e.tokenId))).toBe(true);
+    expect(order.currentTokenId).toBe(order.combatants[0].tokenId);
   });
 
   it('gives a player what depends on one at a reset, and makes nothing twice in two resets', async () => {
     const gm = await signIn('Practice Twice Reset GM');
     const player = await signIn('Practice Twice Reset Player');
+    const other = await signIn('Practice Twice Reset Other Player');
     const campaignId = (await gm.agent.post('/api/campaigns/practice')).body.campaign.id as string;
     const made = await contentOf(campaignId);
     // Without a player, Practice Hero's token is linked to the character and nobody controls it.
     expect(tokensOf(made).find((t) => t.name === PRACTICE_CHARACTER_NAME)).toMatchObject({ controlledBy: null, characterId: made.characters[0].id });
 
+    const madeRolls = await rollsFor(gm.agent, campaignId);
+    const madeMessages = await messagesFor(gm.agent, campaignId);
     await prisma.campaignMembership.create({ data: { userId: player.id, campaignId, role: 'PLAYER', characterIds: [] } });
+    await prisma.campaignMembership.create({ data: { userId: other.id, campaignId, role: 'PLAYER', characterIds: [] } });
     // A session the GM has open stays through a reset.
     await prisma.session.create({ data: { campaignId, sessionNumber: 1 } });
     for (let i = 0; i < 2; i++) expect((await gm.agent.post(`/api/campaigns/${campaignId}/practice/reset`)).status).toBe(200);
@@ -173,5 +219,25 @@ describe('the practice campaign', () => {
     });
     expect(after.galleryPictures.find((g) => g.folder === 'Maps')!.shownTo).toEqual([player.id]);
     expect(after.galleryPictures.find((g) => g.folder === 'Handouts')!.shownTo).toEqual([]);
+    // And the Scout on the courtyard, the current map, for the player tour's token step.
+    const courtyard = after.maps.find((m) => m.id === after.currentMapId)!;
+    expect((courtyard.tokens as unknown as Token[]).find((t) => t.name === 'Scout')!.controlledBy).toBe(player.id);
+
+    // The dice log and the chat as made, plus the whisper to the player: nothing twice.
+    const gmRolls = await rollsFor(gm.agent, campaignId);
+    expect(gmRolls.map((r) => r.expression).sort()).toEqual(madeRolls.map((r) => r.expression).sort());
+    const gmMessages = await messagesFor(gm.agent, campaignId);
+    expect(gmMessages.map((m) => m.type).sort()).toEqual([...madeMessages.map((m) => m.type), 'WHISPER'].sort());
+    // A player is sent no secret roll, the whisper only when it is theirs, and no hidden combatant.
+    const playerRolls = await rollsFor(player.agent, campaignId);
+    expect(playerRolls).toHaveLength(gmRolls.filter((r) => !r.secret).length);
+    expect(playerRolls.some((r) => r.secret)).toBe(false);
+    expect((await messagesFor(player.agent, campaignId)).filter((m) => m.type === 'WHISPER')).toHaveLength(1);
+    expect((await messagesFor(other.agent, campaignId)).filter((m) => m.type === 'WHISPER')).toHaveLength(0);
+    const hidden = (courtyard.tokens as unknown as Token[]).filter((t) => !t.visible).map((t) => t.id);
+    const gmOrder = await orderFor(campaignId, gm.id, 'GM');
+    const playerOrder = await orderFor(campaignId, player.id, 'PLAYER');
+    expect(gmOrder.combatants.some((e) => hidden.includes(e.tokenId))).toBe(true);
+    expect(playerOrder.combatants.map((e) => e.tokenId)).toEqual(gmOrder.combatants.map((e) => e.tokenId).filter((id) => !hidden.includes(id)));
   });
 });

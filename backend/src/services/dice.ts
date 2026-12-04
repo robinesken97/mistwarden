@@ -77,12 +77,14 @@ async function rolledToken(roller: DiceRoller, tokenId: string | null | undefine
  * Roll `data` (a DiceRollSchema payload) for `roller`, who the caller has
  * checked may roll (canRollDice). `rollerSocket` is the
  * socket that asked, which alone is sent the roller's copy of a secret roll.
+ * `random` sets the dice's results, for the practice campaign's sample rolls only.
  */
 export async function rollForMember(
   io: Server,
   roller: DiceRoller,
   data: unknown,
   rollerSocket?: { emit(event: string, data: unknown): unknown },
+  random?: () => number,
 ): Promise<DiceOutcome> {
   // The labels are stored with the roll and sent to every member, so
   // they are bounded here (validators/dice.ts).
@@ -118,7 +120,7 @@ export async function rollForMember(
   // unless the roller said otherwise (Mistwarden, 2026-12-04).
   const secret = parsed.data.secret ?? token?.visible === false;
 
-  const rollResult = rollDice(expression);
+  const rollResult = rollDice(expression, random);
 
   const user = await prisma.user.findUnique({
     where: { id: roller.userId },
