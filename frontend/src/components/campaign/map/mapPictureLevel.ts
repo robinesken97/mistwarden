@@ -82,6 +82,8 @@ export const setMapDetailLight = (light: boolean): void => optionalStorage.setIt
 export const CLIMB_SETTLED_MS = 5000;
 
 const MARKER = 'mistwarden.mapPictureTry';
+/** A crash a week ago no longer holds a picture back: the device or browser may have changed since. */
+export const CLIMB_MARKER_EXPIRY_MS = 7 * 24 * 60 * 60 * 1000;
 const markerKey = (assetId: string, level: PictureLevel) => `${MARKER}.${assetId}.${level}`;
 /** The markers this page set, which are its own climbs under way and not a page that closed. */
 const ours = new Set<string>();
@@ -90,7 +92,7 @@ const ours = new Set<string>();
 export function markClimb(assetId: string, level: PictureLevel): void {
   const key = markerKey(assetId, level);
   ours.add(key);
-  optionalStorage.setItem(key, '1');
+  optionalStorage.setItem(key, String(Date.now()));
 }
 
 /** Cleared CLIMB_SETTLED_MS after the picture at `level` is shown, or when its load was given up. */
@@ -116,7 +118,11 @@ export function pictureLevels(url: string, little: boolean = holdsLittle()): { l
   if (!assetId) return { levels: all, cut: false };
   const failed = all.findIndex((level) => {
     const key = markerKey(assetId, level);
-    return !ours.has(key) && optionalStorage.getItem(key) !== null;
+    const left = ours.has(key) ? null : optionalStorage.getItem(key);
+    if (left === null) return false;
+    if (Date.now() - Number(left) < CLIMB_MARKER_EXPIRY_MS) return true;
+    optionalStorage.removeItem(key);
+    return false;
   });
   return failed < 1 ? { levels: all, cut: false } : { levels: all.slice(0, failed), cut: true };
 }

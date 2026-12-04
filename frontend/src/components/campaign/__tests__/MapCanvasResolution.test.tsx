@@ -791,13 +791,13 @@ describe("a large map's picture, by level", () => {
       zoomIn(20);
       await nextFrame();
       const larger = sized(asked('/api/assets/maps/x?size=8192'), 8192, 5734);
-      expect(localStorage.getItem('mistwarden.mapPictureTry.x.8192')).toBe('1');
+      expect(localStorage.getItem('mistwarden.mapPictureTry.x.8192')).not.toBeNull();
       larger.load();
       await larger.decoded();
       await nextFrame();
       await nextFrame();
       expect(drawn().pop()?.[0]).toBe(larger);
-      expect(localStorage.getItem('mistwarden.mapPictureTry.x.8192')).toBe('1');
+      expect(localStorage.getItem('mistwarden.mapPictureTry.x.8192')).not.toBeNull();
       act(() => { vi.advanceTimersByTime(CLIMB_SETTLED_MS); });
       expect(localStorage.getItem('mistwarden.mapPictureTry.x.8192')).toBeNull();
     } finally {
@@ -811,7 +811,7 @@ describe("a large map's picture, by level", () => {
 
   it('stays on the copy, and says so, for a picture a page closed while climbing for', async () => {
     asIpad();
-    localStorage.setItem('mistwarden.mapPictureTry.x.8192', '1');
+    localStorage.setItem('mistwarden.mapPictureTry.x.8192', String(Date.now()));
     render(<MapCanvas />);
     sized(asked(FIRST), 4096, 2867).load();
     await nextFrame();
