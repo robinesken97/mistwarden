@@ -215,29 +215,33 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
       {/* Header: User, Character, Purpose */}
       <div className="flex items-start justify-between mb-2">
         <div className="flex-1 min-w-0">
-          <div className="flex flex-wrap items-center gap-x-2 mb-1">
-            <User className="w-4 h-4 shrink-0 text-ink-secondary" />
-            <span className="min-w-0 font-medium text-sm text-ink [overflow-wrap:anywhere]">
-              {subject}
+          {/* One run of text beside the icon, so a long name wraps under itself. */}
+          <div className="flex items-start gap-2 mb-1">
+            <User className="w-4 h-4 mt-0.5 shrink-0 text-ink-secondary" />
+            <span className="min-w-0 text-sm [overflow-wrap:anywhere]">
+              <span className="font-medium text-ink">{subject}</span>
               {hiddenMark}
               {/* Every secret roll in the list is labelled, whoever is looking.
                   It used to be marked only on someone *else's* roll — the GM's
                   audit view — which left your own secret rolls indistinguishable
                   from open ones now that they appear in the list at all. */}
               {secret && (
-                <span
-                  className="ml-2 text-xs bg-ink/10 text-ink-muted px-2 py-0.5 rounded-sm"
-                  title={secretTitle}
-                >
-                  🔒 Secret{secretWhose}
+                <>
+                  {'\u00a0'}
+                  <span
+                    className="ml-1 whitespace-nowrap text-xs bg-ink/10 text-ink-muted px-2 py-0.5 rounded-sm"
+                    title={secretTitle}
+                  >
+                    🔒 Secret{secretWhose}
+                  </span>
+                </>
+              )}
+              {attribution && (
+                <span className="text-xs text-ink-secondary">
+                  {' '}{attribution}
                 </span>
               )}
             </span>
-            {attribution && (
-              <span className="text-xs text-ink-secondary">
-                {attribution}
-              </span>
-            )}
           </div>
 
           {purpose && (
