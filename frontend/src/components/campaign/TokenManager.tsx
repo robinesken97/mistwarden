@@ -815,6 +815,9 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
                     {/* Five actions leave a name no room beside a 36-px picture, so they sit at the row's foot (ListRow's footer). */}
                     <ListRow
                       as="div"
+                      // ListRow's meta line is one pill high on a touch screen; four pills wrap to two
+                      // in a 320-px panel, so here it grows with them (! as cn does not merge classes).
+                      className="pointer-coarse:grid-rows-[minmax(2.25rem,auto)_auto_auto]!"
                       thumbnail={token.imageUrl ? (
                         <img
                           src={token.imageUrl}
