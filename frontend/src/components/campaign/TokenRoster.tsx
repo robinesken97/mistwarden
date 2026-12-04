@@ -268,7 +268,8 @@ function TokenGroup({ label, kind, tokens, campaignId, mapId, onEditToken, defau
     <div>
       <button
         onClick={() => setIsOpen(!isOpen)}
-        className="touch-target w-full flex items-center gap-1.5 px-u16 py-u4 text-xs font-semibold text-stone-gray tracking-wide hover:text-stone-gray transition-colors"
+        // Rounded as the card is, so its focus ring stays inside the card's corners (Objects, the last, sits on them).
+        className="touch-target w-full flex items-center gap-1.5 rounded-cozy px-u16 py-u4 text-xs font-semibold text-stone-gray tracking-wide hover:text-stone-gray transition-colors"
       >
         {isOpen ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
         <span className={`size-2.5 shrink-0 rounded-full ${KIND_DOT[kind]}`} aria-hidden="true" />
