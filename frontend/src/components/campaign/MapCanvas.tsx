@@ -91,7 +91,7 @@ import { useDoorTool } from './map/tools/useDoorTool';
 import { useWallTool } from './map/tools/useWallTool';
 import { useDrawTool, DEFAULT_DRAW_SETTINGS, type DrawSettings, type DrawToolKind } from './map/tools/useDrawTool';
 import type { MapTool, PointerAt } from './map/tools/types';
-import { usePaintSurface } from './map/paint/usePaintSurface';
+import { usePaintSurface, type PaintedPicture } from './map/paint/usePaintSurface';
 import { usePaintGuards } from './map/paint/usePaintGuards';
 import { rememberPictureAsset, useMapPictureKind } from './map/paint/mapPicture';
 import { drawPaintPreview } from './map/paint/paintShapes';
@@ -361,8 +361,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const [failedPicture, setFailedPicture] = useState<{ mapId: string; url: string } | null>(null);
   // Mistwarden, 2026-12-06: the picture the time of day shows, the map's own
   // or its night picture (utils/periodPicture.ts); loaded in the map's
-  // picture's place, one at a time. Paint, Draw and the sharing warning go
-  // by the map's own picture (imageUrl) all the same.
+  // picture's place, one at a time. Draw and Paint go by the picture on
+  // screen: Paint paints the night picture at night.
   const shownUrl = pictureOnScreen(currentMap, campaign);
   const mapImage = pictureFor(loadedPicture, currentMap && { id: currentMap.id, imageUrl: shownUrl });
   const mapImageRef = useRef(mapImage);
@@ -938,16 +938,17 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // Paint (map/paint/usePaintSurface.ts): the GM painting the picture of a
   // map drawn in CozyVTT, or of a map with no picture, which it gives one.
   // Never offered on an uploaded picture.
-  const pictureKind = useMapPictureKind(currentMap, campaign?.id, isGM);
+  const painted: PaintedPicture = currentMap?.nightImageUrl && shownUrl === currentMap.nightImageUrl ? 'nightImageUrl' : 'imageUrl';
+  const pictureKind = useMapPictureKind(currentMap && { imageUrl: currentMap[painted] }, campaign?.id, isGM);
   // The other maps of the campaign whose picture is the one at `address`:
   // Save writes over that picture, so they change too, and are named before.
   const campaignMapList = campaign?.maps;
-  const mapsSharingPicture = useCallback((mapId: string, address: string | null | undefined) => {
+  const mapsSharingPicture = useCallback((mapId: string, address: string | null | undefined, field: PaintedPicture = 'imageUrl') => {
     const pictureId = extractAssetId(address);
-    return pictureId ? (campaignMapList ?? []).filter((m) => m.id !== mapId && extractAssetId(m.imageUrl) === pictureId) : [];
+    return pictureId ? (campaignMapList ?? []).filter((m) => m.id !== mapId && extractAssetId(m[field]) === pictureId) : [];
   }, [campaignMapList]);
   const paint = usePaintSurface({
-    map: currentMap, picture: shownPicture, pictureKind, pictureFailed: imageError !== null, nightOnScreen, isGM, mapControls, markDirty,
+    map: currentMap, picture: shownPicture, pictureKind, pictureFailed: imageError !== null, painted, isGM, mapControls, markDirty,
     campaignId: campaign?.id,
     // The map on screen takes its new picture: a map being prepared hears
     // of it from nothing else, and the server sends the table's map again.
@@ -960,7 +961,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     // Save found the map's picture changed where this page was not told, or
     // pointed another map using the picture at its new address: show the map as it is.
     onMapRead: (latest) => updateMap(latest.id, latest),
-    mapsSharing: (mapId, address) => mapsSharingPicture(mapId, address).map((m) => m.id),
+    mapsSharing: (mapId, address, field) => mapsSharingPicture(mapId, address, field).map((m) => m.id),
     refuse: (message) => showToast(message, 'error'),
     warn: (message) => showToast(message, 'warning'),
     drafts: paintDraftStore(),
@@ -6284,7 +6285,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       <PaintSaveQuestion
         open={paint.on && askingSaveOf !== null && askingSaveOf === currentMap?.id}
         mapName={currentMap?.name ?? 'this map'}
-        sharing={currentMap ? mapsSharingPicture(currentMap.id, currentMap.imageUrl).map((m) => m.name) : []}
+        sharing={currentMap ? mapsSharingPicture(currentMap.id, currentMap[paint.painted], paint.painted).map((m) => m.name) : []}
         onSave={() => {
           setAskingSaveOf(null);
           void paint.save();
@@ -6330,8 +6331,11 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       <ConfirmDialog
         isOpen={paint.asking}
         title="This map's picture changed"
-        message={`The picture of ${currentMap?.name ?? 'this map'} was changed elsewhere, in Edit scene or another tab or device, while you had paint here not saved. Save your painting over the new picture, or discard it?`}
-        confirmLabel="Save my painting over it"
+        message={paint.painted !== painted
+          // The time of day turned while the canvas held paint of the other picture.
+          ? `The time of day now shows the other picture of ${currentMap?.name ?? 'this map'}, while you had paint here not saved on its ${paint.painted === 'nightImageUrl' ? 'night' : 'day'} picture. Save your painting to that picture, or discard it?`
+          : `The picture of ${currentMap?.name ?? 'this map'} was changed elsewhere, in Edit scene or another tab or device, while you had paint here not saved. Save your painting over the new picture, or discard it?`}
+        confirmLabel={paint.painted !== painted ? 'Save my painting' : 'Save my painting over it'}
         cancelLabel="Not now"
         variant="warning"
         onConfirm={() => paint.answer('save')}

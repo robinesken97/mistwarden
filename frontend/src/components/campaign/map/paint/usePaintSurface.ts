@@ -197,6 +197,8 @@ interface Surface {
    * change from elsewhere.
    */
   savingUrl: string | null;
+  /** Which of the map's pictures the canvas holds, and a save writes: its own, or its night picture. */
+  field: PaintedPicture;
   /** The tiles painted since the picture was made or last saved, by `column,row`. */
   changed: Map<string, TileRect>;
   /**
@@ -352,9 +354,18 @@ interface Stroke {
   step: PaintStep;
 }
 
+/** Which of a map's pictures Paint paints: its own, or its night picture while the time of day shows that one. */
+export type PaintedPicture = 'imageUrl' | 'nightImageUrl';
+
+/** The address of one of a map's pictures, '' for none. */
+const addressOf = (map: Pick<CampaignMap, 'imageUrl' | 'nightImageUrl'>, field: PaintedPicture): string => map[field] ?? '';
+
+/** The map's update pointing that picture at an address. */
+const pointedAt = (field: PaintedPicture, address: string) => (field === 'imageUrl' ? { imageUrl: address } : { nightImageUrl: address });
+
 export interface PaintSurfaceOptions {
   /** The map on screen. */
-  map: Pick<CampaignMap, 'id' | 'name' | 'width' | 'height' | 'gridSize' | 'imageUrl' | 'drawnBackground'> | null;
+  map: Pick<CampaignMap, 'id' | 'name' | 'width' | 'height' | 'gridSize' | 'imageUrl' | 'nightImageUrl' | 'drawnBackground'> | null;
   campaignId: string | undefined;
   /** Told of a save: the map as pointed at its new picture, and the picture. */
   onSaved: (map: CampaignMap, picture: Asset) => void;
@@ -365,7 +376,7 @@ export interface PaintSurfaceOptions {
    * (by its asset), besides `mapId`: a save writes over that picture, so
    * they are pointed at its new address too.
    */
-  mapsSharing?: (mapId: string, address: string) => string[];
+  mapsSharing?: (mapId: string, address: string, field: PaintedPicture) => string[];
   /**
    * The picture drawn for it, with the address it was loaded from: null for
    * a map with none, and while the page has let go of it (holdsPicture).
@@ -378,11 +389,11 @@ export interface PaintSurfaceOptions {
   /** The picture at the map's own address failed to load. */
   pictureFailed: boolean;
   /**
-   * The map's night picture is drawn in its own picture's place (the time of
-   * day): Paint paints the map's own picture only, so it does not open
-   * meanwhile, and the night picture drawn lets go of a canvas held.
+   * Mistwarden, 2026-12-06: the picture on screen, which Paint paints: the
+   * map's own (default), or its night picture while the time of day shows
+   * it. Everything said here of the map's own picture is of that one.
    */
-  nightOnScreen?: boolean;
+  painted?: PaintedPicture;
   isGM: boolean;
   mapControls: MapControls;
   markDirty: (...layers: MapLayer[]) => void;
@@ -408,17 +419,18 @@ const stillPoint = (a: PaintPoint | undefined, b: PaintPoint) => !!a && a[0] ===
 const strokeTexture = (stroke: Stroke): ShadedTexture | null => (stroke.texture ? { kind: stroke.texture, colour: stroke.colour } : null);
 
 export function usePaintSurface(options: PaintSurfaceOptions) {
-  const { map, picture, pictureKind, pictureFailed, nightOnScreen = false, campaignId, onSaved, onMapRead, mapsSharing, isGM, mapControls, markDirty, refuse, warn, drafts, userId, tab, make } = options;
+  const { map, picture, pictureKind, pictureFailed, painted = 'imageUrl', campaignId, onSaved, onMapRead, mapsSharing, isGM, mapControls, markDirty, refuse, warn, drafts, userId, tab, make } = options;
   // What Paint opens on: the picture at the map's own address, once it has
   // loaded, so a save never writes the picture before it, still drawn while a
   // new one loads or after it failed, over the new one. A map with no
   // picture, or one gone from the server, starts blank. Nothing else opens,
   // and Paint is offered where it opens (offered, below).
   const startsBlank = pictureKind === 'none' || pictureKind === 'gone';
-  const ownPicture = !startsBlank && picture !== null && !!map?.imageUrl && picture.url === map.imageUrl ? picture : null;
-  const opensOn = !nightOnScreen && (startsBlank || (pictureKind === 'drawn' && ownPicture !== null));
-  /** The map's own picture is drawn again, or its night picture is, or it has failed to load, or the map has none: nothing is loading. */
-  const pictureSettled = !map?.imageUrl || ownPicture !== null || nightOnScreen || pictureFailed;
+  const paintedUrl = map ? addressOf(map, painted) : '';
+  const ownPicture = !startsBlank && picture !== null && !!paintedUrl && picture.url === paintedUrl ? picture : null;
+  const opensOn = startsBlank || (pictureKind === 'drawn' && ownPicture !== null);
+  /** The map's own picture is drawn again, or has failed to load, or the map has none: nothing is loading. */
+  const pictureSettled = !paintedUrl || ownPicture !== null || pictureFailed;
   const [on, setOn] = useState(false);
   const onRef = useRef(false);
   const [surface, setSurface] = useState<Surface | null>(null);
@@ -822,12 +834,12 @@ export function usePaintSurface(options: PaintSurfaceOptions) {
   const open = useCallback((how?: OpenWith): boolean => {
     if (!map || !isGM) return false;
     const held = surfaceRef.current;
-    // Paint held over a picture changed elsewhere: asked about first.
-    if (held && held.mapId === map.id && (map.imageUrl ?? '') !== held.baseUrl && unsavedWith(held, selectionRef.current)) {
+    // Paint held over a picture changed elsewhere, or over the other picture of the time of day: asked about first.
+    if (held && held.mapId === map.id && (addressOf(map, held.field) !== held.baseUrl || held.field !== painted) && unsavedWith(held, selectionRef.current)) {
       setAsking(true);
       return false;
     }
-    if (held && held.mapId === map.id && (map.imageUrl ?? '') === held.baseUrl) {
+    if (held && held.mapId === map.id && held.field === painted && addressOf(map, held.field) === held.baseUrl) {
       setOn(true);
       onRef.current = true;
       return true;
@@ -842,7 +854,7 @@ export function usePaintSurface(options: PaintSurfaceOptions) {
         return false;
       }
       if (draftFound) {
-        const older = draftFound.baseUrl !== (map.imageUrl ?? '') || !size.fits || draftFound.width !== size.width || draftFound.height !== size.height;
+        const older = draftFound.baseUrl !== paintedUrl || !size.fits || draftFound.width !== size.width || draftFound.height !== size.height;
         setOffer({ header: draftFound, older });
         return false;
       }
@@ -911,8 +923,9 @@ export function usePaintSurface(options: PaintSurfaceOptions) {
     const surface: Surface = {
       mapId: map.id, mapName: map.name, canvas, ctx, history, store, revision: 0, saved: 0,
       // The address of the pixels drawn in; a map started blank, its own.
-      baseUrl: ownPicture ? ownPicture.url : map.imageUrl ?? '',
+      baseUrl: ownPicture ? ownPicture.url : paintedUrl,
       savingUrl: null,
+      field: painted,
       changed: new Map(),
       asSaved: new Map(),
       unwritten: new Map(),
@@ -959,7 +972,7 @@ export function usePaintSurface(options: PaintSurfaceOptions) {
     onRef.current = true;
     markDirty('terrain', 'overlay');
     return true;
-  }, [map, isGM, opensOn, ownPicture, refuse, make, dispose, show, bump, markDirty, touched, draftKnown, draftFound]);
+  }, [map, isGM, opensOn, ownPicture, painted, paintedUrl, refuse, make, dispose, show, bump, markDirty, touched, draftKnown, draftFound]);
 
   /** The latest open, for an answer given after an await, on the map as it is then. */
   const openRef = useRef(open);
@@ -1066,9 +1079,10 @@ export function usePaintSurface(options: PaintSurfaceOptions) {
   const unsaved = paintUnsaved(surface) || selectionUnsaved;
   // The map's picture was changed elsewhere since the canvas was made or
   // last saved: the canvas is no longer what the map shows. The picture a
-  // save under way uploaded is this page's own.
-  const stale = surface !== null && map !== null && surface.mapId === map.id && (map.imageUrl ?? '') !== surface.baseUrl
-    && (map.imageUrl ?? '') !== surface.savingUrl;
+  // save under way uploaded is this page's own. The time of day showing the
+  // map's other picture is the same: the canvas is not the picture on screen.
+  const stale = surface !== null && map !== null && surface.mapId === map.id
+    && ((addressOf(map, surface.field) !== surface.baseUrl && addressOf(map, surface.field) !== surface.savingUrl) || surface.field !== painted);
   // Paint not saved over a picture changed elsewhere: kept, and the GM is
   // asked what to do with it, here and each time Paint is pressed until
   // they say. With nothing to save, the canvas simply goes.
@@ -1296,9 +1310,9 @@ export function usePaintSurface(options: PaintSurfaceOptions) {
       // which this page may not have been told of (a map being prepared
       // hears nothing of another tab's save), is asked about first.
       const latest = await mapService.getMap(campaignId, s.mapId);
-      const previous = latest.imageUrl ?? '';
+      const previous = addressOf(latest, s.field);
       if (previous !== s.baseUrl && !overwrite) {
-        if ((map.imageUrl ?? '') !== previous) onMapRead(latest);
+        if (addressOf(map, s.field) !== previous) onMapRead(latest);
         setAsking(true);
         return false;
       }
@@ -1326,10 +1340,10 @@ export function usePaintSurface(options: PaintSurfaceOptions) {
           s.savingUrl = `/api/assets/maps/${uploaded.id}`;
           return uploaded;
         },
-        pointMapAt: (address) => mapService.updateMap(campaignId, s.mapId, { imageUrl: address }),
-        sharing: mapsSharing?.(s.mapId, previous) ?? [],
+        pointMapAt: (address) => mapService.updateMap(campaignId, s.mapId, pointedAt(s.field, address)),
+        sharing: mapsSharing?.(s.mapId, previous, s.field) ?? [],
         // The page shows each as the server now has it.
-        pointOtherMapAt: (mapId, address) => mapService.updateMap(campaignId, mapId, { imageUrl: address }).then(onMapRead),
+        pointOtherMapAt: (mapId, address) => mapService.updateMap(campaignId, mapId, pointedAt(s.field, address)).then(onMapRead),
         remove: (assetId) => api.deleteAsset(assetId),
       });
       const roomsSaved = taken.rooms;
@@ -1359,7 +1373,7 @@ export function usePaintSurface(options: PaintSurfaceOptions) {
 
       if (surfaceRef.current === s) {
         s.saved = asOf;
-        s.baseUrl = saved.imageUrl ?? '';
+        s.baseUrl = addressOf(saved, s.field);
         bump();
       }
       // The draft was of the picture before; what was painted during the
@@ -2216,6 +2230,8 @@ export function usePaintSurface(options: PaintSurfaceOptions) {
     holdsPicture: surface !== null && !stale && (on || unsaved),
     /** Paint not saved is held over a picture changed elsewhere: Paint stays offered, to ask about it. */
     stranded,
+    /** Which picture the canvas held paints, or else the one Paint opens on. */
+    painted: surface?.field ?? painted,
     /**
      * Paint is offered to the GM, and open() opens: on the map's own picture,
      * or blank, or on the canvas held for the map; or to ask about paint held

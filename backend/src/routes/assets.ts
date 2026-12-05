@@ -70,6 +70,7 @@ import { MULTIPART_FIELD_LIMITS, MULTIPART_NAME_CHARSET } from '../utils/multipa
 import { getTempDirectory } from '../utils/fileUtils';
 import { megabytes } from '../utils/campaignArchiveSize';
 import { openArchiveFile, ArchiveRefusedError } from '../utils/archive';
+import { pairedPictureResizeProblem } from '../services/nightPicture';
 import {
   ASSET_ZIP_LIMITS,
   ZIP_ASSET_TYPES,
@@ -1353,6 +1354,12 @@ router.put(
             error: 'Validation Error',
             message: `The new picture must be a ${format.slice(1).toUpperCase()} file, as the picture it replaces is.`,
           });
+        }
+
+        // Mistwarden, 2026-12-06: a map's day and night pictures stay the same size.
+        const sizeProblem = await pairedPictureResizeProblem(asset.id, target, upload);
+        if (sizeProblem) {
+          return res.status(400).json({ error: 'Validation Error', message: sizeProblem });
         }
 
         thumbnail = await generateThumbnail(upload);

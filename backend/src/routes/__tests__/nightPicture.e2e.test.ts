@@ -19,6 +19,7 @@ import sharp from 'sharp';
 import { createTestApp } from '../../__tests__/helpers/test-app';
 import { prisma, createTestUser, createTestCampaign, cleanupUsers, cleanupCampaigns, TEST_PASSWORD } from '../../__tests__/helpers/db';
 import { findUses } from '../../services/assetUsage';
+import { DRAWN_MAP_TAG } from '../../validators/assetLimits';
 
 const app = createTestApp();
 type Agent = ReturnType<typeof request.agent>;
@@ -30,15 +31,17 @@ let gm: Agent;
 let player: Agent;
 const pic = { day: '', night: '', wide: '', otherDay: '', otherNight: '', templateNight: '', personalNight: '', token: '' };
 
-async function picture(width: number, height: number, label: string, scope: 'CAMPAIGN' | 'USER' = 'CAMPAIGN', type: 'MAP' | 'TOKEN' = 'MAP'): Promise<string> {
-  const bytes = await sharp({ create: { width, height, channels: 3, background: '#223344' } }).png().toBuffer();
+const png = (width: number, height: number) => sharp({ create: { width, height, channels: 3, background: '#223344' } }).png().toBuffer();
+
+async function picture(width: number, height: number, label: string, scope: 'CAMPAIGN' | 'USER' = 'CAMPAIGN', type: 'MAP' | 'TOKEN' = 'MAP', tags: string[] = []): Promise<string> {
+  const bytes = await png(width, height);
   const filename = `${label}-${Date.now()}.png`;
   const filePath = path.join(UPLOAD_DIR, filename);
   fs.writeFileSync(filePath, bytes);
   const asset = await prisma.asset.create({
     data: {
       type, scope, campaignId: scope === 'CAMPAIGN' ? campaignId : null, uploadedById: gmId, filename, originalName: filename,
-      mimeType: 'image/png', fileSize: bytes.length, filePath, name: label,
+      mimeType: 'image/png', fileSize: bytes.length, filePath, name: label, tags,
     },
   });
   return asset.id;
@@ -137,6 +140,22 @@ describe('replacing the map picture of a map with a night picture', () => {
     const { map } = (await createMap({ imageUrl: pic.day, nightImageUrl: pic.night })).body;
     expect((await gm.put(at(`/maps/${map.id}`)).send({ imageUrl: pic.otherDay, nightImageUrl: pic.otherNight })).status).toBe(200);
     expect((await gm.put(at(`/maps/${map.id}`)).send({ imageUrl: pic.wide, nightImageUrl: null })).status).toBe(200);
+  });
+});
+
+describe("Paint's Save over a drawn picture of a map's pair", () => {
+  it('keeps either picture its size, and saves one of the same size', async () => {
+    const drawnDay = await picture(400, 200, 'drawn-day', 'CAMPAIGN', 'MAP', [DRAWN_MAP_TAG]);
+    const drawnNight = await picture(400, 200, 'drawn-night', 'CAMPAIGN', 'MAP', [DRAWN_MAP_TAG]);
+    expect((await createMap({ name: 'Drawn pair', imageUrl: drawnDay, nightImageUrl: drawnNight })).status).toBe(201);
+    for (const id of [drawnNight, drawnDay]) {
+      const wide = await gm.put(`/api/assets/${id}/picture`).attach('file', await png(500, 200), 'painted.png');
+      expect(wide.status).toBe(400);
+      expect(wide.body.message).toBe("This picture is one of a map's day and night pictures, so it must stay 400 × 200 pixels; the new one is 500 × 200.");
+      const kept = await prisma.asset.findUniqueOrThrow({ where: { id } });
+      expect((await sharp(kept.filePath).metadata()).width).toBe(400);
+      expect((await gm.put(`/api/assets/${id}/picture`).attach('file', await png(400, 200), 'painted.png')).status).toBe(200);
+    }
   });
 });
 

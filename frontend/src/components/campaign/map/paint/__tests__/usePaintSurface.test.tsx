@@ -11,7 +11,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { act, render } from '@testing-library/react';
 import { useEffect } from 'react';
-import { usePaintSurface, roomWallsNotAdded, type PaintSurface } from '../usePaintSurface';
+import { usePaintSurface, roomWallsNotAdded, type PaintSurface, type PaintedPicture } from '../usePaintSurface';
 import { drawPaintPreview } from '../paintShapes';
 import { recordingContext, recordPaint } from '@/test/recordingCanvas';
 import type { MapControls, PointerAt } from '../../tools/types';
@@ -31,10 +31,10 @@ const map = { id: 'map-a', width: 20, height: 20, gridSize: 50, imageUrl: '' } a
 
 type Shown = { image: HTMLImageElement; url: string } | null;
 
-function Harness({ onPaint, seen, on = map, picture = null, make = makeCanvas, nightOnScreen = false }: { onPaint: (p: PaintSurface) => void; seen: Array<number | null>; on?: CampaignMap; picture?: Shown; make?: () => HTMLCanvasElement; nightOnScreen?: boolean }) {
+function Harness({ onPaint, seen, on = map, picture = null, make = makeCanvas, painted = 'imageUrl' }: { onPaint: (p: PaintSurface) => void; seen: Array<number | null>; on?: CampaignMap; picture?: Shown; make?: () => HTMLCanvasElement; painted?: PaintedPicture }) {
   const paint = usePaintSurface({
     map: on, campaignId: 'campaign-1', onSaved: () => undefined, onMapRead: () => undefined, picture,
-    pictureKind: on.imageUrl ? 'drawn' : 'none', pictureFailed: false, nightOnScreen, isGM: true,
+    pictureKind: on.imageUrl ? 'drawn' : 'none', pictureFailed: false, painted, isGM: true,
     mapControls: controls, markDirty: () => undefined, refuse: () => undefined, make,
   });
   onPaint(paint);
@@ -99,13 +99,18 @@ describe('Paint and the night picture', () => {
   const image = document.createElement('img');
   const night = { image, url: '/api/assets/maps/night' };
 
-  it('is not offered, and does not open, while the night picture is drawn', () => {
+  it('opens on the night picture once it is drawn, while the time of day shows it', () => {
     let paint: PaintSurface | null = null;
-    render(<Harness onPaint={(p) => { paint = p; }} seen={[]} on={drawn} picture={night} nightOnScreen />);
-    let opened = true;
-    act(() => { opened = paint!.open(); });
-    expect(opened).toBe(false);
+    const onPaint = (p: PaintSurface) => { paint = p; };
+    const { rerender } = render(<Harness onPaint={onPaint} seen={[]} on={drawn} picture={{ image, url: drawn.imageUrl }} painted="nightImageUrl" />);
+    // The day picture still drawn while the night one loads: Paint waits for it.
     expect(paint!.offered).toBe(false);
+    rerender(<Harness onPaint={onPaint} seen={[]} on={drawn} picture={night} painted="nightImageUrl" />);
+    expect(paint!.offered).toBe(true);
+    let opened = false;
+    act(() => { opened = paint!.open(); });
+    expect(opened).toBe(true);
+    expect(paint!.painted).toBe('nightImageUrl');
   });
 
   it('lets go of the canvas once the night picture is drawn after Paint closes', () => {
@@ -119,7 +124,7 @@ describe('Paint and the night picture', () => {
     // Nothing loaded yet: the canvas stays drawn in the picture's place.
     expect(paint!.source).not.toBeNull();
     // Night fell meanwhile: the night picture loads instead of the day one, and the canvas goes.
-    rerender(<Harness onPaint={onPaint} seen={[]} on={drawn} picture={night} nightOnScreen />);
+    rerender(<Harness onPaint={onPaint} seen={[]} on={drawn} picture={night} painted="nightImageUrl" />);
     expect(paint!.source).toBeNull();
   });
 });

@@ -15,10 +15,14 @@ import { openPicture } from '../utils/sharpInput';
 async function storedPictureSize(address: string): Promise<{ width: number; height: number } | null> {
   const assetId = extractAssetId(address);
   const asset = assetId ? await prisma.asset.findUnique({ where: { id: assetId }, select: { filePath: true } }) : null;
-  if (!asset) return null;
+  return asset ? pictureFileSize(storedFilePath(asset.filePath)) : null;
+}
+
+/** The pixel size of the picture file at `filePath`, as a browser shows it; null when it is no readable picture. */
+async function pictureFileSize(filePath: string): Promise<{ width: number; height: number } | null> {
   try {
     // Only the header is read, so the pixel limit is off: a map picture may be larger than sharp's default.
-    const { autoOrient } = await (await openPicture(storedFilePath(asset.filePath), { limitInputPixels: false })).metadata();
+    const { autoOrient } = await (await openPicture(filePath, { limitInputPixels: false })).metadata();
     return autoOrient.width && autoOrient.height ? autoOrient : null;
   } catch {
     return null;
@@ -33,4 +37,22 @@ export async function nightPictureSizeProblem(dayAddress: string, nightAddress: 
   }
   if (day.width === night.width && day.height === night.height) return null;
   return `The night picture must be the same size as the map picture: the map picture is ${day.width} × ${day.height} pixels, the night picture ${night.width} × ${night.height}.`;
+}
+
+/**
+ * Why a drawn picture cannot be saved over with the file at `uploadPath`
+ * (Paint's Save), or null: a picture that is either half of a map's day and
+ * night pair keeps its pixel size, so the pair stays the same size.
+ */
+export async function pairedPictureResizeProblem(assetId: string, storedPath: string, uploadPath: string): Promise<string | null> {
+  const paired = await prisma.map.findMany({
+    where: { nightImageUrl: { not: null }, OR: [{ imageUrl: { contains: assetId } }, { nightImageUrl: { contains: assetId } }] },
+    select: { imageUrl: true, nightImageUrl: true },
+  });
+  if (!paired.some((m) => extractAssetId(m.imageUrl) === assetId || extractAssetId(m.nightImageUrl) === assetId)) return null;
+  const [before, after] = await Promise.all([pictureFileSize(storedPath), pictureFileSize(uploadPath)]);
+  if (before && after && before.width === after.width && before.height === after.height) return null;
+  return before && after
+    ? `This picture is one of a map's day and night pictures, so it must stay ${before.width} × ${before.height} pixels; the new one is ${after.width} × ${after.height}.`
+    : 'The new picture and the one it replaces could not both be read, so their sizes cannot be compared.';
 }

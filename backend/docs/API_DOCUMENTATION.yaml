@@ -8152,7 +8152,9 @@ paths:
         one `file` part and is checked as `POST /api/assets/upload` checks a
         map picture: within `MAX_MAP_SIZE_MB`, a PNG, JPEG, WebP or GIF by
         its bytes, within the picture limits. It must also be of the format
-        of the picture it replaces (a drawn picture is a PNG). The new file
+        of the picture it replaces (a drawn picture is a PNG), and, when a map
+        has it as its picture or night picture and has a night picture, of
+        the same pixel width and height (400 naming both sizes). The new file
         is copied beside the old one and renamed over it, so a reader gets
         one or the other whole; a refused or failed save leaves the old
         picture and its thumbnail as they were, and nothing behind. The
