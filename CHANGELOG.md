@@ -113,6 +113,11 @@ Fixes from the first table test of 1.1.0.
 
 - Spell import and the SRD spell seed leave a stored row whose content is unchanged alone (reported as `unchanged`), so its `updatedAt` stays.
 
+### Added (token vision and reveals)
+
+- Vision on or off per token (Edit Token, under **Sight**; GM only): a token with its vision off (a familiar, a mount, an unconscious character) is still drawn and still sent to its controller, but on a lit map it gives them no sight beyond its own square, on the server and in their browser. Stored on the token as `visionEnabled` (absent is on); sent only to the token's controller. The MCP `update_token` and `update_tokens` tools take `visionEnabled`, and `list_tokens` and `get_map` report it.
+- Reveal an obscured token to chosen players (Edit Token, **Show its identity to**, shown while the token is obscured; GM only): those players are sent it as it is and as not obscured, everyone else still the nameless shape, on every path (map fetch, the map re-sent after a change, moves, the initiative order). Taking a player off the list sends them the shape again at once. The list (`revealedTo`) holds only players of the campaign (anyone else named is dropped) and is sent to no player. Hit points, darkvision and a hidden name stay as for any player who does not control the token. A plain map copy keeps the list; a scene template and a scene made from one do not; a campaign export leaves it out, like the controller. The GM's player preview shows a revealed token as that player sees it. The dice log still names an obscured token *Unknown creature* to everyone.
+
 ## [1.1.0] - 2026-11-29
 
 The first feature release: a map-first layout, a campaign gallery, 3D dice, hex grids, spell areas, a spell library, practice campaign with guided tours, optional AI writing help and an MCP server for building scenes. Upgrading needs no manual step; the database migrations run on start.

@@ -59,6 +59,22 @@ export async function canHoldTokens(campaignId: string, userId: string): Promise
 }
 
 /**
+ * Of `userIds`, each once and in order, those who are players of this
+ * campaign: who an obscured token may be revealed to. Anyone else is dropped
+ * rather than refused, so a copy of a token revealed to someone who has
+ * since left, or stopped playing, is still made.
+ */
+export async function playersAmong(campaignId: string, userIds: readonly string[]): Promise<string[]> {
+  if (userIds.length === 0) return [];
+  const players = await prisma.campaignMembership.findMany({
+    where: { campaignId, role: 'PLAYER', userId: { in: [...userIds] } },
+    select: { userId: true },
+  });
+  const isPlayer = new Set(players.map((p) => p.userId));
+  return [...new Set(userIds)].filter((id) => isPlayer.has(id));
+}
+
+/**
  * May this member move tokens right now. The GM always: setting the scene
  * between sessions is theirs. A player not while the session is paused or
  * has ended, which is what the client greys the drag out for and the guides

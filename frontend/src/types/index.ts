@@ -1005,6 +1005,17 @@ export interface Token {
    * to a player only with the mount itself (utils/tokenMask.ts).
    */
   mountedOn?: string | null;
+  /**
+   * False: the token gives its controller no sight (a familiar, a mount,
+   * someone unconscious); it is still drawn. Absent is true. Sent only to the
+   * controller; GM only on write.
+   */
+  visionEnabled?: boolean;
+  /**
+   * Players who see this obscured token unmasked (as not obscured). The GM's
+   * alone: never sent to any player. GM only on write.
+   */
+  revealedTo?: string[];
 }
 
 export interface Position {
@@ -1437,6 +1448,10 @@ export interface CreateTokenRequest {
   nameHidden?: boolean;
   /** GM only: the light the token carries; null for none. */
   light?: import('./walls').CarriedLight | null;
+  /** GM only: false gives the controller no sight from this token. */
+  visionEnabled?: boolean;
+  /** GM only: players who see this obscured token unmasked. */
+  revealedTo?: string[];
 }
 
 export interface UpdateTokenRequest {
@@ -1468,6 +1483,10 @@ export interface UpdateTokenRequest {
   nameHidden?: boolean;
   /** GM only: the light the token carries; null for none. */
   light?: import('./walls').CarriedLight | null;
+  /** GM only: false gives the controller no sight from this token. */
+  visionEnabled?: boolean;
+  /** GM only: players who see this obscured token unmasked. */
+  revealedTo?: string[];
   /** Ride this token (null gets off): the GM any two, a player two they control. */
   mountedOn?: string | null;
 }

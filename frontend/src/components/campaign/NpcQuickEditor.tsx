@@ -38,6 +38,7 @@ import { tokenIcon } from './map/tokenSymbols';
 import { TokenType, TokenDisposition, AssetType, AssetScope } from '@/types';
 import { StatBlockViewer, StatBlockEditor } from './npc-stat-blocks';
 import Button from '@/components/ui/Button';
+import CheckChip from '@/components/ui/CheckChip';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import SlideOver, { SlideOverClose, SlideOverTitle } from '@/components/ui/SlideOver';
 import AssetGrid from '@/components/assets/AssetGrid';
@@ -167,6 +168,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
   const [disposition, showOwnDisposition, dropOwnDisposition] = useOwnChange<TokenDisposition | null>(current.disposition ?? null);
   const [conditions, showOwnConditions, dropOwnConditions] = useOwnChange<string[]>(current.conditions ?? []);
   const [controlledBy, showOwnController, dropOwnController] = useOwnChange<string | null>(current.controlledBy ?? null);
+  const [revealedTo, showOwnRevealedTo, dropOwnRevealedTo] = useOwnChange<string[]>(current.revealedTo ?? []);
   const controller = tokenControllerStanding(controlledBy, campaign?.memberships);
 
   // Typed text is the GM's from the first key until it is saved, and stays
@@ -488,6 +490,13 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
     dropOwnConditions(shown);
   }, [saveUpdate, showOwnConditions, dropOwnConditions]);
 
+  // ── Who an obscured token's identity is shown to ──
+  const saveRevealedTo = useCallback(async (players: string[]) => {
+    const shown = showOwnRevealedTo(players);
+    await saveUpdate({ revealedTo: players });
+    dropOwnRevealedTo(shown);
+  }, [saveUpdate, showOwnRevealedTo, dropOwnRevealedTo]);
+
   const toggleCondition = useCallback((condition: string) => saveConditions(
     conditions.includes(condition) ? conditions.filter((c) => c !== condition) : [...conditions, condition]
   ), [conditions, saveConditions]);
@@ -592,6 +601,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
     dropOwnDisposition();
     dropOwnConditions();
     dropOwnController();
+    dropOwnRevealedTo();
     setStatBlockDraft(null);
     setEditingStatBlock(false);
     setShowCreateStatBlock(false);
@@ -599,7 +609,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
     setDuplicateWarning(null);
     setShowDuplicateNamePrompt(false);
     setDuplicateName('');
-  }, [token.id, dropOwnHp, dropOwnHpBar, dropOwnDisposition, dropOwnConditions, dropOwnController]);
+  }, [token.id, dropOwnHp, dropOwnHpBar, dropOwnDisposition, dropOwnConditions, dropOwnController, dropOwnRevealedTo]);
 
   return (
     <>
@@ -1067,6 +1077,17 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
               feetPerSquare={viewedMap?.feetPerSquare ?? 5}
               sheetFeet={linkedDarkvision}
             />
+            <ChoiceSegments
+              className="mt-2"
+              label="Vision"
+              value={current.visionEnabled === false ? 'off' : 'on'}
+              onChange={(v) => { if ((v === 'on') !== (current.visionEnabled !== false)) void saveUpdate({ visionEnabled: v === 'on' }); }}
+              options={[['on', 'On'], ['off', 'Off']]}
+              describedBy={`${token.id}-vision-help`}
+            />
+            <p id={`${token.id}-vision-help`} className="text-xs text-stone-gray mt-1">
+              Off: its controller sees nothing through it (a familiar, a mount, an unconscious character). The token is still shown.
+            </p>
           </section>
         )}
 
@@ -1286,6 +1307,31 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
               {isRemoving ? 'Removing…' : 'Remove'}
             </button>
           </div>
+
+          {/* Shown to some players as it is; everyone else still sees a shape. */}
+          {obscured && (
+            <div role="group" aria-labelledby={`${token.id}-revealed-label`} className="mt-3">
+              <p id={`${token.id}-revealed-label`} className="text-xs text-stone-gray mb-1">
+                Show its identity to
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {(campaign?.memberships ?? []).filter((m) => m.role === 'PLAYER').map((m) => (
+                  <CheckChip
+                    key={m.userId}
+                    checked={revealedTo.includes(m.userId)}
+                    onChange={(e) => {
+                      void saveRevealedTo(e.target.checked ? [...revealedTo, m.userId] : revealedTo.filter((id) => id !== m.userId));
+                    }}
+                  >
+                    {m.user?.displayName ?? m.userId}
+                  </CheckChip>
+                ))}
+              </div>
+              <p className="text-xs text-stone-gray mt-1">
+                These players see what it is. Everyone else still sees an unknown shape.
+              </p>
+            </div>
+          )}
         </section>
 
       </div>

@@ -387,3 +387,27 @@ describe('folders', () => {
     expect(h.sent(`POST /api/campaigns/${C}/maps/import-uvtt`)[0].body).toMatchObject({ name: 'cellar', folder: '', position: '1' });
   });
 });
+
+describe('token vision on or off', () => {
+  it('reports it on list_tokens and get_map, on unless the token says false', async () => {
+    const blind = { ...token, id: 'aaaaaaaa-0000-4000-8000-000000000002', name: 'Owl', visionEnabled: false };
+    const h = harness({}, {
+      [`GET /api/campaigns/${C}/maps/${MAP}`]: () => ({ map: { id: MAP, name: 'Crypt', width: 10, height: 10, gridSize: 50, tokens: [token, blind] } }),
+    });
+    const listed = JSON.parse((await h.call('list_tokens', { campaignId: C, mapId: MAP })).text) as Array<{ name: string; visionEnabled: boolean }>;
+    expect(listed.map((t) => [t.name, t.visionEnabled])).toEqual([['Rat', true], ['Owl', false]]);
+    const map = JSON.parse((await h.call('get_map', { campaignId: C, mapId: MAP })).text) as { tokens: Array<{ name: string; visionEnabled: boolean }> };
+    expect(map.tokens.map((t) => [t.name, t.visionEnabled])).toEqual([['Rat', true], ['Owl', false]]);
+  });
+
+  it('sends it with update_token and update_tokens; co-GM mode may not change it, as with darkvision', async () => {
+    const h = harness({ allowAnyEdit: true, playerVisible: true });
+    expect((await h.call('update_token', { campaignId: C, mapId: MAP, tokenId: TOKEN, visionEnabled: false })).isError).toBe(false);
+    expect((await h.call('update_tokens', { campaignId: C, mapId: MAP, changes: [{ tokenId: TOKEN, visionEnabled: true }] })).isError).toBe(false);
+    expect(h.sent(`PUT /api/campaigns/${C}/maps/${MAP}/tokens/${TOKEN}`).map((c) => c.body)).toEqual([{ visionEnabled: false }, { visionEnabled: true }]);
+
+    const coGm = harness({ coGm: true });
+    expect((await coGm.call('update_token', { campaignId: C, mapId: MAP, tokenId: TOKEN, visionEnabled: false })).text).toMatch(/not created by this MCP server/);
+    expect(coGm.sent(`PUT /api/campaigns/${C}/maps/${MAP}/tokens/${TOKEN}`)).toEqual([]);
+  });
+});

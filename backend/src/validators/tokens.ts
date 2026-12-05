@@ -145,6 +145,9 @@ export type TokenShapes = {
   // Mistwarden, 2026-11-27: the symbol drawn without a picture, and a name kept from players.
   icon?: (typeof TOKEN_ICONS)[number] | null;
   nameHidden?: boolean;
+  // Mistwarden, 2026-12-05: sight on or off, and the players an obscured token is revealed to.
+  visionEnabled?: boolean;
+  revealedTo?: string[];
 };
 
 export function validateTokenShapes(
@@ -254,6 +257,15 @@ export function validateTokenShapes(
   const nameHidden = check('nameHidden', z.boolean());
   if ('failed' in nameHidden) return { ok: false, message: nameHidden.failed };
   if (nameHidden.parsed !== undefined) value.nameHidden = nameHidden.parsed ?? undefined;
+
+  const visionEnabled = check('visionEnabled', z.boolean());
+  if ('failed' in visionEnabled) return { ok: false, message: visionEnabled.failed };
+  if (visionEnabled.parsed !== undefined) value.visionEnabled = visionEnabled.parsed ?? undefined;
+
+  // Whether each id is a player of the campaign is decided by the route (playersAmong).
+  const revealedTo = check('revealedTo', z.array(IdSchema).max(100));
+  if ('failed' in revealedTo) return { ok: false, message: revealedTo.failed };
+  if (revealedTo.parsed !== undefined) value.revealedTo = revealedTo.parsed ?? undefined;
 
   return { ok: true, value };
 }

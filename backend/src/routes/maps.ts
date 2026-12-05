@@ -19,7 +19,7 @@ import { emitToMapReaders, emitToMapReadersAs, getSocketInstance } from '../webs
 import { normalizeAssetUrl, extractAssetId } from '../utils/asset-urls';
 import { storedFilePath } from '../utils/storedPath';
 import { inBackgroundAfter } from '../utils/backgroundWork';
-import { canReadAssetById, canReferenceAsset, isMapPicture, isTokenPicture, canControlToken, canHoldTokens, canMoveTokensNow, canReadMap, PAUSED_MOVE_REFUSAL } from '../services/permissions';
+import { canReadAssetById, canReferenceAsset, isMapPicture, isTokenPicture, canControlToken, canHoldTokens, playersAmong, canMoveTokensNow, canReadMap, PAUSED_MOVE_REFUSAL } from '../services/permissions';
 import { WallSegmentSchema, WallSegmentsArraySchema, FogOperationSchema, LightSourceSchema, LightSourcesArraySchema, LightSourceUpdateSchema, DUPLICATE_WALL_ID_MESSAGE, DUPLICATE_LIGHT_ID_MESSAGE, MAX_WALL_SEGMENTS, MAX_LIGHT_SOURCES, TOO_MANY_WALLS_MESSAGE, TOO_MANY_LIGHTS_MESSAGE } from '../validators/walls';
 import { validateTokenShapes, TokenMetadataSchema, MoveTokensSchema, TOKEN_TYPES, TOKEN_DISPOSITIONS, TOKEN_DISPLAY_MODES, TOKEN_IMAGE_NOT_A_TOKEN_PICTURE_MESSAGE, WHOLE_SQUARES_MESSAGE } from '../validators/tokens';
 import { withMapsLocked, clampTokenPosition, regridTokens, roundTokenPosition, mayPlaceFreely, isWholeCell, snapTokenPositions, tokensSnap } from '../utils/mapTokens';
@@ -1508,14 +1508,17 @@ function nameOrCopyName(source: string, taken: readonly string[]): string {
  * conditions, visibility, controller, carried light and the rest. A rider
  * names its mount's new id; one whose mount is not on the map rides nothing.
  * The initiative a token carries stays with the fight on the source map.
+ * Who an obscured token is revealed to is kept only by a plain copy: a scene
+ * template is set up to be used again, and a reveal is a moment of play.
  */
-function copiedTokens(tokens: readonly Token[]): Token[] {
+function copiedTokens(tokens: readonly Token[], keepReveals: boolean): Token[] {
   const newIds = new Map(tokens.map((t) => [t.id, randomUUID()]));
   return tokens.map((t) => ({
     ...t,
     id: newIds.get(t.id)!,
     ...(t.mountedOn ? { mountedOn: newIds.get(t.mountedOn) ?? null } : {}),
     ...(t.initiative !== undefined ? { initiative: null } : {}),
+    ...(!keepReveals && t.revealedTo !== undefined ? { revealedTo: [] } : {}),
   }));
 }
 
@@ -1567,7 +1570,7 @@ const copyMapRoute = (kind: CopyKind) => async (req: AuthenticatedRequest, res: 
       if (kind === 'fromTemplate' && !source.isTemplate) return { status: 409, error: 'Conflict', message: NOT_A_TEMPLATE_MESSAGE };
       // A plain copy is what its source is: a template's copy is a template.
       const isTemplate = kind === 'saveAsTemplate' || (kind === 'duplicate' && source.isTemplate);
-      const tokens = options.tokens ? copiedTokens(readTokens(source.tokens)) : [];
+      const tokens = options.tokens ? copiedTokens(readTokens(source.tokens), kind === 'duplicate') : [];
       const walls = Array.isArray(source.wallSegments) ? source.wallSegments : [];
       const lights = Array.isArray(source.lights) ? source.lights : [];
       // A map stored over a cap before it existed is not copied past it.
@@ -1916,6 +1919,9 @@ router.post('/:id/tokens', campaignGM, async (req: AuthenticatedRequest, res: Re
       obscured: shapes.value.obscured ?? false,
       icon: shapes.value.icon ?? null,
       nameHidden: shapes.value.nameHidden ?? false,
+      // Both decide what players are sent, so the GM's alone, like the light above.
+      visionEnabled: shapes.value.visionEnabled ?? true,
+      revealedTo: await playersAmong(campaignId, shapes.value.revealedTo ?? []),
     };
 
     // Appended under the map's lock, to the list as it is then: another
@@ -2108,7 +2114,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       // `size`, `sightRadius` and `light` are here because each decides what
       // the server sends this player: a token always sees half its own footprint, so a
       // player who could enlarge their token would enlarge their sight.
-      const restrictedFields = ['hp', 'notes', 'showHpBar', 'type', 'disposition', 'initiative', 'visible', 'name', 'imageUrl', 'layer', 'controlledBy', 'displayMode', 'statBlock', 'creatureTemplateId', 'metadata', 'sightRadius', 'light', 'size', 'obscured', 'icon', 'nameHidden'];
+      const restrictedFields = ['hp', 'notes', 'showHpBar', 'type', 'disposition', 'initiative', 'visible', 'name', 'imageUrl', 'layer', 'controlledBy', 'displayMode', 'statBlock', 'creatureTemplateId', 'metadata', 'sightRadius', 'light', 'size', 'obscured', 'icon', 'nameHidden', 'visionEnabled', 'revealedTo'];
       for (const field of restrictedFields) {
         if (updates[field] !== undefined) {
           return res.status(403).json({ error: 'Forbidden', message: `Only the GM can update token field: ${field}` });
@@ -2132,6 +2138,9 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
         message: 'Token controlledBy must name a player of this campaign',
       });
     }
+
+    // Revealed only to players of this campaign; anyone else named is dropped.
+    const revealedTo = shapes.value.revealedTo === undefined ? undefined : await playersAmong(campaignId, shapes.value.revealedTo);
 
     // New art the GM may read; the art already on the token may stay.
     const nextImageUrl = updates.imageUrl === undefined
@@ -2196,6 +2205,8 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       ...(shapes.value.obscured !== undefined && { obscured: shapes.value.obscured }),
       ...(updates.icon !== undefined && { icon: shapes.value.icon ?? null }),
       ...(shapes.value.nameHidden !== undefined && { nameHidden: shapes.value.nameHidden }),
+      ...(shapes.value.visionEnabled !== undefined && { visionEnabled: shapes.value.visionEnabled }),
+      ...(revealedTo !== undefined && { revealedTo }),
     };
 
     // Merged into the token as it is under the map's lock, so a move that
