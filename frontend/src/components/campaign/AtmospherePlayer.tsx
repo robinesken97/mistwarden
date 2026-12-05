@@ -25,12 +25,6 @@ import { useAtmosphereStore } from '@/stores/atmosphereStore';
 import { AtmosphereEngine } from './atmosphereEngine';
 import type { AtmosphereEffectUpdatedBroadcast, AtmosphereListenersBroadcast, AtmosphereStateBroadcast } from '@/types';
 
-/** Web Audio where the browser has it (every target, Safari 17 included); none in tests. */
-function makeContext(): AudioContext | null {
-  const Ctor = (window as { AudioContext?: typeof AudioContext }).AudioContext;
-  return Ctor ? new Ctor() : null;
-}
-
 export default function AtmospherePlayer() {
   const { userRole, updateAtmosphereEffect } = useCampaign();
   const { socket, joinedEpoch } = useWebSocket();
@@ -44,7 +38,6 @@ export default function AtmospherePlayer() {
     const store = useAtmosphereStore.getState();
     const engine = new AtmosphereEngine({
       makeAudio: () => new Audio(),
-      makeContext,
       onEnded: (report) => socket?.emitAtmosphereTrackEnded(report),
       onBlocked: (isBlocked) => {
         store.setBlocked(isBlocked);
@@ -67,7 +60,7 @@ export default function AtmospherePlayer() {
     const onVisible = () => {
       if (document.visibilityState !== 'visible') return;
       socket?.emitAtmosphereStateRequest();
-      void engine.wake();
+      engine.wake();
     };
     document.addEventListener('visibilitychange', onVisible);
 

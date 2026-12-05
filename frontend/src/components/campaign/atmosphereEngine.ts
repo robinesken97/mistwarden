@@ -1,11 +1,13 @@
 // Added for Mistwarden on 2026-12-05.
 // ============================================
 // The page's music player: two audio elements, so the next track can fade
-// in while the last fades out, each through its own Web Audio gain.
+// in while the last fades out, by the elements' volume.
 //
-// The gain, not the element's volume: iPad Safari ignores a volume set from
-// script, so fades and the GM's volume would do nothing there. Without Web
-// Audio (tests) the element's volume is used instead.
+// No Web Audio: in WebKit an element routed through a MediaElementSource
+// went silent after a pause or a new address (probed in Playwright WebKit and
+// the iPad simulator). Where a browser ignores a volume set from script, the
+// tracks play at the device's volume and cut over at the end instead of
+// fading.
 //
 // The player follows the server loosely: it joins a track where the table
 // is, by the server's clock, and moves only when it is more than a few
@@ -39,7 +41,6 @@ export const SILENT_WAV = (() => {
 
 interface Channel {
   el: HTMLAudioElement;
-  gain: GainNode | null;
   /** The track loaded, or null. */
   assetId: string | null;
   /** Fading out on its way to being emptied; not to be reused until then. */
@@ -49,7 +50,6 @@ interface Channel {
 
 export interface EngineOptions {
   makeAudio: () => HTMLAudioElement;
-  makeContext?: () => AudioContext | null;
   /** The track the table is on has ended here. */
   onEnded: (report: { version: number; assetId: string }) => void;
   /** The browser refuses to play until a tap (true), or plays again (false). */
@@ -61,7 +61,6 @@ export interface EngineOptions {
 export const audioUrl = (assetId: string) => `/api/assets/audio/${assetId}`;
 
 export class AtmosphereEngine {
-  private readonly ctx: AudioContext | null;
   private readonly channels: [Channel, Channel];
   private active = 0;
   private state: NowPlaying | null = null;
@@ -71,29 +70,32 @@ export class AtmosphereEngine {
   private reported = '';
   private blocked = false;
   private readonly now: () => number;
+  /** Whether a volume set from script is kept; without it there are no fades. */
+  readonly fades: boolean;
 
   constructor(private readonly opts: EngineOptions) {
     this.now = opts.now ?? Date.now;
-    this.ctx = (() => { try { return opts.makeContext?.() ?? null; } catch { return null; } })();
     this.channels = [this.channel(), this.channel()];
+    const probe = this.channels[0].el;
+    probe.volume = 0.5;
+    this.fades = Math.abs(probe.volume - 0.5) < 0.01;
+    probe.volume = 0;
   }
 
   private channel(): Channel {
     const el = this.opts.makeAudio();
     el.preload = 'auto';
-    const c: Channel = { el, gain: null, assetId: null, fadingOut: false };
-    if (this.ctx) {
-      try {
-        const gain = this.ctx.createGain();
-        gain.gain.value = 0;
-        this.ctx.createMediaElementSource(el).connect(gain).connect(this.ctx.destination);
-        c.gain = gain;
-      } catch {
-        c.gain = null;
-      }
-    }
-    if (!c.gain) el.volume = 0;
+    el.volume = 0;
+    const c: Channel = { el, assetId: null, fadingOut: false };
     el.addEventListener('ended', () => this.ended(c));
+    // WebKit can stop a track it let start without a tap (seen in Playwright
+    // WebKit): the table's track paused by anything but the engine needs one.
+    el.addEventListener('pause', () => {
+      const s = this.state;
+      if (c !== this.channels[this.active] || !el.paused || el.ended) return;
+      if (!s?.assetId || s.assetId !== c.assetId || s.pausedAt !== null || this.reported === `${s.version}:${s.assetId}`) return;
+      this.setBlocked(true);
+    });
     el.addEventListener('timeupdate', () => this.timeUpdate(c));
     el.addEventListener('loadedmetadata', () => {
       if (c.assetId && Number.isFinite(el.duration)) this.opts.onDuration?.(c.assetId, el.duration);
@@ -116,21 +118,12 @@ export class AtmosphereEngine {
   // ── Levels ──────────────────────────────────────────────────────
 
   private level(c: Channel): number {
-    return c.gain ? c.gain.gain.value : c.el.volume;
+    return c.el.volume;
   }
 
   /** Move a channel's level to `target` over `seconds`. */
   private ramp(c: Channel, target: number, seconds: number): void {
     clearInterval(c.fadeTimer);
-    if (c.gain && this.ctx) {
-      const g = c.gain.gain;
-      const t = this.ctx.currentTime;
-      g.cancelScheduledValues(t);
-      g.setValueAtTime(g.value, t);
-      if (seconds > 0) g.linearRampToValueAtTime(target, t + seconds);
-      else g.setValueAtTime(target, t);
-      return;
-    }
     if (seconds <= 0) { c.el.volume = target; return; }
     const from = c.el.volume;
     const start = this.now();
@@ -161,6 +154,7 @@ export class AtmosphereEngine {
   }
 
   private fadeOutAndUnload(c: Channel, seconds: number): void {
+    if (!this.fades) { this.unload(c); return; }
     c.fadingOut = true;
     this.ramp(c, 0, seconds);
     setTimeout(() => {
@@ -174,7 +168,7 @@ export class AtmosphereEngine {
     let promise: Promise<void> | undefined;
     try { promise = c.el.play(); } catch { promise = undefined; }
     promise?.then(
-      () => { void this.ensureRunning().then((running) => this.setBlocked(!running)); },
+      () => this.setBlocked(false),
       (error: { name?: string }) => { if (error?.name === 'NotAllowedError') this.setBlocked(true); },
     );
   }
@@ -185,18 +179,9 @@ export class AtmosphereEngine {
     this.opts.onBlocked(blocked);
   }
 
-  /** Whether sound comes out: no Web Audio, or its context running (resumed if it can be without a tap). */
-  async ensureRunning(): Promise<boolean> {
-    if (!this.ctx || this.ctx.state === 'running') return true;
-    try {
-      await Promise.race([this.ctx.resume(), new Promise((r) => setTimeout(r, 300))]);
-    } catch { /* stays suspended */ }
-    return (this.ctx.state as string) === 'running';
-  }
-
   /** Whether this page's sound is on, for the GM's count. */
   get unlocked(): boolean {
-    return !this.blocked && (!this.ctx || this.ctx.state === 'running');
+    return !this.blocked;
   }
 
   // ── Following the table ─────────────────────────────────────────
@@ -274,7 +259,7 @@ export class AtmosphereEngine {
 
   private timeUpdate(c: Channel): void {
     const s = this.state;
-    if (!s || c !== this.channels[this.active] || this.crossfadingTo) return;
+    if (!s || !this.fades || c !== this.channels[this.active] || this.crossfadingTo) return;
     if (!crossfadeDue(s, c.el.currentTime, c.el.duration)) return;
     const next = this.channels[1 - this.active];
     if (next.fadingOut) this.unload(next);
@@ -306,40 +291,39 @@ export class AtmosphereEngine {
   }
 
   /**
-   * In the tap that turns sound on: resume Web Audio and start every element
-   * once, so iPad Safari lets each play later without a tap. The table's
-   * track plays; the other element plays silence (or its preloaded track at
-   * no volume) and stops at once.
+   * In the tap that turns sound on: start every element once, so iPad Safari
+   * lets each play later without a tap. The table's track plays; the other
+   * element plays silence, never its preloaded track (heard where volume
+   * cannot be set), and is loaded again afterwards. Synchronous up to the
+   * play() calls, so they run inside the tap.
    */
-  unlock(): Promise<boolean> {
-    const resumed = this.ctx && this.ctx.state !== 'running' ? this.ctx.resume().catch(() => undefined) : Promise.resolve();
+  async unlock(): Promise<boolean> {
     const playing = this.state?.assetId && this.state.pausedAt === null ? this.channels[this.active] : null;
     const starts = this.channels.map((c) => {
       if (c === playing) return c.el.play();
-      const empty = !c.el.getAttribute('src');
-      if (empty) c.el.src = SILENT_WAV;
-      this.ramp(c, 0, 0);
+      this.unload(c);
+      c.el.src = SILENT_WAV;
       return c.el.play().then(() => {
         c.el.pause();
-        if (empty) { c.el.removeAttribute('src'); c.el.load(); } else c.el.currentTime = 0;
+        c.el.removeAttribute('src');
+        c.el.load();
       });
     });
-    return Promise.allSettled([resumed, ...starts]).then(async (results) => {
-      const ok = results.every((r) => r.status === 'fulfilled') && (await this.ensureRunning());
-      this.setBlocked(!ok);
-      if (ok) this.sync();
-      return ok;
-    });
+    const results = await Promise.allSettled(starts);
+    const ok = playing
+      ? results[this.channels.indexOf(playing)].status === 'fulfilled'
+      : results.some((r) => r.status === 'fulfilled');
+    this.setBlocked(!ok);
+    if (ok) this.sync();
+    return ok;
   }
 
-  /** The page is shown again: Web Audio may have been stopped while it was hidden. */
-  async wake(): Promise<void> {
-    const running = await this.ensureRunning();
-    if (this.state?.assetId && this.state.pausedAt === null) this.setBlocked(!running);
+  /** The page is shown again: pick the table's track up where it is, if it was stopped while hidden. */
+  wake(): void {
+    this.sync();
   }
 
   dispose(): void {
     for (const c of this.channels) this.unload(c);
-    void this.ctx?.close().catch(() => undefined);
   }
 }

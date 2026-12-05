@@ -45,10 +45,9 @@ let made: FakeAudio[];
 let onEnded: ReturnType<typeof vi.fn<(report: { version: number; assetId: string }) => void>>;
 let onBlocked: ReturnType<typeof vi.fn<(blocked: boolean) => void>>;
 
-function engine(makeContext?: () => AudioContext | null) {
+function engine() {
   return new AtmosphereEngine({
     makeAudio: () => { const a = new FakeAudio(); made.push(a); return a as unknown as HTMLAudioElement; },
-    makeContext,
     onEnded,
     onBlocked,
     now: () => NOW,
@@ -177,6 +176,26 @@ describe('sound on', () => {
     expect(e.unlocked).toBe(true);
   });
 
+  it('is asked for when the browser stops the table\'s track by itself', () => {
+    const e = engine();
+    e.update(state(), 0);
+    const a = playingOf('a');
+    a.loaded(200);
+    expect(e.unlocked).toBe(true);
+    a.paused = true;
+    a.fire('pause');
+    expect(onBlocked).toHaveBeenLastCalledWith(true);
+    expect(e.unlocked).toBe(false);
+  });
+
+  it('is not asked for when the table pauses', () => {
+    const e = engine();
+    e.update(state(), 0);
+    e.update(state({ pausedAt: NOW }), 0);
+    playingOf('a').fire('pause');
+    expect(onBlocked).not.toHaveBeenCalledWith(true);
+  });
+
   it('plays silence in an empty element to unlock it, and empties it again', async () => {
     const e = engine();
     const ok = await e.unlock();
@@ -190,29 +209,46 @@ describe('sound on', () => {
 });
 
 describe('the volume', () => {
-  it('goes through a Web Audio gain when there is one, never the element (iPad Safari ignores it)', () => {
-    const ramps: number[] = [];
-    const ctx = {
-      state: 'running',
-      currentTime: 0,
-      destination: {},
-      createGain: () => {
-        const gain = {
-          value: 0,
-          cancelScheduledValues: () => {},
-          setValueAtTime: (v: number) => { gain.value = v; },
-          linearRampToValueAtTime: (v: number) => { ramps.push(v); gain.value = v; },
-        };
-        const node = { gain, connect: (x: unknown) => x };
-        return node;
-      },
-      createMediaElementSource: () => ({ connect: (x: unknown) => x }),
-      resume: () => Promise.resolve(),
-      close: () => Promise.resolve(),
-    } as unknown as AudioContext;
-    const e = engine(() => ctx);
+  it('is the element\'s volume, faded in', async () => {
+    vi.useFakeTimers({ now: NOW });
+    const e = new AtmosphereEngine({
+      makeAudio: () => { const a = new FakeAudio(); made.push(a); return a as unknown as HTMLAudioElement; },
+      onEnded,
+      onBlocked,
+    });
+    expect(e.fades).toBe(true);
     e.update(state({ volume: 0.6 }), 0);
-    expect(ramps).toContain(0.6);
-    for (const el of made) expect(el.volume).toBe(1);
+    vi.advanceTimersByTime(1000);
+    expect(playingOf('a').volume).toBeCloseTo(0.6);
+    vi.useRealTimers();
+  });
+
+  it('where the browser ignores a volume from script: no crossfade, the next track starts when the table moves on', () => {
+    class FixedVolume extends FakeAudio {
+      constructor() {
+        super();
+        // Ignored, as Apple documents for iOS Safari.
+        Object.defineProperty(this, 'volume', { get: () => 1, set: () => {} });
+      }
+    }
+    const e = new AtmosphereEngine({
+      makeAudio: () => { const a = new FixedVolume(); made.push(a); return a as unknown as HTMLAudioElement; },
+      onEnded,
+      onBlocked,
+      now: () => NOW,
+    });
+    expect(e.fades).toBe(false);
+    e.update(state(), 0);
+    const a = playingOf('a');
+    a.loaded(100);
+    a.currentTime = 97;
+    a.fire('timeupdate');
+    expect(playingOf('b').plays).toBe(0);
+    a.fire('ended');
+    expect(onEnded).toHaveBeenCalledTimes(1);
+    e.update(state({ version: 4, assetId: 'b', nextAssetId: 'a', startedAt: NOW }), 0);
+    expect(playingOf('b').plays).toBe(1);
+    // The old track stops at once rather than playing on at full volume.
+    expect(a.paused).toBe(true);
   });
 });
