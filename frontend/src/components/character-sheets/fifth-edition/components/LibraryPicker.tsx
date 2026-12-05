@@ -1,0 +1,168 @@
+/**
+ * A 5E sheet editor's "Add from library": the campaign's Item or Spell
+ * Library as a searchable list, each row adding to the sheet's form. Nothing
+ * is saved until the sheet is; the server checks the links then. The lists
+ * are the campaign's as the server shows this reader (a player never gets a
+ * hidden item), read when the dialog opens.
+ */
+
+import { useMemo, useState } from 'react';
+import { Plus, Search } from 'lucide-react';
+import Modal from '@/components/ui/Modal';
+import Button from '@/components/ui/Button';
+import { Input, Select } from '@/components/ui/Input';
+import { useCampaignItemsQuery, useCampaignSpellsQuery } from '@/hooks/queries';
+import { apiErrorMessage } from '@/utils/errors';
+import { levelInWords } from '@/utils/spells';
+import { ROW } from '@/components/campaign/SpellLibrary';
+import type { ItemSummary } from '@/types/items';
+import type { SpellSummary } from '@/types/spells';
+
+// shortcut: the first 200 matches are drawn, so an imported library of thousands stays light on an old iPad; a virtual list if that is ever too few.
+const SHOWN_MAX = 200;
+const LEVELS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+const MUNDANE = 'mundane';
+
+interface Row {
+  id: string;
+  name: string;
+  meta: string;
+}
+
+interface PickerProps<T> {
+  campaignId: string;
+  onClose: () => void;
+  /** Adds the row to the form; says what it did ("Added Rope"). */
+  onPick: (row: T) => string;
+}
+
+const contains = (name: string, search: string) => name.toLowerCase().includes(search.trim().toLowerCase());
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const gp = (costCp: number) => `${(costCp / 100).toLocaleString('en-US')} gp`;
+
+export function ItemPicker({ campaignId, onClose, onPick }: PickerProps<ItemSummary>) {
+  const query = useCampaignItemsQuery(campaignId);
+  const [search, setSearch] = useState('');
+  const [kind, setKind] = useState('');
+  const [rarity, setRarity] = useState('');
+  const items = useMemo(() => query.data ?? [], [query.data]);
+  const kinds = useMemo(() => [...new Set(items.map((i) => i.kind))].sort(), [items]);
+  const rarities = useMemo(() => [...new Set(items.flatMap((i) => (i.rarity ? [i.rarity] : [])))], [items]);
+  const shown = items.filter((i) =>
+    contains(i.name, search)
+    && (kind === '' || i.kind === kind)
+    && (rarity === '' || (rarity === MUNDANE ? i.rarity === null : i.rarity === rarity)));
+  return (
+    <PickerDialog
+      title="Add item from library"
+      what="items"
+      search={search}
+      onSearch={setSearch}
+      filters={<>
+        <Select aria-label="Kind" value={kind} onChange={(e) => setKind(e.target.value)} className="text-sm flex-1">
+          <option value="">All kinds</option>
+          {kinds.map((k) => <option key={k} value={k}>{capital(k)}</option>)}
+        </Select>
+        <Select aria-label="Rarity" value={rarity} onChange={(e) => setRarity(e.target.value)} className="text-sm flex-1">
+          <option value="">All rarities</option>
+          <option value={MUNDANE}>Mundane</option>
+          {rarities.map((r) => <option key={r} value={r}>{capital(r)}</option>)}
+        </Select>
+      </>}
+      query={query}
+      total={items.length}
+      rows={shown.map((i) => ({
+        id: i.id,
+        name: i.name,
+        meta: [i.subtype ?? capital(i.kind), i.rarity, i.costCp !== null && gp(i.costCp)].filter(Boolean).join(' · '),
+      }))}
+      onPick={(id) => onPick(items.find((i) => i.id === id)!)}
+      onClose={onClose}
+    />
+  );
+}
+
+export function SpellPicker({ campaignId, onClose, onPick }: PickerProps<SpellSummary>) {
+  const query = useCampaignSpellsQuery(campaignId);
+  const [search, setSearch] = useState('');
+  const [level, setLevel] = useState('');
+  const spells = useMemo(() => query.data ?? [], [query.data]);
+  const shown = spells.filter((s) => contains(s.name, search) && (level === '' || s.level === Number(level)));
+  return (
+    <PickerDialog
+      title="Add spell from library"
+      what="spells"
+      search={search}
+      onSearch={setSearch}
+      filters={
+        <Select aria-label="Level" value={level} onChange={(e) => setLevel(e.target.value)} className="text-sm flex-1">
+          <option value="">All levels</option>
+          {LEVELS.map((l) => <option key={l} value={l}>{levelInWords(l)}</option>)}
+        </Select>
+      }
+      query={query}
+      total={spells.length}
+      rows={shown.map((s) => ({ id: s.id, name: s.name, meta: [levelInWords(s.level), s.school].filter(Boolean).join(' · ') }))}
+      onPick={(id) => onPick(spells.find((s) => s.id === id)!)}
+      onClose={onClose}
+    />
+  );
+}
+
+function PickerDialog({ title, what, search, onSearch, filters, query, total, rows, onPick, onClose }: {
+  title: string;
+  what: 'items' | 'spells';
+  search: string;
+  onSearch: (value: string) => void;
+  filters: React.ReactNode;
+  query: { isLoading: boolean; isError: boolean; error: unknown };
+  total: number;
+  rows: Row[];
+  onPick: (id: string) => string;
+  onClose: () => void;
+}) {
+  const [said, setSaid] = useState('');
+  return (
+    // Over the editor, which may itself be a dialog; Escape closes this one only.
+    <Modal
+      open
+      onClose={onClose}
+      title={title}
+      layer="overlay"
+      fitViewport
+      footer={<Button type="button" onClick={onClose}>Done</Button>}
+    >
+      <div className="space-y-2 shrink-0 pb-2">
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 z-10 -translate-y-1/2 w-4 h-4 text-ink-muted" aria-hidden="true" />
+          <Input type="search" value={search} onChange={(e) => onSearch(e.target.value)} placeholder={`Search ${what}...`} aria-label={`Search ${what}`} className="pl-8 text-sm" />
+        </div>
+        <div className="flex gap-2">{filters}</div>
+      </div>
+      <div className="flex-1 min-h-0 overflow-y-auto rounded-ui border border-ink/10">
+        {query.isLoading && <p className="px-3 py-6 text-sm text-ink-muted">Loading {what}...</p>}
+        {query.isError && <p className="px-3 py-6 text-sm text-danger-ink">{apiErrorMessage(query.error) ?? `Could not load the ${what}.`}</p>}
+        {!query.isLoading && !query.isError && rows.length === 0 && (
+          <p className="px-3 py-6 text-sm text-ink-muted">{total === 0 ? `The library has no ${what} yet.` : `No ${what} match.`}</p>
+        )}
+        <ul className="divide-y divide-ink/10">
+          {rows.slice(0, SHOWN_MAX).map((r) => (
+            <li key={r.id}>
+              <button type="button" className={ROW} onClick={() => setSaid(onPick(r.id))} aria-label={`Add ${r.name}`}>
+                <Plus className="w-4 h-4 shrink-0 text-brand-ink" aria-hidden="true" />
+                <span className="flex-1 min-w-0">
+                  <span className="block text-sm font-medium text-ink break-words">{r.name}</span>
+                  {r.meta && <span className="block text-xs text-ink-muted">{r.meta}</span>}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        {rows.length > SHOWN_MAX && (
+          <p className="px-3 py-2 text-xs text-ink-muted">Showing {SHOWN_MAX} of {rows.length}. Search to narrow the list.</p>
+        )}
+      </div>
+      <p role="status" className="shrink-0 min-h-5 pt-2 text-sm text-success-ink">{said}</p>
+    </Modal>
+  );
+}

@@ -15890,6 +15890,10 @@ components:
           nullable: true
         element:
           type: string
+        updatedAt:
+          type: string
+          format: date-time
+          description: When the spell last changed; a 5E sheet's linked spell row compares it with its `librarySyncedAt`.
     ItemInput:
       type: object
       required: [name]
@@ -15963,9 +15967,6 @@ components:
               type: string
               nullable: true
             createdAt:
-              type: string
-              format: date-time
-            updatedAt:
               type: string
               format: date-time
     User:

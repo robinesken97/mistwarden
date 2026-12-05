@@ -26,7 +26,7 @@ function spell(over: Partial<SpellSummary>): SpellSummary {
   return {
     id: 's1', name: 'Ember Rain', source: 'custom', gameSystem: null, campaignId: 'campaign-1', level: 2, school: null,
     castingTime: null, range: null, components: null, duration: null, concentration: false, ritual: false,
-    area: null, element: 'none', ...over,
+    area: null, element: 'none', updatedAt: '2026-12-01T00:00:00.000Z', ...over,
   };
 }
 

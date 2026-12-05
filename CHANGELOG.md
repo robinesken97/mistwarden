@@ -102,6 +102,12 @@ Fixes from the first table test of 1.1.0.
 - MCP tools `search_items`, `get_item`, `give_item` (co-GM only), `import_items_markdown` and `delete_imported_items`.
 - Campaign export and import carry the campaign's own items, hidden ones and overrides included; an override finds its instance item again by source and name, or stays as an item of its own with a warning.
 
+### Added (sheet library pickers)
+
+- 5E sheet editor: **Add from library** on the Inventory and Spells tabs of a character in a campaign, for the GM and for players on sheets they can edit. Each opens a searchable list of the campaign's Item Library (filters for kind and rarity; a player never sees a hidden item) or Spell Library (filter by level). An item becomes a row with its name, weight, value (its cost in gp), whether it is equippable or needs attunement, and its damage, properties and armor class as the notes; picking an item the sheet already holds adds one to that row. A spell becomes an unprepared row with its level, ritual and concentration, once per sheet. Rows are linked to the library and saved with the sheet; free-text rows work as before.
+- A linked row shows **From the library**, which opens what the library says of it now (an item's type, attunement and stats, a spell's casting time, range, components, duration and area, and the description where the reader may read it), on the sheet and in the editor. In the editor, a row whose library entry changed since it was copied (edited, or the campaign's override made or removed) shows **Library changed — apply?**; **Apply** copies the library's fields again and keeps the quantity, equipped, attuned and notes (a spell keeps prepared). A linked spell's **Place area** uses that spell, whatever the row is named.
+- The campaign spell list (`GET /api/campaigns/:id/spells`) now includes each spell's `updatedAt`.
+
 ### Changed (Item Library, server)
 
 - Spell import and the SRD spell seed leave a stored row whose content is unchanged alone (reported as `unchanged`), so its `updatedAt` stays.
