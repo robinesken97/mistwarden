@@ -232,6 +232,10 @@ export function QueueList({ isGM, userId }: { isGM: boolean; userId: string | un
   const hintId = useId();
   const queue: AtmosphereQueueItem[] = state?.queue ?? [];
   const open = !!state?.playersMayQueue;
+  // The playlist the table goes back to: kept, or the one playing while items wait for its track to end.
+  const backTo = state?.resume
+    ? state.resume.playlistName ?? 'the playlist'
+    : state?.source === 'playlist' && queue.length > 0 ? state.playlistName ?? 'the playlist' : null;
   const nameOf = (id: string | null) => campaign?.memberships?.find((m) => m.userId === id)?.user?.displayName ?? null;
   const move = (itemId: string, toIndex: number) => {
     if (toIndex >= 0 && toIndex < queue.length) socket?.emitAtmosphereQueue({ action: 'move', itemId, toIndex });
@@ -311,10 +315,10 @@ export function QueueList({ isGM, userId }: { isGM: boolean; userId: string | un
           );
         })}
       </ol>
-      {state?.resume && (
+      {backTo && (
         <p className="mt-2 flex items-center gap-2 text-xs text-ink-secondary">
           <ListMusic className="size-3.5 shrink-0" aria-hidden="true" />
-          Then back to {state.resume.playlistName ?? 'the playlist'}, where it left off
+          Then back to {backTo}, where it left off
         </p>
       )}
     </section>

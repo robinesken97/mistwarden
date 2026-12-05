@@ -3707,9 +3707,9 @@ paths:
       description: |
         As the socket's `atmosphere.queue` `{ action: 'add' }` does (GM only):
         an audio track the GM may read, or a YouTube video while the instance
-        has YouTube on, at the end of the queue or next. While nothing plays,
-        or a playlist plays, it starts at once and the playlist resumes where
-        it left off once the queue is empty. A track the GM may not read, a
+        has YouTube on, at the end of the queue or next. While nothing plays
+        it starts at once; otherwise it waits for the end of what plays, and
+        a playlist goes on at its next track once the queue is empty. A track the GM may not read, a
         bad video id or a full queue (50 items) is a 400.
         Shares the GM's table-action limit with the other REST table actions:
         120 requests a minute per user (429 past it).

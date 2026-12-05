@@ -108,6 +108,12 @@ export interface NowPlaying {
   resume: ResumePoint | null;
   /** The GM lets players add to the queue (off by default). */
   playersMayQueue: boolean;
+  /**
+   * The version the item playing started at. A page's "track ended" from
+   * then on counts, so an add or a move stored meanwhile does not lose it;
+   * one from an earlier item does not.
+   */
+  playSince: number;
 }
 
 export const DEFAULT_CROSSFADE_SECONDS = 4;
@@ -182,6 +188,7 @@ export function readNowPlaying(raw: unknown): NowPlaying {
     fromQueue: a.fromQueue === true && !!(assetId || videoId),
     resume: readResume(a.resume),
     playersMayQueue: a.playersMayQueue === true,
+    playSince: finite(a.playSince) ?? 0,
   };
 }
 
@@ -191,7 +198,7 @@ function stopped(cur: NowPlaying, setBy: string | null = cur.setBy): NowPlaying 
     version: cur.version, assetId: null, title: null, source: null, videoId: null, playlistId: null, playlistName: null,
     trackId: null, order: [], trackIndex: 0, shuffle: false, nextAssetId: null, startedAt: 0, pausedAt: null, duration: null,
     volume: cur.volume, loop: true, crossfadeSeconds: cur.crossfadeSeconds, setBy, mood: cur.mood,
-    queue: cur.queue, fromQueue: false, resume: null, playersMayQueue: cur.playersMayQueue,
+    queue: cur.queue, fromQueue: false, resume: null, playersMayQueue: cur.playersMayQueue, playSince: cur.playSince,
   };
 }
 
@@ -267,6 +274,15 @@ function announce(io: Server, campaignId: string, state: NowPlaying): void {
 
 type Change = (cur: NowPlaying, ctx: { now: number }) => Promise<NowPlaying | null>;
 
+/** `next` as stored after `cur`: its next file, the version after, and playSince moved when an item starts anew. */
+function nextVersion(cur: NowPlaying, next: NowPlaying): NowPlaying {
+  const version = cur.version + 1;
+  const same = next.assetId === cur.assetId && next.videoId === cur.videoId;
+  // Volume, the queue, a pause, a resume: the same item plays on.
+  const samePlay = same && (next.startedAt === cur.startedAt || (cur.pausedAt !== null && next.pausedAt === null && next.trackId === cur.trackId));
+  return { ...withNext(next), version, playSince: samePlay ? cur.playSince : version };
+}
+
 /**
  * Read the state, apply `change`, and store and announce what it returns
  * (null: nothing to do). A clash with another write retries `attempts` times.
@@ -277,7 +293,7 @@ async function changeNowPlaying(io: Server, campaignId: string, change: Change, 
     if (!loaded) return null;
     const next = await change(loaded.state, { now: Date.now() });
     if (!next) return null;
-    const stored = { ...withNext(next), version: loaded.state.version + 1 };
+    const stored = nextVersion(loaded.state, next);
     if (await store(campaignId, loaded.state.version, stored)) {
       announce(io, campaignId, stored);
       return stored;
@@ -470,8 +486,9 @@ const refuse = (message: string): ControlOutcome => ({ ok: false, message });
 /**
  * Work the queue: add (anyone the switch allows), remove (the GM any item, a
  * player their own while the switch is on), move and the switch (the GM).
- * An add while nothing plays, or while a playlist plays, starts the item at
- * once, and the playlist's place is kept to come back to.
+ * An add while nothing plays starts the item at once; otherwise it waits
+ * for the end of what plays (or Next), and a playlist goes on at its next
+ * track once the queue is empty.
  */
 export async function changeQueue(io: Server, campaignId: string, userId: string, isGM: boolean, req: QueueRequest): Promise<ControlOutcome> {
   const current = (await load(campaignId))?.state;
@@ -546,9 +563,9 @@ export async function changeQueue(io: Server, campaignId: string, userId: string
     if (cur.queue.length >= MAX_QUEUE) return null;
     if (!isGM && cur.queue.filter((i) => i.addedBy === userId).length >= MAX_QUEUE_PER_PLAYER) return null;
     const queue = req.at === 'next' ? [item, ...cur.queue] : [...cur.queue, item];
-    const startNow = cur.pausedAt === null && (!hasItem(cur) || cur.source === 'playlist');
-    if (!startNow) return { ...cur, queue };
-    return queueState({ ...stopped(cur), resume: resumeFrom(cur, now) }, queue[0], queue.slice(1), now);
+    // Nothing cuts what plays: the queue follows at its end (or at Next).
+    if (hasItem(cur)) return { ...cur, queue };
+    return queueState(stopped(cur), queue[0], queue.slice(1), now);
   });
   if (!state) return refuse('The queue changed meanwhile; try again');
   logger.info('atmosphere queue add', { campaignId, userId, kind: item.videoId ? 'youtube' : 'audio' });
@@ -663,7 +680,7 @@ export async function activateMood(io: Server, campaignId: string, userId: strin
     const fresh = playable && !(cur.source === 'playlist' && cur.playlistId === playable.id) && cur.resume?.playlistId !== playable.id
       ? playlistState({ ...stopped(mine, userId) }, playable, playOrder(playable.tracks.map((t) => t.id), playable.shuffle), 0, Date.now())
       : null;
-    const stored = { ...withNext(fresh ?? mine), version: cur.version + 1 };
+    const stored = nextVersion(cur, fresh ?? mine);
     if (await store(campaignId, cur.version, stored, { atmosphereEffect: effect })) {
       announce(io, campaignId, stored);
       io.to(campaignId).emit('atmosphere.effect.updated', { effect, setBy: userId, timestamp: new Date().toISOString() });
@@ -695,9 +712,11 @@ export async function playlistDeleted(io: Server, campaignId: string, playlistId
 
 /**
  * A member's player reached the end of a track. Acted on only when it names
- * the version and track the table is on, the track is playing, and it is not
- * far earlier than the track's known length; never retried, so duplicates
- * and stale reports change nothing. What plays next is advance()'s: the
+ * the track the table is on, at a version since that play began (playSince:
+ * an add or a move meanwhile does not lose it), the track is playing, and it
+ * is not far earlier than the track's known length. The first report moves
+ * the table on, which starts a new play, so duplicates and stale reports,
+ * retried or not, change nothing. What plays next is advance()'s: the
  * queue first, then a playlist's next track or the playlist kept to come
  * back to, starting `crossfade` seconds ago where the players began fading
  * it in that long before the end; else quiet.
@@ -705,13 +724,14 @@ export async function playlistDeleted(io: Server, campaignId: string, playlistId
 export async function trackEnded(io: Server, campaignId: string, report: { version: unknown; assetId: unknown; videoId?: unknown }): Promise<NowPlaying | null> {
   return changeNowPlaying(io, campaignId, async (cur, { now }) => {
     const named = cur.videoId ? report.videoId === cur.videoId : report.assetId === cur.assetId;
-    if (report.version !== cur.version || !named || !hasItem(cur) || cur.pausedAt !== null) return null;
+    const ofThisPlay = typeof report.version === 'number' && report.version >= cur.playSince && report.version <= cur.version;
+    if (!ofThisPlay || !named || !hasItem(cur) || cur.pausedAt !== null) return null;
     if (cur.duration !== null && (now - cur.startedAt) / 1000 < cur.duration - EARLY_END_SLACK_SECONDS) return null;
     if (cur.source === 'playlist' || ((cur.source === 'track' || cur.source === 'youtube') && !cur.loop)) {
       return advance(campaignId, cur, now, cur.setBy, true);
     }
     return null;
-  }, 1);
+  }, 3);
 }
 
 /**

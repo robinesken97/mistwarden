@@ -261,6 +261,16 @@ describe('the music queue', () => {
       const missing = await gmRest.post(`${base()}/atmosphere/queue`).send({ assetId: randomUUID() });
       expect(missing.status).toBe(400);
       expect(missing.body.message).toBe('Audio asset not found');
+
+      const was = process.env.YOUTUBE_ENABLED;
+      process.env.YOUTUBE_ENABLED = 'false';
+      try {
+        const video = await gmRest.post(`${base()}/atmosphere/queue`).send({ videoId: 'abcdefghijk', title: 'Rain' });
+        expect(video.status).toBe(400);
+        expect(video.body.message).toBe('YouTube is switched off on this server');
+      } finally {
+        if (was === undefined) delete process.env.YOUTUBE_ENABLED; else process.env.YOUTUBE_ENABLED = was;
+      }
     } finally {
       await gmRest.put(`${base()}/atmosphere/audio`).send({ assetId: null });
       await prisma.asset.delete({ where: { id: assetId } });

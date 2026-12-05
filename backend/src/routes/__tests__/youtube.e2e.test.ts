@@ -100,8 +100,11 @@ describe('POST /api/campaigns/:campaignId/youtube/lookup', () => {
     }
   });
 
-  it('is not there while YouTube is switched off', async () => {
+  it('is not there while YouTube is switched off, for a player the GM lets add either', async () => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { vibeSettings: { atmosphereAudio: { playersMayQueue: true } } } });
     process.env.YOUTUBE_ENABLED = 'false';
+    expect((await lookup(player, ID)).status).toBe(404);
+    await prisma.campaign.update({ where: { id: campaignId }, data: { vibeSettings: {} } });
     expect((await lookup(gm, ID)).status).toBe(404);
     delete process.env.YOUTUBE_ENABLED;
     expect((await lookup(gm, ID)).status).toBe(404);

@@ -1,9 +1,11 @@
 // Added for Mistwarden on 2026-12-05.
 /**
- * The play queue: who may add, take out and reorder; the queue playing
- * before the playlist and handing back to it at its track and place; a
- * one-shot doing the same; members able to read the playing item's file and
- * the next one's, and nothing further down; the players' limits.
+ * The play queue: who may add, take out and reorder; an add never cutting
+ * what plays; the queue playing before the playlist, which then goes on at
+ * its next track; a one-shot handing back at the playlist's track and
+ * place; members able to read the playing item's file and the next one's,
+ * and nothing further down; the players' limits; YouTube off; adds and track
+ * ends that come at once.
  *
  * Requires PostgreSQL at DATABASE_URL.
  */
@@ -11,7 +13,7 @@
 import { randomUUID } from 'crypto';
 import type { Socket as ClientSocket } from 'socket.io-client';
 import { prisma } from '../../config/database';
-import { createWsTestServer, waitForEvent, type WsTestServer } from '../../__tests__/helpers/websocket-test-server';
+import { createWsTestServer, expectNoEvent, waitForEvent, type WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { canReadAsset } from '../../services/permissions';
 import { MAX_PLAYER_TITLE, MAX_QUEUE_PER_PLAYER, type NowPlaying } from '../../services/nowPlaying';
 
@@ -61,6 +63,16 @@ async function refused(from: ClientSocket, event: string, payload: unknown): Pro
 
 const queue = (from: ClientSocket, payload: Record<string, unknown>) => act(from, 'atmosphere.queue', payload);
 const ended = (s: NowPlaying) => act(p1, 'atmosphere.track.ended', { version: s.version, assetId: s.assetId, videoId: s.videoId });
+
+/** The next `n` states `client` is sent. */
+const states = (client: ClientSocket, n: number) => new Promise<Sent['state'][]>((resolve) => {
+  const got: Sent['state'][] = [];
+  const on = (p: Sent) => {
+    got.push(p.state);
+    if (got.length === n) { client.off('atmosphere.state', on); resolve(got); }
+  };
+  client.on('atmosphere.state', on);
+});
 
 /** Move the playing track's start back, as if it had played `seconds` already. */
 async function playedFor(seconds: number): Promise<void> {
@@ -129,40 +141,43 @@ describe('who may add', () => {
 });
 
 describe('the queue before the playlist', () => {
-  it('plays in order, opens only the playing and the next file, and hands back to the track and place it took over from', async () => {
+  it('waits for the playlist track to end, plays in order, opens only the playing and the next file, then goes on at the next track', async () => {
     await act(gm, 'atmosphere.control', { action: 'play', playlistId });
     const second = await act(gm, 'atmosphere.control', { action: 'next' });
     expect(second.assetId).toBe(files.b);
     await playedFor(60);
 
-    // An add while the playlist plays starts at once; the playlist's place is kept.
+    // An add while the playlist plays cuts nothing: the track plays on, the queue's head is loaded next.
     let s = await queue(gm, { action: 'add', assetId: files.q1, at: 'end' });
-    expect(s).toMatchObject({ assetId: files.q1, source: 'track', fromQueue: true, resume: { playlistId, playlistName: 'Crypt' } });
-    expect((await stored()).resume?.offset).toBeGreaterThanOrEqual(59);
+    expect(s).toMatchObject({ source: 'playlist', assetId: files.b, startedAt: (await stored()).startedAt, queue: [{ title: 'q1' }], nextAssetId: files.q1, resume: null });
+    expect((Date.now() - s.startedAt) / 1000).toBeGreaterThanOrEqual(59);
     await queue(gm, { action: 'add', videoId: VIDEO[0], title: 'Storm', at: 'end' });
     await queue(gm, { action: 'add', assetId: files.q3, at: 'end' });
     s = await queue(gm, { action: 'add', assetId: files.q2, at: 'next' });
-    expect(s.queue.map((i) => i.title)).toEqual(['q2', 'Storm', 'q3']);
+    expect(s.queue.map((i) => i.title)).toEqual(['q2', 'q1', 'Storm', 'q3']);
+    expect(s).toMatchObject({ assetId: files.b, nextAssetId: files.q2 });
     // Members are sent no file ids for the queue.
     expect(JSON.stringify(s.queue)).not.toContain(files.q2);
 
-    // The playing item and the next are readable by a player; nothing further down, nor the playlist's track.
-    expect(await mayRead(userIds[2], files.q1)).toBe(true);
+    // The playing track and the next are readable by a player; nothing further down, nor the playlist's own next track.
+    expect(await mayRead(userIds[2], files.b)).toBe(true);
     expect(await mayRead(userIds[2], files.q2)).toBe(true);
+    expect(await mayRead(userIds[2], files.q1)).toBe(false);
     expect(await mayRead(userIds[2], files.q3)).toBe(false);
-    expect(await mayRead(userIds[2], files.b)).toBe(false);
+    expect(await mayRead(userIds[2], files.c)).toBe(false);
 
     s = await ended(s);
-    expect(s).toMatchObject({ assetId: files.q2, nextAssetId: null });
+    expect(s).toMatchObject({ assetId: files.q2, fromQueue: true, nextAssetId: files.q1, resume: { playlistId, playlistName: 'Crypt' } });
+    s = await ended(s);
+    expect(s).toMatchObject({ assetId: files.q1, nextAssetId: null });
     s = await ended(s);
     expect(s).toMatchObject({ source: 'youtube', videoId: VIDEO[0], nextAssetId: files.q3 });
     s = await ended(s);
     expect(s).toMatchObject({ assetId: files.q3, queue: [], nextAssetId: null });
-    const before = Date.now();
     s = await ended(s);
-    expect(s).toMatchObject({ source: 'playlist', assetId: files.b, trackIndex: 1, fromQueue: false, resume: null, nextAssetId: files.c });
-    expect((before - s.startedAt) / 1000).toBeGreaterThanOrEqual(59);
-    expect((Date.now() - s.startedAt) / 1000).toBeLessThan(70);
+    // Back at the track after the one the queue followed, from its start.
+    expect(s).toMatchObject({ source: 'playlist', assetId: files.c, trackIndex: 2, fromQueue: false, resume: null });
+    expect((Date.now() - s.startedAt) / 1000).toBeLessThan(5);
   });
 
   it('starts a waiting queue at the playlist track\'s end, and comes back at the next track', async () => {
@@ -191,6 +206,75 @@ describe('the queue before the playlist', () => {
     s = await act(gm, 'atmosphere.audio.set', { assetId: files.q1, loop: false });
     s = await ended(s);
     expect(s).toMatchObject({ assetId: null, videoId: null, source: null });
+  });
+});
+
+describe('YouTube switched off', () => {
+  it('refuses a video in the queue, the GM\'s and a player\'s, and skips one already in it', async () => {
+    await queue(gm, { action: 'players', value: true });
+    await queue(gm, { action: 'add', assetId: files.q1 });
+    await queue(gm, { action: 'add', videoId: VIDEO[0], title: 'Storm' });
+    let s = await queue(gm, { action: 'add', assetId: files.q2 });
+    process.env.YOUTUBE_ENABLED = 'false';
+    try {
+      expect(await refused(gm, 'atmosphere.queue', { action: 'add', videoId: VIDEO[1] })).toBe('YouTube is switched off on this server');
+      expect(await refused(p1, 'atmosphere.queue', { action: 'add', videoId: VIDEO[1] })).toBe('YouTube is switched off on this server');
+      expect((await stored()).queue.map((i) => i.title)).toEqual(['Storm', 'q2']);
+      s = await ended(s);
+      expect(s).toMatchObject({ assetId: files.q2, queue: [] });
+    } finally {
+      process.env.YOUTUBE_ENABLED = 'true';
+    }
+  });
+});
+
+describe('at the same time', () => {
+  it('lands two adds sent at once, by the GM and a player', async () => {
+    await queue(gm, { action: 'players', value: true });
+    await act(gm, 'atmosphere.control', { action: 'play', playlistId });
+    const both = states(p2, 2);
+    gm.emit('atmosphere.queue', { action: 'add', assetId: files.q1 });
+    p1.emit('atmosphere.queue', { action: 'add', assetId: files.mine });
+    await both;
+    expect((await stored()).queue.map((i) => i.title).sort()).toEqual(['mine', 'q1']);
+  });
+
+  it('starts one of two adds sent at once over silence, and queues the other', async () => {
+    const both = states(p2, 2);
+    gm.emit('atmosphere.queue', { action: 'add', assetId: files.q1 });
+    gm.emit('atmosphere.queue', { action: 'add', assetId: files.q2 });
+    await both;
+    const s = await stored();
+    expect([s.assetId, ...s.queue.map((i) => i.assetId)].sort()).toEqual([files.q1, files.q2].sort());
+    expect(s.queue).toHaveLength(1);
+  });
+
+  it('moves on once for the same end reported by two pages', async () => {
+    await queue(gm, { action: 'add', assetId: files.q1 });
+    await queue(gm, { action: 'add', assetId: files.q2 });
+    const s = await queue(gm, { action: 'add', assetId: files.q3 });
+    const report = { version: s.version, assetId: s.assetId, videoId: s.videoId };
+    const moved = waitForEvent<Sent>(p2, 'atmosphere.state');
+    p2.emit('atmosphere.track.ended', report);
+    p3.emit('atmosphere.track.ended', report);
+    expect((await moved).state).toMatchObject({ assetId: files.q2 });
+    await expectNoEvent(p2, 'atmosphere.state', 500);
+    expect(await stored()).toMatchObject({ assetId: files.q2, queue: [{ title: 'q3' }] });
+  });
+
+  it('counts an end reported at a version from before an add, and not one from an earlier play of the same file', async () => {
+    let s = await queue(gm, { action: 'add', assetId: files.q1 });
+    const first = { version: s.version, assetId: s.assetId, videoId: s.videoId };
+    // The same file twice in a row, then an add stored before the page's report comes in.
+    await queue(gm, { action: 'add', assetId: files.q1 });
+    await queue(gm, { action: 'add', assetId: files.q2 });
+    // Sent from sockets with track-end budget left (10 every ten seconds each).
+    s = await act(gm, 'atmosphere.track.ended', first);
+    expect(s).toMatchObject({ assetId: files.q1, queue: [{ title: 'q2' }] });
+    // A late report of the first play changes nothing: the second plays on.
+    p3.emit('atmosphere.track.ended', first);
+    await expectNoEvent(p2, 'atmosphere.state', 500);
+    expect(await stored()).toMatchObject({ assetId: files.q1, queue: [{ title: 'q2' }] });
   });
 });
 

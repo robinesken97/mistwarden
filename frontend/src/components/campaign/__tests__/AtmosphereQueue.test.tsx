@@ -13,6 +13,7 @@ import type { NowPlaying } from '@/types';
 
 const emitAtmosphereQueue = vi.fn();
 let role: 'GM' | 'PLAYER' = 'GM';
+let youtubeOn = false;
 
 vi.mock('@/contexts/CampaignContext', () => ({
   useCampaign: () => ({
@@ -20,7 +21,7 @@ vi.mock('@/contexts/CampaignContext', () => ({
     userRole: role, currentVibe: null, activeAtmosphereEffect: null,
   }),
 }));
-vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: undefined }) }));
+vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: { youtube: { enabled: youtubeOn } } }) }));
 vi.mock('@/contexts/WebSocketContext', () => ({
   useWebSocket: () => ({ socket: { emitAtmosphereQueue, emitAtmosphereControl: vi.fn(), emitAtmosphereEffectSet: vi.fn() }, isConnected: true }),
 }));
@@ -49,6 +50,7 @@ const state = (over: Partial<NowPlaying> = {}): NowPlaying => ({
 });
 
 beforeEach(() => {
+  youtubeOn = false;
   emitAtmosphereQueue.mockClear();
   useAtmosphereStore.getState().reset();
 });
@@ -89,6 +91,26 @@ describe('the queue', () => {
     expect(emitAtmosphereQueue).toHaveBeenCalledWith({ action: 'remove', itemId: 'i1' });
     fireEvent.click(screen.getByRole('checkbox', { name: /Players may add/ }));
     expect(emitAtmosphereQueue).toHaveBeenCalledWith({ action: 'players', value: true });
+  });
+
+  it('offers YouTube in the queue\'s sources only while the server has it on, for the GM and a player', () => {
+    for (const r of ['GM', 'PLAYER'] as const) {
+      role = r;
+      for (const on of [false, true]) {
+        youtubeOn = on;
+        useAtmosphereStore.getState().setNowPlaying(state({ playersMayQueue: true }), Date.now());
+        const { unmount } = render(<AtmospherePanel isOpen onClose={() => {}} />);
+        expect(screen.queryAllByRole('tab', { name: /YouTube/ })).toHaveLength(on ? 1 : 0);
+        unmount();
+      }
+    }
+  });
+
+  it('names the playing playlist as the one to go back to while items wait for its track to end', () => {
+    role = 'PLAYER';
+    useAtmosphereStore.getState().setNowPlaying(state({ source: 'playlist', playlistId: 'pl', playlistName: 'Crypt', fromQueue: false, resume: null }), Date.now());
+    render(<AtmospherePanel isOpen onClose={() => {}} />);
+    expect(screen.getByRole('region', { name: 'Queue' })).toHaveTextContent('Then back to Crypt');
   });
 
   it('moves an item dropped on another to its place', () => {

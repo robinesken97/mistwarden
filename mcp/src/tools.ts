@@ -1158,7 +1158,7 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
       if (a.audioAssetId !== undefined) Object.assign(out, await put(`${c(a)}/atmosphere/audio`, { assetId: a.audioAssetId, volume: a.volume, loop: a.loop }));
       return out;
     });
-    table('queue_music', 'Add to the music queue, which plays before the playlist: an audio asset (audioAssetId) or a YouTube video id (videoId, with a title; only where the server has YouTube on). at "next" plays it after the current item, "end" (default) last; with nothing or a playlist playing it starts at once and the playlist resumes after the queue.', {
+    table('queue_music', 'Add to the music queue, which plays before the playlist: an audio asset (audioAssetId) or a YouTube video id (videoId, with a title; only where the server has YouTube on). at "next" plays it after the current item, "end" (default) last; it never cuts what plays: with nothing playing it starts at once, else the queue follows the current track and the playlist goes on after the queue.', {
       audioAssetId: z.string().uuid().optional(), videoId: z.string().regex(/^[A-Za-z0-9_-]{11}$/).optional(), title: z.string().max(200).optional(),
       at: z.enum(['next', 'end']).optional(),
     }, async (a) => {
