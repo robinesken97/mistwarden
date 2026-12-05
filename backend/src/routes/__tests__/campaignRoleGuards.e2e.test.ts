@@ -95,11 +95,12 @@ const GM_ONLY = [
   'PUT /api/campaigns/:campaignId/vibe/current',
   'PUT /api/campaigns/:campaignId/atmosphere/effect',
   'PUT /api/campaigns/:campaignId/atmosphere/audio',
+  'GET /api/campaigns/:campaignId/atmosphere/queue',
+  'POST /api/campaigns/:campaignId/atmosphere/queue',
   'GET /api/campaigns/:campaignId/playlists',
   'POST /api/campaigns/:campaignId/playlists',
   'PATCH /api/campaigns/:campaignId/playlists/:playlistId',
   'DELETE /api/campaigns/:campaignId/playlists/:playlistId',
-  'POST /api/campaigns/:campaignId/youtube/lookup',
   'GET /api/campaigns/:campaignId/moods',
   'POST /api/campaigns/:campaignId/moods',
   'PATCH /api/campaigns/:campaignId/moods/:moodId',
@@ -124,6 +125,8 @@ const GM_ONLY = [
 
 /** Routes any member of the campaign may use, spectators included. */
 const ANY_MEMBER = [
+  // A player too, while the GM lets players add to the music queue; refused in the handler otherwise (youtube.e2e.test.ts).
+  'POST /api/campaigns/:campaignId/youtube/lookup',
   'GET /api/campaigns/:campaignId',
   'GET /api/campaigns/:campaignId/characters',
   'GET /api/campaigns/:campaignId/messages',

@@ -3668,6 +3668,87 @@ paths:
         '500':
           $ref: '#/components/responses/ServerError'
 
+  /api/campaigns/{campaignId}/atmosphere/queue:
+    get:
+      tags:
+        - Campaigns
+      summary: Read the music queue
+      description: |
+        What plays, the queue after it and the playlist the table goes back to
+        once it is empty (GM only), as every member is sent it in the
+        `atmosphere.state` socket event: queue items and the resume point
+        carry no file ids.
+      operationId: getMusicQueue
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CampaignId'
+      responses:
+        '200':
+          description: The now-playing state.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  state: { type: object }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    post:
+      tags:
+        - Campaigns
+      summary: Add to the music queue
+      description: |
+        As the socket's `atmosphere.queue` `{ action: 'add' }` does (GM only):
+        an audio track the GM may read, or a YouTube video while the instance
+        has YouTube on, at the end of the queue or next. While nothing plays,
+        or a playlist plays, it starts at once and the playlist resumes where
+        it left off once the queue is empty. A track the GM may not read, a
+        bad video id or a full queue (50 items) is a 400.
+        Shares the GM's table-action limit with the other REST table actions:
+        120 requests a minute per user (429 past it).
+      operationId: queueMusic
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CampaignId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                assetId: { type: string, format: uuid }
+                videoId: { type: string, pattern: '^[A-Za-z0-9_-]{11}$' }
+                title: { type: string, maxLength: 200 }
+                at: { type: string, enum: [next, end] }
+      responses:
+        '201':
+          description: Added; the now-playing state.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  state: { type: object }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
   /api/campaigns/{campaignId}/playlists:
     get:
       tags:
@@ -3761,8 +3842,9 @@ paths:
         - Campaigns
       summary: Read a pasted YouTube link
       description: |
-        GM only, and only while the instance sets `YOUTUBE_ENABLED=true`
-        (404 otherwise). Takes a video id or a watch, youtu.be, Shorts or
+        The GM's, or a player's while the GM lets players add to the music
+        queue (403 otherwise), and only while the instance sets
+        `YOUTUBE_ENABLED=true` (404 otherwise). Takes a video id or a watch, youtu.be, Shorts or
         embed link and returns the video id (`^[A-Za-z0-9_-]{11}$`); a
         playlist link, a channel or any other address is refused (400). The
         title comes from YouTube's oEmbed endpoint, asked by the server with
