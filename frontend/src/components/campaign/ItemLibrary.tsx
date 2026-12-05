@@ -18,24 +18,25 @@
 
 import { useEffect, useId, useMemo, useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronDown, ChevronRight, EyeOff, Eye, Gift, Pencil, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
+import { EyeOff, Eye, Gift, Pencil, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import api from '@/services/api';
 import { queryKeys, useCampaignItemsQuery } from '@/hooks/queries';
 import { apiErrorMessage } from '@/utils/errors';
 import { coinsInWords, coinsOf, costFromCoins, type Coins } from '@/utils/itemCost';
 import SlideOver, { SlideOverHeader } from '@/components/ui/SlideOver';
-import { Button, CheckChip, Field, Modal, StatusPill } from '@/components/ui';
+import { Button, CheckChip, Field, Modal } from '@/components/ui';
 import { Input, Select, Textarea } from '@/components/ui/Input';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
-import { ROW } from './SpellLibrary';
+import LibraryRow, { useLine2Columns } from './LibraryRow';
+import { SymbolDisc } from './TokenSymbol';
+import { itemLine, itemSource, itemSymbol } from '@/utils/libraryRowContent';
 import { ITEM_KINDS, ITEM_RARITIES, type ItemInput, type ItemSummary } from '@/types/items';
 import { cn } from '@/utils/cn';
 
 // shortcut: the first 200 matches are drawn, as in the sheet's picker, so thousands of imported items stay light on an old iPad; a virtual list if that is ever too few.
 const SHOWN_MAX = 200;
 const MUNDANE = 'mundane';
-const IMPORTED_PREFIX = 'custom:';
 const SMALL_ACTION = 'touch-target inline-flex items-center gap-1 text-xs text-brand-ink hover:underline transition-colors disabled:opacity-50';
 const PANEL_ACTION = 'touch-target flex min-h-10 pointer-coarse:min-h-11 w-full items-center justify-center gap-1 rounded-ui border border-moss-green/20 px-2 text-xs text-brand-ink hover:bg-moss-green/10 transition-colors';
 
@@ -48,17 +49,6 @@ const ORIGIN_FILTERS: Array<[string, string]> = [
 ];
 
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-
-/** "Wondrous item · Uncommon · Attunement · 50 gp · 1 lb" */
-function itemMeta(i: ItemSummary): string {
-  return [
-    i.subtype ?? capital(i.kind),
-    i.rarity && capital(i.rarity),
-    i.requiresAttunement && 'Attunement',
-    i.costCp !== null && coinsInWords(i.costCp),
-    i.weightLb !== null && `${i.weightLb.toLocaleString('en-US')} lb`,
-  ].filter(Boolean).join(' · ');
-}
 
 export default function ItemLibrary({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
   return (
@@ -90,6 +80,7 @@ function ItemLibraryContent() {
   const [confirming, setConfirming] = useState<{ item: ItemSummary; reset: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const rowsRef = useLine2Columns<HTMLDivElement>();
 
   // Read again each time the tab opens: no event says an item changed.
   useEffect(() => {
@@ -175,8 +166,8 @@ function ItemLibraryContent() {
 
       <div className="px-4 py-3 border-b border-moss-green/10 space-y-2">
         <div className="relative">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 z-10 -translate-y-1/2 w-4 h-4 text-stone-gray" aria-hidden="true" />
-          <Input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search items..." aria-label="Search items" className="pl-8 text-sm" />
+          <Search className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 w-[18px] h-[18px] text-stone-gray" aria-hidden="true" />
+          <Input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search items..." aria-label="Search items" className="pl-10 text-sm" />
         </div>
         <div className="flex gap-2">
           <Select aria-label="Source" value={origin} onChange={(e) => setOrigin(e.target.value)} className="text-sm flex-1">
@@ -197,31 +188,26 @@ function ItemLibraryContent() {
         <p role="status" className={cn('mx-4 mt-2 text-xs rounded-sm px-2 py-1', message.ok ? 'text-success-ink bg-success/10' : 'text-danger-ink bg-danger/10')}>{message.text}</p>
       )}
 
-      <div className="flex-1 overflow-y-auto">
+      <div ref={rowsRef} className="flex-1 overflow-y-auto">
         {itemsQuery.isLoading && <p className="px-4 py-6 text-sm text-stone-gray">Loading items...</p>}
         {itemsQuery.isError && <p className="px-4 py-6 text-sm text-danger-ink">{apiErrorMessage(itemsQuery.error) ?? 'Could not load the items.'}</p>}
         {itemsQuery.isSuccess && shown.length === 0 && (
           <p className="px-4 py-6 text-sm text-stone-gray">{items.length === 0 ? 'No items yet. Add one of your own with New item.' : 'No items match.'}</p>
         )}
-        <ul className="divide-y divide-moss-green/10">
+        <ul>
           {shown.slice(0, SHOWN_MAX).map((i) => {
             const from = itemOrigin(i);
             const open = openId === i.id;
             return (
-              <li key={i.id}>
-                <button type="button" className={ROW} aria-expanded={open} onClick={() => setOpenId(open ? null : i.id)}>
-                  {open ? <ChevronDown className="w-4 h-4 shrink-0" aria-hidden="true" /> : <ChevronRight className="w-4 h-4 shrink-0" aria-hidden="true" />}
-                  <span className="flex-1 min-w-0">
-                    <span className="block text-sm font-medium text-ink break-words">{i.name}</span>
-                    <span className="block text-xs text-ink-muted">{itemMeta(i)}</span>
-                  </span>
-                  <span className="flex shrink-0 flex-col items-end gap-1">
-                    <StatusPill tone={from === 'server' ? 'muted' : 'brand'}>
-                      {from === 'changed' ? 'Changed' : from === 'campaign' ? 'Campaign' : i.source.startsWith(IMPORTED_PREFIX) ? i.source.slice(IMPORTED_PREFIX.length) : 'Server'}
-                    </StatusPill>
-                    {i.hidden && <StatusPill tone="info" icon={EyeOff}>Hidden</StatusPill>}
-                  </span>
-                </button>
+              <LibraryRow
+                key={i.id}
+                name={i.name}
+                source={itemSource(i)}
+                line={itemLine(i)}
+                expanded={open}
+                onToggle={() => setOpenId(open ? null : i.id)}
+                symbol={<SymbolDisc {...itemSymbol(i.kind, i.rarity)} className="size-[30px]" />}
+              >
                 {open && campaignId && (
                   <div className="px-4 pb-3 space-y-2">
                     <ItemDescription campaignId={campaignId} item={i} />
@@ -246,7 +232,7 @@ function ItemLibraryContent() {
                     </div>
                   </div>
                 )}
-              </li>
+              </LibraryRow>
             );
           })}
         </ul>
@@ -308,9 +294,13 @@ async function saveOverride(campaignId: string, item: ItemSummary, input: ItemIn
 function ItemDescription({ campaignId, item }: { campaignId: string; item: ItemSummary }) {
   // The key LibraryLink's details use, so a sheet and the library share what they read.
   const full = useQuery({ queryKey: ['campaign-item', campaignId, item.id, item.updatedAt], queryFn: () => api.getCampaignItem(campaignId, item.id) });
+  // The row shows kind and rarity; the subtype, value and weight it showed before are here.
   const extra = [
+    item.subtype,
     item.requiresAttunement && (item.attunementNote ? `Requires attunement ${item.attunementNote}` : 'Requires attunement'),
     item.damage, item.properties.length > 0 && item.properties.join(', '), item.armorClass && `AC ${item.armorClass}`,
+    item.costCp !== null && coinsInWords(item.costCp),
+    item.weightLb !== null && `${item.weightLb.toLocaleString('en-US')} lb`,
   ].filter(Boolean).join(' · ');
   return (
     <div className="space-y-1 text-xs">

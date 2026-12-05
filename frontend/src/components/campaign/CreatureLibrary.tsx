@@ -12,6 +12,8 @@
 import { DISPOSITION_PICKED } from '@/utils/tokenColours';
 import { creatureTypeIcon, statBlockIcon } from '@/utils/tokenIcons';
 import TokenSymbol from './TokenSymbol';
+import LibraryRow, { useLine2Columns } from './LibraryRow';
+import { creatureLine, creatureSource } from '@/utils/libraryRowContent';
 import { useState, useEffect, useEffectEvent, useCallback, useRef, type RefObject } from 'react';
 import {
   X,
@@ -120,6 +122,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
   const [sourceFilter, setSourceFilter] = useState('');
   const [crFilter, setCrFilter] = useState('');
   const [showFilters, setShowFilters] = useState(false);
+  const rowsRef = useLine2Columns<HTMLDivElement>();
   /**
    * Whether to limit the library to this campaign's game system.
    *
@@ -444,19 +447,19 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
           opened the form is there to take focus back. Hidden by its class,
           which needs no help from the base styles' [hidden] rule against
           `contents`, and by the attribute, for assistive technology ── */}
-      <div hidden={formAsStep} className={formAsStep ? 'hidden' : 'contents'}>
+      <div ref={rowsRef} hidden={formAsStep} className={formAsStep ? 'hidden' : 'contents'}>
       {/* ── Search & Filters ── */}
       <div className="px-4 py-3 border-b border-moss-green/10 space-y-2">
         {/* Search bar */}
         <div className="relative">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 z-10 -translate-y-1/2 w-4 h-4 text-stone-gray" aria-hidden="true" />
+          <Search className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 w-[18px] h-[18px] text-stone-gray" aria-hidden="true" />
           <Input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search creatures..."
             aria-label="Search creatures"
-            className="pl-8 text-sm"
+            className="pl-10 text-sm"
           />
         </div>
 
@@ -578,14 +581,14 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
             )}
           </button>
           {showFavorites && (
-            <div className="divide-y divide-moss-green/10 bg-warning/2">
+            <div className="bg-warning/2">
               {isLoadingFavorites ? (
                 <div className="flex items-center gap-2 text-stone-gray text-xs py-3 px-4">
                   <Loader2 className="w-3 h-3 animate-spin" />
                   Loading favorites...
                 </div>
               ) : (
-                favoriteCreatures.map((creature) => (
+                <ul>{favoriteCreatures.map((creature) => (
                   <CreatureRow
                     key={`fav-${creature.id}`}
                     creature={creature}
@@ -600,7 +603,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
                     onToggleFavorite={() => handleToggleFavorite(creature.id)}
                     onEdit={(opener) => handleEdit(creature, opener)}
                   />
-                ))
+                ))}</ul>
               )}
               <p className="text-xs text-stone-gray px-4 py-1.5 italic">
                 Favorites are per campaign
@@ -671,8 +674,8 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
             )}
           </div>
         ) : (
-          <div className="divide-y divide-moss-green/10">
-            {creatures.map((creature) => (
+          <div>
+            <ul>{creatures.map((creature) => (
               <CreatureRow
                 key={creature.id}
                 creature={creature}
@@ -687,7 +690,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
                 onToggleFavorite={() => handleToggleFavorite(creature.id)}
                 onEdit={(opener) => handleEdit(creature, opener)}
               />
-            ))}
+            ))}</ul>
 
             {/* Load more */}
             {hasMore && (
@@ -791,78 +794,24 @@ function CreatureRow({
   const statBlock = creature.statBlock as NpcStatBlock;
 
   return (
-    <div>
-      {/* Summary row. The star is a button of its own, laid over the row's
-          button in the gap left for it: a button inside a button is not valid
-          HTML, and a screen reader read the two as one control. */}
-      <div className="relative hover:bg-moss-green/5 transition-colors">
-        <button
-          type="button"
-          onClick={onToggle}
-          aria-expanded={isExpanded}
-          className="w-full text-left px-4 py-2.5 flex items-center gap-3 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
-        >
-          {/* Creature avatar — image if available, colored initial otherwise */}
-          {creature.imageUrl ? (
-            <FramedPicture
-              src={creature.imageUrl}
-              alt={creature.name}
-              className="w-8 h-8 rounded-full object-cover shrink-0 border border-moss-green/20"
-            />
-          ) : (
-            <TokenSymbol
-              icon={creatureTypeIcon(creature.creatureType) ?? statBlockIcon(creature.statBlock) ?? 'person'}
-              type="npc"
-              disposition={creature.disposition}
-            />
-          )}
-
-          <div className="flex-1 min-w-0">
-            <div className="text-sm font-medium text-ink-black break-words">{creature.name}</div>
-            <div className="text-xs text-stone-gray flex gap-2">
-              {/* A rating kept from before on a creature of a system with none (creatureModel) stays stored, unshown. */}
-              {creature.challengeRating && creatureModel(creature.gameSystem) !== 'printed' && <span>CR {creature.challengeRating}</span>}
-              {statBlock.creatureType && <span className="truncate">{statBlock.creatureType}</span>}
-            </div>
-          </div>
-
-          {/* Source badge */}
-          <span className={`text-xs font-semibold px-1.5 py-0.5 rounded-full shrink-0 ${
-            creature.source === 'srd'
-              ? 'bg-info/10 text-info-ink'
-              : 'bg-moss-green/10 text-brand-ink'
-          }`}>
-            {creature.source === 'srd' ? 'SRD' : creature.source?.startsWith('custom:') ? creature.source.slice('custom:'.length) : 'Custom'}
-          </span>
-
-          {/* Room for the favourite star: a finger's width on a touch screen. */}
-          <span className="w-4.5 pointer-coarse:w-11 shrink-0" aria-hidden="true" />
-
-          {/* Expand icon */}
-          {isExpanded ? (
-            <ChevronDown className="w-4 h-4 text-stone-gray shrink-0" />
-          ) : (
-            <ChevronRight className="w-4 h-4 text-stone-gray shrink-0" />
-          )}
-        </button>
-
-        {/* Favorite star, over the room left for it: the row's right padding,
-            the chevron and the gap before it come to 2.75rem. */}
-        <button
-          type="button"
-          onClick={onToggleFavorite}
-          className="touch-target absolute top-1/2 right-11 -translate-y-1/2 inline-flex items-center justify-center p-0.5 rounded-sm hover:bg-warning/10 transition-colors"
-          title={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
-          aria-label={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
-        >
-          <Star className={`w-3.5 h-3.5 transition-colors ${
-            isFavorite
-              ? 'text-warning-ink fill-warning'
-              : 'text-stone-gray hover:text-warning-ink'
-          }`} />
-        </button>
-      </div>
-
+    <LibraryRow
+      name={creature.name}
+      source={creatureSource(creature)}
+      // A rating kept from before on a creature of a system with none (creatureModel) stays stored, unshown.
+      line={creatureLine(creature, creatureModel(creature.gameSystem) !== 'printed')}
+      expanded={isExpanded}
+      onToggle={onToggle}
+      symbol={creature.imageUrl ? (
+        <FramedPicture src={creature.imageUrl} alt={creature.name} className="size-[30px] rounded-full object-cover shrink-0 border border-moss-green/20" />
+      ) : (
+        <TokenSymbol
+          icon={creatureTypeIcon(creature.creatureType) ?? statBlockIcon(creature.statBlock) ?? 'person'}
+          type="npc"
+          disposition={creature.disposition}
+          className="size-[30px]"
+        />
+      )}
+    >
       {/* Expanded details */}
       {isExpanded && (
         <div className="px-4 pb-3 space-y-2">
@@ -906,6 +855,16 @@ function CreatureRow({
                 <Trash2 className="w-3 h-3" /> Delete
               </button>
             )}
+            {/* Favourites are listed above the rest; the row has no room for the star. */}
+            <button
+              type="button"
+              onClick={onToggleFavorite}
+              className="touch-target inline-flex items-center justify-center px-2 py-1.5 rounded-ui border border-moss-green/20 hover:bg-warning/10 transition-colors"
+              title={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
+              aria-label={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
+            >
+              <Star className={`w-3.5 h-3.5 transition-colors ${isFavorite ? 'text-warning-ink fill-warning' : 'text-stone-gray hover:text-warning-ink'}`} />
+            </button>
           </div>
 
           {/* Stat block viewer */}
@@ -918,7 +877,7 @@ function CreatureRow({
           </div>
         </div>
       )}
-    </div>
+    </LibraryRow>
   );
 }
 

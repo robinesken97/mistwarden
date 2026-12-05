@@ -7,7 +7,7 @@
  */
 
 import { it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { waitForDialogFocus } from '@/test/dialogFocus';
 import userEvent from '@testing-library/user-event';
 
@@ -54,6 +54,7 @@ it('asks the server for what is typed in the search box', async () => {
     pagination: { page: 1, limit: 50, total: 1, totalPages: 1 },
   }));
   render(<TokenManager isOpen onClose={() => {}} />);
+  fireEvent.click(screen.getByRole('button', { name: 'New token' })); // the form opens behind New token
   await waitForDialogFocus();
   expect(await screen.findByAltText('Goblin')).toBeInTheDocument();
 
@@ -68,6 +69,7 @@ it('offers Load more for pictures past the first lot', async () => {
     ? { assets: [picture('o1', 'Old ogre')], pagination: { page: 2, limit: 50, total: 51, totalPages: 2 } }
     : { assets: [picture('g1', 'Goblin')], pagination: { page: 1, limit: 50, total: 51, totalPages: 2 } }));
   render(<TokenManager isOpen onClose={() => {}} />);
+  fireEvent.click(screen.getByRole('button', { name: 'New token' })); // the form opens behind New token
   await userEvent.click(await screen.findByRole('button', { name: 'Load more' }));
   expect(await screen.findByAltText('Old ogre')).toBeInTheDocument();
 });
@@ -75,5 +77,6 @@ it('offers Load more for pictures past the first lot', async () => {
 it('says when the pictures could not be loaded', async () => {
   api.listAssets.mockRejectedValue(new Error('network'));
   render(<TokenManager isOpen onClose={() => {}} />);
+  fireEvent.click(screen.getByRole('button', { name: 'New token' })); // the form opens behind New token
   expect(await screen.findByText('Failed to load token assets')).toBeInTheDocument();
 });

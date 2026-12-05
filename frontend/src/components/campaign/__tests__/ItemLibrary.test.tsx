@@ -53,12 +53,27 @@ const open = async (name: string) => fireEvent.click(await screen.findByRole('bu
 beforeEach(() => vi.clearAllMocks());
 
 describe('Library › Items', () => {
-  it('lists each item with its type, value and weight, and where it comes from', async () => {
-    renderLibrary([LANTERN, item({ id: 'c2', name: 'Sealed Letter', campaignId: 'campaign-1', kind: 'trade', costCp: null, weightLb: null, hidden: true }), WHISTLE]);
-    expect(await screen.findByText('Gear · 5 gp · 2 lb')).toBeInTheDocument();
-    expect(screen.getByText('Gear · 2 sp · 0.5 lb')).toBeInTheDocument();
-    expect(screen.getByText('Hidden', { selector: 'span' })).toBeInTheDocument();
-    expect(screen.getByText('Server')).toBeInTheDocument();
+  it('lists each item with its kind and rarity and where it comes from, its value and weight once open', async () => {
+    renderLibrary([LANTERN, item({ id: 'c2', name: 'Sealed Letter', campaignId: 'campaign-1', kind: 'trade', costCp: null, weightLb: null, hidden: true }), item({ id: 'i2', name: 'Moon Charm', kind: 'wondrous', rarity: 'uncommon', source: 'custom:vault' }), WHISTLE]);
+    const letter = await screen.findByRole('button', { name: /^Sealed Letter/ });
+    expect(within(letter).getByText('Trade')).toBeInTheDocument();
+    expect(within(letter).getByText('Hidden')).toBeInTheDocument();
+    // The campaign's own have no pill; a screen reader still hears whose it is.
+    expect(within(letter).getByText('Campaign')).toHaveClass('sr-only');
+    const charm = screen.getByRole('button', { name: /^Moon Charm/ });
+    expect(within(charm).getByText('Wondrous')).toBeInTheDocument();
+    expect(within(charm).getByText('Uncommon')).toBeInTheDocument();
+    expect(within(charm).getByText('VAULT')).toBeInTheDocument();
+    expect(within(screen.getByRole('button', { name: /^Tin Whistle/ })).getByText('Server')).toBeInTheDocument();
+    await open('Ferry Lantern');
+    expect(await screen.findByText('5 gp · 2 lb')).toBeInTheDocument();
+  });
+
+  it("says in the row that the campaign changed a server item", async () => {
+    renderLibrary([OVERRIDE]);
+    const row = await screen.findByRole('button', { name: /^Tin Whistle/ });
+    expect(within(row).getByText('Changed here')).toBeInTheDocument();
+    expect(within(row).getByText('Changed')).toHaveClass('sr-only');
   });
 
   it("saves a server item's new price as the campaign's own version of it", async () => {

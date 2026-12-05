@@ -264,9 +264,10 @@ export function SlideOverHeader({ title, count, countLabel }: { title: string; c
             <Icon className="w-5 h-5" />
           </span>
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-u8">
+            <div className="flex items-center gap-[10px]">
               <h2 id={titleId} className="min-w-0 truncate font-heading text-[21px] leading-[1.1] font-bold text-brand-ink">{tabbed.title}</h2>
-              {count !== undefined && <span className="shrink-0 rounded-full bg-ink/10 px-u8 py-0.5 text-xs font-medium tabular-nums text-warm-gray" aria-label={countLabel}>{count}</span>}
+              {/* A fixed 20 px pill, centred on the title's line. */}
+              {count !== undefined && <span className="h-5 shrink-0 rounded-full bg-ink/10 px-u8 text-xs leading-5 font-medium tabular-nums text-warm-gray" aria-label={countLabel}>{count}</span>}
             </div>
             <p className="mt-0.5 truncate text-[12.5px] text-ink-secondary">{tabbed.subtitle}</p>
           </div>

@@ -81,7 +81,7 @@ describe('an imported spell', () => {
     api.getSpellSeedStatus.mockResolvedValue({ srdCount: 0, seedInProgress: false, canSeed: true });
     api.getCampaignSpell.mockResolvedValue({ ...imported, description: 'Frost bursts.', createdById: null, createdAt: '', updatedAt: '' });
     renderLibrary();
-    expect(await screen.findByText('homebrew')).toBeInTheDocument();
+    expect(await screen.findByText('HOMEBREW')).toBeInTheDocument();
     await userEvent.click(screen.getByText('Frost Bloom'));
     expect(await screen.findByText('Frost bursts.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Edit/ })).not.toBeInTheDocument();

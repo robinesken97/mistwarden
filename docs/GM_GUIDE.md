@@ -426,13 +426,13 @@ Tokens are the visual representations of everyone (and everything) on the map.
 
 ### Opening the Token Manager
 
-Choose **Library › Tokens › Manager** (on a phone **⋯ › Tokens**) to open the Token Manager.
+Choose **Library › Tokens › Manager** (on a phone **⋯ › Tokens**) to open the Token Manager. It lists the tokens on the current map, one row each, as the other Library tabs list theirs (see [Library rows](#the-creature-library)): its picture or symbol, its name, and under it **Material** or **Spirit**, who controls it and whether it is hidden. Tap or click a row for its actions: obscure or reveal, hide or show, the spirit layer, move to another map, remove.
 
 *Screenshot pending — Token Manager panel.*
 
 ### Creating a Token
 
-The Token Manager opens on the form for a new token. Fill in what applies, then click **Place on Map**; the token appears in the middle of the current map, ready to move into position.
+Click **+ New token** above the list to open the form for a new token (click it again to fold it away). Fill in what applies, then click **Place on Map**; the token appears in the middle of the current map, ready to move into position.
 
 - **Token Type** — **Player**, **NPC** (any creature that is not a player character) or **Object**
 - **Character** — for a Player token, the character it stands for, listed by name with its owner in brackets. The token then opens that character's sheet and rolls with its numbers. Picking one names the token after the character if you have not typed a name, sets **Controlled by** to its owner while they are a player, and uses the character's token picture if you pick no image. **No character** leaves the token linked to nothing. Dragging a character from the roster, or **Add to Map** on it, does the same in one step
@@ -632,6 +632,8 @@ The Creature Library is your GM-side catalog of creature templates — stat bloc
 
 Choose **Library › Creatures** (on a phone **⋯ › Creatures**) to open the Creature Library panel. The library shows all available creature templates: both **SRD creatures** (imported from Open5e) and **custom creatures** you've created for this campaign.
 
+**Library rows.** The Creatures, Spells, Items and Tokens tabs list their entries in the same rows: a round symbol or picture, the name, and under it the most important value in bold with a few facts beside it, in columns that line up down the list. Creatures show their **CR** and size and type; spells their level (or **Cantrip**), school and range (**Touch**, **Self** or so many ft), with a symbol for the school; items their kind and rarity, with a symbol for the kind and a ring in the rarity's colour, and *changed here* or *hidden* where that applies. An entry from a book or the server carries its source as a pill on the right (**SRD**, a Markdown import's tag in capitals, **Server**); the campaign's own entries have none. Nothing is cut off: a long name or fact wraps. Tap or click a row to open it for its details and actions.
+
 ### SRD Creature Seeding
 
 The first time you open the Creature Library on a new server, it may be empty. An administrator clicks **Import 5E SRD** to fetch the full 5E SRD bestiary from Open5e. This is a one-time operation that populates the library with hundreds of ready-to-use creatures, for every campaign on the server.
@@ -673,7 +675,7 @@ The library supports:
 
 ### Favorites
 
-Star your most-used creatures for quick access. Click the **star icon** next to any creature in the library to favorite it. Favorites are stored **per-campaign, per-user** — your favorites in one campaign don't affect another.
+Star your most-used creatures for quick access. Open a creature's row and click the **star** after its buttons to favorite it. Favorites are stored **per-campaign, per-user** — your favorites in one campaign don't affect another.
 
 Favorites appear in a collapsible **"Favorites"** section at the top of the Creature Library panel, above the main creature list. Expand it to see all your starred creatures with one click.
 

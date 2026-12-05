@@ -6,7 +6,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import TokenManager from '../TokenManager';
 import { useGameStore } from '@/stores/gameStore';
@@ -61,6 +61,7 @@ beforeEach(() => {
 describe('the Token Manager while the GM prepares a map', () => {
   it('removes a token from the map being prepared', async () => {
     render(<TokenManager isOpen onClose={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: /^(Goblin|Chest)/ })); // a token's actions open with its row
     await userEvent.click(screen.getByRole('button', { name: 'Remove Goblin from map' }));
     await userEvent.click(within(await screen.findByRole('dialog', { name: 'Remove token' })).getByRole('button', { name: 'Remove' }));
 

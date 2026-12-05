@@ -50,7 +50,7 @@ UI icons are provided by [Lucide](https://lucide.dev/), licensed under the ISC L
 
 ## Pictures
 
-The pictures in the repository are Mistwarden's own work, except the token symbols below, which come from game-icons.net. The logo, the picture the app uses as its mascot and the app's icons are the Mistwarden lantern (drawn in `frontend/src/components/common/MistwardenArt.tsx`, 2026-11-24), which replaced CozyVTT's artwork. None came from a game publisher.
+The pictures in the repository are Mistwarden's own work, except the token and Library symbols below, which come from game-icons.net. The logo, the picture the app uses as its mascot and the app's icons are the Mistwarden lantern (drawn in `frontend/src/components/common/MistwardenArt.tsx`, 2026-11-24), which replaced CozyVTT's artwork. None came from a game publisher.
 
 - `assets/default-logo.png` and `frontend/public/default-logo.png`: the logo
 - `frontend/public/default-mascot.png`: the mascot
@@ -91,6 +91,38 @@ A token with no picture is drawn as a symbol for its creature type or class. The
 | `frontend/src/assets/token-icons/warlock.svg` | pentagram-rose | Icons by Lorc from game-icons.net, CC BY 3.0 |
 | `frontend/src/assets/token-icons/wizard.svg` | wizard-staff | Icons by Lorc from game-icons.net, CC BY 3.0 |
 | `frontend/src/assets/token-icons/person.svg` | person | Icons by Delapouite from game-icons.net, CC BY 3.0 |
+
+### Library symbols
+
+In the Library, a spell is drawn with a symbol for its school and an item with one for its kind (`spell.svg` and `item.svg` for any other), on the same disc as a token's symbol. They are from [game-icons.net](https://game-icons.net/) under the same licence (CC BY 3.0), downloaded and changed as the token symbols above (2026-12-05).
+
+| File | Icon | Credit |
+|------|------|--------|
+| `frontend/src/assets/library-icons/spell-abjuration.svg` | magic-shield | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/spell-conjuration.svg` | magic-portal | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/spell-divination.svg` | crystal-ball | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/spell-enchantment.svg` | spiral-bloom | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/spell-evocation.svg` | fireball | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/spell-illusion.svg` | domino-mask | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/spell-necromancy.svg` | death-skull | Icons by Sbed from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/spell-transmutation.svg` | cauldron | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/spell.svg` | sparkles | Icons by Delapouite from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/item-armor.svg` | breastplate | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/item-gear.svg` | knapsack | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/item-mount.svg` | horse-head | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/item-potion.svg` | potion-ball | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/item-ring.svg` | ring | Icons by Delapouite from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/item-rod.svg` | crystal-wand | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/item-scroll.svg` | scroll-unfurled | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/item-shield.svg` | checked-shield | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/item-staff.svg` | wizard-staff | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/item-tool.svg` | toolbox | Icons by Delapouite from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/item-trade.svg` | two-coins | Icons by Delapouite from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/item-vehicle.svg` | old-wagon | Icons by Delapouite from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/item-wand.svg` | fairy-wand | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/item-weapon.svg` | broadsword | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/item-wondrous.svg` | magic-lamp | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/item.svg` | swap-bag | Icons by Lorc from game-icons.net, CC BY 3.0 |
 
 ## Campaign Export/Import Libraries
 

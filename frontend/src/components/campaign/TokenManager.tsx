@@ -7,7 +7,6 @@ import { CHOICE_BTN, CHOICE_ROW } from './choiceRow';
 import { DISPOSITION_PICKED } from '@/utils/tokenColours';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import {
-  Swords,
   Loader2,
   Eye,
   EyeOff,
@@ -29,7 +28,7 @@ import { gmTokenControls } from '@/utils/gmTokenMenu';
 import { apiErrorMessage } from '@/utils/errors';
 import Button from '@/components/ui/Button';
 import SlideOver, { SlideOverHeader } from '@/components/ui/SlideOver';
-import { IconButton, ListRow, SectionHeader, Select } from '@/components/ui';
+import { IconButton, SectionHeader, Select } from '@/components/ui';
 import AssetGrid from '@/components/assets/AssetGrid';
 import { ASSET_TILE_CHECK, ASSET_TILE_PICKED, assetTileClass } from '@/components/assets/assetTile';
 import TokenVisionField, { squaresForFeet, useSheetDarkvisionFeet } from './TokenVisionField';
@@ -41,10 +40,18 @@ import { tokenControllerStanding } from '@/utils/tokenCopy';
 import { assetNameFrom } from '@/utils/assetName';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import FramedPicture from '@/components/assets/FramedPicture';
+import LibraryRow, { useLine2Columns } from './LibraryRow';
+import { TokenSymbolAvatar } from './TokenSymbol';
+import { tokenLine } from '@/utils/libraryRowContent';
 
 // ============================================
 // Constants
 // ============================================
+
+/** New token: as the Item Library's New item. */
+const PANEL_ACTION = 'touch-target flex min-h-10 pointer-coarse:min-h-11 w-full items-center justify-center gap-1 rounded-ui border border-moss-green/20 px-2 text-xs text-brand-ink hover:bg-moss-green/10 transition-colors';
+/** Tokens have no source of their own: each is the campaign's, so no pill. */
+const TOKEN_SOURCE = { label: 'Campaign', own: true };
 
 const SIZE_OPTIONS = [
   { label: 'Small/Med', sublabel: '1×1', value: { width: 1, height: 1 } },
@@ -116,6 +123,10 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
   const [tokenToRemove, setTokenToRemove] = useState<Token | null>(null);
 
   const [error, setError] = useState<string | null>(null);
+  // The form for a new token, behind its button so the list stands at the top.
+  const [showAdd, setShowAdd] = useState(false);
+  const [openTokenId, setOpenTokenId] = useState<string | null>(null);
+  const rowsRef = useLine2Columns<HTMLUListElement>();
 
   // Cleared each time the manager opens, as it was when it fetched itself.
   useEffect(() => {
@@ -387,7 +398,12 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
           </div>
         )}
 
+        <button type="button" className={PANEL_ACTION} aria-expanded={showAdd} onClick={() => setShowAdd(!showAdd)}>
+          <Plus className="w-3 h-3" aria-hidden="true" /> New token
+        </button>
+
         {/* ── Section 1: Add Token ── */}
+        {showAdd && (
         <section>
           <SectionHeader title="Add Token" className="mb-u12" />
 
@@ -787,6 +803,7 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
             Token is placed at the map center — drag it into position afterwards.
           </p>
         </section>
+        )}
 
         {/* ── Section 2: Tokens on This Map ── */}
         <section>
@@ -796,10 +813,10 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
             <p className="text-sm text-stone-gray italic">No map loaded.</p>
           ) : tokens.length === 0 ? (
             <p className="text-sm text-stone-gray italic">
-              No tokens on this map yet. Add one above.
+              No tokens on this map yet. Add one with New token.
             </p>
           ) : (
-            <ul className="space-y-u8">
+            <ul ref={rowsRef} className="-mx-u16">
               {tokens.map((token) => {
                 const isSpirit = token.layer === TokenLayer.SPIRIT;
                 const controller = tokenControllerStanding(token.controlledBy, campaign?.memberships);
@@ -810,61 +827,29 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
                 const obscureTitle = token.obscured ? 'Reveal identity' : 'Obscure identity';
                 const visibleTitle = token.visible ? 'Hide from players' : 'Show to players';
                 const layerTitle = isSpirit ? 'Return to Material Plane' : 'Send to Spirit Realm';
+                const open = openTokenId === token.id;
 
                 return (
-                  <li key={token.id} className="glass-panel p-u12">
-                    {/* Five actions leave a name no room beside a 36-px picture, so they sit at the row's foot (ListRow's footer). */}
-                    <ListRow
-                      as="div"
-                      // ListRow's meta line is one pill high on a touch screen; four pills wrap to two
-                      // in a 320-px panel, so here it grows with them (! as cn does not merge classes).
-                      className="pointer-coarse:grid-rows-[minmax(2.25rem,auto)_auto_auto]!"
-                      thumbnail={token.imageUrl ? (
-                        <FramedPicture
-                          src={token.imageUrl}
-                          alt={token.name}
-                          className="w-9 h-9 rounded-full object-cover shrink-0 border border-moss-green/20"
-                        />
-                      ) : (
-                        <div className="w-9 h-9 rounded-full bg-stone-gray/10 flex items-center justify-center shrink-0">
-                          <Swords className="w-4 h-4 text-stone-gray" />
-                        </div>
-                      )}
-                      title={<span className="font-medium text-charcoal">{token.name}</span>}
-                      meta={
-                        <span className="flex flex-wrap items-center gap-u4">
-                          <span
-                            className={`text-xs px-1.5 py-0.5 rounded font-medium ${
-                              isSpirit
-                                ? 'bg-spirit-purple/15 text-spirit-ink'
-                                : 'bg-moss-green/10 text-brand-ink'
-                            }`}
-                          >
-                            {isSpirit ? 'Spirit' : 'Material'}
-                          </span>
-                          {!token.visible && (
-                            <span className="text-xs px-1.5 py-0.5 rounded-sm font-medium bg-stone-gray/10 text-stone-gray">
-                              Hidden
-                            </span>
-                          )}
-                          {controller.kind === 'player' && (
-                            <span className="text-xs px-1.5 py-0.5 rounded-sm font-medium bg-warm-amber/10 text-accent-ink">
-                              {controller.name}
-                            </span>
-                          )}
-                          {controller.kind === 'not a player' && (
-                            <span
-                              className="text-xs px-1.5 py-0.5 rounded-sm font-medium bg-stone-gray/10 text-stone-gray"
-                              title="No longer a player in this campaign, so they cannot move this token. Choose who controls it in Edit Token."
-                            >
-                              {controller.name ?? 'Former member'}, not a player
-                            </span>
-                          )}
-                        </span>
-                      }
-                      footer={
-                        // As wide as its buttons, left-aligned under the name: a row that does not claim the line.
-                        <div className="flex w-fit items-center gap-u8">
+                  <LibraryRow
+                    key={token.id}
+                    name={token.name}
+                    source={TOKEN_SOURCE}
+                    line={tokenLine(isSpirit, controller, token.visible)}
+                    expanded={open}
+                    onToggle={() => setOpenTokenId(open ? null : token.id)}
+                    symbol={token.imageUrl ? (
+                      <FramedPicture
+                        src={token.imageUrl}
+                        alt={token.name}
+                        className="size-[30px] rounded-full object-cover shrink-0 border border-moss-green/20"
+                      />
+                    ) : (
+                      <TokenSymbolAvatar token={token} type={token.type} disposition={token.disposition} className="size-[30px]" />
+                    )}
+                  >
+                    {open && (
+                    <div className="px-u16 pb-u12">
+                        <div className="flex flex-wrap items-center gap-u8">
                           {/* Obscure / reveal identity */}
                           {/* Drawn pressed while the toggle is on, as the icon's colour said it before. */}
                           <IconButton
@@ -925,9 +910,6 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
                             className={isDeleting ? '[&>svg]:animate-spin' : undefined}
                           />
                         </div>
-                      }
-                    />
-
                     {/* Inline map picker for Move to Map */}
                     {isShowingMapPicker && (
                       <div className="mt-u8 pt-u8 border-t border-moss-green/10">
@@ -955,7 +937,9 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
                         )}
                       </div>
                     )}
-                  </li>
+                    </div>
+                    )}
+                  </LibraryRow>
                 );
               })}
             </ul>
