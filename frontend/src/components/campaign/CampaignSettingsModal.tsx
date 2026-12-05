@@ -604,7 +604,7 @@ export default function CampaignSettingsModal({
                     Practice campaign
                   </div>
                   <p className="text-xs text-warm-gray">
-                    Puts the scenes, tokens, fog, notes, gallery, past sessions, token templates, atmosphere, handbook, chat, dice log and initiative order back as they were. Members and their characters stay. Invite a second account first, and the reset gives that player tokens, a picture and a whisper to try.
+                    Puts the scenes, tokens, fog, notes, gallery, past sessions, token templates, campaign items and spells, atmosphere, handbook, chat, dice log and initiative order back as they were. Members and their characters stay. Invite a second account first, and the reset gives that player tokens, a picture and a whisper to try.
                   </p>
                   <Button
                     type="button"
@@ -967,7 +967,7 @@ export default function CampaignSettingsModal({
       <ConfirmDialog
         isOpen={showResetConfirm}
         title="Reset practice campaign"
-        message={`Reset "${campaign.name}"? Its scenes, tokens, drawings, spell areas, notes, gallery, past sessions, token templates, atmosphere, chat, dice log and initiative order start over (the chat's messages are deleted), and the handbook's text is put back. Members and their characters stay; a session still open stays too.`}
+        message={`Reset "${campaign.name}"? Its scenes, tokens, drawings, spell areas, notes, gallery, past sessions, token templates, campaign items and spells, atmosphere, chat, dice log and initiative order start over (the chat's messages are deleted), and the handbook's text is put back. Members and their characters stay; a session still open stays too.`}
         confirmLabel="Reset"
         cancelLabel="Cancel"
         variant="danger"

@@ -15327,8 +15327,10 @@ paths:
       summary: Open the caller's practice campaign
       description: >
         The practice campaign the caller runs as GM, or a new one made now:
-        one per user. It holds a sample of every feature (two scenes, a scene
-        template, a sample 5E character, a GM note, gallery pictures, a
+        one per user. It holds a sample of every feature (two scenes in scene
+        folders, a scene template, a sample 5E character with rows linked to
+        the campaign's items and spell, campaign items and a campaign spell, a
+        GM note in a note folder, gallery pictures, a Markdown and a PDF
         document, a past session, token templates, an atmosphere), all made
         with Mistwarden's own pictures, and a fight under way: an initiative
         order, chat messages and a dice log. Per user: 20 requests an hour,
@@ -15370,8 +15372,8 @@ paths:
       summary: Reset a practice campaign
       description: >
         GM only. Puts a practice campaign back as it was made: its maps (with
-        their drawings, spell areas and explored memory), notes and gallery go
-        and are made again, the chat is deleted, the dice history hidden, and
+        their drawings, spell areas and explored memory), notes, gallery, token
+        templates and the campaign's own items and spells go and are made again, the chat is deleted, the dice history hidden, and
         the sample initiative order, chat and dice rolls set again. Members
         and their characters stay; the sample
         character's sheet is put back. Any other campaign is refused with 409

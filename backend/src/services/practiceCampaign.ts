@@ -5,10 +5,13 @@
  * was. Two scenes: the courtyard (square grid, walls, doors, a light, fog,
  * one spell area of each element) and the wilds (hex grid, hidden, obscured
  * and object tokens, a rider on a mount, conditions, temporary hit points,
- * the spirit plane, drawings, the other spell area shapes), and a scene
- * template on a flat-topped hex grid. Besides them: the sample character,
- * a note, a past session with notes, two gallery pictures in two folders, a
- * document, token templates, a weather effect and a vibe. The coverage test
+ * the spirit plane, drawings, the other spell area shapes, a horse without
+ * vision, a creature down), the two in scene folders, and a scene template
+ * on a flat-topped hex grid. Besides them: the sample character (an item
+ * and a spell linked to the campaign's Item and Spell Library), a note in a
+ * note folder, a past session with notes, two gallery pictures in two
+ * folders, two documents (Markdown and PDF), token templates, campaign items,
+ * a campaign spell, a weather effect and a vibe. The coverage test
  * (practiceCampaignCoverage.e2e.test.ts) fails when a kind of thing the app
  * knows is missing here.
  *
@@ -28,7 +31,8 @@
  * uploads folder, a picture written again by sharp, with a thumbnail.
  *
  * What depends on a player (the Scout on the courtyard and Practice Hero's
- * token in the wilds given to them, the sketch shown to them, a whisper) is
+ * token in the wilds given to them, the sketch shown to them, the Masked
+ * Courier revealed to them, a whisper) is
  * set only when the campaign has a player when it is made or reset; without
  * one it is left out.
  *
@@ -56,6 +60,11 @@ import { CreateTokenTemplateSchema } from '../validators/tokenTemplates';
 import { UpdateSessionNotesSchema } from '../validators/sessionNotes';
 import { CreateDocumentSchema, TYPED_DOCUMENT_MIME } from '../validators/documents';
 import { applyIdentityToSheet, validateCharacterData } from '../validators/game-systems';
+import { FolderOrderSchema } from '../validators/folders';
+import { CreateItemSchema } from '../validators/items';
+import { CreateSpellSchema } from '../validators/spells';
+import { inventoryRowFrom } from './itemGive';
+import { spellAreaJson } from './spellSeed';
 import { ImportReport, prepareMap } from './campaignImportContent';
 import { ATMOSPHERE_EFFECTS } from './atmosphereAudio';
 import { DEFAULT_VIBE_SETTINGS, findVibePeriod, normalizeVibeSettings, preserveAtmosphereAudio } from '../utils/vibe-presets';
@@ -91,6 +100,10 @@ export const PRACTICE_NOTE_TITLE = 'How this practice campaign works';
 export const PRACTICE_COURTYARD_NAME = 'Practice courtyard';
 export const PRACTICE_WILDS_NAME = 'Practice wilds';
 export const PRACTICE_TEMPLATE_NAME = 'Template: river camp';
+/** The scene folders: the courtyard in the first, the wilds in its subfolder. */
+export const PRACTICE_SCENE_FOLDER = 'Practice scenes';
+export const PRACTICE_WILDS_FOLDER = `${PRACTICE_SCENE_FOLDER}/Beyond the gate`;
+export const PRACTICE_NOTE_FOLDER = 'Getting started';
 
 const SQ = 70;
 const COLS = 24;
@@ -103,6 +116,8 @@ const PICTURES = {
   wilds: { file: 'wilds.png', name: PRACTICE_WILDS_NAME, type: 'MAP' },
   sketch: { file: 'practice-sketch.png', name: 'Sketch of the wilds', type: 'MAP' },
   handbook: { file: 'practice-handbook.md', name: 'Practice handbook', type: 'DOCUMENT' },
+  // Not bundled: written by leafletPdf below.
+  leaflet: { file: 'practice-leaflet.pdf', name: 'Practice leaflet', type: 'DOCUMENT' },
 } as const;
 type PictureKey = keyof typeof PICTURES;
 const PICTURE_KEYS = Object.keys(PICTURES) as PictureKey[];
@@ -118,22 +133,27 @@ const NOTE_TEXT = [
   '- A fight is under way: the initiative tracker holds the Scout, the Wolf, the Warden, the Skeleton and a Cellar Rat hidden from the players. Step through a round, then add the Merchant.',
   '- The Dice panel holds one roll of each kind, among them a natural 20, a roll with advantage and a secret roll only you see; the chat holds a few sample messages.',
   '- Show the Practice notice to your players from the Gallery.',
-  '- Practice Hero is a sample 5E character with darkvision.',
+  '- Practice Hero is a sample 5E character with darkvision. On the sheet, the Moonwater Flask in the inventory comes from the campaign\'s Item Library, which changed since: the sheet offers to apply the change. The Hearth Spark spell comes from the campaign\'s Spell Library.',
+  '- Library › Items holds the campaign\'s own items: the Ferry Lantern (mundane), the Moonwater Flask (magic, uncommon) and the Sealed Letter, hidden from players until a character of theirs holds it. Library › Spells holds the Hearth Spark.',
   '- The courtyard holds one spell area of each element, named after it, to see how each looks; the two on the east wall reach into the fog. Erase them from the AoE tool.',
   '',
   'The second scene, Practice wilds (the Scenes tab), has a hex grid and:',
-  '- Practice Hero riding a horse: move either and both go.',
+  '- Practice Hero riding a horse: move either and both go. The Horse has vision off, so it gives whoever controls it no sight of its own.',
+  '- A Fallen Bandit at 0 hit points, which players see down without its hit points.',
+  '- A Masked Courier, obscured like the Shape in the Reeds, but revealed to the first player: they see it as it is, everyone else does not.',
   '- A Lurking Bandit hidden from the players, a Shape in the Reeds they see without its name or picture, and a Hooded Stranger whose name they do not see.',
   '- A Supply Chest, an object token; a Wounded Guard who is poisoned and prone, with temporary hit points; a Torchbearer carrying a light.',
   '- A Restless Spirit on the spirit plane, which players see once the spirit layer is on for them (Spirit Layer on the map rail).',
   '- Drawings of every kind (one only you see) and spell areas of the other shapes.',
   '- Try As player in the top bar to see the scene as the table does.',
   '',
-  'Also here: Template: river camp under Scenes, to make a scene from; Session 0 with notes under Table › Past Sessions (Session on a phone); the Practice handbook under the Documents tab; two gallery folders; the Bandit and Campfire token templates; the Dusk vibe and falling leaves under Atmosphere.',
+  'Also here: the two scenes in the Practice scenes folder and its subfolder, and Template: river camp under Scenes, to make a scene from; this note in the Getting started folder of your notes; Session 0 with notes under Table › Past Sessions (Session on a phone); the Practice handbook and the Practice leaflet, a PDF, under the Documents tab; two gallery folders; the Bandit and Campfire token templates; the Dusk vibe and falling leaves under Atmosphere.',
   '',
-  'To try things with a player, invite a second account, then reset the campaign: the reset gives that player the Scout on the courtyard and Practice Hero and the Horse in the wilds, shows them the Sketch of the wilds and whispers to them in the chat.',
+  'Dice sound is a setting of each device, not of the campaign: turn it on under Display on this device › Dice sound.',
   '',
-  'A reset keeps the members and their characters; maps, notes, the gallery, sessions, token templates, the atmosphere, spell areas, drawings, the chat, the dice log and the initiative order start over. The initiative order is kept only while the server runs: after a server restart the tracker is empty until the next reset.',
+  'To try things with a player, invite a second account, then reset the campaign: the reset gives that player the Scout on the courtyard and Practice Hero and the Horse in the wilds, reveals the Masked Courier to them, shows them the Sketch of the wilds and whispers to them in the chat.',
+  '',
+  'A reset keeps the members and their characters; maps, notes, the gallery, sessions, token templates, the campaign\'s items and spells, the atmosphere, spell areas, drawings, the chat, the dice log and the initiative order start over. The initiative order is kept only while the server runs: after a server restart the tracker is empty until the next reset.',
 ].join('\n');
 
 /** A wall from one point to another, in squares. */
@@ -249,14 +269,40 @@ async function handbookBytes(campaignId: string): Promise<Buffer> {
   return Buffer.from(doc.content, 'utf8');
 }
 
-/** Write the bundled document into the campaign's document folder, as the typed-document route writes one. */
-async function storeDocument(campaignId: string, userId: string): Promise<StoredPicture> {
-  const { file, name } = PICTURES.handbook;
-  const bytes = await handbookBytes(campaignId);
+/**
+ * A one-page PDF with one line of text, for the PDF reader: written here, so
+ * nothing binary is bundled. Each object's byte offset goes into the xref
+ * table, as a reader expects.
+ */
+export function leafletPdf(): Buffer {
+  const stream = 'BT /F1 18 Tf 72 720 Td (Practice leaflet: a one-page PDF to open in the reader.) Tj ET';
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+    `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+  ];
+  let pdf = '%PDF-1.4\n';
+  const offsets = objects.map((body, i) => {
+    const at = pdf.length;
+    pdf += `${i + 1} 0 obj\n${body}\nendobj\n`;
+    return at;
+  });
+  const xref = pdf.length;
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${offsets.map((at) => `${String(at).padStart(10, '0')} 00000 n \n`).join('')}`;
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return Buffer.from(pdf, 'latin1');
+}
+
+/** Write a document into the campaign's document folder: the handbook as the typed-document route writes one, the leaflet as an uploaded PDF. */
+async function storeDocument(key: 'handbook' | 'leaflet', campaignId: string, userId: string): Promise<StoredPicture> {
+  const { file, name } = PICTURES[key];
+  const bytes = key === 'handbook' ? await handbookBytes(campaignId) : leafletPdf();
   const dir = getFilePath('DOCUMENT', 'CAMPAIGN', campaignId);
   await ensureDirectory(dir);
   const id = randomUUID();
-  const filePath = path.join(dir, `${id}.md`);
+  const filePath = path.join(dir, `${id}${path.extname(file)}`);
   try {
     await writeFileAtomically(filePath, bytes);
   } catch (error) {
@@ -264,10 +310,10 @@ async function storeDocument(campaignId: string, userId: string): Promise<Stored
     throw error;
   }
   return {
-    key: 'handbook',
+    key,
     row: {
       id, type: 'DOCUMENT', scope: 'CAMPAIGN', uploadedById: userId, campaignId,
-      filename: path.basename(filePath), originalName: file, mimeType: TYPED_DOCUMENT_MIME.md, fileSize: bytes.length,
+      filename: path.basename(filePath), originalName: file, mimeType: key === 'handbook' ? TYPED_DOCUMENT_MIME.md : 'application/pdf', fileSize: bytes.length,
       filePath: filePath.replace(/\\/g, '/'), thumbnailPath: null, name, description: null, tags: [PRACTICE_TAG],
     },
   };
@@ -275,7 +321,7 @@ async function storeDocument(campaignId: string, userId: string): Promise<Stored
 
 /** Copy, re-encode and thumbnail one bundled picture into the campaign's map folder; the document is written as one. */
 async function storePicture(key: PictureKey, campaignId: string, userId: string): Promise<StoredPicture> {
-  if (key === 'handbook') return storeDocument(campaignId, userId);
+  if (key === 'handbook' || key === 'leaflet') return storeDocument(key, campaignId, userId);
   const { file, name } = PICTURES[key];
   const dir = getFilePath('MAP', 'CAMPAIGN', campaignId);
   await ensureDirectory(dir);
@@ -331,6 +377,7 @@ export function practiceMapSource(mapAssetId: string, creatures: Record<string, 
     feetPerSquare: 5,
     diagonalRule: 'flat',
     snapTokens: true,
+    folder: PRACTICE_SCENE_FOLDER,
     tokens: linkedTokens(creatures),
     wallSegments: WALLS,
     lights: LIGHTS,
@@ -359,6 +406,8 @@ function hexAt(frame: GridFrame, x: number, y: number) {
 }
 
 export const PRACTICE_MOUNT_NAME = 'Horse';
+/** The obscured token a reset reveals to the first player. */
+export const PRACTICE_REVEALED_NAME = 'Masked Courier';
 
 /**
  * The wilds' tokens, placed on the picture (scripts/render-practice-pictures.js
@@ -366,7 +415,10 @@ export const PRACTICE_MOUNT_NAME = 'Horse';
  * character; both links are set after prepareMap, which leaves them out.
  */
 const WILDS_TOKENS = [
-  token({ name: PRACTICE_MOUNT_NAME, type: 'npc', disposition: 'friendly', icon: 'beast', position: hexAt(WILDS, 520, 630), hp: { current: 13, max: 13, temp: 0 } }),
+  token({
+    name: PRACTICE_MOUNT_NAME, type: 'npc', disposition: 'friendly', icon: 'beast', position: hexAt(WILDS, 520, 630), hp: { current: 13, max: 13, temp: 0 },
+    visionEnabled: false, notes: 'Vision off: it gives whoever controls it no sight of its own.',
+  }),
   token({ name: PRACTICE_CHARACTER_NAME, type: 'player', disposition: 'friendly', icon: 'fighter', position: hexAt(WILDS, 520, 630), sightRadius: 12, showHpBar: true, hp: { current: 12, max: 12, temp: 0 } }),
   token({
     name: 'Wounded Guard', type: 'npc', disposition: 'friendly', icon: 'humanoid', position: hexAt(WILDS, 300, 880),
@@ -376,6 +428,15 @@ const WILDS_TOKENS = [
   token({ name: 'Supply Chest', type: 'object', disposition: null, icon: null, position: hexAt(WILDS, 560, 860), notes: 'An object token: something on the map that is not a creature.' }),
   token({ name: 'Lurking Bandit', type: 'npc', disposition: 'hostile', icon: 'humanoid', position: hexAt(WILDS, 1180, 600), visible: false, notes: 'Hidden: only the GM sees this token.' }),
   token({ name: 'Shape in the Reeds', type: 'npc', disposition: 'hostile', icon: 'beast', position: hexAt(WILDS, 830, 860), obscured: true, notes: 'Obscured: players see that something is there, not what.' }),
+  token({
+    name: PRACTICE_REVEALED_NAME, type: 'npc', disposition: 'neutral', icon: 'humanoid', position: hexAt(WILDS, 760, 260), obscured: true,
+    notes: 'Obscured, and revealed to the first player (after a reset with one): they see it as it is, the others do not.',
+  }),
+  // Down: at 0 hit points, which players are not shown (showHpBar off).
+  token({
+    name: 'Fallen Bandit', type: 'npc', disposition: 'hostile', icon: 'humanoid', position: hexAt(WILDS, 900, 650), hp: { current: 0, max: 11, temp: 0 },
+    notes: 'Down: at 0 hit points; players do not see its hit points.',
+  }),
   token({ name: 'Hooded Stranger', type: 'npc', disposition: 'neutral', icon: 'humanoid', position: hexAt(WILDS, 700, 400), nameHidden: true }),
   token({ name: 'Restless Spirit', type: 'npc', disposition: 'neutral', icon: 'undead', layer: 'spirit', position: hexAt(WILDS, 330, 270) }),
 ];
@@ -421,6 +482,7 @@ function wildsSource(assetId: string) {
     snapTokens: true,
     gridColor: '#ffffff',
     gridOpacity: 0.3,
+    folder: PRACTICE_WILDS_FOLDER,
     tokens: WILDS_TOKENS,
     fogData: wildsFog(),
     fogEnabled: true,
@@ -494,13 +556,18 @@ export function preparePracticeMap(mapAssetId: string, creatures: Record<string,
  * rules the token routes apply), both controlled by `playerId` when there
  * is one (as the token route takes a controller: a player of the campaign).
  * The Horse goes to the player too, since the token route lets a player
- * ride only a token they control: moving the rider moves the mount.
+ * ride only a token they control: moving the rider moves the mount. The
+ * Masked Courier is revealed to that player (the importer strips revealedTo).
  */
 function linkWildsTokens(tokens: Token[], heroId: string, playerId: string | null): Token[] {
   const hero = tokens.find((t) => t.name === PRACTICE_CHARACTER_NAME);
   const horse = tokens.find((t) => t.name === PRACTICE_MOUNT_NAME);
   if (!hero || !horse) throw new PracticeContentError('The wilds lack Practice Hero or the Horse');
-  const linked = tokens.map((t) => (t.id === hero.id ? { ...t, characterId: heroId, controlledBy: playerId } : t.id === horse.id ? { ...t, controlledBy: playerId } : t));
+  const linked = tokens.map((t) => (
+    t.id === hero.id ? { ...t, characterId: heroId, controlledBy: playerId }
+      : t.id === horse.id ? { ...t, controlledBy: playerId }
+        : t.name === PRACTICE_REVEALED_NAME && playerId ? { ...t, revealedTo: [playerId] }
+          : t));
   const refusal = mountRefusal(linked, hero, horse);
   if (refusal) throw new PracticeContentError(`Practice Hero cannot ride the Horse: ${refusal}`);
   const mounted = mount(linked, hero.id, horse.id);
@@ -522,9 +589,9 @@ function giveToken(tokens: Token[], name: string, playerId: string): Token[] {
   return tokens.map((t) => (t.id === given.id ? linked : t));
 }
 
-/** The sample character's sheet as its game system's schema keeps it. */
-function heroSheet(ownerName: string) {
-  const sheet = applyIdentityToSheet('FIFTH_EDITION', HERO_SHEET, PRACTICE_CHARACTER_NAME, ownerName);
+/** The sample character's sheet as its game system's schema keeps it, with its rows linked to the library. */
+function heroSheet(ownerName: string, linked: { inventory: unknown[]; spells: unknown[] }) {
+  const sheet = applyIdentityToSheet('FIFTH_EDITION', { ...HERO_SHEET, inventory: linked.inventory, spellcasting: { spells: linked.spells } }, PRACTICE_CHARACTER_NAME, ownerName);
   const checked = validateCharacterData('FIFTH_EDITION', sheet);
   if (!checked.success) throw new PracticeContentError(`Practice Hero's sheet does not pass its checks: ${checked.errors.issues[0]?.message}`);
   return checked.data;
@@ -551,6 +618,49 @@ const TOKEN_TEMPLATES = [
   { name: 'Campfire', type: 'object', notes: 'An object template: no hit points, no initiative.' },
 ];
 
+/** The campaign's own items in Library › Items: a mundane one, a magic one (linked from Practice Hero's sheet), a hidden one. */
+const PRACTICE_ITEMS = [
+  { name: 'Ferry Lantern', kind: 'gear', costCp: 500, weightLb: 2, description: 'A sample mundane item of the campaign\'s own.' },
+  {
+    name: 'Moonwater Flask', kind: 'potion', rarity: 'uncommon', costCp: 5000, weightLb: 0.5,
+    description: 'A sample magic item. Practice Hero carries one, copied from an older version of this item, so the sheet offers to apply the change.',
+  },
+  { name: 'Sealed Letter', kind: 'trade', hidden: true, description: 'A sample hidden item: players see it only once a character of theirs holds it.' },
+];
+export const PRACTICE_LINKED_ITEM = 'Moonwater Flask';
+
+/** The campaign's own spell in Library › Spells, linked from Practice Hero's sheet. */
+const PRACTICE_SPELL = {
+  name: 'Hearth Spark', level: 0, school: 'Evocation', castingTime: '1 action', range: '30 feet', components: 'V, S', duration: 'Instantaneous',
+  element: 'fire', description: 'A sample spell of the campaign\'s own: a spark lights a candle, a lamp or a campfire within range.',
+};
+
+/** How long before the flask's item last changed its link was applied, so the sheet shows the library changed. */
+const STALE_BY_MS = 24 * 3600 * 1000;
+
+/**
+ * The campaign's items and spell, as the library routes write them, and
+ * Practice Hero's rows linked to them as the give-item route and the sheet's
+ * spell picker add them (the flask's link stale on purpose).
+ */
+async function writeLibrary(tx: Prisma.TransactionClient, campaignId: string, gmId: string) {
+  const inventory: unknown[] = [];
+  for (const raw of PRACTICE_ITEMS) {
+    const data = CreateItemSchema.parse(raw);
+    const item = await tx.itemTemplate.create({ data: { ...data, id: randomUUID(), source: 'custom', campaignId, createdById: gmId } });
+    if (item.name === PRACTICE_LINKED_ITEM) {
+      inventory.push({ ...inventoryRowFrom(item, 1), librarySyncedAt: new Date(item.updatedAt.getTime() - STALE_BY_MS).toISOString() });
+    }
+  }
+  const data = CreateSpellSchema.parse(PRACTICE_SPELL);
+  const spell = await tx.spellTemplate.create({ data: { ...data, area: spellAreaJson(data.area), id: randomUUID(), source: 'custom', campaignId, createdById: gmId } });
+  const spells = [{
+    name: spell.name, level: spell.level, ritual: spell.ritual, concentration: spell.concentration, prepared: true,
+    librarySpellId: spell.id, libraryAppliedId: spell.id, librarySyncedAt: spell.updatedAt.toISOString(),
+  }];
+  return { inventory, spells };
+}
+
 /**
  * Write the content into a campaign that has none: the courtyard (made
  * current), the wilds and the scene template with their spell areas and
@@ -561,7 +671,7 @@ const TOKEN_TEMPLATES = [
  */
 async function writeContent(tx: Prisma.TransactionClient, campaignId: string, gmId: string, assets: Record<PictureKey, string>): Promise<string> {
   const gm = await tx.user.findUniqueOrThrow({ where: { id: gmId }, select: { displayName: true } });
-  const sheet = toJson(heroSheet(gm.displayName));
+  const sheet = toJson(heroSheet(gm.displayName, await writeLibrary(tx, campaignId, gmId)));
   let hero = await tx.character.findFirst({ where: { campaignId, userId: gmId, name: PRACTICE_CHARACTER_NAME }, select: { id: true } });
   if (hero) {
     await tx.character.update({ where: { id: hero.id }, data: { data: sheet, gameSystem: 'FIFTH_EDITION' } });
@@ -624,10 +734,12 @@ async function writeContent(tx: Prisma.TransactionClient, campaignId: string, gm
   const vibeSettings = preserveAtmosphereAudio(settings.vibeSettings, stored.vibeSettings);
   const vibe = findVibePeriod(normalizeVibeSettings(vibeSettings), PRACTICE_VIBE);
   if (!vibe) throw new PracticeContentError(`The practice vibe ${PRACTICE_VIBE} is not a period`);
+  // The scene folders' order, as the Scenes panel stores it.
+  const sceneFolders = FolderOrderSchema.parse({ folders: [PRACTICE_SCENE_FOLDER, PRACTICE_WILDS_FOLDER] });
   await tx.campaign.update({
     where: { id: campaignId },
     data: {
-      currentMapId: mapId, vibeSettings: toJson(vibeSettings), currentVibe: vibe.name,
+      currentMapId: mapId, vibeSettings: toJson(vibeSettings), currentVibe: vibe.name, sceneFolderOrder: sceneFolders.folders,
       spiritLayerEnabled: settings.spiritLayerEnabled, spiritLayerStyle: settings.spiritLayerStyle,
     },
   });
@@ -640,8 +752,11 @@ async function writeContent(tx: Prisma.TransactionClient, campaignId: string, gm
     await tx.galleryPicture.create({ data: { campaignId, assetId: picture.assetId, name: picture.name, folder: picture.folder ?? '', shownTo: [...shownTo] } });
   }
 
-  const note = CreatePersonalNoteSchema.parse({ title: PRACTICE_NOTE_TITLE, content: NOTE_TEXT });
-  await tx.personalNote.create({ data: { userId: gmId, campaignId, title: note.title, content: note.content ?? '' } });
+  const note = CreatePersonalNoteSchema.parse({ title: PRACTICE_NOTE_TITLE, content: NOTE_TEXT, folder: PRACTICE_NOTE_FOLDER });
+  await tx.personalNote.create({ data: { userId: gmId, campaignId, title: note.title, content: note.content ?? '', folder: note.folder ?? null } });
+  // The GM's note folders' order, kept on their membership as the Notes panel stores it.
+  const noteFolders = FolderOrderSchema.parse({ folders: [PRACTICE_NOTE_FOLDER] });
+  await tx.campaignMembership.update({ where: { userId_campaignId: { userId: gmId, campaignId } }, data: { noteFolderOrder: noteFolders.folders }, select: { id: true } });
 
   const recap = UpdateSessionNotesSchema.parse({ notes: SESSION_NOTES });
   const endedAt = new Date(Date.now() - 7 * 24 * 3600 * 1000);
@@ -721,7 +836,7 @@ export type ResetOutcome = { reset: true; mapId: string } | { reset: false; reas
 /**
  * Put a practice campaign back as it was made. Its maps go, and with them
  * their drawings, spell areas and explored memory; its notes, gallery,
- * token templates and ended sessions go (a session still open stays); its
+ * token templates, own items and spells and ended sessions go (a session still open stays); its
  * dice history is cleared (the watermark the dice panel's clear sets) and
  * its chat deleted; the atmosphere is set again. The members, their characters and the campaign's
  * own pictures and document stay, the document's text put back; the sample
@@ -762,6 +877,9 @@ export async function resetPracticeCampaign(campaignId: string, gmId: string): P
       await tx.galleryPicture.deleteMany({ where: { campaignId } });
       await tx.personalNote.deleteMany({ where: { campaignId } });
       await tx.tokenTemplate.deleteMany({ where: { campaignId } });
+      // The campaign's own items and spells are made again; a sheet's rows linked to one keep their copy.
+      await tx.itemTemplate.deleteMany({ where: { campaignId } });
+      await tx.spellTemplate.deleteMany({ where: { campaignId } });
       // The chat goes, so seedPracticeTable's messages are not doubled.
       await tx.message.deleteMany({ where: { campaignId } });
       // A session still open (running or paused) stays, so the campaign's status keeps matching it.
