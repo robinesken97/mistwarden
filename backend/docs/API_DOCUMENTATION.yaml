@@ -3761,6 +3761,61 @@ paths:
         '500':
           $ref: '#/components/responses/ServerError'
 
+  /api/campaigns/{campaignId}/youtube/lookup:
+    post:
+      tags:
+        - Campaigns
+      summary: Read a pasted YouTube link
+      description: |
+        GM only, and only while the instance sets `YOUTUBE_ENABLED=true`
+        (404 otherwise). Takes a video id or a watch, youtu.be, Shorts or
+        embed link and returns the video id (`^[A-Za-z0-9_-]{11}$`); a
+        playlist link, a channel or any other address is refused (400). The
+        title comes from YouTube's oEmbed endpoint, asked by the server with
+        a 4 s timeout; it is null when YouTube could not be asked, so the GM
+        types one. 422 when YouTube says the video does not exist or may not
+        be embedded. Playing it is the socket action `atmosphere.control`
+        `{ action: 'youtube', videoId, title }`.
+        Shares the GM's table-action limit with the other REST table actions:
+        120 requests a minute per user (429 past it).
+      operationId: lookupYouTube
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CampaignId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [url]
+              properties:
+                url: { type: string, maxLength: 500 }
+      responses:
+        '200':
+          description: The video.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  videoId: { type: string, pattern: '^[A-Za-z0-9_-]{11}$' }
+                  title: { type: string, nullable: true, maxLength: 200 }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          description: YouTube says the video does not exist or may not be played on other sites.
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
   /api/campaigns/{campaignId}/playlists/{playlistId}:
     patch:
       tags:

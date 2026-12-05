@@ -18,7 +18,7 @@ import { Server } from 'socket.io';
 import { createTestApp } from '../../__tests__/helpers/test-app';
 import { prisma, createTestUser, createTestCampaign, cleanupUsers, cleanupCampaigns, TEST_PASSWORD } from '../../__tests__/helpers/db';
 import { setSocketInstance } from '../../websocket/utils';
-import { controlNowPlaying, playPlaylist, readNowPlaying, trackEnded, type NowPlaying } from '../../services/nowPlaying';
+import { controlNowPlaying, playPlaylist, playYouTube, readNowPlaying, trackEnded, type NowPlaying } from '../../services/nowPlaying';
 import { switchVibe } from '../../services/vibeSave';
 import { openPracticeCampaign, resetPracticeCampaign } from '../../services/practiceCampaign';
 
@@ -135,6 +135,21 @@ describe('a save while a playlist plays', () => {
 
     expect((await gm.put(`/api/campaigns/${campaignId}/vibe`).send({ vibeSettings: { enabled: true, periods: periods(t.b) } })).status).toBe(200);
     expect(await stored()).toEqual(playing);
+  });
+
+  // Mistwarden, 2026-12-05: a YouTube video is the GM's choice, as a playlist is.
+  it('that changes the period\'s track keeps a YouTube video playing', async () => {
+    const was = process.env.YOUTUBE_ENABLED;
+    process.env.YOUTUBE_ENABLED = 'true';
+    try {
+      await playYouTube(io, campaignId, gmId, { videoId: 'Ab3_-xYz012', title: 'Night rain' });
+      const playing = await stored();
+      expect(playing).toMatchObject({ source: 'youtube', videoId: 'Ab3_-xYz012', assetId: null });
+      expect((await gm.put(`/api/campaigns/${campaignId}/vibe`).send({ vibeSettings: { enabled: true, periods: periods(t.b) } })).status).toBe(200);
+      expect(await stored()).toEqual(playing);
+    } finally {
+      if (was === undefined) delete process.env.YOUTUBE_ENABLED; else process.env.YOUTUBE_ENABLED = was;
+    }
   });
 
   it('that changes the period\'s track still moves the vibe\'s own track', async () => {

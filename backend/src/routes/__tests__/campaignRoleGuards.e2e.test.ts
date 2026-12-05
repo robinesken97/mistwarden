@@ -99,6 +99,7 @@ const GM_ONLY = [
   'POST /api/campaigns/:campaignId/playlists',
   'PATCH /api/campaigns/:campaignId/playlists/:playlistId',
   'DELETE /api/campaigns/:campaignId/playlists/:playlistId',
+  'POST /api/campaigns/:campaignId/youtube/lookup',
   'GET /api/campaigns/:campaignId/moods',
   'POST /api/campaigns/:campaignId/moods',
   'PATCH /api/campaigns/:campaignId/moods/:moodId',

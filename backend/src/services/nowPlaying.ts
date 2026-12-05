@@ -15,6 +15,11 @@
 // report for a version that has passed is ignored. Clients place themselves
 // by `startedAt`, the server's clock, using the `serverNow` sent with the
 // state, so a device's own clock does not matter.
+//
+// A YouTube video (source 'youtube', services/youtube.ts) plays in the same
+// state with `videoId` set and `assetId` null: it names no file of this
+// instance, so nothing above opens to anyone for it. While the instance has
+// YouTube switched off, a stored video reads as nothing playing.
 
 import type { Server, Socket } from 'socket.io';
 import type { Asset } from '@prisma/client';
@@ -25,10 +30,14 @@ import { vibePeriodAudioAssetId } from '../utils/vibeAudio';
 import { canReadAsset } from './permissions';
 import { HEX_COLOR_PATTERN } from '../utils/styleAllowlists';
 import { ATMOSPHERE_EFFECTS } from './atmosphereAudio';
+import { cleanTitle, isVideoId, youtubeEnabled } from './youtube';
 import logger from '../utils/logger';
 
-export type NowPlayingSource = 'track' | 'playlist' | 'vibe';
+export type NowPlayingSource = 'track' | 'playlist' | 'vibe' | 'youtube';
 const SOURCES: readonly NowPlayingSource[] = ['track', 'playlist', 'vibe'];
+
+/** A YouTube video to play, in the shape a queue of mixed sources can keep. */
+export interface YouTubeItem { videoId: string; title: string }
 
 export interface NowPlaying {
   version: number;
@@ -36,6 +45,8 @@ export interface NowPlaying {
   assetId: string | null;
   title: string | null;
   source: NowPlayingSource | null;
+  /** The YouTube video playing (source 'youtube'); null otherwise. */
+  videoId: string | null;
   playlistId: string | null;
   playlistName: string | null;
   /** The playlist track row playing, and the rows in play order (ids only, never asset ids). */
@@ -78,13 +89,15 @@ function readMood(v: unknown): NowPlaying['mood'] {
 /** The stored value read as a state; the older {assetId, volume, loop} reads as a single track. */
 export function readNowPlaying(raw: unknown): NowPlaying {
   const a = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
-  const assetId = str(a.assetId);
+  const videoId = !str(a.assetId) && a.source === 'youtube' && isVideoId(a.videoId) ? a.videoId : null;
+  const assetId = videoId ? null : str(a.assetId);
   const version = finite(a.version);
   return {
     version: version !== null && Number.isInteger(version) && version >= 0 ? version : 0,
     assetId,
     title: str(a.title),
-    source: assetId ? (SOURCES.includes(a.source as NowPlayingSource) ? (a.source as NowPlayingSource) : 'track') : null,
+    source: videoId ? 'youtube' : assetId ? (SOURCES.includes(a.source as NowPlayingSource) ? (a.source as NowPlayingSource) : 'track') : null,
+    videoId,
     playlistId: str(a.playlistId),
     playlistName: str(a.playlistName),
     trackId: str(a.trackId),
@@ -106,7 +119,7 @@ export function readNowPlaying(raw: unknown): NowPlaying {
 /** Nothing playing, keeping the table's volume, crossfade and version. */
 function stopped(cur: NowPlaying, setBy: string | null = cur.setBy): NowPlaying {
   return {
-    version: cur.version, assetId: null, title: null, source: null, playlistId: null, playlistName: null,
+    version: cur.version, assetId: null, title: null, source: null, videoId: null, playlistId: null, playlistName: null,
     trackId: null, order: [], trackIndex: 0, shuffle: false, nextAssetId: null, startedAt: 0, pausedAt: null, duration: null,
     volume: cur.volume, loop: true, crossfadeSeconds: cur.crossfadeSeconds, setBy, mood: cur.mood,
   };
@@ -121,9 +134,10 @@ interface Loaded {
 async function load(campaignId: string): Promise<Loaded | null> {
   const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { vibeSettings: true, currentVibe: true } });
   if (!campaign) return null;
+  const stored = readNowPlaying(readJsonObject(campaign.vibeSettings)?.atmosphereAudio);
   const period = campaign.currentVibe ? findVibePeriod(normalizeVibeSettings(campaign.vibeSettings), campaign.currentVibe) : null;
   return {
-    state: readNowPlaying(readJsonObject(campaign.vibeSettings)?.atmosphereAudio),
+    state: stored.videoId && !youtubeEnabled() ? stopped(stored) : stored,
     vibeTrackId: period ? vibePeriodAudioAssetId(period.audio) : null,
   };
 }
@@ -149,6 +163,9 @@ async function store(campaignId: string, expected: number, next: NowPlaying, als
 export function statePayload(state: NowPlaying) {
   return { state, serverNow: Date.now() };
 }
+
+/** Whether the state names something to play: a track, or a YouTube video. */
+const hasItem = (s: NowPlaying): boolean => !!(s.assetId || s.videoId);
 
 function announce(io: Server, campaignId: string, state: NowPlaying): void {
   const payload = statePayload(state);
@@ -264,6 +281,7 @@ function playlistState(base: NowPlaying, playlist: PlayablePlaylist, order: stri
     assetId: track.assetId,
     title: track.name,
     source: 'playlist',
+    videoId: null,
     playlistId: playlist.id,
     playlistName: playlist.name,
     trackId: track.id,
@@ -333,21 +351,21 @@ export async function controlNowPlaying(io: Server, campaignId: string, userId: 
       case 'crossfade':
         return { ...mine, crossfadeSeconds: clamp(Math.round(value as number), 0, MAX_CROSSFADE_SECONDS) };
       case 'pause':
-        return cur.assetId && cur.pausedAt === null ? { ...mine, pausedAt: now } : null;
+        return hasItem(cur) && cur.pausedAt === null ? { ...mine, pausedAt: now } : null;
       case 'resume':
-        return cur.assetId && cur.pausedAt !== null ? { ...mine, startedAt: now - (cur.pausedAt - cur.startedAt), pausedAt: null } : null;
+        return hasItem(cur) && cur.pausedAt !== null ? { ...mine, startedAt: now - (cur.pausedAt - cur.startedAt), pausedAt: null } : null;
       case 'next':
       case 'previous': {
-        if (!cur.assetId) return null;
+        if (!hasItem(cur)) return null;
         if (cur.source === 'playlist') {
           const playlist = await loadPlaylist(campaignId, cur.playlistId, userId);
           if (!playlist) return stopped(cur, userId);
           const { order, at } = keptPosition(cur, playlist);
           return playlistState(mine, playlist, order, action === 'next' ? at + 1 : Math.max(at, 0) - 1, now) ?? stopped(cur, userId);
         }
-        // A single track: "next" ends a one-shot, "previous" starts it again.
+        // A single track or video: "next" ends a one-shot, "previous" starts it again.
         if (action === 'previous') return { ...mine, startedAt: now, pausedAt: null };
-        return cur.source === 'track' && !cur.loop ? afterOneShot(mine, campaignId, vibeTrackId, now) : null;
+        return (cur.source === 'track' || cur.source === 'youtube') && !cur.loop ? afterOneShot(mine, campaignId, vibeTrackId, now) : null;
       }
     }
   });
@@ -436,9 +454,10 @@ export async function playlistDeleted(io: Server, campaignId: string, playlistId
  * one-shot hands back to the vibe's track. Either starts `crossfade` seconds
  * ago, since the players began fading it in that long before the end.
  */
-export async function trackEnded(io: Server, campaignId: string, report: { version: unknown; assetId: unknown }): Promise<NowPlaying | null> {
+export async function trackEnded(io: Server, campaignId: string, report: { version: unknown; assetId: unknown; videoId?: unknown }): Promise<NowPlaying | null> {
   return changeNowPlaying(io, campaignId, async (cur, { vibeTrackId, now }) => {
-    if (report.version !== cur.version || report.assetId !== cur.assetId || !cur.assetId || cur.pausedAt !== null) return null;
+    const named = cur.videoId ? report.videoId === cur.videoId : report.assetId === cur.assetId;
+    if (report.version !== cur.version || !named || !hasItem(cur) || cur.pausedAt !== null) return null;
     if (cur.duration !== null && (now - cur.startedAt) / 1000 < cur.duration - EARLY_END_SLACK_SECONDS) return null;
     const startedAt = now - cur.crossfadeSeconds * 1000;
     if (cur.source === 'playlist') {
@@ -447,9 +466,28 @@ export async function trackEnded(io: Server, campaignId: string, report: { versi
       const { order, at } = keptPosition(cur, playlist);
       return playlistState(cur, playlist, order, at + 1, startedAt) ?? stopped(cur);
     }
-    if (cur.source === 'track' && !cur.loop) return afterOneShot(cur, campaignId, vibeTrackId, startedAt);
+    if ((cur.source === 'track' || cur.source === 'youtube') && !cur.loop) return afterOneShot(cur, campaignId, vibeTrackId, startedAt);
     return null;
   }, 1);
+}
+
+/**
+ * Play a YouTube video for the table, from its start, once; at its end the
+ * vibe's track takes over, as after a one-shot. Refused while the instance
+ * has YouTube switched off, and for anything but a checked id.
+ */
+export async function playYouTube(io: Server, campaignId: string, userId: string, item: { videoId: unknown; title: unknown }): Promise<ControlOutcome> {
+  if (!youtubeEnabled()) return { ok: false, message: 'YouTube is switched off on this server' };
+  if (!isVideoId(item.videoId)) return { ok: false, message: 'That is not a YouTube video id' };
+  const video: YouTubeItem = { videoId: item.videoId, title: cleanTitle(item.title) ?? 'YouTube video' };
+  const state = await changeNowPlaying(io, campaignId, async (cur, { now }) => youtubeState({ ...stopped(cur, userId) }, video, now));
+  logger.info('atmosphere youtube played', { campaignId, videoId: video.videoId, userId });
+  return { ok: true, state };
+}
+
+/** The state playing `item` from `startedAt`, once (a queue starts its YouTube items with this too). */
+export function youtubeState(base: NowPlaying, item: YouTubeItem, startedAt: number): NowPlaying {
+  return { ...base, assetId: null, source: 'youtube', videoId: item.videoId, title: item.title, startedAt, pausedAt: null, duration: null, loop: false, nextAssetId: null };
 }
 
 /**

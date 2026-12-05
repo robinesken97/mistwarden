@@ -21,7 +21,12 @@ COPY --from=builder /app/dist /usr/share/nginx/html
 COPY security-headers.conf /etc/nginx/security-headers.conf
 
 # Nginx config: serve the SPA. /api and /socket.io are the reverse proxy's job.
-COPY nginx.conf /etc/nginx/conf.d/default.conf
+# Mistwarden, 2026-12-05: a template, which the image's entrypoint renders to
+# /etc/nginx/conf.d/default.conf as it starts, filling in YOUTUBE_ENABLED
+# alone (off unless the compose file passes true), for the page's policy.
+COPY nginx.conf /etc/nginx/templates/default.conf.template
+ENV YOUTUBE_ENABLED=false
+ENV NGINX_ENVSUBST_FILTER=^YOUTUBE_ENABLED$
 
 EXPOSE 80
 
