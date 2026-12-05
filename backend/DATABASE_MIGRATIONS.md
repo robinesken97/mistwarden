@@ -269,6 +269,9 @@ about; the list is not exhaustive.
   Going back to an earlier release keeps the merged lists, which it reads as
   before. `src/__tests__/tokenConditionsFollowSheetMigration.test.ts` checks
   it, and that a second run changes nothing.
+- `20261205230000_pinned_scenes` - Adds `Map.pinnedAt`, the time the GM pinned
+  a scene to the top of the Scenes panel (null: not pinned). It only adds a
+  nullable column: no row changes, and an earlier release ignores it.
 
 ## Data migrations (one-off scripts)
 

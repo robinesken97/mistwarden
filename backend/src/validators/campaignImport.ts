@@ -271,6 +271,8 @@ export const ImportMapSchema = z.object({
   // Absent before scene folders, or unusable: the top level, in natural order.
   folder: FolderPathSchema.optional().catch(undefined),
   sortIndex: FolderPositionSchema.nullable().optional().catch(undefined),
+  // Absent before pinned scenes, or not a time: not pinned.
+  pinnedAt: z.coerce.date().nullable().optional().catch(undefined),
   tokens: z.unknown().optional(),
   // The map's drawings, each checked as drawing:add checks one. An export
   // writes them under `drawings` and `annotations` empty (campaignExporter.ts).

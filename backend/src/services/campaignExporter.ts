@@ -250,6 +250,7 @@ export async function prepareCampaignExport(
       isTemplate: map.isTemplate,
       folder: map.folder,
       sortIndex: map.sortIndex,
+      pinnedAt: map.pinnedAt?.toISOString() ?? null,
       tokens,
       // Empty: releases up to 1.5.4 store an archive's annotations and send
       // them to every member of the campaign, so a drawing for the GM alone

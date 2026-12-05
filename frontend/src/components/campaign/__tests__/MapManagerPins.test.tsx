@@ -1,0 +1,172 @@
+// Added for Mistwarden on 2026-12-05.
+/**
+ * Pinned scenes in the Scenes panel: Pin and Unpin in a card's ⋯ and on the
+ * tile's pin, stored on the server (PUT pinned), the tiles in pin order at
+ * the top of the Scenes tab, Show making a pinned scene active, at most six,
+ * and a pin made on another GM page shown live (map:pinned).
+ */
+
+import { it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import type { AxiosAdapter, AxiosInstance, AxiosResponse } from 'axios';
+import MapManager from '../MapManager';
+import { api } from '@/services/api';
+
+const h = vi.hoisted(() => ({
+  listeners: new Map<string, (data: unknown) => void>(),
+}));
+
+vi.mock('framer-motion', () => {
+  const MotionDiv = (props: Record<string, unknown>) => {
+    const { children, ...rest } = props as { children?: unknown } & Record<string, unknown>;
+    const plain = Object.fromEntries(Object.entries(rest).filter(([k]) => !/^(initial|animate|exit|transition|layout|whileHover|whileTap)$/.test(k)));
+    return <div {...(plain as Record<string, unknown>)}>{children as never}</div>;
+  };
+  return {
+    useReducedMotionConfig: () => false,
+    useIsPresent: () => true,
+    motion: new Proxy({}, { get: () => MotionDiv }),
+    AnimatePresence: ({ children }: { children?: unknown }) => <>{children as never}</>,
+  };
+});
+vi.mock('@/contexts/CampaignContext', () => ({
+  useCampaign: () => ({
+    campaign: { id: 'campaign-1', name: 'Demo', currentMapId: 'village' },
+    currentMap: { id: 'village', name: 'Village', tokens: [] },
+    viewedMap: { id: 'village', name: 'Village', tokens: [] },
+    isPreparing: false,
+    updateMap: () => {},
+    showTableMap: () => {},
+    openToPrepare: () => Promise.resolve(true),
+    backToTable: () => Promise.resolve(),
+    mayChangeViewedMap: () => Promise.resolve(true),
+    upsertCampaignMap: () => {},
+    removeCampaignMap: () => {},
+  }),
+}));
+vi.mock('@/contexts/LayoutContext', () => ({ useCompactLayout: () => false, useTableLayout: () => 'wide' }));
+const socket = {
+  on: (event: string, fn: (data: unknown) => void) => { h.listeners.set(event, fn); },
+  off: (event: string) => { h.listeners.delete(event); },
+};
+vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ socket, joinedEpoch: 1 }) }));
+vi.mock('@/components/assets/AssetPicker', () => ({ default: () => null }));
+
+const client = (api as unknown as { client: AxiosInstance }).client;
+interface Row { id: string; name: string; pinnedAt: string | null; isTemplate?: boolean; tokens: unknown[] }
+const row = (id: string, name: string, pinnedAt: string | null = null): Row => ({ id, name, pinnedAt, tokens: [] });
+let rows: Row[] = [];
+const sent: { method?: string; url?: string; body: unknown }[] = [];
+const network: AxiosAdapter = (config) => {
+  const answer = (data: unknown, status = 200) => (status < 400
+    ? Promise.resolve({ data, status, statusText: '', headers: {}, config } as AxiosResponse)
+    : Promise.reject({ isAxiosError: true, response: { status, data } }));
+  if (config.method === 'get' && config.url === '/api/campaigns/campaign-1/maps') {
+    return answer({ maps: rows.map((r) => ({ campaignId: 'campaign-1', imageUrl: '', width: 10, height: 10, gridSize: 50, ...r })), folders: [] });
+  }
+  if (config.method === 'get') return answer({ map: { ...row('village', 'Village'), tokens: [{ id: 'hero', name: 'Hero' }] } });
+  const body = JSON.parse(String(config.data ?? '{}')) as { pinned?: boolean };
+  sent.push({ method: config.method, url: config.url, body });
+  const id = config.url?.split('/').pop();
+  if (config.method === 'put' && body.pinned !== undefined) {
+    if (body.pinned && rows.filter((r) => r.pinnedAt).length >= 6) return answer({ message: 'At most 6 scenes can be pinned. Unpin one first.' }, 409);
+    rows = rows.map((r) => (r.id === id ? { ...r, pinnedAt: body.pinned ? r.pinnedAt ?? `2026-12-05T12:0${sent.length}:00.000Z` : null } : r));
+    return answer({ map: rows.find((r) => r.id === id) });
+  }
+  return answer({ message: 'ok' });
+};
+
+let browserAdapter: typeof client.defaults.adapter;
+beforeEach(() => {
+  rows = [
+    row('village', 'Village'),
+    row('crypt', 'Crypt', '2026-12-05T11:00:00.000Z'),
+    row('tower', 'Tower', '2026-12-05T10:00:00.000Z'),
+    row('mill', 'Mill'),
+    { ...row('ambush', 'Ambush'), isTemplate: true },
+  ];
+  sent.length = 0;
+  h.listeners.clear();
+  browserAdapter = client.defaults.adapter;
+  client.defaults.adapter = network;
+});
+afterEach(() => {
+  client.defaults.adapter = browserAdapter;
+});
+
+const pinned = () => screen.queryByRole('region', { name: 'Pinned' });
+const tileNames = () => within(pinned()!).getAllByRole('button', { name: /^Unpin / }).map((b) => b.getAttribute('aria-label')!.slice('Unpin '.length));
+const card = async (name: string) => (await screen.findByRole('heading', { name })).closest('div.rounded-xl') as HTMLElement;
+const menuRow = async (name: string, rowName: string) => {
+  fireEvent.click(within(await card(name)).getByRole('button', { name: `More for ${name}` }));
+  fireEvent.click(screen.getByRole('menuitem', { name: rowName }));
+};
+
+it('shows the pinned scenes first, in the order they were pinned, each card still in the list', async () => {
+  render(<MapManager isOpen onClose={() => {}} />);
+  await card('Crypt');
+  expect(tileNames()).toEqual(['Tower', 'Crypt']);
+  // The tile's name is not a heading: each scene has one card.
+  expect(screen.getAllByRole('heading', { name: 'Crypt' })).toHaveLength(1);
+  expect(screen.getByRole('heading', { name: 'All scenes' })).toBeInTheDocument();
+});
+
+it('pins from the ⋯ menu and unpins from the tile\'s pin, stored on the server', async () => {
+  render(<MapManager isOpen onClose={() => {}} />);
+  await menuRow('Mill', 'Pin');
+  await waitFor(() => expect(tileNames()).toEqual(['Tower', 'Crypt', 'Mill']));
+  expect(sent).toEqual([{ method: 'put', url: '/api/campaigns/campaign-1/maps/mill', body: { pinned: true } }]);
+
+  fireEvent.click(within(pinned()!).getByRole('button', { name: 'Unpin Tower' }));
+  await waitFor(() => expect(tileNames()).toEqual(['Crypt', 'Mill']));
+  expect(sent[1]).toEqual({ method: 'put', url: '/api/campaigns/campaign-1/maps/tower', body: { pinned: false } });
+
+  await menuRow('Crypt', 'Unpin');
+  await menuRow('Mill', 'Unpin');
+  await waitFor(() => expect(pinned()).toBeNull());
+  expect(screen.queryByRole('heading', { name: 'All scenes' })).toBeNull();
+});
+
+it('Show makes a pinned scene active, asking about the table\'s tokens under the pins', async () => {
+  render(<MapManager isOpen onClose={() => {}} />);
+  await card('Crypt');
+  await act(async () => { fireEvent.click(within(pinned()!).getByRole('button', { name: 'Show Crypt' })); });
+  expect(await within(pinned()!).findByText(/Select which to transfer to/)).toHaveTextContent('Crypt');
+  expect(within(await card('Crypt')).queryByText(/Select which to transfer to/)).toBeNull();
+});
+
+it('marks the active scene\'s tile Active, with no Show', async () => {
+  rows[0].pinnedAt = '2026-12-05T09:00:00.000Z';
+  render(<MapManager isOpen onClose={() => {}} />);
+  await card('Crypt');
+  expect(within(pinned()!).getByRole('button', { name: 'Village is active' })).toBeDisabled();
+});
+
+it('offers no seventh pin', async () => {
+  rows = [...rows, row('a', 'A', '2026-12-05T01:00:00.000Z'), row('b', 'B', '2026-12-05T02:00:00.000Z'), row('c', 'C', '2026-12-05T03:00:00.000Z'), row('d', 'D', '2026-12-05T04:00:00.000Z')];
+  render(<MapManager isOpen onClose={() => {}} />);
+  fireEvent.click(within(await card('Mill')).getByRole('button', { name: 'More for Mill' }));
+  expect(screen.getByRole('menuitem', { name: 'Pin (6 pinned already)' })).toBeDisabled();
+});
+
+it('shows a pin made on another GM page as it is told', async () => {
+  render(<MapManager isOpen onClose={() => {}} />);
+  await card('Mill');
+  act(() => h.listeners.get('map:pinned')?.({ mapId: 'mill', pinnedAt: '2026-12-05T13:00:00.000Z' }));
+  expect(tileNames()).toEqual(['Tower', 'Crypt', 'Mill']);
+  act(() => h.listeners.get('map:pinned')?.({ mapId: 'tower', pinnedAt: null }));
+  expect(tileNames()).toEqual(['Crypt', 'Mill']);
+});
+
+it('keeps the pins to the Scenes tab, and out of a search', async () => {
+  render(<MapManager isOpen onClose={() => {}} />);
+  await card('Crypt');
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Search scenes' }), { target: { value: 'cr' } });
+  expect(pinned()).toBeNull();
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Search scenes' }), { target: { value: '' } });
+  fireEvent.click(screen.getByRole('tab', { name: /^Templates/ }));
+  expect(pinned()).toBeNull();
+  // A template's ⋯ has no Pin.
+  fireEvent.click(within(await card('Ambush')).getByRole('button', { name: 'More for Ambush' }));
+  expect(screen.queryByRole('menuitem', { name: /^Pin/ })).toBeNull();
+});

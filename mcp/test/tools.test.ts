@@ -409,6 +409,23 @@ describe('folders', () => {
     expect(copy.folder).toBe('Act II');
   });
 
+  // Mistwarden, 2026-12-05: pinned scenes.
+  it('lists whether each map is pinned, and pins one through update_map_settings', async () => {
+    const h = harness({ playerVisible: true }, {
+      [`GET /api/campaigns/${C}/maps`]: () => ({ maps: [
+        { ...row(MAP, 'Crypt', null), pinnedAt: '2026-12-05T12:00:00.000Z' }, row(TOKEN, 'Inn', null),
+      ] }),
+      [`PUT /api/campaigns/${C}/maps/${MAP}`]: (b) => ({ map: { ...row(MAP, 'Crypt', null), pinnedAt: b?.pinned ? '2026-12-05T12:00:00.000Z' : null } }),
+    });
+    const listed = JSON.parse((await h.call('list_maps', { campaignId: C })).text) as Array<{ pinned: boolean }>;
+    expect(listed.map((m) => m.pinned)).toEqual([true, false]);
+    await (await Manifest.load(dir, C)).add('map', [MAP]);
+    const unpinned = JSON.parse((await h.call('update_map_settings', { campaignId: C, mapId: MAP, pinned: false })).text);
+    expect(h.sent(`PUT /api/campaigns/${C}/maps/${MAP}`)[0].body).toEqual({ pinned: false });
+    expect(unpinned.pinned).toBe(false);
+    expect(JSON.parse((await h.call('update_map_settings', { campaignId: C, mapId: MAP, pinned: true })).text).pinned).toBe(true);
+  });
+
   it('sends folder and position as form fields with a Universal VTT import', async () => {
     await mkdir(path.join(dir, 'files'), { recursive: true });
     await writeFile(path.join(dir, 'files', 'cellar.dd2vtt'), '{}');

@@ -1,10 +1,11 @@
 /**
  * Opening a scene to prepare from the Scenes panel.
  *
- * Every card but the active scene's offers Open to prepare, which shows that
- * scene on the GM's screen only; a sheet over the map (compact) makes way,
- * the panel beside it stays. The card of the scene being prepared says
- * Preparing and offers Back to the table. Set active and deleting
+ * Tapping any card but the active scene's opens it to prepare (also in its
+ * ⋯), which shows that scene on the GM's screen only; a sheet over the map
+ * (compact) makes way, the panel beside it stays. The card of the scene
+ * being prepared says Preparing; its ⋯ and a tap on the active scene's card
+ * go back to the table. Set active (in ⋯) and deleting
  * the map on screen ask whatever holds that map (an editor with unsaved
  * work) first.
  */
@@ -91,9 +92,11 @@ afterEach(() => {
 /** A map's card, found by its name. */
 const card = async (name: string) => (await screen.findByRole('heading', { name })).closest('div.rounded-xl') as HTMLElement;
 /** Presses Delete… in a scene's ⋯ menu. */
-const deleteFromMenu = async (name: string) => {
+const deleteFromMenu = async (name: string) => menuRow(name, 'Delete…');
+/** Presses a row of a card's ⋯ menu. */
+const menuRow = async (name: string, row: string) => {
   fireEvent.click(within(await card(name)).getByRole('button', { name: `More for ${name}` }));
-  fireEvent.click(screen.getByRole('menuitem', { name: 'Delete…' }));
+  fireEvent.click(screen.getByRole('menuitem', { name: row }));
 };
 
 describe('Open to prepare', () => {
@@ -140,8 +143,19 @@ describe('Open to prepare', () => {
     const crypt = await card('Crypt');
     expect(within(crypt).getByText('Preparing')).toBeInTheDocument();
     expect(within(crypt).queryByRole('button', { name: /Open to prepare/ })).toBeNull();
-    await act(async () => { fireEvent.click(within(crypt).getByRole('button', { name: 'Back to the table' })); });
+    await menuRow('Crypt', 'Back to the table');
+    await act(async () => {});
     expect(h.backToTable).toHaveBeenCalledTimes(1);
+    // A tap on the table's scene goes back to it too.
+    await act(async () => { fireEvent.click(within(await card('Village')).getByRole('button', { name: 'Back to the table' })); });
+    expect(h.backToTable).toHaveBeenCalledTimes(2);
+  });
+
+  it('is in the ⋯ menu too', async () => {
+    render(<MapManager isOpen onClose={() => {}} />);
+    await menuRow('Tower', 'Open to prepare');
+    await act(async () => {});
+    expect(h.openToPrepare).toHaveBeenCalledWith('tower');
   });
 });
 
@@ -150,8 +164,8 @@ describe('something holding the map on screen', () => {
 
   it('stops Set Active', async () => {
     render(<MapManager isOpen onClose={() => {}} />);
-    const target = await card('Tower');
-    await act(async () => { fireEvent.click(within(target).getByRole('button', { name: /Set active/ })); });
+    await menuRow('Tower', 'Set active');
+    await act(async () => {});
     // The tokens to bring are read and offered; the table does not move.
     expect(requests.filter((r) => r.includes('/set-current') || r.includes('/tokens/move'))).toEqual([]);
   });
@@ -182,17 +196,18 @@ describe('something holding the map on screen', () => {
   });
 });
 
-describe("the card's action row", () => {
-  it("is Set active and Open to prepare, in two columns, with a finger's size", async () => {
+describe("the card's tap and ⋯", () => {
+  it('cover the whole card with its tap, the ⋯ over it holding Set active, Open to prepare and Pin', async () => {
     render(<MapManager isOpen onClose={() => {}} />);
-    const open = within(await card('Crypt')).getByRole('button', { name: /Open to prepare/ });
-    expect(open.className.split(/\s+/)).toContain('pointer-coarse:min-h-11');
-    const row = open.parentElement as HTMLElement;
-    expect(row.className.split(/\s+/)).toContain('grid-cols-2');
-    expect(within(row).getAllByRole('button').map((b) => b.textContent?.trim())).toEqual(['Set active', 'Open to prepare']);
+    const crypt = await card('Crypt');
+    const open = within(crypt).getByRole('button', { name: 'Open to prepare' });
+    expect(open.className.split(/\s+/)).toEqual(expect.arrayContaining(['absolute', 'inset-0']));
+    expect(open).toHaveAccessibleDescription('Crypt');
+    fireEvent.click(within(crypt).getByRole('button', { name: 'More for Crypt' }));
+    expect(screen.getAllByRole('menuitem').slice(0, 3).map((m) => m.textContent?.trim())).toEqual(['Set active', 'Open to prepare', 'Pin']);
   });
 
-  it('is not there on the active scene, and its ⋯ cannot delete it', async () => {
+  it('is only the ⋯ on the active scene, which cannot delete it', async () => {
     render(<MapManager isOpen onClose={() => {}} />);
     const village = await card('Village');
     expect(within(village).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['More for Village']);

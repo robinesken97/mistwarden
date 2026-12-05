@@ -250,7 +250,8 @@ export function SlideOverClose({ className, iconClassName = 'w-5 h-5', title }: 
  * last, drawn 40 px with its icon 16 px from the edge (a finger gets 44,
  * touch-hit), as the Token Manager's is. In the Library tab (PanelTabsContext,
  * 2026-12-05) it is taller: a 40 px tile with the tab's icon, the title in
- * 21 px over a line about it, the count beside the title, and the X framed.
+ * 21 px over a line about it, the count 10 px beside the title, and the X
+ * framed. The Scenes panel draws the same header (MapManager).
  */
 export function SlideOverHeader({ title, count, countLabel }: { title: string; count?: number; countLabel?: string }) {
   const { titleId } = useSlideOver('SlideOverHeader');
@@ -264,7 +265,7 @@ export function SlideOverHeader({ title, count, countLabel }: { title: string; c
             <Icon className="w-5 h-5" />
           </span>
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-u8">
+            <div className="flex items-center gap-2.5">
               <h2 id={titleId} className="min-w-0 truncate font-heading text-[21px] leading-[1.1] font-bold text-brand-ink">{tabbed.title}</h2>
               {count !== undefined && <span className="shrink-0 rounded-full bg-ink/10 px-u8 py-0.5 text-xs font-medium tabular-nums text-warm-gray" aria-label={countLabel}>{count}</span>}
             </div>

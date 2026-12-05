@@ -1301,8 +1301,8 @@ describe('the columns of a map and who is sent them', () => {
   }
 
   it.each(['listMaps', 'getCampaignById'])('are the fields the API document gives each map %s sends, with the spirit layer', (operationId) => {
-    // Mistwarden, 2026-12-05: the list also gives the GM each scene's folder and place (null to players).
-    const extra = operationId === 'listMaps' ? ['folder', 'sortIndex'] : [];
+    // Mistwarden, 2026-12-05: the list also gives the GM each scene's folder, place and pin (null to players).
+    const extra = operationId === 'listMaps' ? ['folder', 'sortIndex', 'pinnedAt'] : [];
     expect(documentedMapItemFields(operationId)).toEqual([...MAP_FIELDS_SENT_TO_EVERYONE, 'spiritLayerUrl', ...extra].sort());
   });
 });

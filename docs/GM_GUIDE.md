@@ -353,7 +353,7 @@ A save never deletes a picture: the drawn picture is written over, and an upload
 
 ### Switching Maps
 
-Open the **Scenes** panel and click **Set active** on the scene you want. This immediately updates the view for all connected players — no need to coordinate. When there are tokens on the map the table is on, you are first asked which to bring along. If they cannot be read (a dropped connection, say), the switch stops and the panel says why; click **Set active** again. **Set active** always takes your own screen with the table, so if you were preparing another map (below), you stop preparing it.
+Open the **Scenes** panel and choose **Set active** in the **⋯** menu of the scene you want, or click **Show** on its tile if it is pinned (see [Pinned scenes](#pinned-scenes)). This immediately updates the view for all connected players — no need to coordinate. When there are tokens on the map the table is on, you are first asked which to bring along. If they cannot be read (a dropped connection, say), the switch stops and the panel says why; choose **Set active** again. **Set active** always takes your own screen with the table, so if you were preparing another map (below), you stop preparing it.
 
 *GIF pending — Switching maps, showing player view update.*
 
@@ -365,11 +365,11 @@ Plan your map order loosely in advance (forest → cave entrance → dungeon int
 
 You can work on any map of the campaign on your own screen while your players stay on theirs: draw its walls, place lights and creatures, hide tokens, paint fog and draw on it, then bring the table there when it is ready.
 
-1. Open the **Scenes** panel and click **Open to prepare** on the scene you want. Every card but the active scene's has it.
-2. The map opens on your screen. On a wide screen the panel stays open beside it; on a tablet or phone the sheet closes to show the map. A banner over it reads, for example, "Preparing **Crypt**. The table is on **Village**." The scene's card says **Preparing**, and its buttons become **Set active** and **Back to the table**.
+1. Open the **Scenes** panel and tap the card of the scene you want, or choose **Open to prepare** in its **⋯** menu. Every card but the active scene's has it.
+2. The map opens on your screen. On a wide screen the panel stays open beside it; on a tablet or phone the sheet closes to show the map. A banner over it reads, for example, "Preparing **Crypt**. The table is on **Village**." The scene's card says **Preparing**, and its **⋯** menu offers **Set active** and **Back to the table**; a tap on the active scene's card also takes you back to the table.
 3. Work on it as on any map. Your players are sent nothing of it: not its picture, its tokens, its walls, lights and fog, its drawings or its name, and nothing tells them you are preparing a map. One thing of yours does show: a token picture you upload into the campaign's library for a creature there is in their Asset Library at once (see **Prepare ahead** below).
 4. When you are done, either:
-   - click **Back to the table** to see the table's map again. The map you prepared stays as you left it; or
+   - choose **Back to the table** to see the table's map again. The map you prepared stays as you left it; or
    - click **Bring everyone here** to make it the active map, as **Set active** does. You are asked which of the tokens on the table's map to bring along, and everyone, you included, is then on the new map.
 
 While you prepare a map:
@@ -388,6 +388,12 @@ While you prepare a map:
 
 A map picture you upload while preparing stays out of your players' Asset Library until the table is on a map using it (see **Prepare ahead** below).
 
+### Pinned scenes
+
+Pin the scenes you switch between most, up to six, and they sit at the top of the **Scenes** tab under **Pinned**, as tiles in the order you pinned them. Choose **Pin** in a scene's **⋯** menu; when six are pinned it reads **Pin (6 pinned already)** and is off until you unpin one. Each tile shows the scene's picture, its name and **Show**, which makes it the active map as **Set active** does (the question about the table's tokens appears under the tiles). The active scene's tile says **Active** instead. The pin badge on a tile, or **Unpin** in the scene's **⋯**, unpins it. A pinned scene keeps its card in the list too. The tiles are hidden while you search and on the **Templates** tab; a template cannot be pinned.
+
+Pins are kept on the server, so they are the same on every device you use as the GM, and a pin made on one shows on your other open pages at once. Players never see them. A campaign export keeps them (at most six, in the same order). Through the API, send `pinned: true` or `false` to `PUT /api/campaigns/:id/maps/:mapId`; the MCP server's `update_map_settings` takes `pinned` and `list_maps` says which scenes are pinned.
+
 ### Duplicating a map
 
 A copy of a map starts a new scene from one already built: the same picture, grid and grid look, settings, walls and doors (open, closed or locked as they are), lights, spell areas, and unless you leave them out its tokens, its fog and its drawings. Tokens get new ids and keep everything else, hidden ones still hidden, a rider still on its mount, a torch still lit. What your players explored on the original is not copied, nor the initiative order or a token's initiative. The copy is named "Crypt (copy)", "Crypt (copy 2)" and so on unless you name it, and it is a prepared map: it is not made active, and your players are sent nothing of it until you switch to it.
@@ -396,11 +402,11 @@ To make one, open the **⋯** menu on the scene's card in the Scenes panel and c
 
 ### Scene templates
 
-A scene template is a map you keep to make scenes from: an inn, a crossroads, a cave you use again and again. In the Scenes panel, choose **Save as template…** in a scene's **⋯** menu (the dialog has the same shape as **Duplicate scene**, and the name starts as the scene's name) and a copy is kept as a template of this campaign. Templates are listed under **Templates (n)**, pinned below the scenes; the chevron folds it, folded at first and remembered per device. A template's card has a **Template** badge and one button, **Use template**, which makes a fresh scene copy and opens it to prepare. You can also pick one under **Create scene › From template ›** (it reads **No templates yet** when there are none). A template's **⋯** menu has **Edit…**, **Duplicate…** (the copy stays a template) and **Delete…**. Through the API: save any map as a template (`POST /api/campaigns/:id/maps/:mapId/save-as-template`, or the MCP server's `save_scene_as_template`) and make a scene from it whenever you need one (`.../create-from-template`, or `create_scene_from_template`); both copy as duplicating does, and keep the name, adding "(copy)" only when it is taken. A template is never shown to your players: it cannot be made the active map (making it active is refused), and nothing of it reaches them. Your campaign export keeps your templates as templates.
+A scene template is a map you keep to make scenes from: an inn, a crossroads, a cave you use again and again. In the Scenes panel, choose **Save as template…** in a scene's **⋯** menu (the dialog has the same shape as **Duplicate scene**, and the name starts as the scene's name) and a copy is kept as a template of this campaign. Templates are listed in the panel's **Templates (n)** tab, beside **Scenes**. A template's card has one button, **Use template**, which makes a fresh scene copy and opens it to prepare. You can also pick one under **Create scene › From template ›** (it reads **No templates yet** when there are none). A template's **⋯** menu has **Edit…**, **Duplicate…** (the copy stays a template) and **Delete…**. Through the API: save any map as a template (`POST /api/campaigns/:id/maps/:mapId/save-as-template`, or the MCP server's `save_scene_as_template`) and make a scene from it whenever you need one (`.../create-from-template`, or `create_scene_from_template`); both copy as duplicating does, and keep the name, adding "(copy)" only when it is taken. A template is never shown to your players: it cannot be made the active map (making it active is refused), and nothing of it reaches them. Your campaign export keeps your templates as templates.
 
 ### Folders and search
 
-In the Scenes panel, **Move to folder…** in a scene's or template's **⋯** menu files it in a folder: pick one of the folders shown or type a new one. A `/` puts a folder inside another ("Act I/Arc C"), at most four deep; an empty name is the top level. Folders open and shut with a click on their row, and this device remembers which are shut. **Move up** and **Move down** in a scene's menu, or a folder's own **⋯** menu, change the order; a scene never moved stays where its name falls ("Room 2" before "Room 10"). The search field at the top finds scenes and templates by name, inside folders too, and shows each one's folder. Players never see your folders.
+In the Scenes panel, **Move to folder…** in a scene's or template's **⋯** menu files it in a folder: pick one of the folders shown or type a new one. A `/` puts a folder inside another ("Act I/Arc C"), at most four deep; an empty name is the top level. Folders open and shut with a click on their row, and this device remembers which are shut. **Move up** and **Move down** in a scene's menu, or a folder's own **⋯** menu, change the order; a scene never moved stays where its name falls ("Room 2" before "Room 10"). The search field at the top finds scenes, or templates on the **Templates** tab, by name, inside folders too, and shows each one's folder. Players never see your folders.
 
 Your notes have folders of the same kind: choose one with **Folder** in the Notes panel, and **Choose a note…** lists that folder. A note's **⋯** menu moves it.
 
