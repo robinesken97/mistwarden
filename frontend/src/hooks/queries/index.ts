@@ -30,6 +30,7 @@ export const queryKeys = {
     ['character-templates', params] as const,
   serverConfig: ['server-config'] as const,
   campaignSpells: (campaignId: string) => ['campaign-spells', campaignId] as const,
+  campaignItems: (campaignId: string) => ['campaign-items', campaignId] as const,
   leftCampaigns: ['left-campaigns'] as const,
   leftCampaignNote: (campaignId: string, noteId: string, updatedAt: string) =>
     ['left-campaign-note', campaignId, noteId, updatedAt] as const,
@@ -184,6 +185,16 @@ export function useCampaignSpellsQuery(campaignId: string | null) {
   return useQuery({
     queryKey: queryKeys.campaignSpells(campaignId ?? ''),
     queryFn: () => api.listCampaignSpells(campaignId!),
+    enabled: campaignId !== null,
+    staleTime: 5 * 60_000,
+  });
+}
+
+/** Every item a campaign's reader is shown (a sheet's item picker and its library notices). */
+export function useCampaignItemsQuery(campaignId: string | null) {
+  return useQuery({
+    queryKey: queryKeys.campaignItems(campaignId ?? ''),
+    queryFn: () => api.listCampaignItems(campaignId!),
     enabled: campaignId !== null,
     staleTime: 5 * 60_000,
   });

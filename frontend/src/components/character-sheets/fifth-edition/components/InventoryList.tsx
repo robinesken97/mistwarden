@@ -11,12 +11,15 @@ import { Package, Coins, Star } from 'lucide-react';
 import type { FifthEditionInventoryItem as InventoryItem, FifthEditionCurrency as Currency } from '@/types/game-systems';
 import { carryingCapacity } from '@/utils/rules/fifthEdition';
 import { SHEET_BOX, SHEET_BOX_HEADING, SHEET_BOX_TITLE } from '../sheetStyle';
+import { LinkedItem } from './LibraryLink';
 
 interface InventoryListProps {
   inventory?: InventoryItem[];
   currency?: Currency;
   /** The character's Strength score, which sets what they can carry. */
   strengthScore?: number;
+  /** The character's campaign, whose Item Library a linked row reads; null for none. */
+  campaignId?: string | null;
 }
 
 /**
@@ -51,7 +54,7 @@ const CurrencyDisplay: React.FC<{ currency: Currency }> = ({ currency }) => {
 /**
  * InventoryItem Row
  */
-const InventoryItemRow: React.FC<{ item: InventoryItem }> = ({ item }) => {
+const InventoryItemRow: React.FC<{ item: InventoryItem; campaignId?: string | null }> = ({ item, campaignId }) => {
   return (
     <div className="flex items-center justify-between p-2 hover:bg-ink/5 rounded-sm border-b border-ink/10 last:border-0">
       <div className="flex-1">
@@ -80,6 +83,7 @@ const InventoryItemRow: React.FC<{ item: InventoryItem }> = ({ item }) => {
             {item.notes && (
               <div className="text-xs text-ink-muted mt-1">{item.notes}</div>
             )}
+            {campaignId && item.libraryItemId && <LinkedItem campaignId={campaignId} row={item} />}
           </div>
         </div>
       </div>
@@ -104,7 +108,7 @@ const InventoryItemRow: React.FC<{ item: InventoryItem }> = ({ item }) => {
 /**
  * InventoryList - Displays inventory and currency
  */
-export const InventoryList: React.FC<InventoryListProps> = ({ inventory, currency, strengthScore }) => {
+export const InventoryList: React.FC<InventoryListProps> = ({ inventory, currency, strengthScore, campaignId }) => {
   // The schema lets an item go without either: one with no weight weighs
   // nothing, and one with no quantity is one item.
   const totalWeight = inventory?.reduce((sum, item) => sum + (item.weight ?? 0) * (item.quantity ?? 1), 0) ?? 0;
@@ -171,7 +175,7 @@ export const InventoryList: React.FC<InventoryListProps> = ({ inventory, currenc
         <div className="divide-y divide-ink/10">
           {inventory && inventory.length > 0 ? (
             inventory.map((item, index) => (
-              <InventoryItemRow key={index} item={item} />
+              <InventoryItemRow key={index} item={item} campaignId={campaignId} />
             ))
           ) : (
             <div className="p-8 text-center text-ink-muted">
