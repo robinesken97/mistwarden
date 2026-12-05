@@ -7,7 +7,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 Fixes from the first table test of 1.1.0.
 
 ### Changed
-- The chosen tab in the side rail keeps its normal weight, so a long name such as Documents no longer touches the tab's edges.
+- The side rail is 92 px wide (was 84) and its chosen tab keeps its normal weight, so a long name such as Documents has room on both sides; the chosen tab is marked by a straight bar inside it instead of an edge that bent with its corners.
 - Atmosphere: the weather is a row of pills, each with its icon (**Rain**, **Mist**, **Leaves**, **Sparkles**, **Snow**, **Wind**, **None**), under **Weather** (was **Particle Overlay**), below the moods and the music.
 - **Library** and the top bar get a new look: the Library header has an icon tile, the title over **Your campaign's collection** and a framed **×**; **Tokens · Creatures · Spells · Items** are four tiles with an icon over the name, and **Manager · Templates** underlined text tabs. From tablet width the GM's **Atmosphere** is a pill naming the track playing, with a small level that moves while it plays (still with reduced motion), and **Settings**, **Keyboard shortcuts**, **AI**, **As player ▾** and **⋯** are framed icon buttons (**As player** an eye, its name in the tooltip). A phone's bar is unchanged.
 - Buttons fit their labels: the Token Manager's and the token editor's choice rows (type, display mode, disposition and the like) are equal columns with padded, one-line labels (**NPC / Creature** is now **NPC**). On a tablet the panel sheet is as wide as the other sheets (672 px, centred), and the panel's content lines up with its title.
