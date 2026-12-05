@@ -82,6 +82,11 @@ it('groups the scenes under their folders, in the order sent, and folds a folder
   expect(headings()).toEqual(['Scenes', 'Tavern', 'Room 2', 'Room 10', 'Gatehouse', 'Templates']);
   const arc = screen.getByRole('button', { name: 'Arc C, 2 scenes' });
   expect(arc).toHaveAttribute('aria-expanded', 'true');
+  // A subfolder sits inside its parent's block, under the parent's one line; a top-level folder does not.
+  const inBlock = (el: HTMLElement) => el.closest('[class*="border-l"]');
+  expect(inBlock(arc)).not.toBeNull();
+  expect(inBlock(arc)?.contains(screen.getByText('Room 2'))).toBe(true);
+  expect(inBlock(screen.getByRole('button', { name: 'Act I, 2 scenes' }))).toBeNull();
   // Folding Act I hides Arc C and its scenes.
   fireEvent.click(screen.getByRole('button', { name: 'Act I, 2 scenes' }));
   expect(screen.queryByText('Room 2')).toBeNull();

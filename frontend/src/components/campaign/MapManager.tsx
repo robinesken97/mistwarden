@@ -19,7 +19,7 @@
 // folder, each hit with its folder.
 // ============================================
 
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, type ReactNode } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useMotionExit } from '@/utils/motion';
 import {
@@ -63,7 +63,7 @@ import SceneCopyDialog, { SCENE_BUTTON_PRIMARY, SCENE_BUTTON_SECONDARY, type Sce
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import MoveToFolderDialog from './MoveToFolderDialog';
 import { Input } from '@/components/ui';
-import { folderDepth, folderName, folderOrderAfterMove, matchesSearch, positionAfterMove, shownFolders } from '@/utils/folders';
+import { folderName, folderOrderAfterMove, matchesSearch, positionAfterMove } from '@/utils/folders';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import SlideOver, { SlideOverHeader } from '@/components/ui/SlideOver';
 import { SectionHeader } from '@/components/ui/PanelHeader';
@@ -636,7 +636,8 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
     const name = folderName(path);
     const count = countIn(path);
     return (
-      <div key={`folder:${path}`} className="flex shrink-0 items-center gap-1" style={{ marginLeft: folderDepth(path) * 16 }}>
+      // pr-[9px]: the card's border and padding less its button's -mr-1, so every ⋯ sits in one column.
+      <div key={`folder:${path}`} className="flex shrink-0 items-center gap-1 pr-[9px]">
         <button
           type="button"
           onClick={() => toggleFolder(path)}
@@ -666,6 +667,28 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
       </div>
     );
   };
+
+  /**
+   * A folder's row, then one block under its line with its scenes and its
+   * subfolders, so a subfolder sits at its sibling cards' edge and every
+   * level has one unbroken line.
+   */
+  const folderTree = (parent: string | null): ReactNode[] =>
+    folders
+      .filter((path) => (parent === null ? !path.includes('/') : path.startsWith(`${parent}/`) && !path.slice(parent.length + 1).includes('/')))
+      .flatMap((path) => {
+        if (folded.has(path)) return [folderRow(path)];
+        const inside = scenes.filter((m) => m.folder === path);
+        const sub = folderTree(path);
+        if (inside.length === 0 && sub.length === 0) return [folderRow(path)];
+        return [
+          folderRow(path),
+          <div key={`in:${path}`} className="ml-[7px] flex shrink-0 flex-col gap-2 border-l border-ink/10 pl-3">
+            {inside.map((map) => renderScene(map))}
+            {sub}
+          </div>,
+        ];
+      });
 
   const templateButton = (map: CampaignMap) => (
     <button
@@ -770,19 +793,7 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
               ) : (
                 <AnimatePresence>
                   {scenes.filter((m) => !m.folder).map((map) => renderScene(map))}
-                  {shownFolders(folders, folded).flatMap((path) => {
-                    const inside = folded.has(path) ? [] : scenes.filter((m) => m.folder === path);
-                    return [
-                      folderRow(path),
-                      ...(inside.length > 0
-                        ? [(
-                          <div key={`in:${path}`} className="flex shrink-0 flex-col gap-2 border-l border-ink/10 pl-3" style={{ marginLeft: folderDepth(path) * 16 + 7 }}>
-                            {inside.map((map) => renderScene(map))}
-                          </div>
-                        )]
-                        : []),
-                    ];
-                  })}
+                  {folderTree(null)}
                 </AnimatePresence>
               )}
             </>
