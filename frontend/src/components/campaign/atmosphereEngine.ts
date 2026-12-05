@@ -195,6 +195,9 @@ export class AtmosphereEngine {
     }
 
     const previous = this.channels[this.active];
+    // A crossfade is over once the table is on neither of the tracks it joins
+    // (the GM chose another); left set, it kept the new track silent.
+    if (this.crossfadingTo && s.assetId !== this.crossfadingTo && s.assetId !== previous.assetId) this.crossfadingTo = null;
     let c = this.channels.find((x) => x.assetId === s.assetId && !x.fadingOut);
     const adopted = !!c && this.crossfadingTo === s.assetId;
     if (!c) {
