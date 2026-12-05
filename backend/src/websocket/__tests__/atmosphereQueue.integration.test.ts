@@ -249,6 +249,17 @@ describe('at the same time', () => {
     expect(s.queue).toHaveLength(1);
   });
 
+  it('takes out every item of five taken out at once', async () => {
+    await queue(gm, { action: 'add', assetId: files.q1 });
+    for (const key of ['q1', 'q2', 'q3', 'q2', 'q1'] as const) await queue(gm, { action: 'add', assetId: files[key] });
+    const items = (await stored()).queue;
+    expect(items).toHaveLength(5);
+    const all = states(p2, 5);
+    for (const item of items) gm.emit('atmosphere.queue', { action: 'remove', itemId: item.id });
+    await all;
+    expect((await stored()).queue).toEqual([]);
+  });
+
   it('moves on once for the same end reported by two pages', async () => {
     await queue(gm, { action: 'add', assetId: files.q1 });
     await queue(gm, { action: 'add', assetId: files.q2 });

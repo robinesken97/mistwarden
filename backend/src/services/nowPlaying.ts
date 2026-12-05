@@ -484,6 +484,13 @@ const PLAYER_ADDS_PER_MINUTE = 6;
 const refuse = (message: string): ControlOutcome => ({ ok: false, message });
 
 /**
+ * Tries for a queue write that clashes with others: every round one writer
+ * wins, so a GM taking several items out in quick taps and players adding at
+ * once all land.
+ */
+const QUEUE_ATTEMPTS = 10;
+
+/**
  * Work the queue: add (anyone the switch allows), remove (the GM any item, a
  * player their own while the switch is on), move and the switch (the GM).
  * An add while nothing plays starts the item at once; otherwise it waits
@@ -499,7 +506,7 @@ export async function changeQueue(io: Server, campaignId: string, userId: string
     if (!isGM) return refuse('Only the GM can open the queue to players');
     if (typeof req.value !== 'boolean') return refuse('value must be true or false');
     const value = req.value;
-    return { ok: true, state: await changeNowPlaying(io, campaignId, async (cur) => (cur.playersMayQueue === value ? null : { ...cur, playersMayQueue: value })) };
+    return { ok: true, state: await changeNowPlaying(io, campaignId, async (cur) => (cur.playersMayQueue === value ? null : { ...cur, playersMayQueue: value }), QUEUE_ATTEMPTS) };
   }
 
   if (req.action === 'move') {
@@ -513,7 +520,7 @@ export async function changeQueue(io: Server, campaignId: string, userId: string
       const queue = [...cur.queue];
       queue.splice(to, 0, ...queue.splice(from, 1));
       return { ...cur, queue };
-    }) };
+    }, QUEUE_ATTEMPTS) };
   }
 
   if (req.action === 'remove') {
@@ -534,7 +541,7 @@ export async function changeQueue(io: Server, campaignId: string, userId: string
         return { ...cur, queue, nextAssetId: following?.assetId ?? null };
       }
       return { ...cur, queue };
-    }) };
+    }, QUEUE_ATTEMPTS) };
   }
 
   if (req.action !== 'add') return refuse('Unknown queue action');
@@ -566,7 +573,7 @@ export async function changeQueue(io: Server, campaignId: string, userId: string
     // Nothing cuts what plays: the queue follows at its end (or at Next).
     if (hasItem(cur)) return { ...cur, queue };
     return queueState(stopped(cur), queue[0], queue.slice(1), now);
-  });
+  }, QUEUE_ATTEMPTS);
   if (!state) return refuse('The queue changed meanwhile; try again');
   logger.info('atmosphere queue add', { campaignId, userId, kind: item.videoId ? 'youtube' : 'audio' });
   return { ok: true, state };
