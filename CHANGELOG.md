@@ -30,6 +30,8 @@ Fixes from the first table test of 1.1.0.
 
 ### Added
 
+- **Library › Items** for the GM (on a phone **⋯ › Items**): the campaign's Item Library, as the server lists it, with search and filters for source and rarity; each item shows its type, rarity, value in gp/sp/cp, weight, where it comes from (**Campaign**, **Changed**, **Server** or its import tag) and **Hidden**. **Change for this campaign** saves a server item's new price or other fields as the campaign's own version of it (a save that changes nothing makes none), and **Reset to server's** drops it again. **New item**, **Edit** and **Delete** for the campaign's own items (name, type, rarity, attunement, value, weight, hidden, description); **Hide from players**/**Show to players**; **Give to character…** gives a 5E character of the campaign a quantity of the item. A sheet holding a changed item shows **Library changed — apply?** in its editor. The list is read again when the tab opens and after each change. Players get no Items tab; their Library stays the Spells. The Library's text tabs now take each its label's width so four fit the panel.
+
 - A creature at 0 hit points or fewer is shown as down to the whole table, even with its HP bar off: its token is faded and crossed out on the map, and the hover card and the initiative tracker say **Down** (the tracker fades its picture). A player not sent the hit points gets `down: true` from the server instead, never the numbers; a hidden token, and an obscured one not revealed to them, carries nothing. The GM's view works it out from the hit points. A player's map no longer counts such a creature as standing in the way.
 
 ### Fixed

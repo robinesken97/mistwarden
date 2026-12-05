@@ -19,7 +19,7 @@ describe('the tab a Library panel belongs to', () => {
   it('is Scenes or Documents for their own, Library for the rest, Token Templates included', () => {
     expect(tabOfLibrary('scenes')).toBe('scenes');
     expect(tabOfLibrary('documents')).toBe('documents');
-    for (const panel of ['tokens', 'creatures', 'templates', 'spells'] as const) expect(tabOfLibrary(panel)).toBe('library');
+    for (const panel of ['tokens', 'creatures', 'templates', 'spells', 'items'] as const) expect(tabOfLibrary(panel)).toBe('library');
     expect(tabOfLibrary(null)).toBeNull();
   });
 });

@@ -10,11 +10,11 @@
 import { create } from 'zustand';
 import { optionalStorage } from '@/utils/optionalStorage';
 
-/** A Library panel, shown in the panel slot (wide) or a sheet (compact): Scenes, the Library tab's four, or Documents. */
-export type LibraryPanel = 'scenes' | 'tokens' | 'creatures' | 'templates' | 'spells' | 'documents';
+/** A Library panel, shown in the panel slot (wide) or a sheet (compact): Scenes, the Library tab's five, or Documents. */
+export type LibraryPanel = 'scenes' | 'tokens' | 'creatures' | 'templates' | 'spells' | 'items' | 'documents';
 
 /** The Library tab's panels; Token Templates sits under Tokens. */
-export type LibraryTabPanel = Extract<LibraryPanel, 'tokens' | 'creatures' | 'templates' | 'spells'>;
+export type LibraryTabPanel = Extract<LibraryPanel, 'tokens' | 'creatures' | 'templates' | 'spells' | 'items'>;
 
 interface TableChromeState {
   /** The top bar's place for As player ▾, between AI and ⋯. */
@@ -38,7 +38,7 @@ interface TableChromeState {
  */
 export const LIBRARY_KEY = 'mistwarden.library';
 
-const LIBRARY_PANELS: readonly LibraryPanel[] = ['scenes', 'tokens', 'creatures', 'templates', 'spells', 'documents'];
+const LIBRARY_PANELS: readonly LibraryPanel[] = ['scenes', 'tokens', 'creatures', 'templates', 'spells', 'items', 'documents'];
 const isLibraryPanel = (value: unknown): value is LibraryPanel => LIBRARY_PANELS.includes(value as LibraryPanel);
 const isLibraryTabPanel = (value: unknown): value is LibraryTabPanel => isLibraryPanel(value) && value !== 'scenes' && value !== 'documents';
 
