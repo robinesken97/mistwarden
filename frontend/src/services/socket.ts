@@ -29,6 +29,9 @@ import type {
   AtmosphereEffectUpdatedBroadcast,
   AtmosphereAudioSetEvent,
   AtmosphereAudioUpdatedBroadcast,
+  AtmosphereControlEvent,
+  AtmosphereStateBroadcast,
+  AtmosphereListenersBroadcast,
   CharacterHpUpdateEvent,
   CharacterTemporaryHpEvent,
   CharacterHpUpdatedBroadcast,
@@ -713,6 +716,34 @@ class SocketClient {
 
   onAtmosphereAudioUpdated(callback: EventCallback<AtmosphereAudioUpdatedBroadcast>) {
     this.addListener('atmosphere.audio.updated', callback);
+  }
+
+  /** The GM plays a playlist or works the player (Mistwarden). */
+  emitAtmosphereControl(data: AtmosphereControlEvent) {
+    this.socket?.emit('atmosphere.control', data);
+  }
+
+  /** This page's player reached the end of the track the table is on. */
+  emitAtmosphereTrackEnded(data: { version: number; assetId: string }) {
+    this.socket?.emit('atmosphere.track.ended', data);
+  }
+
+  /** Whether this page's sound is unlocked, for the GM's count of listeners. */
+  emitAtmosphereListening(unlocked: boolean) {
+    this.socket?.emit('atmosphere.listening', { unlocked });
+  }
+
+  /** Ask for the now-playing state and the server's clock (answered as atmosphere.state). */
+  emitAtmosphereStateRequest() {
+    this.socket?.emit('atmosphere.state.request');
+  }
+
+  onAtmosphereState(callback: EventCallback<AtmosphereStateBroadcast>) {
+    this.addListener('atmosphere.state', callback);
+  }
+
+  onAtmosphereListeners(callback: EventCallback<AtmosphereListenersBroadcast>) {
+    this.addListener('atmosphere.listeners', callback);
   }
 
   // ============================================

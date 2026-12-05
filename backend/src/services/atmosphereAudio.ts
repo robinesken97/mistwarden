@@ -16,6 +16,7 @@ import logger from '../utils/logger';
 import { readJsonObject } from '../utils/prisma-json';
 import { canReadAsset } from './permissions';
 import { setVibeSettingsLiveKey } from './vibeSettingsColumn';
+import { setSingleTrack } from './nowPlaying';
 
 export interface SetAmbientAudioResult {
   ok: boolean;
@@ -37,9 +38,9 @@ export async function setCampaignAmbientAudio(
   campaignId: string,
   actingUserId: string,
   assetId: string | null,
-  opts: { volume?: number; loop?: boolean } = {},
+  opts: { volume?: number; loop?: boolean; source?: 'track' | 'vibe' } = {},
 ): Promise<SetAmbientAudioResult> {
-  let audioUrl: string | null = null;
+  let track: { assetId: string; title: string } | null = null;
 
   if (assetId) {
     const asset = await prisma.asset.findUnique({ where: { id: assetId } });
@@ -56,7 +57,7 @@ export async function setCampaignAmbientAudio(
       return { ok: false, message: 'Audio asset not found' };
     }
 
-    audioUrl = `/api/assets/audio/${assetId}`;
+    track = { assetId, title: asset.name };
   }
 
   const volume = typeof opts.volume === 'number'
@@ -64,17 +65,9 @@ export async function setCampaignAmbientAudio(
     : 0.5;
   const loop = opts.loop !== false; // default true
 
-  // Its own part of the vibe settings, in one statement (vibeSettingsColumn).
-  await setVibeSettingsLiveKey(campaignId, 'atmosphereAudio', assetId ? { assetId, volume, loop } : null);
-
-  io.to(campaignId).emit('atmosphere.audio.updated', {
-    assetId,
-    audioUrl,
-    volume,
-    loop,
-    setBy: actingUserId,
-    timestamp: new Date().toISOString(),
-  });
+  // The table's now-playing state (services/nowPlaying.ts), which sends
+  // atmosphere.state and atmosphere.audio.updated.
+  await setSingleTrack(io, campaignId, actingUserId, track, { volume, loop, source: opts.source ?? 'track' });
 
   logger.info('atmosphere audio set', { assetId: assetId ?? 'none', userId: actingUserId, campaignId });
   return { ok: true };

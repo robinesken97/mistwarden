@@ -1,5 +1,5 @@
 /**
- * Which tracks the atmosphere panel offers.
+ * Which tracks the atmosphere panel offers for a playlist.
  *
  * The asset list a GM can see is wider than the set they may actually play:
  * it also holds audio scoped to other campaigns they belong to, which the
@@ -7,9 +7,8 @@
  * Offering one of those produced a button that silently did nothing, since a
  * refused set only reaches the console.
  *
- * The scope line had the same shape of bug: a two-way label that called every
- * non-campaign track "Global", so a GM's own personal track was described as
- * something the whole instance could see.
+ * Mistwarden: the tracks are picked in the New playlist dialog, which is
+ * where this list lives now.
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -23,26 +22,34 @@ const campaign = { id: 'c1', name: 'The Table' };
 vi.mock('@/contexts/CampaignContext', () => ({
   useCampaign: () => ({
     campaign,
+    currentVibe: null,
     activeAtmosphereEffect: null,
-    activeAtmosphereAudio: null,
   }),
 }));
 
 vi.mock('@/contexts/WebSocketContext', () => ({
-  useWebSocket: () => ({ socket: { emit: vi.fn() }, isConnected: true }),
+  useWebSocket: () => ({ socket: { emit: vi.fn(), emitAtmosphereControl: vi.fn() }, isConnected: true }),
 }));
 
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({ user: { id: 'dm', platformRole: 'USER' } }),
 }));
 
-vi.mock('@/services/api', () => ({
-  default: { listAssets: vi.fn() },
-  api: { listAssets: vi.fn() },
-}));
+vi.mock('@/services/api', () => {
+  const client = { listAssets: vi.fn(), listPlaylists: vi.fn() };
+  return { default: client, api: client };
+});
 
 import api from '@/services/api';
 const listAssets = api.listAssets as ReturnType<typeof vi.fn>;
+const listPlaylists = api.listPlaylists as ReturnType<typeof vi.fn>;
+
+/** The panel, with the New playlist dialog open. */
+async function openPicker() {
+  render(<AtmospherePanel isOpen onClose={vi.fn()} />);
+  fireEvent.click(await screen.findByRole('button', { name: /New playlist from your audio/ }));
+  return screen.findByRole('dialog', { name: 'New playlist' });
+}
 
 function track(id: string, name: string, scope: AssetScope, extra: Partial<Asset> = {}): Asset {
   return {
@@ -66,9 +73,10 @@ function track(id: string, name: string, scope: AssetScope, extra: Partial<Asset
 beforeEach(() => {
   vi.clearAllMocks();
   listAssets.mockResolvedValue({ assets: [], pagination: { page: 1, limit: 25, total: 0 } });
+  listPlaylists.mockResolvedValue({ playlists: [] });
 });
 
-describe('AtmospherePanel audio list', () => {
+describe('the audio a playlist can be made from', () => {
   it('offers the GM\'s own track, a global one, and this campaign\'s own', async () => {
     listAssets.mockResolvedValue({
       assets: [
@@ -78,7 +86,7 @@ describe('AtmospherePanel audio list', () => {
       ],
       pagination: { page: 1, limit: 25, total: 3 },
     });
-    render(<AtmospherePanel isOpen onClose={vi.fn()} />);
+    await openPicker();
 
     expect(await screen.findByText('My Rain')).toBeInTheDocument();
     expect(screen.getByText('Shared Tavern')).toBeInTheDocument();
@@ -92,7 +100,7 @@ describe('AtmospherePanel audio list', () => {
     listAssets.mockImplementation(async (params: { page?: number }) => (params.page === 2
       ? { assets: [track('a3', 'This Table', AssetScope.CAMPAIGN, { campaignId: 'c1' })], pagination: { page: 2, limit: 100, total: 51, totalPages: 2 } }
       : { assets: others, pagination: { page: 1, limit: 100, total: 51, totalPages: 2 } }));
-    render(<AtmospherePanel isOpen onClose={vi.fn()} />);
+    await openPicker();
 
     expect(await screen.findByText('This Table')).toBeInTheDocument();
   });
@@ -105,7 +113,7 @@ describe('AtmospherePanel audio list', () => {
       ],
       pagination: { page: 1, limit: 25, total: 2 },
     });
-    render(<AtmospherePanel isOpen onClose={vi.fn()} />);
+    await openPicker();
 
     expect(await screen.findByText('My Rain')).toBeInTheDocument();
     expect(screen.queryByText('Another Table')).toBeNull();
@@ -116,27 +124,10 @@ describe('AtmospherePanel audio list', () => {
       assets: [track('a5', 'Their Recording', AssetScope.USER, { uploadedById: 'someone-else' })],
       pagination: { page: 1, limit: 25, total: 1 },
     });
-    render(<AtmospherePanel isOpen onClose={vi.fn()} />);
+    await openPicker();
 
     await waitFor(() => expect(listAssets).toHaveBeenCalled());
     expect(screen.queryByText('Their Recording')).toBeNull();
-  });
-
-  it('names each scope as the rest of the app does', async () => {
-    listAssets.mockResolvedValue({
-      assets: [
-        track('a1', 'My Rain', AssetScope.USER),
-        track('a2', 'Shared Tavern', AssetScope.GLOBAL, { uploadedById: 'someone' }),
-        track('a3', 'This Table', AssetScope.CAMPAIGN, { campaignId: 'c1' }),
-      ],
-      pagination: { page: 1, limit: 25, total: 3 },
-    });
-    render(<AtmospherePanel isOpen onClose={vi.fn()} />);
-
-    await screen.findByText('My Rain');
-    expect(screen.getByText(/Personal/)).toBeInTheDocument();
-    expect(screen.getByText(/Global/)).toBeInTheDocument();
-    expect(screen.getByText(/Campaign/)).toBeInTheDocument();
   });
 });
 
@@ -145,12 +136,45 @@ describe('the Atmosphere panel as a dialog', () => {
     const onClose = vi.fn();
     render(<AtmospherePanel isOpen onClose={onClose} />);
     const dialog = screen.getByRole('dialog', { name: 'Atmosphere' });
-    await waitFor(() => expect(listAssets).toHaveBeenCalled());
+    await waitFor(() => expect(listPlaylists).toHaveBeenCalled());
 
     fireEvent.keyDown(dialog, { key: 'Escape' });
     expect(onClose).toHaveBeenCalledTimes(1);
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
     expect(onClose).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('the playlists', () => {
+  it('makes a playlist from the tracks picked, in the order set', async () => {
+    // A file whose length cannot be read, as on an iPad: saved without one.
+    vi.stubGlobal('Audio', class {
+      preload = '';
+      private onError: (() => void) | null = null;
+      addEventListener(type: string, cb: () => void) { if (type === 'error') this.onError = cb; }
+      removeAttribute() {}
+      load() {}
+      set src(_v: string) { queueMicrotask(() => this.onError?.()); }
+    });
+    const createPlaylist = vi.fn().mockResolvedValue({ playlist: { id: 'p1' } });
+    (api as unknown as Record<string, unknown>).createPlaylist = createPlaylist;
+    listAssets.mockResolvedValue({
+      assets: [track('a1', 'Rain', AssetScope.USER), track('a2', 'Wind', AssetScope.USER)],
+      pagination: { page: 1, limit: 25, total: 2 },
+    });
+    const dialog = await openPicker();
+
+    fireEvent.change(within(dialog).getByRole('textbox', { name: /Name/ }), { target: { value: '  Crypt ' } });
+    fireEvent.click(await within(dialog).findByText('Rain'));
+    fireEvent.click(within(dialog).getByText('Wind'));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Move Wind up' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Create' }));
+
+    await waitFor(() => expect(createPlaylist).toHaveBeenCalledWith('c1', {
+      name: 'Crypt',
+      tracks: [{ assetId: 'a2', durationSeconds: null }, { assetId: 'a1', durationSeconds: null }],
+    }));
+    vi.unstubAllGlobals();
   });
 });

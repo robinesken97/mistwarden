@@ -28,6 +28,8 @@ export interface AuthenticatedSocket extends Socket {
    * until the sweep finds it stamped in the store.
    */
   signedInAt?: number;
+  /** Whether this page's sound is unlocked (atmosphere.listening), for the GM's listener count. */
+  audioUnlocked?: boolean;
   /** The `authenticate` in progress, so the next one on this socket waits for it (events.ts). */
   authenticating?: Promise<void>;
   /**

@@ -633,6 +633,22 @@ erDiagram
         string pictureId PK,FK
     }
 
+    AtmospherePlaylist {
+        string id PK
+        string campaignId FK
+        string ownerUserId FK
+        string name
+        boolean shuffle
+    }
+
+    AtmospherePlaylistTrack {
+        string id PK
+        string playlistId FK
+        string assetId FK
+        int position
+        float durationSeconds
+    }
+
     Message {
         string id PK
         string campaignId FK
@@ -832,6 +848,10 @@ erDiagram
     Asset ||--o{ DocumentPicture : "names, as a document"
     Asset ||--o{ DocumentPicture : "is named in"
     User ||--o{ CampaignDocument : "linked by"
+    Campaign ||--o{ AtmospherePlaylist : "plays"
+    User ||--o{ AtmospherePlaylist : "keeps"
+    AtmospherePlaylist ||--o{ AtmospherePlaylistTrack : "lists"
+    Asset ||--o{ AtmospherePlaylistTrack : "played as"
 ```
 
 ### Key Schema Notes

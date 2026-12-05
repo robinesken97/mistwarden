@@ -1,0 +1,155 @@
+// Added for Mistwarden on 2026-12-05.
+// ============================================
+// A campaign's playlists: the GM's ordered lists of audio tracks, played for
+// the table from the Atmosphere panel (atmosphere.control, services/
+// nowPlaying.ts). The GM's alone: players never see the list, only the track
+// that plays. A track must be one the GM may play for this campaign, the
+// rule the single-track picker uses. Mounted under /api/campaigns.
+// ============================================
+
+import { Router, Response } from 'express';
+import { z } from 'zod';
+import { AuthenticatedRequest } from '../middleware/rbac';
+import { campaignGM } from '../middleware/compose';
+import { gmActionLimiter } from '../middleware/gmActionLimiter';
+import { prisma } from '../config/database';
+import { getSocketInstance } from '../websocket/utils';
+import { mayPlayAsset, playlistDeleted, reorderPlaylist } from '../services/nowPlaying';
+import logger from '../utils/logger';
+
+const router = Router();
+
+const MAX_PLAYLISTS = 100;
+const MAX_TRACKS = 200;
+
+const TrackSchema = z.object({
+  assetId: z.uuid({ error: 'Each track must be an audio asset id' }),
+  durationSeconds: z.number().positive().max(24 * 60 * 60).nullable().optional(),
+});
+const PlaylistSchema = z.object({
+  name: z.string({ error: 'name is required' }).trim().min(1, { error: 'Give the playlist a name' }).max(80, { error: 'A playlist name is at most 80 characters' }),
+  shuffle: z.boolean().optional(),
+  tracks: z.array(TrackSchema).max(MAX_TRACKS, { error: `A playlist holds at most ${MAX_TRACKS} tracks` }),
+});
+const UpdateSchema = PlaylistSchema.partial();
+
+const include = { tracks: { orderBy: [{ position: 'asc' as const }, { id: 'asc' as const }], include: { asset: { select: { name: true } } } } };
+type Loaded = NonNullable<Awaited<ReturnType<typeof findPlaylist>>>;
+
+function findPlaylist(campaignId: string, id: string) {
+  return prisma.atmospherePlaylist.findFirst({ where: { id, campaignId }, include });
+}
+
+function view(p: Loaded) {
+  return {
+    id: p.id,
+    name: p.name,
+    shuffle: p.shuffle,
+    tracks: p.tracks.map((t) => ({ id: t.id, assetId: t.assetId, name: t.asset.name, durationSeconds: t.durationSeconds })),
+  };
+}
+
+const invalid = (res: Response, message: string | undefined) =>
+  res.status(400).json({ error: 'Validation Error', message: message ?? 'Invalid playlist' });
+
+/** The first track the GM may not play for this campaign, or null. */
+async function refusedTrack(campaignId: string, userId: string, tracks: Array<{ assetId: string }>): Promise<string | null> {
+  for (const { assetId } of tracks) {
+    const asset = await prisma.asset.findUnique({ where: { id: assetId } });
+    if (!(await mayPlayAsset(campaignId, asset, userId))) return assetId;
+  }
+  return null;
+}
+
+const trackRows = (tracks: z.infer<typeof TrackSchema>[]) =>
+  tracks.map((t, position) => ({ assetId: t.assetId, position, durationSeconds: t.durationSeconds ?? null }));
+
+/** GET /api/campaigns/:campaignId/playlists — the campaign's playlists with their tracks (GM only). */
+router.get('/:campaignId/playlists', campaignGM, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const playlists = await prisma.atmospherePlaylist.findMany({
+      where: { campaignId: req.params.campaignId },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      include,
+    });
+    return res.json({ playlists: playlists.map(view) });
+  } catch (error) {
+    logger.error('Error listing playlists', { err: error });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to load playlists' });
+  }
+});
+
+/** POST /api/campaigns/:campaignId/playlists — make a playlist. Body { name, shuffle?, tracks: [{ assetId, durationSeconds? }] }. */
+router.post('/:campaignId/playlists', campaignGM, gmActionLimiter, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const parsed = PlaylistSchema.safeParse(req.body);
+    if (!parsed.success) return invalid(res, parsed.error.issues[0]?.message);
+    const { campaignId } = req.params;
+    if ((await prisma.atmospherePlaylist.count({ where: { campaignId } })) >= MAX_PLAYLISTS) {
+      return invalid(res, `A campaign holds at most ${MAX_PLAYLISTS} playlists`);
+    }
+    if (await refusedTrack(campaignId, req.session.userId!, parsed.data.tracks)) {
+      return invalid(res, 'Every track must be an audio track available to this campaign');
+    }
+    const created = await prisma.atmospherePlaylist.create({
+      data: {
+        campaignId,
+        name: parsed.data.name,
+        shuffle: parsed.data.shuffle ?? false,
+        tracks: { create: trackRows(parsed.data.tracks) },
+      },
+      include,
+    });
+    return res.status(201).json({ playlist: view(created) });
+  } catch (error) {
+    logger.error('Error creating a playlist', { err: error });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to create playlist' });
+  }
+});
+
+/**
+ * PATCH /api/campaigns/:campaignId/playlists/:playlistId — rename it, turn
+ * shuffle on or off, or replace its tracks (in the order sent). A playlist
+ * that is playing goes on with its track and takes the new order.
+ */
+router.patch('/:campaignId/playlists/:playlistId', campaignGM, gmActionLimiter, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const parsed = UpdateSchema.safeParse(req.body);
+    if (!parsed.success) return invalid(res, parsed.error.issues[0]?.message);
+    const { campaignId, playlistId } = req.params;
+    const userId = req.session.userId!;
+    if (!(await findPlaylist(campaignId, playlistId))) return res.status(404).json({ error: 'Not Found', message: 'Playlist not found' });
+    const { name, shuffle, tracks } = parsed.data;
+    if (tracks && (await refusedTrack(campaignId, userId, tracks))) {
+      return invalid(res, 'Every track must be an audio track available to this campaign');
+    }
+    await prisma.$transaction(async (tx) => {
+      await tx.atmospherePlaylist.update({ where: { id: playlistId }, data: { name, shuffle } });
+      if (tracks) {
+        await tx.atmospherePlaylistTrack.deleteMany({ where: { playlistId } });
+        await tx.atmospherePlaylistTrack.createMany({ data: trackRows(tracks).map((t) => ({ ...t, playlistId })) });
+      }
+    });
+    await reorderPlaylist(getSocketInstance(), campaignId, playlistId, userId);
+    return res.json({ playlist: view((await findPlaylist(campaignId, playlistId))!) });
+  } catch (error) {
+    logger.error('Error updating a playlist', { err: error });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to update playlist' });
+  }
+});
+
+/** DELETE /api/campaigns/:campaignId/playlists/:playlistId — delete it; if it is playing, the table goes quiet. */
+router.delete('/:campaignId/playlists/:playlistId', campaignGM, gmActionLimiter, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const { campaignId, playlistId } = req.params;
+    const { count } = await prisma.atmospherePlaylist.deleteMany({ where: { id: playlistId, campaignId } });
+    if (count === 0) return res.status(404).json({ error: 'Not Found', message: 'Playlist not found' });
+    await playlistDeleted(getSocketInstance(), campaignId, playlistId, req.session.userId!);
+    return res.status(204).end();
+  } catch (error) {
+    logger.error('Error deleting a playlist', { err: error });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to delete playlist' });
+  }
+});
+
+export default router;

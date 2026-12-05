@@ -154,7 +154,7 @@ export async function announceVibeSave(
   if (newTrack === oldTrack || !vibeHasTheSoundtrack || playing === newTrack) return;
 
   const volume = await lastAmbientVolume(campaignId);
-  const result = await setCampaignAmbientAudio(io, campaignId, actingUserId, newTrack, { volume });
+  const result = await setCampaignAmbientAudio(io, campaignId, actingUserId, newTrack, { volume, source: 'vibe' });
   if (!result.ok) await setCampaignAmbientAudio(io, campaignId, actingUserId, null, { volume });
 }
 
@@ -214,7 +214,7 @@ export async function switchVibe(io: Server, campaignId: string, actingUserId: s
   let audioNotice: string | undefined;
   const requestedAudio = vibePeriodAudioAssetId(vibePeriod.audio);
   const volume = await lastAmbientVolume(campaignId);
-  const audioResult = await setCampaignAmbientAudio(io, campaignId, actingUserId, requestedAudio, { volume });
+  const audioResult = await setCampaignAmbientAudio(io, campaignId, actingUserId, requestedAudio, { volume, source: 'vibe' });
   if (!audioResult.ok) {
     await setCampaignAmbientAudio(io, campaignId, actingUserId, null, { volume });
     audioNotice = `The "${vibePeriod.name}" period's audio track is unavailable, so the vibe changed without audio`;

@@ -3674,6 +3674,186 @@ paths:
         '500':
           $ref: '#/components/responses/ServerError'
 
+  /api/campaigns/{campaignId}/playlists:
+    get:
+      tags:
+        - Campaigns
+      summary: List the campaign's playlists
+      description: |
+        The GM's playlists of the campaign's audio tracks, each with its tracks
+        in order (GM only). What is playing is not here: it is the
+        `atmosphere.state` socket event.
+      operationId: listPlaylists
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CampaignId'
+      responses:
+        '200':
+          description: The playlists.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  playlists:
+                    type: array
+                    items: { $ref: '#/components/schemas/AtmospherePlaylist' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    post:
+      tags:
+        - Campaigns
+      summary: Make a playlist
+      description: |
+        GM only. Every track must be an audio asset the GM may play in this
+        campaign: one of the campaign's, the GM's own, or the global library's
+        (400 otherwise). At most 100 playlists a campaign and 200 tracks a
+        playlist. `durationSeconds` is what the GM's browser read from the
+        file, used to refuse a "track ended" that comes too early.
+        Shares the GM's table-action limit with the other REST table actions:
+        120 requests a minute per user (429 past it).
+      operationId: createPlaylist
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CampaignId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, tracks]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 80 }
+                shuffle: { type: boolean }
+                tracks:
+                  type: array
+                  maxItems: 200
+                  items:
+                    type: object
+                    required: [assetId]
+                    properties:
+                      assetId: { type: string, format: uuid }
+                      durationSeconds: { type: number, nullable: true }
+      responses:
+        '201':
+          description: Made.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  playlist: { $ref: '#/components/schemas/AtmospherePlaylist' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /api/campaigns/{campaignId}/playlists/{playlistId}:
+    patch:
+      tags:
+        - Campaigns
+      summary: Change a playlist
+      description: |
+        GM only. Rename it, turn shuffle on or off, or replace its tracks in
+        the order sent; any field left out stays. A playlist that is playing
+        goes on with its track and takes the new order (members are sent
+        `atmosphere.state`).
+        Shares the GM's table-action limit with the other REST table actions:
+        120 requests a minute per user (429 past it).
+      operationId: updatePlaylist
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CampaignId'
+        - name: playlistId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, minLength: 1, maxLength: 80 }
+                shuffle: { type: boolean }
+                tracks:
+                  type: array
+                  maxItems: 200
+                  items:
+                    type: object
+                    required: [assetId]
+                    properties:
+                      assetId: { type: string, format: uuid }
+                      durationSeconds: { type: number, nullable: true }
+      responses:
+        '200':
+          description: Changed.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  playlist: { $ref: '#/components/schemas/AtmospherePlaylist' }
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    delete:
+      tags:
+        - Campaigns
+      summary: Delete a playlist
+      description: |
+        GM only. When it is playing, the music stops for everyone.
+        Shares the GM's table-action limit with the other REST table actions:
+        120 requests a minute per user (429 past it).
+      operationId: deletePlaylist
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CampaignId'
+        - name: playlistId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '204':
+          description: Deleted.
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
   /api/campaigns/admin/all:
     get:
       tags:
@@ -16087,6 +16267,21 @@ components:
       description: Items per page (max 100)
 
   schemas:
+    AtmospherePlaylist:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        shuffle: { type: boolean }
+        tracks:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string, format: uuid, description: The playlist track row. }
+              assetId: { type: string, format: uuid }
+              name: { type: string, description: The audio asset's name. }
+              durationSeconds: { type: number, nullable: true }
     InitiativeState:
       type: object
       description: The initiative order, as `initiative.state` sends it.

@@ -1,174 +1,109 @@
+// Modified for Mistwarden on 2026-12-05: plays the server's now-playing state (rewritten)
 /**
  * AtmospherePlayer
  * Ambient Audio
  *
- * Invisible component — manages a hidden HTML5 <audio> element for ambient music.
- * Mounts once at the CampaignPage level so audio persists regardless of panel open state.
+ * Mounts once at the CampaignPage level so audio persists regardless of panel
+ * open state. Plays what the server says the table is playing
+ * (atmosphere.state) through AtmosphereEngine, and shows the Sound on pill
+ * while the browser will not play until a tap.
  *
  * Responsibilities:
- * - Listen for atmosphere.audio.updated WebSocket events and update CampaignContext
- * - Listen for atmosphere.effect.updated WebSocket events and update CampaignContext
- * - Watch activeAtmosphereAudio context state and drive the Audio element (crossfade)
- * - Handle browser autoplay restrictions via one-time click unlock
+ * - Ask for the state and the server's clock on every join and when the page
+ *   is shown again; hand each state to the engine (stores/atmosphereStore)
+ * - Tell the server when a track ends here, which moves the table on
+ *   (Mistwarden: the GM's page is no longer needed for that)
+ * - Tell the server whether this page's sound is on, for the GM's count
+ * - Listen for atmosphere.effect.updated and update CampaignContext
  */
 
-import { useEffect, useRef, useCallback } from 'react';
+import { useEffect, useRef } from 'react';
+import { Volume2, VolumeX } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useWebSocket } from '@/contexts/WebSocketContext';
-import { currentVibeTrack, trackEndTarget } from '@/utils/ambientFallback';
-import type { AtmosphereAudioUpdatedBroadcast, AtmosphereEffectUpdatedBroadcast } from '@/types';
+import { useAtmosphereStore } from '@/stores/atmosphereStore';
+import { AtmosphereEngine } from './atmosphereEngine';
+import type { AtmosphereEffectUpdatedBroadcast, AtmosphereListenersBroadcast, AtmosphereStateBroadcast } from '@/types';
 
-const FADE_DURATION_MS = 1500; // 1.5-second crossfade
-
-// Smoothly interpolate audio.volume from current to target over FADE_DURATION_MS.
-// Calls onDone when complete (or immediately if already at target).
-/**
- * Stop and empty the player. Setting `src` to an empty string makes the
- * browser try to play the page itself (Firefox logs "Invalid URI. Load of
- * media resource failed"); removing the attribute and loading again leaves
- * it with nothing.
- */
-function unloadAudio(audio: HTMLAudioElement): void {
-  audio.pause();
-  audio.removeAttribute('src');
-  audio.load();
-}
-
-function fadeTo(
-  audio: HTMLAudioElement,
-  targetVolume: number,
-  onDone: () => void,
-  signal?: { cancelled: boolean },
-): void {
-  const start = audio.volume;
-  const delta = targetVolume - start;
-
-  if (Math.abs(delta) < 0.001) {
-    audio.volume = targetVolume;
-    onDone();
-    return;
-  }
-
-  const startTime = performance.now();
-
-  function step(now: number) {
-    if (signal?.cancelled) return;
-    const elapsed = now - startTime;
-    const progress = Math.min(elapsed / FADE_DURATION_MS, 1);
-    // Ease-in-out for a more natural feel
-    const eased = progress < 0.5
-      ? 2 * progress * progress
-      : -1 + (4 - 2 * progress) * progress;
-    audio.volume = Math.max(0, Math.min(1, start + delta * eased));
-    if (progress < 1) {
-      requestAnimationFrame(step);
-    } else {
-      audio.volume = targetVolume;
-      onDone();
-    }
-  }
-
-  requestAnimationFrame(step);
+/** Web Audio where the browser has it (every target, Safari 17 included); none in tests. */
+function makeContext(): AudioContext | null {
+  const Ctor = (window as { AudioContext?: typeof AudioContext }).AudioContext;
+  return Ctor ? new Ctor() : null;
 }
 
 export default function AtmospherePlayer() {
-  const { campaign, userRole, currentVibe, activeAtmosphereAudio, updateAtmosphereAudio, updateAtmosphereEffect } = useCampaign();
-  const { socket } = useWebSocket();
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-  // Used to cancel any in-progress fade when a new command arrives
-  const fadeSignalRef = useRef<{ cancelled: boolean }>({ cancelled: false });
+  const { userRole, updateAtmosphereEffect } = useCampaign();
+  const { socket, joinedEpoch } = useWebSocket();
+  const engineRef = useRef<AtmosphereEngine | null>(null);
+  const nowPlaying = useAtmosphereStore((s) => s.nowPlaying);
+  const clockOffset = useAtmosphereStore((s) => s.clockOffset);
+  const blocked = useAtmosphereStore((s) => s.blocked);
 
-  // What the 'ended' listener needs, read at the moment the track finishes.
-  const endStateRef = useRef<{ isGM: boolean; vibeTrackId: string | null; volume: number }>({
-    isGM: false,
-    vibeTrackId: null,
-    volume: 0.5,
-  });
+  // The engine and its two elements, once.
   useEffect(() => {
-    endStateRef.current = {
-      isGM: userRole === 'GM',
-      vibeTrackId: currentVibeTrack(campaign?.vibeSettings, currentVibe),
-      volume: activeAtmosphereAudio?.volume ?? 0.5,
+    const store = useAtmosphereStore.getState();
+    const engine = new AtmosphereEngine({
+      makeAudio: () => new Audio(),
+      makeContext,
+      onEnded: (report) => socket?.emitAtmosphereTrackEnded(report),
+      onBlocked: (isBlocked) => {
+        store.setBlocked(isBlocked);
+        socket?.emitAtmosphereListening(engine.unlocked);
+      },
+      onDuration: store.setDuration,
+    });
+    engineRef.current = engine;
+    const { nowPlaying: known, clockOffset: offset } = useAtmosphereStore.getState();
+    if (known) engine.update(known, offset);
+
+    // Any tap or key on the page turns the sound on, as the pill does.
+    const unlock = () => {
+      if (engine.unlocked) return;
+      void engine.unlock().then((ok) => socket?.emitAtmosphereListening(ok));
     };
-  }, [userRole, campaign?.vibeSettings, currentVibe, activeAtmosphereAudio?.volume]);
+    const events = ['click', 'touchend', 'keydown'] as const;
+    for (const e of events) document.addEventListener(e, unlock, true);
 
-  // ============================================
-  // Initialize audio element once
-  // ============================================
-
-  useEffect(() => {
-    const audio = new Audio();
-    audio.loop = true;
-    audio.volume = 0;
-    audioRef.current = audio;
-
-    return () => unloadAudio(audio);
-  }, []);
-
-  // ============================================
-  // A finished one-shot falls back to the vibe's track
-  // ============================================
-  //
-  // Only a non-looping track can end. The GM's client answers for the table:
-  // it re-asserts the current vibe's track, or clears the finished one from
-  // the stored state so a late joiner does not start it from the top. If the
-  // GM's browser is closed when the track ends, the table stays quiet until
-  // they are back, which is the price of the server not hearing audio.
-
-  useEffect(() => {
-    const audio = audioRef.current;
-    if (!audio || !socket) return;
-    const onEnded = () => {
-      const { isGM, vibeTrackId, volume } = endStateRef.current;
-      const target = trackEndTarget(isGM, vibeTrackId);
-      if (target) {
-        socket.emitAtmosphereAudioSet({ assetId: target.assetId, volume, loop: true });
-      }
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible') return;
+      socket?.emitAtmosphereStateRequest();
+      void engine.wake();
     };
-    audio.addEventListener('ended', onEnded);
-    return () => audio.removeEventListener('ended', onEnded);
+    document.addEventListener('visibilitychange', onVisible);
+
+    return () => {
+      for (const e of events) document.removeEventListener(e, unlock, true);
+      document.removeEventListener('visibilitychange', onVisible);
+      engine.dispose();
+      engineRef.current = null;
+    };
   }, [socket]);
 
-  // ============================================
-  // Autoplay unlock helper
-  // ============================================
-
-  const tryPlay = useCallback((audio: HTMLAudioElement) => {
-    const promise = audio.play();
-    if (promise !== undefined) {
-      promise.catch(() => {
-        // Autoplay blocked — attach a one-time click listener to unlock
-        const unlock = () => {
-          audio.play().catch(() => {});
-        };
-        document.addEventListener('click', unlock, { once: true });
-      });
-    }
-  }, []);
-
-  // ============================================
-  // WebSocket: atmosphere.audio.updated
-  // ============================================
+  // Nothing of one campaign's music is left for the next.
+  useEffect(() => () => useAtmosphereStore.getState().reset(), []);
 
   useEffect(() => {
     if (!socket) return;
-
-    const handleAudioUpdated = (data: AtmosphereAudioUpdatedBroadcast) => {
-      if (data.assetId && data.audioUrl) {
-        updateAtmosphereAudio({
-          assetId: data.assetId,
-          audioUrl: data.audioUrl,
-          volume: data.volume,
-          loop: data.loop,
-        });
-      } else {
-        updateAtmosphereAudio(null);
-      }
+    const onState = (data: AtmosphereStateBroadcast) => useAtmosphereStore.getState().setNowPlaying(data.state, data.serverNow);
+    const onListeners = (data: AtmosphereListenersBroadcast) => useAtmosphereStore.getState().setListeners(data);
+    socket.onAtmosphereState(onState);
+    socket.onAtmosphereListeners(onListeners);
+    return () => {
+      socket.off('atmosphere.state', onState);
+      socket.off('atmosphere.listeners', onListeners);
     };
+  }, [socket]);
 
-    socket.onAtmosphereAudioUpdated(handleAudioUpdated);
-    return () => socket.off('atmosphere.audio.updated', handleAudioUpdated);
-  }, [socket, updateAtmosphereAudio]);
+  // The state and the server's clock, on every join (the first and after a drop).
+  useEffect(() => {
+    if (!socket || joinedEpoch === 0) return;
+    socket.emitAtmosphereStateRequest();
+    if (engineRef.current) socket.emitAtmosphereListening(engineRef.current.unlocked);
+  }, [socket, joinedEpoch]);
+
+  useEffect(() => {
+    engineRef.current?.update(nowPlaying, clockOffset);
+  }, [nowPlaying, clockOffset]);
 
   // ============================================
   // WebSocket: atmosphere.effect.updated
@@ -185,53 +120,25 @@ export default function AtmospherePlayer() {
     return () => socket.off('atmosphere.effect.updated', handleEffectUpdated);
   }, [socket, updateAtmosphereEffect]);
 
-  // ============================================
-  // Drive the Audio element from context state
-  // ============================================
+  const playing = !!nowPlaying?.assetId && nowPlaying.pausedAt === null;
+  if (!blocked || !playing) return null;
 
-  useEffect(() => {
-    const audio = audioRef.current;
-    if (!audio) return;
-
-    // Cancel any in-progress fade
-    fadeSignalRef.current.cancelled = true;
-    const signal = { cancelled: false };
-    fadeSignalRef.current = signal;
-
-    if (!activeAtmosphereAudio) {
-      // Stop — fade out then clear src
-      fadeTo(audio, 0, () => {
-        if (signal.cancelled) return;
-        unloadAudio(audio);
-      }, signal);
-      return;
-    }
-
-    const { audioUrl, volume, loop } = activeAtmosphereAudio;
-    audio.loop = loop;
-
-    // Normalize URL for comparison (relative path vs window.origin + path)
-    const normalizedNew = audioUrl.startsWith('http')
-      ? audioUrl
-      : window.location.origin + audioUrl;
-
-    if (audio.src === normalizedNew) {
-      // Same track — just update volume
-      fadeTo(audio, volume, () => {}, signal);
-    } else {
-      // New track — fade out current, swap, fade in
-      fadeTo(audio, 0, () => {
-        if (signal.cancelled) return;
-        audio.pause();
-        audio.src = audioUrl;
-        audio.load();
-        audio.volume = 0;
-        tryPlay(audio);
-        fadeTo(audio, volume, () => {}, signal);
-      }, signal);
-    }
-  }, [activeAtmosphereAudio, tryPlay]);
-
-  // Invisible — no DOM output
-  return null;
+  // The browser waits for a tap: one tap here starts both players and Web Audio.
+  return (
+    <div
+      role="status"
+      className="fixed left-1/2 top-[66px] z-[60] flex -translate-x-1/2 items-center gap-2.5 rounded-full border border-brand/50 bg-paper/95 py-2 pl-3.5 pr-2 text-sm text-ink shadow-lg"
+    >
+      <VolumeX className="size-[18px] shrink-0 text-brand-ink" aria-hidden="true" />
+      <span>{userRole === 'GM' ? 'Music is playing' : 'The GM is playing music'}</span>
+      <button
+        type="button"
+        onClick={() => { void engineRef.current?.unlock().then((ok) => socket?.emitAtmosphereListening(ok)); }}
+        className="touch-hit inline-flex h-9 items-center gap-1.5 rounded-full bg-brand px-3.5 text-[0.8125rem] font-semibold text-brand-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+      >
+        <Volume2 className="size-[15px]" aria-hidden="true" />
+        Sound on
+      </button>
+    </div>
+  );
 }

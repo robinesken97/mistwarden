@@ -14,29 +14,36 @@ import { render } from '@testing-library/react';
 class RecordingAudio {
   loop = true;
   volume = 0;
+  preload = '';
+  paused = true;
+  currentTime = 0;
   assigned: string[] = [];
   removed = 0;
-  private current = '';
-  get src() { return this.current; }
+  private current: string | null = null;
+  get src() { return this.current ?? ''; }
   set src(value: string) { this.assigned.push(value); this.current = value; }
-  removeAttribute(name: string) { if (name === 'src') { this.removed += 1; this.current = ''; } }
+  getAttribute(name: string) { return name === 'src' ? this.current : null; }
+  removeAttribute(name: string) { if (name === 'src') { this.removed += 1; this.current = null; } }
   addEventListener() {}
   removeEventListener() {}
-  pause() {}
+  pause() { this.paused = true; }
   load() {}
-  play() { return Promise.resolve(); }
+  play() { this.paused = false; return Promise.resolve(); }
 }
 const created: RecordingAudio[] = [];
 vi.stubGlobal('Audio', class extends RecordingAudio { constructor() { super(); created.push(this); } });
 
 vi.mock('@/contexts/CampaignContext', () => ({
-  useCampaign: () => ({
-    campaign: { id: 'c1', vibeSettings: {} }, userRole: 'PLAYER', currentVibe: null,
-    activeAtmosphereAudio: null, updateAtmosphereAudio: vi.fn(), updateAtmosphereEffect: vi.fn(),
-  }),
+  useCampaign: () => ({ userRole: 'PLAYER', updateAtmosphereEffect: vi.fn() }),
 }));
 vi.mock('@/contexts/WebSocketContext', () => ({
-  useWebSocket: () => ({ socket: { onAtmosphereAudioUpdated: vi.fn(), onAtmosphereEffectUpdated: vi.fn(), off: vi.fn(), emitAtmosphereAudioSet: vi.fn() } }),
+  useWebSocket: () => ({
+    socket: {
+      onAtmosphereState: vi.fn(), onAtmosphereListeners: vi.fn(), onAtmosphereEffectUpdated: vi.fn(), off: vi.fn(),
+      emitAtmosphereStateRequest: vi.fn(), emitAtmosphereListening: vi.fn(), emitAtmosphereTrackEnded: vi.fn(),
+    },
+    joinedEpoch: 1,
+  }),
 }));
 
 import AtmospherePlayer from '../AtmospherePlayer';
@@ -45,7 +52,9 @@ it('never sets an empty address, on the page or when it leaves', () => {
   const { unmount } = render(<AtmospherePlayer />);
   unmount();
 
-  const audio = created[created.length - 1];
-  expect(audio.assigned).not.toContain('');
-  expect(audio.removed).toBeGreaterThan(0);
+  expect(created.length).toBeGreaterThan(0);
+  for (const audio of created) {
+    expect(audio.assigned).not.toContain('');
+    expect(audio.removed).toBeGreaterThan(0);
+  }
 });

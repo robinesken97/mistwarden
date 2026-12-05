@@ -80,7 +80,22 @@ beforeAll(async () => {
       },
     },
   });
+  // Mistwarden, 2026-12-05: a playlist of both tracks.
+  await prisma.atmospherePlaylist.create({
+    data: {
+      campaignId: sourceId, name: 'Crypt', shuffle: true,
+      tracks: { create: [{ assetId: ambientTrackId, position: 0, durationSeconds: 61 }, { assetId: nightTrackId, position: 1 }] },
+    },
+  });
 });
+
+/** The imported campaign's playlists, each as its name, shuffle and tracks' assets. */
+async function importedPlaylists(campaignId: string) {
+  return (await prisma.atmospherePlaylist.findMany({
+    where: { campaignId },
+    include: { tracks: { orderBy: { position: 'asc' } } },
+  })).map((p) => ({ name: p.name, shuffle: p.shuffle, tracks: p.tracks.map((t) => [t.assetId, t.durationSeconds]) }));
+}
 
 afterAll(async () => {
   await prisma.asset.deleteMany({ where: { uploadedById: userId } });
@@ -106,6 +121,9 @@ describe('a campaign exported with audio', () => {
     const vibe = campaign.vibeSettings as unknown as Vibe;
     expect(vibe.periods.map((p) => [p.name, p.audio])).toEqual([['Day', null], ['Night', byName['crickets.ogg']]]);
     expect(vibe.atmosphereAudio).toEqual({ assetId: byName['rain.ogg'], volume: 0.3, loop: false });
+    expect(await importedPlaylists(result.campaignId)).toEqual([
+      { name: 'Crypt', shuffle: true, tracks: [[byName['rain.ogg'], 61], [byName['crickets.ogg'], null]] },
+    ]);
     expect(result.warnings).toEqual([]);
   });
 });
@@ -126,6 +144,9 @@ describe('a campaign exported without audio', () => {
     expect(result.warnings).toEqual([
       "The archive holds no track for the atmosphere's Night period, so it has none. Export with Include audio assets ticked to bring tracks across.",
       'The archive holds no file for the ambient track, so none is playing. Export with Include audio assets ticked to bring it across.',
+      'The archive holds no file for the tracks rain, crickets of the playlist "Crypt", so they were left out. Export with Include audio assets ticked to bring tracks across.',
     ]);
+    // The playlist itself comes across, empty, for the GM to fill again.
+    expect(await importedPlaylists(result.campaignId)).toEqual([{ name: 'Crypt', shuffle: true, tracks: [] }]);
   });
 });
