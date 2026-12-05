@@ -20,8 +20,8 @@
 //
 // Mistwarden, 2026-12-05: the panel's head stays put and the list scrolls
 // under it: the Library's tall header (map tile, Scenes and its count, a
-// line about it, the back or fold button), a Scenes | Templates tab row as
-// the Library's Manager | Templates, Import UVTT | Create scene, and the
+// line about it, the back or fold button), Scenes | Templates as tiles like
+// the Library's, Import UVTT | Create scene, and the
 // search, which applies to the tab shown. On the
 // Scenes tab up to six pinned scenes come first as tiles, each with Show
 // (Set active) and its pin, which unpins it; the pins are stored on the
@@ -825,8 +825,8 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
   );
 
   const tabs = [
-    { id: 'scenes', label: 'Scenes' },
-    { id: 'templates', label: 'Templates', count: templates.length },
+    { id: 'scenes', label: 'Scenes', icon: MapIcon },
+    { id: 'templates', label: 'Templates', icon: LayoutTemplate, count: templates.length },
   ] as const;
   const tabKey = (e: KeyboardEvent<HTMLDivElement>) => {
     const next = tabKeyTarget(e.key, tabs.findIndex((t) => t.id === tab), tabs.length);
@@ -853,9 +853,9 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
             <SlideOverHeader title="Scenes" count={scenes.length} countLabel={`${scenes.length} scenes`} />
           </PanelTabsContext.Provider>
 
-          {/* As the Library's Manager | Templates row (LibraryTabs): a line across the panel. */}
-          <div className="mt-1 border-b border-ink/10">
-            <div role="tablist" aria-label="Scenes or templates" onKeyDown={tabKey} className="flex gap-5 px-u16">
+          {/* As the Library's Tokens · Creatures · Spells · Items tiles (LibraryTabs), the line 14 px under them. */}
+          <div className="border-b border-ink/10 pb-3.5">
+            <div role="tablist" aria-label="Scenes or templates" onKeyDown={tabKey} className="mx-3 grid grid-cols-2 gap-2">
               {tabs.map((t) => {
                 const on = t.id === tab;
                 return (
@@ -869,12 +869,15 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
                     tabIndex={on ? 0 : -1}
                     onClick={() => setTab(t.id)}
                     className={cn(
-                      'touch-hit -mb-px flex items-center whitespace-nowrap border-b-2 pb-[9px] text-[13.5px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
-                      on ? 'border-brand font-semibold text-ink' : 'border-transparent font-medium text-ink-secondary hover:text-ink',
+                      'flex h-[62px] min-w-0 flex-col items-center justify-center gap-[5px] whitespace-nowrap rounded-[14px] border text-[12.5px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
+                      on ? 'border-brand bg-brand/18 font-semibold text-brand-ink' : 'border-ink/14 bg-ink/4 font-medium text-ink-secondary hover:bg-ink/8 hover:text-ink',
                     )}
                   >
-                    {t.label}
-                    {'count' in t && <span className="ml-1.5 rounded-full bg-ink/10 px-u8 py-0.5 text-xs font-medium tabular-nums text-warm-gray">{t.count}</span>}
+                    <t.icon className="w-5 h-5 shrink-0" aria-hidden="true" />
+                    <span className="flex items-center">
+                      {t.label}
+                      {'count' in t && <span className="ml-1.5 rounded-full bg-ink/10 px-1.5 text-[11px] font-medium leading-4 tabular-nums text-warm-gray">{t.count}</span>}
+                    </span>
                   </button>
                 );
               })}
