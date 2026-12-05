@@ -79,7 +79,7 @@ const headings = () => screen.getAllByRole('heading', { level: 3 }).map((h) => h
 it('groups the scenes under their folders, in the order sent, and folds a folder', async () => {
   render(<MapManager isOpen onClose={() => {}} />);
   await screen.findByText('Room 2');
-  expect(headings()).toEqual(['Scenes', 'Tavern', 'Room 2', 'Room 10', 'Gatehouse', 'Templates']);
+  expect(headings()).toEqual(['Tavern', 'Room 2', 'Room 10', 'Gatehouse']);
   const arc = screen.getByRole('button', { name: 'Arc C, 2 scenes' });
   expect(arc).toHaveAttribute('aria-expanded', 'true');
   // A subfolder sits inside its parent's block, under the parent's one line; a top-level folder does not.
@@ -121,15 +121,20 @@ it('moves a scene to a folder typed in Move to folder…', async () => {
   await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Move Tavern' })).toBeNull());
 });
 
-it('searches scenes and templates in every folder by name, showing each hit\'s folder', async () => {
+it('searches the tab shown, scenes or templates, in every folder by name, showing each hit\'s folder', async () => {
   render(<MapManager isOpen onClose={() => {}} />);
   await screen.findByText('Room 2');
   fireEvent.click(screen.getByRole('button', { name: 'Act I, 2 scenes' }));
-  fireEvent.change(screen.getByRole('searchbox', { name: 'Search scenes and templates' }), { target: { value: 'room 1' } });
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Search scenes' }), { target: { value: 'room 1' } });
   const results = screen.getByRole('region', { name: 'Search results' });
   expect(within(results).getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Results', 'Room 10']);
   expect(within(results).getByText('Act I/Arc C')).toBeInTheDocument();
-  fireEvent.change(screen.getByRole('searchbox', { name: 'Search scenes and templates' }), { target: { value: 'crypt' } });
+  // A template is not a scene: the Scenes tab does not find it.
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Search scenes' }), { target: { value: 'crypt' } });
+  expect(within(screen.getByRole('region', { name: 'Search results' })).queryByText('Crypt template')).toBeNull();
+  // The Templates tab does, and keeps the words typed.
+  fireEvent.click(screen.getByRole('tab', { name: /^Templates/ }));
+  expect(screen.getByRole('searchbox', { name: 'Search templates' })).toHaveValue('crypt');
   expect(within(screen.getByRole('region', { name: 'Search results' })).getByText('Crypt template')).toBeInTheDocument();
   expect(screen.getByText('Act II')).toBeInTheDocument();
 });

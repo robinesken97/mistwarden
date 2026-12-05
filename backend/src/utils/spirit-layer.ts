@@ -815,7 +815,7 @@ export const MAP_FIELDS_SENT_TO_EVERYONE = [
 
 /** Decided for each recipient by filterMapData; MapFieldsDecided says what each may be. */
 export const MAP_FIELDS_DECIDED_PER_RECIPIENT = [
-  'tokens', 'wallSegments', 'lights', 'fogData', 'spiritLayerUrl', 'annotations', 'folder', 'sortIndex',
+  'tokens', 'wallSegments', 'lights', 'fogData', 'spiritLayerUrl', 'annotations', 'folder', 'sortIndex', 'pinnedAt',
 ] as const satisfies readonly (keyof MapRow)[];
 
 /**
@@ -858,6 +858,8 @@ interface MapFieldsDecided {
   folder: string | null;
   /** Its place in the GM's Scenes panel; null for anyone else. */
   sortIndex: number | null;
+  /** When the GM pinned it to the top of their Scenes panel; null for anyone else. */
+  pinnedAt: Date | null;
 }
 
 /** The fields decided for one recipient, every one of the list's and nothing else. */
@@ -938,6 +940,7 @@ export function filterMapData(
     annotations: [],
     folder: userRole === 'GM' ? mapData.folder : null,
     sortIndex: userRole === 'GM' ? mapData.sortIndex : null,
+    pinnedAt: userRole === 'GM' ? mapData.pinnedAt : null,
   };
   return { ...mapFieldsSentToEveryone(mapData), ...decided };
 }

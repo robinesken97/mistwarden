@@ -1465,6 +1465,7 @@ _Sent to: map readers are every member while the map is the one the campaign is 
 | `map.changed` | Members the handler picks | `shared.ts` |
 | `map.deleted` | Map readers | `maps.ts` |
 | `map.pinged` | Map readers | `pings.ts` |
+| `map:pinned` | Members the handler picks | `maps.ts` |
 | `map:settings:updated` | Map readers | `maps.ts` |
 | `pong` | The sender | `events.ts` |
 | `presence.state` | The campaign; the sender | `events.ts` |

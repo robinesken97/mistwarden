@@ -15,7 +15,8 @@ import {
   lightListChangeReachesPlayers, lightReachesPlayers, lightRemovalSentTo, lightsReplacedSentTo, lightsSentTo, MAP_SELECT_SENT_TO_EVERYONE,
   wallChangeReachesPlayers, wallChangeSentTo, wallListChangeReachesPlayers, wallSentTo, wallsReplacedSentTo, wallsSentTo,
 } from '../utils/spirit-layer';
-import { bestEffort, emitCharacterUpdated, emitToMapReaders, emitToMapReadersAs, getSocketInstance } from '../websocket/utils';
+import { bestEffort, campaignSockets, emitCharacterUpdated, emitToMapReaders, emitToMapReadersAs, getSocketInstance } from '../websocket/utils';
+import type { AuthenticatedSocket } from '../websocket/auth';
 import { coupledCharacter, conditionsThroughSheet, tokensFollowSheetConditions } from '../utils/sheetConditions';
 import { normalizeAssetUrl, extractAssetId } from '../utils/asset-urls';
 import { storedFilePath } from '../utils/storedPath';
@@ -61,7 +62,7 @@ import { cellOnMap, isHexGrid } from '../utils/tokenCentre';
 import { loadFogState, applyWsFogOperation, broadcastFogState, type Token, broadcastMapData, resendSightAfterChange, fogFits, FogTooLargeError } from '../websocket/shared';
 import { FolderOrderSchema, FolderPlaceSchema } from '../validators/folders';
 import { inFolderOrder, mapSiblings, orderedFolders, placement, type FolderPlace } from '../utils/folders';
-import { MapSideSchema, GridSizeSchema, GridTypeSchema, GridOffsetSchema, GRID_FRAME_SELECT, FeetPerSquareSchema, DrawnBackgroundSchema, DuplicateMapSchema, GridColorSchema, GridOpacitySchema, GridLineWidthSchema, MAP_LIMITS, MAP_NAME_TOO_LONG_MESSAGE, MAP_IMAGE_NOT_A_MAP_PICTURE_MESSAGE, SPIRIT_LAYER_NOT_A_MAP_PICTURE_MESSAGE, dimensionProblem, wallOutsideMap, lightOutsideMap, geometryRegion, WALL_OUTSIDE_MAP_MESSAGE, LIGHT_OUTSIDE_MAP_MESSAGE, GEOMETRY_MARGIN_SQUARES, tooManyTokensMessage } from '../validators/maps';
+import { MapSideSchema, GridSizeSchema, GridTypeSchema, GridOffsetSchema, GRID_FRAME_SELECT, FeetPerSquareSchema, DrawnBackgroundSchema, DuplicateMapSchema, GridColorSchema, GridOpacitySchema, GridLineWidthSchema, MAP_LIMITS, MAP_NAME_TOO_LONG_MESSAGE, MAP_IMAGE_NOT_A_MAP_PICTURE_MESSAGE, SPIRIT_LAYER_NOT_A_MAP_PICTURE_MESSAGE, dimensionProblem, wallOutsideMap, lightOutsideMap, geometryRegion, WALL_OUTSIDE_MAP_MESSAGE, LIGHT_OUTSIDE_MAP_MESSAGE, GEOMETRY_MARGIN_SQUARES, tooManyTokensMessage, MAX_PINNED_SCENES } from '../validators/maps';
 
 /**
  * The largest UVTT file accepted. The picture travels as base64 text, about
@@ -204,6 +205,38 @@ async function tellMapReaders(campaignId: string, mapId: string, event: string, 
   } catch (err) {
     logger.warn('Map change not broadcast', { err, event, mapId });
   }
+}
+
+export const PIN_LIMIT_MESSAGE = `At most ${MAX_PINNED_SCENES} scenes can be pinned. Unpin one first.`;
+export const TEMPLATE_NOT_PINNED_MESSAGE = 'A template cannot be pinned.';
+class PinLimitReached extends Error {}
+
+/**
+ * A scene's pin time after `pinned`, inside the edit's transaction: kept when
+ * it was pinned already, so re-pinning keeps its place; a new pin counts the
+ * campaign's others under a lock of the campaign's pins, so two pins at once
+ * cannot both pass the limit.
+ */
+async function pinnedAtAfter(tx: Prisma.TransactionClient, campaignId: string, mapId: string, pinned: boolean): Promise<Date | null> {
+  if (!pinned) return null;
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`scene-pins:${campaignId}`}))`;
+  const { pinnedAt } = await tx.map.findUniqueOrThrow({ where: { id: mapId }, select: { pinnedAt: true } });
+  if (pinnedAt) return pinnedAt;
+  const others = await tx.map.count({ where: { campaignId, pinnedAt: { not: null }, id: { not: mapId } } });
+  if (others >= MAX_PINNED_SCENES) throw new PinLimitReached(PIN_LIMIT_MESSAGE);
+  return new Date();
+}
+
+/**
+ * MAP:PINNED — a scene was pinned or unpinned, sent to the campaign's GM
+ * sockets alone (a pin is the GM's), so every GM page shows the same pins.
+ */
+async function tellGmsPinned(campaignId: string, mapId: string, pinnedAt: Date | null): Promise<void> {
+  await bestEffort('map:pinned', async () => {
+    for (const s of await campaignSockets(getSocketInstance(), campaignId)) {
+      if ((s as unknown as AuthenticatedSocket).role === 'GM') s.emit('map:pinned', { mapId, pinnedAt });
+    }
+  });
 }
 
 /**
@@ -495,6 +528,7 @@ router.get('/', campaignMember, async (req: AuthenticatedRequest, res: Response)
         // The GM's alone, never a player's (filterMapData).
         folder: role === 'GM',
         sortIndex: role === 'GM',
+        pinnedAt: role === 'GM',
       },
       orderBy: { createdAt: 'desc' },
     });
@@ -1131,7 +1165,7 @@ const MAP_EDIT_LOCKED_READ = {
 router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { campaignId, id } = req.params;
-    const { name, width, height, gridSize, gridType, gridOffsetX, gridOffsetY, imageUrl, spiritLayerUrl, feetPerSquare, diagonalRule, lightingEnabled, fogEnabled, globalIllumination, explorationEnabled, snapTokens, gridColor, gridOpacity, gridLineWidth, folder, position } = req.body;
+    const { name, width, height, gridSize, gridType, gridOffsetX, gridOffsetY, imageUrl, spiritLayerUrl, feetPerSquare, diagonalRule, lightingEnabled, fogEnabled, globalIllumination, explorationEnabled, snapTokens, gridColor, gridOpacity, gridLineWidth, folder, position, pinned } = req.body;
 
     // Fetch the map to verify it exists and belongs to campaign
     const existingMap = await prisma.map.findUnique({
@@ -1308,6 +1342,13 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
     if (!place.success) {
       return res.status(400).json({ error: 'Validation Error', message: place.error.issues[0]?.message ?? 'Invalid folder' });
     }
+    // Pinned to the top of the GM's Scenes panel: a scene's, never a template's.
+    if (pinned !== undefined && typeof pinned !== 'boolean') {
+      return res.status(400).json({ error: 'Validation Error', message: 'pinned must be a boolean' });
+    }
+    if (pinned === true && existingMap.isTemplate) {
+      return res.status(409).json({ error: 'Conflict', message: TEMPLATE_NOT_PINNED_MESSAGE });
+    }
     if (gridColor !== undefined) updateData.gridColor = gridColor;
     if (gridOpacity !== undefined) updateData.gridOpacity = gridOpacity;
     if (gridLineWidth !== undefined) updateData.gridLineWidth = gridLineWidth;
@@ -1341,6 +1382,7 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
     const { updatedMap, before, moved } = await withMapsLocked([id], async (tx) => {
       const current = await tx.map.findUniqueOrThrow({ where: { id }, select: MAP_EDIT_LOCKED_READ });
       Object.assign(updateData, await placement(existingMap, place.data, (to) => mapSiblings(tx, existingMap, to)));
+      if (pinned !== undefined) updateData.pinnedAt = await pinnedAtAfter(tx, campaignId, id, pinned);
       const size = (field: 'width' | 'height' | 'gridSize') =>
         typeof updateData[field] === 'number' ? (updateData[field] as number) : current[field];
       const kx = (size('width') * size('gridSize')) / (current.width * current.gridSize);
@@ -1400,6 +1442,10 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
       if (moved.areasScaled > 0) await resendAreas(campaignId, id);
     }
 
+    if (existingMap.pinnedAt?.getTime() !== updatedMap.pinnedAt?.getTime()) {
+      await tellGmsPinned(campaignId, id, updatedMap.pinnedAt);
+    }
+
     // Any per-map flag or grid look change reaches every connected client at
     // once, as one event carrying all of them, so a client never holds a stale one.
     const settingsSent = ['lightingEnabled', 'fogEnabled', 'globalIllumination', 'explorationEnabled', 'gridColor', 'gridOpacity', 'gridLineWidth'] as const;
@@ -1428,6 +1474,7 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
 
     return res.status(200).json({ map: updatedMap });
   } catch (error) {
+    if (error instanceof PinLimitReached) return res.status(409).json({ error: 'Conflict', message: error.message });
     logger.error('Error updating map', { err: error });
     return res.status(500).json({
       error: 'Internal Server Error',
