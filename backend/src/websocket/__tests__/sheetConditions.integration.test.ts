@@ -195,6 +195,17 @@ describe('a condition set on a coupled token', () => {
     expect(await stored(mapB, 'hero-b')).toEqual([]);
   });
 
+  it('makes a sheet opened before it out of date, so saving that sheet cannot take it off', async () => {
+    const opened = (await owner.get(`/api/characters/${heroId}`)).body.character;
+    expect((await gm.put(tokenUrl(mapA, 'hero')).send({ conditions: ['Prone'] })).status).toBe(200);
+
+    // The editor saves its whole sheet, from before the mark, with an unrelated change.
+    const save = await owner.put(`/api/characters/${heroId}`).send({ data: { ...opened.data, age: '31' }, updatedAt: opened.updatedAt });
+    expect(save.status).toBe(409);
+    expect((await storedSheet()).conditions).toEqual(['prone']);
+    expect(await stored(mapA, 'hero')).toEqual(['Prone']);
+  });
+
   it("reaches the other players live, in the map they are sent: a hidden token not at all, an obscured one without them", async () => {
     const table = await server.connectAndAuth(otherCookie, campaignId);
     type Pushed = { mapId: string; mapData: { tokens: SentToken[] } };
