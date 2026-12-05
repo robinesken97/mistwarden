@@ -57,7 +57,7 @@ import TableTour from '@/components/campaign/TableTour';
 import SessionPanels from '@/components/campaign/SessionPanels';
 import DesktopTable from '@/components/campaign/DesktopTable';
 import { TableHosts, type TableParts } from '@/components/campaign/tableHosts';
-import { InPanelContext, PanelTabsContext } from '@/components/ui/SlideOver';
+import { InPanelContext, PanelCloseContext, PanelTabsContext } from '@/components/ui/SlideOver';
 import { closeLibrary, openLibrary, useTableChrome } from '@/stores/tableChromeStore';
 import { type SessionToolKey } from '@/components/campaign/SessionToolbar';
 import { CampaignStatus } from '@/types';
@@ -136,6 +136,7 @@ function CampaignPageContent() {
   // Scenes, the Library tab's panels and Documents: shown in the panel slot,
   // or a sheet on a compact layout (DesktopTable).
   const library = useTableChrome((s) => s.library);
+  const libraryClose = useTableChrome((s) => s.libraryClose);
   // The token in the quick editor, with the map it was opened on, which its
   // saves name: the map on screen can change under it (the table moved from
   // elsewhere, the map being prepared deleted).
@@ -285,6 +286,7 @@ function CampaignPageContent() {
     // The Library panel: each library's content, drawn in the panel slot (wide) or a sheet (compact).
     library: (
       <InPanelContext.Provider value={true}>
+      <PanelCloseContext.Provider value={libraryClose}>
         {userRole === 'GM' && <MapManager isOpen={library === 'scenes'} onClose={closeLibrary} />}
         {/* The Library tab: one header, its sub-tabs under it (LibraryTabs). */}
         <PanelTabsContext.Provider value={{ title: 'Library', subtitle: "Your campaign's collection", icon: LibraryBig, tabs: <LibraryTabs isGM={userRole === 'GM'} /> }}>
@@ -302,6 +304,7 @@ function CampaignPageContent() {
         </PanelTabsContext.Provider>
         {/* Every member reads what is shared; the GM also shares (the server checks). */}
         <CampaignDocumentsPanel isOpen={library === 'documents'} onClose={closeLibrary} campaignId={campaign.id} isGM={userRole === 'GM'} />
+      </PanelCloseContext.Provider>
       </InPanelContext.Provider>
     ),
   };

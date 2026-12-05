@@ -4,7 +4,7 @@
 import { describe, it, expect, vi, beforeAll } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { AnimatePresence, MotionConfig } from 'framer-motion';
-import SlideOver, { InPanelContext, SlideOverClose, SlideOverTitle } from '../SlideOver';
+import SlideOver, { InPanelContext, PanelCloseContext, SlideOverClose, SlideOverHeader, SlideOverTitle } from '../SlideOver';
 import Modal from '../Modal';
 import { waitForDialogFocus } from '@/test/dialogFocus';
 import { LayoutProvider } from '@/contexts/LayoutContext';
@@ -275,5 +275,36 @@ describe('in a page panel (InPanelContext)', () => {
     expect(onClose).toHaveBeenCalledTimes(2);
     rerender(inPanel(onClose, false));
     expect(screen.queryByRole('region', { name: 'Scenes' })).toBeNull();
+  });
+});
+
+describe("a Library header's close (PanelCloseContext)", () => {
+  const header = (kind: { back: string } | 'fold' | null, onClose = vi.fn()) => (
+    <InPanelContext.Provider value={true}>
+      <PanelCloseContext.Provider value={kind}>
+        <SlideOver open onClose={onClose}>
+          <SlideOverHeader title="Spell Library" />
+        </SlideOver>
+      </PanelCloseContext.Provider>
+    </InPanelContext.Provider>
+  );
+
+  it('goes back to the tab under it, named on the button', () => {
+    const onClose = vi.fn();
+    render(header({ back: 'Initiative' }, onClose));
+    const back = screen.getByRole('button', { name: 'Back to Initiative' });
+    expect(back).toHaveTextContent('Initiative');
+    fireEvent.click(back);
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it('folds the panel when no tab is under it', () => {
+    render(header('fold'));
+    expect(screen.getByRole('button', { name: 'Fold panel' })).toBeInTheDocument();
+  });
+
+  it('keeps its X elsewhere', () => {
+    render(header(null));
+    expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument();
   });
 });

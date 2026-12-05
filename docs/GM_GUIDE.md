@@ -58,7 +58,7 @@ Once inside the campaign, choose **Settings** in the top bar (an icon on a table
 
 Campaign Settings and the other side panels, Spirit Layer, Atmosphere and the token editor, close the same way: press **Escape**, click **Close** (the **×** at the top of the panel, at least 44 pixels square on a phone or a tablet) or click outside the panel. While one is open, Tab moves only among its controls. A window a panel opens, such as **Invite Player**, closes alone on Escape and leaves the panel open.
 
-The **Scenes**, **Library** (**Tokens** with **Manager** and **Templates**, **Creatures**, **Spells**, **Items**) and **Documents** panels open in the panel beside the tab column on a wide screen, where the map and the tabs stay usable: **Escape** inside the panel or its **×** closes it, and the tab that was open shows again; pressing a tab shows that tab, and pressing **Library** again closes it (it reopens on the sub-tab you used last). On a tablet or a phone they open as a sheet over the map, which also closes on a tap above it or the browser's Back.
+The **Scenes**, **Library** (**Tokens** with **Manager** and **Templates**, **Creatures**, **Spells**, **Items**) and **Documents** panels open in the panel beside the tab column on a wide screen, where the map and the tabs stay usable: **Escape** inside the panel or the button at its top right closes it, and the tab that was open shows again: the button reads **← Initiative** (the name of that tab), or shows the fold icon when no tab was open; pressing a tab shows that tab, and pressing **Library** again closes it (it reopens on the sub-tab you used last). On a tablet or a phone they open as a sheet over the map, which also closes on a tap above it or the browser's Back.
 
 ### The guided tour
 
