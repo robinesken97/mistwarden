@@ -113,9 +113,9 @@ describe('POST /api/spells/import-markdown', () => {
     ]);
   });
 
-  it('imports with no campaign under the tag, and updates in place when run again', async () => {
+  it('imports with no campaign under the tag, and updates in place when run again, leaving an unchanged spell alone', async () => {
     const first = await importFile(admin.agent, {});
-    expect(first.body.counts).toEqual({ imported: 2, updated: 0, skipped: 1, errors: 0 });
+    expect(first.body.counts).toEqual({ imported: 2, updated: 0, unchanged: 0, skipped: 1, errors: 0 });
     const before = await imported();
     expect(before[0]).toMatchObject({
       name: `Frost Bloom ${run}`, campaignId: null, createdById: null, level: 2, school: 'Evocation', range: '90 feet',
@@ -123,10 +123,12 @@ describe('POST /api/spells/import-markdown', () => {
     });
 
     const again = await importFile(admin.agent, { markdown: FILE.replace(spell(`Frost Bloom ${run}`), spell(`Frost Bloom ${run}`, '120 feet')) });
-    expect(again.body.counts).toEqual({ imported: 0, updated: 2, skipped: 1, errors: 0 });
+    expect(again.body.counts).toEqual({ imported: 0, updated: 1, unchanged: 1, skipped: 1, errors: 0 });
     const after = await imported();
     expect(after.map((s) => s.id)).toEqual(before.map((s) => s.id));
     expect(after[0].range).toBe('120 feet');
+    // Rime Step's content did not change, so neither did its updatedAt.
+    expect(after[1].updatedAt).toEqual(before[1].updatedAt);
   });
 
   it('keeps one of an SRD spell\'s name beside it, listed after the imported one', async () => {

@@ -97,6 +97,7 @@ the session.
 | Player-visible tools (`set_current_map`, `show_gallery_picture`, `share_document`) | no | no | yes | no |
 | Change named fields of a character sheet | no | only this account's own characters | no | yes, anyone's |
 | Clear every area of a map | no | yes | no | yes |
+| Give a character an item (`give_item`) | no | yes | no | no |
 
 The switches add up: `COGM=1` with `ALLOW_ANY_EDIT=1` lets edits reach
 anything, but on the map the players see only with `PLAYER_VISIBLE=1` too.
@@ -165,12 +166,14 @@ Every delete also needs a recent backup (below), whatever the switches.
   (mode 0600), naming the file in its answer. Another member's character
   needs `MISTWARDEN_MCP_ALLOW_ANY_EDIT=1`; co-GM mode alone reaches only this
   account's own.
-- **Instance data.** `import_creatures_markdown` and `import_spells_markdown`
-  write to the instance's library, which every campaign of the instance sees,
+- **Instance data.** `import_creatures_markdown`, `import_spells_markdown`
+  and `import_items_markdown` write to the instance's library, which every campaign of the instance sees,
   and need a platform admin. They read a Markdown file under the file root and
   are dry runs unless the call passes `dryRun: false`. `create_backup` does
   not cover them: the way back is `delete_imported_creatures` /
-  `delete_imported_spells` for the same source tag, which need `confirm: true`.
+  `delete_imported_spells` / `delete_imported_items` for the same source tag,
+  which need `confirm: true`. Deleting imported items leaves a campaign's
+  override of one in place, as an item of its own.
 - **Bounded calls.** One tool call makes at most 100 requests to Mistwarden
   (`update_tokens` takes up to 90 changes, `delete_walls` up to 95 ids), and
   reads the campaign and the map once.
@@ -234,6 +237,9 @@ Creatures and spells: `search_creatures`, `get_creature`, `place_creature`
 (the creature's size only while the campaign's `useCreatureSize` is on, else
 1×1),
 `list_spells`, `get_spell`.
+Items: `search_items` (name, kind, rarity; hidden items only as the GM sees
+them), `get_item`, `give_item` (adds the item to a 5E character's inventory,
+or more of it; needs `MISTWARDEN_MCP_COGM=1`).
 Spell areas: `place_area`, `place_spell_area` (the spell's area as the server
 stores it, or shape and size given), `list_areas`, `remove_area`,
 `clear_areas`. Exploration: `reset_exploration`.
@@ -245,8 +251,8 @@ Characters: `update_character` (named fields; own characters with co-GM, anyone'
 Dice: `roll_dice` (a secret roll needs no switch).
 Local files: `list_files`, `search_files`, `read_file`.
 Instance library (platform admins): `import_creatures_markdown`,
-`import_spells_markdown`, `delete_imported_creatures`,
-`delete_imported_spells`, `match_token_pictures`.
+`import_spells_markdown`, `import_items_markdown`, `delete_imported_creatures`,
+`delete_imported_spells`, `delete_imported_items`, `match_token_pictures`.
 Backup: `create_backup`.
 Table, with co-GM or player-visible: `send_chat`, `send_whisper`,
 `start_combat`, `next_turn`, `end_combat`, `add_to_initiative`,

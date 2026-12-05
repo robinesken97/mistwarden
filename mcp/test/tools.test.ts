@@ -151,6 +151,30 @@ describe('instance imports', () => {
   });
 });
 
+describe('items', () => {
+  const CHAR = 'cccccccc-0000-4000-8000-000000000009';
+  const ITEM = 'eeeeeeee-0000-4000-8000-000000000001';
+  const give = { [`POST /api/campaigns/${C}/characters/${CHAR}/inventory`]: () => ({ message: 'Item given', added: true, quantity: 2, character: { data: {} } }) };
+
+  it('gives an item only in co-GM mode, without echoing the sheet', async () => {
+    const off = harness({}, give);
+    expect((await off.call('give_item', { campaignId: C, characterId: CHAR, itemId: ITEM, quantity: 2 })).text).toMatch(/MISTWARDEN_MCP_COGM/);
+    expect(off.sent(`POST /api/campaigns/${C}/characters/${CHAR}/inventory`)).toEqual([]);
+    const on = harness({ coGm: true }, give);
+    const r = await on.call('give_item', { campaignId: C, characterId: CHAR, itemId: ITEM, quantity: 2 });
+    expect(JSON.parse(r.text)).toEqual({ message: 'Item given', added: true, quantity: 2 });
+    expect(on.sent(`POST /api/campaigns/${C}/characters/${CHAR}/inventory`)[0].body).toEqual({ itemId: ITEM, quantity: 2 });
+  });
+
+  it('imports items as a dry run unless asked otherwise', async () => {
+    await mkdir(path.join(dir, 'files'));
+    await writeFile(path.join(dir, 'files', 'gear.md'), '## Reed Rope\n');
+    const h = harness({}, { 'POST /api/items/import-markdown': (b) => ({ dryRun: b?.dryRun, rows: [] }) });
+    await h.call('import_items_markdown', { path: 'gear.md', sourceTag: 'mcp-test' });
+    expect(h.sent('POST /api/items/import-markdown').map((c) => c.body?.dryRun)).toEqual([true]);
+  });
+});
+
 describe('update_character', () => {
   const CHAR = 'cccccccc-0000-4000-8000-000000000001';
   const ME = 'dddddddd-0000-4000-8000-000000000001';

@@ -54,6 +54,7 @@ import {
   prepareCreature,
   prepareTokenTemplate,
   prepareSpell,
+  prepareItem,
   importedGameSystem,
   label,
   type SkippedItem,
@@ -319,24 +320,25 @@ async function readListEntry(
   archivePath: string,
   entry: ArchiveEntry,
   total: UnpackedTotal,
-  kind: SkippedKind,
+  kind: SkippedKind | null,
   what: string,
   report: ImportReport,
   limit: { max: number; one: string; many: string }
 ): Promise<unknown> {
+  // A list the import window has no kind for (items) says what it left out among the warnings.
+  const leftOut = (name: string, reason: string) => (kind ? report.skip(kind, name, reason) : report.warn(`Left out ${name}: ${reason}`));
   let text: string;
   try {
     text = await readEntryText(archivePath, entry, total);
   } catch (error) {
     if (!(error instanceof NestedTooDeepError)) throw error;
-    report.skip(kind, `${what} in the archive`, NESTED_TOO_DEEP_REASON);
+    leftOut(`${what} in the archive`, NESTED_TOO_DEEP_REASON);
     return [];
   }
   const cut = jsonListCut(text, limit.max);
   if (cut?.cutAt == null) return parseEntryText(text, entry, report);
   const over = cut.items - limit.max;
-  report.skip(
-    kind,
+  leftOut(
     `${over.toLocaleString('en-US')} ${over === 1 ? limit.one : limit.many}`,
     `An archive can carry ${limit.max.toLocaleString('en-US')} ${limit.many}. These were the last in its list.`
   );
@@ -979,6 +981,37 @@ export async function importCampaign(
                 const row = prepareSpell(raw, report);
                 return row ? { ...row, id: randomUUID(), createdById: importingUserId, campaignId: newCampaignId } : null;
               }, (data: Prisma.SpellTemplateCreateManyInput[]) => tx.spellTemplate.createMany({ data }));
+            }
+          }
+
+          // The campaign's own items, overrides relinked to this server's instance item of the
+          // same source and name where there is one, else kept as items of their own.
+          const itemsEntry = directory.files.find((f) => f.path === 'items/items.json');
+          if (itemsEntry) {
+            const itemsRaw = await readListEntry(archivePath, itemsEntry, total, null, 'Items', report,
+              { max: IMPORT_LIMITS.MAX_ITEMS, one: 'item', many: 'items' });
+            if (Array.isArray(itemsRaw)) {
+              const relinked = new Set<string>();
+              const rows: Prisma.ItemTemplateCreateManyInput[] = [];
+              for (const raw of itemsRaw) {
+                const item = prepareItem(raw, report);
+                if (!item) continue;
+                let baseItemId: string | null = null;
+                if (item.base) {
+                  const base = await tx.itemTemplate.findFirst({
+                    where: { campaignId: null, source: item.base.source, name: { equals: item.base.name, mode: 'insensitive' } },
+                    select: { id: true },
+                  });
+                  if (base && !relinked.has(base.id)) {
+                    baseItemId = base.id;
+                    relinked.add(base.id);
+                  } else {
+                    report.warn(`Item "${item.row.name}": this server has no "${item.base.name}" of ${item.base.source} for it to stand in for, so it is an item of its own.`);
+                  }
+                }
+                rows.push({ ...item.row, id: randomUUID(), createdById: importingUserId, campaignId: newCampaignId, baseItemId });
+              }
+              await inBatches(rows, (row) => row as Prisma.ItemTemplateCreateManyInput, (data) => tx.itemTemplate.createMany({ data }));
             }
           }
 

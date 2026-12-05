@@ -313,6 +313,8 @@ tags:
     description: Creature template library — SRD and custom creatures, favorites, seeding
   - name: Spells
     description: Spell Library — the SRD 5.1 spells an administrator imports, the server's own spells, and each campaign's own, with an area the AoE tool places (Mistwarden)
+  - name: Items
+    description: Item Library — the server's items (imported from Markdown or an administrator's) and each campaign's own, its overrides and hidden items, and giving an item to a character (Mistwarden)
   - name: Token Templates
     description: Reusable token configurations savable per-campaign and copyable across campaigns the GM owns
   - name: Walls & Lighting
@@ -11265,6 +11267,13 @@ paths:
                   description: A heading's text, with or without its `#`s.
                 dryRun:
                   type: boolean
+                stopAtHeadings:
+                  type: array
+                  maxItems: 50
+                  items:
+                    type: string
+                    maxLength: 200
+                  description: Headings, in any case, where an item's text ends, such as a section of rules after a list's last item.
       responses:
         '200':
           description: What was imported, or would be in a dry run
@@ -11469,6 +11478,9 @@ paths:
                   updated:
                     type: integer
                     description: SRD spells already stored, rewritten from Open5e and the parser.
+                  unchanged:
+                    type: integer
+                    description: SRD spells already stored as Open5e and the parser give them; not written, so their updatedAt stays.
                   rejected:
                     type: integer
                     description: Spells the library would refuse, left out.
@@ -11518,8 +11530,9 @@ paths:
         limits included, is listed with each reason, never cut.
 
         A spell of the tag and name (case and punctuation aside) already
-        stored is updated in place, keeping its id. One of an SRD spell's name
-        is a spell of its own; a name means the imported one. `dryRun`
+        stored is updated in place, keeping its id, or left alone when its
+        content is unchanged (`unchanged`; its updatedAt stays). One of an SRD
+        spell's name is a spell of its own; a name means the imported one. `dryRun`
         reports the same and writes nothing. One import or SRD seed at a time,
         under a lock.
       operationId: importSpellMarkdown
@@ -11563,6 +11576,7 @@ paths:
                     properties:
                       imported: { type: integer }
                       updated: { type: integer }
+                      unchanged: { type: integer }
                       skipped: { type: integer }
                       errors: { type: integer }
                   rows:
@@ -11577,7 +11591,7 @@ paths:
                           type: string
                         status:
                           type: string
-                          enum: [imported, updated, skipped, error]
+                          enum: [imported, updated, unchanged, skipped, error]
                         reason:
                           type: string
                           description: Why a heading was skipped.
@@ -11835,6 +11849,468 @@ paths:
       responses:
         '200':
           description: Deleted
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  # ============================================
+  # ITEM LIBRARY ENDPOINTS
+  # ============================================
+
+  /api/items/import-markdown:
+    post:
+      tags: [Items]
+      summary: Import items from a Markdown file
+      description: |
+        Read the items of one Markdown file and store them with no campaign,
+        which every campaign lists, under `source` `custom:<sourceTag>`.
+        **Platform admins only.** Players read everything of one but its
+        description, as for imported spells; the item routes cannot change
+        them, only a campaign's override can (`POST …/items/{itemId}/override`).
+
+        Two shapes are read. A table whose header has a name column (`Name`,
+        `Armor`, `Item` or `Goods`) and `Cost`, with any of `Damage`,
+        `Weight`, `Properties`, `Armor Class`, `Strength`, `Stealth`; tables
+        printed side by side are read per half. Its kind comes from the
+        nearest heading above (armor, weapons, gear, tools, mounts, vehicles,
+        trade goods); a table under any other heading is skipped and listed. A
+        row with a name alone, or in bold or italics, is the subtype of the
+        rows below it. And an entry: a heading followed by a type line
+        `<Kind>[ (<detail>)], <rarity>[ (requires attunement[ by …])]`, plain,
+        in italics or itself a heading, its text up to the next entry or a
+        shallower heading, or at one named in `stopAtHeadings`; the type line
+        may also follow a name in capitals on the heading itself. Several
+        rarities, or "rarity varies", are stored as `varies`, the subtype
+        keeping the book's words. A type line whose kind the library has not
+        is refused and ends the entry before it. A cost or weight that is no
+        price or weight is stored as none, with a warning; a row priced per day
+        or the like with no weight (a service) is skipped.
+
+        An item of the tag and name (case and punctuation aside) already
+        stored is updated in place, keeping its id, or left alone when its
+        content is unchanged (`unchanged`). `dryRun` reports the same and
+        writes nothing. One import at a time, under a lock.
+      operationId: importItemMarkdown
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [markdown, sourceTag]
+              additionalProperties: false
+              properties:
+                markdown:
+                  type: string
+                  maxLength: 900000
+                sourceTag:
+                  type: string
+                  pattern: '^[a-z0-9][a-z0-9-]{0,31}$'
+                  description: Read in lower case.
+                dryRun:
+                  type: boolean
+      responses:
+        '200':
+          description: What was imported, or would be in a dry run
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  sourceTag:
+                    type: string
+                  dryRun:
+                    type: boolean
+                  counts:
+                    type: object
+                    properties:
+                      imported: { type: integer }
+                      updated: { type: integer }
+                      unchanged: { type: integer }
+                      skipped: { type: integer }
+                      errors: { type: integer }
+                  rows:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        line:
+                          type: integer
+                          description: The table row's or the entry heading's line in the file.
+                        name:
+                          type: string
+                        status:
+                          type: string
+                          enum: [imported, updated, unchanged, skipped, error]
+                        reason:
+                          type: string
+                        errors:
+                          type: array
+                          items: { type: string }
+                        warnings:
+                          type: array
+                          items: { type: string }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/items/imported/{sourceTag}:
+    delete:
+      tags: [Items]
+      summary: Delete the items imported under a source tag
+      description: '**Platform admins only.** Deletes every item with no campaign whose source is `custom:<sourceTag>`. A campaign''s override of one stays, as an item of its own (`baseItemId` null).'
+      operationId: deleteImportedItems
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: sourceTag
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  sourceTag:
+                    type: string
+                  deleted:
+                    type: integer
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/items:
+    post:
+      tags: [Items]
+      summary: Add an item of the server's own
+      description: An item with no campaign, which every campaign lists; never hidden. Platform admins only. 409 when the server has an item of its own of that name, in any case.
+      operationId: createInstanceItem
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ItemInput'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ItemTemplate'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /api/items/{itemId}:
+    parameters:
+      - $ref: '#/components/parameters/ItemId'
+    put:
+      tags: [Items]
+      summary: Change an item of the server's own
+      description: Any fields of `ItemInput`, none required. Platform admins only. An imported item or a campaign's answers 404.
+      operationId: updateInstanceItem
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ItemInput'
+      responses:
+        '200':
+          description: Changed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ItemTemplate'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    delete:
+      tags: [Items]
+      summary: Delete an item of the server's own
+      description: Platform admins only. An imported item or a campaign's answers 404. A campaign's override of it stays, as an item of its own.
+      operationId: deleteInstanceItem
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Deleted
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/campaigns/{campaignId}/items:
+    parameters:
+      - $ref: '#/components/parameters/CampaignId'
+    get:
+      tags: [Items]
+      summary: List the items a member is shown
+      description: >-
+        The server's items and this campaign's own, by name, without
+        descriptions. An instance item the campaign overrides is left out; its
+        override is listed. A hidden item is listed for the GM, and for a
+        member one of whose characters in the campaign links to it (or to its
+        base); for anyone else it is not there. Any member.
+      operationId: listCampaignItems
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: The items
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ItemSummary'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [Items]
+      summary: Add a campaign item
+      description: GM only; `hidden` keeps it from the players. 409 when the campaign has an item of that name, in any case.
+      operationId: createCampaignItem
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ItemInput'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ItemTemplate'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /api/campaigns/{campaignId}/items/{itemId}:
+    parameters:
+      - $ref: '#/components/parameters/CampaignId'
+      - $ref: '#/components/parameters/ItemId'
+    get:
+      tags: [Items]
+      summary: Read one item in full
+      description: >-
+        Any member, for an item the list shows them; any other answers 404. An
+        instance item the campaign overrides answers as its override. An item
+        imported from Markdown (`source` `custom:<tag>`), an override of one
+        included, comes with `description` null for anyone but the campaign's
+        GM and a platform admin.
+      operationId: getCampaignItem
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: The item
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ItemTemplate'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Items]
+      summary: Change a campaign item
+      description: Any fields of `ItemInput`, none required. GM only; an override is the campaign's to change. The server's items and another campaign's answer 404.
+      operationId: updateCampaignItem
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ItemInput'
+      responses:
+        '200':
+          description: Changed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ItemTemplate'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    delete:
+      tags: [Items]
+      summary: Delete a campaign item
+      description: GM only. Deleting an override puts the server's item back in its place. Sheets keep their copied rows.
+      operationId: deleteCampaignItem
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Deleted
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/campaigns/{campaignId}/items/{itemId}/override:
+    parameters:
+      - $ref: '#/components/parameters/CampaignId'
+      - $ref: '#/components/parameters/ItemId'
+    post:
+      tags: [Items]
+      summary: Override a server item in the campaign
+      description: >-
+        GM only. Copies the server's item into the campaign, every field and
+        its `source` kept, with `baseItemId` naming it; the campaign then lists
+        and reads the copy in its place, to change with `PUT`. 409 when the
+        campaign overrides it already (the answer's `itemId` names that one).
+      operationId: overrideCampaignItem
+      security:
+        - cookieAuth: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                hidden:
+                  type: boolean
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ItemTemplate'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /api/campaigns/{campaignId}/characters/{characterId}/inventory:
+    parameters:
+      - $ref: '#/components/parameters/CampaignId'
+      - name: characterId
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags: [Items]
+      summary: Give a character an item
+      description: >-
+        GM only, to a 5E character of the campaign whose owner is a member. Adds
+        an inventory row copied from the item (name, weight, `value` =
+        `costCp` / 100 gp, equippable for weapons, armor and shields,
+        attunement, a short note) and linked to it (`libraryItemId`, the
+        override's base where there is one; `libraryAppliedId`;
+        `librarySyncedAt`), or adds to the quantity of the row already linked
+        to the same item. Written under the character's row lock; the sheet
+        is checked against its schema (500 rows at most) and sent as
+        `character.updated`. updatedAt moves, so a save from an editor opened
+        before answers 409. A hidden item becomes visible to the character's
+        player.
+      operationId: giveCampaignItem
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [itemId]
+              properties:
+                itemId:
+                  type: string
+                  format: uuid
+                quantity:
+                  type: integer
+                  minimum: 1
+                  maximum: 10000
+                  default: 1
+      responses:
+        '200':
+          description: Given
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                  added:
+                    type: boolean
+                    description: True for a new row, false for more of one held.
+                  quantity:
+                    type: integer
+                  character:
+                    type: object
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -15182,6 +15658,12 @@ components:
       required: true
       schema:
         type: string
+    ItemId:
+      name: itemId
+      in: path
+      required: true
+      schema:
+        type: string
     CampaignId:
       name: campaignId
       in: path
@@ -15408,6 +15890,66 @@ components:
           nullable: true
         element:
           type: string
+    ItemInput:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, maxLength: 100 }
+        kind:
+          type: string
+          enum: [weapon, armor, shield, gear, tool, mount, vehicle, trade, wondrous, potion, ring, rod, scroll, staff, wand]
+          default: gear
+        subtype: { type: string, nullable: true, maxLength: 300 }
+        rarity:
+          type: string
+          nullable: true
+          enum: [common, uncommon, rare, very rare, legendary, artifact, varies]
+          description: Null for a mundane item.
+        requiresAttunement: { type: boolean }
+        attunementNote: { type: string, nullable: true, maxLength: 300 }
+        costCp: { type: integer, nullable: true, minimum: 0, description: 'In copper pieces; a 5E sheet''s value is costCp / 100 gp.' }
+        weightLb: { type: number, nullable: true, minimum: 0 }
+        damage: { type: string, nullable: true, maxLength: 300 }
+        properties: { type: array, maxItems: 20, items: { type: string, maxLength: 100 } }
+        armorClass: { type: string, nullable: true, maxLength: 300 }
+        strengthReq: { type: integer, nullable: true, minimum: 1, maximum: 30 }
+        stealthDisadvantage: { type: boolean }
+        description: { type: string, maxLength: 20000 }
+        hidden: { type: boolean, description: 'A campaign item only: kept from players until a character of theirs links to it.' }
+    ItemSummary:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        source: { type: string, description: '`custom:<tag>` for an import (and an override of one), else `custom`.' }
+        gameSystem: { type: string, nullable: true }
+        campaignId: { type: string, nullable: true }
+        kind: { type: string }
+        subtype: { type: string, nullable: true }
+        rarity: { type: string, nullable: true }
+        requiresAttunement: { type: boolean }
+        attunementNote: { type: string, nullable: true }
+        costCp: { type: integer, nullable: true }
+        weightLb: { type: number, nullable: true }
+        damage: { type: string, nullable: true }
+        properties: { type: array, items: { type: string } }
+        armorClass: { type: string, nullable: true }
+        strengthReq: { type: integer, nullable: true }
+        stealthDisadvantage: { type: boolean }
+        hidden: { type: boolean }
+        baseItemId: { type: string, nullable: true, description: 'The server item this campaign item overrides.' }
+        updatedAt: { type: string, format: date-time }
+    ItemTemplate:
+      allOf:
+        - $ref: '#/components/schemas/ItemSummary'
+        - type: object
+          properties:
+            description:
+              type: string
+              nullable: true
+              description: Null for an item imported from Markdown, read by anyone but the GM or a platform admin.
+            createdById: { type: string, nullable: true }
+            createdAt: { type: string, format: date-time }
     SpellTemplate:
       allOf:
         - $ref: '#/components/schemas/SpellSummary'

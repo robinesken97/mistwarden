@@ -1,0 +1,221 @@
+/**
+ * The Item Library's Markdown reader. Every item here is invented for the
+ * test; none is any book's.
+ */
+
+import { readItemMarkdown, readCost, SKIPPED_TABLE_NO_KIND, SKIPPED_SERVICE } from '../itemMarkdown';
+
+const items = (md: string) => readItemMarkdown(md).flatMap((r) => (r.status === 'item' ? [r] : []));
+
+describe('tables', () => {
+  const GEAR = [
+    '## Tinker Supplies',
+    '',
+    '### Gnomish Armor Table',
+    '',
+    '| Armor | Cost | Armor Class (AC) | Strength | Stealth | Weight |',
+    '| :--- | :--- | :--- | :---: | :--- | :--- |',
+    '| **Light Armor** | | | | | |',
+    '| Corkweave | 7 gp | 11 + Dex modifier | — | Disadvantage | 6 lb. |',
+    '| *Heavy Armor* | | | | | |',
+    '| Brass shell | 1,200 gp | 17 | Str 14 | Disadvantage | 70 lb. |',
+    '| Shield | 10 gp | +2 | — | — | 6 lb. |',
+    '',
+    '### Gnomish Weapons Table',
+    '',
+    '| Name | Cost | Damage | Weight | Properties |',
+    '| --- | --- | --- | --- | --- |',
+    '| **Simple Melee Weapons** | | | | |',
+    '| Cog flail | 4 sp | 1d6 bludgeoning | 1 1/2 lb. | Light, thrown (range 10/30) |',
+    '',
+    '### Gnomish Gear',
+    '',
+    '| Item | Cost | Weight | Item | Cost | Weight |',
+    '| --- | --- | --- | --- | --- | --- |',
+    '| **Springs** | | | Wind-up mouse | 2 cp | — |',
+    '| Coil spring | 1 sp | 1/2 lb. | Barrel organ | $\\times 3$ | 5 lb. (full) |',
+    '| Leaf spring | 2 sp | 1 lb. | | | |',
+    '| Brass lens | 5 gp | — | | | |',
+    '',
+    '### Tinker Breakfasts',
+    '',
+    '| Item | Cost |',
+    '| --- | --- |',
+    '| Gear porridge | 3 cp |',
+  ].join('\n');
+
+  it('reads each row with the kind of the heading above and the subtype of the group row above', () => {
+    const read = items(GEAR);
+    const by = Object.fromEntries(read.map((r) => [r.name, r.item]));
+    expect(by.Corkweave).toMatchObject({ kind: 'armor', subtype: 'Light Armor', costCp: 700, weightLb: 6, armorClass: '11 + Dex modifier', strengthReq: null, stealthDisadvantage: true });
+    expect(by['Brass shell']).toMatchObject({ kind: 'armor', subtype: 'Heavy Armor', costCp: 120_000, strengthReq: 14 });
+    expect(by.Shield).toMatchObject({ kind: 'shield', armorClass: '+2' });
+    expect(by['Cog flail']).toMatchObject({ kind: 'weapon', subtype: 'Simple Melee Weapons', costCp: 40, weightLb: 1.5, damage: '1d6 bludgeoning', properties: ['Light', 'thrown (range 10/30)'] });
+  });
+
+  it('reads tables printed side by side as one per half, a group ending where the names stop running in order', () => {
+    const by = Object.fromEntries(items(GEAR).map((r) => [r.name, r]));
+    expect(by['Coil spring'].item).toMatchObject({ kind: 'gear', subtype: 'Springs', costCp: 10, weightLb: 0.5 });
+    expect(by['Leaf spring'].item.subtype).toBe('Springs');
+    expect(by['Brass lens'].item.subtype).toBeNull();
+    expect(by['Wind-up mouse'].item).toMatchObject({ costCp: 2, weightLb: null, subtype: null });
+    // A cost that is no price is stored as none, and said.
+    expect(by['Barrel organ'].item).toMatchObject({ costCp: null, weightLb: 5 });
+    expect(by['Barrel organ'].warnings).toEqual([expect.stringMatching(/^Cost "× 3" is no price/)]);
+  });
+
+  it('skips a table under a heading that names no kind of item, and says so', () => {
+    const rows = readItemMarkdown(GEAR);
+    expect(rows.find((r) => r.status === 'skipped')).toMatchObject({ name: 'Tinker Breakfasts', reason: SKIPPED_TABLE_NO_KIND });
+    expect(rows.some((r) => r.name === 'Gear porridge')).toBe(false);
+  });
+
+  it('keeps a row out of order in its group when the group goes on below it, and skips a service priced per day', () => {
+    const md = [
+      '### Marsh Gear',
+      '| Item | Cost | Weight |',
+      '| --- | --- | --- |',
+      '| **Reed pipes** | | |',
+      '| Alto pipe | 2 gp | 1 lb. |',
+      '| Tenor pipe | 3 gp | 1 lb. |',
+      '| Bass pipe | 4 gp | 2 lb. |',
+      '| Whistle pipe | 1 gp | — |',
+      '| Bog boots | 1 gp | 3 lb. |',
+      '| Bog boots, tall | 2 gp | 4 lb. |',
+      '| Peat (per day) | 1 cp | 5 lb. |',
+      '| Dock mooring (per day) | 5 sp | — |',
+    ].join('\n');
+    const read = readItemMarkdown(md);
+    const sub = Object.fromEntries(read.flatMap((r) => (r.status === 'item' ? [[r.name, r.item.subtype]] : [])));
+    expect(sub).toEqual({
+      'Alto pipe': 'Reed pipes', 'Tenor pipe': 'Reed pipes', 'Bass pipe': 'Reed pipes', 'Whistle pipe': 'Reed pipes',
+      'Bog boots': null, 'Bog boots, tall': null, 'Peat (per day)': null,
+    });
+    expect(read.find((r) => r.name === 'Dock mooring (per day)')).toMatchObject({ status: 'skipped', reason: SKIPPED_SERVICE });
+  });
+
+  it('reads coins to copper', () => {
+    expect([readCost('5 cp'), readCost('3 sp'), readCost('2 ep'), readCost('1,500 gp'), readCost('1 pp'), readCost('—'), readCost('a favour')])
+      .toEqual([5, 30, 100, 150_000, 1000, null, undefined]);
+  });
+});
+
+describe('entries', () => {
+  const ENTRIES = [
+    '## ITEMS OF THE MARSH',
+    '',
+    'Some words about the marsh, no item.',
+    '',
+    '## LANTERN OF THE MOSS-KING',
+    '',
+    '*Wondrous item, uncommon (requires attunement by a druid)*',
+    '',
+    'It glows green.',
+    '',
+    '## Lantern Colours',
+    '',
+    '| d4 | Colour |',
+    '| --- | --- |',
+    '| 1 | Teal |',
+    '',
+    '## REED BLADE, +1, +2, OR +3',
+    '',
+    'Weapon (any sword), uncommon (+1), rare (+2), or very rare (+3)',
+    '',
+    'A blade of fused reeds.',
+    '',
+    '## BOG CHARM',
+    '',
+    '## Ring, rarity varies (requires attunement)',
+    '',
+    'A ring of peat.',
+    '',
+    '### Wobbling Barrel',
+    '',
+    '*Huge contraption, legendary*',
+    '',
+    'Rolls on its own.',
+    '',
+    '#### TOAD SHIELD',
+    'Armor (shield), common',
+    'It croaks.',
+    '',
+    '# Next Chapter',
+    '',
+    'Not the shield\'s.',
+  ].join('\n');
+
+  it('reads a heading followed by a type line as an item, its text up to the next entry', () => {
+    const lantern = items(ENTRIES).find((r) => r.name === 'Lantern of the Moss-King')!;
+    expect(lantern.item).toMatchObject({
+      kind: 'wondrous', subtype: 'Wondrous item', rarity: 'uncommon', requiresAttunement: true, attunementNote: 'by a druid',
+    });
+    // The table under a heading of its own is the lantern's: no entry starts there.
+    expect(lantern.item.description).toContain('It glows green.');
+    expect(lantern.item.description).toContain('| 1 | Teal |');
+    expect(lantern.warnings).toEqual([expect.stringMatching(/runs over 1 heading/)]);
+  });
+
+  it('stores several rarities, or rarity varies, as varies', () => {
+    const by = Object.fromEntries(items(ENTRIES).map((r) => [r.name, r.item]));
+    expect(by['Reed Blade, +1, +2, or +3']).toMatchObject({
+      kind: 'weapon', subtype: 'Weapon (any sword), uncommon (+1), rare (+2), or very rare (+3)', rarity: 'varies', requiresAttunement: false,
+    });
+    expect(by['Bog Charm']).toMatchObject({ kind: 'ring', subtype: 'Ring, rarity varies', rarity: 'varies', requiresAttunement: true, attunementNote: null, description: 'A ring of peat.' });
+  });
+
+  it('reads a type line written as a heading', () => {
+    expect(items(ENTRIES).find((r) => r.name === 'Bog Charm')?.item.description).toBe('A ring of peat.');
+  });
+
+  it('refuses an entry whose type line names no kind of item, which ends the entry before it', () => {
+    const rows = readItemMarkdown(ENTRIES);
+    expect(rows.find((r) => r.name === 'Wobbling Barrel')).toMatchObject({ status: 'error', errors: [expect.stringMatching(/no kind of item.*"Huge contraption"/)] });
+    expect(items(ENTRIES).find((r) => r.name === 'Bog Charm')?.item.description).not.toContain('Rolls');
+  });
+
+  it('ends an entry at a shallower heading, and reads a shield', () => {
+    const shield = items(ENTRIES).find((r) => r.name === 'Toad Shield')!;
+    expect(shield.item).toMatchObject({ kind: 'shield', rarity: 'common', description: 'It croaks.' });
+    expect(readItemMarkdown(ENTRIES).map((r) => r.name)).toEqual([
+      'Lantern of the Moss-King', 'Reed Blade, +1, +2, or +3', 'Bog Charm', 'Wobbling Barrel', 'Toad Shield',
+    ]);
+  });
+});
+
+describe('a book whose headings are all of one level', () => {
+  const BOOK = [
+    '## MARSH LANTERN',
+    '',
+    'Wondrous item, common',
+    '',
+    'It glows.',
+    '',
+    '## BOG BEAD Potion, uncommon',
+    '',
+    'Tastes of peat.',
+    '',
+    '## REED ROD',
+    '',
+    'Rod. rare',
+    '',
+    'Bends in the wind.',
+    '',
+    '## MARSH LORE',
+    '',
+    'A section of rules after the last item, no item of its own.',
+  ].join('\n');
+
+  it('reads a name in capitals and its type line on one heading, and a full stop misread for the comma', () => {
+    const by = Object.fromEntries(items(BOOK).map((r) => [r.name, r.item]));
+    expect(by['Marsh Lantern'].description).toBe('It glows.');
+    expect(by['Bog Bead']).toMatchObject({ kind: 'potion', subtype: 'Potion', rarity: 'uncommon', description: 'Tastes of peat.' });
+    expect(by['Reed Rod']).toMatchObject({ kind: 'rod', rarity: 'rare' });
+  });
+
+  it('runs the last item over what follows, unless a stop heading ends it', () => {
+    expect(items(BOOK).find((r) => r.name === 'Reed Rod')?.item.description).toContain('section of rules');
+    const rod = readItemMarkdown(BOOK, { stopAtHeadings: ['marsh lore'] }).find((r) => r.name === 'Reed Rod');
+    expect(rod).toMatchObject({ status: 'item', warnings: [], item: { description: 'Bends in the wind.' } });
+  });
+});

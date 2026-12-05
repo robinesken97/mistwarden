@@ -148,6 +148,7 @@ model User {
   characterTemplates  CharacterTemplate[]    @relation("CharacterTemplateAuthor")
   creatureTemplates   CreatureTemplate[]     @relation("CreatureTemplateAuthor")
   spellTemplates      SpellTemplate[]        @relation("SpellTemplateAuthor")
+  itemTemplates       ItemTemplate[]         @relation("ItemTemplateAuthor")
   personalNotes       PersonalNote[]
   diceMacros          DiceMacro[]
   mapExplorations     MapExploration[]
@@ -267,6 +268,7 @@ model Campaign {
   creatureTemplates  CreatureTemplate[]
   creatureFavorites  CreatureFavorite[]
   spellTemplates     SpellTemplate[]
+  itemTemplates      ItemTemplate[]
   tokenTemplates     TokenTemplate[]
   personalNotes      PersonalNote[]
   diceMacros         DiceMacro[]
@@ -948,6 +950,60 @@ model SpellTemplate {
   @@index([source])
   @@index([name])
   @@index([createdById])
+}
+
+// ============================================
+// ITEM LIBRARY (instance and campaign items)
+// ============================================
+
+/// An item of the Item Library: the instance's (campaignId null: imported or
+/// an administrator's) or a campaign's own (its GM's), services/itemLibrary.ts.
+model ItemTemplate {
+  id                  String         @id @default(uuid())
+  name                String
+  /// "custom:<tag>" for one imported from Markdown, "custom" for every other; an override keeps its base's
+  source              String         @default("custom")
+  gameSystem          GameSystem?
+  /// Null for an instance item, set for a campaign's own
+  campaignId          String?
+  campaign            Campaign?      @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  createdById         String?
+  createdBy           User?          @relation("ItemTemplateAuthor", fields: [createdById], references: [id], onDelete: SetNull)
+  /// weapon, armor, shield, gear, tool, mount, vehicle, trade, wondrous, potion, ring, rod, scroll, staff, wand (validators/items.ts)
+  kind                String         @default("gear")
+  /// "Martial melee", "Light armor", "Wondrous item (boots)"
+  subtype             String?
+  /// common … artifact, or varies; null for a mundane item
+  rarity              String?
+  requiresAttunement  Boolean        @default(false)
+  /// "by a cleric"
+  attunementNote      String?
+  /// In copper pieces, so sorting and sums are exact; a 5E sheet's value is gp (costCp / 100)
+  costCp              Int?
+  weightLb            Float?
+  /// "1d8 slashing"
+  damage              String?
+  properties          String[]       @default([])
+  /// "11 + Dex modifier (max 2)"
+  armorClass          String?
+  strengthReq         Int?
+  stealthDisadvantage Boolean        @default(false)
+  description         String         @default("")
+  /// A campaign item players are not shown until a character of theirs holds it
+  hidden              Boolean        @default(false)
+  /// The instance item this campaign item stands in for in its campaign; null once that one is deleted
+  baseItemId          String?
+  baseItem            ItemTemplate?  @relation("ItemOverride", fields: [baseItemId], references: [id], onDelete: SetNull)
+  overrides           ItemTemplate[] @relation("ItemOverride")
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+
+  @@unique([campaignId, baseItemId])
+  @@index([campaignId])
+  @@index([source])
+  @@index([name])
+  @@index([createdById])
+  @@index([baseItemId])
 }
 
 // ============================================

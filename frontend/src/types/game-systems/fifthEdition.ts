@@ -189,7 +189,14 @@ export interface FifthEditionInventoryItem {
   equipped?: boolean;
   requiresAttunement?: boolean;
   attuned?: boolean;
+  /** In gold pieces. */
   value?: number;
+  /** The Item Library row it was added from. */
+  libraryItemId?: string;
+  /** The row whose fields were last applied: the campaign's override, where there is one. */
+  libraryAppliedId?: string;
+  /** That row's updatedAt when applied (ISO). */
+  librarySyncedAt?: string;
 }
 
 /**
@@ -224,6 +231,12 @@ export interface FifthEditionSpell {
   prepared: boolean;
   ritual: boolean;
   concentration: boolean;
+  /** The Spell Library row it was added from. */
+  librarySpellId?: string;
+  /** The row whose fields were last applied. */
+  libraryAppliedId?: string;
+  /** That row's updatedAt when applied (ISO). */
+  librarySyncedAt?: string;
 }
 
 /**

@@ -18,6 +18,7 @@ import {
   sheetNameFor,
 } from '../validators/game-systems';
 import { CreateCharacterSchema, UpdateCharacterSchema } from '../validators/characters';
+import { dropLinksOnMove, dropUnknownLinks, refuseUnknownLinks, withoutHiddenLinks } from '../services/itemLinks';
 import { TOKEN_IMAGE_NOT_A_TOKEN_PICTURE_MESSAGE, TokenSightRadiusSchema } from '../validators/tokens';
 import { broadcastToCampaign, emitCharacterUpdated, getSocketInstance } from '../websocket/utils';
 import { broadcastMapData } from '../websocket/shared';
@@ -278,6 +279,9 @@ router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response)
     // the character is created in. Anyone else's are not stored.
     const isGm = await isGmOf(userId, campaignId || null);
     if (!isGm) sheetData = sheetWithoutGmNotes(finalGameSystem ?? null, sheetData);
+    // Library links only to rows the creator is shown where the character goes;
+    // others (a character file from elsewhere) are dropped, the rows kept.
+    sheetData = await dropUnknownLinks(finalGameSystem ?? null, campaignId || null, { userId, isGm }, sheetData) as typeof sheetData;
 
     // Both halves in one transaction. Written separately, a failure between
     // them would produce exactly the state this fixes: a character carrying a
@@ -469,7 +473,9 @@ router.get('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     // Any campaign member (GM, player or spectator) can view characters in
     // the campaign, while the owner is still a member of it.
     if (character.campaignId && membership && (await ownerStillIn(character.userId, character.campaignId))) {
-      return res.status(200).json({ character: characterForReader(character, isGm) });
+      // A link to a hidden library item reaches only whom it is shown (services/itemLinks.ts).
+      const sent = isGm ? character : await withoutHiddenLinks(character.campaignId, character, userId);
+      return res.status(200).json({ character: characterForReader(sent, isGm) });
     }
 
     // Anyone else is answered as if it were not there.
@@ -739,6 +745,13 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       if (!(await isTokenPicture(portrait, storedPortrait))) {
         return res.status(400).json({ error: 'Validation Error', message: TOKEN_IMAGE_NOT_A_TOKEN_PICTURE_MESSAGE });
       }
+    }
+
+    // A library link the stored sheet does not have must be to a row the editor
+    // is shown, or a player could read a hidden item by linking to it.
+    if (data !== undefined) {
+      const linkRefusal = await refuseUnknownLinks(sheetSystem, character.campaignId, { userId, isGm }, sheetData, character.data);
+      if (linkRefusal) return res.status(400).json({ error: 'Validation Error', message: linkRefusal });
     }
 
     const withCampaign = { campaign: { select: { id: true, name: true } } } as const;
@@ -1214,7 +1227,10 @@ router.post('/:id/assign', authenticated, async (req: AuthenticatedRequest, res:
       const fromCampaignId = held?.campaignId ?? null;
       if (fromCampaignId && fromCampaignId !== campaignId) await removeFromMemberCharacters(tx, userId, fromCampaignId, id);
       await addToMemberCharacters(tx, userId, campaignId, id);
-      if (fromCampaignId !== campaignId) await clearGmNotes(tx, id);
+      if (fromCampaignId !== campaignId) {
+        await clearGmNotes(tx, id);
+        await dropLinksOnMove(tx, id, campaignId, { userId, isGm: membership.role === 'GM' });
+      }
       const updatedCharacter = await tx.character.update({
         where: { id },
         data: { campaignId },

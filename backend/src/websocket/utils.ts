@@ -6,6 +6,7 @@ import logger from '../utils/logger';
 import { jsonOrNull } from '../utils/prisma-json';
 import { canReadMap } from '../services/permissions';
 import { characterForReader } from '../utils/gmNotes';
+import { hiddenLinkFilter } from '../services/itemLinks';
 import type { AuthenticatedFields } from './auth';
 import { emitNewestState } from './outgoingQueue';
 import { NOT_A_MEMBER_MESSAGE } from '../middleware/rbac';
@@ -68,8 +69,9 @@ export function announceRosterChange(userId: string, campaignIds: string[], acti
 /**
  * `character.updated` to a campaign's room with the sheet in it, as each
  * member may read it: the GM's Notes go to the campaign's GM alone
- * (utils/gmNotes.ts). `fields` are the rest of the payload, the same for
- * everyone.
+ * (utils/gmNotes.ts), and a link to a hidden library item only to whom it
+ * is shown (services/itemLinks.ts). `fields` are the rest of the payload,
+ * the same for everyone.
  */
 export async function emitCharacterUpdated<C extends { gameSystem: GameSystem | null; data: Prisma.JsonValue }>(
   campaignId: string,
@@ -77,9 +79,12 @@ export async function emitCharacterUpdated<C extends { gameSystem: GameSystem | 
   fields: Record<string, unknown>
 ): Promise<void> {
   const io = getSocketInstance();
+  const hiding = await hiddenLinkFilter(campaignId, character.data);
   for (const s of await campaignSockets(io, campaignId)) {
-    const isGm = (s as unknown as AuthenticatedFields).role === 'GM';
-    s.emit('character.updated', { ...fields, character: characterForReader(character, isGm) });
+    const { role, userId } = s as unknown as AuthenticatedFields;
+    const isGm = role === 'GM';
+    const sent = hiding && !isGm ? { ...character, data: (await hiding(userId ?? '')) as Prisma.JsonValue } : character;
+    s.emit('character.updated', { ...fields, character: characterForReader(sent, isGm) });
   }
 }
 

@@ -90,6 +90,20 @@ Fixes from the first table test of 1.1.0.
 - The picture of a drawn map is tagged `mistwarden-drawn-map`; a migration renames the old `cozyvtt-drawn-map` tag, and the old tag still counts, so a backup from before the upgrade restores with its drawn maps paintable. Going back to an earlier release after the upgrade needs a backup taken before it.
 - The theme once called **Cozy Default** is **Warm Earth**; a user or instance that chose it keeps it. The guides, `SECURITY.md` and the issue templates name Mistwarden and link to this repository.
 
+### Added (Item Library, server)
+
+- Item Library on the server, with no interface yet. The instance holds imported items (`custom:<tag>`) and an administrator's own; a campaign has its own items, which its GM may hide from the players, and overrides of instance items (a copy that keeps the source and takes the instance item's place in that campaign). Members list and read what they are shown; an imported item's description goes only to the GM and administrators, as for imported spells (one shared check now). A hidden item is shown only to the GM and to a player whose character holds it; another player's sheet comes without its link, over HTTP and the socket.
+- The GM can give a 5E character an item (`POST /api/campaigns/:id/characters/:characterId/inventory`): a new inventory row copied from it (value in gp from the item's cost in copper), or more of the row already linked to it. It is sent to the table at once; an editor open on that sheet must reload before it saves.
+- 5E inventory rows carry `libraryItemId`, `libraryAppliedId` and `librarySyncedAt`, spell rows `librarySpellId`, `libraryAppliedId` and `librarySyncedAt`, all optional. A save that adds a link to an item or spell its editor cannot see is refused; a new character (a character file from elsewhere, say) has such links dropped and keeps the rows. Sheets without links are unchanged.
+- Item import from Markdown for administrators (`POST /api/items/import-markdown`, dry run by default in the MCP tool): equipment tables (name and cost columns, kind from the heading, group rows as subtypes) and magic item entries (a heading and a type line, or both on one heading; several rarities stored as *varies*, the subtype keeping the book's rarities). `stopAtHeadings` ends an item's text at named headings, for a book whose headings are all of one level; services priced per day are skipped. `DELETE /api/items/imported/:tag` removes an import and leaves campaign overrides.
+- A character that goes into a campaign (assigned, or brought along when accepting an invitation) or is created keeps only the library links usable there; the rows stay.
+- MCP tools `search_items`, `get_item`, `give_item` (co-GM only), `import_items_markdown` and `delete_imported_items`.
+- Campaign export and import carry the campaign's own items, hidden ones and overrides included; an override finds its instance item again by source and name, or stays as an item of its own with a warning.
+
+### Changed (Item Library, server)
+
+- Spell import and the SRD spell seed leave a stored row whose content is unchanged alone (reported as `unchanged`), so its `updatedAt` stays.
+
 ## [1.1.0] - 2026-11-29
 
 The first feature release: a map-first layout, a campaign gallery, 3D dice, hex grids, spell areas, a spell library, practice campaign with guided tours, optional AI writing help and an MCP server for building scenes. Upgrading needs no manual step; the database migrations run on start.
