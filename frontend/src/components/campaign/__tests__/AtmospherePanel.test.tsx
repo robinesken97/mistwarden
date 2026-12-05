@@ -36,7 +36,7 @@ vi.mock('@/contexts/AuthContext', () => ({
 }));
 
 vi.mock('@/services/api', () => {
-  const client = { listAssets: vi.fn(), listPlaylists: vi.fn() };
+  const client = { listAssets: vi.fn(), listPlaylists: vi.fn(), listMoods: vi.fn() };
   return { default: client, api: client };
 });
 
@@ -74,6 +74,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   listAssets.mockResolvedValue({ assets: [], pagination: { page: 1, limit: 25, total: 0 } });
   listPlaylists.mockResolvedValue({ playlists: [] });
+  (api.listMoods as ReturnType<typeof vi.fn>).mockResolvedValue({ moods: [] });
 });
 
 describe('the audio a playlist can be made from', () => {

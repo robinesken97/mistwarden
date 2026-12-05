@@ -10,7 +10,7 @@ import logger from '../../utils/logger';
 import { ATMOSPHERE_EFFECTS, applyAtmosphereEffect, setCampaignAmbientAudio } from '../../services/atmosphereAudio';
 import { withinCeiling } from '../shared';
 import { campaignSockets } from '../utils';
-import { controlNowPlaying, playPlaylist, sendNowPlaying, trackEnded, type ControlAction } from '../../services/nowPlaying';
+import { activateMood, controlNowPlaying, playPlaylist, retintMood, sendNowPlaying, trackEnded, type ControlAction } from '../../services/nowPlaying';
 
 const CONTROL_ACTIONS: readonly ControlAction[] = ['pause', 'resume', 'next', 'previous', 'volume', 'crossfade', 'shuffle'];
 
@@ -92,12 +92,13 @@ export function registerAtmosphereHandlers(io: Server, socket: AuthenticatedSock
   });
 
   /**
-   * ATMOSPHERE.CONTROL — the GM plays a playlist or works the player.
-   * { action: 'play', playlistId } | { action: 'pause' | 'resume' | 'next' | 'previous' }
+   * ATMOSPHERE.CONTROL — the GM plays a playlist, puts a mood in force or works the player.
+   * { action: 'play', playlistId } | { action: 'mood', moodId } (null ends the mood's tint)
+   * | { action: 'pause' | 'resume' | 'next' | 'previous' }
    * | { action: 'volume', value: 0..1 } | { action: 'crossfade', value: seconds } | { action: 'shuffle', value: boolean }.
    * Answered with atmosphere.state to the room.
    */
-  socket.on('atmosphere.control', async (data: { action?: unknown; playlistId?: unknown; value?: unknown }) => {
+  socket.on('atmosphere.control', async (data: { action?: unknown; playlistId?: unknown; moodId?: unknown; value?: unknown }) => {
     try {
       if (!socket.campaignId || !socket.userId) return;
       if (!withinCeiling(socket, 'atmosphere.control')) return;
@@ -112,6 +113,12 @@ export function registerAtmosphereHandlers(io: Server, socket: AuthenticatedSock
         ? typeof data.playlistId === 'string'
           ? await playPlaylist(io, socket.campaignId, socket.userId, data.playlistId)
           : { ok: false as const, message: 'playlistId is required' }
+        : action === 'mood'
+          ? typeof data.moodId === 'string'
+            ? await activateMood(io, socket.campaignId, socket.userId, data.moodId)
+            : data.moodId === null
+              ? { ok: true as const, state: await retintMood(io, socket.campaignId, socket.userId, null, null) }
+              : { ok: false as const, message: 'moodId is required' }
         : CONTROL_ACTIONS.includes(action as ControlAction)
           ? await controlNowPlaying(io, socket.campaignId, socket.userId, action as ControlAction, data.value)
           : { ok: false as const, message: 'Unknown atmosphere action' };

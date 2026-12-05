@@ -649,6 +649,17 @@ erDiagram
         float durationSeconds
     }
 
+    AtmosphereMood {
+        string id PK
+        string campaignId FK
+        string ownerUserId FK
+        string name
+        string hue
+        string effect
+        string playlistId FK
+        int position
+    }
+
     Message {
         string id PK
         string campaignId FK
@@ -852,6 +863,9 @@ erDiagram
     User ||--o{ AtmospherePlaylist : "keeps"
     AtmospherePlaylist ||--o{ AtmospherePlaylistTrack : "lists"
     Asset ||--o{ AtmospherePlaylistTrack : "played as"
+    Campaign ||--o{ AtmosphereMood : "sets"
+    User ||--o{ AtmosphereMood : "keeps"
+    AtmospherePlaylist ||--o{ AtmosphereMood : "plays in"
 ```
 
 ### Key Schema Notes

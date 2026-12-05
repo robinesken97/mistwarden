@@ -727,6 +727,26 @@ class ApiClient {
     await this.client.delete(`/api/campaigns/${campaignId}/playlists/${playlistId}`);
   }
 
+  // Mistwarden, 2026-12-05: the Atmosphere panel's moods (GM only).
+  async listMoods(campaignId: string): Promise<{ moods: import('@/types').AtmosphereMood[] }> {
+    const response = await this.client.get(`/api/campaigns/${campaignId}/moods`);
+    return response.data;
+  }
+
+  async createMood(campaignId: string, body: Omit<import('@/types').AtmosphereMood, 'id'>): Promise<{ mood: import('@/types').AtmosphereMood }> {
+    const response = await this.client.post(`/api/campaigns/${campaignId}/moods`, body);
+    return response.data;
+  }
+
+  async updateMood(campaignId: string, moodId: string, body: Partial<Omit<import('@/types').AtmosphereMood, 'id'>>): Promise<{ mood: import('@/types').AtmosphereMood }> {
+    const response = await this.client.patch(`/api/campaigns/${campaignId}/moods/${moodId}`, body);
+    return response.data;
+  }
+
+  async deleteMood(campaignId: string, moodId: string): Promise<void> {
+    await this.client.delete(`/api/campaigns/${campaignId}/moods/${moodId}`);
+  }
+
   async listGallery(campaignId: string): Promise<{ pictures: import('@/types').GalleryPicture[] }> {
     const response = await this.client.get(`/api/campaigns/${campaignId}/gallery`);
     return response.data;

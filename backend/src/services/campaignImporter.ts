@@ -46,6 +46,7 @@ import {
   AssetEntrySchema,
   IMPORT_LIMITS,
   IMPORTABLE_ASSET_TYPES,
+  ImportMoodSchema,
 } from '../validators/campaignImport';
 import type { AssetManifestData, AssetEntryData } from '../validators/campaignImport';
 import {
@@ -861,6 +862,8 @@ export async function importCampaign(
               playersMayDraw: campaignSettings.playersMayDraw ?? true,
               useCreatureSize: campaignSettings.useCreatureSize ?? false,
               sceneFolderOrder: campaignSettings.sceneFolderOrder ?? [],
+              // An archive with moods brings them (below); one without gets the starters when opened.
+              moodsSeeded: campaignSettings.moods !== undefined,
             },
           });
           await tx.campaignMembership.create({
@@ -1028,6 +1031,7 @@ export async function importCampaign(
 
           // The atmosphere's playlists, their tracks pointed at this import's
           // copies of the files; a track whose file the archive lacks is left out.
+          const playlistIdMap = new Map<string, string>(); // archive id → new id, for the moods
           for (const playlist of campaignSettings.playlists ?? []) {
             const tracks = playlist.tracks.filter((t) => audioIdMap.has(t.assetId));
             const missing = playlist.tracks.filter((t) => !audioIdMap.has(t.assetId)).map((t) => label(t.name, 'unnamed'));
@@ -1037,7 +1041,7 @@ export async function importCampaign(
                   'Export with Include audio assets ticked to bring tracks across.'
               );
             }
-            await tx.atmospherePlaylist.create({
+            const created = await tx.atmospherePlaylist.create({
               data: {
                 campaignId: newCampaignId,
                 name: playlist.name,
@@ -1045,6 +1049,23 @@ export async function importCampaign(
                 tracks: { create: tracks.map((t, position) => ({ assetId: audioIdMap.get(t.assetId)!, position, durationSeconds: t.durationSeconds ?? null })) },
               },
             });
+            if (playlist.id) playlistIdMap.set(playlist.id, created.id);
+          }
+
+          // The moods, each naming one of the playlists just made or none, so a
+          // copy never points at another campaign's. An archive with moods, even
+          // none, is the campaign's whole list: the starters are not added again.
+          if (campaignSettings.moods) {
+            const moods = campaignSettings.moods.flatMap((raw, i) => {
+              const mood = ImportMoodSchema.safeParse(raw);
+              if (!mood.success) {
+                report.warn(`Mood ${i + 1} of the archive could not be read, so it was left out.`);
+                return [];
+              }
+              const { name, hue, effect, playlistId } = mood.data;
+              return [{ campaignId: newCampaignId, name, hue, effect: effect ?? null, playlistId: (playlistId && playlistIdMap.get(playlistId)) || null, position: i }];
+            });
+            await tx.atmosphereMood.createMany({ data: moods });
           }
 
           return { mapCount, tokenCount, creatureCount, tokenTemplateCount };

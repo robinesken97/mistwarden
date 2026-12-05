@@ -1852,7 +1852,7 @@ To clear spirit-layer tokens off your own screen, use the spirit tokens button i
 
 ## Atmosphere Controls
 
-Set the mood with audio and visual effects — the Atmosphere panel is your toolkit for immersion.
+Set the mood with a tint, music and weather — the Atmosphere panel is your toolkit for immersion. From the top: the **Now playing** card, **Moods**, **Music** and **Weather**.
 
 ### Opening the Atmosphere Panel
 
@@ -1880,9 +1880,24 @@ Upload audio files to your Asset Library (type: **Audio**; MP3, Ogg or WAV, an O
 
 *GIF pending — Starting a playlist and a player hearing it start.*
 
-### Atmosphere Effects
+### Moods
 
-Visual particle overlays render on top of the map to complement your audio. Choose one under **Particle Overlay** in the panel; click the active one again, or **None**, to clear it. Six effects are available:
+A mood sets the map's tint, the weather and the music in one tap. Every campaign starts with six: **Crypt**, **Misty Forest**, **Haunted House**, **Thunderstorm**, **Tavern** and **Campfire**, each with its own tint and weather. None of them has music until you give it a playlist.
+
+- **Tap a mood** to put it in force for the whole table. Its tile shows **Active**, the players' map takes its tint and weather, and its playlist starts from the first track. A mood without a playlist leaves the music as it is; a mood whose playlist is already playing lets it play on where it is.
+- **Tap the active mood again** to end its tint. The weather and the music stay until you change them.
+- **New mood** (the dashed tile) opens a window: a name, a tint (pick a colour or type it as `#RRGGBB`), the weather, and a playlist from those under **Music**, or none.
+- **Edit** turns the tiles into doors: tap one to change it or delete it, then **Done**. Changing the tint of the mood in force changes the map at once; deleting it ends its tint. Deleting a playlist leaves the moods that used it without music.
+
+The small icons on a tile show its weather and, with a note, that it has a playlist. The **Now playing** card names the mood in force.
+
+**Moods and the vibe.** A mood's tint is drawn over the map instead of the vibe's while the mood is in force. Switching the vibe in the Vibe Tracker ends the mood, so the period's own tint (and music) takes over; the Vibe Tracker itself works as before.
+
+Moods go into a campaign archive with the campaign. An imported campaign's moods use its own copies of the playlists, never the playlists of the campaign it came from.
+
+### Weather
+
+Visual particle overlays render on top of the map to complement your audio. Choose one of the pills under **Weather** in the panel, each with its icon; click the active one again, or **None**, to clear it. A mood sets the weather too. Six effects are available:
 
 | Effect | Description |
 |--------|-------------|
@@ -1911,7 +1926,7 @@ Everything is stored as you play, so there is no save step and nothing is lost b
 - **Drawings**: what you and the players drew on each map stays there until it is erased
 - **Chat and dice history**: the full log is there when players rejoin
 - **Map selection**: the active map remains active
-- **Atmosphere settings**: audio, playlists, effects and the vibe are remembered
+- **Atmosphere settings**: audio, playlists, moods (and the one in force), effects and the vibe are remembered
 - **Explored areas**: each player's memory of a lit map
 
 The one exception is an **initiative order**, which lives only while the server is running: a restart or an upgrade forgets it, though the initiative values stay on the tokens.

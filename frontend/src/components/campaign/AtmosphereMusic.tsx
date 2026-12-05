@@ -25,8 +25,8 @@ const DEFAULT_CROSSFADE = 4;
 const LINE = 'border-ink/15';
 
 /** The card's second line: where the track comes from, and how far along the list. */
-export function sourceLine(state: NowPlaying, currentVibe: string | null): string {
-  const parts: string[] = [];
+export function sourceLine(state: NowPlaying, currentVibe: string | null, moodName: string | null = null): string {
+  const parts: string[] = moodName ? [`Mood: ${moodName}`] : [];
   if (state.source === 'playlist') {
     parts.push(state.playlistName ?? 'Playlist');
     if (state.trackIndex >= 0) parts.push(`track ${state.trackIndex + 1} of ${state.order.length}`);
@@ -45,7 +45,7 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 // Now playing
 // ============================================
 
-export function NowPlayingCard({ currentVibe }: { currentVibe: string | null }) {
+export function NowPlayingCard({ currentVibe, moodName = null }: { currentVibe: string | null; moodName?: string | null }) {
   const { socket } = useWebSocket();
   const state = useAtmosphereStore((s) => s.nowPlaying);
   const clockOffset = useAtmosphereStore((s) => s.clockOffset);
@@ -105,7 +105,7 @@ export function NowPlayingCard({ currentVibe }: { currentVibe: string | null }) 
             )}
           </p>
           <p className="mt-0.5 truncate text-base font-semibold text-ink">{state.title ?? 'Audio track'}</p>
-          <p className="truncate text-xs text-ink-secondary">{sourceLine(state, currentVibe)}</p>
+          <p className="truncate text-xs text-ink-secondary">{sourceLine(state, currentVibe, moodName)}</p>
         </div>
       </div>
 
