@@ -35,7 +35,7 @@ interface SpellLibraryProps {
 
 const LEVELS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 const SHAPE_LABELS: Record<AreaShape, string> = { sphere: 'Circle', cylinder: 'Cylinder', cone: 'Cone', line: 'Line', cube: 'Cube' };
-const ROW = 'touch-target min-h-11 w-full flex items-center gap-2 px-4 py-2 text-left hover:bg-moss-green/5 transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand';
+export const ROW = 'touch-target min-h-11 w-full flex items-center gap-2 px-4 py-2 text-left hover:bg-moss-green/5 transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand';
 const SMALL_ACTION = 'touch-target inline-flex items-center gap-1 text-xs text-brand-ink hover:underline transition-colors';
 /** New spell and the SRD import: equal columns across the panel, as the Creature Library's Create Custom row. */
 const PANEL_ACTION = 'touch-target flex min-h-10 pointer-coarse:min-h-11 items-center justify-center gap-1 rounded-ui border border-moss-green/20 px-2 text-xs text-brand-ink hover:bg-moss-green/10 transition-colors disabled:opacity-50';
@@ -275,8 +275,8 @@ function SpellLibraryContent() {
   );
 }
 
-/** A listed spell opened: its particulars, and its description read from the server. */
-function SpellDetails({ campaignId, spell, children }: { campaignId: string; spell: SpellSummary; children: ReactNode }) {
+/** A listed spell opened (here, or a sheet's linked spell row): its particulars, and its description read from the server. */
+export function SpellDetails({ campaignId, spell, children }: { campaignId: string; spell: SpellSummary; children?: ReactNode }) {
   const full = useQuery({ queryKey: ['campaign-spell', campaignId, spell.id], queryFn: () => api.getCampaignSpell(campaignId, spell.id) });
   const facts: Array<[string, string | null]> = [
     ['Casting time', spell.castingTime], ['Range', spell.range], ['Components', spell.components], ['Duration', spell.duration],

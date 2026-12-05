@@ -102,6 +102,12 @@ Fixes from the first table test of 1.1.0.
 - MCP tools `search_items`, `get_item`, `give_item` (co-GM only), `import_items_markdown` and `delete_imported_items`.
 - Campaign export and import carry the campaign's own items, hidden ones and overrides included; an override finds its instance item again by source and name, or stays as an item of its own with a warning.
 
+### Added (sheet library pickers)
+
+- 5E sheet editor: **Add from library** on the Inventory and Spells tabs of a character in a campaign, for the GM and for players on sheets they can edit. Each opens a searchable list of the campaign's Item Library (filters for kind and rarity; a player never sees a hidden item) or Spell Library (filter by level). An item becomes a row with its name, weight, value (its cost in gp), whether it is equippable or needs attunement, and its damage, properties and armor class as the notes; picking an item the sheet already holds adds one to that row. A spell becomes an unprepared row with its level, ritual and concentration, once per sheet. Rows are linked to the library and saved with the sheet; free-text rows work as before.
+- A linked row shows **From the library**, which opens what the library says of it now (an item's type, attunement and stats, a spell's casting time, range, components, duration and area, and the description where the reader may read it), on the sheet and in the editor. In the editor, a row whose library entry changed since it was copied (edited, or the campaign's override made or removed) shows **Library changed — apply?**; **Apply** copies the library's fields again and keeps the quantity, equipped, attuned and notes (a spell keeps prepared). A linked spell's **Place area** uses that spell, whatever the row is named.
+- The campaign spell list (`GET /api/campaigns/:id/spells`) now includes each spell's `updatedAt`.
+
 ### Changed (Item Library, server)
 
 - Spell import and the SRD spell seed leave a stored row whose content is unchanged alone (reported as `unchanged`), so its `updatedAt` stays.
@@ -109,6 +115,11 @@ Fixes from the first table test of 1.1.0.
 ### Added (dice sound)
 
 - **Display on this device › Dice sound** (**Off** or **On**, off by default): a short, quiet rattle when a roll this device may see lands (your own and others' public rolls, never someone else's secret roll), only while the tab is visible and at most one per 150 ms. It is made with the Web Audio API, so there is no audio file; on an iPad it starts after the first tap or key press once the setting is on, and follows the device's volume and silent switch.
+
+### Added (token vision and reveals)
+
+- Vision on or off per token (Edit Token, under **Sight**; GM only): a token with its vision off (a familiar, a mount, an unconscious character) is still drawn and still sent to its controller, but on a lit map it gives them no sight beyond its own square, on the server and in their browser. Stored on the token as `visionEnabled` (absent is on); sent only to the token's controller. The MCP `update_token` and `update_tokens` tools take `visionEnabled`, and `list_tokens` and `get_map` report it.
+- Reveal an obscured token to chosen players (Edit Token, **Show its identity to**, shown while the token is obscured; GM only): those players are sent it as it is and as not obscured, everyone else still the nameless shape, on every path (map fetch, the map re-sent after a change, moves, the initiative order). Taking a player off the list sends them the shape again at once. The list (`revealedTo`) holds only players of the campaign (anyone else named is dropped) and is sent to no player. Hit points, darkvision and a hidden name stay as for any player who does not control the token. A plain map copy keeps the list; a scene template and a scene made from one do not; a campaign export leaves it out, like the controller. The GM's player preview shows a revealed token as that player sees it. The dice log still names an obscured token *Unknown creature* to everyone.
 
 ## [1.1.0] - 2026-11-29
 

@@ -182,6 +182,10 @@ export const ImportTokenSchema = z.object({
   // hidden name stays hidden when the flag is not one.
   icon: z.enum(TOKEN_ICONS).nullable().optional().catch(null),
   nameHidden: z.boolean().optional().default(false).catch(true),
+  // Mistwarden, 2026-12-05. A flag that is not one leaves the token seeing,
+  // as tokens did before it. `revealedTo` names users of the exporting
+  // server, so it is stripped.
+  visionEnabled: z.boolean().optional().default(true).catch(true),
 }).strip();
 
 // ── Fog ─────────────────────────────────────────────────────────────────────
