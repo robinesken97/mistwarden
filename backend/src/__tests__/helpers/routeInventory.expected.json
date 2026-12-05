@@ -1103,6 +1103,17 @@
       ]
     },
     {
+      "method": "POST",
+      "path": "/api/campaigns/:campaignId/youtube/lookup",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>",
+        "<anonymous>"
+      ]
+    },
+    {
       "method": "GET",
       "path": "/api/campaigns/:campaignId/moods",
       "handlers": [

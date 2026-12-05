@@ -360,13 +360,13 @@ describe('a YouTube video', () => {
       where: { id: campaignId },
       data: { currentVibe: 'Night', vibeSettings: { enabled: true, periods: [{ name: 'Night', hue: '#223366', filter: 'none', audio: tracks.vibe }] } },
     });
-    let playing = await playVideo();
+    const playing = await playVideo();
     let sent = waitForEvent<StatePayload>(p2, 'atmosphere.state');
     // p1: p2 has sent as many reports as one page may in ten seconds.
     p1.emit('atmosphere.track.ended', { version: playing.version, videoId: VIDEO });
     expect((await sent).state).toMatchObject({ source: 'vibe', assetId: tracks.vibe, videoId: null, loop: true });
 
-    playing = await playVideo();
+    await playVideo();
     sent = waitForEvent<StatePayload>(p1, 'atmosphere.state');
     gm.emit('atmosphere.control', { action: 'next' });
     expect((await sent).state).toMatchObject({ source: 'vibe', assetId: tracks.vibe, videoId: null });
