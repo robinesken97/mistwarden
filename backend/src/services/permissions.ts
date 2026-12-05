@@ -306,15 +306,15 @@ export async function canPlaceAssetAtScope(
 
 /** A map's picture addresses: all the map-picture rule reads of a map. */
 const MAP_PICTURES_SELECT = {
-  id: true, imageUrl: true, baseLayerUrl: true, spiritLayerUrl: true,
+  id: true, imageUrl: true, baseLayerUrl: true, spiritLayerUrl: true, nightImageUrl: true,
 } as const satisfies Prisma.MapSelect;
 type MapPictures = Prisma.MapGetPayload<{ select: typeof MAP_PICTURES_SELECT }>;
 
 /** What the map-picture rule knows of one campaign, for one member who is not its GM. */
 export interface CampaignMapPictures {
-  /** Every asset a map of the campaign names as its picture, base layer or spirit layer. */
+  /** Every asset a map of the campaign names as its picture, base layer, spirit layer or night picture. */
   named: ReadonlySet<string>;
-  /** Those the current map shows this member: its picture and base layer, and its spirit layer if they see that plane. */
+  /** Those the current map shows this member: its picture, base layer and night picture, and its spirit layer if they see that plane. */
   shown: ReadonlySet<string>;
   /** Pictures a document shared with the campaign embeds: the GM chose to show them to its members. */
   inSharedDocuments: ReadonlySet<string>;
@@ -325,20 +325,21 @@ export interface CampaignMapPictures {
   atOtherTables: ReadonlyMap<string, ReadonlySet<string>>;
 }
 
-/** The asset ids a map names as its picture, base layer and spirit layer. */
+/** The asset ids a map names as its picture, base layer, spirit layer and night picture. */
 function picturesNamedBy(map: MapPictures): string[] {
-  return [map.imageUrl, map.baseLayerUrl, map.spiritLayerUrl].flatMap((address) => extractAssetId(address) ?? []);
+  return [map.imageUrl, map.baseLayerUrl, map.spiritLayerUrl, map.nightImageUrl].flatMap((address) => extractAssetId(address) ?? []);
 }
 
 /**
  * The asset ids a map shows a member while a table they sit at is on it:
- * its picture and base layer, and its spirit layer if they see that plane.
+ * its picture, base layer and night picture (every member draws it at
+ * night), and its spirit layer if they see that plane.
  * What a table shows, written once for a member's own table
  * (campaignMapPictures) and their others (picturesOnTables), so a new
  * picture of a map cannot show at one and stay hidden at the other.
  */
 function picturesShownBy(map: MapPictures, seesSpiritPlane: boolean): string[] {
-  return [map.imageUrl, map.baseLayerUrl, seesSpiritPlane ? map.spiritLayerUrl : null].flatMap((address) => extractAssetId(address) ?? []);
+  return [map.imageUrl, map.baseLayerUrl, map.nightImageUrl, seesSpiritPlane ? map.spiritLayerUrl : null].flatMap((address) => extractAssetId(address) ?? []);
 }
 
 /**
@@ -456,6 +457,7 @@ async function tablesOf(userId: string, onlyAssetId?: string): Promise<Tables> {
       { imageUrl: { contains: onlyAssetId } },
       { baseLayerUrl: { contains: onlyAssetId } },
       { spiritLayerUrl: { contains: onlyAssetId } },
+      { nightImageUrl: { contains: onlyAssetId } },
     ],
   };
   const campaigns = await prisma.campaign.findMany({ where: { id: { in: campaignIds } }, select: { id: true, currentMapId: true } });
@@ -479,14 +481,15 @@ async function tablesOf(userId: string, onlyAssetId?: string): Promise<Tables> {
 async function mapsNamingOtherFiles(campaignIds: string[]): Promise<Array<MapPictures & { campaignId: string }>> {
   if (campaignIds.length === 0) return [];
   return prisma.$queryRaw<Array<MapPictures & { campaignId: string }>>`
-    SELECT DISTINCT m.id, m."imageUrl", m."baseLayerUrl", m."spiritLayerUrl", m."campaignId"
+    SELECT DISTINCT m.id, m."imageUrl", m."baseLayerUrl", m."spiritLayerUrl", m."nightImageUrl", m."campaignId"
     FROM "Map" m
     JOIN "Asset" a ON a."campaignId" = m."campaignId"
     WHERE m."campaignId" IN (${Prisma.join(campaignIds)})
       AND a.scope = 'CAMPAIGN' AND a.type <> 'MAP'
       AND (strpos(m."imageUrl", a.id) > 0
         OR strpos(coalesce(m."baseLayerUrl", ''), a.id) > 0
-        OR strpos(coalesce(m."spiritLayerUrl", ''), a.id) > 0)
+        OR strpos(coalesce(m."spiritLayerUrl", ''), a.id) > 0
+        OR strpos(coalesce(m."nightImageUrl", ''), a.id) > 0)
   `;
 }
 
@@ -580,6 +583,7 @@ async function mapPictureHiddenInCampaign(
         { imageUrl: { contains: asset.id } },
         { baseLayerUrl: { contains: asset.id } },
         { spiritLayerUrl: { contains: asset.id } },
+        { nightImageUrl: { contains: asset.id } },
       ],
     },
     select: MAP_PICTURES_SELECT,
@@ -688,11 +692,11 @@ async function assetUsedInUserCampaign(
 
   const mapLayers = await prisma.map.findMany({
     where: {
-      AND: [readableMaps, { OR: [{ imageUrl: { contains: assetId } }, { baseLayerUrl: { contains: assetId } }] }],
+      AND: [readableMaps, { OR: [{ imageUrl: { contains: assetId } }, { baseLayerUrl: { contains: assetId } }, { nightImageUrl: { contains: assetId } }] }],
     },
-    select: { imageUrl: true, baseLayerUrl: true },
+    select: { imageUrl: true, baseLayerUrl: true, nightImageUrl: true },
   });
-  if (mapLayers.some((m) => names(m.imageUrl) || names(m.baseLayerUrl))) return true;
+  if (mapLayers.some((m) => names(m.imageUrl) || names(m.baseLayerUrl) || names(m.nightImageUrl))) return true;
   const spiritLayers = await prisma.map.findMany({
     where: { AND: [readableMaps, { spiritLayerUrl: { contains: assetId } }] },
     select: { campaignId: true, spiritLayerUrl: true },
@@ -1020,10 +1024,10 @@ async function addressUsedInCampaign(address: string, campaignId: string): Promi
   if (templates + creatures + characters > 0) return true;
   const maps = await prisma.map.findMany({
     where: { campaignId },
-    select: { imageUrl: true, baseLayerUrl: true, spiritLayerUrl: true, tokens: true },
+    select: { imageUrl: true, baseLayerUrl: true, spiritLayerUrl: true, nightImageUrl: true, tokens: true },
   });
   return maps.some((m) =>
-    m.imageUrl === address || m.baseLayerUrl === address || m.spiritLayerUrl === address
+    m.imageUrl === address || m.baseLayerUrl === address || m.spiritLayerUrl === address || m.nightImageUrl === address
     || readTokens(m.tokens).some((t) => t.imageUrl === address)
   );
 }

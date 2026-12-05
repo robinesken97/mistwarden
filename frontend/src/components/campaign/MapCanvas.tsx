@@ -176,6 +176,7 @@ import PaintControls from '@/components/campaign/PaintControls';
 import PaintStrip from '@/components/campaign/PaintStrip';
 import { PaintLeaveQuestion, PaintLeftoverQuestion, PaintSaveQuestion } from '@/components/campaign/PaintQuestions';
 import { extractAssetId } from '@/utils/assetUrl';
+import { pictureOnScreen } from '@/utils/periodPicture';
 import { preparingHoldsBack } from '@/components/campaign/PreparingBanner';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import { canDraw, canEraseDrawing, drawingSentTo } from '@/utils/drawingRules';
@@ -274,7 +275,6 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const { viewedMap: currentMap, isPreparing, receiveTableMap, updateMap, upsertCampaignMap, registerViewedMapGuard, userRole, campaign, updateCampaignSpiritLayer, gmViewBothPlanes, playerSpiritVisible, setPlayerSpiritVisible, activeVibeEffect, updateVibe, activeAtmosphereEffect } = useCampaign();
   // A mood in force (the server's now-playing state) brings its own tint, drawn instead of the vibe's.
   const moodHue = useAtmosphereStore((s) => s.nowPlaying?.mood?.hue ?? null);
-  const tint = moodHue ? { hue: moodHue, filter: '' } : activeVibeEffect;
   const characterHpCache = useCharacterHp();
   // Live token state comes from the game store, not the campaign context —
   // socket handlers write there directly (outside React), and this
@@ -359,17 +359,26 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // With the level it was asked at (map/mapPictureLevel.ts); `url` stays the map's own address.
   const [loadedPicture, setLoadedPicture] = useState<(LoadedPicture<HTMLImageElement> & { level: PictureLevel }) | null>(null);
   const [failedPicture, setFailedPicture] = useState<{ mapId: string; url: string } | null>(null);
-  const mapImage = pictureFor(loadedPicture, currentMap);
+  // Mistwarden, 2026-12-06: the picture the time of day shows, the map's own
+  // or its night picture (utils/periodPicture.ts); loaded in the map's
+  // picture's place, one at a time. Paint, Draw and the sharing warning go
+  // by the map's own picture (imageUrl) all the same.
+  const shownUrl = pictureOnScreen(currentMap, campaign);
+  const mapImage = pictureFor(loadedPicture, currentMap && { id: currentMap.id, imageUrl: shownUrl });
   const mapImageRef = useRef(mapImage);
   mapImageRef.current = mapImage;
   const imageLoaded = mapImage !== null;
-  const imageError = failedPicture !== null && failedPicture.mapId === currentMap?.id && failedPicture.url === currentMap.imageUrl
+  const imageError = failedPicture !== null && failedPicture.mapId === currentMap?.id && failedPicture.url === shownUrl
     ? 'Failed to load map image'
     : null;
   const imageState = mapImageState(currentMap, imageLoaded, imageError);
   // The picture drawn, with the address it was loaded from: while a new
   // picture for the map loads, or after it failed, the one before it.
   const shownPicture = mapImage !== null ? loadedPicture : null;
+  // The night picture is drawn: it is the night, so the period's tint is not
+  // drawn over it. Over the day picture, a night period's own tint stands in.
+  const nightOnScreen = !!currentMap?.nightImageUrl && shownPicture?.url === currentMap.nightImageUrl;
+  const tint = moodHue ? { hue: moodHue, filter: '' } : nightOnScreen ? null : activeVibeEffect;
 
   // Spirit layer image
   // The spirit layer picture last loaded, with the map it was loaded for:
@@ -938,7 +947,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     return pictureId ? (campaignMapList ?? []).filter((m) => m.id !== mapId && extractAssetId(m.imageUrl) === pictureId) : [];
   }, [campaignMapList]);
   const paint = usePaintSurface({
-    map: currentMap, picture: shownPicture, pictureKind, pictureFailed: imageError !== null, isGM, mapControls, markDirty,
+    map: currentMap, picture: shownPicture, pictureKind, pictureFailed: imageError !== null, nightOnScreen, isGM, mapControls, markDirty,
     campaignId: campaign?.id,
     // The map on screen takes its new picture: a map being prepared hears
     // of it from nothing else, and the server sends the table's map again.
@@ -1275,7 +1284,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
    * picture as soon as it has loaded.
    */
   const pictureMapId = currentMap?.id;
-  const pictureUrl = currentMap?.imageUrl;
+  const pictureUrl = shownUrl; // the map's own picture, or its night picture at night
   // While Paint holds its own copy of the picture, the page lets go of the
   // decoded one, so a large picture is held once; it is loaded again when
   // Paint lets go (map/paint/usePaintSurface.ts).

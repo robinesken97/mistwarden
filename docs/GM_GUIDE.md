@@ -1223,6 +1223,8 @@ Periods from older versions may still name an audio track; it is kept but never 
 
 Switching the period as the story moves on, from a bright afternoon to a cold night on the road, sets the mood before you say a word.
 
+**Night pictures.** A scene can have a second picture for the night: pick it under **Night Picture (optional)** in **Create scene** or **Edit scene** (Remove takes it off). It must be exactly as many pixels wide and high as the map picture, so walls, lights and tokens sit on it where they sit by day; a picture of another size is refused with both sizes named, and so is a new map picture of another size while the scene has a night picture. Each period in the period editor chooses **Day** or **Night** under **Map picture** (night is Night, the others Day, until you choose). While a Night period is in force, everyone sees the scene's night picture, without the period's tint, since the picture is the night; a scene without a night picture shows its picture under the period's tint as before. A mood's tint still goes over either. Paint works on the day picture only and is put away while the night picture shows. A player's device holds one picture at a time, so a switch shows the new picture a moment later, starting at its first sharpness level. **Restore Defaults** in the period editor gives Day without a tint, Dawn a mild cool pink, Dusk a mild warm orange and Night dark blue (for scenes without a night picture).
+
 *GIF pending — GM changing the time of day and player view updating.*
 
 ### Keyboard Shortcuts

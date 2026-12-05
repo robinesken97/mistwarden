@@ -2529,6 +2529,7 @@ paths:
                                 gridLineWidth: { type: integer, enum: [1, 2, 3] }
                                 baseLayerUrl: { type: string }
                                 spiritLayerUrl: { type: string, nullable: true }
+                                nightImageUrl: { type: string, nullable: true, description: "The map's night picture, sent to every member. See Map." }
                                 lightingEnabled: { type: boolean }
                                 fogEnabled: { type: boolean }
                                 globalIllumination: { type: boolean }
@@ -2662,6 +2663,17 @@ paths:
                             type: string
                             maxLength: 500
                             nullable: true
+                          picture:
+                            type: string
+                            enum: [day, night]
+                            description: >-
+                              Which of a map's pictures the period shows: its
+                              night picture (`nightImageUrl`), drawn without the
+                              period's tint, or its picture under the tint. A map
+                              without a night picture shows its picture under the
+                              tint either way. Absent: `night` for a period named
+                              "night" (any case), `day` otherwise; saved filled in.
+                              Anything else answers 400.
                 spiritLayerEnabled:
                   type: boolean
                 spiritLayerStyle:
@@ -3512,6 +3524,17 @@ paths:
                               The id of an audio asset to play for the whole
                               table while this period is the vibe, or null
                               (or absent) for no audio.
+                          picture:
+                            type: string
+                            enum: [day, night]
+                            description: >-
+                              Which of a map's pictures the period shows: its
+                              night picture (`nightImageUrl`), drawn without the
+                              period's tint, or its picture under the tint. A map
+                              without a night picture shows its picture under the
+                              tint either way. Absent: `night` for a period named
+                              "night" (any case), `day` otherwise; saved filled in.
+                              Anything else answers 400.
       responses:
         '200':
           description: Atmosphere settings updated
@@ -8952,6 +8975,7 @@ paths:
                           type: string
                           nullable: true
                           description: The GM's alone; absent for anyone else.
+                        nightImageUrl: { type: string, nullable: true, description: "Sent to every member. See Map." }
                         folder: { type: string, nullable: true, description: "The GM's alone; absent for anyone else. See Map." }
                         sortIndex: { type: integer, nullable: true, description: "The GM's alone; absent for anyone else. See Map." }
                         pinnedAt: { type: string, format: date-time, nullable: true, description: "The GM's alone; absent for anyone else. See Map." }
@@ -9002,6 +9026,16 @@ paths:
         either is not asked this.
 
 
+        `nightImageUrl`, optional, is taken and checked as `spiritLayerUrl`
+        is (`The night picture must be a map picture from the asset
+        library.`), and must also be exactly as many pixels wide and high as
+        the `imageUrl` picture, read from both files: otherwise 400, `The
+        night picture must be the same size as the map picture: the map
+        picture is W × H pixels, the night picture W × H.` (or, when either
+        file cannot be read as a picture, `The night picture and the map
+        picture could not both be read, so their sizes cannot be compared.`).
+
+
         `gridSize`, `feetPerSquare`, `diagonalRule` and `drawnBackground` are
         never rejected: a missing or out-of-range value is replaced with its
         default (50, 5, `flat`, null). `gridSize` is in range as a number from 10 to 500,
@@ -9010,7 +9044,7 @@ paths:
         `gridOffsetX`/`gridOffsetY` (numbers from -500 to 500, default 0)
         may be left out, but one sent that is not one of these answers 400.
         Otherwise only `name`,
-        `imageUrl`, `spiritLayerUrl`, `width` and `height` can make this route answer 400;
+        `imageUrl`, `spiritLayerUrl`, `nightImageUrl`, `width` and `height` can make this route answer 400;
         `width` and `height` must be whole numbers from 1 to 500, and `name`
         at most 200 characters once trimmed (`A map name can be at most 200
         characters.`).
@@ -9088,6 +9122,10 @@ paths:
                 spiritLayerUrl:
                   type: string
                   description: Asset id or exact asset address. Omitted or empty means none.
+                nightImageUrl:
+                  type: string
+                  nullable: true
+                  description: The night picture, the same pixel size as `imageUrl`. Asset id or exact asset address. Omitted, null or empty means none.
                 folder:
                   type: string
                   nullable: true
@@ -9256,7 +9294,7 @@ paths:
         those two decide which tokens a player is sent, or anything the map is
         drawn from (`name`, `imageUrl`, `baseLayerUrl`, `width`, `height`,
         `gridSize`, `gridType`, `gridOffsetX`, `gridOffsetY`, `feetPerSquare`,
-        `diagonalRule`, `spiritLayerUrl`, `snapTokens`), and
+        `diagonalRule`, `spiritLayerUrl`, `nightImageUrl`, `snapTokens`), and
         the map is the one the campaign is showing, every member is also sent
         the map as they can now see it (`map.changed`); editing another map in
         the library sends no `map.changed`.
@@ -9322,6 +9360,15 @@ paths:
         a map picture from the asset library.`). The address already stored,
         sent back unchanged, is accepted whatever it names, so a map stored
         earlier with another kind of asset as its picture keeps it.
+
+        `nightImageUrl` is taken as `spiritLayerUrl` is (null or empty
+        removes it; `The night picture must be a map picture from the asset
+        library.`). Whenever the map has a night picture after the edit and
+        either it or `imageUrl` changes, the two must be exactly the same
+        pixel width and height, or the request answers 400 with both sizes,
+        as on create, and nothing is saved: a new picture for a map with a
+        night picture is refused unless the night picture is replaced or
+        removed in the same request.
       operationId: updateMap
       security:
         - cookieAuth: []
@@ -9388,6 +9435,10 @@ paths:
                 spiritLayerUrl:
                   type: string
                   nullable: true
+                nightImageUrl:
+                  type: string
+                  nullable: true
+                  description: The night picture, the same pixel size as the map's picture; null or empty removes it.
                 lightingEnabled:
                   type: boolean
                   description: Dynamic lighting on this map
@@ -17450,6 +17501,16 @@ components:
           type: string
           nullable: true
           description: Null for anyone but the GM unless the spirit layer is visible to them.
+        nightImageUrl:
+          type: string
+          nullable: true
+          description: >-
+            The map's picture at night, exactly as many pixels wide and high as
+            `imageUrl`; null for none. Sent to every member as stored: while
+            the campaign's current period shows the night picture (its
+            `picture`), every member draws it in place of `imageUrl`, without
+            the period's tint. A player may read its file only while the map is
+            the campaign's current map, as they may its picture.
         width:
           type: integer
           description: In grid squares, 1 to 500. A map stored before that limit may be larger.

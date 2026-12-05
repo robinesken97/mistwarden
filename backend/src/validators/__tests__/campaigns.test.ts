@@ -73,6 +73,26 @@ describe('an atmosphere period filter', () => {
   });
 });
 
+describe("a period's picture", () => {
+  it('is kept as sent, and filled in by name when left out', () => {
+    expect(VibePeriodSchema.parse({ ...period(''), name: 'Moonlit', picture: 'night' }).picture).toBe('night');
+    expect(VibePeriodSchema.parse({ ...period(''), name: 'Night' }).picture).toBe('night');
+    expect(VibePeriodSchema.parse(period('')).picture).toBe('day');
+  });
+
+  it('is refused when it is neither day nor night', () => {
+    const result = VibePeriodSchema.safeParse({ ...period(''), picture: 'dusk' });
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0].message).toBe('A period picture must be "day" or "night"');
+  });
+
+  it('is read as none in an imported campaign when this version does not know it, keeping the period', () => {
+    const result = CampaignSettingsSchema.safeParse({ name: 'Imported', vibeSettings: { periods: [{ ...period(''), picture: 'eclipse' }, { ...period(''), name: 'Night', picture: 'night' }] } });
+    expect(result.success).toBe(true);
+    expect(result.data?.vibeSettings?.periods.map((p) => p.picture)).toEqual([undefined, 'night']);
+  });
+});
+
 describe('a spirit layer style', () => {
   afterEach(() => jest.restoreAllMocks());
 

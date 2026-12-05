@@ -10,6 +10,7 @@ import { CampaignStatus } from '@prisma/client';
 import { GameSystemSchema } from './gameSystem';
 import { HEX_COLOR_PATTERN, SPIRIT_STYLE_PATTERN, isSafeVibeFilter } from '../utils/styleAllowlists';
 import { CAMPAIGN_LIMITS } from './campaignLimits';
+import { periodPicture } from '../utils/vibe-presets';
 
 /** POST /api/campaigns */
 export const CreateCampaignSchema = z.object({
@@ -58,6 +59,9 @@ const vibePeriodLook = {
   // An asset id, or none. A period sent without one has none. Read and
   // checked so older data loads, but never played (services/vibeSave.ts).
   audio: z.string().max(500).nullable().optional().transform((audio) => audio ?? null),
+  // Which of a map's pictures the period shows; one stored without reads by
+  // its name (periodPicture in utils/vibe-presets.ts).
+  picture: z.enum(['day', 'night'], { error: 'A period picture must be "day" or "night"' }).optional(),
 };
 
 /** One atmosphere period, as the period editor makes it. */
@@ -66,7 +70,7 @@ export const VibePeriodSchema = z.object({
     .min(1, 'A period needs a name')
     .max(CAMPAIGN_LIMITS.maxVibePeriodNameLength, `A period's name may be at most ${CAMPAIGN_LIMITS.maxVibePeriodNameLength} characters`),
   ...vibePeriodLook,
-}).strip();
+}).strip().transform((period) => ({ ...period, picture: periodPicture(period) }));
 
 /**
  * A campaign's atmosphere settings, as both settings routes save them
@@ -94,7 +98,8 @@ export type VibeSettingsInput = z.output<typeof VibeSettingsSchema>;
  * an older version keeps its periods.
  */
 export const ImportVibeSettingsSchema = z.object({
-  periods: z.array(z.object({ name: z.string().max(100), ...vibePeriodLook }).strip()).max(CAMPAIGN_LIMITS.maxVibePeriods),
+  // A picture this version does not know is read as none, so the period still arrives.
+  periods: z.array(z.object({ name: z.string().max(100), ...vibePeriodLook, picture: vibePeriodLook.picture.catch(undefined) }).strip()).max(CAMPAIGN_LIMITS.maxVibePeriods),
 }).passthrough();
 
 const COOLDOWN_MESSAGE = 'chatCooldownSeconds must be an integer between 1 and 300';

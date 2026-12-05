@@ -100,6 +100,7 @@ export default function EditMapModal({
   }, [isOpen, atGrid]);
   const [mapAssetId, setMapAssetId] = useState<string | null>(null);
   const [spiritAssetId, setSpiritAssetId] = useState<string | null>(null);
+  const [nightAssetId, setNightAssetId] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [width, setWidth] = useState(20);
   const [height, setHeight] = useState(20);
@@ -133,12 +134,15 @@ export default function EditMapModal({
   const opened = useRef<OpenedValues | null>(null);
   // The spirit layer picture is sent only once the GM has touched its picker.
   const spiritTouched = useRef(false);
+  // And the night picture.
+  const nightTouched = useRef(false);
 
   // Pre-fill fields from map prop whenever the modal opens
   useEffect(() => {
     if (isOpen && map) {
       opened.current = openedValues(map);
       spiritTouched.current = false;
+      nightTouched.current = false;
       setName(map.name);
       setWidth(map.width);
       setHeight(map.height);
@@ -148,6 +152,7 @@ export default function EditMapModal({
       setGridOffsetY(map.gridOffsetY ?? 0);
       setMapAssetId(extractAssetId(map.imageUrl));
       setSpiritAssetId(extractAssetId(map.spiritLayerUrl));
+      setNightAssetId(extractAssetId(map.nightImageUrl));
       const fps = map.feetPerSquare ?? 5;
       if (fps === 5) setFeetPreset('5');
       else if (fps === 10) setFeetPreset('10');
@@ -238,6 +243,7 @@ export default function EditMapModal({
       };
       const data: UpdateMapRequest = changedFields(opened.current, current);
       if (spiritTouched.current) data.spiritLayerUrl = spiritAssetId ?? null;
+      if (nightTouched.current) data.nightImageUrl = nightAssetId ?? null;
       const updatedMap = await mapService.updateMap(campaignId, map.id, data);
       onUpdated(updatedMap);
       onClose();
@@ -310,6 +316,19 @@ export default function EditMapModal({
                 selectedAssetId={spiritAssetId}
                 onSelect={handleSpiritAssetSelect}
               />
+
+              <div>
+                <AssetPicker
+                  label="Night Picture (optional)"
+                  type={AssetType.MAP}
+                  allowUpload={false}
+                  searchPlaceholder="Search maps..."
+                  emptyMessage="No map assets found. Upload a map image in the Asset Library first."
+                  selectedAssetId={nightAssetId}
+                  onSelect={(asset) => { nightTouched.current = true; setNightAssetId(asset?.id ?? null); }}
+                />
+                <p className="mt-1 text-xs text-ink-muted">Shown instead of the map image while the time of day is a night period. It must be exactly as many pixels wide and high as the map image.</p>
+              </div>
 
               <div>
                 <label className="block text-sm font-medium text-stone-gray mb-1">

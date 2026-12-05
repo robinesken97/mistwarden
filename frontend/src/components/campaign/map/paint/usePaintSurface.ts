@@ -377,6 +377,12 @@ export interface PaintSurfaceOptions {
   pictureKind: MapPictureKind;
   /** The picture at the map's own address failed to load. */
   pictureFailed: boolean;
+  /**
+   * The map's night picture is drawn in its own picture's place (the time of
+   * day): Paint paints the map's own picture only, so it does not open
+   * meanwhile, and the night picture drawn lets go of a canvas held.
+   */
+  nightOnScreen?: boolean;
   isGM: boolean;
   mapControls: MapControls;
   markDirty: (...layers: MapLayer[]) => void;
@@ -402,7 +408,7 @@ const stillPoint = (a: PaintPoint | undefined, b: PaintPoint) => !!a && a[0] ===
 const strokeTexture = (stroke: Stroke): ShadedTexture | null => (stroke.texture ? { kind: stroke.texture, colour: stroke.colour } : null);
 
 export function usePaintSurface(options: PaintSurfaceOptions) {
-  const { map, picture, pictureKind, pictureFailed, campaignId, onSaved, onMapRead, mapsSharing, isGM, mapControls, markDirty, refuse, warn, drafts, userId, tab, make } = options;
+  const { map, picture, pictureKind, pictureFailed, nightOnScreen = false, campaignId, onSaved, onMapRead, mapsSharing, isGM, mapControls, markDirty, refuse, warn, drafts, userId, tab, make } = options;
   // What Paint opens on: the picture at the map's own address, once it has
   // loaded, so a save never writes the picture before it, still drawn while a
   // new one loads or after it failed, over the new one. A map with no
@@ -410,9 +416,9 @@ export function usePaintSurface(options: PaintSurfaceOptions) {
   // and Paint is offered where it opens (offered, below).
   const startsBlank = pictureKind === 'none' || pictureKind === 'gone';
   const ownPicture = !startsBlank && picture !== null && !!map?.imageUrl && picture.url === map.imageUrl ? picture : null;
-  const opensOn = startsBlank || (pictureKind === 'drawn' && ownPicture !== null);
-  /** The map's own picture is drawn again, or has failed to load, or the map has none: nothing is loading. */
-  const pictureSettled = !map?.imageUrl || ownPicture !== null || pictureFailed;
+  const opensOn = !nightOnScreen && (startsBlank || (pictureKind === 'drawn' && ownPicture !== null));
+  /** The map's own picture is drawn again, or its night picture is, or it has failed to load, or the map has none: nothing is loading. */
+  const pictureSettled = !map?.imageUrl || ownPicture !== null || nightOnScreen || pictureFailed;
   const [on, setOn] = useState(false);
   const onRef = useRef(false);
   const [surface, setSurface] = useState<Surface | null>(null);

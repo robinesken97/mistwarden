@@ -31,10 +31,10 @@ const map = { id: 'map-a', width: 20, height: 20, gridSize: 50, imageUrl: '' } a
 
 type Shown = { image: HTMLImageElement; url: string } | null;
 
-function Harness({ onPaint, seen, on = map, picture = null, make = makeCanvas }: { onPaint: (p: PaintSurface) => void; seen: Array<number | null>; on?: CampaignMap; picture?: Shown; make?: () => HTMLCanvasElement }) {
+function Harness({ onPaint, seen, on = map, picture = null, make = makeCanvas, nightOnScreen = false }: { onPaint: (p: PaintSurface) => void; seen: Array<number | null>; on?: CampaignMap; picture?: Shown; make?: () => HTMLCanvasElement; nightOnScreen?: boolean }) {
   const paint = usePaintSurface({
     map: on, campaignId: 'campaign-1', onSaved: () => undefined, onMapRead: () => undefined, picture,
-    pictureKind: on.imageUrl ? 'drawn' : 'none', pictureFailed: false, isGM: true,
+    pictureKind: on.imageUrl ? 'drawn' : 'none', pictureFailed: false, nightOnScreen, isGM: true,
     mapControls: controls, markDirty: () => undefined, refuse: () => undefined, make,
   });
   onPaint(paint);
@@ -91,6 +91,36 @@ describe('the picture Paint opens on', () => {
     act(() => { paint!.open(); });
     expect(paint!.source?.width).toBe(1000);
     expect(paint!.stranded).toBe(false);
+  });
+});
+
+describe('Paint and the night picture', () => {
+  const drawn = { ...map, imageUrl: '/api/assets/maps/day', nightImageUrl: '/api/assets/maps/night' } as CampaignMap;
+  const image = document.createElement('img');
+  const night = { image, url: '/api/assets/maps/night' };
+
+  it('is not offered, and does not open, while the night picture is drawn', () => {
+    let paint: PaintSurface | null = null;
+    render(<Harness onPaint={(p) => { paint = p; }} seen={[]} on={drawn} picture={night} nightOnScreen />);
+    let opened = true;
+    act(() => { opened = paint!.open(); });
+    expect(opened).toBe(false);
+    expect(paint!.offered).toBe(false);
+  });
+
+  it('lets go of the canvas once the night picture is drawn after Paint closes', () => {
+    let paint: PaintSurface | null = null;
+    const onPaint = (p: PaintSurface) => { paint = p; };
+    const { rerender } = render(<Harness onPaint={onPaint} seen={[]} on={drawn} picture={{ image, url: drawn.imageUrl }} />);
+    act(() => { paint!.open(); });
+    // The page lets go of its picture while Paint holds the canvas.
+    rerender(<Harness onPaint={onPaint} seen={[]} on={drawn} picture={null} />);
+    act(() => { paint!.close(); });
+    // Nothing loaded yet: the canvas stays drawn in the picture's place.
+    expect(paint!.source).not.toBeNull();
+    // Night fell meanwhile: the night picture loads instead of the day one, and the canvas goes.
+    rerender(<Harness onPaint={onPaint} seen={[]} on={drawn} picture={night} nightOnScreen />);
+    expect(paint!.source).toBeNull();
   });
 });
 
