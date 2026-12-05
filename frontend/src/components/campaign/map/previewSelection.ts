@@ -150,6 +150,17 @@ export function previewControlsFor(selection: ResolvedPreviewSelection | null): 
   return ownByKind(selection);
 }
 
+/**
+ * Which obscured tokens the previewed viewer is sent unmasked because the GM
+ * revealed them to that player (`revealedTo`). Only a player preview: a
+ * token or the party is nobody the server reveals anything to.
+ */
+export function previewRevealsFor(selection: ResolvedPreviewSelection | null): (t: Token) => boolean {
+  if (selection?.kind !== 'player') return () => false;
+  const { userId } = selection;
+  return (t) => t.revealedTo?.includes(userId) === true;
+}
+
 function ownByKind(selection: ResolvedPreviewSelection): (t: Token) => boolean {
   switch (selection.kind) {
     case 'player': {
@@ -203,12 +214,13 @@ export function previewTokens(
   viewerControls: (t: Token) => boolean,
   canSee: ((cx: number, cy: number) => boolean) | null,
   viewport: ViewportGrid,
-  plane: PreviewPlane
+  plane: PreviewPlane,
+  viewerRevealed: (t: Token) => boolean = () => false
 ): Token[] {
   const shown = tokensShownInPreview(tokens, viewerOwn, canSee, viewport, plane);
   // A rider names its mount only where the mount is shown too, as the server sends it.
   const shownIds = new Set(shown.map((t) => t.id));
-  return shown.map((t) => tokenSentTo(t, viewerControls(t), !!t.mountedOn && shownIds.has(t.mountedOn)));
+  return shown.map((t) => tokenSentTo(t, viewerControls(t), !!t.mountedOn && shownIds.has(t.mountedOn), viewerRevealed(t)));
 }
 
 /**

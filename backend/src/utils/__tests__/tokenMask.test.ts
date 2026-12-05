@@ -128,6 +128,7 @@ describe('tokenSentTo', () => {
       ...token, characterId: 'char-1', type: 'npc' as const, disposition: 'hostile' as const, initiative: 12,
       displayMode: 'pog' as const, creatureTemplateId: 'tmpl-1', showHpBar: true,
       light: { brightRadius: 4, dimRadius: 8, color: '#ffcc66', enabled: true }, mountedOn: 'horse', icon: 'beast',
+      visionEnabled: true, revealedTo: ['user-b'],
       // A field tokens do not have today, standing in for a GM-only one added later.
       trapTrigger: 'the third flagstone',
     };
@@ -136,8 +137,39 @@ describe('tokenSentTo', () => {
     }
     expect(Object.keys(tokenSentTo(everything, true, true)).sort()).toEqual([...PLAYER_TOKEN_FIELDS].sort());
     expect(Object.keys(tokenSentTo(everything, false, true)).sort()).toEqual(
-      PLAYER_TOKEN_FIELDS.filter((f) => f !== 'sightRadius' && f !== 'creatureTemplateId').sort()
+      PLAYER_TOKEN_FIELDS.filter((f) => f !== 'sightRadius' && f !== 'creatureTemplateId' && f !== 'visionEnabled').sort()
     );
+  });
+
+  // Mistwarden, 2026-12-05.
+  it('carries whether the token sees to the controller only', () => {
+    const blind = { ...token, visionEnabled: false };
+    expect(tokenSentTo(blind, true).visionEnabled).toBe(false);
+    expect(tokenSentTo(blind, false)).not.toHaveProperty('visionEnabled');
+  });
+
+  it('never sends who an obscured token is revealed to, to anyone', () => {
+    expect(PLAYER_TOKEN_FIELDS).not.toContain('revealedTo');
+    const veiled = { ...token, obscured: true, revealedTo: ['user-b'] };
+    for (const own of [true, false]) {
+      for (const revealed of [true, false]) expect(tokenSentTo(veiled, own, false, revealed)).not.toHaveProperty('revealedTo');
+    }
+  });
+
+  it('sends an obscured token unmasked, as not obscured, to a player it is revealed to, and nothing more of it', () => {
+    const veiled = { ...token, obscured: true, nameHidden: true, revealedTo: ['user-b'], creatureTemplateId: 'tmpl-1' };
+    const sent = tokenSentTo(veiled, false, false, true);
+    expect(sent.obscured).toBe(false);
+    expect(sent.controlledBy).toBe('user-a');
+    // Not theirs: hit points, darkvision, the template link and a hidden name stay as for anyone.
+    expect(sent.name).toBe('');
+    expect(sent).not.toHaveProperty('hp');
+    expect(sent).not.toHaveProperty('sightRadius');
+    expect(sent).not.toHaveProperty('creatureTemplateId');
+    // A token that is not obscured is not changed by a stale reveal.
+    expect(tokenSentTo({ ...veiled, obscured: false, nameHidden: false }, false, false, true)).toEqual(tokenSentTo({ ...veiled, obscured: false, nameHidden: false }, false));
+    // Everyone else still gets the mask.
+    expect(tokenSentTo(veiled, false, false, false)).toEqual(maskObscuredToken(tokenSentTo({ ...veiled, obscured: false }, false)));
   });
 
   it('names a rider\'s mount only when the recipient is sent the mount too', () => {
