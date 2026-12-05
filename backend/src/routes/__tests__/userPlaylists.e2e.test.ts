@@ -201,6 +201,23 @@ describe('playing one at a table', () => {
     expect(await stored(camp.B)).toMatchObject({ shuffle: true, assetId: t.u1 });
   });
 
+  it('goes on as its owner\'s after a natural end, a player\'s queued track and Next', async () => {
+    const id = await make([t.u1, t.u2, t.u3]);
+    await playPlaylist(io, camp.A, ids.owner, id);
+    const ended = async (assetId: string) => trackEnded(io, camp.A, { version: (await stored(camp.A)).version, assetId });
+
+    // A player's page reports the end: track 2.
+    expect(await ended(t.u1)).toMatchObject({ playlistId: id, assetId: t.u2, setBy: ids.owner });
+    // A player queues a track; it plays after track 2, then the playlist goes on at track 3.
+    expect(await changeQueue(io, camp.A, ids.owner, true, { action: 'players', value: true })).toMatchObject({ ok: true });
+    expect(await changeQueue(io, camp.A, ids.p1, false, { action: 'add', assetId: t.g1 })).toMatchObject({ ok: true });
+    expect(await stored(camp.A)).toMatchObject({ playlistId: id, assetId: t.u2, setBy: ids.owner });
+    expect(await ended(t.u2)).toMatchObject({ source: 'track', assetId: t.g1, setBy: ids.p1, resume: { playlistId: id, setBy: ids.owner } });
+    expect(await ended(t.g1)).toMatchObject({ source: 'playlist', playlistId: id, assetId: t.u3, setBy: ids.owner, queue: [] });
+    // The owner presses Next: round to track 1.
+    expect(await controlNowPlaying(io, camp.A, ids.owner, 'next')).toMatchObject({ ok: true, state: { playlistId: id, assetId: t.u1 } });
+  });
+
   it('refuses another GM (one handed the campaign) a shuffle of it, and says why', async () => {
     const id = await make([t.u1, t.u2, t.u3]);
     await playPlaylist(io, camp.A, ids.owner, id);
