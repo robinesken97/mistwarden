@@ -393,7 +393,8 @@ export default function DesktopTable({
               layout === 'tablet' && 'h-13 min-w-0 flex-1 flex-col gap-0.5 px-1 text-xs',
               layout === 'phone' && 'h-14 min-w-11 flex-1 flex-col gap-0.5 px-1.5 text-xs',
               layout === 'phone-landscape' && 'h-13 min-w-[3.625rem] flex-col gap-0.5 px-1.5 text-xs',
-              shown ? 'bg-brand/15 text-brand-ink font-semibold' : 'text-ink-muted hover:text-ink hover:bg-ink/5',
+              // Same weight when chosen: semibold "Documents" is wider than the 72 px tab.
+              shown ? 'bg-brand/15 text-brand-ink' : 'text-ink-muted hover:text-ink hover:bg-ink/5',
               shown && (layout === 'wide' ? 'shadow-[inset_3px_0_0_var(--color-brand)]'
                 : docked ? 'shadow-[inset_0_3px_0_var(--color-brand)]' : 'shadow-[inset_0_-3px_0_var(--color-brand)]'),
             )}
