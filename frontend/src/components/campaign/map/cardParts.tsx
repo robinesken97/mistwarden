@@ -113,7 +113,8 @@ export function Seg<T extends string | number | boolean>({ label, caption, optio
                 'flex min-w-0 items-center justify-center rounded-lg px-2 whitespace-nowrap transition-colors select-none',
                 'focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand disabled:opacity-50 disabled:cursor-not-allowed',
                 tools ? 'h-12 pointer-coarse:h-13 flex-col gap-1 text-xs leading-4' : 'h-8 pointer-coarse:h-11 gap-2 text-sm',
-                on ? 'bg-surface-light font-semibold text-brand-ink shadow-[0_1px_2px_var(--color-canvas)]' : 'font-medium text-ink-muted hover:text-ink',
+                // The chosen segment as ChoiceSegments (ui/ChoiceSegments.tsx) shows it, so every Off | On reads alike.
+                on ? 'bg-brand/20 font-semibold text-brand-ink ring-1 ring-inset ring-brand/50 shadow-[0_1px_2px_rgb(0_0_0/0.25)]' : 'font-medium text-ink-muted hover:text-ink',
               )}
             >
               {Icon && <Icon className="size-4 shrink-0" aria-hidden="true" />}
