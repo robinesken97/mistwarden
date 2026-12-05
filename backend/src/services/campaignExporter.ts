@@ -164,6 +164,7 @@ export async function prepareCampaignExport(
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
         include: { tracks: { orderBy: [{ position: 'asc' }, { id: 'asc' }], include: { asset: { select: { name: true } } } } },
       },
+      moods: { orderBy: [{ position: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }] },
     },
   });
 
@@ -399,11 +400,17 @@ export async function prepareCampaignExport(
     useCreatureSize: campaign.useCreatureSize,
     sceneFolderOrder: campaign.sceneFolderOrder,
     // Tracks name their asset by id, as the periods do; the importer points them at its copies.
+    // The id is only for the moods to name their playlist; an import makes new ones.
     playlists: campaign.playlists.map((p) => ({
+      id: p.id,
       name: p.name,
       shuffle: p.shuffle,
       tracks: p.tracks.map((t) => ({ assetId: t.assetId, name: t.asset.name, durationSeconds: t.durationSeconds })),
     })),
+    // In their order; a mood names its playlist by the id above. Left out until
+    // the campaign has had its starters, so an import gets them as it would;
+    // after that always written, so starters the GM deleted stay deleted.
+    moods: campaign.moodsSeeded ? campaign.moods.map((m) => ({ name: m.name, hue: m.hue, effect: m.effect, playlistId: m.playlistId })) : undefined,
   };
 
   // 10. The archive's data files, written before the pictures.

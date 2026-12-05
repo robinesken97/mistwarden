@@ -18,6 +18,7 @@ import { TOKEN_LIMITS } from './tokenLimits';
 import { CarriedLightSchema } from './walls';
 import { TOKEN_ICONS } from '../utils/tokenIcons';
 import { CAMPAIGN_LIMITS } from './campaignLimits';
+import { MAX_MOODS, MoodSchema } from './moods';
 import { ASSET_LIMITS } from './assetLimits';
 import { FolderOrderSchema, FolderPathSchema, FolderPositionSchema } from './folders';
 import { tidyTags, isDrawnMapTag } from './assets';
@@ -147,6 +148,8 @@ export const CampaignSettingsSchema = z.object({
   sceneFolderOrder: FolderOrderSchema.shape.folders.optional().catch(undefined),
   // Absent before playlists (Mistwarden, 2026-12-05), or unreadable: none.
   playlists: z.array(z.object({
+    // Absent before moods: then no mood can name it.
+    id: z.string().max(100).optional().catch(undefined),
     name: z.string().trim().min(1).max(80),
     shuffle: z.boolean().optional().catch(undefined),
     tracks: z.array(z.object({
@@ -155,7 +158,13 @@ export const CampaignSettingsSchema = z.object({
       durationSeconds: z.number().positive().max(24 * 60 * 60).nullable().optional().catch(undefined),
     }).strip()).max(200),
   }).strip()).max(100).optional().catch(undefined),
+  // Absent before moods (Mistwarden, 2026-12-05): the campaign gets the starter
+  // moods when first opened. One mood the app cannot store is left out alone.
+  moods: z.array(z.unknown()).max(MAX_MOODS).optional().catch(undefined),
 }).strip();
+
+/** One mood of an archive; playlistId names a playlist of the same archive. */
+export const ImportMoodSchema = MoodSchema.extend({ playlistId: z.string().max(100).nullable().optional().catch(undefined) });
 
 // ── Token (within a map) ────────────────────────────────────────────────────
 

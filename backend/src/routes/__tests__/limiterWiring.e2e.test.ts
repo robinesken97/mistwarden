@@ -147,6 +147,9 @@ const ROWS: Row[] = [
   { route: 'POST /api/campaigns/:campaignId/playlists', limiter: 'gmActionLimiter', limit: GM_ACTIONS_PER_MINUTE, send: (c) => c.agent.post(`/api/campaigns/${c.campaignId}/playlists`).send({}) },
   { route: 'PATCH /api/campaigns/:campaignId/playlists/:playlistId', limiter: 'gmActionLimiter', limit: GM_ACTIONS_PER_MINUTE, send: (c) => c.agent.patch(`/api/campaigns/${c.campaignId}/playlists/${NO_MAP}`).send({}) },
   { route: 'DELETE /api/campaigns/:campaignId/playlists/:playlistId', limiter: 'gmActionLimiter', limit: GM_ACTIONS_PER_MINUTE, send: (c) => c.agent.delete(`/api/campaigns/${c.campaignId}/playlists/${NO_MAP}`) },
+  { route: 'POST /api/campaigns/:campaignId/moods', limiter: 'gmActionLimiter', limit: GM_ACTIONS_PER_MINUTE, send: (c) => c.agent.post(`/api/campaigns/${c.campaignId}/moods`).send({}) },
+  { route: 'PATCH /api/campaigns/:campaignId/moods/:moodId', limiter: 'gmActionLimiter', limit: GM_ACTIONS_PER_MINUTE, send: (c) => c.agent.patch(`/api/campaigns/${c.campaignId}/moods/${NO_MAP}`).send({}) },
+  { route: 'DELETE /api/campaigns/:campaignId/moods/:moodId', limiter: 'gmActionLimiter', limit: GM_ACTIONS_PER_MINUTE, send: (c) => c.agent.delete(`/api/campaigns/${c.campaignId}/moods/${NO_MAP}`) },
   { route: 'POST /api/campaigns/:campaignId/messages', limiter: 'gmActionLimiter', limit: GM_ACTIONS_PER_MINUTE, send: (c) => c.agent.post(`/api/campaigns/${c.campaignId}/messages`).send({}) },
   { route: 'POST /api/campaigns/:campaignId/dice-rolls', limiter: 'gmActionLimiter', limit: GM_ACTIONS_PER_MINUTE, send: (c) => c.agent.post(`/api/campaigns/${c.campaignId}/dice-rolls`).send({}) },
   // The initiative routes: a read, an empty order to start or pass, or a body or token that is not there.
