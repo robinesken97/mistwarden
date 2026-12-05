@@ -1368,7 +1368,7 @@ _Who may send it is read from the shared permission predicates each handler call
 | `atmosphere.effect.set` | GM only | GM sets a visual particle overlay on the map canvas. |
 | `atmosphere.listening` | Any member | a member's page says whether its sound is unlocked { unlocked }. |
 | `atmosphere.state.request` | Any member | a member asks for the now-playing state and the server's clock, after joining or waking. |
-| `atmosphere.track.ended` | Any member | any member's player finished the track { version, assetId }. |
+| `atmosphere.track.ended` | Any member | any member's player finished the track { version, assetId } or video { version, videoId }. |
 | `authenticate` | Any member | — |
 | `character.hitdice.spend` | GM, or the character's owner, never a spectator | spend one 5E hit die. |
 | `character.hp.temporary` | GM, or the character's owner, never a spectator | CHARACTER.HP.TEMPORARY: the character takes `temporary` temporary hit points in place of any it has. |
