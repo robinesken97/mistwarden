@@ -17,6 +17,8 @@ import { AssetType, AssetScope } from '@/types';
 
 // Not under test here, and it needs a QueryClient of its own.
 vi.mock('@/components/assets/AssetUploadModal', () => ({ default: () => null }));
+// Opening a PDF here must not start the real PDF.js (its worker cannot load in jsdom).
+vi.mock('@/components/documents/PdfViewer', () => ({ default: () => null }));
 
 const auth = vi.hoisted(() => ({ platformRole: 'USER' }));
 vi.mock('@/contexts/AuthContext', () => ({
