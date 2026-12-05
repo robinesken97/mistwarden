@@ -42,7 +42,81 @@ export const UNDER_TOKEN_GAP = 4;
 /** A token narrower than this on screen, in CSS pixels, gets no plate. */
 export const NAME_PLATE_MIN_TOKEN_PX = 28;
 
-const FONT = "600 13px 'Inter', system-ui, sans-serif";
+// ── Plates: the one look of every label on the map ──────────────────────
+// A translucent pill in the panels' dark tone (--rgb-bg-surface of the default
+// theme), a faint light edge and a soft drop under it, so a label reads on a
+// light map and a dark one alike. Name plates, area labels, the ruler, the fog
+// selection size and ping names all draw with it.
+
+const PLATE_FILL = 'rgba(35, 33, 38, 0.84)';
+const PLATE_EDGE = 'rgba(255, 255, 255, 0.18)';
+// A drop without shadowBlur, which costs a slow iPad on every frame an area moves.
+const PLATE_DROP = 'rgba(0, 0, 0, 0.28)';
+export const PLATE_INK = '#eceae8';
+export const plateFont = (px: number): string => `600 ${px}px 'Inter', system-ui, -apple-system, sans-serif`;
+/** A plate's height for a label in `size` px of text. */
+export const plateHeight = (size: number): number => size * 1.75;
+
+/** A plate's pill at x, y, w, h; `unit` is one screen pixel in the current units. Leaves the pill as the path. */
+export function fillPlate(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, unit: number): void {
+  const pill = (dy: number) => {
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(x, y + dy, w, h, h / 2);
+    else ctx.rect(x, y + dy, w, h);
+  };
+  pill(1.5 * unit);
+  ctx.fillStyle = PLATE_DROP;
+  ctx.fill();
+  pill(0);
+  ctx.fillStyle = PLATE_FILL;
+  ctx.fill();
+  ctx.strokeStyle = PLATE_EDGE;
+  ctx.lineWidth = unit;
+  ctx.stroke();
+}
+
+export interface LabelPlateOptions {
+  /** The text's colour; the plate's light ink unless given. */
+  ink?: string;
+  /** A dot in this colour before the text, tying the label to what it names. */
+  accent?: string;
+  /** 'left': `x` is the plate's left edge; otherwise its centre. */
+  align?: 'center' | 'left';
+}
+
+/**
+ * `text` on a plate centred on `cy`, in `textSize` of the current units,
+ * `unit` being one screen pixel in them. Returns the plate's width.
+ */
+export function drawLabelPlate(
+  ctx: CanvasRenderingContext2D, text: string, x: number, cy: number, textSize: number, unit: number, options: LabelPlateOptions = {},
+): number {
+  ctx.save();
+  ctx.font = plateFont(textSize);
+  const padX = textSize * 0.75;
+  const dot = options.accent ? textSize * 0.5 : 0;
+  const gap = options.accent ? textSize * 0.45 : 0;
+  const w = ctx.measureText(text).width + padX * 2 + dot + gap;
+  const h = plateHeight(textSize);
+  const left = options.align === 'left' ? x : x - w / 2;
+  fillPlate(ctx, left, cy - h / 2, w, h, unit);
+  if (options.accent) {
+    ctx.beginPath();
+    ctx.arc(left + padX + dot / 2, cy, dot / 2, 0, Math.PI * 2);
+    ctx.fillStyle = options.accent;
+    ctx.fill();
+  }
+  ctx.textAlign = 'left';
+  // Centred on the capitals, not on 'middle', which sits Inter a pixel or two low.
+  ctx.textBaseline = 'alphabetic';
+  const cap = ctx.measureText('H').actualBoundingBoxAscent || textSize * 0.7;
+  ctx.fillStyle = options.ink ?? PLATE_INK;
+  ctx.fillText(text, left + padX + dot + gap, cy + cap / 2);
+  ctx.restore();
+  return w;
+}
+
+const FONT = plateFont(13);
 const HEIGHT = 22;
 const PAD_X = 9;
 const MAX_TEXT = 120;
@@ -91,11 +165,7 @@ export function drawNamePlate(ctx: CanvasRenderingContext2D, x: number, y: numbe
   const mark = hidden ? MARK : 0;
   const w = width + PAD_X * 2 + mark;
   const left = -w / 2;
-  ctx.beginPath();
-  if (ctx.roundRect) ctx.roundRect(left, 0, w, HEIGHT, HEIGHT / 2);
-  else ctx.rect(left, 0, w, HEIGHT);
-  ctx.fillStyle = 'rgba(14, 13, 20, 0.74)';
-  ctx.fill();
+  fillPlate(ctx, left, 0, w, HEIGHT, 1);
   if (hidden) {
     ctx.setLineDash([3, 2]);
     ctx.strokeStyle = 'rgba(217, 180, 74, 0.95)';
@@ -118,7 +188,7 @@ export function drawNamePlate(ctx: CanvasRenderingContext2D, x: number, y: numbe
   // Centred on the capitals, not on 'middle', which sits Inter a pixel or two low.
   ctx.textBaseline = 'alphabetic';
   if (capHeight === null) capHeight = ctx.measureText('H').actualBoundingBoxAscent || 9;
-  ctx.fillStyle = hidden ? 'rgba(244, 241, 234, 0.8)' : '#f4f1ea';
+  ctx.fillStyle = hidden ? 'rgba(236, 234, 232, 0.8)' : PLATE_INK;
   ctx.fillText(text, left + PAD_X + mark, (HEIGHT + capHeight) / 2);
   ctx.restore();
 }
