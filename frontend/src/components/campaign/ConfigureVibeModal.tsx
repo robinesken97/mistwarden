@@ -388,8 +388,9 @@ export default function ConfigureVibeModal({ onClose }: ConfigureVibeModalProps)
         }
       >
         {/* Outside the scrolling list: its -mt-4 tucks it under the title,
-            which inside an overflow box would cut its first line off. */}
-        <p className="shrink-0 text-sm text-ink-muted -mt-4 mb-6">
+            which inside an overflow box would cut its first line off; 52 px in
+            (the 40-px icon chip and its 12-px gap) puts it under the title's text. */}
+        <p className="shrink-0 text-sm text-ink-muted -mt-4 mb-6 pl-[52px]">
           Define the time-of-day periods and their visual effects.
         </p>
         <div className="flex-1 min-h-0 overflow-y-auto pr-1">
