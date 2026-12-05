@@ -54,8 +54,8 @@ const PLATE_EDGE = 'rgba(255, 255, 255, 0.18)';
 const PLATE_DROP = 'rgba(0, 0, 0, 0.28)';
 export const PLATE_INK = '#eceae8';
 export const plateFont = (px: number): string => `600 ${px}px 'Inter', system-ui, -apple-system, sans-serif`;
-/** A plate's height for a label in `fontSize`. */
-export const plateHeight = (fontSize: number): number => fontSize * 1.75;
+/** A plate's height for a label in `size` px of text. */
+export const plateHeight = (size: number): number => size * 1.75;
 
 /** A plate's pill at x, y, w, h; `unit` is one screen pixel in the current units. Leaves the pill as the path. */
 export function fillPlate(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, unit: number): void {
@@ -85,19 +85,19 @@ export interface LabelPlateOptions {
 }
 
 /**
- * `text` on a plate centred on `cy`, in `fontSize` of the current units,
+ * `text` on a plate centred on `cy`, in `textSize` of the current units,
  * `unit` being one screen pixel in them. Returns the plate's width.
  */
 export function drawLabelPlate(
-  ctx: CanvasRenderingContext2D, text: string, x: number, cy: number, fontSize: number, unit: number, options: LabelPlateOptions = {},
+  ctx: CanvasRenderingContext2D, text: string, x: number, cy: number, textSize: number, unit: number, options: LabelPlateOptions = {},
 ): number {
   ctx.save();
-  ctx.font = plateFont(fontSize);
-  const padX = fontSize * 0.75;
-  const dot = options.accent ? fontSize * 0.5 : 0;
-  const gap = options.accent ? fontSize * 0.45 : 0;
+  ctx.font = plateFont(textSize);
+  const padX = textSize * 0.75;
+  const dot = options.accent ? textSize * 0.5 : 0;
+  const gap = options.accent ? textSize * 0.45 : 0;
   const w = ctx.measureText(text).width + padX * 2 + dot + gap;
-  const h = plateHeight(fontSize);
+  const h = plateHeight(textSize);
   const left = options.align === 'left' ? x : x - w / 2;
   fillPlate(ctx, left, cy - h / 2, w, h, unit);
   if (options.accent) {
@@ -109,7 +109,7 @@ export function drawLabelPlate(
   ctx.textAlign = 'left';
   // Centred on the capitals, not on 'middle', which sits Inter a pixel or two low.
   ctx.textBaseline = 'alphabetic';
-  const cap = ctx.measureText('H').actualBoundingBoxAscent || fontSize * 0.7;
+  const cap = ctx.measureText('H').actualBoundingBoxAscent || textSize * 0.7;
   ctx.fillStyle = options.ink ?? PLATE_INK;
   ctx.fillText(text, left + padX + dot + gap, cy + cap / 2);
   ctx.restore();
