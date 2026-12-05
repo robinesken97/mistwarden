@@ -181,18 +181,11 @@ export async function conditionsThroughSheet(
  * of the maps written; the caller tells the table (`tokensChanged`).
  */
 export async function tokensFollowSheetConditions(characterId: string): Promise<string[]> {
-  const character = await prisma.character.findUnique({
-    where: { id: characterId },
-    select: { id: true, userId: true, campaignId: true, gameSystem: true },
-  });
-  if (!character?.campaignId || !sheetHasConditions(character.gameSystem)) return [];
-  if (!(await characterInCampaign(character, character.campaignId))) return [];
-  const maps = await prisma.$queryRaw<Array<{ id: string }>>`
-    SELECT id FROM "Map"
-    WHERE "campaignId" = ${character.campaignId} AND tokens @> ${JSON.stringify([{ characterId }])}::jsonb
-  `;
+  const bound = await boundMaps(characterId);
+  if (!bound) return [];
+  const { character, mapIds } = bound;
   const written: string[] = [];
-  for (const { id } of maps) {
+  for (const id of mapIds) {
     const changed = await withMapsLocked([id], async (tx) => {
       const map = await tx.map.findUniqueOrThrow({ where: { id }, select: { tokens: true } });
       const fresh = await tx.character.findUnique({ where: { id: characterId }, select: { data: true } });
@@ -213,4 +206,40 @@ export async function tokensFollowSheetConditions(characterId: string): Promise<
     if (changed) written.push(id);
   }
   return written;
+}
+
+/** A coupled character and the ids of its campaign's maps holding a token of it, or null when it is not coupled. */
+async function boundMaps(characterId: string): Promise<{ character: CoupledCharacter; mapIds: string[] } | null> {
+  const character = await prisma.character.findUnique({
+    where: { id: characterId },
+    select: { id: true, userId: true, campaignId: true, gameSystem: true },
+  });
+  if (!character?.campaignId || !sheetHasConditions(character.gameSystem)) return null;
+  if (!(await characterInCampaign(character, character.campaignId))) return null;
+  const maps = await prisma.$queryRaw<Array<{ id: string }>>`
+    SELECT id FROM "Map"
+    WHERE "campaignId" = ${character.campaignId} AND tokens @> ${JSON.stringify([{ characterId }])}::jsonb
+  `;
+  return { character, mapIds: maps.map((m) => m.id) };
+}
+
+/**
+ * A character that has just become coupled to tokens already on its
+ * campaign's maps (assigned to the campaign, its owner back in it): the
+ * sheet takes every listed condition those tokens carry, then they carry the
+ * sheet's, as the migration did once for every pair. Nothing is removed.
+ * Answers the ids of the maps written, as tokensFollowSheetConditions.
+ */
+export async function reconcileSheetConditions(characterId: string): Promise<string[]> {
+  const bound = await boundMaps(characterId);
+  if (!bound || bound.mapIds.length === 0) return [];
+  const { character, mapIds } = bound;
+  const maps = await prisma.map.findMany({ where: { id: { in: mapIds } }, select: { tokens: true } });
+  const carried = maps.flatMap((map) => readTokens(map.tokens))
+    .filter((token) => token?.characterId === characterId && Array.isArray(token.conditions))
+    .flatMap((token) => splitConditions(character.gameSystem, token.conditions).known);
+  if (carried.length > 0) {
+    await prisma.$transaction((tx) => conditionsThroughSheet(tx, character, carried, { merge: true, maySetSheet: true }));
+  }
+  return tokensFollowSheetConditions(characterId);
 }

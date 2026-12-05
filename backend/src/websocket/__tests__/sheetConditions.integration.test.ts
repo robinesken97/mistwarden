@@ -94,7 +94,7 @@ beforeAll(async () => {
   [gmId, ownerId, otherId, watcherId] = (await Promise.all(
     ['dm', 'owner', 'other', 'watcher'].map((name) => createTestUser({ email: email(name), displayName: `Sheet ${name}` }))
   )).map((u) => u.id);
-  campaignId = (await prisma.campaign.create({ data: { name: `Sheet conditions ${runId}`, ownerId: gmId, vibeSettings: {} } })).id;
+  campaignId = (await prisma.campaign.create({ data: { name: `Sheet conditions ${runId}`, ownerId: gmId, vibeSettings: {}, gameSystem: 'FIFTH_EDITION' } })).id;
   heroId = (await prisma.character.create({ data: { userId: ownerId, campaignId, name: 'Aldra', gameSystem: 'FIFTH_EDITION', data: toJson(sheet([])) } })).id;
   // The owner's, but in no campaign: its token is not coupled.
   looseId = (await prisma.character.create({ data: { userId: ownerId, name: 'Unassigned', gameSystem: 'FIFTH_EDITION', data: toJson(sheet([])) } })).id;
@@ -124,6 +124,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   await prisma.character.update({ where: { id: heroId }, data: { data: toJson(sheet([])) } });
   await prisma.character.update({ where: { id: horrorId }, data: { data: toJson(horrorSheet) } });
+  await prisma.character.update({ where: { id: looseId }, data: { campaignId: null, data: toJson(sheet([])) } });
   await prisma.map.update({ where: { id: mapA }, data: { tokens: tokensA() } });
   await prisma.map.update({ where: { id: mapB }, data: { tokens: [{ ...base, id: 'hero-b', name: 'Aldra', position: { x: 1, y: 1 }, characterId: heroId }] } });
   await prisma.map.update({ where: { id: mapDark }, data: { tokens: tokensDark() } });
@@ -240,6 +241,15 @@ describe('a condition set on a coupled token', () => {
     expect((await gm.put(tokenUrl(mapA, 'loose')).send({ conditions: ['Poisoned'] })).status).toBe(200);
     expect(await stored(mapA, 'loose')).toEqual(['Poisoned']);
     expect((await storedSheet(looseId)).conditions).toEqual([]);
+  });
+
+  it('is shared with the sheet once the character joins the campaign, losing neither side', async () => {
+    expect((await gm.put(tokenUrl(mapA, 'loose')).send({ conditions: ['Poisoned', 'Blessed'] })).status).toBe(200);
+    await prisma.character.update({ where: { id: looseId }, data: { data: toJson(sheet(['prone'])) } });
+
+    expect((await owner.post(`/api/characters/${looseId}/assign`).send({ campaignId })).status).toBe(200);
+    expect((await storedSheet(looseId)).conditions).toEqual(['poisoned', 'prone']);
+    expect(await stored(mapA, 'loose')).toEqual(['Poisoned', 'Prone', 'Blessed']);
   });
 
   it('ticks a Horror d100 sheet, and the sheet unticked takes it off', async () => {

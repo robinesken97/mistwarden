@@ -32,7 +32,7 @@ import { readTokens, toJson, readJsonObject, sheetPortrait } from '../utils/pris
 import { extractCharacterHp, sameCharacterHp } from '../utils/characterHp';
 import { migrateLegacySheetFields } from '../utils/sheetFieldMigrations';
 import { withMapsLocked } from '../utils/mapTokens';
-import { sameConditions, sheetConditions, tokensFollowSheetConditions } from '../utils/sheetConditions';
+import { reconcileSheetConditions, sameConditions, sheetConditions, tokensFollowSheetConditions } from '../utils/sheetConditions';
 import { systemsCompatible } from '../utils/gameSystemCompatibility';
 import { holdOwnerCreates } from '../utils/ownerLimit';
 import { getCharacterTemplate } from '../utils/character-templates';
@@ -1270,6 +1270,9 @@ router.post('/:id/assign', authenticated, async (req: AuthenticatedRequest, res:
     // Both campaigns' open pages follow: the one it left, and the one it joined.
     if (fromCampaignId && fromCampaignId !== campaignId) announceCharacter(fromCampaignId, 'character.unassigned', id, userId);
     announceCharacter(campaignId, 'character.assigned', id, userId);
+    // Mistwarden, 2026-12-05: tokens of it already on the campaign's maps
+    // and its sheet now share their conditions (utils/sheetConditions.ts).
+    await followTokensOnJoin(campaignId, id);
 
     return res.status(200).json({
       message: 'Character assigned to campaign successfully',
@@ -1283,6 +1286,21 @@ router.post('/:id/assign', authenticated, async (req: AuthenticatedRequest, res:
     });
   }
 });
+
+/**
+ * After a character joins a campaign: its sheet and any tokens of it already
+ * on the campaign's maps share their conditions, and a page showing one of
+ * them refetches its map. The character stays assigned if this fails.
+ */
+export async function followTokensOnJoin(campaignId: string, characterId: string): Promise<void> {
+  try {
+    if ((await reconcileSheetConditions(characterId)).length === 0) return;
+    broadcastToCampaign(campaignId, 'character.updated', { characterId, tokensChanged: true });
+    await resendInitiative(campaignId);
+  } catch (error) {
+    logger.error('Failed to share token conditions with a joining character', { err: error });
+  }
+}
 
 /**
  * POST /api/characters/:id/copy
