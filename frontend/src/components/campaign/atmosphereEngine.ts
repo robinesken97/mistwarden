@@ -4,8 +4,8 @@
 // in while the last fades out, by the elements' volume.
 //
 // No Web Audio: in WebKit an element routed through a MediaElementSource
-// went silent after a pause or a new address (probed in Playwright WebKit and
-// the iPad simulator). Where a browser ignores a volume set from script, the
+// carried no signal when routed before it played (Playwright WebKit and the
+// iPad simulator), or after a pause or a new address (Playwright WebKit). Where a browser ignores a volume set from script, the
 // tracks play at the device's volume and cut over at the end instead of
 // fading.
 //
@@ -299,6 +299,8 @@ export class AtmosphereEngine {
    */
   async unlock(): Promise<boolean> {
     const playing = this.state?.assetId && this.state.pausedAt === null ? this.channels[this.active] : null;
+    // The idle element is emptied, so a crossfade into it is over.
+    this.crossfadingTo = null;
     const starts = this.channels.map((c) => {
       if (c === playing) return c.el.play();
       this.unload(c);
