@@ -505,7 +505,7 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     ...tokenLook,
     hp: z.object({ current: z.number().int().min(0).max(99999).optional(), max: z.number().int().min(1).max(99999).optional(), temp: z.number().int().min(0).optional() })
       .nullable().optional().describe('Hit points; fields left out keep their value (a token without hit points needs max). null removes them.'),
-    conditions: z.array(z.string().min(1).max(100)).max(50).optional().describe('REPLACES the whole list of conditions.'),
+    conditions: z.array(z.string().min(1).max(100)).max(50).optional().describe('REPLACES the whole list of conditions. On a token linked to a 5E or Horror d100 character, the listed conditions (Exhausted is the exhaustion level) are written to its sheet and show on its other tokens.'),
     initiative: z.number().nullable().optional().describe('The initiative value kept on the token.'),
     rotation: z.number().min(0).max(360).optional().describe('Facing in degrees.'),
     light: z.object({

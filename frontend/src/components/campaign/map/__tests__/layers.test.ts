@@ -1722,9 +1722,9 @@ describe('drawPings', () => {
       now: NOW + PING_DURATION_MS * 0.5,
     }), viewport3x3);
 
-    // Rings come in casing/core pairs, plus one stroke outlining the centre dot
+    // Rings come in casing/core pairs, plus one stroke outlining the centre dot and one edging the name plate
     const strokes = count(ctx, 'stroke');
-    expect(strokes % 2).toBe(1);
+    expect(strokes % 2).toBe(0);
     expect(strokes).toBeGreaterThanOrEqual(3);
   });
 

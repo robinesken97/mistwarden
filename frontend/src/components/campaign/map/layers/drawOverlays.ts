@@ -12,6 +12,7 @@ import { cellCentre } from '@/utils/tokenCentre';
 import { mapPxToFogCell } from '../coords';
 import { fogRectFromDrag, fogRectToPx, fogRectSize } from '../fogSelection';
 import type { SelectionRect } from '../mapSelection';
+import { drawLabelPlate } from '../namePlates';
 
 type Pt = { x: number; y: number };
 
@@ -314,8 +315,7 @@ export function drawRuler(
   const measured = gridMeasure(state.origin, state.target, state.feetPerSquare, state.diagonalRule, frame);
 
   const rulerLineColor = state.color === 'purple' ? 'rgba(168, 85, 247, 0.9)' : state.color === 'black' ? 'rgba(0, 0, 0, 0.9)' : 'rgba(251, 191, 36, 0.9)';
-  const rulerPillColor = state.color === 'black' ? 'rgba(255, 255, 255, 0.88)' : 'rgba(0, 0, 0, 0.65)';
-  const rulerTextColor = state.color === 'purple' ? 'rgba(216, 180, 254, 1)' : state.color === 'black' ? 'rgba(0, 0, 0, 1)' : 'rgba(251, 220, 100, 1)';
+  const rulerTextColor = state.color === 'purple' ? 'rgba(216, 180, 254, 1)' : state.color === 'black' ? undefined : 'rgba(251, 220, 100, 1)';
 
   ctx.save();
 
@@ -339,27 +339,10 @@ export function drawRuler(
   if (measured.feet > 0) {
     const label = gridDistanceLabel(measured);
     const fontSize = Math.max(11, 13 / zoom);
-    ctx.font = `bold ${fontSize}px sans-serif`;
-    ctx.textBaseline = 'bottom';
-
-    const pad = 4 / zoom;
-    const textW = ctx.measureText(label).width;
     const boxX = x1 + 10 / zoom;
     const boxY = y1 - 4 / zoom;
-
-    // Background pill
-    ctx.fillStyle = rulerPillColor;
-    try {
-      ctx.beginPath();
-      ctx.roundRect(boxX - pad, boxY - fontSize - pad, textW + pad * 2, fontSize + pad * 2, 4 / zoom);
-      ctx.fill();
-    } catch {
-      ctx.fillRect(boxX - pad, boxY - fontSize - pad, textW + pad * 2, fontSize + pad * 2);
-    }
-
-    // Text
-    ctx.fillStyle = rulerTextColor;
-    ctx.fillText(label, boxX, boxY);
+    // A black ruler's ink would vanish on the dark plate: it keeps the plate's own.
+    drawLabelPlate(ctx, label, boxX - 4 / zoom, boxY - fontSize / 2, fontSize, 1 / zoom, { align: 'left', ink: rulerTextColor });
   }
 
   ctx.restore();
@@ -471,16 +454,7 @@ export function drawAoEOverlay(
   // Size label
   const label = areaSizeLabel(spec);
   const fontSize = Math.max(10, 12 / zoom);
-  ctx.font = `bold ${fontSize}px sans-serif`;
-  ctx.fillStyle = 'rgba(0,0,0,0.65)';
-  const tw = ctx.measureText(label).width;
-  const pad = 4 / zoom;
-  ctx.fillRect(ox - tw / 2 - pad, oy - fontSize * 2 - pad, tw + pad * 2, fontSize + pad * 2);
-  ctx.fillStyle = 'rgba(216, 180, 254, 1)';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'bottom';
-  ctx.fillText(label, ox, oy - fontSize - 2 / zoom);
-  ctx.textAlign = 'start';
+  drawLabelPlate(ctx, label, ox, oy - fontSize * 1.5, fontSize, 1 / zoom, { ink: 'rgba(216, 180, 254, 1)', accent: 'rgba(168, 85, 247, 1)' });
 
   ctx.restore();
 }
@@ -647,32 +621,10 @@ export function drawFogSelection(
   ctx.strokeRect(x, y, w, h);
   ctx.setLineDash([]);
 
-  // Size readout on an opaque pill — the text contrasts against its own
+  // Size readout on a plate — the text contrasts against its own
   // background rather than the map, same technique as the ruler.
-  const label = `${cols} × ${rows}`;
   const fontSize = Math.max(11, 13 / zoom);
-  ctx.font = `bold ${fontSize}px 'Inter', system-ui, sans-serif`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-
-  const pad = 5 / zoom;
-  const textW = ctx.measureText(label).width;
-  const pillW = textW + pad * 2;
-  const pillH = fontSize + pad * 2;
-  const pillX = x + w / 2 - pillW / 2;
-  const pillY = y + h / 2 - pillH / 2;
-
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.72)';
-  ctx.beginPath();
-  if (ctx.roundRect) {
-    ctx.roundRect(pillX, pillY, pillW, pillH, 4 / zoom);
-  } else {
-    ctx.rect(pillX, pillY, pillW, pillH);
-  }
-  ctx.fill();
-
-  ctx.fillStyle = '#ffffff';
-  ctx.fillText(label, x + w / 2, y + h / 2);
+  drawLabelPlate(ctx, `${cols} × ${rows}`, x + w / 2, y + h / 2, fontSize, 1 / zoom, { accent: `rgba(${tint}, 1)` });
 
   ctx.restore();
 }

@@ -14,6 +14,7 @@ import { systemsCompatible } from '../utils/gameSystemCompatibility';
 import { clearGmNotes } from '../utils/gmNotes';
 import { dropLinksOnMove } from '../services/itemLinks';
 import { standingInvitation } from '../utils/invitationState';
+import { followTokensOnJoin } from './characters';
 
 const router = Router();
 
@@ -211,6 +212,8 @@ router.post('/:id/accept', authenticated, async (req: AuthenticatedRequest, res:
       logger.error('Failed to broadcast roster update', { err: error });
       // Don't fail the request if broadcast fails
     }
+
+    for (const characterId of characterIds) await followTokensOnJoin(invitation.campaignId, characterId);
 
     return res.json({
       message: 'Invitation accepted',
