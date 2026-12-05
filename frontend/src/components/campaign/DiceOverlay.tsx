@@ -14,6 +14,7 @@ import { useWebSocket } from '@/contexts/WebSocketContext';
 import { createDiceLayer } from '@/dice/layer';
 import { parseDiceMode, type DiceMode } from '@/dice/mode';
 import { planRoll } from '@/dice/plan';
+import { playDiceSound, unlockDiceSound } from '@/dice/sound';
 import { optionalStorage } from '@/utils/optionalStorage';
 import { mayDisplayRoll } from '@/utils/secretRolls';
 import type { DiceRolledEvent } from '@/types';
@@ -40,11 +41,17 @@ export default function DiceOverlay() {
     host.current.appendChild(layer.el);
     const onRolled = (roll: DiceRolledEvent) => {
       if (!mayDisplayRoll(roll, user?.id, userRole === 'GM')) return;
+      playDiceSound();
       const plan = planRoll(roll.breakdown?.rolls ?? [], roll.id ?? `${roll.timestamp}${roll.expression}`);
       if (plan) void layer.play(plan, roll.userId && roll.userId === user?.id ? OWN : OTHERS);
     };
     socket.onDiceRolled(onRolled);
+    // Mistwarden, 2026-12-05: the dice sound's AudioContext may only start from a gesture (iOS).
+    // A touch's pointerdown is no user activation, its pointerup is; capture so nothing below can swallow them.
+    const gestures = ['pointerdown', 'pointerup', 'keydown'] as const;
+    gestures.forEach((type) => document.addEventListener(type, unlockDiceSound, true));
     return () => {
+      gestures.forEach((type) => document.removeEventListener(type, unlockDiceSound, true));
       socket.off('dice.rolled', onRolled);
       layer.destroy();
     };

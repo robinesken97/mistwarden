@@ -211,6 +211,8 @@ export async function prepareCampaignExport(
       // Strip server-specific fields
       delete token.characterId;
       delete token.controlledBy;
+      // User ids, like the controller: a campaign imported anywhere has none of these players.
+      delete token.revealedTo;
       // The importer gives every token a new id, so a rider would name nothing.
       delete token.mountedOn;
     }

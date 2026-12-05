@@ -570,7 +570,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
           "Wizard Spellcasting". What decides is whether the character actually
           casts: an ability named, or any cantrip, slot or spell recorded. */}
       {hasSpellcasting(data) ? (
-        <SpellcastingBlock spellcasting={data.spellcasting!} character={data} />
+        <SpellcastingBlock spellcasting={data.spellcasting!} character={data} campaignId={character.campaignId ?? null} />
       ) : (
         <div className={`${SHEET_BOX} text-center py-8 text-ink-muted`}>
           <Sparkles className="w-12 h-12 mx-auto mb-3 text-ink-muted" />
@@ -583,7 +583,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
   // Render Inventory tab
   const renderInventoryTab = () => (
     <div>
-      <InventoryList inventory={data.inventory} currency={data.currency} strengthScore={data.stats?.strength?.score} />
+      <InventoryList inventory={data.inventory} currency={data.currency} strengthScore={data.stats?.strength?.score} campaignId={character.campaignId ?? null} />
     </div>
   );
 

@@ -7,6 +7,7 @@ import { rememberSignInNotice } from '@/services/signInNotice';
 import { signInPath } from '@/utils/returnTo';
 import type { WallSegment, WallsAdded } from '@/types/walls';
 import type { SpellImportReport, SpellInput, SpellSeedStatus, SpellSummary, SpellTemplate } from '@/types/spells';
+import type { ItemSummary, ItemTemplate } from '@/types/items';
 import type {
   User,
   AdminListedUser,
@@ -1409,6 +1410,18 @@ class ApiClient {
 
   async getCampaignSpell(campaignId: string, spellId: string): Promise<SpellTemplate> {
     const response = await this.client.get(`/api/campaigns/${campaignId}/spells/${spellId}`);
+    return response.data;
+  }
+
+  /** Every item the reader is shown in a campaign, without descriptions. */
+  async listCampaignItems(campaignId: string): Promise<ItemSummary[]> {
+    const response = await this.client.get(`/api/campaigns/${campaignId}/items`);
+    return response.data.items;
+  }
+
+  /** One item in full; an instance item's id answers with the campaign's override of it. */
+  async getCampaignItem(campaignId: string, itemId: string): Promise<ItemTemplate> {
+    const response = await this.client.get(`/api/campaigns/${campaignId}/items/${itemId}`);
     return response.data;
   }
 
