@@ -360,7 +360,7 @@ export default function DesktopTable({
       aria-orientation={layout === 'wide' ? 'vertical' : 'horizontal'}
       className={cn(
         'flex shrink-0',
-        layout === 'wide' && 'w-[5.25rem] flex-col gap-1 overflow-y-auto px-1.5 py-2 bg-surface border-r border-brand/20',
+        layout === 'wide' && 'w-[5.75rem] flex-col gap-1 overflow-y-auto px-1.5 py-2 bg-surface border-r border-brand/20',
         docked && 'border-t border-brand/20 bg-surface pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]',
         layout === 'tablet' && 'h-[calc(53px+env(safe-area-inset-bottom))]',
         layout === 'phone' && 'h-[calc(57px+env(safe-area-inset-bottom))]',
@@ -393,7 +393,8 @@ export default function DesktopTable({
               layout === 'tablet' && 'h-13 min-w-0 flex-1 flex-col gap-0.5 px-1 text-xs',
               layout === 'phone' && 'h-14 min-w-11 flex-1 flex-col gap-0.5 px-1.5 text-xs',
               layout === 'phone-landscape' && 'h-13 min-w-[3.625rem] flex-col gap-0.5 px-1.5 text-xs',
-              shown ? 'bg-brand/15 text-brand-ink font-semibold' : 'text-ink-muted hover:text-ink hover:bg-ink/5',
+              // Same weight when chosen: semibold "Documents" overflowed the tab.
+              shown ? 'bg-brand/15 text-brand-ink' : 'text-ink-muted hover:text-ink hover:bg-ink/5',
               shown && (layout === 'wide' ? 'shadow-[inset_3px_0_0_var(--color-brand)]'
                 : docked ? 'shadow-[inset_0_3px_0_var(--color-brand)]' : 'shadow-[inset_0_-3px_0_var(--color-brand)]'),
             )}
