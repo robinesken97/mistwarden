@@ -152,6 +152,32 @@ describe('the crossfade', () => {
     e.update(state({ version: 4, assetId: 'b', nextAssetId: 'a', startedAt: NOW, crossfadeSeconds: 0 }), 0);
     expect(playingOf('b').plays).toBe(1);
   });
+
+  it('ends a crossfade the table leaves for another track: that track is faded in, not left silent', () => {
+    vi.useFakeTimers({ now: NOW });
+    const e = new AtmosphereEngine({
+      makeAudio: () => { const a = new FakeAudio(); made.push(a); return a as unknown as HTMLAudioElement; },
+      onEnded,
+      onBlocked,
+    });
+    try {
+      e.update(state(), 0);
+      const a = playingOf('a');
+      a.loaded(100);
+      vi.advanceTimersByTime(1000);
+      a.currentTime = 97;
+      a.fire('timeupdate');
+      expect(playingOf('b').plays).toBe(1);
+
+      // Mid-fade the GM starts another playlist: neither a nor b plays on.
+      e.update(state({ version: 4, assetId: 'x', nextAssetId: 'y', startedAt: NOW }), 0);
+      vi.advanceTimersByTime(1000);
+      expect(e.current).toBe(playingOf('x'));
+      expect(playingOf('x').volume).toBeCloseTo(0.6);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe('sound on', () => {

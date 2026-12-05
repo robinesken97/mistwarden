@@ -21,7 +21,7 @@ import type { VibeSettingsInput } from '../validators/campaigns';
 import { lastAmbientVolume, setCampaignAmbientAudio } from './atmosphereAudio';
 import { canReadAsset } from './permissions';
 import { replaceVibeSettingsKeepingLive } from './vibeSettingsColumn';
-import { retintMood } from './nowPlaying';
+import { readNowPlaying, retintMood } from './nowPlaying';
 
 /**
  * Why a period's track cannot be saved, or null when each can be. A period's
@@ -112,13 +112,6 @@ export function vibeAfterSave(saved: { periods: readonly { name: string }[] }, c
   return findVibePeriod(saved, currentVibe)?.name ?? null;
 }
 
-/** The track the table is playing, from a campaign's stored vibe settings. */
-function playingTrack(vibeSettings: Prisma.JsonValue): string | null {
-  const audio = readJsonObject(vibeSettings)?.atmosphereAudio;
-  if (!audio || typeof audio !== 'object' || Array.isArray(audio)) return null;
-  const assetId = (audio as Record<string, unknown>).assetId;
-  return typeof assetId === 'string' ? assetId : null;
-}
 
 /**
  * Tell the table about a save, and move the soundtrack with the vibe.
@@ -150,8 +143,10 @@ export async function announceVibeSave(
   const now = saved.currentVibe ? findVibePeriod(normalizeVibeSettings(saved.vibeSettings), saved.currentVibe) : null;
   const oldTrack = was ? vibePeriodAudioAssetId(was.audio) : null;
   const newTrack = now ? vibePeriodAudioAssetId(now.audio) : null;
-  const playing = playingTrack(saved.vibeSettings);
-  const vibeHasTheSoundtrack = playing === null || playing === oldTrack;
+  const nowPlaying = readNowPlaying(readJsonObject(saved.vibeSettings)?.atmosphereAudio);
+  const playing = nowPlaying.assetId;
+  // A playlist keeps the soundtrack, even while it plays the period's own file.
+  const vibeHasTheSoundtrack = nowPlaying.source !== 'playlist' && (playing === null || playing === oldTrack);
   if (newTrack === oldTrack || !vibeHasTheSoundtrack || playing === newTrack) return;
 
   const volume = await lastAmbientVolume(campaignId);
