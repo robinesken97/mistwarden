@@ -238,7 +238,11 @@ picture the same size as the map's stored picture; `null` removes it).
 While the time of day is a period whose `picture` is `night` (in
 `update_campaign`'s periods; a period named "night" without one counts as
 night), everyone sees the night picture without the period's tint.
-`list_maps` and `get_map` give `hasNightPicture`.
+`list_maps` and `get_map` give `hasNightPicture`. A period with
+`lightsDecide: true` turns Global light off on every lit scene while it is
+in force, so only lights and darkvision decide what players see; left out,
+it is off whatever the name. Each scene's own `globalIllumination` stays as
+set.
 
 ## Tools
 

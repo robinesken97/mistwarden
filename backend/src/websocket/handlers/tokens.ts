@@ -9,8 +9,9 @@ import { AuthenticatedSocket } from '../auth';
 import { prisma } from '../../config/database';
 import {
   canActOnTokenPlane, getSpiritVisibilityBatch, filterTokensByRole, filterTokensByLighting, playerSightOnLitMap,
-  tokenForRecipient, viewerIdFor,
+  TIME_OF_DAY_SELECT, tokenForRecipient, viewerIdFor,
 } from '../../utils/spirit-layer';
+import { effectiveGlobalIllumination, type TimeOfDay } from '../../utils/lightsDecide';
 import type { Map as MapRow } from '@prisma/client';
 import type { WallSegment } from '../../types/walls';
 import logger from '../../utils/logger';
@@ -106,7 +107,7 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
     if (!campaignId) return audience;
     const map = await prisma.map.findUnique({
       where: { id: mapId },
-      include: { campaign: { select: { currentMapId: true } } },
+      include: { campaign: { select: { currentMapId: true, ...TIME_OF_DAY_SELECT } } },
     });
     // The frame's own check of the map was against the campaign the socket
     // was in then; one that waited while the socket joined another is sent
@@ -140,7 +141,7 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
    */
   function frameRecipient(
     member: AuthenticatedSocket,
-    map: MapRow & { campaign: { currentMapId: string | null } },
+    map: MapRow & { campaign: { currentMapId: string | null } & TimeOfDay },
     tokens: Token[],
     tokenId: string,
     spiritVisibility: Map<string, boolean>
@@ -155,7 +156,7 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
     if (!map.lightingEnabled) return { sees: () => true, shown };
     const sight = playerSightOnLitMap(
       forRole, viewer, map.wallSegments as unknown as WallSegment[],
-      map, map.lights, map.globalIllumination
+      map, map.lights, effectiveGlobalIllumination(map.globalIllumination, map.campaign)
     );
     return { sees: (t) => sight.seesToken(t), shown };
   }
@@ -638,7 +639,7 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
           select: {
             tokens: true, ...GRID_FRAME_SELECT, snapTokens: true,
             lightingEnabled: true, wallSegments: true, lights: true, globalIllumination: true,
-            campaign: { select: { currentMapId: true } },
+            campaign: { select: { currentMapId: true, ...TIME_OF_DAY_SELECT } },
           },
         });
         // Whole squares unless the map lets this mover place freely: a
@@ -703,7 +704,7 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
             stored,
             true,
             stored.lights,
-            stored.globalIllumination
+            effectiveGlobalIllumination(stored.globalIllumination, stored.campaign)
           );
           const visibleById = new Map(visible.map((t) => [t.id, t]));
           // Only a token this player may have at all is ever named to them:

@@ -32,6 +32,7 @@ const DEFAULT_PERIODS: VibePeriod[] = [
 ];
 
 const PICTURE_CHOICES = [['day', 'Day'], ['night', 'Night']] as const;
+const LIGHTS_DECIDE_CHOICES = [['off', 'Off'], ['on', 'On']] as const;
 
 // ============================================
 // Filter string helpers
@@ -81,6 +82,7 @@ interface PeriodEditorProps {
 function PeriodEditor({ period, index, canDelete, onChange, onDelete }: PeriodEditorProps) {
   const filterVals = parseFilter(period.filter ?? '');
   const pictureHelpId = useId();
+  const lightsHelpId = useId();
 
   const updateFilterVal = (key: keyof FilterValues, val: number) => {
     const updated = { ...filterVals, [key]: val };
@@ -123,6 +125,20 @@ function PeriodEditor({ period, index, canDelete, onChange, onDelete }: PeriodEd
         />
         <p id={pictureHelpId} className="mt-1 text-xs text-ink-muted">
           Night shows a map&apos;s night picture without this tint; a map without one shows its picture under the tint.
+        </p>
+      </div>
+
+      {/* Global light off on every scene while it is in force */}
+      <div>
+        <ChoiceSegments
+          label="Lights decide"
+          value={period.lightsDecide === true ? 'on' : 'off'}
+          options={LIGHTS_DECIDE_CHOICES}
+          onChange={(v) => onChange(index, { ...period, lightsDecide: v === 'on' })}
+          describedBy={lightsHelpId}
+        />
+        <p id={lightsHelpId} className="mt-1 text-xs text-ink-muted">
+          On: Global light is off on every scene while this period is active, so only lights and darkvision show players the map. Only on scenes with dynamic lighting.
         </p>
       </div>
 

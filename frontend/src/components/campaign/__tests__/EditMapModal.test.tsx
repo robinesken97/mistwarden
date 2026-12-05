@@ -167,6 +167,15 @@ describe('Edit Map layout', () => {
   });
 });
 
+describe('Edit Map while a time of day has lights decide', () => {
+  it('keeps the stored Global light to edit, and says why it is off for now', async () => {
+    render(<EditMapModal isOpen map={{ ...listed, globalIllumination: true } as CampaignMap} campaignId="campaign-1" onClose={vi.fn()} onUpdated={vi.fn()} lightsDecideBy="night" />);
+    const box = await screen.findByRole('radiogroup', { name: 'Global light' });
+    expect(box.querySelector('[aria-checked="true"]')?.textContent).toBe('On');
+    expect(screen.getByText('Off while Night is active: lights decide. This setting applies again after it.')).toBeTruthy();
+  });
+});
+
 // The alternating rule was described as 5/10/5/10 ft diagonals whatever the
 // Grid Scale.
 describe("Edit Map's diagonal rules", () => {

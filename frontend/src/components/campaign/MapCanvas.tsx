@@ -177,6 +177,7 @@ import PaintStrip from '@/components/campaign/PaintStrip';
 import { PaintLeaveQuestion, PaintLeftoverQuestion, PaintSaveQuestion } from '@/components/campaign/PaintQuestions';
 import { extractAssetId } from '@/utils/assetUrl';
 import { pictureOnScreen } from '@/utils/periodPicture';
+import { effectiveGlobalIllumination, lightsDecidingPeriod } from '@/utils/lightsDecide';
 import { preparingHoldsBack } from '@/components/campaign/PreparingBanner';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import { canDraw, canEraseDrawing, drawingSentTo } from '@/utils/drawingRules';
@@ -2130,6 +2131,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     if (currentMap?.lightingEnabled) markDirty('overlay');
   }, [markDirty, heldLights, currentMap?.lightingEnabled]);
 
+  // The map's Global light as it applies now: off while a time-of-day period
+  // has lights decide, as the server decides what it sends (utils/lightsDecide.ts).
+  const lightsDecideBy = lightsDecidingPeriod(campaign);
+  const globalLightNow = effectiveGlobalIllumination(currentMap?.globalIllumination ?? true, campaign);
   /**
    * The visibility rule's inputs for a set of viewer tokens on this map, from
    * the memoized raycasts. The token layer (what to draw in preview), the
@@ -2139,7 +2144,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
    * the material plane), as a light on a hidden token never shines for one.
    */
   const ruleFor = useCallback((myTokens: readonly Token[], viewport: Viewport, held: ReadonlyMap<string, Position> | null = null, seesAll = false) => {
-    const globalIllumination = currentMap?.globalIllumination ?? true;
+    const globalIllumination = globalLightNow;
     const inside: InsideFn = (p, poly) => poly.points.length >= 3 && isPointVisible(p, poly);
     // Lights tokens carry, at their centres. Like sight, a light moves when
     // its token is put down, unless `held` places it where a hand carries it
@@ -2185,7 +2190,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       return isSeen({ x: x + (dx / d) * 2, y: y + (dy / d) * 2 }, [v], lits, globalIllumination, inside);
     });
     return { vision, enabledLights, globalIllumination, canSee };
-  }, [lightSources, wallSegments, currentMap?.globalIllumination, isGM, tokens, previewedPlane]);
+  }, [lightSources, wallSegments, globalLightNow, isGM, tokens, previewedPlane]);
 
   /**
    * Who is asking which doors the map offers (doorAccess.ts): the viewer's
@@ -5266,7 +5271,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           setSelectedLightId(null);
         }}
         lightingEnabled={currentMap.lightingEnabled ?? false}
-        globalIllumination={currentMap.globalIllumination ?? true}
+        globalIllumination={globalLightNow}
+        lightsDecideBy={lightsDecideBy}
         onGlobalIlluminationChange={async (on) => {
           if (!campaign) return;
           const { id: mapId, globalIllumination: before } = currentMap;
@@ -5931,6 +5937,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           campaignId={campaign.id}
           onClose={() => setGridSettingsOpen(false)}
           onUpdated={(updated) => { upsertCampaignMap(updated); updateMap(updated.id, updated); }}
+          lightsDecideBy={lightsDecideBy}
         />
       )}
 

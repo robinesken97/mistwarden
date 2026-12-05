@@ -871,6 +871,8 @@ The track your GM chooses is fetched by your own browser from the instance, whic
 
 When a GM enables dynamic lighting on a map, players only see what their tokens can make out: bright light shows clearly, dim light and the dark within a token's **darkvision** show half-dark, and everything else is black. A token's darkvision (in grid squares; 12 is 60 ft at 5 ft a square) is set by the GM and starts at none. A map's **Global light** setting makes everything in line of sight count as lit; maps made before 1.5.0 have it on, which is how lighting always behaved. Areas a player has explored stay on their map in grey until they can see them again; each player has their own memory of a map, and the GM can turn it off per map or reset it. Light sources placed by the GM have two radii:
 
+A GM can set a time of day, such as Night, to let **lights decide**: while it is in force, Global light is off on every map with dynamic lighting, so you see only what lights and your tokens' darkvision show you. When the time of day moves on, each map's own setting applies again.
+
 - **Bright radius** — full visibility, strong glow (e.g. the inner 20 ft of a torch)
 - **Dim radius** — reduced visibility with a fainter glow (e.g. the outer 20 ft of a torch)
 

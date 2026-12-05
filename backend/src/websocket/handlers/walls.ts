@@ -14,8 +14,9 @@ import logger from '../../utils/logger';
 import { emitToMapReaders, emitToMapReadersAs } from '../utils';
 import {
   filterTokensByRole, getSpiritVisibility, playerSightOnLitMap, viewerIdFor, wallChangeReachesPlayers, wallChangeSentTo,
-  wallListChangeReachesPlayers, wallSentTo, wallsReplacedSentTo, wallsSentTo, type PlayerSight,
+  TIME_OF_DAY_SELECT, wallListChangeReachesPlayers, wallSentTo, wallsReplacedSentTo, wallsSentTo, type PlayerSight,
 } from '../../utils/spirit-layer';
+import { effectiveGlobalIllumination } from '../../utils/lightsDecide';
 import { mapEditLimiter, MAP_EDITS_PER_SECOND, TOO_MANY_MAP_EDITS_MESSAGE, limiterKey, stateRequestAllowed, resendSightAfterChange, loadFogState, FogTooLargeError } from '../shared';
 import { emitNewestState } from '../outgoingQueue';
 import { toJson } from '../../utils/prisma-json';
@@ -75,7 +76,7 @@ async function doorSightFor(
     where: { id: mapId },
     select: {
       ...EXTENT, wallSegments: true, tokens: true, lightingEnabled: true, lights: true, globalIllumination: true,
-      campaign: { select: { currentMapId: true } },
+      campaign: { select: { currentMapId: true, ...TIME_OF_DAY_SELECT } },
     },
   });
   if (!map || map.campaignId !== campaignId || !map.lightingEnabled) return null;
@@ -83,7 +84,7 @@ async function doorSightFor(
   const spiritVisible = await getSpiritVisibility(campaignId, userId);
   return playerSightOnLitMap(
     filterTokensByRole(map.tokens, role ?? 'PLAYER', spiritVisible, userId), viewerIdFor(role, userId), map.wallSegments,
-    map, map.lights, map.globalIllumination
+    map, map.lights, effectiveGlobalIllumination(map.globalIllumination, map.campaign)
   );
 }
 

@@ -92,6 +92,20 @@ describe("a period's picture", () => {
   });
 });
 
+describe("a period's lights decide", () => {
+  it('is kept as sent, left out when not sent, and refused when not true or false', () => {
+    expect(VibePeriodSchema.parse({ ...period(''), lightsDecide: true }).lightsDecide).toBe(true);
+    expect(VibePeriodSchema.parse({ ...period(''), name: 'Night' })).not.toHaveProperty('lightsDecide');
+    expect(VibePeriodSchema.safeParse({ ...period(''), lightsDecide: 'yes' }).success).toBe(false);
+  });
+
+  it('is read as none in an imported campaign when it is not true or false, keeping the period', () => {
+    const result = CampaignSettingsSchema.safeParse({ name: 'Imported', vibeSettings: { periods: [{ ...period(''), lightsDecide: 'yes' }, { ...period(''), name: 'Dark', lightsDecide: true }] } });
+    expect(result.success).toBe(true);
+    expect(result.data?.vibeSettings?.periods.map((p) => p.lightsDecide)).toEqual([undefined, true]);
+  });
+});
+
 describe('a spirit layer style', () => {
   afterEach(() => jest.restoreAllMocks());
 

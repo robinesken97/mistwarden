@@ -196,12 +196,12 @@ describe('a campaign exported and imported again', () => {
 });
 
 describe('a map with a night picture, exported and imported again', () => {
-  it('comes back with a copy of its night picture, and the periods with their pictures', async () => {
+  it('comes back with a copy of its night picture, and the periods with their pictures and lights decide', async () => {
     const source = await createTestCampaign(userId, { name: 'Night round trip' });
     await prisma.campaignMembership.create({ data: { userId, campaignId: source.id, role: 'GM', characterIds: [] } });
     await prisma.campaign.update({
       where: { id: source.id },
-      data: { vibeSettings: { enabled: true, periods: [{ name: 'day', hue: '#FFFFFF', filter: '', audio: null, picture: 'day' }, { name: 'moonlit', hue: '#1A1A2E', filter: '', audio: null, picture: 'night' }] } },
+      data: { vibeSettings: { enabled: true, periods: [{ name: 'day', hue: '#FFFFFF', filter: '', audio: null, picture: 'day' }, { name: 'moonlit', hue: '#1A1A2E', filter: '', audio: null, picture: 'night', lightsDecide: true }] } },
     });
     fs.mkdirSync(UPLOAD_DIR, { recursive: true });
     const asset = async (label: string) => {
@@ -231,7 +231,9 @@ describe('a map with a night picture, exported and imported again', () => {
     expect(map.imageUrl).not.toBe(map.nightImageUrl);
     expect(await prisma.asset.findUnique({ where: { id: copy }, select: { campaignId: true, type: true } })).toEqual({ campaignId: result.campaignId, type: 'MAP' });
     const imported = await prisma.campaign.findUniqueOrThrow({ where: { id: result.campaignId }, select: { vibeSettings: true } });
-    expect((imported.vibeSettings as { periods: Array<{ picture?: string }> }).periods.map((p) => p.picture)).toEqual(['day', 'night']);
+    const periods = (imported.vibeSettings as { periods: Array<{ picture?: string; lightsDecide?: boolean }> }).periods;
+    expect(periods.map((p) => p.picture)).toEqual(['day', 'night']);
+    expect(periods.map((p) => p.lightsDecide)).toEqual([undefined, true]);
   });
 });
 
