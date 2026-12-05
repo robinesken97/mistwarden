@@ -36,6 +36,14 @@ The SIL Open Font License (OFL) allows fonts to be used, studied, modified, and 
 
 Mistwarden contains game content, which it takes from CozyVTT: the sheets of its three game systems, the arithmetic they work out, and their example characters. An administrator can also import creature and spell data from the [Open5e](https://open5e.com/) SRD API into an instance's own database. The 5E content comes from the System Reference Document 5.1, under the Creative Commons Attribution 4.0 International License (CC BY 4.0), and the Fantasy d20 content from rules released under the ORC License. The Horror d100 sheet follows rules released under the ORC License too: its characteristics and their rolls, its derived attributes, its skills, its weapons table and most of its conditions are theirs, in Mistwarden's own words rather than the rules', as are the professions, weapons, wealth levels and equipment names its example characters use; its arrangement, its story notes and the boxes themselves are not from those rules. The licensed material is not offered under Mistwarden's AGPL-3.0 licence. [GAME_CONTENT_NOTICES.md](GAME_CONTENT_NOTICES.md) has each licence's notice and the credits it asks for, and the app shows them in **About Mistwarden**.
 
+## Music
+
+Mistwarden ships no music. The optional starter music pack ([DEPLOYMENT.md](docs/DEPLOYMENT.md#optional-starter-music-pack)) is downloaded from incompetech.com when an administrator runs its import, not shipped with the code: the repository holds only the list of tracks, `backend/src/scripts/starter-music.json`. Every track in it is by Kevin MacLeod, licensed under the [Creative Commons Attribution 4.0 International License](https://creativecommons.org/licenses/by/4.0/) (CC BY 4.0), as incompetech.com states for its catalog (checked 2026-12-05). The import stores each track's credit as its description, in the form incompetech.com asks for:
+
+> Title Kevin MacLeod (incompetech.com) Licensed under Creative Commons: By Attribution 4.0 https://creativecommons.org/licenses/by/4.0/
+
+with the track's title in place of *Title*.
+
 ## Icons
 
 UI icons are provided by [Lucide](https://lucide.dev/), licensed under the ISC License (Copyright (c) Lucide Icons and Contributors). The icons Lucide derives from [Feather](https://github.com/feathericons/feather) are under the MIT License (Copyright (c) 2013-present Cole Bemis).
