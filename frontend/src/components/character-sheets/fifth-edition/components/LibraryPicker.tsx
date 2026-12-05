@@ -3,15 +3,16 @@
  * Library as a searchable list, each row adding to the sheet's form. Nothing
  * is saved until the sheet is; the server checks the links then. The lists
  * are the campaign's as the server shows this reader (a player never gets a
- * hidden item), read when the dialog opens.
+ * hidden item), read again when the dialog opens.
  */
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Plus, Search } from 'lucide-react';
 import Modal from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
 import { Input, Select } from '@/components/ui/Input';
-import { useCampaignItemsQuery, useCampaignSpellsQuery } from '@/hooks/queries';
+import { queryKeys, useCampaignItemsQuery, useCampaignSpellsQuery } from '@/hooks/queries';
 import { apiErrorMessage } from '@/utils/errors';
 import { levelInWords } from '@/utils/spells';
 import { ROW } from '@/components/campaign/SpellLibrary';
@@ -36,6 +37,20 @@ interface PickerProps<T> {
   onPick: (row: T) => string;
 }
 
+/**
+ * Reads the campaign's item and spell lists again when mounted (the editor
+ * opening, a picker opening), so a change the GM just made reaches this
+ * reader's picker and its "Library changed" notices.
+ */
+export function RefreshLibraryLists({ campaignId }: { campaignId: string }) {
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    void queryClient.invalidateQueries({ queryKey: queryKeys.campaignItems(campaignId) });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.campaignSpells(campaignId) });
+  }, [campaignId, queryClient]);
+  return null;
+}
+
 const contains = (name: string, search: string) => name.toLowerCase().includes(search.trim().toLowerCase());
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const gp = (costCp: number) => `${(costCp / 100).toLocaleString('en-US')} gp`;
@@ -54,6 +69,7 @@ export function ItemPicker({ campaignId, onClose, onPick }: PickerProps<ItemSumm
     && (rarity === '' || (rarity === MUNDANE ? i.rarity === null : i.rarity === rarity)));
   return (
     <PickerDialog
+      campaignId={campaignId}
       title="Add item from library"
       what="items"
       search={search}
@@ -90,6 +106,7 @@ export function SpellPicker({ campaignId, onClose, onPick }: PickerProps<SpellSu
   const shown = spells.filter((s) => contains(s.name, search) && (level === '' || s.level === Number(level)));
   return (
     <PickerDialog
+      campaignId={campaignId}
       title="Add spell from library"
       what="spells"
       search={search}
@@ -109,7 +126,8 @@ export function SpellPicker({ campaignId, onClose, onPick }: PickerProps<SpellSu
   );
 }
 
-function PickerDialog({ title, what, search, onSearch, filters, query, total, rows, onPick, onClose }: {
+function PickerDialog({ campaignId, title, what, search, onSearch, filters, query, total, rows, onPick, onClose }: {
+  campaignId: string;
   title: string;
   what: 'items' | 'spells';
   search: string;
@@ -132,6 +150,7 @@ function PickerDialog({ title, what, search, onSearch, filters, query, total, ro
       fitViewport
       footer={<Button type="button" onClick={onClose}>Done</Button>}
     >
+      <RefreshLibraryLists campaignId={campaignId} />
       <div className="space-y-2 shrink-0 pb-2">
         <div className="relative">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 z-10 -translate-y-1/2 w-4 h-4 text-ink-muted" aria-hidden="true" />

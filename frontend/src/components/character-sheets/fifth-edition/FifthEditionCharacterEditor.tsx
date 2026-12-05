@@ -89,7 +89,7 @@ import Button from '@/components/ui/Button';
 import CheckChip from '@/components/ui/CheckChip';
 import { SheetTabs, sheetTabPanel, type SheetTab } from '../SheetTabs';
 import { SHEET_BOX, SHEET_BOX_HEADING, SHEET_BOX_TITLE, sheetAccentVariables } from './sheetStyle';
-import { ItemPicker, SpellPicker } from './components/LibraryPicker';
+import { ItemPicker, RefreshLibraryLists, SpellPicker } from './components/LibraryPicker';
 import { LinkedItem, LinkedSpell } from './components/LibraryLink';
 import { appliedItem, appliedSpell, withLibraryItem, withLibrarySpell } from '@/utils/libraryRows';
 
@@ -3436,6 +3436,7 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
       {errors.submit && (
         <div className="px-3 sm:px-6 pb-4 text-sm text-danger-ink">{errors.submit}</div>
       )}
+      {campaignId && <RefreshLibraryLists campaignId={campaignId} />}
       {campaignId && picker === 'items' && (
         <ItemPicker
           campaignId={campaignId}

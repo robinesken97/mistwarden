@@ -45,11 +45,11 @@ interface Saved {
   spellcasting: { spells: Array<Record<string, unknown>> };
 }
 
-function open(overrides: Record<string, unknown> = {}) {
+function open(overrides: Record<string, unknown> = {}, client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   const onSave = vi.fn<(data: CharacterData) => Promise<void>>().mockResolvedValue(undefined);
   const character = { ...fifthEditionCharacter({ spellcasting: { ability: 'Intelligence', spells: [] }, ...overrides }), campaignId: 'c1' };
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={client}>
       <FifthEditionCharacterEditor character={character} onSave={onSave} onCancel={vi.fn()} />
     </QueryClientProvider>
   );
@@ -163,6 +163,15 @@ describe('a linked row whose library row changed', () => {
       name: 'Sleet Lance', level: 2, prepared: true, ritual: false, concentration: true,
       librarySpellId: 'sleet', libraryAppliedId: 'sleet', librarySyncedAt: '2026-12-01T10:00:00.000Z',
     });
+  });
+
+  it('is noticed when the GM changed the item since the list was last read: the editor reads it again as it opens', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(['campaign-items', 'c1'], [item({ updatedAt: old })]);
+    open({ inventory: [{ name: 'Staff', quantity: 1, libraryItemId: 'staff', libraryAppliedId: 'staff', librarySyncedAt: old }] }, client);
+    tab(/Inventory/);
+    expect(await screen.findByText('Library changed — apply?')).toBeInTheDocument();
+    expect(api.listCampaignItems).toHaveBeenCalled();
   });
 
   it('shows no notice while the row is up to date', async () => {
