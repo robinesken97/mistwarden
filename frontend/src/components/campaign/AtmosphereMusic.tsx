@@ -10,8 +10,8 @@
 // players while the GM allows it, add to it with Play next and Add to end.
 // ============================================
 
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
-import { ArrowDown, ArrowUp, Check, Ellipsis, GripVertical, Library, Link, ListEnd, ListMusic, ListPlus, ListStart, Music, Pause, Pencil, Play, Plus, Shuffle, SkipBack, SkipForward, SquarePlay, Trash2, Users, Volume2, Waves, X } from 'lucide-react';
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { ArrowDown, ArrowUp, Check, Ellipsis, GripVertical, Library, Link, ListEnd, ListMusic, ListPlus, ListStart, Music, Pause, Pencil, Play, Plus, Repeat, Shuffle, SkipBack, SkipForward, SquarePlay, Trash2, Users, Volume2, Waves, X } from 'lucide-react';
 import { useAtmosphereStore } from '@/stores/atmosphereStore';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useCampaign } from '@/contexts/CampaignContext';
@@ -19,7 +19,7 @@ import { useServerConfigQuery } from '@/hooks/queries';
 import { api } from '@/services/api';
 import { tabKeyTarget } from '@/utils/tabKeys';
 import { listEveryAsset } from '@/services/assetPages';
-import { settableAudioAssets } from '@/utils/audioAssets';
+import { ownPlaylistAudio, settableAudioAssets } from '@/utils/audioAssets';
 import { formatTime, positionSeconds } from '@/utils/nowPlaying';
 import { cn } from '@/utils/cn';
 import { showRowWhileDraggedByGrip } from '@/utils/rowDrag';
@@ -236,6 +236,8 @@ export function QueueList({ isGM, userId }: { isGM: boolean; userId: string | un
   const backTo = state?.resume
     ? state.resume.playlistName ?? 'the playlist'
     : state?.source === 'playlist' && queue.length > 0 ? state.playlistName ?? 'the playlist' : null;
+  // A looping single track never ends, so the queue starts only at Next.
+  const holdsQueue = queue.length > 0 && state?.source === 'track' && !!state.assetId && state.loop;
   const nameOf = (id: string | null) => campaign?.memberships?.find((m) => m.userId === id)?.user?.displayName ?? null;
   const move = (itemId: string, toIndex: number) => {
     if (toIndex >= 0 && toIndex < queue.length) socket?.emitAtmosphereQueue({ action: 'move', itemId, toIndex });
@@ -315,6 +317,12 @@ export function QueueList({ isGM, userId }: { isGM: boolean; userId: string | un
           );
         })}
       </ol>
+      {holdsQueue && (
+        <p className="mt-2 flex items-center gap-2 text-xs text-ink-secondary">
+          <Repeat className="size-3.5 shrink-0" aria-hidden="true" />
+          Waits for Next: the track loops
+        </p>
+      )}
       {backTo && (
         <p className="mt-2 flex items-center gap-2 text-xs text-ink-secondary">
           <ListMusic className="size-3.5 shrink-0" aria-hidden="true" />
@@ -546,80 +554,151 @@ function YouTubeAdd({ campaignId, forPlayer }: { campaignId: string; forPlayer: 
 // Playlists
 // ============================================
 
+/** The kinds of playlist: the campaign's, and the GM's own, which plays in every campaign they run (Mistwarden). */
+type PlaylistKind = 'campaign' | 'own';
+
+/** One playlist as a row: its name, tracks and minutes, its menu, and `action` (the panel's play button). */
+function PlaylistRow({ playlist: p, first, isOn = false, menu, children }: {
+  playlist: AtmospherePlaylist;
+  first: boolean;
+  isOn?: boolean;
+  menu: MenuItem[];
+  children?: ReactNode;
+}) {
+  const known = p.tracks.every((t) => t.durationSeconds);
+  const minutes = Math.round(p.tracks.reduce((sum, t) => sum + (t.durationSeconds ?? 0), 0) / 60);
+  return (
+    <div className={cn('flex items-center gap-2.5 px-3 py-2.5', !first && `border-t ${LINE}`, isOn && 'bg-brand/8')}>
+      <ListMusic className={cn('size-[18px] shrink-0', isOn ? 'text-brand-ink' : 'text-ink-secondary')} aria-hidden="true" />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[0.8125rem] font-semibold text-ink">{p.name}</span>
+        <span className="text-xs text-ink-secondary">
+          {plural(p.tracks.length, 'track', 'tracks')}
+          {known && p.tracks.length > 0 && ` · ${minutes} min`}
+        </span>
+      </span>
+      <ScenesMenu label={`More for ${p.name}`} sheetTitle={p.name} title="More for this playlist" items={menu}
+        buttonClassName="touch-hit inline-flex size-8 pointer-coarse:size-9 shrink-0 items-center justify-center rounded-[10px] border border-transparent text-ink-muted hover:bg-ink/5 hover:text-ink aria-expanded:border-brand aria-expanded:bg-brand/20 aria-expanded:text-brand-ink">
+        <Ellipsis className="size-4 shrink-0 pointer-coarse:size-[18px]" aria-hidden="true" />
+      </ScenesMenu>
+      {children}
+    </div>
+  );
+}
+
+/**
+ * Editing and deleting playlists of one kind: the dialog and the confirm.
+ * `campaignId` null: the user's own (the Dashboard, or the panel's "Yours" list).
+ */
+function usePlaylistEditing(campaignId: string | null, userId: string | undefined, reload: () => void) {
+  const [editing, setEditing] = useState<AtmospherePlaylist | 'new' | null>(null);
+  const [deleting, setDeleting] = useState<AtmospherePlaylist | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const remove = async () => {
+    if (!deleting) return;
+    try {
+      if (campaignId) await api.deletePlaylist(campaignId, deleting.id);
+      else await api.deleteOwnPlaylist(deleting.id);
+      setDeleting(null);
+      reload();
+    } catch {
+      setError('Could not delete the playlist.');
+    }
+  };
+  const menuFor = (p: AtmospherePlaylist): MenuItem[] => [
+    { kind: 'command', id: 'edit', label: 'Edit playlist…', icon: Pencil, run: () => setEditing(p) },
+    { kind: 'command', id: 'delete', label: 'Delete playlist…', icon: Trash2, tone: 'danger', run: () => setDeleting(p) },
+  ];
+  const dialogs = (
+    <>
+      {editing && (
+        <PlaylistDialog
+          campaignId={campaignId}
+          userId={userId}
+          playlist={editing === 'new' ? null : editing}
+          onClose={() => setEditing(null)}
+          onSaved={() => { setEditing(null); reload(); }}
+        />
+      )}
+      <ConfirmDialog
+        isOpen={deleting !== null}
+        title="Delete playlist"
+        message={campaignId
+          ? `Delete "${deleting?.name ?? ''}"? Its tracks stay in your audio. If it is playing, the music stops.`
+          : `Delete "${deleting?.name ?? ''}" from every campaign? Its tracks stay in your audio. Where it is playing, the music stops.`}
+        confirmLabel="Delete"
+        variant="danger"
+        onConfirm={remove}
+        onCancel={() => setDeleting(null)}
+      />
+    </>
+  );
+  return { menuFor, newPlaylist: () => setEditing('new'), dialogs, error, setError };
+}
+
+/** The user's own playlists, in their order, or null while loading; `error` when they could not be read. */
+function useOwnPlaylists() {
+  const [playlists, setPlaylists] = useState<AtmospherePlaylist[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const load = useCallback(() => {
+    api.listOwnPlaylists()
+      .then(({ playlists: list }) => { setPlaylists(list); setError(null); })
+      .catch(() => setError('Could not load your playlists.'));
+  }, []);
+  useEffect(load, [load]);
+  return { playlists, error, load };
+}
+
 export function PlaylistLibrary({ campaignId, userId }: { campaignId: string; userId: string | undefined }) {
   const { socket } = useWebSocket();
   const state = useAtmosphereStore((s) => s.nowPlaying);
   const [playlists, setPlaylists] = useState<AtmospherePlaylist[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [editing, setEditing] = useState<AtmospherePlaylist | 'new' | null>(null);
-  const [deleting, setDeleting] = useState<AtmospherePlaylist | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const own = useOwnPlaylists();
 
   const load = useCallback(() => {
     api.listPlaylists(campaignId)
       .then(({ playlists: list }) => {
         setPlaylists(list);
-        setError(null);
+        setLoadError(null);
       })
-      .catch(() => setError('Could not load the playlists.'));
+      .catch(() => setLoadError('Could not load the playlists.'));
   }, [campaignId]);
   useEffect(load, [load]);
+  const campaignEditing = usePlaylistEditing(campaignId, userId, load);
+  const ownEditing = usePlaylistEditing(null, userId, own.load);
+  const kinds: Record<PlaylistKind, typeof campaignEditing> = { campaign: campaignEditing, own: ownEditing };
+  const error = loadError ?? own.error ?? kinds.campaign.error ?? kinds.own.error;
 
-  const remove = async () => {
-    if (!deleting) return;
-    try {
-      await api.deletePlaylist(campaignId, deleting.id);
-      setDeleting(null);
-      load();
-    } catch {
-      setError('Could not delete the playlist.');
-    }
+  const row = (p: AtmospherePlaylist, i: number, kind: PlaylistKind) => {
+    const isOn = state?.source === 'playlist' && state.playlistId === p.id;
+    const isPlaying = isOn && state?.pausedAt === null;
+    return (
+      <PlaylistRow key={p.id} playlist={p} first={i === 0} isOn={isOn} menu={kinds[kind].menuFor(p)}>
+        <button
+          type="button"
+          aria-label={isPlaying ? `Pause ${p.name}` : `Play ${p.name}`}
+          disabled={p.tracks.length === 0}
+          onClick={() => socket?.emitAtmosphereControl(isPlaying ? { action: 'pause' } : isOn ? { action: 'resume' } : { action: 'play', playlistId: p.id })}
+          className={cn(
+            'touch-hit flex size-9 shrink-0 items-center justify-center rounded-full disabled:opacity-40',
+            isPlaying ? 'bg-brand text-brand-text' : `border ${LINE} text-ink hover:bg-ink/5`,
+          )}
+        >
+          {isPlaying ? <Pause className="size-3.5" fill="currentColor" aria-hidden="true" /> : <Play className="size-3.5" fill="currentColor" aria-hidden="true" />}
+        </button>
+      </PlaylistRow>
+    );
   };
 
   return (
     <>
       <div className={cn('overflow-hidden rounded-[14px] border', LINE)}>
-        {playlists === null && !error && <p className="px-3 py-2.5 text-sm text-ink-secondary">Loading playlists…</p>}
-        {playlists?.map((p, i) => {
-          const isOn = state?.source === 'playlist' && state.playlistId === p.id;
-          const isPlaying = isOn && state?.pausedAt === null;
-          const known = p.tracks.every((t) => t.durationSeconds);
-          const minutes = Math.round(p.tracks.reduce((sum, t) => sum + (t.durationSeconds ?? 0), 0) / 60);
-          const menu: MenuItem[] = [
-            { kind: 'command', id: 'edit', label: 'Edit playlist…', icon: Pencil, run: () => setEditing(p) },
-            { kind: 'command', id: 'delete', label: 'Delete playlist…', icon: Trash2, tone: 'danger', run: () => setDeleting(p) },
-          ];
-          return (
-            <div key={p.id} className={cn('flex items-center gap-2.5 px-3 py-2.5', i > 0 && `border-t ${LINE}`, isOn && 'bg-brand/8')}>
-              <ListMusic className={cn('size-[18px] shrink-0', isOn ? 'text-brand-ink' : 'text-ink-secondary')} aria-hidden="true" />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-[0.8125rem] font-semibold text-ink">{p.name}</span>
-                <span className="text-xs text-ink-secondary">
-                  {plural(p.tracks.length, 'track', 'tracks')}
-                  {known && p.tracks.length > 0 && ` · ${minutes} min`}
-                </span>
-              </span>
-              <ScenesMenu label={`More for ${p.name}`} sheetTitle={p.name} title="More for this playlist" items={menu}
-                buttonClassName="touch-hit inline-flex size-8 pointer-coarse:size-9 shrink-0 items-center justify-center rounded-[10px] border border-transparent text-ink-muted hover:bg-ink/5 hover:text-ink aria-expanded:border-brand aria-expanded:bg-brand/20 aria-expanded:text-brand-ink">
-                <Ellipsis className="size-4 shrink-0 pointer-coarse:size-[18px]" aria-hidden="true" />
-              </ScenesMenu>
-              <button
-                type="button"
-                aria-label={isPlaying ? `Pause ${p.name}` : `Play ${p.name}`}
-                disabled={p.tracks.length === 0}
-                onClick={() => socket?.emitAtmosphereControl(isPlaying ? { action: 'pause' } : isOn ? { action: 'resume' } : { action: 'play', playlistId: p.id })}
-                className={cn(
-                  'touch-hit flex size-9 shrink-0 items-center justify-center rounded-full disabled:opacity-40',
-                  isPlaying ? 'bg-brand text-brand-text' : `border ${LINE} text-ink hover:bg-ink/5`,
-                )}
-              >
-                {isPlaying ? <Pause className="size-3.5" fill="currentColor" aria-hidden="true" /> : <Play className="size-3.5" fill="currentColor" aria-hidden="true" />}
-              </button>
-            </div>
-          );
-        })}
+        {playlists === null && !loadError && <p className="px-3 py-2.5 text-sm text-ink-secondary">Loading playlists…</p>}
+        {playlists?.map((p, i) => row(p, i, 'campaign'))}
         <button
           type="button"
-          onClick={() => setEditing('new')}
+          onClick={kinds.campaign.newPlaylist}
           className={cn('flex w-full items-center gap-2 px-3 py-[11px] text-[0.8125rem] text-brand-ink hover:bg-brand/5', playlists && playlists.length > 0 && `border-t ${LINE}`)}
         >
           <Plus className="size-4" aria-hidden="true" />
@@ -627,26 +706,46 @@ export function PlaylistLibrary({ campaignId, userId }: { campaignId: string; us
         </button>
         <QueueFromAudio campaignId={campaignId} userId={userId} isGM className={`border-t ${LINE}`} />
       </div>
-      {error && <p className="mt-2 text-sm text-danger-ink">{error}</p>}
-
-      {editing && (
-        <PlaylistDialog
-          campaignId={campaignId}
-          userId={userId}
-          playlist={editing === 'new' ? null : editing}
-          onClose={() => setEditing(null)}
-          onSaved={() => { setEditing(null); load(); }}
-        />
+      {own.playlists && own.playlists.length > 0 && (
+        <section aria-label="Your own playlists" className="mt-4">
+          <h4 className="mb-2 text-xs text-ink-secondary">Yours, in every campaign</h4>
+          <div className={cn('overflow-hidden rounded-[14px] border', LINE)}>
+            {own.playlists.map((p, i) => row(p, i, 'own'))}
+          </div>
+        </section>
       )}
-      <ConfirmDialog
-        isOpen={deleting !== null}
-        title="Delete playlist"
-        message={`Delete "${deleting?.name ?? ''}"? Its tracks stay in your audio. If it is playing, the music stops.`}
-        confirmLabel="Delete"
-        variant="danger"
-        onConfirm={remove}
-        onCancel={() => setDeleting(null)}
-      />
+      {error && <p className="mt-2 text-sm text-danger-ink">{error}</p>}
+      {kinds.campaign.dialogs}
+      {kinds.own.dialogs}
+    </>
+  );
+}
+
+/**
+ * The Dashboard's list of the user's own playlists: made from their own
+ * audio and the server's, played from the Atmosphere panel of any campaign
+ * they run. No preview here; the table plays them.
+ */
+export function OwnPlaylists({ userId }: { userId: string | undefined }) {
+  const own = useOwnPlaylists();
+  const editing = usePlaylistEditing(null, userId, own.load);
+  const error = own.error ?? editing.error;
+  return (
+    <>
+      <div className={cn('overflow-hidden rounded-[14px] border', LINE)}>
+        {own.playlists === null && !own.error && <p className="px-3 py-2.5 text-sm text-ink-secondary">Loading playlists…</p>}
+        {own.playlists?.map((p, i) => <PlaylistRow key={p.id} playlist={p} first={i === 0} menu={editing.menuFor(p)} />)}
+        <button
+          type="button"
+          onClick={editing.newPlaylist}
+          className={cn('flex w-full items-center gap-2 px-3 py-[11px] text-[0.8125rem] text-brand-ink hover:bg-brand/5', own.playlists && own.playlists.length > 0 && `border-t ${LINE}`)}
+        >
+          <Plus className="size-4" aria-hidden="true" />
+          New playlist from your audio
+        </button>
+      </div>
+      {error && <p className="mt-2 text-sm text-danger-ink">{error}</p>}
+      {editing.dialogs}
     </>
   );
 }
@@ -672,7 +771,8 @@ function readDuration(assetId: string, timeoutMs = 4000): Promise<number | null>
 interface DialogTrack { assetId: string; name: string; durationSeconds: number | null }
 
 function PlaylistDialog({ campaignId, userId, playlist, onClose, onSaved }: {
-  campaignId: string;
+  /** Null: one of the user's own, of their own audio and the server's. */
+  campaignId: string | null;
   userId: string | undefined;
   playlist: AtmospherePlaylist | null;
   onClose: () => void;
@@ -686,7 +786,7 @@ function PlaylistDialog({ campaignId, userId, playlist, onClose, onSaved }: {
 
   useEffect(() => {
     listEveryAsset({ type: 'AUDIO' })
-      .then((assets) => setAudio(settableAudioAssets(assets, userId, campaignId)))
+      .then((assets) => setAudio(campaignId ? settableAudioAssets(assets, userId, campaignId) : ownPlaylistAudio(assets, userId)))
       .catch(() => setError('Could not load your audio.'));
   }, [userId, campaignId]);
 
@@ -708,7 +808,8 @@ function PlaylistDialog({ campaignId, userId, playlist, onClose, onSaved }: {
       // The lengths, for the list's minutes and for the server to tell a real end from an early one.
       const withLengths = await Promise.all(tracks.map(async (t) => ({ assetId: t.assetId, durationSeconds: t.durationSeconds ?? (await readDuration(t.assetId)) })));
       const body = { name: name.trim(), tracks: withLengths };
-      if (playlist) await api.updatePlaylist(campaignId, playlist.id, body);
+      if (campaignId === null) await (playlist ? api.updateOwnPlaylist(playlist.id, body) : api.createOwnPlaylist(body));
+      else if (playlist) await api.updatePlaylist(campaignId, playlist.id, body);
       else await api.createPlaylist(campaignId, body);
       onSaved();
     } catch (e) {

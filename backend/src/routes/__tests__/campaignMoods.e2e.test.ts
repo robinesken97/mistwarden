@@ -102,7 +102,7 @@ describe('the mood routes', () => {
     expect((await gm.post(url()).send({ name: 'A', hue: '#112233', effect: 'fire' })).status).toBe(400);
     const res = await gm.post(url()).send({ name: 'A', hue: '#112233', playlistId: foreign });
     expect(res.status).toBe(400);
-    expect(res.body.message).toBe('The playlist must be one of this campaign');
+    expect(res.body.message).toBe('The playlist must be one of this campaign or your own');
     expect(await prisma.atmosphereMood.count({ where: { campaignId } })).toBe(0);
   });
 

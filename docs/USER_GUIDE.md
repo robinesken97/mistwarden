@@ -165,6 +165,8 @@ After logging in, the **Dashboard** is your home base. From here you can see eve
 
 **Notes From Campaigns You Have Left** — Shown only if you left a campaign, or a GM removed you from one, in which you kept personal notes or saved rolls. **Open** beside a campaign shows each note and your saved rolls, and **Download** in the window it opens saves them all as one Markdown file. They cannot be changed here. If the campaign is deleted, they are deleted with it.
 
+**Your Playlists** — Playlists of your own audio and the global library's that belong to you, not to one campaign. Make, edit and delete them here (**New playlist from your audio**, **⋯** on a row); they play from the Atmosphere panel of every campaign you run as GM (see the GM Guide, Music). There is no preview here.
+
 **Your Characters**, **Asset Library**, **Documents** and **Character Templates** — each section has a button that takes you to that page in one click.
 
 ### Creating a New Campaign

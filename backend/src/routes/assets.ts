@@ -39,6 +39,7 @@ import { recordDocumentPictures, assetIdsNamedInBytes, assetIdsNamedInFile } fro
 import { UpdateAssetScopeSchema } from '../validators/assetScope';
 import { AssetFramingSchema } from '../validators/assetFraming';
 import { campaignSockets, getSocketInstance } from '../websocket/utils';
+import { playlistChanged } from '../services/nowPlaying';
 import type { AuthenticatedFields } from '../websocket/auth';
 import { removeAvatars, clearAvatarIfNoneLeft } from '../services/avatars';
 import path from 'path';
@@ -1001,11 +1002,19 @@ router.delete('/:id', authenticated, async (req: AuthenticatedRequest, res: Resp
       }
     }
 
+    // The playlists the track is in (Mistwarden): their rows go with it, and a
+    // campaign playing one takes its new order, as after an edit.
+    const inPlaylists = asset.type === 'AUDIO'
+      ? (await prisma.atmospherePlaylistTrack.findMany({ where: { assetId: id }, select: { playlistId: true }, distinct: ['playlistId'] })).map((t) => t.playlistId)
+      : [];
+
     // The record first: a delete that fails leaves the file for the record
     // that still names it.
     await prisma.asset.delete({
       where: { id },
     });
+
+    for (const playlistId of inPlaylists) await playlistChanged(getSocketInstance(), playlistId, null);
 
     // Delete file from filesystem
     try {

@@ -37,6 +37,7 @@ vi.mock('@/services/api', () => {
   const client = {
     listAssets: vi.fn().mockResolvedValue({ assets: [], pagination: { page: 1, limit: 25, total: 0 } }),
     listPlaylists: vi.fn().mockResolvedValue({ playlists: [] }),
+    listOwnPlaylists: vi.fn().mockResolvedValue({ playlists: [] }),
     listMoods: vi.fn().mockResolvedValue({ moods: [] }),
   };
   return { api: client, default: client };

@@ -4008,6 +4008,171 @@ paths:
         '500':
           $ref: '#/components/responses/ServerError'
 
+  /api/playlists:
+    get:
+      tags:
+        - Users
+      summary: List your own playlists
+      description: |
+        The caller's own playlists (Mistwarden), kept in the Dashboard and
+        played by reference in every campaign where the caller is the GM:
+        through `atmosphere.control` `{ action: 'play', playlistId }` or a
+        mood that names one. Each with its tracks in order.
+      operationId: listOwnPlaylists
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: The playlists.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  playlists:
+                    type: array
+                    items: { $ref: '#/components/schemas/AtmospherePlaylist' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    post:
+      tags:
+        - Users
+      summary: Make one of your own playlists
+      description: |
+        Every track must be audio from the caller's own uploads (scope USER)
+        or the global library (400 otherwise); a campaign's audio is refused,
+        as it would play in no other campaign. At most 100 playlists a user
+        and 200 tracks a playlist.
+        Shares the GM's table-action limit with the other REST table actions:
+        120 requests a minute per user (429 past it).
+      operationId: createOwnPlaylist
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, tracks]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 80 }
+                shuffle: { type: boolean }
+                tracks:
+                  type: array
+                  maxItems: 200
+                  items:
+                    type: object
+                    required: [assetId]
+                    properties:
+                      assetId: { type: string, format: uuid }
+                      durationSeconds: { type: number, nullable: true }
+      responses:
+        '201':
+          description: Made.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  playlist: { $ref: '#/components/schemas/AtmospherePlaylist' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/playlists/{playlistId}:
+    patch:
+      tags:
+        - Users
+      summary: Change one of your own playlists
+      description: |
+        The owner's alone (404 for anyone else). Rename it, turn shuffle on
+        or off, or replace its tracks in the order sent. Every campaign
+        playing it goes on with its track and takes the new order; one left
+        with no track goes quiet (members are sent `atmosphere.state`).
+        Shares the GM's table-action limit with the other REST table actions:
+        120 requests a minute per user (429 past it).
+      operationId: updateOwnPlaylist
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: playlistId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, minLength: 1, maxLength: 80 }
+                shuffle: { type: boolean }
+                tracks:
+                  type: array
+                  maxItems: 200
+                  items:
+                    type: object
+                    required: [assetId]
+                    properties:
+                      assetId: { type: string, format: uuid }
+                      durationSeconds: { type: number, nullable: true }
+      responses:
+        '200':
+          description: Changed.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  playlist: { $ref: '#/components/schemas/AtmospherePlaylist' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    delete:
+      tags:
+        - Users
+      summary: Delete one of your own playlists
+      description: |
+        The owner's alone (404 for anyone else). Every campaign playing it
+        goes quiet; a mood that names it keeps its tint and weather and
+        plays no music.
+        Shares the GM's table-action limit with the other REST table actions:
+        120 requests a minute per user (429 past it).
+      operationId: deleteOwnPlaylist
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: playlistId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '204':
+          description: Deleted.
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
   /api/campaigns/{campaignId}/moods:
     get:
       tags:

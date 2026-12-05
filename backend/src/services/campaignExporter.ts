@@ -412,8 +412,15 @@ export async function prepareCampaignExport(
     })),
     // In their order; a mood names its playlist by the id above. Left out until
     // the campaign has had its starters, so an import gets them as it would;
-    // after that always written, so starters the GM deleted stay deleted.
-    moods: campaign.moodsSeeded ? campaign.moods.map((m) => ({ name: m.name, hue: m.hue, effect: m.effect, playlistId: m.playlistId })) : undefined,
+    // after that always written, so starters the GM deleted stay deleted. A
+    // GM's own playlist is theirs, not the campaign's: the archive leaves it
+    // out, and a mood naming one names none.
+    moods: campaign.moodsSeeded
+      ? campaign.moods.map((m) => ({
+        name: m.name, hue: m.hue, effect: m.effect,
+        playlistId: m.playlistId && campaign.playlists.some((p) => p.id === m.playlistId) ? m.playlistId : null,
+      }))
+      : undefined,
   };
 
   // 10. The archive's data files, written before the pictures.

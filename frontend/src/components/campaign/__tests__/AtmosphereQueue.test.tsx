@@ -30,6 +30,7 @@ vi.mock('@/services/api', () => {
   const client = {
     listAssets: vi.fn().mockResolvedValue({ assets: [], pagination: { page: 1, limit: 25, total: 0 } }),
     listPlaylists: vi.fn().mockResolvedValue({ playlists: [] }),
+    listOwnPlaylists: vi.fn().mockResolvedValue({ playlists: [] }),
     listMoods: vi.fn().mockResolvedValue({ moods: [] }),
   };
   return { api: client, default: client };
@@ -111,6 +112,21 @@ describe('the queue', () => {
     useAtmosphereStore.getState().setNowPlaying(state({ source: 'playlist', playlistId: 'pl', playlistName: 'Crypt', fromQueue: false, resume: null }), Date.now());
     render(<AtmospherePanel isOpen onClose={() => {}} />);
     expect(screen.getByRole('region', { name: 'Queue' })).toHaveTextContent('Then back to Crypt');
+  });
+
+  it('says the queue waits for Next while a looping single track plays, and only then', () => {
+    role = 'GM';
+    const hint = 'Waits for Next: the track loops';
+    useAtmosphereStore.getState().setNowPlaying(state({ source: 'track', loop: true, fromQueue: false, resume: null }), Date.now());
+    const { unmount } = render(<AtmospherePanel isOpen onClose={() => {}} />);
+    expect(screen.getByRole('region', { name: 'Queue' })).toHaveTextContent(hint);
+    unmount();
+    for (const over of [{ loop: false }, { loop: true, queue: [] }, { loop: true, source: 'playlist' as const, playlistId: 'pl' }]) {
+      useAtmosphereStore.getState().setNowPlaying(state({ source: 'track', fromQueue: false, resume: null, ...over }), Date.now());
+      const view = render(<AtmospherePanel isOpen onClose={() => {}} />);
+      expect(screen.getByRole('region', { name: 'Queue' })).not.toHaveTextContent(hint);
+      view.unmount();
+    }
   });
 
   it('moves an item dropped on another to its place', () => {

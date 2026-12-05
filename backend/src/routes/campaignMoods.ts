@@ -14,7 +14,7 @@ import { campaignGM } from '../middleware/compose';
 import { gmActionLimiter } from '../middleware/gmActionLimiter';
 import { prisma } from '../config/database';
 import { getSocketInstance } from '../websocket/utils';
-import { retintMood } from '../services/nowPlaying';
+import { retintMood, TableBusyError } from '../services/nowPlaying';
 import { MAX_MOODS, MoodSchema } from '../validators/moods';
 import { seedStarterMoods } from '../services/starterMoods';
 import logger from '../utils/logger';
@@ -28,10 +28,18 @@ const view = (m: AtmosphereMood) => ({ id: m.id, name: m.name, hue: m.hue, effec
 const invalid = (res: Response, message: string | undefined) =>
   res.status(400).json({ error: 'Validation Error', message: message ?? 'Invalid mood' });
 
-/** Whether `playlistId` is none or one of this campaign's playlists. */
-async function playlistOfCampaign(campaignId: string, playlistId: string | null | undefined): Promise<boolean> {
-  return !playlistId || !!(await prisma.atmospherePlaylist.findFirst({ where: { id: playlistId, campaignId }, select: { id: true } }));
+/** Whether `playlistId` is none, one of this campaign's playlists, or one of the GM's own (Mistwarden). */
+async function playlistOfCampaign(campaignId: string, playlistId: string | null | undefined, userId: string): Promise<boolean> {
+  return !playlistId || !!(await prisma.atmospherePlaylist.findFirst({
+    where: { id: playlistId, OR: [{ campaignId }, { ownerUserId: userId }] },
+    select: { id: true },
+  }));
 }
+
+/** The mood is stored; a tint change that kept clashing is logged (TableBusyError) and shows with the next change. */
+const tintLater = (error: unknown) => {
+  if (!(error instanceof TableBusyError)) throw error;
+};
 
 /** GET /api/campaigns/:campaignId/moods — the campaign's moods in their order (GM only). */
 router.get('/:campaignId/moods', campaignGM, async (req: AuthenticatedRequest, res: Response) => {
@@ -55,7 +63,7 @@ router.post('/:campaignId/moods', campaignGM, gmActionLimiter, async (req: Authe
     if ((await prisma.atmosphereMood.count({ where: { campaignId } })) >= MAX_MOODS) {
       return invalid(res, `A campaign holds at most ${MAX_MOODS} moods`);
     }
-    if (!(await playlistOfCampaign(campaignId, parsed.data.playlistId))) return invalid(res, 'The playlist must be one of this campaign');
+    if (!(await playlistOfCampaign(campaignId, parsed.data.playlistId, req.session.userId!))) return invalid(res, 'The playlist must be one of this campaign or your own');
     const last = await prisma.atmosphereMood.aggregate({ where: { campaignId }, _max: { position: true } });
     const created = await prisma.atmosphereMood.create({
       data: {
@@ -80,12 +88,15 @@ router.patch('/:campaignId/moods/:moodId', campaignGM, gmActionLimiter, async (r
     const parsed = UpdateSchema.safeParse(req.body);
     if (!parsed.success) return invalid(res, parsed.error.issues[0]?.message);
     const { campaignId, moodId } = req.params;
-    if (!(await prisma.atmosphereMood.findFirst({ where: { id: moodId, campaignId }, select: { id: true } }))) {
-      return res.status(404).json({ error: 'Not Found', message: 'Mood not found' });
+    const existing = await prisma.atmosphereMood.findFirst({ where: { id: moodId, campaignId }, select: { playlistId: true } });
+    if (!existing) return res.status(404).json({ error: 'Not Found', message: 'Mood not found' });
+    // Checked only when it changes: a link to another GM's own playlist stays through an edit of the rest.
+    const { playlistId } = parsed.data;
+    if (playlistId !== existing.playlistId && !(await playlistOfCampaign(campaignId, playlistId, req.session.userId!))) {
+      return invalid(res, 'The playlist must be one of this campaign or your own');
     }
-    if (!(await playlistOfCampaign(campaignId, parsed.data.playlistId))) return invalid(res, 'The playlist must be one of this campaign');
     const updated = await prisma.atmosphereMood.update({ where: { id: moodId }, data: parsed.data });
-    await retintMood(getSocketInstance(), campaignId, req.session.userId!, moodId, updated.hue);
+    await retintMood(getSocketInstance(), campaignId, req.session.userId!, moodId, updated.hue).catch(tintLater);
     return res.json({ mood: view(updated) });
   } catch (error) {
     logger.error('Error updating a mood', { err: error });
@@ -99,7 +110,7 @@ router.delete('/:campaignId/moods/:moodId', campaignGM, gmActionLimiter, async (
     const { campaignId, moodId } = req.params;
     const { count } = await prisma.atmosphereMood.deleteMany({ where: { id: moodId, campaignId } });
     if (count === 0) return res.status(404).json({ error: 'Not Found', message: 'Mood not found' });
-    await retintMood(getSocketInstance(), campaignId, req.session.userId!, moodId, null);
+    await retintMood(getSocketInstance(), campaignId, req.session.userId!, moodId, null).catch(tintLater);
     return res.status(204).end();
   } catch (error) {
     logger.error('Error deleting a mood', { err: error });

@@ -41,6 +41,8 @@ import logger from '../utils/logger';
 import { destroyUserLoginSessions } from './sessionStore';
 import { isOnlyAdmin } from './platformAdmins';
 import { inSerializableTransaction } from '../utils/serializable';
+import { getSocketInstance } from '../websocket/utils';
+import { playlistDeletedEverywhere } from './nowPlaying';
 
 /**
  * A campaign that stops a deletion, with the other members its GM seat could
@@ -130,7 +132,7 @@ async function personalUploadUses(userId: string): Promise<Map<string, FoundUse[
 export async function deleteAccount(userId: string): Promise<AccountDeletion> {
   type Inside =
     | Exclude<AccountDeletion, { deleted: true }>
-    | (Extract<AccountDeletion, { deleted: true }> & { email: string; leftPersonal: LeftPersonal[] });
+    | (Extract<AccountDeletion, { deleted: true }> & { email: string; leftPersonal: LeftPersonal[]; playlistIds: string[] });
   const usesRead = await personalUploadUses(userId);
   return inSerializableTransaction(async (tx): Promise<Inside> => {
     const account = await tx.user.findUnique({ where: { id: userId }, select: { platformRole: true, email: true } });
@@ -227,10 +229,20 @@ export async function deleteAccount(userId: string): Promise<AccountDeletion> {
     // read the session, so a deleted admin's other device would otherwise
     // keep the role until the session expired.
     await destroyUserLoginSessions(userId, undefined, tx);
+    // Their own playlists go with the row; read first, to stop them where a handover left them playing.
+    const playlistIds = (await tx.atmospherePlaylist.findMany({ where: { ownerUserId: userId }, select: { id: true } })).map((p) => p.id);
     await tx.user.delete({ where: { id: userId } });
-    return { deleted: true, campaignIds, personal, leftPersonal, email: account?.email ?? '' };
+    return { deleted: true, campaignIds, personal, leftPersonal, playlistIds, email: account?.email ?? '' };
   }, { timeout: DELETION_TIMEOUT_MS, maxWait: DELETION_MAX_WAIT_MS }).then(async (result) => {
     if (!result.deleted) return result;
+    if (result.playlistIds.length > 0) {
+      try {
+        const io = getSocketInstance();
+        for (const id of result.playlistIds) await playlistDeletedEverywhere(io, id, userId);
+      } catch (error) {
+        logger.warn("A deleted account's playlists were not stopped where they played", { err: error, userId });
+      }
+    }
     // Written once the deletion has committed: a retried transaction would
     // otherwise write each line again.
     for (const file of result.leftPersonal) {

@@ -4,6 +4,8 @@
 // Protected route - requires authentication
 // Modified for Mistwarden on 2026-11-24: Mistwarden name in the header; quiet
 // card actions, icons in the text colours and a quiet logout (unslop pass).
+// Modified for Mistwarden on 2026-12-05: Your Playlists, played in every
+// campaign the user runs as GM.
 // ============================================
 
 import { useState } from 'react';
@@ -11,7 +13,7 @@ import { useNavigate } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/contexts/ToastContext';
-import { Plus, LogOut, RefreshCw, User, ArrowRight, Mail, FolderOpen, Shield, AlertCircle, Upload, FileText, BookOpen, GraduationCap } from 'lucide-react';
+import { Plus, LogOut, RefreshCw, User, ArrowRight, Mail, FolderOpen, Shield, AlertCircle, Upload, FileText, BookOpen, GraduationCap, ListMusic } from 'lucide-react';
 import { useTheme } from '@/contexts/ThemeContext';
 import { useCampaignsQuery, useCharactersQuery, usePendingInvitationsQuery, queryKeys } from '@/hooks/queries';
 import CampaignCard from '@/components/CampaignCard';
@@ -28,6 +30,7 @@ import api from '@/services/api';
 import { CAMPAIGN_ROLE_LABEL } from '@/utils/campaignRoles';
 import { gameSystemName } from '@/constants/game-systems';
 import { AboutButton } from '@/components/common/AboutDialog';
+import { OwnPlaylists } from '@/components/campaign/AtmosphereMusic';
 
 export default function DashboardPage() {
   const { user, logout } = useAuth();
@@ -543,6 +546,24 @@ export default function DashboardPage() {
                 ))}
               </div>
             )}
+          </section>
+
+          {/* Your playlists (Mistwarden): kept here, played from the Atmosphere panel of any campaign you run */}
+          <section className="glass-panel p-6">
+            <div className="flex items-center gap-3 mb-4">
+              <div className="p-2 rounded-lg bg-moss-green/10">
+                <ListMusic className="w-6 h-6 text-brand-ink" />
+              </div>
+              <div>
+                <h2 className="text-xl font-semibold text-brand-ink font-heading">
+                  Your Playlists
+                </h2>
+                <p className="text-sm text-warm-gray">
+                  Yours, in every campaign you run as GM
+                </p>
+              </div>
+            </div>
+            <OwnPlaylists userId={user?.id} />
           </section>
 
           {/* Notes and saved rolls from campaigns the user was removed from */}

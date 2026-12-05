@@ -14,34 +14,35 @@ import { campaignGM, campaignMember } from '../middleware/compose';
 import { gmActionLimiter } from '../middleware/gmActionLimiter';
 import { prisma } from '../config/database';
 import { getSocketInstance } from '../websocket/utils';
-import { changeQueue, mayPlayAsset, playlistDeleted, readTableMusic, reorderPlaylist } from '../services/nowPlaying';
+import { changeQueue, mayPlayAsset, playlistDeleted, readTableMusic, reorderPlaylist, TableBusyError } from '../services/nowPlaying';
+import { createPlaylist, trackRows } from '../services/playlists';
 import { lookupVideoTitle, parseVideoId, youtubeEnabled } from '../services/youtube';
 import logger from '../utils/logger';
 
 const router = Router();
 
-const MAX_PLAYLISTS = 100;
+export const MAX_PLAYLISTS = 100;
 const MAX_TRACKS = 200;
 
 const TrackSchema = z.object({
   assetId: z.uuid({ error: 'Each track must be an audio asset id' }),
   durationSeconds: z.number().positive().max(24 * 60 * 60).nullable().optional(),
 });
-const PlaylistSchema = z.object({
+export const PlaylistSchema = z.object({
   name: z.string({ error: 'name is required' }).trim().min(1, { error: 'Give the playlist a name' }).max(80, { error: 'A playlist name is at most 80 characters' }),
   shuffle: z.boolean().optional(),
   tracks: z.array(TrackSchema).max(MAX_TRACKS, { error: `A playlist holds at most ${MAX_TRACKS} tracks` }),
 });
-const UpdateSchema = PlaylistSchema.partial();
+export const UpdateSchema = PlaylistSchema.partial();
 
-const include = { tracks: { orderBy: [{ position: 'asc' as const }, { id: 'asc' as const }], include: { asset: { select: { name: true } } } } };
-type Loaded = NonNullable<Awaited<ReturnType<typeof findPlaylist>>>;
+export const include = { tracks: { orderBy: [{ position: 'asc' as const }, { id: 'asc' as const }], include: { asset: { select: { name: true } } } } };
+export type Loaded = NonNullable<Awaited<ReturnType<typeof findPlaylist>>>;
 
 function findPlaylist(campaignId: string, id: string) {
   return prisma.atmospherePlaylist.findFirst({ where: { id, campaignId }, include });
 }
 
-function view(p: Loaded) {
+export function view(p: Loaded) {
   return {
     id: p.id,
     name: p.name,
@@ -50,8 +51,13 @@ function view(p: Loaded) {
   };
 }
 
-const invalid = (res: Response, message: string | undefined) =>
+export const invalid = (res: Response, message: string | undefined) =>
   res.status(400).json({ error: 'Validation Error', message: message ?? 'Invalid playlist' });
+
+/** The playlist is stored; a table that kept clashing is logged (TableBusyError) and takes it at its next change. */
+export const tableLater = (error: unknown) => {
+  if (!(error instanceof TableBusyError)) throw error;
+};
 
 /** The first track the GM may not play for this campaign, or null. */
 async function refusedTrack(campaignId: string, userId: string, tracks: Array<{ assetId: string }>): Promise<string | null> {
@@ -61,9 +67,6 @@ async function refusedTrack(campaignId: string, userId: string, tracks: Array<{ 
   }
   return null;
 }
-
-const trackRows = (tracks: z.infer<typeof TrackSchema>[]) =>
-  tracks.map((t, position) => ({ assetId: t.assetId, position, durationSeconds: t.durationSeconds ?? null }));
 
 /** GET /api/campaigns/:campaignId/playlists — the campaign's playlists with their tracks (GM only). */
 router.get('/:campaignId/playlists', campaignGM, async (req: AuthenticatedRequest, res: Response) => {
@@ -92,15 +95,7 @@ router.post('/:campaignId/playlists', campaignGM, gmActionLimiter, async (req: A
     if (await refusedTrack(campaignId, req.session.userId!, parsed.data.tracks)) {
       return invalid(res, 'Every track must be an audio track available to this campaign');
     }
-    const created = await prisma.atmospherePlaylist.create({
-      data: {
-        campaignId,
-        name: parsed.data.name,
-        shuffle: parsed.data.shuffle ?? false,
-        tracks: { create: trackRows(parsed.data.tracks) },
-      },
-      include,
-    });
+    const created = await createPlaylist({ campaignId }, parsed.data, include);
     return res.status(201).json({ playlist: view(created) });
   } catch (error) {
     logger.error('Error creating a playlist', { err: error });
@@ -131,7 +126,7 @@ router.patch('/:campaignId/playlists/:playlistId', campaignGM, gmActionLimiter, 
         await tx.atmospherePlaylistTrack.createMany({ data: trackRows(tracks).map((t) => ({ ...t, playlistId })) });
       }
     });
-    await reorderPlaylist(getSocketInstance(), campaignId, playlistId, userId);
+    await reorderPlaylist(getSocketInstance(), campaignId, playlistId, userId).catch(tableLater);
     return res.json({ playlist: view((await findPlaylist(campaignId, playlistId))!) });
   } catch (error) {
     logger.error('Error updating a playlist', { err: error });
@@ -145,7 +140,7 @@ router.delete('/:campaignId/playlists/:playlistId', campaignGM, gmActionLimiter,
     const { campaignId, playlistId } = req.params;
     const { count } = await prisma.atmospherePlaylist.deleteMany({ where: { id: playlistId, campaignId } });
     if (count === 0) return res.status(404).json({ error: 'Not Found', message: 'Playlist not found' });
-    await playlistDeleted(getSocketInstance(), campaignId, playlistId, req.session.userId!);
+    await playlistDeleted(getSocketInstance(), campaignId, playlistId, req.session.userId!).catch(tableLater);
     return res.status(204).end();
   } catch (error) {
     logger.error('Error deleting a playlist', { err: error });

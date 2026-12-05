@@ -30,8 +30,9 @@ vi.mock('@/contexts/CampaignContext', () => ({
 
 // The server's config: YouTube off, so the Music section is the playlists alone (Mistwarden).
 vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: undefined }) }));
+const emitAtmosphereControl = vi.hoisted(() => vi.fn());
 vi.mock('@/contexts/WebSocketContext', () => ({
-  useWebSocket: () => ({ socket: { emit: vi.fn(), emitAtmosphereControl: vi.fn() }, isConnected: true }),
+  useWebSocket: () => ({ socket: { emit: vi.fn(), emitAtmosphereControl }, isConnected: true }),
 }));
 
 vi.mock('@/contexts/AuthContext', () => ({
@@ -39,7 +40,7 @@ vi.mock('@/contexts/AuthContext', () => ({
 }));
 
 vi.mock('@/services/api', () => {
-  const client = { listAssets: vi.fn(), listPlaylists: vi.fn(), listMoods: vi.fn() };
+  const client = { listAssets: vi.fn(), listPlaylists: vi.fn(), listOwnPlaylists: vi.fn(), listMoods: vi.fn() };
   return { default: client, api: client };
 });
 
@@ -77,6 +78,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   listAssets.mockResolvedValue({ assets: [], pagination: { page: 1, limit: 25, total: 0 } });
   listPlaylists.mockResolvedValue({ playlists: [] });
+  (api.listOwnPlaylists as ReturnType<typeof vi.fn>).mockResolvedValue({ playlists: [] });
   (api.listMoods as ReturnType<typeof vi.fn>).mockResolvedValue({ moods: [] });
 });
 
@@ -180,5 +182,31 @@ describe('the playlists', () => {
       tracks: [{ assetId: 'a2', durationSeconds: null }, { assetId: 'a1', durationSeconds: null }],
     }));
     vi.unstubAllGlobals();
+  });
+});
+
+// Mistwarden: the GM's own playlists, kept in the Dashboard, play here too.
+describe('the GM\'s own playlists', () => {
+  const list = (id: string, name: string) => ({ id, name, shuffle: false, tracks: [{ id: `${id}-t`, assetId: 'a1', name: 'Rain', durationSeconds: 120 }] });
+
+  it('are listed apart from the campaign\'s, as theirs in every campaign, and play for the table', async () => {
+    listPlaylists.mockResolvedValue({ playlists: [list('c-pl', 'Crypt')] });
+    (api.listOwnPlaylists as ReturnType<typeof vi.fn>).mockResolvedValue({ playlists: [list('own-pl', 'Night road')] });
+    render(<AtmospherePanel isOpen onClose={vi.fn()} />);
+
+    const yours = await screen.findByRole('region', { name: 'Your own playlists' });
+    expect(yours).toHaveTextContent('Yours, in every campaign');
+    expect(yours).toHaveTextContent('Night road');
+    expect(yours).not.toHaveTextContent('Crypt');
+    expect(screen.getByRole('button', { name: 'Play Crypt' })).toBeInTheDocument();
+
+    fireEvent.click(within(yours).getByRole('button', { name: 'Play Night road' }));
+    expect(emitAtmosphereControl).toHaveBeenCalledWith({ action: 'play', playlistId: 'own-pl' });
+  });
+
+  it('leave no group behind when the GM has none', async () => {
+    render(<AtmospherePanel isOpen onClose={vi.fn()} />);
+    await waitFor(() => expect(api.listOwnPlaylists).toHaveBeenCalled());
+    expect(screen.queryByRole('region', { name: 'Your own playlists' })).toBeNull();
   });
 });
