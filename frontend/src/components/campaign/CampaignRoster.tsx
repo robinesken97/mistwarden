@@ -4,7 +4,7 @@
  * Supports real-time updates via WebSocket
  */
 
-import { HP_HUES, TEMP_HP_FILL, hpTier, hueColour } from '@/utils/tokenColours';
+import { HP_HUES, hpTier, hueColour } from '@/utils/tokenColours';
 import { useState, useEffect, useEffectEvent, useRef } from 'react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useWebSocket } from '@/contexts/WebSocketContext';
@@ -24,7 +24,7 @@ import type { LucideIcon } from 'lucide-react';
 import type { CharacterHpInfo } from '@/utils/characterHp';
 import CharacterSheetViewerModal from '../character/CharacterSheetViewerModal';
 import CharacterSheetEditorModal from '../character/CharacterSheetEditorModal';
-import HpStepper from '@/components/ui/HpField';
+import HpStepper, { HpBar } from '@/components/ui/HpField';
 import CharacterContextMenu from './CharacterContextMenu';
 import CharacterRollPicker from './CharacterRollPicker';
 import TemporaryHpDialog from './TemporaryHpDialog';
@@ -596,19 +596,7 @@ function MemberCard({ member, getRoleIcon, onCharacterClick, onCharacterMenu, co
               const barColor = hueColour(HP_HUES[hpTier(pct)]);
               return (
                 <div className="mt-u4 px-1.5 pb-1.5 space-y-u4" onClick={(e) => e.stopPropagation()}>
-                  {/* HP progress bar */}
-                  <div className="h-1.5 w-full rounded-full bg-black/20 overflow-hidden">
-                    <div
-                      className="h-full rounded-full transition-all duration-300"
-                      style={{ width: `${pct * 100}%`, backgroundColor: barColor }}
-                    />
-                    {hp.temp > 0 && (
-                      <div
-                        className="h-full rounded-full -mt-1.5 ml-auto"
-                        style={{ width: `${Math.min(1, hp.temp / hp.max) * 100}%`, backgroundColor: TEMP_HP_FILL }}
-                      />
-                    )}
-                  </div>
+                  <HpBar hp={hp} fill={barColor} className="h-1.5" />
                   {/* HP: −1, the hit points to type over, +1, in one frame. */}
                   {canAdjust && (
                     <HpStepper

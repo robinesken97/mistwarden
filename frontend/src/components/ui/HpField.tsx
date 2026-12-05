@@ -4,6 +4,8 @@
 import { useRef, useState } from 'react';
 import { Minus, Plus } from 'lucide-react';
 import { cn } from '@/utils/cn';
+import { hpBarSpans } from '@/utils/hpBar';
+import { TEMP_HP_FILL } from '@/utils/tokenColours';
 
 interface HpStepperProps {
   current: number;
@@ -79,6 +81,17 @@ export default function HpStepper({ current, max, temp, label, onSet, onStep, cl
         className={cn(STEP, 'border-l border-ink/15 hover:bg-success/10 hover:text-success-ink')}>
         <Plus className="size-4" aria-hidden="true" />
       </button>
+    </div>
+  );
+}
+
+/** The bar over it: one track, the hit points from the left in `fill`, the temporary ones straight after. */
+export function HpBar({ hp, fill, className }: { hp: { current: number; max: number; temp: number }; fill: string; className?: string }) {
+  const span = hpBarSpans(hp);
+  return (
+    <div className={cn('flex w-full overflow-hidden rounded-full bg-ink/10', className)} aria-hidden="true">
+      <div className="h-full transition-all duration-200" style={{ width: `${span.hp * 100}%`, backgroundColor: fill }} />
+      {span.temp > 0 && <div className="h-full transition-all duration-200" style={{ width: `${span.temp * 100}%`, backgroundColor: TEMP_HP_FILL }} />}
     </div>
   );
 }

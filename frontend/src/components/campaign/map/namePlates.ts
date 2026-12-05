@@ -7,6 +7,7 @@
 // so a plate keeps its size at any zoom.
 // ============================================
 
+import { hpBarSpans } from '@/utils/hpBar';
 import { optionalStorage } from '@/utils/optionalStorage';
 
 export const TOKEN_NAME_MODES = ['always', 'hover', 'never'] as const;
@@ -137,7 +138,7 @@ export const hpBarHeight = (numbers: boolean): number => (numbers ? HP_BAR_HEIGH
 /**
  * An HP bar centred under `x`, its top at `y` (map units), at `zoom`, as wide
  * as the token (`tokenPx` on screen): a dark track, the part left in `fill`,
- * temporary HP laid over its end in `tempFill`, and with `numbers` the
+ * temporary HP straight after the fill in `tempFill`, and with `numbers` the
  * current and maximum written in it. Returns its height on screen.
  */
 export function drawHpBar(
@@ -152,7 +153,7 @@ export function drawHpBar(
   const h = hpBarHeight(numbers);
   const w = Math.min(HP_BAR_MAX, Math.max(tokenPx, numbers ? Math.max(HP_BAR_MIN, ctx.measureText(label).width + 16) : 0));
   const left = -w / 2;
-  const pct = Math.max(0, Math.min(1, hp.current / hp.max));
+  const span = hpBarSpans(hp);
   ctx.beginPath();
   if (ctx.roundRect) ctx.roundRect(left, 0, w, h, h / 2);
   else ctx.rect(left, 0, w, h);
@@ -161,14 +162,13 @@ export function drawHpBar(
   // The fill and the temporary HP inside the track's rounded ends.
   ctx.save();
   ctx.clip();
-  if (pct > 0) {
+  if (span.hp > 0) {
     ctx.fillStyle = fill;
-    ctx.fillRect(left, 0, w * pct, h);
+    ctx.fillRect(left, 0, w * span.hp, h);
   }
-  if (hp.temp > 0) {
-    const tempW = w * Math.min(1, hp.temp / hp.max);
+  if (span.temp > 0) {
     ctx.fillStyle = tempFill;
-    ctx.fillRect(left + w - tempW, 0, tempW, h);
+    ctx.fillRect(left + w * span.hp, 0, w * span.temp, h);
   }
   ctx.restore();
   if (numbers) {
