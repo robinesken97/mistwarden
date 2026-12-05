@@ -105,7 +105,7 @@ it('keeps a name already typed, and leaves a GM\'s character with nobody control
 it('sends no character for an NPC token', async () => {
   await choosePlayer();
   await userEvent.selectOptions(screen.getByLabelText('Character'), 'char-aldra');
-  await userEvent.click(screen.getByRole('button', { name: 'NPC / Creature' }));
+  await userEvent.click(screen.getByRole('button', { name: 'NPC' }));
   await userEvent.click(screen.getByRole('button', { name: 'Place on Map' }));
 
   await waitFor(() => expect(api.addToken).toHaveBeenCalled());

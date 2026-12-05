@@ -309,7 +309,7 @@ Tokens represent characters, monsters, NPCs, and objects on the map.
 Each token has:
 - **Name** — Displayed on hover
 - **Image** — Choose from your asset library (TOKEN type assets), or leave blank for a colored-letter placeholder
-- **Type** — Player, NPC / Creature, or Object
+- **Type** — Player, NPC (any creature that is not a player character), or Object
 - **HP** — Hit points, which players see only for their own token or once the GM turns on the token's HP bar
 - **Size** — How many grid squares the token occupies (default 1×1)
 - **Display Mode** — **Pog** (circular), **Top-Down** (overhead art), or **Full-Art** (full rectangular image)

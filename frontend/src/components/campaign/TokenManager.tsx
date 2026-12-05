@@ -3,6 +3,7 @@
 // GM slide-over panel for adding and managing tokens on the current map
 // ============================================
 
+import { CHOICE_BTN, CHOICE_ROW } from './choiceRow';
 import { DISPOSITION_PICKED } from '@/utils/tokenColours';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import {
@@ -395,16 +396,16 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
             <label className="text-xs text-stone-gray font-medium block mb-u4">
               Token Type
             </label>
-            <div className="flex gap-u8">
+            <div className={CHOICE_ROW}>
               {([
                 { type: TokenType.PLAYER, label: 'Player' },
-                { type: TokenType.NPC,    label: 'NPC / Creature' },
+                { type: TokenType.NPC,    label: 'NPC' },
                 { type: TokenType.OBJECT, label: 'Object' },
               ] as const).map(({ type, label }) => (
                 <button
                   key={type}
                   onClick={() => { setTokenType(type); setPlaceHidden(type === TokenType.OBJECT); }}
-                  className={`touch-target flex-1 py-1.5 text-xs rounded-ui border transition-all ${
+                  className={`${CHOICE_BTN} ${
                     tokenType === type
                       ? 'border-moss-green bg-moss-green/10 text-brand-ink font-semibold'
                       : 'border-moss-green/20 hover:border-moss-green/40 text-stone-gray'
@@ -534,7 +535,7 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
             <label className="text-xs text-stone-gray font-medium block mb-u4">
               Display Mode
             </label>
-            <div className="flex gap-u8">
+            <div className={CHOICE_ROW}>
               {([
                 { mode: 'pog' as TokenDisplayMode,      label: 'Pog',      desc: 'Circular with border' },
                 { mode: 'top-down' as TokenDisplayMode,  label: 'Top-Down', desc: 'Circular, no border' },
@@ -544,7 +545,7 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
                   key={mode}
                   onClick={() => setDisplayMode(mode)}
                   title={desc}
-                  className={`touch-target flex-1 py-1.5 text-xs rounded-ui border transition-all ${
+                  className={`${CHOICE_BTN} ${
                     displayMode === mode
                       ? 'border-moss-green bg-moss-green/10 text-brand-ink font-semibold'
                       : 'border-moss-green/20 hover:border-moss-green/40 text-stone-gray'
@@ -569,7 +570,7 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
                 <label className="text-xs text-stone-gray font-medium block mb-u4">
                   Disposition
                 </label>
-                <div className="flex gap-u8">
+                <div className={CHOICE_ROW}>
                   {([
                     { d: TokenDisposition.FRIENDLY, label: 'Friendly', color: 'teal' },
                     { d: TokenDisposition.NEUTRAL,  label: 'Neutral',  color: 'amber' },
@@ -578,7 +579,7 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
                     <button
                       key={d}
                       onClick={() => { setDisposition(d); setShowHpBar(showHpBarByDefault(d)); }}
-                      className={`touch-target flex-1 py-1.5 text-xs rounded-ui border transition-all ${
+                      className={`${CHOICE_BTN} ${
                         disposition === d
                           ? color === 'teal'  ? DISPOSITION_PICKED.friendly
                           : color === 'amber' ? DISPOSITION_PICKED.neutral
@@ -685,14 +686,14 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
             <label className="text-xs text-stone-gray font-medium block mb-u4">
               Size (grid cells)
             </label>
-            <div className="flex gap-u8">
+            <div className={CHOICE_ROW}>
               {SIZE_OPTIONS.map((opt) => {
                 const isSelected = tokenSize.width === opt.value.width;
                 return (
                   <button
                     key={opt.label}
                     onClick={() => setTokenSize(opt.value)}
-                    className={`touch-target flex-1 py-1.5 text-center text-xs rounded-ui border transition-all ${
+                    className={`${CHOICE_BTN} ${
                       isSelected
                         ? 'border-moss-green bg-moss-green/10 text-brand-ink font-semibold'
                         : 'border-moss-green/20 hover:border-moss-green/40 text-stone-gray'
@@ -712,10 +713,10 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
               <label className="text-xs text-stone-gray font-medium block mb-u4">
                 Place on Layer
               </label>
-              <div className="flex gap-u8">
+              <div className={CHOICE_ROW}>
                 <button
                   onClick={() => setTokenLayer(TokenLayer.TOKEN)}
-                  className={`touch-target flex-1 py-1.5 text-xs rounded-ui border transition-all ${
+                  className={`${CHOICE_BTN} ${
                     tokenLayer === TokenLayer.TOKEN
                       ? 'border-moss-green bg-moss-green/10 text-brand-ink font-semibold'
                       : 'border-moss-green/20 hover:border-moss-green/40 text-stone-gray'
@@ -725,7 +726,7 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
                 </button>
                 <button
                   onClick={() => setTokenLayer(TokenLayer.SPIRIT)}
-                  className={`touch-target flex-1 py-1.5 text-xs rounded-ui border transition-all ${
+                  className={`${CHOICE_BTN} ${
                     tokenLayer === TokenLayer.SPIRIT
                       ? 'border-spirit-purple bg-spirit-purple/10 text-spirit-ink font-semibold'
                       : 'border-moss-green/20 hover:border-moss-green/40 text-stone-gray'
