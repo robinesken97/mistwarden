@@ -35,6 +35,10 @@ Fixes from the first table test of 1.1.0.
 - The stat block card's header keeps the same space above the name as at its sides.
 - "No map loaded" was shown twice; the hint now says to open a scene when the campaign has some, and tells a player the GM has not opened one.
 
+### Added (PDF viewer)
+
+- Documents: a PDF shows inside the reader in Chrome, Edge, Safari and on phones and tablets, drawn by PDF.js (`pdfjs-dist` 5.5.207, Apache-2.0, its legacy build, documented for Safari 16.4 and later) onto canvases: the pages scroll fitted to the reader's width, with the page in view (**Page 3 of 12**) and **−**/**+** zoom. Only the page in view and its neighbours are drawn, one at a time, at most about 4 megapixels each, and PDF.js loads only when a PDF is opened. It shows pictures only: no text layer, links, forms or scripts. The Content-Security-Policy is unchanged; PDF.js's worker and its JavaScript JPEG 2000 decoder are served from `assets/pdfjs-<version>/`, and it uses neither WebAssembly nor `eval`. Firefox on a computer keeps its own viewer. If a PDF cannot be shown, **Open this PDF in a new tab** is offered as before. Text in a font the PDF does not embed may show in a substitute font.
+
 ### Fixed (token links)
 
 - A token linked to a creature through the token update route (as the MCP's `update_token` does) now takes the creature's stat block, and its full hit points when it has none, so the token card offers its Stat block; a creature of another campaign is refused.

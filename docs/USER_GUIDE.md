@@ -619,7 +619,7 @@ A GM can share their own documents, and Global ones, with their campaign from in
 
 ### Reading
 
-Click a document's name or its **Read** button to open it in a full-screen reader over whatever page you are on. **Open in a new tab** does what it says, for reading on a second screen while play continues. A PDF is shown by your browser's own PDF viewer. Firefox on a computer shows it inside the reader. Chrome, Edge, Safari and phone browsers will not show a PDF inside another page, so there the reader says so and offers **Open this PDF in a new tab** in its place. If a PDF does not appear in Firefox, use **Open this PDF in a new tab** above it, or **Open in a new tab** at the bottom of the reader.
+Click a document's name or its **Read** button to open it in a full-screen reader over whatever page you are on. **Open in a new tab** does what it says, for reading on a second screen while play continues. Firefox on a computer shows a PDF with its own PDF viewer. Chrome, Edge, Safari and phone and tablet browsers show it with Mistwarden's own viewer: scroll through the pages, see which page you are on, and zoom with **−** and **+**. If that viewer cannot open a PDF, the reader offers **Open this PDF in a new tab** in its place. If a PDF does not appear in Firefox, use **Open this PDF in a new tab** above it, or **Open in a new tab** at the bottom of the reader.
 
 ### Editing
 
