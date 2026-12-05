@@ -40,3 +40,23 @@ export interface ItemTemplate extends ItemSummary {
   /** Null for an imported item read by anyone but the GM or an administrator. */
   description: string | null;
 }
+
+/** What a campaign's GM writes in Library › Items; the server's validators/items.ts checks it. */
+export interface ItemInput {
+  name: string;
+  kind: string;
+  rarity: string | null;
+  requiresAttunement: boolean;
+  attunementNote: string | null;
+  costCp: number | null;
+  weightLb: number | null;
+  description: string;
+  hidden: boolean;
+}
+
+/** As the server's validators/items.ts lists them. */
+export const ITEM_KINDS = [
+  'weapon', 'armor', 'shield', 'gear', 'tool', 'mount', 'vehicle', 'trade',
+  'wondrous', 'potion', 'ring', 'rod', 'scroll', 'staff', 'wand',
+] as const;
+export const ITEM_RARITIES = ['common', 'uncommon', 'rare', 'very rare', 'legendary', 'artifact', 'varies'] as const;

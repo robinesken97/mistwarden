@@ -16,17 +16,18 @@ This guide focuses on GM-specific features. For general platform features (chara
 3. [Setting Up Tokens](#setting-up-tokens)
 4. [The Creature Library](#the-creature-library)
 5. [The Spell Library](#the-spell-library)
-6. [Token Templates](#token-templates)
-7. [Campaign Export & Import](#campaign-export--import)
-8. [Managing Your Players](#managing-your-players)
-9. [Running a Session](#running-a-session)
-10. [Combat and Initiative](#combat-and-initiative)
-11. [Fog of War](#fog-of-war)
-12. [Walls & Dynamic Lighting](#walls--dynamic-lighting)
-13. [The Spirit Layer](#the-spirit-layer)
-14. [Atmosphere Controls](#atmosphere-controls)
-15. [Session State and Continuity](#session-state-and-continuity)
-16. [Tips and Best Practices](#tips-and-best-practices)
+6. [The Item Library](#the-item-library)
+7. [Token Templates](#token-templates)
+8. [Campaign Export & Import](#campaign-export--import)
+9. [Managing Your Players](#managing-your-players)
+10. [Running a Session](#running-a-session)
+11. [Combat and Initiative](#combat-and-initiative)
+12. [Fog of War](#fog-of-war)
+13. [Walls & Dynamic Lighting](#walls--dynamic-lighting)
+14. [The Spirit Layer](#the-spirit-layer)
+15. [Atmosphere Controls](#atmosphere-controls)
+16. [Session State and Continuity](#session-state-and-continuity)
+17. [Tips and Best Practices](#tips-and-best-practices)
 
 ---
 
@@ -57,7 +58,7 @@ Once inside the campaign, choose **Settings** in the top bar (an icon on a table
 
 Campaign Settings and the other side panels, Spirit Layer, Atmosphere and the token editor, close the same way: press **Escape**, click **Close** (the **×** at the top of the panel, at least 44 pixels square on a phone or a tablet) or click outside the panel. While one is open, Tab moves only among its controls. A window a panel opens, such as **Invite Player**, closes alone on Escape and leaves the panel open.
 
-The **Scenes**, **Library** (**Tokens** with **Manager** and **Templates**, **Creatures**, **Spells**) and **Documents** panels open in the panel beside the tab column on a wide screen, where the map and the tabs stay usable: **Escape** inside the panel or its **×** closes it, and the tab that was open shows again; pressing a tab shows that tab, and pressing **Library** again closes it (it reopens on the sub-tab you used last). On a tablet or a phone they open as a sheet over the map, which also closes on a tap above it or the browser's Back.
+The **Scenes**, **Library** (**Tokens** with **Manager** and **Templates**, **Creatures**, **Spells**, **Items**) and **Documents** panels open in the panel beside the tab column on a wide screen, where the map and the tabs stay usable: **Escape** inside the panel or its **×** closes it, and the tab that was open shows again; pressing a tab shows that tab, and pressing **Library** again closes it (it reopens on the sub-tab you used last). On a tablet or a phone they open as a sheet over the map, which also closes on a tap above it or the browser's Back.
 
 ### The guided tour
 
@@ -71,7 +72,7 @@ On a screen 1,024 pixels wide or more (an iPad held sideways, a laptop, a deskto
 
 - **Top bar:** **Dashboard**, the campaign's title, the **Live**, **Paused** or **Inactive** chip and a sun icon when a vibe is set. A connection status shows only while it connects or is down, with **Retry**. On the right: **AI** (when the server has an AI set up), **As player ▾** (while the map has dynamic lighting or fog of war on), **Atmosphere** and **Settings** (Campaign Settings; icons on a tablet, in **⋯** on a phone), **Keyboard shortcuts** (a keyboard icon on a wide screen; in **⋯** on a tablet or phone) and **⋯** (**Mapmaker**, **Tour**, **Display on this device**, **Campaign info**, and where it is not in the bar, **Atmosphere**, **Campaign Settings**, **Keyboard shortcuts**).
 - **AI writing help** (the top bar's **AI**): choose **NPC**, **Read-aloud** or **Notes**, say what to write and **Generate**. What is sent to the AI is your request, the campaign's name and its game system. The text shows as a preview, which nothing keeps until you choose **Insert into note**, which puts it at the cursor of the note open in **Notes** (greyed out while none is), or **Save as note**, which keeps it as a new private note. A card under the button; on a phone a sheet.
-- **Left tabs:** **Party**, **Initiative**, **Dice**, **Chat** │ **Notes**, **Gallery** │ **Scenes**, **Library** │ **Documents** │ **Table**, in groups with thin lines between; **Library** has the sub-tabs **Tokens** (**Manager**, **Templates**), **Creatures** and **Spells**. A tab opens its panel beside the column; press the open tab again, or the panel's fold button, to fold it away. The panel starts folded under 1,280 pixels and open from 1,280; each device remembers your choice.
+- **Left tabs:** **Party**, **Initiative**, **Dice**, **Chat** │ **Notes**, **Gallery** │ **Scenes**, **Library** │ **Documents** │ **Table**, in groups with thin lines between; **Library** has the sub-tabs **Tokens** (**Manager**, **Templates**), **Creatures**, **Spells** and **Items**. A tab opens its panel beside the column; press the open tab again, or the panel's fold button, to fold it away. The panel starts folded under 1,280 pixels and open from 1,280; each device remembers your choice.
 - **Map rail**, on the map's right edge: **Zoom out**, the zoom level, **Zoom in**, **Fit map**, **Grid**, **Measure**, **Spell area**, **Ping**, **Draw**, **Spirit Layer** and **GM tools**. **Grid** opens a small popover beside it; **Measure**, **Spell area**, **Draw**, **Spirit Layer** and **GM tools** each open a card left of it, one at a time, and **Mapmaker** its panel. On a phone the cards are strips across the foot of the map. On a short screen the rail becomes two columns.
 - **Token card**, at the map's bottom left: the selected or hovered token's picture, name and, where it has them, **HP**, initiative and conditions. While you carry a token, **Carried** and the distance show in it.
 
@@ -449,7 +450,7 @@ The Token Manager opens on the form for a new token. Fill in what applies, then 
 
 ### Token Roster
 
-The **Token Roster** (visible only to you, in the **Party** tab) lists all tokens on the current map. Point at a token in the list for its actions: edit it, hide or show it, obscure or reveal its identity, duplicate it, or remove it. The buttons stay visible on a touch screen and while you tab through them. On a phone or a tablet they are bigger, at least 44 pixels square, and go on a line under the token's name when the panel is narrow; so do a combatant's die and bin in the initiative tracker, whose grip and name are as big (see the player guide's [On a touch screen](PLAYER_GUIDE.md#on-a-touch-screen)). If an action fails, a message pops up saying what went wrong. Removing a token, here, in the Token Manager, in the quick editor or with **Remove from Map** in the token's right-click menu, asks first and names the token.
+The **Token Roster** (visible only to you, in the **Party** tab) lists all tokens on the current map. Each token has one **⋯** button at the end of its row for its actions: edit it, hide or show it, obscure or reveal its identity, duplicate it, or remove it. With a mouse they open as a menu; on a phone or a tablet the button is at least 44 pixels square and opens them as a list; a combatant's die and bin in the initiative tracker go on a line under its name when the panel is narrow, and its grip and name are as big (see the player guide's [On a touch screen](PLAYER_GUIDE.md#on-a-touch-screen)). If an action fails, a message pops up saying what went wrong. Removing a token, here, in the Token Manager, in the quick editor or with **Remove from Map** in the token's right-click menu, asks first and names the token.
 
 ### Placing Tokens on the Map
 
@@ -847,6 +848,19 @@ What is read: a heading per spell (any level), its level and school in italics (
 **Placing a spell's area.** In the **Spell area** panel, **From spell…** searches the library by name and level. Choosing a spell sets the shape and size, the look and the label, and turns on **Place for everyone** where you may place areas; a spell with no area is shown greyed. On a 5E character sheet, a spell whose name the library knows, in any case, has a **Place area** button beside it while the campaign shows a map: it closes the sheet and opens the **Spell area** tool with that spell. A placed area keeps its own copy of the shape, size, look and label, so changing or deleting the spell later changes nothing on the map. Players place areas for everyone only while **Players may draw** is on.
 
 The SRD credit its licence asks for is shown at the foot of the library whenever it may list an SRD spell.
+
+## The Item Library
+
+The Item Library holds the items of your campaign: the server's items (which an administrator adds or imports for every campaign) and the campaign's own. Open it with **Library › Items**, or **⋯ › Items** on a phone. Only you see this tab; players add the items they may see to their 5E sheets with **Add from library** on the sheet's Inventory tab, and never see a hidden one.
+
+Each item shows its type, rarity, value (in gp, sp and cp) and weight, and a pill for where it comes from: **Campaign** for your own, **Changed** for a server item you changed for this campaign, **Server** (or the import's source tag) for a server item, and **Hidden** for one the players cannot see. Search by name, and filter by source or rarity. Open an item to read its description and act on it:
+
+- **Change for this campaign** (a server item): change its price, or anything else in the form, for this campaign alone; the server's item stays as it is. The item then shows as **Changed**, and **Reset to server's** drops your changes again. Saving without a change keeps nothing.
+- **Edit** and **Delete** (your own items), and **New item** above the list: name, type, rarity, value, weight, whether it needs attunement (and by whom), whether it is hidden, and a description.
+- **Hide from players** and **Show to players**: a hidden item is shown only to you and to a player whose character holds it. Hiding a server item keeps a hidden version of it for this campaign.
+- **Give to character…**: pick a 5E character of the campaign and a quantity; the item is added to its inventory, or the row that already holds it gets more.
+
+A sheet's row from the library keeps a copy of the item's name, weight, value and attunement. When you change the item (or change or reset a server item for the campaign), the sheet's editor shows **Library changed — apply?** under the row, and **Apply** copies the new values; quantity, equipped, attuned and notes stay the player's.
 
 ## Token Templates
 
@@ -1266,7 +1280,7 @@ On a tablet held upright the table keeps the wide layout's top bar and rail, and
 
 | On a computer or tablet | On a phone |
 |---|---|
-| The **Scenes**, **Library** and **Documents** tabs: **Scenes**, **Tokens** (**Manager**, **Templates**), **Creatures**, **Spells**, **Documents** | **⋯**, at the top of its sheet, as tiles (**Scenes**, **Tokens**, **Creatures**, **Spells**, **Documents**; templates under **Tokens › Templates**) |
+| The **Scenes**, **Library** and **Documents** tabs: **Scenes**, **Tokens** (**Manager**, **Templates**), **Creatures**, **Spells**, **Items**, **Documents** | **⋯**, at the top of its sheet, as tiles (**Scenes**, **Tokens**, **Creatures**, **Spells**, **Items**, **Documents**; templates under **Tokens › Templates**) |
 | **Atmosphere** and **Settings** in the top bar (icons on a tablet); **Keyboard shortcuts**, a keyboard icon on a wide screen (in **⋯** on a tablet) | **⋯**, under the tiles (**Atmosphere**, **Campaign Settings**, **Shortcuts**) |
 | **⋯**: **Mapmaker** (where offered), **Tour**, **Display on this device**, **Campaign info**; **Owner Settings** for the owner once someone else is the GM | **⋯**, the same rows under the tiles |
 | **AI**, **As player ▾** | The same, as icons |
