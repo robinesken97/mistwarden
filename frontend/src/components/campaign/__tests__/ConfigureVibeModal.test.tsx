@@ -14,7 +14,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Campaign } from '@/types';
 
@@ -99,6 +99,17 @@ describe('ConfigureVibeModal', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save Periods' }));
     await waitFor(() => expect(putVibe).toHaveBeenCalled());
     expect(putVibe.mock.calls[0][1].periods.map((p: { audio: unknown }) => p.audio)).toEqual([null, null]);
+  });
+
+  it('offers each period Day or Night as its map picture, reading one stored without by its name, and saves the choice', async () => {
+    mockState.campaign = { id: 'c1', vibeSettings: { enabled: true, periods: [day, { ...day, name: 'Night' }] } };
+    render(<ConfigureVibeModal onClose={vi.fn()} />);
+    const groups = screen.getAllByRole('radiogroup', { name: 'Map picture' });
+    expect(groups.map((g) => g.querySelector('[aria-checked="true"]')?.textContent)).toEqual(['Day', 'Night']);
+    await userEvent.click(within(groups[0]).getByRole('radio', { name: 'Night' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save Periods' }));
+    await waitFor(() => expect(putVibe).toHaveBeenCalled());
+    expect(putVibe.mock.calls[0][1].periods.map((p: { picture: unknown }) => p.picture)).toEqual(['night', 'night']);
   });
 
   // A rename or delete of the period in force ends the vibe; the GM's page

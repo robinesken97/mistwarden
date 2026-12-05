@@ -212,6 +212,7 @@ export async function prepareCampaignExport(
     const imageRef = await registerAsset(map.imageUrl);
     const baseLayerRef = await registerAsset(map.baseLayerUrl);
     const spiritLayerRef = map.spiritLayerUrl ? await registerAsset(map.spiritLayerUrl) : null;
+    const nightPictureRef = map.nightImageUrl ? await registerAsset(map.nightImageUrl) : null;
 
     // Register token image assets
     const tokens = includeTokens ? readTokens(map.tokens) : [];
@@ -234,6 +235,7 @@ export async function prepareCampaignExport(
       name: map.name,
       imageAssetRef: imageRef || baseLayerRef,
       spiritLayerAssetRef: spiritLayerRef,
+      nightPictureAssetRef: nightPictureRef,
       width: map.width,
       height: map.height,
       gridSize: map.gridSize,

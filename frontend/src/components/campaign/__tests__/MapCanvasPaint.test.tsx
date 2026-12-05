@@ -3109,6 +3109,76 @@ describe('Save', () => {
 });
 
 /**
+ * A map's night picture is drawn in its own picture's place while the time
+ * of day is a night period (utils/periodPicture.ts). Paint paints the
+ * picture on screen: at night the night picture, which Save writes and
+ * points the map's night picture at; the map's own picture is left as it is.
+ */
+describe('the night picture', () => {
+  const night = (period: 'Night' | 'Day') => {
+    act(() => {
+      Object.assign(h.campaign, { currentVibe: period, vibeSettings: { periods: [{ name: 'Day', picture: 'day' }, { name: 'Night', picture: 'night' }] } });
+      h.set({});
+    });
+  };
+  const nightMap = () => {
+    const map = mapWith();
+    return { ...map, nightImageUrl: map.imageUrl.replace('drawn-', 'night-') } as CampaignMap;
+  };
+  const question = () => screen.queryByRole('dialog', { name: 'This map\'s picture changed' });
+  beforeEach(() => {
+    night('Night');
+    h.updateMap.mockImplementation((_campaignId: string, mapId: string, data: Partial<CampaignMap>) =>
+      Promise.resolve({ ...(h.state.currentMap as object), id: mapId, ...data }));
+  });
+  afterEach(() => {
+    const campaign = h.campaign as { currentVibe?: unknown; vibeSettings?: unknown };
+    delete campaign.currentVibe;
+    delete campaign.vibeSettings;
+  });
+
+  it('is what Paint paints at night, and Save writes it and points the night picture at it', async () => {
+    const map = nightMap();
+    await showMap(map);
+    expect(pictures[0].src).toBe(`${map.nightImageUrl}?size=4096`);
+    expect(screen.getByRole('button', { name: 'Draw' })).toBeInTheDocument();
+    await paintOn();
+    drag({ clientX: 100, clientY: 100 }, { clientX: 300, clientY: 200 });
+    await pressSave();
+    await waitFor(() => expect(usePaintStore.getState().unsaved).toBe(false));
+    expect(h.replaceDrawnPicture).toHaveBeenCalledWith(`night-${mapCount}`, expect.any(FormData));
+    expect(h.updateMap).toHaveBeenCalledWith('campaign-1', 'map-a', { nightImageUrl: `/api/assets/maps/night-${mapCount}?v=1` });
+    expect(h.updateMap).not.toHaveBeenCalledWith('campaign-1', 'map-a', expect.objectContaining({ imageUrl: expect.anything() }));
+  });
+
+  it("names and points another map whose own picture is this map's night picture", async () => {
+    const map = nightMap();
+    h.campaign.maps = [{ id: 'map-a' }, { id: 'map-b', name: 'Map B', imageUrl: map.nightImageUrl! }];
+    await showMap(map);
+    await paintOn();
+    drag({ clientX: 100, clientY: 100 }, { clientX: 300, clientY: 200 });
+    await act(async () => { fireEvent.click(within(screen.getByRole('region', { name: 'Mapmaker' })).getByRole('button', { name: 'Save' })); });
+    const asked = screen.getByRole('dialog', { name: "Overwrite the map's picture?" });
+    expect(within(asked).getByText('Map B uses the same picture and will change too.')).toBeInTheDocument();
+    await act(async () => { fireEvent.click(within(asked).getByRole('button', { name: 'Save over it' })); });
+    await waitFor(() => expect(h.updateMap).toHaveBeenCalledWith('campaign-1', 'map-b', { imageUrl: `/api/assets/maps/night-${mapCount}?v=1` }));
+    expect(h.updateMap).toHaveBeenCalledWith('campaign-1', 'map-a', { nightImageUrl: `/api/assets/maps/night-${mapCount}?v=1` });
+  });
+
+  it('turning to day with paint not saved asks, and Save my painting saves it to the night picture', async () => {
+    await showMap(nightMap());
+    await paintOn();
+    drag({ clientX: 100, clientY: 100 }, { clientX: 300, clientY: 200 });
+    night('Day');
+    await waitFor(() => expect(question()).toBeInTheDocument());
+    expect(within(question()!).getByText(/not saved on its night picture/)).toBeInTheDocument();
+    await act(async () => { fireEvent.click(within(question()!).getByRole('button', { name: 'Save my painting' })); });
+    await waitFor(() => expect(h.updateMap).toHaveBeenCalledWith('campaign-1', 'map-a', { nightImageUrl: `/api/assets/maps/night-${mapCount}?v=1` }));
+    expect(h.updateMap).not.toHaveBeenCalledWith('campaign-1', 'map-a', expect.objectContaining({ imageUrl: expect.anything() }));
+  });
+});
+
+/**
  * Save writes over the map's drawn picture, the same asset under the same
  * id, so every link to it shows the new painting, and no earlier version is
  * kept. So it asks first, every time: "Saving will overwrite the current

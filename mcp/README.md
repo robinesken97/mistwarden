@@ -231,6 +231,15 @@ map pixels are the picture's own pixels, and a wall can be placed at the
 coordinates read off the source file, even if the server stored a smaller
 copy. Light radii and darkvision are in squares.
 
+**Night pictures**: `create_map_from_image` takes `nightPath`, a second
+picture exactly as many pixels wide and high as `path` (compared before
+either is uploaded), and `update_map_settings` takes `nightPicturePath` (a
+picture the same size as the map's stored picture; `null` removes it).
+While the time of day is a period whose `picture` is `night` (in
+`update_campaign`'s periods; a period named "night" without one counts as
+night), everyone sees the night picture without the period's tint.
+`list_maps` and `get_map` give `hasNightPicture`.
+
 ## Tools
 
 Read: `list_campaigns`, `get_campaign`, `list_maps`, `get_map`,

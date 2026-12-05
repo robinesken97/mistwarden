@@ -7,11 +7,19 @@
  * GMs can customize periods or create their own.
  */
 
+/** Which of a map's pictures a period shows: its own, or its night picture where it has one. */
+export type PeriodPicture = 'day' | 'night';
+
 export interface VibePeriod {
   name: string;
   hue: string;
   filter: string;
   audio: string | null;
+  /**
+   * Left out by periods stored before it existed: the client reads one named
+   * "night" as night and any other as day (frontend utils/periodPicture.ts).
+   */
+  picture?: PeriodPicture;
 }
 
 export interface VibeSettings {
@@ -21,32 +29,39 @@ export interface VibeSettings {
 
 /**
  * Default vibe periods
- * Dawn, Day, Dusk, Night with appropriate colors and CSS filters
+ * Dawn, Day, Dusk, Night. Day leaves the map as it is (white multiplies to
+ * nothing); Night shows a map's night picture, and its dark blue tint is
+ * drawn only over a map without one. Mirrored in the frontend's
+ * ConfigureVibeModal.
  */
 export const DEFAULT_VIBE_PERIODS: VibePeriod[] = [
   {
     name: 'dawn',
-    hue: '#FFB88C',
-    filter: 'brightness(0.9) saturate(1.1)',
+    hue: '#E8B4C8',
+    filter: 'brightness(0.92) saturate(0.95) hue-rotate(-5deg)',
     audio: null,
+    picture: 'day',
   },
   {
     name: 'day',
-    hue: '#FFFACD',
+    hue: '#FFFFFF',
     filter: 'brightness(1.0) saturate(1.0)',
     audio: null,
+    picture: 'day',
   },
   {
     name: 'dusk',
     hue: '#FF9966',
-    filter: 'brightness(0.85) saturate(1.3) hue-rotate(10deg)',
+    filter: 'brightness(0.85) saturate(1.1)',
     audio: null,
+    picture: 'day',
   },
   {
     name: 'night',
     hue: '#1A1A2E',
     filter: 'brightness(0.6) saturate(0.7) contrast(1.1)',
     audio: null,
+    picture: 'night',
   },
 ];
 

@@ -10,6 +10,7 @@ import type { Settings } from '../src/config.ts';
 import { inMap, Manifest } from '../src/guards.ts';
 import { Api } from '../src/http.ts';
 import { registerTools } from '../src/tools.ts';
+import { gridPng } from './png.ts';
 
 const C = '11111111-2222-4333-8444-555555555555';
 const MAP = '66666666-7777-4888-9999-000000000000';
@@ -311,6 +312,52 @@ describe('update_map_settings and the grid look', () => {
     expect(r.isError).toBe(false);
     expect(h.sent(`PUT /api/campaigns/${C}/maps/${MAP}`)[0].body).toEqual(look);
     expect(JSON.parse(r.text).gridLook).toEqual(look);
+  });
+});
+
+describe('night pictures', () => {
+  const NIGHT = 'dddddddd-0000-4000-8000-000000000001';
+
+  it('create_map_from_image refuses a night picture of another size before uploading anything', async () => {
+    const h = harness();
+    await mkdir(path.join(dir, 'files'));
+    await writeFile(path.join(dir, 'files', 'day.png'), gridPng(200, 100));
+    await writeFile(path.join(dir, 'files', 'night.png'), gridPng(200, 120));
+    const r = await h.call('create_map_from_image', { campaignId: C, path: 'day.png', nightPath: 'night.png', name: 'Yard', gridPx: 50 });
+    expect(r.isError).toBe(true);
+    expect(r.text).toMatch(/200 x 120 pixels, the picture 200 x 100/);
+    expect(h.sent('POST /api/assets/upload')).toEqual([]);
+  });
+
+  it('create_map_from_image uploads both and names the night picture on the map', async () => {
+    let uploads = 0;
+    const h = harness({}, {
+      'POST /api/assets/upload': () => ({ asset: { id: uploads++ === 0 ? MAP : NIGHT } }),
+      'GET /api/config': () => ({ mapPictureMaxSide: 4096 }),
+      [`POST /api/campaigns/${C}/maps`]: (b) => ({ map: { id: MAP, name: b?.name, width: b?.width, height: b?.height, gridSize: b?.gridSize, nightImageUrl: b?.nightImageUrl } }),
+    });
+    await mkdir(path.join(dir, 'files'));
+    await writeFile(path.join(dir, 'files', 'day.png'), gridPng(200, 100));
+    await writeFile(path.join(dir, 'files', 'night.png'), gridPng(200, 100));
+    const r = await h.call('create_map_from_image', { campaignId: C, path: 'day.png', nightPath: 'night.png', name: 'Yard', gridPx: 50 });
+    expect(r.isError).toBe(false);
+    expect(h.sent(`POST /api/campaigns/${C}/maps`)[0].body).toMatchObject({ imageUrl: MAP, nightImageUrl: NIGHT });
+    expect(JSON.parse(r.text).hasNightPicture).toBe(true);
+  });
+
+  it('update_map_settings uploads a night picture, or removes it with null', async () => {
+    const h = harness({ playerVisible: true }, {
+      'POST /api/assets/upload': () => ({ asset: { id: NIGHT } }),
+      [`PUT /api/campaigns/${C}/maps/${MAP}`]: (b) => ({ map: { id: MAP, name: 'Crypt', width: 10, height: 10, gridSize: 50, ...b } }),
+    });
+    await (await Manifest.load(dir, C)).add('map', [MAP]);
+    await mkdir(path.join(dir, 'files'));
+    await writeFile(path.join(dir, 'files', 'night.png'), gridPng(500, 500));
+    const set = await h.call('update_map_settings', { campaignId: C, mapId: MAP, nightPicturePath: 'night.png' });
+    expect(JSON.parse(set.text).hasNightPicture).toBe(true);
+    const off = await h.call('update_map_settings', { campaignId: C, mapId: MAP, nightPicturePath: null });
+    expect(JSON.parse(off.text).hasNightPicture).toBe(false);
+    expect(h.sent(`PUT /api/campaigns/${C}/maps/${MAP}`).map((c) => c.body)).toEqual([{ nightImageUrl: NIGHT }, { nightImageUrl: null }]);
   });
 });
 

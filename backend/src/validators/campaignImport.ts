@@ -247,6 +247,7 @@ export const ImportMapSchema = z.object({
   name: z.unknown().optional(),
   imageAssetRef: z.string().max(200).nullable().optional().catch(null),
   spiritLayerAssetRef: z.string().max(200).nullable().optional().catch(null),
+  nightPictureAssetRef: z.string().max(200).nullable().optional().catch(null),
   // The limits every other path that stores a map applies (validators/maps.ts)
   width: MapSideSchema('Map width'),
   height: MapSideSchema('Map height'),

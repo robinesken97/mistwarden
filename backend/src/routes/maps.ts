@@ -46,6 +46,7 @@ import { uploadLimiter } from './assets';
 import { openPicture, NotAPictureError } from '../utils/sharpInput';
 import { pictureLimitProblem } from '../utils/pictureLimits';
 import { shrinkMapPicture } from '../utils/mapPicture';
+import { nightPictureSizeProblem } from '../services/nightPicture';
 import logger from '../utils/logger';
 import { errorMessage } from '../utils/errors';
 import { getState as getCombatState, setState as setCombatState, removeCombatants } from '../websocket/initiativeState';
@@ -62,7 +63,7 @@ import { cellOnMap, isHexGrid } from '../utils/tokenCentre';
 import { loadFogState, applyWsFogOperation, broadcastFogState, type Token, broadcastMapData, resendSightAfterChange, fogFits, FogTooLargeError } from '../websocket/shared';
 import { FolderOrderSchema, FolderPlaceSchema } from '../validators/folders';
 import { inFolderOrder, mapSiblings, orderedFolders, placement, type FolderPlace } from '../utils/folders';
-import { MapSideSchema, GridSizeSchema, GridTypeSchema, GridOffsetSchema, GRID_FRAME_SELECT, FeetPerSquareSchema, DrawnBackgroundSchema, DuplicateMapSchema, GridColorSchema, GridOpacitySchema, GridLineWidthSchema, MAP_LIMITS, MAP_NAME_TOO_LONG_MESSAGE, MAP_IMAGE_NOT_A_MAP_PICTURE_MESSAGE, SPIRIT_LAYER_NOT_A_MAP_PICTURE_MESSAGE, dimensionProblem, wallOutsideMap, lightOutsideMap, geometryRegion, WALL_OUTSIDE_MAP_MESSAGE, LIGHT_OUTSIDE_MAP_MESSAGE, GEOMETRY_MARGIN_SQUARES, tooManyTokensMessage, MAX_PINNED_SCENES } from '../validators/maps';
+import { MapSideSchema, GridSizeSchema, GridTypeSchema, GridOffsetSchema, GRID_FRAME_SELECT, FeetPerSquareSchema, DrawnBackgroundSchema, DuplicateMapSchema, GridColorSchema, GridOpacitySchema, GridLineWidthSchema, MAP_LIMITS, MAP_NAME_TOO_LONG_MESSAGE, MAP_IMAGE_NOT_A_MAP_PICTURE_MESSAGE, SPIRIT_LAYER_NOT_A_MAP_PICTURE_MESSAGE, NIGHT_PICTURE_NOT_A_MAP_PICTURE_MESSAGE, dimensionProblem, wallOutsideMap, lightOutsideMap, geometryRegion, WALL_OUTSIDE_MAP_MESSAGE, LIGHT_OUTSIDE_MAP_MESSAGE, GEOMETRY_MARGIN_SQUARES, tooManyTokensMessage, MAX_PINNED_SCENES } from '../validators/maps';
 
 /**
  * The largest UVTT file accepted. The picture travels as base64 text, about
@@ -368,7 +369,7 @@ async function resendInitiativeFor(campaignId: string, tokenId: string): Promise
 router.post('/', campaignGM, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { campaignId } = req.params;
-    const { name, imageUrl, width, height, gridSize, gridType, gridOffsetX, gridOffsetY, spiritLayerUrl, feetPerSquare, diagonalRule, drawnBackground, snapTokens, folder, position } = req.body;
+    const { name, imageUrl, width, height, gridSize, gridType, gridOffsetX, gridOffsetY, spiritLayerUrl, nightImageUrl, feetPerSquare, diagonalRule, drawnBackground, snapTokens, folder, position } = req.body;
 
     // Validation
     if (!name || typeof name !== 'string' || name.trim().length === 0) {
@@ -427,6 +428,10 @@ router.post('/', campaignGM, async (req: AuthenticatedRequest, res: Response) =>
     // Normalize asset URLs to full paths
     const normalizedImageUrl = normalizeAssetUrl(imageUrl, 'maps');
     const normalizedSpiritLayerUrl = spiritLayerUrl ? normalizeAssetUrl(spiritLayerUrl, 'maps') : null;
+    if (nightImageUrl !== undefined && nightImageUrl !== null && typeof nightImageUrl !== 'string') {
+      return res.status(400).json({ error: 'Validation Error', message: 'Night picture URL must be a string or null' });
+    }
+    const normalizedNightImageUrl = nightImageUrl ? normalizeAssetUrl(nightImageUrl, 'maps') : null;
 
     // imageUrl is required, should never be null at this point
     if (!normalizedImageUrl) {
@@ -444,7 +449,7 @@ router.post('/', campaignGM, async (req: AuthenticatedRequest, res: Response) =>
     // the read rule then saw a legitimate-looking reference and allowed it.
     // Refusing the reference is the half of that fix that stops it being
     // created in the first place.
-    for (const url of [normalizedImageUrl, normalizedSpiritLayerUrl]) {
+    for (const url of [normalizedImageUrl, normalizedSpiritLayerUrl, normalizedNightImageUrl]) {
       if (!(await canReferenceAsset(url, req.session.userId!, undefined, campaignId))) {
         return res.status(403).json({
           error: 'Forbidden',
@@ -459,6 +464,13 @@ router.post('/', campaignGM, async (req: AuthenticatedRequest, res: Response) =>
     }
     if (!(await isMapPicture(normalizedSpiritLayerUrl))) {
       return res.status(400).json({ error: 'Validation Error', message: SPIRIT_LAYER_NOT_A_MAP_PICTURE_MESSAGE });
+    }
+    if (normalizedNightImageUrl) {
+      if (!(await isMapPicture(normalizedNightImageUrl))) {
+        return res.status(400).json({ error: 'Validation Error', message: NIGHT_PICTURE_NOT_A_MAP_PICTURE_MESSAGE });
+      }
+      const sizeProblem = await nightPictureSizeProblem(normalizedImageUrl, normalizedNightImageUrl);
+      if (sizeProblem) return res.status(400).json({ error: 'Validation Error', message: sizeProblem });
     }
 
     // Create the map
@@ -480,6 +492,7 @@ router.post('/', campaignGM, async (req: AuthenticatedRequest, res: Response) =>
         snapTokens: snapTokens === false && !isHexGrid({ gridType: gridType ?? 'square' }) ? false : true,
         drawnBackground: mapDrawnBackground,
         spiritLayerUrl: normalizedSpiritLayerUrl,
+        nightImageUrl: normalizedNightImageUrl,
         tokens: [], // Initialize empty tokens array
         annotations: [], // Initialize empty annotations array
         // New maps start with manual fog off and lights that matter; the GM
@@ -1110,7 +1123,7 @@ router.get('/:id', campaignMember, async (req: AuthenticatedRequest, res: Respon
  * send, or missing one it now would.
  */
 export const MAP_FIELDS_THAT_RESEND_THE_MAP = [
-  'name', 'imageUrl', 'baseLayerUrl', 'width', 'height', 'gridSize', 'gridType', 'gridOffsetX', 'gridOffsetY', 'feetPerSquare', 'diagonalRule', 'spiritLayerUrl',
+  'name', 'imageUrl', 'baseLayerUrl', 'width', 'height', 'gridSize', 'gridType', 'gridOffsetX', 'gridOffsetY', 'feetPerSquare', 'diagonalRule', 'spiritLayerUrl', 'nightImageUrl',
   'lightingEnabled', 'globalIllumination', 'snapTokens',
 ] as const satisfies readonly (keyof MapRow)[];
 
@@ -1165,7 +1178,7 @@ const MAP_EDIT_LOCKED_READ = {
 router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { campaignId, id } = req.params;
-    const { name, width, height, gridSize, gridType, gridOffsetX, gridOffsetY, imageUrl, spiritLayerUrl, feetPerSquare, diagonalRule, lightingEnabled, fogEnabled, globalIllumination, explorationEnabled, snapTokens, gridColor, gridOpacity, gridLineWidth, folder, position, pinned } = req.body;
+    const { name, width, height, gridSize, gridType, gridOffsetX, gridOffsetY, imageUrl, spiritLayerUrl, nightImageUrl, feetPerSquare, diagonalRule, lightingEnabled, fogEnabled, globalIllumination, explorationEnabled, snapTokens, gridColor, gridOpacity, gridLineWidth, folder, position, pinned } = req.body;
 
     // Fetch the map to verify it exists and belongs to campaign
     const existingMap = await prisma.map.findUnique({
@@ -1293,6 +1306,30 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
         return res.status(400).json({ error: 'Validation Error', message: SPIRIT_LAYER_NOT_A_MAP_PICTURE_MESSAGE });
       }
       updateData.spiritLayerUrl = normalizedSpiritLayerUrl;
+    }
+
+    if (nightImageUrl !== undefined) {
+      // Null takes the night picture off
+      if (nightImageUrl !== null && typeof nightImageUrl !== 'string') {
+        return res.status(400).json({ error: 'Validation Error', message: 'Night picture URL must be a string or null' });
+      }
+      const normalizedNightImageUrl = nightImageUrl ? normalizeAssetUrl(nightImageUrl, 'maps') : null;
+      if (!(await canReferenceAsset(normalizedNightImageUrl, req.session.userId!, existingMap.nightImageUrl, campaignId))) {
+        return res.status(403).json({ error: 'Forbidden', message: 'You do not have access to that image' });
+      }
+      if (!(await isMapPicture(normalizedNightImageUrl, existingMap.nightImageUrl))) {
+        return res.status(400).json({ error: 'Validation Error', message: NIGHT_PICTURE_NOT_A_MAP_PICTURE_MESSAGE });
+      }
+      updateData.nightImageUrl = normalizedNightImageUrl;
+    }
+
+    // The night picture is drawn in the map picture's place, so the pair must
+    // be the same size: checked when either of them changes.
+    const dayAfter = (updateData.imageUrl as string | undefined) ?? existingMap.imageUrl;
+    const nightAfter = updateData.nightImageUrl !== undefined ? (updateData.nightImageUrl as string | null) : existingMap.nightImageUrl;
+    if (nightAfter && (dayAfter !== existingMap.imageUrl || nightAfter !== existingMap.nightImageUrl)) {
+      const sizeProblem = await nightPictureSizeProblem(dayAfter, nightAfter);
+      if (sizeProblem) return res.status(400).json({ error: 'Validation Error', message: sizeProblem });
     }
 
     if (lightingEnabled !== undefined) {
@@ -1656,6 +1693,7 @@ const copyMapRoute = (kind: CopyKind) => async (req: AuthenticatedRequest, res: 
           imageUrl: source.imageUrl,
           baseLayerUrl: source.baseLayerUrl,
           spiritLayerUrl: source.spiritLayerUrl,
+          nightImageUrl: source.nightImageUrl,
           width: source.width,
           height: source.height,
           gridSize: source.gridSize,
