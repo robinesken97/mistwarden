@@ -49,6 +49,12 @@ beforeEach(() => {
   useGameStore.getState().setTokens([goblin], 'map-1');
 });
 
+/** Opens Goblin's ⋯ and picks an action, as a mouse does. */
+async function choose(label: string) {
+  await userEvent.click(screen.getByRole('button', { name: 'Actions for Goblin' }));
+  await userEvent.click(await screen.findByRole('menuitem', { name: label }));
+}
+
 describe("the roster's groups", () => {
   it('follow the ring colours: Players, Allies, NPCs, Enemies, Objects, leaving out empty ones', () => {
     const t = (id: string, type: TokenType, disposition: Token['disposition']): Token => ({ ...goblin, id, name: id, type, disposition });
@@ -65,7 +71,7 @@ describe("the roster's groups", () => {
 describe('removing a token from the roster', () => {
   it('asks first, naming the token, and Cancel keeps it', async () => {
     render(<TokenRoster />);
-    await userEvent.click(screen.getByRole('button', { name: 'Remove Goblin from map' }));
+    await choose('Remove from map');
 
     const dialog = await screen.findByRole('dialog', { name: 'Remove token' });
     expect(dialog).toHaveTextContent('Goblin');
@@ -78,7 +84,7 @@ describe('removing a token from the roster', () => {
 
   it('removes the token once confirmed', async () => {
     render(<TokenRoster />);
-    await userEvent.click(screen.getByRole('button', { name: 'Remove Goblin from map' }));
+    await choose('Remove from map');
     await userEvent.click(within(await screen.findByRole('dialog', { name: 'Remove token' })).getByRole('button', { name: 'Remove' }));
 
     await waitFor(() => expect(api.deleteToken).toHaveBeenCalledWith('campaign-1', 'map-1', 'goblin'));
@@ -90,7 +96,7 @@ describe('removing a token from the roster', () => {
   it('says so when the server refuses, and keeps the token', async () => {
     api.deleteToken.mockRejectedValue({ response: { status: 403, data: { message: 'Only the GM can remove tokens' } } });
     render(<TokenRoster />);
-    await userEvent.click(screen.getByRole('button', { name: 'Remove Goblin from map' }));
+    await choose('Remove from map');
     await userEvent.click(within(await screen.findByRole('dialog', { name: 'Remove token' })).getByRole('button', { name: 'Remove' }));
 
     await waitFor(() => expect(showToast).toHaveBeenCalledWith('Only the GM can remove tokens', 'error'));
@@ -99,40 +105,46 @@ describe('removing a token from the roster', () => {
 });
 
 describe('the roster row actions', () => {
-  it('are shown while a button in the strip has keyboard focus, and on a screen with no hover', () => {
-    render(<TokenRoster />);
-    const strip = screen.getByRole('button', { name: 'Remove Goblin from map' }).parentElement;
-    expect(strip).not.toBeNull();
-    const classes = (strip as HTMLElement).className.split(/\s+/);
-    expect(classes).toContain('group-hover:opacity-100');
-    expect(classes).toContain('focus-within:opacity-100');
-    expect(classes).toContain('[@media(hover:none)]:opacity-100');
+  it('are one framed ⋯ with a mouse, opening every action as a menu', async () => {
+    render(<TokenRoster onEditToken={() => undefined} />);
+    expect(screen.queryByRole('button', { name: 'Remove Goblin from map' })).toBeNull();
+    const more = screen.getByRole('button', { name: 'Actions for Goblin' });
+    expect(more.className.split(/\s+/)).toEqual(expect.arrayContaining(['border', 'touch-hit']));
+    await userEvent.click(more);
+    const menu = await screen.findByRole('menu', { name: 'Actions for Goblin' });
+    expect(within(menu).getAllByRole('menuitem').map((m) => m.textContent)).toEqual(
+      ['Edit token', 'Hide from players', 'Obscure identity', 'Duplicate', 'Remove from map']);
   });
 
-  // Each was 26 pixels square, five abreast beside the name: at 44 they do
-  // not fit a 260-pixel panel's row, so on a touch screen the row lets them
-  // go under the name, and wrap there if they must. jsdom evaluates no media
-  // query, so the classes are what is checked.
-  it('are big enough for a finger on a touch screen, and go under the name when the row is too narrow', () => {
-    render(<TokenRoster onEditToken={() => undefined} />);
-    const names = [
-      'Edit Goblin', 'Hide Goblin from players', 'Obscure identity of Goblin',
-      'Duplicate Goblin', 'Remove Goblin from map',
-    ];
-    for (const name of names) {
-      expect(screen.getByRole('button', { name }).className.split(/\s+/))
-        .toEqual(expect.arrayContaining(['touch-target', 'inline-flex', 'items-center', 'justify-center']));
+  // Five 44-pixel actions do not fit beside the name in a 260-pixel panel,
+  // and wrapped under it they made a second, sparse row per token. On a
+  // touch screen they are one ⋯ button whose menu holds them all.
+  it('are one ⋯ menu on a touch screen, holding every action', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(pointer: coarse)', media: query, onchange: null,
+      addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent: () => false,
+    }));
+    try {
+      render(<TokenRoster onEditToken={() => undefined} />);
+      expect(screen.queryByRole('button', { name: 'Remove Goblin from map' })).toBeNull();
+      const more = screen.getByRole('button', { name: 'Actions for Goblin' });
+      expect(more.className.split(/\s+/)).toContain('pointer-coarse:size-9');
+      await userEvent.click(more);
+      const sheet = await screen.findByRole('dialog', { name: 'Goblin' });
+      for (const name of ['Edit token', 'Hide from players', 'Obscure identity', 'Duplicate', 'Remove from map']) {
+        expect(within(sheet).getByRole('button', { name })).toBeInTheDocument();
+      }
+      await userEvent.click(within(sheet).getByRole('button', { name: 'Hide from players' }));
+      await waitFor(() => expect(api.updateToken).toHaveBeenCalled());
+    } finally {
+      vi.unstubAllGlobals();
     }
-    const strip = screen.getByRole('button', { name: 'Remove Goblin from map' }).parentElement as HTMLElement;
-    expect(strip.className.split(/\s+/))
-      .toEqual(expect.arrayContaining(['pointer-coarse:shrink', 'pointer-coarse:flex-wrap', 'pointer-coarse:justify-end', 'pointer-coarse:ml-auto']));
-    expect((strip.parentElement as HTMLElement).className.split(/\s+/)).toContain('pointer-coarse:flex-wrap');
   });
 
   it('report a failed hide', async () => {
     api.updateToken.mockRejectedValue({ response: { status: 400, data: { message: 'Token could not be changed' } } });
     render(<TokenRoster />);
-    await userEvent.click(screen.getByRole('button', { name: 'Hide Goblin from players' }));
+    await choose('Hide from players');
 
     await waitFor(() => expect(showToast).toHaveBeenCalledWith('Token could not be changed', 'error'));
   });
@@ -140,7 +152,7 @@ describe('the roster row actions', () => {
   it('report a failed identity change', async () => {
     api.updateToken.mockRejectedValue(new Error('network'));
     render(<TokenRoster />);
-    await userEvent.click(screen.getByRole('button', { name: 'Obscure identity of Goblin' }));
+    await choose('Obscure identity');
 
     await waitFor(() => expect(showToast).toHaveBeenCalledWith(expect.stringMatching(/identity/i), 'error'));
   });
