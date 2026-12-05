@@ -24,7 +24,7 @@ import { LayoutProvider, useTableLayout } from '@/contexts/LayoutContext';
 import { useGameStore } from '@/stores/gameStore';
 import { useInitiativeSync } from '@/hooks/useInitiativeSync';
 import { usePresenceSync } from '@/hooks/usePresenceSync';
-import { ArrowLeft, Loader2 } from 'lucide-react';
+import { ArrowLeft, LibraryBig, Loader2 } from 'lucide-react';
 
 // Campaign components
 import { InvitePlayerButton } from '@/components/campaign/CampaignInfo';
@@ -287,7 +287,7 @@ function CampaignPageContent() {
       <InPanelContext.Provider value={true}>
         {userRole === 'GM' && <MapManager isOpen={library === 'scenes'} onClose={closeLibrary} />}
         {/* The Library tab: one header, its sub-tabs under it (LibraryTabs). */}
-        <PanelTabsContext.Provider value={{ title: 'Library', tabs: <LibraryTabs isGM={userRole === 'GM'} /> }}>
+        <PanelTabsContext.Provider value={{ title: 'Library', subtitle: "Your campaign's collection", icon: LibraryBig, tabs: <LibraryTabs isGM={userRole === 'GM'} /> }}>
           {userRole === 'GM' && (
             <>
               <TokenManager isOpen={library === 'tokens'} onClose={closeLibrary} />

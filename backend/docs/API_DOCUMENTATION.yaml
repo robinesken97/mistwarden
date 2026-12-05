@@ -9590,7 +9590,11 @@ paths:
         controlled by that character's owner, while the owner is a player of
         this campaign, unless `controlledBy` says otherwise. A character
         owned by the GM or a spectator gives its token no controller.
-        `name` and `position` are required. The position is whole grid
+        A token bound to a `FIFTH_EDITION` or `HORROR_D100` character whose
+        owner is still a member carries the conditions its sheet records
+        followed by those sent; a listed condition sent that the sheet lacks
+        is written to the sheet, which loses none it had (see the update
+        below). `name` and `position` are required. The position is whole grid
         squares and must be on the map (`x` at least 0 and less than the
         map's width, `y` likewise with its height; 400 otherwise). A token
         whose footprint (`size`) would then hang off the far edge is moved
@@ -9688,6 +9692,21 @@ paths:
         the spirit plane answers 403 (`You cannot interact with spirit layer
         tokens`) for a player who cannot currently see that plane, even one
         that names them in `controlledBy`.
+
+        On a token whose `characterId` names a `FIFTH_EDITION` or `HORROR_D100`
+        character of this campaign whose owner is still a member, the listed
+        conditions (the fifteen 5E conditions, `Exhausted` standing for the
+        sheet's exhaustion level, or the four Horror d100 ones), matched in
+        any case, are the sheet's: `conditions` is written to the sheet, and the
+        token stores the sheet's conditions followed by its other ones (effects,
+        typed conditions). A change to the sheet's conditions from anyone but
+        the GM or the character's owner answers 403 (`Only the character's
+        owner or the GM can change the conditions its sheet records`) and
+        nothing is stored; a change to the other ones alone goes through. The
+        character's tokens on the campaign's other maps follow, and every member
+        is sent `character.updated` (`tokensChanged` true when another map's
+        token changed). `PUT /api/characters/{id}` changing a sheet's conditions
+        writes them to every such token the same way.
 
         `imageUrl` takes an asset id or an asset's exact address
         (`/api/assets/<kind>/<id>`); a bare id is stored as

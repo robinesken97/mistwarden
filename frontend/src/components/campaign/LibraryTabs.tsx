@@ -6,16 +6,15 @@
 // Manager and the Token Templates. Each opens its Library panel
 // (tableChromeStore's `library`); the header above is the panel's own
 // (SlideOver's PanelTabsContext). A player's Library holds the Spells alone,
-// so a player gets no row. The first row is the character sheet's tab bar
-// (SheetTabs, underline variant): text tabs, the open one underlined, here
-// sharing the row's width so it ends flush, each as wide as its label and
-// an equal share of what is left: four equal ones would cut "Creatures" in
-// the 288 px a 1024 px screen's panel gives them. The
-// second is smaller, a compact segmented control set in under it, 32 px tall
-// with a 44 px touch area (touch-hit).
+// so a player gets no row. The first row is four equal tiles, 62 px tall,
+// an icon over its label, the open one in the brand tint; the four fit the
+// 320 px panel of a 1024 px screen. The second is underlined text tabs on a
+// line across the panel, 20 px apart, each with a 44 px touch area (touch-hit).
+// Without the second row the line stays, 14 px under the tiles.
 // ============================================
 
 import { type KeyboardEvent } from 'react';
+import { CircleUserRound, ShoppingBag, Skull, Sparkles, type LucideIcon } from 'lucide-react';
 import { openLibrary, useTableChrome, type LibraryTabPanel } from '@/stores/tableChromeStore';
 import { cn } from '@/utils/cn';
 import { tabKeyTarget } from '@/utils/tabKeys';
@@ -24,13 +23,14 @@ interface SubTab {
   panel: LibraryTabPanel;
   label: string;
   tour?: string;
+  icon?: LucideIcon;
 }
 
 const MAIN: readonly SubTab[] = [
-  { panel: 'tokens', label: 'Tokens', tour: 'tool-tokens' },
-  { panel: 'creatures', label: 'Creatures', tour: 'tool-creatures' },
-  { panel: 'spells', label: 'Spells', tour: 'spells' },
-  { panel: 'items', label: 'Items', tour: 'items' },
+  { panel: 'tokens', label: 'Tokens', tour: 'tool-tokens', icon: CircleUserRound },
+  { panel: 'creatures', label: 'Creatures', tour: 'tool-creatures', icon: Skull },
+  { panel: 'spells', label: 'Spells', tour: 'spells', icon: Sparkles },
+  { panel: 'items', label: 'Items', tour: 'items', icon: ShoppingBag },
 ];
 const TOKENS: readonly SubTab[] = [
   { panel: 'tokens', label: 'Manager' },
@@ -61,7 +61,7 @@ function Strip({ label, tabs, current, sub = false }: { label: string; tabs: rea
       role="tablist"
       aria-label={label}
       onKeyDown={onKeyDown}
-      className={sub ? 'grid grid-flow-col auto-cols-fr gap-0.5 rounded-lg bg-ink/5 p-0.5' : 'flex gap-1 border-b-2 border-ink/10 bg-ink/5 px-u16'}
+      className={sub ? 'flex gap-5 px-u16' : 'mx-3 grid grid-cols-4 gap-2'}
     >
       {tabs.map((tab) => {
         const on = tab.panel === current;
@@ -78,10 +78,14 @@ function Strip({ label, tabs, current, sub = false }: { label: string; tabs: rea
             className={cn(
               'flex items-center whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-brand',
               sub
-                ? cn('touch-hit h-7 justify-center rounded-md px-3 text-xs focus-visible:outline-offset-1', on ? 'bg-brand/20 font-semibold text-brand-ink ring-1 ring-inset ring-brand/50' : 'font-medium text-ink-secondary hover:text-ink')
-                : cn('flex-auto justify-center px-1.5 py-3 font-medium focus-visible:-outline-offset-2', on ? '-mb-0.5 border-b-2 border-brand bg-paper text-ink' : 'text-ink-secondary hover:bg-ink/10 hover:text-ink'),
+                ? cn('touch-hit -mb-px border-b-2 pb-[9px] text-[13.5px] focus-visible:outline-offset-2', on ? 'border-brand font-semibold text-ink' : 'border-transparent font-medium text-ink-secondary hover:text-ink')
+                : cn(
+                    'h-[62px] min-w-0 flex-col justify-center gap-[5px] rounded-[14px] border text-[12.5px] focus-visible:outline-offset-2',
+                    on ? 'border-brand bg-brand/18 font-semibold text-brand-ink' : 'border-ink/14 bg-ink/4 font-medium text-ink-secondary hover:bg-ink/8 hover:text-ink',
+                  ),
             )}
           >
+            {tab.icon && <tab.icon className="w-5 h-5 shrink-0" aria-hidden="true" />}
             {tab.label}
           </button>
         );
@@ -95,13 +99,11 @@ export default function LibraryTabs({ isGM }: { isGM: boolean }) {
   if (!isGM) return null;
   const main = library === 'templates' ? 'tokens' : library;
   return (
-    <div className="shrink-0">
+    <div className="shrink-0 pb-1.5">
       <Strip label="Library" tabs={MAIN} current={main} />
-      {main === 'tokens' && (
-        <div className="border-b border-ink/10 px-u16 py-u8">
-          <Strip label="Tokens" tabs={TOKENS} current={library} sub />
-        </div>
-      )}
+      <div className="mt-3.5 border-b border-ink/10">
+        {main === 'tokens' && <Strip label="Tokens" tabs={TOKENS} current={library} sub />}
+      </div>
     </div>
   );
 }
