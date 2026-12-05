@@ -1,0 +1,170 @@
+// Added for Mistwarden on 2026-12-05.
+/**
+ * The GM's Library › Items: a server item changed for the campaign becomes
+ * its override (and a save that changes nothing makes none), Reset deletes
+ * the override, a campaign item is hidden in place, and Give sends the
+ * give-item request for the character chosen.
+ */
+
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import ItemLibrary, { unchanged } from '../ItemLibrary';
+import type { ItemInput, ItemSummary } from '@/types/items';
+
+vi.mock('@/contexts/CampaignContext', () => ({
+  useCampaign: () => ({ campaign: { id: 'campaign-1' }, userRole: 'GM' }),
+}));
+
+const api = vi.hoisted(() => ({
+  listCampaignItems: vi.fn(),
+  getCampaignItem: vi.fn(),
+  createCampaignItem: vi.fn(),
+  updateCampaignItem: vi.fn(),
+  deleteCampaignItem: vi.fn(),
+  overrideCampaignItem: vi.fn(),
+  giveItem: vi.fn(),
+  getCampaignCharacters: vi.fn(),
+}));
+vi.mock('@/services/api', () => ({ api, default: api }));
+
+function item(over: Partial<ItemSummary>): ItemSummary {
+  return {
+    id: 'i1', name: 'Tin Whistle', source: 'custom', gameSystem: null, campaignId: null, kind: 'gear', subtype: null,
+    rarity: null, requiresAttunement: false, attunementNote: null, costCp: 20, weightLb: 0.5, damage: null, properties: [],
+    armorClass: null, strengthReq: null, stealthDisadvantage: false, hidden: false, baseItemId: null,
+    updatedAt: '2026-12-01T00:00:00.000Z', ...over,
+  };
+}
+
+const WHISTLE = item({});
+const LANTERN = item({ id: 'c1', name: 'Ferry Lantern', campaignId: 'campaign-1', costCp: 500, weightLb: 2 });
+const OVERRIDE = item({ id: 'o1', campaignId: 'campaign-1', baseItemId: 'i1', costCp: 30 });
+
+function renderLibrary(items: ItemSummary[]) {
+  api.listCampaignItems.mockResolvedValue(items);
+  api.getCampaignItem.mockImplementation(async (_c: string, id: string) => ({ ...items.find((i) => i.id === id), description: 'Plain.' }));
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(<QueryClientProvider client={client}><ItemLibrary isOpen onClose={() => {}} /></QueryClientProvider>);
+}
+
+const open = async (name: string) => fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^${name}`) }));
+
+beforeEach(() => vi.clearAllMocks());
+
+describe('Library › Items', () => {
+  it('lists each item with its type, value and weight, and where it comes from', async () => {
+    renderLibrary([LANTERN, item({ id: 'c2', name: 'Sealed Letter', campaignId: 'campaign-1', kind: 'trade', costCp: null, weightLb: null, hidden: true }), WHISTLE]);
+    expect(await screen.findByText('Gear · 5 gp · 2 lb')).toBeInTheDocument();
+    expect(screen.getByText('Gear · 2 sp · 0.5 lb')).toBeInTheDocument();
+    expect(screen.getByText('Hidden', { selector: 'span' })).toBeInTheDocument();
+    expect(screen.getByText('Server')).toBeInTheDocument();
+  });
+
+  it("saves a server item's new price as the campaign's own version of it", async () => {
+    api.overrideCampaignItem.mockResolvedValue({ ...WHISTLE, id: 'o1', campaignId: 'campaign-1', baseItemId: 'i1' });
+    api.updateCampaignItem.mockResolvedValue({});
+    renderLibrary([WHISTLE]);
+    await open('Tin Whistle');
+    fireEvent.click(screen.getByRole('button', { name: 'Change for this campaign' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Edit Tin Whistle' });
+    fireEvent.change(within(dialog).getByLabelText('Value, sp'), { target: { value: '3' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(api.updateCampaignItem).toHaveBeenCalledWith('campaign-1', 'o1', expect.objectContaining({ costCp: 30, name: 'Tin Whistle' })));
+    expect(api.overrideCampaignItem).toHaveBeenCalledWith('campaign-1', 'i1');
+    expect(await screen.findByText('Saved Tin Whistle for this campaign.')).toBeInTheDocument();
+  });
+
+  it('deletes the override it made when the change is refused, and shows why', async () => {
+    api.overrideCampaignItem.mockResolvedValue({ ...WHISTLE, id: 'o1' });
+    api.updateCampaignItem.mockRejectedValue({ response: { status: 400, data: { message: 'An item needs a name' } } });
+    api.deleteCampaignItem.mockResolvedValue(undefined);
+    renderLibrary([WHISTLE]);
+    await open('Tin Whistle');
+    fireEvent.click(screen.getByRole('button', { name: 'Change for this campaign' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Edit Tin Whistle' });
+    fireEvent.change(within(dialog).getByLabelText('Value, gp'), { target: { value: '1' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    expect(await within(dialog).findByText('An item needs a name')).toBeInTheDocument();
+    expect(api.deleteCampaignItem).toHaveBeenCalledWith('campaign-1', 'o1');
+  });
+
+  it('makes no override for a save that changes nothing, which would flag every sheet holding the item', () => {
+    const input: ItemInput = { name: 'Tin Whistle', kind: 'gear', rarity: null, requiresAttunement: false, attunementNote: null, costCp: 20, weightLb: 0.5, description: 'Plain.', hidden: false };
+    expect(unchanged(input, WHISTLE, 'Plain.')).toBe(true);
+    expect(unchanged({ ...input, costCp: 30 }, WHISTLE, 'Plain.')).toBe(false);
+    expect(unchanged(input, WHISTLE, 'Other.')).toBe(false);
+  });
+
+  it('creates an item of the campaign’s own from the form', async () => {
+    api.createCampaignItem.mockResolvedValue({});
+    renderLibrary([]);
+    fireEvent.click(await screen.findByRole('button', { name: 'New item' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New item' });
+    fireEvent.change(within(dialog).getByLabelText(/^Name/), { target: { value: 'Brass Compass' } });
+    fireEvent.change(within(dialog).getByLabelText('Value, gp'), { target: { value: '12' } });
+    fireEvent.change(within(dialog).getByLabelText('Value, sp'), { target: { value: '5' } });
+    fireEvent.click(within(dialog).getByText('Requires attunement'));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(api.createCampaignItem).toHaveBeenCalledWith('campaign-1', {
+      name: 'Brass Compass', kind: 'gear', rarity: null, requiresAttunement: true, attunementNote: null,
+      costCp: 1250, weightLb: null, description: '', hidden: false,
+    }));
+    expect(await screen.findByText('Saved Brass Compass.')).toBeInTheDocument();
+  });
+
+  it('says nothing changed, and makes no override, when a server item is saved as it was', async () => {
+    renderLibrary([WHISTLE]);
+    await open('Tin Whistle');
+    fireEvent.click(screen.getByRole('button', { name: 'Change for this campaign' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Edit Tin Whistle' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Nothing changed; Tin Whistle is still the server’s.')).toBeInTheDocument();
+    expect(api.overrideCampaignItem).not.toHaveBeenCalled();
+  });
+
+  it("resets an override by deleting it, after asking", async () => {
+    api.deleteCampaignItem.mockResolvedValue(undefined);
+    renderLibrary([OVERRIDE]);
+    await open('Tin Whistle');
+    fireEvent.click(screen.getByRole('button', { name: 'Reset to server’s' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Reset item' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Reset' }));
+    await waitFor(() => expect(api.deleteCampaignItem).toHaveBeenCalledWith('campaign-1', 'o1'));
+  });
+
+  it('hides a campaign item in place, and a server item by way of an override', async () => {
+    api.updateCampaignItem.mockResolvedValue({});
+    api.overrideCampaignItem.mockResolvedValue({});
+    renderLibrary([LANTERN, WHISTLE]);
+    await open('Ferry Lantern');
+    fireEvent.click(screen.getByRole('button', { name: 'Hide from players' }));
+    await waitFor(() => expect(api.updateCampaignItem).toHaveBeenCalledWith('campaign-1', 'c1', { hidden: true }));
+    await open('Tin Whistle');
+    fireEvent.click(await screen.findByRole('button', { name: 'Hide from players' }));
+    await waitFor(() => expect(api.overrideCampaignItem).toHaveBeenCalledWith('campaign-1', 'i1', { hidden: true }));
+  });
+
+  it('gives the chosen 5E character the quantity asked for', async () => {
+    api.getCampaignCharacters.mockResolvedValue({ roster: [
+      { userName: 'Ana', characters: [{ id: 'ch1', name: 'Wren', gameSystem: 'FIFTH_EDITION' }, { id: 'ch2', name: 'Other', gameSystem: 'FANTASY_D20' }] },
+      { userName: 'Ben', characters: [{ id: 'ch3', name: 'Oswin', gameSystem: 'FIFTH_EDITION' }] },
+    ] });
+    api.giveItem.mockResolvedValue(undefined);
+    renderLibrary([LANTERN]);
+    await open('Ferry Lantern');
+    fireEvent.click(screen.getByRole('button', { name: 'Give to character…' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Give Ferry Lantern' });
+    const select = await within(dialog).findByLabelText('Character');
+    expect(within(select).getAllByRole('option').map((o) => o.textContent)).toEqual(['Wren (Ana)', 'Oswin (Ben)']);
+    fireEvent.change(select, { target: { value: 'ch3' } });
+    fireEvent.change(within(dialog).getByLabelText('Quantity'), { target: { value: '3' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Give' }));
+
+    await waitFor(() => expect(api.giveItem).toHaveBeenCalledWith('campaign-1', 'ch3', { itemId: 'c1', quantity: 3 }));
+    expect(await screen.findByText('Gave 3 × Ferry Lantern to Oswin.')).toBeInTheDocument();
+  });
+});

@@ -222,7 +222,10 @@ describe('the area layer', () => {
   it('draws `none` and an element it does not know as a plain template', () => {
     const { ctx, calls, fills } = overlay();
     drawAreas(ctx, { areas: [area('none'), area('banana')], frame: frame(), showGmOnly: false, now: 1234, selectedId: null, highlighted: [], visible: null, cache: createAreaFxCache() }, viewport);
-    expect(fills).toEqual([AREA_ELEMENT_STYLES.none.fill, AREA_ELEMENT_STYLES.none.fill]);
+    // Each: the template, then its label plate (drop, surface; a plain template's has no dot).
+    const { fill } = AREA_ELEMENT_STYLES.none;
+    const plate = [expect.any(String), expect.any(String)];
+    expect(fills).toEqual([fill, ...plate, fill, ...plate]);
     expect(calls.some((c) => c.method === 'drawImage')).toBe(false);
     expect(areasAnimate([area('banana')], frame(), false, null)).toBe(false);
   });

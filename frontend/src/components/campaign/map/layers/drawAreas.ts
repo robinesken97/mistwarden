@@ -23,6 +23,7 @@ import { areaBounds, areaPath, traceArea, type AreaFrame } from '../aoeGeometry'
 import { FX_STILL, lookFor } from './areaFx';
 import { areasChanged, drawAreaFx, edgeShake, type AreaFxCache } from './drawAreaFx';
 import { areaSizeLabel } from './drawOverlays';
+import { drawLabelPlate } from '../namePlates';
 import type { Viewport } from './types';
 
 interface ElementStyle {
@@ -156,16 +157,12 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
     // The label, or the size, over where it starts.
     const text = area.label ?? areaSizeLabel(area);
     const fontSize = Math.max(10, 12 / zoom);
-    ctx.font = `bold ${fontSize}px sans-serif`;
-    const tw = ctx.measureText(text).width;
-    const pad = 4 / zoom;
     const { x: ox, y: oy } = path.origin;
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
-    ctx.fillRect(ox - tw / 2 - pad, oy - fontSize * 2 - pad, tw + pad * 2, fontSize + pad * 2);
-    ctx.fillStyle = style.ink;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'bottom';
-    ctx.fillText(text, ox, oy - fontSize - 2 / zoom);
+    drawLabelPlate(ctx, text, ox, oy - fontSize * 1.5, fontSize, 1 / zoom, {
+      ink: style.ink,
+      // A plain template's grey edge would vanish on the dark plate: it gets no dot.
+      accent: style === AREA_ELEMENT_STYLES.none ? undefined : style.stroke,
+    });
     ctx.restore();
   }
 

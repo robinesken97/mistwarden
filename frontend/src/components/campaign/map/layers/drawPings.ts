@@ -11,6 +11,7 @@
 // ============================================
 
 import type { Viewport } from './types';
+import { drawLabelPlate, plateHeight } from '../namePlates';
 
 /** Full life of a ping, in milliseconds. */
 export const PING_DURATION_MS = 1600;
@@ -27,8 +28,6 @@ const CASING = 'rgba(0, 0, 0, 0.75)';
 const CASING_EXTRA_WIDTH = 3;
 const RING_WIDTH = 3;
 
-const LABEL_PILL = 'rgba(0, 0, 0, 0.72)';
-const LABEL_TEXT = '#ffffff';
 
 export interface ActivePing {
   id: string;
@@ -111,30 +110,12 @@ export function drawPings(
     ctx.stroke();
 
     // ── Name label ───────────────────────────────────────────────────────
-    // On an opaque pill, so the text contrasts against its own background
+    // On a plate, so the text contrasts against its own background
     // rather than against the map. Same technique as the ruler's readout.
     if (ping.name) {
       const fontSize = Math.max(11, 12 / zoom);
-      ctx.font = `bold ${fontSize}px 'Inter', system-ui, sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-
-      const pad = 5 / zoom;
-      const textW = ctx.measureText(ping.name).width;
-      const pillH = fontSize + pad * 2;
       const pillY = ping.y + dotR + 6 / zoom;
-
-      ctx.fillStyle = LABEL_PILL;
-      ctx.beginPath();
-      if (ctx.roundRect) {
-        ctx.roundRect(ping.x - textW / 2 - pad, pillY, textW + pad * 2, pillH, 4 / zoom);
-      } else {
-        ctx.rect(ping.x - textW / 2 - pad, pillY, textW + pad * 2, pillH);
-      }
-      ctx.fill();
-
-      ctx.fillStyle = LABEL_TEXT;
-      ctx.fillText(ping.name, ping.x, pillY + pillH / 2);
+      drawLabelPlate(ctx, ping.name, ping.x, pillY + plateHeight(fontSize) / 2, fontSize, 1 / zoom, { accent: ping.color });
     }
 
     ctx.restore();
