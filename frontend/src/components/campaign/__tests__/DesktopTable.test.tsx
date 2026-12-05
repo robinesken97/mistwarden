@@ -259,7 +259,7 @@ describe('the top bar buttons', () => {
     const track: NowPlaying = {
       version: 1, assetId: 'track-1', title: 'Rain at night', source: 'playlist', videoId: null, playlistId: 'p', playlistName: 'P', trackId: 't1',
       order: ['t1'], trackIndex: 0, shuffle: false, nextAssetId: null, startedAt: Date.now(), pausedAt: null, duration: null,
-      volume: 0.6, loop: false, crossfadeSeconds: 4, setBy: 'gm', mood: null,
+      volume: 0.6, loop: false, crossfadeSeconds: 4, setBy: 'gm', mood: null, queue: [], fromQueue: false, resume: null, playersMayQueue: false,
     };
     act(() => useAtmosphereStore.getState().setNowPlaying(track, Date.now()));
     expect(pill.textContent).toBe('Rain at night');

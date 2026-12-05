@@ -282,6 +282,8 @@ export const SOCKET_CEILINGS = {
   'atmosphere.effect.set': atmosphere,
   'atmosphere.audio.set': atmosphere,
   'atmosphere.control': atmosphere,
+  // The queue (Mistwarden): a player's adds are held lower in services/nowPlaying.ts.
+  'atmosphere.queue': atmosphere,
   // Any member's page: one report per track end, one per sound unlock, one
   // state request per join or wake; far fewer than these at a real table.
   'atmosphere.track.ended': { windows: [{ limit: 10, windowMs: 10 * SECOND }], refusal: 'Too many track reports at once.' },

@@ -22,6 +22,7 @@ const campaign = { id: 'c1', name: 'The Table' };
 vi.mock('@/contexts/CampaignContext', () => ({
   useCampaign: () => ({
     campaign,
+    userRole: 'GM',
     currentVibe: null,
     activeAtmosphereEffect: null,
   }),

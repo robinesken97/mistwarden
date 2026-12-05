@@ -107,29 +107,30 @@ function StatusChip({ status, dot = false }: { status: CampaignStatus; dot?: boo
 const LEVEL_BARS = [6, 11, 8, 12];
 
 /**
- * The GM's Atmosphere button from tablet width (Mistwarden, 2026-12-05): a pill
+ * The Atmosphere button from tablet width (Mistwarden, 2026-12-05; a player's
+ * reads "Music" and opens what plays and the queue): a pill
  * with a music note in a brand circle, then the track that plays and a level
  * moving gently, or "Atmosphere" while nothing plays. It reads the server's
  * now-playing state (stores/atmosphereStore); while the table is paused the
  * name stays and the level goes.
  */
-function AtmospherePill({ onOpen }: { onOpen: () => void }) {
+function AtmospherePill({ onOpen, label = 'Atmosphere' }: { onOpen: () => void; label?: string }) {
   const nowPlaying = useAtmosphereStore((s) => s.nowPlaying);
   const name = nowPlaying?.assetId ? nowPlaying.title || null : null;
   const playing = !!nowPlaying?.assetId && nowPlaying.pausedAt === null;
   return (
     <button
       type="button"
-      data-tour="tool-atmosphere"
+      data-tour={label === 'Atmosphere' ? 'tool-atmosphere' : undefined}
       onClick={onOpen}
-      aria-label="Atmosphere"
-      title={name ? `Atmosphere: ${name}` : 'Atmosphere'}
+      aria-label={label}
+      title={name ? `${label}: ${name}` : label}
       className="touch-hit inline-flex h-[38px] min-w-0 shrink items-center gap-2 rounded-full border border-brand/45 bg-brand/12 pr-3 pl-1.5 text-[13px] text-ink transition-colors hover:bg-brand/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
     >
       <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-brand text-brand-text">
         <Music className="w-3.5 h-3.5" aria-hidden="true" />
       </span>
-      <span className="max-w-[180px] min-w-0 truncate">{name ?? 'Atmosphere'}</span>
+      <span className="max-w-[180px] min-w-0 truncate">{name ?? label}</span>
       {playing && (
         <span aria-hidden="true" data-testid="atmosphere-level" className="inline-flex h-3 shrink-0 items-end gap-0.5">
           {LEVEL_BARS.map((h, i) => (
@@ -628,6 +629,7 @@ export default function DesktopTable({
             </button>
           </>
         )}
+        {!isGM && !phone && <AtmospherePill label="Music" onOpen={() => onOpenTool('atmosphere')} />}
         {layout === 'wide' && (
           <button type="button" onClick={onOpenShortcuts} aria-label="Keyboard shortcuts" title="Keyboard shortcuts" className={BAR_ICON}>
             <Keyboard className="w-[18px] h-[18px]" aria-hidden="true" />
@@ -683,6 +685,7 @@ export default function DesktopTable({
             <>
               {/* On a phone Library is the top of ⋯, as tiles. */}
               {phone && libraryTiles}
+              {!isGM && phone && <MenuRow icon={Music} label="Music" onSelect={() => onOpenTool('atmosphere')} />}
               {isOwner && !isGM && (
                 <MenuRow icon={Settings} label="Owner Settings" title="Owner settings — delete, or take back the GM role" onSelect={() => onOpenTool('settings')} />
               )}
@@ -698,7 +701,7 @@ export default function DesktopTable({
                   )}
                 </>
               )}
-              {(isOwner && !isGM || isGM && phone) && <MenuSeparator />}
+              {(isOwner && !isGM || phone) && <MenuSeparator />}
               {layout !== 'wide' && <MenuRow icon={Keyboard} label={phone ? 'Shortcuts' : 'Keyboard shortcuts'} onSelect={onOpenShortcuts} />}
               <MenuRow icon={Signpost} label="Tour" tour="tour-button" onSelect={startTour} />
               <MenuRow icon={MonitorCog} label={DISPLAY_SETTINGS_LABEL} tour="display" more keepOpen expanded={false} onSelect={() => setMoreView('display')} />

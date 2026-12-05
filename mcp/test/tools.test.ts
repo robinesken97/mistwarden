@@ -52,7 +52,10 @@ function harness(switches: Partial<Settings> = {}, extra: Record<string, Route> 
       : init?.body instanceof FormData ? Object.fromEntries([...init.body].filter(([, v]) => typeof v === 'string')) : undefined;
     calls.push({ route, body });
     const answer = routes[route] as Route | undefined;
-    return new Response(JSON.stringify(answer !== undefined ? answer(body) : { message: `no route ${route}` }), { status: answer !== undefined ? 200 : 404, headers: { 'content-type': 'application/json' } });
+    const answered = answer?.(body);
+    // A route may answer with its own Response, a refusal for one.
+    if (answered instanceof Response) return answered;
+    return new Response(JSON.stringify(answer !== undefined ? answered : { message: `no route ${route}` }), { status: answer !== undefined ? 200 : 404, headers: { 'content-type': 'application/json' } });
   }) as typeof fetch;
 
   const handlers = new Map<string, (args: unknown) => Promise<{ content: Array<{ text: string }>; isError?: boolean }>>();
@@ -77,13 +80,13 @@ function harness(switches: Partial<Settings> = {}, extra: Record<string, Route> 
   return { names, call, sent, parsed };
 }
 
-const TABLE_TOOLS = ['send_chat', 'send_whisper', 'start_combat', 'next_turn', 'roll_initiative', 'set_vibe', 'start_session', 'end_session', 'update_campaign'];
+const TABLE_TOOLS = ['send_chat', 'send_whisper', 'start_combat', 'next_turn', 'roll_initiative', 'set_vibe', 'queue_music', 'start_session', 'end_session', 'update_campaign'];
 
 describe('switches', () => {
   it('registers no table tool without co-GM or player-visible; reading and secret rolls are always there', () => {
     const { names } = harness();
     for (const t of TABLE_TOOLS) expect(names).not.toContain(t);
-    for (const t of ['roll_dice', 'get_initiative', 'get_messages', 'list_sessions', 'read_file', 'import_creatures_markdown']) expect(names).toContain(t);
+    for (const t of ['roll_dice', 'get_initiative', 'get_music_queue', 'get_messages', 'list_sessions', 'read_file', 'import_creatures_markdown']) expect(names).toContain(t);
     expect(new Set(names).size).toBe(names.length);
     for (const switches of [{ coGm: true }, { playerVisible: true }]) {
       const on = harness(switches).names;
@@ -98,6 +101,26 @@ describe('switches', () => {
     expect(pub.text).toMatch(/whole table/);
     expect((await h.call('roll_dice', { campaignId: C, expression: '1d20', secret: true })).isError).toBe(false);
     expect(h.sent(`POST /api/campaigns/${C}/dice-rolls`).map((c) => c.body?.secret)).toEqual([true]);
+  });
+});
+
+describe('queue_music', () => {
+  const refusal = () => new Response(JSON.stringify({ error: 'Validation Error', message: 'YouTube is switched off on this server' }), { status: 400, headers: { 'content-type': 'application/json' } });
+
+  it('is a table tool, and passes on the server refusing a video while YouTube is off', async () => {
+    expect(harness().names).not.toContain('queue_music');
+    const h = harness({ coGm: true }, { [`POST /api/campaigns/${C}/atmosphere/queue`]: refusal });
+    const r = await h.call('queue_music', { campaignId: C, videoId: 'abcdefghijk', title: 'Rain' });
+    expect(r.isError).toBe(true);
+    expect(r.text).toMatch(/YouTube is switched off/);
+    expect(h.sent(`POST /api/campaigns/${C}/atmosphere/queue`).map((c) => c.body)).toEqual([{ videoId: 'abcdefghijk', title: 'Rain' }]);
+  });
+
+  it('refuses neither or both of a file and a video before asking the server', async () => {
+    const h = harness({ playerVisible: true });
+    expect((await h.call('queue_music', { campaignId: C })).isError).toBe(true);
+    expect((await h.call('queue_music', { campaignId: C, videoId: 'abcdefghijk', audioAssetId: TOKEN })).isError).toBe(true);
+    expect(h.sent(`POST /api/campaigns/${C}/atmosphere/queue`)).toEqual([]);
   });
 });
 

@@ -20,7 +20,16 @@
 // state with `videoId` set and `assetId` null: it names no file of this
 // instance, so nothing above opens to anyone for it. While the instance has
 // YouTube switched off, a stored video reads as nothing playing.
+//
+// The queue (Mistwarden): items to play before the playlist, each a track
+// of this instance or a YouTube video, kept in the same state. Only the head
+// item's file is named in `nextAssetId`, so the read rule opens the playing
+// item and the next one and nothing further down; members are sent the
+// queue without any asset ids (statePayload). When the first queue item, a
+// one-shot or a video takes over from a playlist, the playlist's place is
+// kept in `resume`, and the table goes back there once nothing is left.
 
+import { randomUUID } from 'crypto';
 import type { Server, Socket } from 'socket.io';
 import type { Asset } from '@prisma/client';
 import { prisma } from '../config/database';
@@ -29,6 +38,7 @@ import { canReadAsset } from './permissions';
 import { HEX_COLOR_PATTERN } from '../utils/styleAllowlists';
 import { ATMOSPHERE_EFFECTS } from './atmosphereAudio';
 import { cleanTitle, isVideoId, youtubeEnabled } from './youtube';
+import { RateLimiter } from '../websocket/shared';
 import logger from '../utils/logger';
 
 // 'vibe': a period's track, from before periods stopped playing music; kept so a stored state still reads.
@@ -37,6 +47,27 @@ const SOURCES: readonly NowPlayingSource[] = ['track', 'playlist', 'vibe'];
 
 /** A YouTube video to play, in the shape a queue of mixed sources can keep. */
 export interface YouTubeItem { videoId: string; title: string }
+
+/** One item of the queue: a track (`assetId`) or a YouTube video (`videoId`), and who added it. */
+export interface QueueItem { id: string; assetId: string | null; videoId: string | null; title: string; addedBy: string | null }
+
+/** Where a playlist was when the queue, a one-shot or a video took over, and whose it was. */
+export interface ResumePoint {
+  playlistId: string;
+  playlistName: string | null;
+  trackId: string | null;
+  order: string[];
+  /** Seconds into the track. */
+  offset: number;
+  /** Who played it: the playlist is loaded as them again (mayPlayAsset). */
+  setBy: string | null;
+}
+
+/** The longest the queue gets, and how many items one player may have in it. */
+export const MAX_QUEUE = 50;
+export const MAX_QUEUE_PER_PLAYER = 5;
+/** A player's YouTube title is cut to this many characters. */
+export const MAX_PLAYER_TITLE = 120;
 
 export interface NowPlaying {
   version: number;
@@ -69,6 +100,20 @@ export interface NowPlaying {
   setBy: string | null;
   /** The mood in force (its id and the map's tint), or none; its name stays with the GM. */
   mood: { id: string; hue: string } | null;
+  /** What plays next, before the playlist (Mistwarden). */
+  queue: QueueItem[];
+  /** The item playing came from the queue. */
+  fromQueue: boolean;
+  /** The playlist to go back to once the queue is empty, or none. */
+  resume: ResumePoint | null;
+  /** The GM lets players add to the queue (off by default). */
+  playersMayQueue: boolean;
+  /**
+   * The version the item playing started at. A page's "track ended" from
+   * then on counts, so an add or a move stored meanwhile does not lose it;
+   * one from an earlier item does not.
+   */
+  playSince: number;
 }
 
 export const DEFAULT_CROSSFADE_SECONDS = 4;
@@ -85,14 +130,42 @@ function readMood(v: unknown): NowPlaying['mood'] {
   return m && typeof m.id === 'string' && typeof m.hue === 'string' && HEX_COLOR_PATTERN.test(m.hue) ? { id: m.id, hue: m.hue } : null;
 }
 
+const ids = (v: unknown): string[] => (Array.isArray(v) ? v.filter((id): id is string => typeof id === 'string') : []);
+const record = (v: unknown): Record<string, unknown> | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
+
+function readQueue(v: unknown): QueueItem[] {
+  if (!Array.isArray(v)) return [];
+  const items: QueueItem[] = [];
+  for (const raw of v.slice(0, MAX_QUEUE)) {
+    const x = record(raw);
+    const id = str(x?.id);
+    const videoId = isVideoId(x?.videoId) ? x.videoId : null;
+    const assetId = videoId ? null : str(x?.assetId);
+    if (!x || !id || !(assetId || videoId)) continue;
+    items.push({ id, assetId, videoId, title: cleanTitle(x.title) ?? (videoId ? 'YouTube video' : 'Audio track'), addedBy: str(x.addedBy) });
+  }
+  return items;
+}
+
+function readResume(v: unknown): ResumePoint | null {
+  const r = record(v);
+  const playlistId = str(r?.playlistId);
+  if (!r || !playlistId) return null;
+  return {
+    playlistId, playlistName: str(r.playlistName), trackId: str(r.trackId), order: ids(r.order),
+    offset: Math.max(0, finite(r.offset) ?? 0), setBy: str(r.setBy),
+  };
+}
+
 /** The stored value read as a state; the older {assetId, volume, loop} reads as a single track. */
 export function readNowPlaying(raw: unknown): NowPlaying {
   const a = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
   const videoId = !str(a.assetId) && a.source === 'youtube' && isVideoId(a.videoId) ? a.videoId : null;
   const assetId = videoId ? null : str(a.assetId);
-  const version = finite(a.version);
+  const read = finite(a.version);
+  const version = read !== null && Number.isInteger(read) && read >= 0 ? read : 0;
   return {
-    version: version !== null && Number.isInteger(version) && version >= 0 ? version : 0,
+    version,
     assetId,
     title: str(a.title),
     source: videoId ? 'youtube' : assetId ? (SOURCES.includes(a.source as NowPlayingSource) ? (a.source as NowPlayingSource) : 'track') : null,
@@ -100,7 +173,7 @@ export function readNowPlaying(raw: unknown): NowPlaying {
     playlistId: str(a.playlistId),
     playlistName: str(a.playlistName),
     trackId: str(a.trackId),
-    order: Array.isArray(a.order) ? a.order.filter((id): id is string => typeof id === 'string') : [],
+    order: ids(a.order),
     trackIndex: Number.isInteger(a.trackIndex) ? (a.trackIndex as number) : 0,
     shuffle: a.shuffle === true,
     nextAssetId: str(a.nextAssetId),
@@ -112,16 +185,33 @@ export function readNowPlaying(raw: unknown): NowPlaying {
     crossfadeSeconds: clamp(Math.round(finite(a.crossfadeSeconds) ?? DEFAULT_CROSSFADE_SECONDS), 0, MAX_CROSSFADE_SECONDS),
     setBy: str(a.setBy),
     mood: readMood(a.mood),
+    queue: readQueue(a.queue),
+    fromQueue: a.fromQueue === true && !!(assetId || videoId),
+    resume: readResume(a.resume),
+    playersMayQueue: a.playersMayQueue === true,
+    // State stored before playSince: only the current version counts, as it did.
+    playSince: finite(a.playSince) ?? version,
   };
 }
 
-/** Nothing playing, keeping the table's volume, crossfade and version. */
+/** Nothing playing, keeping the table's volume, crossfade, version, mood, queue and its switch; the resume point goes. */
 function stopped(cur: NowPlaying, setBy: string | null = cur.setBy): NowPlaying {
   return {
     version: cur.version, assetId: null, title: null, source: null, videoId: null, playlistId: null, playlistName: null,
     trackId: null, order: [], trackIndex: 0, shuffle: false, nextAssetId: null, startedAt: 0, pausedAt: null, duration: null,
     volume: cur.volume, loop: true, crossfadeSeconds: cur.crossfadeSeconds, setBy, mood: cur.mood,
+    queue: cur.queue, fromQueue: false, resume: null, playersMayQueue: cur.playersMayQueue, playSince: cur.playSince,
   };
+}
+
+/**
+ * The next file members may load ahead: the queue's head (none for a
+ * video), else the playlist's own next track; nothing before a hand-back to
+ * a playlist, which starts mid-track.
+ */
+function withNext(s: NowPlaying): NowPlaying {
+  if (s.queue.length > 0) return { ...s, nextAssetId: s.queue[0].assetId };
+  return s.source === 'playlist' ? s : { ...s, nextAssetId: null };
 }
 
 interface Loaded {
@@ -131,7 +221,8 @@ interface Loaded {
 async function load(campaignId: string): Promise<Loaded | null> {
   const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { vibeSettings: true } });
   if (!campaign) return null;
-  const stored = readNowPlaying(readJsonObject(campaign.vibeSettings)?.atmosphereAudio);
+  const read = readNowPlaying(readJsonObject(campaign.vibeSettings)?.atmosphereAudio);
+  const stored = youtubeEnabled() ? read : { ...read, queue: read.queue.filter((i) => !i.videoId) };
   return { state: stored.videoId && !youtubeEnabled() ? stopped(stored) : stored };
 }
 
@@ -152,9 +243,18 @@ async function store(campaignId: string, expected: number, next: NowPlaying, als
   return written === 1;
 }
 
+/** The state as members see it: the queue and the resume point without file ids. */
+export function publicState(state: NowPlaying) {
+  return {
+    ...state,
+    queue: state.queue.map(({ id, videoId, title, addedBy }) => ({ id, videoId, title, addedBy })),
+    resume: state.resume && { playlistId: state.resume.playlistId, playlistName: state.resume.playlistName },
+  };
+}
+
 /** What every member is sent: the state and the server's clock. */
 export function statePayload(state: NowPlaying) {
-  return { state, serverNow: Date.now() };
+  return { state: publicState(state), serverNow: Date.now() };
 }
 
 /** Whether the state names something to play: a track, or a YouTube video. */
@@ -176,6 +276,15 @@ function announce(io: Server, campaignId: string, state: NowPlaying): void {
 
 type Change = (cur: NowPlaying, ctx: { now: number }) => Promise<NowPlaying | null>;
 
+/** `next` as stored after `cur`: its next file, the version after, and playSince moved when an item starts anew. */
+function nextVersion(cur: NowPlaying, next: NowPlaying): NowPlaying {
+  const version = cur.version + 1;
+  const same = next.assetId === cur.assetId && next.videoId === cur.videoId;
+  // Volume, the queue, a pause, a resume: the same item plays on.
+  const samePlay = same && (next.startedAt === cur.startedAt || (cur.pausedAt !== null && next.pausedAt === null && next.trackId === cur.trackId));
+  return { ...withNext(next), version, playSince: samePlay ? cur.playSince : version };
+}
+
 /**
  * Read the state, apply `change`, and store and announce what it returns
  * (null: nothing to do). A clash with another write retries `attempts` times.
@@ -186,13 +295,19 @@ async function changeNowPlaying(io: Server, campaignId: string, change: Change, 
     if (!loaded) return null;
     const next = await change(loaded.state, { now: Date.now() });
     if (!next) return null;
-    const stored = { ...next, version: loaded.state.version + 1 };
+    const stored = nextVersion(loaded.state, next);
     if (await store(campaignId, loaded.state.version, stored)) {
       announce(io, campaignId, stored);
       return stored;
     }
   }
   return null;
+}
+
+/** The state as it stands, as members see it (for REST and the tools). */
+export async function readTableMusic(campaignId: string) {
+  const loaded = await load(campaignId);
+  return loaded && publicState(loaded.state);
 }
 
 /** Send one socket the state as it stands, with the server's clock. */
@@ -291,6 +406,181 @@ function keptPosition(cur: NowPlaying, playlist: PlayablePlaylist): { order: str
   return { order, at: cur.trackId ? order.indexOf(cur.trackId) : -1 };
 }
 
+// ── The queue and the hand-back ───────────────────────────────────
+
+/** The place to come back to when something takes over from `cur`: the playlist playing (as of `at`), or the one already kept. */
+function resumeFrom(cur: NowPlaying, at: number): ResumePoint | null {
+  if (cur.source !== 'playlist' || !cur.playlistId || !hasItem(cur)) return cur.resume;
+  return {
+    playlistId: cur.playlistId, playlistName: cur.playlistName, trackId: cur.trackId, order: cur.order,
+    offset: Math.max(0, ((cur.pausedAt ?? at) - cur.startedAt) / 1000), setBy: cur.setBy,
+  };
+}
+
+/** The state playing a queue item from `startedAt`, with `rest` left in the queue. */
+function queueState(base: NowPlaying, item: QueueItem, rest: QueueItem[], startedAt: number): NowPlaying {
+  const playing = item.videoId
+    ? youtubeState(base, { videoId: item.videoId, title: item.title }, startedAt)
+    : { ...base, assetId: item.assetId, title: item.title, source: 'track' as const, videoId: null, startedAt, pausedAt: null, duration: null, loop: false };
+  return { ...playing, queue: rest, fromQueue: true, setBy: item.addedBy ?? base.setBy };
+}
+
+/** The first item of the queue that can still be played (its file still there and readable by whoever added it), and what follows it. */
+async function nextPlayable(campaignId: string, queue: QueueItem[]): Promise<{ item: QueueItem; rest: QueueItem[] } | null> {
+  for (let i = 0; i < queue.length; i++) {
+    const item = queue[i];
+    const ok = item.videoId
+      ? youtubeEnabled()
+      : !!item.addedBy && (await mayPlayAsset(campaignId, await prisma.asset.findUnique({ where: { id: item.assetId! } }), item.addedBy));
+    if (ok) return { item, rest: queue.slice(i + 1) };
+  }
+  return null;
+}
+
+/** The kept playlist again, at its track and offset; null when it or every track of it is gone. */
+async function resumed(campaignId: string, cur: NowPlaying, resume: ResumePoint, now: number): Promise<NowPlaying | null> {
+  const playlist = await loadPlaylist(campaignId, resume.playlistId, resume.setBy);
+  if (!playlist) return null;
+  const { order, at } = keptPosition({ ...cur, order: resume.order, trackId: resume.trackId }, playlist);
+  const offset = at >= 0 ? resume.offset : 0;
+  return playlistState({ ...stopped(cur), setBy: resume.setBy }, playlist, order, Math.max(at, 0), now - offset * 1000);
+}
+
+/**
+ * What plays after the current item: the queue's next item, else the
+ * playlist kept in `resume`, else quiet. A playlist that is playing goes on
+ * to its next track unless the queue has something, which then plays first
+ * and the playlist resumes at that next track. `ended`: the item played to
+ * its end, so the next one began fading in a crossfade ago, if it was the
+ * one members loaded ahead.
+ */
+async function advance(campaignId: string, cur: NowPlaying, now: number, by: string | null, ended: boolean): Promise<NowPlaying> {
+  const startFor = (assetId: string | null) => (ended && assetId && assetId === cur.nextAssetId ? now - cur.crossfadeSeconds * 1000 : now);
+  let resume = cur.resume;
+  if (cur.source === 'playlist') {
+    const playlist = await loadPlaylist(campaignId, cur.playlistId, by);
+    let following: NowPlaying | null = null;
+    if (playlist) {
+      const { order, at } = keptPosition(cur, playlist);
+      following = playlistState({ ...cur, setBy: by }, playlist, order, at + 1, now);
+    }
+    if (cur.queue.length === 0) return following ? { ...following, startedAt: startFor(following.assetId) } : stopped(cur, by);
+    resume = following && resumeFrom(following, following.startedAt);
+  }
+  const next = await nextPlayable(campaignId, cur.queue);
+  if (next) return queueState({ ...stopped(cur, by), resume }, next.item, next.rest, startFor(next.item.assetId));
+  const back = resume && (await resumed(campaignId, { ...cur, queue: [] }, resume, now));
+  return back ?? stopped({ ...cur, queue: [] }, by);
+}
+
+export type QueueRequest =
+  | { action: 'add'; assetId?: unknown; videoId?: unknown; title?: unknown; at?: unknown }
+  | { action: 'remove'; itemId?: unknown }
+  | { action: 'move'; itemId?: unknown; toIndex?: unknown }
+  | { action: 'players'; value?: unknown };
+
+/** Players' queue adds, per user: a few a minute (the GM's are not counted). */
+const playerAdds = new RateLimiter();
+const PLAYER_ADDS_PER_MINUTE = 6;
+
+const refuse = (message: string): ControlOutcome => ({ ok: false, message });
+
+/**
+ * Tries for a queue write that clashes with others: every round one writer
+ * wins, so a GM taking several items out in quick taps and players adding at
+ * once all land.
+ */
+const QUEUE_ATTEMPTS = 10;
+
+/**
+ * Work the queue: add (anyone the switch allows), remove (the GM any item, a
+ * player their own while the switch is on), move and the switch (the GM).
+ * An add while nothing plays starts the item at once; otherwise it waits
+ * for the end of what plays (or Next), and a playlist goes on at its next
+ * track once the queue is empty.
+ */
+export async function changeQueue(io: Server, campaignId: string, userId: string, isGM: boolean, req: QueueRequest): Promise<ControlOutcome> {
+  const current = (await load(campaignId))?.state;
+  if (!current) return refuse('Campaign not found');
+  const closed = !isGM && !current.playersMayQueue;
+
+  if (req.action === 'players') {
+    if (!isGM) return refuse('Only the GM can open the queue to players');
+    if (typeof req.value !== 'boolean') return refuse('value must be true or false');
+    const value = req.value;
+    return { ok: true, state: await changeNowPlaying(io, campaignId, async (cur) => (cur.playersMayQueue === value ? null : { ...cur, playersMayQueue: value }), QUEUE_ATTEMPTS) };
+  }
+
+  if (req.action === 'move') {
+    if (!isGM) return refuse('Only the GM can reorder the queue');
+    const { itemId, toIndex } = req;
+    if (typeof itemId !== 'string' || !Number.isInteger(toIndex)) return refuse('itemId and toIndex are required');
+    return { ok: true, state: await changeNowPlaying(io, campaignId, async (cur) => {
+      const from = cur.queue.findIndex((i) => i.id === itemId);
+      const to = clamp(toIndex as number, 0, cur.queue.length - 1);
+      if (from === -1 || from === to) return null;
+      const queue = [...cur.queue];
+      queue.splice(to, 0, ...queue.splice(from, 1));
+      return { ...cur, queue };
+    }, QUEUE_ATTEMPTS) };
+  }
+
+  if (req.action === 'remove') {
+    if (closed) return refuse('The GM has not opened the queue to players');
+    const { itemId } = req;
+    if (typeof itemId !== 'string') return refuse('itemId is required');
+    const item = current.queue.find((i) => i.id === itemId);
+    if (!item) return { ok: true, state: null };
+    if (!isGM && item.addedBy !== userId) return refuse('You can only take out what you added');
+    return { ok: true, state: await changeNowPlaying(io, campaignId, async (cur) => {
+      if (!cur.queue.some((i) => i.id === itemId)) return null;
+      const queue = cur.queue.filter((i) => i.id !== itemId);
+      // The playlist's own next track is members' to load ahead again.
+      if (queue.length === 0 && cur.source === 'playlist') {
+        const playlist = await loadPlaylist(campaignId, cur.playlistId, cur.setBy);
+        const { order, at } = playlist ? keptPosition(cur, playlist) : { order: [], at: -1 };
+        const following = playlist && playlistState(cur, playlist, order, at + 1, cur.startedAt);
+        return { ...cur, queue, nextAssetId: following?.assetId ?? null };
+      }
+      return { ...cur, queue };
+    }, QUEUE_ATTEMPTS) };
+  }
+
+  if (req.action !== 'add') return refuse('Unknown queue action');
+  if (closed) return refuse('The GM has not opened the queue to players');
+  if (req.at !== undefined && req.at !== 'next' && req.at !== 'end') return refuse("at must be 'next' or 'end'");
+  let item: QueueItem;
+  if (req.videoId !== undefined) {
+    if (!youtubeEnabled()) return refuse('YouTube is switched off on this server');
+    if (!isVideoId(req.videoId)) return refuse('That is not a YouTube video id');
+    const title = cleanTitle(req.title);
+    item = { id: randomUUID(), assetId: null, videoId: req.videoId, title: (isGM ? title : title?.slice(0, MAX_PLAYER_TITLE).trim()) || 'YouTube video', addedBy: userId };
+  } else {
+    const asset = typeof req.assetId === 'string' ? await prisma.asset.findUnique({ where: { id: req.assetId } }).catch(() => null) : null;
+    if (!(await mayPlayAsset(campaignId, asset, userId))) return refuse('Audio asset not found');
+    item = { id: randomUUID(), assetId: asset!.id, videoId: null, title: asset!.name, addedBy: userId };
+  }
+  if (current.queue.length >= MAX_QUEUE) return refuse(`The queue holds at most ${MAX_QUEUE} items`);
+  if (!isGM && current.queue.filter((i) => i.addedBy === userId).length >= MAX_QUEUE_PER_PLAYER) {
+    return refuse(`You can have at most ${MAX_QUEUE_PER_PLAYER} items in the queue`);
+  }
+  if (!isGM && !playerAdds.check(`${campaignId}:${userId}`, PLAYER_ADDS_PER_MINUTE, 60_000)) {
+    return refuse('You are adding too fast. Wait a minute, then try again.');
+  }
+
+  const state = await changeNowPlaying(io, campaignId, async (cur, { now }) => {
+    if (cur.queue.length >= MAX_QUEUE) return null;
+    if (!isGM && cur.queue.filter((i) => i.addedBy === userId).length >= MAX_QUEUE_PER_PLAYER) return null;
+    const queue = req.at === 'next' ? [item, ...cur.queue] : [...cur.queue, item];
+    // Nothing cuts what plays: the queue follows at its end (or at Next).
+    if (hasItem(cur)) return { ...cur, queue };
+    return queueState(stopped(cur), queue[0], queue.slice(1), now);
+  }, QUEUE_ATTEMPTS);
+  if (!state) return refuse('The queue changed meanwhile; try again');
+  logger.info('atmosphere queue add', { campaignId, userId, kind: item.videoId ? 'youtube' : 'audio' });
+  return { ok: true, state };
+}
+
 // ── The actions ───────────────────────────────────────────────────
 
 export type ControlAction = 'pause' | 'resume' | 'next' | 'previous' | 'volume' | 'crossfade' | 'shuffle';
@@ -333,17 +623,21 @@ export async function controlNowPlaying(io: Server, campaignId: string, userId: 
       case 'resume':
         return hasItem(cur) && cur.pausedAt !== null ? { ...mine, startedAt: now - (cur.pausedAt - cur.startedAt), pausedAt: null } : null;
       case 'next':
+        // Nothing playing with a queue waiting (after a stop): the queue starts.
+        if (!hasItem(cur)) return cur.queue.length > 0 ? advance(campaignId, cur, now, userId, false) : null;
+        // A looping track with nothing after it plays on, as before the queue.
+        if (cur.source !== 'playlist' && cur.loop && cur.queue.length === 0 && !cur.resume) return null;
+        return advance(campaignId, mine, now, userId, false);
       case 'previous': {
         if (!hasItem(cur)) return null;
         if (cur.source === 'playlist') {
           const playlist = await loadPlaylist(campaignId, cur.playlistId, userId);
           if (!playlist) return stopped(cur, userId);
           const { order, at } = keptPosition(cur, playlist);
-          return playlistState(mine, playlist, order, action === 'next' ? at + 1 : Math.max(at, 0) - 1, now) ?? stopped(cur, userId);
+          return playlistState(mine, playlist, order, Math.max(at, 0) - 1, now) ?? stopped(cur, userId);
         }
-        // A single track or video: "next" ends a one-shot, "previous" starts it again.
-        if (action === 'previous') return { ...mine, startedAt: now, pausedAt: null };
-        return (cur.source === 'track' || cur.source === 'youtube') && !cur.loop ? stopped(cur, userId) : null;
+        // A single track or video starts again.
+        return { ...mine, startedAt: now, pausedAt: null };
       }
     }
   });
@@ -391,10 +685,11 @@ export async function activateMood(io: Server, campaignId: string, userId: strin
     if (!loaded) return { ok: false, message: 'Campaign not found' };
     const cur = loaded.state;
     const mine: NowPlaying = { ...cur, setBy: userId, mood: { id: mood.id, hue: mood.hue } };
-    const fresh = playable && !(cur.source === 'playlist' && cur.playlistId === playable.id)
+    // Its playlist playing, or kept to come back to after the queue, goes on as it is.
+    const fresh = playable && !(cur.source === 'playlist' && cur.playlistId === playable.id) && cur.resume?.playlistId !== playable.id
       ? playlistState({ ...stopped(mine, userId) }, playable, playOrder(playable.tracks.map((t) => t.id), playable.shuffle), 0, Date.now())
       : null;
-    const stored = { ...(fresh ?? mine), version: cur.version + 1 };
+    const stored = nextVersion(cur, fresh ?? mine);
     if (await store(campaignId, cur.version, stored, { atmosphereEffect: effect })) {
       announce(io, campaignId, stored);
       io.to(campaignId).emit('atmosphere.effect.updated', { effect, setBy: userId, timestamp: new Date().toISOString() });
@@ -426,39 +721,39 @@ export async function playlistDeleted(io: Server, campaignId: string, playlistId
 
 /**
  * A member's player reached the end of a track. Acted on only when it names
- * the version and track the table is on, the track is playing, and it is not
- * far earlier than the track's known length; never retried, so duplicates
- * and stale reports change nothing. A playlist moves to its next track,
- * starting `crossfade` seconds ago, since the players began fading it in that
- * long before the end; a one-shot ends in quiet.
+ * the track the table is on, at a version since that play began (playSince:
+ * an add or a move meanwhile does not lose it), the track is playing, and it
+ * is not far earlier than the track's known length. The first report moves
+ * the table on, which starts a new play, so duplicates and stale reports,
+ * retried or not, change nothing. What plays next is advance()'s: the
+ * queue first, then a playlist's next track or the playlist kept to come
+ * back to, starting `crossfade` seconds ago where the players began fading
+ * it in that long before the end; else quiet.
  */
 export async function trackEnded(io: Server, campaignId: string, report: { version: unknown; assetId: unknown; videoId?: unknown }): Promise<NowPlaying | null> {
   return changeNowPlaying(io, campaignId, async (cur, { now }) => {
     const named = cur.videoId ? report.videoId === cur.videoId : report.assetId === cur.assetId;
-    if (report.version !== cur.version || !named || !hasItem(cur) || cur.pausedAt !== null) return null;
+    const ofThisPlay = typeof report.version === 'number' && report.version >= cur.playSince && report.version <= cur.version;
+    if (!ofThisPlay || !named || !hasItem(cur) || cur.pausedAt !== null) return null;
     if (cur.duration !== null && (now - cur.startedAt) / 1000 < cur.duration - EARLY_END_SLACK_SECONDS) return null;
-    const startedAt = now - cur.crossfadeSeconds * 1000;
-    if (cur.source === 'playlist') {
-      const playlist = await loadPlaylist(campaignId, cur.playlistId, cur.setBy);
-      if (!playlist) return stopped(cur);
-      const { order, at } = keptPosition(cur, playlist);
-      return playlistState(cur, playlist, order, at + 1, startedAt) ?? stopped(cur);
+    if (cur.source === 'playlist' || ((cur.source === 'track' || cur.source === 'youtube') && !cur.loop)) {
+      return advance(campaignId, cur, now, cur.setBy, true);
     }
-    if ((cur.source === 'track' || cur.source === 'youtube') && !cur.loop) return stopped(cur);
     return null;
-  }, 1);
+  }, 3);
 }
 
 /**
  * Play a YouTube video for the table, from its start, once; at its end the
- * table goes quiet, as after a one-shot. Refused while the instance
+ * queue plays, or the playlist it took over from resumes, or the table goes quiet. Refused while the instance
  * has YouTube switched off, and for anything but a checked id.
  */
 export async function playYouTube(io: Server, campaignId: string, userId: string, item: { videoId: unknown; title: unknown }): Promise<ControlOutcome> {
   if (!youtubeEnabled()) return { ok: false, message: 'YouTube is switched off on this server' };
   if (!isVideoId(item.videoId)) return { ok: false, message: 'That is not a YouTube video id' };
   const video: YouTubeItem = { videoId: item.videoId, title: cleanTitle(item.title) ?? 'YouTube video' };
-  const state = await changeNowPlaying(io, campaignId, async (cur, { now }) => youtubeState({ ...stopped(cur, userId) }, video, now));
+  const state = await changeNowPlaying(io, campaignId, async (cur, { now }) =>
+    youtubeState({ ...stopped(cur, userId), resume: resumeFrom(cur, now) }, video, now));
   logger.info('atmosphere youtube played', { campaignId, videoId: video.videoId, userId });
   return { ok: true, state };
 }
@@ -487,7 +782,7 @@ export async function setSingleTrack(
       return { ...cur, setBy: userId, source: 'track', volume: opts.volume, loop, nextAssetId: null };
     }
     return {
-      ...stopped(cur, userId), assetId: track.assetId, title: track.title, source: 'track',
+      ...stopped(cur, userId), resume: resumeFrom(cur, now), assetId: track.assetId, title: track.title, source: 'track',
       startedAt: now, volume: opts.volume, loop, nextAssetId: null,
     };
   });

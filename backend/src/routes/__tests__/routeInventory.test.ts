@@ -182,6 +182,8 @@ const TESTED: Record<string, string> = {
   'PUT /api/campaigns/:campaignId/vibe/current': 'routes/__tests__/gmTableActionsRest.e2e.test.ts',
   'PUT /api/campaigns/:campaignId/atmosphere/effect': 'routes/__tests__/gmTableActionsRest.e2e.test.ts',
   'PUT /api/campaigns/:campaignId/atmosphere/audio': 'routes/__tests__/gmTableActionsRest.e2e.test.ts',
+  'GET /api/campaigns/:campaignId/atmosphere/queue': 'routes/__tests__/gmTableActionsRest.e2e.test.ts',
+  'POST /api/campaigns/:campaignId/atmosphere/queue': 'routes/__tests__/gmTableActionsRest.e2e.test.ts',
   'POST /api/campaigns/:campaignId/messages': 'routes/__tests__/gmTableActionsRest.e2e.test.ts',
   'POST /api/campaigns/:campaignId/dice-rolls': 'routes/__tests__/gmTableActionsRest.e2e.test.ts',
   'GET /api/campaigns/:campaignId/initiative': 'routes/__tests__/initiativeRest.e2e.test.ts',

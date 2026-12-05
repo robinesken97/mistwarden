@@ -15,7 +15,7 @@ const NOW = 1_000_000;
 const video = (over: Partial<NowPlaying> = {}): NowPlaying => ({
   version: 5, assetId: null, title: 'Night rain', source: 'youtube', videoId: 'Ab3_-xYz012', playlistId: null, playlistName: null,
   trackId: null, order: [], trackIndex: 0, shuffle: false, nextAssetId: null, startedAt: NOW - 30_000, pausedAt: null,
-  duration: null, volume: 0.4, loop: false, crossfadeSeconds: 4, setBy: 'gm', mood: null, ...over,
+  duration: null, volume: 0.4, loop: false, crossfadeSeconds: 4, setBy: 'gm', mood: null, queue: [], fromQueue: false, resume: null, playersMayQueue: false, ...over,
 });
 
 function fakePlayer(): YouTubePlayerLike & { state: number; time: number; calls: string[] } {

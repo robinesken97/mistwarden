@@ -5,7 +5,8 @@
  * free-text note, becomes no audio instead of a dangling reference.
  */
 
-import { remapVibePeriodAudio, remapAtmosphereAudio } from '../campaignImporter';
+import { remapVibePeriodAudio, remapAtmosphereAudio, importedTableMusic } from '../campaignImporter';
+import { vibeSettingsForArchive } from '../campaignExporter';
 
 const OLD = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
 const NEW = '11111111-2222-3333-4444-555555555555';
@@ -60,5 +61,34 @@ describe('remapAtmosphereAudio', () => {
   it('holds the volume between silent and full, as the Atmosphere panel does', () => {
     expect(remapAtmosphereAudio(vibe({ assetId: OLD, volume: 7 }), new Map([[OLD, NEW]]))).toEqual({ assetId: NEW, volume: 1, loop: true });
     expect(remapAtmosphereAudio(vibe({ assetId: OLD, volume: 'loud' }), new Map([[OLD, NEW]]))?.volume).toBe(0.5);
+  });
+});
+
+describe('importedTableMusic', () => {
+  const queue = [{ id: 'q', assetId: OLD, title: 'x' }];
+
+  it('keeps the switch for players adding to the queue, and never the queue', () => {
+    const vibe = { periods: [], atmosphereAudio: { assetId: OLD, volume: 0.5, loop: true, playersMayQueue: true, queue } };
+    const ambient = remapAtmosphereAudio(vibe, new Map([[OLD, NEW]]));
+    expect(importedTableMusic(vibe, ambient)).toEqual({ assetId: NEW, volume: 0.5, loop: true, playersMayQueue: true });
+  });
+
+  it('keeps the switch with no track playing, and leaves it out while off', () => {
+    expect(importedTableMusic({ atmosphereAudio: { playersMayQueue: true, queue } }, undefined)).toEqual({ playersMayQueue: true });
+    expect(importedTableMusic({ atmosphereAudio: { playersMayQueue: 'yes', queue } }, undefined)).toBeUndefined();
+    expect(importedTableMusic({ atmosphereAudio: { assetId: OLD, playersMayQueue: false } }, { assetId: NEW, volume: 0.5, loop: true })).toEqual({ assetId: NEW, volume: 0.5, loop: true });
+  });
+});
+
+describe('vibeSettingsForArchive', () => {
+  it('leaves the live queue out of an export and keeps the switch', () => {
+    const vibe = {
+      periods: [],
+      atmosphereAudio: { assetId: OLD, volume: 0.5, playersMayQueue: true, fromQueue: true, queue: [{ id: 'q', assetId: OLD, title: 'x', addedBy: 'p1' }], resume: { playlistId: 'pl' } },
+    };
+    expect(vibeSettingsForArchive(vibe)).toEqual({ periods: [], atmosphereAudio: { assetId: OLD, volume: 0.5, playersMayQueue: true } });
+    expect(vibe.atmosphereAudio.queue).toHaveLength(1);
+    expect(vibeSettingsForArchive(null)).toBeNull();
+    expect(vibeSettingsForArchive({ periods: [] })).toEqual({ periods: [] });
   });
 });
