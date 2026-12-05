@@ -151,7 +151,8 @@ describe("Paint's Save over a drawn picture of a map's pair", () => {
     for (const id of [drawnNight, drawnDay]) {
       const wide = await gm.put(`/api/assets/${id}/picture`).attach('file', await png(500, 200), 'painted.png');
       expect(wide.status).toBe(400);
-      expect(wide.body.message).toBe("This picture is one of a map's day and night pictures, so it must stay 400 × 200 pixels; the new one is 500 × 200.");
+      expect(wide.body.message).toBe("This picture is one of a map's day and night pictures, so it must stay 400 × 200 pixels; the new one is 500 × 200. "
+        + "To save it, set the scene's grid size back to the one the picture was painted at, or remove the night picture in Edit scene (and add it again once both pictures are the same size).");
       const kept = await prisma.asset.findUniqueOrThrow({ where: { id } });
       expect((await sharp(kept.filePath).metadata()).width).toBe(400);
       expect((await gm.put(`/api/assets/${id}/picture`).attach('file', await png(400, 200), 'painted.png')).status).toBe(200);
@@ -160,13 +161,18 @@ describe("Paint's Save over a drawn picture of a map's pair", () => {
 });
 
 describe('copies', () => {
-  it('keep the night picture: a duplicate and a template', async () => {
+  it('keep the night picture: a duplicate, a template, and a scene made from the template', async () => {
     const { map } = (await createMap({ imageUrl: pic.day, nightImageUrl: pic.night })).body;
+    let templateId = '';
     for (const route of ['duplicate', 'save-as-template']) {
       const res = await gm.post(at(`/maps/${map.id}/${route}`)).send({});
       expect(res.status).toBe(201);
       expect(res.body.map.nightImageUrl).toBe(mapPath(pic.night));
+      templateId = res.body.map.id;
     }
+    const used = await gm.post(at(`/maps/${templateId}/create-from-template`)).send({});
+    expect(used.status).toBe(201);
+    expect(used.body.map.nightImageUrl).toBe(mapPath(pic.night));
   });
 });
 

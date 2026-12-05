@@ -3137,6 +3137,24 @@ describe('the night picture', () => {
     delete campaign.vibeSettings;
   });
 
+  it('turning lets go of the other picture as a scene switch does: it is not drawn while the new one loads', async () => {
+    night('Day');
+    await showMap(nightMap());
+    const day = pictures[0];
+    take(terrain());
+    await nextFrame();
+    expect(take(terrain()).filter((c) => c.method === 'drawImage').map((c) => c.args[0])).toContain(day);
+    night('Night');
+    const nightPicture = pictures[pictures.length - 1];
+    expect(nightPicture).not.toBe(day);
+    await nextFrame();
+    expect(take(terrain()).filter((c) => c.method === 'drawImage').map((c) => c.args[0])).not.toContain(day);
+    nightPicture.load();
+    await act(async () => { await Promise.resolve(); });
+    await nextFrame();
+    expect(take(terrain()).filter((c) => c.method === 'drawImage').map((c) => c.args[0])).toContain(nightPicture);
+  });
+
   it('is what Paint paints at night, and Save writes it and points the night picture at it', async () => {
     const map = nightMap();
     await showMap(map);
@@ -3163,6 +3181,29 @@ describe('the night picture', () => {
     await act(async () => { fireEvent.click(within(asked).getByRole('button', { name: 'Save over it' })); });
     await waitFor(() => expect(h.updateMap).toHaveBeenCalledWith('campaign-1', 'map-b', { imageUrl: `/api/assets/maps/night-${mapCount}?v=1` }));
     expect(h.updateMap).toHaveBeenCalledWith('campaign-1', 'map-a', { nightImageUrl: `/api/assets/maps/night-${mapCount}?v=1` });
+  });
+
+  it("keeps a draft of each picture apart: the day picture's is not offered on the night picture, and stays for the day", async () => {
+    const map = nightMap();
+    const blank = qoiEncode(new Uint8ClampedArray(256 * 256 * 4));
+    const dayKey = draftKey('me', 'campaign-1', 'map-a', 'closed-tab');
+    drafts().headers.set(dayKey, { key: dayKey, userId: 'me', campaignId: 'campaign-1', mapId: 'map-a', tabId: 'closed-tab', baseUrl: map.imageUrl, width: 1000, height: 1000, savedAt: Date.now() });
+    drafts().kept.set(dayKey, new Map([['0,0', { tx: 0, ty: 0, packed: blank }]]));
+    const restoreQuestion = () => screen.queryByRole('dialog', { name: 'Restore your painting?' });
+    await showMap(map);
+    // At night Paint opens on the night picture at once, asking nothing.
+    await paintOn();
+    expect(restoreQuestion()).toBeNull();
+    drag({ clientX: 100, clientY: 100 }, { clientX: 300, clientY: 200 });
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+    act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+    await act(async () => { for (let i = 0; i < 5; i += 1) await Promise.resolve(); });
+    // The night painting's draft has a key of its own; the day draft is untouched.
+    const nightKey = draftKey('me', 'campaign-1', 'map-a#night', 'this-tab');
+    expect(drafts().headers.get(nightKey)).toMatchObject({ mapId: 'map-a', night: true, baseUrl: map.nightImageUrl });
+    expect(drafts().headers.get(dayKey)).toMatchObject({ baseUrl: map.imageUrl });
+    expect(drafts().headers.get(dayKey)?.night).toBeUndefined();
   });
 
   it('turning to day with paint not saved asks, and Save my painting saves it to the night picture', async () => {

@@ -259,6 +259,8 @@ function pendingRoom(walls: WallLine[]): { room: PendingRoom; note: PaintStepNot
 /** Paint not saved on a map that left the screen without asking, until the GM says what to do with it. */
 export interface PaintLeftover {
   mapId: string;
+  /** The picture it was painted on. */
+  field: PaintedPicture;
   mapName: string;
   /** The map is no longer on screen, or the viewer is no longer the GM. */
   reason: 'map' | 'not-gm';
@@ -586,9 +588,11 @@ export function usePaintSurface(options: PaintSurfaceOptions) {
     });
     return run.catch(() => undefined);
   }, [tellNoDrafts]);
-  /** This tab's draft of a map. */
-  const keyOf = useCallback((mapId: string): string | null =>
-    userIdRef.current && campaignIdRef.current ? draftKey(userIdRef.current, campaignIdRef.current, mapId, tabRef.current.id()) : null, []);
+  /** This tab's draft of one of a map's pictures: its night picture's is kept apart. */
+  const keyOf = useCallback((mapId: string, field: PaintedPicture): string | null =>
+    userIdRef.current && campaignIdRef.current
+      ? draftKey(userIdRef.current, campaignIdRef.current, field === 'nightImageUrl' ? `${mapId}#night` : mapId, tabRef.current.id())
+      : null, []);
   /** The draft offered for the map on screen, as last looked for: by user, campaign and map. */
   const [found, setFound] = useState<{ key: string; header: DraftHeader | null } | null>(null);
   /** The draft offered no longer offered, once `key` is dropped. */
@@ -624,7 +628,7 @@ export function usePaintSurface(options: PaintSurfaceOptions) {
       tellNoDrafts();
       return;
     }
-    const key = keyOf(s.mapId);
+    const key = keyOf(s.mapId, s.field);
     const user = userIdRef.current;
     const campaign = campaignIdRef.current;
     if (!key || !user || !campaign) return;
@@ -642,7 +646,7 @@ export function usePaintSurface(options: PaintSurfaceOptions) {
     s.takenFrom = null;
     const header: DraftHeader = {
       key, userId: user, campaignId: campaign, mapId: s.mapId, tabId: tabRef.current.id(), baseUrl: s.baseUrl,
-      width: s.canvas.width, height: s.canvas.height, savedAt: Date.now(),
+      width: s.canvas.width, height: s.canvas.height, savedAt: Date.now(), ...(s.field === 'nightImageUrl' ? { night: true as const } : {}),
       ...(liveWalls([...s.roomsSaving, ...s.rooms]).length > 0 ? { walls: liveWalls([...s.roomsSaving, ...s.rooms]) } : {}),
     };
     void inDraftQueue(async (store) => {
@@ -656,7 +660,7 @@ export function usePaintSurface(options: PaintSurfaceOptions) {
         const unseen = (await store.list()).find((draft) => draft.key === key);
         if (unseen) {
           const aside = await keepDraftAside(store, unseen);
-          const shown = `${user}|${campaign}|${s.mapId}`;
+          const shown = `${user}|${campaign}|${s.mapId}|${s.field}`;
           setFound((now) => (now?.key === shown ? { key: shown, header: aside } : now));
         }
       }
@@ -686,8 +690,8 @@ export function usePaintSurface(options: PaintSurfaceOptions) {
     scheduleDraft();
   }, [scheduleDraft, tellNoDrafts]);
   /** This tab's draft of a map dropped, as Save and Discard do. */
-  const clearDraft = useCallback((mapId: string) => {
-    const key = keyOf(mapId);
+  const clearDraft = useCallback((mapId: string, field: PaintedPicture) => {
+    const key = keyOf(mapId, field);
     if (!key) return;
     forgetFound(key);
     void inDraftQueue((store) => store.remove(key));
@@ -703,7 +707,7 @@ export function usePaintSurface(options: PaintSurfaceOptions) {
    * been written yet to drop that one.
    */
   const clearDrafts = useCallback((s: Surface) => {
-    clearDraft(s.mapId);
+    clearDraft(s.mapId, s.field);
     if (s.takenFrom) dropDraft(s.takenFrom);
     s.takenFrom = null;
   }, [clearDraft, dropDraft]);
@@ -716,7 +720,7 @@ export function usePaintSurface(options: PaintSurfaceOptions) {
   // store that takes as long to answer the lookup itself, once its turn has
   // come, does not answer at all: drafts are off for the page.
   const mapIdShown = map?.id ?? null;
-  const lookupKey = mapIdShown && isGM && userId && campaignId && drafts ? `${userId}|${campaignId}|${mapIdShown}` : null;
+  const lookupKey = mapIdShown && isGM && userId && campaignId && drafts ? `${userId}|${campaignId}|${mapIdShown}|${painted}` : null;
   useEffect(() => {
     if (!lookupKey || !mapIdShown || !userId || !campaignId) return undefined;
     let live = true;
@@ -724,7 +728,7 @@ export function usePaintSurface(options: PaintSurfaceOptions) {
     const waited = setTimeout(() => {
       setFound((now) => (now?.key === lookupKey ? now : { key: lookupKey, header: null }));
     }, DRAFT_LOOKUP_MS);
-    const where = { userId, campaignId, mapId: mapIdShown };
+    const where = { userId, campaignId, mapId: mapIdShown, night: painted === 'nightImageUrl' };
     void inDraftQueue(async (store) => {
       let stuck: ReturnType<typeof setTimeout> | undefined;
       try {
@@ -748,7 +752,7 @@ export function usePaintSurface(options: PaintSurfaceOptions) {
       live = false;
       clearTimeout(waited);
     };
-  }, [lookupKey, mapIdShown, userId, campaignId, inDraftQueue]);
+  }, [lookupKey, mapIdShown, painted, userId, campaignId, inDraftQueue]);
   /** Whether the map on screen's draft has been looked for: Paint opens once it has. */
   const draftKnown = lookupKey === null || found?.key === lookupKey;
   const draftFound = lookupKey !== null && found?.key === lookupKey ? found.header : null;
@@ -821,7 +825,7 @@ export function usePaintSurface(options: PaintSurfaceOptions) {
     waitingRef.current = [];
     setLeftover((before) => {
       if (before) toRelease.current.push(before.canvas);
-      return { mapId: s.mapId, mapName: s.mapName, reason, canvas: s.canvas };
+      return { mapId: s.mapId, field: s.field, mapName: s.mapName, reason, canvas: s.canvas };
     });
     markDirty('terrain', 'overlay');
   }, [show, markDirty]);
@@ -1460,7 +1464,7 @@ export function usePaintSurface(options: PaintSurfaceOptions) {
   const discardLeftover = useCallback(() => {
     const left = leftoverRef.current;
     if (!left) return;
-    clearDraft(left.mapId);
+    clearDraft(left.mapId, left.field);
     setLeftover(null);
     toRelease.current.push(left.canvas);
   }, [clearDraft]);

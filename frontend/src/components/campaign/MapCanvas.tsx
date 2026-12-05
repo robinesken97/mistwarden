@@ -364,7 +364,12 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // picture's place, one at a time. Draw and Paint go by the picture on
   // screen: Paint paints the night picture at night.
   const shownUrl = pictureOnScreen(currentMap, campaign);
-  const mapImage = pictureFor(loadedPicture, currentMap && { id: currentMap.id, imageUrl: shownUrl });
+  // The time of day turning lets go of the other picture as a scene switch
+  // does: it is not drawn while the new one loads, so it is never decoded
+  // beside it. A new address for the same picture keeps it drawn, as before.
+  const pairTurned = loadedPicture !== null && !!currentMap?.nightImageUrl && loadedPicture.mapId === currentMap.id
+    && loadedPicture.url !== shownUrl && (loadedPicture.url === currentMap.imageUrl || loadedPicture.url === currentMap.nightImageUrl);
+  const mapImage = pairTurned ? null : pictureFor(loadedPicture, currentMap && { id: currentMap.id, imageUrl: shownUrl });
   const mapImageRef = useRef(mapImage);
   mapImageRef.current = mapImage;
   const imageLoaded = mapImage !== null;
