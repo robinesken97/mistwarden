@@ -74,10 +74,9 @@ describe('an atmosphere period filter', () => {
 });
 
 describe("a period's picture", () => {
-  it('is kept as sent, and filled in by name when left out', () => {
+  it('is kept as sent, and left out when not sent: stored periods keep their shape', () => {
     expect(VibePeriodSchema.parse({ ...period(''), name: 'Moonlit', picture: 'night' }).picture).toBe('night');
-    expect(VibePeriodSchema.parse({ ...period(''), name: 'Night' }).picture).toBe('night');
-    expect(VibePeriodSchema.parse(period('')).picture).toBe('day');
+    expect(VibePeriodSchema.parse({ ...period(''), name: 'Night' })).not.toHaveProperty('picture');
   });
 
   it('is refused when it is neither day nor night', () => {

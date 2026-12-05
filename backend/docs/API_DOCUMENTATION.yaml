@@ -2672,8 +2672,8 @@ paths:
                               period's tint, or its picture under the tint. A map
                               without a night picture shows its picture under the
                               tint either way. Absent: `night` for a period named
-                              "night" (any case), `day` otherwise; saved filled in.
-                              Anything else answers 400.
+                              "night" (any case), `day` otherwise; stored as
+                              sent. Anything else answers 400.
                 spiritLayerEnabled:
                   type: boolean
                 spiritLayerStyle:
@@ -3533,8 +3533,8 @@ paths:
                               period's tint, or its picture under the tint. A map
                               without a night picture shows its picture under the
                               tint either way. Absent: `night` for a period named
-                              "night" (any case), `day` otherwise; saved filled in.
-                              Anything else answers 400.
+                              "night" (any case), `day` otherwise; stored as
+                              sent. Anything else answers 400.
       responses:
         '200':
           description: Atmosphere settings updated

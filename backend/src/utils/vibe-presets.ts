@@ -15,13 +15,11 @@ export interface VibePeriod {
   hue: string;
   filter: string;
   audio: string | null;
-  /** Left out by periods stored before it existed: see periodPicture. */
+  /**
+   * Left out by periods stored before it existed: the client reads one named
+   * "night" as night and any other as day (frontend utils/periodPicture.ts).
+   */
   picture?: PeriodPicture;
-}
-
-/** The picture a period shows: as stored, or for one stored without, the night picture for a period named "night" and the day picture for any other. */
-export function periodPicture(period: { name: string; picture?: PeriodPicture | null }): PeriodPicture {
-  return period.picture ?? (period.name.trim().toLowerCase() === 'night' ? 'night' : 'day');
 }
 
 export interface VibeSettings {

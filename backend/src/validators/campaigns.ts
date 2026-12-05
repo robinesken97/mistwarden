@@ -10,7 +10,6 @@ import { CampaignStatus } from '@prisma/client';
 import { GameSystemSchema } from './gameSystem';
 import { HEX_COLOR_PATTERN, SPIRIT_STYLE_PATTERN, isSafeVibeFilter } from '../utils/styleAllowlists';
 import { CAMPAIGN_LIMITS } from './campaignLimits';
-import { periodPicture } from '../utils/vibe-presets';
 
 /** POST /api/campaigns */
 export const CreateCampaignSchema = z.object({
@@ -59,8 +58,8 @@ const vibePeriodLook = {
   // An asset id, or none. A period sent without one has none. Read and
   // checked so older data loads, but never played (services/vibeSave.ts).
   audio: z.string().max(500).nullable().optional().transform((audio) => audio ?? null),
-  // Which of a map's pictures the period shows; one stored without reads by
-  // its name (periodPicture in utils/vibe-presets.ts).
+  // Which of a map's pictures the period shows; stored as sent. One without
+  // is read by its name (frontend utils/periodPicture.ts).
   picture: z.enum(['day', 'night'], { error: 'A period picture must be "day" or "night"' }).optional(),
 };
 
@@ -70,7 +69,7 @@ export const VibePeriodSchema = z.object({
     .min(1, 'A period needs a name')
     .max(CAMPAIGN_LIMITS.maxVibePeriodNameLength, `A period's name may be at most ${CAMPAIGN_LIMITS.maxVibePeriodNameLength} characters`),
   ...vibePeriodLook,
-}).strip().transform((period) => ({ ...period, picture: periodPicture(period) }));
+}).strip();
 
 /**
  * A campaign's atmosphere settings, as both settings routes save them
