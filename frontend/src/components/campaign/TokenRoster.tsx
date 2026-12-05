@@ -31,6 +31,7 @@ import { tokenCopyRequest, clampTokenPosition, copyController } from '@/utils/to
 import { apiErrorMessage } from '@/utils/errors';
 import RemoveTokenDialog from './RemoveTokenDialog';
 import FramedPicture from '@/components/assets/FramedPicture';
+import { CONDITION_PILL } from './TokenDetailsCard';
 import ScenesMenu from './ScenesMenu';
 import type { MenuItem } from '@/components/ui/menu';
 import { cn } from '@/utils/cn';
@@ -140,6 +141,7 @@ function TokenRow({ token, campaignId, mapId, onEditToken }: TokenRowProps) {
   }, [token, campaignId, mapId, isDeleting, showToast]);
 
   const hp = hpLabel(token);
+  const conditions = token.conditions ?? [];
 
   const menuItems: MenuItem[] = [
     ...(onEditToken ? [{ kind: 'command' as const, id: 'edit', label: 'Edit token', icon: Edit2, strong: true, run: () => onEditToken(token) }] : []),
@@ -165,7 +167,7 @@ function TokenRow({ token, campaignId, mapId, onEditToken }: TokenRowProps) {
         <TokenSymbolAvatar token={token} type={token.type} disposition={token.disposition} className={`w-7 h-7 ${!token.visible ? 'opacity-40' : ''}`} />
       )}
 
-      {/* Name + HP */}
+      {/* Name + HP + conditions */}
       <div className="flex-1 min-w-0">
         <p title={token.name} className={`text-xs font-medium truncate ${!token.visible ? 'text-stone-gray' : 'text-charcoal'}`}>
           {token.name}
@@ -174,6 +176,12 @@ function TokenRow({ token, campaignId, mapId, onEditToken }: TokenRowProps) {
         </p>
         {hp && (
           <p className="text-xs text-stone-gray">{hp}</p>
+        )}
+        {/* Written out, as on the selected token's card: the map's two-letter badges are not for learning. */}
+        {conditions.length > 0 && (
+          <div className="mt-0.5 flex flex-wrap gap-1" aria-label={`Conditions of ${token.name}`}>
+            {conditions.map((condition) => <span key={condition} className={CONDITION_PILL}>{condition}</span>)}
+          </div>
         )}
       </div>
 
