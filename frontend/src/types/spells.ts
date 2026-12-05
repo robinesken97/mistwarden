@@ -33,6 +33,8 @@ export interface SpellSummary {
   ritual: boolean;
   area: SpellArea | null;
   element: AreaElement;
+  /** When it last changed: a sheet's linked row compares it with its librarySyncedAt. */
+  updatedAt: string;
 }
 
 /** One spell in full. */
@@ -41,7 +43,6 @@ export interface SpellTemplate extends SpellSummary {
   description: string | null;
   createdById: string | null;
   createdAt: string;
-  updatedAt: string;
 }
 
 /** What a spell form sends; the server checks it. */

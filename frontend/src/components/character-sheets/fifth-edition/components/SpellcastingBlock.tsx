@@ -9,6 +9,7 @@ import { Sparkles, Circle, CircleDot, BookOpen, Zap } from 'lucide-react';
 import { fifthEditionSpellSaveDC, fifthEditionSpellAttackBonus } from '@/utils/rules/fifthEdition';
 import { SPELL_SLOTS_MAX } from '@/constants/sheetLimits';
 import { PlaceSpellArea } from './PlaceSpellArea';
+import { LinkedSpell } from './LibraryLink';
 
 import { SHEET_BOX, SHEET_BOX_HEADING } from '../sheetStyle';
 import type {
@@ -25,6 +26,8 @@ interface SpellcastingBlockProps {
    * out of step with the proficiency bonus and ability that define them.
    */
   character?: unknown;
+  /** The character's campaign, whose Spell Library a linked spell row reads; null for none. */
+  campaignId?: string | null;
 }
 
 /**
@@ -68,9 +71,10 @@ function readSlot(value: unknown): SpellSlot | null {
 /**
  * SpellRow - Single spell display
  */
-const SpellRow: React.FC<{ spell: Spell }> = ({ spell }) => {
+const SpellRow: React.FC<{ spell: Spell; campaignId?: string | null }> = ({ spell, campaignId }) => {
   return (
-    <div className="flex items-center justify-between py-1 px-2 hover:bg-ink/5 rounded-sm">
+    <div className="py-1 px-2 hover:bg-ink/5 rounded-sm">
+    <div className="flex items-center justify-between">
       <div className="flex items-center space-x-2">
         {spell.prepared ? (
           <BookOpen className="w-4 h-4 text-info-ink" />
@@ -91,7 +95,9 @@ const SpellRow: React.FC<{ spell: Spell }> = ({ spell }) => {
           </span>
         )}
       </div>
-      <PlaceSpellArea name={spell.name} />
+      <PlaceSpellArea name={spell.name} spellId={spell.librarySpellId} />
+    </div>
+    {campaignId && spell.librarySpellId && <LinkedSpell campaignId={campaignId} row={spell} />}
     </div>
   );
 };
@@ -102,6 +108,7 @@ const SpellRow: React.FC<{ spell: Spell }> = ({ spell }) => {
 export const SpellcastingBlock: React.FC<SpellcastingBlockProps> = ({
   spellcasting,
   character,
+  campaignId,
 }) => {
   const formatBonus = (bonus: number): string => {
     return bonus >= 0 ? `+${bonus}` : `${bonus}`;
@@ -210,7 +217,7 @@ export const SpellcastingBlock: React.FC<SpellcastingBlockProps> = ({
                 </h6>
                 <div className="space-y-1">
                   {spellsByLevel[level].map((spell, idx) => (
-                    <SpellRow key={idx} spell={spell} />
+                    <SpellRow key={idx} spell={spell} campaignId={campaignId} />
                   ))}
                 </div>
               </div>

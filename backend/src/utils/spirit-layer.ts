@@ -234,7 +234,7 @@ export async function getSpiritVisibilityAcrossCampaigns(
  *   from it; nobody needs another creature's darkvision.
  *
  * - An `obscured` token reaches anyone but its controller as a shape with no
- *   identity.
+ *   identity, unless the GM has revealed it to them (`revealedTo`).
  *
  * The rule itself lives in `tokenMask.ts` (`tokenSentTo`), byte-identical
  * with the frontend copy, so the GM's Player Preview applies the same one.
@@ -243,7 +243,9 @@ export async function getSpiritVisibilityAcrossCampaigns(
  * so forgetting it can only hide too much.
  */
 export function tokenForRecipient(token: Token, userId: string | undefined, mountSent = false): Token {
-  return tokenSentTo(token, userId !== undefined && token.controlledBy === userId, mountSent);
+  // Revealed: an obscured token the GM shows this one player as it is.
+  const revealed = userId !== undefined && Array.isArray(token.revealedTo) && token.revealedTo.includes(userId);
+  return tokenSentTo(token, userId !== undefined && token.controlledBy === userId, mountSent, revealed);
 }
 
 /**
@@ -509,14 +511,17 @@ export function playerSightOnLitMap(
   const enabledLights = lightSources.filter((l) => l.enabled);
 
   // Find all tokens controlled by this player. Nobody's viewpoint matches
-  // nothing, not the tokens that carry no controller at all.
-  const myTokens = playerUserId ? tokens.filter((t) => t.controlledBy === playerUserId) : [];
+  // nothing, not the tokens that carry no controller at all. A token whose
+  // vision the GM turned off (a familiar, a mount, someone unconscious) is
+  // theirs but looks through nothing.
+  const myTokens = playerUserId ? tokens.filter((t) => t.controlledBy === playerUserId && t.visionEnabled !== false) : [];
 
-  // Nobody on the map to look through: nothing is seen, so nothing is sent.
-  // Lights deliberately do not help here — a light is not a viewer, and a
-  // token-less player receiving every visible token was a position leak.
+  // Nobody on the map to look through: nothing is seen, so nothing is sent
+  // but the player's own tokens. Lights deliberately do not help here — a
+  // light is not a viewer, and a token-less player receiving every visible
+  // token was a position leak.
   if (myTokens.length === 0) {
-    return { seesToken: () => false, seesPoint: () => false };
+    return { seesToken: (t) => !!playerUserId && t.controlledBy === playerUserId, seesPoint: () => false };
   }
 
   const startMs = Date.now();
@@ -566,7 +571,8 @@ export function playerSightOnLitMap(
   for (const t of tokens) {
     if (t.light?.enabled !== true) continue;
     const at = tokenCentre(t, map);
-    if (!carriedLightCounts(t.controlledBy === playerUserId, at, viewers, inside)) continue;
+    // "Own" as the client counts it: a bearer that looks through something.
+    if (!carriedLightCounts(myTokens.includes(t), at, viewers, inside)) continue;
     carriedLits.push(litOf({ ...t.light, ...at }, wallsKeyOf(wallSegs), wallSegs, mapWidthPx, mapHeightPx, gridSize));
   }
   const lits = carriedLits.length > 0 ? [...mapLits, ...carriedLits] : mapLits;

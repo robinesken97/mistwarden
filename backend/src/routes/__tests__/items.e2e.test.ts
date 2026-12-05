@@ -217,6 +217,23 @@ describe('a hidden item, and giving items', () => {
     hero = await prisma.character.findUniqueOrThrow({ where: { id: hero.id } });
   });
 
+  it('refuses a player\'s save that links to another campaign\'s spell; one to a spell the campaign may use is kept', async () => {
+    const elsewhere = await campaignOf(gm.id);
+    const [foreign, ours] = await Promise.all([
+      prisma.spellTemplate.create({ data: { name: `Far Glimmer ${run}`, level: 1, campaignId: elsewhere } }),
+      prisma.spellTemplate.create({ data: { name: `Near Glimmer ${run}`, level: 1, campaignId } }),
+    ]);
+    const put = (spellId: string) => player.agent.put(`/api/characters/${hero.id}`).send({
+      data: { ...sheet(), spellcasting: { ability: 'Intelligence', spells: [{ level: 1, name: 'Glimmer', prepared: true, ritual: false, concentration: false, librarySpellId: spellId, libraryAppliedId: spellId }] } },
+    });
+    const refused = await put(foreign.id);
+    expect(refused.status).toBe(400);
+    expect(refused.body.message).toBe(SHEET_LINK_REFUSAL);
+    expect((await put(ours.id)).status).toBe(200);
+    expect((await player.agent.put(`/api/characters/${hero.id}`).send({ data: sheet() })).status).toBe(200);
+    hero = await prisma.character.findUniqueOrThrow({ where: { id: hero.id } });
+  });
+
   it('drops, on a new character, links its creator cannot use, keeping the rows (a character file from elsewhere)', async () => {
     const made = await otherPlayer.agent.post('/api/characters').send({
       name: `Courier ${run}`, gameSystem: 'FIFTH_EDITION',

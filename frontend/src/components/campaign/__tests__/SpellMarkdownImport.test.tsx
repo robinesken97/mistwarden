@@ -29,7 +29,7 @@ vi.mock('@/services/api', () => ({ api, default: api }));
 const imported: SpellSummary = {
   id: 's1', name: 'Frost Bloom', source: 'custom:homebrew', gameSystem: null, campaignId: null, level: 2, school: 'Evocation',
   castingTime: '1 action', range: '90 feet', components: 'V, S', duration: 'Instantaneous', concentration: false, ritual: false,
-  area: { shape: 'sphere', sizeFt: 10 }, element: 'cold',
+  area: { shape: 'sphere', sizeFt: 10 }, element: 'cold', updatedAt: '2026-12-01T00:00:00.000Z',
 };
 
 function renderLibrary() {

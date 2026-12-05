@@ -34,7 +34,7 @@ interface CarriedLight { brightRadius: number; dimRadius: number; color: string;
 interface TokenRow {
   id: string; name: string; position: { x: number; y: number }; size: { width: number; height: number };
   visible: boolean; controlledBy: string | null; sightRadius?: number; type?: string; disposition?: string | null; layer?: string;
-  mountedOn?: string | null;
+  mountedOn?: string | null; visionEnabled?: boolean;
   hp?: { current: number; max: number; temp: number } | null; conditions?: string[]; initiative?: number | null; rotation?: number;
   light?: CarriedLight | null; showHpBar?: boolean; displayMode?: string; creatureTemplateId?: string | null; characterId?: string | null;
   imageUrl?: string | null;
@@ -136,7 +136,7 @@ function tokenSummary(t: TokenRow, map: MapRow) {
     // Rows from the top are squares; a hex map's rows are not the map's height.
     topRow: isHexMap(map) ? null : topRowOf(t.position.y, t.size.height, map.height),
     size: t.size.width, visible: t.visible, controlledBy: t.controlledBy, darkvision: t.sightRadius ?? 0, type: t.type, layer: t.layer,
-    mountedOn: t.mountedOn ?? null,
+    mountedOn: t.mountedOn ?? null, visionEnabled: t.visionEnabled !== false,
   };
 }
 
@@ -470,6 +470,7 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     size: z.number().int().min(1).max(10).optional(),
     visible: z.boolean().optional(),
     darkvision: z.number().min(0).max(200).optional(),
+    visionEnabled: z.boolean().optional().describe('false: the token gives its controller no sight (a familiar, a mount, someone unconscious); it is still drawn.'),
     type: z.enum(['player', 'npc', 'object']).optional(),
     disposition: z.enum(['friendly', 'neutral', 'hostile']).nullable().optional(),
     controlledBy: z.string().uuid().nullable().optional(),
@@ -523,7 +524,7 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     const imageUrl = c.imagePath ? await uploadTokenPicture(manifest, campaignId, c.name ?? current.name, c.imagePath) : c.imageUrl;
     const baseLight = c.light ? { color: '#ffd9a0', enabled: true, ...c.light } : c.light === null ? null : current.light;
     const body: Record<string, unknown> = {
-      name: c.name, visible: c.visible, sightRadius: c.darkvision, type: c.type, disposition: c.disposition, controlledBy: c.controlledBy, notes: c.notes, mountedOn: c.mountedOn,
+      name: c.name, visible: c.visible, sightRadius: c.darkvision, visionEnabled: c.visionEnabled, type: c.type, disposition: c.disposition, controlledBy: c.controlledBy, notes: c.notes, mountedOn: c.mountedOn,
       icon: c.icon, nameHidden: c.nameHidden,
       size: c.size !== undefined ? { width: size, height: size } : undefined,
       position: c.x !== undefined && c.y !== undefined ? toCell(map, c.x, c.y, c.origin, size) : undefined,

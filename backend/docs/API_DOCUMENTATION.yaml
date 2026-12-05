@@ -8959,7 +8959,9 @@ paths:
         Tokens get new ids and keep everything else: position, size, hit
         points, stat block, conditions, whether players see them
         (`visible`), `nameHidden`, `obscured`, icon, carried light, sight,
-        rotation, controller, character and creature. A rider names its
+        `visionEnabled`, rotation, controller, character and creature, and a
+        plain copy who an obscured token is revealed to (`revealedTo`); a
+        scene template and a scene made from one start with it empty. A rider names its
         mount's new id; one whose mount is not on the map rides nothing.
         Each token's `initiative` is cleared, and the initiative order is not
         copied. Drawings and areas keep their author, audience and time,
@@ -9488,6 +9490,19 @@ paths:
                 nameHidden:
                   type: boolean
                   description: Keep the token's name from players who do not control it. GM only (403 for a player).
+                visionEnabled:
+                  type: boolean
+                  description: False gives the token's controller no sight from it on a lit map (a familiar, a mount, someone unconscious); the token is still sent to them. GM only (403 for a player).
+                revealedTo:
+                  type: array
+                  maxItems: 100
+                  items:
+                    type: string
+                    format: uuid
+                  description: |
+                    Players who are sent this obscured token unmasked, as not obscured. Replaces the
+                    list; ids that are not players of the campaign are dropped. GM only (403 for a
+                    player); never sent to a player.
                 type:
                   type: string
                   enum: [player, npc, object]
@@ -16008,6 +16023,10 @@ components:
           nullable: true
         element:
           type: string
+        updatedAt:
+          type: string
+          format: date-time
+          description: When the spell last changed; a 5E sheet's linked spell row compares it with its `librarySyncedAt`.
     ItemInput:
       type: object
       required: [name]
@@ -16081,9 +16100,6 @@ components:
               type: string
               nullable: true
             createdAt:
-              type: string
-              format: date-time
-            updatedAt:
               type: string
               format: date-time
     User:
@@ -17068,6 +17084,19 @@ components:
           type: boolean
           default: false
           description: The GM keeps the token's name from the table. GM only, and never sent to a player; a player who does not control the token receives `name` empty.
+        visionEnabled:
+          type: boolean
+          default: true
+          description: False gives the token's controller no sight from it on a lit map; the token is still sent to them. GM only on write; sent only to the controller. Absent on older tokens, which see.
+        revealedTo:
+          type: array
+          items:
+            type: string
+            format: uuid
+          description: |
+            Players who are sent this token, while it is obscured, unmasked and with `obscured`
+            false. GM only, and never sent to a player. Kept by a plain map copy, emptied by a
+            scene template and a scene made from one, left out of a campaign export.
         light:
           allOf:
             - $ref: '#/components/schemas/CarriedLight'
@@ -17131,6 +17160,16 @@ components:
         nameHidden:
           type: boolean
           description: Keep the token's name from players who do not control it; false when omitted.
+        visionEnabled:
+          type: boolean
+          description: False gives the token's controller no sight from it; true when omitted.
+        revealedTo:
+          type: array
+          maxItems: 100
+          items:
+            type: string
+            format: uuid
+          description: Players who are sent this obscured token unmasked; ids that are not players of the campaign are dropped. Empty when omitted.
         sightRadius:
           type: number
           minimum: 0

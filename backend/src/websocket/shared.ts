@@ -66,6 +66,10 @@ export interface Token {
   icon?: string | null;
   /** The name is sent to nobody but the controller; see utils/tokenMask.ts. GM-only on write. */
   nameHidden?: boolean;
+  /** False: the token gives its controller no sight (playerSightOnLitMap); absent is true. GM-only on write. */
+  visionEnabled?: boolean;
+  /** Players who see this obscured token unmasked; sent to nobody but the GM. See utils/tokenMask.ts. GM-only on write. */
+  revealedTo?: string[];
 }
 
 /** One window of a flood ceiling: at most `limit` events in any `windowMs`. */

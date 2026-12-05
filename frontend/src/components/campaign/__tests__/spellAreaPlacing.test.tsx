@@ -22,7 +22,7 @@ vi.mock('@/services/api', () => ({ api, default: api }));
 function spell(over: Partial<SpellSummary>): SpellSummary {
   return {
     id: 'x', name: 'X', source: 'srd', gameSystem: null, campaignId: null, level: 3, school: 'Evocation', castingTime: null,
-    range: null, components: null, duration: null, concentration: false, ritual: false, area: null, element: 'none', ...over,
+    range: null, components: null, duration: null, concentration: false, ritual: false, area: null, element: 'none', updatedAt: '2026-12-01T00:00:00.000Z', ...over,
   };
 }
 
@@ -94,6 +94,15 @@ describe('Place area on a sheet', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Place area of fireball' }));
     window.removeEventListener(PLACE_SPELL_AREA_EVENT, placed);
     expect((placed.mock.calls[0][0] as CustomEvent<SpellAoE>).detail).toMatchObject({ spellId: 'our-ball', config: { shape: 'sphere', sizeFt: 30 } });
+  });
+
+  it('places the spell a row is linked to, whatever the row is named', async () => {
+    const placed = vi.fn();
+    window.addEventListener(PLACE_SPELL_AREA_EVENT, placed);
+    wrap(<PlaceSpellArea name="My big ball" spellId="srd-ball" />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Place area of My big ball' }));
+    window.removeEventListener(PLACE_SPELL_AREA_EVENT, placed);
+    expect((placed.mock.calls[0][0] as CustomEvent<SpellAoE>).detail).toMatchObject({ spellId: 'srd-ball', config: { shape: 'sphere', sizeFt: 20 } });
   });
 
   it('is not shown for a spell without an area, nor one the library does not know', async () => {
