@@ -26,7 +26,7 @@ interface MapRow {
   id: string; name: string; width: number; height: number; gridSize: number; feetPerSquare?: number;
   gridType?: string; gridOffsetX?: number; gridOffsetY?: number; snapTokens?: boolean;
   lightingEnabled?: boolean; fogEnabled?: boolean; globalIllumination?: boolean; explorationEnabled?: boolean;
-  gridColor?: string; gridOpacity?: number; gridLineWidth?: number; isTemplate?: boolean; folder?: string | null;
+  gridColor?: string; gridOpacity?: number; gridLineWidth?: number; isTemplate?: boolean; folder?: string | null; pinnedAt?: string | null;
   tokens?: TokenRow[]; wallSegments?: WallRow[]; lights?: LightRow[];
 }
 interface Campaign { id: string; name: string; userRole: string; currentMapId: string | null; useCreatureSize?: boolean; memberships: Member[]; maps: MapRow[] }
@@ -206,7 +206,7 @@ export function registerTools(server: McpServer, ctx: Context): string[] {
     };
   }, true);
 
-  tool('list_maps', 'List the maps of a campaign in the order of the Scenes panel (scenes, then templates; the top level, then each folder) with size (squares), grid size (map pixels per square), whether players see it now, whether it is a scene template (isTemplate; never shown to players), its folder (null at the top level) and position there (0 first), and whether this server created it.', { campaignId: campaignIdArg }, async ({ campaignId }) => {
+  tool('list_maps', 'List the maps of a campaign in the order of the Scenes panel (scenes, then templates; the top level, then each folder) with size (squares), grid size (map pixels per square), whether players see it now, whether it is a scene template (isTemplate; never shown to players), its folder (null at the top level) and position there (0 first), whether it is pinned to the top of the Scenes panel (pinned), and whether this server created it.', { campaignId: campaignIdArg }, async ({ campaignId }) => {
     const { campaign, manifest } = await campaignAsGm(ctx, campaignId);
     const { maps } = await ctx.api.json<{ maps: MapRow[] }>('GET', `/api/campaigns/${campaignId}/maps`);
     const positions = placesIn(maps, (m) => `${m.isTemplate ?? false}/${m.folder ?? ''}`);
@@ -214,7 +214,7 @@ export function registerTools(server: McpServer, ctx: Context): string[] {
       id: m.id, name: m.name, width: m.width, height: m.height, gridSize: m.gridSize,
       gridType: m.gridType ?? 'square', gridOffsetX: m.gridOffsetX ?? 0, gridOffsetY: m.gridOffsetY ?? 0, snapTokens: m.snapTokens ?? true,
       pixelWidth: m.width * m.gridSize, pixelHeight: m.height * m.gridSize,
-      current: m.id === campaign.currentMapId, isTemplate: m.isTemplate ?? false, folder: m.folder ?? null, position: positions[i], createdByThisServer: manifest.has('map', m.id),
+      current: m.id === campaign.currentMapId, isTemplate: m.isTemplate ?? false, folder: m.folder ?? null, position: positions[i], pinned: m.pinnedAt != null, createdByThisServer: manifest.has('map', m.id),
     }));
   }, true);
 
@@ -345,7 +345,7 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     return { mapId: map.id, name: map.name, width: map.width, height: map.height, gridSize: map.gridSize, walls: body.wallCount, doors: body.portalCount, lights: body.lightCount };
   });
 
-  tool('update_map_settings', `Change a map's name, size, grid or settings. Only maps this server created (unless MISTWARDEN_MCP_ALLOW_ANY_EDIT=1), and not the map the players currently see (unless MISTWARDEN_MCP_PLAYER_VISIBLE=1). Turning fog on starts with everything hidden. Changing width, height or gridSize changes the map-pixel frame that walls, lights and fog use.`, {
+  tool('update_map_settings', `Change a map's name, size, grid or settings, or pin it to the top of the Scenes panel. Only maps this server created (unless MISTWARDEN_MCP_ALLOW_ANY_EDIT=1), and not the map the players currently see (unless MISTWARDEN_MCP_PLAYER_VISIBLE=1). Turning fog on starts with everything hidden. Changing width, height or gridSize changes the map-pixel frame that walls, lights and fog use.`, {
     campaignId: campaignIdArg, mapId: mapIdArg,
     name: z.string().min(1).max(200).optional(),
     feetPerSquare: z.number().int().min(1).max(100).optional(),
@@ -364,6 +364,7 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     gridColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional().describe('Grid colour for everyone, as #rrggbb (default #000000; #ffffff for white).'),
     gridOpacity: z.number().min(0.1).max(1).optional().describe('How opaque the grid is, 0.1 to 1 (default 0.4).'),
     gridLineWidth: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional().describe('Grid line width on screen: 1 thin, 2 medium (default), 3 thick.'),
+    pinned: z.boolean().optional().describe('Pin the scene to the top of the GM\'s Scenes panel (true) or unpin it (false). At most 6 pinned per campaign; a template cannot be pinned.'),
     ...folderArgs,
   }, async ({ campaignId, mapId, ...changes }) => {
     const { campaign, manifest } = await campaignAsGm(ctx, campaignId);
@@ -374,7 +375,7 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
       id: map.id, name: map.name, width: map.width, height: map.height, gridSize: map.gridSize, gridType: map.gridType ?? 'square',
       gridOffsetX: map.gridOffsetX ?? 0, gridOffsetY: map.gridOffsetY ?? 0,
       lightingEnabled: map.lightingEnabled, fogEnabled: map.fogEnabled, globalIllumination: map.globalIllumination, explorationEnabled: map.explorationEnabled, snapTokens: map.snapTokens ?? true,
-      gridLook: gridLookOf(map), folder: map.folder ?? null,
+      gridLook: gridLookOf(map), folder: map.folder ?? null, pinned: map.pinnedAt != null,
     };
   });
 

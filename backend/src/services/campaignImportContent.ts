@@ -267,6 +267,8 @@ export function prepareMap(raw: unknown, ctx: MapContext): PreparedMap | null {
       isTemplate: map.isTemplate ?? false,
       folder: map.folder ?? null,
       sortIndex: map.sortIndex ?? null,
+      // Never a template's; the importer keeps at most MAX_PINNED_SCENES.
+      pinnedAt: map.isTemplate ? null : map.pinnedAt ?? null,
       tokens: tokens as unknown as Prisma.InputJsonValue,
       // Unused: a map's drawings are rows of MapDrawing.
       annotations: [],

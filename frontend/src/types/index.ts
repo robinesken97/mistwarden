@@ -934,6 +934,8 @@ export interface CampaignMap {
   folder?: string | null;
   /** Its place in its folder, null until moved. The GM's alone. */
   sortIndex?: number | null;
+  /** When the GM pinned it to the top of the Scenes panel (ISO time), null if not pinned. The GM's alone. */
+  pinnedAt?: string | null;
   tokens: Token[];
   annotations: Annotation[];
   wallSegments?: import('./walls').WallSegment[];
@@ -1415,6 +1417,8 @@ export interface UpdateMapRequest {
   folder?: string | null;
   /** …or to this place in its folder, 0 first. */
   position?: number;
+  /** Pin it to the top of the Scenes panel, or unpin it (at most 6, never a template). */
+  pinned?: boolean;
 }
 
 /** What POST /maps/:id/duplicate takes; each part is copied unless sent as false. */

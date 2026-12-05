@@ -17,6 +17,9 @@ import { FolderPlaceSchema } from './folders';
 
 export { MAP_LIMITS, MAX_COORDINATE, MAX_FOG_CELLS };
 
+/** How many scenes a campaign's GM can pin to the top of the Scenes panel. */
+export const MAX_PINNED_SCENES = 6;
+
 const between = (what: string, min: number, max: number, unit: string) =>
   `${what} must be a whole number from ${min} to ${max}${unit}`;
 

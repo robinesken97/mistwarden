@@ -3,6 +3,7 @@
  * Save as template…, Use template and Create scene › From template, and the
  * Templates section. A copy of a scene and a scene from a template open to
  * prepare; a template's copy stays a template, never opened or made active.
+ * The templates are a tab of their own beside the scenes.
  */
 
 import { it, expect, vi, beforeEach, afterEach, describe } from 'vitest';
@@ -127,53 +128,51 @@ describe('Duplicate scene', () => {
   });
 
   it('keeps a template\'s copy a template, in its list, and opens nothing', async () => {
-    window.localStorage.setItem('mistwarden.sceneTemplates', 'open');
     render(<MapManager isOpen onClose={() => {}} />);
+    fireEvent.click(await screen.findByRole('tab', { name: /^Templates/ }));
     await menuRow('Ambush', 'Duplicate…');
     const dialog = screen.getByRole('dialog', { name: 'Duplicate template' });
     await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Duplicate' })); });
     expect(bodies[0]).toEqual({ url: '/api/campaigns/campaign-1/maps/ambush/duplicate', body: { name: 'Ambush (copy)', tokens: true, fog: true, drawings: true } });
     expect(h.openToPrepare).not.toHaveBeenCalled();
-    expect(within(screen.getByRole('region', { name: 'Templates' })).getByRole('heading', { name: 'Copy 1' })).toBeInTheDocument();
+    expect(within(screen.getByRole('tabpanel', { name: 'Templates' })).getByRole('heading', { name: 'Copy 1' })).toBeInTheDocument();
   });
 });
 
-/** The count in the Templates header's pill. */
-const templatesCount = () => within(screen.getByRole('region', { name: 'Templates' })).getByRole('heading', { name: 'Templates' }).nextElementSibling?.textContent;
+/** The Templates tab, its count in its pill. */
+const templatesTab = () => screen.getByRole('tab', { name: /^Templates/ });
 
 describe('Templates', () => {
-  it('Save as template… keeps the scene\'s name, sends all three choices and shows the template, folded section opened', async () => {
+  it('Save as template… keeps the scene\'s name, sends all three choices and shows the template on its tab', async () => {
     render(<MapManager isOpen onClose={() => {}} />);
-    expect(await screen.findByRole('heading', { name: 'Templates' })).toBeInTheDocument();
-    // The header shows before the templates load; wait for the count, not the heading.
-    await waitFor(() => expect(templatesCount()).toBe('1'));
-    expect(screen.getByRole('button', { name: 'Show templates' })).toHaveAttribute('aria-expanded', 'false');
+    await waitFor(() => expect(templatesTab()).toHaveTextContent('Templates1'));
+    expect(templatesTab()).toHaveAttribute('aria-selected', 'false');
     await menuRow('Crypt', 'Save as template…');
     const dialog = screen.getByRole('dialog', { name: 'Save as template' });
     expect(within(dialog).getByLabelText('Name')).toHaveValue('Crypt');
     await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Save as template' })); });
     expect(bodies[0]).toEqual({ url: '/api/campaigns/campaign-1/maps/crypt/save-as-template', body: { name: 'Crypt', tokens: true, fog: true, drawings: true } });
     expect(h.openToPrepare).not.toHaveBeenCalled();
-    const templates = screen.getByRole('region', { name: 'Templates' });
+    expect(templatesTab()).toHaveAttribute('aria-selected', 'true');
+    const templates = screen.getByRole('tabpanel', { name: 'Templates' });
     expect(within(templates).getByRole('heading', { name: 'Copy 1' })).toBeInTheDocument();
-    expect(templatesCount()).toBe('2');
-    expect(window.localStorage.getItem('mistwarden.sceneTemplates')).toBe('open');
+    expect(templatesTab()).toHaveTextContent('Templates2');
   });
 
-  it('shows a template with its badge, Use template alone and no Set active, and says it never reaches players', async () => {
-    window.localStorage.setItem('mistwarden.sceneTemplates', 'open');
+  it('shows a template with Use template alone and no Set active, and says it never reaches players', async () => {
     render(<MapManager isOpen onClose={() => {}} />);
+    fireEvent.click(await screen.findByRole('tab', { name: /^Templates/ }));
     const ambush = await card('Ambush');
-    expect(within(ambush).getByText('Template')).toBeInTheDocument();
     expect(within(ambush).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['More for Ambush', 'Use template']);
     expect(screen.getByText('Templates are never active and never reach players.')).toBeInTheDocument();
     // The scenes list holds no template.
     expect(screen.getByLabelText('2 scenes')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Village' })).toBeNull();
   });
 
   it('Use template makes a fresh scene from it, sending no name, and opens it to prepare', async () => {
-    window.localStorage.setItem('mistwarden.sceneTemplates', 'open');
     render(<MapManager isOpen onClose={() => {}} />);
+    fireEvent.click(await screen.findByRole('tab', { name: /^Templates/ }));
     const ambush = await card('Ambush');
     await act(async () => { fireEvent.click(within(ambush).getByRole('button', { name: 'Use template' })); });
     expect(bodies).toEqual([{ url: '/api/campaigns/campaign-1/maps/ambush/create-from-template', body: {} }]);
@@ -181,13 +180,18 @@ describe('Templates', () => {
     expect(requests.filter((r) => r.startsWith('put'))).toEqual([]);
   });
 
-  it('folds and opens, and the choice is kept for the next visit', async () => {
-    const { unmount } = render(<MapManager isOpen onClose={() => {}} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Show templates' }));
-    expect(await card('Ambush')).toBeInTheDocument();
-    unmount();
+  it('are one tap away, and the arrow keys move between the two tabs', async () => {
     render(<MapManager isOpen onClose={() => {}} />);
-    expect(await screen.findByRole('button', { name: 'Fold templates' })).toHaveAttribute('aria-expanded', 'true');
+    await card('Crypt');
+    expect(screen.queryByRole('heading', { name: 'Ambush' })).toBeNull();
+    const scenesTab = screen.getByRole('tab', { name: 'Scenes' });
+    fireEvent.keyDown(scenesTab, { key: 'ArrowRight' });
+    expect(templatesTab()).toHaveAttribute('aria-selected', 'true');
+    expect(templatesTab()).toHaveFocus();
+    expect(await card('Ambush')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Crypt' })).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: 'Scenes' }));
+    expect(await card('Crypt')).toBeInTheDocument();
   });
 });
 

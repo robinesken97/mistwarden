@@ -616,6 +616,11 @@ model Map {
   folder    String?
   sortIndex Int?
 
+  // Mistwarden, 2026-12-05: when the GM pinned it to the top of the Scenes
+  // panel, the pins in that order; null is not pinned. At most 6 per
+  // campaign (routes/maps.ts), never a template's, the GM's alone.
+  pinnedAt DateTime?
+
   // Layers
   baseLayerUrl   String // Main map image
   spiritLayerUrl String? // Optional spirit realm overlay

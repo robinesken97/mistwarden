@@ -217,6 +217,13 @@ Two frames, as in Mistwarden itself:
   The map and note tools that create, copy or change one take `folder` and
   `position` too.
 
+- **Pinned scenes**: `list_maps` gives each map `pinned`, whether the GM
+  pinned it to the top of the Scenes panel; `update_map_settings` takes
+  `pinned: true` or `false`. At most 6 per campaign and never a template (the
+  server answers with an error). The same switches apply as to any other map
+  change: only maps this server created, and not the map players see now
+  unless `MISTWARDEN_MCP_PLAYER_VISIBLE=1`.
+
 `create_map_from_image` takes the grid in pixels of the original picture
 (`gridPx`) or as squares across (`squaresAcross`) and computes the map size
 from the original picture. So when the picture divides evenly into squares,

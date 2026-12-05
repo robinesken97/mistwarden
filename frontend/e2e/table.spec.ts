@@ -156,7 +156,8 @@ test('a GM and four players share one table', async ({ browser, playwright }, te
     expect(map.status(), await map.text()).toBe(201);
     const mapId = ((await map.json()) as { map: { id: string } }).map.id;
     await gm.getByRole('tab', { name: 'Scenes', exact: true }).click();
-    await gm.getByRole('button', { name: 'Set active' }).first().click();
+    await gm.getByRole('button', { name: 'More for Crossroads', exact: true }).click();
+    await gm.getByRole('menuitem', { name: 'Set active', exact: true }).click();
     await gm.keyboard.press('Escape');
     // The table is on it once the campaign says so; only then may a player touch its tokens.
     await expect

@@ -8919,7 +8919,7 @@ paths:
         '200':
           description: >-
             List of maps. Each item is a summary, with `spiritLayerUrl`,
-            `folder` and `sortIndex` for the GM alone; not the full Map
+            `folder`, `sortIndex` and `pinnedAt` for the GM alone; not the full Map
             object: no tokens, annotations, walls, lights or fog.
           content:
             application/json:
@@ -8960,6 +8960,7 @@ paths:
                           description: The GM's alone; absent for anyone else.
                         folder: { type: string, nullable: true, description: "The GM's alone; absent for anyone else. See Map." }
                         sortIndex: { type: integer, nullable: true, description: "The GM's alone; absent for anyone else. See Map." }
+                        pinnedAt: { type: string, format: date-time, nullable: true, description: "The GM's alone; absent for anyone else. See Map." }
                         createdAt: { type: string, format: date-time }
                         updatedAt: { type: string, format: date-time }
                   folders:
@@ -9426,6 +9427,9 @@ paths:
                   type: integer
                   minimum: 0
                   description: Its place in the folder, 0 first; past the end is the end. The others in the folder move to make room. Without it, a scene or note put in a folder goes after the last one whose name comes before its own (natural order, `Room 2` before `Room 10`).
+                pinned:
+                  type: boolean
+                  description: Pin the scene to the top of the GM's Scenes panel (true) or unpin it (false). Pinning one already pinned keeps its place. At most 6 per campaign, and never a template; either answers 409. Every GM page of the campaign is told (`map:pinned`).
       responses:
         '200':
           description: Map updated
@@ -9442,6 +9446,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          description: A seventh pin, or a pin on a template.
 
     delete:
       tags:
@@ -17556,6 +17562,11 @@ components:
           type: integer
           nullable: true
           description: Its place in its folder; null until it is moved, when its name places it. The GM's alone; null for anyone else.
+        pinnedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: When the GM pinned the scene to the top of the Scenes panel, which lists pins in this order; null is not pinned. At most 6 per campaign, never a template; copies start unpinned. The GM's alone; null for anyone else.
         wallSegments:
           type: array
           items:

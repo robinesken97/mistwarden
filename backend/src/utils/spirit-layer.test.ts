@@ -570,6 +570,7 @@ describe('filterMapData on a whole map', () => {
     isTemplate: false,
     folder: 'Act I/Below',
     sortIndex: 3,
+    pinnedAt: new Date('2026-10-03T10:00:00Z'),
     spiritLayerUrl: '/api/assets/maps/crypt-spirit',
     tokens: [fighter, goblin, assassin, ogre, ghost, wisp, wraith],
     annotations: [{ id: 'note', type: 'circle', position: { x: 1, y: 1 }, color: '#ff0000', text: 'The trap' }],
@@ -592,6 +593,7 @@ describe('filterMapData on a whole map', () => {
     fogData: null,
     folder: null,
     sortIndex: null,
+    pinnedAt: null,
   };
 
   it('sends the GM the stored map, without its annotations', () => {

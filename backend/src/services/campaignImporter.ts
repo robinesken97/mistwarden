@@ -33,6 +33,7 @@ import { z } from 'zod';
 import path from 'path';
 import { shortenFileName, MAX_ORIGINAL_NAME_LENGTH } from '../validators/assets';
 import { ASSET_LIMITS } from '../validators/assetLimits';
+import { MAX_PINNED_SCENES } from '../validators/maps';
 import { cutText } from '../utils/cutText';
 import { removeNulCharacters } from '../validators/nulCharacter';
 import fs from 'fs';
@@ -900,6 +901,7 @@ export async function importCampaign(
           let mapCount = 0;
           let tokenCount = 0;
           let firstMapId: string | null = null;
+          let pinCount = 0;
           for (let i = 0; i < manifestData.mapCount; i++) {
             const mapEntry = directory.files.find((f) => f.path === `maps/map-${i}.json`);
             if (!mapEntry) {
@@ -923,6 +925,8 @@ export async function importCampaign(
             }
             const prepared = prepareMap(mapRaw, { index: i, importTokens, remapAsset, isMapPicture, isTokenPicture, report });
             if (!prepared) continue;
+            // At most MAX_PINNED_SCENES pins, as the Scenes panel allows: the first ones the archive holds.
+            if (prepared.data.pinnedAt && ++pinCount > MAX_PINNED_SCENES) prepared.data.pinnedAt = null;
 
             const mapId = randomUUID();
             await tx.map.create({
