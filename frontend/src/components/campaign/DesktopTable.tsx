@@ -605,9 +605,9 @@ export default function DesktopTable({
         {status !== 'connected' && <ConnectionStatus />}
         <StatusChip status={campaign.status} dot={phone} />
         {campaign.currentVibe && !phone && (
-          <span className="inline-flex shrink-0 items-center text-accent-ink" title={`Vibe: ${campaign.currentVibe}`}>
+          <span className="inline-flex shrink-0 items-center text-accent-ink" title={`Time of Day: ${campaign.currentVibe}`}>
             <Sun className="w-4 h-4" aria-hidden="true" />
-            <span className="sr-only">Vibe: {campaign.currentVibe}</span>
+            <span className="sr-only">Time of Day: {campaign.currentVibe}</span>
           </span>
         )}
         <span className="min-w-1 flex-1" />

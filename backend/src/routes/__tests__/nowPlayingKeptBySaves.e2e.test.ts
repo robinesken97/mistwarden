@@ -152,13 +152,13 @@ describe('a save while a playlist plays', () => {
     }
   });
 
-  it('that changes the period\'s track still moves the vibe\'s own track', async () => {
-    // Not a playlist: the vibe's track playing, which follows its period.
-    await gm.put(`/api/campaigns/${campaignId}/vibe/current`).send({ period: 'Night' });
-    expect(await stored()).toMatchObject({ assetId: t.a, source: 'vibe' });
+  it('a switch to a period with a track, or a save that changes it, plays nothing', async () => {
+    const before = await stored();
+    expect((await gm.put(`/api/campaigns/${campaignId}/vibe/current`).send({ period: 'Night' })).body).toEqual({ period: 'Night' });
+    expect(await stored()).toEqual(before);
 
     await gm.put(`/api/campaigns/${campaignId}/vibe`).send({ vibeSettings: { enabled: true, periods: periods(t.b) } });
-    expect(await stored()).toMatchObject({ assetId: t.b, source: 'vibe' });
+    expect(await stored()).toEqual(before);
   });
 });
 
@@ -198,15 +198,16 @@ describe('a campaign stored before playlists', () => {
     expect(await stored()).toMatchObject({ version: 1, volume: 0.6, assetId: atmosphereAudio ? t.a : null });
   });
 
-  it('ends a one-shot of then, once a page reports its end, in quiet: it names no GM to play the vibe\'s track for', async () => {
+  it('ends a one-shot of then, once a page reports its end, in quiet', async () => {
     await store({ enabled: true, periods: periods(t.b), atmosphereAudio: { assetId: t.a, volume: 0.3, loop: false } });
     await trackEnded(io, campaignId, { version: 0, assetId: t.a });
     expect(await stored()).toMatchObject({ version: 1, assetId: null, source: null, volume: 0.3 });
   });
 
-  it('switches to a period whose audio is a note of then, not a track, by going quiet', async () => {
+  it('switches to a period whose audio is a note of then, leaving the track playing', async () => {
     await store({ enabled: true, periods: [...periods(t.b), { name: 'Storm', hue: '#000000', filter: 'none', audio: 'thunder, loud' }], atmosphereAudio: { assetId: t.a, volume: 0.3, loop: true } });
-    await switchVibe(io, campaignId, gmId, 'Storm');
-    expect(await stored()).toMatchObject({ version: 1, assetId: null, volume: 0.3 });
+    expect(await switchVibe(io, campaignId, gmId, 'Storm')).toEqual({ ok: true, period: 'Storm' });
+    // Untouched: still the stored shape of then, with no version written.
+    expect(await stored()).toEqual({ assetId: t.a, volume: 0.3, loop: true });
   });
 });

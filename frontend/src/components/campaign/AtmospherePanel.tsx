@@ -36,7 +36,7 @@ interface AtmospherePanelProps {
 // ============================================
 
 export default function AtmospherePanel({ isOpen, onClose }: AtmospherePanelProps) {
-  const { campaign, currentVibe, activeAtmosphereEffect } = useCampaign();
+  const { campaign, activeAtmosphereEffect } = useCampaign();
   const { user } = useAuth();
   const { socket } = useWebSocket();
   const moodList = useMoods(isOpen ? campaign?.id : undefined);
@@ -81,7 +81,7 @@ export default function AtmospherePanel({ isOpen, onClose }: AtmospherePanelProp
 
       <div className="p-6 space-y-6">
 
-        <NowPlayingCard currentVibe={currentVibe} moodName={moodName} />
+        <NowPlayingCard moodName={moodName} />
 
         {isOpen && campaign && <MoodGrid campaignId={campaign.id} {...moodList} />}
 

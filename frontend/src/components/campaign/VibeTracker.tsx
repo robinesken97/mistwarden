@@ -1,6 +1,5 @@
 /**
- * Vibe Tracker
- * Vibe Tracker Details
+ * Time of Day (the vibe tracker; code, data and events keep the vibe name)
  *
  * Displays the current time-of-day period and lets the GM switch between periods.
  * All users see the current period indicator; only the GM can change it or configure periods.
@@ -70,7 +69,7 @@ export default function VibeTracker() {
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Sun className="w-4 h-4 text-accent-ink" />
-            <h3 className="text-sm font-semibold text-brand-ink">Vibe Tracker</h3>
+            <h3 className="text-sm font-semibold text-brand-ink">Time of Day</h3>
           </div>
 
           {userRole === 'GM' && (
@@ -101,7 +100,7 @@ export default function VibeTracker() {
           ) : (
             <div className="flex items-center gap-2 text-warm-gray">
               <Clock className="w-4 h-4" />
-              <span className="text-sm italic">No vibe set</span>
+              <span className="text-sm italic">No time of day set</span>
             </div>
           )}
         </div>
@@ -109,7 +108,7 @@ export default function VibeTracker() {
         {/* With the tracker off, saving the period editor turns it on. */}
         {userRole === 'GM' && !vibeEnabled && (
           <p className="text-xs text-warm-gray">
-            The vibe tracker is off for this campaign. Open the period editor
+            Time of Day is off for this campaign. Open the period editor
             with the gear above and save its periods to turn it on.
           </p>
         )}
@@ -124,7 +123,7 @@ export default function VibeTracker() {
                   key={period.name}
                   onClick={() => handleChangePeriod(period.name)}
                   disabled={isSwitching}
-                  title={`Set vibe to ${period.name}`}
+                  title={`Set time of day to ${period.name}`}
                   className={`
                     touch-target flex items-center gap-2 px-3 py-2 rounded-lg border text-left
                     transition-all duration-200 text-sm

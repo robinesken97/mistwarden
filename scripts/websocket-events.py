@@ -38,8 +38,8 @@ if hasattr(sys.stdout, 'reconfigure'):
 HANDLERS = [
     'backend/src/websocket/**/*.ts',
     'backend/src/routes/**/*.ts',
-    # A service can emit too: the ambient-audio setter broadcasts
-    # atmosphere.audio.updated for both the panel handler and the vibe switch.
+    # A service can emit too: the now-playing state broadcasts
+    # atmosphere.audio.updated for the panel handler, REST and the tools.
     'backend/src/services/**/*.ts',
 ]
 DOC = 'backend/docs/WEBSOCKET_DOCUMENTATION.md'

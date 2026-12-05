@@ -1141,7 +1141,7 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
       tokenIds: z.array(z.string().min(1).max(100)).min(1).max(200),
     }, async (a) => (await put(`${c(a)}/initiative/order`, { tokenIds: a.tokenIds })).state);
 
-    table('set_vibe', 'Switch the time of day (vibe period) by name: its colour and track reach every member, and the chat gets a note.', { period: z.string().min(1).max(100) }, async (a) =>
+    table('set_vibe', 'Switch the time of day (vibe period) by name: its colour reaches every member and the chat gets a note. Music and a mood in force are left alone.', { period: z.string().min(1).max(100) }, async (a) =>
       put(`${c(a)}/vibe/current`, { period: a.period }));
     table('set_atmosphere', 'Set the weather over the map (effect, null clears it) and/or the ambient track (audioAssetId of an audio asset, null stops it).', {
       effect: z.string().max(50).nullable().optional().describe('A weather effect name; the server lists the allowed ones when refusing.'),
@@ -1153,7 +1153,7 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
       if (a.audioAssetId !== undefined) Object.assign(out, await put(`${c(a)}/atmosphere/audio`, { assetId: a.audioAssetId, volume: a.volume, loop: a.loop }));
       return out;
     });
-    table('update_campaign', 'Change the campaign\'s name, description, status (PREPARATION, COMPLETED or ARCHIVED, between sessions only), whether players may draw, whether a token placed from a creature takes the stat block\'s size (useCreatureSize; off means 1x1), the chat cooldown, or the vibe settings (vibeSettings REPLACES the periods: read them first).', {
+    table('update_campaign', 'Change the campaign\'s name, description, status (PREPARATION, COMPLETED or ARCHIVED, between sessions only), whether players may draw, whether a token placed from a creature takes the stat block\'s size (useCreatureSize; off means 1x1), the chat cooldown, or the time-of-day settings (vibeSettings REPLACES the periods: read them first; a period\'s audio is kept but never played).', {
       name: z.string().min(1).max(200).optional(), description: z.string().max(5000).nullable().optional(),
       status: z.enum(['PREPARATION', 'COMPLETED', 'ARCHIVED']).optional(), playersMayDraw: z.boolean().optional(), useCreatureSize: z.boolean().optional(),
       chatCooldownEnabled: z.boolean().optional(), chatCooldownSeconds: z.number().int().min(1).max(300).optional(),

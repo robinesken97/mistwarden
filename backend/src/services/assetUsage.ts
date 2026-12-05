@@ -125,7 +125,7 @@ export async function findUses(assetId: string, db: Prisma.TransactionClient = p
         select: { name: true, campaignId: true, imageUrl: true, campaign: { select: { name: true } } },
       }),
       // The track a campaign is playing, and the tracks its time-of-day
-      // periods play when the GM switches to them, inside its vibe settings.
+      // periods still name from before they stopped playing music.
       db.campaign.findMany({
         where: {
           OR: [
@@ -192,7 +192,7 @@ export async function findUses(assetId: string, db: Prisma.TransactionClient = p
     if (trackId === assetId) {
       found({ kind: 'campaignSetting', name: c.name, campaignId: c.id, campaignName: c.name });
     }
-    // A period's sound counts only as the vibe switch reads it.
+    // A period's sound counts only as utils/vibeAudio reads it.
     for (const period of Array.isArray(vibe?.periods) ? vibe.periods : []) {
       if (!period || typeof period !== 'object' || Array.isArray(period)) continue;
       const { name, audio } = period as Record<string, unknown>;

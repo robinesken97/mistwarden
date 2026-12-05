@@ -206,7 +206,7 @@ describe('vibe', () => {
   it('refuses a period the campaign does not have', async () => {
     const res = await gmRest.put(`${base()}/vibe/current`).send({ period: 'Midnight' });
     expect(res.status).toBe(400);
-    expect(res.body.message).toBe("Unknown vibe period 'Midnight'. Available: Dawn, Dusk");
+    expect(res.body.message).toBe("Unknown time of day 'Midnight'. Available: Dawn, Dusk");
   });
 });
 

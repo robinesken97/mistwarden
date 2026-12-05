@@ -63,7 +63,7 @@ All pictures are taken in the built-in practice campaign, whose map and pictures
 - Tokens can ride a mount and move with it. A token without a picture is drawn as a symbol for its creature type (from game-icons.net, CC BY 3.0) with a name plate, and the GM can keep a token's name from the table.
 - Spell areas on the map (circle, cone, line, cube, with a fire, cold or similar look), placed by hand or from a spell in the Spell Library, with the tokens they touch listed.
 - Scenes: the GM can prepare another scene on their own screen while the table plays, then bring everyone over. Scenes can be duplicated (with or without tokens, fog and drawings) and saved as templates; the grid's colour, opacity and line width are set per scene.
-- Initiative tracker, map pings, drawing tools and a laser pointer, vibe tracker (time-of-day tints), ambient effects and audio, session start/pause/end with recaps.
+- Initiative tracker, map pings, drawing tools and a laser pointer, time of day (map tints), ambient effects and audio, session start/pause/end with recaps.
 - Asset library: upload pictures and sound, or import a ZIP of pictures.
 - Campaign gallery: pictures filed in folders and shown to chosen players.
 - Documents (PDF, text, Markdown), personal notes, whispers and chat.
@@ -94,13 +94,13 @@ All pictures are taken in the built-in practice campaign, whose map and pictures
 ### GM tools
 - Optional writing help for GMs (an NPC, read-aloud text, notes) in a card under the top bar's **AI**, through an AI provider you configure. Off unless `AI_PROVIDER` is set; the key stays on the server.
 - Admin Panel: users, invitations, settings, activity log, uploaded files, instance backups.
-- Practice campaign: every user can open one campaign of their own with a sample of every feature to try the tools on, and reset it to how it was made: a square-grid courtyard (walls, every kind of door, a window, a light, fog, one spell area of each element), hex-grid wilds (hidden, obscured and object tokens, a rider on a mount with vision off, a creature down, conditions, temporary hit points, the spirit plane, drawings of every kind, the other spell area shapes), scene and note folders, a scene template, a character with an item and a spell linked to the campaign's Item and Spell Library (the item's link out of date), campaign items (one hidden), a note, a past session, gallery folders, a Markdown and a PDF document, token templates, a vibe and weather, and a fight under way: an initiative order with a hidden combatant, chat messages and one dice roll of each kind. What needs a player (tokens they control, an obscured token revealed to them, a picture shown to them, a whisper) is added by a reset once a second account has joined.
+- Practice campaign: every user can open one campaign of their own with a sample of every feature to try the tools on, and reset it to how it was made: a square-grid courtyard (walls, every kind of door, a window, a light, fog, one spell area of each element), hex-grid wilds (hidden, obscured and object tokens, a rider on a mount with vision off, a creature down, conditions, temporary hit points, the spirit plane, drawings of every kind, the other spell area shapes), scene and note folders, a scene template, a character with an item and a spell linked to the campaign's Item and Spell Library (the item's link out of date), campaign items (one hidden), a note, a past session, gallery folders, a Markdown and a PDF document, token templates, a time of day and weather, and a fight under way: an initiative order with a hidden combatant, chat messages and one dice roll of each kind. What needs a player (tokens they control, an obscured token revealed to them, a picture shown to them, a whisper) is added by a reset once a second account has joined.
 - Guided tours: a **Tour** button walks a GM through map, fog, walls, lights, tokens, initiative, spell areas and the session, and a player through their token, dice, sheet and chat. It starts only when asked; in the practice campaign each step can be tried out.
 - Setup wizard guarded by a one-time setup token printed in the backend log.
 
 ### Automation and MCP
 - [MCP server](mcp/README.md) that lets a coding assistant build scenes from your own campaign notes and map pictures on your computer, as the GM, with a manifest of what it created.
-- REST routes for the GM's table actions (chat, dice, vibe, atmosphere, spell areas, resetting explored memory) and for the initiative tracker, which the MCP server uses; see the [API reference](docs/API_REFERENCE.md).
+- REST routes for the GM's table actions (chat, dice, time of day, atmosphere, spell areas, resetting explored memory) and for the initiative tracker, which the MCP server uses; see the [API reference](docs/API_REFERENCE.md).
 
 ## Quick start
 

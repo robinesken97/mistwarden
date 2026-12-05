@@ -209,7 +209,7 @@ describe('a member reporting the end of a track', () => {
     await quiet;
   });
 
-  it('hands a finished one-shot back to the vibe\'s track, with no GM page needed', async () => {
+  it('ends a finished one-shot in quiet, with no GM page needed, never playing a period\'s old track', async () => {
     await prisma.campaign.update({
       where: { id: campaignId },
       data: {
@@ -220,13 +220,13 @@ describe('a member reporting the end of a track', () => {
     let sent = waitForEvent<StatePayload>(p1, 'atmosphere.state');
     gm.emit('atmosphere.audio.set', { assetId: tracks.oneShot, loop: false, volume: 0.7 });
     const oneShot = (await sent).state;
-    // The vibe's track is next, so the players may load it ahead.
-    expect(oneShot).toMatchObject({ source: 'track', assetId: tracks.oneShot, loop: false, nextAssetId: tracks.vibe, title: 'oneShot' });
+    // Nothing is next: a period's track is not played, so no player may load it ahead.
+    expect(oneShot).toMatchObject({ source: 'track', assetId: tracks.oneShot, loop: false, nextAssetId: null, title: 'oneShot' });
 
     gm.disconnect();
     sent = waitForEvent<StatePayload>(p1, 'atmosphere.state');
     p2.emit('atmosphere.track.ended', { version: oneShot.version, assetId: tracks.oneShot });
-    expect((await sent).state).toMatchObject({ source: 'vibe', assetId: tracks.vibe, loop: true, volume: 0.7 });
+    expect((await sent).state).toMatchObject({ source: null, assetId: null, volume: 0.7 });
     gm = await server.connectAndAuth(await server.loginAs(userIds[0]), campaignId);
   });
 });
@@ -355,7 +355,7 @@ describe('a YouTube video', () => {
     await expectNoEvent(p1, 'atmosphere.state', 300);
   });
 
-  it('hands over to the vibe\'s track when it ends or the GM skips it', async () => {
+  it('goes quiet when it ends or the GM skips it, never playing a period\'s old track', async () => {
     await prisma.campaign.update({
       where: { id: campaignId },
       data: { currentVibe: 'Night', vibeSettings: { enabled: true, periods: [{ name: 'Night', hue: '#223366', filter: 'none', audio: tracks.vibe }] } },
@@ -364,11 +364,11 @@ describe('a YouTube video', () => {
     let sent = waitForEvent<StatePayload>(p2, 'atmosphere.state');
     // p1: p2 has sent as many reports as one page may in ten seconds.
     p1.emit('atmosphere.track.ended', { version: playing.version, videoId: VIDEO });
-    expect((await sent).state).toMatchObject({ source: 'vibe', assetId: tracks.vibe, videoId: null, loop: true });
+    expect((await sent).state).toMatchObject({ source: null, assetId: null, videoId: null });
 
     await playVideo();
     sent = waitForEvent<StatePayload>(p1, 'atmosphere.state');
     gm.emit('atmosphere.control', { action: 'next' });
-    expect((await sent).state).toMatchObject({ source: 'vibe', assetId: tracks.vibe, videoId: null });
+    expect((await sent).state).toMatchObject({ source: null, assetId: null, videoId: null });
   });
 });

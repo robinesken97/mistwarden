@@ -2,7 +2,7 @@
 /**
  * A mood put in force through atmosphere.control: its tint, its weather and
  * its playlist land in one write of the now-playing state, every member is
- * sent them, a player cannot do it, and a vibe switch ends the mood's tint.
+ * sent them, a player cannot do it, and a switch of the time of day leaves it.
  *
  * Requires PostgreSQL at DATABASE_URL.
  */
@@ -143,14 +143,20 @@ describe('putting a mood in force', () => {
     expect((await stored()).atmosphereEffect).toBe('mist');
   });
 
-  it('is ended by a switch of the vibe, which brings its own tint', async () => {
-    await activate(moods.storm);
-    const sent = waitForEvent<StatePayload>(p1, 'atmosphere.state');
-    gm.emit('vibe.update', { period: 'night' });
-    expect((await sent).state.mood).toBeNull();
-    // The period has no track, so the switch then stops the music too; let that state pass.
-    await new Promise((r) => setTimeout(r, 400));
-    expect((await stored()).atmosphereAudio).toMatchObject({ mood: null, assetId: null });
+  it('stays through a switch of the time of day, music and all, even to a period with an old track', async () => {
+    const day = { name: 'day', hue: '#FFFACD', filter: 'none', audio: tracks[1] };
+    await prisma.campaign.update({ where: { id: campaignId }, data: { vibeSettings: { ...PERIODS, periods: [...PERIODS.periods, day] } } });
+    await activate(moods.crypt);
+    const { state } = await activate(moods.storm);
+    expect(state).toMatchObject({ mood: { id: moods.storm }, source: 'playlist', assetId: tracks[0] });
+    const switched = waitForEvent(p1, 'vibe.updated');
+    const unchanged = expectNoEvent(p1, 'atmosphere.state', 600);
+    gm.emit('vibe.update', { period: 'day' });
+    await switched;
+    await unchanged;
+    const after = await stored();
+    expect(after.atmosphereAudio).toEqual(state);
+    expect(after.currentVibe).toBe('day');
   });
 
   it('refuses a player, and a mood of another campaign, and nothing is stored', async () => {

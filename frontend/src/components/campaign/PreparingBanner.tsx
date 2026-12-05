@@ -133,7 +133,7 @@ export default function PreparingBanner() {
   const help = helpOpen && (
     <p id="preparing-what-reaches-the-table" className="basis-full text-xs">
       Edits to this map reach no player. The campaign's own controls still change every player's screen: the
-      Spirit Layer (opening it, its style, who is in the realm), Atmosphere, the vibe and the session controls.
+      Spirit Layer (opening it, its style, who is in the realm), Atmosphere, the time of day and the session controls.
     </p>
   );
   const confirm = (

@@ -46,27 +46,27 @@ describe('VibeTracker while the tracker is off', () => {
 
   it('offers no period buttons and tells the GM how to turn it on', () => {
     render(<VibeTracker />);
-    expect(screen.queryByTitle('Set vibe to Day')).toBeNull();
-    expect(screen.getByText(/vibe tracker is off/i)).toBeTruthy();
+    expect(screen.queryByTitle('Set time of day to Day')).toBeNull();
+    expect(screen.getByText(/Time of Day is off/i)).toBeTruthy();
   });
 
   it('says nothing extra to a player', () => {
     mockState.userRole = 'PLAYER' as CampaignRole;
     render(<VibeTracker />);
-    expect(screen.queryByTitle('Set vibe to Day')).toBeNull();
-    expect(screen.queryByText(/vibe tracker is off/i)).toBeNull();
+    expect(screen.queryByTitle('Set time of day to Day')).toBeNull();
+    expect(screen.queryByText(/Time of Day is off/i)).toBeNull();
   });
 
   it('offers the buttons when the tracker is on', () => {
     mockState.campaign = { id: 'c1', vibeSettings: { enabled: true, periods: [day] } };
     render(<VibeTracker />);
-    expect(screen.getByTitle('Set vibe to Day')).toBeTruthy();
+    expect(screen.getByTitle('Set time of day to Day')).toBeTruthy();
   });
 
   it('treats settings without the flag as on, like the server', () => {
     mockState.campaign = { id: 'c1', vibeSettings: { periods: [day] } };
     render(<VibeTracker />);
-    expect(screen.getByTitle('Set vibe to Day')).toBeTruthy();
+    expect(screen.getByTitle('Set time of day to Day')).toBeTruthy();
   });
 });
 
