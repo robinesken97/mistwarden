@@ -32,10 +32,11 @@ beforeAll(() => {
 });
 
 describe('Create Map → Upload New', () => {
-  it('offers the map picture and the spirit layer picture a choice of Personal or this campaign', () => {
+  it('offers the map picture, the spirit layer picture and the night picture a choice of Personal or this campaign', () => {
     render(<CreateMapModal isOpen campaignId="campaign-1" onClose={vi.fn()} onCreated={vi.fn()} />);
     const targets = screen.getAllByTestId('upload-target').map((t) => t.textContent);
     expect(targets).toEqual([
+      'scope not locked|campaign not locked|campaign-1',
       'scope not locked|campaign not locked|campaign-1',
       'scope not locked|campaign not locked|campaign-1',
     ]);

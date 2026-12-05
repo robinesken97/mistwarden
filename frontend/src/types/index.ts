@@ -649,6 +649,8 @@ export interface VibePeriod {
   hue: string;
   filter: string;
   audio?: string | null;
+  /** Which of a map's pictures it shows; left out by periods stored before it existed (utils/periodPicture.ts). */
+  picture?: 'day' | 'night';
 }
 
 /**
@@ -907,6 +909,8 @@ export interface CampaignMap {
   imageUrl: string;
   baseLayerUrl: string;
   spiritLayerUrl: string | null;
+  /** Drawn instead of imageUrl, the same pixel size, while the time of day shows the night picture; null for none. */
+  nightImageUrl?: string | null;
   width: number;
   height: number;
   /** Pixels between neighbouring cell centres, squares and hexes alike; not necessarily whole. */
@@ -1391,6 +1395,7 @@ export interface CreateMapRequest {
   /** For a map drawn in CozyVTT: the colour it is made in, as #rrggbb. */
   drawnBackground?: string;
   spiritLayerUrl?: string;
+  nightImageUrl?: string;
 }
 
 export interface UpdateMapRequest {
@@ -1405,6 +1410,7 @@ export interface UpdateMapRequest {
   diagonalRule?: 'flat' | 'alternating';
   imageUrl?: string;
   spiritLayerUrl?: string | null;
+  nightImageUrl?: string | null;
   lightingEnabled?: boolean;
   fogEnabled?: boolean;
   globalIllumination?: boolean;

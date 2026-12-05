@@ -27,6 +27,7 @@ interface MapRow {
   gridType?: string; gridOffsetX?: number; gridOffsetY?: number; snapTokens?: boolean;
   lightingEnabled?: boolean; fogEnabled?: boolean; globalIllumination?: boolean; explorationEnabled?: boolean;
   gridColor?: string; gridOpacity?: number; gridLineWidth?: number; isTemplate?: boolean; folder?: string | null; pinnedAt?: string | null;
+  nightImageUrl?: string | null;
   tokens?: TokenRow[]; wallSegments?: WallRow[]; lights?: LightRow[];
 }
 interface Campaign { id: string; name: string; userRole: string; currentMapId: string | null; useCreatureSize?: boolean; memberships: Member[]; maps: MapRow[] }
@@ -206,7 +207,7 @@ export function registerTools(server: McpServer, ctx: Context): string[] {
     };
   }, true);
 
-  tool('list_maps', 'List the maps of a campaign in the order of the Scenes panel (scenes, then templates; the top level, then each folder) with size (squares), grid size (map pixels per square), whether players see it now, whether it is a scene template (isTemplate; never shown to players), its folder (null at the top level) and position there (0 first), whether it is pinned to the top of the Scenes panel (pinned), and whether this server created it.', { campaignId: campaignIdArg }, async ({ campaignId }) => {
+  tool('list_maps', 'List the maps of a campaign in the order of the Scenes panel (scenes, then templates; the top level, then each folder) with size (squares), grid size (map pixels per square), whether players see it now, whether it is a scene template (isTemplate; never shown to players), its folder (null at the top level) and position there (0 first), whether it is pinned to the top of the Scenes panel (pinned), whether it has a night picture (hasNightPicture), and whether this server created it.', { campaignId: campaignIdArg }, async ({ campaignId }) => {
     const { campaign, manifest } = await campaignAsGm(ctx, campaignId);
     const { maps } = await ctx.api.json<{ maps: MapRow[] }>('GET', `/api/campaigns/${campaignId}/maps`);
     const positions = placesIn(maps, (m) => `${m.isTemplate ?? false}/${m.folder ?? ''}`);
@@ -214,7 +215,7 @@ export function registerTools(server: McpServer, ctx: Context): string[] {
       id: m.id, name: m.name, width: m.width, height: m.height, gridSize: m.gridSize,
       gridType: m.gridType ?? 'square', gridOffsetX: m.gridOffsetX ?? 0, gridOffsetY: m.gridOffsetY ?? 0, snapTokens: m.snapTokens ?? true,
       pixelWidth: m.width * m.gridSize, pixelHeight: m.height * m.gridSize,
-      current: m.id === campaign.currentMapId, isTemplate: m.isTemplate ?? false, folder: m.folder ?? null, position: positions[i], pinned: m.pinnedAt != null, createdByThisServer: manifest.has('map', m.id),
+      current: m.id === campaign.currentMapId, isTemplate: m.isTemplate ?? false, folder: m.folder ?? null, position: positions[i], pinned: m.pinnedAt != null, hasNightPicture: m.nightImageUrl != null, createdByThisServer: manifest.has('map', m.id),
     }));
   }, true);
 
@@ -231,7 +232,7 @@ export function registerTools(server: McpServer, ctx: Context): string[] {
       id: map.id, name: map.name, width: map.width, height: map.height, gridSize: map.gridSize, feetPerSquare: map.feetPerSquare,
       gridType: map.gridType ?? 'square', gridOffsetX: map.gridOffsetX ?? 0, gridOffsetY: map.gridOffsetY ?? 0, snapTokens: map.snapTokens ?? true,
       pixelWidth: map.width * map.gridSize, pixelHeight: map.height * map.gridSize,
-      current: map.id === campaign.currentMapId, isTemplate: map.isTemplate ?? false, createdByThisServer: manifest.has('map', map.id),
+      current: map.id === campaign.currentMapId, isTemplate: map.isTemplate ?? false, hasNightPicture: map.nightImageUrl != null, createdByThisServer: manifest.has('map', map.id),
       settings: { lightingEnabled: map.lightingEnabled, fogEnabled: map.fogEnabled, globalIllumination: map.globalIllumination, explorationEnabled: map.explorationEnabled },
       gridLook: gridLookOf(map),
       tokens: (map.tokens ?? []).map((t) => tokenSummary(t, map)),
@@ -279,9 +280,11 @@ export function registerTools(server: McpServer, ctx: Context): string[] {
 
   tool('create_map_from_image', `Create a map (GM-only until shown) from a local picture under MISTWARDEN_MCP_FILE_ROOT (PNG, JPEG, WebP).
 Give the grid as gridPx (pixels of the ORIGINAL picture per square) or squaresAcross (number of squares across the picture). The map size in squares is computed from the original picture, so the map-pixel frame equals the original picture's pixels when the picture divides evenly: wall and light coordinates can be read straight off the source file, even though the server shrinks pictures larger than its MAP_PICTURE_MAX_SIDE setting (4096 px by default) on a side for storage.
+A night picture (nightPath) is shown instead of the picture while the time of day is a night period; it must have exactly the picture's pixel width and height.
 Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already used by a map in this campaign unless allowDuplicate is true. ${BACKUP_FIRST}`, {
     campaignId: campaignIdArg,
     path: z.string().describe('Picture path, relative to MISTWARDEN_MCP_FILE_ROOT or absolute inside it.'),
+    nightPath: z.string().optional().describe('Night picture path, as path; the same pixel size as the picture.'),
     name: z.string().min(1).max(200),
     gridPx: z.number().positive().optional().describe('Source-picture pixels per square.'),
     squaresAcross: z.number().int().positive().optional().describe('Squares across the picture (used when gridPx is not given).'),
@@ -294,17 +297,25 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     const { file, bytes } = await readLocal(ctx, a.path);
     const info = pictureInfo(bytes);
     const grid = gridForPicture(info.width, info.height, { gridPx: a.gridPx, squaresAcross: a.squaresAcross });
+    // Read and compared before anything is uploaded, so a mismatch leaves nothing behind.
+    const night = a.nightPath === undefined ? null : await readLocal(ctx, a.nightPath);
+    const nightInfo = night && pictureInfo(night.bytes);
+    if (nightInfo && (nightInfo.width !== info.width || nightInfo.height !== info.height)) {
+      throw new Error(`The night picture is ${nightInfo.width} x ${nightInfo.height} pixels, the picture ${info.width} x ${info.height}: they must be the same size.`);
+    }
     const asset = await uploadPicture(ctx, a.campaignId, 'MAP', a.name, file, bytes, info.mime);
     await manifest.add('asset', [asset.id]);
+    const nightAsset = night && nightInfo ? await uploadPicture(ctx, a.campaignId, 'MAP', `${a.name} (night)`, night.file, night.bytes, nightInfo.mime) : null;
+    if (nightAsset) await manifest.add('asset', [nightAsset.id]);
     const { mapPictureMaxSide } = await ctx.api.json<{ mapPictureMaxSide: number }>('GET', '/api/config');
     const { map } = await ctx.api.json<{ map: MapRow }>('POST', `/api/campaigns/${a.campaignId}/maps`, {
-      json: { name: a.name, imageUrl: asset.id, width: grid.width, height: grid.height, gridSize: grid.gridSize, feetPerSquare: a.feetPerSquare, folder: a.folder, position: a.position },
+      json: { name: a.name, imageUrl: asset.id, ...(nightAsset ? { nightImageUrl: nightAsset.id } : {}), width: grid.width, height: grid.height, gridSize: grid.gridSize, feetPerSquare: a.feetPerSquare, folder: a.folder, position: a.position },
     });
     await manifest.add('map', [map.id]);
     return {
       mapId: map.id, name: map.name, width: map.width, height: map.height, gridSize: map.gridSize,
       pixelWidth: map.width * map.gridSize, pixelHeight: map.height * map.gridSize,
-      originalPicture: { width: info.width, height: info.height },
+      originalPicture: { width: info.width, height: info.height }, hasNightPicture: nightAsset !== null,
       storedPictureShrunk: Math.max(info.width, info.height) > mapPictureMaxSide,
       note: grid.exact ? 'Map pixels equal the original picture pixels.' : 'The picture does not divide evenly into squares: map pixels differ slightly from picture pixels (the picture is stretched to the map).',
     };
@@ -365,17 +376,25 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     gridOpacity: z.number().min(0.1).max(1).optional().describe('How opaque the grid is, 0.1 to 1 (default 0.4).'),
     gridLineWidth: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional().describe('Grid line width on screen: 1 thin, 2 medium (default), 3 thick.'),
     pinned: z.boolean().optional().describe('Pin the scene to the top of the GM\'s Scenes panel (true) or unpin it (false). At most 6 pinned per campaign; a template cannot be pinned.'),
+    nightPicturePath: z.string().nullable().optional().describe('A local picture under MISTWARDEN_MCP_FILE_ROOT to show instead of the map\'s picture while the time of day is a night period, exactly as many pixels wide and high as the map\'s stored picture; null removes the night picture.'),
     ...folderArgs,
-  }, async ({ campaignId, mapId, ...changes }) => {
+  }, async ({ campaignId, mapId, nightPicturePath, ...changes }) => {
     const { campaign, manifest } = await campaignAsGm(ctx, campaignId);
     assertEditable(manifest, 'map', mapId, ctx.settings.allowAnyEdit);
     assertNotLive(ctx.settings, campaign.currentMapId, mapId);
-    const { map } = await ctx.api.json<{ map: MapRow }>('PUT', `/api/campaigns/${campaignId}/maps/${mapId}`, { json: changes });
+    let nightImageUrl: string | null | undefined = nightPicturePath === null ? null : undefined;
+    if (nightPicturePath) {
+      const { file, bytes } = await readLocal(ctx, nightPicturePath);
+      const asset = await uploadPicture(ctx, campaignId, 'MAP', `${path.basename(file, path.extname(file))} (night)`.slice(0, 200), file, bytes, pictureInfo(bytes).mime);
+      await manifest.add('asset', [asset.id]);
+      nightImageUrl = asset.id;
+    }
+    const { map } = await ctx.api.json<{ map: MapRow }>('PUT', `/api/campaigns/${campaignId}/maps/${mapId}`, { json: { ...changes, ...(nightImageUrl !== undefined ? { nightImageUrl } : {}) } });
     return {
       id: map.id, name: map.name, width: map.width, height: map.height, gridSize: map.gridSize, gridType: map.gridType ?? 'square',
       gridOffsetX: map.gridOffsetX ?? 0, gridOffsetY: map.gridOffsetY ?? 0,
       lightingEnabled: map.lightingEnabled, fogEnabled: map.fogEnabled, globalIllumination: map.globalIllumination, explorationEnabled: map.explorationEnabled, snapTokens: map.snapTokens ?? true,
-      gridLook: gridLookOf(map), folder: map.folder ?? null, pinned: map.pinnedAt != null,
+      gridLook: gridLookOf(map), folder: map.folder ?? null, pinned: map.pinnedAt != null, hasNightPicture: map.nightImageUrl != null,
     };
   });
 
@@ -1169,7 +1188,7 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
       name: z.string().min(1).max(200).optional(), description: z.string().max(5000).nullable().optional(),
       status: z.enum(['PREPARATION', 'COMPLETED', 'ARCHIVED']).optional(), playersMayDraw: z.boolean().optional(), useCreatureSize: z.boolean().optional(),
       chatCooldownEnabled: z.boolean().optional(), chatCooldownSeconds: z.number().int().min(1).max(300).optional(),
-      vibeSettings: z.object({ enabled: z.boolean().optional(), periods: z.array(z.object({ name: z.string(), hue: z.string(), filter: z.string(), audio: z.string().nullable().optional() })).min(1) }).passthrough().optional(),
+      vibeSettings: z.object({ enabled: z.boolean().optional(), periods: z.array(z.object({ name: z.string(), hue: z.string(), filter: z.string(), audio: z.string().nullable().optional(), picture: z.enum(['day', 'night']).optional().describe('Which picture the period shows: a map\'s night picture (where it has one; else its picture under this period\'s tint) or its picture. Left out: night for a period named "night", day otherwise.') })).min(1) }).passthrough().optional(),
     }, async ({ campaignId, name, description, status, playersMayDraw, useCreatureSize, chatCooldownEnabled, chatCooldownSeconds, vibeSettings }) => {
       // Only these fields: no game system, no spirit layer, nothing about members.
       const { campaign } = await put(`/api/campaigns/${campaignId}`, { name, description, status, playersMayDraw, useCreatureSize, chatCooldownEnabled, chatCooldownSeconds, vibeSettings });

@@ -2,7 +2,7 @@
  * Migration Script: Normalize Asset URLs
  *
  * This script updates all asset URL fields in the database to use the full path format:
- * - Maps: imageUrl, baseLayerUrl, spiritLayerUrl
+ * - Maps: imageUrl, baseLayerUrl, spiritLayerUrl, nightImageUrl
  * - Tokens: imageUrl (in map.tokens JSON array)
  * - Characters: tokenImageUrl
  *
@@ -35,13 +35,17 @@ async function migrateAssetUrls() {
       const needsUpdate =
         (map.imageUrl && !map.imageUrl.startsWith('/api/')) ||
         (map.baseLayerUrl && !map.baseLayerUrl.startsWith('/api/')) ||
-        (map.spiritLayerUrl && !map.spiritLayerUrl.startsWith('/api/'));
+        (map.spiritLayerUrl && !map.spiritLayerUrl.startsWith('/api/')) ||
+        (map.nightImageUrl && !map.nightImageUrl.startsWith('/api/'));
 
       if (needsUpdate) {
         const normalizedImageUrl = normalizeAssetUrl(map.imageUrl, 'maps') || undefined;
         const normalizedBaseLayerUrl = normalizeAssetUrl(map.baseLayerUrl, 'maps') || undefined;
         const normalizedSpiritLayerUrl = map.spiritLayerUrl
           ? normalizeAssetUrl(map.spiritLayerUrl, 'maps') || undefined
+          : undefined;
+        const normalizedNightImageUrl = map.nightImageUrl
+          ? normalizeAssetUrl(map.nightImageUrl, 'maps') || undefined
           : undefined;
 
         await prisma.map.update({
@@ -50,6 +54,7 @@ async function migrateAssetUrls() {
             ...(normalizedImageUrl && { imageUrl: normalizedImageUrl }),
             ...(normalizedBaseLayerUrl && { baseLayerUrl: normalizedBaseLayerUrl }),
             ...(normalizedSpiritLayerUrl && { spiritLayerUrl: normalizedSpiritLayerUrl }),
+            ...(normalizedNightImageUrl && { nightImageUrl: normalizedNightImageUrl }),
           },
         });
 

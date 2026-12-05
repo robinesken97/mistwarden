@@ -240,6 +240,8 @@ export function prepareMap(raw: unknown, ctx: MapContext): PreparedMap | null {
   };
   const imageUrl = picture(map.imageAssetRef, 'picture') || '';
   const spiritLayerUrl = picture(map.spiritLayerAssetRef, 'spirit layer picture');
+  // A night picture goes with the map's picture, drawn in its place: none without one.
+  const nightImageUrl = imageUrl ? picture(map.nightPictureAssetRef, 'night picture') : null;
   return {
     tokenCount: tokens.length,
     drawings,
@@ -249,6 +251,7 @@ export function prepareMap(raw: unknown, ctx: MapContext): PreparedMap | null {
       imageUrl,
       baseLayerUrl: imageUrl,
       spiritLayerUrl,
+      nightImageUrl,
       width: map.width,
       height: map.height,
       gridSize: map.gridSize,

@@ -815,7 +815,7 @@ Token movement is broadcast to everyone in real time — your party can watch yo
 
 ### Time of Day
 
-**Time of Day**, in the **Session** tab, shows the time of day the GM has set for the scene: dawn, day, dusk and night by default, or periods the GM has named. Each one tints the whole map with its own colour filter, and the header shows which is current.
+**Time of Day**, in the **Session** tab, shows the time of day the GM has set for the scene: dawn, day, dusk and night by default, or periods the GM has named. Each one tints the whole map with its own colour filter, and the header shows which is current. A scene can also have a night picture of its own: at night you then see that picture instead of the day one, without a tint over it.
 
 It's your GM's way of setting the tone without breaking the narrative.
 

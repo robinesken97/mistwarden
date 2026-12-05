@@ -65,6 +65,7 @@ export default function CreateMapModal({
   // Asset selection
   const [mapAssetId, setMapAssetId] = useState<string | null>(null);
   const [spiritAssetId, setSpiritAssetId] = useState<string | null>(null);
+  const [nightAssetId, setNightAssetId] = useState<string | null>(null);
 
   // Map metadata
   const [name, setName] = useState('');
@@ -102,6 +103,7 @@ export default function CreateMapModal({
       setBackground(DRAWN_MAP_BACKGROUND);
       setMapAssetId(null);
       setSpiritAssetId(null);
+      setNightAssetId(null);
       setName('');
       setWidth(20);
       setHeight(20);
@@ -240,6 +242,7 @@ export default function CreateMapModal({
         // A hex map always snaps; the server keeps it so whatever is sent.
         snapTokens: gridType === 'square' ? snapTokens : true,
         ...(spiritAssetId ? { spiritLayerUrl: spiritAssetId } : {}),
+        ...(nightAssetId ? { nightImageUrl: nightAssetId } : {}),
       };
       const map = await mapService.createMap(campaignId, data);
       onCreated(map);
@@ -338,6 +341,20 @@ export default function CreateMapModal({
                 onSelect={handleSpiritAssetSelect}
                 campaignOption={campaignId}
               />
+
+              {/* Night picture, uploaded the same way */}
+              <div>
+                <AssetPicker
+                  label="Night Picture (optional)"
+                  type={AssetType.MAP}
+                  searchPlaceholder="Search maps..."
+                  emptyMessage="No map assets found. Upload a map image to get started."
+                  selectedAssetId={nightAssetId}
+                  onSelect={(asset) => setNightAssetId(asset?.id ?? null)}
+                  campaignOption={campaignId}
+                />
+                <p className="mt-1 text-xs text-ink-muted">Shown instead of the map image while the time of day is a night period. It must be exactly as many pixels wide and high as the map image.</p>
+              </div>
               </>)}
 
               {/* Map Name */}

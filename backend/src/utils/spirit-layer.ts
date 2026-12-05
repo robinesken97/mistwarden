@@ -811,6 +811,8 @@ export function lightRemovalSentTo(
 export const MAP_FIELDS_SENT_TO_EVERYONE = [
   'id', 'campaignId', 'name', 'imageUrl', 'baseLayerUrl', 'width', 'height', 'gridSize', 'gridType', 'gridOffsetX', 'gridOffsetY', 'feetPerSquare', 'diagonalRule', 'snapTokens',
   'drawnBackground', 'gridColor', 'gridOpacity', 'gridLineWidth', 'lightingEnabled', 'fogEnabled', 'globalIllumination', 'explorationEnabled', 'isTemplate', 'createdAt', 'updatedAt',
+  // Every member draws it at night, so every member is sent it (a player only ever gets the table's map).
+  'nightImageUrl',
 ] as const satisfies readonly (keyof MapRow)[];
 
 /** Decided for each recipient by filterMapData; MapFieldsDecided says what each may be. */

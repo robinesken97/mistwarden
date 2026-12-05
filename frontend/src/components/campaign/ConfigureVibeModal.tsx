@@ -7,7 +7,7 @@
  * Saves to PUT /api/campaigns/:id/vibe — backend validates and persists.
  */
 
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useId } from 'react';
 import { Plus, Trash2, RotateCcw, Clock } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import Toast, { useToast } from '@/components/Toast';
@@ -17,17 +17,21 @@ import { Button, DIALOG_ACTIONS, Modal } from '@/components/ui';
 import { cn } from '@/utils/cn';
 import { apiErrorMessage, errorSummary } from '@/utils/errors';
 import { CAMPAIGN_LIMITS } from '@/constants/campaignLimits';
+import ChoiceSegments from '@/components/ui/ChoiceSegments';
+import { periodPicture } from '@/utils/periodPicture';
 
 // ============================================
 // Default presets (mirrors backend vibe-presets.ts)
 // ============================================
 
 const DEFAULT_PERIODS: VibePeriod[] = [
-  { name: 'dawn', hue: '#FFB88C', filter: 'brightness(0.9) saturate(1.1)', audio: null },
-  { name: 'day',  hue: '#FFFACD', filter: 'brightness(1.0) saturate(1.0)', audio: null },
-  { name: 'dusk', hue: '#FF9966', filter: 'brightness(0.85) saturate(1.3) hue-rotate(10deg)', audio: null },
-  { name: 'night', hue: '#1A1A2E', filter: 'brightness(0.6) saturate(0.7) contrast(1.1)', audio: null },
+  { name: 'dawn', hue: '#E8B4C8', filter: 'brightness(0.92) saturate(0.95) hue-rotate(-5deg)', audio: null, picture: 'day' },
+  { name: 'day',  hue: '#FFFFFF', filter: 'brightness(1.0) saturate(1.0)', audio: null, picture: 'day' },
+  { name: 'dusk', hue: '#FF9966', filter: 'brightness(0.85) saturate(1.1)', audio: null, picture: 'day' },
+  { name: 'night', hue: '#1A1A2E', filter: 'brightness(0.6) saturate(0.7) contrast(1.1)', audio: null, picture: 'night' },
 ];
+
+const PICTURE_CHOICES = [['day', 'Day'], ['night', 'Night']] as const;
 
 // ============================================
 // Filter string helpers
@@ -76,6 +80,7 @@ interface PeriodEditorProps {
 
 function PeriodEditor({ period, index, canDelete, onChange, onDelete }: PeriodEditorProps) {
   const filterVals = parseFilter(period.filter ?? '');
+  const pictureHelpId = useId();
 
   const updateFilterVal = (key: keyof FilterValues, val: number) => {
     const updated = { ...filterVals, [key]: val };
@@ -105,6 +110,20 @@ function PeriodEditor({ period, index, canDelete, onChange, onDelete }: PeriodEd
         >
           <Trash2 className="w-4 h-4" />
         </button>
+      </div>
+
+      {/* Which picture of a map it shows */}
+      <div>
+        <ChoiceSegments
+          label="Map picture"
+          value={periodPicture(period)}
+          options={PICTURE_CHOICES}
+          onChange={(picture) => onChange(index, { ...period, picture })}
+          describedBy={pictureHelpId}
+        />
+        <p id={pictureHelpId} className="mt-1 text-xs text-ink-muted">
+          Night shows a map&apos;s night picture without this tint; a map without one shows its picture under the tint.
+        </p>
       </div>
 
       {/* Hue color + preview */}
@@ -263,7 +282,7 @@ export default function ConfigureVibeModal({ onClose }: ConfigureVibeModalProps)
   const handleAddPeriod = () => {
     setPeriods((prev) => [
       ...prev,
-      { name: `Period ${prev.length + 1}`, hue: '#AABBCC', filter: 'brightness(1.0) saturate(1.0)', audio: null },
+      { name: `Period ${prev.length + 1}`, hue: '#AABBCC', filter: 'brightness(1.0) saturate(1.0)', audio: null, picture: 'day' },
     ]);
   };
 
@@ -317,6 +336,7 @@ export default function ConfigureVibeModal({ onClose }: ConfigureVibeModalProps)
         ...p,
         name: p.name.trim(),
         filter: p.filter || 'brightness(1.0) saturate(1.0)',
+        picture: periodPicture(p),
         // A period no longer plays a track, so an old one is dropped on save
         // (it could also be gone, and the server would refuse the save).
         audio: null,
