@@ -18,7 +18,7 @@ import {
   sheetNameFor,
 } from '../validators/game-systems';
 import { CreateCharacterSchema, UpdateCharacterSchema } from '../validators/characters';
-import { dropUnknownLinks, refuseUnknownLinks, withoutHiddenLinks } from '../services/itemLinks';
+import { dropLinksOnMove, dropUnknownLinks, refuseUnknownLinks, withoutHiddenLinks } from '../services/itemLinks';
 import { TOKEN_IMAGE_NOT_A_TOKEN_PICTURE_MESSAGE, TokenSightRadiusSchema } from '../validators/tokens';
 import { broadcastToCampaign, emitCharacterUpdated, getSocketInstance } from '../websocket/utils';
 import { broadcastMapData } from '../websocket/shared';
@@ -1227,7 +1227,10 @@ router.post('/:id/assign', authenticated, async (req: AuthenticatedRequest, res:
       const fromCampaignId = held?.campaignId ?? null;
       if (fromCampaignId && fromCampaignId !== campaignId) await removeFromMemberCharacters(tx, userId, fromCampaignId, id);
       await addToMemberCharacters(tx, userId, campaignId, id);
-      if (fromCampaignId !== campaignId) await clearGmNotes(tx, id);
+      if (fromCampaignId !== campaignId) {
+        await clearGmNotes(tx, id);
+        await dropLinksOnMove(tx, id, campaignId, { userId, isGm: membership.role === 'GM' });
+      }
       const updatedCharacter = await tx.character.update({
         where: { id },
         data: { campaignId },

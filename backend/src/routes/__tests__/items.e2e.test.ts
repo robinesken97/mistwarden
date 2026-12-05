@@ -274,11 +274,35 @@ describe('a hidden item, and giving items', () => {
     expect((await player.agent.put(`/api/characters/${hero.id}`).send({ data: sheet(current.inventory) })).status).toBe(200);
   });
 
+  it('copies an imported item\'s stats into the row, never its description, which the player may not read', async () => {
+    const res = await gm.agent.post(`/api/campaigns/${campaignId}/characters/${otherHero.id}/inventory`).send({ itemId: lanternId, quantity: 1 });
+    expect(res.status).toBe(200);
+    const stored = (await prisma.character.findUniqueOrThrow({ where: { id: otherHero.id } })).data as { inventory: Array<Record<string, unknown>> };
+    const row = stored.inventory.find((r) => r.libraryItemId === lanternId)!;
+    expect(row).toMatchObject({ name: expect.stringMatching(/moss-king/i), quantity: 1 });
+    expect(JSON.stringify(row)).not.toMatch(/glows/i);
+    expect(JSON.stringify(res.body)).not.toMatch(/glows/i);
+  });
+
   it('refuses a gift the sheet\'s list has no room for', async () => {
     const full = Array.from({ length: 500 }, (_, i) => ({ name: `Pebble ${i}` }));
     await prisma.character.update({ where: { id: otherHero.id }, data: { data: sheet(full) } });
     const res = await gm.agent.post(`/api/campaigns/${campaignId}/characters/${otherHero.id}/inventory`).send({ itemId: lanternId, quantity: 1 });
     expect(res.status).toBe(400);
     expect(res.body.message).toMatch(/at most 500/);
+  });
+
+  it('leaves the last campaign\'s links behind when a character moves to another campaign, keeping the rows', async () => {
+    const traveller = await heroOf(player.id, campaignId, [
+      { name: 'Key', libraryItemId: secretId, libraryAppliedId: secretId },
+      { name: 'Lantern', libraryItemId: lanternId, libraryAppliedId: lanternId },
+    ]);
+    const elsewhere = await campaignOf(gm.id);
+    await prisma.campaignMembership.create({ data: { userId: player.id, campaignId: elsewhere, role: 'PLAYER', characterIds: [] } });
+    const moved = await player.agent.post(`/api/characters/${traveller.id}/assign`).send({ campaignId: elsewhere });
+    expect(moved.status).toBe(200);
+    const stored = (await prisma.character.findUniqueOrThrow({ where: { id: traveller.id } })).data as { inventory: Array<Record<string, unknown>> };
+    expect(stored.inventory[0]).toEqual({ name: 'Key' });
+    expect(stored.inventory[1]).toMatchObject({ name: 'Lantern', libraryItemId: lanternId, libraryAppliedId: lanternId });
   });
 });

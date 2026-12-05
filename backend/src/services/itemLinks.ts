@@ -19,6 +19,7 @@
 
 import type { GameSystem, Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
+import { toJson } from '../utils/prisma-json';
 
 export interface ItemReader {
   userId: string;
@@ -143,8 +144,10 @@ export async function dropUnknownLinks(gameSystem: GameSystem | null, campaignId
       select: { id: true },
     })).map((r) => r.id))
     : new Set<string>();
+  let dropped = false;
   const keep = (row: unknown, keys: string[], known: Set<string>, fields: string[]) => {
     if (!isObject(row) || idsIn([row], keys).every((id) => known.has(id))) return row;
+    dropped = true;
     return Object.fromEntries(Object.entries(row).filter(([k]) => !fields.includes(k)));
   };
   const out: Record<string, unknown> = { ...data };
@@ -157,7 +160,20 @@ export async function dropUnknownLinks(gameSystem: GameSystem | null, campaignId
       spells: data.spellcasting.spells.map((r: unknown) => keep(r, ['librarySpellId', 'libraryAppliedId'], spellsFound, ['librarySpellId', 'libraryAppliedId', 'librarySyncedAt'])),
     };
   }
-  return out;
+  return dropped ? out : data;
+}
+
+/**
+ * A character going into a campaign keeps only the links its owner can use
+ * there: the last campaign's item ids mean nothing in this one, and one could
+ * name a hidden item here. Call it inside the transaction that moves it, the
+ * row locked.
+ */
+export async function dropLinksOnMove(tx: Prisma.TransactionClient, characterId: string, campaignId: string, owner: ItemReader): Promise<void> {
+  const character = await tx.character.findUnique({ where: { id: characterId }, select: { gameSystem: true, data: true } });
+  if (!character) return;
+  const kept = await dropUnknownLinks(character.gameSystem, campaignId, owner, character.data);
+  if (kept !== character.data) await tx.character.update({ where: { id: characterId }, data: { data: toJson(kept) } });
 }
 
 /**
