@@ -21,6 +21,7 @@ import type { VibeSettingsInput } from '../validators/campaigns';
 import { lastAmbientVolume, setCampaignAmbientAudio } from './atmosphereAudio';
 import { canReadAsset } from './permissions';
 import { replaceVibeSettingsKeepingLive } from './vibeSettingsColumn';
+import { retintMood } from './nowPlaying';
 
 /**
  * Why a period's track cannot be saved, or null when each can be. A period's
@@ -197,6 +198,8 @@ export async function switchVibe(io: Server, campaignId: string, actingUserId: s
     where: { id: campaignId },
     data: { currentVibe: vibePeriod.name },
   });
+  // The vibe brings its own tint, so a mood in force ends.
+  await retintMood(io, campaignId, actingUserId, null, null);
 
   // To all campaign members, the sender included for confirmation.
   io.to(campaignId).emit('vibe.updated', {

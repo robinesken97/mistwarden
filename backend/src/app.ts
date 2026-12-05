@@ -29,6 +29,7 @@ import campaignMacroRoutes from './routes/campaignMacros';
 import campaignDocumentRoutes from './routes/campaignDocuments';
 import campaignGalleryRoutes from './routes/campaignGallery';
 import campaignPlaylistRoutes from './routes/campaignPlaylists';
+import campaignMoodRoutes from './routes/campaignMoods';
 import campaignAiRoutes from './routes/campaignAi';
 import userRoutes from './routes/users';
 import characterRoutes from './routes/characters';
@@ -246,6 +247,7 @@ export function createApp(options: AppOptions): express.Express {
   app.use('/api/campaigns', campaignDocumentRoutes);
   app.use('/api/campaigns', campaignGalleryRoutes);
   app.use('/api/campaigns', campaignPlaylistRoutes);
+  app.use('/api/campaigns', campaignMoodRoutes);
   app.use('/api/campaigns', campaignAiRoutes);
 
   // Characters

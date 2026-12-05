@@ -23,6 +23,8 @@ import { readJsonObject } from '../utils/prisma-json';
 import { findVibePeriod, normalizeVibeSettings } from '../utils/vibe-presets';
 import { vibePeriodAudioAssetId } from '../utils/vibeAudio';
 import { canReadAsset } from './permissions';
+import { HEX_COLOR_PATTERN } from '../utils/styleAllowlists';
+import { ATMOSPHERE_EFFECTS } from './atmosphereAudio';
 import logger from '../utils/logger';
 
 export type NowPlayingSource = 'track' | 'playlist' | 'vibe';
@@ -55,6 +57,8 @@ export interface NowPlaying {
   loop: boolean;
   crossfadeSeconds: number;
   setBy: string | null;
+  /** The mood in force (its id and the map's tint), or none; its name stays with the GM. */
+  mood: { id: string; hue: string } | null;
 }
 
 export const DEFAULT_CROSSFADE_SECONDS = 4;
@@ -65,6 +69,11 @@ const EARLY_END_SLACK_SECONDS = 10;
 const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
 const finite = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+function readMood(v: unknown): NowPlaying['mood'] {
+  const m = v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+  return m && typeof m.id === 'string' && typeof m.hue === 'string' && HEX_COLOR_PATTERN.test(m.hue) ? { id: m.id, hue: m.hue } : null;
+}
 
 /** The stored value read as a state; the older {assetId, volume, loop} reads as a single track. */
 export function readNowPlaying(raw: unknown): NowPlaying {
@@ -90,6 +99,7 @@ export function readNowPlaying(raw: unknown): NowPlaying {
     loop: a.loop !== false,
     crossfadeSeconds: clamp(Math.round(finite(a.crossfadeSeconds) ?? DEFAULT_CROSSFADE_SECONDS), 0, MAX_CROSSFADE_SECONDS),
     setBy: str(a.setBy),
+    mood: readMood(a.mood),
   };
 }
 
@@ -98,7 +108,7 @@ function stopped(cur: NowPlaying, setBy: string | null = cur.setBy): NowPlaying 
   return {
     version: cur.version, assetId: null, title: null, source: null, playlistId: null, playlistName: null,
     trackId: null, order: [], trackIndex: 0, shuffle: false, nextAssetId: null, startedAt: 0, pausedAt: null, duration: null,
-    volume: cur.volume, loop: true, crossfadeSeconds: cur.crossfadeSeconds, setBy,
+    volume: cur.volume, loop: true, crossfadeSeconds: cur.crossfadeSeconds, setBy, mood: cur.mood,
   };
 }
 
@@ -118,13 +128,16 @@ async function load(campaignId: string): Promise<Loaded | null> {
   };
 }
 
-/** Write `next` only while the stored version is still `expected`. */
-async function store(campaignId: string, expected: number, next: NowPlaying): Promise<boolean> {
+/**
+ * Write `next` only while the stored version is still `expected`, with the
+ * other keys of the column in `also` (a mood's weather) in the same statement.
+ */
+async function store(campaignId: string, expected: number, next: NowPlaying, also: Record<string, unknown> = {}): Promise<boolean> {
   const written = await prisma.$executeRaw`
     UPDATE "Campaign"
     SET "vibeSettings" = jsonb_set(
           CASE WHEN jsonb_typeof("vibeSettings") = 'object' THEN "vibeSettings" ELSE '{}'::jsonb END,
-          '{atmosphereAudio}', ${JSON.stringify(next)}::jsonb, true),
+          '{atmosphereAudio}', ${JSON.stringify(next)}::jsonb, true) || ${JSON.stringify(also)}::jsonb,
         "updatedAt" = NOW()
     WHERE id = ${campaignId}
       AND COALESCE(CASE WHEN jsonb_typeof("vibeSettings"->'atmosphereAudio'->'version') = 'number'
@@ -360,6 +373,52 @@ export async function reorderPlaylist(io: Server, campaignId: string, playlistId
       ...cur, setBy: userId, playlistName: playlist.name, trackId: current?.id ?? cur.trackId,
       order, trackIndex: at, shuffle: playlist.shuffle, nextAssetId: next.assetId,
     };
+  });
+}
+
+// ── Moods ─────────────────────────────────────────────────────────
+
+/**
+ * Put a mood of the campaign in force, in one write: its tint, its weather,
+ * and its playlist from the start (one already playing goes on where it is).
+ * A mood without a playlist, or with none of its tracks playable, leaves the
+ * music as it is. Every member is sent atmosphere.state and the weather.
+ */
+export async function activateMood(io: Server, campaignId: string, userId: string, moodId: string): Promise<ControlOutcome> {
+  const mood = await prisma.atmosphereMood.findFirst({ where: { id: moodId, campaignId } });
+  if (!mood) return { ok: false, message: 'Mood not found' };
+  const effect = mood.effect && (ATMOSPHERE_EFFECTS as readonly string[]).includes(mood.effect) ? mood.effect : null;
+  const playlist = await loadPlaylist(campaignId, mood.playlistId, userId);
+  const playable = playlist && playlist.tracks.length > 0 ? playlist : null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const loaded = await load(campaignId);
+    if (!loaded) return { ok: false, message: 'Campaign not found' };
+    const cur = loaded.state;
+    const mine: NowPlaying = { ...cur, setBy: userId, mood: { id: mood.id, hue: mood.hue } };
+    const fresh = playable && !(cur.source === 'playlist' && cur.playlistId === playable.id)
+      ? playlistState({ ...stopped(mine, userId) }, playable, playOrder(playable.tracks.map((t) => t.id), playable.shuffle), 0, Date.now())
+      : null;
+    const stored = { ...(fresh ?? mine), version: cur.version + 1 };
+    if (await store(campaignId, cur.version, stored, { atmosphereEffect: effect })) {
+      announce(io, campaignId, stored);
+      io.to(campaignId).emit('atmosphere.effect.updated', { effect, setBy: userId, timestamp: new Date().toISOString() });
+      logger.info('atmosphere mood activated', { campaignId, moodId, userId });
+      return { ok: true, state: stored };
+    }
+  }
+  return { ok: false, message: 'The table changed meanwhile; try again' };
+}
+
+/**
+ * The mood in force changed its tint (`hue`) or ended (null). `moodId`
+ * limits it to that mood; without it, whichever is in force ends (a vibe
+ * switch, which brings its own tint).
+ */
+export async function retintMood(io: Server, campaignId: string, userId: string, moodId: string | null, hue: string | null): Promise<NowPlaying | null> {
+  return changeNowPlaying(io, campaignId, async (cur) => {
+    if (!cur.mood || (moodId !== null && cur.mood.id !== moodId)) return null;
+    if (hue === cur.mood.hue) return null;
+    return { ...cur, setBy: userId, mood: hue ? { id: cur.mood.id, hue } : null };
   });
 }
 

@@ -156,6 +156,7 @@ model User {
   mapAreas            MapArea[]
   documentLinks       CampaignDocument[]
   playlists           AtmospherePlaylist[]
+  moods               AtmosphereMood[]
 
   @@index([email])
 }
@@ -282,6 +283,11 @@ model Campaign {
   documentLinks      CampaignDocument[]
   galleryPictures    GalleryPicture[]
   playlists          AtmospherePlaylist[]
+  moods              AtmosphereMood[]
+
+  // Mistwarden, 2026-12-05: whether the starter moods were added (on the
+  // first listing), so moods the GM deleted do not come back.
+  moodsSeeded Boolean @default(false)
 
   @@index([ownerId])
   @@index([status])
@@ -1164,6 +1170,7 @@ model AtmospherePlaylist {
   shuffle Boolean @default(false)
 
   tracks AtmospherePlaylistTrack[]
+  moods  AtmosphereMood[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1187,4 +1194,33 @@ model AtmospherePlaylistTrack {
 
   @@index([playlistId])
   @@index([assetId])
+}
+
+// Mistwarden, 2026-12-05: a mood, one tap for the map's tint, the weather and
+// a playlist. Owned like a playlist: by a campaign now; ownerUserId is for a
+// user's own moods, which no route makes yet. The mood in force is part of
+// the now-playing state (Campaign.vibeSettings.atmosphereAudio.mood).
+model AtmosphereMood {
+  id String @id @default(uuid())
+
+  campaignId  String?
+  campaign    Campaign? @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  ownerUserId String?
+  ownerUser   User?     @relation(fields: [ownerUserId], references: [id], onDelete: Cascade)
+
+  name       String
+  /// The map's tint, #RRGGBB.
+  hue        String
+  /// A weather effect (services/atmosphereAudio.ts ATMOSPHERE_EFFECTS), or none.
+  effect     String?
+  playlistId String?
+  playlist   AtmospherePlaylist? @relation(fields: [playlistId], references: [id], onDelete: SetNull)
+  position   Int                 @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([campaignId])
+  @@index([ownerUserId])
+  @@index([playlistId])
 }
