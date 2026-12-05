@@ -686,18 +686,17 @@ router.put('/:campaignId/vibe', campaignGM, async (req: AuthenticatedRequest, re
     logger.error('Error updating vibe settings', { err: error });
     return res.status(500).json({
       error: 'Internal Server Error',
-      message: 'Failed to update vibe settings',
+      message: 'Failed to save the times of day',
     });
   }
 });
 
 /**
  * PUT /api/campaigns/:campaignId/vibe/current
- * Switch the vibe to a period (GM only), as the socket's vibe.update does:
- * every member is sent `vibe.updated`, the period's track becomes the
- * ambient audio, and the chat gets a system message.
- * Body: { period }. 200 { period, audioNotice? }; audioNotice when the
- * period's track could not play and the table was silenced instead.
+ * Switch the vibe (Time of Day) to a period (GM only), as the socket's
+ * vibe.update does: every member is sent `vibe.updated` and the chat gets a
+ * system message. A mood in force and what is playing stay as they are.
+ * Body: { period }. 200 { period }.
  */
 router.put('/:campaignId/vibe/current', campaignGM, gmActionLimiter, async (req: AuthenticatedRequest, res: Response) => {
   try {
@@ -707,10 +706,10 @@ router.put('/:campaignId/vibe/current', campaignGM, gmActionLimiter, async (req:
     }
     const outcome = await switchVibe(getSocketInstance(), req.params.campaignId, req.session.userId!, period);
     if (!outcome.ok) return res.status(outcome.status).json({ error: 'Refused', message: outcome.error });
-    return res.status(200).json({ period: outcome.period, ...(outcome.audioNotice ? { audioNotice: outcome.audioNotice } : {}) });
+    return res.status(200).json({ period: outcome.period });
   } catch (error) {
     logger.error('Error switching the vibe', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to update vibe' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to change the time of day' });
   }
 });
 

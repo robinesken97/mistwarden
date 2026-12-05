@@ -147,7 +147,7 @@ const NOTE_TEXT = [
   '- Drawings of every kind (one only you see) and spell areas of the other shapes.',
   '- Try As player in the top bar to see the scene as the table does.',
   '',
-  'Also here: the two scenes in the Practice scenes folder and its subfolder, and Template: river camp under Scenes, to make a scene from; this note in the Getting started folder of your notes; Session 0 with notes under Table › Past Sessions (Session on a phone); the Practice handbook and the Practice leaflet, a PDF, under the Documents tab; two gallery folders; the Bandit and Campfire token templates; the Dusk vibe and falling leaves under Atmosphere.',
+  'Also here: the two scenes in the Practice scenes folder and its subfolder, and Template: river camp under Scenes, to make a scene from; this note in the Getting started folder of your notes; Session 0 with notes under Table › Past Sessions (Session on a phone); the Practice handbook and the Practice leaflet, a PDF, under the Documents tab; two gallery folders; the Bandit and Campfire token templates; Dusk as the time of day under Table › Time of Day; falling leaves under Atmosphere.',
   '',
   'Dice sound is a setting of each device, not of the campaign: turn it on under Display on this device › Dice sound.',
   '',

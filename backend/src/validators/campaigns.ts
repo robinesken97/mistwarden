@@ -55,7 +55,8 @@ const vibePeriodLook = {
     .string()
     .max(200, { abort: true })
     .refine(isSafeVibeFilter, 'A period filter may only use brightness(), saturate(), contrast() and hue-rotate()'),
-  // An asset id, or none. A period sent without one has none.
+  // An asset id, or none. A period sent without one has none. Read and
+  // checked so older data loads, but never played (services/vibeSave.ts).
   audio: z.string().max(500).nullable().optional().transform((audio) => audio ?? null),
 };
 
@@ -77,11 +78,11 @@ export const VibePeriodSchema = z.object({
 export const VibeSettingsSchema = z.object({
   enabled: z.boolean({ error: 'enabled must be true or false' }).optional(),
   periods: z.array(VibePeriodSchema)
-    .min(1, 'A campaign needs at least one vibe period')
-    .max(CAMPAIGN_LIMITS.maxVibePeriods, `A campaign may have at most ${CAMPAIGN_LIMITS.maxVibePeriods} vibe periods`)
+    .min(1, 'A campaign needs at least one time of day')
+    .max(CAMPAIGN_LIMITS.maxVibePeriods, `A campaign may have at most ${CAMPAIGN_LIMITS.maxVibePeriods} times of day`)
     .refine(
       (periods) => new Set(periods.map((p) => p.name.toLowerCase())).size === periods.length,
-      'Each vibe period needs a different name'
+      'Each time of day needs a different name'
     ),
 }).passthrough();
 

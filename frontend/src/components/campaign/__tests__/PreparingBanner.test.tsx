@@ -227,7 +227,7 @@ describe('what the banner says beyond the two buttons', () => {
     fireEvent.click(help);
     expect(help).toHaveAttribute('aria-expanded', 'true');
     expect(region()).toHaveTextContent('Spirit Layer');
-    expect(region()).toHaveTextContent('Atmosphere, the vibe and the session controls');
+    expect(region()).toHaveTextContent('Atmosphere, the time of day and the session controls');
   });
 
   it('tells the GM why preparing ended when it ended from elsewhere', () => {

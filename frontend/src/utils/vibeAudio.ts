@@ -1,12 +1,11 @@
 /**
  * What a vibe period's `audio` value means, decided once for both packages.
  *
- * The field holds the id of an audio asset to play for the whole table while
- * that period is the vibe. It used to be a free-text note, so stored settings
- * can carry anything; only a value shaped like an asset id counts as a track,
- * and everything else means the period has no audio. The server uses this to
- * decide what a vibe switch plays, the client to decide what the period
- * editor's picker shows, so the two must agree.
+ * The field held the id of an audio asset the table played while that period
+ * was the vibe; periods no longer play music, but stored settings and archives
+ * still carry it (before that it was a free-text note, so it can hold
+ * anything). Only a value shaped like an asset id counts as a track. The
+ * server reads it to check a save and to count an asset as in use.
  *
  * This file exists byte-for-byte in backend/src/utils and frontend/src/utils;
  * a parity test fails if the copies drift. It is self-contained on purpose.

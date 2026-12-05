@@ -3447,8 +3447,8 @@ paths:
         read (their admin rights are not counted) that does not belong to
         another campaign; anything else is a 400 naming the period. Other
         problems answer 400 with each one led by its field, such as
-        `vibeSettings.periods.0.name: A period needs a name`. Switching to a period plays its track for
-        everyone; a period without one silences the table. Period names must
+        `vibeSettings.periods.0.name: A period needs a name`. A period's
+        `audio` is kept for older data but never played. Period names must
         be unique ignoring case. The current period stays current when the new
         list still has it, matched ignoring case, and takes the spelling it is
         saved with; otherwise (renamed or deleted) it is cleared. Other
@@ -3461,11 +3461,7 @@ paths:
         `campaignId`, the stored `vibeSettings`, the `currentVibe` the save
         left, `updatedBy` and `timestamp`. The current period is written only
         while it is still the one the save read, so a switch made meanwhile
-        stands. When the current period's track changes, the table is sent
-        `atmosphere.audio.updated` with the new one, if it is playing the old
-        one or nothing; when the save clears the current period while its
-        track plays, with none. A track the GM put on over the vibe is left
-        playing.
+        stands. What is playing and a mood in force are left as they are.
       operationId: updateVibe
       security:
         - cookieAuth: []
@@ -3542,15 +3538,14 @@ paths:
     put:
       tags:
         - Campaigns
-      summary: Switch the vibe period
+      summary: Switch the time of day (vibe period)
       description: |
         Switch the current period as the socket's `vibe.update` does (GM
         only), matched ignoring case. Every member is sent `vibe.updated`;
-        the period's track becomes the ambient audio (`atmosphere.audio.updated`),
-        none silencing the table; the chat gets the system message
-        `Time advances to <Period>.` A track that cannot play silences the
-        table and is answered as `audioNotice`. An unknown period is a 400, a
-        campaign with the vibe tracker off a 409.
+        the chat gets the system message `Time advances to <Period>.` What
+        is playing and a mood in force are left as they are; a period's
+        stored `audio` is never played. An unknown period is a 400, a
+        campaign with Time of Day off a 409.
         Shares the GM's table-action limit with the other REST table actions:
         120 requests a minute per user (429 past it).
       operationId: switchVibe
@@ -3576,7 +3571,6 @@ paths:
                 type: object
                 properties:
                   period: { type: string, description: The period's name as stored. }
-                  audioNotice: { type: string }
         '409':
           $ref: '#/components/responses/Conflict'
         '400':

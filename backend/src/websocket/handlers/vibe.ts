@@ -1,5 +1,5 @@
 // ============================================
-// Vibe tracker handler: vibe.update
+// Time of Day (vibe) handler: vibe.update
 // ============================================
 
 import { Server } from 'socket.io';
@@ -10,9 +10,9 @@ import logger from '../../utils/logger';
 
 export function registerVibeHandlers(io: Server, socket: AuthenticatedSocket): void {
   /**
-   * VIBE.UPDATE - GM changes the current vibe period and its audio follows.
-   * Updates campaign.currentVibe, broadcasts period data to all members, and
-   * sets the period's track as the table's ambient audio (none means silence)
+   * VIBE.UPDATE - GM changes the time of day (the current vibe period).
+   * Updates campaign.currentVibe and broadcasts the period's look to all
+   * members; music and a mood in force are left alone
    * (services/vibeSave.ts switchVibe, shared with REST).
    */
   socket.on('vibe.update', async (data: { period: string }) => {
@@ -25,7 +25,7 @@ export function registerVibeHandlers(io: Server, socket: AuthenticatedSocket): v
 
       // GM only
       if (socket.role !== 'GM') {
-        socket.emit('error', { message: 'Only the GM can change the vibe' });
+        socket.emit('error', { message: 'Only the GM can change the time of day' });
         return;
       }
 
@@ -34,10 +34,9 @@ export function registerVibeHandlers(io: Server, socket: AuthenticatedSocket): v
         socket.emit('error', { message: outcome.error });
         return;
       }
-      if (outcome.audioNotice) socket.emit('error', { message: outcome.audioNotice });
     } catch (error) {
       logger.error('vibe.update failed', { err: error });
-      socket.emit('error', { message: 'Failed to update vibe' });
+      socket.emit('error', { message: 'Failed to change the time of day' });
     }
   });
 }

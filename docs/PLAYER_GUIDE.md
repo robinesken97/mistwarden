@@ -27,7 +27,7 @@ No technical knowledge required. Let's go.
    - [Pointing at the Map](#pointing-at-the-map)
    - [Drawing and pointing](#drawing-and-pointing)
 9. [The Initiative Tracker](#the-initiative-tracker)
-10. [The Vibe Tracker](#the-vibe-tracker)
+10. [Time of Day](#time-of-day)
 11. [Managing Your Characters](#managing-your-characters)
 12. [Your Profile](#your-profile)
 13. [Quick Reference](#quick-reference)
@@ -158,11 +158,11 @@ A tabbed panel — click a tab to switch between:
 - **Dice** — Roll your dice
 - **Initiative** — See the turn order during combat
 - **Notes** — Your own private notes (see [Your Own Notes](#your-own-notes))
-- **Table** — The vibe and past sessions (the Live / Paused chip is in the top bar)
+- **Table** — The time of day and past sessions (the Live / Paused chip is in the top bar)
 
 ### The Top Bar
 The top bar shows:
-- **Dashboard** (back), the campaign name, a **Live**, **Paused** or **Inactive** chip, and a sun icon when a vibe is set
+- **Dashboard** (back), the campaign name, a **Live**, **Paused** or **Inactive** chip, and a sun icon when a time of day is set
 - A connection status, only while the page is connecting or disconnected, with **Retry**
 - **Keyboard shortcuts**, a keyboard icon on a wide screen (every key the map takes: see [Keyboard Shortcuts](#keyboard-shortcuts))
 - **⋯**, with **Tour** (a guided tour of your token, the dice, your character sheet and the chat: see [The guided tour](#the-guided-tour)), **Display on this device** and **Campaign info**; on a tablet or phone it also holds **Keyboard shortcuts**
@@ -454,7 +454,7 @@ Things worth knowing:
 
 ### Sound and weather on the map
 
-Your GM can start an ambient track, tint the map and lay weather over it: rain, mist, drifting leaves, sparkles, snow or wind. A mood does all three at once. Both arrive on their own when your GM sets them, and stop when your GM stops them; there is nothing for you to turn on. The time of day can carry its own music too, which changes when the GM changes the vibe.
+Your GM can start an ambient track, tint the map and lay weather over it: rain, mist, drifting leaves, sparkles, snow or wind. A mood does all three at once. Both arrive on their own when your GM sets them, and stop when your GM stops them; there is nothing for you to turn on.
 
 Browsers, and Safari on an iPad above all, play no sound until you have tapped the page once. While yours waits, **Sound on** shows at the top of the table with "The GM is playing music": tap it, or anywhere on the page, and the music starts where the table is. Your GM can see how many players have not tapped it yet. To make it quieter on your device alone, use your device's volume; the slider in the GM's panel is for the whole table. If you still hear nothing, check your device is not muted and your browser has not blocked sound for the site.
 
@@ -613,11 +613,11 @@ Advantage and disadvantage cancel out, as the rules say, and one d20 is rolled. 
 
 ---
 
-## The Vibe Tracker
+## Time of Day
 
-The **Vibe Tracker**, in the **Table** tab, shows the time of day your GM has set for the scene: dawn, day, dusk and night unless your GM has named their own. When it changes, the whole map shifts colour to match over a few seconds, and the top bar's sun icon shows that one is set. If your GM edits or removes the current period, your view follows at once.
+**Time of Day**, in the **Table** tab, shows the time of day your GM has set for the scene: dawn, day, dusk and night unless your GM has named their own. When it changes, the whole map shifts colour to match over a few seconds, and the top bar's sun icon shows that one is set. If your GM edits or removes the current period, your view follows at once.
 
-*Screenshot pending — Vibe tracker showing the current period.*
+*Screenshot pending — Time of Day showing the current period.*
 
 You don't control this — only the GM does. Just let it color your roleplaying.
 

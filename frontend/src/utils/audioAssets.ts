@@ -8,7 +8,7 @@ import type { Asset } from '@/types';
  * people's personal tracks, which the server refuses to set because a
  * campaign's audio belongs to that table and a stranger's file is not the
  * GM's to open to the room. Offering one gives a control that does nothing,
- * so the Atmosphere panel and the vibe period editor both pick from this.
+ * so the Atmosphere panel picks from this.
  */
 export function settableAudioAssets(
   assets: Asset[],

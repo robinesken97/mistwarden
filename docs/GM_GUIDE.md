@@ -70,7 +70,7 @@ In a campaign of your own the tour only explains. In your practice campaign each
 
 On a screen 1,024 pixels wide or more (an iPad held sideways, a laptop, a desktop) the campaign page has three parts. Narrower screens keep the top bar and map and put the tabs in a dock (see [On a phone](#on-a-phone)).
 
-- **Top bar:** **Dashboard**, the campaign's title, the **Live**, **Paused** or **Inactive** chip and a sun icon when a vibe is set. A connection status shows only while it connects or is down, with **Retry**. On the right: **Atmosphere**, a pill with a music note that names the track playing, with a small moving level beside it (it reads **Atmosphere** while nothing plays), then after a thin line framed icon buttons: **Settings** (Campaign Settings, a gear; **Atmosphere** and **Settings** are in **⋯** on a phone), **Keyboard shortcuts** (a keyboard, on a wide screen; in **⋯** on a tablet or phone), **AI** (a wand, when the server has an AI set up), **As player ▾** (an eye, while the map has dynamic lighting or fog of war on) and **⋯** (**Mapmaker**, **Tour**, **Display on this device**, **Campaign info**, and where it is not in the bar, **Atmosphere**, **Campaign Settings**, **Keyboard shortcuts**).
+- **Top bar:** **Dashboard**, the campaign's title, the **Live**, **Paused** or **Inactive** chip and a sun icon when a time of day is set. A connection status shows only while it connects or is down, with **Retry**. On the right: **Atmosphere**, a pill with a music note that names the track playing, with a small moving level beside it (it reads **Atmosphere** while nothing plays), then after a thin line framed icon buttons: **Settings** (Campaign Settings, a gear; **Atmosphere** and **Settings** are in **⋯** on a phone), **Keyboard shortcuts** (a keyboard, on a wide screen; in **⋯** on a tablet or phone), **AI** (a wand, when the server has an AI set up), **As player ▾** (an eye, while the map has dynamic lighting or fog of war on) and **⋯** (**Mapmaker**, **Tour**, **Display on this device**, **Campaign info**, and where it is not in the bar, **Atmosphere**, **Campaign Settings**, **Keyboard shortcuts**).
 - **AI writing help** (the top bar's **AI**): choose **NPC**, **Read-aloud** or **Notes**, say what to write and **Generate**. What is sent to the AI is your request, the campaign's name and its game system. The text shows as a preview, which nothing keeps until you choose **Insert into note**, which puts it at the cursor of the note open in **Notes** (greyed out while none is), or **Save as note**, which keeps it as a new private note. A card under the button; on a phone a sheet.
 - **Left tabs:** **Party**, **Initiative**, **Dice**, **Chat** │ **Notes**, **Gallery** │ **Scenes**, **Library** │ **Documents** │ **Table**, in groups with thin lines between; **Library** has the sub-tabs **Tokens** (**Manager**, **Templates**), **Creatures**, **Spells** and **Items**. A tab opens its panel beside the column; press the open tab again, or the panel's fold button, to fold it away. The panel starts folded under 1,280 pixels and open from 1,280; each device remembers your choice.
 - **Map rail**, on the map's right edge: **Zoom out**, the zoom level, **Zoom in**, **Fit map**, **Grid**, **Measure**, **Spell area**, **Ping**, **Draw**, **Spirit Layer** and **GM tools**. **Grid** opens a small popover beside it; **Measure**, **Spell area**, **Draw**, **Spirit Layer** and **GM tools** each open a card left of it, one at a time, and **Mapmaker** its panel. On a phone the cards are strips across the foot of the map. On a short screen the rail becomes two columns.
@@ -380,7 +380,7 @@ While you prepare a map:
 | **As player** | Dimmed, and its tooltip says it is off while you prepare. Your players have never seen this map, so there is nothing to preview. After **Back to the table** it is offered again, and starts off |
 | Rolls from its tokens | A roll from a token's **Roll...**, from its sheet, or from its row in the initiative tracker goes to you alone, as a secret roll, so the creature's name never reaches the dice log |
 | The initiative tracker | Shows the table's fight. **Add Combatant** lists the tokens of the map you are preparing; your players are not sent a combatant you add there until the table comes to that map |
-| The campaign's own controls | Still change every player's screen, as **What reaches the table?** on the banner says: the **Spirit Layer** (opening it, its style, who is in the realm), **Atmosphere**, the vibe and the session controls. Anything you do to the map itself (its walls, lights, fog, tokens, drawings and settings) is for the map you are preparing |
+| The campaign's own controls | Still change every player's screen, as **What reaches the table?** on the banner says: the **Spirit Layer** (opening it, its style, who is in the realm), **Atmosphere**, the time of day and the session controls. Anything you do to the map itself (its walls, lights, fog, tokens, drawings and settings) is for the map you are preparing |
 | Reloading the page | Brings you back to the map you were preparing, in that tab only. Another tab of yours stays on the table's map, unless you made it by duplicating this one, which copies what it was showing |
 | Two of your tabs on one prepared map | Each shows the other's walls, lights, fog and drawings as you make them, but not an **Edit scene** save, a token's switches or a placement; open the map again in the other tab to see those |
 | Your phone's **Back** | Takes you back to the table, as **Back to the table** does, asking first about paint not saved (see [Drawing a map](#drawing-a-map)) |
@@ -913,7 +913,7 @@ Export your campaign as a portable `.mistwarden` archive and import it on anothe
 
 1. Open the campaign and choose **Settings** in the top bar (on a phone **⋯ › Campaign Settings**)
 2. In the **General** tab, scroll to the **Export Campaign** section
-3. Optionally toggle **Include audio assets** (off by default to reduce file size). It adds the sound your atmosphere plays: the track of each time-of-day period, the ambient track and the tracks of your playlists
+3. Optionally toggle **Include audio assets** (off by default to reduce file size). It adds the sound your atmosphere plays: the ambient track and the tracks of your playlists (and any track an older time-of-day period still names, though it is never played)
 4. Click **Export Campaign**
 5. In Chrome and Edge, choose where to save the file; the archive is written there as it arrives. Other browsers download it as they would any file, and save it once it has all arrived
 
@@ -927,8 +927,8 @@ A large campaign takes as long to export as your connection needs; nothing gives
 - Custom creatures and their stat blocks
 - Token templates
 - All associated asset files (map images, token images) that you can open yourself. Those in the campaign's own library and in your own **Personal** library go with their name, description and tags, so the Asset Library shows them in the imported campaign as it does here, and its search and tag chips find them as they did. A picture from another member's own library that the campaign uses, such as a player's token art, goes as its file alone, named after it in the imported campaign: what its owner called it stays theirs. A picture's or sound file's name over 255 characters, which versions of CozyVTT before 1.5.2 kept from an upload, goes shortened to 255 with its extension kept, as an upload shortens it today. A picture that has been deleted, or that someone uploaded to their own library and who has since left the campaign, is left out: the map or token that used it arrives without a picture, with everything else intact. Such a map shows "This map has no picture" until you choose one in **Edit scene**; a token without one is drawn as a plain marker until you choose one in **Edit Token**
-- Campaign settings (name, description, game system, vibe settings, spirit layer, **Players may draw**)
-- With **Include audio assets** ticked, the sound files the atmosphere uses, so each period and the ambient track play again in the imported campaign. Without it, the imported campaign's periods and ambient sound have no track, its playlists come without the tracks that were left out, the import window says which, and you can choose new ones in the Atmosphere panel
+- Campaign settings (name, description, game system, time of day, spirit layer, **Players may draw**)
+- With **Include audio assets** ticked, the sound files the atmosphere uses, so the ambient track plays again in the imported campaign. Without it, the imported campaign's ambient sound has no track, its playlists come without the tracks that were left out, the import window says which, and you can choose new ones in the Atmosphere panel
 
 **What's NOT included:**
 - Character sheets (player privacy)
@@ -1176,7 +1176,7 @@ Click **Resume Session** when you're ready to continue. The same session carries
 
 ### Ending a Session
 
-Click **End Session** when the adventure is done for the night. The campaign becomes **Inactive**, so players cannot move tokens or draw until you start the next session. Nothing needs saving: token positions, fog, walls, lights, drawings, chat and the dice history are stored as you play, and a snapshot of the current map's tokens, the vibe and the spirit layer is kept with the session record as a note of where the night ended; nothing is ever restored from it. An initiative order is not part of that; it lasts only while the server is running, so end combat before you finish if you want a clean slate.
+Click **End Session** when the adventure is done for the night. The campaign becomes **Inactive**, so players cannot move tokens or draw until you start the next session. Nothing needs saving: token positions, fog, walls, lights, drawings, chat and the dice history are stored as you play, and a snapshot of the current map's tokens, the time of day and the spirit layer is kept with the session record as a note of where the night ended; nothing is ever restored from it. An initiative order is not part of that; it lasts only while the server is running, so end combat before you finish if you want a clean slate.
 
 Untick **Save game state** in the dialog to take no new snapshot. If you paused during the session, the snapshot taken then stays with the record. An ended session cannot be resumed; the next game is a new session.
 
@@ -1215,13 +1215,15 @@ This is perfect for behind-the-screen perception checks, wandering monster rolls
 
 *Screenshot pending — Secret dice roll option.*
 
-### The Vibe Tracker
+### Time of Day
 
-The **Vibe Tracker**, in the **Table** tab, sets the time of day for the scene. A new campaign has four periods, dawn, day, dusk and night; click one to switch. Each period tints the whole map for everyone with its own colour filter, fading over a few seconds, and its name shows as a sun icon in the top bar. The gear beside the tracker opens the period editor, where you can rename periods, add or remove them, and set each one's colour and filter with sliders. Each period can also carry an **audio track**, picked from the same set the Atmosphere panel plays: switching to that period starts the track looping for everyone at the table, and switching to a period without one silences the table. Saving the period editor updates everyone's tracker at once. Edit the period in force and its new colour applies straight away, and a new track for it starts playing. Rename or delete the period in force and the vibe ends for everyone: the tint fades and its track stops, though a track you put on from the Atmosphere panel keeps playing. Pick a period to set the vibe again. Changing only the capitals of a name, such as dawn to Dawn, keeps that period in force. If the tracker has been switched off for the campaign, the panel says so in place of the periods, and saving the period editor turns it back on.
+**Time of Day**, in the **Table** tab, sets the time of day for the scene. A new campaign has four periods, dawn, day, dusk and night; click one to switch. Each period tints the whole map for everyone with its own colour filter, fading over a few seconds, and its name shows as a sun icon in the top bar. Time of Day changes only how the map looks: it never starts, stops or changes music, and a mood in force stays in force (see [Moods and the time of day](#moods)). The gear beside it opens the period editor, where you can rename periods, add or remove them, and set each one's colour and filter with sliders. Saving the period editor updates everyone's view at once. Edit the period in force and its new colour applies straight away. Rename or delete the period in force and the time of day ends for everyone: the tint fades. Pick a period to set it again. Changing only the capitals of a name, such as dawn to Dawn, keeps that period in force. If Time of Day has been switched off for the campaign, the panel says so in place of the periods, and saving the period editor turns it back on.
+
+Periods from older versions may still name an audio track; it is kept but never played, and saving the period editor drops it. Music comes from moods and the **Atmosphere** panel.
 
 Switching the period as the story moves on, from a bright afternoon to a cold night on the road, sets the mood before you say a word.
 
-*GIF pending — GM changing the vibe and player view updating.*
+*GIF pending — GM changing the time of day and player view updating.*
 
 ### Keyboard Shortcuts
 
@@ -1872,21 +1874,19 @@ Choose **Atmosphere** in the top bar, the pill with the music note, which names 
 
 Upload audio files to your Asset Library (type: **Audio**; MP3, Ogg or WAV, an Ogg file recorded in Opus included), then play them from the Atmosphere panel. Every connected player hears the same track at the same point, and a player who joins late comes in where the table is.
 
-**Now playing.** The card at the top of the panel shows the track, where it comes from (a playlist and how far along it, the vibe, or a single track), how far it has played, and **Previous**, **Pause**/**Play** and **Next**. The slider sets the volume for the whole table; it is sent when you let it go. **Crossfade** fades each track into the next over 4 seconds (click it again to turn the fade off), and **Shuffle** plays the playlist in a random order. A browser that does not let a page set its volume plays the music at the device's volume and cuts to the next track instead of fading. Under them the card counts the players who hear the music and those who have not tapped **Sound on** yet (see below).
+**Now playing.** The card at the top of the panel shows the track, where it comes from (a playlist and how far along it, or a single track), how far it has played, and **Previous**, **Pause**/**Play** and **Next**. The slider sets the volume for the whole table; it is sent when you let it go. **Crossfade** fades each track into the next over 4 seconds (click it again to turn the fade off), and **Shuffle** plays the playlist in a random order. A browser that does not let a page set its volume plays the music at the device's volume and cuts to the next track instead of fading. Under them the card counts the players who hear the music and those who have not tapped **Sound on** yet (see below).
 
 **Playlists.** Under **Music**, **New playlist from your audio** opens a window: give the playlist a name, tick the tracks to put in, and order them with the arrows. The play button on a playlist's row starts it from its first track; the same button pauses and resumes it while it plays. **⋯** on the row edits or deletes it. Editing the playlist that is playing keeps its track playing and goes on in the new order; deleting it stops the music. A playlist plays round: after its last track it starts again from the first.
 
 **Which tracks you can play.** The window lists your own audio, anything in the global library, and audio uploaded to this campaign. Audio belonging to a *different* campaign is not offered, even one you play in, because it belongs to that table. If your administrator imported the optional starter music pack ([DEPLOYMENT.md](DEPLOYMENT.md#optional-starter-music-pack)), its tracks are in the global library, tagged `starter-music` and the mood they belong to, each with its licence credit in its description; the import can also give a campaign one playlist per mood and set each on the mood of the same name, unless you picked a playlist for that mood yourself. Deleting an audio file from the Library also takes it out of every playlist that had it.
 
-**The table goes on without you.** The server keeps what is playing and moves to the next track when the current one ends on any player's screen, so you can close your tab, or your laptop can sleep, and the music goes on. The same goes for a sound that does not loop, put on over a vibe: when it ends, the vibe's own track comes back on its own.
-
-**Vibes carry their own music.** A track picked in the period editor starts, looping, whenever you switch to that period, and replaces whatever is playing, a playlist included. Start a playlist again from its row to get back to it.
+**The table goes on without you.** The server keeps what is playing and moves to the next track when the current one ends on any player's screen, so you can close your tab, or your laptop can sleep, and the music goes on. A sound that does not loop ends in quiet.
 
 **Sound on.** Browsers, and Safari on an iPad above all, do not play sound until the page has been tapped once. A player whose page is waiting sees **Sound on** at the top of the table; one tap on it, or anywhere on the page, starts the music. Until then the card counts them among those who have not tapped it.
 
 **What your players can hear.** The sound is not relayed from your computer; each player's browser fetches the track from your Mistwarden instance. A player can fetch only the track playing and the one after it (fetched a little early, for the crossfade), including a track from your personal library while it plays. Nothing else in your library or in a playlist is exposed, and no one can browse or list your audio.
 
-**YouTube.** If the server's admin has switched it on (`YOUTUBE_ENABLED=true`; see the deployment guide), **Music** has two tabs, **Library** (your playlists) and **YouTube**. Paste a YouTube link (a watch, `youtu.be`, Shorts or embed link) and press **Add**: the server asks YouTube for the video's title and shows it; if YouTube cannot be asked, type a title yourself. **Play for everyone** puts the video in **Now playing** in place of whatever was playing; **Pause**, **Next** and the volume work on it as on your own audio, and when it ends the vibe's track comes back. Playlist links, channels and other addresses are refused.
+**YouTube.** If the server's admin has switched it on (`YOUTUBE_ENABLED=true`; see the deployment guide), **Music** has two tabs, **Library** (your playlists) and **YouTube**. Paste a YouTube link (a watch, `youtu.be`, Shorts or embed link) and press **Add**: the server asks YouTube for the video's title and shows it; if YouTube cannot be asked, type a title yourself. **Play for everyone** puts the video in **Now playing** in place of whatever was playing; **Pause**, **Next** and the volume work on it as on your own audio, and when it ends the table goes quiet. Playlist links, channels and other addresses are refused.
 
 While a video plays, every screen, yours and each player's, shows YouTube's own player as a small card (200 by 200 pixels) at the top right of the map, or above the tab bar on a phone. YouTube requires it to stay visible, and it may show ads, which Mistwarden does not block or skip; your own audio has neither. Players start it with the same **Sound on** tap, and it plays at the point the table is at. A video is not kept in a campaign export: an archive brings back your playlists and moods, not the video that was playing.
 
@@ -1903,7 +1903,7 @@ A mood sets the map's tint, the weather and the music in one tap. Every campaign
 
 The small icons on a tile show its weather and, with a note, that it has a playlist. The **Now playing** card names the mood in force.
 
-**Moods and the vibe.** A mood's tint is drawn over the map instead of the vibe's while the mood is in force. Switching the vibe in the Vibe Tracker ends the mood, so the period's own tint (and music) takes over; the Vibe Tracker itself works as before.
+**Moods and the time of day.** A mood's tint is drawn over the map instead of the time of day's while the mood is in force. Switching the time of day leaves the mood and its music as they are; the new period's tint shows once you end the mood (tap the active mood again).
 
 Moods go into a campaign archive with the campaign. An imported campaign's moods use its own copies of the playlists, never the playlists of the campaign it came from.
 
@@ -1922,7 +1922,7 @@ Visual particle overlays render on top of the map to complement your audio. Choo
 
 *Screenshot pending — Map with atmosphere effect applied.*
 
-**Pro tip:** Layer effects purposefully. Spooky dungeon? Set the vibe to night and add mist. Forest ambush? Leaves with suspenseful audio. Magical temple? Sparkles with ethereal music.
+**Pro tip:** Layer effects purposefully. Spooky dungeon? Set the time of day to night and add mist. Forest ambush? Leaves with suspenseful audio. Magical temple? Sparkles with ethereal music.
 
 ---
 
@@ -1938,7 +1938,7 @@ Everything is stored as you play, so there is no save step and nothing is lost b
 - **Drawings**: what you and the players drew on each map stays there until it is erased
 - **Chat and dice history**: the full log is there when players rejoin
 - **Map selection**: the active map remains active
-- **Atmosphere settings**: audio, playlists, moods (and the one in force), effects and the vibe are remembered
+- **Atmosphere settings**: audio, playlists, moods (and the one in force), effects and the time of day are remembered
 - **Explored areas**: each player's memory of a lit map
 
 The one exception is an **initiative order**, which lives only while the server is running: a restart or an upgrade forgets it, though the initiative values stay on the tokens.
@@ -1969,7 +1969,7 @@ When you're ready to play again, navigate to the campaign and click **Start Sess
 
 ### During the Session
 
-- **Use the vibe tracker** to signal tone shifts without breaking narrative immersion
+- **Use Time of Day** to signal tone shifts without breaking narrative immersion
 - **Roll in the open** for skill checks players would witness; roll secretly for perception checks and GM rolls
 - **Switch maps with confidence** — the transition is instant; use it for dramatic scene changes
 - **Keep the initiative tracker visible** during combat so players always know whose turn it is
