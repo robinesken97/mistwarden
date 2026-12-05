@@ -428,6 +428,17 @@ describe('where Paint is offered', () => {
   });
 });
 
+describe('the map\'s own keys', () => {
+  it('leave V to the lighting preview only while Mapmaker is off, as Mapmaker holds the map\'s keys and draws no lighting', async () => {
+    await showMap(mapWith({ lightingEnabled: true }));
+    press('v');
+    expect(window.localStorage.getItem('mistwarden.gmLightingPreview')).toBe('on');
+    await paintOn();
+    press('v');
+    expect(window.localStorage.getItem('mistwarden.gmLightingPreview')).toBe('on');
+  });
+});
+
 describe('the brush', () => {
   it('draws the stroke on the overlay as it goes, and paints it into the picture on the lift', async () => {
     await showMap();

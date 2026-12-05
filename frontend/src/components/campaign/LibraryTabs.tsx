@@ -6,13 +6,17 @@
 // Manager and the Token Templates. Each opens its Library panel
 // (tableChromeStore's `library`); the header above is the panel's own
 // (SlideOver's PanelTabsContext). A player's Library holds the Spells alone,
-// so a player gets no row. The segments are ChoiceSegments' look: equal
-// columns in a tinted track, 32 px with a mouse and 44 on a touch screen.
+// so a player gets no row. The first row is the character sheet's tab bar
+// (SheetTabs, underline variant): text tabs, the open one underlined, here
+// sharing the row's width so it ends flush. The
+// second is smaller, a compact segmented control set in under it, 32 px tall
+// with a 44 px touch area (touch-hit).
 // ============================================
 
 import { type KeyboardEvent } from 'react';
 import { openLibrary, useTableChrome, type LibraryTabPanel } from '@/stores/tableChromeStore';
 import { cn } from '@/utils/cn';
+import { tabKeyTarget } from '@/utils/tabKeys';
 
 interface SubTab {
   panel: LibraryTabPanel;
@@ -41,19 +45,21 @@ function show(strip: string, panel: LibraryTabPanel) {
   requestAnimationFrame(() => document.getElementById(tabId(strip, panel))?.focus());
 }
 
-function Strip({ label, tabs, current }: { label: string; tabs: readonly SubTab[]; current: string | null }) {
+function Strip({ label, tabs, current, sub = false }: { label: string; tabs: readonly SubTab[]; current: string | null; sub?: boolean }) {
   // The arrows, Home and End move along the row and open the tab reached.
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    const at = tabs.findIndex((t) => t.panel === current);
-    const next = e.key === 'ArrowLeft' ? (at - 1 + tabs.length) % tabs.length
-      : e.key === 'ArrowRight' ? (at + 1) % tabs.length
-        : e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : null;
+    const next = tabKeyTarget(e.key, tabs.findIndex((t) => t.panel === current), tabs.length);
     if (next === null) return;
     e.preventDefault();
     show(label, tabs[next].panel);
   };
   return (
-    <div role="tablist" aria-label={label} onKeyDown={onKeyDown} className="grid grid-flow-col auto-cols-fr gap-1 rounded-xl bg-ink/5 p-1">
+    <div
+      role="tablist"
+      aria-label={label}
+      onKeyDown={onKeyDown}
+      className={sub ? 'inline-flex gap-0.5 rounded-lg bg-ink/5 p-0.5' : 'flex gap-1 border-b-2 border-ink/10 bg-ink/5 px-u16'}
+    >
       {tabs.map((tab) => {
         const on = tab.panel === current;
         return (
@@ -67,9 +73,10 @@ function Strip({ label, tabs, current }: { label: string; tabs: readonly SubTab[
             data-tour={tab.tour}
             onClick={() => show(label, tab.panel)}
             className={cn(
-              'flex h-8 pointer-coarse:h-11 min-w-0 items-center justify-center rounded-lg px-3 text-sm whitespace-nowrap transition-[color,background-color,box-shadow]',
-              'focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand',
-              on ? 'bg-brand/20 font-semibold text-brand-ink ring-1 ring-inset ring-brand/50 shadow-[0_1px_2px_rgb(0_0_0/0.25)]' : 'font-medium text-ink-muted hover:text-ink',
+              'flex items-center whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-brand',
+              sub
+                ? cn('touch-hit h-7 rounded-md px-3 text-xs focus-visible:outline-offset-1', on ? 'bg-brand/20 font-semibold text-brand-ink ring-1 ring-inset ring-brand/50' : 'font-medium text-ink-secondary hover:text-ink')
+                : cn('min-w-0 flex-1 justify-center px-2 py-3 font-medium focus-visible:-outline-offset-2', on ? '-mb-0.5 border-b-2 border-brand bg-paper text-ink' : 'text-ink-secondary hover:bg-ink/10 hover:text-ink'),
             )}
           >
             {tab.label}
@@ -85,9 +92,13 @@ export default function LibraryTabs({ isGM }: { isGM: boolean }) {
   if (!isGM) return null;
   const main = library === 'templates' ? 'tokens' : library;
   return (
-    <div className="flex shrink-0 flex-col gap-u8 border-b border-ink/10 px-u16 py-u8">
+    <div className="shrink-0">
       <Strip label="Library" tabs={MAIN} current={main} />
-      {main === 'tokens' && <Strip label="Tokens" tabs={TOKENS} current={library} />}
+      {main === 'tokens' && (
+        <div className="border-b border-ink/10 px-u16 py-u8">
+          <Strip label="Tokens" tabs={TOKENS} current={library} sub />
+        </div>
+      )}
     </div>
   );
 }

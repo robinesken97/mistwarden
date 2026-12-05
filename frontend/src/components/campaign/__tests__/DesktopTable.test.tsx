@@ -11,7 +11,7 @@ import DesktopTable from '../DesktopTable';
 import { TableHosts } from '../tableHosts';
 import { WIDE_PANEL_OPEN_QUERY } from '@/constants/layout';
 import { useGameStore } from '@/stores/gameStore';
-import { useTableChrome } from '@/stores/tableChromeStore';
+import { LIBRARY_KEY, storedLibrary, useTableChrome } from '@/stores/tableChromeStore';
 import type { Campaign } from '@/types';
 
 const state = vi.hoisted(() => ({
@@ -201,6 +201,15 @@ describe('the Library tabs', () => {
     renderTable();
     fireEvent.click(tab('Library'));
     expect(useTableChrome.getState().library).toBe('spells');
+  });
+
+  it("shows a player the Spells when this device last showed a GM's Creatures, after a reload", () => {
+    state.role = 'PLAYER';
+    window.localStorage.setItem(LIBRARY_KEY, JSON.stringify({ library: 'creatures', libraryTab: 'creatures' }));
+    useTableChrome.setState(storedLibrary());
+    renderTable();
+    expect(useTableChrome.getState()).toMatchObject({ library: 'spells', libraryTab: 'spells' });
+    expect(tab('Library')).toHaveAttribute('aria-selected', 'true');
   });
 
   it('opens Documents for everyone, and a session tab shows its own panel in its place', () => {

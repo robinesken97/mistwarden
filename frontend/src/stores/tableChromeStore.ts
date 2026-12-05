@@ -8,6 +8,7 @@
 // ============================================
 
 import { create } from 'zustand';
+import { optionalStorage } from '@/utils/optionalStorage';
 
 /** A Library panel, shown in the panel slot (wide) or a sheet (compact): Scenes, the Library tab's four, or Documents. */
 export type LibraryPanel = 'scenes' | 'tokens' | 'creatures' | 'templates' | 'spells' | 'documents';
@@ -30,19 +31,62 @@ interface TableChromeState {
   libraryTab: LibraryTabPanel | null;
 }
 
+/**
+ * Where this browser remembers the Library panel and the Library tab's last
+ * one, as it remembers the session tab: iPad Safari reloads a page it pushed
+ * out of memory, and the table should come back as it was.
+ */
+export const LIBRARY_KEY = 'mistwarden.library';
+
+const LIBRARY_PANELS: readonly LibraryPanel[] = ['scenes', 'tokens', 'creatures', 'templates', 'spells', 'documents'];
+const isLibraryPanel = (value: unknown): value is LibraryPanel => LIBRARY_PANELS.includes(value as LibraryPanel);
+const isLibraryTabPanel = (value: unknown): value is LibraryTabPanel => isLibraryPanel(value) && value !== 'scenes' && value !== 'documents';
+
+/** The remembered Library panels; whatever cannot be read, or names no panel, is none. */
+export function storedLibrary(): Pick<TableChromeState, 'library' | 'libraryTab'> {
+  try {
+    const saved: unknown = JSON.parse(optionalStorage.getItem(LIBRARY_KEY) ?? 'null');
+    const { library, libraryTab } = (typeof saved === 'object' && saved !== null ? saved : {}) as Record<string, unknown>;
+    return { library: isLibraryPanel(library) ? library : null, libraryTab: isLibraryTabPanel(libraryTab) ? libraryTab : null };
+  } catch {
+    return { library: null, libraryTab: null };
+  }
+}
+
 export const useTableChrome = create<TableChromeState>(() => ({
   asPlayerSlot: null,
   mapmakerSlot: null,
   panelHeader: null,
   mapCover: 0,
-  library: null,
-  libraryTab: null,
+  ...storedLibrary(),
 }));
 
+/** Set the Library panels and remember them. */
+function setLibrary(next: Partial<Pick<TableChromeState, 'library' | 'libraryTab'>>) {
+  useTableChrome.setState(next);
+  const { library, libraryTab } = useTableChrome.getState();
+  optionalStorage.setItem(LIBRARY_KEY, JSON.stringify({ library, libraryTab }));
+}
+
 /** Show `library` in the panel slot, or the sheet on a compact layout. */
-export const openLibrary = (library: LibraryPanel) => useTableChrome.setState(
+export const openLibrary = (library: LibraryPanel) => setLibrary(
   library === 'scenes' || library === 'documents' ? { library } : { library, libraryTab: library },
 );
+
+/**
+ * Keep the Library panels to what the role may open, once it is known: on a
+ * device a GM used before, a player gets the Spells for the GM's Library
+ * panels and the session tab for Scenes. Documents are everyone's.
+ */
+export function fitLibraryToRole(isGM: boolean) {
+  if (isGM) return;
+  const { library, libraryTab } = useTableChrome.getState();
+  const fitted = {
+    library: library === 'scenes' ? null : library === null || library === 'documents' ? library : 'spells' as const,
+    libraryTab: libraryTab && ('spells' as const),
+  };
+  if (fitted.library !== library || fitted.libraryTab !== libraryTab) setLibrary(fitted);
+}
 
 /**
  * What the Library tab opens: the panel it showed last, else Tokens for the
@@ -55,4 +99,4 @@ export function libraryTabPanel(isGM: boolean): LibraryTabPanel {
   return last ?? 'tokens';
 }
 /** Close the Library panel: the tab that was open shows again. */
-export const closeLibrary = () => useTableChrome.setState({ library: null });
+export const closeLibrary = () => setLibrary({ library: null });

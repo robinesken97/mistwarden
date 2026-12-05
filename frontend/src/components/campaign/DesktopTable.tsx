@@ -45,7 +45,7 @@ import { useServerConfigQuery } from '@/hooks/queries';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useGameStore } from '@/stores/gameStore';
-import { closeLibrary, libraryTabPanel, openLibrary, useTableChrome } from '@/stores/tableChromeStore';
+import { closeLibrary, fitLibraryToRole, libraryTabPanel, openLibrary, useTableChrome } from '@/stores/tableChromeStore';
 import { useSheet } from '@/components/campaign/compact/BottomSheet';
 import { DisplaySettings, DISPLAY_SETTINGS_LABEL } from '@/components/campaign/DisplaySettings';
 import { startTour } from '@/components/campaign/tour/tourSteps';
@@ -168,11 +168,17 @@ export default function DesktopTable({
   }, [panel.open, panel.party, library, setSessionShown]);
   // Another page shows the panels again; set directly, so a switch to the
   // compact layout, which sets its own value, does not read the chat as seen.
-  // A Library panel left open is not open on the next table.
+  // A Library panel left open is not open on the next table; a reload,
+  // which unmounts nothing, shows it again (tableChromeStore remembers it).
   useEffect(() => () => {
     useGameStore.setState({ sessionShown: true });
     closeLibrary();
   }, []);
+
+  // A Library panel remembered from a GM's visit on this device is fitted to a player's role.
+  useEffect(() => {
+    if (userRole) fitLibraryToRole(userRole === 'GM');
+  }, [userRole]);
 
   // Turning between a panel beside the tabs and the dock with the keyboard
   // in the session panels or Party shows that part, so the control stays in

@@ -314,6 +314,8 @@ async function sweepView(page, touch, root = '#wide-panel') {
     }, root);
     if (!inside) break;
     stops += 1;
+    // WebKit scrolls the focused control into view a frame later: measure after it has.
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
     const f = await page.evaluate(focusRing, root);
     if (f && !seen.has(f.el)) { seen.add(f.el); findings.push(f); }
   }
