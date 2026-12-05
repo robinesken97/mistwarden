@@ -137,7 +137,7 @@ it('ends the vibe, and its track, when the period in force is renamed', async ()
 
   expect((await saved).currentVibe).toBeNull();
   expect((await stopped).assetId).toBeNull();
-  expect(await stored()).toEqual({ currentVibe: null, atmosphereAudio: null });
+  expect(await stored()).toEqual({ currentVibe: null, atmosphereAudio: expect.objectContaining({ assetId: null }) });
 });
 
 it('leaves a track the GM put on over the vibe when the period in force is deleted', async () => {

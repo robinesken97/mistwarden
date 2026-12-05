@@ -816,7 +816,7 @@ Three things decide what a player's map shows, and each has one source of truth.
 | `character.hitdice.spend` | 50 a second | `error` once |
 | `token.move.start` | 30 a second | `error` once |
 | `token.move.end` | 30 a second, a budget of its own | `error` once |
-| The GM's events: `map.change`, `atmosphere.effect.set`, `atmosphere.audio.set`, `vibe.update`, `spirit_layer.toggle`, `spirit_layer.style_change`, `spirit_layer.token.toggle`, `initiative.add`, `initiative.remove`, `initiative.set`, `initiative.reorder`, `initiative.start`, `initiative.next`, `initiative.end`, the GM's own `initiative.roll`, `dice.clearHistory`, `exploration:reset` | 50 a second, each | `error` once |
+| The GM's events: `map.change`, `atmosphere.effect.set`, `atmosphere.audio.set`, `atmosphere.control`, `vibe.update`, `spirit_layer.toggle`, `spirit_layer.style_change`, `spirit_layer.token.toggle`, `initiative.add`, `initiative.remove`, `initiative.set`, `initiative.reorder`, `initiative.start`, `initiative.next`, `initiative.end`, the GM's own `initiative.roll`, `dice.clearHistory`, `exploration:reset` | 50 a second, each | `error` once |
 | `drawing:add` | 20 a second and 300 a minute; each is a write under the map's lock | `error` once; an add sent with an acknowledgement is refused through it, every time |
 | `drawing:remove` | 20 a second | `error` once; through the acknowledgement when there is one |
 | `drawing:clear_mine` | 5 every ten seconds | `error` once; through the acknowledgement when there is one |
@@ -831,6 +831,9 @@ Three things decide what a player's map shows, and each has one source of truth.
 | `exploration:reveal` | 65 a second, five times the 13 reports one sight of the largest map is sent in, so four tabs of one player seeing it at once are all taken; what they report is written at most once a second per map and user | dropped silently |
 | `map.ping` | 10 every ten seconds | dropped silently |
 | `ping` | 10 a second; the web client never sends it | `error` once |
+| `atmosphere.track.ended` | 10 every ten seconds; a page reports once for each track that ends on it | `error` once |
+| `atmosphere.listening` | 10 every ten seconds; a page reports on joining and when its sound is turned on | `error` once |
+| `atmosphere.state.request` | 10 every ten seconds; a page asks on joining and when it is shown again | `error` once |
 | `drawing:preview` (preview frames and the laser pointer) | 60 a second, every stroke and socket together; the draw tool sends at most 20 | dropped silently |
 | The requests a client makes when it opens a map or reconnects (`walls:request`, `lights:request`, `fog:request_state`, `exploration:request`, `drawings:request`, `presence.request`, `initiative.request_state`) | 5 a second, each; a client sends each once per load | dropped silently |
 
@@ -931,6 +934,20 @@ A spell area is a template placed on a map for the table, a row of its own besid
 **Erasing.** `area:remove` takes `mapId` and `areaId`: the GM any, a player their own for everyone, at any time; one the sender is not sent is answered `Area not found`. `area:removed` (`mapId`, `areaId`, `opId`) goes to the readers who had it. `area:clear` takes `mapId` and erases every area for the GM, a player's own for a player, none for a spectator; `areas:cleared` (`mapId`, the player's id as `authorId` for a player's clear, `opId`) goes to the readers who had any of them.
 
 **Asking for a map's areas.** `areas:request` with `mapId` is answered with `areas:state` (`mapId`, `areas`, oldest first), those the sender may be sent, for a map they may read; the REST read is `GET /api/campaigns/:campaignId/maps/:id/areas`. The server sends `areas:state` by itself after Edit Map resizes the map, which moves every anchor with it, and after a role change. Which tokens an area covers is worked out on each screen from the tokens it draws, never on the server.
+
+## Music at the table
+
+The server keeps one now-playing state per campaign: a single track, the vibe period's track, or a playlist. It is stored with the campaign (the `atmosphereAudio` key of its vibe settings), so it survives a restart, and the last GM action wins. Every member's page plays it from the state alone; no page, the GM's included, has to stay open for the music to go on.
+
+**The state.** `atmosphere.state` carries `{ state, serverNow }`. `serverNow` is the server's clock in milliseconds, so a page can work out where the track is without trusting its own clock: the position is `(serverNow or the page's estimate of it) - state.startedAt`, or `state.pausedAt - state.startedAt` while paused. `state` has `version` (raised by every change), `assetId` and `title` (`null` when nothing plays), `source` (`track`, `vibe` or `playlist`), `playlistId`, `playlistName`, `trackId`, `order` (the playlist's track rows in play order), `trackIndex`, `shuffle`, `nextAssetId` (the track after this one, which a page may load ahead), `startedAt`, `pausedAt`, `duration` (seconds, when the playlist knows it), `volume` (0 to 1), `loop`, `crossfadeSeconds` (0 to 12, 0 is off) and `setBy`. A page asks for it with `atmosphere.state.request` after every join and when it is shown again; the server answers that socket alone. Every change goes to the whole campaign. `atmosphere.audio.updated` is still sent beside it for older clients.
+
+**The GM's controls.** `atmosphere.control` takes `{ action, playlistId?, value? }`: `play` with `playlistId` starts a playlist from its first track (in a shuffled order when the playlist is set to shuffle), and `pause`, `resume`, `next`, `previous`, `volume` (`value` 0 to 1), `crossfade` (`value` in seconds) and `shuffle` (`value` true or false) work the state. Only the GM may send it ("Only the GM can control ambient audio"); a refusal is an `error`. `atmosphere.audio.set` still puts a single track on or stops the music. Playlists themselves are made, changed and deleted over REST (`/api/campaigns/:campaignId/playlists`); changing the playing playlist keeps its track playing, and deleting it stops the music.
+
+**Moving on.** When a track ends on a page, the page sends `atmosphere.track.ended` with the `version` and `assetId` it played. The first report for the current version moves the table on: to the next track of the playlist (the last wraps to the first), or, after a single track that does not loop, back to the vibe period's track or to silence. Reports for an older version, another track, a paused track, or one that comes more than ten seconds before the track's known duration are ignored, so any number of pages may report the same end and it moves on once. The next track's `startedAt` is set a crossfade before the report, so pages that faded it in early keep playing it where they are.
+
+**Who hears it.** A page sends `atmosphere.listening` with `{ unlocked }` when it joins and when its sound is turned on. The GM's sockets are sent `atmosphere.listeners` with `{ listening, notListening }`, counted by player (not by page), whenever that changes and on the GM's own `atmosphere.state.request`.
+
+**Reading the files.** A player may read a campaign's audio track only while it is the one playing or the one after it (`assetId` or `nextAssetId`), and their own uploads; any other is answered 404. The GM may read all of them.
 
 ## Error Handling
 
@@ -1345,7 +1362,11 @@ _Who may send it is read from the shared permission predicates each handler call
 | `area:remove` | Any member | Erase one area: the GM any, a player their own, at any time. |
 | `areas:request` | Any member | Any campaign member asks for a map's areas, on (re)join and on opening a map. |
 | `atmosphere.audio.set` | GM only | GM queues or stops ambient audio for all players. |
+| `atmosphere.control` | GM only | the GM plays a playlist or works the player. |
 | `atmosphere.effect.set` | GM only | GM sets a visual particle overlay on the map canvas. |
+| `atmosphere.listening` | Any member | a member's page says whether its sound is unlocked { unlocked }. |
+| `atmosphere.state.request` | Any member | a member asks for the now-playing state and the server's clock, after joining or waking. |
+| `atmosphere.track.ended` | Any member | any member's player finished the track { version, assetId }. |
 | `authenticate` | Any member | — |
 | `character.hitdice.spend` | GM, or the character's owner, never a spectator | spend one 5E hit die. |
 | `character.hp.temporary` | GM, or the character's owner, never a spectator | CHARACTER.HP.TEMPORARY: the character takes `temporary` temporary hit points in place of any it has. |
@@ -1405,8 +1426,10 @@ _Sent to: map readers are every member while the map is the one the campaign is 
 | `areas:cleared` | Map readers, as their role sees it | `mapAreas.ts` |
 | `areas:state` | Map readers, as their role sees it; the sender | `areas.ts` |
 | `asset.framing.updated` | Members the handler picks | `assets.ts` |
-| `atmosphere.audio.updated` | The campaign | `atmosphereAudio.ts` |
+| `atmosphere.audio.updated` | The campaign | `nowPlaying.ts` |
 | `atmosphere.effect.updated` | The campaign | `campaigns.ts` |
+| `atmosphere.listeners` | Members the handler picks | `atmosphere.ts` |
+| `atmosphere.state` | One socket; the campaign | `nowPlaying.ts` |
 | `authenticated` | The sender | `events.ts` |
 | `campaign.access.revoked` | One socket | `utils.ts` |
 | `campaign.dm.transferred` | The campaign | `campaigns.ts` |

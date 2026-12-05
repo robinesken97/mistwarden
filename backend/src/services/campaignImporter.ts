@@ -1026,6 +1026,27 @@ export async function importCampaign(
             }
           }
 
+          // The atmosphere's playlists, their tracks pointed at this import's
+          // copies of the files; a track whose file the archive lacks is left out.
+          for (const playlist of campaignSettings.playlists ?? []) {
+            const tracks = playlist.tracks.filter((t) => audioIdMap.has(t.assetId));
+            const missing = playlist.tracks.filter((t) => !audioIdMap.has(t.assetId)).map((t) => label(t.name, 'unnamed'));
+            if (missing.length > 0) {
+              report.warn(
+                `The archive holds no file for ${missing.length === 1 ? 'the track' : 'the tracks'} ${missing.join(', ')} of the playlist "${playlist.name}", so ${missing.length === 1 ? 'it was' : 'they were'} left out. ` +
+                  'Export with Include audio assets ticked to bring tracks across.'
+              );
+            }
+            await tx.atmospherePlaylist.create({
+              data: {
+                campaignId: newCampaignId,
+                name: playlist.name,
+                shuffle: playlist.shuffle ?? false,
+                tracks: { create: tracks.map((t, position) => ({ assetId: audioIdMap.get(t.assetId)!, position, durationSeconds: t.durationSeconds ?? null })) },
+              },
+            });
+          }
+
           return { mapCount, tokenCount, creatureCount, tokenTemplateCount };
         },
         { maxWait: 10_000, timeout: IMPORT_TRANSACTION_TIMEOUT_MS }

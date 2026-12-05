@@ -215,10 +215,6 @@ interface CampaignContextState {
   activeAtmosphereEffect: string | null;
   /** Update atmosphere effect — called by AtmospherePlayer on WS broadcast */
   updateAtmosphereEffect: (effect: string | null) => void;
-  /** Active ambient audio (assetId, audioUrl, volume, loop) or null when stopped */
-  activeAtmosphereAudio: { assetId: string; audioUrl: string; volume: number; loop: boolean } | null;
-  /** Update atmosphere audio — called by AtmospherePlayer on WS broadcast */
-  updateAtmosphereAudio: (audio: { assetId: string; audioUrl: string; volume: number; loop: boolean } | null) => void;
 }
 
 // ============================================
@@ -245,11 +241,6 @@ interface CampaignProviderProps {
  */
 interface VibeSettingsBlob {
   atmosphereEffect?: string | null;
-  atmosphereAudio?: {
-    assetId?: string;
-    volume?: number;
-    loop?: boolean;
-  };
 }
 
 /** The tint of the vibe in force: the period named `currentVibe`, or none. */
@@ -312,7 +303,6 @@ export function CampaignProvider({ children }: CampaignProviderProps) {
   const [activeSession, setActiveSession] = useState<{ id: string; sessionNumber: number; startedAt: string } | null>(null);
   // Atmosphere state — effect + audio
   const [activeAtmosphereEffect, setActiveAtmosphereEffect] = useState<string | null>(null);
-  const [activeAtmosphereAudio, setActiveAtmosphereAudio] = useState<{ assetId: string; audioUrl: string; volume: number; loop: boolean } | null>(null);
   // Each load is numbered and only the newest is applied, so the answer for
   // a campaign the page has already left cannot write over the next one.
   const loadSeq = useRef(0);
@@ -372,16 +362,8 @@ export function CampaignProvider({ children }: CampaignProviderProps) {
     // Initialize atmosphere state from saved campaign vibeSettings
     const vs = data.vibeSettings as VibeSettingsBlob | undefined;
     setActiveAtmosphereEffect(vs?.atmosphereEffect ?? null);
-    if (vs?.atmosphereAudio?.assetId) {
-      setActiveAtmosphereAudio({
-        assetId: vs.atmosphereAudio.assetId,
-        audioUrl: `/api/assets/audio/${vs.atmosphereAudio.assetId}`,
-        volume: vs.atmosphereAudio.volume ?? 0.5,
-        loop: vs.atmosphereAudio.loop !== false,
-      });
-    } else {
-      setActiveAtmosphereAudio(null);
-    }
+    // The music comes from the server's atmosphere.state, with its clock
+    // (AtmospherePlayer), asked for on every join.
 
     setActiveVibeEffect(vibeEffectOf(data.vibeSettings, data.currentVibe));
   }, []);
@@ -915,11 +897,6 @@ export function CampaignProvider({ children }: CampaignProviderProps) {
     setActiveAtmosphereEffect(effect);
   }, []);
 
-  // Update atmosphere audio (called by AtmospherePlayer on WS broadcast)
-  const updateAtmosphereAudio = useCallback((audio: { assetId: string; audioUrl: string; volume: number; loop: boolean } | null) => {
-    setActiveAtmosphereAudio(audio);
-  }, []);
-
   // Listen for real-time character HP updates. They go to the game store,
   // where only the roster and the map's HP bars read them: a new context
   // value for every hit of a fight re-rendered everything on the page.
@@ -1106,8 +1083,6 @@ export function CampaignProvider({ children }: CampaignProviderProps) {
     updateCampaignStatus,
     activeAtmosphereEffect,
     updateAtmosphereEffect,
-    activeAtmosphereAudio,
-    updateAtmosphereAudio,
   }), [
     campaign,
     currentMap,
@@ -1143,8 +1118,6 @@ export function CampaignProvider({ children }: CampaignProviderProps) {
     updateCampaignStatus,
     activeAtmosphereEffect,
     updateAtmosphereEffect,
-    activeAtmosphereAudio,
-    updateAtmosphereAudio,
   ]);
 
   return (

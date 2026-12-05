@@ -145,6 +145,16 @@ export const CampaignSettingsSchema = z.object({
   useCreatureSize: z.boolean().optional().catch(undefined),
   // Absent before scene folders, or not a list of folder paths: none, every folder in natural order.
   sceneFolderOrder: FolderOrderSchema.shape.folders.optional().catch(undefined),
+  // Absent before playlists (Mistwarden, 2026-12-05), or unreadable: none.
+  playlists: z.array(z.object({
+    name: z.string().trim().min(1).max(80),
+    shuffle: z.boolean().optional().catch(undefined),
+    tracks: z.array(z.object({
+      assetId: z.string().max(100),
+      name: z.string().max(500).optional().catch(undefined),
+      durationSeconds: z.number().positive().max(24 * 60 * 60).nullable().optional().catch(undefined),
+    }).strip()).max(200),
+  }).strip()).max(100).optional().catch(undefined),
 }).strip();
 
 // ── Token (within a map) ────────────────────────────────────────────────────

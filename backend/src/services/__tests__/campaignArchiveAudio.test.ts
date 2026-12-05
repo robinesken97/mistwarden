@@ -80,7 +80,22 @@ beforeAll(async () => {
       },
     },
   });
+  // Mistwarden, 2026-12-05: a playlist of both tracks.
+  await prisma.atmospherePlaylist.create({
+    data: {
+      campaignId: sourceId, name: 'Crypt', shuffle: true,
+      tracks: { create: [{ assetId: ambientTrackId, position: 0, durationSeconds: 61 }, { assetId: nightTrackId, position: 1 }] },
+    },
+  });
 });
+
+/** The imported campaign's playlists, each as its name, shuffle and tracks' assets. */
+async function importedPlaylists(campaignId: string) {
+  return (await prisma.atmospherePlaylist.findMany({
+    where: { campaignId },
+    include: { tracks: { orderBy: { position: 'asc' } } },
+  })).map((p) => ({ name: p.name, shuffle: p.shuffle, tracks: p.tracks.map((t) => [t.assetId, t.durationSeconds]) }));
+}
 
 afterAll(async () => {
   await prisma.asset.deleteMany({ where: { uploadedById: userId } });
@@ -106,6 +121,9 @@ describe('a campaign exported with audio', () => {
     const vibe = campaign.vibeSettings as unknown as Vibe;
     expect(vibe.periods.map((p) => [p.name, p.audio])).toEqual([['Day', null], ['Night', byName['crickets.ogg']]]);
     expect(vibe.atmosphereAudio).toEqual({ assetId: byName['rain.ogg'], volume: 0.3, loop: false });
+    expect(await importedPlaylists(result.campaignId)).toEqual([
+      { name: 'Crypt', shuffle: true, tracks: [[byName['rain.ogg'], 61], [byName['crickets.ogg'], null]] },
+    ]);
     expect(result.warnings).toEqual([]);
   });
 });
@@ -126,6 +144,39 @@ describe('a campaign exported without audio', () => {
     expect(result.warnings).toEqual([
       "The archive holds no track for the atmosphere's Night period, so it has none. Export with Include audio assets ticked to bring tracks across.",
       'The archive holds no file for the ambient track, so none is playing. Export with Include audio assets ticked to bring it across.',
+      'The archive holds no file for the tracks rain, crickets of the playlist "Crypt", so they were left out. Export with Include audio assets ticked to bring tracks across.',
     ]);
+    // The playlist itself comes across, empty, for the GM to fill again.
+    expect(await importedPlaylists(result.campaignId)).toEqual([{ name: 'Crypt', shuffle: true, tracks: [] }]);
+  });
+});
+
+// Mistwarden, 2026-12-05: the now-playing state names the source's playlist
+// rows, its next file and its GM; none of them may reach the new campaign.
+describe('a campaign exported while a playlist plays', () => {
+  it('imports with the playing track pointed at its copy and nothing else of the source\'s state', async () => {
+    const playlist = await prisma.atmospherePlaylist.findFirstOrThrow({ where: { campaignId: sourceId }, include: { tracks: true } });
+    await prisma.campaign.update({
+      where: { id: sourceId },
+      data: {
+        vibeSettings: {
+          enabled: true,
+          periods: [{ name: 'Night', hue: '#223366', filter: 'brightness(0.6)', audio: nightTrackId }],
+          atmosphereAudio: {
+            version: 7, assetId: ambientTrackId, title: 'rain', source: 'playlist', playlistId: playlist.id, playlistName: 'Crypt',
+            trackId: playlist.tracks[0].id, order: playlist.tracks.map((x) => x.id), trackIndex: 0, shuffle: true,
+            nextAssetId: nightTrackId, startedAt: Date.now() - 5000, pausedAt: null, duration: 61, volume: 0.4, loop: false,
+            crossfadeSeconds: 4, setBy: userId,
+          },
+        },
+      },
+    });
+
+    const result = await importCampaign(await exportSource(true), userId);
+    const campaign = await prisma.campaign.findUniqueOrThrow({ where: { id: result.campaignId }, include: { assets: true } });
+    const rain = campaign.assets.find((a) => a.originalName === 'rain.ogg')!;
+    expect((campaign.vibeSettings as unknown as Vibe).atmosphereAudio).toEqual({ assetId: rain.id, volume: 0.4, loop: false });
+    expect(await importedPlaylists(result.campaignId)).toHaveLength(1);
+    expect(result.warnings).toEqual([]);
   });
 });

@@ -12,8 +12,8 @@ import { TableHosts } from '../tableHosts';
 import { WIDE_PANEL_OPEN_QUERY } from '@/constants/layout';
 import { useGameStore } from '@/stores/gameStore';
 import { LIBRARY_KEY, storedLibrary, useTableChrome } from '@/stores/tableChromeStore';
-import type { Campaign } from '@/types';
-import api from '@/services/api';
+import type { Campaign, NowPlaying } from '@/types';
+import { useAtmosphereStore } from '@/stores/atmosphereStore';
 
 const state = vi.hoisted(() => ({
   role: 'GM' as string | null,
@@ -21,10 +21,9 @@ const state = vi.hoisted(() => ({
   ai: false,
   leavePage: (() => undefined) as (to: string) => void,
   infoProps: [] as Array<{ onLeft?: unknown }>,
-  audio: null as { assetId: string } | null,
 }));
 
-vi.mock('@/contexts/CampaignContext', () => ({ useCampaign: () => ({ userRole: state.role, activeAtmosphereAudio: state.audio }) }));
+vi.mock('@/contexts/CampaignContext', () => ({ useCampaign: () => ({ userRole: state.role }) }));
 vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ status: state.status }) }));
 vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: { ai: { enabled: state.ai } } }) }));
 vi.mock('@/hooks/useLeaveGuard', () => ({ useLeavePage: () => state.leavePage }));
@@ -83,7 +82,7 @@ beforeEach(() => {
   state.status = 'connected';
   state.ai = false;
   state.infoProps.length = 0;
-  state.audio = null;
+  useAtmosphereStore.getState().reset();
   window.localStorage.clear();
   useGameStore.getState().clearGameState();
   useTableChrome.setState({ library: null, libraryTab: null });
@@ -251,21 +250,25 @@ describe('the top bar buttons', () => {
     expect(screen.queryByRole('button', { name: 'Library' })).toBeNull();
   });
 
-  it('names the playing atmosphere track in the pill, with its level, and reads Atmosphere while nothing plays', async () => {
-    const getAsset = vi.spyOn(api, 'getAsset').mockResolvedValue({ asset: { name: 'Rain at night' } } as Awaited<ReturnType<typeof api.getAsset>>);
+  it('names the table\'s track in the pill, with its level while it plays, and reads Atmosphere while nothing plays', () => {
     renderTable();
     const pill = screen.getByRole('button', { name: 'Atmosphere' });
     expect(pill.textContent).toBe('Atmosphere');
     expect(screen.queryByTestId('atmosphere-level')).toBeNull();
-    expect(getAsset).not.toHaveBeenCalled();
 
-    cleanup();
-    state.audio = { assetId: 'track-1' };
-    renderTable();
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Atmosphere' }).textContent).toBe('Rain at night'));
-    expect(getAsset).toHaveBeenCalledWith('track-1');
+    const track: NowPlaying = {
+      version: 1, assetId: 'track-1', title: 'Rain at night', source: 'playlist', playlistId: 'p', playlistName: 'P', trackId: 't1',
+      order: ['t1'], trackIndex: 0, shuffle: false, nextAssetId: null, startedAt: Date.now(), pausedAt: null, duration: null,
+      volume: 0.6, loop: false, crossfadeSeconds: 4, setBy: 'gm',
+    };
+    act(() => useAtmosphereStore.getState().setNowPlaying(track, Date.now()));
+    expect(pill.textContent).toBe('Rain at night');
     expect(screen.getByTestId('atmosphere-level')).toBeTruthy();
-    getAsset.mockRestore();
+
+    // Paused: the name stays, the level goes.
+    act(() => useAtmosphereStore.getState().setNowPlaying({ ...track, version: 2, pausedAt: Date.now() }, Date.now()));
+    expect(pill.textContent).toBe('Rain at night');
+    expect(screen.queryByTestId('atmosphere-level')).toBeNull();
   });
 
   it('gives a player Shortcuts alone', () => {

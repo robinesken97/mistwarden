@@ -727,17 +727,10 @@ async function assetUsedInUserCampaign(
     return true;
   }
 
-  // The track a campaign is playing. The GM sets it and every player's browser
-  // fetches it, so it is used by the whole table for as long as it is set.
-  // Stored inside the campaign's vibeSettings JSON.
-  const ambience = await prisma.campaign.findFirst({
-    where: {
-      id: { in: campaignIds },
-      vibeSettings: { path: ['atmosphereAudio', 'assetId'], equals: assetId },
-    },
-    select: { id: true },
-  });
-  if (ambience) return true;
+  // The track a campaign is playing, or the one after it. The GM sets it and
+  // every player's browser fetches it, so it is used by the whole table for
+  // as long as it is set (audioQueuedIn).
+  if (await audioQueuedIn(campaignIds, assetId)) return true;
 
   // Tokens live as JSON on the map, so they cannot be matched by column, and
   // this runs only once everything cheaper has missed. The database narrows
@@ -752,6 +745,24 @@ async function assetUsedInUserCampaign(
   return mentioning.some((map) =>
     readTokens(map.tokens as Prisma.JsonValue).some((token) => names(token?.imageUrl))
   );
+}
+
+/**
+ * Whether one of these campaigns is playing this track or has it next, as
+ * its now-playing state (services/nowPlaying.ts) holds them in vibeSettings.
+ */
+async function audioQueuedIn(campaignIds: string[], assetId: string): Promise<boolean> {
+  const campaign = await prisma.campaign.findFirst({
+    where: {
+      id: { in: campaignIds },
+      OR: [
+        { vibeSettings: { path: ['atmosphereAudio', 'assetId'], equals: assetId } },
+        { vibeSettings: { path: ['atmosphereAudio', 'nextAssetId'], equals: assetId } },
+      ],
+    },
+    select: { id: true },
+  });
+  return campaign !== null;
 }
 
 /** The asset fields the read decision depends on. */
@@ -794,6 +805,9 @@ export async function canReadAsset(
       where: { userId_campaignId: { userId, campaignId: asset.campaignId } },
     });
     if (membership?.role === 'GM') return true;
+    // A player hears the campaign's sound only as it plays: the track on now
+    // and the next one, loaded ahead for the crossfade (Mistwarden).
+    if (membership && asset.type === 'AUDIO') return asset.uploadedById === userId || audioQueuedIn([asset.campaignId], asset.id);
     if (membership) return !(await mapPictureHiddenInCampaign(asset, asset.campaignId, userId));
     // Scoped to one campaign, but a map in another may point at it.
     if (await assetUsedInUserCampaign(asset.id, userId, asset.uploadedById)) return true;

@@ -159,6 +159,11 @@ export async function prepareCampaignExport(
       spellTemplates: { orderBy: [{ name: 'asc' }, { id: 'asc' }] },
       // The campaign's own items, hidden ones and overrides included; the instance's have no campaign.
       itemTemplates: { orderBy: [{ name: 'asc' }, { id: 'asc' }], include: { baseItem: { select: { source: true, name: true } } } },
+      // The atmosphere's playlists, oldest first, each track with its name so an import without the files can say which.
+      playlists: {
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        include: { tracks: { orderBy: [{ position: 'asc' }, { id: 'asc' }], include: { asset: { select: { name: true } } } } },
+      },
     },
   });
 
@@ -195,6 +200,7 @@ export async function prepareCampaignExport(
   // the importer points them at its copies of the files.
   if (includeAudio) {
     for (const id of atmosphereTrackIds(campaign.vibeSettings)) await registerAsset(id, 'AUDIO');
+    for (const playlist of campaign.playlists) for (const t of playlist.tracks) await registerAsset(t.assetId, 'AUDIO');
   }
 
   // 3. Build map data and register map assets
@@ -392,6 +398,12 @@ export async function prepareCampaignExport(
     playersMayDraw: campaign.playersMayDraw,
     useCreatureSize: campaign.useCreatureSize,
     sceneFolderOrder: campaign.sceneFolderOrder,
+    // Tracks name their asset by id, as the periods do; the importer points them at its copies.
+    playlists: campaign.playlists.map((p) => ({
+      name: p.name,
+      shuffle: p.shuffle,
+      tracks: p.tracks.map((t) => ({ assetId: t.assetId, name: t.asset.name, durationSeconds: t.durationSeconds })),
+    })),
   };
 
   // 10. The archive's data files, written before the pictures.

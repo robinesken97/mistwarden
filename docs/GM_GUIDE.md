@@ -905,7 +905,7 @@ Export your campaign as a portable `.mistwarden` archive and import it on anothe
 
 1. Open the campaign and choose **Settings** in the top bar (on a phone **⋯ › Campaign Settings**)
 2. In the **General** tab, scroll to the **Export Campaign** section
-3. Optionally toggle **Include audio assets** (off by default to reduce file size). It adds the sound your atmosphere plays: the track of each time-of-day period and the ambient track
+3. Optionally toggle **Include audio assets** (off by default to reduce file size). It adds the sound your atmosphere plays: the track of each time-of-day period, the ambient track and the tracks of your playlists
 4. Click **Export Campaign**
 5. In Chrome and Edge, choose where to save the file; the archive is written there as it arrives. Other browsers download it as they would any file, and save it once it has all arrived
 
@@ -920,7 +920,7 @@ A large campaign takes as long to export as your connection needs; nothing gives
 - Token templates
 - All associated asset files (map images, token images) that you can open yourself. Those in the campaign's own library and in your own **Personal** library go with their name, description and tags, so the Asset Library shows them in the imported campaign as it does here, and its search and tag chips find them as they did. A picture from another member's own library that the campaign uses, such as a player's token art, goes as its file alone, named after it in the imported campaign: what its owner called it stays theirs. A picture's or sound file's name over 255 characters, which versions of CozyVTT before 1.5.2 kept from an upload, goes shortened to 255 with its extension kept, as an upload shortens it today. A picture that has been deleted, or that someone uploaded to their own library and who has since left the campaign, is left out: the map or token that used it arrives without a picture, with everything else intact. Such a map shows "This map has no picture" until you choose one in **Edit scene**; a token without one is drawn as a plain marker until you choose one in **Edit Token**
 - Campaign settings (name, description, game system, vibe settings, spirit layer, **Players may draw**)
-- With **Include audio assets** ticked, the sound files the atmosphere uses, so each period and the ambient track play again in the imported campaign. Without it, the imported campaign's periods and ambient sound have no track, the import window says which, and you can choose new ones in the Atmosphere panel
+- With **Include audio assets** ticked, the sound files the atmosphere uses, so each period and the ambient track play again in the imported campaign. Without it, the imported campaign's periods and ambient sound have no track, its playlists come without the tracks that were left out, the import window says which, and you can choose new ones in the Atmosphere panel
 
 **What's NOT included:**
 - Character sheets (player privacy)
@@ -1860,21 +1860,25 @@ Choose **Atmosphere** in the top bar, the pill with the music note, which names 
 
 *Screenshot pending — Atmosphere panel.*
 
-### Ambient Audio
+### Music
 
-Upload audio files to your Asset Library (type: **Audio**; MP3, Ogg or WAV, an Ogg file recorded in Opus included), then select them in the Atmosphere panel. All connected players hear the audio automatically.
+Upload audio files to your Asset Library (type: **Audio**; MP3, Ogg or WAV, an Ogg file recorded in Opus included), then play them from the Atmosphere panel. Every connected player hears the same track at the same point, and a player who joins late comes in where the table is.
 
-- Set a specific audio track for the current scene
-- Once a track plays, the panel shows **Now Playing** with a stop button, a volume slider with a mute button, and a **Loop track** switch. The switch starts on, so a track repeats until you change or stop it; turn it off for a sound that should play once. Volume, mute and looping change for the whole table, not only your screen
-- Use ambient sounds (rain, tavern chatter, dungeon drips) to set the scene without narrating it
+**Now playing.** The card at the top of the panel shows the track, where it comes from (a playlist and how far along it, the vibe, or a single track), how far it has played, and **Previous**, **Pause**/**Play** and **Next**. The slider sets the volume for the whole table; it is sent when you let it go. **Crossfade** fades each track into the next over 4 seconds (click it again to turn the fade off), and **Shuffle** plays the playlist in a random order. A browser that does not let a page set its volume plays the music at the device's volume and cuts to the next track instead of fading. Under them the card counts the players who hear the music and those who have not tapped **Sound on** yet (see below).
 
-**Which tracks you can play.** The panel lists your own audio, anything in the global library, and audio uploaded to this campaign. Audio belonging to a *different* campaign is not offered, even one you play in, because it belongs to that table.
+**Playlists.** Under **Music**, **New playlist from your audio** opens a window: give the playlist a name, tick the tracks to put in, and order them with the arrows. The play button on a playlist's row starts it from its first track; the same button pauses and resumes it while it plays. **⋯** on the row edits or deletes it. Editing the playlist that is playing keeps its track playing and goes on in the new order; deleting it stops the music. A playlist plays round: after its last track it starts again from the first.
 
-**Vibes carry their own music.** A track picked in the period editor starts whenever you switch to that period. The Atmosphere panel then acts as a live override: stop its track, or let a non-looping one finish, and the vibe's music comes back on its own. Stopping the vibe's own track from the panel silences the table until the next vibe switch. The return after a finished one-shot is sent by your browser, so keep your tab open while one plays.
+**Which tracks you can play.** The window lists your own audio, anything in the global library, and audio uploaded to this campaign. Audio belonging to a *different* campaign is not offered, even one you play in, because it belongs to that table. Deleting an audio file from the Library also takes it out of every playlist that had it.
 
-**What your players can hear.** The sound is not relayed from your computer; each player's browser fetches the track from your Mistwarden instance. So while a track is playing, everyone in the campaign can fetch that one track, including a track from your personal library. Stop it, and it is private to you again. Nothing else in your library is exposed, and no one can browse or list your audio.
+**The table goes on without you.** The server keeps what is playing and moves to the next track when the current one ends on any player's screen, so you can close your tab, or your laptop can sleep, and the music goes on. The same goes for a sound that does not loop, put on over a vibe: when it ends, the vibe's own track comes back on its own.
 
-*GIF pending — Setting ambient audio and the player hearing it start.*
+**Vibes carry their own music.** A track picked in the period editor starts, looping, whenever you switch to that period, and replaces whatever is playing, a playlist included. Start a playlist again from its row to get back to it.
+
+**Sound on.** Browsers, and Safari on an iPad above all, do not play sound until the page has been tapped once. A player whose page is waiting sees **Sound on** at the top of the table; one tap on it, or anywhere on the page, starts the music. Until then the card counts them among those who have not tapped it.
+
+**What your players can hear.** The sound is not relayed from your computer; each player's browser fetches the track from your Mistwarden instance. A player can fetch only the track playing and the one after it (fetched a little early, for the crossfade), including a track from your personal library while it plays. Nothing else in your library or in a playlist is exposed, and no one can browse or list your audio.
+
+*GIF pending — Starting a playlist and a player hearing it start.*
 
 ### Atmosphere Effects
 
@@ -1907,7 +1911,7 @@ Everything is stored as you play, so there is no save step and nothing is lost b
 - **Drawings**: what you and the players drew on each map stays there until it is erased
 - **Chat and dice history**: the full log is there when players rejoin
 - **Map selection**: the active map remains active
-- **Atmosphere settings**: audio, effects and the vibe are remembered
+- **Atmosphere settings**: audio, playlists, effects and the vibe are remembered
 - **Explored areas**: each player's memory of a lit map
 
 The one exception is an **initiative order**, which lives only while the server is running: a restart or an upgrade forgets it, though the initiative values stay on the tokens.

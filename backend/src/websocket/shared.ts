@@ -280,6 +280,12 @@ export const SOCKET_CEILINGS = {
   'map.change': gmEvent('map updates'),
   'atmosphere.effect.set': atmosphere,
   'atmosphere.audio.set': atmosphere,
+  'atmosphere.control': atmosphere,
+  // Any member's page: one report per track end, one per sound unlock, one
+  // state request per join or wake; far fewer than these at a real table.
+  'atmosphere.track.ended': { windows: [{ limit: 10, windowMs: 10 * SECOND }], refusal: 'Too many track reports at once.' },
+  'atmosphere.listening': { windows: [{ limit: 10, windowMs: 10 * SECOND }], refusal: 'Too many sound reports at once.' },
+  'atmosphere.state.request': { windows: [{ limit: 10, windowMs: 10 * SECOND }], refusal: 'Too many requests for the music at once. Wait a few seconds.' },
   'vibe.update': atmosphere,
   'spirit_layer.toggle': spiritLayer,
   'spirit_layer.style_change': spiritLayer,

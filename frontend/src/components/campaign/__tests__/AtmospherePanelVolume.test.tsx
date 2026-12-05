@@ -1,6 +1,6 @@
 /**
- * The ambient volume slider tells the table when it is let go, not at every
- * step of the drag.
+ * The Now playing card's volume slider tells the table when it is let go,
+ * not at every step of the drag.
  *
  * Each step sent the new volume to the server, which rewrote the campaign's
  * atmosphere settings and sent the change to every player, whose sound then
@@ -10,79 +10,100 @@
  * committed: a drag let go, a key pressed, or a value set by touch or a
  * screen reader. The volume is sent on `change`; it was sent on pointer-up
  * and key-up, which a screen reader setting the value fires neither of.
+ *
+ * Mistwarden: the card works the server's now-playing state through
+ * atmosphere.control, and plays nothing itself.
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
+import { useAtmosphereStore } from '@/stores/atmosphereStore';
+import type { NowPlaying } from '@/types';
 
-const emitAtmosphereAudioSet = vi.fn();
+const emitAtmosphereControl = vi.fn();
 
-// One object, as the real context holds: the panel takes its volume from
-// the playing track whenever that changes.
-const playing = {
-  campaign: { id: 'c1', name: 'The Table' },
-  activeAtmosphereEffect: null,
-  activeAtmosphereAudio: { assetId: 'rain', volume: 0.5, loop: true },
-};
-vi.mock('@/contexts/CampaignContext', () => ({ useCampaign: () => playing }));
+vi.mock('@/contexts/CampaignContext', () => ({
+  useCampaign: () => ({ campaign: { id: 'c1', name: 'The Table' }, currentVibe: null, activeAtmosphereEffect: null }),
+}));
 vi.mock('@/contexts/WebSocketContext', () => ({
-  useWebSocket: () => ({ socket: { emitAtmosphereAudioSet, emitAtmosphereEffectSet: vi.fn() }, isConnected: true }),
+  useWebSocket: () => ({ socket: { emitAtmosphereControl, emitAtmosphereEffectSet: vi.fn() }, isConnected: true }),
 }));
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({ user: { id: 'dm', platformRole: 'USER' } }),
 }));
 vi.mock('@/services/api', () => {
-  const client = { listAssets: vi.fn().mockResolvedValue({ assets: [], pagination: { page: 1, limit: 25, total: 0 } }) };
+  const client = {
+    listAssets: vi.fn().mockResolvedValue({ assets: [], pagination: { page: 1, limit: 25, total: 0 } }),
+    listPlaylists: vi.fn().mockResolvedValue({ playlists: [] }),
+  };
   return { api: client, default: client };
 });
 
 import AtmospherePanel from '../AtmospherePanel';
 
+const playing: NowPlaying = {
+  version: 1, assetId: 'rain', title: 'Rain on the roof', source: 'playlist', playlistId: 'p1', playlistName: 'Crypt',
+  trackId: 't1', order: ['t1', 't2', 't3'], trackIndex: 1, shuffle: false, nextAssetId: 'wind',
+  startedAt: Date.now() - 65_000, pausedAt: null, duration: 200, volume: 0.5, loop: false, crossfadeSeconds: 4, setBy: 'dm',
+};
+
 beforeEach(() => {
-  emitAtmosphereAudioSet.mockClear();
+  emitAtmosphereControl.mockClear();
+  useAtmosphereStore.getState().reset();
+  useAtmosphereStore.getState().setNowPlaying(playing, Date.now());
 });
 
-describe('the ambient volume slider', () => {
+describe('the volume slider', () => {
   it('sends the volume once, where it was let go', () => {
     render(<AtmospherePanel isOpen onClose={() => {}} />);
-    const slider = screen.getByTitle('Volume');
+    const slider = screen.getByRole('slider', { name: 'Volume for the table' });
 
     for (const step of [0.55, 0.6, 0.65, 0.7, 0.75, 0.8]) fireEvent.input(slider, { target: { value: String(step) } });
-    expect(emitAtmosphereAudioSet).not.toHaveBeenCalled();
-    expect(screen.getByText('80%')).toBeTruthy();
+    expect(emitAtmosphereControl).not.toHaveBeenCalled();
 
     fireEvent.pointerUp(slider);
     fireEvent.change(slider);
-    expect(emitAtmosphereAudioSet).toHaveBeenCalledTimes(1);
-    expect(emitAtmosphereAudioSet).toHaveBeenCalledWith({ assetId: 'rain', volume: 0.8, loop: true });
-  });
-
-  it('sends the volume when a key moves it', () => {
-    render(<AtmospherePanel isOpen onClose={() => {}} />);
-    const slider = screen.getByTitle('Volume');
-
-    fireEvent.input(slider, { target: { value: '0.45' } });
-    fireEvent.change(slider);
-    fireEvent.keyUp(slider, { key: 'ArrowLeft' });
-    expect(emitAtmosphereAudioSet).toHaveBeenCalledTimes(1);
-    expect(emitAtmosphereAudioSet).toHaveBeenCalledWith({ assetId: 'rain', volume: 0.45, loop: true });
+    expect(emitAtmosphereControl).toHaveBeenCalledTimes(1);
+    expect(emitAtmosphereControl).toHaveBeenCalledWith({ action: 'volume', value: 0.8 });
   });
 
   it('sends a volume set without a pointer or a key, as a screen reader sets it', () => {
     render(<AtmospherePanel isOpen onClose={() => {}} />);
-    fireEvent.change(screen.getByTitle('Volume'), { target: { value: '0.3' } });
-    expect(emitAtmosphereAudioSet).toHaveBeenCalledTimes(1);
-    expect(emitAtmosphereAudioSet).toHaveBeenCalledWith({ assetId: 'rain', volume: 0.3, loop: true });
+    fireEvent.change(screen.getByRole('slider', { name: 'Volume for the table' }), { target: { value: '0.3' } });
+    expect(emitAtmosphereControl).toHaveBeenCalledTimes(1);
+    expect(emitAtmosphereControl).toHaveBeenCalledWith({ action: 'volume', value: 0.3 });
   });
 });
 
-// They showed only an icon, or a bare slider, with the name in a tooltip.
-describe('the ambient audio controls', () => {
-  it('are named as their tooltips are', () => {
+describe('the Now playing card', () => {
+  it('shows the track, where it comes from, and how far along it is', () => {
     render(<AtmospherePanel isOpen onClose={() => {}} />);
+    const card = screen.getByRole('region', { name: 'Now playing' });
+    expect(card).toHaveTextContent('Rain on the roof');
+    expect(card).toHaveTextContent('Crypt');
+    expect(card).toHaveTextContent('1:05');
+    expect(card).toHaveTextContent('3:20');
+  });
 
-    for (const title of ['Stop audio', 'Mute', 'Volume']) {
-      expect(screen.getByTitle(title)).toHaveAttribute('aria-label', title);
-    }
+  it('works the table\'s player by name', () => {
+    render(<AtmospherePanel isOpen onClose={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Previous track' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Next track' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /Crossfade 4 s/ }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /Shuffle/ }));
+    expect(emitAtmosphereControl.mock.calls.map(([event]) => event)).toEqual([
+      { action: 'previous' },
+      { action: 'pause' },
+      { action: 'next' },
+      { action: 'crossfade', value: 0 },
+      { action: 'shuffle', value: true },
+    ]);
+  });
+
+  it('says how many players hear it', () => {
+    useAtmosphereStore.getState().setListeners({ listening: 2, notListening: 1 });
+    render(<AtmospherePanel isOpen onClose={() => {}} />);
+    expect(screen.getByRole('region', { name: 'Now playing' })).toHaveTextContent("2 listening · 1 hasn't tapped Sound on yet");
   });
 });

@@ -1723,6 +1723,55 @@ export interface AtmosphereAudioUpdatedBroadcast {
   timestamp: string;
 }
 
+/** What the table is playing, as the server keeps it (backend services/nowPlaying.ts). Mistwarden, 2026-12-05. */
+export interface NowPlaying {
+  version: number;
+  assetId: string | null;
+  title: string | null;
+  source: 'track' | 'playlist' | 'vibe' | null;
+  playlistId: string | null;
+  playlistName: string | null;
+  trackId: string | null;
+  order: string[];
+  trackIndex: number;
+  shuffle: boolean;
+  nextAssetId: string | null;
+  /** Server time (ms) the track started, or would have. */
+  startedAt: number;
+  pausedAt: number | null;
+  /** Seconds, when known. */
+  duration: number | null;
+  volume: number;
+  loop: boolean;
+  crossfadeSeconds: number;
+  setBy: string | null;
+}
+
+export interface AtmosphereStateBroadcast {
+  state: NowPlaying;
+  /** The server's clock when it was sent, ms. */
+  serverNow: number;
+}
+
+export interface AtmosphereListenersBroadcast {
+  listening: number;
+  notListening: number;
+}
+
+export type AtmosphereControlEvent =
+  | { action: 'play'; playlistId: string }
+  | { action: 'pause' | 'resume' | 'next' | 'previous' }
+  | { action: 'volume' | 'crossfade'; value: number }
+  | { action: 'shuffle'; value: boolean };
+
+/** A playlist as the GM's panel lists it. */
+export interface AtmospherePlaylist {
+  id: string;
+  name: string;
+  shuffle: boolean;
+  tracks: Array<{ id: string; assetId: string; name: string; durationSeconds: number | null }>;
+}
+
 // Spirit Layer Events
 export interface SpiritLayerToggleEvent {
   visible: boolean;

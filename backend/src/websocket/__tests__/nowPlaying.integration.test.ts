@@ -1,0 +1,253 @@
+// Added for Mistwarden on 2026-12-05.
+/**
+ * The table's now-playing state: the GM alone works it, every member is sent
+ * it with the server's clock, and a member's "track ended" moves a playlist
+ * on only for the version and track the table is on, once.
+ *
+ * Requires PostgreSQL at DATABASE_URL.
+ */
+
+import { randomUUID } from 'crypto';
+import type { Socket as ClientSocket } from 'socket.io-client';
+import { prisma } from '../../config/database';
+import { createWsTestServer, waitForEvent, expectNoEvent, type WsTestServer } from '../../__tests__/helpers/websocket-test-server';
+import type { NowPlaying } from '../../services/nowPlaying';
+
+jest.setTimeout(30000);
+
+interface StatePayload { state: NowPlaying; serverNow: number }
+
+const runId = randomUUID().slice(0, 8);
+let server: WsTestServer;
+let campaignId: string;
+let playlistId: string;
+const userIds: string[] = [];
+const tracks: Record<'a' | 'b' | 'c' | 'oneShot' | 'vibe', string> = { a: '', b: '', c: '', oneShot: '', vibe: '' };
+let gm: ClientSocket;
+let p1: ClientSocket;
+let p2: ClientSocket;
+
+async function audio(name: string): Promise<string> {
+  return (await prisma.asset.create({
+    data: {
+      type: 'AUDIO', scope: 'CAMPAIGN', campaignId, uploadedById: userIds[0], filename: `${name}.ogg`,
+      originalName: `${name}.ogg`, mimeType: 'audio/ogg', fileSize: 1, filePath: `/nonexistent/${name}.ogg`, name,
+    },
+  })).id;
+}
+
+const stored = async (): Promise<NowPlaying> =>
+  ((await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId } })).vibeSettings as unknown as { atmosphereAudio: NowPlaying }).atmosphereAudio;
+
+/** The GM plays the playlist; resolves with the state a player was sent. */
+async function playPlaylist(): Promise<NowPlaying> {
+  // Every page's copy, so none is still on its way when a test listens for the next.
+  const sent = Promise.all([gm, p1, p2].map((c) => waitForEvent<StatePayload>(c, 'atmosphere.state')));
+  gm.emit('atmosphere.control', { action: 'play', playlistId });
+  return (await sent)[1].state;
+}
+
+beforeAll(async () => {
+  for (const name of ['gm', 'p1', 'p2']) {
+    userIds.push((await prisma.user.create({
+      data: { email: `np-${name}-${runId}@test.mistwarden.local`, passwordHash: 'unused', displayName: `NP ${name}` },
+    })).id);
+  }
+  campaignId = (await prisma.campaign.create({
+    data: { name: `Now playing ${runId}`, ownerId: userIds[0], vibeSettings: {} },
+  })).id;
+  await prisma.campaignMembership.createMany({
+    data: userIds.map((userId, i) => ({ userId, campaignId, role: i === 0 ? 'GM' : 'PLAYER', characterIds: [] })),
+  });
+  for (const key of Object.keys(tracks) as Array<keyof typeof tracks>) tracks[key] = await audio(key);
+  playlistId = (await prisma.atmospherePlaylist.create({
+    data: {
+      campaignId, name: 'Crypt',
+      tracks: { create: [tracks.a, tracks.b, tracks.c].map((assetId, position) => ({ assetId, position })) },
+    },
+  })).id;
+
+  server = await createWsTestServer();
+  const cookies = await Promise.all(userIds.map((id) => server.loginAs(id)));
+  gm = await server.connectAndAuth(cookies[0], campaignId);
+  p1 = await server.connectAndAuth(cookies[1], campaignId);
+  p2 = await server.connectAndAuth(cookies[2], campaignId);
+});
+
+afterAll(async () => {
+  for (const c of [gm, p1, p2]) c?.disconnect();
+  await server?.close();
+  await prisma.campaign.deleteMany({ where: { id: campaignId } });
+  await prisma.asset.deleteMany({ where: { uploadedById: userIds[0] } });
+  await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+  await prisma.$disconnect();
+});
+
+beforeEach(async () => {
+  await prisma.campaign.update({ where: { id: campaignId }, data: { vibeSettings: {}, currentVibe: null } });
+  await prisma.atmospherePlaylist.update({ where: { id: playlistId }, data: { shuffle: false } });
+  await prisma.atmospherePlaylistTrack.updateMany({ where: { playlistId }, data: { durationSeconds: null } });
+});
+
+describe('rights', () => {
+  it('refuses a player who tries to play, pause or turn the volume, and nothing is stored', async () => {
+    for (const payload of [{ action: 'play', playlistId }, { action: 'pause' }, { action: 'volume', value: 1 }]) {
+      const refused = waitForEvent<{ message: string }>(p1, 'error');
+      const quiet = expectNoEvent(p2, 'atmosphere.state');
+      p1.emit('atmosphere.control', payload);
+      expect((await refused).message).toBe('Only the GM can control ambient audio');
+      await quiet;
+    }
+    expect((await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId } })).vibeSettings).toEqual({});
+  });
+});
+
+describe('the state the table is sent', () => {
+  it('reaches every member with the server clock, the first track and the next', async () => {
+    const before = Date.now();
+    const both = Promise.all([waitForEvent<StatePayload>(p1, 'atmosphere.state'), waitForEvent<StatePayload>(p2, 'atmosphere.state')]);
+    gm.emit('atmosphere.control', { action: 'play', playlistId });
+    for (const { state, serverNow } of await both) {
+      expect(state).toMatchObject({ source: 'playlist', playlistName: 'Crypt', assetId: tracks.a, nextAssetId: tracks.b, trackIndex: 0, title: 'a', pausedAt: null });
+      expect(state.order).toHaveLength(3);
+      expect(state.startedAt).toBeGreaterThanOrEqual(before);
+      expect(serverNow).toBeGreaterThanOrEqual(state.startedAt);
+    }
+  });
+
+  it('is answered to a member who asks, as stored', async () => {
+    const playing = await playPlaylist();
+    const answer = waitForEvent<StatePayload>(p2, 'atmosphere.state');
+    p2.emit('atmosphere.state.request');
+    expect((await answer).state).toEqual(playing);
+  });
+
+  it('pauses and resumes from where it was', async () => {
+    const playing = await playPlaylist();
+    let sent = waitForEvent<StatePayload>(p1, 'atmosphere.state');
+    gm.emit('atmosphere.control', { action: 'pause' });
+    const paused = (await sent).state;
+    expect(paused.pausedAt).not.toBeNull();
+    await new Promise((r) => setTimeout(r, 200));
+    sent = waitForEvent<StatePayload>(p1, 'atmosphere.state');
+    gm.emit('atmosphere.control', { action: 'resume' });
+    const resumed = (await sent).state;
+    expect(resumed.pausedAt).toBeNull();
+    // The paused time is added to the start, so the position goes on from the pause.
+    expect(resumed.startedAt - playing.startedAt).toBeGreaterThanOrEqual(190);
+  });
+
+  it('steps next and previous round the playlist', async () => {
+    await playPlaylist();
+    let sent = waitForEvent<StatePayload>(p1, 'atmosphere.state');
+    gm.emit('atmosphere.control', { action: 'previous' });
+    expect((await sent).state).toMatchObject({ assetId: tracks.c, nextAssetId: tracks.a, trackIndex: 2 });
+    sent = waitForEvent<StatePayload>(p1, 'atmosphere.state');
+    gm.emit('atmosphere.control', { action: 'next' });
+    expect((await sent).state).toMatchObject({ assetId: tracks.a, trackIndex: 0 });
+  });
+
+  it('keeps the playing track first when shuffle is turned on', async () => {
+    await playPlaylist();
+    const sent = waitForEvent<StatePayload>(p1, 'atmosphere.state');
+    gm.emit('atmosphere.control', { action: 'shuffle', value: true });
+    const state = (await sent).state;
+    expect(state).toMatchObject({ assetId: tracks.a, trackIndex: 0 });
+    expect(state.order).toHaveLength(3);
+    expect((await prisma.atmospherePlaylist.findUniqueOrThrow({ where: { id: playlistId } })).shuffle).toBe(true);
+  });
+});
+
+describe('a member reporting the end of a track', () => {
+  it('moves the playlist on, starting the next track a crossfade ago', async () => {
+    const playing = await playPlaylist();
+    const sent = waitForEvent<StatePayload>(p2, 'atmosphere.state');
+    p1.emit('atmosphere.track.ended', { version: playing.version, assetId: tracks.a });
+    const { state, serverNow } = await sent;
+    expect(state).toMatchObject({ assetId: tracks.b, nextAssetId: tracks.c, version: playing.version + 1 });
+    expect(serverNow - state.startedAt).toBeGreaterThanOrEqual(playing.crossfadeSeconds * 1000);
+  });
+
+  it('moves on once for reports from every member at the same moment', async () => {
+    const playing = await playPlaylist();
+    p1.emit('atmosphere.track.ended', { version: playing.version, assetId: tracks.a });
+    p2.emit('atmosphere.track.ended', { version: playing.version, assetId: tracks.a });
+    gm.emit('atmosphere.track.ended', { version: playing.version, assetId: tracks.a });
+    await new Promise((r) => setTimeout(r, 500));
+    expect(await stored()).toMatchObject({ assetId: tracks.b, version: playing.version + 1 });
+  });
+
+  it('ignores a late report for a track that has passed, and one naming another track', async () => {
+    const playing = await playPlaylist();
+    const moved = waitForEvent<StatePayload>(p1, 'atmosphere.state');
+    p1.emit('atmosphere.track.ended', { version: playing.version, assetId: tracks.a });
+    await moved;
+    const quiet = expectNoEvent(p1, 'atmosphere.state', 400);
+    p2.emit('atmosphere.track.ended', { version: playing.version, assetId: tracks.a });
+    p2.emit('atmosphere.track.ended', { version: playing.version + 1, assetId: tracks.c });
+    await quiet;
+    expect(await stored()).toMatchObject({ assetId: tracks.b, version: playing.version + 1 });
+  });
+
+  it('ignores a report far earlier than the track\'s known length', async () => {
+    await prisma.atmospherePlaylistTrack.updateMany({ where: { playlistId }, data: { durationSeconds: 120 } });
+    const playing = await playPlaylist();
+    expect(playing.duration).toBe(120);
+    const quiet = expectNoEvent(p1, 'atmosphere.state', 400);
+    p2.emit('atmosphere.track.ended', { version: playing.version, assetId: tracks.a });
+    await quiet;
+    expect((await stored()).assetId).toBe(tracks.a);
+  });
+
+  it('ignores a report while the track is paused', async () => {
+    await playPlaylist();
+    const paused = waitForEvent<StatePayload>(p1, 'atmosphere.state');
+    gm.emit('atmosphere.control', { action: 'pause' });
+    const { state } = await paused;
+    const quiet = expectNoEvent(p1, 'atmosphere.state', 400);
+    p2.emit('atmosphere.track.ended', { version: state.version, assetId: tracks.a });
+    await quiet;
+  });
+
+  it('hands a finished one-shot back to the vibe\'s track, with no GM page needed', async () => {
+    await prisma.campaign.update({
+      where: { id: campaignId },
+      data: {
+        currentVibe: 'Night',
+        vibeSettings: { enabled: true, periods: [{ name: 'Night', hue: '#223366', filter: 'none', audio: tracks.vibe }] },
+      },
+    });
+    let sent = waitForEvent<StatePayload>(p1, 'atmosphere.state');
+    gm.emit('atmosphere.audio.set', { assetId: tracks.oneShot, loop: false, volume: 0.7 });
+    const oneShot = (await sent).state;
+    // The vibe's track is next, so the players may load it ahead.
+    expect(oneShot).toMatchObject({ source: 'track', assetId: tracks.oneShot, loop: false, nextAssetId: tracks.vibe, title: 'oneShot' });
+
+    gm.disconnect();
+    sent = waitForEvent<StatePayload>(p1, 'atmosphere.state');
+    p2.emit('atmosphere.track.ended', { version: oneShot.version, assetId: tracks.oneShot });
+    expect((await sent).state).toMatchObject({ source: 'vibe', assetId: tracks.vibe, loop: true, volume: 0.7 });
+    gm = await server.connectAndAuth(await server.loginAs(userIds[0]), campaignId);
+  });
+});
+
+describe('who is listening', () => {
+  it('tells the GM how many players have sound on, and recounts when one leaves', async () => {
+    let counts = waitForEvent<{ listening: number; notListening: number }>(gm, 'atmosphere.listeners');
+    p1.emit('atmosphere.listening', { unlocked: true });
+    expect(await counts).toEqual({ listening: 1, notListening: 1 });
+    const extra = await server.connectAndAuth(await server.loginAs(userIds[2]), campaignId);
+    counts = waitForEvent(gm, 'atmosphere.listeners');
+    extra.emit('atmosphere.listening', { unlocked: true });
+    expect(await counts).toEqual({ listening: 2, notListening: 0 });
+    counts = waitForEvent(gm, 'atmosphere.listeners');
+    extra.disconnect();
+    expect(await counts).toEqual({ listening: 1, notListening: 1 });
+  });
+
+  it('is never sent to a player', async () => {
+    const quiet = expectNoEvent(p2, 'atmosphere.listeners');
+    p1.emit('atmosphere.listening', { unlocked: false });
+    await quiet;
+  });
+});

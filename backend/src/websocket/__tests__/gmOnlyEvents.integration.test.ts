@@ -58,6 +58,7 @@ const MAP_CONTENTS = {
 /** One payload per GM-only event, naming things that exist. */
 const PAYLOADS: Record<string, () => unknown> = {
   'atmosphere.audio.set': () => ({ assetId: null }),
+  'atmosphere.control': () => ({ action: 'volume', value: 0.3 }),
   'atmosphere.effect.set': () => ({ effect: 'rain' }),
   'dice.clearHistory': () => undefined,
   'drawing:clear': () => ({ mapId, layer: 'MARKUP' }),
@@ -90,6 +91,7 @@ const PAYLOADS: Record<string, () => unknown> = {
  */
 const REACHES_TABLE_AS: Record<string, string> = {
   'atmosphere.audio.set': 'atmosphere.audio.updated',
+  'atmosphere.control': 'atmosphere.state',
   'atmosphere.effect.set': 'atmosphere.effect.updated',
   'dice.clearHistory': 'dice.historyCleared',
   'drawing:clear': 'drawings:cleared',

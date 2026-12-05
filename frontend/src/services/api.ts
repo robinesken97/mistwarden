@@ -700,6 +700,33 @@ class ApiClient {
   // ============================================
 
   // Gallery (Mistwarden, 2026-11-27)
+  // Mistwarden, 2026-12-05: the Atmosphere panel's playlists (GM only).
+  async listPlaylists(campaignId: string): Promise<{ playlists: import('@/types').AtmospherePlaylist[] }> {
+    const response = await this.client.get(`/api/campaigns/${campaignId}/playlists`);
+    return response.data;
+  }
+
+  async createPlaylist(
+    campaignId: string,
+    body: { name: string; shuffle?: boolean; tracks: Array<{ assetId: string; durationSeconds?: number | null }> }
+  ): Promise<{ playlist: import('@/types').AtmospherePlaylist }> {
+    const response = await this.client.post(`/api/campaigns/${campaignId}/playlists`, body);
+    return response.data;
+  }
+
+  async updatePlaylist(
+    campaignId: string,
+    playlistId: string,
+    body: { name?: string; shuffle?: boolean; tracks?: Array<{ assetId: string; durationSeconds?: number | null }> }
+  ): Promise<{ playlist: import('@/types').AtmospherePlaylist }> {
+    const response = await this.client.patch(`/api/campaigns/${campaignId}/playlists/${playlistId}`, body);
+    return response.data;
+  }
+
+  async deletePlaylist(campaignId: string, playlistId: string): Promise<void> {
+    await this.client.delete(`/api/campaigns/${campaignId}/playlists/${playlistId}`);
+  }
+
   async listGallery(campaignId: string): Promise<{ pictures: import('@/types').GalleryPicture[] }> {
     const response = await this.client.get(`/api/campaigns/${campaignId}/gallery`);
     return response.data;
