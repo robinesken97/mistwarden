@@ -8,6 +8,7 @@ Fixes from the first table test of 1.1.0.
 
 ### Changed
 
+- **Party › Token Roster**: a token's conditions and effects are written out in full under its name and hit points, as small amber pills, so the map's two-letter badges (**PO**, **PR**) can be looked up at a glance. The selected token's card already names them in full; it now shows a condition you typed as you typed it, without capitalising it.
 - **Party › Token Roster**: a token's five actions (edit, hide, obscure, duplicate, remove) are one framed **⋯** button at the end of its row, instead of a row of icons under every token (on a touch screen) or on hover (with a mouse). It opens them as a menu, on a touch screen as a sheet.
 - **Party** roster: a character's hit points are a field to type the new value into (Enter or leaving the field sets it, Escape keeps the old one; clamped to 0 and the maximum), between a **−1** and a **+1** button. The **−5** and **+5** buttons are gone. On a touch screen the field and buttons are 44 px and the field's text 16 px, so the iPad does not zoom in.
 - Scenes: a subfolder sits inside its parent folder's block, under the parent's one line and at its sibling cards' edge, instead of beside the parent with a shorter indent; every folder's **⋯** lines up with the cards' **⋯**.
