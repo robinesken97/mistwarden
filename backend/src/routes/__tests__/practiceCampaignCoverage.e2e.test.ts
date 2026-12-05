@@ -30,7 +30,10 @@ import { TOKEN_DISPLAY_MODES, TOKEN_DISPOSITIONS, TOKEN_TYPES } from '../../vali
 import { WallSegmentSchema } from '../../validators/walls';
 import { GRID_TYPES } from '../../utils/tokenCentre';
 import { ATMOSPHERE_EFFECTS } from '../../services/atmosphereAudio';
-import { PRACTICE_CHARACTER_NAME, PRACTICE_MOUNT_NAME, PRACTICE_SESSION_NUMBER } from '../../services/practiceCampaign';
+import {
+  PRACTICE_CHARACTER_NAME, PRACTICE_COURTYARD_NAME, PRACTICE_LINKED_ITEM, PRACTICE_MOUNT_NAME, PRACTICE_NOTE_FOLDER, PRACTICE_REVEALED_NAME,
+  PRACTICE_SCENE_FOLDER, PRACTICE_SESSION_NUMBER, PRACTICE_WILDS_FOLDER, PRACTICE_WILDS_NAME,
+} from '../../services/practiceCampaign';
 import type { Token } from '../../websocket/shared';
 import { ROLL_KINDS } from '../../validators/dice';
 import { getState, type CombatState } from '../../websocket/initiativeState';
@@ -79,11 +82,15 @@ const contentOf = (campaignId: string) =>
     include: {
       maps: { include: { areas: true, drawings: true } },
       characters: true, galleryPictures: true, sessions: true, tokenTemplates: true, personalNotes: true, assets: true, memberships: true,
+      itemTemplates: true, spellTemplates: true,
     },
   });
 
 type Content = Awaited<ReturnType<typeof contentOf>>;
 const tokensOf = (c: Content) => c.maps.flatMap((m) => m.tokens as unknown as Token[]);
+type SheetRow = { name: string; libraryItemId?: string; librarySpellId?: string; libraryAppliedId?: string; librarySyncedAt?: string };
+const heroSheetOf = (c: Content) =>
+  c.characters.find((ch) => ch.name === PRACTICE_CHARACTER_NAME)!.data as { inventory?: SheetRow[]; spellcasting?: { spells?: SheetRow[] } };
 
 type Agent = ReturnType<typeof request.agent>;
 type Roll = { kind: string | null; expression: string; secret: boolean; breakdown: { rolls: Array<{ results?: number[]; kept?: number[] }> } };
@@ -131,7 +138,9 @@ describe('the practice campaign', () => {
       ...lacking('grid type', GRID_TYPES, c.maps.map((m) => m.gridType)),
       ...lacking('game system', Object.values(GameSystem), c.characters.map((ch) => ch.gameSystem)),
       // The states a token can be in, each on a token of its own.
-      ...lacking('token state', ['shown', 'hidden', 'obscured', 'name hidden', 'riding', 'conditions', 'temporary hit points', 'carried light', 'darkvision', 'linked to a character'], tokens.flatMap((t) => [
+      ...lacking('token state', [
+        'shown', 'hidden', 'obscured', 'name hidden', 'riding', 'conditions', 'temporary hit points', 'carried light', 'darkvision', 'linked to a character', 'vision off', 'down',
+      ], tokens.flatMap((t) => [
         t.visible ? 'shown' : 'hidden',
         ...(t.obscured ? ['obscured'] : []),
         ...(t.nameHidden ? ['name hidden'] : []),
@@ -141,6 +150,9 @@ describe('the practice campaign', () => {
         ...(t.light ? ['carried light'] : []),
         ...((t.sightRadius ?? 0) > 0 ? ['darkvision'] : []),
         ...(t.characterId ? ['linked to a character'] : []),
+        ...(t.visionEnabled === false ? ['vision off'] : []),
+        // Down with its hit points kept from players (utils/tokenMask.ts sends hp only with showHpBar).
+        ...(t.hp?.current === 0 && !t.showHpBar ? ['down'] : []),
       ])),
       ...lacking('scene', ['current', 'not current', 'template'], c.maps.map((m) => (m.isTemplate ? 'template' : m.id === c.currentMapId ? 'current' : 'not current'))),
       ...lacking('roll kind', [...ROLL_KINDS, null], rolls.map((r) => r.kind)),
@@ -161,9 +173,37 @@ describe('the practice campaign', () => {
     expect(c.maps.some((m) => m.fogEnabled && m.fogData !== null && (m.lights as unknown[]).length > 0)).toBe(true);
     expect(c.sessions).toEqual([expect.objectContaining({ sessionNumber: PRACTICE_SESSION_NUMBER, endedAt: expect.any(Date), notes: expect.any(String) })]);
     expect(new Set(c.galleryPictures.map((g) => g.folder)).size).toBeGreaterThanOrEqual(2);
-    expect(c.assets.filter((a) => a.type === 'DOCUMENT')).toHaveLength(1);
+    // The handbook and a one-page PDF for the PDF reader.
+    const documents = c.assets.filter((a) => a.type === 'DOCUMENT');
+    expect(documents.map((d) => d.mimeType).sort()).toEqual(['application/pdf', 'text/markdown']);
+    const pdf = fs.readFileSync(path.resolve(documents.find((d) => d.mimeType === 'application/pdf')!.filePath), 'latin1');
+    expect(pdf).toMatch(/^%PDF-1\.\d\n[\s\S]*\/Count 1 [\s\S]*%%EOF\n$/);
     expect(lacking('token template type', ['npc', 'object'], c.tokenTemplates.map((t) => t.type))).toEqual([]);
     expect(c.personalNotes).toHaveLength(1);
+
+    // Folders: the scenes in a folder and its subfolder, the note in a folder, each order stored (columns every read leaves out).
+    const folderOf = (name: string) => c.maps.find((m) => m.name === name)!.folder;
+    expect([folderOf(PRACTICE_COURTYARD_NAME), folderOf(PRACTICE_WILDS_NAME)]).toEqual([PRACTICE_SCENE_FOLDER, PRACTICE_WILDS_FOLDER]);
+    expect((await prisma.campaign.findUniqueOrThrow({ where: { id: c.id }, select: { sceneFolderOrder: true } })).sceneFolderOrder)
+      .toEqual([PRACTICE_SCENE_FOLDER, PRACTICE_WILDS_FOLDER]);
+    expect(c.personalNotes[0].folder).toBe(PRACTICE_NOTE_FOLDER);
+    const gmMembership = await prisma.campaignMembership.findUniqueOrThrow({ where: { userId_campaignId: { userId: gm.id, campaignId: c.id } }, select: { noteFolderOrder: true } });
+    expect(gmMembership.noteFolderOrder).toEqual([PRACTICE_NOTE_FOLDER]);
+
+    // The Item Library: a mundane, a magic and a hidden campaign item; the sheet's flask linked to one, its link older than the item.
+    expect(c.itemTemplates.some((i) => i.rarity === null && !i.hidden)).toBe(true);
+    expect(c.itemTemplates.some((i) => i.rarity !== null)).toBe(true);
+    expect(c.itemTemplates.some((i) => i.hidden)).toBe(true);
+    const flask = c.itemTemplates.find((i) => i.name === PRACTICE_LINKED_ITEM)!;
+    const flaskRow = heroSheetOf(c).inventory!.find((r) => r.libraryItemId === flask.id)!;
+    expect(flaskRow).toMatchObject({ name: PRACTICE_LINKED_ITEM, libraryAppliedId: flask.id });
+    expect(Date.parse(flaskRow.librarySyncedAt!)).toBeLessThan(flask.updatedAt.getTime());
+    // The Spell Library: a campaign spell, linked from the sheet and in step with it.
+    expect(c.spellTemplates).toHaveLength(1);
+    const spell = c.spellTemplates[0];
+    expect(heroSheetOf(c).spellcasting!.spells).toEqual([expect.objectContaining({
+      name: spell.name, librarySpellId: spell.id, libraryAppliedId: spell.id, librarySyncedAt: spell.updatedAt.toISOString(),
+    })]);
 
     // A fight under way on the courtyard, a hidden token in it.
     const courtyard = c.maps.find((m) => m.id === c.currentMapId)!;
@@ -203,6 +243,8 @@ describe('the practice campaign', () => {
       notes: c.personalNotes.length,
       characters: c.characters.length,
       assets: c.assets.length,
+      items: c.itemTemplates.length,
+      spells: c.spellTemplates.length,
     });
     expect(counts(after)).toEqual(counts(made));
     expect(after.sessions.map((s) => [s.sessionNumber, s.endedAt === null]).sort()).toEqual([[0, false], [1, true]]);
@@ -218,6 +260,13 @@ describe('the practice campaign', () => {
       controlledBy: player.id, characterId: hero.id, mountedOn: horse.id, position: horse.position,
     });
     expect(after.galleryPictures.find((g) => g.folder === 'Maps')!.shownTo).toEqual([player.id]);
+    // The Masked Courier, obscured, is revealed to the player alone; none before a player joined.
+    expect(tokensOf(made).find((t) => t.name === PRACTICE_REVEALED_NAME)!.revealedTo).toBeUndefined();
+    expect(tokens.find((t) => t.name === PRACTICE_REVEALED_NAME)).toMatchObject({ obscured: true, revealedTo: [player.id] });
+    // The sheet's links follow the items and spell a reset made again.
+    const flask = after.itemTemplates.find((i) => i.name === PRACTICE_LINKED_ITEM)!;
+    expect(heroSheetOf(after).inventory!.map((r) => r.libraryItemId)).toContain(flask.id);
+    expect(heroSheetOf(after).spellcasting!.spells![0].librarySpellId).toBe(after.spellTemplates[0].id);
     expect(after.galleryPictures.find((g) => g.folder === 'Handouts')!.shownTo).toEqual([]);
     // And the Scout on the courtyard, the current map, for the player tour's token step.
     const courtyard = after.maps.find((m) => m.id === after.currentMapId)!;
