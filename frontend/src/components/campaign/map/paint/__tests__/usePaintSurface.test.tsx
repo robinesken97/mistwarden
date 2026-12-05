@@ -148,6 +148,18 @@ describe('Paint and the night picture', () => {
       expect(regridded.refused[0]).toContain('set the grid size in Edit scene back');
     });
 
+    it('leaves a scene without a night picture as it was: Paint opens on one too large for a tablet, at the smaller size', () => {
+      const { nightImageUrl: _none, ...unpaired } = { ...drawn, width: 100, height: 100, gridSize: 100 };
+      let paint: PaintSurface | null = null;
+      const refused: string[] = [];
+      render(<Harness onPaint={(p) => { paint = p; }} seen={[]} on={unpaired as CampaignMap} picture={{ image: sized(6000, 6000), url: unpaired.imageUrl }} refuse={(m) => refused.push(m)} />);
+      let opened = false;
+      act(() => { opened = paint!.open(); });
+      expect(opened).toBe(true);
+      expect(refused).toEqual([]);
+      expect(paint!.source?.width).toBe(4000);
+    });
+
     it('opens where the picture is its squares times its grid size', () => {
       const { opened, refused } = tryOpen(drawn, sized(1000, 1000));
       expect(opened).toBe(true);

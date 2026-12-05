@@ -752,7 +752,8 @@ export function usePaintSurface(options: PaintSurfaceOptions) {
   // store that takes as long to answer the lookup itself, once its turn has
   // come, does not answer at all: drafts are off for the page.
   const mapIdShown = map?.id ?? null;
-  const nightAsset = extractAssetId(map?.nightImageUrl);
+  // The night picture's asset; null once removed; undefined while the map as given does not say (a partial update), when no draft is dropped.
+  const nightAsset = map?.nightImageUrl === undefined ? undefined : extractAssetId(map.nightImageUrl);
   const lookupKey = mapIdShown && isGM && userId && campaignId && drafts ? `${userId}|${campaignId}|${mapIdShown}|${painted}` : null;
   useEffect(() => {
     if (!lookupKey || !mapIdShown || !userId || !campaignId) return undefined;
@@ -772,7 +773,7 @@ export function usePaintSurface(options: PaintSurfaceOptions) {
       const kept = held?.mapId === mapIdShown && held.field === 'nightImageUrl' ? keyOf(mapIdShown, 'nightImageUrl') : null;
       for (const draft of await store.list()) {
         if (draft.night && draft.userId === userId && draft.campaignId === campaignId && draft.mapId === mapIdShown
-          && draft.key !== kept && extractAssetId(draft.baseUrl) !== nightAsset) await store.remove(draft.key);
+          && draft.key !== kept && nightAsset !== undefined && extractAssetId(draft.baseUrl) !== nightAsset) await store.remove(draft.key);
       }
       let stuck: ReturnType<typeof setTimeout> | undefined;
       try {

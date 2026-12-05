@@ -3224,6 +3224,15 @@ describe('the night picture', () => {
       expect(screen.queryByRole('dialog', { name: 'Restore your painting?' })).toBeNull();
     });
 
+    it('is kept while the map as given does not say what its night picture is', async () => {
+      const map = nightMap();
+      const at = keepNightDraft(`${map.nightImageUrl}?v=2`);
+      const { nightImageUrl: _unsaid, ...partial } = map;
+      await showMap(partial as CampaignMap);
+      await settle();
+      expect(drafts().headers.has(at)).toBe(true);
+    });
+
     it('removed, is dropped', async () => {
       const map = nightMap();
       const at = keepNightDraft(`${map.nightImageUrl}?v=2`);
