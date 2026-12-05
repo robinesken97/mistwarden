@@ -16,7 +16,7 @@
 import { createContext, useContext, useId, type HTMLAttributes, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence, useIsPresent } from 'framer-motion';
-import { X } from 'lucide-react';
+import { X, type LucideIcon } from 'lucide-react';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { useCompactLayout } from '@/contexts/LayoutContext';
 import { useMotionExit } from '@/utils/motion';
@@ -52,9 +52,10 @@ export const InPanelContext = createContext(false);
 
 /**
  * In the campaign page's Library tab: the title its panels' headers show in
- * place of their own, and the sub-tabs drawn under it (LibraryTabs).
+ * place of their own, with its icon and a line under it, and the sub-tabs
+ * drawn under it (LibraryTabs).
  */
-export const PanelTabsContext = createContext<{ title: string; tabs: ReactNode } | null>(null);
+export const PanelTabsContext = createContext<{ title: string; subtitle: string; icon: LucideIcon; tabs: ReactNode } | null>(null);
 
 function useSlideOver(part: string): SlideOverContextValue {
   const value = useContext(SlideOverContext);
@@ -219,15 +220,45 @@ export function SlideOverClose({ className, iconClassName = 'w-5 h-5', title }: 
  * A Library panel's header (Mistwarden, 2026-12-04): the tab panels'
  * PanelHeader, its heading naming the panel, the count beside it and the X
  * last, drawn 40 px with its icon 16 px from the edge (a finger gets 44,
- * touch-hit), as the Token Manager's is.
+ * touch-hit), as the Token Manager's is. In the Library tab (PanelTabsContext,
+ * 2026-12-05) it is taller: a 40 px tile with the tab's icon, the title in
+ * 21 px over a line about it, the count beside the title, and the X framed.
  */
 export function SlideOverHeader({ title, count, countLabel }: { title: string; count?: number; countLabel?: string }) {
   const { titleId, close } = useSlideOver('SlideOverHeader');
   const tabbed = useContext(PanelTabsContext);
+  if (tabbed) {
+    const Icon = tabbed.icon;
+    return (
+      <>
+        <div className="flex shrink-0 items-center gap-3 pt-3.5 pr-3 pb-3 pl-4">
+          <span aria-hidden="true" className="inline-flex size-10 shrink-0 items-center justify-center rounded-[12px] border border-brand/35 bg-brand/16 text-brand">
+            <Icon className="w-5 h-5" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-u8">
+              <h2 id={titleId} className="min-w-0 truncate font-heading text-[21px] leading-[1.1] font-bold text-brand-ink">{tabbed.title}</h2>
+              {count !== undefined && <span className="shrink-0 rounded-full bg-ink/10 px-u8 py-0.5 text-xs font-medium tabular-nums text-warm-gray" aria-label={countLabel}>{count}</span>}
+            </div>
+            <p className="mt-0.5 truncate text-[12.5px] text-ink-secondary">{tabbed.subtitle}</p>
+          </div>
+          <button
+            type="button"
+            onClick={close}
+            aria-label="Close"
+            title="Close"
+            className="touch-hit inline-flex size-10 shrink-0 items-center justify-center rounded-[12px] border border-ink/18 text-ink-secondary hover:bg-ink/5 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+          >
+            <X className="w-[18px] h-[18px]" aria-hidden="true" />
+          </button>
+        </div>
+        {tabbed.tabs}
+      </>
+    );
+  }
   return (
-    <>
     <PanelHeader
-      title={tabbed?.title ?? title}
+      title={title}
       titleId={titleId}
       count={count}
       countLabel={countLabel}
@@ -244,7 +275,5 @@ export function SlideOverHeader({ title, count, countLabel }: { title: string; c
         </button>
       }
     />
-    {tabbed?.tabs}
-    </>
   );
 }

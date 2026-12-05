@@ -18,6 +18,13 @@ export const BAR_BUTTON =
   'inline-flex shrink-0 items-center justify-center gap-1.5 h-10 min-w-10 pointer-coarse:h-11 pointer-coarse:min-w-11 px-3 rounded-xl ' +
   'text-sm font-medium text-ink whitespace-nowrap transition-colors hover:bg-ink/5 ' +
   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-50 disabled:cursor-not-allowed';
+/**
+ * A framed icon button of the bar from tablet width: 38 px square in a thin
+ * frame; a finger gets 44 (touch-hit), which 6 px apart do not overlap.
+ */
+export const BAR_ICON =
+  'touch-hit inline-flex size-[38px] shrink-0 items-center justify-center rounded-[12px] border border-ink/18 text-ink transition-colors hover:bg-ink/5 ' +
+  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-50 disabled:cursor-not-allowed';
 /** Pressed: a list open, or what it chose running (As player). */
 export const BAR_BUTTON_ON = 'bg-brand/20! text-brand-ink font-semibold shadow-[inset_0_0_0_1px_var(--color-brand)]';
 
@@ -105,6 +112,8 @@ export interface TopBarMenuProps {
   icon: LucideIcon;
   /** Words on the button beside the icon; none: an icon button. */
   text?: string;
+  /** An icon button drawn framed (BAR_ICON), as the bar draws them from tablet width. */
+  framed?: boolean;
   /** Drawn pressed while closed too (As player while a preview runs). */
   pressed?: boolean;
   disabled?: boolean;
@@ -125,7 +134,7 @@ export interface TopBarMenuProps {
 }
 
 export default function TopBarMenu({
-  label, icon: Icon, text, pressed = false, disabled, title, tour, align = 'left', className, listClassName, sheet = false, children, onOpenChange, buttonRef,
+  label, icon: Icon, text, framed = false, pressed = false, disabled, title, tour, align = 'left', className, listClassName, sheet = false, children, onOpenChange, buttonRef,
 }: TopBarMenuProps) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -187,9 +196,9 @@ export default function TopBarMenu({
         aria-controls={open ? listId : undefined}
         title={title ?? label}
         data-tour={tour}
-        className={cn(BAR_BUTTON, (open || pressed) && BAR_BUTTON_ON, !text && 'px-0')}
+        className={cn(framed ? BAR_ICON : BAR_BUTTON, (open || pressed) && BAR_BUTTON_ON, !text && !framed && 'px-0')}
       >
-        <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
+        <Icon className={cn(framed ? 'w-[18px] h-[18px]' : 'w-4 h-4', 'shrink-0')} aria-hidden="true" />
         {text && <span>{text}</span>}
         {text && <ChevronDown className="-ml-0.5 w-3 h-3 shrink-0 text-ink-muted" strokeWidth={3} aria-hidden="true" />}
       </button>

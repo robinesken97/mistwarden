@@ -70,7 +70,7 @@ In a campaign of your own the tour only explains. In your practice campaign each
 
 On a screen 1,024 pixels wide or more (an iPad held sideways, a laptop, a desktop) the campaign page has three parts. Narrower screens keep the top bar and map and put the tabs in a dock (see [On a phone](#on-a-phone)).
 
-- **Top bar:** **Dashboard**, the campaign's title, the **Live**, **Paused** or **Inactive** chip and a sun icon when a vibe is set. A connection status shows only while it connects or is down, with **Retry**. On the right: **AI** (when the server has an AI set up), **As player ▾** (while the map has dynamic lighting or fog of war on), **Atmosphere** and **Settings** (Campaign Settings; icons on a tablet, in **⋯** on a phone), **Keyboard shortcuts** (a keyboard icon on a wide screen; in **⋯** on a tablet or phone) and **⋯** (**Mapmaker**, **Tour**, **Display on this device**, **Campaign info**, and where it is not in the bar, **Atmosphere**, **Campaign Settings**, **Keyboard shortcuts**).
+- **Top bar:** **Dashboard**, the campaign's title, the **Live**, **Paused** or **Inactive** chip and a sun icon when a vibe is set. A connection status shows only while it connects or is down, with **Retry**. On the right: **Atmosphere**, a pill with a music note that names the track playing, with a small moving level beside it (it reads **Atmosphere** while nothing plays), then after a thin line framed icon buttons: **Settings** (Campaign Settings, a gear; **Atmosphere** and **Settings** are in **⋯** on a phone), **Keyboard shortcuts** (a keyboard, on a wide screen; in **⋯** on a tablet or phone), **AI** (a wand, when the server has an AI set up), **As player ▾** (an eye, while the map has dynamic lighting or fog of war on) and **⋯** (**Mapmaker**, **Tour**, **Display on this device**, **Campaign info**, and where it is not in the bar, **Atmosphere**, **Campaign Settings**, **Keyboard shortcuts**).
 - **AI writing help** (the top bar's **AI**): choose **NPC**, **Read-aloud** or **Notes**, say what to write and **Generate**. What is sent to the AI is your request, the campaign's name and its game system. The text shows as a preview, which nothing keeps until you choose **Insert into note**, which puts it at the cursor of the note open in **Notes** (greyed out while none is), or **Save as note**, which keeps it as a new private note. A card under the button; on a phone a sheet.
 - **Left tabs:** **Party**, **Initiative**, **Dice**, **Chat** │ **Notes**, **Gallery** │ **Scenes**, **Library** │ **Documents** │ **Table**, in groups with thin lines between; **Library** has the sub-tabs **Tokens** (**Manager**, **Templates**), **Creatures**, **Spells** and **Items**. A tab opens its panel beside the column; press the open tab again, or the panel's fold button, to fold it away. The panel starts folded under 1,280 pixels and open from 1,280; each device remembers your choice.
 - **Map rail**, on the map's right edge: **Zoom out**, the zoom level, **Zoom in**, **Fit map**, **Grid**, **Measure**, **Spell area**, **Ping**, **Draw**, **Spirit Layer** and **GM tools**. **Grid** opens a small popover beside it; **Measure**, **Spell area**, **Draw**, **Spirit Layer** and **GM tools** each open a card left of it, one at a time, and **Mapmaker** its panel. On a phone the cards are strips across the foot of the map. On a short screen the rail becomes two columns.
@@ -1281,9 +1281,9 @@ On a tablet held upright the table keeps the wide layout's top bar and rail, and
 | On a computer or tablet | On a phone |
 |---|---|
 | The **Scenes**, **Library** and **Documents** tabs: **Scenes**, **Tokens** (**Manager**, **Templates**), **Creatures**, **Spells**, **Items**, **Documents** | **⋯**, at the top of its sheet, as tiles (**Scenes**, **Tokens**, **Creatures**, **Spells**, **Items**, **Documents**; templates under **Tokens › Templates**) |
-| **Atmosphere** and **Settings** in the top bar (icons on a tablet); **Keyboard shortcuts**, a keyboard icon on a wide screen (in **⋯** on a tablet) | **⋯**, under the tiles (**Atmosphere**, **Campaign Settings**, **Shortcuts**) |
+| The **Atmosphere** pill and **Settings** (a gear) in the top bar; **Keyboard shortcuts**, a keyboard icon on a wide screen (in **⋯** on a tablet) | **⋯**, under the tiles (**Atmosphere**, **Campaign Settings**, **Shortcuts**) |
 | **⋯**: **Mapmaker** (where offered), **Tour**, **Display on this device**, **Campaign info**; **Owner Settings** for the owner once someone else is the GM | **⋯**, the same rows under the tiles |
-| **AI**, **As player ▾** | The same, as icons |
+| **AI**, **As player ▾**, as framed icons | The same, as plain icons |
 | The tabs | The dock along the bottom, or the top bar on a phone on its side |
 | The map's rail: zoom, **Grid**, **Measure**, **Spell area**, **Ping**, **Draw**, **Spirit Layer**, **GM tools** | The same rail with eight cells: the zoom is a chip that fits the map (pinch to zoom) |
 | **Draw** and **Mapmaker** open a card beside the rail | They open a strip above the dock, with the map above it to draw or paint on |
@@ -1856,7 +1856,7 @@ Set the mood with audio and visual effects — the Atmosphere panel is your tool
 
 ### Opening the Atmosphere Panel
 
-Choose **Atmosphere** in the top bar (on a phone **⋯ › Atmosphere**).
+Choose **Atmosphere** in the top bar, the pill with the music note, which names the track playing (on a phone **⋯ › Atmosphere**).
 
 *Screenshot pending — Atmosphere panel.*
 

@@ -5564,8 +5564,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const asPlayerMenu = (
     <TopBarMenu
       label="As player"
-      icon={ScanEye}
-      text={compact ? undefined : 'As player'}
+      // From tablet width an eye in a frame, as the bar's other icon buttons (DesktopTable); a phone keeps its own.
+      icon={compact ? ScanEye : Eye}
+      framed={!compact}
       align="right"
       tour="as-player"
       // On a phone held upright it rises as a sheet above the tab bar, as ⋯ does.

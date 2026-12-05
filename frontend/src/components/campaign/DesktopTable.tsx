@@ -1,9 +1,10 @@
 // ============================================
 // Desktop Table: the campaign table, in each of its four arrangements
 //
-// A slim top bar (back · title · connection · Live · the GM's Atmosphere and
-// Settings from tablet width, and on the wide layout everyone's Shortcuts ·
-// AI · As player ▾ · ⋯) over the map, and the panel tabs in groups (Party, Initiative, Dice,
+// A slim top bar (back · title · connection · Live · from tablet width the
+// GM's Atmosphere, a pill naming the track that plays, and Settings, on the
+// wide layout everyone's Shortcuts, then AI · As player ▾ · ⋯, framed icon
+// buttons from tablet width) over the map, and the panel tabs in groups (Party, Initiative, Dice,
 // Chat │ Notes, Gallery │ the GM's Scenes, Library │ Documents │ Table; on a
 // phone Scenes, Library and Documents stay in ⋯), placed by `layout`:
 //
@@ -35,7 +36,7 @@
 
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import {
-  ArrowLeft, BookOpen, ChevronDown, ChevronLeft, Cloud, Ellipsis, Info, Keyboard, Map as MapIcon, MonitorCog,
+  ArrowLeft, BookOpen, ChevronDown, ChevronLeft, Cloud, Ellipsis, Info, Keyboard, Map as MapIcon, MonitorCog, Music,
   Package, PanelLeftClose, PauseCircle, Settings, Signpost, Skull, Sparkles, Sun, Swords, Wand, type LucideIcon,
 } from 'lucide-react';
 import { useLeavePage } from '@/hooks/useLeaveGuard';
@@ -54,7 +55,7 @@ import { partHoldingFocus, useTableSlot } from '@/components/campaign/tableHosts
 import { LIBRARY_TABS, WIDE_TAB_GROUP, WIDE_TAB_LOOKS, isSessionTab, tabOfLibrary, unreadBadge, wideTabsFor, type WideTab } from '@/components/campaign/sessionTabs';
 import CampaignInfo from '@/components/campaign/CampaignInfo';
 import AiWriteCard from '@/components/campaign/AiWriteCard';
-import TopBarMenu, { BAR_BUTTON, BAR_BUTTON_ON, MenuRow, MenuSeparator } from '@/components/campaign/TopBarMenu';
+import TopBarMenu, { BAR_BUTTON, BAR_BUTTON_ON, BAR_ICON, MenuRow, MenuSeparator } from '@/components/campaign/TopBarMenu';
 import ConnectionStatus from '@/components/ConnectionStatus';
 import { SESSION_STATUS_LABELS, SessionPausedBanner } from '@/components/campaign/sessionStatus';
 import Modal from '@/components/ui/Modal';
@@ -62,6 +63,7 @@ import { PanelHeader } from '@/components/ui';
 import { CampaignStatus } from '@/types';
 import type { AccessRevoked, Campaign } from '@/types';
 import { cn } from '@/utils/cn';
+import api from '@/services/api';
 
 interface DesktopTableProps {
   /** Which arrangement to draw; the wide one by default. */
@@ -98,6 +100,50 @@ function StatusChip({ status, dot = false }: { status: CampaignStatus; dot?: boo
         : <span className={cn('w-2 h-2 rounded-full', status === CampaignStatus.ACTIVE ? 'bg-success animate-pulse' : 'bg-stone-gray/50')} />}
       {label}
     </span>
+  );
+}
+
+/** The level beside a playing track's name: four bars, their heights the still picture (reduced motion). */
+const LEVEL_BARS = [6, 11, 8, 12];
+
+/**
+ * The GM's Atmosphere button from tablet width (Mistwarden, 2026-12-05): a pill
+ * with a music note in a brand circle, then the track that plays and a level
+ * moving gently, or "Atmosphere" while nothing plays. It only reads the
+ * playing track (CampaignContext); the name is the asset's, fetched once per track.
+ */
+function AtmospherePill({ onOpen }: { onOpen: () => void }) {
+  const playing = useCampaign().activeAtmosphereAudio?.assetId ?? null;
+  const [track, setTrack] = useState<{ id: string; name: string } | null>(null);
+  useEffect(() => {
+    if (!playing) return;
+    let live = true;
+    // Unnamed when the fetch fails: the pill reads "Atmosphere" and still shows the level.
+    api.getAsset(playing).then(({ asset }) => { if (live) setTrack({ id: playing, name: asset.name }); }, () => {});
+    return () => { live = false; };
+  }, [playing]);
+  const name = playing && track?.id === playing ? track.name : null;
+  return (
+    <button
+      type="button"
+      data-tour="tool-atmosphere"
+      onClick={onOpen}
+      aria-label="Atmosphere"
+      title={name ? `Atmosphere: ${name}` : 'Atmosphere'}
+      className="touch-hit inline-flex h-[38px] min-w-0 shrink items-center gap-2 rounded-full border border-brand/45 bg-brand/12 pr-3 pl-1.5 text-[13px] text-ink transition-colors hover:bg-brand/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+    >
+      <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-brand text-brand-text">
+        <Music className="w-3.5 h-3.5" aria-hidden="true" />
+      </span>
+      <span className="max-w-[180px] min-w-0 truncate">{name ?? 'Atmosphere'}</span>
+      {playing && (
+        <span aria-hidden="true" data-testid="atmosphere-level" className="inline-flex h-3 shrink-0 items-end gap-0.5">
+          {LEVEL_BARS.map((h, i) => (
+            <i key={i} style={{ height: h, animationDelay: `${i * -0.3}s` }} className="block w-[2.5px] origin-bottom rounded-[2px] bg-brand motion-safe:animate-level" />
+          ))}
+        </span>
+      )}
+    </button>
   );
 }
 
@@ -565,22 +611,21 @@ export default function DesktopTable({
         {layout === 'phone-landscape' && tabs}
 
         {/* What has room leaves ⋯ for the bar (points 28 and 11: the space before it is a spacer, nothing reserved):
-            the GM's Atmosphere and Settings from tablet width, named on the wide layout, and Shortcuts there. */}
+            from tablet width the GM's Atmosphere pill and Settings, and Shortcuts on the wide layout; from tablet width
+            the bar's buttons are framed icons, 6 px apart (a phone's keep the header's spacing). */}
+        <div className={phone ? 'contents' : 'mr-1 flex shrink-0 items-center gap-1.5'}>
         {isGM && !phone && (
           <>
-            <button type="button" data-tour="tool-atmosphere" onClick={() => onOpenTool('atmosphere')} aria-label="Atmosphere" title="Atmosphere" className={BAR_BUTTON}>
-              <Cloud className="w-4 h-4" aria-hidden="true" />
-              {layout === 'wide' && 'Atmosphere'}
-            </button>
-            <button type="button" data-tour="tool-settings" onClick={() => onOpenTool('settings')} aria-label="Campaign Settings" title="Campaign Settings" className={BAR_BUTTON}>
-              <Settings className="w-4 h-4" aria-hidden="true" />
-              {layout === 'wide' && 'Settings'}
+            <AtmospherePill onOpen={() => onOpenTool('atmosphere')} />
+            <span className="mx-1 h-[22px] w-px shrink-0 bg-ink/16" aria-hidden="true" />
+            <button type="button" data-tour="tool-settings" onClick={() => onOpenTool('settings')} aria-label="Campaign Settings" title="Campaign Settings" className={BAR_ICON}>
+              <Settings className="w-[18px] h-[18px]" aria-hidden="true" />
             </button>
           </>
         )}
         {layout === 'wide' && (
-          <button type="button" onClick={onOpenShortcuts} aria-label="Keyboard shortcuts" title="Keyboard shortcuts" className={BAR_BUTTON}>
-            <Keyboard className="w-4 h-4" aria-hidden="true" />
+          <button type="button" onClick={onOpenShortcuts} aria-label="Keyboard shortcuts" title="Keyboard shortcuts" className={BAR_ICON}>
+            <Keyboard className="w-[18px] h-[18px]" aria-hidden="true" />
           </button>
         )}
 
@@ -593,10 +638,9 @@ export default function DesktopTable({
               aria-label="AI writing help"
               aria-expanded={aiOpen}
               title="AI writing help"
-              className={cn(BAR_BUTTON, 'border border-brand text-brand-ink font-semibold', phone && 'px-0', aiOpen && BAR_BUTTON_ON)}
+              className={phone ? cn(BAR_BUTTON, 'border border-brand text-brand-ink font-semibold px-0', aiOpen && BAR_BUTTON_ON) : cn(BAR_ICON, aiOpen && BAR_BUTTON_ON)}
             >
-              <Wand className="w-4 h-4" aria-hidden="true" />
-              {!phone && 'AI'}
+              <Wand className={phone ? 'w-4 h-4' : 'w-[18px] h-[18px]'} aria-hidden="true" />
             </button>
             <AiWriteCard open={aiOpen} onClose={() => setAiOpen(false)} campaignId={campaign.id} phone={phone} root={aiRoot} button={aiButton} />
           </div>
@@ -611,6 +655,7 @@ export default function DesktopTable({
           align="right"
           tour="more-menu"
           sheet={layout === 'phone'}
+          framed={!phone}
           onOpenChange={(open) => { if (!open) setMoreView('rows'); }}
           listClassName={layout === 'phone'
             ? 'bottom-[calc(57px+env(safe-area-inset-bottom))]'
@@ -656,6 +701,7 @@ export default function DesktopTable({
             </>
           )}
         </TopBarMenu>
+        </div>
       </header>
 
       {/* Session Paused Banner — visible to players when session is paused */}
