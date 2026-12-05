@@ -4,7 +4,7 @@
 
 # Mistwarden
 
-Mistwarden is a self-hosted, lean virtual tabletop for tables that meet in person or online. It runs in the browser, works by touch on tablets and phones as well as with a mouse, and keeps your maps, characters, music and notes on your own server. The server decides what each player is sent: hidden tokens and fog are filtered there, so a player's browser never gets what they cannot see.
+Mistwarden is a self-hosted, lean virtual tabletop for tables that meet in person or online. It runs in the browser, works by touch on tablets and phones as well as with a mouse, and keeps your maps, characters, music and notes on your own server. The server decides what each player is sent: hidden tokens, the GM's notes and stat blocks never leave it, and with dynamic lighting on a player gets only the tokens their characters can see.
 
 > **You run it, you secure it.** Mistwarden is community software under the [AGPL-3.0](LICENSE), with no warranty and no central support. Read the [hardening checklist](docs/DEPLOYMENT.md#hardening-checklist) before you put it on the internet; otherwise keep it on your local network or a private network such as Tailscale. Report security issues privately per [SECURITY.md](SECURITY.md).
 
@@ -16,10 +16,10 @@ Every shot shows the built-in practice campaign, whose maps and pictures are Mis
 
 | | |
 |---|---|
-| ![The Scenes panel with pinned scenes and scene folders](docs/screenshots/scenes.png) | ![The Library with its four tiles and creature rows](docs/screenshots/library.png) |
+| ![The Scenes panel with pinned scenes and scene folders](docs/screenshots/scenes.png) | ![The Library with its four tiles and the campaign's item rows](docs/screenshots/library.png) |
 | Scenes: pinned scenes, folders, templates | Library: tokens, creatures, spells, items |
-| ![A stat block card beside the map](docs/screenshots/stat-blocks.png) | ![The courtyard at night as a player sees it: the night picture lit only by a lantern](docs/screenshots/fog-lighting.png) |
-| Stat block card with roll buttons | Night picture, lights and fog, as a player sees it |
+| ![A stat block card beside the map](docs/screenshots/stat-blocks.png) | ![The courtyard at night: the GM's view on the left, a player's on the right, where only a lantern lights the night picture](docs/screenshots/fog-lighting.png) |
+| Stat block card with roll buttons | Night picture with lights decide: GM (left), player (right) |
 | ![The Atmosphere panel: Now playing, Up next, moods, playlists and weather](docs/screenshots/atmosphere.png) | ![The GM tools panel for fog, walls and lights](docs/screenshots/gm-tools.png) |
 | Atmosphere: music, queue, moods, weather | GM tools: fog, walls, lights |
 | ![The 5E character sheet, Overview tab](docs/screenshots/character-sheet-5e.png) | ![A tablet in landscape: tab column, Initiative panel and the map](docs/screenshots/tablet-layout.png) |
