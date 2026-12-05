@@ -61,7 +61,7 @@ function Strip({ label, tabs, current, sub = false }: { label: string; tabs: rea
       role="tablist"
       aria-label={label}
       onKeyDown={onKeyDown}
-      className={sub ? 'inline-flex gap-0.5 rounded-lg bg-ink/5 p-0.5' : 'flex gap-1 border-b-2 border-ink/10 bg-ink/5 px-u16'}
+      className={sub ? 'grid grid-flow-col auto-cols-fr gap-0.5 rounded-lg bg-ink/5 p-0.5' : 'flex gap-1 border-b-2 border-ink/10 bg-ink/5 px-u16'}
     >
       {tabs.map((tab) => {
         const on = tab.panel === current;
@@ -78,7 +78,7 @@ function Strip({ label, tabs, current, sub = false }: { label: string; tabs: rea
             className={cn(
               'flex items-center whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-brand',
               sub
-                ? cn('touch-hit h-7 rounded-md px-3 text-xs focus-visible:outline-offset-1', on ? 'bg-brand/20 font-semibold text-brand-ink ring-1 ring-inset ring-brand/50' : 'font-medium text-ink-secondary hover:text-ink')
+                ? cn('touch-hit h-7 justify-center rounded-md px-3 text-xs focus-visible:outline-offset-1', on ? 'bg-brand/20 font-semibold text-brand-ink ring-1 ring-inset ring-brand/50' : 'font-medium text-ink-secondary hover:text-ink')
                 : cn('flex-auto justify-center px-1.5 py-3 font-medium focus-visible:-outline-offset-2', on ? '-mb-0.5 border-b-2 border-brand bg-paper text-ink' : 'text-ink-secondary hover:bg-ink/10 hover:text-ink'),
             )}
           >

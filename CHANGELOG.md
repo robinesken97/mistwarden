@@ -8,6 +8,7 @@ Fixes from the first table test of 1.1.0.
 
 ### Changed
 
+- Buttons fit their labels: the Token Manager's and the token editor's choice rows (type, display mode, disposition and the like) are equal columns with padded, one-line labels (**NPC / Creature** is now **NPC**); **Library › Tokens**' **Manager · Templates** switch spans the panel in two equal halves. On a tablet the panel sheet is as wide as the other sheets (672 px, centred), and the panel's content lines up with its title.
 - **Party › Token Roster**: a token's five actions (edit, hide, obscure, duplicate, remove) are one framed **⋯** button at the end of its row, instead of a row of icons under every token (on a touch screen) or on hover (with a mouse). It opens them as a menu, on a touch screen as a sheet.
 - **Party** roster: a character's hit points are a field to type the new value into (Enter or leaving the field sets it, Escape keeps the old one; clamped to 0 and the maximum), between a **−1** and a **+1** button. The **−5** and **+5** buttons are gone. On a touch screen the field and buttons are 44 px and the field's text 16 px, so the iPad does not zoom in.
 - Scenes: a subfolder sits inside its parent folder's block, under the parent's one line and at its sibling cards' edge, instead of beside the parent with a shorter indent; every folder's **⋯** lines up with the cards' **⋯**.
