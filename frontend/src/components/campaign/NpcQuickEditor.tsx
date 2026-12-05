@@ -8,6 +8,7 @@
 // - Visibility + remove quick actions
 // ============================================
 
+import { CHOICE_BTN, CHOICE_ROW } from './choiceRow';
 import { DISPOSITION_PICKED, HP_HUES, TEMP_HP_FILL, hpTier, hueColour } from '@/utils/tokenColours';
 import { applyHitPointChange } from '@/utils/rules/hitPoints';
 import { useState, useEffect, useCallback, useRef, useId } from 'react';
@@ -1045,7 +1046,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
             <h3 className="text-xs font-semibold text-stone-gray uppercase tracking-wide mb-2">
               Disposition
             </h3>
-            <div className="flex gap-2">
+            <div className={CHOICE_ROW}>
               {([
                 { d: TokenDisposition.FRIENDLY, label: 'Friendly', activeClass: DISPOSITION_PICKED.friendly },
                 { d: TokenDisposition.NEUTRAL,  label: 'Neutral',  activeClass: DISPOSITION_PICKED.neutral },
@@ -1055,7 +1056,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
                   key={d}
                   onClick={() => setTokenDisposition(d)}
                   aria-pressed={disposition === d}
-                  className={`touch-target flex-1 py-1.5 text-xs rounded-ui border transition-all ${
+                  className={`${CHOICE_BTN} ${
                     disposition === d
                       ? activeClass
                       : 'border-moss-green/20 hover:border-moss-green/40 text-stone-gray'
