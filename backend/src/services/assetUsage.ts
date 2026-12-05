@@ -100,9 +100,9 @@ export async function findUses(assetId: string, db: Prisma.TransactionClient = p
   const [maps, mapsWithTokens, characters, characterTemplates, creatures, tokenTemplates, campaigns] =
     await Promise.all([
       db.map.findMany({
-        where: { OR: [{ imageUrl: mentions }, { baseLayerUrl: mentions }, { spiritLayerUrl: mentions }] },
+        where: { OR: [{ imageUrl: mentions }, { baseLayerUrl: mentions }, { spiritLayerUrl: mentions }, { nightImageUrl: mentions }] },
         select: {
-          id: true, name: true, campaignId: true, imageUrl: true, baseLayerUrl: true, spiritLayerUrl: true,
+          id: true, name: true, campaignId: true, imageUrl: true, baseLayerUrl: true, spiritLayerUrl: true, nightImageUrl: true,
           campaign: { select: { name: true } },
         },
       }),
@@ -142,7 +142,7 @@ export async function findUses(assetId: string, db: Prisma.TransactionClient = p
     uses.push({ count: 1, ownerId: null, public: false, ...use });
 
   for (const m of maps) {
-    if (names(m.imageUrl) || names(m.baseLayerUrl) || names(m.spiritLayerUrl)) {
+    if (names(m.imageUrl) || names(m.baseLayerUrl) || names(m.spiritLayerUrl) || names(m.nightImageUrl)) {
       found({ kind: 'map', name: m.name, campaignId: m.campaignId, campaignName: m.campaign.name });
     }
   }

@@ -572,6 +572,8 @@ describe('filterMapData on a whole map', () => {
     sortIndex: 3,
     pinnedAt: new Date('2026-10-03T10:00:00Z'),
     spiritLayerUrl: '/api/assets/maps/crypt-spirit',
+    // Every member draws it at night: sent to all as stored.
+    nightImageUrl: '/api/assets/maps/crypt-night',
     tokens: [fighter, goblin, assassin, ogre, ghost, wisp, wraith],
     annotations: [{ id: 'note', type: 'circle', position: { x: 1, y: 1 }, color: '#ff0000', text: 'The trap' }],
     wallSegments: [wall, lockedDoor],

@@ -624,6 +624,10 @@ model Map {
   // Layers
   baseLayerUrl   String // Main map image
   spiritLayerUrl String? // Optional spirit realm overlay
+  // Mistwarden, 2026-12-06: the map's picture at night, the same pixel size
+  // as imageUrl (routes/maps.ts). Shown instead of it while the time of day
+  // is a night period; null keeps the day picture with the period's tint.
+  nightImageUrl  String?
 
   // State
   tokens      Json // Array of token objects with positions
