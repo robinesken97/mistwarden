@@ -260,7 +260,7 @@ There's a second catch. Out of the box, the backend and frontend use `expose`, w
    curl -sI https://your-domain.com/ | grep -i -E 'content-security|x-frame'
    ```
 
-   Mistwarden sets these on the frontend container, so removing the bundled Nginx does not lose them — a proxy passes response headers through by default. If nothing comes back, your proxy is stripping or replacing them; see `frontend/security-headers.conf` for the policy Mistwarden sends, and copy it into whatever your proxy sets instead. Everything the page loads comes from your own instance, so the policy names no other site.
+   Mistwarden sets these on the frontend container, so removing the bundled Nginx does not lose them — a proxy passes response headers through by default. If nothing comes back, your proxy is stripping or replacing them; see `frontend/security-headers.conf` for the policy Mistwarden sends, and copy it into whatever your proxy sets instead. Everything the page loads comes from your own instance, so the policy names no other site, unless you set `YOUTUBE_ENABLED=true` (see [YouTube music](#youtube-music-optional)): then it also allows YouTube's player script from `www.youtube.com` and its frame from `www.youtube-nocookie.com`.
 
 ### Option B — Shared Docker network (recommended for Traefik/Caddy)
 
@@ -861,6 +861,12 @@ map $host $csp_socket_sources {
     default                            "";
 }
 
+# The YouTube player for the page's security policy below: empty while
+# "false". If you set YOUTUBE_ENABLED=true in backend/.env, write "true" here
+# in both lines too.
+map "false" $csp_youtube_script { ~*^\s*true\s*$ "https://www.youtube.com"; default ""; }
+map "false" $csp_youtube_frame  { ~*^\s*true\s*$ "https://www.youtube-nocookie.com"; default ""; }
+
 server {
     listen 80;
     server_name your-domain.com;
@@ -994,7 +1000,7 @@ server {
         # because a location that sets any header of its own loses the ones
         # set in the server block above.
         add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
-        add_header Content-Security-Policy "default-src 'self'; script-src 'self'; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' $csp_socket_sources; media-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" always;
+        add_header Content-Security-Policy "default-src 'self'; script-src 'self' $csp_youtube_script; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' $csp_socket_sources; media-src 'self'; frame-src 'self' $csp_youtube_frame; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" always;
         add_header X-Frame-Options "DENY" always;
         add_header X-Content-Type-Options "nosniff" always;
         add_header Referrer-Policy "strict-origin-when-cross-origin" always;
@@ -1155,6 +1161,22 @@ The backend container may use up to 512 MB of memory, and Node gives about half 
    The backend is recreated with the new limit. `docker stats` shows it in the **MEM USAGE / LIMIT** column.
 
 It cannot go below **256M**, the amount reserved for the backend: with a smaller value Docker does not start the backend at all, and `docker compose up -d` says "Minimum memory limit can not be less than memory reservation limit". Leave the line out and the default of 512M applies. A limit set in `docker-compose.override.yml` still takes precedence.
+
+### YouTube music (optional)
+
+```env
+YOUTUBE_ENABLED=true
+```
+
+Off unless set to `true`. With it on, a GM can paste a YouTube link in the Atmosphere panel and play the video as the table's music. It plays in YouTube's own player, embedded from `www.youtube-nocookie.com`, and every member sees that player in a small card while it plays: YouTube's terms require the player to stay visible, and it may show ads, which Mistwarden does not block or skip. Mistwarden reads only the video's id from a pasted link and asks YouTube's oEmbed endpoint (`www.youtube.com/oembed`) for the title, from the backend, with a 4-second timeout; if the backend cannot reach it, the GM types a title. Playlists, channels and other addresses are refused.
+
+What the switch changes:
+
+- The backend answers YouTube requests at all; switched off, it refuses them, and a video that was playing reads as nothing playing.
+- The page's Content-Security-Policy (from `frontend/security-headers.conf`) and the backend's also allow `https://www.youtube.com` for scripts (the IFrame Player API) and `https://www.youtube-nocookie.com` for frames. Off, they name no other site.
+- Under Docker, `docker-compose.yml` passes the one setting to both the backend and the frontend container, which renders it into its nginx settings as it starts; run `docker compose up -d` after changing it. On a manual install, also change the two `map "false"` lines of the nginx example above to `"true"`.
+
+Every member's browser then talks to YouTube while a video plays; your own audio files never leave your instance.
 
 ### Other settings
 

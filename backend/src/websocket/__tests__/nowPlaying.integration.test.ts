@@ -251,3 +251,124 @@ describe('who is listening', () => {
     await quiet;
   });
 });
+
+// Mistwarden, 2026-12-05: YouTube as a source of the same state.
+describe('a YouTube video', () => {
+  const VIDEO = 'Ab3_-xYz012';
+  const was = process.env.YOUTUBE_ENABLED;
+  beforeEach(() => { process.env.YOUTUBE_ENABLED = 'true'; });
+  afterAll(() => { if (was === undefined) delete process.env.YOUTUBE_ENABLED; else process.env.YOUTUBE_ENABLED = was; });
+
+  async function playVideo(title: unknown = 'Night rain'): Promise<NowPlaying> {
+    const sent = Promise.all([gm, p1, p2].map((c) => waitForEvent<StatePayload>(c, 'atmosphere.state')));
+    gm.emit('atmosphere.control', { action: 'youtube', videoId: VIDEO, title });
+    return (await sent)[1].state;
+  }
+
+  it('plays for every member in the one state, naming no file', async () => {
+    const before = Date.now();
+    const state = await playVideo('  Night\nrain ');
+    expect(state).toMatchObject({
+      source: 'youtube', videoId: VIDEO, assetId: null, nextAssetId: null, title: 'Night rain',
+      pausedAt: null, loop: false, playlistId: null,
+    });
+    expect(state.startedAt).toBeGreaterThanOrEqual(before);
+    expect(await stored()).toMatchObject({ source: 'youtube', videoId: VIDEO, assetId: null });
+  });
+
+  it('takes the place of a playlist, and a playlist takes its place again', async () => {
+    await playPlaylist();
+    expect(await playVideo()).toMatchObject({ source: 'youtube', trackId: null, order: [], playlistName: null });
+    expect(await playPlaylist()).toMatchObject({ source: 'playlist', videoId: null, assetId: tracks.a });
+  });
+
+  it('gives a video with no title a plain one', async () => {
+    expect((await playVideo('   ')).title).toBe('YouTube video');
+  });
+
+  it('refuses what is not a video id, and stores nothing', async () => {
+    for (const videoId of ['https://youtu.be/Ab3_-xYz012', 'videoseries', 'short', null, 12345678901]) {
+      const refused = waitForEvent<{ message: string }>(gm, 'error');
+      const quiet = expectNoEvent(p1, 'atmosphere.state', 200);
+      gm.emit('atmosphere.control', { action: 'youtube', videoId, title: 'x' });
+      expect((await refused).message).toBe('That is not a YouTube video id');
+      await quiet;
+    }
+    expect((await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId } })).vibeSettings).toEqual({});
+  });
+
+  it('is refused to a player', async () => {
+    const refused = waitForEvent<{ message: string }>(p1, 'error');
+    const quiet = expectNoEvent(p2, 'atmosphere.state');
+    p1.emit('atmosphere.control', { action: 'youtube', videoId: VIDEO, title: 'x' });
+    expect((await refused).message).toBe('Only the GM can control ambient audio');
+    await quiet;
+    expect((await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId } })).vibeSettings).toEqual({});
+  });
+
+  it('is refused while the instance has YouTube switched off, and one stored before reads as nothing playing', async () => {
+    const playing = await playVideo();
+    process.env.YOUTUBE_ENABLED = 'false';
+    const refused = waitForEvent<{ message: string }>(gm, 'error');
+    const quiet = expectNoEvent(p1, 'atmosphere.state', 200);
+    gm.emit('atmosphere.control', { action: 'youtube', videoId: VIDEO, title: 'x' });
+    expect((await refused).message).toBe('YouTube is switched off on this server');
+    await quiet;
+
+    const answer = waitForEvent<StatePayload>(p2, 'atmosphere.state');
+    p2.emit('atmosphere.state.request');
+    expect((await answer).state).toMatchObject({ source: null, videoId: null, assetId: null, title: null, version: playing.version });
+    // Nor can a stale report or a control bring it back.
+    const still = expectNoEvent(p1, 'atmosphere.state', 300);
+    p2.emit('atmosphere.track.ended', { version: playing.version, videoId: VIDEO });
+    gm.emit('atmosphere.control', { action: 'resume' });
+    await still;
+  });
+
+  it('pauses, resumes and starts again from the GM', async () => {
+    const playing = await playVideo();
+    let sent = waitForEvent<StatePayload>(p1, 'atmosphere.state');
+    gm.emit('atmosphere.control', { action: 'pause' });
+    expect((await sent).state.pausedAt).not.toBeNull();
+    await new Promise((r) => setTimeout(r, 150));
+    sent = waitForEvent<StatePayload>(p1, 'atmosphere.state');
+    gm.emit('atmosphere.control', { action: 'resume' });
+    const resumed = (await sent).state;
+    expect(resumed.pausedAt).toBeNull();
+    expect(resumed.startedAt - playing.startedAt).toBeGreaterThanOrEqual(140);
+    sent = waitForEvent<StatePayload>(p1, 'atmosphere.state');
+    gm.emit('atmosphere.control', { action: 'volume', value: 0.25 });
+    expect((await sent).state).toMatchObject({ volume: 0.25, videoId: VIDEO, startedAt: resumed.startedAt });
+  });
+
+  it('moves on once when it ends, ignoring reports that name another video or version', async () => {
+    const playing = await playVideo();
+    const quiet = expectNoEvent(p1, 'atmosphere.state', 300);
+    p2.emit('atmosphere.track.ended', { version: playing.version, videoId: 'Zz9_-xYz012' });
+    p2.emit('atmosphere.track.ended', { version: playing.version, assetId: null });
+    p2.emit('atmosphere.track.ended', { version: playing.version - 1, videoId: VIDEO });
+    await quiet;
+    const sent = waitForEvent<StatePayload>(p1, 'atmosphere.state');
+    p2.emit('atmosphere.track.ended', { version: playing.version, videoId: VIDEO });
+    p1.emit('atmosphere.track.ended', { version: playing.version, videoId: VIDEO });
+    expect((await sent).state).toMatchObject({ source: null, videoId: null, assetId: null, version: playing.version + 1 });
+    await expectNoEvent(p1, 'atmosphere.state', 300);
+  });
+
+  it('hands over to the vibe\'s track when it ends or the GM skips it', async () => {
+    await prisma.campaign.update({
+      where: { id: campaignId },
+      data: { currentVibe: 'Night', vibeSettings: { enabled: true, periods: [{ name: 'Night', hue: '#223366', filter: 'none', audio: tracks.vibe }] } },
+    });
+    let playing = await playVideo();
+    let sent = waitForEvent<StatePayload>(p2, 'atmosphere.state');
+    // p1: p2 has sent as many reports as one page may in ten seconds.
+    p1.emit('atmosphere.track.ended', { version: playing.version, videoId: VIDEO });
+    expect((await sent).state).toMatchObject({ source: 'vibe', assetId: tracks.vibe, videoId: null, loop: true });
+
+    playing = await playVideo();
+    sent = waitForEvent<StatePayload>(p1, 'atmosphere.state');
+    gm.emit('atmosphere.control', { action: 'next' });
+    expect((await sent).state).toMatchObject({ source: 'vibe', assetId: tracks.vibe, videoId: null });
+  });
+});

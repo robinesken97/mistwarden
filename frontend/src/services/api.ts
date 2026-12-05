@@ -701,6 +701,12 @@ class ApiClient {
 
   // Gallery (Mistwarden, 2026-11-27)
   // Mistwarden, 2026-12-05: the Atmosphere panel's playlists (GM only).
+  /** Mistwarden: read a pasted YouTube link for its video id and title (null when YouTube could not be asked). */
+  async lookupYouTube(campaignId: string, url: string): Promise<{ videoId: string; title: string | null }> {
+    const response = await this.client.post(`/api/campaigns/${campaignId}/youtube/lookup`, { url });
+    return response.data;
+  }
+
   async listPlaylists(campaignId: string): Promise<{ playlists: import('@/types').AtmospherePlaylist[] }> {
     const response = await this.client.get(`/api/campaigns/${campaignId}/playlists`);
     return response.data;

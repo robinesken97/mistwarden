@@ -723,8 +723,8 @@ class SocketClient {
     this.socket?.emit('atmosphere.control', data);
   }
 
-  /** This page's player reached the end of the track the table is on. */
-  emitAtmosphereTrackEnded(data: { version: number; assetId: string }) {
+  /** This page's player reached the end of the track (or YouTube video) the table is on. */
+  emitAtmosphereTrackEnded(data: { version: number; assetId: string } | { version: number; videoId: string }) {
     this.socket?.emit('atmosphere.track.ended', data);
   }
 

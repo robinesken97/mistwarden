@@ -48,7 +48,7 @@ vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ socket, j
 import AtmospherePlayer from '../AtmospherePlayer';
 
 const playing: NowPlaying = {
-  version: 1, assetId: 'rain', title: 'Rain', source: 'track', playlistId: null, playlistName: null, trackId: null,
+  version: 1, assetId: 'rain', title: 'Rain', source: 'track', videoId: null, playlistId: null, playlistName: null, trackId: null,
   order: [], trackIndex: -1, shuffle: false, nextAssetId: null, startedAt: Date.now() - 10_000, pausedAt: null,
   duration: null, volume: 0.5, loop: true, crossfadeSeconds: 4, setBy: 'gm', mood: null,
 };

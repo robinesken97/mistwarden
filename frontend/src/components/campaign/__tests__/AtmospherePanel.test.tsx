@@ -27,6 +27,8 @@ vi.mock('@/contexts/CampaignContext', () => ({
   }),
 }));
 
+// The server's config: YouTube off, so the Music section is the playlists alone (Mistwarden).
+vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: undefined }) }));
 vi.mock('@/contexts/WebSocketContext', () => ({
   useWebSocket: () => ({ socket: { emit: vi.fn(), emitAtmosphereControl: vi.fn() }, isConnected: true }),
 }));

@@ -155,6 +155,7 @@ Settings live in `.env` (copy `.env.example`, which documents every key) and in 
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, `SMTP_SECURE` | Email for password reset and invitations (optional) |
 | `MAX_MAP_SIZE_MB`, `MAX_TOKEN_SIZE_MB`, `MAX_AUDIO_SIZE_MB`, `MAX_AVATAR_SIZE_MB`, `MAX_DOCUMENT_SIZE_MB`, `NGINX_MAX_BODY_SIZE` | Upload limits; raise the proxy limit with them |
 | `AI_PROVIDER`, `AI_API_KEY`, `AI_MODEL`, `AI_BASE_URL`, `AI_RATE_LIMIT` | Optional writing help; off unless `AI_PROVIDER` is set |
+| `YOUTUBE_ENABLED` | Optional YouTube videos as table music, in YouTube's visible player; off unless `true` |
 | `SESSION_MAX_AGE`, `REMEMBER_ME_MAX_AGE`, `RATE_LIMIT_MAX_REQUESTS` | Session lifetimes and API rate limit |
 
 Full reference: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#environment-configuration) and [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).

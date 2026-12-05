@@ -136,6 +136,8 @@ services:
       AI_MODEL: ${AI_MODEL:-}
       AI_BASE_URL: ${AI_BASE_URL:-}
       AI_RATE_LIMIT: ${AI_RATE_LIMIT:-10}
+      # Mistwarden: YouTube videos as table music; off unless true (the frontend gets it too)
+      YOUTUBE_ENABLED: ${YOUTUBE_ENABLED:-false}
       # Upload limits
       MAX_MAP_SIZE_MB: ${MAX_MAP_SIZE_MB:-50}
       MAX_TOKEN_SIZE_MB: ${MAX_TOKEN_SIZE_MB:-5}
@@ -215,12 +217,17 @@ services:
       - NET_BIND_SERVICE
     # It only serves the built app, so its files are read-only, apart from
     # nginx's pid file and scratch folders, held in memory: nothing large
-    # passes through it.
+    # passes through it. Its site settings are rendered into
+    # /etc/nginx/conf.d as it starts (Mistwarden: for YOUTUBE_ENABLED).
     read_only: true
     tmpfs:
       - /run
       - /var/cache/nginx
       - /tmp
+      - /etc/nginx/conf.d
+    environment:
+      # Mistwarden: lets the page's security policy allow the YouTube player; the same switch as the backend's
+      YOUTUBE_ENABLED: ${YOUTUBE_ENABLED:-false}
     depends_on:
       - backend
     expose:

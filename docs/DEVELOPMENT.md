@@ -116,6 +116,7 @@ Copy `backend/.env.example` to `backend/.env` and fill in the values.
 | `AI_MODEL` | For `openai` | `claude-opus-5-5` | The model to ask |
 | `AI_BASE_URL` | For `openai` | — | The OpenAI-compatible server's address ending in `/v1`; for `anthropic`, an optional proxy |
 | `AI_RATE_LIMIT` | No | `10` | Writing-help requests a minute per GM |
+| `YOUTUBE_ENABLED` | No | `false` | Mistwarden: `true` lets a GM play YouTube videos as table music; see DEPLOYMENT.md, YouTube music |
 | `INSTANCE_NAME` | No | — | The name emails use while the name in Admin > Settings is empty or still Mistwarden |
 | `SETUP_TOKEN` | No | — | The token the setup wizard asks for; unset, the backend makes one and prints it in its log until setup has run |
 | `UPLOAD_DIR` | No | `uploads` | Where uploaded files are stored, relative to the backend folder |

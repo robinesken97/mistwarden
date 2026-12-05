@@ -4,13 +4,17 @@
 // the table's player through atmosphere.control, and the playlists, made from
 // the audio this GM may open to the table. What plays is the server's
 // (stores/atmosphereStore, written by AtmospherePlayer); nothing here plays.
+// Where the server has YouTube switched on, the Music section has a second
+// tab: a pasted YouTube link, its title, and Play for everyone.
 // ============================================
 
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, Ellipsis, ListMusic, Music, Pause, Pencil, Play, Plus, Shuffle, SkipBack, SkipForward, Trash2, Users, Volume2, Waves, X } from 'lucide-react';
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { ArrowDown, ArrowUp, Ellipsis, Library, Link, ListMusic, Music, Pause, Pencil, Play, Plus, Shuffle, SkipBack, SkipForward, SquarePlay, Trash2, Users, Volume2, Waves, X } from 'lucide-react';
 import { useAtmosphereStore } from '@/stores/atmosphereStore';
 import { useWebSocket } from '@/contexts/WebSocketContext';
+import { useServerConfigQuery } from '@/hooks/queries';
 import { api } from '@/services/api';
+import { tabKeyTarget } from '@/utils/tabKeys';
 import { listEveryAsset } from '@/services/assetPages';
 import { settableAudioAssets } from '@/utils/audioAssets';
 import { formatTime, positionSeconds } from '@/utils/nowPlaying';
@@ -32,6 +36,8 @@ export function sourceLine(state: NowPlaying, currentVibe: string | null, moodNa
     if (state.trackIndex >= 0) parts.push(`track ${state.trackIndex + 1} of ${state.order.length}`);
   } else if (state.source === 'vibe') {
     parts.push(currentVibe ? `Vibe: ${currentVibe}` : 'Vibe');
+  } else if (state.source === 'youtube') {
+    parts.push('YouTube');
   } else {
     parts.push(state.loop ? 'Single track' : 'Single track, plays once');
   }
@@ -55,7 +61,8 @@ export function NowPlayingCard({ currentVibe, moodName = null }: { currentVibe: 
   const [volume, setVolume] = useState(state?.volume ?? 0.5);
 
   useEffect(() => { if (state) setVolume(state.volume); }, [state?.volume]); // eslint-disable-line react-hooks/exhaustive-deps
-  const playing = !!state?.assetId && state.pausedAt === null;
+  const item = state?.assetId ?? state?.videoId ?? null;
+  const playing = !!item && state?.pausedAt === null;
   useEffect(() => {
     if (!playing) return;
     const id = setInterval(() => setNow(Date.now()), 500);
@@ -71,7 +78,7 @@ export function NowPlayingCard({ currentVibe, moodName = null }: { currentVibe: 
     el.addEventListener('change', () => sendVolume.current(parseFloat(el.value)));
   }, []);
 
-  if (!state?.assetId) {
+  if (!state || !item) {
     return (
       <div className={cn('flex items-center gap-u12 rounded-2xl border p-3.5 text-sm text-ink-secondary', LINE)}>
         <Music className="size-5 shrink-0" aria-hidden="true" />
@@ -80,7 +87,7 @@ export function NowPlayingCard({ currentVibe, moodName = null }: { currentVibe: 
     );
   }
 
-  const duration = state.duration ?? durations[state.assetId] ?? null;
+  const duration = state.duration ?? durations[item] ?? null;
   const position = positionSeconds(state, clockOffset, now, duration);
   const share = duration ? Math.min(1, position / duration) : 0;
   const control = (action: 'pause' | 'resume' | 'next' | 'previous') => socket?.emitAtmosphereControl({ action });
@@ -93,7 +100,7 @@ export function NowPlayingCard({ currentVibe, moodName = null }: { currentVibe: 
     >
       <div className="flex items-center gap-u12">
         <div className="flex size-14 shrink-0 items-center justify-center rounded-xl bg-radial-[at_30%_30%] from-spirit to-charcoal text-paper-white">
-          <Music className="size-6" aria-hidden="true" />
+          {state.source === 'youtube' ? <SquarePlay className="size-6" aria-hidden="true" /> : <Music className="size-6" aria-hidden="true" />}
         </div>
         <div className="min-w-0 flex-1">
           <p className="flex items-center gap-1.5 text-[11px] uppercase tracking-[0.06em] text-brand-ink">
@@ -177,6 +184,151 @@ export function NowPlayingCard({ currentVibe, moodName = null }: { currentVibe: 
         </p>
       )}
     </section>
+  );
+}
+
+// ============================================
+// The Music section: the playlists, and YouTube where the server allows it
+// ============================================
+
+type MusicSource = 'library' | 'youtube';
+const SOURCES: ReadonlyArray<{ id: MusicSource; label: string; icon: typeof Library }> = [
+  { id: 'library', label: 'Library', icon: Library },
+  { id: 'youtube', label: 'YouTube', icon: SquarePlay },
+];
+
+export function MusicSources({ campaignId, userId }: { campaignId: string; userId: string | undefined }) {
+  const { data: config } = useServerConfigQuery();
+  const [source, setSource] = useState<MusicSource>('library');
+  const id = useId();
+  if (!config?.youtube?.enabled) return <PlaylistLibrary campaignId={campaignId} userId={userId} />;
+
+  const choose = (next: MusicSource) => {
+    setSource(next);
+    requestAnimationFrame(() => document.getElementById(`${id}-${next}`)?.focus());
+  };
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    const next = tabKeyTarget(e.key, SOURCES.findIndex((x) => x.id === source), SOURCES.length);
+    if (next === null) return;
+    e.preventDefault();
+    choose(SOURCES[next].id);
+  };
+
+  return (
+    <>
+      <div role="tablist" aria-label="Music source" onKeyDown={onKeyDown} className="mb-3 grid grid-cols-2 gap-1 rounded-xl bg-ink/5 p-1">
+        {SOURCES.map(({ id: tab, label, icon: Icon }) => {
+          const on = tab === source;
+          return (
+            <button
+              key={tab}
+              id={`${id}-${tab}`}
+              type="button"
+              role="tab"
+              aria-selected={on}
+              aria-controls={`${id}-panel`}
+              tabIndex={on ? 0 : -1}
+              onClick={() => choose(tab)}
+              className={cn(
+                'flex h-9 pointer-coarse:h-11 items-center justify-center gap-2 rounded-lg px-3 text-sm whitespace-nowrap transition-[color,background-color,box-shadow]',
+                'focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand',
+                on ? 'bg-brand/20 font-semibold text-brand-ink ring-1 ring-inset ring-brand/50 shadow-[0_1px_2px_rgb(0_0_0/0.25)]' : 'font-medium text-ink-muted hover:text-ink',
+              )}
+            >
+              <Icon className="size-4 shrink-0" aria-hidden="true" />
+              {label}
+            </button>
+          );
+        })}
+      </div>
+      <div role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-${source}`}>
+        {source === 'library' ? <PlaylistLibrary campaignId={campaignId} userId={userId} /> : <YouTubeAdd campaignId={campaignId} />}
+      </div>
+    </>
+  );
+}
+
+/** A pasted link: the server reads it for the video and its title; the GM then plays it for everyone. */
+function YouTubeAdd({ campaignId }: { campaignId: string }) {
+  const { socket } = useWebSocket();
+  const state = useAtmosphereStore((s) => s.nowPlaying);
+  const [link, setLink] = useState('');
+  const [found, setFound] = useState<{ videoId: string; title: string | null } | null>(null);
+  const [title, setTitle] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const add = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!link.trim()) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const answer = await api.lookupYouTube(campaignId, link.trim());
+      setFound(answer);
+      setTitle(answer.title ?? '');
+    } catch (err) {
+      setFound(null);
+      setError((err as { response?: { data?: { message?: string } } }).response?.data?.message ?? 'Could not read the link.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const playing = !!found && state?.source === 'youtube' && state.videoId === found.videoId && state.pausedAt === null;
+  const play = () => {
+    if (!found) return;
+    socket?.emitAtmosphereControl({ action: 'youtube', videoId: found.videoId, title: title.trim() || 'YouTube video' });
+  };
+
+  return (
+    <div className="space-y-3">
+      <form onSubmit={add} className="flex gap-2">
+        <div className="relative min-w-0 flex-1">
+          <Link className="pointer-events-none absolute left-3 top-1/2 z-10 size-4 -translate-y-1/2 text-ink-muted" aria-hidden="true" />
+          <Input
+            aria-label="YouTube link"
+            placeholder="youtube.com/watch?v=..."
+            inputMode="url"
+            autoComplete="off"
+            value={link}
+            onChange={(e) => setLink(e.target.value)}
+            className="h-11 pl-9"
+          />
+        </div>
+        <Button type="submit" loading={busy} disabled={!link.trim()} className="h-11 shrink-0">Add</Button>
+      </form>
+      {error && <p role="alert" className="text-sm text-danger-ink">{error}</p>}
+
+      {found && (
+        <div className={cn('flex gap-3 rounded-2xl border p-3', LINE)}>
+          <div className="flex h-[62px] w-[110px] shrink-0 items-center justify-center rounded-lg bg-linear-135 from-ink/5 to-brand/30 text-ink">
+            <SquarePlay className="size-7" aria-hidden="true" />
+          </div>
+          <div className="min-w-0 flex-1">
+            {found.title !== null ? (
+              <p className="truncate text-[0.9375rem] font-semibold text-ink">{found.title}</p>
+            ) : (
+              <Input aria-label="Title" placeholder="Title (YouTube could not be asked)" maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} className="h-9" />
+            )}
+            <p className="mt-0.5 truncate text-xs text-ink-secondary">Pasted link · plays for everyone</p>
+            <button
+              type="button"
+              onClick={play}
+              disabled={playing}
+              className="touch-hit mt-2 inline-flex h-8 items-center gap-1.5 rounded-full border border-brand px-3 text-[0.8125rem] font-semibold text-brand-ink hover:bg-brand/10 disabled:border-ink/15 disabled:text-ink-secondary disabled:hover:bg-transparent"
+            >
+              <Play className="size-3.5" fill="currentColor" aria-hidden="true" />
+              {playing ? 'Playing for everyone' : 'Play for everyone'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      <p className={cn('rounded-xl border p-3 text-xs text-ink-secondary', LINE)}>
+        YouTube shows a small player on every screen while it plays, as YouTube requires; it may show ads. Your own audio has neither.
+      </p>
+    </div>
   );
 }
 

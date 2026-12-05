@@ -3,6 +3,7 @@ import { UPLOAD_LIMITS, MAX_UPLOAD_BYTES } from '../utils/fileUtils';
 import { MAP_PICTURE_MAX_SIDE } from '../utils/mapPicture';
 import { isSmtpConfigured } from '../services/email';
 import { aiConfig } from '../services/aiWriter';
+import { youtubeEnabled } from '../services/youtube';
 
 const router = Router();
 
@@ -36,6 +37,8 @@ router.get('/', (_req: Request, res: Response) => {
     smtp: { configured: isSmtpConfigured() },
     // Mistwarden: whether GMs get writing help; which provider and its key stay on the server.
     ai: { enabled: aiConfig() !== null },
+    // Mistwarden, 2026-12-05: whether the GM may play YouTube videos (YOUTUBE_ENABLED).
+    youtube: { enabled: youtubeEnabled() },
   });
 });
 
