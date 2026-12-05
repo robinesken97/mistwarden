@@ -23,6 +23,7 @@ import {
   activateMood, changeQueue, controlNowPlaying, playPlaylist, setSingleTrack, TableBusyError, trackEnded, type NowPlaying,
 } from '../../services/nowPlaying';
 import { oneOwner } from '../../services/playlists';
+import { deleteAccount } from '../../services/accountDeletion';
 
 jest.setTimeout(30000);
 
@@ -198,6 +199,34 @@ describe('playing one at a table', () => {
     expect(await controlNowPlaying(io, camp.A, ids.owner, 'shuffle', true)).toMatchObject({ ok: true, state: { shuffle: true, assetId: t.u1 } });
     expect((await prisma.atmospherePlaylist.findUniqueOrThrow({ where: { id } })).shuffle).toBe(true);
     expect(await stored(camp.B)).toMatchObject({ shuffle: true, assetId: t.u1 });
+  });
+
+  it('refuses another GM (one handed the campaign) a shuffle of it, and says why', async () => {
+    const id = await make([t.u1, t.u2, t.u3]);
+    await playPlaylist(io, camp.A, ids.owner, id);
+    // As a GM handover leaves it: C plays on what its old GM started.
+    await prisma.campaign.update({ where: { id: camp.C }, data: { vibeSettings: { atmosphereAudio: await stored(camp.A) } as object } });
+    expect(await controlNowPlaying(io, camp.C, ids.gm2, 'shuffle', true)).toEqual({ ok: false, message: 'This playlist is another GM\'s own; only they can turn its shuffle on or off' });
+    expect((await prisma.atmospherePlaylist.findUniqueOrThrow({ where: { id } })).shuffle).toBe(false);
+    expect(await stored(camp.A)).toMatchObject({ shuffle: false });
+  });
+
+  it('goes quiet where it plays when its owner\'s account is deleted', async () => {
+    const leaver = await createTestUser({ displayName: 'Own Leaver' });
+    const d = (await createTestCampaign(leaver.id, { name: 'Own D' })).id;
+    try {
+      await prisma.campaignMembership.create({ data: { userId: leaver.id, campaignId: d, role: 'GM', characterIds: [] } });
+      const own = await prisma.atmospherePlaylist.create({ data: { ownerUserId: leaver.id, name: 'Leaving road', tracks: { create: [{ assetId: t.g1, position: 0 }] } } });
+      expect(await playPlaylist(io, d, leaver.id, own.id)).toMatchObject({ ok: true });
+      // The GM seat is handed over, so the account may go; the music plays on.
+      await prisma.campaignMembership.updateMany({ where: { campaignId: d, userId: leaver.id }, data: { role: 'PLAYER' } });
+      await prisma.campaignMembership.create({ data: { userId: ids.gm2, campaignId: d, role: 'GM', characterIds: [] } });
+      expect(await deleteAccount(leaver.id)).toMatchObject({ deleted: true });
+      expect(await stored(d)).toMatchObject({ playlistId: null, assetId: null });
+    } finally {
+      await cleanupCampaigns([d]);
+      await cleanupUsers([leaver.id]);
+    }
   });
 });
 

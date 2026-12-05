@@ -642,7 +642,8 @@ export async function controlNowPlaying(io: Server, campaignId: string, userId: 
       where: { id: playing.playlistId, OR: [{ campaignId }, { ownerUserId: userId }] },
       data: { shuffle: value as boolean },
     });
-    if (count === 0) return { ok: true, state: null };
+    // Left playing by a GM handover: another GM's own, theirs to change.
+    if (count === 0) return { ok: false, message: 'This playlist is another GM\'s own; only they can turn its shuffle on or off' };
     const here = await outcome(reorderPlaylist(io, campaignId, playing.playlistId, userId));
     await playlistChanged(io, playing.playlistId, userId, campaignId);
     return here;
