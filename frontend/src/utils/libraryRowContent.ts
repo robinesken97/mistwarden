@@ -1,0 +1,142 @@
+// Added for Mistwarden on 2026-12-05.
+// ============================================
+// What a Library row (components/campaign/LibraryRow.tsx) shows on each tab:
+// the source pill, the type pill (a spell's school, an item's rarity), line
+// 2's bold value and facts, and the symbol with its ring. Creatures: CR |
+// size and type. Spells: level | range. Items: kind | price. Tokens: plane |
+// who controls it, hidden. Plus every value a column may show, so its width
+// does not change with a search (LibraryRow's useLibraryColumns).
+// ============================================
+
+import type { CreatureTemplate, NpcStatBlock } from '@/types';
+import type { SpellSummary } from '@/types/spells';
+import { ITEM_KINDS, type ItemSummary } from '@/types/items';
+import { CHALLENGE_RATINGS } from '@/utils/rules/fifthEdition';
+import { priceInBrief } from '@/utils/itemCost';
+import { levelInWords, spellScope } from '@/utils/spells';
+
+/** The source pill: a book's tag in capitals; the campaign's own entry (`own`) has none, its label is for screen readers. */
+export interface RowSource {
+  label: string;
+  own: boolean;
+}
+
+/** The type pill: its word, in its colour. */
+export interface RowType {
+  label: string;
+  color: string;
+}
+
+/** Line 2: the bold value, then the facts; an empty string leaves its cell empty. */
+export interface RowLine {
+  value: string;
+  facts: string[];
+}
+
+const IMPORTED = 'custom:';
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const tagOf = (source: string) => source.slice(IMPORTED.length).toUpperCase();
+
+export function creatureSource(c: Pick<CreatureTemplate, 'source' | 'campaignId'>): RowSource {
+  if (c.campaignId !== null) return { label: 'Campaign', own: true };
+  if (c.source === 'srd') return { label: 'SRD', own: false };
+  return { label: c.source?.startsWith(IMPORTED) ? tagOf(c.source) : 'Server', own: false };
+}
+
+export function spellSource(s: Pick<SpellSummary, 'source' | 'campaignId'>): RowSource {
+  const scope = spellScope(s);
+  if (scope === 'campaign') return { label: 'Campaign', own: true };
+  return { label: scope === 'srd' ? 'SRD' : scope === 'imported' ? tagOf(s.source) : 'Server', own: false };
+}
+
+/** An item: the campaign's own, the campaign's version of a server item (Changed), or the server's. */
+export function itemSource(i: Pick<ItemSummary, 'source' | 'campaignId' | 'baseItemId'>): RowSource {
+  if (i.campaignId !== null) return { label: i.baseItemId ? 'Changed' : 'Campaign', own: true };
+  return { label: i.source.startsWith(IMPORTED) ? tagOf(i.source) : 'Server', own: false };
+}
+
+/** "Medium humanoid (goblinoid)" is "Medium humanoid". */
+export const withoutParenthesis = (text: string) => text.replace(/\s*\([^)]*\)/g, '').trim();
+
+/** CR (none for a system without ratings: `rated` false) | size and type. */
+export function creatureLine(c: Pick<CreatureTemplate, 'challengeRating' | 'creatureType' | 'statBlock'>, rated = true): RowLine {
+  const type = (c.statBlock as NpcStatBlock | null)?.creatureType ?? c.creatureType ?? '';
+  return { value: rated && c.challengeRating ? `CR ${c.challengeRating}` : '', facts: [withoutParenthesis(type)] };
+}
+
+/** A spell's range in brief: "Self (15-foot cone)" is Self, "150 feet" is 150 ft; anything else as written. */
+export function rangeInBrief(range: string | null | undefined): string {
+  const text = (range ?? '').trim();
+  if (/^self\b/i.test(text)) return 'Self';
+  if (/^touch\b/i.test(text)) return 'Touch';
+  const feet = /^(\d[\d,]*)\s*(?:feet|foot|ft\.?)$/i.exec(text);
+  return feet ? `${feet[1]} ft` : capital(text);
+}
+
+export function spellLine(s: Pick<SpellSummary, 'level' | 'range'>): RowLine {
+  return { value: levelInWords(s.level), facts: [rangeInBrief(s.range)] };
+}
+
+/** Kind | price; the rarity is the type pill. */
+export function itemLine(i: Pick<ItemSummary, 'kind' | 'costCp'>): RowLine {
+  return { value: capital(i.kind), facts: [priceInBrief(i.costCp)] };
+}
+
+/** Material or Spirit | who controls it ("Player: Ana"), and Hidden. */
+export function tokenLine(spirit: boolean, controller: { kind: string; name?: string | null }, visible: boolean): RowLine {
+  const who = controller.kind === 'player' ? `Player: ${controller.name}`
+    : controller.kind === 'not a player' ? `${controller.name ?? 'Former member'}, not a player` : '';
+  return { value: spirit ? 'Spirit' : 'Material', facts: [capital([who, !visible && 'hidden'].filter(Boolean).join(', '))] };
+}
+
+// ── Symbols: game-icons.net, CC BY 3.0 (THIRD_PARTY_CREDITS.md) ──
+
+const ICON_URLS: Record<string, string> = Object.fromEntries(
+  Object.entries(import.meta.glob('../assets/library-icons/*.svg', { eager: true, query: '?url', import: 'default' }))
+    .map(([path, url]) => [path.slice(path.lastIndexOf('/') + 1, -'.svg'.length), url as string]),
+);
+
+// ── Types: a spell's school, an item's rarity, one colour for its pill and its symbol's ring ──
+
+const GREY = '#8d8b96';
+const SCHOOL_COLOURS: Record<string, string> = {
+  abjuration: '#5b9be0', conjuration: '#e0c04f', divination: '#8fd0e8', enchantment: '#e07ab8',
+  evocation: '#e8774a', illusion: '#a06ee0', necromancy: '#7fbf5b', transmutation: '#c79a62',
+};
+/** By rarity; '' is a mundane item's (no rarity). */
+const RARITY_COLOURS: Record<string, string> = {
+  '': GREY, common: '#c9c6cf', uncommon: '#5bbf7a', rare: '#4f8fe0', 'very rare': '#a06ee0',
+  legendary: '#e8a23a', artifact: '#e0604f', varies: '#b5b2bd',
+};
+
+/** A spell's school as its pill; none without a school, grey for a school the list does not know. */
+export function spellType(school: string | null | undefined): RowType | null {
+  const key = (school ?? '').trim().toLowerCase();
+  return key ? { label: capital(key), color: SCHOOL_COLOURS[key] ?? GREY } : null;
+}
+
+/** An item's rarity as its pill: Mundane without one, grey for a rarity the list does not know. */
+export function itemType(rarity: string | null): RowType {
+  const key = (rarity ?? '').trim().toLowerCase();
+  return { label: key ? capital(key) : 'Mundane', color: RARITY_COLOURS[key] ?? GREY };
+}
+
+/** A spell's symbol by its school (sparkles without one), ringed in its colour. */
+export function spellSymbol(school: string | null | undefined): { src: string; ring: string } {
+  const key = (school ?? '').trim().toLowerCase();
+  return { src: ICON_URLS[`spell-${key}`] ?? ICON_URLS.spell, ring: spellType(key)?.color ?? GREY };
+}
+
+/** An item's symbol by its kind (a bag for any other), ringed in its rarity's colour. */
+export function itemSymbol(kind: string, rarity: string | null): { src: string; ring: string } {
+  return { src: ICON_URLS[`item-${kind}`] ?? ICON_URLS.item, ring: itemType(rarity).color };
+}
+
+// ── Every value a column may show, measured once for the tab (useLibraryColumns) ──
+
+export const CR_WORDS = CHALLENGE_RATINGS.map((cr) => `CR ${cr}`);
+export const LEVEL_WORDS = Array.from({ length: 10 }, (_, level) => levelInWords(level));
+export const KIND_WORDS = ITEM_KINDS.map(capital);
+export const TOKEN_PLANES = ['Material', 'Spirit'];
+export const SCHOOL_WORDS = Object.keys(SCHOOL_COLOURS).map(capital);
+export const RARITY_WORDS = Object.keys(RARITY_COLOURS).map((r) => itemType(r).label);

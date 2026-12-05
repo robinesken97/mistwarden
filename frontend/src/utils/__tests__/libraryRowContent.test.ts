@@ -1,0 +1,102 @@
+// Added for Mistwarden on 2026-12-05.
+import { describe, it, expect } from 'vitest';
+import {
+  creatureLine, creatureSource, CR_WORDS, itemLine, itemSource, itemSymbol, itemType, rangeInBrief, RARITY_WORDS, SCHOOL_WORDS, spellLine,
+  spellSource, spellSymbol, spellType, tokenLine,
+} from '../libraryRowContent';
+import type { CreatureTemplate, NpcStatBlock } from '@/types';
+
+const creature = (challengeRating: string | null, creatureType: string | null) =>
+  ({ challengeRating, creatureType, statBlock: { creatureType } as NpcStatBlock }) as Pick<CreatureTemplate, 'challengeRating' | 'creatureType' | 'statBlock'>;
+
+describe("a Library row's line 2", () => {
+  it('gives a creature its CR, a fraction kept whole, and its size and type without the part in brackets', () => {
+    expect(creatureLine(creature('1/4', 'Medium humanoid (goblinoid)'))).toEqual({ value: 'CR 1/4', facts: ['Medium humanoid'] });
+    expect(creatureLine(creature('10', 'Huge undead (swarm of tiny wisps)'))).toEqual({ value: 'CR 10', facts: ['Huge undead'] });
+  });
+
+  it('leaves the CR out for a system without ratings, and for a creature without one', () => {
+    expect(creatureLine(creature('3', 'Large beast'), false).value).toBe('');
+    expect(creatureLine(creature(null, null))).toEqual({ value: '', facts: [''] });
+  });
+
+  it("reads a spell's range in brief", () => {
+    expect(rangeInBrief('Self (15-foot cone)')).toBe('Self');
+    expect(rangeInBrief('Self')).toBe('Self');
+    expect(rangeInBrief('Touch')).toBe('Touch');
+    expect(rangeInBrief('150 feet')).toBe('150 ft');
+    expect(rangeInBrief('5 ft.')).toBe('5 ft');
+    expect(rangeInBrief('1 mile')).toBe('1 mile');
+    expect(rangeInBrief('sight')).toBe('Sight');
+    expect(rangeInBrief(null)).toBe('');
+  });
+
+  it('gives a spell its level or Cantrip and its range', () => {
+    expect(spellLine({ level: 3, range: '150 feet' })).toEqual({ value: 'Level 3', facts: ['150 ft'] });
+    expect(spellLine({ level: 0, range: 'Self (5-foot radius)' })).toEqual({ value: 'Cantrip', facts: ['Self'] });
+  });
+
+  it('gives an item its kind and price, and an empty cell without a cost', () => {
+    expect(itemLine({ kind: 'armor', costCp: 150_000 })).toEqual({ value: 'Armor', facts: ['1,500 gp'] });
+    expect(itemLine({ kind: 'wondrous', costCp: null })).toEqual({ value: 'Wondrous', facts: [''] });
+  });
+
+  it('lists every CR with fractions, so the CR column fits all of them', () => {
+    expect(CR_WORDS).toContain('CR 1/8');
+    expect(CR_WORDS).toContain('CR 30');
+  });
+
+  it("gives a token its plane and who controls it, and says it is hidden", () => {
+    expect(tokenLine(false, { kind: 'player', name: 'Ana' }, true)).toEqual({ value: 'Material', facts: ['Player: Ana'] });
+    expect(tokenLine(true, { kind: 'nobody' }, false)).toEqual({ value: 'Spirit', facts: ['Hidden'] });
+    expect(tokenLine(false, { kind: 'player', name: 'Ana' }, false).facts).toEqual(['Player: Ana, hidden']);
+    expect(tokenLine(false, { kind: 'not a player', name: null }, true).facts).toEqual(['Former member, not a player']);
+  });
+});
+
+describe("a Library row's source", () => {
+  it("shows a book's tag in capitals and marks the campaign's own, which has no pill", () => {
+    expect(creatureSource({ source: 'custom:bst', campaignId: null })).toEqual({ label: 'BST', own: false });
+    expect(creatureSource({ source: 'srd', campaignId: null })).toEqual({ label: 'SRD', own: false });
+    expect(creatureSource({ source: 'custom', campaignId: 'c' })).toEqual({ label: 'Campaign', own: true });
+    expect(spellSource({ source: 'custom:arc', campaignId: null })).toEqual({ label: 'ARC', own: false });
+    expect(spellSource({ source: 'custom', campaignId: 'c' })).toEqual({ label: 'Campaign', own: true });
+    expect(spellSource({ source: 'custom', campaignId: null })).toEqual({ label: 'Server', own: false });
+    expect(itemSource({ source: 'custom:vault', campaignId: null, baseItemId: null })).toEqual({ label: 'VAULT', own: false });
+    expect(itemSource({ source: 'custom', campaignId: 'c', baseItemId: null })).toEqual({ label: 'Campaign', own: true });
+    expect(itemSource({ source: 'custom:vault', campaignId: 'c', baseItemId: 'b' })).toEqual({ label: 'Changed', own: true });
+  });
+});
+
+describe("a Library row's type pill", () => {
+  it("names a spell's school in its colour, grey for one it does not know, none without one", () => {
+    expect(spellType('evocation')).toEqual({ label: 'Evocation', color: '#e8774a' });
+    expect(spellType('Glimmercraft')).toEqual({ label: 'Glimmercraft', color: '#8d8b96' });
+    expect(spellType(null)).toBeNull();
+    expect(SCHOOL_WORDS).toHaveLength(8);
+  });
+
+  it("names an item's rarity in its colour, Mundane without one", () => {
+    expect(itemType(null)).toEqual({ label: 'Mundane', color: '#8d8b96' });
+    expect(itemType('very rare')).toEqual({ label: 'Very rare', color: '#a06ee0' });
+    expect(itemType('varies').color).toBe('#b5b2bd');
+    expect(RARITY_WORDS).toEqual(['Mundane', 'Common', 'Uncommon', 'Rare', 'Very rare', 'Legendary', 'Artifact', 'Varies']);
+  });
+});
+
+describe("a Library row's symbol", () => {
+  it('has one for each school and each kind, and one for any other', () => {
+    const schools = ['abjuration', 'conjuration', 'divination', 'enchantment', 'evocation', 'illusion', 'necromancy', 'transmutation'];
+    const spells = new Set([...schools.map((school) => spellSymbol(school).src), spellSymbol(null).src]);
+    expect(spells.size).toBe(schools.length + 1);
+    expect(spellSymbol('Evocation').src).toBe(spellSymbol('evocation').src);
+    expect(spellSymbol('Glimmercraft')).toEqual(spellSymbol(null));
+    expect(spellSymbol('Evocation').ring).not.toBe(spellSymbol(null).ring);
+    const kinds = ['weapon', 'armor', 'shield', 'gear', 'tool', 'mount', 'vehicle', 'trade', 'wondrous', 'potion', 'ring', 'rod', 'scroll', 'staff', 'wand'];
+    const items = new Set([...kinds.map((kind) => itemSymbol(kind, null).src), itemSymbol('relic', null).src]);
+    expect(items.size).toBe(kinds.length + 1);
+    for (const src of [...spells, ...items]) expect(src).toBeTruthy();
+    expect(itemSymbol('ring', 'rare').ring).toBe(itemType('rare').color);
+    expect(spellSymbol('necromancy').ring).toBe(spellType('necromancy')?.color);
+  });
+});

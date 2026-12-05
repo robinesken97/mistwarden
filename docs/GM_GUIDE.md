@@ -432,13 +432,13 @@ Tokens are the visual representations of everyone (and everything) on the map.
 
 ### Opening the Token Manager
 
-Choose **Library › Tokens › Manager** (on a phone **⋯ › Tokens**) to open the Token Manager.
+Choose **Library › Tokens › Manager** (on a phone **⋯ › Tokens**) to open the Token Manager. It lists the tokens on the current map, one row each, as the other Library tabs list theirs (see [Library rows](#the-creature-library)): its picture or symbol, its name, and under it **Material** or **Spirit**, who controls it and whether it is hidden. Tap or click a row for its actions: obscure or reveal, hide or show, the spirit layer, move to another map, remove.
 
 *Screenshot pending — Token Manager panel.*
 
 ### Creating a Token
 
-The Token Manager opens on the form for a new token. Fill in what applies, then click **Place on Map**; the token appears in the middle of the current map, ready to move into position.
+Click **+ New token** above the list to open the form for a new token (click it again to fold it away). Fill in what applies, then click **Place on Map**; the token appears in the middle of the current map, ready to move into position.
 
 - **Token Type** — **Player**, **NPC** (any creature that is not a player character) or **Object**
 - **Character** — for a Player token, the character it stands for, listed by name with its owner in brackets. The token then opens that character's sheet and rolls with its numbers. Picking one names the token after the character if you have not typed a name, sets **Controlled by** to its owner while they are a player, and uses the character's token picture if you pick no image. **No character** leaves the token linked to nothing. Dragging a character from the roster, or **Add to Map** on it, does the same in one step
@@ -638,6 +638,8 @@ The Creature Library is your GM-side catalog of creature templates — stat bloc
 
 Choose **Library › Creatures** (on a phone **⋯ › Creatures**) to open the Creature Library panel. The library shows all available creature templates: both **SRD creatures** (imported from Open5e) and **custom creatures** you've created for this campaign.
 
+**Library rows.** The Creatures, Spells, Items and Tokens tabs list their entries in the same rows: a round symbol or picture, the name, and under it the most important value in bold with a few facts beside it, in columns that line up down the list. Creatures show their **CR** and size and type; spells their level (or **Cantrip**) and range (**Touch**, **Self** or so many ft), with their school as a coloured pill on the right and a symbol for it; items their kind and price, with their rarity as a coloured pill (**Mundane** for an ordinary item) and a symbol for the kind ringed in the rarity's colour. An entry from a book or the server carries its source as a pill on the right (**SRD**, a Markdown import's tag in capitals, **Server**); the campaign's own entries have none. The columns keep their width while you search. Nothing is cut off: a long name or fact wraps. Tap or click a row to open it for its details and actions.
+
 ### SRD Creature Seeding
 
 The first time you open the Creature Library on a new server, it may be empty. An administrator clicks **Import 5E SRD** to fetch the full 5E SRD bestiary from Open5e. This is a one-time operation that populates the library with hundreds of ready-to-use creatures, for every campaign on the server.
@@ -679,7 +681,7 @@ The library supports:
 
 ### Favorites
 
-Star your most-used creatures for quick access. Click the **star icon** next to any creature in the library to favorite it. Favorites are stored **per-campaign, per-user** — your favorites in one campaign don't affect another.
+Star your most-used creatures for quick access. Open a creature's row and click the **star** after its buttons to favorite it. Favorites are stored **per-campaign, per-user** — your favorites in one campaign don't affect another.
 
 Favorites appear in a collapsible **"Favorites"** section at the top of the Creature Library panel, above the main creature list. Expand it to see all your starred creatures with one click.
 
@@ -831,12 +833,12 @@ To customize an SRD creature without modifying the original:
 
 The Spell Library lists the spells a campaign can use, each with its level, school, casting time, range, components, duration and, where it has one, the area it fills: a circle (a sphere seen from above), a cylinder, a cone, a line or a cube, with a look such as fire or cold. Open it with **Library › Spells** (a player's **Library** tab is the Spell Library alone), or **⋯ › Spells** on a phone. Every member of the campaign can read it; players cannot change it.
 
-It holds four kinds of spell, each marked in the list:
+Each row shows the spell's level (or **Cantrip**) and range (**Touch**, **Self** or so many ft), its school as a coloured pill, with a symbol for it; the rest shows when you open it. It holds four kinds of spell, each marked in the list by a source pill on the right, except the campaign's own:
 
-- **SRD 5.1**: the spells of the System Reference Document 5.1, which an administrator imports with **Import SRD spells**, once, for every campaign on the server. The server fetches them from Open5e and reads each spell's area from its own text (a "20-foot-radius sphere", a "line 100 feet long and 5 feet wide"). A spell whose text names no area clearly, such as one that only makes light, gets none; give a campaign spell of the same name an area if you want one. Running the import again adds no spell twice and brings the stored ones up to date. They cannot be edited.
+- **SRD 5.1** (pill **SRD**): the spells of the System Reference Document 5.1, which an administrator imports with **Import SRD spells**, once, for every campaign on the server. The server fetches them from Open5e and reads each spell's area from its own text (a "20-foot-radius sphere", a "line 100 feet long and 5 feet wide"). A spell whose text names no area clearly, such as one that only makes light, gets none; give a campaign spell of the same name an area if you want one. Running the import again adds no spell twice and brings the stored ones up to date. They cannot be edited.
 - **Server**: spells an administrator adds for every campaign on the server.
-- **Imported**, marked with its source tag: spells an administrator imports from Markdown files for every campaign on the server (see below). Players see everything of one but its description, which they are told is available to the GM; you and an administrator read it in full. They cannot be edited, only imported again, and no campaign export carries them.
-- **Campaign**: spells you add with **New spell**, for this campaign only. Open one in the list to **Edit** or **Delete** it. No other campaign sees them, and a campaign export carries them (the SRD's and the server's stay on the server).
+- **Imported**, marked with its source tag in capitals: spells an administrator imports from Markdown files for every campaign on the server (see below). Players see everything of one but its description, which they are told is available to the GM; you and an administrator read it in full. They cannot be edited, only imported again, and no campaign export carries them.
+- **Campaign** (no pill): spells you add with **New spell**, for this campaign only. Open one in the list to **Edit** or **Delete** it. No other campaign sees them, and a campaign export carries them (the SRD's and the server's stay on the server).
 
 Two spells may share a name. Where they do, the campaign's is the one a character sheet uses, then the server's, then an imported one, then the SRD's, so a campaign's own Fireball replaces the SRD's at your table. Where the one used has no area but one of the same name further down the list has (an imported spell whose text names none, beside the SRD's), **Place area** and **From spell…** place that one's area, and its look if the spell used has none.
 
@@ -859,9 +861,9 @@ The SRD credit its licence asks for is shown at the foot of the library whenever
 
 The Item Library holds the items of your campaign: the server's items (which an administrator adds or imports for every campaign) and the campaign's own. Open it with **Library › Items**, or **⋯ › Items** on a phone. Only you see this tab; players add the items they may see to their 5E sheets with **Add from library** on the sheet's Inventory tab, and never see a hidden one.
 
-Each item shows its type, rarity, value (in gp, sp and cp) and weight, and a pill for where it comes from: **Campaign** for your own, **Changed** for a server item you changed for this campaign, **Server** (or the import's source tag) for a server item, and **Hidden** for one the players cannot see. Search by name, and filter by source or rarity. Open an item to read its description and act on it:
+Each item's row shows its kind and price (in its largest whole coin: **1,500 gp**, **15 sp**), its rarity as a coloured pill (**Mundane** for an ordinary item), and a symbol for its kind ringed in the rarity's colour; a server item carries a source pill after it, **Server** or the import's source tag in capitals, and your own items none. Open an item for its exact cost (in gp, sp and cp), weight and the rest, and *Changed here* for a server item you changed for this campaign or *Hidden from players* for one the players cannot see. Search by name, and filter by source or rarity. Open an item to read its description and act on it:
 
-- **Change for this campaign** (a server item): change its price, or anything else in the form, for this campaign alone; the server's item stays as it is. The item then shows as **Changed**, and **Reset to server's** drops your changes again. Saving without a change keeps nothing.
+- **Change for this campaign** (a server item): change its price, or anything else in the form, for this campaign alone; the server's item stays as it is. The item then shows *Changed here* when open, and **Reset to server's** drops your changes again. Saving without a change keeps nothing.
 - **Edit** and **Delete** (your own items), and **New item** above the list: name, type, rarity, value, weight, whether it needs attunement (and by whom), whether it is hidden, and a description.
 - **Hide from players** and **Show to players**: a hidden item is shown only to you and to a player whose character holds it. Hiding a server item keeps a hidden version of it for this campaign.
 - **Give to character…**: pick a 5E character of the campaign and a quantity; the item is added to its inventory, or the row that already holds it gets more.

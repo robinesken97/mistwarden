@@ -22,6 +22,13 @@ export function coinsInWords(costCp: number): string {
   return shown.length ? shown.join(' ') : '0 gp';
 }
 
+/** A Library row's price, in its largest whole coin: 150000 → "1,500 gp", 150 → "15 sp", 5 → "5 cp"; no cost, no price. */
+export function priceInBrief(costCp: number | null): string {
+  if (costCp === null) return '';
+  const [n, coin] = costCp % 100 === 0 ? [costCp / 100, 'gp'] : costCp % 10 === 0 ? [costCp / 10, 'sp'] : [costCp, 'cp'];
+  return `${n.toLocaleString('en-US')} ${coin}`;
+}
+
 /** The form's three boxes for a cost; empty boxes for none, and for a coin it has none of. */
 export function coinsOf(costCp: number | null): Coins {
   if (costCp === null) return { gp: '', sp: '', cp: '' };

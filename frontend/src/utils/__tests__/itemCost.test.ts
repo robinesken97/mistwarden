@@ -1,6 +1,6 @@
 // Added for Mistwarden on 2026-12-05.
 import { describe, it, expect } from 'vitest';
-import { coinsInWords, coinsOf, costFromCoins } from '../itemCost';
+import { coinsInWords, coinsOf, costFromCoins, priceInBrief } from '../itemCost';
 
 describe("an item's cost in gold, silver and copper", () => {
   it('reads copper as the coins it makes', () => {
@@ -9,6 +9,16 @@ describe("an item's cost in gold, silver and copper", () => {
     expect(coinsInWords(7)).toBe('7 cp');
     expect(coinsInWords(0)).toBe('0 gp');
     expect(coinsInWords(3_000_000)).toBe('30,000 gp');
+  });
+
+  it("gives a Library row the price in its largest whole coin, with a thousands comma", () => {
+    expect(priceInBrief(150_000)).toBe('1,500 gp');
+    expect(priceInBrief(5000)).toBe('50 gp');
+    expect(priceInBrief(150)).toBe('15 sp');
+    expect(priceInBrief(1)).toBe('1 cp');
+    expect(priceInBrief(1005)).toBe('1,005 cp');
+    expect(priceInBrief(0)).toBe('0 gp');
+    expect(priceInBrief(null)).toBe('');
   });
 
   it('fills the boxes and reads them back to the same copper, no cost staying none and free staying 0', () => {
