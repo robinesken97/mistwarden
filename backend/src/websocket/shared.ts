@@ -12,7 +12,8 @@ import type { Server } from 'socket.io';
 import type { AuthenticatedSocket } from './auth';
 import type { SocketAck } from './ack';
 import type { Map as MapRow } from '@prisma/client';
-import { getSpiritVisibilityBatch, filterMapData } from '../utils/spirit-layer';
+import { getSpiritVisibilityBatch, filterMapData, TIME_OF_DAY_SELECT } from '../utils/spirit-layer';
+import { effectiveGlobalIllumination } from '../utils/lightsDecide';
 import { campaignSockets, stillInCampaign } from './utils';
 import { prisma } from '../config/database';
 import { canReadMap } from '../services/permissions';
@@ -592,7 +593,8 @@ export interface HandlerContext {
  * Send every connected member the map as they are allowed to see it: the GM
  * everything, each player only what their role, plane and sight permit. One
  * resync path for a map switch, a spirit-realm crossing, a lighting or
- * Global Illumination change, and a light, wall or door change on a lit map,
+ * Global Illumination change, a time of day that turns Global light off or
+ * back on, and a light, wall or door change on a lit map,
  * so a player is never left holding a token the server would no longer send
  * them, or missing one it now would. `players` leaves out the GM, who is
  * sent everything whatever the light.
@@ -611,14 +613,17 @@ export async function broadcastMapData(
   // map.changed puts every page onto the map it carries, so it only ever
   // carries the table's. Asked here, after the reads above, as well as by
   // each caller: a resend that passed its caller's check can still be under
-  // way when the GM switches maps, and would put the table back.
-  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } });
+  // way when the GM switches maps, and would put the table back. The time
+  // of day is read with it, the last read before sending, so a period
+  // switched meanwhile counts here (its own re-send follows).
+  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true, ...TIME_OF_DAY_SELECT } });
   if (campaign?.currentMapId !== map.id) return;
+  const globalLightNow = effectiveGlobalIllumination(map.globalIllumination, campaign);
   for (const s of stillInCampaign(members, campaignId)) {
     const member = s as unknown as AuthenticatedSocket;
     if (audience === 'players' && member.role === 'GM') continue;
     const spiritVisible = member.role === 'GM' ? true : member.userId ? (visibility.get(member.userId) ?? false) : false;
-    const mapData = filterMapData(map, member.role || 'PLAYER', spiritVisible, member.userId);
+    const mapData = filterMapData(map, member.role || 'PLAYER', spiritVisible, member.userId, globalLightNow);
     s.emit('map.changed', { mapId: map.id, mapData, spiritVisible });
   }
 }

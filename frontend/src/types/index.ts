@@ -651,6 +651,8 @@ export interface VibePeriod {
   audio?: string | null;
   /** Which of a map's pictures it shows; left out by periods stored before it existed (utils/periodPicture.ts). */
   picture?: 'day' | 'night';
+  /** While in force, Global light is off on every map, so lights and darkvision decide (utils/lightsDecide.ts). Left out: off. */
+  lightsDecide?: boolean;
 }
 
 /**

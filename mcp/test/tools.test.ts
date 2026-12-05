@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { z } from 'zod';
 import type { Settings } from '../src/config.ts';
 import { inMap, Manifest } from '../src/guards.ts';
 import { Api } from '../src/http.ts';
@@ -55,7 +56,10 @@ function harness(switches: Partial<Settings> = {}, extra: Record<string, Route> 
   }) as typeof fetch;
 
   const handlers = new Map<string, (args: unknown) => Promise<{ content: Array<{ text: string }>; isError?: boolean }>>();
-  const server = { registerTool: (name: string, _meta: unknown, fn: never) => handlers.set(name, fn) } as unknown as McpServer;
+  const inputs = new Map<string, z.ZodRawShape>();
+  const server = {
+    registerTool: (name: string, meta: { inputSchema: z.ZodRawShape }, fn: never) => { inputs.set(name, meta.inputSchema); handlers.set(name, fn); },
+  } as unknown as McpServer;
   const settings: Settings = {
     sessionFile: path.join(dir, 'session.json'), stateDir: dir, backupDir: path.join(dir, 'backups'), fileRoot: path.join(dir, 'files'),
     allowAnyEdit: false, playerVisible: false, coGm: false, backupMaxAgeHours: 6, ...switches,
@@ -68,7 +72,9 @@ function harness(switches: Partial<Settings> = {}, extra: Record<string, Route> 
     return { isError: !!r.isError, text: r.content[0].text };
   };
   const sent = (route: string) => calls.filter((c) => c.route === route);
-  return { names, call, sent };
+  /** A tool's arguments as the MCP client's call is checked against its schema, unknown keys dropped. */
+  const parsed = (name: string, args: Record<string, unknown>) => z.object(inputs.get(name)!).parse(args);
+  return { names, call, sent, parsed };
 }
 
 const TABLE_TOOLS = ['send_chat', 'send_whisper', 'start_combat', 'next_turn', 'roll_initiative', 'set_vibe', 'start_session', 'end_session', 'update_campaign'];
@@ -298,6 +304,17 @@ describe('place_creature and useCreatureSize', () => {
     const h = harness({ coGm: true }, { [`PUT /api/campaigns/${C}`]: (b) => ({ campaign: { id: C, ...b } }) });
     await h.call('update_campaign', { campaignId: C, useCreatureSize: true });
     expect(h.sent(`PUT /api/campaigns/${C}`)[0].body).toEqual({ useCreatureSize: true });
+  });
+});
+
+describe('update_campaign and the time of day', () => {
+  it("keeps a period's lights decide through the tool's schema and sends it", async () => {
+    const h = harness({ coGm: true }, { [`PUT /api/campaigns/${C}`]: (b) => ({ campaign: { id: C, ...b } }) });
+    const periods = [{ name: 'day', hue: '#FFFFFF', filter: '' }, { name: 'dark', hue: '#1A1A2E', filter: '', picture: 'night', lightsDecide: true }];
+    const args = h.parsed('update_campaign', { campaignId: C, vibeSettings: { periods } });
+    expect((args.vibeSettings as { periods: Array<{ lightsDecide?: boolean }> }).periods.map((p) => p.lightsDecide)).toEqual([undefined, true]);
+    await h.call('update_campaign', args);
+    expect((h.sent(`PUT /api/campaigns/${C}`)[0].body?.vibeSettings as { periods: unknown[] }).periods).toEqual(periods);
   });
 });
 

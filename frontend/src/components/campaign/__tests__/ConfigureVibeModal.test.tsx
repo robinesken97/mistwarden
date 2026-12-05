@@ -112,6 +112,18 @@ describe('ConfigureVibeModal', () => {
     expect(putVibe.mock.calls[0][1].periods.map((p: { picture: unknown }) => p.picture)).toEqual(['night', 'night']);
   });
 
+  it('offers each period Lights decide, off unless stored on, and saves the choice', async () => {
+    mockState.campaign = { id: 'c1', vibeSettings: { enabled: true, periods: [{ ...day, name: 'Night' }, { ...day, name: 'Dark', lightsDecide: true }] } };
+    render(<ConfigureVibeModal onClose={vi.fn()} />);
+    const groups = screen.getAllByRole('radiogroup', { name: 'Lights decide' });
+    expect(groups.map((g) => g.querySelector('[aria-checked="true"]')?.textContent)).toEqual(['Off', 'On']);
+    expect(groups[0].getAttribute('aria-describedby')).toBeTruthy();
+    await userEvent.click(within(groups[0]).getByRole('radio', { name: 'On' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save Periods' }));
+    await waitFor(() => expect(putVibe).toHaveBeenCalled());
+    expect(putVibe.mock.calls[0][1].periods.map((p: { lightsDecide?: boolean }) => p.lightsDecide)).toEqual([true, true]);
+  });
+
   // A rename or delete of the period in force ends the vibe; the GM's page
   // takes that from the answer, as everyone else's does from the broadcast.
   it('takes the vibe the save leaves in force', async () => {

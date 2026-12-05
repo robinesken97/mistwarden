@@ -65,8 +65,10 @@ interface GmLightControlsProps {
   onSelectedLightChange?: (light: LightSource) => void;
   onDeleteSelected?: () => void;
   lightingEnabled?: boolean;
-  /** The map's Global Illumination flag: everything in line of sight counts as lit. */
+  /** The map's Global light as it applies now: everything in line of sight counts as lit. */
   globalIllumination?: boolean;
+  /** The time-of-day period that turns Global light off while in force (lights decide), or none. */
+  lightsDecideBy?: string | null;
   /** The GM ticked or unticked Global Illumination. Absent: no switch is shown. */
   onGlobalIlluminationChange?: (on: boolean) => void;
   /** Called when placement defaults change so parent can use them for new lights. */
@@ -110,6 +112,7 @@ export default function GmLightControls({
   onDeleteSelected,
   lightingEnabled = false,
   globalIllumination = true,
+  lightsDecideBy = null,
   onGlobalIlluminationChange,
   onDefaultsChange,
   placementDefaults = DEFAULT_PLACEMENT,
@@ -185,8 +188,11 @@ export default function GmLightControls({
       {onGlobalIlluminationChange && (<>
         <GroupHeading>For everyone on this scene</GroupHeading>
         {/* Global light: everything in line of sight counts as lit. Off, lights and darkvision decide, which is when lights matter. */}
-        <Binary label="Global light" value={globalIllumination} disabled={!lightingEnabled} onChange={onGlobalIlluminationChange} />
+        <Binary label="Global light" value={globalIllumination} disabled={!lightingEnabled || !!lightsDecideBy} onChange={onGlobalIlluminationChange} />
       </>)}
+      {lightingEnabled && lightsDecideBy && (
+        <Help>Off while {lightsDecideBy.charAt(0).toUpperCase() + lightsDecideBy.slice(1)} is active: lights decide. The scene&apos;s own setting applies again after it.</Help>
+      )}
       {!lightingEnabled && (
         <Help>Dynamic lighting is off. Turn it on in the scene&apos;s settings for lights to change what players see.</Help>
       )}

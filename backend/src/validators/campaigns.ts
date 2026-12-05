@@ -61,6 +61,8 @@ const vibePeriodLook = {
   // Which of a map's pictures the period shows; stored as sent. One without
   // is read by its name (frontend utils/periodPicture.ts).
   picture: z.enum(['day', 'night'], { error: 'A period picture must be "day" or "night"' }).optional(),
+  // While the period is in force, Global light is off on every map (utils/lightsDecide.ts). One without is off.
+  lightsDecide: z.boolean({ error: 'lightsDecide must be true or false' }).optional(),
 };
 
 /** One atmosphere period, as the period editor makes it. */
@@ -97,8 +99,10 @@ export type VibeSettingsInput = z.output<typeof VibeSettingsSchema>;
  * an older version keeps its periods.
  */
 export const ImportVibeSettingsSchema = z.object({
-  // A picture this version does not know is read as none, so the period still arrives.
-  periods: z.array(z.object({ name: z.string().max(100), ...vibePeriodLook, picture: vibePeriodLook.picture.catch(undefined) }).strip()).max(CAMPAIGN_LIMITS.maxVibePeriods),
+  // A picture or flag this version does not know is read as none, so the period still arrives.
+  periods: z.array(z.object({
+    name: z.string().max(100), ...vibePeriodLook, picture: vibePeriodLook.picture.catch(undefined), lightsDecide: vibePeriodLook.lightsDecide.catch(undefined),
+  }).strip()).max(CAMPAIGN_LIMITS.maxVibePeriods),
 }).passthrough();
 
 const COOLDOWN_MESSAGE = 'chatCooldownSeconds must be an integer between 1 and 300';

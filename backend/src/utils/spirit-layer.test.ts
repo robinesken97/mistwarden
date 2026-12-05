@@ -240,7 +240,7 @@ describe('filterTokensByLighting', () => {
       const behindWall = makeToken('behind', 7, 5);
 
       const out = filterMapData(
-        litMap([player, behindWall]) as never, 'PLAYER', false, 'user1'
+        litMap([player, behindWall]) as never, 'PLAYER', false, 'user1', false
       );
 
       expect(out.tokens.some((t: { id: string }) => t.id === 'behind')).toBe(false);
@@ -250,7 +250,7 @@ describe('filterTokensByLighting', () => {
       const player = makeToken('player', 2, 5, 'user1', 0);
       const behindWall = makeToken('behind', 7, 5);
 
-      const out = filterMapData(litMap([player, behindWall]) as never, 'GM', true, 'dm-user');
+      const out = filterMapData(litMap([player, behindWall]) as never, 'GM', true, 'dm-user', false);
 
       expect(out.tokens.some((t: { id: string }) => t.id === 'behind')).toBe(true);
     });
@@ -259,15 +259,15 @@ describe('filterTokensByLighting', () => {
       const held = makeToken('held', 2, 5, 'user1', 12);
       const near = makeToken('near', 3, 5);
 
-      const out = filterMapData(litMap([held, near]) as never, 'SPECTATOR', false, 'user1');
+      const out = filterMapData(litMap([held, near]) as never, 'SPECTATOR', false, 'user1', false);
 
       expect(out.tokens).toEqual([]);
     });
 
     it('passes the fog flag through to every role, so a client knows whether to draw fog', () => {
       const map = { ...litMap([]), fogEnabled: false };
-      expect(filterMapData(map as never, 'PLAYER', false, 'user1').fogEnabled).toBe(false);
-      expect(filterMapData(map as never, 'GM', true, 'dm-user').fogEnabled).toBe(false);
+      expect(filterMapData(map as never, 'PLAYER', false, 'user1', false).fogEnabled).toBe(false);
+      expect(filterMapData(map as never, 'GM', true, 'dm-user', false).fogEnabled).toBe(false);
     });
   });
 
@@ -599,11 +599,11 @@ describe('filterMapData on a whole map', () => {
   };
 
   it('sends the GM the stored map, without its annotations', () => {
-    expect(filterMapData(row, 'GM', true, 'dm-user')).toStrictEqual({ ...row, annotations: [] });
+    expect(filterMapData(row, 'GM', true, 'dm-user', row.globalIllumination)).toStrictEqual({ ...row, annotations: [] });
   });
 
   it('sends a player on the material plane what they see of it there, and no spirit layer', () => {
-    expect(filterMapData(row, 'PLAYER', false, 'player-a')).toStrictEqual({
+    expect(filterMapData(row, 'PLAYER', false, 'player-a', row.globalIllumination)).toStrictEqual({
       ...row,
       ...asPlayersHaveIt,
       tokens: [fighterSent, goblinSent],
@@ -613,7 +613,7 @@ describe('filterMapData on a whole map', () => {
   });
 
   it('sends a player on the spirit plane what they see of it there, and its picture', () => {
-    expect(filterMapData(row, 'PLAYER', true, 'player-b')).toStrictEqual({
+    expect(filterMapData(row, 'PLAYER', true, 'player-b', row.globalIllumination)).toStrictEqual({
       ...row,
       ...asPlayersHaveIt,
       tokens: [ghostSent, wisp],
@@ -622,7 +622,7 @@ describe('filterMapData on a whole map', () => {
   });
 
   it('sends a spectator no tokens on a lit map, and the rest as a player has it', () => {
-    expect(filterMapData(row, 'SPECTATOR', false, 'spectator-c')).toStrictEqual({
+    expect(filterMapData(row, 'SPECTATOR', false, 'spectator-c', row.globalIllumination)).toStrictEqual({
       ...row,
       ...asPlayersHaveIt,
       tokens: [],
