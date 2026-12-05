@@ -98,7 +98,7 @@ it('takes damage from the hit points the table has', async () => {
   changedElsewhere({ hp: { current: 5, max: 9, temp: 0 } });
   expect(hpShown()).toBe('5 / 9');
 
-  fireEvent.click(screen.getByRole('button', { name: /^1 damage to / }));
+  fireEvent.click(screen.getByRole('button', { name: /^One hit point less for / }));
   await waitFor(() => expect(lastSent()).toEqual({ hp: { current: 4, max: 9, temp: 0 } }));
   await waitFor(() => expect(hpShown()).toBe('4 / 9'));
 });
@@ -107,7 +107,7 @@ it('shows a quick change at once, and the table\'s value again when it is refuse
   let refuse: (reason: unknown) => void = () => {};
   updateToken.mockReturnValue(new Promise((_resolve, reject) => { refuse = reject; }));
   open();
-  fireEvent.click(screen.getByRole('button', { name: /^1 damage to / }));
+  fireEvent.click(screen.getByRole('button', { name: /^One hit point less for / }));
   expect(hpShown()).toBe('8 / 9');
 
   await act(async () => { refuse({ response: { status: 429, data: { message: 'Too many requests, please slow down' } } }); });
@@ -140,8 +140,8 @@ it('keeps showing the newest quick change while an older one is still answered',
   updateToken.mockImplementation((_c: string, _m: string, _id: string, changes: Partial<Token>) =>
     new Promise((resolve) => answers.push(() => resolve({ token: { ...useGameStore.getState().tokens['cultist'], ...changes } }))));
   open();
-  fireEvent.click(screen.getByRole('button', { name: /^1 damage to / }));
-  fireEvent.click(screen.getByRole('button', { name: /^1 damage to / }));
+  fireEvent.click(screen.getByRole('button', { name: /^One hit point less for / }));
+  fireEvent.click(screen.getByRole('button', { name: /^One hit point less for / }));
   expect(hpShown()).toBe('7 / 9');
 
   // The first save is answered while the second is still on its way.

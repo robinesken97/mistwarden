@@ -19,12 +19,12 @@ import { api } from '@/services/api';
 import { GAME_SYSTEM_SHORT_LABELS, GAME_SYSTEM_TINTS, UNSUPPORTED_SYSTEM_LABEL, isGameSystem } from '@/constants/game-systems';
 import { apiErrorMessage, errorSummary } from '@/utils/errors';
 import { canRollAsCharacter, canEditCharacter, canRemoveCharacterFromCampaign } from '@/services/permissions';
-import { Users, Crown, Gamepad2, Eye, Edit, X, Minus, Plus, Dices, MapPin, GripVertical, ShieldPlus } from 'lucide-react';
+import { Users, Crown, Gamepad2, Eye, Edit, X, Dices, MapPin, GripVertical, ShieldPlus } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { CharacterHpInfo } from '@/utils/characterHp';
 import CharacterSheetViewerModal from '../character/CharacterSheetViewerModal';
 import CharacterSheetEditorModal from '../character/CharacterSheetEditorModal';
-import HpField from '@/components/ui/HpField';
+import HpStepper from '@/components/ui/HpField';
 import CharacterContextMenu from './CharacterContextMenu';
 import CharacterRollPicker from './CharacterRollPicker';
 import TemporaryHpDialog from './TemporaryHpDialog';
@@ -609,34 +609,16 @@ function MemberCard({ member, getRoleIcon, onCharacterClick, onCharacterMenu, co
                       />
                     )}
                   </div>
-                  {/* HP controls row: −1, the hit points to type over, +1. */}
+                  {/* HP: −1, the hit points to type over, +1, in one frame. */}
                   {canAdjust && (
-                    <div className="flex items-center gap-u4">
-                      <button
-                        type="button"
-                        onClick={() => onHpDelta(character.id, -1)}
-                        className="flex size-7 shrink-0 items-center justify-center touch-target rounded-[10px] text-stone-gray bg-black/10 hover:bg-danger/10 hover:text-danger-ink transition-colors"
-                        title="−1 HP"
-                        aria-label={`One hit point less for ${character.name}`}
-                      ><Minus className="w-3 h-3" aria-hidden="true" /></button>
-                      <div className="flex min-w-0 flex-1 items-center justify-center gap-1 text-xs font-semibold text-stone-gray whitespace-nowrap">
-                        <HpField
-                          current={hp.current}
-                          max={hp.max}
-                          label={character.name}
-                          onCommit={(value) => onHpSet(character.id, value)}
-                        />
-                        <span className="font-normal text-warm-gray">/ {hp.max}</span>
-                        {hp.temp > 0 && <span className="text-info-ink">+{hp.temp}</span>}
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => onHpDelta(character.id, 1)}
-                        className="flex size-7 shrink-0 items-center justify-center touch-target rounded-[10px] text-stone-gray bg-black/10 hover:bg-success/10 hover:text-success-ink transition-colors"
-                        title="+1 HP"
-                        aria-label={`One hit point more for ${character.name}`}
-                      ><Plus className="w-3 h-3" aria-hidden="true" /></button>
-                    </div>
+                    <HpStepper
+                      current={hp.current}
+                      max={hp.max}
+                      temp={hp.temp}
+                      label={character.name}
+                      onSet={(value) => onHpSet(character.id, value)}
+                      onStep={(delta) => onHpDelta(character.id, delta)}
+                    />
                   )}
                   {/* Read-only HP display for spectators/others who can't adjust */}
                   {!canAdjust && (

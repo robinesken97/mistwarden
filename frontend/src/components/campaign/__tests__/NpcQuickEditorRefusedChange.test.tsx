@@ -109,7 +109,7 @@ describe('the other quick controls', () => {
     updateToken.mockRejectedValue(refused);
     open();
     expect(hpShown()).toBe('7 / 7');
-    fireEvent.click(screen.getByRole('button', { name: /^1 damage to / }));
+    fireEvent.click(screen.getByRole('button', { name: /^One hit point less for / }));
     await waitFor(() => expect(showToast).toHaveBeenCalled());
     expect(hpShown()).toBe('7 / 7');
   });

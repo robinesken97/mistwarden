@@ -69,7 +69,7 @@ beforeEach(() => {
 
 it('takes 1 damage off temporary hit points first', async () => {
   open();
-  fireEvent.click(screen.getByRole('button', { name: /^1 damage to / }));
+  fireEvent.click(screen.getByRole('button', { name: /^One hit point less for / }));
   await waitFor(() => expect(sent()).toHaveLength(1));
   expect(sent()[0]).toEqual({ current: 20, max: 30, temp: 7 });
 });
@@ -86,7 +86,7 @@ it('sets current hit points to a typed number, keeping temporary hit points', as
 
 it('heals current hit points only', async () => {
   open();
-  fireEvent.click(screen.getByRole('button', { name: /^Heal .* by 1$/ }));
+  fireEvent.click(screen.getByRole('button', { name: /^One hit point more for / }));
   await waitFor(() => expect(sent()).toHaveLength(1));
   expect(sent()[0]).toEqual({ current: 21, max: 30, temp: 8 });
 });

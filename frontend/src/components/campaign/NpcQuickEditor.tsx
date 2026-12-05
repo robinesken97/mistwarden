@@ -8,7 +8,7 @@
 // - Visibility + remove quick actions
 // ============================================
 
-import HpField from '@/components/ui/HpField';
+import HpStepper from '@/components/ui/HpField';
 import { DISPOSITION_PICKED, HP_HUES, TEMP_HP_FILL, hpTier, hueColour } from '@/utils/tokenColours';
 import { applyHitPointChange } from '@/utils/rules/hitPoints';
 import { useState, useEffect, useCallback, useRef, useId } from 'react';
@@ -875,32 +875,16 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
                   </div>
                 </div>
 
-                {/* −1, the hit points typed over, +1; bigger steps are typed */}
-                <div className="flex items-center gap-2 mb-2">
-                  <button
-                    type="button"
-                    onClick={() => adjustHp(-1)}
-                    title="−1 HP"
-                    aria-label={`1 damage to ${current.name}`}
-                    className="touch-target size-9 shrink-0 inline-flex items-center justify-center rounded-ui border border-danger/30 hover:bg-danger/10 text-danger-ink transition-colors font-medium"
-                  >
-                    −1
-                  </button>
-                  <div className="flex flex-1 items-center justify-center gap-1.5 text-sm text-ink-muted">
-                    <HpField current={hp.current} max={hp.max} label={current.name} onCommit={(value) => void setHp(value)} className="h-9 w-16! text-sm" />
-                    <span className="tabular-nums">/ {hp.max}</span>
-                    {hp.temp > 0 && <span className="text-info-ink text-xs">+{hp.temp} temp</span>}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => adjustHp(1)}
-                    title="+1 HP"
-                    aria-label={`Heal ${current.name} by 1`}
-                    className="touch-target size-9 shrink-0 inline-flex items-center justify-center rounded-ui border border-success/30 hover:bg-success/10 text-success-ink transition-colors font-medium"
-                  >
-                    +1
-                  </button>
-                </div>
+                {/* −1, the hit points typed over, +1, in one frame; bigger steps are typed */}
+                <HpStepper
+                  current={hp.current}
+                  max={hp.max}
+                  temp={hp.temp}
+                  label={current.name}
+                  onSet={(value) => void setHp(value)}
+                  onStep={(delta) => void adjustHp(delta)}
+                  className="mb-2"
+                />
 
                 {/* Temp HP */}
                 <div className="flex items-center gap-2 mb-2">
