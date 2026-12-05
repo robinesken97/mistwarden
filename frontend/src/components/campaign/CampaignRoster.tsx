@@ -24,6 +24,7 @@ import type { LucideIcon } from 'lucide-react';
 import type { CharacterHpInfo } from '@/utils/characterHp';
 import CharacterSheetViewerModal from '../character/CharacterSheetViewerModal';
 import CharacterSheetEditorModal from '../character/CharacterSheetEditorModal';
+import { Input } from '@/components/ui';
 import CharacterContextMenu from './CharacterContextMenu';
 import CharacterRollPicker from './CharacterRollPicker';
 import TemporaryHpDialog from './TemporaryHpDialog';
@@ -603,35 +604,33 @@ function MemberCard({ member, getRoleIcon, onCharacterClick, onCharacterMenu, co
                       />
                     )}
                   </div>
-                  {/* HP controls row */}
-                  {/* Five equal cells across the card, the hit points in the
-                      middle one; 28 pixels tall to a mouse, 44 to a finger. */}
+                  {/* HP controls row: −1, the hit points to type over, +1. */}
                   {canAdjust && (
-                    <div className="grid grid-cols-5 items-center gap-u4">
-                        <button
-                          onClick={() => onHpDelta(character.id, -5)}
-                          className="flex items-center justify-center h-7 touch-target rounded-[10px] text-xs font-bold text-stone-gray bg-black/10 hover:bg-danger/10 hover:text-danger-ink transition-colors"
-                          title="−5 HP"
-                        >−5</button>
-                        <button
-                          onClick={() => onHpDelta(character.id, -1)}
-                          className="flex items-center justify-center h-7 touch-target rounded-[10px] text-stone-gray bg-black/10 hover:bg-danger/10 hover:text-danger-ink transition-colors"
-                          title="−1 HP"
-                        ><Minus className="w-3 h-3" /></button>
-                      <span className="text-center text-xs font-semibold text-stone-gray whitespace-nowrap">
-                        {hp.current}<span className="font-normal text-warm-gray">/{hp.max}</span>
-                        {hp.temp > 0 && <span className="text-info-ink ml-0.5">+{hp.temp}</span>}
-                      </span>
-                        <button
-                          onClick={() => onHpDelta(character.id, 1)}
-                          className="flex items-center justify-center h-7 touch-target rounded-[10px] text-stone-gray bg-black/10 hover:bg-success/10 hover:text-success-ink transition-colors"
-                          title="+1 HP"
-                        ><Plus className="w-3 h-3" /></button>
-                        <button
-                          onClick={() => onHpDelta(character.id, 5)}
-                          className="flex items-center justify-center h-7 touch-target rounded-[10px] text-xs font-bold text-stone-gray bg-black/10 hover:bg-success/10 hover:text-success-ink transition-colors"
-                          title="+5 HP"
-                        >+5</button>
+                    <div className="flex items-center gap-u4">
+                      <button
+                        type="button"
+                        onClick={() => onHpDelta(character.id, -1)}
+                        className="flex size-7 shrink-0 items-center justify-center touch-target rounded-[10px] text-stone-gray bg-black/10 hover:bg-danger/10 hover:text-danger-ink transition-colors"
+                        title="−1 HP"
+                        aria-label={`One hit point less for ${character.name}`}
+                      ><Minus className="w-3 h-3" aria-hidden="true" /></button>
+                      <div className="flex min-w-0 flex-1 items-center justify-center gap-1 text-xs font-semibold text-stone-gray whitespace-nowrap">
+                        <HpField
+                          current={hp.current}
+                          max={hp.max}
+                          label={character.name}
+                          onCommit={(value) => onHpDelta(character.id, value - hp.current)}
+                        />
+                        <span className="font-normal text-warm-gray">/ {hp.max}</span>
+                        {hp.temp > 0 && <span className="text-info-ink">+{hp.temp}</span>}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => onHpDelta(character.id, 1)}
+                        className="flex size-7 shrink-0 items-center justify-center touch-target rounded-[10px] text-stone-gray bg-black/10 hover:bg-success/10 hover:text-success-ink transition-colors"
+                        title="+1 HP"
+                        aria-label={`One hit point more for ${character.name}`}
+                      ><Plus className="w-3 h-3" aria-hidden="true" /></button>
                     </div>
                   )}
                   {/* Read-only HP display for spectators/others who can't adjust */}
@@ -649,6 +648,45 @@ function MemberCard({ member, getRoleIcon, onCharacterClick, onCharacterMenu, co
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * The current hit points, typed over: Enter or leaving the field sets them
+ * (0 to the maximum), Escape keeps them. Only a whole number: a phone's
+ * number pad has no minus key, so −1/+1 beside it do the steps. While it
+ * has the focus, an update from the table does not overwrite what is typed.
+ */
+function HpField({ current, max, label, onCommit }: { current: number; max: number; label: string; onCommit: (value: number) => void }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const keep = useRef(false);
+  const commit = () => {
+    const typed = draft;
+    setDraft(null);
+    if (keep.current || typed === null || typed === '') { keep.current = false; return; }
+    const value = Math.min(max, Math.max(0, Number.parseInt(typed, 10)));
+    if (Number.isFinite(value) && value !== current) onCommit(value);
+  };
+  return (
+    <Input
+      type="text"
+      inputMode="numeric"
+      pattern="[0-9]*"
+      enterKeyHint="done"
+      aria-label={`Hit points of ${label}, out of ${max}`}
+      value={draft ?? String(current)}
+      // Empty on focus, the current value as placeholder: WebKit puts a tap's caret inside a selected value.
+      placeholder={String(current)}
+      onFocus={() => setDraft('')}
+      onChange={(e) => setDraft(e.target.value.replace(/[^0-9]/g, '').slice(0, 5))}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') e.currentTarget.blur();
+        if (e.key === 'Escape') { keep.current = true; e.currentTarget.blur(); }
+      }}
+      // 16 px on a finger's screen, so focusing it does not zoom the page.
+      className="input-field-number h-7 w-14! rounded-[10px] px-1 py-0 text-center text-xs font-semibold tabular-nums pointer-coarse:text-base"
+    />
   );
 }
 
