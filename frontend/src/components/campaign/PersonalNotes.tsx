@@ -15,17 +15,27 @@
  *
  * Bodies are loaded one at a time. The list carries titles only, because a
  * campaign's notes can run to tens of thousands of characters each.
+ *
+ * Mistwarden, 2026-12-05: notes in folders. The Folder picker chooses one
+ * (the top level first, then each folder in the writer's order) and the
+ * note picker lists that folder's notes in their order, as the server sends
+ * them. The folder's ⋯ moves it among its siblings; the open note's ⋯ moves
+ * it to a folder or up and down in its own.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Markdown from '@/components/common/Markdown';
-import { NotebookPen, Plus, Trash2, Eye, Pencil, Loader2 } from 'lucide-react';
+import { NotebookPen, Plus, Trash2, Eye, Pencil, Loader2, Folder, FolderInput, ArrowUp, ArrowDown, Ellipsis } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import api from '@/services/api';
 import { apiErrorMessage } from '@/utils/errors';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import { IconButton, Input, Select, Textarea } from '@/components/ui';
 import { useOpenNote } from './AiWriteCard';
+import ScenesMenu from './ScenesMenu';
+import MoveToFolderDialog from './MoveToFolderDialog';
+import type { MenuItem } from '@/components/ui/menu';
+import { folderDepth, folderName, folderOrderAfterMove, positionAfterMove } from '@/utils/folders';
 import type { PersonalNoteSummary } from '@/types';
 import '@/styles/note-markdown.css';
 
@@ -34,6 +44,18 @@ const MAX_CONTENT = 100_000;
 
 /** How long to wait after the last keystroke before saving. */
 const SAVE_DEBOUNCE_MS = 1200;
+
+/** A ⋯ button's look, the size of the row's other icon buttons. */
+const MORE_BUTTON =
+  // The New note button's box (IconButton), its 44-px hit area on touch too, so the rows end flush.
+  'touch-hit inline-flex size-8 pointer-coarse:size-9 shrink-0 items-center justify-center rounded-[10px] border border-transparent text-ink-muted hover:bg-ink/5 hover:text-ink ' +
+  'focus-visible:outline-2 focus-visible:outline-brand aria-expanded:border-brand aria-expanded:bg-brand/20 aria-expanded:text-brand-ink';
+
+/** Move up and Move down, each disabled at its end. */
+const moveRows = (up: (() => void) | null, down: (() => void) | null): MenuItem[] => [
+  { kind: 'command', id: 'move-up', label: 'Move up', icon: ArrowUp, run: () => up?.(), busy: { active: !up, label: 'Move up (already first)' } },
+  { kind: 'command', id: 'move-down', label: 'Move down', icon: ArrowDown, run: () => down?.(), busy: { active: !down, label: 'Move down (already last)' } },
+];
 
 /** A note at a point in time, tagged with which note it is. */
 interface NoteSnapshot {
@@ -57,6 +79,10 @@ export default function PersonalNotes() {
   const campaignId = campaign?.id;
 
   const [notes, setNotes] = useState<PersonalNoteSummary[]>([]);
+  /** The writer's folders in order, and the one the note picker lists ('' the top level). */
+  const [folders, setFolders] = useState<string[]>([]);
+  const [folder, setFolder] = useState('');
+  const [movingNote, setMovingNote] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [content, setContent] = useState('');
   const [title, setTitle] = useState('');
@@ -84,8 +110,9 @@ export default function PersonalNotes() {
   const loadList = useCallback(async () => {
     if (!campaignId) return;
     try {
-      const { notes: fetched } = await api.listNotes(campaignId);
+      const { notes: fetched, folders: inOrder } = await api.listNotes(campaignId);
       setNotes(fetched);
+      setFolders(inOrder ?? []);
       return fetched;
     } catch (err) {
       setError(apiErrorMessage(err) ?? 'Could not load your notes.');
@@ -251,7 +278,7 @@ export default function PersonalNotes() {
     flush();
     setError(null);
     try {
-      const { note } = await api.createNote(campaignId, 'Untitled note', '');
+      const { note } = await api.createNote(campaignId, 'Untitled note', '', folder || null);
       await loadList();
       setSelectedId(note.id);
       setTitle(note.title);
@@ -299,7 +326,45 @@ export default function PersonalNotes() {
     }
   };
 
+  /** Moves the open note to a folder or a place in its folder; answers a refusal's message. */
+  const placeNote = async (place: { folder?: string | null; position?: number }): Promise<string | null> => {
+    if (!campaignId || !selectedId) return null;
+    try {
+      const { note } = await api.updateNote(campaignId, selectedId, place);
+      await loadList();
+      // The picker follows it to its folder.
+      setFolder(note.folder ?? '');
+      return null;
+    } catch (err) {
+      return apiErrorMessage(err) ?? 'Could not move that note.';
+    }
+  };
+
+  const moveFolder = async (path: string, dir: -1 | 1) => {
+    const next = folderOrderAfterMove(folders, path, dir);
+    if (!campaignId || !next) return;
+    try {
+      setFolders((await api.orderNoteFolders(campaignId, next)).folders);
+    } catch (err) {
+      setError(apiErrorMessage(err) ?? 'Could not move that folder.');
+    }
+  };
+
   if (!campaignId) return null;
+
+  // The folder chosen, while it still holds a note; the top level otherwise.
+  const chosenFolder = folders.includes(folder) ? folder : '';
+  const inFolder = notes.filter((n) => (n.folder ?? '') === chosenFolder);
+  const openSummary = notes.find((n) => n.id === selectedId);
+  const noteMove = (dir: -1 | 1) => {
+    const position = openSummary ? positionAfterMove(notes, openSummary, dir) : null;
+    return position === null ? null : () => { void placeNote({ position }).then((refused) => refused && setError(refused)); };
+  };
+  const noteMenu: MenuItem[] = [
+    { kind: 'command', id: 'move-to-folder', label: 'Move to folder…', icon: FolderInput, run: () => setMovingNote(true) },
+    ...moveRows(noteMove(-1), noteMove(1)),
+  ];
+  const folderMove = (dir: -1 | 1) => (chosenFolder && folderOrderAfterMove(folders, chosenFolder, dir) ? () => { void moveFolder(chosenFolder, dir); } : null);
 
   // Derived from state rather than the refs, so the label re-renders with it.
   const unsaved =
@@ -318,7 +383,43 @@ export default function PersonalNotes() {
         onCancel={() => setConfirmDelete(false)}
       />
 
+      {movingNote && openSummary && (
+        <MoveToFolderDialog
+          itemName={openSummary.title}
+          current={openSummary.folder ?? null}
+          folders={folders}
+          onSubmit={async (to) => {
+            const refused = await placeNote({ folder: to });
+            if (!refused) setMovingNote(false);
+            return refused;
+          }}
+          onClose={() => setMovingNote(false)}
+        />
+      )}
+
       <div className="h-full flex flex-col gap-u8">
+        {/* Folder picker, shown once there is a folder */}
+        {folders.length > 0 && (
+          <div className="flex items-center gap-u8">
+            <Folder className="w-4 h-4 text-accent-ink shrink-0" aria-hidden="true" />
+            <Select value={chosenFolder} onChange={(e) => setFolder(e.target.value)} aria-label="Folder" className="flex-1 min-w-0 text-sm">
+              <option value="">Top level</option>
+              {folders.map((path) => (
+                <option key={path} value={path}>{'\u00a0\u00a0'.repeat(folderDepth(path))}{folderName(path)}</option>
+              ))}
+            </Select>
+            <ScenesMenu
+              label={chosenFolder ? `More for folder ${folderName(chosenFolder)}` : 'More for the top level'}
+              sheetTitle={chosenFolder ? folderName(chosenFolder) : 'Top level'}
+              title="More for this folder"
+              items={moveRows(folderMove(-1), folderMove(1))}
+              buttonClassName={MORE_BUTTON}
+            >
+              <Ellipsis className="size-4 shrink-0 pointer-coarse:size-[18px]" aria-hidden="true" />
+            </ScenesMenu>
+          </div>
+        )}
+
         {/* Picker */}
         <div className="flex items-center gap-u8">
           <NotebookPen className="w-4 h-4 text-accent-ink shrink-0" aria-hidden="true" />
@@ -329,9 +430,9 @@ export default function PersonalNotes() {
             className="flex-1 min-w-0 text-sm"
           >
             <option value="" disabled>
-              {notes.length ? 'Choose a note…' : 'No notes yet'}
+              {inFolder.length ? 'Choose a note…' : notes.length ? 'No notes in this folder' : 'No notes yet'}
             </option>
-            {notes.map((note) => (
+            {inFolder.map((note) => (
               <option key={note.id} value={note.id}>
                 {note.title}
               </option>
@@ -367,6 +468,9 @@ export default function PersonalNotes() {
                 title={editing ? 'Preview' : 'Edit'}
                 onClick={() => setEditing((on) => !on)}
               />
+              <ScenesMenu label={`More for ${title || 'this note'}`} sheetTitle={title || 'Note'} title="More for this note" items={noteMenu} buttonClassName={MORE_BUTTON}>
+                <Ellipsis className="size-4 shrink-0 pointer-coarse:size-[18px]" aria-hidden="true" />
+              </ScenesMenu>
               <IconButton icon={Trash2} label="Delete note" title="Delete note" tone="danger" onClick={() => setConfirmDelete(true)} />
             </div>
 

@@ -45,7 +45,9 @@ function harness(switches: Partial<Settings> = {}, extra: Record<string, Route> 
   const calls: Array<{ route: string; body?: Record<string, unknown> }> = [];
   const fetchImpl = (async (url: string, init?: RequestInit) => {
     const route = `${init?.method} ${new URL(url).pathname}`;
-    const body = typeof init?.body === 'string' ? (JSON.parse(init.body) as Record<string, unknown>) : undefined;
+    const body = typeof init?.body === 'string' ? (JSON.parse(init.body) as Record<string, unknown>)
+      // A form's text fields (the file left out).
+      : init?.body instanceof FormData ? Object.fromEntries([...init.body].filter(([, v]) => typeof v === 'string')) : undefined;
     calls.push({ route, body });
     const answer = routes[route] as Route | undefined;
     return new Response(JSON.stringify(answer !== undefined ? answer(body) : { message: `no route ${route}` }), { status: answer !== undefined ? 200 : 404, headers: { 'content-type': 'application/json' } });
@@ -309,6 +311,80 @@ describe('update_map_settings and the grid look', () => {
     expect(r.isError).toBe(false);
     expect(h.sent(`PUT /api/campaigns/${C}/maps/${MAP}`)[0].body).toEqual(look);
     expect(JSON.parse(r.text).gridLook).toEqual(look);
+  });
+});
+
+// Mistwarden, 2026-12-05: folders for scenes and notes.
+describe('folders', () => {
+  const NOTE = 'eeeeeeee-0000-4000-8000-000000000001';
+  const OTHER = 'eeeeeeee-0000-4000-8000-000000000002';
+  const row = (id: string, name: string, folder: string | null, isTemplate = false) => ({ id, name, width: 10, height: 10, gridSize: 50, folder, isTemplate });
+
+  it('lists maps with their folder and place in it, counting scenes and templates apart', async () => {
+    const h = harness({}, {
+      [`GET /api/campaigns/${C}/maps`]: () => ({ maps: [
+        row(MAP, 'Crypt', null), row(TOKEN, 'Inn', 'Act I'), row(DOOR, 'Mill', 'Act I'), row(WALL, 'Ruin', 'Act I', true),
+      ] }),
+    });
+    const listed = JSON.parse((await h.call('list_maps', { campaignId: C })).text) as Array<{ folder: string | null; position: number }>;
+    expect(listed.map((m) => [m.folder, m.position])).toEqual([[null, 0], ['Act I', 0], ['Act I', 1], ['Act I', 0]]);
+  });
+
+  it('lists notes with their folder and place in it, without the stored index', async () => {
+    const h = harness({}, {
+      [`GET /api/campaigns/${C}/notes`]: () => ({ notes: [
+        { id: NOTE, title: 'Rumours', updatedAt: 'x', folder: null, sortIndex: null },
+        { id: OTHER, title: 'Inn keeper', updatedAt: 'x', folder: 'People', sortIndex: 4 },
+      ] }),
+    });
+    const listed = JSON.parse((await h.call('list_notes', { campaignId: C })).text);
+    expect(listed).toEqual([
+      { id: NOTE, title: 'Rumours', updatedAt: 'x', folder: null, position: 0, createdByThisServer: false },
+      { id: OTHER, title: 'Inn keeper', updatedAt: 'x', folder: 'People', position: 0, createdByThisServer: false },
+    ]);
+  });
+
+  it('sends folder and position when creating and moving a note, and leaves them out otherwise', async () => {
+    const h = harness({}, {
+      [`GET /api/campaigns/${C}/notes`]: () => ({ notes: [] }),
+      [`POST /api/campaigns/${C}/notes`]: (b) => ({ note: { id: NOTE, title: b?.title, folder: b?.folder ?? null } }),
+      [`PUT /api/campaigns/${C}/notes/${NOTE}`]: (b) => ({ note: { id: NOTE, title: 'Rumours', updatedAt: 'x', folder: b?.folder ?? null } }),
+    });
+    const made = JSON.parse((await h.call('create_note', { campaignId: C, title: 'Rumours', markdown: '', folder: 'Act I/Town', position: 0 })).text);
+    expect(made.folder).toBe('Act I/Town');
+    expect(h.sent(`POST /api/campaigns/${C}/notes`)[0].body).toEqual({ title: 'Rumours', content: '', folder: 'Act I/Town', position: 0 });
+    await h.call('update_note', { campaignId: C, noteId: NOTE, folder: null });
+    await h.call('update_note', { campaignId: C, noteId: NOTE, markdown: 'more' });
+    expect(h.sent(`PUT /api/campaigns/${C}/notes/${NOTE}`).map((c) => c.body)).toEqual([{ folder: null }, { content: 'more' }]);
+  });
+
+  it('files a map through update_map_settings and a copy through duplicate_scene', async () => {
+    const h = harness({}, {
+      [`PUT /api/campaigns/${C}/maps/${MAP}`]: (b) => ({ map: { ...row(MAP, 'Crypt', null), ...b } }),
+      [`POST /api/campaigns/${C}/maps/${MAP}/duplicate`]: (b) => ({ map: { ...row(TOKEN, 'Crypt (copy)', null), folder: b?.folder, tokens: [], wallSegments: [], lights: [] } }),
+    });
+    await (await Manifest.load(dir, C)).add('map', [MAP]);
+    // MAP is the map players see; filing it still needs the player-visible switch, as every change to it does.
+    expect((await h.call('update_map_settings', { campaignId: C, mapId: MAP, folder: 'Act I' })).isError).toBe(true);
+    const on = harness({ playerVisible: true }, {
+      [`PUT /api/campaigns/${C}/maps/${MAP}`]: (b) => ({ map: { ...row(MAP, 'Crypt', null), ...b } }),
+    });
+    const filed = JSON.parse((await on.call('update_map_settings', { campaignId: C, mapId: MAP, folder: 'Act I', position: 2 })).text);
+    expect(on.sent(`PUT /api/campaigns/${C}/maps/${MAP}`)[0].body).toEqual({ folder: 'Act I', position: 2 });
+    expect(filed.folder).toBe('Act I');
+    const copy = JSON.parse((await h.call('duplicate_scene', { campaignId: C, mapId: MAP, folder: 'Act II' })).text);
+    expect(h.sent(`POST /api/campaigns/${C}/maps/${MAP}/duplicate`)[0].body).toEqual({ folder: 'Act II' });
+    expect(copy.folder).toBe('Act II');
+  });
+
+  it('sends folder and position as form fields with a Universal VTT import', async () => {
+    await mkdir(path.join(dir, 'files'), { recursive: true });
+    await writeFile(path.join(dir, 'files', 'cellar.dd2vtt'), '{}');
+    const h = harness({}, {
+      [`POST /api/campaigns/${C}/maps/import-uvtt`]: () => ({ map: row(MAP, 'cellar', 'Act I'), wallCount: 0, portalCount: 0, lightCount: 0 }),
+    });
+    expect((await h.call('import_uvtt', { campaignId: C, path: 'cellar.dd2vtt', folder: null, position: 1 })).isError).toBe(false);
+    expect(h.sent(`POST /api/campaigns/${C}/maps/import-uvtt`)[0].body).toMatchObject({ name: 'cellar', folder: '', position: '1' });
   });
 });
 

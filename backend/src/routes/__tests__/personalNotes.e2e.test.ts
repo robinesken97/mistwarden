@@ -131,12 +131,14 @@ describe('personal notes', () => {
       expect(res.body.note.content).toBe('The **tree** speaks.');
     });
 
-    it('lists them newest first', async () => {
+    // Mistwarden, 2026-12-05: in the natural order of their titles until moved (folders.e2e.test.ts).
+    it('lists them in the natural order of their titles', async () => {
+      await create(player, { title: 'Second 10' });
+      await create(player, { title: 'Second 2' });
       await create(player, { title: 'First' });
-      await create(player, { title: 'Second' });
       const res = await player.get(notesUrl());
       expect(res.status).toBe(200);
-      expect((res.body.notes as NoteSummary[]).map((n) => n.title)).toEqual(['Second', 'First']);
+      expect((res.body.notes as NoteSummary[]).map((n) => n.title)).toEqual(['First', 'Second 2', 'Second 10']);
     });
 
     // Bodies are fetched one at a time; a list that shipped them all would move

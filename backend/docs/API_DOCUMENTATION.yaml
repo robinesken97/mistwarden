@@ -5317,8 +5317,10 @@ paths:
         - Notes
       summary: List your own notes
       description: >
-        The caller's notes for this campaign, most recently edited first.
-        **Titles only** — `content` is deliberately not returned. A note may run
+        The caller's notes for this campaign in the Notes panel's order: the
+        top level first, then folder by folder (`folders`), within a folder
+        by place (`sortIndex`), anything never moved after the last note
+        whose title comes before its own, in natural order. **Titles only** — `content` is deliberately not returned. A note may run
         to 100,000 characters, and a list carrying every body would move
         megabytes each time the panel opened; fetch one note to read it.
       operationId: listPersonalNotes
@@ -5328,7 +5330,7 @@ paths:
         - $ref: '#/components/parameters/CampaignId'
       responses:
         '200':
-          description: Your notes, newest first
+          description: Your notes, in order
           content:
             application/json:
               schema:
@@ -5338,6 +5340,13 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/PersonalNoteSummary'
+                  folders:
+                    type: array
+                    items: { type: string }
+                    description: >-
+                      Every folder one of your notes is in, and each folder
+                      above one, parents before their children, siblings in
+                      the order PUT /notes/folders set.
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -5372,6 +5381,15 @@ paths:
                   type: string
                   maxLength: 100000
                   description: Markdown source.
+                folder:
+                  type: string
+                  nullable: true
+                  maxLength: 200
+                  description: The folder to file it in, a path of names joined by `/` (`Act I/Arc C`), at most 4 deep and 200 characters. Each name is trimmed and empty ones dropped; empty or null is the top level. Answers 400 past the limits.
+                position:
+                  type: integer
+                  minimum: 0
+                  description: Its place in the folder, 0 first; past the end is the end. The others in the folder move to make room. Without it, a note put in a folder goes after the last one whose name comes before its own (natural order, `Room 2` before `Room 10`).
       responses:
         '201':
           description: Note created
@@ -5388,6 +5406,55 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/campaigns/{campaignId}/notes/folders:
+    put:
+      tags:
+        - Notes
+      summary: Order your note folders
+      description: >-
+        The order of the caller's note folders, kept for them alone (on
+        their membership; never sent to anyone else). Siblings are ordered
+        by their place in the list; a folder not in it goes after the last
+        sibling whose name comes before its own. Duplicates are dropped.
+      operationId: orderNoteFolders
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CampaignId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [folders]
+              properties:
+                folders:
+                  type: array
+                  maxItems: 500
+                  items:
+                    type: string
+                    maxLength: 200
+                  description: Folder paths as a note's `folder` takes them; an empty one answers 400.
+      responses:
+        '200':
+          description: Your note folders in their new order, as GET /notes lists them.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  folders:
+                    type: array
+                    items: { type: string }
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -5436,7 +5503,7 @@ paths:
     put:
       tags:
         - Notes
-      summary: Rename a note, replace its body, or both
+      summary: Rename a note, replace its body, or move it
       operationId: updatePersonalNote
       security:
         - cookieAuth: []
@@ -5454,7 +5521,7 @@ paths:
           application/json:
             schema:
               type: object
-              description: At least one of the two must be present.
+              description: At least one of the four must be present.
               properties:
                 title:
                   type: string
@@ -5464,6 +5531,15 @@ paths:
                 content:
                   type: string
                   maxLength: 100000
+                folder:
+                  type: string
+                  nullable: true
+                  maxLength: 200
+                  description: The folder to move it to, a path of names joined by `/` (`Act I/Arc C`), at most 4 deep and 200 characters. Each name is trimmed and empty ones dropped; empty or null is the top level. Answers 400 past the limits.
+                position:
+                  type: integer
+                  minimum: 0
+                  description: Its place in the folder, 0 first; past the end is the end. The others in the folder move to make room. Without it, a note put in a folder goes after the last one whose name comes before its own (natural order, `Room 2` before `Room 10`).
       responses:
         '200':
           description: The updated note
@@ -8323,10 +8399,14 @@ paths:
         - Maps
       summary: List campaign maps
       description: |
-        List the campaign's maps, newest first. The GM gets every map; a
-        player or spectator is sent only the map the campaign is showing
-        (`currentMapId`), or an empty list while it shows none. A map the GM
-        has prepared but not switched to is the GM's alone.
+        List the campaign's maps. The GM gets every map, in the Scenes
+        panel's order: the scenes, then the templates, each the top level
+        first and then folder by folder (`folders`), and within a folder by
+        place (`sortIndex`), anything never moved after the last one whose
+        name comes before its own, in natural order. A player or spectator is
+        sent only the map the campaign is showing (`currentMapId`), or an
+        empty list while it shows none. A map the GM has prepared but not
+        switched to is the GM's alone.
       operationId: listMaps
       security:
         - cookieAuth: []
@@ -8335,9 +8415,9 @@ paths:
       responses:
         '200':
           description: >-
-            List of maps. Each item is a summary of 16 fields, and for the GM
-            a 17th, `spiritLayerUrl`; not the full Map object: no tokens,
-            annotations, walls, lights or fog.
+            List of maps. Each item is a summary, with `spiritLayerUrl`,
+            `folder` and `sortIndex` for the GM alone; not the full Map
+            object: no tokens, annotations, walls, lights or fog.
           content:
             application/json:
               schema:
@@ -8375,8 +8455,19 @@ paths:
                           type: string
                           nullable: true
                           description: The GM's alone; absent for anyone else.
+                        folder: { type: string, nullable: true, description: "The GM's alone; absent for anyone else. See Map." }
+                        sortIndex: { type: integer, nullable: true, description: "The GM's alone; absent for anyone else. See Map." }
                         createdAt: { type: string, format: date-time }
                         updatedAt: { type: string, format: date-time }
+                  folders:
+                    type: array
+                    items: { type: string }
+                    description: >-
+                      The GM's alone, absent for anyone else: every folder a
+                      scene is in, and each folder above one, parents before
+                      their children, siblings in the order PUT
+                      /maps/folders set and any other after the last one whose
+                      name comes before its own.
         '403':
           $ref: '#/components/responses/Forbidden'
 
@@ -8499,6 +8590,15 @@ paths:
                 spiritLayerUrl:
                   type: string
                   description: Asset id or exact asset address. Omitted or empty means none.
+                folder:
+                  type: string
+                  nullable: true
+                  maxLength: 200
+                  description: The folder to file it in, a path of names joined by `/` (`Act I/Arc C`), at most 4 deep and 200 characters. Each name is trimmed and empty ones dropped; empty or null is the top level. Answers 400 past the limits.
+                position:
+                  type: integer
+                  minimum: 0
+                  description: Its place in the folder, 0 first; past the end is the end. The others in the folder move to make room. Without it, a scene or note put in a folder goes after the last one whose name comes before its own (natural order, `Room 2` before `Room 10`).
       responses:
         '201':
           description: Map created
@@ -8509,6 +8609,56 @@ paths:
                 properties:
                   map:
                     $ref: '#/components/schemas/Map'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/campaigns/{campaignId}/maps/folders:
+    put:
+      tags:
+        - Maps
+      summary: Order the scene folders
+      description: >-
+        The order of the Scenes panel's folders (GM only), kept on the
+        campaign and never sent to a player. Siblings are ordered by their
+        place in the list; a folder not in it goes after the last sibling
+        whose name comes before its own. Duplicates are dropped. Names no
+        scene: a folder exists while a scene is in it or in a folder inside it.
+      operationId: orderSceneFolders
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CampaignId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [folders]
+              properties:
+                folders:
+                  type: array
+                  maxItems: 500
+                  items:
+                    type: string
+                    maxLength: 200
+                  description: Folder paths as a scene's `folder` takes them; an empty one answers 400.
+            example:
+              folders: ['Act II', 'Act I', 'Act I/Arc C']
+      responses:
+        '200':
+          description: The scenes' folders in their new order, as GET /maps lists them.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  folders:
+                    type: array
+                    items: { type: string }
         '400':
           $ref: '#/components/responses/BadRequest'
         '403':
@@ -8764,6 +8914,15 @@ paths:
                   type: integer
                   enum: [1, 2, 3]
                   description: On-screen pixels, whatever the zoom; 1 thin, 2 medium, 3 thick.
+                folder:
+                  type: string
+                  nullable: true
+                  maxLength: 200
+                  description: The folder to move it to, a path of names joined by `/` (`Act I/Arc C`), at most 4 deep and 200 characters. Each name is trimmed and empty ones dropped; empty or null is the top level. Answers 400 past the limits.
+                position:
+                  type: integer
+                  minimum: 0
+                  description: Its place in the folder, 0 first; past the end is the end. The others in the folder move to make room. Without it, a scene or note put in a folder goes after the last one whose name comes before its own (natural order, `Room 2` before `Room 10`).
       responses:
         '200':
           description: Map updated
@@ -8893,6 +9052,15 @@ paths:
                 drawings:
                   type: boolean
                   default: true
+                folder:
+                  type: string
+                  nullable: true
+                  maxLength: 200
+                  description: The copy's folder, the source's when left out, a path of names joined by `/` (`Act I/Arc C`), at most 4 deep and 200 characters. Each name is trimmed and empty ones dropped; empty or null is the top level. Answers 400 past the limits.
+                position:
+                  type: integer
+                  minimum: 0
+                  description: Its place in the folder, 0 first; past the end is the end. The others in the folder move to make room. Without it, a scene or note put in a folder goes after the last one whose name comes before its own (natural order, `Room 2` before `Room 10`).
             example:
               tokens: true
               fog: false
@@ -8959,6 +9127,15 @@ paths:
                 drawings:
                   type: boolean
                   default: true
+                folder:
+                  type: string
+                  nullable: true
+                  maxLength: 200
+                  description: The copy's folder, the source's when left out. As for duplicate.
+                position:
+                  type: integer
+                  minimum: 0
+                  description: Its place in the folder, as for duplicate.
       responses:
         '201':
           description: The copy, as stored.
@@ -9020,6 +9197,15 @@ paths:
                 drawings:
                   type: boolean
                   default: true
+                folder:
+                  type: string
+                  nullable: true
+                  maxLength: 200
+                  description: The copy's folder, the source's when left out. As for duplicate.
+                position:
+                  type: integer
+                  minimum: 0
+                  description: Its place in the folder, as for duplicate.
       responses:
         '201':
           description: The copy, as stored.
@@ -15262,6 +15448,15 @@ paths:
                   description: >-
                     Import the walls belonging to objects, from
                     objects_line_of_sight. Omitted means leave them out.
+                folder:
+                  type: string
+                  nullable: true
+                  maxLength: 200
+                  description: The folder to file it in, a path of names joined by `/` (`Act I/Arc C`), at most 4 deep and 200 characters. Each name is trimmed and empty ones dropped; empty or null is the top level. Answers 400 past the limits.
+                position:
+                  type: string
+                  pattern: '^[0-9]+$'
+                  description: Its place in the folder, 0 first; past the end is the end. The others in the folder move to make room. Without it, a scene or note put in a folder goes after the last one whose name comes before its own (natural order, `Room 2` before `Room 10`).
       responses:
         '201':
           description: Map created, with counts of what was imported
@@ -16242,6 +16437,14 @@ components:
           format: uuid
         title:
           type: string
+        folder:
+          type: string
+          nullable: true
+          description: The folder it is filed in, a path such as `Act I/Arc C`; null is the top level.
+        sortIndex:
+          type: integer
+          nullable: true
+          description: Its place in its folder; null until it is moved, when its title places it.
         createdAt:
           type: string
           format: date-time
@@ -16760,6 +16963,14 @@ components:
         isTemplate:
           type: boolean
           description: A scene template, which the GM makes scenes from. Never the current map (making it current answers 409), so never sent to a player. Set only when the map is made (save-as-template, create-from-template, a copy of a template, an import); default false.
+        folder:
+          type: string
+          nullable: true
+          description: The folder the GM files it in, a path such as `Act I/Arc C`; null is the top level. Copies and templates keep it. The GM's alone; null for anyone else.
+        sortIndex:
+          type: integer
+          nullable: true
+          description: Its place in its folder; null until it is moved, when its name places it. The GM's alone; null for anyone else.
         wallSegments:
           type: array
           items:

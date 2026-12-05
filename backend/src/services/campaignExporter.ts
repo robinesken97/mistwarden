@@ -144,6 +144,8 @@ export async function prepareCampaignExport(
   // 1. Fetch campaign with all related data
   const campaign = await prisma.campaign.findUnique({
     where: { id: campaignId },
+    // Every read leaves the folder order out (config/prismaClient.ts); the archive carries it.
+    omit: { sceneFolderOrder: false },
     include: {
       // Oldest first, so an import makes them in the order they were made
       // and its Map Library lists them as this one does.
@@ -236,6 +238,8 @@ export async function prepareCampaignExport(
       gridOpacity: map.gridOpacity,
       gridLineWidth: map.gridLineWidth,
       isTemplate: map.isTemplate,
+      folder: map.folder,
+      sortIndex: map.sortIndex,
       tokens,
       // Empty: releases up to 1.5.4 store an archive's annotations and send
       // them to every member of the campaign, so a drawing for the GM alone
@@ -384,6 +388,7 @@ export async function prepareCampaignExport(
     spiritLayerStyle: campaign.spiritLayerStyle,
     playersMayDraw: campaign.playersMayDraw,
     useCreatureSize: campaign.useCreatureSize,
+    sceneFolderOrder: campaign.sceneFolderOrder,
   };
 
   // 10. The archive's data files, written before the pictures.

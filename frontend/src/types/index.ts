@@ -731,6 +731,10 @@ export interface Session {
 export interface PersonalNoteSummary {
   id: string;
   title: string;
+  /** The folder it is filed in ("Act I/Arc C"), null at the top level. Absent from a left campaign's notes. */
+  folder?: string | null;
+  /** Its place in its folder, null until moved. */
+  sortIndex?: number | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -924,6 +928,10 @@ export interface CampaignMap {
   gridLineWidth?: 1 | 2 | 3;
   /** A scene template: never the current map, so only the GM is sent one. Absent on older payloads means false. */
   isTemplate?: boolean;
+  /** The folder the GM files it in ("Act I/Arc C"), null at the top level. The GM's alone: null or absent for anyone else. */
+  folder?: string | null;
+  /** Its place in its folder, null until moved. The GM's alone. */
+  sortIndex?: number | null;
   tokens: Token[];
   annotations: Annotation[];
   wallSegments?: import('./walls').WallSegment[];
@@ -1392,6 +1400,10 @@ export interface UpdateMapRequest {
   gridColor?: string;
   gridOpacity?: number;
   gridLineWidth?: 1 | 2 | 3;
+  /** Move it to this folder (null or '' the top level)… */
+  folder?: string | null;
+  /** …or to this place in its folder, 0 first. */
+  position?: number;
 }
 
 /** What POST /maps/:id/duplicate takes; each part is copied unless sent as false. */

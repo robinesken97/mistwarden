@@ -26,7 +26,7 @@ interface MapRow {
   id: string; name: string; width: number; height: number; gridSize: number; feetPerSquare?: number;
   gridType?: string; gridOffsetX?: number; gridOffsetY?: number; snapTokens?: boolean;
   lightingEnabled?: boolean; fogEnabled?: boolean; globalIllumination?: boolean; explorationEnabled?: boolean;
-  gridColor?: string; gridOpacity?: number; gridLineWidth?: number; isTemplate?: boolean;
+  gridColor?: string; gridOpacity?: number; gridLineWidth?: number; isTemplate?: boolean; folder?: string | null;
   tokens?: TokenRow[]; wallSegments?: WallRow[]; lights?: LightRow[];
 }
 interface Campaign { id: string; name: string; userRole: string; currentMapId: string | null; useCreatureSize?: boolean; memberships: Member[]; maps: MapRow[] }
@@ -74,6 +74,22 @@ const id = (what: string) => z.string().uuid().describe(what);
 const campaignIdArg = id('Campaign id (from list_campaigns).');
 const mapIdArg = id('Map id (from list_maps).');
 const pixel = (what: string) => z.number().finite().describe(`${what}, in MAP PIXELS (origin top-left, y grows downward).`);
+
+// Mistwarden, 2026-12-05: folders for scenes and notes (backend validators/folders.ts).
+const folderArgs = {
+  folder: z.string().max(200).nullable().optional().describe('Folder path, names joined by "/" as in "Act I/Arc C" (at most 4 deep, 200 characters); null or "" is the top level.'),
+  position: z.number().int().min(0).max(100_000).optional().describe('Place in its folder, 0 first; past the end is the end. Default: where its name falls in natural order ("Room 2" before "Room 10").'),
+};
+
+/** Each item's place within its group (folder), the list being in the server's order. */
+function placesIn<T>(items: readonly T[], groupOf: (item: T) => string): number[] {
+  const next = new Map<string, number>();
+  return items.map((item) => {
+    const at = next.get(groupOf(item)) ?? 0;
+    next.set(groupOf(item), at + 1);
+    return at;
+  });
+}
 
 const BACKUP_FIRST = 'Before a batch of changes to a campaign, call create_backup once: there is no undo.';
 const BACKUP_NEEDED = 'Refused unless create_backup succeeded for this campaign within the last hours (MISTWARDEN_MCP_BACKUP_MAX_AGE_HOURS, default 6).';
@@ -180,14 +196,15 @@ export function registerTools(server: McpServer, ctx: Context): string[] {
     };
   }, true);
 
-  tool('list_maps', 'List the maps of a campaign with size (squares), grid size (map pixels per square), whether players see it now, whether it is a scene template (isTemplate; never shown to players), and whether this server created it.', { campaignId: campaignIdArg }, async ({ campaignId }) => {
+  tool('list_maps', 'List the maps of a campaign in the order of the Scenes panel (scenes, then templates; the top level, then each folder) with size (squares), grid size (map pixels per square), whether players see it now, whether it is a scene template (isTemplate; never shown to players), its folder (null at the top level) and position there (0 first), and whether this server created it.', { campaignId: campaignIdArg }, async ({ campaignId }) => {
     const { campaign, manifest } = await campaignAsGm(ctx, campaignId);
     const { maps } = await ctx.api.json<{ maps: MapRow[] }>('GET', `/api/campaigns/${campaignId}/maps`);
-    return maps.map((m) => ({
+    const positions = placesIn(maps, (m) => `${m.isTemplate ?? false}/${m.folder ?? ''}`);
+    return maps.map((m, i) => ({
       id: m.id, name: m.name, width: m.width, height: m.height, gridSize: m.gridSize,
       gridType: m.gridType ?? 'square', gridOffsetX: m.gridOffsetX ?? 0, gridOffsetY: m.gridOffsetY ?? 0, snapTokens: m.snapTokens ?? true,
       pixelWidth: m.width * m.gridSize, pixelHeight: m.height * m.gridSize,
-      current: m.id === campaign.currentMapId, isTemplate: m.isTemplate ?? false, createdByThisServer: manifest.has('map', m.id),
+      current: m.id === campaign.currentMapId, isTemplate: m.isTemplate ?? false, folder: m.folder ?? null, position: positions[i], createdByThisServer: manifest.has('map', m.id),
     }));
   }, true);
 
@@ -214,10 +231,11 @@ export function registerTools(server: McpServer, ctx: Context): string[] {
     };
   }, true);
 
-  tool('list_notes', "List this account's own notes in a campaign (titles only; notes are private to their author).", { campaignId: campaignIdArg }, async ({ campaignId }) => {
+  tool('list_notes', "List this account's own notes in a campaign (titles only; notes are private to their author), in the order of the Notes panel: the top level, then each folder, with the note's folder (null at the top level) and position there (0 first).", { campaignId: campaignIdArg }, async ({ campaignId }) => {
     const { manifest } = await campaignAsGm(ctx, campaignId);
-    const { notes } = await ctx.api.json<{ notes: Array<{ id: string; title: string; updatedAt: string }> }>('GET', `/api/campaigns/${campaignId}/notes`);
-    return notes.map((n) => ({ ...n, createdByThisServer: manifest.has('note', n.id) }));
+    const { notes } = await ctx.api.json<{ notes: Array<{ id: string; title: string; updatedAt: string; folder?: string | null; sortIndex?: number | null }> }>('GET', `/api/campaigns/${campaignId}/notes`);
+    const positions = placesIn(notes, (n) => n.folder ?? '');
+    return notes.map(({ sortIndex: _stored, ...n }, i) => ({ ...n, folder: n.folder ?? null, position: positions[i], createdByThisServer: manifest.has('note', n.id) }));
   }, true);
 
   tool('get_note', 'Read one of your notes in full (title and Markdown content).', { campaignId: campaignIdArg, noteId: id('Note id (from list_notes).') }, async ({ campaignId, noteId }) => {
@@ -259,6 +277,7 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     squaresAcross: z.number().int().positive().optional().describe('Squares across the picture (used when gridPx is not given).'),
     feetPerSquare: z.number().int().min(1).max(100).optional().describe('Default 5.'),
     allowDuplicate: z.boolean().optional(),
+    ...folderArgs,
   }, async (a) => {
     const { campaign, manifest } = await campaignAsGm(ctx, a.campaignId);
     assertNewName('map', a.name, campaign.maps.map((m) => m.name), a.allowDuplicate);
@@ -269,7 +288,7 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     await manifest.add('asset', [asset.id]);
     const { mapPictureMaxSide } = await ctx.api.json<{ mapPictureMaxSide: number }>('GET', '/api/config');
     const { map } = await ctx.api.json<{ map: MapRow }>('POST', `/api/campaigns/${a.campaignId}/maps`, {
-      json: { name: a.name, imageUrl: asset.id, width: grid.width, height: grid.height, gridSize: grid.gridSize, feetPerSquare: a.feetPerSquare },
+      json: { name: a.name, imageUrl: asset.id, width: grid.width, height: grid.height, gridSize: grid.gridSize, feetPerSquare: a.feetPerSquare, folder: a.folder, position: a.position },
     });
     await manifest.add('map', [map.id]);
     return {
@@ -289,6 +308,7 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     confirm: z.boolean().optional(),
     includeObjectWalls: z.boolean().optional(),
     allowDuplicate: z.boolean().optional(),
+    ...folderArgs,
   }, async (a) => {
     const { campaign, manifest } = await campaignAsGm(ctx, a.campaignId);
     const { file, bytes } = await readLocal(ctx, a.path);
@@ -299,6 +319,9 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     if (a.gridSize !== undefined) form.append('gridSize', String(a.gridSize));
     if (a.confirm) form.append('confirm', 'true');
     if (a.includeObjectWalls) form.append('includeObjectWalls', 'true');
+    // A form has no null: an empty folder is the top level, as for the server.
+    if (a.folder !== undefined) form.append('folder', a.folder ?? '');
+    if (a.position !== undefined) form.append('position', String(a.position));
     form.append('file', new Blob([new Uint8Array(bytes)], { type: 'application/json' }), path.basename(file));
     const res = await ctx.api.request('POST', `/api/campaigns/${a.campaignId}/maps/import-uvtt`, { form });
     const body = (await res.json()) as { map?: MapRow; message?: string; code?: string; [k: string]: unknown };
@@ -331,6 +354,7 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     gridColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional().describe('Grid colour for everyone, as #rrggbb (default #000000; #ffffff for white).'),
     gridOpacity: z.number().min(0.1).max(1).optional().describe('How opaque the grid is, 0.1 to 1 (default 0.4).'),
     gridLineWidth: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional().describe('Grid line width on screen: 1 thin, 2 medium (default), 3 thick.'),
+    ...folderArgs,
   }, async ({ campaignId, mapId, ...changes }) => {
     const { campaign, manifest } = await campaignAsGm(ctx, campaignId);
     assertEditable(manifest, 'map', mapId, ctx.settings.allowAnyEdit);
@@ -340,7 +364,7 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
       id: map.id, name: map.name, width: map.width, height: map.height, gridSize: map.gridSize, gridType: map.gridType ?? 'square',
       gridOffsetX: map.gridOffsetX ?? 0, gridOffsetY: map.gridOffsetY ?? 0,
       lightingEnabled: map.lightingEnabled, fogEnabled: map.fogEnabled, globalIllumination: map.globalIllumination, explorationEnabled: map.explorationEnabled, snapTokens: map.snapTokens ?? true,
-      gridLook: gridLookOf(map),
+      gridLook: gridLookOf(map), folder: map.folder ?? null,
     };
   });
 
@@ -351,6 +375,7 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     fog: z.boolean().optional().describe('Copy the revealed fog squares (default true); without, the copy starts all hidden.'),
     drawings: z.boolean().optional().describe('Copy the drawings (default true).'),
     allowDuplicate: z.boolean().optional().describe('Allow a name already used by a map in this campaign.'),
+    ...folderArgs,
   };
   /** A copy by one of the map copy routes; it owns on the copy what it owned on the original, nothing else. */
   const copyScene = async ({ campaignId, mapId, allowDuplicate, ...options }: z.infer<z.ZodObject<typeof copyOptions>>, route: 'duplicate' | 'save-as-template' | 'create-from-template') => {
@@ -367,7 +392,7 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     if (before.length === after.length) {
       await manifest.add('token', after.filter((_, i) => manifest.has('token', inMap(mapId, before[i].id))).map((t) => inMap(map.id, t.id)));
     }
-    return { mapId: map.id, name: map.name, isTemplate: map.isTemplate ?? false, tokens: after.length, walls: (map.wallSegments ?? []).length, lights: (map.lights ?? []).length, current: false };
+    return { mapId: map.id, name: map.name, isTemplate: map.isTemplate ?? false, folder: map.folder ?? null, tokens: after.length, walls: (map.wallSegments ?? []).length, lights: (map.lights ?? []).length, current: false };
   };
 
   // Mistwarden, 2026-11-28: a copy is new and seen by nobody, so it needs no backup and may be made from any map, the one players see too.
@@ -694,23 +719,23 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
   // ---- Notes ----
 
   tool('create_note', 'Create a private note (only this account sees it) in Markdown: GM notes, NPC descriptions, read-aloud texts. Up to 120 characters of title, 100000 of content, 200 notes per campaign. Refuses a title already used by one of your notes unless allowDuplicate is true.', {
-    campaignId: campaignIdArg, title: z.string().min(1).max(120), markdown: z.string().max(100_000), allowDuplicate: z.boolean().optional(),
-  }, async ({ campaignId, title, markdown, allowDuplicate }) => {
+    campaignId: campaignIdArg, title: z.string().min(1).max(120), markdown: z.string().max(100_000), allowDuplicate: z.boolean().optional(), ...folderArgs,
+  }, async ({ campaignId, title, markdown, allowDuplicate, folder, position }) => {
     const { manifest } = await campaignAsGm(ctx, campaignId);
     const { notes } = await ctx.api.json<{ notes: Array<{ title: string }> }>('GET', `/api/campaigns/${campaignId}/notes`);
     assertNewName('note', title, notes.map((n) => n.title), allowDuplicate);
-    const { note } = await ctx.api.json<{ note: { id: string; title: string } }>('POST', `/api/campaigns/${campaignId}/notes`, { json: { title, content: markdown } });
+    const { note } = await ctx.api.json<{ note: { id: string; title: string; folder?: string | null } }>('POST', `/api/campaigns/${campaignId}/notes`, { json: { title, content: markdown, folder, position } });
     await manifest.add('note', [note.id]);
-    return { noteId: note.id, title: note.title };
+    return { noteId: note.id, title: note.title, folder: note.folder ?? null };
   });
 
-  tool('update_note', 'Change the title or content of a note this server created. markdown REPLACES the whole content (read it first with get_note to append).', {
-    campaignId: campaignIdArg, noteId: id('Note id.'), title: z.string().min(1).max(120).optional(), markdown: z.string().max(100_000).optional(),
-  }, async ({ campaignId, noteId, title, markdown }) => {
+  tool('update_note', 'Change the title, content, folder or place of a note this server created. markdown REPLACES the whole content (read it first with get_note to append).', {
+    campaignId: campaignIdArg, noteId: id('Note id.'), title: z.string().min(1).max(120).optional(), markdown: z.string().max(100_000).optional(), ...folderArgs,
+  }, async ({ campaignId, noteId, title, markdown, folder, position }) => {
     const { manifest } = await campaignAsGm(ctx, campaignId);
     assertEditable(manifest, 'note', noteId, ctx.settings.allowAnyEdit);
-    const { note } = await ctx.api.json<{ note: { id: string; title: string; updatedAt: string } }>('PUT', `/api/campaigns/${campaignId}/notes/${noteId}`, { json: { title, content: markdown } });
-    return { noteId: note.id, title: note.title, updatedAt: note.updatedAt };
+    const { note } = await ctx.api.json<{ note: { id: string; title: string; updatedAt: string; folder?: string | null } }>('PUT', `/api/campaigns/${campaignId}/notes/${noteId}`, { json: { title, content: markdown, folder, position } });
+    return { noteId: note.id, title: note.title, updatedAt: note.updatedAt, folder: note.folder ?? null };
   });
 
   // ---- Gallery ----

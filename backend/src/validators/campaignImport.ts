@@ -19,6 +19,7 @@ import { CarriedLightSchema } from './walls';
 import { TOKEN_ICONS } from '../utils/tokenIcons';
 import { CAMPAIGN_LIMITS } from './campaignLimits';
 import { ASSET_LIMITS } from './assetLimits';
+import { FolderOrderSchema, FolderPathSchema, FolderPositionSchema } from './folders';
 import { tidyTags, isDrawnMapTag } from './assets';
 
 // ── Limits ──────────────────────────────────────────────────────────────────
@@ -141,6 +142,8 @@ export const CampaignSettingsSchema = z.object({
   playersMayDraw: z.boolean().optional().catch(undefined),
   // Absent before the setting existed: off, the default.
   useCreatureSize: z.boolean().optional().catch(undefined),
+  // Absent before scene folders, or not a list of folder paths: none, every folder in natural order.
+  sceneFolderOrder: FolderOrderSchema.shape.folders.optional().catch(undefined),
 }).strip();
 
 // ── Token (within a map) ────────────────────────────────────────────────────
@@ -245,6 +248,9 @@ export const ImportMapSchema = z.object({
   gridLineWidth: GridLineWidthSchema.optional().catch(undefined),
   // Absent before scene templates, or not a boolean: an ordinary scene.
   isTemplate: z.boolean().optional().catch(undefined),
+  // Absent before scene folders, or unusable: the top level, in natural order.
+  folder: FolderPathSchema.optional().catch(undefined),
+  sortIndex: FolderPositionSchema.nullable().optional().catch(undefined),
   tokens: z.unknown().optional(),
   // The map's drawings, each checked as drawing:add checks one. An export
   // writes them under `drawings` and `annotations` empty (campaignExporter.ts).

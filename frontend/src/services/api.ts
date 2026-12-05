@@ -821,8 +821,15 @@ class ApiClient {
   }
 
   /** The caller's notes for a campaign, newest first. Titles only, no bodies. */
-  async listNotes(campaignId: string): Promise<{ notes: PersonalNoteSummary[] }> {
+  /** The caller's notes in order, and their folders in order. */
+  async listNotes(campaignId: string): Promise<{ notes: PersonalNoteSummary[]; folders: string[] }> {
     const response = await this.client.get(`/api/campaigns/${campaignId}/notes`);
+    return response.data;
+  }
+
+  /** The order of the caller's note folders; answers them in their new order. */
+  async orderNoteFolders(campaignId: string, folders: string[]): Promise<{ folders: string[] }> {
+    const response = await this.client.put(`/api/campaigns/${campaignId}/notes/folders`, { folders });
     return response.data;
   }
 
@@ -841,16 +848,17 @@ class ApiClient {
   async createNote(
     campaignId: string,
     title: string,
-    content = ''
+    content = '',
+    folder: string | null = null
   ): Promise<{ note: PersonalNote }> {
-    const response = await this.client.post(`/api/campaigns/${campaignId}/notes`, { title, content });
+    const response = await this.client.post(`/api/campaigns/${campaignId}/notes`, { title, content, folder });
     return response.data;
   }
 
   async updateNote(
     campaignId: string,
     noteId: string,
-    patch: { title?: string; content?: string }
+    patch: { title?: string; content?: string; folder?: string | null; position?: number }
   ): Promise<{ note: PersonalNote }> {
     const response = await this.client.put(`/api/campaigns/${campaignId}/notes/${noteId}`, patch);
     return response.data;
@@ -1128,8 +1136,15 @@ class ApiClient {
   // Maps & Tokens
   // ============================================
 
-  async listMaps(campaignId: string): Promise<{ maps: CampaignMap[] }> {
-    const response = await this.client.get<{ maps: CampaignMap[] }>(`/api/campaigns/${campaignId}/maps`);
+  /** `folders`, the scenes' folders in order, is the GM's alone. */
+  async listMaps(campaignId: string): Promise<{ maps: CampaignMap[]; folders?: string[] }> {
+    const response = await this.client.get<{ maps: CampaignMap[]; folders?: string[] }>(`/api/campaigns/${campaignId}/maps`);
+    return response.data;
+  }
+
+  /** The order of the Scenes panel's folders (GM); answers them in their new order. */
+  async orderSceneFolders(campaignId: string, folders: string[]): Promise<{ folders: string[] }> {
+    const response = await this.client.put(`/api/campaigns/${campaignId}/maps/folders`, { folders });
     return response.data;
   }
 
