@@ -2440,8 +2440,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         // Everything is seen until lighting says otherwise.
         let canSee: (x: number, y: number) => boolean = () => true;
         if (lightingEnabled && !renderIsGM) {
-          const myTokens = sightTokens(tokens, viewerOwn);
-          const rule = ruleFor(myTokens, viewport, heldLights);
+          // All the viewer's tokens keep their own square lit, so a blind one
+          // is still shown to them; only those that see cast sight.
+          const myTokens = tokens.filter(viewerOwn);
+          const rule = ruleFor(sightTokens(tokens, viewerOwn), viewport, heldLights);
           canSee = rule.canSee;
           drawDynamicLighting(ctx, {
             myTokens,
@@ -2471,8 +2473,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           // Never from a drag preview (heldLights): only the dropped, stored
           // state may record explored ground, as only it moves server sight.
           const now = Date.now();
-          // Nobody to look through leaves the coverage mask an earlier frame's.
-          if (heldLights === null && myTokens.length > 0 && exploringAs !== null && explorationEnabled && exploredCells !== null && lightCoverageOffscreenRef.current
+          if (heldLights === null && exploringAs !== null && explorationEnabled && exploredCells !== null && lightCoverageOffscreenRef.current
             && now - lastExploredReportRef.current >= 300
             && (lastExploredSourceRef.current.composite !== lightingCompositeRef.current
               || lastExploredSourceRef.current.explored !== exploredCells)) {

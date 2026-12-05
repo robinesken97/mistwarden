@@ -168,6 +168,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
   const [disposition, showOwnDisposition, dropOwnDisposition] = useOwnChange<TokenDisposition | null>(current.disposition ?? null);
   const [conditions, showOwnConditions, dropOwnConditions] = useOwnChange<string[]>(current.conditions ?? []);
   const [controlledBy, showOwnController, dropOwnController] = useOwnChange<string | null>(current.controlledBy ?? null);
+  const [revealedTo, showOwnRevealedTo, dropOwnRevealedTo] = useOwnChange<string[]>(current.revealedTo ?? []);
   const controller = tokenControllerStanding(controlledBy, campaign?.memberships);
 
   // Typed text is the GM's from the first key until it is saved, and stays
@@ -193,7 +194,6 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
   // than one that waits for the save.
   const visible = current.visible;
   const obscured = current.obscured ?? false;
-  const revealedTo = current.revealedTo ?? [];
   const classIcons = useCharacterIcons();
   const [savingVisibility, setSavingVisibility] = useState(false);
   const [isRemoving, setIsRemoving] = useState(false);
@@ -490,6 +490,13 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
     dropOwnConditions(shown);
   }, [saveUpdate, showOwnConditions, dropOwnConditions]);
 
+  // ── Who an obscured token's identity is shown to ──
+  const saveRevealedTo = useCallback(async (players: string[]) => {
+    const shown = showOwnRevealedTo(players);
+    await saveUpdate({ revealedTo: players });
+    dropOwnRevealedTo(shown);
+  }, [saveUpdate, showOwnRevealedTo, dropOwnRevealedTo]);
+
   const toggleCondition = useCallback((condition: string) => saveConditions(
     conditions.includes(condition) ? conditions.filter((c) => c !== condition) : [...conditions, condition]
   ), [conditions, saveConditions]);
@@ -594,6 +601,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
     dropOwnDisposition();
     dropOwnConditions();
     dropOwnController();
+    dropOwnRevealedTo();
     setStatBlockDraft(null);
     setEditingStatBlock(false);
     setShowCreateStatBlock(false);
@@ -601,7 +609,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
     setDuplicateWarning(null);
     setShowDuplicateNamePrompt(false);
     setDuplicateName('');
-  }, [token.id, dropOwnHp, dropOwnHpBar, dropOwnDisposition, dropOwnConditions, dropOwnController]);
+  }, [token.id, dropOwnHp, dropOwnHpBar, dropOwnDisposition, dropOwnConditions, dropOwnController, dropOwnRevealedTo]);
 
   return (
     <>
@@ -1312,7 +1320,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
                     key={m.userId}
                     checked={revealedTo.includes(m.userId)}
                     onChange={(e) => {
-                      void saveUpdate({ revealedTo: e.target.checked ? [...revealedTo, m.userId] : revealedTo.filter((id) => id !== m.userId) });
+                      void saveRevealedTo(e.target.checked ? [...revealedTo, m.userId] : revealedTo.filter((id) => id !== m.userId));
                     }}
                   >
                     {m.user?.displayName ?? m.userId}

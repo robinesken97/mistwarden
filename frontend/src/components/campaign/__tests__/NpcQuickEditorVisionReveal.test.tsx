@@ -88,6 +88,7 @@ it('adds a player to those shown its identity, and takes one off', () => {
   expect(screen.getByRole('checkbox', { name: 'Rex' })).toBeChecked();
   fireEvent.click(screen.getByRole('checkbox', { name: 'Pia' }));
   expect(updateToken).toHaveBeenLastCalledWith('campaign-1', 'map-1', 'cultist', { revealedTo: ['rex', 'pia'] });
+  // Before the first save is answered: built on the change just made, not on the table's list.
   fireEvent.click(screen.getByRole('checkbox', { name: 'Rex' }));
-  expect(updateToken).toHaveBeenLastCalledWith('campaign-1', 'map-1', 'cultist', { revealedTo: [] });
+  expect(updateToken).toHaveBeenLastCalledWith('campaign-1', 'map-1', 'cultist', { revealedTo: ['pia'] });
 });

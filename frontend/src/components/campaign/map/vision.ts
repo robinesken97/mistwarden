@@ -67,7 +67,8 @@ function tokenSource(token: Token, viewport: Viewport): { cx: number; cy: number
 /**
  * The tokens a viewer looks through: their own, less any whose vision the GM
  * turned off (a familiar, a mount, someone unconscious), which are still
- * theirs and still drawn. The server leaves out the same (playerSightOnLitMap).
+ * theirs and still drawn, their own square lit like any of theirs. The
+ * server leaves out the same (playerSightOnLitMap).
  */
 export function sightTokens(tokens: readonly Token[], own: (t: Token) => boolean): Token[] {
   return tokens.filter((t) => own(t) && t.visionEnabled !== false);
