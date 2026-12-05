@@ -1206,8 +1206,10 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
 
   tool('import_items_markdown', `Import items from a Markdown file under MISTWARDEN_MCP_FILE_ROOT into the instance's items, under a sourceTag: equipment tables (a name and a Cost column) and magic item entries (a heading, then a type line such as "Wondrous item, rare (requires attunement)"). DRY RUN by default (dryRun: true): answers what would be imported, updated, left unchanged, skipped and refused; call again with dryRun: false to write. ${INSTANCE}`, {
     path: z.string().max(1000), sourceTag, dryRun: z.boolean().optional().describe('Default true.'),
+    stopAtHeadings: z.array(z.string().min(1).max(200)).max(50).optional()
+      .describe('Headings (text, any case) where an item\'s text ends, e.g. the title of a section of rules that follows the last item of a list. Use it when the dry run warns that an item runs over headings.'),
   }, async (a) => importReport(await ctx.api.json('POST', '/api/items/import-markdown', {
-    json: { markdown: await importBody(a.path), sourceTag: a.sourceTag, dryRun: a.dryRun ?? true },
+    json: { markdown: await importBody(a.path), sourceTag: a.sourceTag, dryRun: a.dryRun ?? true, stopAtHeadings: a.stopAtHeadings },
   })));
 
   for (const [name, route, what, more] of [

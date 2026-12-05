@@ -13,6 +13,7 @@
  */
 
 import type { Prisma } from '@prisma/client';
+import { z } from 'zod';
 import { randomUUID } from 'crypto';
 import { prisma } from '../config/database';
 import { issueMessages } from '../validators/issueMessages';
@@ -21,7 +22,10 @@ import { normaliseCreatureName as normaliseName } from './statblockMarkdown';
 import { readItemMarkdown, type ItemBlockRow } from './itemMarkdown';
 import { sameFields } from '../utils/sameFields';
 
-const ImportItemMarkdownSchema = ImportMarkdownSchema.omit({ onlyUnderHeading: true }).strict();
+const ImportItemMarkdownSchema = ImportMarkdownSchema.omit({ onlyUnderHeading: true }).extend({
+  // Headings where an item's text ends: a section of rules after the last item of a list.
+  stopAtHeadings: z.array(z.string().trim().min(1).max(200)).max(50).optional(),
+}).strict();
 const IMPORT_WRITE_TIMEOUT_MS = 120_000;
 /** Held while items are imported, by every import in every process. */
 export const ITEM_IMPORT_LOCK_KEY = 703_118_2028;
@@ -37,8 +41,8 @@ const refused = (message: string): ImportOutcome => ({ status: 400, body: { erro
 export async function importItemMarkdown(input: unknown): Promise<ImportOutcome> {
   const parsed = ImportItemMarkdownSchema.safeParse(input);
   if (!parsed.success) return refused(issueMessages(parsed.error));
-  const { markdown, sourceTag, dryRun = false } = parsed.data;
-  const read = readItemMarkdown(markdown);
+  const { markdown, sourceTag, stopAtHeadings, dryRun = false } = parsed.data;
+  const read = readItemMarkdown(markdown, { stopAtHeadings });
   const source = importSource(sourceTag);
 
   const run = async (db: Prisma.TransactionClient): Promise<ReportRow[]> => {

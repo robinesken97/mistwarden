@@ -16,7 +16,8 @@
  *   | Brass cog (10) | 3 sp | 1/2 lb. |
  *
  * Entries, a magic item: a heading (any level), then a type line, plain or
- * in italics or itself a heading:
+ * in italics or itself a heading, or on the heading's own line after a name
+ * in capitals (`## NECKLACE OF EMBERS Wondrous item, rare`):
  *
  *   ## LANTERN OF THE MOSS-KING
  *   *Wondrous item, uncommon (requires attunement by a druid)*
@@ -24,9 +25,14 @@
  *
  * A type line is "<Kind>[ (<detail>)], <rarity>[ (requires attunement[ by
  * …])]", where the rarity may be several ("uncommon (+1), rare (+2)") or
- * "rarity varies", both stored as varies. A heading followed by a line of
- * that shape whose kind is none of the library's is refused, and ends the
- * entry before it. An entry also ends at a heading shallower than its own.
+ * "rarity varies", both stored as varies, the subtype keeping the book's
+ * words ("Weapon (any sword), uncommon (+1), rare (+2)"). A heading
+ * followed by a line of that shape whose kind is none of the library's is
+ * refused, and ends the
+ * entry before it. An entry also ends at a heading shallower than its own,
+ * and at one named in `stopAtHeadings`: a book whose headings are all of one
+ * level gives no other sign where its list of items ends and a section of
+ * rules begins.
  */
 
 import { CreateItemSchema, type CreateItem, type ItemKind } from '../validators/items';
@@ -40,6 +46,7 @@ export type ItemBlockRow =
   | { status: 'error'; line: number; name: string; errors: string[]; warnings: string[] };
 
 export const SKIPPED_TABLE_NO_KIND = 'Table under a heading that names no kind of item: not read';
+export const SKIPPED_SERVICE = 'A service paid per day, night or the like, with no weight: not an item';
 
 const HEADING = /^(#{1,6})\s+(.*?)\s*#*\s*$/;
 const PAGE_MARKER = /^<!--\s*p\.\s*\d+\s*-->$/i;
@@ -115,6 +122,8 @@ function checked(line: number, name: string, fields: Record<string, unknown>, wa
   return { status: 'item', line, name: result.data.name, item: result.data, warnings };
 }
 
+const sortsBefore = (a: string, b: string) => a.localeCompare(b, 'en', { sensitivity: 'base' }) < 0;
+
 /** The items of one table, from its header line on; its rows are lines[start + 2 …]. */
 function readTable(lines: string[], start: number, heading: string | undefined): { rows: ItemBlockRow[]; end: number } {
   const header = cells(lines[start]).map((c) => plain(c).toLowerCase());
@@ -129,8 +138,10 @@ function readTable(lines: string[], start: number, heading: string | undefined):
   const subtypes: Array<string | null> = groups.map(() => null);
   const previous: Array<string | null> = groups.map(() => null);
   // shortcut: Markdown loses the indent that ends a group in an alphabetical
-  // list (gear, tools), so a name sorting before the one above ends it there;
-  // armor and weapon groups run in their own order and end at the next group row.
+  // list (gear, tools), so a name sorting before the one above ends it there,
+  // unless the row below sorts after the one above again (a book's slip of
+  // order inside the group); armor and weapon groups run in their own order
+  // and end at the next group row.
   const alphabetical = kind !== 'armor' && kind !== 'weapon';
   const rows: ItemBlockRow[] = [];
   for (let i = start + 2; i < end; i++) {
@@ -150,14 +161,24 @@ function readTable(lines: string[], start: number, heading: string | undefined):
         previous[g] = null;
         return;
       }
+      // Stabling (per day) is paid for, not carried; Feed (per day) weighs something and is an item.
+      if (/\bper (day|night|week|month|mile)\b/i.test(name) && !readWeight(at('weight'))) {
+        rows.push({ status: 'skipped', line: i + 1, name, reason: SKIPPED_SERVICE });
+        return;
+      }
       const warnings: string[] = [];
       const cost = readCost(at('cost'));
       if (cost === undefined) warnings.push(`Cost "${plain(at('cost'))}" is no price: stored without one`);
       const weight = readWeight(at('weight'));
       if (weight === undefined) warnings.push(`Weight "${plain(at('weight'))}" is no weight: stored without one`);
       const strength = /(\d+)/.exec(plain(at('strength')));
-      if (alphabetical && previous[g] !== null && name.localeCompare(previous[g]!, 'en', { sensitivity: 'base' }) < 0) subtypes[g] = null;
-      previous[g] = name;
+      const outOfOrder = alphabetical && previous[g] !== null && sortsBefore(name, previous[g]!);
+      const below = outOfOrder && i + 1 < end ? cells(lines[i + 1]).slice(g * width, (g + 1) * width) : [];
+      const belowName = below.length ? plain(below[cols.findIndex((c) => NAME_COLUMNS.has(c))] ?? '') : '';
+      const groupGoesOn = belowName !== '' && !sortsBefore(belowName, previous[g]!)
+        && !below.some((c) => isEmphasised(c)) && below.some((c) => plain(c) !== '' && plain(c) !== belowName);
+      if (outOfOrder && !groupGoesOn) subtypes[g] = null;
+      if (!outOfOrder || !groupGoesOn) previous[g] = name;
       const subtype = subtypes[g];
       rows.push(checked(i + 1, name, {
         kind: kind === 'armor' && (/^shield$/i.test(name) || /shield/i.test(subtype ?? '')) ? 'shield' : kind,
@@ -181,8 +202,9 @@ interface TypeLine { kindWord: string; detail: string | null; rest: string }
 /** "Wondrous item (cloak), rare (requires attunement)" split into its parts; null when the line is not of that shape. */
 function typeLineShape(text: string): TypeLine | null {
   const t = plain(text);
-  const m = /^([A-Za-z][A-Za-z' ]{0,39}?)\s*(?:\(([^)]*)\))?\s*,\s*(.+)$/.exec(t);
-  if (!m || !/^(very rare|uncommon|common|rare|legendary|artifact|rarity varies|varies)\b/i.test(m[3])) return null;
+  // A full stop for the comma is a scan's misreading ("Rod. legendary").
+  const m = /^([A-Za-z][A-Za-z' ]{0,39}?)\s*(?:\(([^)]*)\))?\s*[,.]\s*(.+)$/.exec(t);
+  if (!m || !/^(very rare|uncommon|common|rare|legendary|artifact|rarity|varies)\b/i.test(m[3])) return null;
   return { kindWord: m[1].trim(), detail: m[2]?.trim() ?? null, rest: m[3] };
 }
 
@@ -193,9 +215,11 @@ function readTypeLine(type: TypeLine) {
   const rarity = /\bvaries\b/i.test(rarityText) || found.size !== 1 ? 'varies' : [...found][0];
   const kindWord = type.kindWord.toLowerCase();
   const kind: ItemKind | undefined = kindWord === 'armor' && /^shield$/i.test(type.detail ?? '') ? 'shield' : ENTRY_KINDS[kindWord];
+  const subtype = type.detail ? `${type.kindWord} (${type.detail})` : type.kindWord;
   return {
     kind,
-    subtype: type.detail ? `${type.kindWord} (${type.detail})` : type.kindWord,
+    // varies says less than the book: the subtype keeps the book's rarities.
+    subtype: rarity === 'varies' ? `${subtype}, ${rarityText.replace(/\s+/g, ' ').trim()}` : subtype,
     rarity,
     requiresAttunement: attune !== null,
     attunementNote: attune?.[1]?.trim() || null,
@@ -222,8 +246,17 @@ function readName(text: string): string {
 
 interface Entry { line: number; level: number; name: string; type: TypeLine; bodyFrom: number }
 
+/** "NECKLACE OF EMBERS Wondrous item, rare": a name in capitals, then a type line. */
+function nameAndTypeLine(text: string): { name: string; type: TypeLine } | null {
+  const m = /^([^a-z]*[A-Z][^a-z]*?)\s+([A-Z][a-z].*)$/.exec(plain(text));
+  const type = m ? typeLineShape(m[2]) : null;
+  return m && type ? { name: m[1], type } : null;
+}
+
+const headingKey = (text: string) => plain(text).toLowerCase();
+
 /** Every table and entry in the file, as an item, skipped or refused, in file order. */
-export function readItemMarkdown(markdown: string): ItemBlockRow[] {
+export function readItemMarkdown(markdown: string, options: { stopAtHeadings?: string[] } = {}): ItemBlockRow[] {
   const lines = markdown.replace(/^\uFEFF/, '').split(/\r?\n/);
   const headings: Array<{ index: number; level: number; text: string }> = [];
   lines.forEach((l, index) => {
@@ -234,19 +267,26 @@ export function readItemMarkdown(markdown: string): ItemBlockRow[] {
   // Entries: a heading whose next line that is not blank is a type line, or a heading that is one.
   const entries: Entry[] = [];
   for (const h of headings) {
+    const oneLine = nameAndTypeLine(h.text);
+    if (oneLine) {
+      entries.push({ line: h.index + 1, level: h.level, name: readName(oneLine.name), type: oneLine.type, bodyFrom: h.index + 1 });
+      continue;
+    }
     let n = h.index + 1;
     while (n < lines.length && lines[n].trim() === '') n++;
     if (n >= lines.length) continue;
     const next = HEADING.exec(lines[n]);
+    if (next && nameAndTypeLine(next[2])) continue;
     const type = typeLineShape(next ? next[2] : lines[n]);
     if (type && !typeLineShape(h.text)) entries.push({ line: h.index + 1, level: h.level, name: readName(h.text), type, bodyFrom: n + 1 });
   }
 
+  const stops = new Set((options.stopAtHeadings ?? []).map(headingKey));
   const rows: Array<ItemBlockRow & { order: number }> = [];
   entries.forEach((e, k) => {
     const nextEntry = entries[k + 1] ? entries[k + 1].line - 1 : lines.length;
-    const shallower = headings.find((h) => h.index >= e.bodyFrom && h.index < nextEntry && h.level < e.level);
-    const end = shallower ? shallower.index : nextEntry;
+    const ender = headings.find((h) => h.index >= e.bodyFrom && h.index < nextEntry && (h.level < e.level || stops.has(headingKey(h.text))));
+    const end = ender ? ender.index : nextEntry;
     const absorbed = headings.filter((h) => h.index >= e.bodyFrom && h.index < end).length;
     const warnings = absorbed ? [`Its text runs over ${absorbed} heading(s), read as part of the item: check where it ends`] : [];
     const t = readTypeLine(e.type);

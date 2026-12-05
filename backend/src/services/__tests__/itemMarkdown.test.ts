@@ -3,7 +3,7 @@
  * test; none is any book's.
  */
 
-import { readItemMarkdown, readCost, SKIPPED_TABLE_NO_KIND } from '../itemMarkdown';
+import { readItemMarkdown, readCost, SKIPPED_TABLE_NO_KIND, SKIPPED_SERVICE } from '../itemMarkdown';
 
 const items = (md: string) => readItemMarkdown(md).flatMap((r) => (r.status === 'item' ? [r] : []));
 
@@ -70,6 +70,30 @@ describe('tables', () => {
     expect(rows.some((r) => r.name === 'Gear porridge')).toBe(false);
   });
 
+  it('keeps a row out of order in its group when the group goes on below it, and skips a service paid per day', () => {
+    const md = [
+      '### Marsh Gear',
+      '| Item | Cost | Weight |',
+      '| --- | --- | --- |',
+      '| **Reed pipes** | | |',
+      '| Alto pipe | 2 gp | 1 lb. |',
+      '| Tenor pipe | 3 gp | 1 lb. |',
+      '| Bass pipe | 4 gp | 2 lb. |',
+      '| Whistle pipe | 1 gp | — |',
+      '| Bog boots | 1 gp | 3 lb. |',
+      '| Bog boots, tall | 2 gp | 4 lb. |',
+      '| Peat (per day) | 1 cp | 5 lb. |',
+      '| Dock mooring (per day) | 5 sp | — |',
+    ].join('\n');
+    const read = readItemMarkdown(md);
+    const sub = Object.fromEntries(read.flatMap((r) => (r.status === 'item' ? [[r.name, r.item.subtype]] : [])));
+    expect(sub).toEqual({
+      'Alto pipe': 'Reed pipes', 'Tenor pipe': 'Reed pipes', 'Bass pipe': 'Reed pipes', 'Whistle pipe': 'Reed pipes',
+      'Bog boots': null, 'Bog boots, tall': null, 'Peat (per day)': null,
+    });
+    expect(read.find((r) => r.name === 'Dock mooring (per day)')).toMatchObject({ status: 'skipped', reason: SKIPPED_SERVICE });
+  });
+
   it('reads coins to copper', () => {
     expect([readCost('5 cp'), readCost('3 sp'), readCost('2 ep'), readCost('1,500 gp'), readCost('1 pp'), readCost('—'), readCost('a favour')])
       .toEqual([5, 30, 100, 150_000, 1000, null, undefined]);
@@ -134,8 +158,10 @@ describe('entries', () => {
 
   it('stores several rarities, or rarity varies, as varies', () => {
     const by = Object.fromEntries(items(ENTRIES).map((r) => [r.name, r.item]));
-    expect(by['Reed Blade, +1, +2, or +3']).toMatchObject({ kind: 'weapon', subtype: 'Weapon (any sword)', rarity: 'varies', requiresAttunement: false });
-    expect(by['Bog Charm']).toMatchObject({ kind: 'ring', rarity: 'varies', requiresAttunement: true, attunementNote: null, description: 'A ring of peat.' });
+    expect(by['Reed Blade, +1, +2, or +3']).toMatchObject({
+      kind: 'weapon', subtype: 'Weapon (any sword), uncommon (+1), rare (+2), or very rare (+3)', rarity: 'varies', requiresAttunement: false,
+    });
+    expect(by['Bog Charm']).toMatchObject({ kind: 'ring', subtype: 'Ring, rarity varies', rarity: 'varies', requiresAttunement: true, attunementNote: null, description: 'A ring of peat.' });
   });
 
   it('reads a type line written as a heading', () => {
@@ -154,5 +180,42 @@ describe('entries', () => {
     expect(readItemMarkdown(ENTRIES).map((r) => r.name)).toEqual([
       'Lantern of the Moss-King', 'Reed Blade, +1, +2, or +3', 'Bog Charm', 'Wobbling Barrel', 'Toad Shield',
     ]);
+  });
+});
+
+describe('a book whose headings are all of one level', () => {
+  const BOOK = [
+    '## MARSH LANTERN',
+    '',
+    'Wondrous item, common',
+    '',
+    'It glows.',
+    '',
+    '## BOG BEAD Potion, uncommon',
+    '',
+    'Tastes of peat.',
+    '',
+    '## REED ROD',
+    '',
+    'Rod. rare',
+    '',
+    'Bends in the wind.',
+    '',
+    '## MARSH LORE',
+    '',
+    'A section of rules after the last item, no item of its own.',
+  ].join('\n');
+
+  it('reads a name in capitals and its type line on one heading, and a full stop misread for the comma', () => {
+    const by = Object.fromEntries(items(BOOK).map((r) => [r.name, r.item]));
+    expect(by['Marsh Lantern'].description).toBe('It glows.');
+    expect(by['Bog Bead']).toMatchObject({ kind: 'potion', subtype: 'Potion', rarity: 'uncommon', description: 'Tastes of peat.' });
+    expect(by['Reed Rod']).toMatchObject({ kind: 'rod', rarity: 'rare' });
+  });
+
+  it('runs the last item over what follows, unless a stop heading ends it', () => {
+    expect(items(BOOK).find((r) => r.name === 'Reed Rod')?.item.description).toContain('section of rules');
+    const rod = readItemMarkdown(BOOK, { stopAtHeadings: ['marsh lore'] }).find((r) => r.name === 'Reed Rod');
+    expect(rod).toMatchObject({ status: 'item', warnings: [], item: { description: 'Bends in the wind.' } });
   });
 });
