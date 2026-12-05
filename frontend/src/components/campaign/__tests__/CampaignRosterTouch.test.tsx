@@ -1,13 +1,10 @@
 /**
  * The campaign roster on a touch screen.
  *
- * A character's four hit point buttons were 20 pixels square, in a row under
- * the character, indented, in a panel that can be 260 pixels wide. At the 44
- * a finger needs they do not fit one line there, so on a touch screen the
- * row wraps, with −5 kept beside −1 and +1 beside +5, and the characters
- * lose their indent, which leaves room for the hit points beside a pair
- * however many digits they have. jsdom evaluates no media query, so the
- * classes and the grouping are what is checked.
+ * A character's hit points are a field to type them into, between a −1 and a
+ * +1 button, each 44 pixels for a finger; on a touch screen the characters
+ * lose their indent to leave the row room. jsdom evaluates no media query,
+ * so the classes are what is checked.
  *
  * A character's menu opened by a right-click only, and the GM's drag of a
  * character onto the map began anywhere on its row, which on an iPad starts
@@ -27,7 +24,7 @@ import { contact } from '@/test/pointer';
 const getCampaignCharacters = vi.fn();
 const getCharacter = vi.fn();
 const assignCharacterToCampaign = vi.fn();
-const socket = { on: vi.fn(), off: vi.fn() };
+const socket = { on: vi.fn(), off: vi.fn(), emitCharacterHpUpdate: vi.fn() };
 const seat = vi.hoisted(() => ({ role: 'GM', userId: 'dm' }));
 
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: () => undefined }) }));
@@ -66,30 +63,43 @@ beforeEach(() => {
   getCampaignCharacters.mockReset().mockResolvedValue({ roster: [member('dm', 'Mara'), member('p1', 'Ash', 7)] });
   getCharacter.mockReset().mockImplementation(async (id: string) => ({ character: { id } }));
   assignCharacterToCampaign.mockReset().mockResolvedValue({});
+  socket.emitCharacterHpUpdate.mockReset();
   useGameStore.getState().clearGameState();
 });
 
 const classesOf = (el: Element | null) => (el as HTMLElement).className.split(/\s+/);
 
-it('makes the hit point buttons big enough for a finger', async () => {
+it('makes the hit point buttons and the field big enough for a finger', async () => {
   render(<CampaignRoster />);
   await screen.findByText("Ash's hero");
 
-  for (const name of ['−5 HP', '−1 HP', '+1 HP', '+5 HP']) {
+  for (const name of ['−1 HP', '+1 HP']) {
     expect(classesOf(screen.getByTitle(name))).toContain('touch-target');
   }
+  // 16 pixels on a touch screen, so focusing the field does not zoom the page on an iPad.
+  expect(classesOf(screen.getByLabelText("Hit points of Ash's hero, out of 10"))).toContain('pointer-coarse:text-base');
 });
 
-it('lays the hit point row out as five equal cells, the hit points in the middle', async () => {
+it('sets the hit points typed into the field, clamped to the maximum, and keeps them on Escape', async () => {
   render(<CampaignRoster />);
   await screen.findByText("Ash's hero");
+  const field = screen.getByLabelText("Hit points of Ash's hero, out of 10") as HTMLInputElement;
+  expect(field.value).toBe('7');
 
-  const row = screen.getByTitle('−5 HP').parentElement;
-  for (const name of ['−1 HP', '+1 HP', '+5 HP']) {
-    expect(screen.getByTitle(name).parentElement).toBe(row);
-  }
-  expect(classesOf(row)).toEqual(expect.arrayContaining(['grid', 'grid-cols-5']));
-  expect(row?.children).toHaveLength(5);
+  fireEvent.focus(field);
+  expect(field.value).toBe('');
+  expect(field.placeholder).toBe('7');
+  fireEvent.change(field, { target: { value: '3' } });
+  fireEvent.keyDown(field, { key: 'Escape' });
+  fireEvent.blur(field);
+  expect(socket.emitCharacterHpUpdate).not.toHaveBeenCalled();
+  expect(field.value).toBe('7');
+
+  fireEvent.focus(field);
+  fireEvent.change(field, { target: { value: '15' } });
+  fireEvent.keyDown(field, { key: 'Enter' });
+  fireEvent.blur(field);
+  expect(socket.emitCharacterHpUpdate).toHaveBeenCalledWith({ characterId: 'p1-char', delta: 3 });
 });
 
 it("drops the characters' indent, so the hit points fit beside a pair", async () => {
