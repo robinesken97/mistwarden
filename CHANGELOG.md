@@ -112,6 +112,10 @@ Fixes from the first table test of 1.1.0.
 
 - Spell import and the SRD spell seed leave a stored row whose content is unchanged alone (reported as `unchanged`), so its `updatedAt` stays.
 
+### Added (dice sound)
+
+- **Display on this device › Dice sound** (**Off** or **On**, off by default): a short, quiet rattle when a roll this device may see lands (your own and others' public rolls, never someone else's secret roll), only while the tab is visible and at most one per 150 ms. It is made with the Web Audio API, so there is no audio file; on an iPad it starts after the first tap or key press once the setting is on, and follows the device's volume and silent switch.
+
 ### Added (token vision and reveals)
 
 - Vision on or off per token (Edit Token, under **Sight**; GM only): a token with its vision off (a familiar, a mount, an unconscious character) is still drawn and still sent to its controller, but on a lit map it gives them no sight beyond its own square, on the server and in their browser. Stored on the token as `visionEnabled` (absent is on); sent only to the token's controller. The MCP `update_token` and `update_tokens` tools take `visionEnabled`, and `list_tokens` and `get_map` report it.

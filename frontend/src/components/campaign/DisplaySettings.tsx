@@ -2,7 +2,7 @@
 /**
  * How this device draws the table: the fog's mist, the dice animation,
  * token names, whether carried lights follow a token while it is dragged,
- * whether spell areas move, and how sharp large map pictures load.
+ * whether spell areas move, how sharp large map pictures load, and the dice sound.
  * Each choice stays on the device that made it (localStorage), so a slow
  * tablet can go flat while the laptop keeps the mist. The desk layout opens
  * it from the header (DisplaySettingsButton), the compact one from More.
@@ -14,6 +14,7 @@ import Button from '@/components/ui/Button';
 import Tooltip from '@/components/ui/Tooltip';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { DICE_MODES, type DiceMode } from '@/dice/mode';
+import { diceSoundOn, setDiceSound } from '@/dice/sound';
 import { optionalStorage } from '@/utils/optionalStorage';
 import { DICE_MODE_KEY, diceMode, FOG_MIST_EVENT, FOG_MIST_KEY, FOG_MIST_MODES, fogMistMode, type FogMistMode } from './DiceOverlay';
 import { lightsFollowDrag, setLightsFollowDrag } from './map/lightsFollow';
@@ -39,10 +40,12 @@ export function DisplaySettings() {
   const areasId = useId();
   const hpId = useId();
   const detailId = useId();
+  const soundId = useId();
   const [follow, setFollow] = useState(lightsFollowDrag);
   const [hpNumbers, setHpNumbers] = useState(hpNumbersShown);
   const [animate, setAnimate] = useState(animateAreas);
   const [light, setLight] = useState(mapDetailLight);
+  const [sound, setSound] = useState(diceSoundOn);
   return (
     <div className="space-y-3">
       <div>
@@ -70,6 +73,16 @@ export function DisplaySettings() {
           {DICE_MODES.map((mode) => <option key={mode} value={mode}>{DICE_LABELS[mode]}</option>)}
         </select>
         <p id={`${diceId}-help`} className="mt-1 text-xs text-ink-muted">How rolls tumble across the screen. The result in the log is the same either way.</p>
+      </div>
+      <div>
+        <ChoiceSegments
+          label="Dice sound"
+          value={sound ? 'on' : 'off'}
+          onChange={(v) => { setSound(v === 'on'); setDiceSound(v === 'on'); }}
+          options={[['off', 'Off'], ['on', 'On']]}
+          describedBy={`${soundId}-help`}
+        />
+        <p id={`${soundId}-help`} className="mt-1 text-xs text-ink-muted">A short rattle when a roll you can see lands, while this tab is open. It follows the device's volume and silent switch.</p>
       </div>
       <div>
         <label htmlFor={namesId} className="block text-sm font-semibold text-ink">Token names</label>
