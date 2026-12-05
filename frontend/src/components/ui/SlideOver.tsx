@@ -232,7 +232,7 @@ export function SlideOverHeader({ title, count, countLabel }: { title: string; c
     return (
       <>
         <div className="flex shrink-0 items-center gap-3 pt-3.5 pr-3 pb-3 pl-4">
-          <span aria-hidden="true" className="inline-flex size-10 shrink-0 items-center justify-center rounded-[12px] border border-brand/35 bg-brand/16 text-brand">
+          <span aria-hidden="true" className="inline-flex size-10 shrink-0 items-center justify-center rounded-[12px] border border-brand/35 bg-brand/16 text-brand-ink">
             <Icon className="w-5 h-5" />
           </span>
           <div className="min-w-0 flex-1">
