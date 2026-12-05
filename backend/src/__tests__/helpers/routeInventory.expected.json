@@ -1108,6 +1108,27 @@
       "handlers": [
         "requireAuth",
         "loadCampaignMembership",
+        "requireCampaignMember",
+        "<anonymous>",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/campaigns/:campaignId/atmosphere/queue",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/campaigns/:campaignId/atmosphere/queue",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
         "requireGM",
         "<anonymous>",
         "<anonymous>"

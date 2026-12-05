@@ -23,7 +23,7 @@ import type { NowPlaying } from '@/types';
 const emitAtmosphereControl = vi.fn();
 
 vi.mock('@/contexts/CampaignContext', () => ({
-  useCampaign: () => ({ campaign: { id: 'c1', name: 'The Table' }, currentVibe: null, activeAtmosphereEffect: null }),
+  useCampaign: () => ({ campaign: { id: 'c1', name: 'The Table' }, userRole: 'GM', currentVibe: null, activeAtmosphereEffect: null }),
 }));
 // The server's config: YouTube off, so the Music section is the playlists alone (Mistwarden).
 vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: undefined }) }));
@@ -47,7 +47,7 @@ import AtmospherePanel from '../AtmospherePanel';
 const playing: NowPlaying = {
   version: 1, assetId: 'rain', title: 'Rain on the roof', source: 'playlist', videoId: null, playlistId: 'p1', playlistName: 'Crypt',
   trackId: 't1', order: ['t1', 't2', 't3'], trackIndex: 1, shuffle: false, nextAssetId: 'wind',
-  startedAt: Date.now() - 65_000, pausedAt: null, duration: 200, volume: 0.5, loop: false, crossfadeSeconds: 4, setBy: 'dm', mood: null,
+  startedAt: Date.now() - 65_000, pausedAt: null, duration: 200, volume: 0.5, loop: false, crossfadeSeconds: 4, setBy: 'dm', mood: null, queue: [], fromQueue: false, resume: null, playersMayQueue: false,
 };
 
 beforeEach(() => {

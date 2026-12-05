@@ -501,6 +501,20 @@ export function remapAtmosphereAudio(
 }
 
 /**
+ * The imported campaign's music state: its ambient track, and the GM's
+ * switch letting players add to the queue (Mistwarden). The queue itself is
+ * the table's of the moment and stays behind. Undefined when neither is set.
+ */
+export function importedTableMusic(
+  vibeSettings: unknown,
+  ambient: ReturnType<typeof remapAtmosphereAudio>,
+): Record<string, unknown> | undefined {
+  const stored = (vibeSettings as { atmosphereAudio?: { playersMayQueue?: unknown } } | null | undefined)?.atmosphereAudio;
+  const playersMayQueue = stored?.playersMayQueue === true;
+  return ambient || playersMayQueue ? { ...ambient, ...(playersMayQueue && { playersMayQueue }) } : undefined;
+}
+
+/**
  * Say which atmosphere tracks the archive names but does not hold: an
  * export made without "Include audio assets", or by a version whose export
  * never included sound.
@@ -828,8 +842,9 @@ export async function importCampaign(
     const ambient = remapAtmosphereAudio(campaignSettings.vibeSettings, audioIdMap);
     sayMissingTracks(campaignSettings.vibeSettings, audioIdMap, ambient !== undefined, report);
     const keptVibe = preserveAtmosphereAudio(periodsRemapped);
+    const music = importedTableMusic(campaignSettings.vibeSettings, ambient);
     const vibeSettings =
-      keptVibe && typeof keptVibe === 'object' && ambient ? { ...(keptVibe as Record<string, unknown>), atmosphereAudio: ambient } : keptVibe;
+      keptVibe && typeof keptVibe === 'object' && music ? { ...(keptVibe as Record<string, unknown>), atmosphereAudio: music } : keptVibe;
     const name = campaignName || campaignSettings.name;
     const gameSystem = importedGameSystem(
       campaignSettings.gameSystem,

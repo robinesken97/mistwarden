@@ -1,7 +1,7 @@
 // ============================================
 // Atmosphere handlers: atmosphere.effect.set / atmosphere.audio.set, and the
 // now-playing state (services/nowPlaying.ts): atmosphere.control (the GM's),
-// atmosphere.track.ended, atmosphere.listening, atmosphere.state.request
+// atmosphere.queue (the queue; players too, where the GM allows), atmosphere.track.ended, atmosphere.listening, atmosphere.state.request
 // ============================================
 
 import { Server } from 'socket.io';
@@ -10,7 +10,7 @@ import logger from '../../utils/logger';
 import { ATMOSPHERE_EFFECTS, applyAtmosphereEffect, setCampaignAmbientAudio } from '../../services/atmosphereAudio';
 import { withinCeiling } from '../shared';
 import { campaignSockets } from '../utils';
-import { activateMood, controlNowPlaying, playPlaylist, playYouTube, retintMood, sendNowPlaying, trackEnded, type ControlAction } from '../../services/nowPlaying';
+import { activateMood, changeQueue, controlNowPlaying, playPlaylist, playYouTube, retintMood, sendNowPlaying, trackEnded, type ControlAction, type QueueRequest } from '../../services/nowPlaying';
 
 const CONTROL_ACTIONS: readonly ControlAction[] = ['pause', 'resume', 'next', 'previous', 'volume', 'crossfade', 'shuffle'];
 
@@ -129,6 +129,25 @@ export function registerAtmosphereHandlers(io: Server, socket: AuthenticatedSock
     } catch (error) {
       logger.error('atmosphere.control failed', { err: error });
       socket.emit('error', { message: 'Failed to control atmosphere audio' });
+    }
+  });
+
+  /**
+   * ATMOSPHERE.QUEUE — add to, take from, reorder or open the music queue (Mistwarden).
+   * { action: 'add', assetId } | { action: 'add', videoId, title? }
+   * with at: 'next' | 'end'; { action: 'remove', itemId }; { action: 'move', itemId, toIndex } (GM);
+   * { action: 'players', value } (GM: players may add). Who may do what is checked in changeQueue.
+   * Answered with atmosphere.state to the room, or error to the sender.
+   */
+  socket.on('atmosphere.queue', async (data: QueueRequest) => {
+    try {
+      if (!socket.campaignId || !socket.userId) return;
+      if (!withinCeiling(socket, 'atmosphere.queue')) return;
+      const outcome = await changeQueue(io, socket.campaignId, socket.userId, socket.role === 'GM', (data && typeof data === 'object' ? data : {}) as QueueRequest);
+      if (!outcome.ok) socket.emit('error', { message: outcome.message });
+    } catch (error) {
+      logger.error('atmosphere.queue failed', { err: error });
+      socket.emit('error', { message: 'Failed to change the queue' });
     }
   });
 

@@ -458,6 +458,8 @@ Your GM can start an ambient track, tint the map and lay weather over it: rain, 
 
 Browsers, and Safari on an iPad above all, play no sound until you have tapped the page once. While yours waits, **Sound on** shows at the top of the table with "The GM is playing music": tap it, or anywhere on the page, and the music starts where the table is. Your GM can see how many players have not tapped it yet. To make it quieter on your device alone, use your device's volume; the slider in the GM's panel is for the whole table. If you still hear nothing, check your device is not muted and your browser has not blocked sound for the site.
 
+**Music** at the top of the table (on a phone, in **⋯**) shows what plays and **Up next**, the queue that plays before the GM's playlist, with who added each item. If your GM turns on **Players may add**, you can add to it too: **Queue a track from your audio** (your own uploads and the server's tracks) or a YouTube link, each with **Play next** or **Add to end**, up to five items at a time. You can take out what you added; the GM decides the order.
+
 When the GM plays a YouTube video, a small card with YouTube's player shows at the top right of the map (on a phone, bottom left, above the tabs). The same **Sound on** tap starts it where the table is. It stays on the screen while the video plays, as YouTube requires, and it may show ads.
 
 ---

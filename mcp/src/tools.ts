@@ -1102,6 +1102,11 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     return (await ctx.api.json<{ state: unknown }>('GET', `/api/campaigns/${campaignId}/initiative`)).state;
   }, true);
 
+  tool('get_music_queue', 'What the table\'s music plays now and the queue after it (titles, YouTube ids, who added each), the playlist it goes back to, and whether players may add.', { campaignId: campaignIdArg }, async ({ campaignId }) => {
+    await campaignAsGm(ctx, campaignId);
+    return (await ctx.api.json<{ state: unknown }>('GET', `/api/campaigns/${campaignId}/atmosphere/queue`)).state;
+  }, true);
+
   tool('list_sessions', 'The campaign\'s sessions, newest first (up to 50), with their recaps; one without endedAt is still open (running or paused, see the campaign status).', { campaignId: campaignIdArg }, async ({ campaignId }) => {
     await campaignAsGm(ctx, campaignId);
     return (await ctx.api.json<{ sessions: unknown[] }>('GET', `/api/campaigns/${campaignId}/sessions`)).sessions;
@@ -1171,6 +1176,13 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
       if (a.effect !== undefined) Object.assign(out, await put(`${c(a)}/atmosphere/effect`, { effect: a.effect }));
       if (a.audioAssetId !== undefined) Object.assign(out, await put(`${c(a)}/atmosphere/audio`, { assetId: a.audioAssetId, volume: a.volume, loop: a.loop }));
       return out;
+    });
+    table('queue_music', 'Add to the music queue, which plays before the playlist: an audio asset (audioAssetId) or a YouTube video id (videoId, with a title; only where the server has YouTube on). at "next" plays it after the current item, "end" (default) last; it never cuts what plays: with nothing playing it starts at once, else the queue follows the current track and the playlist goes on after the queue.', {
+      audioAssetId: z.string().uuid().optional(), videoId: z.string().regex(/^[A-Za-z0-9_-]{11}$/).optional(), title: z.string().max(200).optional(),
+      at: z.enum(['next', 'end']).optional(),
+    }, async (a) => {
+      if ((a.audioAssetId === undefined) === (a.videoId === undefined)) throw new GuardError('Give audioAssetId or videoId, one of them.');
+      return (await post(`${c(a)}/atmosphere/queue`, { assetId: a.audioAssetId, videoId: a.videoId, title: a.title, at: a.at })).state;
     });
     table('update_campaign', 'Change the campaign\'s name, description, status (PREPARATION, COMPLETED or ARCHIVED, between sessions only), whether players may draw, whether a token placed from a creature takes the stat block\'s size (useCreatureSize; off means 1x1), the chat cooldown, or the time-of-day settings (vibeSettings REPLACES the periods: read them first; a period\'s audio is kept but never played).', {
       name: z.string().min(1).max(200).optional(), description: z.string().max(5000).nullable().optional(),

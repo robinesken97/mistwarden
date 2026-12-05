@@ -89,13 +89,22 @@ describe('POST /api/campaigns/:campaignId/youtube/lookup', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it('is the GM’s alone', async () => {
+  it('is the GM’s alone, until the GM lets players add to the queue', async () => {
     expect((await lookup(player, ID)).status).toBe(403);
     expect(fetchSpy).not.toHaveBeenCalled();
+    await prisma.campaign.update({ where: { id: campaignId }, data: { vibeSettings: { atmosphereAudio: { playersMayQueue: true } } } });
+    try {
+      expect((await lookup(player, ID)).body).toEqual({ videoId: ID, title: 'Night Rain' });
+    } finally {
+      await prisma.campaign.update({ where: { id: campaignId }, data: { vibeSettings: {} } });
+    }
   });
 
-  it('is not there while YouTube is switched off', async () => {
+  it('is not there while YouTube is switched off, for a player the GM lets add either', async () => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { vibeSettings: { atmosphereAudio: { playersMayQueue: true } } } });
     process.env.YOUTUBE_ENABLED = 'false';
+    expect((await lookup(player, ID)).status).toBe(404);
+    await prisma.campaign.update({ where: { id: campaignId }, data: { vibeSettings: {} } });
     expect((await lookup(gm, ID)).status).toBe(404);
     delete process.env.YOUTUBE_ENABLED;
     expect((await lookup(gm, ID)).status).toBe(404);
