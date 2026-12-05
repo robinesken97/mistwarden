@@ -133,7 +133,8 @@ export function registerAtmosphereHandlers(io: Server, socket: AuthenticatedSock
   });
 
   /**
-   * ATMOSPHERE.QUEUE — the queue (Mistwarden). { action: 'add', assetId } | { action: 'add', videoId, title? }
+   * ATMOSPHERE.QUEUE — add to, take from, reorder or open the music queue (Mistwarden).
+   * { action: 'add', assetId } | { action: 'add', videoId, title? }
    * with at: 'next' | 'end'; { action: 'remove', itemId }; { action: 'move', itemId, toIndex } (GM);
    * { action: 'players', value } (GM: players may add). Who may do what is checked in changeQueue.
    * Answered with atmosphere.state to the room, or error to the sender.
