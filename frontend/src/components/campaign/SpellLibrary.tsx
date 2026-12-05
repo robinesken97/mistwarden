@@ -24,8 +24,8 @@ import { Input, Select } from '@/components/ui/Input';
 import NoticeText from '@/components/common/NoticeText';
 import { SRD_ATTRIBUTION, SRD_MODIFIED } from '@/constants/gameContentNotices';
 import { SPELL_SCOPE_LABELS, areaInWords, levelInWords, spellScope, type SpellScopeName } from '@/utils/spells';
-import { spellLine, spellSource, spellSymbol } from '@/utils/libraryRowContent';
-import LibraryRow, { useLine2Columns } from './LibraryRow';
+import { LEVEL_WORDS, SCHOOL_WORDS, spellLine, spellSource, spellSymbol, spellType } from '@/utils/libraryRowContent';
+import LibraryRow, { useLibraryColumns } from './LibraryRow';
 import { SymbolDisc } from './TokenSymbol';
 import SpellMarkdownImport from './SpellMarkdownImport';
 import type { SpellInput, SpellSummary } from '@/types/spells';
@@ -105,7 +105,6 @@ function SpellLibraryContent() {
   const [deleteArmed, setDeleteArmed] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
-  const rowsRef = useLine2Columns<HTMLDivElement>();
 
   // Read again each time the library opens, so a spell the GM added reaches a player.
   useEffect(() => {
@@ -113,6 +112,12 @@ function SpellLibraryContent() {
   }, [campaignId, queryClient]);
 
   const spells = useMemo(() => spellsQuery.data ?? [], [spellsQuery.data]);
+  // Every value the columns may show, so a search leaves them where they are.
+  const rowsRef = useLibraryColumns<HTMLDivElement>({
+    line2: [LEVEL_WORDS],
+    types: [...new Set([...SCHOOL_WORDS, ...spells.flatMap((s) => spellType(s.school)?.label ?? [])])],
+    sources: [...new Set(spells.map(spellSource).filter((src) => !src.own).map((src) => src.label))],
+  });
   const shown = useMemo(() => {
     const wanted = search.trim().toLowerCase();
     return spells.filter((s) =>
@@ -227,7 +232,7 @@ function SpellLibraryContent() {
             {isAdmin && <SpellMarkdownImport onChanged={() => void refresh()} />}
           </div>
 
-          <div ref={rowsRef} className="flex-1 overflow-y-auto">
+          <div ref={rowsRef} className="library-rows-typed flex-1 overflow-y-auto">
             {spellsQuery.isLoading && <p className="px-4 py-6 text-sm text-stone-gray">Loading spells...</p>}
             {spellsQuery.isError && <p className="px-4 py-6 text-sm text-danger-ink">{apiErrorMessage(spellsQuery.error) ?? 'Could not load the spells.'}</p>}
             {spellsQuery.isSuccess && spells.length === 0 && (
@@ -241,10 +246,11 @@ function SpellLibraryContent() {
                   key={s.id}
                   name={s.name}
                   source={spellSource(s)}
+                  type={spellType(s.school)}
                   line={spellLine(s)}
                   expanded={openId === s.id}
                   onToggle={() => setOpenId(openId === s.id ? null : s.id)}
-                  symbol={<SymbolDisc {...spellSymbol(s.school)} className="size-[30px]" />}
+                  symbol={<SymbolDisc {...spellSymbol(s.school)} className="size-10" />}
                 >
                   {openId === s.id && campaignId && (
                     <SpellDetails campaignId={campaignId} spell={s}>

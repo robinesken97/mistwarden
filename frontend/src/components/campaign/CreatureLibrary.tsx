@@ -12,8 +12,8 @@
 import { DISPOSITION_PICKED } from '@/utils/tokenColours';
 import { creatureTypeIcon, statBlockIcon } from '@/utils/tokenIcons';
 import TokenSymbol from './TokenSymbol';
-import LibraryRow, { useLine2Columns } from './LibraryRow';
-import { creatureLine, creatureSource } from '@/utils/libraryRowContent';
+import LibraryRow, { useLibraryColumns } from './LibraryRow';
+import { creatureLine, creatureSource, CR_WORDS } from '@/utils/libraryRowContent';
 import { useState, useEffect, useEffectEvent, useCallback, useRef, type RefObject } from 'react';
 import {
   X,
@@ -122,7 +122,8 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
   const [sourceFilter, setSourceFilter] = useState('');
   const [crFilter, setCrFilter] = useState('');
   const [showFilters, setShowFilters] = useState(false);
-  const rowsRef = useLine2Columns<HTMLDivElement>();
+  // Every CR, so the next page or a search leaves line 2's columns where they are; none for a system without ratings.
+  const rowsRef = useLibraryColumns<HTMLDivElement>({ line2: [creatureModel(campaignSystem) === 'printed' ? [] : CR_WORDS] });
   /**
    * Whether to limit the library to this campaign's game system.
    *
@@ -802,13 +803,13 @@ function CreatureRow({
       expanded={isExpanded}
       onToggle={onToggle}
       symbol={creature.imageUrl ? (
-        <FramedPicture src={creature.imageUrl} alt={creature.name} className="size-[30px] rounded-full object-cover shrink-0 border border-moss-green/20" />
+        <FramedPicture src={creature.imageUrl} alt={creature.name} className="size-10 rounded-full object-cover shrink-0 border border-moss-green/20" />
       ) : (
         <TokenSymbol
           icon={creatureTypeIcon(creature.creatureType) ?? statBlockIcon(creature.statBlock) ?? 'person'}
           type="npc"
           disposition={creature.disposition}
-          className="size-[30px]"
+          className="size-10"
         />
       )}
     >

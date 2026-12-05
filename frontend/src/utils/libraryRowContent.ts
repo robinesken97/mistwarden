@@ -1,20 +1,30 @@
 // Added for Mistwarden on 2026-12-05.
 // ============================================
 // What a Library row (components/campaign/LibraryRow.tsx) shows on each tab:
-// the source pill, line 2's bold value and facts, and the symbol with its
-// ring. Creatures: CR | size and type. Spells: level | school | range.
-// Items: kind | rarity. Tokens: plane | who controls it, hidden.
+// the source pill, the type pill (a spell's school, an item's rarity), line
+// 2's bold value and facts, and the symbol with its ring. Creatures: CR |
+// size and type. Spells: level | range. Items: kind | price. Tokens: plane |
+// who controls it, hidden. Plus every value a column may show, so its width
+// does not change with a search (LibraryRow's useLibraryColumns).
 // ============================================
 
 import type { CreatureTemplate, NpcStatBlock } from '@/types';
-import type { ItemSummary } from '@/types/items';
 import type { SpellSummary } from '@/types/spells';
+import { ITEM_KINDS, type ItemSummary } from '@/types/items';
+import { CHALLENGE_RATINGS } from '@/utils/rules/fifthEdition';
+import { priceInBrief } from '@/utils/itemCost';
 import { levelInWords, spellScope } from '@/utils/spells';
 
 /** The source pill: a book's tag in capitals; the campaign's own entry (`own`) has none, its label is for screen readers. */
 export interface RowSource {
   label: string;
   own: boolean;
+}
+
+/** The type pill: its word, in its colour. */
+export interface RowType {
+  label: string;
+  color: string;
 }
 
 /** Line 2: the bold value, then the facts; an empty string leaves its cell empty. */
@@ -63,14 +73,13 @@ export function rangeInBrief(range: string | null | undefined): string {
   return feet ? `${feet[1]} ft` : capital(text);
 }
 
-export function spellLine(s: Pick<SpellSummary, 'level' | 'school' | 'range'>): RowLine {
-  return { value: levelInWords(s.level), facts: [capital(s.school ?? ''), rangeInBrief(s.range)] };
+export function spellLine(s: Pick<SpellSummary, 'level' | 'range'>): RowLine {
+  return { value: levelInWords(s.level), facts: [rangeInBrief(s.range)] };
 }
 
-/** Kind | rarity, whether the campaign changed it (it has no pill to say so) and whether players may see it. */
-export function itemLine(i: Pick<ItemSummary, 'kind' | 'rarity' | 'hidden' | 'campaignId' | 'baseItemId'>): RowLine {
-  const changed = i.campaignId !== null && i.baseItemId !== null;
-  return { value: capital(i.kind), facts: [capital([i.rarity, changed && 'changed here', i.hidden && 'hidden'].filter(Boolean).join(', '))] };
+/** Kind | price; the rarity is the type pill. */
+export function itemLine(i: Pick<ItemSummary, 'kind' | 'costCp'>): RowLine {
+  return { value: capital(i.kind), facts: [priceInBrief(i.costCp)] };
 }
 
 /** Material or Spirit | who controls it ("Player: Ana"), and Hidden. */
@@ -87,22 +96,47 @@ const ICON_URLS: Record<string, string> = Object.fromEntries(
     .map(([path, url]) => [path.slice(path.lastIndexOf('/') + 1, -'.svg'.length), url as string]),
 );
 
+// ── Types: a spell's school, an item's rarity, one colour for its pill and its symbol's ring ──
+
 const GREY = '#8d8b96';
-const SCHOOL_RINGS: Record<string, string> = {
-  abjuration: '#8fd0e8', conjuration: '#5b9be0', divination: '#d9b44a', enchantment: '#d97ab8',
-  evocation: '#e8774a', illusion: '#a99be0', necromancy: '#8fbf5a', transmutation: '#c9a05a',
+const SCHOOL_COLOURS: Record<string, string> = {
+  abjuration: '#5b9be0', conjuration: '#e0c04f', divination: '#8fd0e8', enchantment: '#e07ab8',
+  evocation: '#e8774a', illusion: '#a06ee0', necromancy: '#7fbf5b', transmutation: '#c79a62',
 };
-const RARITY_RINGS: Record<string, string> = {
-  uncommon: '#5bbf7a', rare: '#4f8fe0', 'very rare': '#a66be0', legendary: '#e8954a', artifact: '#e05a4f',
+/** By rarity; '' is a mundane item's (no rarity). */
+const RARITY_COLOURS: Record<string, string> = {
+  '': GREY, common: '#c9c6cf', uncommon: '#5bbf7a', rare: '#4f8fe0', 'very rare': '#a06ee0',
+  legendary: '#e8a23a', artifact: '#e0604f', varies: '#b5b2bd',
 };
 
-/** A spell's symbol and ring by its school; sparkles in grey without one. */
+/** A spell's school as its pill; none without a school, grey for a school the list does not know. */
+export function spellType(school: string | null | undefined): RowType | null {
+  const key = (school ?? '').trim().toLowerCase();
+  return key ? { label: capital(key), color: SCHOOL_COLOURS[key] ?? GREY } : null;
+}
+
+/** An item's rarity as its pill: Mundane without one, grey for a rarity the list does not know. */
+export function itemType(rarity: string | null): RowType {
+  const key = (rarity ?? '').trim().toLowerCase();
+  return { label: key ? capital(key) : 'Mundane', color: RARITY_COLOURS[key] ?? GREY };
+}
+
+/** A spell's symbol by its school (sparkles without one), ringed in its colour. */
 export function spellSymbol(school: string | null | undefined): { src: string; ring: string } {
   const key = (school ?? '').trim().toLowerCase();
-  return { src: ICON_URLS[`spell-${key}`] ?? ICON_URLS.spell, ring: SCHOOL_RINGS[key] ?? GREY };
+  return { src: ICON_URLS[`spell-${key}`] ?? ICON_URLS.spell, ring: spellType(key)?.color ?? GREY };
 }
 
-/** An item's symbol by its kind (a bag for any other), its ring by its rarity (grey for common and mundane). */
+/** An item's symbol by its kind (a bag for any other), ringed in its rarity's colour. */
 export function itemSymbol(kind: string, rarity: string | null): { src: string; ring: string } {
-  return { src: ICON_URLS[`item-${kind}`] ?? ICON_URLS.item, ring: RARITY_RINGS[rarity ?? ''] ?? GREY };
+  return { src: ICON_URLS[`item-${kind}`] ?? ICON_URLS.item, ring: itemType(rarity).color };
 }
+
+// ── Every value a column may show, measured once for the tab (useLibraryColumns) ──
+
+export const CR_WORDS = CHALLENGE_RATINGS.map((cr) => `CR ${cr}`);
+export const LEVEL_WORDS = Array.from({ length: 10 }, (_, level) => levelInWords(level));
+export const KIND_WORDS = ITEM_KINDS.map(capital);
+export const TOKEN_PLANES = ['Material', 'Spirit'];
+export const SCHOOL_WORDS = Object.keys(SCHOOL_COLOURS).map(capital);
+export const RARITY_WORDS = Object.keys(RARITY_COLOURS).map((r) => itemType(r).label);

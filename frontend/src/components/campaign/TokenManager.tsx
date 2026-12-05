@@ -40,9 +40,9 @@ import { tokenControllerStanding } from '@/utils/tokenCopy';
 import { assetNameFrom } from '@/utils/assetName';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import FramedPicture from '@/components/assets/FramedPicture';
-import LibraryRow, { useLine2Columns } from './LibraryRow';
+import LibraryRow, { useLibraryColumns } from './LibraryRow';
 import { TokenSymbolAvatar } from './TokenSymbol';
-import { tokenLine } from '@/utils/libraryRowContent';
+import { TOKEN_PLANES, tokenLine } from '@/utils/libraryRowContent';
 
 // ============================================
 // Constants
@@ -126,7 +126,7 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
   // The form for a new token, behind its button so the list stands at the top.
   const [showAdd, setShowAdd] = useState(false);
   const [openTokenId, setOpenTokenId] = useState<string | null>(null);
-  const rowsRef = useLine2Columns<HTMLUListElement>();
+  const rowsRef = useLibraryColumns<HTMLUListElement>({ line2: [TOKEN_PLANES] });
 
   // Cleared each time the manager opens, as it was when it fetched itself.
   useEffect(() => {
@@ -841,10 +841,10 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
                       <FramedPicture
                         src={token.imageUrl}
                         alt={token.name}
-                        className="size-[30px] rounded-full object-cover shrink-0 border border-moss-green/20"
+                        className="size-10 rounded-full object-cover shrink-0 border border-moss-green/20"
                       />
                     ) : (
-                      <TokenSymbolAvatar token={token} type={token.type} disposition={token.disposition} className="size-[30px]" />
+                      <TokenSymbolAvatar token={token} type={token.type} disposition={token.disposition} className="size-10" />
                     )}
                   >
                     {open && (

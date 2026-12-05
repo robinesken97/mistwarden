@@ -28,9 +28,9 @@ import SlideOver, { SlideOverHeader } from '@/components/ui/SlideOver';
 import { Button, CheckChip, Field, Modal } from '@/components/ui';
 import { Input, Select, Textarea } from '@/components/ui/Input';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
-import LibraryRow, { useLine2Columns } from './LibraryRow';
+import LibraryRow, { useLibraryColumns } from './LibraryRow';
 import { SymbolDisc } from './TokenSymbol';
-import { itemLine, itemSource, itemSymbol } from '@/utils/libraryRowContent';
+import { itemLine, itemSource, itemSymbol, itemType, KIND_WORDS, RARITY_WORDS } from '@/utils/libraryRowContent';
 import { ITEM_KINDS, ITEM_RARITIES, type ItemInput, type ItemSummary } from '@/types/items';
 import { cn } from '@/utils/cn';
 
@@ -80,7 +80,6 @@ function ItemLibraryContent() {
   const [confirming, setConfirming] = useState<{ item: ItemSummary; reset: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
-  const rowsRef = useLine2Columns<HTMLDivElement>();
 
   // Read again each time the tab opens: no event says an item changed.
   useEffect(() => {
@@ -89,6 +88,12 @@ function ItemLibraryContent() {
 
   const items = useMemo(() => itemsQuery.data ?? [], [itemsQuery.data]);
   const rarities = useMemo(() => ITEM_RARITIES.filter((r) => items.some((i) => i.rarity === r)), [items]);
+  // Every value the columns may show, so a search or SHOWN_MAX leaves them where they are.
+  const rowsRef = useLibraryColumns<HTMLDivElement>({
+    line2: [[...new Set([...KIND_WORDS, ...items.map((i) => itemLine(i).value)])], [...new Set(items.map((i) => itemLine(i).facts[0]))]],
+    types: [...new Set([...RARITY_WORDS, ...items.map((i) => itemType(i.rarity).label)])],
+    sources: [...new Set(items.map(itemSource).filter((src) => !src.own).map((src) => src.label))],
+  });
   const shown = useMemo(() => {
     const wanted = search.trim().toLowerCase();
     return items.filter((i) =>
@@ -188,7 +193,7 @@ function ItemLibraryContent() {
         <p role="status" className={cn('mx-4 mt-2 text-xs rounded-sm px-2 py-1', message.ok ? 'text-success-ink bg-success/10' : 'text-danger-ink bg-danger/10')}>{message.text}</p>
       )}
 
-      <div ref={rowsRef} className="flex-1 overflow-y-auto">
+      <div ref={rowsRef} className="library-rows-typed library-rows-priced flex-1 overflow-y-auto">
         {itemsQuery.isLoading && <p className="px-4 py-6 text-sm text-stone-gray">Loading items...</p>}
         {itemsQuery.isError && <p className="px-4 py-6 text-sm text-danger-ink">{apiErrorMessage(itemsQuery.error) ?? 'Could not load the items.'}</p>}
         {itemsQuery.isSuccess && shown.length === 0 && (
@@ -203,10 +208,11 @@ function ItemLibraryContent() {
                 key={i.id}
                 name={i.name}
                 source={itemSource(i)}
+                type={itemType(i.rarity)}
                 line={itemLine(i)}
                 expanded={open}
                 onToggle={() => setOpenId(open ? null : i.id)}
-                symbol={<SymbolDisc {...itemSymbol(i.kind, i.rarity)} className="size-[30px]" />}
+                symbol={<SymbolDisc {...itemSymbol(i.kind, i.rarity)} className="size-10" />}
               >
                 {open && campaignId && (
                   <div className="px-4 pb-3 space-y-2">
@@ -294,8 +300,10 @@ async function saveOverride(campaignId: string, item: ItemSummary, input: ItemIn
 function ItemDescription({ campaignId, item }: { campaignId: string; item: ItemSummary }) {
   // The key LibraryLink's details use, so a sheet and the library share what they read.
   const full = useQuery({ queryKey: ['campaign-item', campaignId, item.id, item.updatedAt], queryFn: () => api.getCampaignItem(campaignId, item.id) });
-  // The row shows kind and rarity; the subtype, value and weight it showed before are here.
+  // The row shows kind, price and rarity; whether the campaign changed it or hides it, the subtype, exact cost and weight are here.
   const extra = [
+    item.campaignId !== null && item.baseItemId !== null && 'Changed here',
+    item.hidden && 'Hidden from players',
     item.subtype,
     item.requiresAttunement && (item.attunementNote ? `Requires attunement ${item.attunementNote}` : 'Requires attunement'),
     item.damage, item.properties.length > 0 && item.properties.join(', '), item.armorClass && `AC ${item.armorClass}`,

@@ -3,24 +3,32 @@
 // LibraryRow: one row of the Library's Creatures, Spells, Items and Tokens
 //
 // A button that opens the row (its details below it, `children`), drawn as a
-// grid: the 30 px symbol | the name over line 2 | a book's source pill,
-// centred on the symbol. The campaign's own entries have no pill, so their
-// name and line 2 run on to the right edge (a screen reader still hears
-// "Campaign"). Line 2: the bold value, then the facts, in columns as wide
-// as the tab's widest value of each (useLine2Columns) but the last, which
-// wraps. Nothing is cut off. The circle reaches from the name's capitals to
-// line 2's baseline on a two-line row and is centred on a longer one
-// (index.css, .library-row). Content per tab: utils/libraryRowContent.ts.
+// grid: the 40 px symbol | the name over line 2 | on Spells and Items the
+// type pill (school, rarity) | a book's source pill. Symbol and pills are
+// centred on the name and line 2. The campaign's own entries have no source
+// pill (a screen reader still hears "Campaign"); on Creatures and Tokens
+// their name and line 2 then run on to the right edge, on Spells and Items
+// the column stays so the type pills line up. Line 2: the bold value, then
+// the facts, each column as wide as the widest value the tab may show
+// (useLibraryColumns), the rest of the line for what is left. Nothing is cut
+// off. Layout: index.css, .library-row. Content per tab:
+// utils/libraryRowContent.ts.
 // ============================================
 
-import { useLayoutEffect, useRef, type ReactNode } from 'react';
-import type { RowLine, RowSource } from '@/utils/libraryRowContent';
+import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react';
+import type { RowLine, RowSource, RowType } from '@/utils/libraryRowContent';
 import { cn } from '@/utils/cn';
+
+const LINE_2 = 'library-row-l2 text-[12.5px] leading-[18px]';
+const TYPE_PILL = 'library-row-type text-[10.5px] leading-4 font-semibold tracking-[.02em]';
+const SOURCE_PILL = 'library-row-source text-xs leading-[18px]';
 
 export interface LibraryRowProps {
   symbol: ReactNode;
   name: string;
   source: RowSource;
+  /** Spells' and Items' type pill; these lists carry the class `library-rows-typed`. */
+  type?: RowType | null;
   line: RowLine;
   expanded: boolean;
   onToggle: () => void;
@@ -29,17 +37,17 @@ export interface LibraryRowProps {
   className?: string;
 }
 
-export default function LibraryRow({ symbol, name, source, line, expanded, onToggle, children, className }: LibraryRowProps) {
+export default function LibraryRow({ symbol, name, source, type, line, expanded, onToggle, children, className }: LibraryRowProps) {
   return (
     <li className={cn('border-t border-ink/12 first:border-t-0', className)}>
       <button type="button" aria-expanded={expanded} onClick={onToggle} className={cn('library-row', source.own && 'library-row-own')}>
         <span className="library-row-symbol">{symbol}</span>
         <span className="library-row-name text-sm leading-5 font-semibold">{name}</span>
-        {source.own ? <span className="sr-only">{source.label}</span> : <span className="library-row-source text-xs leading-[18px]">{source.label}</span>}
-        <span className="library-row-l2 text-[12.5px] leading-[18px]">
-          {/* Each cell's text in a span of its own: the measure reads the text, not the column it sets. */}
-          <b>{line.value && <span>{line.value}</span>}</b>
-          {line.facts.map((fact, i) => <span key={i}>{fact && <span>{fact}</span>}</span>)}
+        {type && <span className={TYPE_PILL} style={{ '--type': type.color } as CSSProperties}>{type.label}</span>}
+        {source.own ? <span className="sr-only">{source.label}</span> : <span className={SOURCE_PILL}>{source.label}</span>}
+        <span className={LINE_2}>
+          <b>{line.value}</b>
+          {line.facts.map((fact, i) => <span key={i}>{fact}</span>)}
         </span>
       </button>
       {children}
@@ -47,29 +55,51 @@ export default function LibraryRow({ symbol, name, source, line, expanded, onTog
   );
 }
 
+/** Every value a tab's columns may show: line 2's fixed columns (the bold one first), and on Spells and Items its pills. */
+export interface LibraryColumns {
+  line2: string[][];
+  types?: string[];
+  sources?: string[];
+}
+
 /**
- * Sets line 2's columns for the rows under the returned ref: each but the
- * last as wide as its widest text there, the last the rest. Measured after
- * every render, so a filtered or longer list is measured again; a list out
- * of sight (or a test's DOM) measures nothing and keeps what it had.
+ * Sets the columns of the rows under the returned ref from every value the
+ * tab may show, not the rows in sight, so a search or the next page leaves
+ * them where they are: line 2's fixed columns (`--library-l2`, the last
+ * column the rest), the type and source pills' (`--library-type`,
+ * `--library-source`). Measured in a hidden copy of the cells, once per set
+ * of values; a list out of sight (or a test's DOM) measures nothing and
+ * tries again on the next render.
  */
-export function useLine2Columns<T extends HTMLElement>() {
+export function useLibraryColumns<T extends HTMLElement>(columns: LibraryColumns) {
   const ref = useRef<T>(null);
+  const measured = useRef('');
+  const key = JSON.stringify(columns);
   useLayoutEffect(() => {
     const root = ref.current;
-    if (!root) return;
-    const widths: number[] = [];
-    let cells = 0;
-    for (const line of root.querySelectorAll('.library-row-l2')) {
-      cells = Math.max(cells, line.children.length);
-      Array.from(line.children).forEach((cell, i) => {
-        const text = cell.firstElementChild;
-        if (text) widths[i] = Math.max(widths[i] ?? 0, Math.ceil(text.getBoundingClientRect().width));
-      });
-    }
-    if (!widths.some((w) => w > 0)) return;
-    const columns = [...Array.from({ length: cells - 1 }, (_, i) => `${widths[i] ?? 0}px`), 'minmax(0,1fr)'].join(' ');
-    if (root.style.getPropertyValue('--library-l2') !== columns) root.style.setProperty('--library-l2', columns);
+    if (!root || measured.current === key) return;
+    const probe = document.createElement('div');
+    probe.className = 'library-row-probe';
+    probe.setAttribute('aria-hidden', 'true');
+    root.append(probe);
+    const widest = (className: string, values: string[], cell?: number) => Math.max(0, ...values.map((value) => {
+      const box = probe.appendChild(document.createElement('span'));
+      box.className = className;
+      // A line 2 with the value in its own cell, so the cell's own rules (bold, right-aligned) apply.
+      const text = cell === undefined ? box : box.appendChild(document.createElement(cell === 0 ? 'b' : 'span'));
+      if (cell) box.prepend(...Array.from({ length: cell - 1 }, () => document.createElement('span')), document.createElement('b'));
+      text.textContent = value;
+      return Math.ceil(text.getBoundingClientRect().width);
+    }));
+    const line2 = columns.line2.map((values, i) => widest(LINE_2, values, i));
+    const type = widest(TYPE_PILL, columns.types ?? []);
+    const source = widest(SOURCE_PILL, columns.sources ?? []);
+    probe.remove();
+    if (!line2.some((w) => w > 0)) return;
+    root.style.setProperty('--library-l2', [...line2.map((w) => `${w}px`), 'minmax(0,1fr)'].join(' '));
+    if (columns.types) root.style.setProperty('--library-type', `${type}px`);
+    if (columns.sources) root.style.setProperty('--library-source', `${source}px`);
+    measured.current = key;
   });
   return ref;
 }
