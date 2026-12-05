@@ -42,6 +42,11 @@ import { ZOOM_STEPS, pageAt, pagesToRender, renderScale } from './pdfPages';
 
 /** Load PDF.js in its own chunk and start opening the document at `url`. */
 async function openPdf(url: string): Promise<PDFDocumentLoadingTask> {
+  // The legacy build still uses these two unpolyfilled (Safari 17.4+); before
+  // that a worker error could leave the viewer loading forever, so fall back.
+  if (typeof (Promise as { withResolvers?: unknown }).withResolvers !== 'function' || typeof (AbortSignal as { any?: unknown }).any !== 'function') {
+    throw new Error('PDF.js needs Safari 17.4 or later');
+  }
   const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
   // The dev server serves the package's files as they are; a build copies
   // the three it needs to fixed names (vite.config.ts, pdfjsFiles).

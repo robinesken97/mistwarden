@@ -175,6 +175,7 @@ describe('a PDF in a browser that will not show it in the frame', () => {
   it.each([
     ['the library cannot open it', () => pdfjs.getDocument.mockReturnValue({ promise: Promise.reject(new Error('no worker')), destroy: vi.fn() })],
     ['its first page cannot be drawn', () => fakePdf(2, 'fails')],
+    ['the browser predates Safari 17.4', () => { fakePdf(2); vi.stubGlobal('AbortSignal', { ...AbortSignal, any: undefined }); }],
   ])('offers a new tab instead when %s', async (_why, setUp) => {
     browserIs(SAFARI);
     setUp();
