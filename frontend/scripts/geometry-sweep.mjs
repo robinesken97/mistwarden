@@ -13,15 +13,15 @@
  * --creds is a JSON file of `<role>Email` / `<role>Password` pairs (gmEmail,
  * gmPassword, anaEmail, …); each role signs in once through the API and its
  * session is reused for every viewport. A viewport is its width, `t` for a
- * touch screen (1440 is 1440x900 with a mouse, 1024t 1024x768 and 390t
- * 390x844 with a finger). --roles defaults to gm and the first other role in
+ * touch screen (1440 is 1440x900 with a mouse, 1024t 1024x768, 768t
+ * 768x1024, 640t 640x960 and 390t 390x844 with a finger). --roles defaults to gm and the first other role in
  * the file. A panel whose tab a layout does not show (Scenes on a phone, GM
  * tabs for a player) is noted and skipped.
  *
  * --panels also takes surfaces that are not a tab's panel (SURFACES below):
  * Tokens (the Token Manager), NoteOpen (the Notes tab with a note open), SceneList (Scenes with its Templates shown, a
- * sheet on a phone too), Creatures, TokenTemplates and Spells (the Library's
- * other panels), Mapmaker (on the scene seed-ui-fixtures.mjs draws, opened to
+ * sheet on a phone too), Creatures, TokenTemplates and Spells (the Library
+ * tab's other panels), Documents (its tab, a tile in ⋯ on a phone), Mapmaker (on the scene seed-ui-fixtures.mjs draws, opened to
  * prepare), SpellArea, SpellAreaPlace and Measure (the map rail's cards),
  * Shortcuts (a Modal), Confirm (a ConfirmDialog), Invite, About and
  * CropAvatar (dialogs with a footer). Each is opened in a browser context of
@@ -83,7 +83,7 @@ if (!args.selftest && (!args.base || !args.creds || !args.campaign)) {
 const creds = args.selftest ? {} : JSON.parse(fs.readFileSync(args.creds, 'utf8'));
 const allRoles = Object.keys(creds).filter((k) => k.endsWith('Email')).map((k) => k.slice(0, -'Email'.length));
 const roles = args.roles ? args.roles.split(',') : ['gm', allRoles.find((r) => r !== 'gm')].filter(Boolean);
-const HEIGHTS = { 1440: 900, 1024: 768, 390: 844 };
+const HEIGHTS = { 1440: 900, 1024: 768, 768: 1024, 640: 960, 390: 844 };
 const viewports = args.viewports.split(',').map((v) => {
   const width = Number.parseInt(v, 10);
   return { name: v, width, height: HEIGHTS[width] ?? 900, touch: v.endsWith('t') };
@@ -314,6 +314,8 @@ async function sweepView(page, touch, root = '#wide-panel') {
     }, root);
     if (!inside) break;
     stops += 1;
+    // WebKit scrolls the focused control into view a frame later: measure after it has.
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
     const f = await page.evaluate(focusRing, root);
     if (f && !seen.has(f.el)) { seen.add(f.el); findings.push(f); }
   }
@@ -406,12 +408,26 @@ const openTab = async (page, name) => {
   const tab = page.getByRole('tab', { name: new RegExp(`^${name}`) }).first();
   if ((await tab.getAttribute('aria-selected')) !== 'true') await tab.click();
 };
-// A Library panel, from the bar's Library menu or, on a phone, the tiles at the top of ⋯.
+// A Library panel, by its tab (Scenes, Library and its sub-tab, Documents) or, on a
+// phone, the tiles at the top of ⋯ (Token Templates through Tokens). Measured is the
+// panel's own region, the innermost of that name: the side panel and the dock's sheet
+// carry the tab's name too.
 const libraryPanel = async (page, tour, name) => {
-  const library = page.getByRole('button', { name: 'Library', exact: true });
-  await ((await library.isVisible()) ? library : page.getByRole('button', { name: 'More', exact: true })).click();
-  await page.locator(`[data-tour="${tour}"]:visible`).first().click();
-  return page.getByRole('region', { name, exact: true }).or(page.getByRole('dialog', { name, exact: true })).first();
+  const tabName = tour === 'tool-maps' ? 'Scenes' : tour === 'documents' ? 'Documents' : 'Library';
+  const tab = page.getByRole('tab', { name: new RegExp(`^${tabName}`) }).first();
+  if (await tab.isVisible()) {
+    if ((await tab.getAttribute('aria-selected')) !== 'true') await tab.click();
+  } else {
+    await page.getByRole('button', { name: 'More', exact: true }).click();
+    await page.locator(`[data-tour="${tour === 'tool-templates' ? 'tool-tokens' : tour}"]:visible`).first().click();
+  }
+  const panel = page.getByRole('region', { name, exact: true }).last();
+  // A player's Library is the Spells alone, with no sub-tabs.
+  if (tabName === 'Library' && (await panel.waitFor(), await page.getByRole('tablist', { name: 'Library' }).count())) {
+    if (tour === 'tool-templates') await page.locator('[data-tour="tool-tokens"]:visible').first().click();
+    await page.locator(`[data-tour="${tour}"]:visible`).first().click();
+  }
+  return panel;
 };
 // The Scenes panel with its Templates shown (seed-ui-fixtures.mjs adds one).
 const scenesWithTemplates = async (page) => {
@@ -437,15 +453,7 @@ const railCard = async (page, name) => {
 };
 const SURFACES = {
   // The Library's Token Manager: in the side panel (wide) or a sheet (compact).
-  Tokens: {
-    roles: ['gm'],
-    open: async (page) => {
-      const library = page.getByRole('button', { name: 'Library', exact: true });
-      await ((await library.isVisible()) ? library : page.getByRole('button', { name: 'More', exact: true })).click();
-      await page.locator('[data-tour="tool-tokens"]:visible').first().click();
-      return page.getByRole('region', { name: 'Token Manager' });
-    },
-  },
+  Tokens: { roles: ['gm'], open: (page) => libraryPanel(page, 'tool-tokens', 'Library') },
   // The map rail's Spell area card, a strip across the map's foot on a phone; Measure shares its frame.
   SpellArea: {
     open: async (page) => {
@@ -480,9 +488,11 @@ const SURFACES = {
   },
   // The Library's Scenes panel (a sheet on a phone, where it has no tab), Templates shown.
   SceneList: { roles: ['gm'], open: scenesWithTemplates },
-  Creatures: { roles: ['gm'], open: (page) => libraryPanel(page, 'tool-creatures', 'Creature Library') },
-  TokenTemplates: { roles: ['gm'], open: (page) => libraryPanel(page, 'tool-templates', 'Token Templates') },
-  Spells: { open: (page) => libraryPanel(page, 'spells', 'Spell Library') },
+  Creatures: { roles: ['gm'], open: (page) => libraryPanel(page, 'tool-creatures', 'Library') },
+  TokenTemplates: { roles: ['gm'], open: (page) => libraryPanel(page, 'tool-templates', 'Library') },
+  Spells: { open: (page) => libraryPanel(page, 'spells', 'Library') },
+  // The Documents tab (a tile in ⋯ on a phone), every member's.
+  Documents: { open: (page) => libraryPanel(page, 'documents', 'Documents') },
   // Mapmaker on the fixture's blank scene, opened to prepare (the table stays where it is):
   // the GM tool stack it heads with a mouse and on a tablet, the strip at the map's foot on a phone.
   Mapmaker: {
@@ -519,10 +529,11 @@ const SURFACES = {
       return page.getByRole('dialog', { name: 'Crop Avatar' });
     },
   },
-  // A Modal with an icon and no footer.
+  // A Modal with an icon and no footer: the bar's button on the wide layout, else in ⋯.
   Shortcuts: {
     open: async (page) => {
-      await page.getByRole('button', { name: 'More', exact: true }).click();
+      const button = page.getByRole('button', { name: 'Keyboard shortcuts', exact: true });
+      if (!(await button.isVisible())) await page.getByRole('button', { name: 'More', exact: true }).click();
       await page.getByRole('button', { name: /shortcuts/i }).click();
       return page.getByRole('dialog', { name: 'Keyboard shortcuts' });
     },

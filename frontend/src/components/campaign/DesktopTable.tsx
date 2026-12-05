@@ -1,11 +1,11 @@
 // ============================================
 // Desktop Table: the campaign table, in each of its four arrangements
 //
-// A slim top bar (back · title · connection · Live · Library ▾ · AI ·
-// As player ▾ · ⋯) over the map, and the panel tabs (Chat, Dice,
-// Initiative, Party, Notes, Gallery, Table, and for the GM Scenes, which
-// shows the Library's Scenes panel; not on a phone, where it stays in ⋯),
-// placed by `layout`:
+// A slim top bar (back · title · connection · Live · the GM's Atmosphere and
+// Settings from tablet width, and on the wide layout everyone's Shortcuts ·
+// AI · As player ▾ · ⋯) over the map, and the panel tabs in groups (Party, Initiative, Dice,
+// Chat │ Notes, Gallery │ the GM's Scenes, Library │ Documents │ Table; on a
+// phone Scenes, Library and Documents stay in ⋯), placed by `layout`:
 //
 // - wide (from 1,024 px): a labelled tab column on the left and the chosen
 //   tab's panel beside it. Tapping the open tab folds the panel to the
@@ -22,8 +22,8 @@
 //   panel opening on the left as on the wide layout.
 //
 // On a phone the bar is slimmer: the session's state is a dot, AI and
-// As player are icons, and Library moves to the top of ⋯, which rises as a
-// sheet. The map's own tools are a rail on its right edge (MapCanvas).
+// As player are icons, and the Library tabs are tiles at the top of ⋯,
+// which rises as a sheet. The map's own tools are a rail on its right edge (MapCanvas).
 //
 // The map, the session panels and the Party content are the page's, drawn
 // once and moved into this arrangement's slots (tableHosts.tsx), so they
@@ -33,10 +33,10 @@
 // the page's too, so its buttons only ask the page to open them.
 // ============================================
 
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import {
-  ArrowLeft, BookOpen, ChevronDown, ChevronLeft, Cloud, Ellipsis, Info, Keyboard, LibraryBig, Map as MapIcon, MonitorCog,
-  PanelLeftClose, PauseCircle, Settings, Signpost, Skull, Sparkles, Stamp, Sun, Swords, Wand, type LucideIcon,
+  ArrowLeft, BookOpen, ChevronDown, ChevronLeft, Cloud, Ellipsis, Info, Keyboard, Map as MapIcon, MonitorCog,
+  PanelLeftClose, PauseCircle, Settings, Signpost, Skull, Sparkles, Sun, Swords, Wand, type LucideIcon,
 } from 'lucide-react';
 import { useLeavePage } from '@/hooks/useLeaveGuard';
 import { nearestDockSnap, useDockPanel, useWidePanel } from '@/hooks/useWidePanel';
@@ -45,13 +45,13 @@ import { useServerConfigQuery } from '@/hooks/queries';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useGameStore } from '@/stores/gameStore';
-import { closeLibrary, useTableChrome, type LibraryPanel } from '@/stores/tableChromeStore';
+import { closeLibrary, fitLibraryToRole, libraryTabPanel, openLibrary, useTableChrome } from '@/stores/tableChromeStore';
 import { useSheet } from '@/components/campaign/compact/BottomSheet';
 import { DisplaySettings, DISPLAY_SETTINGS_LABEL } from '@/components/campaign/DisplaySettings';
 import { startTour } from '@/components/campaign/tour/tourSteps';
 import { type SessionToolKey } from '@/components/campaign/SessionToolbar';
 import { partHoldingFocus, useTableSlot } from '@/components/campaign/tableHosts';
-import { WIDE_TAB_LOOKS, unreadBadge, wideTabsFor, type WideTab } from '@/components/campaign/sessionTabs';
+import { LIBRARY_TABS, WIDE_TAB_GROUP, WIDE_TAB_LOOKS, isSessionTab, tabOfLibrary, unreadBadge, wideTabsFor, type WideTab } from '@/components/campaign/sessionTabs';
 import CampaignInfo from '@/components/campaign/CampaignInfo';
 import AiWriteCard from '@/components/campaign/AiWriteCard';
 import TopBarMenu, { BAR_BUTTON, BAR_BUTTON_ON, MenuRow, MenuSeparator } from '@/components/campaign/TopBarMenu';
@@ -71,9 +71,6 @@ interface DesktopTableProps {
   isOwner: boolean;
   /** Open one of the GM's slide-overs; `settings` is also an owner's way to the settings. */
   onOpenTool: (key: SessionToolKey) => void;
-  onOpenDocuments: () => void;
-  /** The Spell Library, every member's. */
-  onOpenSpells?: () => void;
   onOpenShortcuts: () => void;
   /** Told when the member has left the campaign from Campaign info. */
   onLeft: (revoked: AccessRevoked) => void;
@@ -108,11 +105,6 @@ function StatusChip({ status, dot = false }: { status: CampaignStatus; dot?: boo
 const DOCK_TABS_PHONE = 'calc(57px + env(safe-area-inset-bottom))';
 const DOCK_TABS_TABLET = 'calc(53px + env(safe-area-inset-bottom))';
 
-/** The Library panels' names, for the sheet that shows one on a compact layout. */
-const LIBRARY_NAMES: Record<LibraryPanel, string> = {
-  scenes: 'Scenes', tokens: 'Tokens', creatures: 'Creatures', templates: 'Token Templates', spells: 'Spells',
-};
-
 /** A Library tile at the top of the phone's ⋯ sheet: its icon over a 12 px label, 64 px tall. */
 function LibraryTile({ icon: Icon, label, tour, onSelect }: { icon: LucideIcon; label: string; tour: string; onSelect: () => void }) {
   return (
@@ -133,8 +125,6 @@ export default function DesktopTable({
   campaign,
   isOwner,
   onOpenTool,
-  onOpenDocuments,
-  onOpenSpells,
   onOpenShortcuts,
   onLeft,
 }: DesktopTableProps) {
@@ -162,8 +152,12 @@ export default function DesktopTable({
   const panel = docked ? dock : widePanel;
   const activeTab: WideTab = panel.party ? 'party' : sessionTab;
   const tabKeys = wideTabsFor(isGM, phone);
-  /** The tab that takes the keyboard: Scenes while its panel shows, else the panel's. */
-  const focusTab: WideTab = library === 'scenes' ? 'scenes' : activeTab;
+  /** The tab whose Library panel shows (Scenes, Library, Documents), if any. */
+  const libraryTab = tabOfLibrary(library);
+  /** The tab that takes the keyboard: the Library panel's while one shows (a phone has none for it), else the panel's. */
+  const focusTab: WideTab = libraryTab && tabKeys.includes(libraryTab) ? libraryTab : activeTab;
+  /** The Library panel a tab opens: its own, or the Library tab's last one. */
+  const libraryOf = (tab: WideTab) => (tab === 'scenes' || tab === 'documents' ? tab : libraryTabPanel(isGM));
   /** The panel beside the tabs shows: a tab's, or a Library panel over it. */
   const sideShown = panel.open || library !== null;
 
@@ -174,11 +168,17 @@ export default function DesktopTable({
   }, [panel.open, panel.party, library, setSessionShown]);
   // Another page shows the panels again; set directly, so a switch to the
   // compact layout, which sets its own value, does not read the chat as seen.
-  // A Library panel left open is not open on the next table.
+  // A Library panel left open is not open on the next table; a reload,
+  // which unmounts nothing, shows it again (tableChromeStore remembers it).
   useEffect(() => () => {
     useGameStore.setState({ sessionShown: true });
     closeLibrary();
   }, []);
+
+  // A Library panel remembered from a GM's visit on this device is fitted to a player's role.
+  useEffect(() => {
+    if (userRole) fitLibraryToRole(userRole === 'GM');
+  }, [userRole]);
 
   // Turning between a panel beside the tabs and the dock with the keyboard
   // in the session panels or Party shows that part, so the control stays in
@@ -192,9 +192,9 @@ export default function DesktopTable({
 
   /** Show `tab`, or fold the panel when `tab` is the one open; a folded dock opens at 40 %. */
   const selectTab = (tab: WideTab) => {
-    // Scenes is the Library's panel: pressed again it closes and folds, as an open tab folds.
-    if (tab === 'scenes') {
-      if (library !== 'scenes') { onOpenTool('maps'); return; }
+    // Scenes, Library and Documents show a Library panel: pressed again it closes and folds, as an open tab folds.
+    if (LIBRARY_TABS.includes(tab)) {
+      if (libraryTab !== tab) { openLibrary(libraryOf(tab)); return; }
       closeLibrary();
       if (panel.open) panel.choose({ open: false, party: panel.party });
       return;
@@ -205,7 +205,7 @@ export default function DesktopTable({
       panel.choose({ open: false, party: panel.party });
       return;
     }
-    if (tab !== 'party') setSessionTab(tab);
+    if (isSessionTab(tab)) setSessionTab(tab);
     if (docked && !panel.open) dock.choose({ open: true, party: tab === 'party', size: 'mid' });
     else panel.choose({ open: true, party: tab === 'party' });
   };
@@ -222,10 +222,10 @@ export default function DesktopTable({
     if (target === null) return;
     e.preventDefault();
     const next = tabKeys[target];
-    if (next === 'scenes') onOpenTool('maps');
+    if (LIBRARY_TABS.includes(next)) openLibrary(libraryOf(next));
     else {
       if (library !== null) closeLibrary();
-      if (next !== 'party') setSessionTab(next);
+      if (isSessionTab(next)) setSessionTab(next);
       panel.choose({ open: true, party: next === 'party' });
     }
     document.getElementById(`session-tab-${next}`)?.focus();
@@ -329,10 +329,13 @@ export default function DesktopTable({
     >
       {tabKeys.map((key, index) => {
         const { label, icon: Icon } = WIDE_TAB_LOOKS[key];
-        const shown = key === 'scenes' ? library === 'scenes' : panel.open && library === null && activeTab === key;
+        const shown = libraryTab === key || (panel.open && library === null && activeTab === key);
+        // A thin line where the group changes: play, reading, prep, reference, the table.
+        const newGroup = index > 0 && WIDE_TAB_GROUP[key] !== WIDE_TAB_GROUP[tabKeys[index - 1]];
         return (
+          <Fragment key={key}>
+          {newGroup && <span aria-hidden="true" className={cn('shrink-0 bg-brand/20', layout === 'wide' ? 'mx-2 h-px' : 'my-2 w-px')} />}
           <button
-            key={key}
             type="button"
             id={`session-tab-${key}`}
             data-tour={`tab-${key}`}
@@ -345,8 +348,9 @@ export default function DesktopTable({
             className={cn(
               'relative flex shrink-0 items-center justify-center font-medium whitespace-nowrap transition-colors',
               'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand',
-              layout === 'wide' && 'h-14 flex-col gap-0.5 rounded-[10px] px-1.5 text-xs focus-visible:outline-offset-2',
-              layout === 'tablet' && 'h-13 flex-1 flex-row gap-2 px-1.5 text-sm',
+              // Ten tabs fit a column 768 px tall (an iPad on its side) at 56 px tall, at 48 (still a finger's size) up to 800 px tall.
+              layout === 'wide' && 'h-14 [@media(max-height:50rem)]:h-12 flex-col gap-0.5 rounded-[10px] px-1 text-xs focus-visible:outline-offset-2',
+              layout === 'tablet' && 'h-13 min-w-0 flex-1 flex-col gap-0.5 px-1 text-xs',
               layout === 'phone' && 'h-14 min-w-11 flex-1 flex-col gap-0.5 px-1.5 text-xs',
               layout === 'phone-landscape' && 'h-13 min-w-[3.625rem] flex-col gap-0.5 px-1.5 text-xs',
               shown ? 'bg-brand/15 text-brand-ink font-semibold' : 'text-ink-muted hover:text-ink hover:bg-ink/5',
@@ -354,7 +358,7 @@ export default function DesktopTable({
                 : docked ? 'shadow-[inset_0_3px_0_var(--color-brand)]' : 'shadow-[inset_0_-3px_0_var(--color-brand)]'),
             )}
           >
-            <Icon className={layout === 'tablet' ? 'w-4 h-4' : 'w-5 h-5'} aria-hidden="true" />
+            <Icon className="w-5 h-5" aria-hidden="true" />
             {label}
             {key === 'chat' && unreadChat > 0 && (
               <span
@@ -365,6 +369,7 @@ export default function DesktopTable({
               </span>
             )}
           </button>
+          </Fragment>
         );
       })}
     </nav>
@@ -413,7 +418,7 @@ export default function DesktopTable({
   const sidePanel = (
     <section
       id="wide-panel"
-      aria-label={library ? LIBRARY_NAMES[library] : WIDE_TAB_LOOKS[activeTab].label}
+      aria-label={WIDE_TAB_LOOKS[libraryTab ?? activeTab].label}
       inert={!sideShown || undefined}
       className={cn(
         'relative shrink-0 overflow-hidden border-brand/20 bg-[color-mix(in_srgb,var(--color-surface)_30%,var(--color-canvas))]',
@@ -478,7 +483,7 @@ export default function DesktopTable({
         ref={librarySheetRef}
         role="dialog"
         aria-modal="true"
-        aria-label={LIBRARY_NAMES[library]}
+        aria-label={WIDE_TAB_LOOKS[libraryTab ?? activeTab].label}
         style={{ bottom: tabRows }}
         className="absolute inset-x-0 top-2 z-40 flex flex-col overflow-hidden rounded-t-2xl border-t border-brand/20 bg-surface shadow-[0_-8px_24px_rgb(0_0_0/0.25)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]"
       >
@@ -490,22 +495,7 @@ export default function DesktopTable({
     </>
   );
 
-  // ── Library: a menu in the bar, or tiles at the top of a phone's ⋯ ──
-  const libraryRows = (
-    <>
-      {isGM && (
-        <>
-          <MenuRow icon={MapIcon} label="Scenes" tour="tool-maps" onSelect={() => onOpenTool('maps')} />
-          <MenuRow icon={Swords} label="Tokens" tour="tool-tokens" onSelect={() => onOpenTool('tokens')} />
-          <MenuRow icon={Skull} label="Creatures" tour="tool-creatures" onSelect={() => onOpenTool('creatures')} />
-          <MenuRow icon={Stamp} label="Token Templates" tour="tool-templates" onSelect={() => onOpenTool('templates')} />
-          <MenuSeparator />
-        </>
-      )}
-      {onOpenSpells && <MenuRow icon={Sparkles} label="Spells" tour="spells" onSelect={onOpenSpells} />}
-      <MenuRow icon={BookOpen} label="Documents" tour="documents" onSelect={onOpenDocuments} />
-    </>
-  );
+  // ── On a phone the Library tabs are tiles at the top of ⋯ ──
   const libraryTiles = (
     <div role="group" aria-label="Library" className="px-4 pt-1 pb-2">
       <div className="pb-2 text-xs font-medium text-ink-muted">Library</div>
@@ -515,11 +505,10 @@ export default function DesktopTable({
             <LibraryTile icon={MapIcon} label="Scenes" tour="tool-maps" onSelect={() => onOpenTool('maps')} />
             <LibraryTile icon={Swords} label="Tokens" tour="tool-tokens" onSelect={() => onOpenTool('tokens')} />
             <LibraryTile icon={Skull} label="Creatures" tour="tool-creatures" onSelect={() => onOpenTool('creatures')} />
-            <LibraryTile icon={Stamp} label="Token Templates" tour="tool-templates" onSelect={() => onOpenTool('templates')} />
           </>
         )}
-        {onOpenSpells && <LibraryTile icon={Sparkles} label="Spells" tour="spells" onSelect={onOpenSpells} />}
-        <LibraryTile icon={BookOpen} label="Documents" tour="documents" onSelect={onOpenDocuments} />
+        <LibraryTile icon={Sparkles} label="Spells" tour="spells" onSelect={() => openLibrary('spells')} />
+        <LibraryTile icon={BookOpen} label="Documents" tour="documents" onSelect={() => openLibrary('documents')} />
       </div>
     </div>
   );
@@ -574,10 +563,24 @@ export default function DesktopTable({
         <span className="min-w-1 flex-1" />
         {layout === 'phone-landscape' && tabs}
 
-        {!phone && (
-          <TopBarMenu label="Library" icon={LibraryBig} text="Library" tour="library" align={isGM ? 'left' : 'right'}>
-            {libraryRows}
-          </TopBarMenu>
+        {/* What has room leaves ⋯ for the bar (points 28 and 11: the space before it is a spacer, nothing reserved):
+            the GM's Atmosphere and Settings from tablet width, named on the wide layout, and Shortcuts there. */}
+        {isGM && !phone && (
+          <>
+            <button type="button" data-tour="tool-atmosphere" onClick={() => onOpenTool('atmosphere')} aria-label="Atmosphere" title="Atmosphere" className={BAR_BUTTON}>
+              <Cloud className="w-4 h-4" aria-hidden="true" />
+              {layout === 'wide' && 'Atmosphere'}
+            </button>
+            <button type="button" data-tour="tool-settings" onClick={() => onOpenTool('settings')} aria-label="Campaign Settings" title="Campaign Settings" className={BAR_BUTTON}>
+              <Settings className="w-4 h-4" aria-hidden="true" />
+              {layout === 'wide' && 'Settings'}
+            </button>
+          </>
+        )}
+        {layout === 'wide' && (
+          <button type="button" onClick={onOpenShortcuts} aria-label="Keyboard shortcuts" title="Keyboard shortcuts" className={BAR_BUTTON}>
+            <Keyboard className="w-4 h-4" aria-hidden="true" />
+          </button>
         )}
 
         {aiOffered && (
@@ -636,12 +639,16 @@ export default function DesktopTable({
                 <>
                   {/* Mapmaker, where the map offers it, is the map's own row (MapCanvas). */}
                   <span ref={mapmakerSlot} className="contents" />
-                  <MenuRow icon={Cloud} label="Atmosphere" tour="tool-atmosphere" onSelect={() => onOpenTool('atmosphere')} />
-                  <MenuRow icon={Settings} label="Campaign Settings" tour="tool-settings" onSelect={() => onOpenTool('settings')} />
+                  {phone && (
+                    <>
+                      <MenuRow icon={Cloud} label="Atmosphere" tour="tool-atmosphere" onSelect={() => onOpenTool('atmosphere')} />
+                      <MenuRow icon={Settings} label="Campaign Settings" tour="tool-settings" onSelect={() => onOpenTool('settings')} />
+                    </>
+                  )}
                 </>
               )}
-              {(isGM || isOwner) && <MenuSeparator />}
-              <MenuRow icon={Keyboard} label={phone ? 'Shortcuts' : 'Keyboard shortcuts'} onSelect={onOpenShortcuts} />
+              {(isOwner && !isGM || isGM && phone) && <MenuSeparator />}
+              {layout !== 'wide' && <MenuRow icon={Keyboard} label={phone ? 'Shortcuts' : 'Keyboard shortcuts'} onSelect={onOpenShortcuts} />}
               <MenuRow icon={Signpost} label="Tour" tour="tour-button" onSelect={startTour} />
               <MenuRow icon={MonitorCog} label={DISPLAY_SETTINGS_LABEL} tour="display" more keepOpen expanded={false} onSelect={() => setMoreView('display')} />
               <MenuRow icon={Info} label="Campaign info" more onSelect={() => setInfoOpen(true)} />

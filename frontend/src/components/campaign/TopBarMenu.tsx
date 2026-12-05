@@ -1,6 +1,6 @@
 // ============================================
 // The wide layout's top bar: its buttons, and the lists they open
-// (Library ▾, As player ▾, ⋯).
+// (As player ▾, ⋯).
 //
 // A list is a popover of buttons under its button, 240 px wide: it closes
 // on a press outside it, on Escape (the keys go back to its button) and

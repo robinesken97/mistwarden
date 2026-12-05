@@ -58,7 +58,7 @@ vi.mock('@/components/campaign/TableRefusals', nothing);
 vi.mock('@/components/campaign/CreatureLibrary', nothing);
 vi.mock('@/components/campaign/TokenTemplateLibrary', nothing);
 vi.mock('@/components/campaign/CampaignSettingsModal', nothing);
-vi.mock('@/components/documents/CampaignDocumentsModal', nothing);
+vi.mock('@/components/documents/CampaignDocumentsPanel', nothing);
 vi.mock('@/components/campaign/SessionPanels', nothing);
 vi.mock('@/components/campaign/SessionToolbar', nothing);
 vi.mock('@/components/ConnectionStatus', nothing);
@@ -82,7 +82,7 @@ it('gives the tabs 56 pixels and the bar a finger its 44 and a mouse its 40', ()
   expect(tabs.length).toBeGreaterThan(0);
   for (const tab of tabs) expect(classes(tab)).toContain('h-14');
 
-  for (const name of ['Dashboard', 'Library', 'More']) {
+  for (const name of ['Dashboard', 'Keyboard shortcuts', 'More']) {
     expect(classes(screen.getByRole('button', { name })), name).toEqual(expect.arrayContaining(['h-10', 'pointer-coarse:h-11']));
   }
   // Drawn 40 px, so its icon sits 16 px from the edge as the title does; a finger gets 44 (touch-hit).

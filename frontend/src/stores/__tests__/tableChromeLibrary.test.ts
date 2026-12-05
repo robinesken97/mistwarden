@@ -1,0 +1,52 @@
+// Added for Mistwarden on 2026-12-05.
+import { describe, it, expect, beforeEach } from 'vitest';
+import { LIBRARY_KEY, closeLibrary, fitLibraryToRole, openLibrary, storedLibrary, useTableChrome } from '@/stores/tableChromeStore';
+
+const reload = () => useTableChrome.setState(storedLibrary());
+
+beforeEach(() => {
+  window.localStorage.clear();
+  useTableChrome.setState({ library: null, libraryTab: null });
+});
+
+describe('the remembered Library panel', () => {
+  it('comes back after a reload, with the Library tab it was on', () => {
+    openLibrary('templates');
+    useTableChrome.setState({ library: null, libraryTab: null });
+    reload();
+    expect(useTableChrome.getState()).toMatchObject({ library: 'templates', libraryTab: 'templates' });
+    openLibrary('documents');
+    reload();
+    expect(useTableChrome.getState()).toMatchObject({ library: 'documents', libraryTab: 'templates' });
+    closeLibrary();
+    reload();
+    expect(useTableChrome.getState()).toMatchObject({ library: null, libraryTab: 'templates' });
+  });
+
+  it('is none for anything it cannot read or that names no panel', () => {
+    for (const saved of ['{', '"tokens"', 'null', '{"library":"maps","libraryTab":"scenes"}', '{"library":42}']) {
+      window.localStorage.setItem(LIBRARY_KEY, saved);
+      expect(storedLibrary()).toEqual({ library: null, libraryTab: null });
+    }
+  });
+
+  it("gives a player the Spells for a GM's Creatures on this device, and keeps them for the GM", () => {
+    openLibrary('creatures');
+    reload();
+    fitLibraryToRole(true);
+    expect(useTableChrome.getState()).toMatchObject({ library: 'creatures', libraryTab: 'creatures' });
+    fitLibraryToRole(false);
+    expect(useTableChrome.getState()).toMatchObject({ library: 'spells', libraryTab: 'spells' });
+    expect(storedLibrary()).toEqual({ library: 'spells', libraryTab: 'spells' });
+  });
+
+  it("closes a GM's Scenes for a player and keeps Documents, which are everyone's", () => {
+    openLibrary('tokens');
+    openLibrary('scenes');
+    fitLibraryToRole(false);
+    expect(useTableChrome.getState()).toMatchObject({ library: null, libraryTab: 'spells' });
+    openLibrary('documents');
+    fitLibraryToRole(false);
+    expect(useTableChrome.getState().library).toBe('documents');
+  });
+});

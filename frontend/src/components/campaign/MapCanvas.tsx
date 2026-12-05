@@ -4296,6 +4296,11 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         if (!isGM) return false;
         if (!e.repeat) setGmMarkersShown(!gmMarkersShown());
         break;
+      case 'lighting':
+        // Only where the Grid card offers it: a map with dynamic lighting.
+        if (!isGM || !currentMap?.lightingEnabled) return false;
+        if (!e.repeat) setGmLightingPreview(!gmLightingPreview());
+        break;
       case 'shortcuts':
         if (!onShowShortcuts) return false;
         if (!e.repeat) onShowShortcuts();
@@ -5283,10 +5288,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       <Binary label="Grid" off="Hidden" on="Shown" value={showGrid} onChange={setShowGrid} />
       {isGM && (<>
         <Binary label="Markers" off="Hidden" on="Shown" value={gmMarkers} onChange={setGmMarkersShown} />
-        <Help>Walls and lights. Doors always show, and a wall or light tool shows its own.</Help>
+        <Help>Walls and lights (W). Doors always show, and a wall or light tool shows its own.</Help>
         {currentMap?.lightingEnabled && (<>
           <Binary label="Lighting preview" value={gmLightPreviewOn} onChange={setGmLightingPreview} />
-          <Help>The map as its lights fall, without the fog tint.</Help>
+          <Help>The map as its lights fall, without the fog tint (V).</Help>
         </>)}
       </>)}
       {placeFreelyOffered && (<>

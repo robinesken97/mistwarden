@@ -121,7 +121,7 @@ const NOTE_TEXT = [
   '- Practice Hero is a sample 5E character with darkvision.',
   '- The courtyard holds one spell area of each element, named after it, to see how each looks; the two on the east wall reach into the fog. Erase them from the AoE tool.',
   '',
-  'The second scene, Practice wilds (Library › Scenes), has a hex grid and:',
+  'The second scene, Practice wilds (the Scenes tab), has a hex grid and:',
   '- Practice Hero riding a horse: move either and both go.',
   '- A Lurking Bandit hidden from the players, a Shape in the Reeds they see without its name or picture, and a Hooded Stranger whose name they do not see.',
   '- A Supply Chest, an object token; a Wounded Guard who is poisoned and prone, with temporary hit points; a Torchbearer carrying a light.',
@@ -129,7 +129,7 @@ const NOTE_TEXT = [
   '- Drawings of every kind (one only you see) and spell areas of the other shapes.',
   '- Try As player in the top bar to see the scene as the table does.',
   '',
-  'Also here: Template: river camp under Scenes, to make a scene from; Session 0 with notes under Table › Past Sessions (Session on a phone); the Practice handbook under Library › Documents; two gallery folders; the Bandit and Campfire token templates; the Dusk vibe and falling leaves under Atmosphere.',
+  'Also here: Template: river camp under Scenes, to make a scene from; Session 0 with notes under Table › Past Sessions (Session on a phone); the Practice handbook under the Documents tab; two gallery folders; the Bandit and Campfire token templates; the Dusk vibe and falling leaves under Atmosphere.',
   '',
   'To try things with a player, invite a second account, then reset the campaign: the reset gives that player the Scout on the courtyard and Practice Hero and the Horse in the wilds, shows them the Sketch of the wilds and whispers to them in the chat.',
   '',
@@ -545,9 +545,9 @@ const SESSION_NOTES = [
   'Next time: the woods east of the river.',
 ].join('\n');
 
-/** Two token templates for Library › Token Templates: a creature and an object. */
+/** Two token templates for Library › Tokens › Templates: a creature and an object. */
 const TOKEN_TEMPLATES = [
-  { name: 'Bandit', type: 'npc', disposition: 'hostile', hp: { current: 11, max: 11, temp: 0 }, notes: 'A sample token template: place it from Library › Token Templates.' },
+  { name: 'Bandit', type: 'npc', disposition: 'hostile', hp: { current: 11, max: 11, temp: 0 }, notes: 'A sample token template: place it from Library › Tokens › Templates.' },
   { name: 'Campfire', type: 'object', notes: 'An object template: no hit points, no initiative.' },
 ];
 

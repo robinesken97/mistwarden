@@ -164,8 +164,8 @@ A tabbed panel — click a tab to switch between:
 The top bar shows:
 - **Dashboard** (back), the campaign name, a **Live**, **Paused** or **Inactive** chip, and a sun icon when a vibe is set
 - A connection status, only while the page is connecting or disconnected, with **Retry**
-- **Library ▾**, with **Spells** and **Documents**: the rulebooks and handouts your GM has shared with this campaign are under **Documents**
-- **⋯**, with **Keyboard shortcuts** (every key the map takes: see [Keyboard Shortcuts](#keyboard-shortcuts)), **Tour** (a guided tour of your token, the dice, your character sheet and the chat: see [The guided tour](#the-guided-tour)), **Display on this device** and **Campaign info**
+- **Keyboard shortcuts**, a keyboard icon on a wide screen (every key the map takes: see [Keyboard Shortcuts](#keyboard-shortcuts))
+- **⋯**, with **Tour** (a guided tour of your token, the dice, your character sheet and the chat: see [The guided tour](#the-guided-tour)), **Display on this device** and **Campaign info**; on a tablet or phone it also holds **Keyboard shortcuts**
 
 *Screenshot pending — Campaign header with status indicators.*
 
@@ -173,7 +173,7 @@ The top bar shows:
 
 On a screen 1,024 pixels wide or more (an iPad held sideways, a laptop, a desktop) the page has the top bar above, a column of tabs on the left and the map with its rail of tools on the right.
 
-- The tabs are **Chat**, **Dice**, **Initiative**, **Party**, **Notes**, **Gallery** and **Table**. A tab opens its panel beside the column.
+- The tabs are **Party**, **Initiative**, **Dice**, **Chat** │ **Notes**, **Gallery** │ **Library** │ **Documents** │ **Table**, set in groups with thin lines between. A tab opens its panel beside the column. **Library** is the Spell Library; **Documents** holds the rulebooks and handouts your GM has shared with this campaign.
 - Press the open tab again, or the panel's fold button, to fold the panel away and give the map the room. It starts folded under 1,280 pixels and open from 1,280; your device remembers your choice.
 - The rail on the map's right edge has **Zoom out**, the zoom level, **Zoom in**, **Fit map**, **Grid**, **Measure**, **Spell area**, **Ping** and **Draw**. On a short screen it becomes two columns.
 - **Grid** opens a small panel beside the rail; **Draw** opens its tools in a card left of the rail.
@@ -182,7 +182,7 @@ On a screen 1,024 pixels wide or more (an iPad held sideways, a laptop, a deskto
 
 ### On a phone
 
-On a phone, on a tablet held upright and in a browser window narrower than 1,024 pixels, the map fills the screen under the same top bar, and the seven tabs (**Chat**, **Dice**, **Initiative**, **Party**, **Notes**, **Gallery**, **Table**) sit in a dock along the bottom, folded to their row. Tap a tab and its panel rises over the foot of the map, to 40 % of the screen; tap it again, or its **⌄**, to fold it. Drag the bar at the top of the panel up for more room (60 % on a tablet, the whole screen on a phone) or down to fold it. Your device remembers how you left it. A number on **Chat** counts the messages that came in while it was folded.
+On a phone, on a tablet held upright and in a browser window narrower than 1,024 pixels, the map fills the screen under the same top bar, and the tabs sit in a dock along the bottom (on a tablet **Party**, **Initiative**, **Dice**, **Chat**, **Notes**, **Gallery**, **Library**, **Documents**, **Table**; on a phone those seven without **Library** and **Documents**, which stay in **⋯**), folded to their row. Tap a tab and its panel rises over the foot of the map, to 40 % of the screen; tap it again, or its **⌄**, to fold it. Drag the bar at the top of the panel up for more room (60 % on a tablet, the whole screen on a phone) or down to fold it. Your device remembers how you left it. A number on **Chat** counts the messages that came in while it was folded.
 
 On a phone the top bar is slimmer: **Live** is a dot, and **⋯** rises as a sheet with **Spells** and **Documents** at its top. The map's rail on the right keeps eight cells: the zoom (tap it to fit the map; pinch to zoom), **Grid**, **Measure**, **Spell area**, **Ping** and **Draw**. **Draw** opens its tools in a strip above the dock. Press and hold your token for its menu, which rises from the bottom of the screen. Turn the phone on its side and the tabs move into the top bar, with a panel opening on the left. See [The campaign page on a phone or tablet](USER_GUIDE.md#the-campaign-page-on-a-phone-or-tablet) for the whole of it.
 
@@ -194,7 +194,7 @@ To open Mistwarden from your phone's home screen like an app, full screen, see [
 
 ### Rulebooks and Handouts
 
-Choose **Library ▾ › Documents** in the top bar to see what your GM has shared with the campaign: a rulebook, a page of house rules, a handout for the scene. **Read** opens it in a full-screen reader over the map, and the arrow beside it opens it in a new browser tab, handy for keeping the rules up on a second screen while you play. Only Firefox on a computer shows a PDF inside the reader. In Chrome, Edge, Safari and on a phone the reader offers **Open this PDF in a new tab** instead, as the arrow does.
+Open the **Documents** tab (on a phone **⋯ › Documents**) to see what your GM has shared with the campaign: a rulebook, a page of house rules, a handout for the scene. **Read** opens it in a full-screen reader over the map, and the arrow beside it opens it in a new browser tab, handy for keeping the rules up on a second screen while you play. Only Firefox on a computer shows a PDF inside the reader. In Chrome, Edge, Safari and on a phone the reader offers **Open this PDF in a new tab** instead, as the arrow does.
 
 You can read everything on that list and nothing that is not on it. Sharing is the GM's to do, so if a rulebook you expected is missing, ask them. If your GM edits a shared document, you see the new text the next time you open it.
 
@@ -777,7 +777,7 @@ The campaign card on the dashboard calls a **Live** campaign **Active**.
 
 ### Keyboard Shortcuts
 
-On the map, once you've clicked it. Press `?` on the map, or choose **⋯ › Keyboard shortcuts**, to see this list on screen. It shows the keys that do something for you; the GM's also has the wall, undo and Mapmaker keys.
+On the map, once you've clicked it. Press `?` on the map, or press the keyboard button in the top bar (on a tablet or phone **⋯ › Keyboard shortcuts**), to see this list on screen. It shows the keys that do something for you; the GM's also has the wall, undo and Mapmaker keys.
 
 | Action | Shortcut |
 |--------|---------|

@@ -18,7 +18,6 @@ import {
   Plus,
   Upload,
   Check,
-  X,
 } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useGameStore, useTokenListIgnoringMovement } from '@/stores/gameStore';
@@ -28,8 +27,8 @@ import { AssetType, AssetScope, TokenLayer, TokenType, TokenDisposition } from '
 import { gmTokenControls } from '@/utils/gmTokenMenu';
 import { apiErrorMessage } from '@/utils/errors';
 import Button from '@/components/ui/Button';
-import SlideOver, { useSlideOverTitleId } from '@/components/ui/SlideOver';
-import { IconButton, ListRow, PanelHeader, SectionHeader, Select } from '@/components/ui';
+import SlideOver, { SlideOverHeader } from '@/components/ui/SlideOver';
+import { IconButton, ListRow, SectionHeader, Select } from '@/components/ui';
 import AssetGrid from '@/components/assets/AssetGrid';
 import { ASSET_TILE_CHECK, ASSET_TILE_PICKED, assetTileClass } from '@/components/assets/assetTile';
 import TokenVisionField, { squaresForFeet, useSheetDarkvisionFeet } from './TokenVisionField';
@@ -375,7 +374,7 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
       onClose={onClose}
       className="max-w-sm bg-paper-white shadow-2xl flex h-full flex-col overflow-hidden"
     >
-      <TokenManagerHeader onClose={onClose} />
+      <SlideOverHeader title="Token Manager" />
 
       {/* Body; its scroll padding keeps a focused field's ring in view at the edges. */}
       <div className="min-h-0 flex-1 overflow-y-auto scroll-py-u8 p-u16 space-y-u24">
@@ -968,28 +967,5 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
       onCancel={() => setTokenToRemove(null)}
     />
     </>
-  );
-}
-
-/** The panel's header, as the tab panels': its heading names the slide-over, and its X folds it as theirs does. */
-function TokenManagerHeader({ onClose }: { onClose: () => void }) {
-  return (
-    <PanelHeader
-      title="Token Manager"
-      titleId={useSlideOverTitleId()}
-      actions={
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close"
-          title="Close"
-          // 40 px drawn, as PanelHeader expects (its icon 16 px from the edge); a finger gets 44 (touch-hit).
-          // A compact layout's sheet (finger-controls) draws it 44 px: 2 px further out keeps the icon there.
-          className="touch-hit in-[.finger-controls]:-mr-0.5 inline-flex size-10 shrink-0 items-center justify-center rounded-xl text-ink-muted hover:text-ink hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-brand"
-        >
-          <X className="w-4 h-4" aria-hidden="true" />
-        </button>
-      }
-    />
   );
 }

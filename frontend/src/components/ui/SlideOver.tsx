@@ -50,6 +50,12 @@ const SlideOverContext = createContext<SlideOverContextValue | null>(null);
  */
 export const InPanelContext = createContext(false);
 
+/**
+ * In the campaign page's Library tab: the title its panels' headers show in
+ * place of their own, and the sub-tabs drawn under it (LibraryTabs).
+ */
+export const PanelTabsContext = createContext<{ title: string; tabs: ReactNode } | null>(null);
+
 function useSlideOver(part: string): SlideOverContextValue {
   const value = useContext(SlideOverContext);
   if (!value) throw new Error(`${part} must be inside a SlideOver`);
@@ -217,9 +223,11 @@ export function SlideOverClose({ className, iconClassName = 'w-5 h-5', title }: 
  */
 export function SlideOverHeader({ title, count, countLabel }: { title: string; count?: number; countLabel?: string }) {
   const { titleId, close } = useSlideOver('SlideOverHeader');
+  const tabbed = useContext(PanelTabsContext);
   return (
+    <>
     <PanelHeader
-      title={title}
+      title={tabbed?.title ?? title}
       titleId={titleId}
       count={count}
       countLabel={countLabel}
@@ -236,5 +244,7 @@ export function SlideOverHeader({ title, count, countLabel }: { title: string; c
         </button>
       }
     />
+    {tabbed?.tabs}
+    </>
   );
 }

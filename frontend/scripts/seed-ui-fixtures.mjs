@@ -14,7 +14,8 @@
  * one among them; chat messages and a whisper; a combat with combatants; GM
  * notes (one long) and a player's own note; three scenes (a blank one drawn
  * here, which offers Mapmaker; one with a long title) and a scene template;
- * two creatures, two token templates and a spell for the Library; and dice rolls that stress the dice log
+ * two creatures, two token templates and a spell for the Library; a campaign
+ * document with a long name; and dice rolls that stress the dice log
  * (a long roller name and purpose, many dice, a d20 crit and fumble, a
  * secret roll), and one roll of each kind the log colours: advantage,
  * disadvantage, a natural 20 and 1 on one d20, a d100, a long label, a hidden
@@ -242,6 +243,13 @@ const SPELL = 'Fixture: the lantern-keeper\u2019s drifting ward';
 if (!spells.some((s) => s.name === SPELL)) {
   await gm.call('POST', `${C}/spells`, { data: { name: SPELL, level: 2 } });
   done.push('spell');
+}
+
+// ── Documents: one the campaign owns, with a long name, for the Documents tab ──
+const DOCUMENT = 'Fixture: the ferryman\u2019s ledger of every crossing since the spring flood';
+if (!(await gm.call('GET', `${C}/documents`)).documents.some((d) => d.name === DOCUMENT)) {
+  await gm.call('POST', '/api/assets/documents', { data: { name: DOCUMENT, format: 'md', content: '# Crossings\n\n- Spring: the bell taken.\n- Summer: the lantern-keeper gone.\n', scope: 'CAMPAIGN', campaignId: args.campaign } });
+  done.push('document');
 }
 
 // ── Dice: rolls that stress the dice log ──

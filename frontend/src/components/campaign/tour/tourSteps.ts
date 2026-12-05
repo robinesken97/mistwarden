@@ -4,10 +4,10 @@
  * step finds what it points at, and where the tour's place is kept.
  *
  * A step points at an anchor, an element marked `data-tour="…"`. It names
- * its anchors in order, as each layout has its own (the top bar's Library
- * row, a phone's Library tile in ⋯), and the first one on screen is the one
- * shown. One that sits in something closed (a folded panel, the GM's tool
- * stack, Library ▾, ⋯)
+ * its anchors in order, as each layout has its own (the Library tab's Tokens
+ * sub-tab, a phone's Library tile in ⋯), and the first one on screen is the
+ * one shown. One that sits in something closed (a folded panel, the GM's tool
+ * stack, the Library tab, ⋯)
  * names the anchors that open it, its openers, as a chain: the deepest one
  * on screen is pressed, then the ones after it. An opener already open
  * (aria-expanded or aria-selected) is not pressed, as every one of them is
@@ -58,8 +58,8 @@ const MAP_TOOLS = ['gm-tools'];
 // The panel tabs: a column, the dock's row or the top bar's row.
 const RAIL = (tab: string) => [`tab-${tab}`];
 const PARTY = ['tab-party'];
-// Library ▾ in the top bar, or on a phone its tiles at the top of ⋯.
-const LIBRARY = ['more-menu', 'library'];
+// The Library tab, or on a phone its tiles at the top of ⋯.
+const LIBRARY = ['more-menu', 'tab-library'];
 const MORE_MENU = ['more-menu'];
 
 const END: TourStep = {
@@ -120,7 +120,7 @@ export const GM_TOUR: readonly TourStep[] = [
   {
     id: 'tokens',
     title: 'Tokens',
-    body: 'Library › Tokens puts tokens on the map: a picture, a size, a player character or an NPC, shown or hidden. Creatures and Token Templates, also in Library, add ready-made ones.',
+    body: 'The Library tab’s Tokens puts tokens on the map: a picture, a size, a player character or an NPC, shown or hidden. Creatures, and Templates under Tokens, add ready-made ones.',
     task: 'Open Library › Tokens and look through its choices.',
     targets: ['tool-tokens'],
     openers: LIBRARY,

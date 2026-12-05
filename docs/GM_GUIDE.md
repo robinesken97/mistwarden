@@ -46,7 +46,7 @@ Click **Create Campaign** and you're taken directly to the campaign page.
 
 ### Campaign Settings
 
-Once inside the campaign, choose **Campaign Settings** in the **⋯** menu of the top bar to open the Campaign Settings panel. It has four tabs:
+Once inside the campaign, choose **Settings** in the top bar (an icon on a tablet; on a phone **⋯ › Campaign Settings**) to open the Campaign Settings panel. It has four tabs:
 
 - **General** — the **Campaign Name** and **Description**, saved with **Save Changes**; **Players may draw**, on in every campaign until you turn it off and saved as soon as you switch it (see [Drawing on the map](#drawing-on-the-map)); **Creature size from stat block**, **Off** or **On**, off at first and saved as soon as you switch it (see [Creature size](#creature-size)); and **Export Campaign** (see [Exporting a Campaign](#exporting-a-campaign))
 - **Chat** — **Enable message cooldown**, off by default, makes everyone in the chat, you included, wait between messages, for the **Cooldown duration** you set (1 to 300 seconds). While someone waits, a line under their chat box counts down, such as "Wait 5s before sending another message"
@@ -57,7 +57,7 @@ Once inside the campaign, choose **Campaign Settings** in the **⋯** menu of th
 
 Campaign Settings and the other side panels, Spirit Layer, Atmosphere and the token editor, close the same way: press **Escape**, click **Close** (the **×** at the top of the panel, at least 44 pixels square on a phone or a tablet) or click outside the panel. While one is open, Tab moves only among its controls. A window a panel opens, such as **Invite Player**, closes alone on Escape and leaves the panel open.
 
-The Library panels, **Scenes**, **Tokens**, **Creatures**, **Token Templates** and **Spells**, open in the panel beside the tab column on a wide screen, where the map and the tabs stay usable: **Escape** inside the panel or its **×** closes it, and the tab that was open shows again; pressing a tab shows that tab. On a tablet or a phone they open as a sheet over the map, which also closes on a tap above it or the browser's Back.
+The **Scenes**, **Library** (**Tokens** with **Manager** and **Templates**, **Creatures**, **Spells**) and **Documents** panels open in the panel beside the tab column on a wide screen, where the map and the tabs stay usable: **Escape** inside the panel or its **×** closes it, and the tab that was open shows again; pressing a tab shows that tab, and pressing **Library** again closes it (it reopens on the sub-tab you used last). On a tablet or a phone they open as a sheet over the map, which also closes on a tap above it or the browser's Back.
 
 ### The guided tour
 
@@ -69,9 +69,9 @@ In a campaign of your own the tour only explains. In your practice campaign each
 
 On a screen 1,024 pixels wide or more (an iPad held sideways, a laptop, a desktop) the campaign page has three parts. Narrower screens keep the top bar and map and put the tabs in a dock (see [On a phone](#on-a-phone)).
 
-- **Top bar:** **Dashboard**, the campaign's title, the **Live**, **Paused** or **Inactive** chip and a sun icon when a vibe is set. A connection status shows only while it connects or is down, with **Retry**. On the right: **Library ▾** (**Scenes**, **Tokens**, **Creatures**, **Token Templates**, **Spells**, **Documents**), **AI** (when the server has an AI set up), **As player ▾** (while the map has dynamic lighting or fog of war on) and **⋯** (**Mapmaker**, **Atmosphere**, **Campaign Settings**, **Keyboard shortcuts**, **Tour**, **Display on this device**, **Campaign info**).
+- **Top bar:** **Dashboard**, the campaign's title, the **Live**, **Paused** or **Inactive** chip and a sun icon when a vibe is set. A connection status shows only while it connects or is down, with **Retry**. On the right: **AI** (when the server has an AI set up), **As player ▾** (while the map has dynamic lighting or fog of war on), **Atmosphere** and **Settings** (Campaign Settings; icons on a tablet, in **⋯** on a phone), **Keyboard shortcuts** (a keyboard icon on a wide screen; in **⋯** on a tablet or phone) and **⋯** (**Mapmaker**, **Tour**, **Display on this device**, **Campaign info**, and where it is not in the bar, **Atmosphere**, **Campaign Settings**, **Keyboard shortcuts**).
 - **AI writing help** (the top bar's **AI**): choose **NPC**, **Read-aloud** or **Notes**, say what to write and **Generate**. What is sent to the AI is your request, the campaign's name and its game system. The text shows as a preview, which nothing keeps until you choose **Insert into note**, which puts it at the cursor of the note open in **Notes** (greyed out while none is), or **Save as note**, which keeps it as a new private note. A card under the button; on a phone a sheet.
-- **Left tabs:** **Chat**, **Dice**, **Initiative**, **Party**, **Notes**, **Gallery**, **Table**. A tab opens its panel beside the column; press the open tab again, or the panel's fold button, to fold it away. The panel starts folded under 1,280 pixels and open from 1,280; each device remembers your choice.
+- **Left tabs:** **Party**, **Initiative**, **Dice**, **Chat** │ **Notes**, **Gallery** │ **Scenes**, **Library** │ **Documents** │ **Table**, in groups with thin lines between; **Library** has the sub-tabs **Tokens** (**Manager**, **Templates**), **Creatures** and **Spells**. A tab opens its panel beside the column; press the open tab again, or the panel's fold button, to fold it away. The panel starts folded under 1,280 pixels and open from 1,280; each device remembers your choice.
 - **Map rail**, on the map's right edge: **Zoom out**, the zoom level, **Zoom in**, **Fit map**, **Grid**, **Measure**, **Spell area**, **Ping**, **Draw**, **Spirit Layer** and **GM tools**. **Grid** opens a small popover beside it; **Measure**, **Spell area**, **Draw**, **Spirit Layer** and **GM tools** each open a card left of it, one at a time, and **Mapmaker** its panel. On a phone the cards are strips across the foot of the map. On a short screen the rail becomes two columns.
 - **Token card**, at the map's bottom left: the selected or hovered token's picture, name and, where it has them, **HP**, initiative and conditions. While you carry a token, **Carried** and the distance show in it.
 
@@ -177,7 +177,7 @@ Before you can use a map in your campaign, it needs to live in the **Asset Libra
 
 Once your map is in the asset library:
 
-1. Inside your campaign, open the **Scenes** tab (or **Library ▾ › Scenes** in the top bar; on a phone **⋯ › Library › Scenes**)
+1. Inside your campaign, open the **Scenes** tab (on a phone **⋯ › Scenes**)
 2. The **Scenes** panel opens. On a wide screen it sits in the left panel slot beside the tab column with the **Scenes** tab lit; **×** returns you to the tab that was open. On a phone it opens as a sheet
 3. Click **Create scene**, then **From a map picture**, pick your uploaded image (or click **Upload New** to add one, choosing where it goes as below) and check the grid settings. Or choose **Blank scene** to draw one in Mistwarden (see [Drawing a map](#drawing-a-map)), or **From template ›** to start from a [scene template](#scene-templates)
 4. The scene is now available to switch to at any time
@@ -226,7 +226,7 @@ Under **Grid Settings** in From a map picture and Edit scene, **Grid Type** pick
 
 A map stores how its grid is drawn, the same for everyone at the table: a colour (`gridColor`, `#rrggbb`), how opaque it is (`gridOpacity`, 0.1 to 1) and how wide its lines are on screen (`gridLineWidth`, 1 thin, 2 medium or 3 thick pixels, whatever the zoom). Every map starts with the look the grid always had: black at 0.4, 2 pixels. You set it with `PUT /api/campaigns/:id/maps/:mapId` or the MCP server's `update_map_settings`; every member's page is told at once, and it travels with the map in a campaign export and in a copy of the map. Each player keeps only their own **show grid** on or off.
 
-In the web app, the **Grid** cell on the map's rail opens a small popover in two groups. **Only on your screen**: **Grid: Hidden | Shown**, **Markers: Hidden | Shown**, on a map with dynamic lighting **Lighting preview: Off | On**, and for you **Place freely: Off | On** (below). **Markers** are the wall and window lines and the light icons. They are hidden unless you show them here or with `W`, so a large map's picture shows through; doors are always drawn, so you can open them, and a wall or light tool shows its markers anyway. **Lighting preview** shows you the map as its lights fall, including lights your visible tokens carry: unlit ground is dimmed but still readable, there is no fog tint, and you need not pick a token. Your tokens, hidden ones too, stay drawn over the dark. It records nothing as explored, and steps aside while a fog tool or Mapmaker is up. Both are remembered on this device only. **For everyone on this scene**: **Line colour** (five colours, or any other with the pipette), **Opacity** (10 to 100 %), **Line width** (**Thin | Medium | Thick**), **Snap tokens: Grid | Off** (the setting below) and **Grid settings…**, which opens the scene's settings at the grid. Each change is drawn at once and reaches every player's map.
+In the web app, the **Grid** cell on the map's rail opens a small popover in two groups. **Only on your screen**: **Grid: Hidden | Shown**, **Markers: Hidden | Shown**, on a map with dynamic lighting **Lighting preview: Off | On**, and for you **Place freely: Off | On** (below). **Markers** are the wall and window lines and the light icons. They are hidden unless you show them here or with `W`, so a large map's picture shows through; doors are always drawn, so you can open them, and a wall or light tool shows its markers anyway. **Lighting preview** (`V` turns it on and off) shows you the map as its lights fall, including lights your visible tokens carry: unlit ground is dimmed but still readable, there is no fog tint, and you need not pick a token. Your tokens, hidden ones too, stay drawn over the dark. It records nothing as explored, and steps aside while a fog tool or Mapmaker is up. Both are remembered on this device only. **For everyone on this scene**: **Line colour** (five colours, or any other with the pipette), **Opacity** (10 to 100 %), **Line width** (**Thin | Medium | Thick**), **Snap tokens: Grid | Off** (the setting below) and **Grid settings…**, which opens the scene's settings at the grid. Each change is drawn at once and reaches every player's map.
 
 ### Tokens between squares
 
@@ -419,7 +419,7 @@ Tokens are the visual representations of everyone (and everything) on the map.
 
 ### Opening the Token Manager
 
-Choose **Library ▾ › Tokens** in the top bar to open the Token Manager.
+Choose **Library › Tokens › Manager** (on a phone **⋯ › Tokens**) to open the Token Manager.
 
 *Screenshot pending — Token Manager panel.*
 
@@ -623,7 +623,7 @@ The Creature Library is your GM-side catalog of creature templates — stat bloc
 
 ### Opening the Creature Library
 
-Choose **Library ▾ › Creatures** in the top bar to open the Creature Library panel. The library shows all available creature templates: both **SRD creatures** (imported from Open5e) and **custom creatures** you've created for this campaign.
+Choose **Library › Creatures** (on a phone **⋯ › Creatures**) to open the Creature Library panel. The library shows all available creature templates: both **SRD creatures** (imported from Open5e) and **custom creatures** you've created for this campaign.
 
 ### SRD Creature Seeding
 
@@ -816,7 +816,7 @@ To customize an SRD creature without modifying the original:
 
 ## The Spell Library
 
-The Spell Library lists the spells a campaign can use, each with its level, school, casting time, range, components, duration and, where it has one, the area it fills: a circle (a sphere seen from above), a cylinder, a cone, a line or a cube, with a look such as fire or cold. Open it with **Library ▾ › Spells** in the top bar, or **More → Spell Library** on a phone or a tablet. Every member of the campaign can read it; players cannot change it.
+The Spell Library lists the spells a campaign can use, each with its level, school, casting time, range, components, duration and, where it has one, the area it fills: a circle (a sphere seen from above), a cylinder, a cone, a line or a cube, with a look such as fire or cold. Open it with **Library › Spells** (a player's **Library** tab is the Spell Library alone), or **⋯ › Spells** on a phone. Every member of the campaign can read it; players cannot change it.
 
 It holds four kinds of spell, each marked in the list:
 
@@ -848,7 +848,7 @@ Token templates let you save reusable token configurations — image, stats, HP,
 
 ### Opening the Token Template Library
 
-Choose **Library ▾ › Token Templates** in the top bar. The panel slides open from the left, like the Creature Library.
+Choose **Library › Tokens › Templates** (on a phone **⋯ › Tokens › Templates**). The panel slides open from the left, like the Creature Library.
 
 ### Creating a Template
 
@@ -883,7 +883,7 @@ Export your campaign as a portable `.mistwarden` archive and import it on anothe
 
 ### Exporting a Campaign
 
-1. Open the campaign and choose **Campaign Settings** in the **⋯** menu
+1. Open the campaign and choose **Settings** in the top bar (on a phone **⋯ › Campaign Settings**)
 2. In the **General** tab, scroll to the **Export Campaign** section
 3. Optionally toggle **Include audio assets** (off by default to reduce file size). It adds the sound your atmosphere plays: the track of each time-of-day period and the ambient track
 4. Click **Export Campaign**
@@ -974,7 +974,7 @@ The Campaign Roster in the **Party** tab gives you a real-time view of all playe
 
 ### Changing a member's role
 
-1. Open **Campaign Settings** (**⋯ › Campaign Settings**) and its **Members** tab.
+1. Open **Campaign Settings** (**Settings** in the top bar; on a phone **⋯ › Campaign Settings**) and its **Members** tab.
 2. Beside the member, choose **Player** or **Spectator** in the role picker.
 
 The change is saved as soon as you choose, and you are told so, as "Mara is now a spectator". If it is refused, for example because they have just left the campaign, the picker goes back to their role and the message says why.
@@ -1050,7 +1050,7 @@ Players assign their own characters to your campaign when they accept an invitat
 
 ### Sharing Rulebooks and Handouts
 
-**Library ▾ › Documents** (**Campaign documents**) in the top bar opens the documents shared with this campaign. Every member sees it; what the GM sees in addition is the means to change it.
+The **Documents** tab (on a phone **⋯ › Documents**) lists the documents shared with this campaign. Every member sees it; what the GM sees in addition is the means to change it.
 
 **Three ways to put a document in front of the table:**
 
@@ -1197,12 +1197,13 @@ Switching the period as the story moves on, from a bright afternoon to a cold ni
 
 ### Keyboard Shortcuts
 
-Every key in the player guide's [Keyboard Shortcuts](PLAYER_GUIDE.md#keyboard-shortcuts) works for you too, on every token the map shows you. Press `?` on the map, or choose **⋯ › Keyboard shortcuts**, to see them all on screen. These are yours alone: `H` for a token's visibility, `W` for the walls and lights on your screen, keys for the walls (see [Selecting and Moving Walls](#selecting-and-moving-walls)) and their undo, and for **Mapmaker** (see [Drawing a map](#drawing-a-map)):
+Every key in the player guide's [Keyboard Shortcuts](PLAYER_GUIDE.md#keyboard-shortcuts) works for you too, on every token the map shows you. Press `?` on the map, or press the keyboard button in the top bar (on a tablet or phone **⋯ › Keyboard shortcuts**), to see them all on screen. These are yours alone: `H` for a token's visibility, `W` for the walls and lights on your screen, `V` for the lighting preview, keys for the walls (see [Selecting and Moving Walls](#selecting-and-moving-walls)) and their undo, and for **Mapmaker** (see [Drawing a map](#drawing-a-map)):
 
 | Action | Shortcut |
 |--------|---------|
 | Hide the selected token from players, or reveal it | `H` |
 | Show or hide the walls and lights on your screen | `W` |
+| Turn the lighting preview on or off on your screen | `V` |
 | Nudge the selected walls one pixel | `Arrow keys` |
 | Nudge the selected walls one square | `Shift + arrow keys` |
 | Select every wall, in **Select** mode | `Ctrl + A` |
@@ -1259,8 +1260,9 @@ On a tablet held upright the table keeps the wide layout's top bar and rail, and
 
 | On a computer or tablet | On a phone |
 |---|---|
-| The top bar's **Library ▾**: **Scenes**, **Tokens**, **Creatures**, **Token Templates**, **Spells**, **Documents** | **⋯**, at the top of its sheet, as tiles |
-| **⋯**: **Mapmaker** (where offered), **Atmosphere**, **Campaign Settings**, **Keyboard shortcuts**, **Tour**, **Display on this device**, **Campaign info**; **Owner Settings** for the owner once someone else is the GM | **⋯**, the same rows under the tiles (**Shortcuts**) |
+| The **Scenes**, **Library** and **Documents** tabs: **Scenes**, **Tokens** (**Manager**, **Templates**), **Creatures**, **Spells**, **Documents** | **⋯**, at the top of its sheet, as tiles (**Scenes**, **Tokens**, **Creatures**, **Spells**, **Documents**; templates under **Tokens › Templates**) |
+| **Atmosphere** and **Settings** in the top bar (icons on a tablet); **Keyboard shortcuts**, a keyboard icon on a wide screen (in **⋯** on a tablet) | **⋯**, under the tiles (**Atmosphere**, **Campaign Settings**, **Shortcuts**) |
+| **⋯**: **Mapmaker** (where offered), **Tour**, **Display on this device**, **Campaign info**; **Owner Settings** for the owner once someone else is the GM | **⋯**, the same rows under the tiles |
 | **AI**, **As player ▾** | The same, as icons |
 | The tabs | The dock along the bottom, or the top bar on a phone on its side |
 | The map's rail: zoom, **Grid**, **Measure**, **Spell area**, **Ping**, **Draw**, **Spirit Layer**, **GM tools** | The same rail with eight cells: the zoom is a chip that fits the map (pinch to zoom) |
@@ -1834,7 +1836,7 @@ Set the mood with audio and visual effects — the Atmosphere panel is your tool
 
 ### Opening the Atmosphere Panel
 
-Choose **⋯ › Atmosphere** in the top bar.
+Choose **Atmosphere** in the top bar (on a phone **⋯ › Atmosphere**).
 
 *Screenshot pending — Atmosphere panel.*
 

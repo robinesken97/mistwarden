@@ -11,7 +11,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import CampaignDocumentsModal from '../CampaignDocumentsModal';
+import CampaignDocumentsPanel from '../CampaignDocumentsPanel';
 import type { Asset, CampaignDocument } from '@/types';
 import { AssetType, AssetScope } from '@/types';
 
@@ -92,10 +92,10 @@ beforeEach(() => {
   });
 });
 
-describe('CampaignDocumentsModal', () => {
+describe('CampaignDocumentsPanel', () => {
   describe('as a player', () => {
     it('lists what is shared', async () => {
-      render(<CampaignDocumentsModal isOpen onClose={vi.fn()} campaignId="c1" isGM={false} />);
+      render(<CampaignDocumentsPanel isOpen onClose={vi.fn()} campaignId="c1" isGM={false} />);
       expect(await screen.findByText('Core Rules')).toBeInTheDocument();
       expect(screen.getByText(/shared by The GM/)).toBeInTheDocument();
     });
@@ -104,12 +104,12 @@ describe('CampaignDocumentsModal', () => {
     // from what the bytes are; the name it was uploaded under can say otherwise.
     it('labels a document as what it is stored as', async () => {
       listCampaignDocuments.mockResolvedValue({ documents: [shared('d9', 'Handout', 'handout.txt', 'd9.pdf')] });
-      render(<CampaignDocumentsModal isOpen onClose={vi.fn()} campaignId="c1" isGM={false} />);
+      render(<CampaignDocumentsPanel isOpen onClose={vi.fn()} campaignId="c1" isGM={false} />);
       expect(await screen.findByText(/^PDF · shared by The GM/)).toBeInTheDocument();
     });
 
     it('offers no way to share or unshare', async () => {
-      render(<CampaignDocumentsModal isOpen onClose={vi.fn()} campaignId="c1" isGM={false} />);
+      render(<CampaignDocumentsPanel isOpen onClose={vi.fn()} campaignId="c1" isGM={false} />);
       await screen.findByText('Core Rules');
       expect(screen.queryByText(/share a document/i)).not.toBeInTheDocument();
       expect(screen.queryByLabelText(/stop sharing/i)).not.toBeInTheDocument();
@@ -120,7 +120,7 @@ describe('CampaignDocumentsModal', () => {
     // A deleted account's uploads stay, with no uploader.
     it('lists a document whose uploader has deleted their account', async () => {
       listCampaignDocuments.mockResolvedValue({ documents: [{ ...shared('d2', 'Old Handout', 'old.pdf'), uploadedBy: null }] });
-      render(<CampaignDocumentsModal isOpen onClose={vi.fn()} campaignId="c1" isGM={false} />);
+      render(<CampaignDocumentsPanel isOpen onClose={vi.fn()} campaignId="c1" isGM={false} />);
       fireEvent.click(await screen.findByText('Old Handout'));
       expect(await screen.findAllByText('Old Handout')).not.toHaveLength(0);
     });
@@ -131,20 +131,20 @@ describe('CampaignDocumentsModal', () => {
       listCampaignDocuments.mockResolvedValue({
         documents: [{ ...own('d5', 'Orphaned Notes', 'notes.md'), uploadedBy: null, linkedBy: null }],
       });
-      render(<CampaignDocumentsModal isOpen onClose={vi.fn()} campaignId="c1" isGM={false} />);
+      render(<CampaignDocumentsPanel isOpen onClose={vi.fn()} campaignId="c1" isGM={false} />);
       expect(await screen.findByText('Orphaned Notes')).toBeInTheDocument();
       expect(screen.getByText(/shared by a deleted account/)).toBeInTheDocument();
     });
 
     it('offers no way to delete a document', async () => {
       listCampaignDocuments.mockResolvedValue({ documents: [own('d5', 'Campaign Notes', 'notes.md')] });
-      render(<CampaignDocumentsModal isOpen onClose={vi.fn()} campaignId="c1" isGM={false} />);
+      render(<CampaignDocumentsPanel isOpen onClose={vi.fn()} campaignId="c1" isGM={false} />);
       await screen.findByText('Campaign Notes');
       expect(screen.queryByLabelText(/^delete /i)).not.toBeInTheDocument();
     });
 
     it('offers a way to open each document in a new tab', async () => {
-      render(<CampaignDocumentsModal isOpen onClose={vi.fn()} campaignId="c1" isGM={false} />);
+      render(<CampaignDocumentsPanel isOpen onClose={vi.fn()} campaignId="c1" isGM={false} />);
       await screen.findByText('Core Rules');
       const link = screen.getByLabelText('Open Core Rules in a new tab');
       expect(link).toHaveAttribute('href', '/api/assets/documents/d1');
@@ -159,14 +159,14 @@ describe('CampaignDocumentsModal', () => {
       listAssets.mockImplementation(async (params: { page?: number }) => (params.page === 2
         ? { assets: [mine('d7', 'Old Handout', 'old.md')], pagination: { page: 2, limit: 100, total: 101, totalPages: 2 } }
         : { assets: [mine('d1', 'Core Rules', 'rules.pdf')], pagination: { page: 1, limit: 100, total: 101, totalPages: 2 } }));
-      render(<CampaignDocumentsModal isOpen onClose={vi.fn()} campaignId="c1" isGM />);
+      render(<CampaignDocumentsPanel isOpen onClose={vi.fn()} campaignId="c1" isGM />);
       await screen.findByText('Core Rules');
       fireEvent.click(screen.getByRole('button', { name: /share existing/i }));
       expect(await screen.findByText('Old Handout')).toBeInTheDocument();
     });
 
     it('offers only documents not already shared', async () => {
-      render(<CampaignDocumentsModal isOpen onClose={vi.fn()} campaignId="c1" isGM />);
+      render(<CampaignDocumentsPanel isOpen onClose={vi.fn()} campaignId="c1" isGM />);
       await screen.findByText('Core Rules');
       fireEvent.click(screen.getByRole('button', { name: /share existing/i }));
 
@@ -186,7 +186,7 @@ describe('CampaignDocumentsModal', () => {
         assets: [mine('d2', 'House Rules', 'house.md'), theirs, global],
         pagination: { page: 1, limit: 100, total: 3 },
       });
-      render(<CampaignDocumentsModal isOpen onClose={vi.fn()} campaignId="c1" isGM />);
+      render(<CampaignDocumentsPanel isOpen onClose={vi.fn()} campaignId="c1" isGM />);
       await screen.findByText('Core Rules');
       fireEvent.click(screen.getByRole('button', { name: /share existing/i }));
 
@@ -205,7 +205,7 @@ describe('CampaignDocumentsModal', () => {
           assets: [mine('d2', 'House Rules', 'house.md'), theirs],
           pagination: { page: 1, limit: 100, total: 2 },
         });
-        render(<CampaignDocumentsModal isOpen onClose={vi.fn()} campaignId="c1" isGM />);
+        render(<CampaignDocumentsPanel isOpen onClose={vi.fn()} campaignId="c1" isGM />);
         await screen.findByText('Core Rules');
         fireEvent.click(screen.getByRole('button', { name: /share existing/i }));
 
@@ -224,7 +224,7 @@ describe('CampaignDocumentsModal', () => {
           documents: [shared('d1', 'Core Rules', 'rules.pdf'), shared('d2', 'House Rules', 'house.md')],
         });
 
-      render(<CampaignDocumentsModal isOpen onClose={vi.fn()} campaignId="c1" isGM />);
+      render(<CampaignDocumentsPanel isOpen onClose={vi.fn()} campaignId="c1" isGM />);
       await screen.findByText('Core Rules');
       fireEvent.click(screen.getByRole('button', { name: /share existing/i }));
       fireEvent.click(screen.getByRole('button', { name: /^share$/i }));
@@ -235,7 +235,7 @@ describe('CampaignDocumentsModal', () => {
 
     it('asks before unsharing, then unshares', async () => {
       unlinkCampaignDocument.mockResolvedValue({ message: 'ok' });
-      render(<CampaignDocumentsModal isOpen onClose={vi.fn()} campaignId="c1" isGM />);
+      render(<CampaignDocumentsPanel isOpen onClose={vi.fn()} campaignId="c1" isGM />);
       await screen.findByText('Core Rules');
 
       fireEvent.click(screen.getByLabelText('Stop sharing Core Rules'));
@@ -258,7 +258,7 @@ describe('CampaignDocumentsModal', () => {
           { ...own('d5', 'Orphaned Notes', 'notes.md'), uploadedBy: null, linkedBy: null },
         ],
       });
-      render(<CampaignDocumentsModal isOpen onClose={vi.fn()} campaignId="c1" isGM />);
+      render(<CampaignDocumentsPanel isOpen onClose={vi.fn()} campaignId="c1" isGM />);
       await screen.findByText('Orphaned Notes');
       // A shared document is someone's own file: it is unshared, never deleted here.
       expect(screen.queryByLabelText('Delete Core Rules')).not.toBeInTheDocument();
@@ -292,7 +292,7 @@ describe('CampaignDocumentsModal', () => {
       listCampaignDocuments.mockResolvedValue({
         documents: [{ ...own('d5', 'Orphaned Notes', 'notes.md'), uploadedBy: null, linkedBy: null }],
       });
-      render(<CampaignDocumentsModal isOpen onClose={vi.fn()} campaignId="c1" isGM />);
+      render(<CampaignDocumentsPanel isOpen onClose={vi.fn()} campaignId="c1" isGM />);
       await screen.findByText('Orphaned Notes');
 
       fireEvent.click(screen.getByLabelText('Delete Orphaned Notes'));
@@ -312,7 +312,7 @@ describe('CampaignDocumentsModal', () => {
       listCampaignDocuments.mockResolvedValue({
         documents: [{ ...own('d5', 'Orphaned Notes', 'notes.md'), uploadedBy: null, linkedBy: null }],
       });
-      render(<CampaignDocumentsModal isOpen onClose={vi.fn()} campaignId="c1" isGM />);
+      render(<CampaignDocumentsPanel isOpen onClose={vi.fn()} campaignId="c1" isGM />);
       await screen.findByText('Orphaned Notes');
 
       fireEvent.click(screen.getByLabelText('Delete Orphaned Notes'));
@@ -326,7 +326,7 @@ describe('CampaignDocumentsModal', () => {
         assets: [mine('d1', 'Core Rules', 'rules.pdf')],
         pagination: { page: 1, limit: 100, total: 1 },
       });
-      render(<CampaignDocumentsModal isOpen onClose={vi.fn()} campaignId="c1" isGM />);
+      render(<CampaignDocumentsPanel isOpen onClose={vi.fn()} campaignId="c1" isGM />);
       await screen.findByText('Core Rules');
       fireEvent.click(screen.getByRole('button', { name: /share existing/i }));
       expect(screen.getByText(/everything you can share is already shared/i)).toBeInTheDocument();
@@ -335,7 +335,7 @@ describe('CampaignDocumentsModal', () => {
     it('points at the Documents page when the GM has nothing at all', async () => {
       listCampaignDocuments.mockResolvedValue({ documents: [] });
       listAssets.mockResolvedValue({ assets: [], pagination: { page: 1, limit: 100, total: 0 } });
-      render(<CampaignDocumentsModal isOpen onClose={vi.fn()} campaignId="c1" isGM />);
+      render(<CampaignDocumentsPanel isOpen onClose={vi.fn()} campaignId="c1" isGM />);
       await screen.findByText(/nothing shared yet/i);
       fireEvent.click(screen.getByRole('button', { name: /share existing/i }));
       expect(screen.getByText(/upload one from documents on your dashboard/i)).toBeInTheDocument();
@@ -343,13 +343,13 @@ describe('CampaignDocumentsModal', () => {
   });
 
   it('offers Write and Upload to the GM and not to a player', async () => {
-    const { unmount } = render(<CampaignDocumentsModal isOpen onClose={vi.fn()} campaignId="c1" isGM />);
+    const { unmount } = render(<CampaignDocumentsPanel isOpen onClose={vi.fn()} campaignId="c1" isGM />);
     await screen.findByText('Core Rules');
     expect(screen.getByRole('button', { name: /^write$/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^upload$/i })).toBeInTheDocument();
     unmount();
 
-    render(<CampaignDocumentsModal isOpen onClose={vi.fn()} campaignId="c1" isGM={false} />);
+    render(<CampaignDocumentsPanel isOpen onClose={vi.fn()} campaignId="c1" isGM={false} />);
     await screen.findByText('Core Rules');
     expect(screen.queryByRole('button', { name: /^write$/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^upload$/i })).not.toBeInTheDocument();
@@ -359,7 +359,7 @@ describe('CampaignDocumentsModal', () => {
     listCampaignDocuments.mockResolvedValue({
       documents: [{ ...shared('own', 'Table Notes', 'notes.txt'), shared: false }],
     });
-    render(<CampaignDocumentsModal isOpen onClose={vi.fn()} campaignId="c1" isGM />);
+    render(<CampaignDocumentsPanel isOpen onClose={vi.fn()} campaignId="c1" isGM />);
     await screen.findByText('Table Notes');
     expect(screen.queryByLabelText('Stop sharing Table Notes')).not.toBeInTheDocument();
   });
@@ -369,7 +369,7 @@ describe('CampaignDocumentsModal', () => {
       isAxiosError: true,
       response: { data: { error: 'Not Found', message: 'Document not found' } },
     });
-    render(<CampaignDocumentsModal isOpen onClose={vi.fn()} campaignId="c1" isGM />);
+    render(<CampaignDocumentsPanel isOpen onClose={vi.fn()} campaignId="c1" isGM />);
     await screen.findByText('Core Rules');
     fireEvent.click(screen.getByRole('button', { name: /share existing/i }));
     fireEvent.click(screen.getByRole('button', { name: /^share$/i }));
@@ -394,14 +394,14 @@ describe('who is offered Edit', () => {
 
   it('offers the GM Edit on the campaign\'s own document, whoever wrote it', async () => {
     listCampaignDocuments.mockResolvedValue({ documents: [{ ...own('d6', 'Co-host Rules', 'rules.md'), uploadedBy: byCoHost }] });
-    render(<CampaignDocumentsModal isOpen onClose={vi.fn()} campaignId="c1" isGM />);
+    render(<CampaignDocumentsPanel isOpen onClose={vi.fn()} campaignId="c1" isGM />);
     fireEvent.click(await screen.findByText('Co-host Rules'));
     expect(await screen.findByRole('button', { name: /^edit$/i })).toBeInTheDocument();
   });
 
   it('does not offer the GM Edit on a document someone else shared in', async () => {
     listCampaignDocuments.mockResolvedValue({ documents: [{ ...shared('d7', 'Linked Lore', 'lore.md'), uploadedBy: byCoHost, canEdit: false }] });
-    render(<CampaignDocumentsModal isOpen onClose={vi.fn()} campaignId="c1" isGM />);
+    render(<CampaignDocumentsPanel isOpen onClose={vi.fn()} campaignId="c1" isGM />);
     fireEvent.click(await screen.findByText('Linked Lore'));
     await waitFor(() => expect(screen.getAllByText('Linked Lore').length).toBeGreaterThan(1));
     expect(screen.queryByRole('button', { name: /^edit$/i })).not.toBeInTheDocument();
@@ -409,7 +409,7 @@ describe('who is offered Edit', () => {
 
   it('does not offer a player Edit on the campaign\'s own document', async () => {
     listCampaignDocuments.mockResolvedValue({ documents: [{ ...own('d8', 'Table Rules', 'table.md'), uploadedBy: byCoHost, canEdit: false }] });
-    render(<CampaignDocumentsModal isOpen onClose={vi.fn()} campaignId="c1" isGM={false} />);
+    render(<CampaignDocumentsPanel isOpen onClose={vi.fn()} campaignId="c1" isGM={false} />);
     fireEvent.click(await screen.findByText('Table Rules'));
     await waitFor(() => expect(screen.getAllByText('Table Rules').length).toBeGreaterThan(1));
     expect(screen.queryByRole('button', { name: /^edit$/i })).not.toBeInTheDocument();
@@ -418,7 +418,7 @@ describe('who is offered Edit', () => {
   // The server answers 404 to such a save.
   it('does not offer Edit on a global document to its uploader once they may no longer edit it', async () => {
     listCampaignDocuments.mockResolvedValue({ documents: [{ ...shared('d9', 'Global Rules', 'global.md'), canEdit: false }] });
-    render(<CampaignDocumentsModal isOpen onClose={vi.fn()} campaignId="c1" isGM />);
+    render(<CampaignDocumentsPanel isOpen onClose={vi.fn()} campaignId="c1" isGM />);
     fireEvent.click(await screen.findByText('Global Rules'));
     await waitFor(() => expect(screen.getAllByText('Global Rules').length).toBeGreaterThan(1));
     expect(screen.queryByRole('button', { name: /^edit$/i })).not.toBeInTheDocument();
@@ -426,7 +426,7 @@ describe('who is offered Edit', () => {
 
   it('offers Edit on a document someone else shared in when the server says this user may edit it', async () => {
     listCampaignDocuments.mockResolvedValue({ documents: [{ ...shared('d10', 'Admin Copy', 'admin.md'), uploadedBy: byCoHost, canEdit: true }] });
-    render(<CampaignDocumentsModal isOpen onClose={vi.fn()} campaignId="c1" isGM={false} />);
+    render(<CampaignDocumentsPanel isOpen onClose={vi.fn()} campaignId="c1" isGM={false} />);
     fireEvent.click(await screen.findByText('Admin Copy'));
     expect(await screen.findByRole('button', { name: /^edit$/i })).toBeInTheDocument();
   });
