@@ -911,7 +911,7 @@ Export your campaign as a portable `.mistwarden` archive and import it on anothe
 
 1. Open the campaign and choose **Settings** in the top bar (on a phone **⋯ › Campaign Settings**)
 2. In the **General** tab, scroll to the **Export Campaign** section
-3. Optionally toggle **Include audio assets** (off by default to reduce file size). It adds the sound your atmosphere plays: the track of each time-of-day period, the ambient track and the tracks of your playlists
+3. Optionally toggle **Include audio assets** (off by default to reduce file size). It adds the sound your atmosphere plays: the ambient track and the tracks of your playlists (and any track an older time-of-day period still names, though it is never played)
 4. Click **Export Campaign**
 5. In Chrome and Edge, choose where to save the file; the archive is written there as it arrives. Other browsers download it as they would any file, and save it once it has all arrived
 
@@ -926,7 +926,7 @@ A large campaign takes as long to export as your connection needs; nothing gives
 - Token templates
 - All associated asset files (map images, token images) that you can open yourself. Those in the campaign's own library and in your own **Personal** library go with their name, description and tags, so the Asset Library shows them in the imported campaign as it does here, and its search and tag chips find them as they did. A picture from another member's own library that the campaign uses, such as a player's token art, goes as its file alone, named after it in the imported campaign: what its owner called it stays theirs. A picture's or sound file's name over 255 characters, which versions of CozyVTT before 1.5.2 kept from an upload, goes shortened to 255 with its extension kept, as an upload shortens it today. A picture that has been deleted, or that someone uploaded to their own library and who has since left the campaign, is left out: the map or token that used it arrives without a picture, with everything else intact. Such a map shows "This map has no picture" until you choose one in **Edit scene**; a token without one is drawn as a plain marker until you choose one in **Edit Token**
 - Campaign settings (name, description, game system, time of day, spirit layer, **Players may draw**)
-- With **Include audio assets** ticked, the sound files the atmosphere uses, so each period and the ambient track play again in the imported campaign. Without it, the imported campaign's periods and ambient sound have no track, its playlists come without the tracks that were left out, the import window says which, and you can choose new ones in the Atmosphere panel
+- With **Include audio assets** ticked, the sound files the atmosphere uses, so the ambient track plays again in the imported campaign. Without it, the imported campaign's ambient sound has no track, its playlists come without the tracks that were left out, the import window says which, and you can choose new ones in the Atmosphere panel
 
 **What's NOT included:**
 - Character sheets (player privacy)
