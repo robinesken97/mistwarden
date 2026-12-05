@@ -1766,10 +1766,8 @@ export interface HitDiceSpendEvent {
   index: number;
 }
 
-export interface CharacterHpUpdateEvent {
-  characterId: string;
-  delta: number;
-}
+/** `character.hp.update`: `delta` changes the hit points (damage takes temporary ones first); `current` sets them. */
+export type CharacterHpUpdateEvent = { characterId: string; delta: number; current?: never } | { characterId: string; current: number; delta?: never };
 
 /** `character.hp.temporary`: the character takes `temporary`, from 1 to 99,999, in place of any it has. */
 export interface CharacterTemporaryHpEvent {

@@ -67,22 +67,28 @@ beforeEach(() => {
   useGameStore.getState().clearGameState();
 });
 
-it('takes damage off temporary hit points first, and drops them once spent', async () => {
+it('takes 1 damage off temporary hit points first', async () => {
   open();
-  fireEvent.click(screen.getByRole('button', { name: '-5' }));
+  fireEvent.click(screen.getByRole('button', { name: /^1 damage to / }));
   await waitFor(() => expect(sent()).toHaveLength(1));
-  expect(sent()[0]).toEqual({ current: 20, max: 30, temp: 3 });
+  expect(sent()[0]).toEqual({ current: 20, max: 30, temp: 7 });
+});
 
-  fireEvent.click(screen.getByRole('button', { name: '-5' }));
-  await waitFor(() => expect(sent()).toHaveLength(2));
-  expect(sent()[1]).toEqual({ current: 18, max: 30, temp: 0 });
+it('sets current hit points to a typed number, keeping temporary hit points', async () => {
+  open();
+  const field = screen.getByLabelText(/^Hit points of /);
+  fireEvent.focus(field);
+  fireEvent.change(field, { target: { value: '12' } });
+  fireEvent.blur(field);
+  await waitFor(() => expect(sent()).toHaveLength(1));
+  expect(sent()[0]).toEqual({ current: 12, max: 30, temp: 8 });
 });
 
 it('heals current hit points only', async () => {
   open();
-  fireEvent.click(screen.getByRole('button', { name: '+5' }));
+  fireEvent.click(screen.getByRole('button', { name: /^Heal .* by 1$/ }));
   await waitFor(() => expect(sent()).toHaveLength(1));
-  expect(sent()[0]).toEqual({ current: 25, max: 30, temp: 8 });
+  expect(sent()[0]).toEqual({ current: 21, max: 30, temp: 8 });
 });
 
 it('names its temporary hit points field for a screen reader', () => {

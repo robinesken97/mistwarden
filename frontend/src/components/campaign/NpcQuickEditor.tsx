@@ -8,6 +8,7 @@
 // - Visibility + remove quick actions
 // ============================================
 
+import HpField from '@/components/ui/HpField';
 import { DISPOSITION_PICKED, HP_HUES, TEMP_HP_FILL, hpTier, hueColour } from '@/utils/tokenColours';
 import { applyHitPointChange } from '@/utils/rules/hitPoints';
 import { useState, useEffect, useCallback, useRef, useId } from 'react';
@@ -256,6 +257,15 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
     if (!hp) return;
     // Damage takes temporary hit points first, as a character's does.
     const newHp = applyHitPointChange(hp, delta);
+    const shown = showOwnHp(newHp);
+    await saveUpdate({ hp: newHp });
+    dropOwnHp(shown);
+  }, [hp, saveUpdate, showOwnHp, dropOwnHp]);
+
+  // A typed number is what the hit points are: temporary ones stay as they are.
+  const setHp = useCallback(async (value: number) => {
+    if (!hp) return;
+    const newHp = { ...hp, current: Math.min(hp.max, Math.max(0, value)) };
     const shown = showOwnHp(newHp);
     await saveUpdate({ hp: newHp });
     dropOwnHp(shown);
@@ -863,34 +873,33 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
                       />
                     )}
                   </div>
-                  <div className="text-center text-sm font-semibold mt-1 text-ink">
-                    {hp.current} / {hp.max}
-                    {hp.temp > 0 && (
-                      <span className="text-info-ink ml-1 text-xs">+{hp.temp} temp</span>
-                    )}
-                  </div>
                 </div>
 
-                {/* HP buttons */}
-                <div className="flex gap-1 mb-2">
-                  {([-10, -5, -1] as const).map((d) => (
-                    <button
-                      key={d}
-                      onClick={() => adjustHp(d)}
-                      className="touch-target flex-1 py-1.5 text-xs rounded-ui border border-danger/30 hover:bg-danger/10 text-danger-ink transition-colors font-medium"
-                    >
-                      {d}
-                    </button>
-                  ))}
-                  {([1, 5, 10] as const).map((d) => (
-                    <button
-                      key={d}
-                      onClick={() => adjustHp(d)}
-                      className="touch-target flex-1 py-1.5 text-xs rounded-ui border border-success/30 hover:bg-success/10 text-success-ink transition-colors font-medium"
-                    >
-                      +{d}
-                    </button>
-                  ))}
+                {/* −1, the hit points typed over, +1; bigger steps are typed */}
+                <div className="flex items-center gap-2 mb-2">
+                  <button
+                    type="button"
+                    onClick={() => adjustHp(-1)}
+                    title="−1 HP"
+                    aria-label={`1 damage to ${current.name}`}
+                    className="touch-target size-9 shrink-0 inline-flex items-center justify-center rounded-ui border border-danger/30 hover:bg-danger/10 text-danger-ink transition-colors font-medium"
+                  >
+                    −1
+                  </button>
+                  <div className="flex flex-1 items-center justify-center gap-1.5 text-sm text-ink-muted">
+                    <HpField current={hp.current} max={hp.max} label={current.name} onCommit={(value) => void setHp(value)} className="h-9 w-16! text-sm" />
+                    <span className="tabular-nums">/ {hp.max}</span>
+                    {hp.temp > 0 && <span className="text-info-ink text-xs">+{hp.temp} temp</span>}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => adjustHp(1)}
+                    title="+1 HP"
+                    aria-label={`Heal ${current.name} by 1`}
+                    className="touch-target size-9 shrink-0 inline-flex items-center justify-center rounded-ui border border-success/30 hover:bg-success/10 text-success-ink transition-colors font-medium"
+                  >
+                    +1
+                  </button>
                 </div>
 
                 {/* Temp HP */}
