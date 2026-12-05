@@ -278,6 +278,13 @@ export default function DesktopTable({
     return () => useTableChrome.setState({ panelHeader: null });
   }, [headerSlot, panel.open, activeTab, library]);
 
+  // A Library panel's close names where it leads: the tab under it, or folding the panel.
+  const underLabel = WIDE_TAB_LOOKS[activeTab].label;
+  useEffect(() => {
+    useTableChrome.setState({ libraryClose: layout !== 'wide' ? null : panel.open ? { back: underLabel } : 'fold' });
+    return () => useTableChrome.setState({ libraryClose: null });
+  }, [layout, panel.open, underLabel]);
+
   // The ⋯ menu shows its rows, or Display on this device in their place.
   const [moreView, setMoreView] = useState<'rows' | 'display'>('rows');
   const [infoOpen, setInfoOpen] = useState(false);

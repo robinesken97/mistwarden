@@ -16,7 +16,7 @@
 import { createContext, useContext, useId, type HTMLAttributes, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence, useIsPresent } from 'framer-motion';
-import { X, type LucideIcon } from 'lucide-react';
+import { ArrowLeft, PanelLeftClose, X, type LucideIcon } from 'lucide-react';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { useCompactLayout } from '@/contexts/LayoutContext';
 import { useMotionExit } from '@/utils/motion';
@@ -56,6 +56,34 @@ export const InPanelContext = createContext(false);
  * drawn under it (LibraryTabs).
  */
 export const PanelTabsContext = createContext<{ title: string; subtitle: string; icon: LucideIcon; tabs: ReactNode } | null>(null);
+
+/**
+ * On the campaign page's wide layout, what a Library panel's close does: back
+ * to the tab under it (named on the button), or fold the panel, as a tab
+ * panel's fold button does. Null: an X.
+ */
+export const PanelCloseContext = createContext<{ back: string } | 'fold' | null>(null);
+
+/** A Library header's close: Back to the tab under it, Fold, or an X; `className` gives its look. */
+function HeaderClose({ className, iconClassName }: { className: string; iconClassName: string }) {
+  const { close } = useSlideOver('HeaderClose');
+  const kind = useContext(PanelCloseContext);
+  if (kind && kind !== 'fold') {
+    return (
+      <button type="button" onClick={close} aria-label={`Back to ${kind.back}`} title={`Back to ${kind.back}`} className={cn(className.replace('size-10', 'h-10'), 'gap-1.5 px-2.5 text-sm font-medium')}>
+        <ArrowLeft className={iconClassName} aria-hidden="true" />
+        <span className="max-w-28 truncate">{kind.back}</span>
+      </button>
+    );
+  }
+  const Icon = kind === 'fold' ? PanelLeftClose : X;
+  const label = kind === 'fold' ? 'Fold panel' : 'Close';
+  return (
+    <button type="button" onClick={close} aria-label={label} title={label} className={className}>
+      <Icon className={iconClassName} aria-hidden="true" />
+    </button>
+  );
+}
 
 function useSlideOver(part: string): SlideOverContextValue {
   const value = useContext(SlideOverContext);
@@ -225,7 +253,7 @@ export function SlideOverClose({ className, iconClassName = 'w-5 h-5', title }: 
  * 21 px over a line about it, the count beside the title, and the X framed.
  */
 export function SlideOverHeader({ title, count, countLabel }: { title: string; count?: number; countLabel?: string }) {
-  const { titleId, close } = useSlideOver('SlideOverHeader');
+  const { titleId } = useSlideOver('SlideOverHeader');
   const tabbed = useContext(PanelTabsContext);
   if (tabbed) {
     const Icon = tabbed.icon;
@@ -242,15 +270,10 @@ export function SlideOverHeader({ title, count, countLabel }: { title: string; c
             </div>
             <p className="mt-0.5 truncate text-[12.5px] text-ink-secondary">{tabbed.subtitle}</p>
           </div>
-          <button
-            type="button"
-            onClick={close}
-            aria-label="Close"
-            title="Close"
+          <HeaderClose
             className="touch-hit inline-flex size-10 shrink-0 items-center justify-center rounded-[12px] border border-ink/18 text-ink-secondary hover:bg-ink/5 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
-          >
-            <X className="w-[18px] h-[18px]" aria-hidden="true" />
-          </button>
+            iconClassName="w-[18px] h-[18px]"
+          />
         </div>
         {tabbed.tabs}
       </>
@@ -263,16 +286,11 @@ export function SlideOverHeader({ title, count, countLabel }: { title: string; c
       count={count}
       countLabel={countLabel}
       actions={
-        <button
-          type="button"
-          onClick={close}
-          aria-label="Close"
-          title="Close"
+        <HeaderClose
           // A compact layout's sheet (finger-controls) draws it 44 px: 2 px further out keeps the icon 16 px in.
           className="touch-hit in-[.finger-controls]:-mr-0.5 inline-flex size-10 shrink-0 items-center justify-center rounded-xl text-ink-muted hover:text-ink hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-brand"
-        >
-          <X className="w-4 h-4" aria-hidden="true" />
-        </button>
+          iconClassName="w-4 h-4"
+        />
       }
     />
   );
