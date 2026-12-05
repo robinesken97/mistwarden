@@ -393,7 +393,7 @@ export async function prepareCampaignExport(
     name: campaign.name,
     description: campaign.description,
     gameSystem: campaign.gameSystem,
-    vibeSettings: campaign.vibeSettings,
+    vibeSettings: vibeSettingsForArchive(campaign.vibeSettings),
     currentVibe: campaign.currentVibe,
     spiritLayerEnabled: campaign.spiritLayerEnabled,
     spiritLayerStyle: campaign.spiritLayerStyle,
@@ -513,6 +513,22 @@ export async function prepareCampaignExport(
       });
     },
   };
+}
+
+/**
+ * The campaign's atmosphere settings as an archive carries them: without the
+ * live music queue, what it interrupted and who added what (Mistwarden). The
+ * GM's switch for players adding to the queue stays.
+ */
+export function vibeSettingsForArchive(vibeSettings: Parameters<typeof readJsonObject>[0]): Parameters<typeof readJsonObject>[0] {
+  const settings = readJsonObject(vibeSettings);
+  const audio = readJsonObject((settings?.atmosphereAudio ?? null) as Parameters<typeof readJsonObject>[0]);
+  if (!settings || !audio) return vibeSettings;
+  const kept = { ...audio };
+  delete kept.queue;
+  delete kept.fromQueue;
+  delete kept.resume;
+  return { ...settings, atmosphereAudio: kept } as Parameters<typeof readJsonObject>[0];
 }
 
 /** The audio assets a campaign's atmosphere names: its periods' tracks, then its ambient track. */
