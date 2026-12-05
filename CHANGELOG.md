@@ -106,6 +106,10 @@ Fixes from the first table test of 1.1.0.
 
 - Spell import and the SRD spell seed leave a stored row whose content is unchanged alone (reported as `unchanged`), so its `updatedAt` stays.
 
+### Added (dice sound)
+
+- **Display on this device › Dice sound** (**Off** or **On**, off by default): a short, quiet rattle when a roll this device may see lands (your own and others' public rolls, never someone else's secret roll), only while the tab is visible and at most one per 150 ms. It is made with the Web Audio API, so there is no audio file; on an iPad it starts after the first tap or key press once the setting is on, and follows the device's volume and silent switch.
+
 ## [1.1.0] - 2026-11-29
 
 The first feature release: a map-first layout, a campaign gallery, 3D dice, hex grids, spell areas, a spell library, practice campaign with guided tours, optional AI writing help and an MCP server for building scenes. Upgrading needs no manual step; the database migrations run on start.
