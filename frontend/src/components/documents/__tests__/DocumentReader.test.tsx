@@ -1,5 +1,6 @@
+// Modified for Mistwarden on 2026-12-05: PDF.js viewer outside Firefox.
 /**
- * Reading a document inside CozyVTT.
+ * Reading a document inside Mistwarden.
  *
  * The case that matters is Markdown containing HTML. The server serves the
  * file as text/plain so the browser never renders it as a page, and this
@@ -7,9 +8,11 @@
  * rehype-raw is added. That must stay true: a <script> in a shared house-rules
  * file has to end up as visible text, never as a script element.
  *
- * The PDF path is an <iframe> pointing at the document route. What is checked
- * is that it points at the right URL and nothing else, because everything that
- * makes an inline PDF safe is on the response, not in here.
+ * In Firefox the PDF path is an <iframe> pointing at the document route. What
+ * is checked is that it points at the right URL and nothing else, because
+ * everything that makes an inline PDF safe is on the response, not in here.
+ * Elsewhere PDF.js draws it (mocked here), and any failure falls back to the
+ * new-tab offer.
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -23,6 +26,42 @@ vi.mock('@/services/api', () => {
   };
   return { api: client, default: client };
 });
+
+// PDF.js, as PdfViewer imports it. Each test sets what getDocument opens.
+const pdfjs = vi.hoisted(() => ({
+  getDocument: vi.fn(),
+  GlobalWorkerOptions: { workerSrc: '' },
+  version: '0.0.0',
+}));
+vi.mock('pdfjs-dist/legacy/build/pdf.mjs', () => pdfjs);
+
+/**
+ * A PDF of `pageCount` pages; records which pages are drawn, in order. Its
+ * first page can fail to draw, or never finish.
+ */
+function fakePdf(pageCount: number, firstPage: 'draws' | 'fails' | 'hangs' = 'draws') {
+  const drawn: number[] = [];
+  const cleaned: number[] = [];
+  const cancel = vi.fn();
+  const destroy = vi.fn(async () => {});
+  const doc = {
+    numPages: pageCount,
+    getPage: vi.fn(async (n: number) => ({
+      cleanup: () => cleaned.push(n),
+      getViewport: ({ scale }: { scale: number }) => ({ width: 600 * scale, height: 800 * scale }),
+      render: () => {
+        drawn.push(n);
+        const how = n === 1 ? firstPage : 'draws';
+        const promise =
+          how === 'fails' ? Promise.reject(new Error('bad page')) : how === 'hangs' ? new Promise(() => {}) : Promise.resolve();
+        return { promise, cancel };
+      },
+    })),
+  };
+  // The loading task, whose destroy() destroys the document.
+  pdfjs.getDocument.mockReturnValue({ promise: Promise.resolve(doc), destroy });
+  return { drawn, cleaned, cancel, destroy };
+}
 
 import api from '@/services/api';
 const updateDocumentContent = api.updateDocumentContent as ReturnType<typeof vi.fn>;
@@ -53,6 +92,7 @@ beforeEach(() => {
 afterEach(() => {
   globalThis.fetch = originalFetch;
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe('pdfShowsInFrame', () => {
@@ -68,20 +108,84 @@ describe('pdfShowsInFrame', () => {
 });
 
 describe('a PDF in a browser that will not show it in the frame', () => {
+  // jsdom lays nothing out: the reader is 600 px wide and 800 px tall, and
+  // page n's box starts at (n - 1) * 1000 px.
+  beforeEach(() => {
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(600);
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(800);
+    vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) {
+      const page = Number(this.querySelector('canvas')?.dataset.page ?? 1);
+      return (page - 1) * 1000;
+    });
+  });
+
+  const canvas = (n: number) => document.querySelector<HTMLCanvasElement>(`canvas[data-page="${n}"]`)!;
+
   it.each([['Chrome', CHROME], ['Safari', SAFARI], ['Firefox on Android', FIREFOX_ANDROID]])(
-    'is offered as a button to open it in a new tab, in %s',
-    (_name, userAgent) => {
+    'is drawn by PDF.js in %s, without a frame',
+    async (_name, userAgent) => {
       browserIs(userAgent);
-      const open = vi.spyOn(window, 'open').mockImplementation(() => null);
+      fakePdf(3);
       render(<DocumentReader isOpen onClose={vi.fn()} documentId="doc-1" name="Rules" filename="rules.pdf" />);
 
-      // No frame: Chrome would show its blocked page in it, Safari nothing.
+      expect(await screen.findByText('Page 1 of 3')).toBeInTheDocument();
       expect(document.querySelector('iframe')).toBeNull();
-      expect(screen.getByText('This browser does not show a PDF inside Mistwarden.')).toBeInTheDocument();
-      fireEvent.click(screen.getByRole('button', { name: 'Open this PDF in a new tab' }));
-      expect(open).toHaveBeenCalledWith('/api/assets/documents/doc-1', '_blank', 'noopener,noreferrer');
+      expect(pdfjs.getDocument).toHaveBeenCalledWith(
+        expect.objectContaining({ url: '/api/assets/documents/doc-1', withCredentials: true, useWasm: false })
+      );
+      // The way out stays offered beside the viewer.
+      expect(screen.getByRole('button', { name: 'Open in a new tab' })).toBeInTheDocument();
     },
   );
+
+  it('draws only the page in view and its neighbours, one after another', async () => {
+    browserIs(CHROME);
+    const pdf = fakePdf(6);
+    render(<DocumentReader isOpen onClose={vi.fn()} documentId="doc-1" name="Rules" filename="rules.pdf" />);
+    await waitFor(() => expect(pdf.drawn).toEqual([1, 2]));
+    expect(canvas(1).width).toBeGreaterThan(0);
+    expect(canvas(3).width).toBe(0);
+
+    // Scroll to page 4: 5 and 3 are drawn, 1 and 2 give back their canvases
+    // and PDF.js's cache.
+    const scroller = screen.getByRole('document', { name: 'Rules' });
+    scroller.scrollTop = 3000;
+    fireEvent.scroll(scroller);
+    await waitFor(() => expect(pdf.drawn).toEqual([1, 2, 4, 5, 3]));
+    expect(screen.getByText('Page 4 of 6')).toBeInTheDocument();
+    expect(canvas(1).width).toBe(0);
+    expect(canvas(2).width).toBe(0);
+    expect(canvas(4).width).toBeGreaterThan(0);
+    await waitFor(() => expect(pdf.cleaned.sort()).toEqual([1, 2]));
+  });
+
+  it('cancels drawing and destroys the document when closed', async () => {
+    browserIs(CHROME);
+    const pdf = fakePdf(2, 'hangs');
+    const { unmount } = render(
+      <DocumentReader isOpen onClose={vi.fn()} documentId="doc-1" name="Rules" filename="rules.pdf" />
+    );
+    await waitFor(() => expect(pdf.drawn).toEqual([1]));
+    unmount();
+    expect(pdf.cancel).toHaveBeenCalled();
+    expect(pdf.destroy).toHaveBeenCalled();
+  });
+
+  it.each([
+    ['the library cannot open it', () => pdfjs.getDocument.mockReturnValue({ promise: Promise.reject(new Error('no worker')), destroy: vi.fn() })],
+    ['its first page cannot be drawn', () => fakePdf(2, 'fails')],
+  ])('offers a new tab instead when %s', async (_why, setUp) => {
+    browserIs(SAFARI);
+    setUp();
+    const open = vi.spyOn(window, 'open').mockImplementation(() => null);
+    render(<DocumentReader isOpen onClose={vi.fn()} documentId="doc-1" name="Rules" filename="rules.pdf" />);
+
+    expect(await screen.findByText('This browser does not show a PDF inside Mistwarden.')).toBeInTheDocument();
+    expect(document.querySelector('canvas')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Open this PDF in a new tab' }));
+    expect(open).toHaveBeenCalledWith('/api/assets/documents/doc-1', '_blank', 'noopener,noreferrer');
+  });
 });
 
 describe('documentFormat', () => {
@@ -119,12 +223,13 @@ describe('DocumentReader', () => {
     expect(sandbox).not.toMatch(/allow-same-origin/);
   });
 
-  it('does not fetch a PDF itself', () => {
+  it('does not fetch a PDF itself, or load PDF.js, in Firefox', () => {
     mockFetch('should not be called');
     render(
       <DocumentReader isOpen onClose={vi.fn()} documentId="doc-1" name="Rules" filename="rules.pdf" />
     );
     expect(globalThis.fetch).not.toHaveBeenCalled();
+    expect(pdfjs.getDocument).not.toHaveBeenCalled();
   });
 
   it('renders Markdown', async () => {

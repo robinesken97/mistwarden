@@ -196,6 +196,20 @@ lucide-react 1.x
   Note: The icons Lucide derives from Feather are under the MIT License,
   Copyright (c) 2013-present Cole Bemis (https://github.com/feathericons/feather).
 
+pdfjs-dist 6.x
+  Copyright (c) Mozilla Foundation
+  License: Apache-2.0
+  https://github.com/mozilla/pdf.js
+  Note: Mistwarden serves two of its image decoders, in their JavaScript
+  form: OpenJPEG (BSD-2-Clause, Copyright (c) 2002-2014, Universite
+  catholique de Louvain (UCL), Belgium, and others) and the JBIG2 decoder
+  from PDFium (BSD-3-Clause, Copyright 2014 The PDFium Authors, and
+  Apache-2.0), each with PDF.js's wrapper (BSD-2-Clause and Apache-2.0,
+  Mozilla Foundation). Their licence files are served beside them, in the
+  built app's assets/pdfjs-<version>/ (LICENSE_OPENJPEG, LICENSE_JBIG2,
+  LICENSE_PDFJS_OPENJPEG, LICENSE_PDFJS_JBIG2). Its optional dependency
+  @napi-rs/canvas (MIT) is for Node.js only and is not part of the app.
+
 react 19.x
   Copyright (c) Meta Platforms, Inc. and affiliates
   License: MIT
@@ -424,7 +438,7 @@ The packages above depend on others in turn. Every package an instance runs,
 listed above or not, is under one of these licences, as the lockfiles record
 them:
 
-  Frontend: 0BSD, ISC, MIT
+  Frontend: 0BSD, Apache-2.0, ISC, MIT
   Backend:  0BSD, Apache-2.0, BSD-2-Clause, BSD-3-Clause, EPL-2.0, ISC,
             LGPL-3.0-or-later, MIT, MIT-0, Unlicense
 
