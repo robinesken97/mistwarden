@@ -7,7 +7,7 @@
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
-  drawDrawings, drawDrawingPreviews, drawMarkupLayer, createDrawingCache, previewOpacity, laserPointOpacity,
+  drawDrawings, drawDrawingPreviews, drawMarkupLayer, createDrawingCache, previewOpacity, laserHeadOpacity, laserTailStart, LASER_TAIL_MS, LASER_HOLD_MS, LASER_FADE_MS,
   type ActivePreview, type DrawingsDrawState,
 } from '../layers/drawDrawings';
 import { watchLabelFonts } from '../drawingGeometry';
@@ -468,53 +468,83 @@ describe('a stroke on its way', () => {
 });
 
 describe('the laser pointer', () => {
-  it('fades point by point by each one’s age, the newest brightest', () => {
-    const calls = drawPreviews([preview({ laser: true, points: [[0, 0], [10, 0], [20, 0], [30, 0]], times: [0, 1000, 2000, 2900], lastAt: 2900 })], 3000, { laser: true });
-
-    const alphas = named(calls, 'stroke').map((c) => c.globalAlpha);
-    expect(alphas.length).toBeGreaterThan(0);
-    expect(alphas[alphas.length - 1]).toBeGreaterThan(alphas[0]);
-    expect(laserPointOpacity(0, TTL / 2, false)).toBeCloseTo(0.5);
-    expect(laserPointOpacity(0, TTL, false)).toBe(0);
+  // Its tail is the points of its last LASER_TAIL_MS, the one before them
+  // where it runs out; never fewer than the head.
+  it('keeps for its tail only the points of its last moment, and always its head', () => {
+    expect(laserTailStart([0, 100, 200, 250, 300], 310)).toBe(1);
+    expect(laserTailStart([0, 100, 200, 250, 300], 300 + LASER_TAIL_MS)).toBe(4);
+    expect(laserTailStart([0, 1, 2, 3, 4], 2000)).toBe(4);
+    expect(laserTailStart([0], 5000)).toBe(0);
+    expect(laserTailStart([], 0)).toBe(0);
   });
 
-  it('shows whole under reduced motion until its time, then goes', () => {
-    expect(laserPointOpacity(0, TTL - 1, true)).toBe(1);
-    expect(laserPointOpacity(0, TTL, true)).toBe(0);
-    const calls = drawPreviews([preview({ laser: true, points: [[0, 0], [10, 0], [20, 0]], times: [0, 1000, 2000], lastAt: 2000 })], 2500, { laser: true, reducedMotion: true });
-    // Its core and its glow each at one strength along the whole trail, the core whole.
-    const byWidth = new Map<unknown, Set<number>>();
-    for (const c of named(calls, 'stroke')) byWidth.set(c.lineWidth, (byWidth.get(c.lineWidth) ?? new Set()).add(c.globalAlpha));
-    expect([...byWidth.values()].every((alphas) => alphas.size === 1)).toBe(true);
-    expect(Math.max(...[...byWidth.values()].map((alphas) => [...alphas][0]))).toBe(1);
+  it('narrows and fades toward its tail’s end, the head whole', () => {
+    const times = [0, 20, 40, 60, 80, 100];
+    const calls = drawPreviews([preview({ laser: true, points: times.map((t): [number, number] => [t, 0]), times, lastAt: 100 })], 110, { laser: true });
+
+    // The glow's pass, then the core's, each band by band from the tail's end.
+    const strokes = named(calls, 'stroke');
+    const tail = strokes.slice(strokes.length / 2);
+    expect(tail.length).toBeGreaterThan(1);
+    expect(Number(tail[0].lineWidth)).toBeLessThan(Number(tail[tail.length - 1].lineWidth));
+    expect(tail[0].globalAlpha).toBeLessThan(tail[tail.length - 1].globalAlpha);
+    // The head: its glow and its dot, at the last point.
+    const head = named(calls, 'arc');
+    expect(head.map((c) => c.args.slice(0, 2))).toEqual([[100, 0], [100, 0]]);
+    const fills = named(calls, 'fill');
+    expect(fills[fills.length - 1].globalAlpha).toBe(1);
   });
 
-  // One sender may keep four pointers of 2,000 points each alive at once.
-  // Each pass strokes a trail in a few strengths, one path each, so what a
-  // repaint strokes does not grow with the points.
-  it('strokes a trail of any length in a few paths a pass', () => {
+  // Let go, the head stays a second as a dot and then fades; one whose end
+  // frame never came goes previewTtlMs after its last frame.
+  it('holds its head after the release, then fades it out', () => {
+    const released = { lastAt: 0, releasedAt: 500 };
+    expect(laserHeadOpacity(released, 500 + LASER_HOLD_MS, false)).toBe(1);
+    expect(laserHeadOpacity(released, 500 + LASER_HOLD_MS + LASER_FADE_MS / 2, false)).toBeCloseTo(0.5);
+    expect(laserHeadOpacity(released, 500 + LASER_HOLD_MS + LASER_FADE_MS, false)).toBe(0);
+    expect(laserHeadOpacity({ lastAt: 0 }, TTL - LASER_FADE_MS, false)).toBe(1);
+    expect(laserHeadOpacity({ lastAt: 0 }, TTL - 1, false)).toBeGreaterThan(0);
+    expect(laserHeadOpacity({ lastAt: 0 }, TTL, false)).toBe(0);
+  });
+
+  it('does not fade under reduced motion, and goes at the same time', () => {
+    const released = { lastAt: 0, releasedAt: 0 };
+    expect(laserHeadOpacity(released, LASER_HOLD_MS + LASER_FADE_MS - 1, true)).toBe(1);
+    expect(laserHeadOpacity(released, LASER_HOLD_MS + LASER_FADE_MS, true)).toBe(0);
+    const times = [0, 50, 100];
+    const calls = drawPreviews([preview({ laser: true, points: [[0, 0], [10, 0], [20, 0]], times, lastAt: 100 })], 120, { laser: true, reducedMotion: true });
+    // The glow at one strength along the tail, the core whole.
+    expect(new Set(named(calls, 'stroke').map((c) => c.globalAlpha))).toEqual(new Set([0.35, 1]));
+  });
+
+  // One sender may keep four pointers alive at once, at the server's most
+  // points a second. Each pass strokes a tail in a few bands, one path each,
+  // so what a repaint strokes does not grow with the points.
+  it('strokes a tail of any length in a few paths a pass', () => {
     const points = Array.from({ length: 2000 }, (_, i): [number, number] => [i % 500, Math.floor(i / 500)]);
-    const times = points.map((_, i) => (i * TTL) / points.length);
-    const lasers = [0, 1, 2, 3].map((n) => preview({ key: `them:l${n}`, laser: true, points, times, lastAt: TTL - 1 }));
+    const times = points.map((_, i) => 1000 + i / 100);
+    const lasers = [0, 1, 2, 3].map((n) => preview({ key: `them:l${n}`, laser: true, points, times, lastAt: 1020 }));
 
-    const calls = drawPreviews(lasers, TTL, { laser: true });
+    const calls = drawPreviews(lasers, 1030, { laser: true });
 
     expect(named(calls, 'stroke').length).toBeLessThanOrEqual(64);
     expect(named(calls, 'lineTo').length).toBeGreaterThan(4 * 2 * 1900);
   });
 
-  // A pointer is a signal for everyone at the table, so it is as thick on
-  // every screen whatever its zoom.
-  it('is drawn the same thickness on screen at any zoom', () => {
-    const at = (zoom: number) => {
+  // It is drawn on the map, a share of a grid square, so it grows as one zooms in.
+  it('is sized by the map’s squares, growing with the zoom', () => {
+    const at = (zoom: number, gridSize = 50) => {
       const { ctx, calls } = recorder();
       drawDrawingPreviews(ctx, {
         previews: [preview({ laser: true, points: [[0, 0], [10, 0]], times: [0, 0], lastAt: 0 })],
         now: 10, reducedMotion: false, showGmOnly: true, laser: true,
-      }, { ...viewport, zoom });
-      return named(calls, 'stroke').map((c) => Number(c.lineWidth) * zoom);
+      }, { ...viewport, zoom, gridSize });
+      return named(calls, 'arc').map((c) => Number(c.args[2]) * zoom);
     };
 
-    expect(at(0.5)).toEqual(at(2));
+    expect(at(2).map((r) => r / 4)).toEqual(at(0.5));
+    expect(at(1, 100).map((r) => r / 2)).toEqual(at(1, 50));
+    // Zoomed far out it stays findable.
+    expect(Math.min(...at(0.01))).toBeGreaterThanOrEqual(3);
   });
 });

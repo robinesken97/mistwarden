@@ -39,7 +39,7 @@ export const HINTS: Record<DrawToolKind, string> = {
   polygon: 'Tap or click each corner, then the first again or Done to close it.',
   text: 'Tap or click where the label goes, type it, then press Enter.',
   eraser: 'Tap or click a drawing to erase it.',
-  laser: 'Drag to point. Everyone sees it fade; nothing is kept.',
+  laser: 'Drag to point. Everyone sees it live; nothing is kept.',
 };
 
 /** The tools Snap to grid applies to, and of those the ones Fill shapes does. */

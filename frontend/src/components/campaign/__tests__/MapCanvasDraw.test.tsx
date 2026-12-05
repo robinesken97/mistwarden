@@ -343,7 +343,8 @@ describe('the drawings on the map', () => {
     const fog = overlay.findIndex((c) => c.method === 'fill');
     const stored = indexOf(overlay, 'lineTo', 123, 77);
     const stroke = indexOf(overlay, 'lineTo', 141, 93);
-    const laser = indexOf(overlay, 'lineTo', 161, 99);
+    // The laser's head, a dot at its last point.
+    const laser = indexOf(overlay, 'arc', 161, 99);
     expect(fog).toBeGreaterThan(-1);
     expect(stored).toBeGreaterThan(fog);
     expect(stroke).toBeGreaterThan(stored);
@@ -372,7 +373,7 @@ describe('the drawings on the map', () => {
     expect(darkness).toBeGreaterThan(-1);
     expect(indexOf(overlay, 'lineTo', 123, 77)).toBeGreaterThan(darkness);
     expect(indexOf(overlay, 'lineTo', 141, 93)).toBeGreaterThan(indexOf(overlay, 'lineTo', 123, 77));
-    expect(indexOf(overlay, 'lineTo', 161, 99)).toBeGreaterThan(indexOf(overlay, 'lineTo', 141, 93));
+    expect(indexOf(overlay, 'arc', 161, 99)).toBeGreaterThan(indexOf(overlay, 'lineTo', 141, 93));
   });
 
   // The overlay repaints for each frame of a stroke on its way, a laser and
@@ -1102,7 +1103,7 @@ describe('the frames of a stroke on its way', () => {
 });
 
 describe('the laser pointer', () => {
-  it('sends its trail to the table and stores nothing', () => {
+  it('sends its points to the table, and its end on the lift, and stores nothing', () => {
     render(<MapCanvas />);
     draw('Laser pointer');
 
@@ -1113,7 +1114,9 @@ describe('the laser pointer', () => {
     // In the user's player colour, as their pings, with no colour picked.
     expect(frames().every((f) => f.preview.color === MY_COLOUR)).toBe(true);
     expect(frames().flatMap((f) => f.preview.points)).toEqual([[100, 100], [200, 150], [300, 150]]);
-    expect(ends()).toEqual([]);
+    // The lift lets it go: the other screens keep its head a moment as a dot.
+    expect(ends()).toHaveLength(1);
+    expect(frames()[frames().length - 1].preview).toMatchObject({ laser: true, end: true });
   });
 
   it('goes to everyone though Only me was chosen for the pen', () => {

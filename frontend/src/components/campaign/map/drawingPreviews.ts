@@ -5,10 +5,11 @@
 // A pen stroke's or a polygon's frame, and the laser's, carries the points
 // added since the one before, which are appended; a line's, an arrow's, a
 // rectangle's or an ellipse's carries its two points whole, which replace
-// the last. A frame with `end` drops the stroke at once, kept or cancelled;
-// a stored drawing's `drawing:added` drops the preview it ends. One whose
-// sender goes quiet is dropped DRAWING_LIMITS.previewTtlMs after its last
-// frame, and a laser's points that long after each arrived.
+// the last. A frame with `end` drops the stroke at once, kept or cancelled,
+// and lets a laser go, whose head stays a moment as a dot; a stored
+// drawing's `drawing:added` drops the preview it ends. One whose sender goes
+// quiet is dropped DRAWING_LIMITS.previewTtlMs after its last frame. A
+// laser keeps only its tail's points (layers/drawDrawings.ts).
 //
 // The server bounds frames a second, not strokes, so what a page keeps is
 // bounded here: PREVIEWS_KEPT_PER_SENDER strokes from each sender and
@@ -19,7 +20,7 @@
 
 import type { DrawingPreview, DrawingsClearedBroadcast, Drawing } from '@/types/drawings';
 import { DRAWING_LIMITS } from '@/constants/drawingLimits';
-import type { ActivePreview } from './layers/drawDrawings';
+import { laserHeadOpacity, laserTailStart, type ActivePreview } from './layers/drawDrawings';
 
 /** The kinds whose every frame carries the whole of their points. */
 const WHOLE_KINDS = new Set(['line', 'arrow', 'rect', 'ellipse', 'text']);
@@ -28,6 +29,9 @@ const WHOLE_KINDS = new Set(['line', 'arrow', 'rect', 'ellipse', 'text']);
 export function previewKey(userId: string, previewId: string): string {
   return `${userId}:${previewId}`;
 }
+
+/** How often a sender sends a frame at most: a laser's points in one frame are timed across the wait before it. */
+const FRAME_MS = 1000 / DRAWING_LIMITS.previewFramesPerSecond;
 
 /** How many strokes on their way a page keeps from one sender: a stroke and a laser from each of two tabs. */
 export const PREVIEWS_KEPT_PER_SENDER = 4;
@@ -43,7 +47,9 @@ export function applyPreviewFrame(
 ): void {
   const key = previewKey(sender, frame.previewId);
   if (frame.end) {
-    previews.delete(key);
+    const laser = previews.get(key);
+    if (frame.laser && laser?.laser) laser.releasedAt = now;
+    else previews.delete(key);
     return;
   }
   if (!previews.has(key)) {
@@ -64,8 +70,10 @@ export function applyPreviewFrame(
     shown.points = points;
     shown.times = points.map(() => now);
   } else {
+    // A laser's points were drawn across the wait for their frame, so its tail runs on smoothly.
+    const span = frame.laser ? Math.min(FRAME_MS, now - shown.lastAt) : 0;
     shown.points.push(...points);
-    shown.times.push(...points.map(() => now));
+    shown.times.push(...points.map((_, i) => now - (span * (points.length - 1 - i)) / points.length));
     // A stroke no drawing may hold more of: the oldest go first.
     const over = shown.points.length - DRAWING_LIMITS.maxPoints;
     if (over > 0) {
@@ -95,24 +103,24 @@ function keepWithinPoints(previews: Map<string, ActivePreview>, keep: string): v
 
 /**
  * Drop what has had its time at `now`: a stroke whose last frame is
- * previewTtlMs old, and a laser's points as old as that. True while any is
- * left to show.
+ * previewTtlMs old, a laser whose head has faded, and a laser's points
+ * behind its tail. True while any is left to show.
  */
 export function prunePreviews(previews: Map<string, ActivePreview>, now: number): boolean {
   const ttl = DRAWING_LIMITS.previewTtlMs;
   for (const [key, p] of previews) {
-    if (now - p.lastAt >= ttl) {
-      previews.delete(key);
-      continue;
-    }
     if (p.laser) {
-      let gone = 0;
-      while (gone < p.times.length && now - p.times[gone] >= ttl) gone += 1;
+      if (p.points.length === 0 || laserHeadOpacity(p, now, false) === 0) {
+        previews.delete(key);
+        continue;
+      }
+      const gone = laserTailStart(p.times, now);
       if (gone > 0) {
         p.points.splice(0, gone);
         p.times.splice(0, gone);
       }
-      if (p.points.length === 0) previews.delete(key);
+    } else if (now - p.lastAt >= ttl) {
+      previews.delete(key);
     }
   }
   return previews.size > 0;

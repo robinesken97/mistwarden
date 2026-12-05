@@ -34,14 +34,29 @@ const FILL_ALPHA = 0.3;
 /** A drawing for the GM alone, in the GM's own view. */
 const GM_ONLY_ALPHA = 0.6;
 const LABEL_FONT = "600 SIZEpx 'Inter', system-ui, sans-serif";
-/** The laser pointer's core and glow, in screen pixels at any zoom. */
-const LASER_CORE_PX = 4;
-const LASER_GLOW_PX = 12;
+/**
+ * The laser pointer's head, a dot whose radius is this share of a grid cell,
+ * so it is drawn on the map and grows as one zooms in: about a third of a
+ * square across, big enough to find, smaller than any token it points at.
+ */
+const LASER_HEAD_CELLS = 0.15;
+/** Zoomed far out, the head is never under this radius on screen, so it stays findable. */
+const LASER_MIN_HEAD_PX = 3;
+/** The glow around the head and the tail, as wide as the core times this, and as strong. */
+const LASER_GLOW_SCALE = 2;
 const LASER_GLOW_ALPHA = 0.35;
 /**
- * The strengths a laser's trail is stroked in, each pass: a segment is
- * drawn at its strength rounded up to one of them, so the trail fades in
- * steps and a pass strokes this many paths at most, however many points.
+ * The laser's tail is the points of its last LASER_TAIL_MS, so a fast drag
+ * leaves a long one and a slow drag a short one; on the release it runs into
+ * the head as its points age.
+ */
+export const LASER_TAIL_MS = 150;
+/** Let go, the head stays as a dot this long, then fades out over LASER_FADE_MS. */
+export const LASER_HOLD_MS = 1000;
+export const LASER_FADE_MS = 250;
+/**
+ * The steps a laser's tail narrows and fades in toward its end: a pass
+ * strokes this many paths at most, however many points.
  */
 const LASER_BANDS = 8;
 /** A stroke on its way stays whole this long after its last frame, then fades out by its time. */
@@ -358,10 +373,12 @@ export interface ActivePreview {
   audience: 'ALL' | 'GM';
   laser: boolean;
   points: Array<[number, number]>;
-  /** When each point arrived, for the laser's trail, which fades point by point. */
+  /** When each point arrived, for the laser's tail, which keeps the points of its last LASER_TAIL_MS. */
   times: number[];
   /** When its last frame arrived. */
   lastAt: number;
+  /** When a laser was let go: its head stays as a dot, then fades. */
+  releasedAt?: number;
 }
 
 export interface PreviewDrawState {
@@ -390,52 +407,77 @@ export function previewOpacity(lastAt: number, now: number, reducedMotion: boole
 }
 
 /**
- * How much of a point of the laser's trail shows, `now`, for a point that
- * arrived `at`: fading from whole as it arrives to nothing
- * DRAWING_LIMITS.previewTtlMs later, so the trail fades behind the pointer.
- * Under reduced motion it shows whole until then, and goes at its time.
+ * How much of a laser's head shows, `now`: whole while it is pointed, and
+ * after the release for LASER_HOLD_MS, then fading out over LASER_FADE_MS.
+ * A laser whose end frame never came (its page closed) is let go so that it
+ * is gone DRAWING_LIMITS.previewTtlMs after its last frame; a pointer held
+ * still sends one a second. Under reduced motion it shows whole until then.
  */
-export function laserPointOpacity(at: number, now: number, reducedMotion: boolean): number {
-  const age = now - at;
-  const ttl = DRAWING_LIMITS.previewTtlMs;
-  if (age >= ttl) return 0;
-  if (reducedMotion) return 1;
-  return Math.max(0, 1 - age / ttl);
+export function laserHeadOpacity(p: Pick<ActivePreview, 'lastAt' | 'releasedAt'>, now: number, reducedMotion: boolean): number {
+  const from = p.releasedAt ?? p.lastAt + DRAWING_LIMITS.previewTtlMs - LASER_HOLD_MS - LASER_FADE_MS;
+  const age = now - from;
+  if (age >= LASER_HOLD_MS + LASER_FADE_MS) return 0;
+  if (reducedMotion || age <= LASER_HOLD_MS) return 1;
+  return 1 - (age - LASER_HOLD_MS) / LASER_FADE_MS;
 }
 
-function drawLaser(ctx: CanvasRenderingContext2D, p: ActivePreview, now: number, reducedMotion: boolean, zoom: number): void {
+/**
+ * Where a laser's tail starts, `now`, by its points' `times`: the last point
+ * older than LASER_TAIL_MS, where the tail runs out, or the head itself
+ * when even it is that old. The points before it are done with.
+ */
+export function laserTailStart(times: readonly number[], now: number): number {
+  const head = times.length - 1;
+  if (head <= 0 || now - times[head] >= LASER_TAIL_MS) return Math.max(0, head);
+  let i = head;
+  while (i > 0 && now - times[i - 1] < LASER_TAIL_MS) i -= 1;
+  return Math.max(0, i - 1);
+}
+
+function drawLaser(ctx: CanvasRenderingContext2D, p: ActivePreview, now: number, reducedMotion: boolean, viewport: Viewport): void {
+  const n = p.points.length;
+  const headAlpha = n > 0 ? laserHeadOpacity(p, now, reducedMotion) : 0;
+  if (headAlpha <= 0) return;
+  const r = Math.max(viewport.gridSize * LASER_HEAD_CELLS, LASER_MIN_HEAD_PX / viewport.zoom);
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   ctx.setLineDash([]);
   ctx.strokeStyle = p.color;
-  const segments: Array<{ from: [number, number]; to: [number, number]; alpha: number }> = [];
-  for (let i = 1; i < p.points.length; i++) {
-    const alpha = laserPointOpacity(p.times[i] ?? p.lastAt, now, reducedMotion);
-    if (alpha > 0) segments.push({ from: p.points[i - 1], to: p.points[i], alpha });
-  }
-  // A pointer held on one spot is a dot.
-  if (p.points.length === 1) {
-    const alpha = laserPointOpacity(p.times[0] ?? p.lastAt, now, reducedMotion);
-    if (alpha > 0) segments.push({ from: p.points[0], to: p.points[0], alpha });
-  }
-  const bands = Array.from({ length: LASER_BANDS }, (): typeof segments => []);
-  for (const s of segments) bands[Math.min(LASER_BANDS, Math.ceil(s.alpha * LASER_BANDS)) - 1].push(s);
-  for (const [width, fade] of [[LASER_GLOW_PX, LASER_GLOW_ALPHA], [LASER_CORE_PX, 1]] as const) {
-    ctx.lineWidth = width / zoom;
-    // Faintest first, so the newest of the trail is on top.
-    bands.forEach((band, i) => {
-      if (band.length === 0) return;
-      ctx.globalAlpha = ((i + 1) / LASER_BANDS) * fade;
-      ctx.beginPath();
-      let at: [number, number] | null = null;
-      for (const s of band) {
-        // A segment that goes on from the last one carries its line on.
-        if (s.from !== at) ctx.moveTo(s.from[0], s.from[1]);
-        ctx.lineTo(s.to[0], s.to[1]);
-        at = s.to;
+  ctx.fillStyle = p.color;
+  const start = laserTailStart(p.times, now);
+  const segments = n - 1 - start;
+  if (segments > 0) {
+    // The tail's end, where its oldest segment crosses LASER_TAIL_MS.
+    const [x0, y0] = p.points[start];
+    const [x1, y1] = p.points[start + 1];
+    const t0 = p.times[start] ?? now;
+    const t1 = p.times[start + 1] ?? now;
+    const cut = t1 > t0 ? Math.min(1, Math.max(0, (now - LASER_TAIL_MS - t0) / (t1 - t0))) : 0;
+    const endX = x0 + (x1 - x0) * cut;
+    const endY = y0 + (y1 - y0) * cut;
+    for (const [scale, fade] of [[LASER_GLOW_SCALE, LASER_GLOW_ALPHA], [1, 1]] as const) {
+      // Each band a run of the tail's segments, narrower and fainter toward its end.
+      for (let band = 0; band < LASER_BANDS; band++) {
+        const first = Math.ceil((band * segments) / LASER_BANDS);
+        const last = Math.ceil(((band + 1) * segments) / LASER_BANDS) - 1;
+        if (last < first) continue;
+        const strength = (last + 1) / segments;
+        ctx.globalAlpha = (reducedMotion ? 1 : strength) * fade;
+        ctx.lineWidth = 2 * r * scale * strength;
+        ctx.beginPath();
+        if (first === 0) ctx.moveTo(endX, endY);
+        else ctx.moveTo(p.points[start + first][0], p.points[start + first][1]);
+        for (let k = first; k <= last; k++) ctx.lineTo(p.points[start + k + 1][0], p.points[start + k + 1][1]);
+        ctx.stroke();
       }
-      ctx.stroke();
-    });
+    }
+  }
+  const [hx, hy] = p.points[n - 1];
+  for (const [scale, fade] of [[LASER_GLOW_SCALE, LASER_GLOW_ALPHA], [1, 1]] as const) {
+    ctx.globalAlpha = headAlpha * fade;
+    ctx.beginPath();
+    ctx.arc(hx, hy, r * scale, 0, Math.PI * 2);
+    ctx.fill();
   }
 }
 
@@ -447,7 +489,7 @@ export function drawDrawingPreviews(ctx: CanvasRenderingContext2D, state: Previe
     if (gmOnly && !state.showGmOnly) continue;
     ctx.save();
     if (p.laser) {
-      drawLaser(ctx, p, state.now, state.reducedMotion, viewport.zoom);
+      drawLaser(ctx, p, state.now, state.reducedMotion, viewport);
     } else if (KNOWN_KINDS.has(p.kind) && p.kind !== 'text' && p.points.length > 0) {
       const alpha = previewOpacity(p.lastAt, state.now, state.reducedMotion);
       if (alpha > 0) drawShape(ctx, p, null, { color: p.color, width: p.width, gmOnly, alpha }, null);
