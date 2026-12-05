@@ -7,7 +7,7 @@ import { rememberSignInNotice } from '@/services/signInNotice';
 import { signInPath } from '@/utils/returnTo';
 import type { WallSegment, WallsAdded } from '@/types/walls';
 import type { SpellImportReport, SpellInput, SpellSeedStatus, SpellSummary, SpellTemplate } from '@/types/spells';
-import type { ItemSummary, ItemTemplate } from '@/types/items';
+import type { ItemInput, ItemSummary, ItemTemplate } from '@/types/items';
 import type {
   User,
   AdminListedUser,
@@ -1450,6 +1450,33 @@ class ApiClient {
   async getCampaignItem(campaignId: string, itemId: string): Promise<ItemTemplate> {
     const response = await this.client.get(`/api/campaigns/${campaignId}/items/${itemId}`);
     return response.data;
+  }
+
+  /** The campaign's own item, its GM's. */
+  async createCampaignItem(campaignId: string, data: ItemInput): Promise<ItemTemplate> {
+    const response = await this.client.post(`/api/campaigns/${campaignId}/items`, data);
+    return response.data;
+  }
+
+  async updateCampaignItem(campaignId: string, itemId: string, data: Partial<ItemInput>): Promise<ItemTemplate> {
+    const response = await this.client.put(`/api/campaigns/${campaignId}/items/${itemId}`, data);
+    return response.data;
+  }
+
+  /** Deletes a campaign item; an override deleted is the server's item again. */
+  async deleteCampaignItem(campaignId: string, itemId: string): Promise<void> {
+    await this.client.delete(`/api/campaigns/${campaignId}/items/${itemId}`);
+  }
+
+  /** Copies a server item into the campaign as its own version (409, with its itemId, if it has one). */
+  async overrideCampaignItem(campaignId: string, itemId: string, data?: { hidden?: boolean }): Promise<ItemTemplate> {
+    const response = await this.client.post(`/api/campaigns/${campaignId}/items/${itemId}/override`, data ?? {});
+    return response.data;
+  }
+
+  /** The GM gives a 5E character of the campaign `quantity` of an item. */
+  async giveItem(campaignId: string, characterId: string, data: { itemId: string; quantity: number }): Promise<void> {
+    await this.client.post(`/api/campaigns/${campaignId}/characters/${characterId}/inventory`, data);
   }
 
   async createCampaignSpell(campaignId: string, data: SpellInput): Promise<SpellTemplate> {

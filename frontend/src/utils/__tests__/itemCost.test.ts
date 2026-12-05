@@ -1,0 +1,24 @@
+// Added for Mistwarden on 2026-12-05.
+import { describe, it, expect } from 'vitest';
+import { coinsInWords, coinsOf, costFromCoins } from '../itemCost';
+
+describe("an item's cost in gold, silver and copper", () => {
+  it('reads copper as the coins it makes', () => {
+    expect(coinsInWords(520)).toBe('5 gp 2 sp');
+    expect(coinsInWords(20)).toBe('2 sp');
+    expect(coinsInWords(7)).toBe('7 cp');
+    expect(coinsInWords(0)).toBe('0 gp');
+    expect(coinsInWords(3_000_000)).toBe('30,000 gp');
+  });
+
+  it('fills the boxes and reads them back to the same copper, no cost staying none and free staying 0', () => {
+    for (const cost of [null, 0, 1, 20, 500, 5050, 123_456]) expect(costFromCoins(coinsOf(cost))).toBe(cost);
+    expect(coinsOf(520)).toEqual({ gp: '5', sp: '2', cp: '' });
+  });
+
+  it('takes empty boxes as none of that coin and refuses anything but whole pieces', () => {
+    expect(costFromCoins({ gp: '', sp: '15', cp: '' })).toBe(150);
+    expect(costFromCoins({ gp: ' ', sp: '', cp: '' })).toBeNull();
+    for (const bad of ['1.5', '-1', 'x', '1e3']) expect(costFromCoins({ gp: bad, sp: '', cp: '' })).toBe('invalid');
+  });
+});
