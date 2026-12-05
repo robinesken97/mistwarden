@@ -463,8 +463,9 @@ export default function DesktopTable({
       </>}
     />
   );
-  // 384 px below 1,280 px wide, 448 from there; a phone on its side keeps 320 (in rem, so a 4K screen's larger text widens it too).
-  const panelWidth = layout === 'wide' ? 'w-96 xl:w-112' : 'w-80 xl:w-96';
+  // 384 px below 1,280 px wide, 448 from there (in rem, so a 4K screen's larger text widens it too); a phone on its side
+  // gets 384 as well, the narrowest the Library's rows fit with their pills.
+  const panelWidth = 'w-96 xl:w-112';
   const sidePanel = (
     <section
       id="wide-panel"

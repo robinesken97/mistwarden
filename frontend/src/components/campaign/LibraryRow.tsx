@@ -82,6 +82,14 @@ export function useLibraryColumns<T extends HTMLElement>(columns: LibraryColumns
     probe.className = 'library-row-probe';
     probe.setAttribute('aria-hidden', 'true');
     root.append(probe);
+    // A list out of sight, or a test's DOM, lays nothing out: try again on the next render.
+    const sample = probe.appendChild(document.createElement('span'));
+    sample.textContent = 'M';
+    if (sample.getBoundingClientRect().width === 0) {
+      probe.remove();
+      return;
+    }
+    sample.remove();
     const widest = (className: string, values: string[], cell?: number) => Math.max(0, ...values.map((value) => {
       const box = probe.appendChild(document.createElement('span'));
       box.className = className;
@@ -95,7 +103,6 @@ export function useLibraryColumns<T extends HTMLElement>(columns: LibraryColumns
     const type = widest(TYPE_PILL, columns.types ?? []);
     const source = widest(SOURCE_PILL, columns.sources ?? []);
     probe.remove();
-    if (!line2.some((w) => w > 0)) return;
     root.style.setProperty('--library-l2', [...line2.map((w) => `${w}px`), 'minmax(0,1fr)'].join(' '));
     if (columns.types) root.style.setProperty('--library-type', `${type}px`);
     if (columns.sources) root.style.setProperty('--library-source', `${source}px`);

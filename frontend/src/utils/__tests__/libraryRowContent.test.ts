@@ -71,7 +71,7 @@ describe("a Library row's source", () => {
 describe("a Library row's type pill", () => {
   it("names a spell's school in its colour, grey for one it does not know, none without one", () => {
     expect(spellType('evocation')).toEqual({ label: 'Evocation', color: '#e8774a' });
-    expect(spellType('Chronurgy')).toEqual({ label: 'Chronurgy', color: '#8d8b96' });
+    expect(spellType('Glimmercraft')).toEqual({ label: 'Glimmercraft', color: '#8d8b96' });
     expect(spellType(null)).toBeNull();
     expect(SCHOOL_WORDS).toHaveLength(8);
   });
@@ -90,7 +90,7 @@ describe("a Library row's symbol", () => {
     const spells = new Set([...schools.map((school) => spellSymbol(school).src), spellSymbol(null).src]);
     expect(spells.size).toBe(schools.length + 1);
     expect(spellSymbol('Evocation').src).toBe(spellSymbol('evocation').src);
-    expect(spellSymbol('Chronurgy')).toEqual(spellSymbol(null));
+    expect(spellSymbol('Glimmercraft')).toEqual(spellSymbol(null));
     expect(spellSymbol('Evocation').ring).not.toBe(spellSymbol(null).ring);
     const kinds = ['weapon', 'armor', 'shield', 'gear', 'tool', 'mount', 'vehicle', 'trade', 'wondrous', 'potion', 'ring', 'rod', 'scroll', 'staff', 'wand'];
     const items = new Set([...kinds.map((kind) => itemSymbol(kind, null).src), itemSymbol('relic', null).src]);
