@@ -29,6 +29,8 @@ interface TableChromeState {
   library: LibraryPanel | null;
   /** The Library tab's panel last shown, which the tab opens again; null: none yet this visit. */
   libraryTab: LibraryTabPanel | null;
+  /** What a Library panel's close does on the wide layout: back to the tab under it, or fold the panel; null: an X (compact sheet). */
+  libraryClose: { back: string } | 'fold' | null;
 }
 
 /**
@@ -58,6 +60,7 @@ export const useTableChrome = create<TableChromeState>(() => ({
   mapmakerSlot: null,
   panelHeader: null,
   mapCover: 0,
+  libraryClose: null,
   ...storedLibrary(),
 }));
 
