@@ -11,18 +11,21 @@
  * It runs under the app's Content-Security-Policy as it is (script-src
  * 'self', no 'wasm-unsafe-eval'):
  *
- * - The library is the legacy build, which brings its own polyfills: the
- *   iPads run Safari 17, and the build target lowers syntax only.
- * - The worker and PDF.js's JavaScript image decoders (JPEG 2000 and JBIG2,
- *   used in place of WebAssembly) are files the app serves itself, at fixed
- *   names under assets/pdfjs-<version>/ (pdfjsFiles in vite.config.ts).
- * - `useWasm: false`: PDF.js would otherwise try WebAssembly first for those
- *   decoders, for ICC colour and for PostScript functions, and every try is a
- *   CSP violation. Off, the decoders load their JavaScript versions from
- *   `wasmUrl`, ICC colour is skipped, and PostScript functions run as
- *   JavaScript (pdf.worker.mjs: WasmImage, QCMS, PDFFunctionFactory).
- * - This version has no `eval` path, so no `isEvalSupported` option exists
- *   to turn off.
+ * - The library is the legacy build of 5.5.207, documented for Safari 16.4
+ *   and later and bringing its own polyfills (Promise.withResolvers,
+ *   AbortSignal.any among them): the iPads run Safari 17, and the build
+ *   target lowers syntax only. From 6.0 the legacy build needs Safari 18.
+ * - The worker and PDF.js's JavaScript JPEG 2000 decoder (used in place of
+ *   WebAssembly) are files the app serves itself, at fixed names under
+ *   assets/pdfjs-<version>/ (pdfjsFiles in vite.config.ts).
+ * - `useWasm: false`: PDF.js would otherwise try WebAssembly first for JPEG
+ *   2000, JBIG2 and ICC colour, and every try is a CSP violation. Off, JPEG
+ *   2000 loads its JavaScript decoder from `wasmUrl`, JBIG2 uses the decoder
+ *   inside the worker, and ICC colour is skipped (pdf.worker.mjs: JpxImage,
+ *   JBig2CCITTFaxWasmImage, QCMS).
+ * - `isEvalSupported: false`: PostScript functions are interpreted instead of
+ *   compiled with `new Function` (PDFFunctionFactory), which the CSP forbids
+ *   and which was the hole in CVE-2024-4367.
  *
  * For the iPad 6's memory, only the page in view and its two neighbours are
  * drawn, one at a time, each canvas held to about 4 MP (pdfPages.ts); a page
@@ -42,14 +45,9 @@ import { ZOOM_STEPS, pageAt, pagesToRender, renderScale } from './pdfPages';
 
 /** Load PDF.js in its own chunk and start opening the document at `url`. */
 async function openPdf(url: string): Promise<PDFDocumentLoadingTask> {
-  // The legacy build still uses these two unpolyfilled (Safari 17.4+); before
-  // that a worker error could leave the viewer loading forever, so fall back.
-  if (typeof (Promise as { withResolvers?: unknown }).withResolvers !== 'function' || typeof (AbortSignal as { any?: unknown }).any !== 'function') {
-    throw new Error('PDF.js needs Safari 17.4 or later');
-  }
   const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
   // The dev server serves the package's files as they are; a build copies
-  // the three it needs to fixed names (vite.config.ts, pdfjsFiles).
+  // the files it needs to fixed names (vite.config.ts, pdfjsFiles).
   const base = import.meta.env.BASE_URL;
   const dir = import.meta.env.DEV ? `${base}node_modules/pdfjs-dist/` : `${base}assets/pdfjs-${pdfjs.version}/`;
   pdfjs.GlobalWorkerOptions.workerSrc = import.meta.env.DEV
@@ -64,6 +62,7 @@ async function openPdf(url: string): Promise<PDFDocumentLoadingTask> {
     // The session cookie, as the app's own fetches send it.
     withCredentials: true,
     useWasm: false,
+    isEvalSupported: false,
     wasmUrl: import.meta.env.DEV ? `${dir}wasm/` : dir,
   });
 }

@@ -4,24 +4,22 @@ import tailwindcss from '@tailwindcss/vite'
 import path from 'path'
 import { readFileSync } from 'fs'
 
-// Mistwarden, 2026-12-05: PDF.js loads its worker and its JavaScript image
-// decoders by URL, the decoders under fixed names in the `wasmUrl` folder
+// Mistwarden, 2026-12-05: PDF.js loads its worker and its JavaScript JPEG
+// 2000 decoder by URL, the decoder under a fixed name in the `wasmUrl` folder
 // (src/components/documents/PdfViewer.tsx), so a hashed asset cannot stand
 // in for them. They are copied to assets/pdfjs-<version>/, the version in
 // the path because nginx caches .js files as immutable. The worker is
 // renamed .js: nginx serves .mjs as application/octet-stream, which a
-// browser refuses as a worker script under nosniff. The decoders' licences
-// go with them.
+// browser refuses as a worker script under nosniff. The decoder's licences
+// go with it.
 function pdfjsFiles(): Plugin {
   const pkg = path.resolve(import.meta.dirname, 'node_modules/pdfjs-dist');
   const { version } = JSON.parse(readFileSync(`${pkg}/package.json`, 'utf8')) as { version: string };
   const files: Record<string, string> = {
     'pdf.worker.min.js': 'legacy/build/pdf.worker.min.mjs',
     'openjpeg_nowasm_fallback.js': 'wasm/openjpeg_nowasm_fallback.js',
-    'jbig2_nowasm_fallback.js': 'wasm/jbig2_nowasm_fallback.js',
-    ...Object.fromEntries(
-      ['LICENSE_OPENJPEG', 'LICENSE_PDFJS_OPENJPEG', 'LICENSE_JBIG2', 'LICENSE_PDFJS_JBIG2'].map((f) => [f, `wasm/${f}`])
-    ),
+    LICENSE_OPENJPEG: 'wasm/LICENSE_OPENJPEG',
+    LICENSE_PDFJS_OPENJPEG: 'wasm/LICENSE_PDFJS_OPENJPEG',
   };
   return {
     name: 'mistwarden-pdfjs-files',
