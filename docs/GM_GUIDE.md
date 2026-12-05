@@ -1878,6 +1878,10 @@ Upload audio files to your Asset Library (type: **Audio**; MP3, Ogg or WAV, an O
 
 **What your players can hear.** The sound is not relayed from your computer; each player's browser fetches the track from your Mistwarden instance. A player can fetch only the track playing and the one after it (fetched a little early, for the crossfade), including a track from your personal library while it plays. Nothing else in your library or in a playlist is exposed, and no one can browse or list your audio.
 
+**YouTube.** If the server's admin has switched it on (`YOUTUBE_ENABLED=true`; see the deployment guide), **Music** has two tabs, **Library** (your playlists) and **YouTube**. Paste a YouTube link (a watch, `youtu.be`, Shorts or embed link) and press **Add**: the server asks YouTube for the video's title and shows it; if YouTube cannot be asked, type a title yourself. **Play for everyone** puts the video in **Now playing** in place of whatever was playing; **Pause**, **Next** and the volume work on it as on your own audio, and when it ends the vibe's track comes back. Playlist links, channels and other addresses are refused.
+
+While a video plays, every screen, yours and each player's, shows YouTube's own player as a small card (200 by 200 pixels) at the top right of the map, or above the tab bar on a phone. YouTube requires it to stay visible, and it may show ads, which Mistwarden does not block or skip; your own audio has neither. Players start it with the same **Sound on** tap, and it plays at the point the table is at. A video is not kept in a campaign export: an archive brings back your playlists and moods, not the video that was playing.
+
 *GIF pending — Starting a playlist and a player hearing it start.*
 
 ### Moods

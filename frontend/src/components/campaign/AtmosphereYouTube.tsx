@@ -4,8 +4,10 @@
 // video: YouTube's own player, 200 by 200 CSS pixels, never hidden, moved
 // off screen or faded, as YouTube's terms require; it may show ads, which
 // nothing here blocks or skips. Top right, left of the map's controls; on a
-// phone, bottom left above the tab bar, clear of the controls on the right.
-// A panel the member opens may lie over it until it is closed.
+// phone, bottom left above the tab bar and the map's notices, clear of the
+// controls on the right. It sits above the map (z-35) but below the top
+// bar's menus, backdrops and panels (z-40 and up), so a menu or panel the
+// member opens lies over it until it is closed.
 //
 // The player is made once per page by YouTube's API in a node React leaves
 // alone, so a pause or a new volume never makes the frame again; a new
@@ -97,7 +99,7 @@ export default function AtmosphereYouTube({ fromGM }: { fromGM: boolean }) {
   return (
     <aside
       aria-label="YouTube player"
-      className="fixed z-[45] w-[216px] rounded-2xl border border-ink/15 bg-paper/95 p-2 shadow-lg top-[66px] right-[74px] max-sm:top-auto max-sm:right-auto max-sm:left-2 max-sm:bottom-[calc(64px+env(safe-area-inset-bottom))]"
+      className="fixed z-35 w-[216px] rounded-2xl border border-ink/15 bg-paper/95 p-2 shadow-lg top-[66px] right-[74px] max-sm:top-auto max-sm:right-auto max-sm:left-2 max-sm:bottom-[calc(118px+env(safe-area-inset-bottom))]"
     >
       {/* YouTube's API replaces a child of this box with its frame. */}
       <div ref={host} className="size-[200px] overflow-hidden rounded-xl bg-charcoal" />
