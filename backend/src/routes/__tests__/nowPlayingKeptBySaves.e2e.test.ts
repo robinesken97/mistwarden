@@ -4,7 +4,8 @@
  * (vibeSettings.atmosphereAudio) as the last compare-and-set stored it: a GM
  * saving the campaign's settings, the vibe periods or the weather while music
  * plays, or a practice reset, neither resets it nor puts an older one back,
- * and the next control still finds its version.
+ * and the next control still finds its version. A campaign stored before
+ * playlists, with the single track of then, plays on from it.
  *
  * Requires PostgreSQL at DATABASE_URL.
  */
@@ -17,7 +18,8 @@ import { Server } from 'socket.io';
 import { createTestApp } from '../../__tests__/helpers/test-app';
 import { prisma, createTestUser, createTestCampaign, cleanupUsers, cleanupCampaigns, TEST_PASSWORD } from '../../__tests__/helpers/db';
 import { setSocketInstance } from '../../websocket/utils';
-import { controlNowPlaying, playPlaylist, type NowPlaying } from '../../services/nowPlaying';
+import { controlNowPlaying, playPlaylist, readNowPlaying, trackEnded, type NowPlaying } from '../../services/nowPlaying';
+import { switchVibe } from '../../services/vibeSave';
 import { openPracticeCampaign, resetPracticeCampaign } from '../../services/practiceCampaign';
 
 jest.setTimeout(60000);
@@ -155,5 +157,41 @@ describe('a practice reset while a playlist plays', () => {
 
     expect(await resetPracticeCampaign(practiceId, gmId)).toMatchObject({ reset: true });
     expect(await stored(practiceId)).toEqual(playing);
+  });
+});
+
+describe('a campaign stored before playlists', () => {
+  const store = (vibeSettings: object, currentVibe: string | null = 'Night') =>
+    prisma.campaign.update({ where: { id: campaignId }, data: { vibeSettings, currentVibe } });
+
+  it('reads the single track of then as a track playing, and nothing stored as nothing playing', () => {
+    expect(readNowPlaying({ assetId: t.a, volume: 0.3, loop: true })).toMatchObject({
+      version: 0, assetId: t.a, source: 'track', volume: 0.3, loop: true, startedAt: 0, pausedAt: null, nextAssetId: null,
+    });
+    for (const nothing of [null, undefined, 'junk', []]) expect(readNowPlaying(nothing)).toMatchObject({ version: 0, assetId: null, source: null });
+  });
+
+  it.each([
+    ['the single track of then', { assetId: '', volume: 0.3, loop: true }],
+    ['a stopped track (null)', null],
+    ['no track at all', undefined],
+  ])('takes its first control on %s as version 1', async (_label, audio) => {
+    const atmosphereAudio = audio && { ...audio, assetId: t.a };
+    await store({ enabled: true, periods: periods(t.b), ...(atmosphereAudio !== undefined ? { atmosphereAudio } : {}) });
+    const outcome = await controlNowPlaying(io, campaignId, gmId, 'volume', 0.6);
+    expect(outcome).toMatchObject({ ok: true });
+    expect(await stored()).toMatchObject({ version: 1, volume: 0.6, assetId: atmosphereAudio ? t.a : null });
+  });
+
+  it('ends a one-shot of then, once a page reports its end, in quiet: it names no GM to play the vibe\'s track for', async () => {
+    await store({ enabled: true, periods: periods(t.b), atmosphereAudio: { assetId: t.a, volume: 0.3, loop: false } });
+    await trackEnded(io, campaignId, { version: 0, assetId: t.a });
+    expect(await stored()).toMatchObject({ version: 1, assetId: null, source: null, volume: 0.3 });
+  });
+
+  it('switches to a period whose audio is a note of then, not a track, by going quiet', async () => {
+    await store({ enabled: true, periods: [...periods(t.b), { name: 'Storm', hue: '#000000', filter: 'none', audio: 'thunder, loud' }], atmosphereAudio: { assetId: t.a, volume: 0.3, loop: true } });
+    await switchVibe(io, campaignId, gmId, 'Storm');
+    expect(await stored()).toMatchObject({ version: 1, assetId: null, volume: 0.3 });
   });
 });
