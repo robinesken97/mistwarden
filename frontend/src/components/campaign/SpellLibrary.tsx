@@ -12,7 +12,7 @@
 
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { BookOpen, ChevronDown, ChevronRight, Loader2, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import { BookOpen, Loader2, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import api from '@/services/api';
 import { queryKeys, useCampaignSpellsQuery } from '@/hooks/queries';
@@ -23,7 +23,10 @@ import SlideOver, { SlideOverHeader } from '@/components/ui/SlideOver';
 import { Input, Select } from '@/components/ui/Input';
 import NoticeText from '@/components/common/NoticeText';
 import { SRD_ATTRIBUTION, SRD_MODIFIED } from '@/constants/gameContentNotices';
-import { IMPORTED_SPELL_PREFIX, SPELL_SCOPE_LABELS, areaInWords, levelInWords, spellScope, type SpellScopeName } from '@/utils/spells';
+import { SPELL_SCOPE_LABELS, areaInWords, levelInWords, spellScope, type SpellScopeName } from '@/utils/spells';
+import { LEVEL_WORDS, SCHOOL_WORDS, spellLine, spellSource, spellSymbol, spellType } from '@/utils/libraryRowContent';
+import LibraryRow, { useLibraryColumns } from './LibraryRow';
+import { SymbolDisc } from './TokenSymbol';
 import SpellMarkdownImport from './SpellMarkdownImport';
 import type { SpellInput, SpellSummary } from '@/types/spells';
 import { cn } from '@/utils/cn';
@@ -109,6 +112,12 @@ function SpellLibraryContent() {
   }, [campaignId, queryClient]);
 
   const spells = useMemo(() => spellsQuery.data ?? [], [spellsQuery.data]);
+  // Every value the columns may show, so a search leaves them where they are.
+  const rowsRef = useLibraryColumns<HTMLDivElement>({
+    line2: [LEVEL_WORDS],
+    types: [...new Set([...SCHOOL_WORDS, ...spells.flatMap((s) => spellType(s.school)?.label ?? [])])],
+    sources: [...new Set(spells.map(spellSource).filter((src) => !src.own).map((src) => src.label))],
+  });
   const shown = useMemo(() => {
     const wanted = search.trim().toLowerCase();
     return spells.filter((s) =>
@@ -194,8 +203,8 @@ function SpellLibraryContent() {
         <>
           <div className="px-4 py-3 border-b border-moss-green/10 space-y-2">
             <div className="relative">
-              <Search className="pointer-events-none absolute left-2.5 top-1/2 z-10 -translate-y-1/2 w-4 h-4 text-stone-gray" aria-hidden="true" />
-              <Input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search spells..." aria-label="Search spells" className="pl-8 text-sm" />
+              <Search className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 w-[18px] h-[18px] text-stone-gray" aria-hidden="true" />
+              <Input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search spells..." aria-label="Search spells" className="pl-10 text-sm" />
             </div>
             <div className="flex gap-2">
               <Select aria-label="Level" value={level} onChange={(e) => setLevel(e.target.value)} className="text-sm flex-1">
@@ -223,7 +232,7 @@ function SpellLibraryContent() {
             {isAdmin && <SpellMarkdownImport onChanged={() => void refresh()} />}
           </div>
 
-          <div className="flex-1 overflow-y-auto">
+          <div ref={rowsRef} className="library-rows-typed flex-1 overflow-y-auto">
             {spellsQuery.isLoading && <p className="px-4 py-6 text-sm text-stone-gray">Loading spells...</p>}
             {spellsQuery.isError && <p className="px-4 py-6 text-sm text-danger-ink">{apiErrorMessage(spellsQuery.error) ?? 'Could not load the spells.'}</p>}
             {spellsQuery.isSuccess && spells.length === 0 && (
@@ -231,21 +240,18 @@ function SpellLibraryContent() {
                 {isAdmin ? 'No spells yet. Import the SRD spells or add one of your own.' : 'No spells yet. An administrator can import the SRD spells.'}
               </p>
             )}
-            <ul className="divide-y divide-moss-green/10">
+            <ul>
               {shown.map((s) => (
-                <li key={s.id}>
-                  <button type="button" className={ROW} aria-expanded={openId === s.id} onClick={() => setOpenId(openId === s.id ? null : s.id)}>
-                    {openId === s.id ? <ChevronDown className="w-4 h-4 shrink-0" aria-hidden="true" /> : <ChevronRight className="w-4 h-4 shrink-0" aria-hidden="true" />}
-                    <span className="flex-1 min-w-0">
-                      <span className="block text-sm font-medium text-ink break-words">{s.name}</span>
-                      <span className="block text-xs text-ink-muted">
-                        {levelInWords(s.level)}{s.school ? ` · ${s.school}` : ''}{s.area ? ` · ${areaInWords(s.area)}` : ''}
-                      </span>
-                    </span>
-                    <span className="text-xs px-2 py-0.5 rounded-full border border-moss-green/30 text-stone-gray shrink-0">
-                      {spellScope(s) === 'imported' ? s.source.slice(IMPORTED_SPELL_PREFIX.length) : SPELL_SCOPE_LABELS[spellScope(s)]}
-                    </span>
-                  </button>
+                <LibraryRow
+                  key={s.id}
+                  name={s.name}
+                  source={spellSource(s)}
+                  type={spellType(s.school)}
+                  line={spellLine(s)}
+                  expanded={openId === s.id}
+                  onToggle={() => setOpenId(openId === s.id ? null : s.id)}
+                  symbol={<SymbolDisc {...spellSymbol(s.school)} className="size-10" />}
+                >
                   {openId === s.id && campaignId && (
                     <SpellDetails campaignId={campaignId} spell={s}>
                       {mayEdit(s) && (
@@ -258,7 +264,7 @@ function SpellLibraryContent() {
                       )}
                     </SpellDetails>
                   )}
-                </li>
+                </LibraryRow>
               ))}
             </ul>
           </div>

@@ -463,6 +463,9 @@ export default function DesktopTable({
       </>}
     />
   );
+  // 384 px below 1,280 px wide, 448 from there (in rem, so a 4K screen's larger text widens it too); a phone on its side
+  // gets 384 as well, the narrowest the Library's rows fit with their pills.
+  const panelWidth = 'w-96 xl:w-112';
   const sidePanel = (
     <section
       id="wide-panel"
@@ -470,13 +473,12 @@ export default function DesktopTable({
       inert={!sideShown || undefined}
       className={cn(
         'relative shrink-0 overflow-hidden border-brand/20 bg-[color-mix(in_srgb,var(--color-surface)_30%,var(--color-canvas))]',
-        sideShown ? 'w-80 xl:w-96 border-r' : 'w-0',
+        sideShown ? cn(panelWidth, 'border-r') : 'w-0',
       )}
     >
       {/* A Library panel over the tab's, which stays laid out under it. */}
-      {library && <div ref={librarySlot.ref} className={cn('absolute inset-y-0 left-0 z-10 flex w-80 xl:w-96 flex-col overflow-y-auto bg-inherit', layout !== 'wide' && 'finger-controls')} />}
-      {/* 320 px below 1,280 px wide, 384 from there (in rem, so a 4K screen's larger text widens it too). */}
-      <div className={cn('flex h-full w-80 xl:w-96 flex-col', library && 'invisible')} inert={library !== null || undefined}>
+      {library && <div ref={librarySlot.ref} className={cn('absolute inset-y-0 left-0 z-10 flex flex-col overflow-y-auto bg-inherit', panelWidth, layout !== 'wide' && 'finger-controls')} />}
+      <div className={cn('flex h-full flex-col', panelWidth, library && 'invisible')} inert={library !== null || undefined}>
         {panelHeader('panel')}
         {panelBody}
       </div>

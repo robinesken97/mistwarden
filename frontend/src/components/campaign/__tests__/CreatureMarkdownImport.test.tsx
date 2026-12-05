@@ -75,7 +75,7 @@ describe('Import from Markdown', () => {
     api.getSeedStatus.mockResolvedValue({ srdCount: 1, customCount: 0, seedInProgress: false, canSeed: false });
     render(<CreatureLibrary isOpen onClose={() => {}} />);
     await userEvent.click(await screen.findByText('Moss Toad'));
-    expect(screen.getByText('notes')).toBeInTheDocument();
+    expect(screen.getByText('NOTES')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Duplicate/ })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Edit/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Delete Moss Toad' })).not.toBeInTheDocument();

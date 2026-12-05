@@ -54,8 +54,8 @@ const goblin: Token = {
   type: TokenType.NPC, disposition: null, hp: null, showHpBar: false, notes: '', initiative: null, obscured: false,
 };
 
-/** The token's own row in the list, apart from the add form above it. */
-const row = () => within(screen.getByText('Goblin').closest('.glass-panel') as HTMLElement);
+/** The token's own row in the list. */
+const row = () => within(screen.getByText('Goblin').closest('li') as HTMLElement);
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -65,7 +65,7 @@ beforeEach(() => {
 it('names a controller who is a player', () => {
   useGameStore.getState().setTokens([{ ...goblin, controlledBy: 'pia' }]);
   render(<TokenManager isOpen onClose={() => {}} />);
-  expect(row().getByText('Pia')).toBeInTheDocument();
+  expect(row().getByText('Player: Pia')).toBeInTheDocument();
 });
 
 it.each([
