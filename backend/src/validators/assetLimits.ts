@@ -18,6 +18,8 @@ export const ASSET_LIMITS = {
   maxTags: 50,
   /** The longest tag. */
   maxTagLength: 50,
+  /** How far a token picture may be zoomed in its circle (its framing); 1 shows it whole. */
+  maxFramingZoom: 4,
 } as const;
 
 /**

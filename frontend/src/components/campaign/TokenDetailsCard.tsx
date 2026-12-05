@@ -20,6 +20,7 @@ import TokenSymbol from './TokenSymbol';
 import { tokenIcon } from './map/tokenSymbols';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { placeholderColor } from './map/layers/drawTokens';
+import FramedPicture from '@/components/assets/FramedPicture';
 
 interface TokenDetailsCardProps {
   token: Token;
@@ -86,7 +87,7 @@ export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove,
   const conditions = token.conditions ?? [];
 
   const symbol = (size: string) => imageSrc ? (
-    <img
+    <FramedPicture
       src={imageSrc}
       alt=""
       className={`${size} rounded-ui object-cover border-2 border-warm-amber/50 shrink-0`}

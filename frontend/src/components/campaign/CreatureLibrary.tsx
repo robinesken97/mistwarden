@@ -61,6 +61,7 @@ import { cn } from '@/utils/cn';
 import { showHpBarByDefault } from '@/utils/tokenFlags';
 import { BackToList, useLibraryFormStep } from './libraryFormStep';
 import CreatureMarkdownImport from './CreatureMarkdownImport';
+import FramedPicture from '@/components/assets/FramedPicture';
 
 // ============================================
 // Constants
@@ -803,7 +804,7 @@ function CreatureRow({
         >
           {/* Creature avatar — image if available, colored initial otherwise */}
           {creature.imageUrl ? (
-            <img
+            <FramedPicture
               src={creature.imageUrl}
               alt={creature.name}
               className="w-8 h-8 rounded-full object-cover shrink-0 border border-moss-green/20"

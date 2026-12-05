@@ -106,6 +106,12 @@ Fixes from the first table test of 1.1.0.
 
 - Spell import and the SRD spell seed leave a stored row whose content is unchanged alone (reported as `unchanged`), so its `updatedAt` stays.
 
+### Added (token picture framing)
+
+- **Adjust framing** for a token picture, in the Asset Library's details of a token picture and in **Edit Token** (Token Image): drag the picture in a circle (mouse, finger or pen) or move it with the arrow keys, zoom it with the slider (100 to 400 %), **Reset** to the whole picture, **Save**. Its owner, its campaign's GM or an admin may change it. The picture is cut the same way wherever it is drawn: on the map (also while carried), in the token card and the compact token sheet, the Party roster, the Token Roster, the Token Manager, the initiative list and its add list, Edit Token, the Asset Library's tiles and the picture grids, the token templates, the Creature Library and the character cards. A picture with no framing set looks as before. The map draws a part of the same picture, so no extra picture is held in memory. Open tables redraw at once (`asset.framing.updated`, sent only to members who may read the picture).
+- `PATCH /api/assets/:id/framing` sets it (`focusX`, `focusY` 0 to 1, `zoom` 1 to 4) and `GET /api/assets/framing?ids=` reads it for up to 100 pictures; asset lists and `GET /api/assets/:id` carry the three fields. Campaign export and import carry them; an archive without them imports with the whole picture.
+- MCP: `set_token_framing`, and `list_tokens` gives each token's `picture` (asset id and framing).
+
 ## [1.1.0] - 2026-11-29
 
 The first feature release: a map-first layout, a campaign gallery, 3D dice, hex grids, spell areas, a spell library, practice campaign with guided tours, optional AI writing help and an MCP server for building scenes. Upgrading needs no manual step; the database migrations run on start.

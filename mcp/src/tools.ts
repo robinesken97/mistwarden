@@ -37,6 +37,16 @@ interface TokenRow {
   mountedOn?: string | null;
   hp?: { current: number; max: number; temp: number } | null; conditions?: string[]; initiative?: number | null; rotation?: number;
   light?: CarriedLight | null; showHpBar?: boolean; displayMode?: string; creatureTemplateId?: string | null; characterId?: string | null;
+  imageUrl?: string | null;
+}
+
+/** How a token picture sits in its circle (PATCH /api/assets/:id/framing). */
+interface Framing { focusX: number; focusY: number; zoom: number }
+
+/** The asset id a token's imageUrl names (a bare id or /api/assets/tokens/<id>), or null. */
+function pictureAssetId(imageUrl: string | null | undefined): string | null {
+  const last = imageUrl?.replace(/[?#].*$/, '').split('/').pop() ?? '';
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(last) ? last : null;
 }
 interface Creature {
   id: string; name: string; source: string; challengeRating: string | null; creatureType: string | null; imageUrl: string | null;
@@ -757,8 +767,29 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     const { manifest } = await campaignAsGm(ctx, campaignId);
     const map = await getMap(ctx, campaignId, mapId);
     const needle = name?.toLocaleLowerCase();
-    return (map.tokens ?? []).filter((t) => !needle || t.name.toLocaleLowerCase().includes(needle)).map((t) => tokenDetail(t, map, manifest));
+    const tokens = (map.tokens ?? []).filter((t) => !needle || t.name.toLocaleLowerCase().includes(needle));
+    // Each picture's framing, 100 ids a request as the server takes them.
+    const ids = [...new Set(tokens.map((t) => pictureAssetId(t.imageUrl)).filter((i): i is string => i !== null))];
+    const framings: Record<string, Framing> = {};
+    for (let i = 0; i < ids.length; i += 100) {
+      const q = new URLSearchParams({ ids: ids.slice(i, i + 100).join(',') });
+      Object.assign(framings, (await ctx.api.json<{ framings: Record<string, Framing> }>('GET', `/api/assets/framing?${q}`)).framings);
+    }
+    return tokens.map((t) => {
+      const assetId = pictureAssetId(t.imageUrl);
+      return { ...tokenDetail(t, map, manifest), picture: assetId ? { assetId, ...(framings[assetId] ?? { focusX: 0.5, focusY: 0.5, zoom: 1 }) } : null };
+    });
   }, true);
+
+  tool('set_token_framing', 'Set how a token picture sits in its circle wherever it is drawn (the map, the token card, the party and initiative lists, the libraries), for every token using the picture: focusX and focusY (0 to 1) are the point of the picture kept in place (0.5, 0.5 centres it; 0 is the left or top edge), zoom is 1 (the whole picture) to 4. focusX/focusY change nothing at zoom 1. Open tables redraw it at once. The server allows the picture\'s owner, its campaign\'s GM or an admin. The assetId is picture.assetId from list_tokens.', {
+    assetId: id('The token picture\'s asset id (picture.assetId from list_tokens).'),
+    focusX: z.number().min(0).max(1).describe('0 (left edge) to 1 (right edge).'),
+    focusY: z.number().min(0).max(1).describe('0 (top edge) to 1 (bottom edge).'),
+    zoom: z.number().min(1).max(4).describe('1 shows the whole picture; 2 shows half its width.'),
+  }, async ({ assetId, focusX, focusY, zoom }) => {
+    const { asset } = await ctx.api.json<{ asset: { id: string; name: string } & Framing }>('PATCH', `/api/assets/${assetId}/framing`, { json: { focusX, focusY, zoom } });
+    return { assetId: asset.id, name: asset.name, focusX: asset.focusX, focusY: asset.focusY, zoom: asset.zoom };
+  });
 
   // ---- Creatures and spells ----
 

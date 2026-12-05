@@ -311,3 +311,35 @@ describe('update_map_settings and the grid look', () => {
     expect(JSON.parse(r.text).gridLook).toEqual(look);
   });
 });
+
+describe('token picture framing', () => {
+  const PICTURE = 'cccccccc-0000-4000-8000-000000000001';
+  const framing = { focusX: 0.3, focusY: 0.2, zoom: 2 };
+
+  it('set_token_framing sends the framing and answers the saved one', async () => {
+    const h = harness({}, {
+      [`PATCH /api/assets/${PICTURE}/framing`]: (b) => ({ asset: { id: PICTURE, name: 'Rat', ...b } }),
+    });
+    const r = await h.call('set_token_framing', { assetId: PICTURE, ...framing });
+    expect(r.isError).toBe(false);
+    expect(h.sent(`PATCH /api/assets/${PICTURE}/framing`)[0].body).toEqual(framing);
+    expect(JSON.parse(r.text)).toEqual({ assetId: PICTURE, name: 'Rat', ...framing });
+  });
+
+  it("set_token_framing passes on the server's refusal", async () => {
+    const h = harness();
+    const r = await h.call('set_token_framing', { assetId: PICTURE, ...framing });
+    expect(r.isError).toBe(true);
+  });
+
+  it('list_tokens gives each picture its asset id and framing, and null for a token with none', async () => {
+    const pictured = { ...token, id: 'aaaaaaaa-0000-4000-8000-000000000002', name: 'Fox', imageUrl: `/api/assets/tokens/${PICTURE}` };
+    const h = harness({}, {
+      [`GET /api/campaigns/${C}/maps/${MAP}`]: () => ({ map: { id: MAP, name: 'Crypt', width: 10, height: 10, gridSize: 50, tokens: [token, pictured] } }),
+      'GET /api/assets/framing': () => ({ framings: { [PICTURE]: framing } }),
+    });
+    const tokens = JSON.parse((await h.call('list_tokens', { campaignId: C, mapId: MAP })).text);
+    expect(tokens.map((t: { picture: unknown }) => t.picture)).toEqual([null, { assetId: PICTURE, ...framing }]);
+    expect(h.sent('GET /api/assets/framing')).toHaveLength(1);
+  });
+});

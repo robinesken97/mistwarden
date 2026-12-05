@@ -7540,6 +7540,124 @@ paths:
         '500':
           $ref: '#/components/responses/ServerError'
 
+  /api/assets/{id}/framing:
+    parameters:
+      - $ref: '#/components/parameters/AssetId'
+    patch:
+      tags:
+        - Assets
+      summary: Set a token picture's framing
+      description: |
+        How a token picture sits in its circle wherever it is drawn: on the
+        map, in the hover card, the roster, the initiative list and the
+        libraries. `focusX` and `focusY` are the point of the picture kept in
+        place, as a share of its width and height (0 to 1), and `zoom` how far
+        it is zoomed in (1, the whole picture, to 4). A new picture has 0.5,
+        0.5 and 1. Whoever may change the asset where it is may set it: its
+        owner, a campaign asset's GM (or its uploader while still a member),
+        or an admin, as for rewriting a document. Every open table that may
+        read the picture is sent `asset.framing.updated`.
+      operationId: setAssetFraming
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssetFraming'
+            example:
+              focusX: 0.3
+              focusY: 0.25
+              zoom: 1.8
+      responses:
+        '200':
+          description: The framing is saved.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: Framing updated
+                  asset:
+                    $ref: '#/components/schemas/Asset'
+        '400':
+          description: >-
+            A value missing, not a number or out of range ("focusX must be from
+            0 to 1", "zoom must be from 1 to 4"), or an asset that is not a
+            token picture ("Only a token picture has a framing").
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Validation Error
+                message: zoom must be from 1 to 4
+        '403':
+          description: >-
+            The caller may read the picture but not change it ("Only the
+            picture's owner, its campaign's GM or an admin can change its
+            framing").
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: >-
+            "Asset not found" for an asset that does not exist or that the
+            caller may not read.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /api/assets/framing:
+    get:
+      tags:
+        - Assets
+      summary: Read the framing of several token pictures
+      description: |
+        The framing of up to 100 assets at once, by id, for the pages that
+        draw a token's picture from its address alone. An id the caller may
+        not read (the rule `GET /api/assets/{id}` applies), or one that does
+        not exist, is left out of the answer.
+      operationId: getAssetFramings
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: ids
+          in: query
+          required: false
+          description: Up to 100 asset ids, separated by commas.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The framing of each readable asset, by id.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  framings:
+                    type: object
+                    additionalProperties:
+                      $ref: '#/components/schemas/AssetFraming'
+        '400':
+          description: >-
+            "ids must be up to 100 asset ids, separated by commas", or `ids`
+            sent more than once.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
   /api/assets/{id}/picture:
     put:
       tags:
@@ -16557,6 +16675,27 @@ components:
         message:
           type: string
           description: Why a `failed` job stopped.
+    AssetFraming:
+      type: object
+      description: How a token picture sits in its circle.
+      required: [focusX, focusY, zoom]
+      properties:
+        focusX:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: The point kept in place, as a share of the picture's width.
+        focusY:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: The point kept in place, as a share of the picture's height.
+        zoom:
+          type: number
+          minimum: 1
+          maximum: 4
+          description: How far the picture is zoomed in; 1 shows it whole.
+
     Asset:
       type: object
       properties:
@@ -16603,6 +16742,15 @@ components:
           type: array
           items:
             type: string
+        focusX:
+          type: number
+          description: A token picture's framing (PATCH /api/assets/{id}/framing); 0.5 until set.
+        focusY:
+          type: number
+          description: A token picture's framing; 0.5 until set.
+        zoom:
+          type: number
+          description: A token picture's framing; 1 (the whole picture) until set.
         createdAt:
           type: string
           format: date-time

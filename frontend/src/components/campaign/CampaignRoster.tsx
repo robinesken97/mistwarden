@@ -34,6 +34,7 @@ import type { Character, RosterMember, User, CampaignMembership } from '@/types'
 import type { FlatMenuItem } from '@/components/ui/menu';
 import { CampaignRole, TokenLayer } from '@/types';
 import { CAMPAIGN_ROLE_LABEL } from '@/utils/campaignRoles';
+import FramedPicture from '@/components/assets/FramedPicture';
 
 /** A character's menu, open at a point. */
 interface CharacterMenu { x: number; y: number; characterId: string; characterUserId: string; opening: number }
@@ -718,7 +719,7 @@ function CharacterRow({ character, canDrag, coarsePointer, onClick, onMenu }: Ch
 
       {/* Character Token — draggable by GM onto map */}
       {character.tokenImageUrl ? (
-        <img
+        <FramedPicture
           src={character.tokenImageUrl}
           alt={character.name}
           // A picture is a drag of its own to a browser: on a touch screen

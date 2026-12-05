@@ -1404,6 +1404,7 @@ _Sent to: map readers are every member while the map is the one the campaign is 
 | `area:removed` | Map readers, as their role sees it | `mapAreas.ts` |
 | `areas:cleared` | Map readers, as their role sees it | `mapAreas.ts` |
 | `areas:state` | Map readers, as their role sees it; the sender | `areas.ts` |
+| `asset.framing.updated` | Members the handler picks | `assets.ts` |
 | `atmosphere.audio.updated` | The campaign | `atmosphereAudio.ts` |
 | `atmosphere.effect.updated` | The campaign | `campaigns.ts` |
 | `authenticated` | The sender | `events.ts` |

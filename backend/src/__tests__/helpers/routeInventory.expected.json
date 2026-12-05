@@ -1239,6 +1239,14 @@
     },
     {
       "method": "GET",
+      "path": "/api/assets/framing",
+      "handlers": [
+        "requireAuth",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/api/assets/:id",
       "handlers": [
         "requireAuth",
@@ -1351,6 +1359,14 @@
     {
       "method": "PATCH",
       "path": "/api/assets/:id/scope",
+      "handlers": [
+        "requireAuth",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/assets/:id/framing",
       "handlers": [
         "requireAuth",
         "<anonymous>"

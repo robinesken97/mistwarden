@@ -9,6 +9,7 @@ import { User, Calendar, Link2, MoreVertical, Edit, Copy, Trash2, FileDown, Link
 import GameSystemBadge from '@/components/common/GameSystemBadge';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useMotionExit } from '@/utils/motion';
+import FramedPicture from '@/components/assets/FramedPicture';
 
 interface CharacterCardProps {
   character: CharacterSummary;
@@ -190,7 +191,7 @@ function CharacterCardInner({
           <div className="w-16 h-16 shrink-0 rounded-lg bg-moss-green/10 border-2 border-moss-green/30
                         flex items-center justify-center overflow-hidden">
             {character.tokenImageUrl ? (
-              <img
+              <FramedPicture
                 src={character.tokenImageUrl}
                 alt={character.name}
                 loading="lazy"

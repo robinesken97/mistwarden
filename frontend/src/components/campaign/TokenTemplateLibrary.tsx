@@ -40,6 +40,7 @@ import { getUploadLimit, formatUploadLimit } from '@/utils/uploadLimits';
 import { assetNameFrom } from '@/utils/assetName';
 import { cn } from '@/utils/cn';
 import { BackToList, useLibraryFormStep } from './libraryFormStep';
+import FramedPicture from '@/components/assets/FramedPicture';
 
 function defaultStatBlockForNpc(): NpcStatBlock {
   return {
@@ -439,7 +440,7 @@ function TemplateRow({
       >
         {/* Avatar */}
         {template.imageUrl ? (
-          <img
+          <FramedPicture
             src={api.storedAssetSrc(template.imageUrl, 'tokens')}
             alt={template.name}
             className="w-8 h-8 rounded-full object-cover shrink-0 border border-moss-green/20"
@@ -759,7 +760,7 @@ function TemplateForm({ campaignId, editingTemplate, asStep, headingRef, onCreat
         <label className="text-[10px] text-stone-gray block mb-0.5">Image</label>
         <div className="flex items-center gap-2">
           {imageUrl ? (
-            <img
+            <FramedPicture
               src={api.storedAssetSrc(imageUrl, 'tokens')}
               alt="Token" className="w-10 h-10 rounded-full object-cover border border-moss-green/20"
             />

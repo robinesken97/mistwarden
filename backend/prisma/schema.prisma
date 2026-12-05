@@ -741,6 +741,13 @@ model Asset {
   // Thumbnail
   thumbnailPath String?
 
+  /// How a token picture sits in its circle (Mistwarden): the point of the
+  /// picture kept in place, as a share of its width and height, and how far
+  /// it is zoomed in. 0.5 / 0.5 / 1 shows the whole picture, as before.
+  focusX Float @default(0.5)
+  focusY Float @default(0.5)
+  zoom   Float @default(1)
+
   createdAt DateTime @default(now())
 
   /// Campaigns this document has been shared with. Only meaningful for

@@ -232,7 +232,10 @@ everyone: `gridColor`, `gridOpacity`, `gridLineWidth`, which `get_map` lists
 as `gridLook`), `delete_map`.
 Tokens: `add_token`, `update_token` (also hit points, conditions, initiative,
 light, rotation, layer, display mode, picture, creature, character),
-`update_tokens` (batch), `delete_token`.
+`update_tokens` (batch), `delete_token`, `set_token_framing` (how a token
+picture sits in its circle everywhere it is drawn: the point kept in place and
+the zoom; `list_tokens` gives each token's `picture` with its asset id and
+framing).
 Creatures and spells: `search_creatures`, `get_creature`, `place_creature`
 (the creature's size only while the campaign's `useCreatureSize` is on, else
 1×1),

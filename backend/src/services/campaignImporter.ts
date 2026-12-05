@@ -570,6 +570,10 @@ interface StagedAsset {
   name?: string;
   description?: string;
   tags: string[];
+  /** Its framing, when its entry gives one; the whole picture otherwise. */
+  focusX?: number;
+  focusY?: number;
+  zoom?: number;
 }
 
 /** Each kind of asset an archive carries, in words. */
@@ -689,6 +693,9 @@ async function stageAssets(
       name: fit(assetInfo.name, ASSET_LIMITS.maxNameLength, 'name'),
       description: fit(assetInfo.description, ASSET_LIMITS.maxDescriptionLength, 'description'),
       tags: assetInfo.tags ?? [],
+      focusX: assetInfo.focusX,
+      focusY: assetInfo.focusY,
+      zoom: assetInfo.zoom,
     });
   }
   return staged;
@@ -876,6 +883,9 @@ export async function importCampaign(
                 name: a.name ?? cutText(a.originalName.replace(/\.[^.]+$/, ''), ASSET_LIMITS.maxNameLength),
                 description: a.description ?? null,
                 tags: a.tags,
+                focusX: a.focusX,
+                focusY: a.focusY,
+                zoom: a.zoom,
                 createdAt: new Date(importedAt + i),
               })),
             });

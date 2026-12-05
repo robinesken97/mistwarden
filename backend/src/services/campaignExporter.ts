@@ -79,11 +79,14 @@ const ZIP_BYTES_PER_ENTRY = 256;
 
 // ── Asset reference extractor ───────────────────────────────────────────────
 
-/** What the Asset Library shows of an asset: its own name, description and tags. */
+/** What the Asset Library shows of an asset: its own name, description and tags, and a token picture's framing. */
 interface AssetDetails {
   name: string;
   description: string | null;
   tags: string[];
+  focusX: number;
+  focusY: number;
+  zoom: number;
 }
 
 /**
@@ -127,7 +130,7 @@ async function resolveAssetFile(assetId: string, viewer: ExportViewer, campaignI
     type: asset.type,
     fileSize: asset.fileSize,
     details: (asset.scope === 'CAMPAIGN' && asset.campaignId === campaignId) || (asset.scope === 'USER' && asset.uploadedById === viewer.userId)
-      ? { name: asset.name, description: asset.description, tags: asset.tags }
+      ? { name: asset.name, description: asset.description, tags: asset.tags, focusX: asset.focusX, focusY: asset.focusY, zoom: asset.zoom }
       : null,
   };
 }

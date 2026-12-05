@@ -17,6 +17,7 @@ import {
   ArrowRightLeft,
   Check,
   Loader,
+  Crop,
 } from 'lucide-react';
 import { Asset, AssetType, AssetScope, PlatformRole, Campaign } from '../../types';
 import { useAuth } from '../../contexts/AuthContext';
@@ -27,6 +28,7 @@ import SlideOver, { SlideOverClose, SlideOverTitle } from '@/components/ui/Slide
 import { apiErrorMessage } from '@/utils/errors';
 import { assetScopeLabel } from '@/utils/assetUrl';
 import { formatFileSize } from '@/utils/format';
+import FramingDialog from './FramingDialog';
 
 interface AssetDetailPanelProps {
   asset: Asset;
@@ -55,6 +57,7 @@ export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }:
   const [moveError, setMoveError] = useState<string | null>(null);
   const [moveSuccess, setMoveSuccess] = useState(false);
   const [previewFailed, setPreviewFailed] = useState(false);
+  const [framingOpen, setFramingOpen] = useState(false);
 
   // Campaigns the user belongs to
   const [userCampaigns, setUserCampaigns] = useState<Campaign[]>([]);
@@ -281,6 +284,12 @@ export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }:
                 />
               )}
             </div>
+            {/* Mistwarden, 2026-12-05: how the picture sits in a token's circle, for whoever may change it. */}
+            {currentAsset.type === AssetType.TOKEN && canDelete && (
+              <Button variant="secondary" icon={Crop} onClick={() => setFramingOpen(true)} className="mt-3">
+                Adjust framing
+              </Button>
+            )}
           </div>
 
           {/* Description */}
@@ -470,6 +479,15 @@ export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }:
           </div>
         </div>
       </SlideOver>
+      {currentAsset.type === AssetType.TOKEN && (
+        <FramingDialog
+          open={framingOpen}
+          onClose={() => setFramingOpen(false)}
+          assetId={currentAsset.id}
+          src={getAssetUrl()}
+          name={currentAsset.name}
+        />
+      )}
     </>
   );
 }

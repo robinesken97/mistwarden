@@ -197,6 +197,7 @@ import '@/styles/spirit-effects.css';
 import { mapImageState, pictureFor, PICTURE_DECODE_WAIT_MS, type LoadedPicture } from './map/mapImageState';
 import { CLIMB_SETTLED_MS, clearClimb, clearOwnClimbs, FIRST_LEVEL, hasLevels, holdsLittle, markClimb, nextLevel, pictureAddress, pictureLevels, type PictureLevel } from './map/mapPictureLevel';
 import { useTokenImages } from './map/useTokenImages';
+import { useAssetFramings, framingFor } from '@/hooks/useAssetFraming';
 import { useTopBand, useMeasuredHeight, BAND_GAP } from './map/toolbarLayout';
 import { playedGameSystem } from '@/constants/game-systems';
 
@@ -377,6 +378,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // Token state
   // Token pictures by token id, as they load (map/useTokenImages.ts).
   const tokenImages = useTokenImages(tokens);
+  // Mistwarden, 2026-12-05: how each picture sits in its circle; changes when one is reframed.
+  const framingVersion = useAssetFramings(tokens.map((t) => t.imageUrl));
   // Mistwarden, 2026-11-27: the symbols tokens with no picture are drawn with.
   const classIcons = useCharacterIcons();
   const symbolSprites = useTokenSymbolSprites(tokens.filter((t) => !t.imageUrl).map((t) => tokenIcon(t, classIcons)));
@@ -2362,6 +2365,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       drawTokens(ctx, {
         tokens: drawn,
         tokenImages,
+        framingFor,
         animatingTokens,
         heldAt: drawnHeldAt,
         now: Date.now(),
@@ -2727,7 +2731,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   useEffect(() => {
     markDirty('tokens');
     if (currentMap?.lightingEnabled) markDirty('overlay');
-  }, [markDirty, tokens, tokenImages, symbolSprites, classIcons, nameMode, hpNumbers, animatingTokens, hoverToken, characterHpCache, gmShowSpiritTokens, currentMap?.lightingEnabled, currentTurnTokenId, peekTokenId, selectedTokenId, selectedIdSet, previewing, previewViewer]);
+  }, [markDirty, tokens, tokenImages, framingVersion, symbolSprites, classIcons, nameMode, hpNumbers, animatingTokens, hoverToken, characterHpCache, gmShowSpiritTokens, currentMap?.lightingEnabled, currentTurnTokenId, peekTokenId, selectedTokenId, selectedIdSet, previewing, previewViewer]);
 
   // Publish this map's own token hover so the initiative tracker can tint the
   // matching row — the other half of the cross-highlight.
