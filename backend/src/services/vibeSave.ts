@@ -145,8 +145,8 @@ export async function announceVibeSave(
   const newTrack = now ? vibePeriodAudioAssetId(now.audio) : null;
   const nowPlaying = readNowPlaying(readJsonObject(saved.vibeSettings)?.atmosphereAudio);
   const playing = nowPlaying.assetId;
-  // A playlist keeps the soundtrack, even while it plays the period's own file.
-  const vibeHasTheSoundtrack = nowPlaying.source !== 'playlist' && (playing === null || playing === oldTrack);
+  // A playlist keeps the soundtrack, even while it plays the period's own file; so does a YouTube video.
+  const vibeHasTheSoundtrack = nowPlaying.source !== 'playlist' && nowPlaying.source !== 'youtube' && (playing === null || playing === oldTrack);
   if (newTrack === oldTrack || !vibeHasTheSoundtrack || playing === newTrack) return;
 
   const volume = await lastAmbientVolume(campaignId);

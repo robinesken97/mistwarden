@@ -458,6 +458,8 @@ Your GM can start an ambient track, tint the map and lay weather over it: rain, 
 
 Browsers, and Safari on an iPad above all, play no sound until you have tapped the page once. While yours waits, **Sound on** shows at the top of the table with "The GM is playing music": tap it, or anywhere on the page, and the music starts where the table is. Your GM can see how many players have not tapped it yet. To make it quieter on your device alone, use your device's volume; the slider in the GM's panel is for the whole table. If you still hear nothing, check your device is not muted and your browser has not blocked sound for the site.
 
+When the GM plays a YouTube video, a small card with YouTube's player shows at the top right of the map (on a phone, bottom left, above the tabs). The same **Sound on** tap starts it where the table is. It stays on the screen while the video plays, as YouTube requires, and it may show ads.
+
 ---
 
 ## Your Own Notes
@@ -536,7 +538,7 @@ If you ping repeatedly in quick succession, some will be quietly ignored — tha
 | **Polygon** | Click or tap each corner, then the first corner again, or **Done**, to close it. |
 | **Text label** | Click or tap where it goes, type it and press **Enter**. |
 | **Eraser** | Click or tap one of your own drawings to erase it. |
-| **Laser pointer** | Drag to point at something. Everyone sees the trail, which fades within 3 seconds; nothing is kept. With reduced motion turned on in your system the trail does not fade: it shows whole for 3 seconds, then goes. |
+| **Laser pointer** | Press and drag to point at something. Everyone sees a dot in your colour follow your finger or mouse, with a short tail that is longer the faster you move. Let go and the tail runs into the dot, which stays for a second and then fades; nothing is kept. The dot is sized to the map's squares, so it grows as you zoom in. With reduced motion turned on in your system there is no tail and the dot does not fade: it goes about a second after you let go. |
 
 Pick a colour (**Your colour**, your player colour, comes first and is where the pen and the laser start), a width, and for shapes **Fill** and **Snap**. **Clear mine** erases every drawing of yours on the map. You can erase only your own drawings; the GM can erase anyone's.
 

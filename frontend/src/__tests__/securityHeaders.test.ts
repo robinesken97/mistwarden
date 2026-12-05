@@ -68,7 +68,8 @@ describe('the app page policy', () => {
     // and wss: in every supported browser.
     expect(directive('connect-src').split(/\s+/)).toEqual(["'self'", '$csp_socket_sources']);
     expect(directive('frame-src')).toContain("'self'");
-    expect(directive('media-src')).toContain("'self'");
+    // data: for the moment of silence that unlocks the music player in a tap (atmosphereEngine.ts).
+    expect(directive('media-src').split(/\s+/)).toEqual(["'self'", 'data:']);
   });
 
   it('leaves plain-HTTP instances alone', () => {

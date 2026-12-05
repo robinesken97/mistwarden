@@ -50,6 +50,7 @@ import adminStorageRoutes from './routes/adminStorage';
 import configRoutes from './routes/config';
 import { prisma } from './config/database';
 import { positiveIntegerFromEnv } from './config/env';
+import { YOUTUBE_FRAME_ORIGIN, YOUTUBE_SCRIPT_ORIGIN, youtubeEnabled } from './services/youtube';
 
 /**
  * `ws://` and `wss://` for the request's own host on any port, or nothing for
@@ -118,12 +119,18 @@ export function createApp(options: AppOptions): express.Express {
   // its policy lives in frontend/security-headers.conf. The two describe the
   // same application and should be changed together; the page's is the wider of
   // the two, because it also covers the page's stylesheets, fonts and frames.
+  //
+  // Mistwarden, 2026-12-05: with YOUTUBE_ENABLED=true both also allow the
+  // YouTube player, its script from www.youtube.com and its frame from
+  // www.youtube-nocookie.com, and nothing else of YouTube's.
+  const youtube = youtubeEnabled();
   app.use(
     helmet({
       contentSecurityPolicy: {
         directives: {
           defaultSrc: ["'self'"],
-          scriptSrc: ["'self'"],
+          scriptSrc: ["'self'", ...(youtube ? [YOUTUBE_SCRIPT_ORIGIN] : [])],
+          ...(youtube ? { frameSrc: ["'self'", YOUTUBE_FRAME_ORIGIN] } : {}),
           styleSrc: ["'self'", "'unsafe-inline'"], // Required for Framer Motion / Tailwind inline styles
           imgSrc: ["'self'", 'data:', 'blob:'],    // Canvas exports and base64 avatars
           // The live table's socket on this host only. A bare ws: or wss:

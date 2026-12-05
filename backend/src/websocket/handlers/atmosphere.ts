@@ -10,7 +10,7 @@ import logger from '../../utils/logger';
 import { ATMOSPHERE_EFFECTS, applyAtmosphereEffect, setCampaignAmbientAudio } from '../../services/atmosphereAudio';
 import { withinCeiling } from '../shared';
 import { campaignSockets } from '../utils';
-import { activateMood, controlNowPlaying, playPlaylist, retintMood, sendNowPlaying, trackEnded, type ControlAction } from '../../services/nowPlaying';
+import { activateMood, controlNowPlaying, playPlaylist, playYouTube, retintMood, sendNowPlaying, trackEnded, type ControlAction } from '../../services/nowPlaying';
 
 const CONTROL_ACTIONS: readonly ControlAction[] = ['pause', 'resume', 'next', 'previous', 'volume', 'crossfade', 'shuffle'];
 
@@ -94,11 +94,12 @@ export function registerAtmosphereHandlers(io: Server, socket: AuthenticatedSock
   /**
    * ATMOSPHERE.CONTROL — the GM plays a playlist, puts a mood in force or works the player.
    * { action: 'play', playlistId } | { action: 'mood', moodId } (null ends the mood's tint)
+   * | { action: 'youtube', videoId, title } (Mistwarden: refused unless the instance has YouTube on)
    * | { action: 'pause' | 'resume' | 'next' | 'previous' }
    * | { action: 'volume', value: 0..1 } | { action: 'crossfade', value: seconds } | { action: 'shuffle', value: boolean }.
    * Answered with atmosphere.state to the room.
    */
-  socket.on('atmosphere.control', async (data: { action?: unknown; playlistId?: unknown; moodId?: unknown; value?: unknown }) => {
+  socket.on('atmosphere.control', async (data: { action?: unknown; playlistId?: unknown; moodId?: unknown; value?: unknown; videoId?: unknown; title?: unknown }) => {
     try {
       if (!socket.campaignId || !socket.userId) return;
       if (!withinCeiling(socket, 'atmosphere.control')) return;
@@ -113,6 +114,8 @@ export function registerAtmosphereHandlers(io: Server, socket: AuthenticatedSock
         ? typeof data.playlistId === 'string'
           ? await playPlaylist(io, socket.campaignId, socket.userId, data.playlistId)
           : { ok: false as const, message: 'playlistId is required' }
+        : action === 'youtube'
+          ? await playYouTube(io, socket.campaignId, socket.userId, { videoId: data.videoId, title: data.title })
         : action === 'mood'
           ? typeof data.moodId === 'string'
             ? await activateMood(io, socket.campaignId, socket.userId, data.moodId)
@@ -130,14 +133,14 @@ export function registerAtmosphereHandlers(io: Server, socket: AuthenticatedSock
   });
 
   /**
-   * ATMOSPHERE.TRACK.ENDED — any member's player finished the track { version, assetId }.
+   * ATMOSPHERE.TRACK.ENDED — any member's player finished the track { version, assetId } or video { version, videoId }.
    * The server moves on only for the current version and track; others are ignored.
    */
-  socket.on('atmosphere.track.ended', async (data: { version?: unknown; assetId?: unknown }) => {
+  socket.on('atmosphere.track.ended', async (data: { version?: unknown; assetId?: unknown; videoId?: unknown }) => {
     try {
       if (!socket.campaignId || !socket.userId) return;
       if (!withinCeiling(socket, 'atmosphere.track.ended')) return;
-      await trackEnded(io, socket.campaignId, { version: data?.version, assetId: data?.assetId });
+      await trackEnded(io, socket.campaignId, { version: data?.version, assetId: data?.assetId, videoId: data?.videoId });
     } catch (error) {
       logger.error('atmosphere.track.ended failed', { err: error });
     }

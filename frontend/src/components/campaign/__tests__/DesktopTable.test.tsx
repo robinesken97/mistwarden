@@ -257,7 +257,7 @@ describe('the top bar buttons', () => {
     expect(screen.queryByTestId('atmosphere-level')).toBeNull();
 
     const track: NowPlaying = {
-      version: 1, assetId: 'track-1', title: 'Rain at night', source: 'playlist', playlistId: 'p', playlistName: 'P', trackId: 't1',
+      version: 1, assetId: 'track-1', title: 'Rain at night', source: 'playlist', videoId: null, playlistId: 'p', playlistName: 'P', trackId: 't1',
       order: ['t1'], trackIndex: 0, shuffle: false, nextAssetId: null, startedAt: Date.now(), pausedAt: null, duration: null,
       volume: 0.6, loop: false, crossfadeSeconds: 4, setBy: 'gm', mood: null,
     };

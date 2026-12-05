@@ -102,6 +102,7 @@ const TESTED: Record<string, string> = {
   'POST /api/campaigns/:campaignId/playlists': 'routes/__tests__/campaignPlaylists.e2e.test.ts',
   'PATCH /api/campaigns/:campaignId/playlists/:playlistId': 'routes/__tests__/campaignPlaylists.e2e.test.ts',
   'DELETE /api/campaigns/:campaignId/playlists/:playlistId': 'routes/__tests__/campaignPlaylists.e2e.test.ts',
+  'POST /api/campaigns/:campaignId/youtube/lookup': 'routes/__tests__/youtube.e2e.test.ts',
   'GET /api/campaigns/:campaignId/moods': 'routes/__tests__/campaignMoods.e2e.test.ts',
   'POST /api/campaigns/:campaignId/moods': 'routes/__tests__/campaignMoods.e2e.test.ts',
   'PATCH /api/campaigns/:campaignId/moods/:moodId': 'routes/__tests__/campaignMoods.e2e.test.ts',

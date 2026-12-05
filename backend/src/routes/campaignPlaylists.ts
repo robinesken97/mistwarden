@@ -15,6 +15,7 @@ import { gmActionLimiter } from '../middleware/gmActionLimiter';
 import { prisma } from '../config/database';
 import { getSocketInstance } from '../websocket/utils';
 import { mayPlayAsset, playlistDeleted, reorderPlaylist } from '../services/nowPlaying';
+import { lookupVideoTitle, parseVideoId, youtubeEnabled } from '../services/youtube';
 import logger from '../utils/logger';
 
 const router = Router();
@@ -149,6 +150,30 @@ router.delete('/:campaignId/playlists/:playlistId', campaignGM, gmActionLimiter,
   } catch (error) {
     logger.error('Error deleting a playlist', { err: error });
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to delete playlist' });
+  }
+});
+
+/**
+ * POST /api/campaigns/:campaignId/youtube/lookup — read a pasted YouTube link
+ * (GM only; Mistwarden). Body { url }. Answers { videoId, title }, the title
+ * from YouTube's oEmbed endpoint or null when it could not be asked, so the GM
+ * types one. 404 while the instance has YouTube switched off.
+ */
+router.post('/:campaignId/youtube/lookup', campaignGM, gmActionLimiter, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    if (!youtubeEnabled()) return res.status(404).json({ error: 'Not Found', message: 'YouTube is switched off on this server' });
+    const videoId = parseVideoId((req.body as { url?: unknown } | undefined)?.url);
+    if (!videoId) {
+      return res.status(400).json({ error: 'Validation Error', message: 'Paste a link to one YouTube video (watch, youtu.be, shorts or embed)' });
+    }
+    const found = await lookupVideoTitle(videoId);
+    if ('refused' in found) {
+      return res.status(422).json({ error: 'Unprocessable Entity', message: 'YouTube says this video does not exist or may not be played on other sites' });
+    }
+    return res.json({ videoId, title: found.title });
+  } catch (error) {
+    logger.error('Error reading a YouTube link', { err: error });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to read the link' });
   }
 });
 

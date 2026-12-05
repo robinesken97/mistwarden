@@ -19,7 +19,7 @@ import { useCampaign } from '@/contexts/CampaignContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useAtmosphereStore } from '@/stores/atmosphereStore';
-import { NowPlayingCard, PlaylistLibrary } from './AtmosphereMusic';
+import { MusicSources, NowPlayingCard } from './AtmosphereMusic';
 import { MoodGrid, WeatherPills, useMoods } from './AtmosphereMoods';
 
 // ============================================
@@ -85,12 +85,12 @@ export default function AtmospherePanel({ isOpen, onClose }: AtmospherePanelProp
 
         {isOpen && campaign && <MoodGrid campaignId={campaign.id} {...moodList} />}
 
-        {/* Music (Mistwarden): the playlists */}
+        {/* Music (Mistwarden): the playlists, and YouTube where the server allows it */}
         <section>
           <h3 className="text-sm font-semibold text-brand-ink uppercase tracking-wide mb-3">
             Music
           </h3>
-          {isOpen && campaign && <PlaylistLibrary campaignId={campaign.id} userId={user?.id} />}
+          {isOpen && campaign && <MusicSources campaignId={campaign.id} userId={user?.id} />}
         </section>
 
         {/* Weather: the particle overlay on its own */}

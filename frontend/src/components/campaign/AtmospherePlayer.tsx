@@ -15,6 +15,8 @@
  *   (Mistwarden: the GM's page is no longer needed for that)
  * - Tell the server whether this page's sound is on, for the GM's count
  * - Listen for atmosphere.effect.updated and update CampaignContext
+ * - Show the YouTube player card while the table plays a YouTube video
+ *   (AtmosphereYouTube, Mistwarden); the Sound on pill starts it too
  */
 
 import { useEffect, useRef } from 'react';
@@ -23,6 +25,7 @@ import { useCampaign } from '@/contexts/CampaignContext';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useAtmosphereStore } from '@/stores/atmosphereStore';
 import { AtmosphereEngine } from './atmosphereEngine';
+import AtmosphereYouTube from './AtmosphereYouTube';
 import type { AtmosphereEffectUpdatedBroadcast, AtmosphereListenersBroadcast, AtmosphereStateBroadcast } from '@/types';
 
 export default function AtmospherePlayer() {
@@ -32,6 +35,7 @@ export default function AtmospherePlayer() {
   const nowPlaying = useAtmosphereStore((s) => s.nowPlaying);
   const clockOffset = useAtmosphereStore((s) => s.clockOffset);
   const blocked = useAtmosphereStore((s) => s.blocked);
+  const youtubeBlocked = useAtmosphereStore((s) => s.youtubeBlocked);
 
   // The engine and its two elements, once.
   useEffect(() => {
@@ -114,10 +118,15 @@ export default function AtmospherePlayer() {
   }, [socket, updateAtmosphereEffect]);
 
   const playing = !!nowPlaying?.assetId && nowPlaying.pausedAt === null;
-  if (!blocked || !playing) return null;
+  const playingVideo = nowPlaying?.source === 'youtube' && !!nowPlaying.videoId && nowPlaying.pausedAt === null;
+  const youtube = <AtmosphereYouTube fromGM={userRole === 'GM'} />;
+  if (!(blocked && playing) && !(youtubeBlocked && playingVideo)) return youtube;
 
-  // The browser waits for a tap: one tap here starts both players and Web Audio.
+  // The browser waits for a tap: one tap here starts both players (and the
+  // YouTube player, whose own listener hears the same tap).
   return (
+    <>
+    {youtube}
     <div
       role="status"
       className="fixed left-1/2 top-[66px] z-[60] flex -translate-x-1/2 items-center gap-2.5 rounded-full border border-brand/50 bg-paper/95 py-2 pl-3.5 pr-2 text-sm text-ink shadow-lg"
@@ -133,5 +142,6 @@ export default function AtmospherePlayer() {
         Sound on
       </button>
     </div>
+    </>
   );
 }

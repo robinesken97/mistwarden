@@ -52,7 +52,8 @@ export interface NewDrawing {
  * One frame of a stroke on its way, or of the laser pointer. A pen stroke's
  * or a polygon's frame carries the points added since the last one; a line's,
  * an arrow's, a rectangle's or an ellipse's carries its two points whole.
- * `end` says the stroke is over, kept or dropped.
+ * `end` says the stroke is over, kept or dropped; a laser's lets it go, and
+ * other screens keep its head a moment as a dot.
  */
 export interface DrawingPreview {
   /** The stroke's own label, letters, digits, hyphens and underscores. */

@@ -497,6 +497,8 @@ export interface ServerConfig {
   smtp?: { configured: boolean };
   /** Mistwarden: whether a GM's writing help is set up on this server. */
   ai?: { enabled: boolean };
+  /** Mistwarden: whether a GM may play YouTube videos as table music (YOUTUBE_ENABLED). */
+  youtube?: { enabled: boolean };
 }
 
 // ============================================
@@ -1732,7 +1734,9 @@ export interface NowPlaying {
   version: number;
   assetId: string | null;
   title: string | null;
-  source: 'track' | 'playlist' | 'vibe' | null;
+  source: 'track' | 'playlist' | 'vibe' | 'youtube' | null;
+  /** The YouTube video playing (source 'youtube', Mistwarden); null otherwise. */
+  videoId: string | null;
   playlistId: string | null;
   playlistName: string | null;
   trackId: string | null;
@@ -1767,6 +1771,7 @@ export interface AtmosphereListenersBroadcast {
 export type AtmosphereControlEvent =
   | { action: 'play'; playlistId: string }
   | { action: 'mood'; moodId: string | null }
+  | { action: 'youtube'; videoId: string; title: string }
   | { action: 'pause' | 'resume' | 'next' | 'previous' }
   | { action: 'volume' | 'crossfade'; value: number }
   | { action: 'shuffle'; value: boolean };
