@@ -9,6 +9,7 @@ import {
   reconcilePreviewSelection,
   tokensShownInPreview,
   previewControlsFor,
+  previewRevealsFor,
   previewTokens,
   previewPlane,
   resolvePreviewSelection,
@@ -330,6 +331,18 @@ describe('previewTokens', () => {
   it('drops what the preview would not show at all, before masking', () => {
     const hidden = token({ id: 'h', name: 'Ambusher', visible: false, obscured: true });
     expect(previewTokens([hidden], nobody, nobody, null, viewport, 'material')).toEqual([]);
+  });
+
+  // Mistwarden, 2026-12-05.
+  it('shows an obscured token unmasked to the player it is revealed to, as the server sends it, and to nobody else', () => {
+    const figure = token({ id: 'f', name: 'Hooded Figure', obscured: true, revealedTo: ['alice'] });
+    const asAlice = previewRevealsFor({ kind: 'player', userId: 'alice' });
+    const [seen] = previewTokens([figure], nobody, nobody, null, viewport, 'material', asAlice);
+    expect(seen).toMatchObject({ name: 'Hooded Figure', obscured: false });
+    expect(seen).not.toHaveProperty('revealedTo');
+    for (const other of [{ kind: 'player', userId: 'bob' }, { kind: 'party' }, { kind: 'token', tokenId: 'f' }] as const) {
+      expect(previewTokens([figure], nobody, nobody, null, viewport, 'material', previewRevealsFor(other))[0].name).toBe('');
+    }
   });
 });
 

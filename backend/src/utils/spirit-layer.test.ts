@@ -477,6 +477,43 @@ describe('filterTokensByRole', () => {
     it('reaches the GM as stored', () => {
       expect(filterTokensByRole([veiled], 'GM', false, 'dm')[0]).toBe(veiled);
     });
+
+    // Mistwarden, 2026-12-05.
+    it('reaches a player it is revealed to unmasked and as not obscured, and nobody else, nor a spectator', () => {
+      const revealed = { ...veiled, revealedTo: ['user1'] };
+      const toRevealed = byId(filterTokensByRole([revealed], 'PLAYER', false, 'user1'), 'veiled');
+      expect(toRevealed?.name).toBe('Token veiled');
+      expect(toRevealed?.obscured).toBe(false);
+      expect(toRevealed).not.toHaveProperty('revealedTo');
+      const toOther = byId(filterTokensByRole([revealed], 'PLAYER', false, 'user2'), 'veiled');
+      expect(toOther?.name).toBe('');
+      expect(toOther).not.toHaveProperty('revealedTo');
+      expect(byId(filterTokensByRole([revealed], 'SPECTATOR', false, 'user1'), 'veiled')?.name).toBe('');
+    });
+  });
+});
+
+describe('a token with its vision off', () => {
+  // A wall down the middle: the hero left of it, the familiar and a lurker right of it.
+  const wall = [makeWall('w', 500, 0, 500, 1000)];
+  const hero = makeToken('hero', 2, 5, 'user1', 0);
+  const familiar = makeToken('familiar', 8, 5, 'user1', 0);
+  const lurker = makeToken('lurker', 7, 5);
+  const ids = (tokens: Array<{ id: string }>) => tokens.map((t) => t.id).sort();
+
+  it('looks through nothing for its controller', () => {
+    expect(ids(filterTokensByLighting([hero, familiar, lurker], 'user1', wall, FRAME, true, undefined, true))).toEqual(['familiar', 'hero', 'lurker']);
+    const blind = { ...familiar, visionEnabled: false };
+    expect(ids(filterTokensByLighting([hero, blind, lurker], 'user1', wall, FRAME, true, undefined, true))).toEqual(['familiar', 'hero']);
+  });
+
+  it('is still sent to its controller when it is all they have, and nothing else is', () => {
+    const blind = { ...familiar, visionEnabled: false };
+    expect(ids(filterTokensByLighting([blind, lurker], 'user1', NO_WALLS, FRAME, true, undefined, true))).toEqual(['familiar']);
+    const sight = playerSightOnLitMap([blind, lurker], 'user1', NO_WALLS, FRAME, undefined, true);
+    expect(sight.seesPoint(750, 450)).toBe(false);
+    // Nobody's viewpoint is not a token without a controller.
+    expect(playerSightOnLitMap([blind, lurker], undefined, NO_WALLS, FRAME, undefined, true).seesToken(lurker)).toBe(false);
   });
 });
 

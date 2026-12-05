@@ -65,6 +65,15 @@ function tokenSource(token: Token, viewport: Viewport): { cx: number; cy: number
 }
 
 /**
+ * The tokens a viewer looks through: their own, less any whose vision the GM
+ * turned off (a familiar, a mount, someone unconscious), which are still
+ * theirs and still drawn. The server leaves out the same (playerSightOnLitMap).
+ */
+export function sightTokens(tokens: readonly Token[], own: (t: Token) => boolean): Token[] {
+  return tokens.filter((t) => own(t) && t.visionEnabled !== false);
+}
+
+/**
  * Compute visibility polygons for the viewer's tokens and all enabled
  * lights. Order matches the legacy render pipeline: tokens first, then
  * lights.

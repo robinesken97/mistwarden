@@ -38,6 +38,7 @@ import { tokenIcon } from './map/tokenSymbols';
 import { TokenType, TokenDisposition, AssetType, AssetScope } from '@/types';
 import { StatBlockViewer, StatBlockEditor } from './npc-stat-blocks';
 import Button from '@/components/ui/Button';
+import CheckChip from '@/components/ui/CheckChip';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import SlideOver, { SlideOverClose, SlideOverTitle } from '@/components/ui/SlideOver';
 import AssetGrid from '@/components/assets/AssetGrid';
@@ -192,6 +193,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
   // than one that waits for the save.
   const visible = current.visible;
   const obscured = current.obscured ?? false;
+  const revealedTo = current.revealedTo ?? [];
   const classIcons = useCharacterIcons();
   const [savingVisibility, setSavingVisibility] = useState(false);
   const [isRemoving, setIsRemoving] = useState(false);
@@ -1067,6 +1069,17 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
               feetPerSquare={viewedMap?.feetPerSquare ?? 5}
               sheetFeet={linkedDarkvision}
             />
+            <ChoiceSegments
+              className="mt-2"
+              label="Vision"
+              value={current.visionEnabled === false ? 'off' : 'on'}
+              onChange={(v) => { if ((v === 'on') !== (current.visionEnabled !== false)) void saveUpdate({ visionEnabled: v === 'on' }); }}
+              options={[['on', 'On'], ['off', 'Off']]}
+              describedBy={`${token.id}-vision-help`}
+            />
+            <p id={`${token.id}-vision-help`} className="text-xs text-stone-gray mt-1">
+              Off: its controller sees nothing through it (a familiar, a mount, an unconscious character). The token is still shown.
+            </p>
           </section>
         )}
 
@@ -1286,6 +1299,31 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
               {isRemoving ? 'Removing…' : 'Remove'}
             </button>
           </div>
+
+          {/* Shown to some players as it is; everyone else still sees a shape. */}
+          {obscured && (
+            <div role="group" aria-labelledby={`${token.id}-revealed-label`} className="mt-3">
+              <p id={`${token.id}-revealed-label`} className="text-xs text-stone-gray mb-1">
+                Show its identity to
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {(campaign?.memberships ?? []).filter((m) => m.role === 'PLAYER').map((m) => (
+                  <CheckChip
+                    key={m.userId}
+                    checked={revealedTo.includes(m.userId)}
+                    onChange={(e) => {
+                      void saveUpdate({ revealedTo: e.target.checked ? [...revealedTo, m.userId] : revealedTo.filter((id) => id !== m.userId) });
+                    }}
+                  >
+                    {m.user?.displayName ?? m.userId}
+                  </CheckChip>
+                ))}
+              </div>
+              <p className="text-xs text-stone-gray mt-1">
+                These players see what it is. Everyone else still sees an unknown shape.
+              </p>
+            </div>
+          )}
         </section>
 
       </div>
