@@ -87,6 +87,6 @@ it("keeps a card's rarer actions in its ⋯ menu", async () => {
   fireEvent.click(screen.getByRole('button', { name: 'More for Cave' }));
   const menu = screen.getByRole('menu', { name: 'More for Cave' });
   expect(within(menu).getAllByRole('menuitem').map((row) => row.textContent)).toEqual(
-    ['Duplicate…', 'Save as template…', 'Edit…', 'Export as .uvtt file', 'Delete…'],
+    ['Move to folder…', 'Move up (already first)', 'Move down (already last)', 'Duplicate…', 'Save as template…', 'Edit…', 'Export as .uvtt file', 'Delete…'],
   );
 });

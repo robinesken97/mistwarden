@@ -568,6 +568,8 @@ describe('filterMapData on a whole map', () => {
     gridOpacity: 0.4,
     gridLineWidth: 2,
     isTemplate: false,
+    folder: 'Act I/Below',
+    sortIndex: 3,
     spiritLayerUrl: '/api/assets/maps/crypt-spirit',
     tokens: [fighter, goblin, assassin, ogre, ghost, wisp, wraith],
     annotations: [{ id: 'note', type: 'circle', position: { x: 1, y: 1 }, color: '#ff0000', text: 'The trap' }],
@@ -588,6 +590,8 @@ describe('filterMapData on a whole map', () => {
     wallSegments: [wall, { ...lockedDoor, type: 'door-closed' }],
     lights: [torch],
     fogData: null,
+    folder: null,
+    sortIndex: null,
   };
 
   it('sends the GM the stored map, without its annotations', () => {

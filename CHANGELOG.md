@@ -56,6 +56,13 @@ Fixes from the first table test of 1.1.0.
 - Gallery: folder names keep their case with a count pill; outlined, evenly spaced action buttons with a folder icon; the sharing state said plainly (Hidden from players / Shown to …) with the pills under "Show to"; rows aligned with their picture.
 - Token name plates: 12 px text centred on its capitals, more room at the sides, measured again once the font has loaded.
 
+### Added (folders)
+
+- **Scenes** panel: scenes go in folders, folders in folders ("Act I/Arc C", at most four deep, 200 characters). Folders fold open and shut (remembered on the device) and show their scene count. **Move to folder…** in a scene's or template's menu picks a folder as a pill or takes a new path; **Move up**/**Move down** move a scene in its folder and a folder among its siblings. Never-moved scenes keep the natural order of their names ("Room 2" before "Room 10"). A search field at the top filters scenes and templates by name, inside folders too, and shows each hit's folder.
+- **Notes** panel: a **Folder** selector; **Choose a note…** lists the notes of that folder in their order; **Move to folder…**, **Move up** and **Move down** in a note's **⋯** menu, the folder's own order in the folder's **⋯**.
+- API: `folder` and `position` on creating, updating, duplicating and template copies of maps (the UVTT import too) and on personal notes; `PUT /api/campaigns/:campaignId/maps/folders` (GM) and `PUT /api/campaigns/:campaignId/notes/folders` store the folder order. `GET …/maps` (GM) and `GET …/notes` answer in panel order with `folders`. Players never receive a scene's folder or the folder orders. Campaign exports carry scene folders and their order; older exports import as before.
+- MCP: optional `folder` and `position` on `create_map_from_image`, `import_uvtt`, `update_map_settings`, `duplicate_scene`, `save_scene_as_template`, `create_scene_from_template`, `create_note` and `update_note`; `list_maps` and `list_notes` give each item's folder and position.
+
 ### Added (large map pictures, server)
 
 - `MAP_PICTURE_MAX_SIDE` sets the longest side a map picture is kept at (1024 to 16384 px, default 4096 as before), so large battle maps can stay sharp; `GET /api/config` reports it as `mapPictureMaxSide`. Raise `MAX_MAP_SIZE_MB`, `NGINX_MAX_BODY_SIZE` and `BACKEND_MEMORY_LIMIT` with it (see Upload Size Limits in `docs/DEPLOYMENT.md`). Pictures shrunk before stay shrunk; upload them again.

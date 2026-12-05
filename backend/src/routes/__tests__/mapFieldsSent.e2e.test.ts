@@ -101,10 +101,10 @@ describe('the map list and the campaign fetch', () => {
   const everyone = [...MAP_FIELDS_SENT_TO_EVERYONE].sort();
   const withSpiritLayer = [...MAP_FIELDS_SENT_TO_EVERYONE, 'spiritLayerUrl'].sort();
 
-  it('list each map with the fields everyone is sent, and its spirit layer for the GM alone', async () => {
+  it('list each map with the fields everyone is sent, and its spirit layer and folder for the GM alone', async () => {
     const mine = await gm.get(`/api/campaigns/${campaignId}/maps`);
     expect(mine.status).toBe(200);
-    expect(Object.keys(mine.body.maps[0]).sort()).toEqual(withSpiritLayer);
+    expect(Object.keys(mine.body.maps[0]).sort()).toEqual([...withSpiritLayer, 'folder', 'sortIndex'].sort());
     const theirs = await player.get(`/api/campaigns/${campaignId}/maps`);
     expect(theirs.status).toBe(200);
     expect(Object.keys(theirs.body.maps[0]).sort()).toEqual(everyone);

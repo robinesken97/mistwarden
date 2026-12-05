@@ -58,16 +58,20 @@ const client = (api as unknown as { client: AxiosInstance }).client;
 const map = (id: string, name: string) => ({ id, campaignId: 'campaign-1', name, imageUrl: '', width: 10, height: 10, gridSize: 50, tokens: [] });
 const requests: string[] = [];
 const bodies: { url: string; body: unknown }[] = [];
+/** The copies made, which the list then holds as the server's would. */
+const made: unknown[] = [];
 const network: AxiosAdapter = (config) => {
   requests.push(`${config.method} ${config.url}`);
   const answer = (data: unknown) => Promise.resolve({ data, status: 200, statusText: '', headers: {}, config } as AxiosResponse);
   if (config.method === 'get' && config.url === '/api/campaigns/campaign-1/maps') {
-    return answer({ maps: [map('village', 'Village'), map('crypt', 'Crypt'), { ...map('ambush', 'Ambush'), isTemplate: true }] });
+    return answer({ maps: [map('village', 'Village'), map('crypt', 'Crypt'), { ...map('ambush', 'Ambush'), isTemplate: true }, ...made], folders: [] });
   }
   if (config.method === 'post') {
     bodies.push({ url: config.url ?? '', body: JSON.parse(String(config.data ?? '{}')) });
     const template = config.url?.endsWith('/save-as-template') || config.url?.includes('/ambush/duplicate');
-    return answer({ map: { ...map(`copy-${bodies.length}`, `Copy ${bodies.length}`), isTemplate: template } });
+    const copy = { ...map(`copy-${bodies.length}`, `Copy ${bodies.length}`), isTemplate: template };
+    made.push(copy);
+    return answer({ map: copy });
   }
   if (config.method === 'get') return answer({ map: map('village', 'Village') });
   return answer({ message: 'ok' });
@@ -80,6 +84,7 @@ beforeEach(() => {
   h.compact = false;
   requests.length = 0;
   bodies.length = 0;
+  made.length = 0;
   window.localStorage.clear();
   browserAdapter = client.defaults.adapter;
   client.defaults.adapter = network;

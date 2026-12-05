@@ -860,6 +860,7 @@ export async function importCampaign(
               spiritLayerStyle: campaignSettings.spiritLayerStyle ?? 'wispy',
               playersMayDraw: campaignSettings.playersMayDraw ?? true,
               useCreatureSize: campaignSettings.useCreatureSize ?? false,
+              sceneFolderOrder: campaignSettings.sceneFolderOrder ?? [],
             },
           });
           await tx.campaignMembership.create({
