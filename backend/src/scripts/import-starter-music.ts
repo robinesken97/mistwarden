@@ -14,12 +14,14 @@
  * the MAX_AUDIO_SIZE_MB limit and the check of its bytes; audio is not
  * re-encoded on upload either. Its description is the credit the licence
  * asks for. Playlists belong to a campaign, so they are made only for the
- * campaign named, named after the mood.
+ * campaign named, named after the mood, and each of the campaign's moods of
+ * that name without a playlist gets it (its starter moods are made first if
+ * it never had them), so tapping Crypt plays the Crypt tracks.
  *
  * Safe to run again: a track already imported (the same file name, global
  * and owned by no account) is not downloaded again, an existing playlist of
- * the mood's name only gets the tracks it lacks, and a track that failed is
- * tried again.
+ * the mood's name only gets the tracks it lacks, a mood whose playlist the
+ * GM picked keeps it, and a track that failed is tried again.
  */
 
 // Loads backend/.env, which the database client does not read itself.
@@ -35,6 +37,7 @@ import { createPrismaClient } from '../config/prismaClient';
 import { deleteFile, ensureDirectory, getFilePath, getFileSizeLimit } from '../utils/fileUtils';
 import { megabytes } from '../utils/campaignArchiveSize';
 import { identifyAsset, displayName } from '../services/campaignImporter';
+import { seedStarterMoods, STARTER_MOODS } from '../services/starterMoods';
 import starterMusic from './starter-music.json';
 
 export interface StarterTrack { title: string; mp3Url: string; durationSeconds: number; license: string }
@@ -77,6 +80,10 @@ export interface StarterReport {
   playlistsCreated: string[];
   /** Playlists that existed, with how many tracks were added. */
   playlistsExtended: Array<{ name: string; added: number }>;
+  /** Moods of the campaign given their mood's playlist. */
+  moodsLinked: string[];
+  /** Moods left without a playlist, with why. */
+  moodsUnlinked: Array<{ name: string; reason: string }>;
 }
 
 export interface StarterOptions {
@@ -91,7 +98,7 @@ const fileNameOf = (url: string) => decodeURIComponent(new URL(url).pathname.spl
 
 export async function importStarterMusic(prisma: PrismaClient, options: StarterOptions = {}): Promise<StarterReport> {
   const { dryRun = false, campaignId, manifest = starterMusic as StarterManifest, download = downloadMp3 } = options;
-  const report: StarterReport = { imported: [], existing: [], skipped: [], playlistsCreated: [], playlistsExtended: [] };
+  const report: StarterReport = { imported: [], existing: [], skipped: [], playlistsCreated: [], playlistsExtended: [], moodsLinked: [], moodsUnlinked: [] };
   if (campaignId && !(await prisma.campaign.findUnique({ where: { id: campaignId }, select: { id: true } }))) {
     throw new Error(`No campaign with the id ${campaignId}`);
   }
@@ -135,7 +142,10 @@ export async function importStarterMusic(prisma: PrismaClient, options: StarterO
 
   if (!campaignId) return report;
   for (const mood of moods) {
-    if (mood.tracks.length === 0) continue;
+    if (mood.tracks.length === 0) {
+      report.moodsUnlinked.push({ name: mood.name, reason: 'none of its tracks was imported' });
+      continue;
+    }
     const playlist = await prisma.atmospherePlaylist.findFirst({
       where: { campaignId, name: mood.name },
       include: { tracks: { select: { assetId: true, position: true } } },
@@ -151,7 +161,32 @@ export async function importStarterMusic(prisma: PrismaClient, options: StarterO
     if (playlist) await prisma.atmospherePlaylistTrack.createMany({ data: rows.map((r) => ({ ...r, playlistId: playlist.id })) });
     else await prisma.atmospherePlaylist.create({ data: { campaignId, name: mood.name, tracks: { create: rows } } });
   }
+  await linkMoods(prisma, campaignId, moods.filter((m) => m.tracks.length > 0).map((m) => m.name), dryRun, report);
   return report;
+}
+
+/**
+ * Give each of the campaign's moods of a pack mood's name the playlist of
+ * that name, where the mood has none: a playlist the GM picked is kept. A
+ * campaign whose starter moods were never made gets them first, as listing
+ * its moods would.
+ */
+async function linkMoods(prisma: PrismaClient, campaignId: string, names: string[], dryRun: boolean, report: StarterReport): Promise<void> {
+  if (!dryRun) await seedStarterMoods(prisma, campaignId);
+  const { moodsSeeded } = await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId }, select: { moodsSeeded: true } });
+  for (const name of names) {
+    // In a dry run, a campaign not seeded yet would get the starter moods, none with a playlist.
+    const open = moodsSeeded
+      ? await prisma.atmosphereMood.count({ where: { campaignId, name, playlistId: null } })
+      : STARTER_MOODS.filter((m) => m.name === name).length;
+    if (open === 0) continue;
+    if (!dryRun) {
+      const playlist = await prisma.atmospherePlaylist.findFirst({ where: { campaignId, name }, orderBy: { createdAt: 'asc' }, select: { id: true } });
+      if (!playlist) continue;
+      await prisma.atmosphereMood.updateMany({ where: { campaignId, name, playlistId: null }, data: { playlistId: playlist.id } });
+    }
+    report.moodsLinked.push(name);
+  }
 }
 
 /** Download one track, check it as an audio upload is checked, and store it as a global asset. */
@@ -206,7 +241,9 @@ function printReport(report: StarterReport, dryRun: boolean, campaignId: string 
   list('Not imported', report.skipped.map((s) => `${s.title}: ${s.reason}`));
   list(dryRun ? 'Would create playlists' : 'Created playlists', report.playlistsCreated);
   list(dryRun ? 'Would add tracks to playlists' : 'Added tracks to playlists', report.playlistsExtended.map((p) => `${p.name}: ${p.added}`));
-  if (!campaignId) console.log('\nNo playlists made: name a campaign with --campaign <id> to get one per mood there.');
+  list(dryRun ? 'Would give moods their playlist' : 'Gave moods their playlist', report.moodsLinked);
+  list('Moods left without a playlist', report.moodsUnlinked.map((m) => `${m.name}: ${m.reason}`));
+  if (!campaignId) console.log('\nNo playlists made: name a campaign with --campaign <id> to get one per mood there, set on its moods.');
   if (dryRun) console.log('\nRe-run without --dry-run to apply.');
 }
 

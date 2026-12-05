@@ -14,22 +14,12 @@ import { campaignGM } from '../middleware/compose';
 import { gmActionLimiter } from '../middleware/gmActionLimiter';
 import { prisma } from '../config/database';
 import { getSocketInstance } from '../websocket/utils';
-import { ATMOSPHERE_EFFECTS } from '../services/atmosphereAudio';
 import { retintMood } from '../services/nowPlaying';
 import { MAX_MOODS, MoodSchema } from '../validators/moods';
+import { seedStarterMoods } from '../services/starterMoods';
 import logger from '../utils/logger';
 
 const router = Router();
-
-/** The moods every campaign starts with; their playlists are the GM's to pick. */
-export const STARTER_MOODS: ReadonlyArray<{ name: string; hue: string; effect: (typeof ATMOSPHERE_EFFECTS)[number] | null }> = [
-  { name: 'Crypt', hue: '#3b2a5e', effect: 'mist' },
-  { name: 'Misty Forest', hue: '#2f4a3a', effect: 'mist' },
-  { name: 'Haunted House', hue: '#5a1f2a', effect: 'mist' },
-  { name: 'Thunderstorm', hue: '#2b3550', effect: 'rain' },
-  { name: 'Tavern', hue: '#7a4a1e', effect: null },
-  { name: 'Campfire', hue: '#9a4d16', effect: 'sparkles' },
-];
 
 const UpdateSchema = MoodSchema.partial();
 
@@ -43,21 +33,11 @@ async function playlistOfCampaign(campaignId: string, playlistId: string | null 
   return !playlistId || !!(await prisma.atmospherePlaylist.findFirst({ where: { id: playlistId, campaignId }, select: { id: true } }));
 }
 
-/** Add the starter moods to a campaign that never had them; claimed in the same transaction, so twice at once adds them once. */
-async function seedStarterMoods(campaignId: string): Promise<void> {
-  await prisma.$transaction(async (tx) => {
-    const { count } = await tx.campaign.updateMany({ where: { id: campaignId, moodsSeeded: false }, data: { moodsSeeded: true } });
-    if (count === 1) {
-      await tx.atmosphereMood.createMany({ data: STARTER_MOODS.map((m, position) => ({ ...m, campaignId, position })) });
-    }
-  });
-}
-
 /** GET /api/campaigns/:campaignId/moods — the campaign's moods in their order (GM only). */
 router.get('/:campaignId/moods', campaignGM, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { campaignId } = req.params;
-    await seedStarterMoods(campaignId);
+    await seedStarterMoods(prisma, campaignId);
     const moods = await prisma.atmosphereMood.findMany({ where: { campaignId }, orderBy: [{ position: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }] });
     return res.json({ moods: moods.map(view) });
   } catch (error) {

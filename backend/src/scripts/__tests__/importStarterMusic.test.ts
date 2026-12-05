@@ -11,6 +11,7 @@ import { prisma, createTestUser, createTestCampaign, cleanupUsers } from '../../
 import { mp3, pdf } from '../../__tests__/helpers/wholeFiles';
 import { mayPlayAsset } from '../../services/nowPlaying';
 import { storedFilePath } from '../../utils/storedPath';
+import { seedStarterMoods } from '../../services/starterMoods';
 import {
   importStarterMusic,
   creditLine,
@@ -90,9 +91,13 @@ describe('importStarterMusic', () => {
     const report = await importStarterMusic(prisma, { dryRun: true, campaignId, manifest, download: fakeDownload });
     expect(report.imported).toEqual(['Low Bells', 'Long Hall', 'Ale Song']);
     expect(report.playlistsCreated).toEqual(['Crypt', 'Tavern']);
+    expect(report.moodsLinked).toEqual(['Crypt', 'Tavern']);
     expect(downloaded).toEqual([]);
     expect(await starterAssets()).toEqual([]);
     expect(await playlists()).toEqual([]);
+    // Not even the starter moods are made.
+    expect(await prisma.atmosphereMood.count({ where: { campaignId } })).toBe(0);
+    expect((await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId } })).moodsSeeded).toBe(false);
   });
 
   it('imports each CC BY track as a global audio asset with its credit, and one playlist per mood', async () => {
@@ -120,6 +125,19 @@ describe('importStarterMusic', () => {
       ['Tavern', ['Ale Song']],
     ]);
     expect(lists[0].tracks.map((t) => [t.position, t.durationSeconds])).toEqual([[0, 60], [1, 60]]);
+
+    // The campaign had no moods yet: it gets the starter moods, and Crypt and Tavern play their playlists.
+    expect(report.moodsLinked).toEqual(['Crypt', 'Tavern']);
+    const moods = await prisma.atmosphereMood.findMany({ where: { campaignId }, orderBy: { position: 'asc' } });
+    const byName = new Map(lists.map((p) => [p.name, p.id]));
+    expect(moods.map((m) => [m.name, m.playlistId])).toEqual([
+      ['Crypt', byName.get('Crypt')],
+      ['Misty Forest', null],
+      ['Haunted House', null],
+      ['Thunderstorm', null],
+      ['Tavern', byName.get('Tavern')],
+      ['Campfire', null],
+    ]);
   });
 
   it('run again, downloads nothing and duplicates nothing', async () => {
@@ -128,7 +146,9 @@ describe('importStarterMusic', () => {
     expect(report.existing).toEqual(['Low Bells', 'Long Hall', 'Ale Song']);
     expect(report.playlistsCreated).toEqual([]);
     expect(report.playlistsExtended).toEqual([]);
+    expect(report.moodsLinked).toEqual([]);
     expect(downloaded).toEqual([]);
+    expect(await prisma.atmosphereMood.count({ where: { campaignId } })).toBe(6);
     expect(await starterAssets()).toHaveLength(3);
     expect((await playlists()).map((p) => p.tracks.length)).toEqual([2, 1]);
   });
@@ -147,7 +167,7 @@ describe('importStarterMusic', () => {
     const report = await importStarterMusic(prisma, { manifest: solo, download: fakeDownload });
     expect(report.imported).toEqual(['Embers']);
     expect(report.playlistsCreated).toEqual([]);
-    expect(await prisma.atmospherePlaylist.count({ where: { name: 'Campfire' } })).toBe(0);
+    expect(await prisma.atmospherePlaylist.count({ where: { name: 'Campfire', campaign: { ownerId: gmId } } })).toBe(0);
   });
 
   it('refuses a file whose bytes are not audio, keeps nothing of it, and tries again next run', async () => {
@@ -167,6 +187,30 @@ describe('importStarterMusic', () => {
     const report = await importStarterMusic(prisma, { manifest: big, download: tooBig });
     expect(report.skipped).toEqual([{ title: 'Too Long', reason: expect.stringContaining('MAX_AUDIO_SIZE_MB') }]);
     expect((await starterAssets()).map((a) => a.name)).not.toContain('Too Long');
+  });
+
+  it('keeps a playlist the GM picked for a mood, and links the others', async () => {
+    const own = (await createTestCampaign(gmId)).id;
+    await seedStarterMoods(prisma, own);
+    const mine = await prisma.atmospherePlaylist.create({ data: { campaignId: own, name: 'My crypt songs' } });
+    await prisma.atmosphereMood.updateMany({ where: { campaignId: own, name: 'Crypt' }, data: { playlistId: mine.id } });
+
+    const report = await importStarterMusic(prisma, { campaignId: own, manifest, download: fakeDownload });
+    expect(report.moodsLinked).toEqual(['Tavern']);
+    const moods = await prisma.atmosphereMood.findMany({ where: { campaignId: own }, include: { playlist: true } });
+    expect(moods.find((m) => m.name === 'Crypt')!.playlistId).toBe(mine.id);
+    expect(moods.find((m) => m.name === 'Tavern')!.playlist!.name).toBe('Tavern');
+    expect(moods).toHaveLength(6);
+  });
+
+  it('leaves a mood none of whose tracks was imported without a playlist, and says so', async () => {
+    const own = (await createTestCampaign(gmId)).id;
+    const none: StarterManifest = { moods: [{ name: 'Thunderstorm', tracks: [track('Not Free', 'CC-BY-NC-4.0')] }] };
+    const report = await importStarterMusic(prisma, { campaignId: own, manifest: none, download: fakeDownload });
+    expect(report.moodsUnlinked).toEqual([{ name: 'Thunderstorm', reason: 'none of its tracks was imported' }]);
+    expect(report.moodsLinked).toEqual([]);
+    expect((await prisma.atmosphereMood.findFirstOrThrow({ where: { campaignId: own, name: 'Thunderstorm' } })).playlistId).toBeNull();
+    expect(await prisma.atmospherePlaylist.count({ where: { campaignId: own } })).toBe(0);
   });
 
   it('refuses a campaign that does not exist', async () => {
