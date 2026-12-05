@@ -318,7 +318,7 @@ export function QueueList({ isGM, userId }: { isGM: boolean; userId: string | un
       {backTo && (
         <p className="mt-2 flex items-center gap-2 text-xs text-ink-secondary">
           <ListMusic className="size-3.5 shrink-0" aria-hidden="true" />
-          Then back to {backTo}, where it left off
+          Then back to {backTo}{state?.resume ? ', where it left off' : ''}
         </p>
       )}
     </section>

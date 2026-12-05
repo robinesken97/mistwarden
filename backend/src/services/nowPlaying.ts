@@ -162,9 +162,10 @@ export function readNowPlaying(raw: unknown): NowPlaying {
   const a = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
   const videoId = !str(a.assetId) && a.source === 'youtube' && isVideoId(a.videoId) ? a.videoId : null;
   const assetId = videoId ? null : str(a.assetId);
-  const version = finite(a.version);
+  const read = finite(a.version);
+  const version = read !== null && Number.isInteger(read) && read >= 0 ? read : 0;
   return {
-    version: version !== null && Number.isInteger(version) && version >= 0 ? version : 0,
+    version,
     assetId,
     title: str(a.title),
     source: videoId ? 'youtube' : assetId ? (SOURCES.includes(a.source as NowPlayingSource) ? (a.source as NowPlayingSource) : 'track') : null,
@@ -188,7 +189,8 @@ export function readNowPlaying(raw: unknown): NowPlaying {
     fromQueue: a.fromQueue === true && !!(assetId || videoId),
     resume: readResume(a.resume),
     playersMayQueue: a.playersMayQueue === true,
-    playSince: finite(a.playSince) ?? 0,
+    // State stored before playSince: only the current version counts, as it did.
+    playSince: finite(a.playSince) ?? version,
   };
 }
 

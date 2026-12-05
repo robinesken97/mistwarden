@@ -15,7 +15,7 @@ import type { Socket as ClientSocket } from 'socket.io-client';
 import { prisma } from '../../config/database';
 import { createWsTestServer, expectNoEvent, waitForEvent, type WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { canReadAsset } from '../../services/permissions';
-import { MAX_PLAYER_TITLE, MAX_QUEUE_PER_PLAYER, type NowPlaying } from '../../services/nowPlaying';
+import { MAX_PLAYER_TITLE, MAX_QUEUE_PER_PLAYER, readNowPlaying, type NowPlaying } from '../../services/nowPlaying';
 
 jest.setTimeout(30000);
 
@@ -271,6 +271,11 @@ describe('at the same time', () => {
     expect((await moved).state).toMatchObject({ assetId: files.q2 });
     await expectNoEvent(p2, 'atmosphere.state', 500);
     expect(await stored()).toMatchObject({ assetId: files.q2, queue: [{ title: 'q3' }] });
+  });
+
+  it('reads state stored before playSince as starting at its own version, so only that version\'s end counts', () => {
+    expect(readNowPlaying({ version: 7, assetId: 'x', source: 'track' }).playSince).toBe(7);
+    expect(readNowPlaying({ version: 7, assetId: 'x', source: 'track', playSince: 4 }).playSince).toBe(4);
   });
 
   it('counts an end reported at a version from before an add, and not one from an earlier play of the same file', async () => {
