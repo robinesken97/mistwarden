@@ -46,6 +46,7 @@ import { useServerConfigQuery } from '@/hooks/queries';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useGameStore } from '@/stores/gameStore';
+import { useAtmosphereStore } from '@/stores/atmosphereStore';
 import { closeLibrary, fitLibraryToRole, libraryTabPanel, openLibrary, useTableChrome } from '@/stores/tableChromeStore';
 import { SHEET_WIDTH, useSheet } from '@/components/campaign/compact/BottomSheet';
 import { DisplaySettings, DISPLAY_SETTINGS_LABEL } from '@/components/campaign/DisplaySettings';
@@ -63,7 +64,6 @@ import { PanelHeader } from '@/components/ui';
 import { CampaignStatus } from '@/types';
 import type { AccessRevoked, Campaign } from '@/types';
 import { cn } from '@/utils/cn';
-import api from '@/services/api';
 
 interface DesktopTableProps {
   /** Which arrangement to draw; the wide one by default. */
@@ -109,20 +109,14 @@ const LEVEL_BARS = [6, 11, 8, 12];
 /**
  * The GM's Atmosphere button from tablet width (Mistwarden, 2026-12-05): a pill
  * with a music note in a brand circle, then the track that plays and a level
- * moving gently, or "Atmosphere" while nothing plays. It only reads the
- * playing track (CampaignContext); the name is the asset's, fetched once per track.
+ * moving gently, or "Atmosphere" while nothing plays. It reads the server's
+ * now-playing state (stores/atmosphereStore); while the table is paused the
+ * name stays and the level goes.
  */
 function AtmospherePill({ onOpen }: { onOpen: () => void }) {
-  const playing = useCampaign().activeAtmosphereAudio?.assetId ?? null;
-  const [track, setTrack] = useState<{ id: string; name: string } | null>(null);
-  useEffect(() => {
-    if (!playing) return;
-    let live = true;
-    // Unnamed when the fetch fails: the pill reads "Atmosphere" and still shows the level.
-    api.getAsset(playing).then(({ asset }) => { if (live) setTrack({ id: playing, name: asset.name }); }, () => {});
-    return () => { live = false; };
-  }, [playing]);
-  const name = playing && track?.id === playing ? track.name : null;
+  const nowPlaying = useAtmosphereStore((s) => s.nowPlaying);
+  const name = nowPlaying?.assetId ? nowPlaying.title || null : null;
+  const playing = !!nowPlaying?.assetId && nowPlaying.pausedAt === null;
   return (
     <button
       type="button"
