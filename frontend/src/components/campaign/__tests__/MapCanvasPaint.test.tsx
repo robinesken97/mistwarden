@@ -3141,7 +3141,7 @@ describe('the night picture', () => {
     night('Day');
     await showMap(nightMap());
     const day = pictures[0];
-    take(terrain());
+    // Every draw since the map was shown: the day picture's first may land before this frame.
     await nextFrame();
     expect(take(terrain()).filter((c) => c.method === 'drawImage').map((c) => c.args[0])).toContain(day);
     night('Night');
