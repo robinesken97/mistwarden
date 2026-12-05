@@ -20,6 +20,8 @@ export interface VibePeriod {
    * "night" as night and any other as day (frontend utils/periodPicture.ts).
    */
   picture?: PeriodPicture;
+  /** While in force, Global light is off on every map (utils/lightsDecide.ts). Left out: off, whatever the name. */
+  lightsDecide?: boolean;
 }
 
 export interface VibeSettings {

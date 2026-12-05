@@ -874,7 +874,19 @@ function mapFieldsSentToEveryone(map: MapRow): Pick<MapRow, MapFieldSentToEveryo
   return Object.fromEntries(MAP_FIELDS_SENT_TO_EVERYONE.map((field) => [field, map[field]])) as Pick<MapRow, MapFieldSentToEveryone>;
 }
 
-/** What a map's tokens and lighting are: all that decides which of its tokens a member is sent. */
+/**
+ * The campaign's time of day, read with a map wherever a player's sight is
+ * worked out from it: a period may turn the map's Global light off
+ * (effectiveGlobalIllumination in utils/lightsDecide.ts). Read each time,
+ * never kept, so a switch counts from the next read on.
+ */
+export const TIME_OF_DAY_SELECT = { vibeSettings: true, currentVibe: true } as const satisfies Prisma.CampaignSelect;
+
+/**
+ * What a map's tokens and lighting are: all that decides which of its tokens
+ * a member is sent. `globalIllumination` is the one in force, the time of day
+ * counted (effectiveGlobalIllumination in utils/lightsDecide.ts).
+ */
 export type MapTokenSight = Pick<
   MapRow,
   'tokens' | 'lightingEnabled' | 'wallSegments' | 'width' | 'height' | 'gridSize' | 'gridType' | 'gridOffsetX' | 'gridOffsetY' | 'lights' | 'globalIllumination'
@@ -925,10 +937,18 @@ export function filterMapData(
    * player every token on a lit map, silently, because a missing argument reads
    * exactly like "this user has no lighting restrictions".
    */
-  userId: string | undefined
+  userId: string | undefined,
+  /**
+   * The map's Global light as it applies now: effectiveGlobalIllumination
+   * (utils/lightsDecide.ts) of the stored flag and the campaign's time of
+   * day, read with the map. Which tokens are sent goes by it; the map is
+   * still sent with its stored flag, so the GM's setting is never written
+   * back as the period's. Required, for the reason `userId` is.
+   */
+  globalLightNow: boolean
 ): MapSent {
   const decided: DecidedForRecipient = {
-    tokens: tokensSentTo(mapData, userRole, spiritVisible, userId),
+    tokens: tokensSentTo({ ...mapData, globalIllumination: globalLightNow }, userRole, spiritVisible, userId),
     // Remove spirit layer URL if user shouldn't see it
     spiritLayerUrl: (userRole === 'GM' || spiritVisible) ? mapData.spiritLayerUrl : null,
     // Wall segments are sent to all roles (players need them for visibility

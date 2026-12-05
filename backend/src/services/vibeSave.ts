@@ -15,6 +15,9 @@ import { prisma } from '../config/database';
 import { findVibePeriod, normalizeVibeSettings } from '../utils/vibe-presets';
 import { vibePeriodAudioAssetId } from '../utils/vibeAudio';
 import { getSocketInstance, sendSystemMessage } from '../websocket/utils';
+import { resendSightAfterChange } from '../websocket/shared';
+import { lightsDecidingPeriod, type TimeOfDay } from '../utils/lightsDecide';
+import { resendInitiative } from './initiative';
 import logger from '../utils/logger';
 import type { VibeSettingsInput } from '../validators/campaigns';
 import { canReadAsset } from './permissions';
@@ -88,7 +91,10 @@ export async function saveVibeSettings(
   // The save is stored; a failure to tell the table is logged, and the
   // pages catch up when they next load the campaign.
   try {
-    announceVibeSave(getSocketInstance(), campaignId, actingUserId, saved);
+    const io = getSocketInstance();
+    announceVibeSave(io, campaignId, actingUserId, saved);
+    // Ticking lights decide on the period in force, or deleting that period.
+    await resendSightIfLightsTurned(io, campaignId, before, saved);
   } catch (err) {
     logger.warn('Vibe save not broadcast', { err, campaignId });
   }
@@ -124,6 +130,22 @@ export function announceVibeSave(
     updatedBy: actingUserId,
     timestamp: new Date().toISOString(),
   });
+}
+
+/**
+ * When the time of day turns Global light off on every map (a period with
+ * lights decide comes into force) or back on (it goes, by a switch, by
+ * losing the flag, or by being deleted), players are sent the table's map
+ * and the initiative order again as they now see them, as a Global light
+ * change on the map itself sends them (PUT /maps/:id). The maps keep their
+ * stored setting. Nothing is sent between two periods that agree.
+ */
+async function resendSightIfLightsTurned(io: Server, campaignId: string, before: TimeOfDay | null, after: TimeOfDay): Promise<void> {
+  if ((lightsDecidingPeriod(before) === null) === (lightsDecidingPeriod(after) === null)) return;
+  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } });
+  // Players are sent the table's map only, and only a lit one goes by sight.
+  if (campaign?.currentMapId) resendSightAfterChange(io, campaignId, campaign.currentMapId);
+  await resendInitiative(campaignId);
 }
 
 /** What a switch of the vibe answers: refused with the GM's message, or done. */
@@ -180,6 +202,12 @@ export async function switchVibe(io: Server, campaignId: string, actingUserId: s
     `Time advances to ${periodDisplayName}.`,
     { userId: actingUserId, action: 'vibe.update', period: vibePeriod.name }
   );
+
+  try {
+    await resendSightIfLightsTurned(io, campaignId, campaign, { vibeSettings: campaign.vibeSettings, currentVibe: vibePeriod.name });
+  } catch (err) {
+    logger.warn('Players not sent their sight after a time of day switch; the switch stands', { err, campaignId });
+  }
 
   logger.info('vibe.update', { period: vibePeriod.name, userId: actingUserId, campaignId });
   return { ok: true, period: vibePeriod.name };

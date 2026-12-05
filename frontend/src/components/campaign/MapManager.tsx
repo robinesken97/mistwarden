@@ -101,6 +101,7 @@ import {
   hasOutOfBounds,
 } from '@/utils/uvttImport';
 import type { UvttImportDecision } from '@/utils/uvttImport';
+import { lightsDecidingPeriod } from '@/utils/lightsDecide';
 
 interface MapManagerProps {
   isOpen: boolean;
@@ -1062,6 +1063,7 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
           campaignId={campaign.id}
           onClose={() => setEditingMap(null)}
           onUpdated={handleUpdated}
+          lightsDecideBy={lightsDecidingPeriod(campaign)}
         />
       )}
       <ConfirmDialog
