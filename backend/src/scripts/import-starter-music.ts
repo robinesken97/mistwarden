@@ -148,6 +148,8 @@ export async function importStarterMusic(prisma: PrismaClient, options: StarterO
     }
     const playlist = await prisma.atmospherePlaylist.findFirst({
       where: { campaignId, name: mood.name },
+      // The oldest of that name, the one linkMoods sets on the mood.
+      orderBy: { createdAt: 'asc' },
       include: { tracks: { select: { assetId: true, position: true } } },
     });
     const have = new Set(playlist?.tracks.map((t) => t.assetId));
