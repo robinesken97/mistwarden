@@ -211,6 +211,12 @@ Two frames, as in Mistwarden itself:
   from the bottom row of hexes whose centres lie in the frame. `origin:
   "top-left"` is refused there, and `topRow` is null; fog stays in squares.
 
+- **Folders**: `list_maps` and `list_notes` give each map or note its
+  `folder` (a path such as `"Act I/Arc C"`, null at the top level) and its
+  `position` there (0 first), in the order of the Scenes and Notes panels.
+  The map and note tools that create, copy or change one take `folder` and
+  `position` too.
+
 `create_map_from_image` takes the grid in pixels of the original picture
 (`gridPx`) or as squares across (`squaresAcross`) and computes the map size
 from the original picture. So when the picture divides evenly into squares,

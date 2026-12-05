@@ -888,6 +888,8 @@ Assign a character to a campaign.
 
 List the campaign's maps. The GM gets every map. Anyone else gets only the map the campaign is currently showing, or an empty list when it is showing none: a map the GM has prepared stays theirs until they switch the table to it.
 
+The GM's list comes in the Scenes panel's order (scenes, then templates; the top level, then each folder), each map with its `folder` (a path such as `"Act I/Arc C"`, or null) and `sortIndex` (null until moved), and `folders` lists the scene folders in order. Players get neither; `PUT /api/campaigns/:id/maps/folders` (GM only) stores the folder order as `{ "folders": ["Act I", "Act I/Arc C"] }`.
+
 ---
 
 ### `POST /api/campaigns/:id/maps`
@@ -908,6 +910,8 @@ Create a new map (GM only).
 `width` and `height` are in grid squares, each a whole number from 1 to 500; anything else answers `400`. `name` may be at most 200 characters once trimmed, or the request answers `400`. `gridSize` (pixels per square, 10 to 500) and `feetPerSquare` (1 to 100) are optional, and a value outside those ranges is replaced with the default (50 and 5). `PUT /api/campaigns/:id/maps/:mapId` applies the same limits but answers `400` instead of using a default; a name or size equal to the one already stored is accepted as it is.
 
 The grid's look is the map's, the same for everyone: `PUT /api/campaigns/:id/maps/:mapId` takes `gridColor` (`#rrggbb`), `gridOpacity` (0.1 to 1) and `gridLineWidth` (1, 2 or 3 on-screen pixels: thin, medium, thick), each answering `400` when outside that. A map starts black at 0.4 and 2 pixels, the look the grid had before it could be set, and so does one from an archive that does not name a look. Every change of one of them, or of a per-map flag, is sent to whoever may read the map as one `map:settings:updated` carrying the four flags and the three look fields.
+
+Creating, changing (`PUT …/maps/:mapId`), duplicating or copying a map from or to a template, and the UVTT import also take `folder` (a path of names joined by `/`, at most 4 deep and 200 characters; null or `""` is the top level) and `position` (its place in the folder, 0 first). A folder alone puts the map where its name falls there. Personal notes take the same two fields, and `PUT /api/campaigns/:id/notes/folders` stores the order of your note folders.
 
 `imageUrl` and the optional `spiritLayerUrl` may not name an asset of another kind: one that is not a map picture (type `MAP`), whatever folder an address gives, answers `400` with `The map image must be a map picture from the asset library.` or `The spirit layer image must be a map picture from the asset library.` An address naming no existing asset is stored as sent. An asset the caller may not read answers `403` first. `PUT /api/campaigns/:id/maps/:mapId` checks a new picture or spirit layer the same way, and accepts the address already stored, sent back unchanged. A map picture's address may carry a version, `/api/assets/maps/:id?v=<digits>` (up to 16 digits), as a drawn map's picture does after **Save** in Mapmaker; it is stored as sent and names the same asset. Any other query answers `403`.
 
