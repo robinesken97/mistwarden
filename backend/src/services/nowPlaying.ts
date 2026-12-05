@@ -28,6 +28,10 @@
 // queue without any asset ids (statePayload). When the first queue item, a
 // one-shot or a video takes over from a playlist, the playlist's place is
 // kept in `resume`, and the table goes back there once nothing is left.
+//
+// A playlist belongs to a campaign or to a user (ownerUserId, Mistwarden):
+// a user's own plays by reference in any campaign where its owner is the GM,
+// and only for them (loadPlaylist), so every start path checks both.
 
 import { randomUUID } from 'crypto';
 import type { Server, Socket } from 'socket.io';
@@ -276,6 +280,14 @@ function announce(io: Server, campaignId: string, state: NowPlaying): void {
 
 type Change = (cur: NowPlaying, ctx: { now: number }) => Promise<NowPlaying | null>;
 
+/** A change that lost every try to other writes: not "nothing to do", which is null. */
+export class TableBusyError extends Error {
+  constructor(campaignId: string, attempts: number) {
+    super('The table changed meanwhile; try again');
+    logger.warn('atmosphere change gave up after clashing writes', { campaignId, attempts });
+  }
+}
+
 /** `next` as stored after `cur`: its next file, the version after, and playSince moved when an item starts anew. */
 function nextVersion(cur: NowPlaying, next: NowPlaying): NowPlaying {
   const version = cur.version + 1;
@@ -287,7 +299,8 @@ function nextVersion(cur: NowPlaying, next: NowPlaying): NowPlaying {
 
 /**
  * Read the state, apply `change`, and store and announce what it returns
- * (null: nothing to do). A clash with another write retries `attempts` times.
+ * (null: nothing to do). A clash with another write retries `attempts` times,
+ * then throws TableBusyError.
  */
 async function changeNowPlaying(io: Server, campaignId: string, change: Change, attempts = 3): Promise<NowPlaying | null> {
   for (let attempt = 0; attempt < attempts; attempt++) {
@@ -301,7 +314,17 @@ async function changeNowPlaying(io: Server, campaignId: string, change: Change, 
       return stored;
     }
   }
-  return null;
+  throw new TableBusyError(campaignId, attempts);
+}
+
+/** A change answered as an outcome: one that ran out of tries is refused, not reported as done. */
+async function outcome(change: Promise<NowPlaying | null>): Promise<ControlOutcome> {
+  try {
+    return { ok: true, state: await change };
+  } catch (error) {
+    if (error instanceof TableBusyError) return refuse(error.message);
+    throw error;
+  }
 }
 
 /** The state as it stands, as members see it (for REST and the tools). */
@@ -335,12 +358,17 @@ export async function mayPlayAsset(campaignId: string, asset: AssetFacts | null,
 interface PlayableTrack { id: string; assetId: string; name: string; durationSeconds: number | null }
 interface PlayablePlaylist { id: string; name: string; shuffle: boolean; tracks: PlayableTrack[] }
 
-/** A playlist of the campaign with the tracks `userId` may play, in their order. */
+/**
+ * A playlist of the campaign, or `userId`'s own while they are the
+ * campaign's GM, with the tracks they may play, in their order.
+ */
 async function loadPlaylist(campaignId: string, playlistId: string | null, userId: string | null): Promise<PlayablePlaylist | null> {
   if (!playlistId || !userId) return null;
-  // shortcut: campaign playlists only; a user's own (ownerUserId) joins this where once routes make them.
   const playlist = await prisma.atmospherePlaylist.findFirst({
-    where: { id: playlistId, campaignId },
+    where: {
+      id: playlistId,
+      OR: [{ campaignId }, { ownerUserId: userId, ownerUser: { campaignMemberships: { some: { campaignId, role: 'GM' } } } }],
+    },
     include: { tracks: { orderBy: [{ position: 'asc' }, { id: 'asc' }], include: { asset: true } } },
   });
   if (!playlist) return null;
@@ -508,21 +536,21 @@ export async function changeQueue(io: Server, campaignId: string, userId: string
     if (!isGM) return refuse('Only the GM can open the queue to players');
     if (typeof req.value !== 'boolean') return refuse('value must be true or false');
     const value = req.value;
-    return { ok: true, state: await changeNowPlaying(io, campaignId, async (cur) => (cur.playersMayQueue === value ? null : { ...cur, playersMayQueue: value }), QUEUE_ATTEMPTS) };
+    return outcome(changeNowPlaying(io, campaignId, async (cur) => (cur.playersMayQueue === value ? null : { ...cur, playersMayQueue: value }), QUEUE_ATTEMPTS));
   }
 
   if (req.action === 'move') {
     if (!isGM) return refuse('Only the GM can reorder the queue');
     const { itemId, toIndex } = req;
     if (typeof itemId !== 'string' || !Number.isInteger(toIndex)) return refuse('itemId and toIndex are required');
-    return { ok: true, state: await changeNowPlaying(io, campaignId, async (cur) => {
+    return outcome(changeNowPlaying(io, campaignId, async (cur) => {
       const from = cur.queue.findIndex((i) => i.id === itemId);
       const to = clamp(toIndex as number, 0, cur.queue.length - 1);
       if (from === -1 || from === to) return null;
       const queue = [...cur.queue];
       queue.splice(to, 0, ...queue.splice(from, 1));
       return { ...cur, queue };
-    }, QUEUE_ATTEMPTS) };
+    }, QUEUE_ATTEMPTS));
   }
 
   if (req.action === 'remove') {
@@ -532,7 +560,7 @@ export async function changeQueue(io: Server, campaignId: string, userId: string
     const item = current.queue.find((i) => i.id === itemId);
     if (!item) return { ok: true, state: null };
     if (!isGM && item.addedBy !== userId) return refuse('You can only take out what you added');
-    return { ok: true, state: await changeNowPlaying(io, campaignId, async (cur) => {
+    return outcome(changeNowPlaying(io, campaignId, async (cur) => {
       if (!cur.queue.some((i) => i.id === itemId)) return null;
       const queue = cur.queue.filter((i) => i.id !== itemId);
       // The playlist's own next track is members' to load ahead again.
@@ -543,7 +571,7 @@ export async function changeQueue(io: Server, campaignId: string, userId: string
         return { ...cur, queue, nextAssetId: following?.assetId ?? null };
       }
       return { ...cur, queue };
-    }, QUEUE_ATTEMPTS) };
+    }, QUEUE_ATTEMPTS));
   }
 
   if (req.action !== 'add') return refuse('Unknown queue action');
@@ -568,34 +596,36 @@ export async function changeQueue(io: Server, campaignId: string, userId: string
     return refuse('You are adding too fast. Wait a minute, then try again.');
   }
 
-  const state = await changeNowPlaying(io, campaignId, async (cur, { now }) => {
+  const added = await outcome(changeNowPlaying(io, campaignId, async (cur, { now }) => {
     if (cur.queue.length >= MAX_QUEUE) return null;
     if (!isGM && cur.queue.filter((i) => i.addedBy === userId).length >= MAX_QUEUE_PER_PLAYER) return null;
     const queue = req.at === 'next' ? [item, ...cur.queue] : [...cur.queue, item];
     // Nothing cuts what plays: the queue follows at its end (or at Next).
     if (hasItem(cur)) return { ...cur, queue };
     return queueState(stopped(cur), queue[0], queue.slice(1), now);
-  }, QUEUE_ATTEMPTS);
-  if (!state) return refuse('The queue changed meanwhile; try again');
+  }, QUEUE_ATTEMPTS));
+  if (!added.ok) return added;
+  if (!added.state) return refuse('The queue changed meanwhile; try again');
   logger.info('atmosphere queue add', { campaignId, userId, kind: item.videoId ? 'youtube' : 'audio' });
-  return { ok: true, state };
+  return added;
 }
 
 // ── The actions ───────────────────────────────────────────────────
 
 export type ControlAction = 'pause' | 'resume' | 'next' | 'previous' | 'volume' | 'crossfade' | 'shuffle';
 
-export type ControlOutcome = { ok: true; state: NowPlaying | null } | { ok: false; message: string };
+/** `notice`: done, with something the GM should know (a mood whose music was not theirs to play). */
+export type ControlOutcome = { ok: true; state: NowPlaying | null; notice?: string } | { ok: false; message: string };
 
 /** Start a playlist from its first track (in its play order). */
 export async function playPlaylist(io: Server, campaignId: string, userId: string, playlistId: string): Promise<ControlOutcome> {
   const playlist = await loadPlaylist(campaignId, playlistId, userId);
   if (!playlist) return { ok: false, message: 'Playlist not found' };
   if (playlist.tracks.length === 0) return { ok: false, message: 'This playlist has no track you can play' };
-  const state = await changeNowPlaying(io, campaignId, async (cur, { now }) =>
-    playlistState({ ...stopped(cur), setBy: userId }, playlist, playOrder(playlist.tracks.map((t) => t.id), playlist.shuffle), 0, now));
+  const played = await outcome(changeNowPlaying(io, campaignId, async (cur, { now }) =>
+    playlistState({ ...stopped(cur), setBy: userId }, playlist, playOrder(playlist.tracks.map((t) => t.id), playlist.shuffle), 0, now)));
   logger.info('atmosphere playlist played', { campaignId, playlistId, userId });
-  return { ok: true, state };
+  return played;
 }
 
 /** One of the GM's controls; `value` is the volume (0 to 1), crossfade seconds, or shuffle on/off. */
@@ -607,11 +637,18 @@ export async function controlNowPlaying(io: Server, campaignId: string, userId: 
   if (action === 'shuffle') {
     const playing = (await load(campaignId))?.state;
     if (playing?.source !== 'playlist' || !playing.playlistId) return { ok: true, state: null };
-    await prisma.atmospherePlaylist.updateMany({ where: { id: playing.playlistId, campaignId }, data: { shuffle: value as boolean } });
-    return { ok: true, state: await reorderPlaylist(io, campaignId, playing.playlistId, userId) };
+    // The campaign's playlist, or the GM's own, which other campaigns may be playing too.
+    const { count } = await prisma.atmospherePlaylist.updateMany({
+      where: { id: playing.playlistId, OR: [{ campaignId }, { ownerUserId: userId }] },
+      data: { shuffle: value as boolean },
+    });
+    if (count === 0) return { ok: true, state: null };
+    const here = await outcome(reorderPlaylist(io, campaignId, playing.playlistId, userId));
+    await playlistChanged(io, playing.playlistId, userId, campaignId);
+    return here;
   }
 
-  const state = await changeNowPlaying(io, campaignId, async (cur, { now }) => {
+  return outcome(changeNowPlaying(io, campaignId, async (cur, { now }) => {
     const mine = { ...cur, setBy: userId };
     switch (action) {
       case 'volume':
@@ -640,27 +677,28 @@ export async function controlNowPlaying(io: Server, campaignId: string, userId: 
         return { ...mine, startedAt: now, pausedAt: null };
       }
     }
-  });
-  return { ok: true, state };
+  }));
 }
 
 /**
  * Rebuild the play order of a playlist that is playing, after its tracks or
  * its shuffle changed: the playing track plays on, first in a shuffled order
- * or where it stands in the list; one taken out plays to its end.
+ * or where it stands in the list; one taken out plays to its end. `userId`
+ * null: as whoever played it (an asset deleted by someone else).
  */
-export async function reorderPlaylist(io: Server, campaignId: string, playlistId: string, userId: string): Promise<NowPlaying | null> {
+export async function reorderPlaylist(io: Server, campaignId: string, playlistId: string, userId: string | null): Promise<NowPlaying | null> {
   return changeNowPlaying(io, campaignId, async (cur) => {
     if (cur.source !== 'playlist' || cur.playlistId !== playlistId) return null;
-    const playlist = await loadPlaylist(campaignId, playlistId, userId);
-    if (!playlist || playlist.tracks.length === 0) return stopped(cur, userId);
+    const by = userId ?? cur.setBy;
+    const playlist = await loadPlaylist(campaignId, playlistId, by);
+    if (!playlist || playlist.tracks.length === 0) return stopped(cur, by);
     // Replacing the tracks makes new rows, so the playing one is found by its file too.
     const current = playlist.tracks.find((t) => t.id === cur.trackId) ?? playlist.tracks.find((t) => t.assetId === cur.assetId);
     const order = playOrder(playlist.tracks.map((t) => t.id), playlist.shuffle, current?.id ?? null);
     const at = current ? order.indexOf(current.id) : -1;
     const next = playlist.tracks.find((t) => t.id === order[(at + 1) % order.length])!;
     return {
-      ...cur, setBy: userId, playlistName: playlist.name, trackId: current?.id ?? cur.trackId,
+      ...cur, setBy: by, playlistName: playlist.name, trackId: current?.id ?? cur.trackId,
       order, trackIndex: at, shuffle: playlist.shuffle, nextAssetId: next.assetId,
     };
   });
@@ -680,6 +718,10 @@ export async function activateMood(io: Server, campaignId: string, userId: strin
   const effect = mood.effect && (ATMOSPHERE_EFFECTS as readonly string[]).includes(mood.effect) ? mood.effect : null;
   const playlist = await loadPlaylist(campaignId, mood.playlistId, userId);
   const playable = playlist && playlist.tracks.length > 0 ? playlist : null;
+  // A user's own playlist plays only for them (a GM since handed over, or a second GM from an older version).
+  const notTheirs = !playlist && !!mood.playlistId
+    && !!(await prisma.atmospherePlaylist.findFirst({ where: { id: mood.playlistId, ownerUserId: { not: null } }, select: { id: true } }));
+  const notice = notTheirs ? `${mood.name} is in force without its music: its playlist is another GM's own.` : undefined;
   for (let attempt = 0; attempt < 3; attempt++) {
     const loaded = await load(campaignId);
     if (!loaded) return { ok: false, message: 'Campaign not found' };
@@ -694,7 +736,7 @@ export async function activateMood(io: Server, campaignId: string, userId: strin
       announce(io, campaignId, stored);
       io.to(campaignId).emit('atmosphere.effect.updated', { effect, setBy: userId, timestamp: new Date().toISOString() });
       logger.info('atmosphere mood activated', { campaignId, moodId, userId });
-      return { ok: true, state: stored };
+      return { ok: true, state: stored, ...(notice && { notice }) };
     }
   }
   return { ok: false, message: 'The table changed meanwhile; try again' };
@@ -717,6 +759,39 @@ export async function retintMood(io: Server, campaignId: string, userId: string,
 export async function playlistDeleted(io: Server, campaignId: string, playlistId: string, userId: string): Promise<void> {
   await changeNowPlaying(io, campaignId, async (cur) =>
     cur.source === 'playlist' && cur.playlistId === playlistId ? stopped(cur, userId) : null);
+}
+
+/** The campaigns playing this playlist now (a user's own may play in several). */
+export async function campaignsPlaying(playlistId: string): Promise<string[]> {
+  const found = await prisma.campaign.findMany({
+    where: { vibeSettings: { path: ['atmosphereAudio', 'playlistId'], equals: playlistId } },
+    select: { id: true },
+  });
+  return found.map((c) => c.id);
+}
+
+/**
+ * Run `each` for every campaign playing the playlist (but `except`), as a
+ * change made outside any one campaign (the Dashboard, the Library) does:
+ * one that keeps clashing is logged and the others still go.
+ */
+async function everywherePlaying(playlistId: string, except: string | null, each: (campaignId: string) => Promise<unknown>): Promise<void> {
+  for (const campaignId of await campaignsPlaying(playlistId)) {
+    if (campaignId === except) continue;
+    await each(campaignId).catch((error) => {
+      if (!(error instanceof TableBusyError)) logger.error('atmosphere playlist change not applied', { err: error, campaignId, playlistId });
+    });
+  }
+}
+
+/** A playlist's tracks or shuffle changed: every campaign playing it takes the new order (`userId` null: as whoever played it). */
+export function playlistChanged(io: Server, playlistId: string, userId: string | null, except: string | null = null): Promise<void> {
+  return everywherePlaying(playlistId, except, (campaignId) => reorderPlaylist(io, campaignId, playlistId, userId));
+}
+
+/** A playlist was deleted: every campaign playing it goes quiet. */
+export function playlistDeletedEverywhere(io: Server, playlistId: string, userId: string): Promise<void> {
+  return everywherePlaying(playlistId, null, (campaignId) => playlistDeleted(io, campaignId, playlistId, userId));
 }
 
 /**
@@ -752,10 +827,10 @@ export async function playYouTube(io: Server, campaignId: string, userId: string
   if (!youtubeEnabled()) return { ok: false, message: 'YouTube is switched off on this server' };
   if (!isVideoId(item.videoId)) return { ok: false, message: 'That is not a YouTube video id' };
   const video: YouTubeItem = { videoId: item.videoId, title: cleanTitle(item.title) ?? 'YouTube video' };
-  const state = await changeNowPlaying(io, campaignId, async (cur, { now }) =>
-    youtubeState({ ...stopped(cur, userId), resume: resumeFrom(cur, now) }, video, now));
+  const played = await outcome(changeNowPlaying(io, campaignId, async (cur, { now }) =>
+    youtubeState({ ...stopped(cur, userId), resume: resumeFrom(cur, now) }, video, now)));
   logger.info('atmosphere youtube played', { campaignId, videoId: video.videoId, userId });
-  return { ok: true, state };
+  return played;
 }
 
 /** The state playing `item` from `startedAt`, once (a queue starts its YouTube items with this too). */

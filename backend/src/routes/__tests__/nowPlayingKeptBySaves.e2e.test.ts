@@ -18,7 +18,7 @@ import { Server } from 'socket.io';
 import { createTestApp } from '../../__tests__/helpers/test-app';
 import { prisma, createTestUser, createTestCampaign, cleanupUsers, cleanupCampaigns, TEST_PASSWORD } from '../../__tests__/helpers/db';
 import { setSocketInstance } from '../../websocket/utils';
-import { controlNowPlaying, playPlaylist, playYouTube, readNowPlaying, trackEnded, type NowPlaying } from '../../services/nowPlaying';
+import { changeQueue, controlNowPlaying, playPlaylist, playYouTube, readNowPlaying, setSingleTrack, trackEnded, type NowPlaying } from '../../services/nowPlaying';
 import { switchVibe } from '../../services/vibeSave';
 import { openPracticeCampaign, resetPracticeCampaign } from '../../services/practiceCampaign';
 
@@ -152,6 +152,23 @@ describe('a save while a playlist plays', () => {
     }
   });
 
+  // Mistwarden: the queue's keys, written by the same compare-and-set, are the live state's too.
+  it('of the vibe periods keeps the queue, the place to go back to, playSince and the players\' switch', async () => {
+    const crypt = await playlist('Crypt', [t.b, t.c]);
+    await playPlaylist(io, campaignId, gmId, crypt);
+    await changeQueue(io, campaignId, gmId, true, { action: 'players', value: true });
+    // A single track takes over, so the playlist is kept to come back to; then one more waits in the queue.
+    await setSingleTrack(io, campaignId, gmId, { assetId: t.a, title: 'a' }, { volume: 0.5, loop: false });
+    await changeQueue(io, campaignId, gmId, true, { action: 'add', assetId: t.c });
+    const playing = await stored();
+    expect(playing).toMatchObject({ assetId: t.a, playersMayQueue: true, queue: [{ assetId: t.c }], resume: { playlistId: crypt, trackId: expect.any(String) } });
+    expect(playing.playSince).toBeGreaterThan(0);
+
+    const spoofed = { enabled: true, periods: periods(t.b), atmosphereAudio: { assetId: t.a, version: 0, queue: [], resume: null, playSince: 0, playersMayQueue: false } };
+    expect((await gm.put(`/api/campaigns/${campaignId}/vibe`).send({ vibeSettings: spoofed })).status).toBe(200);
+    expect(await stored()).toEqual(playing);
+  });
+
   it('a switch to a period with a track, or a save that changes it, plays nothing', async () => {
     const before = await stored();
     expect((await gm.put(`/api/campaigns/${campaignId}/vibe/current`).send({ period: 'Night' })).body).toEqual({ period: 'Night' });
@@ -172,6 +189,27 @@ describe('a practice reset while a playlist plays', () => {
 
     expect(await resetPracticeCampaign(practiceId, gmId)).toMatchObject({ reset: true });
     expect(await stored(practiceId)).toEqual(playing);
+  });
+
+  it('leaves the GM\'s own playlist playing, theirs as before, and a mood naming it', async () => {
+    practiceId ??= (await openPracticeCampaign(gmId)).campaignId;
+    const own = await prisma.asset.create({
+      data: {
+        type: 'AUDIO', scope: 'USER', uploadedById: gmId, filename: 'own.mp3', originalName: 'own.mp3',
+        mimeType: 'audio/mpeg', fileSize: 74, filePath: path.join(dir, 'a.mp3'), name: 'own',
+      },
+    });
+    const mine = await prisma.atmospherePlaylist.create({ data: { ownerUserId: gmId, name: 'Mine', tracks: { create: [{ assetId: own.id, position: 0 }] } } });
+    const mood = await prisma.atmosphereMood.create({ data: { campaignId: practiceId, name: 'Mine', hue: '#123456', playlistId: mine.id } });
+    expect(await playPlaylist(io, practiceId, gmId, mine.id)).toMatchObject({ ok: true, state: { playlistId: mine.id, assetId: own.id } });
+    const playing = await stored(practiceId);
+
+    expect(await resetPracticeCampaign(practiceId, gmId)).toMatchObject({ reset: true });
+    expect(await stored(practiceId)).toEqual(playing);
+    expect(await prisma.atmospherePlaylist.findUniqueOrThrow({ where: { id: mine.id }, include: { tracks: true } }))
+      .toMatchObject({ ownerUserId: gmId, campaignId: null, tracks: [{ assetId: own.id }] });
+    expect((await prisma.atmosphereMood.findUniqueOrThrow({ where: { id: mood.id } })).playlistId).toBe(mine.id);
+    await prisma.atmospherePlaylist.delete({ where: { id: mine.id } });
   });
 });
 

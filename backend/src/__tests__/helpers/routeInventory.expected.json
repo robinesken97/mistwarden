@@ -1178,6 +1178,41 @@
       ]
     },
     {
+      "method": "GET",
+      "path": "/api/playlists",
+      "handlers": [
+        "requireAuth",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/playlists",
+      "handlers": [
+        "requireAuth",
+        "<anonymous>",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/playlists/:playlistId",
+      "handlers": [
+        "requireAuth",
+        "<anonymous>",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/playlists/:playlistId",
+      "handlers": [
+        "requireAuth",
+        "<anonymous>",
+        "<anonymous>"
+      ]
+    },
+    {
       "method": "POST",
       "path": "/api/campaigns/:campaignId/ai/write",
       "handlers": [
@@ -2420,6 +2455,11 @@
     {
       "name": "router",
       "path": "/api/campaigns",
+      "route": false
+    },
+    {
+      "name": "router",
+      "path": "/api/playlists",
       "route": false
     },
     {
