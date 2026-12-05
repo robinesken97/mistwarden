@@ -46,7 +46,7 @@ export type ItemBlockRow =
   | { status: 'error'; line: number; name: string; errors: string[]; warnings: string[] };
 
 export const SKIPPED_TABLE_NO_KIND = 'Table under a heading that names no kind of item: not read';
-export const SKIPPED_SERVICE = 'A service paid per day, night or the like, with no weight: not an item';
+export const SKIPPED_SERVICE = 'A service priced per day, night or the like, with no weight: not an item';
 
 const HEADING = /^(#{1,6})\s+(.*?)\s*#*\s*$/;
 const PAGE_MARKER = /^<!--\s*p\.\s*\d+\s*-->$/i;
@@ -161,7 +161,7 @@ function readTable(lines: string[], start: number, heading: string | undefined):
         previous[g] = null;
         return;
       }
-      // Stabling (per day) is paid for, not carried; Feed (per day) weighs something and is an item.
+      // Stabling (per day) is bought as a service, not carried; Feed (per day) weighs something and is an item.
       if (/\bper (day|night|week|month|mile)\b/i.test(name) && !readWeight(at('weight'))) {
         rows.push({ status: 'skipped', line: i + 1, name, reason: SKIPPED_SERVICE });
         return;

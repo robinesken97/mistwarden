@@ -70,7 +70,7 @@ describe('tables', () => {
     expect(rows.some((r) => r.name === 'Gear porridge')).toBe(false);
   });
 
-  it('keeps a row out of order in its group when the group goes on below it, and skips a service paid per day', () => {
+  it('keeps a row out of order in its group when the group goes on below it, and skips a service priced per day', () => {
     const md = [
       '### Marsh Gear',
       '| Item | Cost | Weight |',

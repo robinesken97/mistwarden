@@ -11886,7 +11886,7 @@ paths:
         rarities, or "rarity varies", are stored as `varies`, the subtype
         keeping the book's words. A type line whose kind the library has not
         is refused and ends the entry before it. A cost or weight that is no
-        price or weight is stored as none, with a warning; a row paid per day
+        price or weight is stored as none, with a warning; a row priced per day
         or the like with no weight (a service) is skipped.
 
         An item of the tag and name (case and punctuation aside) already
