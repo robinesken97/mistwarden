@@ -20,8 +20,9 @@
 //
 // Mistwarden, 2026-12-05: the panel's head stays put and the list scrolls
 // under it: the Library's tall header (map tile, Scenes and its count, a
-// line about it, the back or fold button), Import UVTT | Create scene, the
-// search, and a Scenes | Templates tab row the search applies to. On the
+// line about it, the back or fold button), a Scenes | Templates tab row as
+// the Library's Manager | Templates, Import UVTT | Create scene, and the
+// search, which applies to the tab shown. On the
 // Scenes tab up to six pinned scenes come first as tiles, each with Show
 // (Set active) and its pin, which unpins it; the pins are stored on the
 // server (Map.pinnedAt, in pin order) and every GM page hears of a change
@@ -852,7 +853,35 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
             <SlideOverHeader title="Scenes" count={scenes.length} countLabel={`${scenes.length} scenes`} />
           </PanelTabsContext.Provider>
 
-          <div className="grid grid-cols-2 gap-2 border-t border-ink/10 px-3 pt-3 pb-2.5">
+          {/* As the Library's Manager | Templates row (LibraryTabs): a line across the panel. */}
+          <div className="mt-1 border-b border-ink/10">
+            <div role="tablist" aria-label="Scenes or templates" onKeyDown={tabKey} className="flex gap-5 px-u16">
+              {tabs.map((t) => {
+                const on = t.id === tab;
+                return (
+                  <button
+                    key={t.id}
+                    id={`${tabsId}-${t.id}`}
+                    type="button"
+                    role="tab"
+                    aria-selected={on}
+                    aria-controls={`${tabsId}-panel`}
+                    tabIndex={on ? 0 : -1}
+                    onClick={() => setTab(t.id)}
+                    className={cn(
+                      'touch-hit -mb-px flex items-center whitespace-nowrap border-b-2 pb-[9px] text-[13.5px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
+                      on ? 'border-brand font-semibold text-ink' : 'border-transparent font-medium text-ink-secondary hover:text-ink',
+                    )}
+                  >
+                    {t.label}
+                    {'count' in t && <span className="ml-1.5 rounded-full bg-ink/10 px-u8 py-0.5 text-xs font-medium tabular-nums text-warm-gray">{t.count}</span>}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 px-3 pt-3 pb-2.5">
             <button
               type="button"
               onClick={() => uvttInputRef.current?.click()}
@@ -876,7 +905,7 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
             </ScenesMenu>
           </div>
 
-          <div className="relative mx-3 mb-2.5">
+          <div className="relative mx-3">
             <Search className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 w-[18px] h-[18px] text-ink-muted" aria-hidden="true" />
             <Input
               type="search"
@@ -888,30 +917,6 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
             />
           </div>
 
-          <div role="tablist" aria-label="Scenes or templates" onKeyDown={tabKey} className="mx-3 flex gap-[22px] border-b border-ink/10">
-            {tabs.map((t) => {
-              const on = t.id === tab;
-              return (
-                <button
-                  key={t.id}
-                  id={`${tabsId}-${t.id}`}
-                  type="button"
-                  role="tab"
-                  aria-selected={on}
-                  aria-controls={`${tabsId}-panel`}
-                  tabIndex={on ? 0 : -1}
-                  onClick={() => setTab(t.id)}
-                  className={cn(
-                    'touch-hit -mb-px flex items-center border-b-2 px-0.5 pt-1.5 pb-2 text-sm whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
-                    on ? 'border-brand text-ink' : 'border-transparent text-ink-secondary hover:text-ink',
-                  )}
-                >
-                  {t.label}
-                  {'count' in t && <span className="ml-1.5 rounded-full bg-ink/10 px-u8 py-0.5 text-xs font-medium tabular-nums text-warm-gray">{t.count}</span>}
-                </button>
-              );
-            })}
-          </div>
         </div>
 
         {(error ?? tableSwitch.error ?? notice ?? importSuccess) && (
