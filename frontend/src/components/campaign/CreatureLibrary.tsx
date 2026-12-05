@@ -815,12 +815,12 @@ function CreatureRow({
       {/* Expanded details */}
       {isExpanded && (
         <div className="px-4 pb-3 space-y-2">
-          {/* Action buttons */}
-          <div className="flex gap-2">
+          {/* Action buttons: they wrap in a narrow panel, five with the star. */}
+          <div className="flex flex-wrap gap-2">
             <button
               onClick={onPlace}
               disabled={isPlacing}
-              className="flex-1 flex items-center justify-center gap-1.5 py-1.5 text-xs rounded-ui bg-moss-green/10 text-brand-ink border border-moss-green/30 hover:bg-moss-green/15 transition-colors font-medium"
+              className="flex-1 whitespace-nowrap px-3 flex items-center justify-center gap-1.5 py-1.5 text-xs rounded-ui bg-moss-green/10 text-brand-ink border border-moss-green/30 hover:bg-moss-green/15 transition-colors font-medium"
             >
               {isPlacing ? (
                 <Loader2 className="w-3 h-3 animate-spin" />
