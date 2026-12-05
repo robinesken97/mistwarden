@@ -40,6 +40,14 @@ describe('the remembered Library panel', () => {
     expect(storedLibrary()).toEqual({ library: 'spells', libraryTab: 'spells' });
   });
 
+  it("gives a player the Spells for a GM's Items, which only the GM has, after a reload", () => {
+    openLibrary('items');
+    reload();
+    expect(useTableChrome.getState()).toMatchObject({ library: 'items', libraryTab: 'items' });
+    fitLibraryToRole(false);
+    expect(useTableChrome.getState()).toMatchObject({ library: 'spells', libraryTab: 'spells' });
+  });
+
   it("closes a GM's Scenes for a player and keeps Documents, which are everyone's", () => {
     openLibrary('tokens');
     openLibrary('scenes');

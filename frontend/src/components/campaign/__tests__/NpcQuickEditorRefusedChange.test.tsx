@@ -44,6 +44,13 @@ vi.mock('@/components/assets/AssetGrid', () => ({ default: () => null }));
 
 import NpcQuickEditor from '../NpcQuickEditor';
 
+/** The hit points as the editor shows them: the field's value and "/ max". */
+const hpShown = () => {
+  const field = screen.getByLabelText(/^Hit points of /) as HTMLInputElement;
+  return `${field.value} ${field.nextElementSibling?.textContent ?? ''}`;
+};
+
+
 const goblin: Token = {
   id: 'goblin', name: 'Goblin', characterId: null, imageUrl: '', position: { x: 0, y: 0 }, size: { width: 1, height: 1 },
   layer: TokenLayer.TOKEN, visible: true, controlledBy: null, rotation: 0, conditions: [], metadata: {},
@@ -101,10 +108,10 @@ describe('the other quick controls', () => {
   it('put hit points back when the change was refused', async () => {
     updateToken.mockRejectedValue(refused);
     open();
-    expect(screen.getByText('7 / 7')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: '-5' }));
+    expect(hpShown()).toBe('7 / 7');
+    fireEvent.click(screen.getByRole('button', { name: /^One hit point less for / }));
     await waitFor(() => expect(showToast).toHaveBeenCalled());
-    expect(screen.getByText('7 / 7')).toBeInTheDocument();
+    expect(hpShown()).toBe('7 / 7');
   });
 
   it('put the disposition back when the change was refused', async () => {

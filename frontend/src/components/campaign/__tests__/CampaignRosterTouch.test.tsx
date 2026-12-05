@@ -99,7 +99,7 @@ it('sets the hit points typed into the field, clamped to the maximum, and keeps 
   fireEvent.change(field, { target: { value: '15' } });
   fireEvent.keyDown(field, { key: 'Enter' });
   fireEvent.blur(field);
-  expect(socket.emitCharacterHpUpdate).toHaveBeenCalledWith({ characterId: 'p1-char', delta: 3 });
+  expect(socket.emitCharacterHpUpdate).toHaveBeenCalledWith({ characterId: 'p1-char', current: 10 });
 });
 
 it("drops the characters' indent, so the hit points fit beside a pair", async () => {
