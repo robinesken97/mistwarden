@@ -863,6 +863,8 @@ Send `updatedAt` exactly as `GET /api/characters/:id` gave it, and the save is r
 
 (The `data` above is cut short; a real 5E sheet also needs `class`, `level`, `race`, `proficiencyBonus` and `stats`.)
 
+A save that changes the conditions a 5E or Horror d100 sheet records (its condition boxes, and a 5E sheet's exhaustion level, which a token shows as `Exhausted`) writes them to every token bound to the character on its campaign's maps, keeping each token's other conditions, and every member is sent `character.updated` with `tokensChanged: true`. The token routes write the other way: a listed condition set on or taken off such a token is ticked or unticked on the sheet, by the GM or the character's owner only.
+
 ---
 
 ### `DELETE /api/characters/:id`
