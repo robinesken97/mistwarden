@@ -9,7 +9,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import TokenRoster from '../TokenRoster';
 import { useGameStore } from '@/stores/gameStore';
@@ -65,6 +65,25 @@ describe("the roster's groups", () => {
     render(<TokenRoster />);
     const headings = screen.getAllByRole('button').map((b) => b.textContent ?? '').filter((x) => /\(\d+\)$/.test(x) && !x.startsWith('Token Roster'));
     expect(headings).toEqual(['Players (1)', 'Allies (1)', 'NPCs (2)', 'Enemies (1)', 'Objects (1)']);
+  });
+});
+
+// The map draws a condition in two letters; a GM had to ask what PO and PR meant.
+describe("a row's conditions", () => {
+  it('are written out in full under the name, a typed one as typed', () => {
+    useGameStore.getState().setTokens([{ ...goblin, conditions: ['Poisoned', 'Prone', 'marked by the hag'] }], 'map-1');
+    render(<TokenRoster />);
+
+    const pills = screen.getByLabelText('Conditions of Goblin');
+    expect(within(pills).getAllByText(/./).map((p) => p.textContent)).toEqual(['Poisoned', 'Prone', 'marked by the hag']);
+  });
+
+  it('are not there for a token without any, and follow a change', () => {
+    render(<TokenRoster />);
+    expect(screen.queryByLabelText('Conditions of Goblin')).toBeNull();
+
+    act(() => useGameStore.getState().setTokens([{ ...goblin, conditions: ['Blessed'] }], 'map-1'));
+    expect(within(screen.getByLabelText('Conditions of Goblin')).getByText('Blessed')).toBeInTheDocument();
   });
 });
 

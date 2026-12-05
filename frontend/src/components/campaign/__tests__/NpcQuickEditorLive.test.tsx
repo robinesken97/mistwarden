@@ -47,6 +47,13 @@ vi.mock('@/components/assets/AssetGrid', () => ({ default: () => null }));
 
 import NpcQuickEditor from '../NpcQuickEditor';
 
+/** The hit points as the editor shows them: the field's value and "/ max". */
+const hpShown = () => {
+  const field = screen.getByLabelText(/^Hit points of /) as HTMLInputElement;
+  return `${field.value} ${field.nextElementSibling?.textContent ?? ''}`;
+};
+
+
 const cultist: Token = {
   id: 'cultist', name: 'Cultist', characterId: null, imageUrl: '', position: { x: 0, y: 0 }, size: { width: 1, height: 1 },
   layer: TokenLayer.TOKEN, visible: true, controlledBy: null, rotation: 0, conditions: [], metadata: {},
@@ -89,22 +96,22 @@ it('shows a condition added elsewhere, and keeps it when the GM adds another', a
 it('takes damage from the hit points the table has', async () => {
   open();
   changedElsewhere({ hp: { current: 5, max: 9, temp: 0 } });
-  expect(screen.getByText('5 / 9')).toBeInTheDocument();
+  expect(hpShown()).toBe('5 / 9');
 
-  fireEvent.click(screen.getByRole('button', { name: '-1' }));
+  fireEvent.click(screen.getByRole('button', { name: /^One hit point less for / }));
   await waitFor(() => expect(lastSent()).toEqual({ hp: { current: 4, max: 9, temp: 0 } }));
-  expect(await screen.findByText('4 / 9')).toBeInTheDocument();
+  await waitFor(() => expect(hpShown()).toBe('4 / 9'));
 });
 
 it('shows a quick change at once, and the table\'s value again when it is refused', async () => {
   let refuse: (reason: unknown) => void = () => {};
   updateToken.mockReturnValue(new Promise((_resolve, reject) => { refuse = reject; }));
   open();
-  fireEvent.click(screen.getByRole('button', { name: '-1' }));
-  expect(screen.getByText('8 / 9')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: /^One hit point less for / }));
+  expect(hpShown()).toBe('8 / 9');
 
   await act(async () => { refuse({ response: { status: 429, data: { message: 'Too many requests, please slow down' } } }); });
-  expect(screen.getByText('9 / 9')).toBeInTheDocument();
+  expect(hpShown()).toBe('9 / 9');
 });
 
 it('shows a rename made elsewhere', () => {
@@ -133,15 +140,15 @@ it('keeps showing the newest quick change while an older one is still answered',
   updateToken.mockImplementation((_c: string, _m: string, _id: string, changes: Partial<Token>) =>
     new Promise((resolve) => answers.push(() => resolve({ token: { ...useGameStore.getState().tokens['cultist'], ...changes } }))));
   open();
-  fireEvent.click(screen.getByRole('button', { name: '-1' }));
-  fireEvent.click(screen.getByRole('button', { name: '-1' }));
-  expect(screen.getByText('7 / 9')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: /^One hit point less for / }));
+  fireEvent.click(screen.getByRole('button', { name: /^One hit point less for / }));
+  expect(hpShown()).toBe('7 / 9');
 
   // The first save is answered while the second is still on its way.
   await act(async () => { answers[0](); });
-  expect(screen.getByText('7 / 9')).toBeInTheDocument();
+  expect(hpShown()).toBe('7 / 9');
   await act(async () => { answers[1](); });
-  expect(screen.getByText('7 / 9')).toBeInTheDocument();
+  expect(hpShown()).toBe('7 / 9');
 });
 
 // Create Blank showed the new stat block for editing at once, then put the

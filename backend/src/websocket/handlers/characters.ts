@@ -97,6 +97,41 @@ function applyHpDelta(
   }
 }
 
+/**
+ * The sheet with its current hit points set to `target`, as a number typed
+ * into the roster: temporary hit points stay as they are (a typed number is
+ * what the hit points are, not damage). Clamped as `applyHpDelta` clamps.
+ */
+function applyHpSet(
+  gameSystem: string | null,
+  stored: unknown,
+  target: number
+): { data: CharacterHpData; hp: { current: number; max: number; temp: number } } | Refusal {
+  const charData = stored as CharacterHpData;
+  switch (gameSystem) {
+    case 'FIFTH_EDITION':
+    case 'FANTASY_D20': {
+      if (!charData?.hp || typeof charData.hp.maximum !== 'number') {
+        return { error: 'Character does not have HP tracking' };
+      }
+      const max = charData.hp.maximum;
+      const current = Math.min(max, Math.max(0, target));
+      const temp = typeof charData.hp.temporary === 'number' ? Math.max(0, charData.hp.temporary) : 0;
+      return { data: { ...charData, hp: { ...charData.hp, current } }, hp: { current, max, temp } };
+    }
+    case 'HORROR_D100': {
+      if (!charData?.hitPoints || typeof charData.hitPoints.maximum !== 'number') {
+        return { error: 'Character does not have HP tracking' };
+      }
+      const max = charData.hitPoints.maximum;
+      const current = Math.min(max, target);
+      return { data: { ...charData, hitPoints: { ...charData.hitPoints, current } }, hp: { current, max, temp: 0 } };
+    }
+    default:
+      return { error: 'HP tracking not supported for this game system' };
+  }
+}
+
 /** The sheet with one die spent from the pool at `index`, or why it cannot be. */
 function spendHitDie(stored: unknown, index: number): { data: CharacterHitDiceData } | Refusal {
   const charData = stored as CharacterHitDiceData;
@@ -162,7 +197,9 @@ async function characterToChange(socket: AuthenticatedSocket, campaignId: string
 }
 
 export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocket): void {
-  socket.on('character.hp.update', async (data: { characterId: string; delta: number }) => {
+  // `delta` changes the hit points by that much, damage taking temporary hit
+  // points first; `current` in its place sets them to that number.
+  socket.on('character.hp.update', async (data: { characterId: string; delta?: number; current?: number }) => {
     try {
       if (!socket.campaignId) {
         socket.emit('error', { message: 'Not authenticated to a campaign' });
@@ -173,7 +210,9 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       // of them would hold every database connection the instance has.
       if (!withinCeiling(socket, 'character.hp.update')) return;
 
-      const { characterId, delta } = data;
+      const { characterId } = data;
+      const setting = data.delta === undefined && data.current !== undefined;
+      const delta = setting ? data.current : data.delta;
 
       if (!characterId || typeof delta !== 'number' || !Number.isFinite(delta)) {
         socket.emit('error', { message: 'characterId (string) and delta (number) are required' });
@@ -199,7 +238,8 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         if (!fresh) return { error: 'Character not found' } as const;
         // A Horror d100 sheet still in the shape before 1.7.0 is converted,
         // and stored converted with its hit points changed.
-        const applied = applyHpDelta(character.gameSystem, sheetAsRead(character.gameSystem, fresh.data), delta);
+        const read = sheetAsRead(character.gameSystem, fresh.data);
+        const applied = setting ? applyHpSet(character.gameSystem, read, delta) : applyHpDelta(character.gameSystem, read, delta);
         if ('error' in applied) return applied;
         await tx.character.update({ where: { id: characterId }, data: { data: toJson(applied.data) } });
         return applied;

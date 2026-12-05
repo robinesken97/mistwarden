@@ -9,7 +9,8 @@
 // ============================================
 
 import { CHOICE_BTN, CHOICE_ROW } from './choiceRow';
-import { DISPOSITION_PICKED, HP_HUES, TEMP_HP_FILL, hpTier, hueColour } from '@/utils/tokenColours';
+import HpStepper, { HpBar } from '@/components/ui/HpField';
+import { DISPOSITION_PICKED, HP_HUES, hpTier, hueColour } from '@/utils/tokenColours';
 import { applyHitPointChange } from '@/utils/rules/hitPoints';
 import { useState, useEffect, useCallback, useRef, useId } from 'react';
 import {
@@ -257,6 +258,15 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
     if (!hp) return;
     // Damage takes temporary hit points first, as a character's does.
     const newHp = applyHitPointChange(hp, delta);
+    const shown = showOwnHp(newHp);
+    await saveUpdate({ hp: newHp });
+    dropOwnHp(shown);
+  }, [hp, saveUpdate, showOwnHp, dropOwnHp]);
+
+  // A typed number is what the hit points are: temporary ones stay as they are.
+  const setHp = useCallback(async (value: number) => {
+    if (!hp) return;
+    const newHp = { ...hp, current: Math.min(hp.max, Math.max(0, value)) };
     const shown = showOwnHp(newHp);
     await saveUpdate({ hp: newHp });
     dropOwnHp(shown);
@@ -847,73 +857,39 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
             </h3>
             {hp && hp.max > 0 ? (
               <>
-                {/* HP bar */}
-                <div className="mb-2">
-                  <div className="relative h-4 bg-ink-black/10 rounded-full overflow-hidden">
-                    <div
-                      className="h-full rounded-full transition-all duration-200"
-                      style={{ width: `${hpPct * 100}%`, backgroundColor: hpColor }}
-                    />
-                    {hp.temp > 0 && (
-                      <div
-                        className="absolute top-0 right-0 h-full rounded-r-full"
-                        style={{
-                          width: `${Math.min(1, hp.temp / hp.max) * 100}%`,
-                          backgroundColor: TEMP_HP_FILL,
-                        }}
-                      />
-                    )}
-                  </div>
-                  <div className="text-center text-sm font-semibold mt-1 text-ink">
-                    {hp.current} / {hp.max}
-                    {hp.temp > 0 && (
-                      <span className="text-info-ink ml-1 text-xs">+{hp.temp} temp</span>
-                    )}
-                  </div>
-                </div>
+                <HpBar hp={hp} fill={hpColor} className="mb-2 h-3" />
 
-                {/* HP buttons */}
-                <div className="flex gap-1 mb-2">
-                  {([-10, -5, -1] as const).map((d) => (
-                    <button
-                      key={d}
-                      onClick={() => adjustHp(d)}
-                      className="touch-target flex-1 py-1.5 text-xs rounded-ui border border-danger/30 hover:bg-danger/10 text-danger-ink transition-colors font-medium"
-                    >
-                      {d}
-                    </button>
-                  ))}
-                  {([1, 5, 10] as const).map((d) => (
-                    <button
-                      key={d}
-                      onClick={() => adjustHp(d)}
-                      className="touch-target flex-1 py-1.5 text-xs rounded-ui border border-success/30 hover:bg-success/10 text-success-ink transition-colors font-medium"
-                    >
-                      +{d}
-                    </button>
-                  ))}
-                </div>
+                {/* −1, the hit points typed over, +1, in one frame; bigger steps are typed */}
+                <HpStepper
+                  current={hp.current}
+                  max={hp.max}
+                  temp={hp.temp}
+                  label={current.name}
+                  onSet={(value) => void setHp(value)}
+                  onStep={(delta) => void adjustHp(delta)}
+                  className="mb-2"
+                />
 
-                {/* Temp HP */}
-                <div className="flex items-center gap-2 mb-2">
-                  <span className="text-xs text-stone-gray w-16 shrink-0">Temp HP:</span>
+                {/* Temp HP and the players' bar: label left, control flush with the stepper's right edge */}
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <label htmlFor={`temp-hp-${current.id}`} className="text-sm text-ink-secondary">Temporary HP</label>
                   <input
+                    id={`temp-hp-${current.id}`}
                     type="number"
                     min={0}
+                    inputMode="numeric"
                     value={hp.temp}
                     onChange={(e) => setTempHp(parseInt(e.target.value, 10) || 0)}
                     aria-label="Temp HP"
-                    className="input-field input-field-number w-20 text-sm text-center"
+                    className="input-field-number h-9 pointer-coarse:h-11 w-20 rounded-[10px] border border-ink/15 bg-ink/5 text-center text-sm tabular-nums text-ink outline-none focus:border-brand pointer-coarse:text-base"
                   />
                 </div>
-
-                {/* Show HP to players toggle */}
-                <ChoiceSegments
-                  label="Show HP bar to players"
-                  value={showHpBar ? 'on' : 'off'}
-                  onChange={(v) => { if ((v === 'on') !== showHpBar) void toggleShowHpBar(); }}
-                  options={[['off', 'Off'], ['on', 'On']]}
-                />
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm text-ink-secondary">HP bar for players</span>
+                  <CheckChip checked={showHpBar} onChange={() => void toggleShowHpBar()} aria-label="Show HP bar to players">
+                    {showHpBar ? 'Shown' : 'Hidden'}
+                  </CheckChip>
+                </div>
               </>
             ) : (
               <div className="glass-panel p-3">

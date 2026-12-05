@@ -4,7 +4,7 @@
  * Supports real-time updates via WebSocket
  */
 
-import { HP_HUES, TEMP_HP_FILL, hpTier, hueColour } from '@/utils/tokenColours';
+import { HP_HUES, hpTier, hueColour } from '@/utils/tokenColours';
 import { useState, useEffect, useEffectEvent, useRef } from 'react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useWebSocket } from '@/contexts/WebSocketContext';
@@ -19,12 +19,12 @@ import { api } from '@/services/api';
 import { GAME_SYSTEM_SHORT_LABELS, GAME_SYSTEM_TINTS, UNSUPPORTED_SYSTEM_LABEL, isGameSystem } from '@/constants/game-systems';
 import { apiErrorMessage, errorSummary } from '@/utils/errors';
 import { canRollAsCharacter, canEditCharacter, canRemoveCharacterFromCampaign } from '@/services/permissions';
-import { Users, Crown, Gamepad2, Eye, Edit, X, Minus, Plus, Dices, MapPin, GripVertical, ShieldPlus } from 'lucide-react';
+import { Users, Crown, Gamepad2, Eye, Edit, X, Dices, MapPin, GripVertical, ShieldPlus } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { CharacterHpInfo } from '@/utils/characterHp';
 import CharacterSheetViewerModal from '../character/CharacterSheetViewerModal';
 import CharacterSheetEditorModal from '../character/CharacterSheetEditorModal';
-import { Input } from '@/components/ui';
+import HpStepper, { HpBar } from '@/components/ui/HpField';
 import CharacterContextMenu from './CharacterContextMenu';
 import CharacterRollPicker from './CharacterRollPicker';
 import TemporaryHpDialog from './TemporaryHpDialog';
@@ -195,6 +195,10 @@ export default function CampaignRoster() {
   };
 
   // Emit HP delta via WebSocket — optimistic update happens via the broadcast echo
+  const handleHpSet = (characterId: string, current: number) => {
+    socket?.emitCharacterHpUpdate({ characterId, current });
+  };
+
   const handleHpDelta = (characterId: string, delta: number) => {
     socket?.emitCharacterHpUpdate({ characterId, delta });
   };
@@ -373,7 +377,7 @@ export default function CampaignRoster() {
               </h4>
               <div className="space-y-u8">
                 {groupedRoster.GM.map((member) => (
-                  <MemberCard key={member.userId} member={member} getRoleIcon={getRoleIcon} onCharacterClick={handleCharacterClick} onCharacterMenu={handleCharacterMenu} coarsePointer={coarsePointer} isGM={userRole === 'GM'} currentUserId={user?.id ?? ''} canAdjustOwn={userMembership?.role === 'PLAYER'} characterHpCache={characterHpCache} onHpDelta={handleHpDelta} isOnline={onlineUserIds.has(member.userId)} />
+                  <MemberCard key={member.userId} member={member} getRoleIcon={getRoleIcon} onCharacterClick={handleCharacterClick} onCharacterMenu={handleCharacterMenu} coarsePointer={coarsePointer} isGM={userRole === 'GM'} currentUserId={user?.id ?? ''} canAdjustOwn={userMembership?.role === 'PLAYER'} characterHpCache={characterHpCache} onHpDelta={handleHpDelta} onHpSet={handleHpSet} isOnline={onlineUserIds.has(member.userId)} />
                 ))}
               </div>
             </div>
@@ -387,7 +391,7 @@ export default function CampaignRoster() {
               </h4>
               <div className="space-y-u8">
                 {groupedRoster.PLAYER.map((member) => (
-                  <MemberCard key={member.userId} member={member} getRoleIcon={getRoleIcon} onCharacterClick={handleCharacterClick} onCharacterMenu={handleCharacterMenu} coarsePointer={coarsePointer} isGM={userRole === 'GM'} currentUserId={user?.id ?? ''} canAdjustOwn={userMembership?.role === 'PLAYER'} characterHpCache={characterHpCache} onHpDelta={handleHpDelta} isOnline={onlineUserIds.has(member.userId)} />
+                  <MemberCard key={member.userId} member={member} getRoleIcon={getRoleIcon} onCharacterClick={handleCharacterClick} onCharacterMenu={handleCharacterMenu} coarsePointer={coarsePointer} isGM={userRole === 'GM'} currentUserId={user?.id ?? ''} canAdjustOwn={userMembership?.role === 'PLAYER'} characterHpCache={characterHpCache} onHpDelta={handleHpDelta} onHpSet={handleHpSet} isOnline={onlineUserIds.has(member.userId)} />
                 ))}
               </div>
             </div>
@@ -401,7 +405,7 @@ export default function CampaignRoster() {
               </h4>
               <div className="space-y-u8">
                 {groupedRoster.SPECTATOR.map((member) => (
-                  <MemberCard key={member.userId} member={member} getRoleIcon={getRoleIcon} onCharacterClick={handleCharacterClick} onCharacterMenu={handleCharacterMenu} coarsePointer={coarsePointer} isGM={userRole === 'GM'} currentUserId={user?.id ?? ''} canAdjustOwn={userMembership?.role === 'PLAYER'} characterHpCache={characterHpCache} onHpDelta={handleHpDelta} isOnline={onlineUserIds.has(member.userId)} />
+                  <MemberCard key={member.userId} member={member} getRoleIcon={getRoleIcon} onCharacterClick={handleCharacterClick} onCharacterMenu={handleCharacterMenu} coarsePointer={coarsePointer} isGM={userRole === 'GM'} currentUserId={user?.id ?? ''} canAdjustOwn={userMembership?.role === 'PLAYER'} characterHpCache={characterHpCache} onHpDelta={handleHpDelta} onHpSet={handleHpSet} isOnline={onlineUserIds.has(member.userId)} />
                 ))}
               </div>
             </div>
@@ -501,11 +505,12 @@ interface MemberCardProps {
   canAdjustOwn: boolean;
   characterHpCache: Record<string, CharacterHpInfo>;
   onHpDelta: (characterId: string, delta: number) => void;
+  onHpSet: (characterId: string, current: number) => void;
   /** Has at least one live connection to this campaign right now. */
   isOnline: boolean;
 }
 
-function MemberCard({ member, getRoleIcon, onCharacterClick, onCharacterMenu, coarsePointer, isGM, currentUserId, canAdjustOwn, characterHpCache, onHpDelta, isOnline }: MemberCardProps) {
+function MemberCard({ member, getRoleIcon, onCharacterClick, onCharacterMenu, coarsePointer, isGM, currentUserId, canAdjustOwn, characterHpCache, onHpDelta, onHpSet, isOnline }: MemberCardProps) {
   const RoleIcon = getRoleIcon(member.role);
 
   return (
@@ -591,47 +596,17 @@ function MemberCard({ member, getRoleIcon, onCharacterClick, onCharacterMenu, co
               const barColor = hueColour(HP_HUES[hpTier(pct)]);
               return (
                 <div className="mt-u4 px-1.5 pb-1.5 space-y-u4" onClick={(e) => e.stopPropagation()}>
-                  {/* HP progress bar */}
-                  <div className="h-1.5 w-full rounded-full bg-black/20 overflow-hidden">
-                    <div
-                      className="h-full rounded-full transition-all duration-300"
-                      style={{ width: `${pct * 100}%`, backgroundColor: barColor }}
-                    />
-                    {hp.temp > 0 && (
-                      <div
-                        className="h-full rounded-full -mt-1.5 ml-auto"
-                        style={{ width: `${Math.min(1, hp.temp / hp.max) * 100}%`, backgroundColor: TEMP_HP_FILL }}
-                      />
-                    )}
-                  </div>
-                  {/* HP controls row: −1, the hit points to type over, +1. */}
+                  <HpBar hp={hp} fill={barColor} className="h-1.5" />
+                  {/* HP: −1, the hit points to type over, +1, in one frame. */}
                   {canAdjust && (
-                    <div className="flex items-center gap-u4">
-                      <button
-                        type="button"
-                        onClick={() => onHpDelta(character.id, -1)}
-                        className="flex size-7 shrink-0 items-center justify-center touch-target rounded-[10px] text-stone-gray bg-black/10 hover:bg-danger/10 hover:text-danger-ink transition-colors"
-                        title="−1 HP"
-                        aria-label={`One hit point less for ${character.name}`}
-                      ><Minus className="w-3 h-3" aria-hidden="true" /></button>
-                      <div className="flex min-w-0 flex-1 items-center justify-center gap-1 text-xs font-semibold text-stone-gray whitespace-nowrap">
-                        <HpField
-                          current={hp.current}
-                          max={hp.max}
-                          label={character.name}
-                          onCommit={(value) => onHpDelta(character.id, value - hp.current)}
-                        />
-                        <span className="font-normal text-warm-gray">/ {hp.max}</span>
-                        {hp.temp > 0 && <span className="text-info-ink">+{hp.temp}</span>}
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => onHpDelta(character.id, 1)}
-                        className="flex size-7 shrink-0 items-center justify-center touch-target rounded-[10px] text-stone-gray bg-black/10 hover:bg-success/10 hover:text-success-ink transition-colors"
-                        title="+1 HP"
-                        aria-label={`One hit point more for ${character.name}`}
-                      ><Plus className="w-3 h-3" aria-hidden="true" /></button>
-                    </div>
+                    <HpStepper
+                      current={hp.current}
+                      max={hp.max}
+                      temp={hp.temp}
+                      label={character.name}
+                      onSet={(value) => onHpSet(character.id, value)}
+                      onStep={(delta) => onHpDelta(character.id, delta)}
+                    />
                   )}
                   {/* Read-only HP display for spectators/others who can't adjust */}
                   {!canAdjust && (
@@ -648,45 +623,6 @@ function MemberCard({ member, getRoleIcon, onCharacterClick, onCharacterMenu, co
         </div>
       )}
     </div>
-  );
-}
-
-/**
- * The current hit points, typed over: Enter or leaving the field sets them
- * (0 to the maximum), Escape keeps them. Only a whole number: a phone's
- * number pad has no minus key, so −1/+1 beside it do the steps. While it
- * has the focus, an update from the table does not overwrite what is typed.
- */
-function HpField({ current, max, label, onCommit }: { current: number; max: number; label: string; onCommit: (value: number) => void }) {
-  const [draft, setDraft] = useState<string | null>(null);
-  const keep = useRef(false);
-  const commit = () => {
-    const typed = draft;
-    setDraft(null);
-    if (keep.current || typed === null || typed === '') { keep.current = false; return; }
-    const value = Math.min(max, Math.max(0, Number.parseInt(typed, 10)));
-    if (Number.isFinite(value) && value !== current) onCommit(value);
-  };
-  return (
-    <Input
-      type="text"
-      inputMode="numeric"
-      pattern="[0-9]*"
-      enterKeyHint="done"
-      aria-label={`Hit points of ${label}, out of ${max}`}
-      value={draft ?? String(current)}
-      // Empty on focus, the current value as placeholder: WebKit puts a tap's caret inside a selected value.
-      placeholder={String(current)}
-      onFocus={() => setDraft('')}
-      onChange={(e) => setDraft(e.target.value.replace(/[^0-9]/g, '').slice(0, 5))}
-      onBlur={commit}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') e.currentTarget.blur();
-        if (e.key === 'Escape') { keep.current = true; e.currentTarget.blur(); }
-      }}
-      // 16 px on a finger's screen, so focusing it does not zoom the page.
-      className="input-field-number h-7 w-14! rounded-[10px] px-1 py-0 text-center text-xs font-semibold tabular-nums pointer-coarse:text-base"
-    />
   );
 }
 
