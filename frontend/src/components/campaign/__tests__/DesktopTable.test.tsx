@@ -13,6 +13,7 @@ import { WIDE_PANEL_OPEN_QUERY } from '@/constants/layout';
 import { useGameStore } from '@/stores/gameStore';
 import { LIBRARY_KEY, storedLibrary, useTableChrome } from '@/stores/tableChromeStore';
 import type { Campaign } from '@/types';
+import api from '@/services/api';
 
 const state = vi.hoisted(() => ({
   role: 'GM' as string | null,
@@ -20,9 +21,10 @@ const state = vi.hoisted(() => ({
   ai: false,
   leavePage: (() => undefined) as (to: string) => void,
   infoProps: [] as Array<{ onLeft?: unknown }>,
+  audio: null as { assetId: string } | null,
 }));
 
-vi.mock('@/contexts/CampaignContext', () => ({ useCampaign: () => ({ userRole: state.role }) }));
+vi.mock('@/contexts/CampaignContext', () => ({ useCampaign: () => ({ userRole: state.role, activeAtmosphereAudio: state.audio }) }));
 vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ status: state.status }) }));
 vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: { ai: { enabled: state.ai } } }) }));
 vi.mock('@/hooks/useLeaveGuard', () => ({ useLeavePage: () => state.leavePage }));
@@ -81,6 +83,7 @@ beforeEach(() => {
   state.status = 'connected';
   state.ai = false;
   state.infoProps.length = 0;
+  state.audio = null;
   window.localStorage.clear();
   useGameStore.getState().clearGameState();
   useTableChrome.setState({ library: null, libraryTab: null });
@@ -246,6 +249,23 @@ describe('the top bar buttons', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Keyboard shortcuts' }));
     expect(props.onOpenShortcuts).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('button', { name: 'Library' })).toBeNull();
+  });
+
+  it('names the playing atmosphere track in the pill, with its level, and reads Atmosphere while nothing plays', async () => {
+    const getAsset = vi.spyOn(api, 'getAsset').mockResolvedValue({ asset: { name: 'Rain at night' } } as Awaited<ReturnType<typeof api.getAsset>>);
+    renderTable();
+    const pill = screen.getByRole('button', { name: 'Atmosphere' });
+    expect(pill.textContent).toBe('Atmosphere');
+    expect(screen.queryByTestId('atmosphere-level')).toBeNull();
+    expect(getAsset).not.toHaveBeenCalled();
+
+    cleanup();
+    state.audio = { assetId: 'track-1' };
+    renderTable();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Atmosphere' }).textContent).toBe('Rain at night'));
+    expect(getAsset).toHaveBeenCalledWith('track-1');
+    expect(screen.getByTestId('atmosphere-level')).toBeTruthy();
+    getAsset.mockRestore();
   });
 
   it('gives a player Shortcuts alone', () => {
