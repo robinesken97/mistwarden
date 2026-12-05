@@ -45,9 +45,10 @@ const MAX_CONTENT = 100_000;
 /** How long to wait after the last keystroke before saving. */
 const SAVE_DEBOUNCE_MS = 1200;
 
-/** A ⋯ button's look, as a scene card's. */
+/** A ⋯ button's look, the size of the row's other icon buttons. */
 const MORE_BUTTON =
-  'inline-flex size-10 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-xl border border-transparent text-ink-muted hover:bg-ink/5 hover:text-ink ' +
+  // The New note button's box (IconButton), its 44-px hit area on touch too, so the rows end flush.
+  'touch-hit inline-flex size-8 pointer-coarse:size-9 shrink-0 items-center justify-center rounded-[10px] border border-transparent text-ink-muted hover:bg-ink/5 hover:text-ink ' +
   'focus-visible:outline-2 focus-visible:outline-brand aria-expanded:border-brand aria-expanded:bg-brand/20 aria-expanded:text-brand-ink';
 
 /** Move up and Move down, each disabled at its end. */
@@ -414,7 +415,7 @@ export default function PersonalNotes() {
               items={moveRows(folderMove(-1), folderMove(1))}
               buttonClassName={MORE_BUTTON}
             >
-              <Ellipsis className="w-5 h-5" aria-hidden="true" />
+              <Ellipsis className="size-4 shrink-0 pointer-coarse:size-[18px]" aria-hidden="true" />
             </ScenesMenu>
           </div>
         )}
@@ -468,7 +469,7 @@ export default function PersonalNotes() {
                 onClick={() => setEditing((on) => !on)}
               />
               <ScenesMenu label={`More for ${title || 'this note'}`} sheetTitle={title || 'Note'} title="More for this note" items={noteMenu} buttonClassName={MORE_BUTTON}>
-                <Ellipsis className="w-5 h-5" aria-hidden="true" />
+                <Ellipsis className="size-4 shrink-0 pointer-coarse:size-[18px]" aria-hidden="true" />
               </ScenesMenu>
               <IconButton icon={Trash2} label="Delete note" title="Delete note" tone="danger" onClick={() => setConfirmDelete(true)} />
             </div>
