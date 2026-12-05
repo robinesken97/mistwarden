@@ -657,7 +657,7 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
           title={`More for folder ${name}`}
           items={folderMenu(path)}
           buttonClassName={cn(
-            '-mr-1 inline-flex size-10 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-xl border border-transparent text-ink-muted hover:bg-ink/5 hover:text-ink',
+            'inline-flex size-10 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-xl border border-transparent text-ink-muted hover:bg-ink/5 hover:text-ink',
             'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand aria-expanded:bg-brand/20 aria-expanded:text-brand-ink aria-expanded:border-brand',
           )}
         >
