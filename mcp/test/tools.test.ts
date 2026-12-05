@@ -70,13 +70,13 @@ function harness(switches: Partial<Settings> = {}, extra: Record<string, Route> 
   return { names, call, sent };
 }
 
-const TABLE_TOOLS = ['send_chat', 'send_whisper', 'start_combat', 'next_turn', 'roll_initiative', 'set_vibe', 'start_session', 'end_session', 'update_campaign'];
+const TABLE_TOOLS = ['send_chat', 'send_whisper', 'start_combat', 'next_turn', 'roll_initiative', 'set_vibe', 'queue_music', 'start_session', 'end_session', 'update_campaign'];
 
 describe('switches', () => {
   it('registers no table tool without co-GM or player-visible; reading and secret rolls are always there', () => {
     const { names } = harness();
     for (const t of TABLE_TOOLS) expect(names).not.toContain(t);
-    for (const t of ['roll_dice', 'get_initiative', 'get_messages', 'list_sessions', 'read_file', 'import_creatures_markdown']) expect(names).toContain(t);
+    for (const t of ['roll_dice', 'get_initiative', 'get_music_queue', 'get_messages', 'list_sessions', 'read_file', 'import_creatures_markdown']) expect(names).toContain(t);
     expect(new Set(names).size).toBe(names.length);
     for (const switches of [{ coGm: true }, { playerVisible: true }]) {
       const on = harness(switches).names;

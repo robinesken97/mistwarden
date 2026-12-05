@@ -2,13 +2,16 @@
  * AtmospherePanel
  * Atmosphere & Immersion
  *
- * GM-only slide-over panel. Provides:
- *   1. The Now playing card (AtmosphereMusic, Mistwarden)
+ * Slide-over panel. The GM's provides:
+ *   1. The Now playing card and the queue under it (AtmosphereMusic, Mistwarden)
  *   2. Moods: tint, weather and playlist in one tap (AtmosphereMoods, Mistwarden)
  *   3. The playlists (AtmosphereMusic)
  *   4. The weather (particle overlay: rain, mist, leaves, sparkles, snow, wind)
  *
- * Emits atmosphere.effect.set and atmosphere.control WebSocket events.
+ * A player's (Mistwarden) shows what plays and the queue, read-only, and
+ * adding to the queue while the GM lets players add.
+ *
+ * Emits atmosphere.effect.set, atmosphere.control and atmosphere.queue WebSocket events.
  * AtmospherePlayer (mounted at CampaignPage level) handles the echo back
  * from the server for all clients.
  */
@@ -19,7 +22,7 @@ import { useCampaign } from '@/contexts/CampaignContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useAtmosphereStore } from '@/stores/atmosphereStore';
-import { MusicSources, NowPlayingCard } from './AtmosphereMusic';
+import { MusicSources, NowPlayingCard, QueueList } from './AtmosphereMusic';
 import { MoodGrid, WeatherPills, useMoods } from './AtmosphereMoods';
 
 // ============================================
@@ -36,10 +39,12 @@ interface AtmospherePanelProps {
 // ============================================
 
 export default function AtmospherePanel({ isOpen, onClose }: AtmospherePanelProps) {
-  const { campaign, activeAtmosphereEffect } = useCampaign();
+  const { campaign, activeAtmosphereEffect, userRole } = useCampaign();
+  const isGM = userRole === 'GM';
+  const playersMayQueue = useAtmosphereStore((s) => !!s.nowPlaying?.playersMayQueue);
   const { user } = useAuth();
   const { socket } = useWebSocket();
-  const moodList = useMoods(isOpen ? campaign?.id : undefined);
+  const moodList = useMoods(isOpen && isGM ? campaign?.id : undefined);
   const moodId = useAtmosphereStore((s) => s.nowPlaying?.mood?.id ?? null);
   const moodName = moodList.moods?.find((m) => m.id === moodId)?.name ?? null;
 
@@ -70,7 +75,7 @@ export default function AtmospherePanel({ isOpen, onClose }: AtmospherePanelProp
           </div>
           <div>
             <SlideOverTitle className="text-lg font-bold text-brand-ink">Atmosphere</SlideOverTitle>
-            <p className="text-xs text-warm-gray">Moods, music and weather for the table</p>
+            <p className="text-xs text-warm-gray">{isGM ? 'Moods, music and weather for the table' : 'The music at the table'}</p>
           </div>
         </div>
         <SlideOverClose
@@ -79,9 +84,12 @@ export default function AtmospherePanel({ isOpen, onClose }: AtmospherePanelProp
         />
       </div>
 
+      {isGM ? (
       <div className="p-6 space-y-6">
 
         <NowPlayingCard moodName={moodName} />
+
+        <QueueList isGM userId={user?.id} />
 
         {isOpen && campaign && <MoodGrid campaignId={campaign.id} {...moodList} />}
 
@@ -109,6 +117,18 @@ export default function AtmospherePanel({ isOpen, onClose }: AtmospherePanelProp
         </div>
 
       </div>
+      ) : (
+      <div className="p-6 space-y-6">
+        <NowPlayingCard readOnly />
+        <QueueList isGM={false} userId={user?.id} />
+        {playersMayQueue && isOpen && campaign && (
+          <section>
+            <h3 className="text-sm font-semibold text-brand-ink uppercase tracking-wide mb-3">Add to the queue</h3>
+            <MusicSources campaignId={campaign.id} userId={user?.id} forPlayer />
+          </section>
+        )}
+      </div>
+      )}
     </SlideOver>
   );
 }

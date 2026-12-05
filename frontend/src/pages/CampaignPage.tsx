@@ -329,13 +329,11 @@ function CampaignPageContent() {
       </TableHosts>
       </SpellAreaCampaign.Provider>
 
-      {/* Atmosphere Panel slide-over (GM only) */}
-      {userRole === 'GM' && (
-        <AtmospherePanel
-          isOpen={isAtmospherePanelOpen}
-          onClose={() => setIsAtmospherePanelOpen(false)}
-        />
-      )}
+      {/* Atmosphere Panel slide-over (a player's: the music and the queue, Mistwarden) */}
+      <AtmospherePanel
+        isOpen={isAtmospherePanelOpen}
+        onClose={() => setIsAtmospherePanelOpen(false)}
+      />
 
       {/* NPC Quick Editor — GM only */}
       {userRole === 'GM' && quickEdit && campaign && (

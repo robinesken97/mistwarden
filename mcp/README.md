@@ -235,7 +235,7 @@ copy. Light radii and darkvision are in squares.
 
 Read: `list_campaigns`, `get_campaign`, `list_maps`, `get_map`,
 `get_map_summary`, `list_tokens`, `list_notes`, `get_note`, `list_gallery`,
-`get_messages`, `get_dice_rolls`, `get_initiative`, `list_sessions`,
+`get_messages`, `get_dice_rolls`, `get_initiative`, `get_music_queue`, `list_sessions`,
 `list_characters`, `get_character`.
 Maps: `create_map_from_image`, `import_uvtt`, `duplicate_scene`,
 `save_scene_as_template`, `create_scene_from_template` (scene templates: maps
@@ -273,7 +273,8 @@ Backup: `create_backup`.
 Table, with co-GM or player-visible: `send_chat`, `send_whisper`,
 `start_combat`, `next_turn`, `end_combat`, `add_to_initiative`,
 `roll_initiative`, `remove_from_initiative`, `set_initiative`,
-`set_initiative_order`, `set_vibe`, `set_atmosphere`, `update_campaign` (name,
+`set_initiative_order`, `set_vibe`, `set_atmosphere`, `queue_music` (an audio
+asset or a YouTube video into the music queue), `update_campaign` (name,
 description, status, drawing, `useCreatureSize`, chat cooldown, vibe settings
 only),
 `start_session`, `pause_session`, `resume_session`, `end_session`,

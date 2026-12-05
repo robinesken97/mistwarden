@@ -89,9 +89,15 @@ describe('POST /api/campaigns/:campaignId/youtube/lookup', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it('is the GM’s alone', async () => {
+  it('is the GM’s alone, until the GM lets players add to the queue', async () => {
     expect((await lookup(player, ID)).status).toBe(403);
     expect(fetchSpy).not.toHaveBeenCalled();
+    await prisma.campaign.update({ where: { id: campaignId }, data: { vibeSettings: { atmosphereAudio: { playersMayQueue: true } } } });
+    try {
+      expect((await lookup(player, ID)).body).toEqual({ videoId: ID, title: 'Night Rain' });
+    } finally {
+      await prisma.campaign.update({ where: { id: campaignId }, data: { vibeSettings: {} } });
+    }
   });
 
   it('is not there while YouTube is switched off', async () => {

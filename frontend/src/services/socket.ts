@@ -30,6 +30,7 @@ import type {
   AtmosphereAudioSetEvent,
   AtmosphereAudioUpdatedBroadcast,
   AtmosphereControlEvent,
+  AtmosphereQueueEvent,
   AtmosphereStateBroadcast,
   AtmosphereListenersBroadcast,
   CharacterHpUpdateEvent,
@@ -721,6 +722,11 @@ class SocketClient {
   /** The GM plays a playlist or works the player (Mistwarden). */
   emitAtmosphereControl(data: AtmosphereControlEvent) {
     this.socket?.emit('atmosphere.control', data);
+  }
+
+  /** Add to, take out of or reorder the music queue, or let players add (Mistwarden). */
+  emitAtmosphereQueue(data: AtmosphereQueueEvent) {
+    this.socket?.emit('atmosphere.queue', data);
   }
 
   /** This page's player reached the end of the track (or YouTube video) the table is on. */

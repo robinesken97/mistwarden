@@ -1755,7 +1755,31 @@ export interface NowPlaying {
   setBy: string | null;
   /** The mood in force and the map's tint it brings, or none. */
   mood: { id: string; hue: string } | null;
+  /** What plays next, before the playlist (Mistwarden); sent without file ids. */
+  queue: AtmosphereQueueItem[];
+  /** The item playing came from the queue. */
+  fromQueue: boolean;
+  /** The playlist the table goes back to once the queue is empty. */
+  resume: { playlistId: string; playlistName: string | null } | null;
+  /** The GM lets players add to the queue. */
+  playersMayQueue: boolean;
 }
+
+/** One item of the music queue: a track of this server, or a YouTube video (videoId). */
+export interface AtmosphereQueueItem {
+  id: string;
+  videoId: string | null;
+  title: string;
+  addedBy: string | null;
+}
+
+/** atmosphere.queue: add (anyone the GM allows), remove (the GM, or a player their own), move and the switch (the GM). */
+export type AtmosphereQueueEvent =
+  | { action: 'add'; assetId: string; at: 'next' | 'end' }
+  | { action: 'add'; videoId: string; title: string; at: 'next' | 'end' }
+  | { action: 'remove'; itemId: string }
+  | { action: 'move'; itemId: string; toIndex: number }
+  | { action: 'players'; value: boolean };
 
 export interface AtmosphereStateBroadcast {
   state: NowPlaying;

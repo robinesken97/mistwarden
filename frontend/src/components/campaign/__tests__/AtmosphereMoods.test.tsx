@@ -16,7 +16,7 @@ const emitAtmosphereEffectSet = vi.fn();
 let activeEffect: string | null = 'leaves';
 
 vi.mock('@/contexts/CampaignContext', () => ({
-  useCampaign: () => ({ campaign: { id: 'c1', name: 'The Table' }, currentVibe: null, activeAtmosphereEffect: activeEffect }),
+  useCampaign: () => ({ campaign: { id: 'c1', name: 'The Table' }, userRole: 'GM', currentVibe: null, activeAtmosphereEffect: activeEffect }),
 }));
 // The server's config: YouTube off, so the Music section is the playlists alone (Mistwarden).
 vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: undefined }) }));
@@ -50,7 +50,7 @@ import AtmospherePanel from '../AtmospherePanel';
 const playing: NowPlaying = {
   version: 4, assetId: 'a1', title: 'Hollow Bells', source: 'playlist', videoId: null, playlistId: 'p1', playlistName: 'Crypt', trackId: 't1',
   order: ['t1', 't2'], trackIndex: 0, shuffle: false, nextAssetId: 'a2', startedAt: Date.now(), pausedAt: null,
-  duration: 200, volume: 0.5, loop: false, crossfadeSeconds: 4, setBy: 'dm', mood: { id: 'm1', hue: '#3b2a5e' },
+  duration: 200, volume: 0.5, loop: false, crossfadeSeconds: 4, setBy: 'dm', mood: { id: 'm1', hue: '#3b2a5e' }, queue: [], fromQueue: false, resume: null, playersMayQueue: false,
 };
 
 beforeEach(() => {

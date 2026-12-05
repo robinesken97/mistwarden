@@ -64,7 +64,7 @@ import { MusicSources } from '../AtmosphereMusic';
 const video: NowPlaying = {
   version: 2, assetId: null, title: 'Night rain', source: 'youtube', videoId: 'Ab3_-xYz012', playlistId: null, playlistName: null,
   trackId: null, order: [], trackIndex: 0, shuffle: false, nextAssetId: null, startedAt: Date.now() - 12_000, pausedAt: null,
-  duration: null, volume: 0.5, loop: false, crossfadeSeconds: 4, setBy: 'gm', mood: null,
+  duration: null, volume: 0.5, loop: false, crossfadeSeconds: 4, setBy: 'gm', mood: null, queue: [], fromQueue: false, resume: null, playersMayQueue: false,
 };
 
 beforeEach(() => {

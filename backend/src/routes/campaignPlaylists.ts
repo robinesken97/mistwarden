@@ -10,11 +10,11 @@
 import { Router, Response } from 'express';
 import { z } from 'zod';
 import { AuthenticatedRequest } from '../middleware/rbac';
-import { campaignGM } from '../middleware/compose';
+import { campaignGM, campaignMember } from '../middleware/compose';
 import { gmActionLimiter } from '../middleware/gmActionLimiter';
 import { prisma } from '../config/database';
 import { getSocketInstance } from '../websocket/utils';
-import { mayPlayAsset, playlistDeleted, reorderPlaylist } from '../services/nowPlaying';
+import { changeQueue, mayPlayAsset, playlistDeleted, readTableMusic, reorderPlaylist } from '../services/nowPlaying';
 import { lookupVideoTitle, parseVideoId, youtubeEnabled } from '../services/youtube';
 import logger from '../utils/logger';
 
@@ -155,13 +155,16 @@ router.delete('/:campaignId/playlists/:playlistId', campaignGM, gmActionLimiter,
 
 /**
  * POST /api/campaigns/:campaignId/youtube/lookup — read a pasted YouTube link
- * (GM only; Mistwarden). Body { url }. Answers { videoId, title }, the title
+ * (the GM, or a player while the GM lets players add to the queue; Mistwarden). Body { url }. Answers { videoId, title }, the title
  * from YouTube's oEmbed endpoint or null when it could not be asked, so the GM
  * types one. 404 while the instance has YouTube switched off.
  */
-router.post('/:campaignId/youtube/lookup', campaignGM, gmActionLimiter, async (req: AuthenticatedRequest, res: Response) => {
+router.post('/:campaignId/youtube/lookup', campaignMember, gmActionLimiter, async (req: AuthenticatedRequest, res: Response) => {
   try {
     if (!youtubeEnabled()) return res.status(404).json({ error: 'Not Found', message: 'YouTube is switched off on this server' });
+    if (req.campaignMembership?.role !== 'GM' && !(await readTableMusic(req.params.campaignId))?.playersMayQueue) {
+      return res.status(403).json({ error: 'Forbidden', message: 'The GM has not opened the queue to players' });
+    }
     const videoId = parseVideoId((req.body as { url?: unknown } | undefined)?.url);
     if (!videoId) {
       return res.status(400).json({ error: 'Validation Error', message: 'Paste a link to one YouTube video (watch, youtu.be, shorts or embed)' });
@@ -174,6 +177,40 @@ router.post('/:campaignId/youtube/lookup', campaignGM, gmActionLimiter, async (r
   } catch (error) {
     logger.error('Error reading a YouTube link', { err: error });
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to read the link' });
+  }
+});
+
+/**
+ * GET /api/campaigns/:campaignId/atmosphere/queue — what plays now and the
+ * queue (GM only; Mistwarden), as members are sent it: no file ids.
+ */
+router.get('/:campaignId/atmosphere/queue', campaignGM, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const state = await readTableMusic(req.params.campaignId);
+    if (!state) return res.status(404).json({ error: 'Not Found', message: 'Campaign not found' });
+    return res.json({ state });
+  } catch (error) {
+    logger.error('Error reading the queue', { err: error });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to read the queue' });
+  }
+});
+
+/**
+ * POST /api/campaigns/:campaignId/atmosphere/queue — add to the queue as the
+ * GM, as the socket's atmosphere.queue { action: 'add' } does.
+ * Body { assetId } or { videoId, title? }, and at: 'next' | 'end' (default end).
+ */
+router.post('/:campaignId/atmosphere/queue', campaignGM, gmActionLimiter, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const outcome = await changeQueue(getSocketInstance(), req.params.campaignId, req.session.userId!, true, {
+      action: 'add', assetId: body.assetId, videoId: body.videoId, title: body.title, at: body.at,
+    });
+    if (!outcome.ok) return res.status(400).json({ error: 'Validation Error', message: outcome.message });
+    return res.status(201).json({ state: outcome.state && (await readTableMusic(req.params.campaignId)) });
+  } catch (error) {
+    logger.error('Error adding to the queue', { err: error });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to add to the queue' });
   }
 });
 
