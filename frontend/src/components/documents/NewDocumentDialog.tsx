@@ -127,7 +127,7 @@ export default function NewDocumentDialog({
             className="flex-1"
             maxLength={MAX_DOCUMENT_NAME_LENGTH}
           />
-          <div className="flex rounded-lg border border-moss-green/30 overflow-hidden shrink-0" role="radiogroup" aria-label="Format">
+          <div className="grid grid-flow-col auto-cols-fr gap-1 rounded-xl bg-ink/5 p-1 shrink-0" role="radiogroup" aria-label="Format">
             {(['md', 'txt'] as const).map((f) => (
               <button
                 key={f}
@@ -135,7 +135,7 @@ export default function NewDocumentDialog({
                 role="radio"
                 aria-checked={format === f}
                 onClick={() => setFormat(f)}
-                className={`px-3 py-2 text-sm ${format === f ? 'bg-moss-green/15 text-brand-ink font-medium' : 'text-ink-secondary hover:bg-surface'}`}
+                className={`flex h-8 pointer-coarse:h-11 items-center justify-center rounded-lg px-3 text-sm whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand ${format === f ? 'bg-brand/20 font-semibold text-brand-ink ring-1 ring-inset ring-brand/50 shadow-[0_1px_2px_rgb(0_0_0/0.25)]' : 'font-medium text-ink-muted hover:text-ink'}`}
               >
                 {f === 'md' ? 'Markdown' : 'Plain text'}
               </button>
@@ -161,10 +161,10 @@ export default function NewDocumentDialog({
                   aria-checked={scope === opt.value}
                   onClick={() => setScope(opt.value)}
                   title={opt.help}
-                  className={`px-3 py-1.5 rounded-lg border text-sm ${
+                  className={`px-3 py-1.5 rounded-full border text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${
                     scope === opt.value
-                      ? 'border-moss-green bg-moss-green/10 text-brand-ink font-medium'
-                      : 'border-moss-green/30 text-ink-secondary hover:bg-surface'
+                      ? 'border-brand bg-brand/15 text-brand-ink font-medium'
+                      : 'border-ink-muted/30 text-ink-secondary hover:bg-ink/5'
                   }`}
                 >
                   {opt.label}
