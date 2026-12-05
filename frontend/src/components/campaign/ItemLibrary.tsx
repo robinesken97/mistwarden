@@ -137,17 +137,23 @@ function ItemLibraryContent() {
   async function save(input: ItemInput) {
     if (!campaignId || !editing) return;
     const { item } = editing;
+    let text = `Saved ${input.name}.`;
     if (!item) await api.createCampaignItem(campaignId, input);
     else if (itemOrigin(item) !== 'server') await api.updateCampaignItem(campaignId, item.id, input);
-    else if (!unchanged(input, item, editing.description)) await saveOverride(campaignId, item, input);
+    else if (unchanged(input, item, editing.description)) text = `Nothing changed; ${item.name} is still the server’s.`;
+    else {
+      // The row stays open on the campaign's version, which has an id of its own.
+      setOpenId(await saveOverride(campaignId, item, input));
+      text = `Saved ${input.name} for this campaign.`;
+    }
     setEditing(null);
-    setMessage({ ok: true, text: item?.campaignId === null ? `Saved ${input.name} for this campaign.` : `Saved ${input.name}.` });
+    setMessage({ ok: true, text });
     await refresh();
   }
 
   const setHidden = (item: ItemSummary, hidden: boolean) => void run(async () => {
     // A server item is hidden by way of the campaign's own version of it.
-    if (itemOrigin(item) === 'server') await api.overrideCampaignItem(campaignId!, item.id, { hidden });
+    if (itemOrigin(item) === 'server') setOpenId((await api.overrideCampaignItem(campaignId!, item.id, { hidden })).id);
     else await api.updateCampaignItem(campaignId!, item.id, { hidden });
     return hidden ? `${item.name} is hidden from players.` : `Players can see ${item.name}.`;
   });
@@ -255,7 +261,7 @@ function ItemLibraryContent() {
       )}
       <ConfirmDialog
         isOpen={confirming !== null}
-        title={confirming?.reset ? 'Reset to the server’s item' : 'Delete item'}
+        title={confirming?.reset ? 'Reset item' : 'Delete item'}
         message={confirming?.reset
           ? `Drop this campaign’s changes to ${confirming.item.name}? The campaign gets the server’s version again. Sheets holding it offer to apply that.`
           : `Delete ${confirming?.item.name ?? ''} from this campaign? Sheets holding it keep their copy. This cannot be undone.`}
@@ -279,7 +285,7 @@ export function unchanged(input: ItemInput, item: ItemSummary, description: stri
  * is refused, an override made here is deleted again, so a refused save leaves
  * nothing behind.
  */
-async function saveOverride(campaignId: string, item: ItemSummary, input: ItemInput) {
+async function saveOverride(campaignId: string, item: ItemSummary, input: ItemInput): Promise<string> {
   let id: string;
   let made = false;
   try {
@@ -296,6 +302,7 @@ async function saveOverride(campaignId: string, item: ItemSummary, input: ItemIn
     if (made) await api.deleteCampaignItem(campaignId, id).catch(() => undefined);
     throw err;
   }
+  return id;
 }
 
 function ItemDescription({ campaignId, item }: { campaignId: string; item: ItemSummary }) {

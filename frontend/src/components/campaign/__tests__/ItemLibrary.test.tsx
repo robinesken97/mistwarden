@@ -98,12 +98,40 @@ describe('Library › Items', () => {
     expect(unchanged(input, WHISTLE, 'Other.')).toBe(false);
   });
 
+  it('creates an item of the campaign’s own from the form', async () => {
+    api.createCampaignItem.mockResolvedValue({});
+    renderLibrary([]);
+    fireEvent.click(await screen.findByRole('button', { name: 'New item' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New item' });
+    fireEvent.change(within(dialog).getByLabelText(/^Name/), { target: { value: 'Brass Compass' } });
+    fireEvent.change(within(dialog).getByLabelText('Value, gp'), { target: { value: '12' } });
+    fireEvent.change(within(dialog).getByLabelText('Value, sp'), { target: { value: '5' } });
+    fireEvent.click(within(dialog).getByText('Requires attunement'));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(api.createCampaignItem).toHaveBeenCalledWith('campaign-1', {
+      name: 'Brass Compass', kind: 'gear', rarity: null, requiresAttunement: true, attunementNote: null,
+      costCp: 1250, weightLb: null, description: '', hidden: false,
+    }));
+    expect(await screen.findByText('Saved Brass Compass.')).toBeInTheDocument();
+  });
+
+  it('says nothing changed, and makes no override, when a server item is saved as it was', async () => {
+    renderLibrary([WHISTLE]);
+    await open('Tin Whistle');
+    fireEvent.click(screen.getByRole('button', { name: 'Change for this campaign' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Edit Tin Whistle' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Nothing changed; Tin Whistle is still the server’s.')).toBeInTheDocument();
+    expect(api.overrideCampaignItem).not.toHaveBeenCalled();
+  });
+
   it("resets an override by deleting it, after asking", async () => {
     api.deleteCampaignItem.mockResolvedValue(undefined);
     renderLibrary([OVERRIDE]);
     await open('Tin Whistle');
     fireEvent.click(screen.getByRole('button', { name: 'Reset to server’s' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Reset to the server’s item' });
+    const dialog = await screen.findByRole('dialog', { name: 'Reset item' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Reset' }));
     await waitFor(() => expect(api.deleteCampaignItem).toHaveBeenCalledWith('campaign-1', 'o1'));
   });
