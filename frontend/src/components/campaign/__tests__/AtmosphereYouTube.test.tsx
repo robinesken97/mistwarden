@@ -28,7 +28,7 @@ const lookupYouTube = vi.fn();
 vi.mock('@/contexts/CampaignContext', () => ({ useCampaign: () => ({ userRole: 'PLAYER', updateAtmosphereEffect: vi.fn() }) }));
 vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ socket, joinedEpoch: 1 }) }));
 vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: { youtube: { enabled: youtubeOn } } }) }));
-vi.mock('@/services/api', () => ({ api: { lookupYouTube: (...a: unknown[]) => lookupYouTube(...a), listPlaylists: vi.fn(() => Promise.resolve({ playlists: [] })) } }));
+vi.mock('@/services/api', () => ({ api: { lookupYouTube: (...a: unknown[]) => lookupYouTube(...a), listPlaylists: vi.fn(() => Promise.resolve({ playlists: [] })), listOwnPlaylists: vi.fn(() => Promise.resolve({ playlists: [] })) } }));
 
 /** A stand-in for YT.Player: makes the frame and hands back the events it was given. */
 const players: Array<{ events: Record<string, (e?: { data: number }) => void>; playVideo: ReturnType<typeof vi.fn>; loadVideoById: ReturnType<typeof vi.fn>; options: Record<string, unknown> }> = [];

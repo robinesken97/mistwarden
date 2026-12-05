@@ -22,3 +22,8 @@ export function settableAudioAssets(
       (a.scope === AssetScope.CAMPAIGN && a.campaignId === campaignId),
   );
 }
+
+/** The audio a user may put in their own playlist, which plays in every campaign they run: their own uploads and the server's library (Mistwarden). */
+export function ownPlaylistAudio(assets: Asset[], userId: string | undefined): Asset[] {
+  return assets.filter((a) => a.scope === AssetScope.GLOBAL || (a.scope === AssetScope.USER && a.uploadedById === userId));
+}

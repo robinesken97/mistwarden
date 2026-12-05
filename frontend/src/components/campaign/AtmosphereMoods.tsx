@@ -206,13 +206,19 @@ function MoodDialog({ campaignId, mood, onClose, onSaved }: {
   const [effect, setEffect] = useState<AtmosphereEffect | null>(mood?.effect ?? null);
   const [playlistId, setPlaylistId] = useState(mood?.playlistId ?? '');
   const [playlists, setPlaylists] = useState<AtmospherePlaylist[] | null>(null);
+  const [own, setOwn] = useState<AtmospherePlaylist[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
-    api.listPlaylists(campaignId).then(({ playlists: list }) => setPlaylists(list)).catch(() => setError('Could not load the playlists.'));
+    // The campaign's, and the GM's own, which play in every campaign they run (Mistwarden).
+    Promise.all([api.listPlaylists(campaignId), api.listOwnPlaylists()])
+      .then(([here, mine]) => { setPlaylists(here.playlists); setOwn(mine.playlists); })
+      .catch(() => setError('Could not load the playlists.'));
   }, [campaignId]);
+  // One that is neither: another GM's own, kept as it is unless changed.
+  const othersPlaylist = !!playlists && !!mood?.playlistId && ![...playlists, ...own].some((p) => p.id === mood.playlistId);
 
   const failed = (e: unknown, fallback: string) => {
     setError((e as { response?: { data?: { message?: string } } }).response?.data?.message ?? fallback);
@@ -284,11 +290,19 @@ function MoodDialog({ campaignId, mood, onClose, onSaved }: {
             <div className="mb-1 text-xs font-medium text-ink-muted">Weather</div>
             <WeatherPills label="Weather" value={effect} onChange={setEffect} />
           </div>
-          <Field label="Playlist" hint={playlists?.length === 0 ? 'Make a playlist under Music first.' : 'Starts from its first track; one already playing goes on.'}>
+          <Field label="Playlist" hint={playlists?.length === 0 && own.length === 0 ? 'Make a playlist under Music first.' : 'Starts from its first track; one already playing goes on.'}>
             {(props) => (
               <Select {...props} value={playlistId} onChange={(e) => setPlaylistId(e.target.value)} disabled={!playlists}>
                 <option value="">None: the music stays as it is</option>
-                {playlists?.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                {othersPlaylist && <option value={mood!.playlistId!}>Another GM&apos;s own (plays only for them)</option>}
+                {own.length === 0
+                  ? playlists?.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)
+                  : (
+                    <>
+                      <optgroup label="This campaign">{playlists?.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</optgroup>
+                      <optgroup label="Yours, in every campaign">{own.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</optgroup>
+                    </>
+                  )}
               </Select>
             )}
           </Field>
