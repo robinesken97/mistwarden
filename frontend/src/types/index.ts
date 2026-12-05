@@ -1108,6 +1108,10 @@ export interface Asset {
   name: string;
   description: string | null;
   tags: string[];
+  /** How a token picture sits in its circle (utils/framing.ts): 0.5, 0.5 and 1 until set. */
+  focusX?: number;
+  focusY?: number;
+  zoom?: number;
   createdAt: string;
   /** Populated by backend include — available in list responses */
   uploadedBy?: { id: string; displayName: string } | null;

@@ -1100,6 +1100,18 @@ class ApiClient {
     return response.data;
   }
 
+  /** The framing of up to 100 token pictures, by id; one the caller may not read is left out. */
+  async getAssetFramings(ids: string[]): Promise<{ framings: Record<string, import('@/utils/framing').Framing> }> {
+    const response = await this.client.get('/api/assets/framing', { params: { ids: ids.join(',') } });
+    return response.data;
+  }
+
+  /** Set how a token picture sits in its circle (its owner, its campaign's GM or an admin). */
+  async setAssetFraming(id: string, framing: import('@/utils/framing').Framing): Promise<{ message: string; asset: Asset }> {
+    const response = await this.client.patch(`/api/assets/${id}/framing`, framing);
+    return response.data;
+  }
+
   async patchAssetScope(id: string, scope: string, campaignId?: string): Promise<{ message: string; asset: Asset }> {
     const response = await this.client.patch(`/api/assets/${id}/scope`, { scope, campaignId });
     return response.data;

@@ -58,6 +58,7 @@ import { tokenDisplayName, tokenPublicName, characterRollPublicName } from '@/ut
 import { controlsToken } from '@/utils/tokenOwnership';
 import { campaignHasCharacter, canRollTokenCharacter } from '@/utils/tokenCharacter';
 import { playedGameSystem } from '@/constants/game-systems';
+import FramedPicture from '@/components/assets/FramedPicture';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -114,7 +115,7 @@ function AddCombatantModal({ open, tokens, combatantIds, onAdd, onClose }: AddCo
               className="w-full flex items-center gap-3 p-2 rounded-lg hover:bg-moss-green/10 transition-colors text-left"
             >
               {token.imageUrl ? (
-                <img
+                <FramedPicture
                   src={token.imageUrl}
                   alt=""
                   className="w-8 h-8 rounded-full object-cover border border-moss-green/20 shrink-0"
@@ -372,7 +373,7 @@ function CombatantRow({
       {/* Token image */}
       <div className="relative shrink-0">
         {entry.imageUrl ? (
-          <img
+          <FramedPicture
             src={entry.imageUrl}
             alt={entry.name}
             // A picture is a drag of its own to a browser: on a touch screen

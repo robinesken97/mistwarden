@@ -18,6 +18,7 @@ import { AssetType, AssetScope } from '@/types';
 import AssetUploadModal from '@/components/assets/AssetUploadModal';
 import AssetGrid from '@/components/assets/AssetGrid';
 import { Button } from '@/components/ui';
+import FramedPicture from '@/components/assets/FramedPicture';
 
 export interface AssetPickerProps {
   label: string;
@@ -129,8 +130,9 @@ export default function AssetPicker({
           The name fills in once the grid has loaded and can supply it. */}
       {selectedAssetId && (
         <div className="flex items-center gap-3 p-2 bg-moss-green/10 border border-moss-green/30 rounded-lg">
-          <img
+          <FramedPicture
             src={api.getAssetUrl(selectedAssetId, dir)}
+            framingOf={dir === 'tokens' ? selectedAssetId : null}
             alt={selectedAsset?.name ?? 'Selected asset'}
             className="w-12 h-12 object-cover rounded-sm"
             onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}

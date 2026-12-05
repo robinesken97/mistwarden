@@ -49,6 +49,9 @@ import RemoveTokenDialog from './RemoveTokenDialog';
 import { assetNameFrom } from '@/utils/assetName';
 import { extractAssetId } from '@/utils/assetUrl';
 import { showHpBarByDefault } from '@/utils/tokenFlags';
+import FramedPicture from '@/components/assets/FramedPicture';
+import FramingDialog from '@/components/assets/FramingDialog';
+import { framingAssetId } from '@/hooks/useAssetFraming';
 
 /** A symbol's name as the editor lists it. */
 const iconLabel = (icon: TokenIcon) => icon.charAt(0).toUpperCase() + icon.slice(1);
@@ -210,6 +213,9 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
 
   // ── Token image editing state ──
   const [showImagePicker, setShowImagePicker] = useState(false);
+  // Mistwarden, 2026-12-05: Adjust framing, for the picture the token shows.
+  const [framingOpen, setFramingOpen] = useState(false);
+  const framedAssetId = framingAssetId(current.imageUrl);
   // The picker grid fetches and searches the pictures itself; these are what
   // was typed into its search box, and pictures uploaded here, shown first.
   const [pictureSearch, setPictureSearch] = useState('');
@@ -637,7 +643,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
           title={current.imageUrl ? 'Change token image' : 'Add a token image'}
         >
           {current.imageUrl ? (
-            <img
+            <FramedPicture
               src={current.imageUrl}
               alt={current.name}
               className="w-14 h-14 rounded-full object-cover border-2 border-moss-green/30"
@@ -710,6 +716,16 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
                   {isUploadingImage ? 'Uploading...' : 'Upload'}
                 </button>
                 <span className="text-ink-muted">·</span>
+                {framedAssetId && (<>
+                  <button
+                    type="button"
+                    onClick={() => setFramingOpen(true)}
+                    className="touch-hit text-xs text-brand-ink hover:underline rounded-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand"
+                  >
+                    Adjust framing
+                  </button>
+                  <span className="text-ink-muted">·</span>
+                </>)}
                 <button
                   onClick={() => setShowImagePicker(false)}
                   className="text-xs text-stone-gray hover:text-ink transition-colors"
@@ -1342,6 +1358,15 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
       onConfirm={handleRemove}
       onCancel={() => setConfirmingRemove(false)}
     />
+    {framedAssetId && current.imageUrl && (
+      <FramingDialog
+        open={framingOpen}
+        onClose={() => setFramingOpen(false)}
+        assetId={framedAssetId}
+        src={current.imageUrl}
+        name={current.name}
+      />
+    )}
     </>
   );
 }

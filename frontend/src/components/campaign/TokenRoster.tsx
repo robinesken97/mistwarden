@@ -29,6 +29,7 @@ import { TokenType } from '@/types';
 import { tokenCopyRequest, clampTokenPosition, copyController } from '@/utils/tokenCopy';
 import { apiErrorMessage } from '@/utils/errors';
 import RemoveTokenDialog from './RemoveTokenDialog';
+import FramedPicture from '@/components/assets/FramedPicture';
 
 // ============================================
 // Props
@@ -142,7 +143,7 @@ function TokenRow({ token, campaignId, mapId, onEditToken }: TokenRowProps) {
     <div className="flex items-center gap-u8 pr-u16 pl-[2.125rem] py-1.5 rounded-ui hover:bg-moss-green/5 group pointer-coarse:flex-wrap">
       {/* Token image */}
       {token.imageUrl ? (
-        <img
+        <FramedPicture
           src={token.imageUrl}
           alt={token.name}
           className={`w-7 h-7 rounded-full object-cover border border-moss-green/20 shrink-0 ${

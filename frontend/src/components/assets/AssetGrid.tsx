@@ -20,6 +20,7 @@ import type { Asset } from '@/types';
 import { AssetType } from '@/types';
 import { Button } from '@/components/ui';
 import { useDebounce } from '@/hooks/useDebounce';
+import FramedPicture from '@/components/assets/FramedPicture';
 
 /** Serving sub-route for each asset type — see GET /api/assets/{dir}/:id. */
 export interface AssetGridProps {
@@ -210,8 +211,9 @@ export default function AssetGrid({
                   {asset.name}
                 </span>
               ) : (
-                <img
+                <FramedPicture
                   src={dir === 'maps' || dir === 'tokens' ? api.getAssetThumbnailUrl(asset.id, dir) : api.getAssetUrl(asset.id, dir)}
+                  framingOf={dir === 'tokens' ? asset.id : null}
                   alt={asset.name}
                   // A token picture is round art: shown whole, never cropped by its tile.
                   className={dir === 'tokens' ? 'w-full h-full object-contain p-1' : 'w-full h-full object-cover'}

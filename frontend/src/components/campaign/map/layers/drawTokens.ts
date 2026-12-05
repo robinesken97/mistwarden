@@ -18,6 +18,7 @@ import { facing } from '@/utils/tokenRotation';
 import type { TokenIcon } from '@/utils/tokenIcons';
 import { tokenIcon } from '../tokenSymbols';
 import { drawHpBar, drawNamePlate, hpBarHeight, NAME_PLATE_MIN_TOKEN_PX, UNDER_TOKEN_GAP, type TokenNameMode } from '../namePlates';
+import { framingSourceRect, isDefaultFraming, type Framing } from '@/utils/framing';
 
 /** How much of its opacity a token at zero hit points keeps. */
 export const DOWNED_TOKEN_ALPHA = 0.45;
@@ -90,6 +91,8 @@ export interface TokenDrawState {
   nameMode: TokenNameMode;
   /** This device's choice: the current and maximum HP written in the bar (map/namePlates.ts). */
   hpNumbers: boolean;
+  /** A token picture's framing by its address (hooks/useAssetFraming.ts); the whole picture when none. */
+  framingFor?: (address: string | null | undefined) => Framing | undefined;
 }
 
 // ── Turn highlight ──────────────────────────────────────────────────────────
@@ -210,6 +213,24 @@ export function cachedTokenImage(
   images: ReadonlyMap<string, HTMLImageElement>
 ): HTMLImageElement | undefined {
   return token.imageUrl ? images.get(token.id) : undefined;
+}
+
+/**
+ * A token's picture in its box, cut as its framing says (utils/framing.ts):
+ * the same image, only a part of it drawn, so no picture is made for it.
+ */
+function drawFramedPicture(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  framing: Framing | undefined,
+  x: number, y: number, w: number, h: number
+): void {
+  if (isDefaultFraming(framing)) {
+    ctx.drawImage(img, x, y, w, h);
+    return;
+  }
+  const r = framingSourceRect(framing, img.naturalWidth, img.naturalHeight);
+  ctx.drawImage(img, r.sx, r.sy, r.sw, r.sh, x, y, w, h);
 }
 
 /** Turn what is drawn next to face `rotation` degrees, about a centre point. */
@@ -388,13 +409,13 @@ export function drawTokens(
           ctx.rect(tokenX, tokenY, tokenWidth, tokenHeight);
         }
         ctx.clip();
-        ctx.drawImage(tokenImg, tokenX, tokenY, tokenWidth, tokenHeight);
+        drawFramedPicture(ctx, tokenImg, state.framingFor?.(token.imageUrl), tokenX, tokenY, tokenWidth, tokenHeight);
       } else {
         // Pog and Top-down: circular clip
         ctx.beginPath();
         ctx.arc(centerX, centerY, radius, 0, Math.PI * 2);
         ctx.clip();
-        ctx.drawImage(tokenImg, tokenX, tokenY, tokenWidth, tokenHeight);
+        drawFramedPicture(ctx, tokenImg, state.framingFor?.(token.imageUrl), tokenX, tokenY, tokenWidth, tokenHeight);
       }
     } else {
       drawPictureless(ctx, token, sprite, centerX, centerY, radius);
@@ -696,12 +717,12 @@ export function drawTokens(
         ctx.beginPath();
         if (ctx.roundRect) { ctx.roundRect(ghostX, ghostY, ghostW, ghostH, cr); } else { ctx.rect(ghostX, ghostY, ghostW, ghostH); }
         ctx.clip();
-        ctx.drawImage(tokenImg, ghostX, ghostY, ghostW, ghostH);
+        drawFramedPicture(ctx, tokenImg, state.framingFor?.(draggedToken.imageUrl), ghostX, ghostY, ghostW, ghostH);
       } else {
         ctx.beginPath();
         ctx.arc(ghostCX, ghostCY, ghostR, 0, Math.PI * 2);
         ctx.clip();
-        ctx.drawImage(tokenImg, ghostX, ghostY, ghostW, ghostH);
+        drawFramedPicture(ctx, tokenImg, state.framingFor?.(draggedToken.imageUrl), ghostX, ghostY, ghostW, ghostH);
       }
     } else {
       drawPictureless(ctx, draggedToken, spriteFor(draggedToken, false), ghostCX, ghostCY, ghostR);

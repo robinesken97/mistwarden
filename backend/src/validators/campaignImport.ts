@@ -21,6 +21,7 @@ import { CAMPAIGN_LIMITS } from './campaignLimits';
 import { ASSET_LIMITS } from './assetLimits';
 import { FolderOrderSchema, FolderPathSchema, FolderPositionSchema } from './folders';
 import { tidyTags, isDrawnMapTag } from './assets';
+import { AssetFramingSchema } from './assetFraming';
 
 // ── Limits ──────────────────────────────────────────────────────────────────
 
@@ -353,6 +354,11 @@ export const AssetEntrySchema = z.object({
   name: ImportAssetTextSchema,
   description: ImportAssetTextSchema,
   tags: ImportAssetTagsSchema.optional(),
+  // A token picture's framing (validators/assetFraming.ts). An archive made
+  // before it was carried, or one out of range, gives the whole picture.
+  focusX: AssetFramingSchema.shape.focusX.optional().catch(undefined),
+  focusY: AssetFramingSchema.shape.focusY.optional().catch(undefined),
+  zoom: AssetFramingSchema.shape.zoom.optional().catch(undefined),
 }).strip();
 
 // Each entry is checked on its own by the importer: one that is not an

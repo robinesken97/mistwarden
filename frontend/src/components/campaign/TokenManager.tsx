@@ -39,6 +39,7 @@ import { setTokenFlag, showHpBarByDefault } from '@/utils/tokenFlags';
 import { tokenControllerStanding } from '@/utils/tokenCopy';
 import { assetNameFrom } from '@/utils/assetName';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
+import FramedPicture from '@/components/assets/FramedPicture';
 
 // ============================================
 // Constants
@@ -818,7 +819,7 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
                       // in a 320-px panel, so here it grows with them (! as cn does not merge classes).
                       className="pointer-coarse:grid-rows-[minmax(2.25rem,auto)_auto_auto]!"
                       thumbnail={token.imageUrl ? (
-                        <img
+                        <FramedPicture
                           src={token.imageUrl}
                           alt={token.name}
                           className="w-9 h-9 rounded-full object-cover shrink-0 border border-moss-green/20"
