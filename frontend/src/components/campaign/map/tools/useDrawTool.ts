@@ -20,8 +20,9 @@
 // its preview's id, so the other screens put the drawing in its place. A
 // stroke cancelled (a second finger, the browser taking the pointer, Esc, a
 // map switch, the tool put away) sends an end frame, so nothing is left on
-// any screen. The laser pointer is frames alone: its trail fades on every
-// screen, this one included, and is never stored.
+// any screen. The laser pointer is frames alone, never stored: its head and
+// a short tail follow the press on every screen, this one included, and its
+// end frame, on the lift or a cancel, leaves the head a moment as a dot.
 // ============================================
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -249,6 +250,12 @@ export function useDrawTool(options: DrawToolOptions) {
     };
   }, [userId, audience]);
 
+  /** Let the laser go, here and on the other screens: its head stays a moment as a dot. */
+  const releaseLaser = useCallback((s: Stroke) => {
+    drawings.sendPreview(s.mapId, { ...frameBase(s), points: [], end: true });
+    if (s.trail) s.trail.releasedAt = Date.now();
+  }, [drawings]);
+
   /** Tell the other screens a stroke has ended unstored. */
   const sendEnd = useCallback((s: { mapId: string; previewId: string; kind: DrawingKind }) => {
     const { settings: look } = latest.current;
@@ -275,10 +282,11 @@ export function useDrawTool(options: DrawToolOptions) {
     if (!s) return;
     strokeRef.current = null;
     stopTimers();
-    // The laser's trail fades where it was; anything else goes at once.
-    if (s.kind !== 'laser') sendEnd({ mapId: s.mapId, previewId: s.previewId, kind: s.kind });
+    // The laser's head stays a moment where it was; anything else goes at once.
+    if (s.kind === 'laser') releaseLaser(s);
+    else sendEnd({ mapId: s.mapId, previewId: s.previewId, kind: s.kind });
     markDirty('overlay');
-  }, [sendEnd, stopTimers, markDirty]);
+  }, [releaseLaser, sendEnd, stopTimers, markDirty]);
 
   const stopPolygonTimer = useCallback(() => {
     if (polygonTimerRef.current) clearTimeout(polygonTimerRef.current);
@@ -510,6 +518,7 @@ export function useDrawTool(options: DrawToolOptions) {
       stopTimers();
       if (s.kind === 'laser') {
         flush(s);
+        releaseLaser(s);
       } else if (s.kind === 'pen') {
         storePen(s);
       } else if (s.start[0] === s.end[0] && s.start[1] === s.end[1]) {
@@ -550,7 +559,7 @@ export function useDrawTool(options: DrawToolOptions) {
 
   /**
    * This page's own stroke under way, to draw with the others' (the laser's
-   * trail is among them): a pen's points, a shape's two corners, a polygon's
+   * own is among them): a pen's points, a shape's two corners, a polygon's
    * corners and the side to the pointer.
    */
   const inProgress = (): ActivePreview | null => {

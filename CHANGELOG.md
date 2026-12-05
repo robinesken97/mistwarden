@@ -7,6 +7,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 Fixes from the first table test of 1.1.0.
 
 ### Changed
+- **Laser pointer**: a dot in your colour follows the press live on every screen, with a tail of the last 150 ms of movement that narrows and fades toward its end, so a fast sweep leaves a long tail and a slow one a short one. Let go and the tail runs into the dot, which stays for a second and fades out over a quarter second (was: a trail that faded over 3 seconds). The dot is a share of a grid square, so it grows as you zoom in. Its end frame now carries `laser: true`.
 - On a wide screen a Library, Scenes or Documents panel's close button names where it leads: **← Initiative** (the tab under it), or the fold icon when no tab is open under it, in place of an ×.
 - The side rail is 92 px wide (was 84) and its chosen tab keeps its normal weight, so a long name such as Documents has room on both sides.
 - Atmosphere: the weather is a row of pills, each with its icon (**Rain**, **Mist**, **Leaves**, **Sparkles**, **Snow**, **Wind**, **None**), under **Weather** (was **Particle Overlay**), below the moods and the music.

@@ -5,7 +5,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { applyPreviewFrame, prunePreviews, previewKey, clearedBy, PREVIEWS_KEPT_PER_SENDER, PREVIEW_POINTS_KEPT } from '../drawingPreviews';
-import type { ActivePreview } from '../layers/drawDrawings';
+import { LASER_FADE_MS, LASER_HOLD_MS, LASER_TAIL_MS, type ActivePreview } from '../layers/drawDrawings';
 import type { Drawing, DrawingPreview } from '@/types/drawings';
 import { DRAWING_LIMITS } from '@/constants/drawingLimits';
 
@@ -81,16 +81,40 @@ describe('what has had its time', () => {
     expect(prunePreviews(previews, 2500 + TTL)).toBe(false);
   });
 
-  it('drops a laser’s points as they age, and the laser with its last', () => {
+  it('keeps a laser’s tail and head as its points age, and the laser till its head has faded', () => {
     const previews = new Map<string, ActivePreview>();
     applyPreviewFrame(previews, 'them', frame({ laser: true, points: [[0, 0]] }), 0);
     applyPreviewFrame(previews, 'them', frame({ laser: true, points: [[10, 0]] }), 1000);
 
-    prunePreviews(previews, TTL + 10);
+    prunePreviews(previews, 1010);
+    expect(previews.get(K)?.points).toEqual([[0, 0], [10, 0]]);
+    // Held still: the head stays with no tail.
+    prunePreviews(previews, 1000 + LASER_TAIL_MS);
     expect(previews.get(K)?.points).toEqual([[10, 0]]);
-    prunePreviews(previews, 1000 + TTL);
-    expect(previews.has(K)).toBe(false);
+    // Its end frame never came: gone its time after its last frame.
+    expect(prunePreviews(previews, 1000 + TTL - 1)).toBe(true);
+    expect(prunePreviews(previews, 1000 + TTL)).toBe(false);
   });
+
+  it('times a laser frame’s points across the wait for it, so its tail runs on smoothly', () => {
+    const previews = new Map<string, ActivePreview>();
+    applyPreviewFrame(previews, 'them', frame({ laser: true, points: [[0, 0]] }), 1000);
+    applyPreviewFrame(previews, 'them', frame({ laser: true, points: [[1, 0], [2, 0], [3, 0], [4, 0]] }), 1050);
+
+    expect(previews.get(K)?.times).toEqual([1000, 1012.5, 1025, 1037.5, 1050]);
+  });
+
+  it('lets a laser go on its end frame: the head stays a second, then fades and goes', () => {
+    const previews = new Map<string, ActivePreview>();
+    applyPreviewFrame(previews, 'them', frame({ laser: true, points: [[0, 0], [10, 0]] }), 0);
+    applyPreviewFrame(previews, 'them', frame({ laser: true, end: true }), 40);
+
+    expect(previews.get(K)?.releasedAt).toBe(40);
+    expect(prunePreviews(previews, 40 + LASER_HOLD_MS + LASER_FADE_MS - 1)).toBe(true);
+    expect(previews.get(K)?.points).toEqual([[10, 0]]);
+    expect(prunePreviews(previews, 40 + LASER_HOLD_MS + LASER_FADE_MS)).toBe(false);
+  });
+
 });
 
 // The server lets one user send 60 frames a second of 64 new points each,
