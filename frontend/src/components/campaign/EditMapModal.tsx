@@ -31,6 +31,8 @@ interface EditMapModalProps {
   onUpdated: (map: CampaignMap) => void;
   /** Opened at the grid's settings (the map's Grid popover, Grid settings…). */
   atGrid?: boolean;
+  /** The time-of-day period that turns Global light off while in force (utils/lightsDecide.ts), or none. */
+  lightsDecideBy?: string | null;
 }
 
 // ============================================
@@ -93,6 +95,7 @@ export default function EditMapModal({
   onClose,
   onUpdated,
   atGrid = false,
+  lightsDecideBy = null,
 }: EditMapModalProps) {
   const gridSection = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -614,6 +617,9 @@ export default function EditMapModal({
                         describedBy="edit-map-global-light-help"
                       />
                       <p id="edit-map-global-light-help" className="text-xs text-stone-gray mt-1">Everything in line of sight is lit. Off, lights and darkvision matter</p>
+                      {lightingEnabled && lightsDecideBy && (
+                        <p className="text-xs text-stone-gray mt-1">Off while {lightsDecideBy.charAt(0).toUpperCase() + lightsDecideBy.slice(1)} is active: lights decide. This setting applies again after it.</p>
+                      )}
                     </div>
                     {/* Explored memory */}
                     <div className="py-2">

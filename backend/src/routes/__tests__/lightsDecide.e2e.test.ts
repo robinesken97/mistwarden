@@ -4,8 +4,8 @@
  * darkvision show them. The map's own setting stays as stored. Each place the
  * server works out a player's sight is checked here on a map whose Global
  * light is on: opening the map, reconnecting, a token moved and dragged, a
- * door, the initiative order, and the switch itself. A period without the
- * flag changes nothing, whatever its name.
+ * wall changed, a door, the initiative order, and the switch itself. A
+ * period without the flag changes nothing, whatever its name.
  *
  * Requires PostgreSQL at DATABASE_URL.
  */
@@ -159,6 +159,16 @@ describe('while a period with lights decide is in force', () => {
     await noFrames;
     gmSocket.emit('token.move.end', { tokenId: 'goblin', mapId, x: 11, y: 2 });
     await waitForEvent(gmSocket, 'token.moved');
+    player.disconnect();
+    gmSocket.disconnect();
+  });
+
+  it('sends a player only what they see once a wall changes in the dark', async () => {
+    const player = await server.connectAndAuth(playerCookie, campaignId);
+    const gmSocket = await server.connectAndAuth(gmCookie, campaignId);
+    const after = nextMap(player);
+    gmSocket.emit('wall:update', { mapId, segment: { ...DOOR, type: 'door-open' } });
+    expect(await after).toEqual(['hero']);
     player.disconnect();
     gmSocket.disconnect();
   });

@@ -5937,6 +5937,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           campaignId={campaign.id}
           onClose={() => setGridSettingsOpen(false)}
           onUpdated={(updated) => { upsertCampaignMap(updated); updateMap(updated.id, updated); }}
+          lightsDecideBy={lightsDecideBy}
         />
       )}
 
