@@ -109,24 +109,29 @@ describe('the roster row actions', () => {
     expect(classes).toContain('[@media(hover:none)]:opacity-100');
   });
 
-  // Each was 26 pixels square, five abreast beside the name: at 44 they do
-  // not fit a 260-pixel panel's row, so on a touch screen the row lets them
-  // go under the name, and wrap there if they must. jsdom evaluates no media
-  // query, so the classes are what is checked.
-  it('are big enough for a finger on a touch screen, and go under the name when the row is too narrow', () => {
-    render(<TokenRoster onEditToken={() => undefined} />);
-    const names = [
-      'Edit Goblin', 'Hide Goblin from players', 'Obscure identity of Goblin',
-      'Duplicate Goblin', 'Remove Goblin from map',
-    ];
-    for (const name of names) {
-      expect(screen.getByRole('button', { name }).className.split(/\s+/))
-        .toEqual(expect.arrayContaining(['touch-target', 'inline-flex', 'items-center', 'justify-center']));
+  // Five 44-pixel actions do not fit beside the name in a 260-pixel panel,
+  // and wrapped under it they made a second, sparse row per token. On a
+  // touch screen they are one ⋯ button whose menu holds them all.
+  it('are one ⋯ menu on a touch screen, holding every action', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(pointer: coarse)', media: query, onchange: null,
+      addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent: () => false,
+    }));
+    try {
+      render(<TokenRoster onEditToken={() => undefined} />);
+      expect(screen.queryByRole('button', { name: 'Remove Goblin from map' })).toBeNull();
+      const more = screen.getByRole('button', { name: 'Actions for Goblin' });
+      expect(more.className.split(/\s+/)).toContain('size-11');
+      await userEvent.click(more);
+      const sheet = await screen.findByRole('dialog', { name: 'Goblin' });
+      for (const name of ['Edit token', 'Hide from players', 'Obscure identity', 'Duplicate', 'Remove from map']) {
+        expect(within(sheet).getByRole('button', { name })).toBeInTheDocument();
+      }
+      await userEvent.click(within(sheet).getByRole('button', { name: 'Hide from players' }));
+      await waitFor(() => expect(api.updateToken).toHaveBeenCalled());
+    } finally {
+      vi.unstubAllGlobals();
     }
-    const strip = screen.getByRole('button', { name: 'Remove Goblin from map' }).parentElement as HTMLElement;
-    expect(strip.className.split(/\s+/))
-      .toEqual(expect.arrayContaining(['pointer-coarse:shrink', 'pointer-coarse:flex-wrap', 'pointer-coarse:justify-end', 'pointer-coarse:ml-auto']));
-    expect((strip.parentElement as HTMLElement).className.split(/\s+/)).toContain('pointer-coarse:flex-wrap');
   });
 
   it('report a failed hide', async () => {

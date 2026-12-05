@@ -14,6 +14,7 @@ import {
   Copy,
   Trash2,
   Edit2,
+  Ellipsis,
   Eye,
   EyeOff,
   HelpCircle,
@@ -30,6 +31,9 @@ import { tokenCopyRequest, clampTokenPosition, copyController } from '@/utils/to
 import { apiErrorMessage } from '@/utils/errors';
 import RemoveTokenDialog from './RemoveTokenDialog';
 import FramedPicture from '@/components/assets/FramedPicture';
+import ScenesMenu from './ScenesMenu';
+import type { MenuItem } from '@/components/ui/menu';
+import { useCoarsePointer } from '@/hooks/useMediaQuery';
 
 // ============================================
 // Props
@@ -74,6 +78,8 @@ function TokenRow({ token, campaignId, mapId, onEditToken }: TokenRowProps) {
   const [isDuplicating, setIsDuplicating] = useState(false);
   // Set while the Remove confirmation is open.
   const [confirmingRemove, setConfirmingRemove] = useState(false);
+  // On a touch screen five 44-pixel actions do not fit beside the name: they go into one ⋯ menu.
+  const coarse = useCoarsePointer();
 
 
   const handleDuplicate = useCallback(async () => {
@@ -137,10 +143,17 @@ function TokenRow({ token, campaignId, mapId, onEditToken }: TokenRowProps) {
 
   const hp = hpLabel(token);
 
+  const menuItems: MenuItem[] = [
+    ...(onEditToken ? [{ kind: 'command' as const, id: 'edit', label: 'Edit token', icon: Edit2, strong: true, run: () => onEditToken(token) }] : []),
+    { kind: 'command', id: 'visible', label: token.visible ? 'Hide from players' : 'Show to players', icon: token.visible ? EyeOff : Eye, run: () => void handleToggleVisible() },
+    { kind: 'command', id: 'obscured', label: token.obscured ? 'Reveal identity' : 'Obscure identity', icon: HelpCircle, run: () => void handleToggleObscured() },
+    { kind: 'command', id: 'duplicate', label: 'Duplicate', icon: Copy, run: () => void handleDuplicate(), busy: { active: isDuplicating, label: 'Duplicating…' } },
+    { kind: 'separator', id: 'sep' },
+    { kind: 'command', id: 'remove', label: 'Remove from map', icon: Trash2, tone: 'danger', run: () => setConfirmingRemove(true), busy: { active: isDeleting, label: 'Removing…' } },
+  ];
+
   return (
-    // On a touch screen the actions are 44 pixels each, too wide to sit beside
-    // the name in a narrow panel: the row lets them go under it.
-    <div className="flex items-center gap-u8 pr-u16 pl-[2.125rem] py-1.5 rounded-ui hover:bg-moss-green/5 group pointer-coarse:flex-wrap">
+    <div className="flex items-center gap-u8 pr-u16 pl-[2.125rem] py-1.5 rounded-ui hover:bg-moss-green/5 group">
       {/* Token image */}
       {token.imageUrl ? (
         <FramedPicture
@@ -154,8 +167,8 @@ function TokenRow({ token, campaignId, mapId, onEditToken }: TokenRowProps) {
         <TokenSymbolAvatar token={token} type={token.type} disposition={token.disposition} className={`w-7 h-7 ${!token.visible ? 'opacity-40' : ''}`} />
       )}
 
-      {/* Name + HP; on a touch screen it keeps 8rem, and the actions go under it before it is cut shorter */}
-      <div className="flex-1 min-w-0 pointer-coarse:min-w-32">
+      {/* Name + HP */}
+      <div className="flex-1 min-w-0">
         <p title={token.name} className={`text-xs font-medium truncate ${!token.visible ? 'text-stone-gray' : 'text-charcoal'}`}>
           {token.name}
           {!token.visible && <span className="ml-u4 text-xs text-stone-gray">(hidden)</span>}
@@ -166,10 +179,22 @@ function TokenRow({ token, campaignId, mapId, onEditToken }: TokenRowProps) {
         )}
       </div>
 
+      {coarse ? (
+        <ScenesMenu
+          label={`Actions for ${token.name}`}
+          sheetTitle={token.name}
+          title={`Actions for ${token.name}`}
+          items={menuItems}
+          buttonClassName="-mr-2 inline-flex size-11 shrink-0 items-center justify-center rounded-xl text-ink-muted hover:bg-ink/5 hover:text-ink focus-visible:outline-2 focus-visible:outline-brand aria-expanded:bg-brand/20 aria-expanded:text-brand-ink"
+        >
+          {isDeleting || isDuplicating ? <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" /> : <Ellipsis className="w-5 h-5" aria-hidden="true" />}
+        </ScenesMenu>
+      ) : (
+        <>
       {/* Actions — shown on hover, while one has keyboard focus, and always on a
           screen with no hover (touch), where they would otherwise be tappable
           before they could be seen. */}
-      <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity shrink-0 pointer-coarse:shrink pointer-coarse:flex-wrap pointer-coarse:justify-end pointer-coarse:ml-auto">
+      <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity shrink-0">
         {/* Edit — every token type */}
         {onEditToken && (
           <button
@@ -232,6 +257,8 @@ function TokenRow({ token, campaignId, mapId, onEditToken }: TokenRowProps) {
           )}
         </button>
       </div>
+        </>
+      )}
 
       <RemoveTokenDialog
         token={confirmingRemove ? token : null}
