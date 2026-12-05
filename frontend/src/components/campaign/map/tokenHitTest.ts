@@ -53,14 +53,14 @@ export function effectiveTokenHp(
  *
  * A token tracking no hit points at all is never down. Most scenery and objects
  * have none, and counting those as bodies would let anyone stand on a closed
- * door.
+ * door. A player not sent a creature's hit points is sent `down` instead.
  */
 export function isTokenDowned(
   token: Token,
   characterHpCache: Record<string, CharacterHpInfo>
 ): boolean {
   const hp = effectiveTokenHp(token, characterHpCache);
-  return hp !== null && hp.current <= 0;
+  return hp !== null ? hp.current <= 0 : token.down === true;
 }
 
 /**

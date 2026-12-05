@@ -17166,7 +17166,8 @@ components:
         A token as the GM sees it. A player is sent a subset of each token they
         may see at all, built from a fixed list of the fields below, so a field
         not listed here never reaches a player: never `notes` or `statBlock`;
-        `hp` only for a token they control or one whose `showHpBar` is on;
+        `hp` only for a token they control or one whose `showHpBar` is on,
+        and in its place `down: true` while it is at 0 or fewer;
         `sightRadius` and `creatureTemplateId` only for a token they control.
         `metadata` is sent to every player who may see the token (only the GM
         can write it), so it is no place for secrets. A token whose `obscured` is true reaches anyone but its
@@ -17310,6 +17311,13 @@ components:
             Players who are sent this token, while it is obscured, unmasked and with `obscured`
             false. GM only, and never sent to a player. Kept by a plain map copy, emptied by a
             scene template and a scene made from one, left out of a campaign export.
+        down:
+          type: boolean
+          description: |
+            Never stored, never sent to the GM: sent `true` to a player in place of `hp` they
+            may not see, while the token's hit points are 0 or fewer, so the table sees a
+            creature drop with its bar off. Absent otherwise, from a token masked as obscured
+            too; where `hp` is sent, a client works it out from that.
         light:
           allOf:
             - $ref: '#/components/schemas/CarriedLight'
@@ -17546,6 +17554,9 @@ components:
           type: string
           enum: [friendly, neutral, hostile]
           nullable: true
+        down:
+          type: boolean
+          description: As the token's `down` is sent to this member, in place of hit points they may not see; absent otherwise.
 
     CombatState:
       type: object

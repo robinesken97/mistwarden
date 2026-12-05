@@ -70,6 +70,8 @@ export interface Token {
   visionEnabled?: boolean;
   /** Players who see this obscured token unmasked; sent to nobody but the GM. See utils/tokenMask.ts. GM-only on write. */
   revealedTo?: string[];
+  /** Never stored: what a player is sent in place of hit points they may not see; see utils/tokenMask.ts. */
+  down?: boolean;
 }
 
 /** One window of a flood ceiling: at most `limit` events in any `windowMs`. */

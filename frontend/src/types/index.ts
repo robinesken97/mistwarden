@@ -1016,6 +1016,11 @@ export interface Token {
    * alone: never sent to any player. GM only on write.
    */
   revealedTo?: string[];
+  /**
+   * At 0 hit points or fewer, sent to a player in place of `hp` they may not
+   * see (utils/tokenMask.ts); never stored. Where `hp` is known, it decides.
+   */
+  down?: boolean;
 }
 
 export interface Position {
@@ -1830,6 +1835,8 @@ export interface CombatantEntry {
   disposition: 'friendly' | 'neutral' | 'hostile' | null;
   /** The token's character, as this viewer may know it; null for a creature. */
   characterId: string | null;
+  /** The token is down and `hp` is kept from this viewer (Token.down). */
+  down?: boolean;
 }
 
 export interface CombatState {

@@ -262,6 +262,8 @@ function CombatantRow({
   // (the input's blur) leaves it where the click put it.
   const refocusValue = useRef(false);
   const name = tokenDisplayName(entry);
+  // From the hit points this viewer sees, else from what the server says in their place.
+  const down = entry.hp ? entry.hp.current <= 0 : entry.down === true;
   // A finger held on the row opens its menu, as a right-click does; the grip
   // and an input being typed in never long-press.
   const longPress = useLongPress((at) => onOpenMenu(entry.tokenId, at.clientX, at.clientY, false));
@@ -381,10 +383,10 @@ function CombatantRow({
             draggable={coarsePointer ? false : undefined}
             className={`w-8 h-8 rounded-full object-cover shrink-0 border-2 ${
               isActive ? 'border-warm-amber' : 'border-moss-green/20'
-            }`}
+            }${down ? ' opacity-50' : ''}`}
           />
         ) : (
-          <div className={`rounded-full border-2 ${isActive ? 'border-warm-amber' : 'border-transparent'}`}>
+          <div className={`rounded-full border-2 ${isActive ? 'border-warm-amber' : 'border-transparent'}${down ? ' opacity-50' : ''}`}>
             <TokenSymbolAvatar token={token} type={entry.type} disposition={entry.disposition} characterId={entry.characterId} className="w-7 h-7" />
           </div>
         )}
@@ -446,9 +448,10 @@ function CombatantRow({
             {name}
           </div>
         )}
-        {entry.hp && (
+        {(entry.hp || down) && (
           <div className="text-xs text-stone-gray">
-            HP {entry.hp.current}/{entry.hp.max}
+            {entry.hp && `HP ${entry.hp.current}/${entry.hp.max}`}
+            {down && <span className={`font-semibold text-danger-ink${entry.hp ? ' ml-1.5' : ''}`}>Down</span>}
           </div>
         )}
       </div>
