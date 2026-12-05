@@ -446,7 +446,8 @@ function drawLaser(ctx: CanvasRenderingContext2D, p: ActivePreview, now: number,
   ctx.fillStyle = p.color;
   const start = laserTailStart(p.times, now);
   const segments = n - 1 - start;
-  if (segments > 0) {
+  // Under reduced motion the laser is its dot alone, no tail.
+  if (segments > 0 && !reducedMotion) {
     // The tail's end, where its oldest segment crosses LASER_TAIL_MS.
     const [x0, y0] = p.points[start];
     const [x1, y1] = p.points[start + 1];
@@ -462,7 +463,7 @@ function drawLaser(ctx: CanvasRenderingContext2D, p: ActivePreview, now: number,
         const last = Math.ceil(((band + 1) * segments) / LASER_BANDS) - 1;
         if (last < first) continue;
         const strength = (last + 1) / segments;
-        ctx.globalAlpha = (reducedMotion ? 1 : strength) * fade;
+        ctx.globalAlpha = strength * fade;
         ctx.lineWidth = 2 * r * scale * strength;
         ctx.beginPath();
         if (first === 0) ctx.moveTo(endX, endY);

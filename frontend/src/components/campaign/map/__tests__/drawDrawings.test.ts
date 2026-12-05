@@ -507,14 +507,15 @@ describe('the laser pointer', () => {
     expect(laserHeadOpacity({ lastAt: 0 }, TTL, false)).toBe(0);
   });
 
-  it('does not fade under reduced motion, and goes at the same time', () => {
+  it('is a dot alone under reduced motion, unfaded, and goes at the same time', () => {
     const released = { lastAt: 0, releasedAt: 0 };
     expect(laserHeadOpacity(released, LASER_HOLD_MS + LASER_FADE_MS - 1, true)).toBe(1);
     expect(laserHeadOpacity(released, LASER_HOLD_MS + LASER_FADE_MS, true)).toBe(0);
     const times = [0, 50, 100];
     const calls = drawPreviews([preview({ laser: true, points: [[0, 0], [10, 0], [20, 0]], times, lastAt: 100 })], 120, { laser: true, reducedMotion: true });
-    // The glow at one strength along the tail, the core whole.
-    expect(new Set(named(calls, 'stroke').map((c) => c.globalAlpha))).toEqual(new Set([0.35, 1]));
+    // No tail: the dot alone.
+    expect(named(calls, 'stroke')).toHaveLength(0);
+    expect(named(calls, 'fill').length).toBeGreaterThan(0);
   });
 
   // One sender may keep four pointers alive at once, at the server's most
