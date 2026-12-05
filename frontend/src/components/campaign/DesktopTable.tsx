@@ -395,8 +395,7 @@ export default function DesktopTable({
               layout === 'phone-landscape' && 'h-13 min-w-[3.625rem] flex-col gap-0.5 px-1.5 text-xs',
               // Same weight when chosen: semibold "Documents" overflowed the tab.
               shown ? 'bg-brand/15 text-brand-ink' : 'text-ink-muted hover:text-ink hover:bg-ink/5',
-              // A straight bar inside the rounded tab, not an inset shadow that bends with the corners.
-              shown && (layout === 'wide' ? 'before:absolute before:inset-y-3 before:left-0 before:w-[3px] before:rounded-full before:bg-brand'
+              shown && (layout === 'wide' ? 'shadow-[inset_3px_0_0_var(--color-brand)]'
                 : docked ? 'shadow-[inset_0_3px_0_var(--color-brand)]' : 'shadow-[inset_0_-3px_0_var(--color-brand)]'),
             )}
           >
