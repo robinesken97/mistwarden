@@ -943,9 +943,14 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // The other maps of the campaign whose picture is the one at `address`:
   // Save writes over that picture, so they change too, and are named before.
   const campaignMapList = campaign?.maps;
-  const mapsSharingPicture = useCallback((mapId: string, address: string | null | undefined, field: PaintedPicture = 'imageUrl') => {
+  // A map's night picture counts too: one map's picture may be another's night picture.
+  const mapsSharingPicture = useCallback((mapId: string, address: string | null | undefined) => {
     const pictureId = extractAssetId(address);
-    return pictureId ? (campaignMapList ?? []).filter((m) => m.id !== mapId && extractAssetId(m[field]) === pictureId) : [];
+    const fields = (m: Pick<CampaignMap, 'imageUrl' | 'nightImageUrl'>) =>
+      (['imageUrl', 'nightImageUrl'] as const).filter((f) => extractAssetId(m[f]) === pictureId);
+    return pictureId
+      ? (campaignMapList ?? []).filter((m) => m.id !== mapId && fields(m).length > 0).map((m) => ({ ...m, fields: fields(m) }))
+      : [];
   }, [campaignMapList]);
   const paint = usePaintSurface({
     map: currentMap, picture: shownPicture, pictureKind, pictureFailed: imageError !== null, painted, isGM, mapControls, markDirty,
@@ -961,7 +966,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     // Save found the map's picture changed where this page was not told, or
     // pointed another map using the picture at its new address: show the map as it is.
     onMapRead: (latest) => updateMap(latest.id, latest),
-    mapsSharing: (mapId, address, field) => mapsSharingPicture(mapId, address, field).map((m) => m.id),
+    mapsSharing: (mapId, address) => mapsSharingPicture(mapId, address).map((m) => ({ id: m.id, fields: m.fields })),
     refuse: (message) => showToast(message, 'error'),
     warn: (message) => showToast(message, 'warning'),
     drafts: paintDraftStore(),
@@ -6285,7 +6290,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       <PaintSaveQuestion
         open={paint.on && askingSaveOf !== null && askingSaveOf === currentMap?.id}
         mapName={currentMap?.name ?? 'this map'}
-        sharing={currentMap ? mapsSharingPicture(currentMap.id, currentMap[paint.painted], paint.painted).map((m) => m.name) : []}
+        sharing={currentMap ? mapsSharingPicture(currentMap.id, currentMap[paint.painted]).map((m) => m.name) : []}
         onSave={() => {
           setAskingSaveOf(null);
           void paint.save();

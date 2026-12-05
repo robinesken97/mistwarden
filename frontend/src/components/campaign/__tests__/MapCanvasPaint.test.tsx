@@ -3151,6 +3151,20 @@ describe('the night picture', () => {
     expect(h.updateMap).not.toHaveBeenCalledWith('campaign-1', 'map-a', expect.objectContaining({ imageUrl: expect.anything() }));
   });
 
+  it("names and points another map whose own picture is this map's night picture", async () => {
+    const map = nightMap();
+    h.campaign.maps = [{ id: 'map-a' }, { id: 'map-b', name: 'Map B', imageUrl: map.nightImageUrl! }];
+    await showMap(map);
+    await paintOn();
+    drag({ clientX: 100, clientY: 100 }, { clientX: 300, clientY: 200 });
+    await act(async () => { fireEvent.click(within(screen.getByRole('region', { name: 'Mapmaker' })).getByRole('button', { name: 'Save' })); });
+    const asked = screen.getByRole('dialog', { name: "Overwrite the map's picture?" });
+    expect(within(asked).getByText('Map B uses the same picture and will change too.')).toBeInTheDocument();
+    await act(async () => { fireEvent.click(within(asked).getByRole('button', { name: 'Save over it' })); });
+    await waitFor(() => expect(h.updateMap).toHaveBeenCalledWith('campaign-1', 'map-b', { imageUrl: `/api/assets/maps/night-${mapCount}?v=1` }));
+    expect(h.updateMap).toHaveBeenCalledWith('campaign-1', 'map-a', { nightImageUrl: `/api/assets/maps/night-${mapCount}?v=1` });
+  });
+
   it('turning to day with paint not saved asks, and Save my painting saves it to the night picture', async () => {
     await showMap(nightMap());
     await paintOn();

@@ -372,11 +372,12 @@ export interface PaintSurfaceOptions {
   /** Told of the map as Save read it, when it differs from the page's: the page shows that one. */
   onMapRead: (map: CampaignMap) => void;
   /**
-   * The other maps of the campaign whose picture is the one at `address`
-   * (by its asset), besides `mapId`: a save writes over that picture, so
-   * they are pointed at its new address too.
+   * The other maps of the campaign whose picture or night picture is the one
+   * at `address` (by its asset), besides `mapId`, with which of the two names
+   * it: a save writes over that picture, so they are pointed at its new
+   * address too.
    */
-  mapsSharing?: (mapId: string, address: string, field: PaintedPicture) => string[];
+  mapsSharing?: (mapId: string, address: string) => Array<{ id: string; fields: PaintedPicture[] }>;
   /**
    * The picture drawn for it, with the address it was loaded from: null for
    * a map with none, and while the page has let go of it (holdsPicture).
@@ -1326,6 +1327,7 @@ export function usePaintSurface(options: PaintSurfaceOptions) {
       s.unwritten = new Map();
       s.roomsSaving = s.rooms;
       s.rooms = [];
+      const sharing = mapsSharing?.(s.mapId, previous) ?? [];
       const { map: saved, asset } = await savePaint({
         previous,
         makePng: () => pictureToPng(s.canvas),
@@ -1341,9 +1343,9 @@ export function usePaintSurface(options: PaintSurfaceOptions) {
           return uploaded;
         },
         pointMapAt: (address) => mapService.updateMap(campaignId, s.mapId, pointedAt(s.field, address)),
-        sharing: mapsSharing?.(s.mapId, previous, s.field) ?? [],
-        // The page shows each as the server now has it.
-        pointOtherMapAt: (mapId, address) => mapService.updateMap(campaignId, mapId, pointedAt(s.field, address)).then(onMapRead),
+        sharing: sharing.map((m) => m.id),
+        // The page shows each as the server now has it; a map naming it as both its pictures has both pointed at once.
+        pointOtherMapAt: (mapId, address) => mapService.updateMap(campaignId, mapId, Object.assign({}, ...(sharing.find((m) => m.id === mapId)?.fields ?? []).map((f) => pointedAt(f, address)))).then(onMapRead),
         remove: (assetId) => api.deleteAsset(assetId),
       });
       const roomsSaved = taken.rooms;
