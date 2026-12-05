@@ -85,6 +85,13 @@ export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove,
   const classIcons = useCharacterIcons();
   const inTurnOrder = initiative !== undefined;
   const conditions = token.conditions ?? [];
+  // From the hit points this viewer sees, else from what the server says in their place.
+  const down = hp ? hp.current <= 0 : token.down === true;
+  const downPill = (
+    <span className="whitespace-nowrap px-1.5 py-0.5 rounded-ui bg-danger/10 border border-danger/30 text-xs font-semibold text-danger-ink">
+      Down
+    </span>
+  );
 
   const symbol = (size: string) => imageSrc ? (
     <FramedPicture
@@ -120,6 +127,7 @@ export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove,
                 {hp.temp > 0 && <span className="text-info-ink"> +{hp.temp}</span>}
               </span>
             )}
+            {down && downPill}
             {inTurnOrder && (
               <span className="whitespace-nowrap">
                 Initiative <b className="text-[0.9375rem] font-semibold text-ink tabular-nums">{initiative === null ? '—' : initiative}</b>
@@ -196,6 +204,8 @@ export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove,
                   </span>
                 </Row>
               )}
+
+              {down && <Row label="Status">{downPill}</Row>}
 
               {conditions.length > 0 && (
                 <Row label="Conditions">

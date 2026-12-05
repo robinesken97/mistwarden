@@ -268,6 +268,48 @@ describe('an obscured token revealed to one player', () => {
       clearState(campaignId);
     }
   });
+
+  it('is masked again in the order re-sent to a player taken off the list, or when obscured again', async () => {
+    const clients: ClientSocket[] = [];
+    type State = { combatants: Array<{ tokenId: string; name: string }> };
+    // The order re-sent after this change: an earlier send may still arrive
+    // first, carrying the figure as it was.
+    const named = (client: ClientSocket, name: string) => new Promise<State>((resolve, reject) => {
+      const timer = setTimeout(() => { client.off('initiative.state', on); reject(new Error(`no initiative.state with the figure named "${name}"`)); }, 5000);
+      const on = (state: State) => {
+        if (state.combatants.find((c) => c.tokenId === VEILED)?.name !== name) return;
+        clearTimeout(timer);
+        client.off('initiative.state', on);
+        resolve(state);
+      };
+      client.on('initiative.state', on);
+    });
+    try {
+      const [g, a] = await Promise.all([
+        server.connectAndAuth(gmCookie, campaignId),
+        server.connectAndAuth(aCookie, campaignId),
+      ]);
+      clients.push(g, a);
+      let toA = named(a, 'Hooded Figure');
+      g.emit('initiative.add', { tokenId: VEILED, mapId });
+      await toA;
+
+      toA = named(a, '');
+      expect((await update(gm, VEILED, { revealedTo: [] })).status).toBe(200);
+      expect(JSON.stringify(await toA)).not.toContain('Hooded Figure');
+
+      toA = named(a, 'Hooded Figure');
+      expect((await update(gm, VEILED, { obscured: false })).status).toBe(200);
+      await toA;
+
+      toA = named(a, '');
+      expect((await update(gm, VEILED, { obscured: true })).status).toBe(200);
+      expect(JSON.stringify(await toA)).not.toContain('Hooded Figure');
+    } finally {
+      for (const c of clients) c.disconnect();
+      clearState(campaignId);
+    }
+  });
 });
 
 describe('copies of a map with a revealed token', () => {

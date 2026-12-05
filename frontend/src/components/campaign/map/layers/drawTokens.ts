@@ -143,6 +143,11 @@ export const SELECT_RING_GAP = 23;
 export const HIDDEN_TOKEN_ALPHA = 0.75;
 /** The hidden token's dashed ring, this many screen pixels out from the token. */
 const HIDDEN_RING_GAP = 4;
+/**
+ * The cross over a token that is down: a light core over a dark casing, in
+ * screen pixels, so it reads on any picture and stays calm beside the rings.
+ */
+export const DOWN_MARKER_STROKES = [['rgba(20, 16, 28, 0.8)', 4], ['rgba(244, 240, 232, 0.9)', 2]] as const;
 const SELECT_RING_CASING_WIDTH = 4;
 const SELECT_RING_CORE_WIDTH = 2;
 const SELECT_RING_DASH = [7, 4];
@@ -177,6 +182,23 @@ function traceTokenOutline(
 }
 
 type TokenGeometry = { tokenX: number; tokenY: number; tokenWidth: number; tokenHeight: number; centerX: number; centerY: number; radius: number };
+
+/** A cross across the middle of a token that is down, half its width. */
+function drawDownMarker(ctx: CanvasRenderingContext2D, zoom: number, geom: TokenGeometry): void {
+  const arm = Math.min(geom.tokenWidth, geom.tokenHeight) / 4;
+  ctx.lineCap = 'round';
+  for (const [colour, width] of DOWN_MARKER_STROKES) {
+    ctx.strokeStyle = colour;
+    ctx.lineWidth = width / zoom;
+    ctx.beginPath();
+    ctx.moveTo(geom.centerX - arm, geom.centerY - arm);
+    ctx.lineTo(geom.centerX + arm, geom.centerY + arm);
+    ctx.moveTo(geom.centerX + arm, geom.centerY - arm);
+    ctx.lineTo(geom.centerX - arm, geom.centerY + arm);
+    ctx.stroke();
+  }
+  ctx.lineCap = 'butt';
+}
 
 /** The selection ring around a token's outline, dashed, in screen pixels at any zoom. */
 function drawSelectionRing(ctx: CanvasRenderingContext2D, displayMode: string, zoom: number, geom: TokenGeometry): void {
@@ -387,7 +409,8 @@ export function drawTokens(
     // movement allows, since a downed token no longer holds its square.
     // Multiplied in rather than assigned, so a hidden or spirit-layer token
     // keeps its own reduction as well.
-    if (isTokenDowned(token, state.characterHpCache)) {
+    const downed = isTokenDowned(token, state.characterHpCache);
+    if (downed) {
       ctx.globalAlpha *= DOWNED_TOKEN_ALPHA;
     }
     if (heldHere || state.heldFaded?.has(token.id)) ctx.globalAlpha *= HELD_TOKEN_ALPHA;
@@ -424,6 +447,10 @@ export function drawTokens(
 
     const geom = { tokenX, tokenY, tokenWidth, tokenHeight, centerX, centerY, radius };
     const isPeeked = state.peekTokenId === token.id;
+
+    // Down: crossed out over the faded picture, upright and at full strength,
+    // for the GM from its hit points and for a player from `down` alike.
+    if (downed) drawDownMarker(ctx, zoom, geom);
 
     // Tracker-hover wash — lifts the token art itself. Filled on the token's
     // own outline, so it never bleeds onto the map or a neighbouring token.
