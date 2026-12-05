@@ -53,7 +53,7 @@ export async function pairedPictureResizeProblem(assetId: string, storedPath: st
   const [before, after] = await Promise.all([pictureFileSize(storedPath), pictureFileSize(uploadPath)]);
   if (before && after && before.width === after.width && before.height === after.height) return null;
   return before && after
-    ? `This picture is one of a map's day and night pictures, so it must stay ${before.width} × ${before.height} pixels; the new one is ${after.width} × ${after.height}. `
-      + 'To save it, set the scene\'s grid size back to the one the picture was painted at, or remove the night picture in Edit scene (and add it again once both pictures are the same size).'
+    ? `This picture is one of a scene's day and night pictures, so it must stay ${before.width} × ${before.height} pixels; the new one is ${after.width} × ${after.height}. `
+      + 'Draw works at night and shows on both pictures. To paint this picture, use a scene without a night picture.'
     : 'The new picture and the one it replaces could not both be read, so their sizes cannot be compared.';
 }

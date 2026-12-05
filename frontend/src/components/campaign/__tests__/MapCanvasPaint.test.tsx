@@ -3206,6 +3206,37 @@ describe('the night picture', () => {
     expect(drafts().headers.get(dayKey)?.night).toBeUndefined();
   });
 
+  describe('a draft of the night picture, once the scene\'s night picture is', () => {
+    const keepNightDraft = (baseUrl: string) => {
+      const at = draftKey('me', 'campaign-1', 'map-a#night', 'closed-tab');
+      drafts().headers.set(at, { key: at, userId: 'me', campaignId: 'campaign-1', mapId: 'map-a', tabId: 'closed-tab', baseUrl, width: 1000, height: 1000, savedAt: Date.now(), night: true });
+      drafts().kept.set(at, new Map([['0,0', { tx: 0, ty: 0, packed: qoiEncode(new Uint8ClampedArray(256 * 256 * 4)) }]]));
+      return at;
+    };
+    const settle = () => act(async () => { for (let i = 0; i < 8; i += 1) await Promise.resolve(); });
+
+    it('replaced, is dropped, and never offered on the new one', async () => {
+      const at = keepNightDraft('/api/assets/maps/an-old-night-picture?v=3');
+      await showMap(nightMap());
+      await settle();
+      expect(drafts().headers.has(at)).toBe(false);
+      await paintOn();
+      expect(screen.queryByRole('dialog', { name: 'Restore your painting?' })).toBeNull();
+    });
+
+    it('removed, is dropped', async () => {
+      const map = nightMap();
+      const at = keepNightDraft(`${map.nightImageUrl}?v=2`);
+      await showMap(map);
+      await settle();
+      // The night picture's own draft stays while the scene has it.
+      expect(drafts().headers.has(at)).toBe(true);
+      act(() => { h.set({ currentMap: { ...map, nightImageUrl: null } as CampaignMap }); });
+      await settle();
+      expect(drafts().headers.has(at)).toBe(false);
+    });
+  });
+
   it('turning to day with paint not saved asks, and Save my painting saves it to the night picture', async () => {
     await showMap(nightMap());
     await paintOn();

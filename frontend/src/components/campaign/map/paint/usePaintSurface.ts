@@ -55,6 +55,8 @@ import { createCanvasTileStore, type CanvasTileStore, type KeptTile } from './ca
 import { releaseCanvas, type MakeCanvas } from './blankPicture';
 import { PAINT_TOOL_KEYS } from './paintToolKeys';
 import { DRAWN_MAP_BACKGROUND, MOST_DRAWN_SQUARES, drawnPictureSize } from './drawnMapSize';
+import type { PictureLevel } from '../mapPictureLevel';
+import { extractAssetId } from '@/utils/assetUrl';
 import { nextWidth, strokeBox, strokePaint, toPicture, type PaintPoint } from './paintStroke';
 import { hexToRgba, readColour } from './pixelColour';
 import { floodFillTiled } from './floodFill';
@@ -155,6 +157,36 @@ export const PAINT_UNDO_STEPS = 50;
 export const PAINT_TOO_LARGE = `This map is too large to paint: it has more than ${MOST_DRAWN_SQUARES.toLocaleString('en-US')} squares. Choose fewer squares in Edit scene (the Scenes tab, the scene’s ⋯).`;
 export const PAINT_NO_CANVAS = 'This browser could not open a picture that large to paint.';
 export const FILL_TOO_LARGE = 'This device could not fill an area that large.';
+
+type Size = { width: number; height: number };
+const DRAW_AT_NIGHT = 'Draw works at night and shows on both pictures.';
+
+/**
+ * Why Paint does not open on a scene with a night picture (Mistwarden,
+ * 2026-12-06): it saves at the scene's squares times its grid size, held to
+ * what a tablet can edit, and the server keeps a scene's day and night
+ * pictures the same size, so a save at another size would be refused after
+ * the painting. `stored` is the picture's own size, when it is known.
+ */
+export function paintPairRefusal(paint: Size & { lowered: boolean }, stored: Size | null, squares: Size): string {
+  if (paint.lowered) {
+    return 'Mapmaker can\u2019t paint this scene: it has a night picture, and its pictures are too large to edit on a tablet, so Mapmaker would save this one smaller, while a scene\u2019s day and night pictures must stay the same size. '
+      + `${DRAW_AT_NIGHT} To paint, use a scene without a night picture, or day and night pictures small enough to edit on a tablet.`;
+  }
+  const sizes = stored ? ` at ${paint.width} × ${paint.height} pixels instead of its ${stored.width} × ${stored.height}` : '';
+  const start = `Mapmaker can\u2019t paint this scene: it has a night picture, and Mapmaker would save this picture${sizes}, while a scene\u2019s day and night pictures must stay the same size. ${DRAW_AT_NIGHT} `;
+  // A scene drawn in Mapmaker starts as one pixel a square; no grid size made it.
+  return stored && stored.width === squares.width && stored.height === squares.height
+    ? `${start}To paint, remove the night picture in Edit scene, paint each picture on a scene of its own, then add the night picture again.`
+    : `${start}To paint, set the grid size in Edit scene back to the one the picture was painted at, or use a scene without a night picture.`;
+}
+
+/** A picture's own pixel size, when the copy loaded is the whole picture; null for a smaller copy (map/mapPictureLevel.ts). */
+function storedSize(picture: { image: HTMLImageElement; level?: PictureLevel }): Size | null {
+  const { naturalWidth: width, naturalHeight: height } = picture.image;
+  if (!width || !height) return null;
+  return picture.level === undefined || picture.level === 'full' || Math.max(width, height) < picture.level ? { width, height } : null;
+}
 
 
 /** What a measurement of Paint's memory reads, in development builds. */
@@ -386,7 +418,7 @@ export interface PaintSurfaceOptions {
    * Paint opens only on one at the map's own address, never on the picture
    * before it, still drawn while a new one loads or after it failed.
    */
-  picture: { image: HTMLImageElement; url: string } | null;
+  picture: { image: HTMLImageElement; url: string; level?: PictureLevel } | null;
   /** What the map's picture is (mapPicture.ts): Paint is offered on a drawn one, and starts blank on none or one gone. */
   pictureKind: MapPictureKind;
   /** The picture at the map's own address failed to load. */
@@ -720,9 +752,12 @@ export function usePaintSurface(options: PaintSurfaceOptions) {
   // store that takes as long to answer the lookup itself, once its turn has
   // come, does not answer at all: drafts are off for the page.
   const mapIdShown = map?.id ?? null;
+  const nightAsset = extractAssetId(map?.nightImageUrl);
   const lookupKey = mapIdShown && isGM && userId && campaignId && drafts ? `${userId}|${campaignId}|${mapIdShown}|${painted}` : null;
   useEffect(() => {
     if (!lookupKey || !mapIdShown || !userId || !campaignId) return undefined;
+    // Looked for again as the night picture changes: until then nothing found before is offered.
+    setFound((now) => (now?.key === lookupKey ? null : now));
     let live = true;
     const madeBefore = canvasesMade.current;
     const waited = setTimeout(() => {
@@ -730,6 +765,15 @@ export function usePaintSurface(options: PaintSurfaceOptions) {
     }, DRAFT_LOOKUP_MS);
     const where = { userId, campaignId, mapId: mapIdShown, night: painted === 'nightImageUrl' };
     void inDraftQueue(async (store) => {
+      // A night draft is of one night picture: once the scene's night picture
+      // is removed or replaced, it is dropped, never offered on another. Not
+      // that of a canvas this page still holds, which is asked about instead.
+      const held = surfaceRef.current;
+      const kept = held?.mapId === mapIdShown && held.field === 'nightImageUrl' ? keyOf(mapIdShown, 'nightImageUrl') : null;
+      for (const draft of await store.list()) {
+        if (draft.night && draft.userId === userId && draft.campaignId === campaignId && draft.mapId === mapIdShown
+          && draft.key !== kept && extractAssetId(draft.baseUrl) !== nightAsset) await store.remove(draft.key);
+      }
       let stuck: ReturnType<typeof setTimeout> | undefined;
       try {
         return await Promise.race([
@@ -752,7 +796,7 @@ export function usePaintSurface(options: PaintSurfaceOptions) {
       live = false;
       clearTimeout(waited);
     };
-  }, [lookupKey, mapIdShown, painted, userId, campaignId, inDraftQueue]);
+  }, [lookupKey, mapIdShown, painted, nightAsset, userId, campaignId, inDraftQueue, keyOf]);
   /** Whether the map on screen's draft has been looked for: Paint opens once it has. */
   const draftKnown = lookupKey === null || found?.key === lookupKey;
   const draftFound = lookupKey !== null && found?.key === lookupKey ? found.header : null;
@@ -851,6 +895,14 @@ export function usePaintSurface(options: PaintSurfaceOptions) {
     }
     if (!opensOn) return false;
     const size = drawnPictureSize(map.width, map.height, map.gridSize);
+    // A scene with a night picture: Paint opens only where Save will keep its picture's size, never to be refused after the painting.
+    if (map.nightImageUrl && size.fits) {
+      const stored = ownPicture ? storedSize(ownPicture) : null;
+      if (size.lowered || (stored && (stored.width !== size.width || stored.height !== size.height))) {
+        refuse(paintPairRefusal(size, stored, { width: Math.floor(map.width), height: Math.floor(map.height) }));
+        return false;
+      }
+    }
     // A draft of this map kept from before is offered back first; until it
     // has been looked for, Paint waits (the page opens it once it has).
     if (how === undefined && !(held && held.mapId === map.id)) {
