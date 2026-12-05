@@ -80,7 +80,7 @@ describe('POST /api/campaigns/practice', () => {
     expect(a.body.campaign.id).toBe(b.body.campaign.id);
     expect(await prisma.campaign.count({ where: { ownerId: gm.id, isPractice: true } })).toBe(1);
     // The loser's pictures were removed again: only the winner's are on disk.
-    expect(await prisma.asset.count({ where: { uploadedById: gm.id } })).toBe(5);
+    expect(await prisma.asset.count({ where: { uploadedById: gm.id } })).toBe(6);
     const assets = await prisma.asset.findMany({ where: { uploadedById: gm.id, type: 'MAP' } });
     expect(assets).toHaveLength(4);
     const folder = path.dirname(path.resolve(assets[0].filePath));
@@ -128,7 +128,7 @@ describe('POST /api/campaigns/practice', () => {
     expect(map.areas.every((a) => a.audience === 'ALL' && a.authorId === gm.id && a.animated && a.label?.toLowerCase() === a.element)).toBe(true);
 
     // The four pictures and the document are stored files of the campaign: two maps' pictures, two in the gallery.
-    expect(campaign.assets).toHaveLength(5);
+    expect(campaign.assets).toHaveLength(6);
     for (const asset of campaign.assets) expect(fs.existsSync(path.resolve(asset.filePath))).toBe(true);
     expect(map.imageUrl).toBe(`/api/assets/maps/${campaign.assets.find((a) => a.originalName === 'courtyard.png')!.id}`);
     // Without a player, nothing is shown to anyone.

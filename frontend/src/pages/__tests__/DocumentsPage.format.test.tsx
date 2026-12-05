@@ -20,6 +20,8 @@ vi.mock('@/contexts/AuthContext', () => ({
 }));
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: vi.fn() }) }));
 vi.mock('@/components/assets/AssetUploadModal', () => ({ default: () => null }));
+// Opening a PDF here must not start the real PDF.js (its worker cannot load in jsdom).
+vi.mock('@/components/documents/PdfViewer', () => ({ default: () => null }));
 
 const handout: Asset = {
   id: 'doc-7',
