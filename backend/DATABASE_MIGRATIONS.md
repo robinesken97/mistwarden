@@ -286,6 +286,7 @@ itself like any other: see `20260417000000_migrate_light_bright_dim` above.)
 | `npm run migrate:avatar-scope` | Moves AVATAR assets from GLOBAL to USER scope. | `docker compose exec -u appuser backend node dist/scripts/migrate-avatar-scope.js` |
 | `npm run validate:characters` | Changes nothing. Lists the characters the server would refuse when next saved. See below. | `docker compose exec -u appuser backend node dist/scripts/validate-characters.js` |
 | `npx ts-node src/scripts/backfillCreatureProficiency.ts` | Records which saves and skills each seeded SRD creature is proficient in, worked out from its printed bonuses, and renames Open5e's snake_case skill keys. No bonus changes, and custom creatures are not touched. `--dry-run` reports only; `--verbose` lists each creature. | `docker compose exec -u appuser backend node dist/scripts/backfillCreatureProficiency.js` |
+| `npm run import:starter-music` | Optional. Downloads the starter music pack (CC BY 4.0 tracks) into the global audio library; `--campaign <id>` also makes one playlist per mood there and sets it on the campaign's moods; `--dry-run` reports only. See [DEPLOYMENT.md](../docs/DEPLOYMENT.md#optional-starter-music-pack). | `docker compose exec -u appuser backend node dist/scripts/import-starter-music.js` |
 
 The `npm run` forms run the TypeScript source and need a development checkout.
 In the production image, which has no source and no `ts-node`, run the compiled

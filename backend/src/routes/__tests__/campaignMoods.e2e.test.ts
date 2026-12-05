@@ -13,7 +13,7 @@ import { createTestApp } from '../../__tests__/helpers/test-app';
 import { prisma, createTestUser, createTestCampaign, cleanupUsers, cleanupCampaigns, TEST_PASSWORD } from '../../__tests__/helpers/db';
 import { setSocketInstance } from '../../websocket/utils';
 import { activateMood, type NowPlaying } from '../../services/nowPlaying';
-import { STARTER_MOODS } from '../campaignMoods';
+import { STARTER_MOODS } from '../../services/starterMoods';
 
 jest.setTimeout(30000);
 

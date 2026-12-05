@@ -16,14 +16,15 @@ This guide covers deploying Mistwarden to a **production server** using Docker C
 6. [Manual Deployment](#manual-deployment)
 7. [Environment Configuration](#environment-configuration)
 8. [File Storage](#file-storage)
-9. [Per-User Permissions](#per-user-permissions)
-10. [Database Backups](#database-backups)
-11. [Monitoring and Logs](#monitoring-and-logs)
-12. [Troubleshooting](#troubleshooting)
-13. [Updating Mistwarden](#updating-mistwarden)
-14. [Hardening Checklist](#hardening-checklist)
-15. [Cloudflare Tunnel (Recommended for Public Instances)](#cloudflare-tunnel-recommended-for-public-instances)
-16. [The API Documentation](#the-api-documentation)
+9. [Optional: Starter Music Pack](#optional-starter-music-pack)
+10. [Per-User Permissions](#per-user-permissions)
+11. [Database Backups](#database-backups)
+12. [Monitoring and Logs](#monitoring-and-logs)
+13. [Troubleshooting](#troubleshooting)
+14. [Updating Mistwarden](#updating-mistwarden)
+15. [Hardening Checklist](#hardening-checklist)
+16. [Cloudflare Tunnel (Recommended for Public Instances)](#cloudflare-tunnel-recommended-for-public-instances)
+17. [The API Documentation](#the-api-documentation)
 
 ---
 
@@ -34,7 +35,7 @@ This guide covers deploying Mistwarden to a **production server** using Docker C
 - A domain name pointing to your server's IP (optional for LAN-only use)
 - At least 1 GB RAM; 2 GB recommended for comfortable operation
 
-Once it is built, Mistwarden needs no internet access to run, and visitors' browsers contact no site but yours: the pages, pictures and fonts all come from your own server. Building the images downloads software, and the Creature Library's **Import 5E SRD** button fetches the creatures from Open5e (api.open5e.com) when an administrator presses it; email is sent only through the SMTP server you configure.
+Once it is built, Mistwarden needs no internet access to run, and visitors' browsers contact no site but yours: the pages, pictures and fonts all come from your own server. Building the images downloads software, and the Creature Library's **Import 5E SRD** button fetches the creatures from Open5e (api.open5e.com) when an administrator presses it, and the optional [starter music pack](#optional-starter-music-pack) downloads its tracks from incompetech.com when an administrator runs its import; email is sent only through the SMTP server you configure.
 
 ---
 
@@ -1233,6 +1234,32 @@ Because a backup holds every credential on the instance, the backend keeps the f
 If the backend is stopped part-way through a backup or a restore (killed, or the machine loses power), its temporary folder (`mistwarden-db-…` or `mistwarden-restore-…`; `cozyvtt-…` before the rename) is left behind. On Docker, the backend's `/tmp` is a volume of its own, `backend_tmp`, which outlives the container, and the backend removes such a folder each time it starts, for example with `docker compose restart backend`. On a manual install it stays until you delete it.
 
 For large or multi-server deployments, consider mounting an S3-compatible object store (MinIO, AWS S3) as a FUSE filesystem at `backend/uploads/`. No code changes required.
+
+---
+
+## Optional: Starter Music Pack
+
+Mistwarden can import a starter pack of mood music for the Atmosphere panel: CC BY 4.0 tracks by Kevin MacLeod from incompetech.com, grouped into moods (Crypt, Misty Forest, Haunted House, Thunderstorm, Tavern, Campfire). Nothing is installed unless you run the import. The repository and the images hold only the list of tracks (`backend/src/scripts/starter-music.json`: titles, source addresses, licence); the import downloads the MP3s from incompetech.com when you run it, so the server needs internet access for that run only.
+
+What the import does:
+
+- Each track becomes an audio asset in the **global** library, owned by no account, so every GM on the instance can play it in any of their campaigns and put it in playlists. Only an administrator can rename or delete it.
+- Each track is checked as an audio upload is: no larger than `MAX_AUDIO_SIZE_MB` (see [Upload Size Limits](#upload-size-limits)), and its bytes must be an MP3. A track that fails is listed and left out; the others are imported.
+- Each track's description is the credit its licence asks for, for example `Magic Forest Kevin MacLeod (incompetech.com) Licensed under Creative Commons: By Attribution 4.0 https://creativecommons.org/licenses/by/4.0/`. The Library's details panel shows it. Keep it there if you play the music outside your table, for example in a stream or a recording.
+- With `--campaign <campaignId>`, it also makes one playlist per mood in that campaign, named after the mood, and sets it on the campaign's mood of the same name (**Atmosphere › Moods**), so tapping **Crypt** plays the Crypt tracks. A mood that already has a playlist keeps it; a campaign that never had its starter moods gets them first. A mood none of whose tracks could be imported is left without a playlist, and the import says so. Playlists belong to a campaign, so run it once for each campaign that should have them; the tracks are downloaded only the first time. The campaign's id is the last part of its address (`/campaigns/<campaignId>`). A GM page that is open sees the new playlists after a reload.
+- Running it again is harmless: a track already imported is not downloaded again, an existing playlist of a mood's name only gets the tracks it lacks, a mood's playlist is set only where it has none, and a track that failed before is tried again.
+
+```bash
+# See what it would download and create, without downloading or writing anything
+docker compose exec -u appuser backend node dist/scripts/import-starter-music.js --dry-run --campaign <campaignId>
+
+# Import the tracks, and make the mood playlists in that campaign
+docker compose exec -u appuser backend node dist/scripts/import-starter-music.js --campaign <campaignId>
+```
+
+Leave out `--campaign <campaignId>` to import the tracks only. Without Docker, run the same commands from the `backend` folder, without `docker compose exec -u appuser backend`; in a development checkout, `npm run import:starter-music -- --dry-run` works too. It ends with an error status if any track was not imported.
+
+To remove the pack, delete its tracks in the Library: they carry the tag `starter-music`.
 
 ---
 

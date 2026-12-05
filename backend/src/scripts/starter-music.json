@@ -1,0 +1,186 @@
+{
+  "about": "Metadata only: the importer downloads each MP3 from its source at run time; no audio is kept in this repository. Every track is by Kevin MacLeod, from the incompetech.com catalog, under CC BY 4.0, checked 2026-12-05 against the catalog (pieces.json, whose page states CC BY 4.0 for every entry).",
+  "checked": "2026-12-05",
+  "moods": [
+    {
+      "name": "Crypt",
+      "tracks": [
+        {
+          "title": "Ossuary 1 - A Beginning",
+          "mp3Url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Ossuary%201%20-%20A%20Beginning.mp3",
+          "durationSeconds": 188,
+          "license": "CC-BY-4.0"
+        },
+        {
+          "title": "Ossuary 6 - Air",
+          "mp3Url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Ossuary%206%20-%20Air.mp3",
+          "durationSeconds": 250,
+          "license": "CC-BY-4.0"
+        },
+        {
+          "title": "Echoes of Time",
+          "mp3Url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Echoes%20of%20Time.mp3",
+          "durationSeconds": 285,
+          "license": "CC-BY-4.0"
+        },
+        {
+          "title": "Lightless Dawn",
+          "mp3Url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Lightless%20Dawn.mp3",
+          "durationSeconds": 380,
+          "license": "CC-BY-4.0"
+        },
+        {
+          "title": "Cryptic Sorrow",
+          "mp3Url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Cryptic%20Sorrow.mp3",
+          "durationSeconds": 480,
+          "license": "CC-BY-4.0"
+        }
+      ]
+    },
+    {
+      "name": "Misty Forest",
+      "tracks": [
+        {
+          "title": "Magic Forest",
+          "mp3Url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Magic%20Forest.mp3",
+          "durationSeconds": 260,
+          "license": "CC-BY-4.0"
+        },
+        {
+          "title": "Willow and the Light",
+          "mp3Url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Willow%20and%20the%20Light.mp3",
+          "durationSeconds": 192,
+          "license": "CC-BY-4.0"
+        },
+        {
+          "title": "Ascending the Vale",
+          "mp3Url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Ascending%20the%20Vale.mp3",
+          "durationSeconds": 248,
+          "license": "CC-BY-4.0"
+        },
+        {
+          "title": "Spellbound",
+          "mp3Url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Spellbound.mp3",
+          "durationSeconds": 230,
+          "license": "CC-BY-4.0"
+        }
+      ]
+    },
+    {
+      "name": "Haunted House",
+      "tracks": [
+        {
+          "title": "Anxiety",
+          "mp3Url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Anxiety.mp3",
+          "durationSeconds": 111,
+          "license": "CC-BY-4.0"
+        },
+        {
+          "title": "Unease",
+          "mp3Url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Unease%20Piano.mp3",
+          "durationSeconds": 88,
+          "license": "CC-BY-4.0"
+        },
+        {
+          "title": "Dreamlike",
+          "mp3Url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Dreamlike.mp3",
+          "durationSeconds": 99,
+          "license": "CC-BY-4.0"
+        },
+        {
+          "title": "Dark Walk",
+          "mp3Url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Dark%20Walk.mp3",
+          "durationSeconds": 86,
+          "license": "CC-BY-4.0"
+        },
+        {
+          "title": "Bump in the Night",
+          "mp3Url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Bump%20in%20the%20Night.mp3",
+          "durationSeconds": 112,
+          "license": "CC-BY-4.0"
+        }
+      ]
+    },
+    {
+      "name": "Thunderstorm",
+      "tracks": [
+        {
+          "title": "Stormfront",
+          "mp3Url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Stormfront.mp3",
+          "durationSeconds": 334,
+          "license": "CC-BY-4.0"
+        },
+        {
+          "title": "Thunder Dreams",
+          "mp3Url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Thunder%20Dreams.mp3",
+          "durationSeconds": 230,
+          "license": "CC-BY-4.0"
+        },
+        {
+          "title": "Thunderhead",
+          "mp3Url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Thunderhead.mp3",
+          "durationSeconds": 175,
+          "license": "CC-BY-4.0"
+        },
+        {
+          "title": "Crusade",
+          "mp3Url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Crusade.mp3",
+          "durationSeconds": 199,
+          "license": "CC-BY-4.0"
+        }
+      ]
+    },
+    {
+      "name": "Tavern",
+      "tracks": [
+        {
+          "title": "The Britons",
+          "mp3Url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/The%20Britons.mp3",
+          "durationSeconds": 307,
+          "license": "CC-BY-4.0"
+        },
+        {
+          "title": "Minstrel Guild",
+          "mp3Url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Minstrel%20Guild.mp3",
+          "durationSeconds": 186,
+          "license": "CC-BY-4.0"
+        },
+        {
+          "title": "Celtic Impulse",
+          "mp3Url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Celtic%20Impulse.mp3",
+          "durationSeconds": 158,
+          "license": "CC-BY-4.0"
+        },
+        {
+          "title": "Achaidh Cheide",
+          "mp3Url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Achaidh%20Cheide.mp3",
+          "durationSeconds": 134,
+          "license": "CC-BY-4.0"
+        }
+      ]
+    },
+    {
+      "name": "Campfire",
+      "tracks": [
+        {
+          "title": "Midnight Tale",
+          "mp3Url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Midnight%20Tale.mp3",
+          "durationSeconds": 162,
+          "license": "CC-BY-4.0"
+        },
+        {
+          "title": "Teller of the Tales",
+          "mp3Url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Teller%20of%20the%20Tales.mp3",
+          "durationSeconds": 212,
+          "license": "CC-BY-4.0"
+        },
+        {
+          "title": "Healing",
+          "mp3Url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Healing.mp3",
+          "durationSeconds": 520,
+          "license": "CC-BY-4.0"
+        }
+      ]
+    }
+  ]
+}
