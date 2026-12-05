@@ -33,7 +33,7 @@ import RemoveTokenDialog from './RemoveTokenDialog';
 import FramedPicture from '@/components/assets/FramedPicture';
 import ScenesMenu from './ScenesMenu';
 import type { MenuItem } from '@/components/ui/menu';
-import { useCoarsePointer } from '@/hooks/useMediaQuery';
+import { cn } from '@/utils/cn';
 
 // ============================================
 // Props
@@ -78,8 +78,6 @@ function TokenRow({ token, campaignId, mapId, onEditToken }: TokenRowProps) {
   const [isDuplicating, setIsDuplicating] = useState(false);
   // Set while the Remove confirmation is open.
   const [confirmingRemove, setConfirmingRemove] = useState(false);
-  // On a touch screen five 44-pixel actions do not fit beside the name: they go into one ⋯ menu.
-  const coarse = useCoarsePointer();
 
 
   const handleDuplicate = useCallback(async () => {
@@ -179,86 +177,21 @@ function TokenRow({ token, campaignId, mapId, onEditToken }: TokenRowProps) {
         )}
       </div>
 
-      {coarse ? (
-        <ScenesMenu
-          label={`Actions for ${token.name}`}
-          sheetTitle={token.name}
-          title={`Actions for ${token.name}`}
-          items={menuItems}
-          buttonClassName="-mr-2 inline-flex size-11 shrink-0 items-center justify-center rounded-xl text-ink-muted hover:bg-ink/5 hover:text-ink focus-visible:outline-2 focus-visible:outline-brand aria-expanded:bg-brand/20 aria-expanded:text-brand-ink"
-        >
-          {isDeleting || isDuplicating ? <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" /> : <Ellipsis className="w-5 h-5" aria-hidden="true" />}
-        </ScenesMenu>
-      ) : (
-        <>
-      {/* Actions — shown on hover, while one has keyboard focus, and always on a
-          screen with no hover (touch), where they would otherwise be tappable
-          before they could be seen. */}
-      <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity shrink-0">
-        {/* Edit — every token type */}
-        {onEditToken && (
-          <button
-            onClick={() => onEditToken(token)}
-            title="Edit token"
-            aria-label={`Edit ${token.name}`}
-            className="p-1.5 touch-target inline-flex items-center justify-center rounded-sm hover:bg-moss-green/10 text-brand-ink transition-colors"
-          >
-            <Edit2 className="w-3.5 h-3.5" />
-          </button>
+      {/* Every action in one framed ⋯, as a popover with a mouse and a sheet on a touch screen: five icons
+          beside the name cut it short, and wrapped under it they made a second, sparse row per token. */}
+      <ScenesMenu
+        label={`Actions for ${token.name}`}
+        sheetTitle={token.name}
+        title={`Actions for ${token.name}`}
+        items={menuItems}
+        buttonClassName={cn(
+          'touch-hit inline-flex size-8 pointer-coarse:size-9 shrink-0 items-center justify-center rounded-[10px] border border-ink/20 text-warm-gray',
+          'hover:bg-warm-amber/10 hover:text-accent-ink focus-visible:outline-2 focus-visible:outline-brand',
+          'aria-expanded:border-brand aria-expanded:bg-brand/15 aria-expanded:text-brand-ink',
         )}
-
-        {/* Toggle visibility */}
-        <button
-          onClick={handleToggleVisible}
-          title={token.visible ? 'Hide from players' : 'Show to players'}
-          aria-label={token.visible ? `Hide ${token.name} from players` : `Show ${token.name} to players`}
-          className="p-1.5 touch-target inline-flex items-center justify-center rounded-sm hover:bg-moss-green/10 text-stone-gray transition-colors"
-        >
-          {token.visible ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-        </button>
-
-        {/* Obscure / reveal identity */}
-        <button
-          onClick={handleToggleObscured}
-          title={token.obscured ? 'Reveal identity' : 'Obscure identity'}
-          aria-label={token.obscured ? `Reveal identity of ${token.name}` : `Obscure identity of ${token.name}`}
-          className={`p-1.5 touch-target inline-flex items-center justify-center rounded-sm hover:bg-moss-green/10 transition-colors ${token.obscured ? 'text-brand-ink' : 'text-stone-gray'}`}
-        >
-          <HelpCircle className="w-3.5 h-3.5" />
-        </button>
-
-        {/* Duplicate */}
-        <button
-          onClick={handleDuplicate}
-          disabled={isDuplicating}
-          title="Duplicate token"
-          aria-label={`Duplicate ${token.name}`}
-          className="p-1.5 touch-target inline-flex items-center justify-center rounded-sm hover:bg-moss-green/10 text-stone-gray transition-colors disabled:opacity-40"
-        >
-          {isDuplicating ? (
-            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-          ) : (
-            <Copy className="w-3.5 h-3.5" />
-          )}
-        </button>
-
-        {/* Remove */}
-        <button
-          onClick={() => setConfirmingRemove(true)}
-          disabled={isDeleting}
-          title="Remove from map"
-          aria-label={`Remove ${token.name} from map`}
-          className="p-1.5 touch-target inline-flex items-center justify-center rounded-sm hover:bg-danger/10 text-danger-ink hover:text-danger-ink transition-colors disabled:opacity-40"
-        >
-          {isDeleting ? (
-            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-          ) : (
-            <Trash2 className="w-3.5 h-3.5" />
-          )}
-        </button>
-      </div>
-        </>
-      )}
+      >
+        {isDeleting || isDuplicating ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <Ellipsis className="size-4" aria-hidden="true" />}
+      </ScenesMenu>
 
       <RemoveTokenDialog
         token={confirmingRemove ? token : null}
