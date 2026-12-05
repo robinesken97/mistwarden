@@ -184,6 +184,19 @@ const conditionsSchema = z.object({
   temporaryInsanity: z.boolean().optional(),
 });
 
+/**
+ * Mistwarden, 2026-12-05: the name the token editor lists each condition
+ * under (HORROR_D100_CONDITIONS in frontend/src/utils/conditions.ts), in its
+ * order, so a token linked to the character carries the sheet's ticks by name
+ * (utils/sheetConditions.ts). A test holds the two lists to the same names.
+ */
+export const HORROR_D100_CONDITION_LABELS = [
+  { key: 'majorWound', label: 'Major Wound' },
+  { key: 'dying', label: 'Dying' },
+  { key: 'unconscious', label: 'Unconscious' },
+  { key: 'temporaryInsanity', label: 'Temporary Insanity' },
+] as const satisfies readonly { key: keyof z.infer<typeof conditionsSchema>; label: string }[];
+
 /** A possession. */
 const possessionSchema = z.object({
   name: shortText.min(1),

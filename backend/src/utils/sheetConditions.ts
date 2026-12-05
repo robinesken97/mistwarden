@@ -1,0 +1,216 @@
+// Added for Mistwarden on 2026-12-05.
+/**
+ * A token linked to a character carries the conditions the character's sheet
+ * records, and the sheet is where they are kept.
+ *
+ * A player character had two lists that never met: the token's `conditions`,
+ * drawn as badges on the map, and the sheet's, which the rules read (Poisoned
+ * and exhaustion cancel advantage on initiative). A player ticking Poisoned
+ * showed nothing on the map; the GM marking it on the token left the sheet
+ * wrong. Now, for a token "coupled" to its sheet:
+ *
+ * - the token's conditions are the sheet's, then the token's own others (5E
+ *   effects such as Blessed, and conditions typed by hand), which the sheet
+ *   cannot hold;
+ * - a change to a condition the sheet records, made on the token, is written
+ *   to the sheet, under the sheet's row lock, in the transaction that writes
+ *   the token (`conditionsThroughSheet`);
+ * - a change on the sheet is written to every token coupled to it
+ *   (`tokensFollowSheetConditions`).
+ *
+ * The token keeps a copy rather than being worked out each time it is sent,
+ * as it keeps a copy of the character's picture and darkvision: tokens leave
+ * the server by many paths, each filtering them per recipient, and a copy
+ * goes through all of them as any other field does, hidden, obscured and
+ * out-of-sight tokens included.
+ *
+ * Coupled: the token names a 5E or Horror d100 character of the map's own
+ * campaign whose owner is still a member (characterInCampaign). Any other
+ * token keeps its conditions as before. Fantasy d20 sheets keep conditions as
+ * free text the token editor does not list, so they are not coupled.
+ */
+
+import type { Character, Prisma } from '@prisma/client';
+import { prisma } from '../config/database';
+import { sheetAsRead } from '../legacy/sheetConversion';
+import { HORROR_D100_CONDITION_LABELS } from '../validators/game-systems/horrorD100Sheet.schema';
+import { characterInCampaign } from './characterCampaign';
+import { withMapsLocked } from './mapTokens';
+import { readJsonObject, readTokens, toJson } from './prisma-json';
+
+/**
+ * The fifteen 5E conditions, as the token editor lists them
+ * (FIFTH_EDITION_CONDITIONS in frontend/src/utils/conditions.ts; a test holds
+ * the two to the same names). The sheet ticks fourteen of them by name in
+ * lower case and keeps exhaustion as a level, which a token shows as Exhausted.
+ * Rules reference: SRD 5.1, "Appendix PH-A: Conditions".
+ */
+export const FIFTH_EDITION_CONDITIONS: readonly string[] = [
+  'Blinded', 'Charmed', 'Deafened', 'Exhausted', 'Frightened', 'Grappled', 'Incapacitated', 'Invisible',
+  'Paralyzed', 'Petrified', 'Poisoned', 'Prone', 'Restrained', 'Stunned', 'Unconscious',
+];
+
+const EXHAUSTED = 'exhausted';
+
+/** A condition's name however it was typed: trimmed, lower case, straight apostrophes (as conditionKey in the frontend). */
+const keyOf = (name: string): string => name.trim().toLowerCase().replace(/[‘’ʼ]/g, "'");
+
+/** The conditions a sheet of this system records, as listed, or null for a system whose sheet is not coupled. */
+function listed(gameSystem: string | null): readonly string[] | null {
+  if (gameSystem === 'FIFTH_EDITION') return FIFTH_EDITION_CONDITIONS;
+  if (gameSystem === 'HORROR_D100') return HORROR_D100_CONDITION_LABELS.map((c) => c.label);
+  return null;
+}
+
+/** Whether a token linked to a character of this system follows its sheet's conditions. */
+export function sheetHasConditions(gameSystem: string | null): boolean {
+  return listed(gameSystem) !== null;
+}
+
+/** The listed conditions the sheet records, in the list's order. */
+export function sheetConditions(gameSystem: string | null, data: unknown): string[] {
+  const sheet = readJsonObject(data as Prisma.JsonValue) ?? {};
+  if (gameSystem === 'FIFTH_EDITION') {
+    const ticked = new Set((Array.isArray(sheet.conditions) ? sheet.conditions : []).filter((c): c is string => typeof c === 'string').map(keyOf));
+    // A sheet saved before exhaustion had levels can still hold 'exhausted' among its conditions.
+    const exhausted = (typeof sheet.exhaustionLevel === 'number' && sheet.exhaustionLevel > 0) || ticked.has(EXHAUSTED);
+    return FIFTH_EDITION_CONDITIONS.filter((name) => (keyOf(name) === EXHAUSTED ? exhausted : ticked.has(keyOf(name))));
+  }
+  if (gameSystem === 'HORROR_D100') {
+    const ticked = readJsonObject(sheet.conditions as Prisma.JsonValue) ?? {};
+    return HORROR_D100_CONDITION_LABELS.filter((c) => ticked[c.key] === true).map((c) => c.label);
+  }
+  return [];
+}
+
+/** Of a token's conditions, those the sheet records (as listed, once each) and the others, as they are. */
+export function splitConditions(gameSystem: string | null, conditions: readonly string[]): { known: string[]; others: string[] } {
+  const byKey = new Map((listed(gameSystem) ?? []).map((name) => [keyOf(name), name]));
+  const known = new Set<string>();
+  const others: string[] = [];
+  for (const condition of conditions) {
+    const name = byKey.get(keyOf(condition));
+    if (name) known.add(name);
+    else others.push(condition);
+  }
+  return { known: [...known], others };
+}
+
+/** Whether two lists hold the same conditions, whatever their order. */
+export function sameConditions(a: readonly string[], b: readonly string[]): boolean {
+  const set = new Set(a);
+  return set.size === new Set(b).size && b.every((c) => set.has(c));
+}
+
+/** The token's conditions as its sheet has them: the sheet's, then the token's own others. */
+export function tokenConditionsFor(gameSystem: string | null, sheet: unknown, tokenConditions: readonly string[]): string[] {
+  return [...sheetConditions(gameSystem, sheet), ...splitConditions(gameSystem, tokenConditions).others];
+}
+
+/**
+ * The sheet with exactly `known` (listed names) as its conditions, and
+ * everything else on it as it was. In 5E, Exhausted is the exhaustion level:
+ * marked on a sheet at level 0 it becomes level 1, taken off it becomes 0, and
+ * a sheet already at a level keeps it.
+ */
+export function sheetWithConditions(gameSystem: string | null, data: unknown, known: readonly string[]): Record<string, unknown> {
+  const sheet = { ...(readJsonObject(data as Prisma.JsonValue) ?? {}) };
+  const wanted = new Set(known.map(keyOf));
+  if (gameSystem === 'FIFTH_EDITION') {
+    const sheetKnown = new Set(FIFTH_EDITION_CONDITIONS.map(keyOf));
+    const kept = (Array.isArray(sheet.conditions) ? sheet.conditions : []).filter((c) => typeof c !== 'string' || !sheetKnown.has(keyOf(c)));
+    sheet.conditions = [...kept, ...FIFTH_EDITION_CONDITIONS.map(keyOf).filter((key) => key !== EXHAUSTED && wanted.has(key))];
+    const level = typeof sheet.exhaustionLevel === 'number' ? sheet.exhaustionLevel : 0;
+    if (wanted.has(EXHAUSTED) && !(level > 0)) sheet.exhaustionLevel = 1;
+    if (!wanted.has(EXHAUSTED) && level > 0) sheet.exhaustionLevel = 0;
+  } else if (gameSystem === 'HORROR_D100') {
+    const ticked = { ...(readJsonObject(sheet.conditions as Prisma.JsonValue) ?? {}) };
+    for (const { key, label } of HORROR_D100_CONDITION_LABELS) ticked[key] = wanted.has(keyOf(label));
+    sheet.conditions = ticked;
+  }
+  return sheet;
+}
+
+/** What a coupled token needs of its character. */
+export type CoupledCharacter = Pick<Character, 'id' | 'userId' | 'campaignId' | 'gameSystem'>;
+
+/** The character a token in `campaignId` is coupled to (see the top of this file), or null. */
+export async function coupledCharacter(characterId: string | null | undefined, campaignId: string): Promise<CoupledCharacter | null> {
+  if (!characterId) return null;
+  const character = await prisma.character.findUnique({
+    where: { id: characterId },
+    select: { id: true, userId: true, campaignId: true, gameSystem: true },
+  });
+  if (!character || !sheetHasConditions(character.gameSystem)) return null;
+  return (await characterInCampaign(character, campaignId)) ? character : null;
+}
+
+/**
+ * Inside a map write's transaction: the conditions a coupled token is to
+ * carry when `requested` is written to it, with the sheet made to record the
+ * listed ones among them first, under the sheet's row lock. `merge` keeps
+ * what the sheet already records as well (a new token must not clear its
+ * sheet). Refused, and nothing written, when the sheet would change and
+ * `maySetSheet` is false: who may change a sheet's conditions is who may
+ * change the sheet, the owner and the GM.
+ */
+export async function conditionsThroughSheet(
+  tx: Prisma.TransactionClient,
+  character: CoupledCharacter,
+  requested: readonly string[],
+  options: { merge?: boolean; maySetSheet: boolean }
+): Promise<{ conditions: string[]; written: Character | null } | { refused: true }> {
+  await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${character.id} FOR UPDATE`;
+  const fresh = await tx.character.findUniqueOrThrow({ where: { id: character.id }, select: { data: true } });
+  // A Horror d100 sheet still in the shape before 1.7.0 is converted, and stored converted.
+  const sheet = sheetAsRead(character.gameSystem, fresh.data);
+  const before = sheetConditions(character.gameSystem, sheet);
+  const { known, others } = splitConditions(character.gameSystem, requested);
+  const wanted = options.merge ? [...new Set([...before, ...known])] : known;
+  if (sameConditions(before, wanted)) return { conditions: [...before, ...others], written: null };
+  if (!options.maySetSheet) return { refused: true };
+  const data = sheetWithConditions(character.gameSystem, sheet, wanted);
+  const written = await tx.character.update({ where: { id: character.id }, data: { data: toJson(data) } });
+  return { conditions: [...sheetConditions(character.gameSystem, data), ...others], written };
+}
+
+/**
+ * After a character's sheet changed: every token coupled to it, on each map
+ * of its campaign, carries the sheet's conditions as they are now, each map
+ * rewritten under its lock with the sheet read afresh there. Answers the ids
+ * of the maps written; the caller tells the table (`tokensChanged`).
+ */
+export async function tokensFollowSheetConditions(characterId: string): Promise<string[]> {
+  const character = await prisma.character.findUnique({
+    where: { id: characterId },
+    select: { id: true, userId: true, campaignId: true, gameSystem: true },
+  });
+  if (!character?.campaignId || !sheetHasConditions(character.gameSystem)) return [];
+  if (!(await characterInCampaign(character, character.campaignId))) return [];
+  const maps = await prisma.$queryRaw<Array<{ id: string }>>`
+    SELECT id FROM "Map"
+    WHERE "campaignId" = ${character.campaignId} AND tokens @> ${JSON.stringify([{ characterId }])}::jsonb
+  `;
+  const written: string[] = [];
+  for (const { id } of maps) {
+    const changed = await withMapsLocked([id], async (tx) => {
+      const map = await tx.map.findUniqueOrThrow({ where: { id }, select: { tokens: true } });
+      const fresh = await tx.character.findUnique({ where: { id: characterId }, select: { data: true } });
+      if (!fresh) return false;
+      const sheet = sheetAsRead(character.gameSystem, fresh.data);
+      let any = false;
+      const tokens = readTokens(map.tokens).map((token) => {
+        if (token?.characterId !== characterId) return token;
+        const conditions = Array.isArray(token.conditions) ? token.conditions : [];
+        const next = tokenConditionsFor(character.gameSystem, sheet, conditions);
+        if (sameConditions(conditions, next)) return token;
+        any = true;
+        return { ...token, conditions: next };
+      });
+      if (any) await tx.map.update({ where: { id }, data: { tokens: toJson(tokens) } });
+      return any;
+    });
+    if (changed) written.push(id);
+  }
+  return written;
+}

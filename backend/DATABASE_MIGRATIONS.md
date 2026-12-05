@@ -259,6 +259,16 @@ about; the list is not exhaustive.
   `20261124120000_mistwarden_defaults`. A name the admin chose stays.
   `src/__tests__/mistwardenNamesMigration.test.ts` checks both, and that a
   second run changes nothing.
+- `20261205160000_token_conditions_follow_sheet` - Brings a token's conditions
+  and its character sheet's together once, as the app keeps them from now on
+  (`src/utils/sheetConditions.ts`). For each token bound to a 5E or Horror
+  d100 character of the map's own campaign whose owner is still a member, the
+  sheet takes every listed condition the token carries (a 5E `Exhausted` as
+  `exhaustionLevel` 1 on a sheet with none), then the token takes every listed
+  condition the sheet records, after its own. Nothing is removed from either.
+  Going back to an earlier release keeps the merged lists, which it reads as
+  before. `src/__tests__/tokenConditionsFollowSheetMigration.test.ts` checks
+  it, and that a second run changes nothing.
 
 ## Data migrations (one-off scripts)
 

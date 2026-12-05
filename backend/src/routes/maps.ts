@@ -15,7 +15,8 @@ import {
   lightListChangeReachesPlayers, lightReachesPlayers, lightRemovalSentTo, lightsReplacedSentTo, lightsSentTo, MAP_SELECT_SENT_TO_EVERYONE,
   wallChangeReachesPlayers, wallChangeSentTo, wallListChangeReachesPlayers, wallSentTo, wallsReplacedSentTo, wallsSentTo,
 } from '../utils/spirit-layer';
-import { emitToMapReaders, emitToMapReadersAs, getSocketInstance } from '../websocket/utils';
+import { bestEffort, emitCharacterUpdated, emitToMapReaders, emitToMapReadersAs, getSocketInstance } from '../websocket/utils';
+import { coupledCharacter, conditionsThroughSheet, tokensFollowSheetConditions } from '../utils/sheetConditions';
 import { normalizeAssetUrl, extractAssetId } from '../utils/asset-urls';
 import { storedFilePath } from '../utils/storedPath';
 import { inBackgroundAfter } from '../utils/backgroundWork';
@@ -55,7 +56,7 @@ import { areasFor, resendAreas, scaleAreas, addArea, removeArea, clearAreas, ARE
 import { AreaAddEventSchema, AreaRemoveEventSchema, AreaClearEventSchema, AREA_SHARE_FULL } from '../validators/areas';
 import { resetExploration } from '../websocket/handlers/exploration';
 import { gmActionLimiter } from '../middleware/gmActionLimiter';
-import { Prisma, type Map as MapRow } from '@prisma/client';
+import { Prisma, type Character, type Map as MapRow } from '@prisma/client';
 import { cellOnMap, isHexGrid } from '../utils/tokenCentre';
 import { loadFogState, applyWsFogOperation, broadcastFogState, type Token, broadcastMapData, resendSightAfterChange, fogFits, FogTooLargeError } from '../websocket/shared';
 import { FolderOrderSchema, FolderPlaceSchema } from '../validators/folders';
@@ -278,6 +279,25 @@ function resendSoonIfCurrent(campaignId: string, mapId: string): void {
     }
   });
 }
+
+/**
+ * Mistwarden, 2026-12-05: a token write that changed its character's sheet
+ * (conditionsThroughSheet) has the sheet's other tokens follow it and tells
+ * the table: an open sheet reloads, and a page refetches its map when another
+ * token changed (utils/sheetConditions.ts). The writes stand if this fails.
+ */
+async function afterSheetConditions(campaignId: string, sheet: Character, userId: string): Promise<void> {
+  await bestEffort('A sheet\'s conditions passed on from a token', async () => {
+    const others = await tokensFollowSheetConditions(sheet.id);
+    // The map on screen goes out again if one of them is on it.
+    for (const mapId of others) resendSoonIfCurrent(campaignId, mapId);
+    await emitCharacterUpdated(campaignId, sheet, { characterId: sheet.id, userId, tokensChanged: others.length > 0 });
+    if (others.length > 0) await resendInitiative(campaignId);
+  });
+}
+
+/** Refused a player changing, on a token they control, the conditions of a sheet that is not theirs. */
+const NOT_YOUR_SHEET_CONDITIONS = 'Only the character\'s owner or the GM can change the conditions its sheet records';
 
 // The token shape lives in websocket/shared.ts — see the note there on why this
 // file no longer keeps its own copy.
@@ -1924,6 +1944,10 @@ router.post('/:id/tokens', campaignGM, async (req: AuthenticatedRequest, res: Re
       revealedTo: await playersAmong(campaignId, shapes.value.revealedTo ?? []),
     };
 
+    // A token coupled to its character's sheet carries the sheet's
+    // conditions as well as any sent (utils/sheetConditions.ts).
+    const coupled = await coupledCharacter(characterId, campaignId);
+
     // Appended under the map's lock, to the list as it is then: another
     // write landing between this route's read and its write used to be lost.
     // The token limit is counted there too, so two adds at once cannot both
@@ -1932,7 +1956,7 @@ router.post('/:id/tokens', campaignGM, async (req: AuthenticatedRequest, res: Re
     // footprint is kept on the map, as the client keeps it on a move:
     // placing from a library puts a token at the map's centre, so a large
     // creature on a small map would otherwise hang off the far edge.
-    const appended = await withMapsLocked([mapId], async (tx): Promise<LockedEdit<{ map: MapRow; token: typeof newToken }>> => {
+    const appended = await withMapsLocked([mapId], async (tx): Promise<LockedEdit<{ map: MapRow; token: typeof newToken; sheet: Character | null }>> => {
       const fresh = await tx.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true, snapTokens: true, ...GRID_FRAME_SELECT } });
       if (!isWholeCell(requested) && !mayPlaceFreely('GM', fresh)) {
         return { status: 400, error: 'Validation Error', message: WHOLE_SQUARES_MESSAGE };
@@ -1950,12 +1974,20 @@ router.post('/:id/tokens', campaignGM, async (req: AuthenticatedRequest, res: Re
       if (tokens.length >= MAP_LIMITS.maxTokens) {
         return { status: 400, error: 'Limit Exceeded', message: tooManyTokensMessage(tokens.length + 1) };
       }
-      const token = { ...newToken, position: roundTokenPosition(clampTokenPosition(requested, size, fresh)) };
-      return { done: { map: await tx.map.update({ where: { id: mapId }, data: { tokens: toJson([...tokens, token]) } }), token } };
+      let sheet: Character | null = null;
+      let conditions = newToken.conditions;
+      if (coupled) {
+        const through = await conditionsThroughSheet(tx, coupled, conditions, { merge: true, maySetSheet: true });
+        if ('refused' in through) return { status: 403, error: 'Forbidden', message: NOT_YOUR_SHEET_CONDITIONS };
+        ({ conditions, written: sheet } = through);
+      }
+      const token = { ...newToken, conditions, position: roundTokenPosition(clampTokenPosition(requested, size, fresh)) };
+      return { done: { map: await tx.map.update({ where: { id: mapId }, data: { tokens: toJson([...tokens, token]) } }), token, sheet } };
     });
     if (!('done' in appended)) return sendRefusal(res, appended);
-    const { map: updatedMap, token: addedToken } = appended.done;
+    const { map: updatedMap, token: addedToken, sheet: addedToSheet } = appended.done;
     resendSoonIfCurrent(campaignId, mapId);
+    if (addedToSheet) await afterSheetConditions(campaignId, addedToSheet, req.session.userId!);
 
     // A player's spirit-layer token placed on the map the table is on moves
     // them to the spirit plane, which changes what they are sent of the
@@ -2217,7 +2249,10 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     // between this route's read and the lock used to be judged by the old
     // token, leaving it off the map's edge or its metadata written over.
     const requested = shapes.value.position;
-    const written = await withMapsLocked([mapId], async (tx): Promise<LockedEdit<{ token: Token; map: MapRow }>> => {
+    // Conditions sent for a token coupled to its character's sheet are the
+    // sheet's to keep (utils/sheetConditions.ts).
+    const coupled = shapes.value.conditions ? await coupledCharacter(existingToken.characterId, campaignId) : null;
+    const written = await withMapsLocked([mapId], async (tx): Promise<LockedEdit<{ token: Token; map: MapRow; sheet: Character | null }>> => {
       const fresh = await tx.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true, snapTokens: true, ...GRID_FRAME_SELECT } });
       const tokens = readTokens(fresh.tokens);
       const index = tokens.findIndex((t) => t.id === tokenId);
@@ -2251,7 +2286,18 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
         }
       }
 
-      tokens[index] = { ...current, ...changes, ...(metadata && { metadata }) };
+      // A coupled token's listed conditions are its sheet's, which only the
+      // owner or the GM changes; a player controlling the token may still
+      // change its others.
+      let sheet: Character | null = null;
+      let conditions = changes.conditions;
+      if (coupled && conditions && current.characterId === coupled.id) {
+        const through = await conditionsThroughSheet(tx, coupled, conditions, { maySetSheet: isGM || coupled.userId === userId });
+        if ('refused' in through) return { status: 403, error: 'Forbidden', message: NOT_YOUR_SHEET_CONDITIONS };
+        ({ conditions, written: sheet } = through);
+      }
+
+      tokens[index] = { ...current, ...changes, ...(conditions && { conditions }), ...(metadata && { metadata }) };
       let next = tokens;
 
       // Coupling, judged on the list as it is here. The rider is this token,
@@ -2286,11 +2332,12 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
 
       const token = next.find((t) => t.id === tokenId)!;
       const map = await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(next) } });
-      return { done: { token, map } };
+      return { done: { token, map, sheet } };
     });
     if (!('done' in written)) return sendRefusal(res, written);
-    const { token: updatedToken, map: updatedMap } = written.done;
+    const { token: updatedToken, map: updatedMap, sheet: updatedSheet } = written.done;
     resendSoonIfCurrent(campaignId, mapId);
+    if (updatedSheet) await afterSheetConditions(campaignId, updatedSheet, userId);
 
     // A combatant's own change follows the token. A layer, visibility or
     // controller change on any token may move a player between planes,

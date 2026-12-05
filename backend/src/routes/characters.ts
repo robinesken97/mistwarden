@@ -32,6 +32,7 @@ import { readTokens, toJson, readJsonObject, sheetPortrait } from '../utils/pris
 import { extractCharacterHp, sameCharacterHp } from '../utils/characterHp';
 import { migrateLegacySheetFields } from '../utils/sheetFieldMigrations';
 import { withMapsLocked } from '../utils/mapTokens';
+import { sameConditions, sheetConditions, tokensFollowSheetConditions } from '../utils/sheetConditions';
 import { systemsCompatible } from '../utils/gameSystemCompatibility';
 import { holdOwnerCreates } from '../utils/ownerLimit';
 import { getCharacterTemplate } from '../utils/character-templates';
@@ -924,6 +925,25 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
         // The character update itself already succeeded and is what the user
         // asked for; a failure to repaint tokens must not fail the request.
         logger.error('Failed to sync tokens after character update', { err: error });
+      }
+    }
+
+    // Mistwarden, 2026-12-05: a change to the conditions the sheet records
+    // reaches every token coupled to it (utils/sheetConditions.ts), whoever
+    // saved, since the token's are a copy of the sheet's.
+    if (
+      data !== undefined &&
+      updatedCharacter.campaignId &&
+      !sameConditions(sheetConditions(sheetSystem, sheetAsRead(sheetSystem, character.data)), sheetConditions(sheetSystem, updatedCharacter.data))
+    ) {
+      try {
+        if ((await tokensFollowSheetConditions(updatedCharacter.id)).length > 0) {
+          tokensChanged = true;
+          campaignsWithChangedTokens.add(updatedCharacter.campaignId);
+        }
+      } catch (error) {
+        // The sheet is saved, as the token sync above.
+        logger.error('Failed to sync token conditions after character update', { err: error });
       }
     }
 
