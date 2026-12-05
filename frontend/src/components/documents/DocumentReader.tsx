@@ -1,6 +1,7 @@
 // Modified for Mistwarden on 2026-11-24: messages name Mistwarden.
+// Modified for Mistwarden on 2026-12-05: PDFs drawn by PDF.js where the frame shows nothing.
 /**
- * Read a document without leaving CozyVTT.
+ * Read a document without leaving Mistwarden.
  *
  * A full-screen overlay with the document inside it, and a way to open the same
  * file in a new tab for anyone who would rather read on a second monitor while
@@ -8,17 +9,21 @@
  *
  * How each format is shown decides what the browser is trusted with:
  *
- * - **PDF** goes in an <iframe> pointing at the document route, and the browser's
- *   own viewer renders it. The route serves it with a sandbox policy and
- *   sniffing disabled, so the frame has no origin to act in.
+ * - **PDF**, in Firefox on a computer, goes in an <iframe> pointing at the
+ *   document route, and the browser's own viewer renders it. The route serves
+ *   it with a sandbox policy and sniffing disabled, so the frame has no origin
+ *   to act in. Every other browser gets PdfViewer: PDF.js parses the file in
+ *   its worker and paints each page onto a canvas, with no text, annotation
+ *   or form layer and no scripting. If that fails, the PDF is offered in a
+ *   new tab.
  * - **Markdown** is fetched as text and rendered with the app's one Markdown
  *   component, which keeps raw HTML off and strips unsafe links. The server
  *   serves Markdown as text/plain on purpose, so even opened in a new tab it is
  *   shown as text.
  * - **Plain text** is fetched and shown in a <pre>.
  *
- * Nothing here interprets a PDF, and nothing asks the browser to render a
- * document as a page.
+ * Only PDF.js interprets a PDF, and only into pixels; nothing asks the
+ * browser to render a document as a page.
  */
 
 import { useEffect, useState } from 'react';
@@ -26,6 +31,7 @@ import { ExternalLink, FileText, Loader2, Pencil, Save, X } from 'lucide-react';
 import Markdown from '@/components/common/Markdown';
 import { Modal, Button, Textarea } from '@/components/ui';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
+import PdfViewer from './PdfViewer';
 import { apiErrorMessage } from '@/utils/errors';
 import api from '@/services/api';
 import '@/styles/note-markdown.css';
@@ -52,8 +58,8 @@ export function documentFormat(filename: string): DocumentFormat {
  * without allow-same-origin. Chrome and Edge block their viewer there and
  * show a blocked page, Safari shows a blank frame, and phones do not show a
  * PDF inside a page at all. There is nothing to test for, since the frame
- * reports no failure, so this goes by the browser's name. Showing PDFs inside
- * CozyVTT in every browser is planned (docs/FUTURE_FEATURES.md).
+ * reports no failure, so this goes by the browser's name. The others get
+ * PdfViewer.
  */
 export function pdfShowsInFrame(userAgent: string): boolean {
   return /\bFirefox\//.test(userAgent) && !/\b(Mobile|Android|Tablet)\b/.test(userAgent);
@@ -103,6 +109,8 @@ export default function DocumentReader({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  // PdfViewer could not show the PDF; offer it in a new tab instead.
+  const [pdfFailed, setPdfFailed] = useState(false);
 
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
@@ -118,6 +126,7 @@ export default function DocumentReader({
   useEffect(() => {
     setEditing(false);
     setConfirmingDiscard(null);
+    setPdfFailed(false);
     if (!isOpen || !documentId || format === 'pdf') {
       setText(null);
       return;
@@ -268,11 +277,14 @@ export default function DocumentReader({
               disabled={saving}
             />
           </>
-        ) : format === 'pdf' && !pdfShowsInFrame(navigator.userAgent) ? (
+        ) : format === 'pdf' && !pdfShowsInFrame(navigator.userAgent) && !pdfFailed ? (
           /* Where the sandboxed frame shows nothing useful (pdfShowsInFrame),
-             the PDF is offered as a page of its own, which every browser
-             shows. No frame is drawn, so Chrome's blocked page and Safari's
-             blank one never appear. */
+             PDF.js draws the pages. No frame is drawn, so Chrome's blocked
+             page and Safari's blank one never appear. */
+          <PdfViewer url={url} name={name} onFail={() => setPdfFailed(true)} />
+        ) : format === 'pdf' && !pdfShowsInFrame(navigator.userAgent) ? (
+          /* PdfViewer failed: the PDF is offered as a page of its own, which
+             every browser shows. */
           <div className="flex-1 flex flex-col items-center justify-center gap-3 px-6 text-center rounded-lg border border-moss-green/20 bg-parchment/60">
             <FileText className="w-10 h-10 text-ink-secondary" aria-hidden="true" />
             <p className="text-sm text-ink">This browser does not show a PDF inside Mistwarden.</p>
