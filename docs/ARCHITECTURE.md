@@ -246,7 +246,7 @@ src/
 │                      convert at a time, waited for a minute at most;
 │                      horrorD100OldSheet.schema.ts
 │                      describes that old shape, which nothing saves; __fixtures__/ holds old sheets
-├── scripts/           One-off data scripts: sheet and asset migrations, creature seeding
+├── scripts/           One-off data scripts: sheet and asset migrations, creature seeding, the starter music import
 └── types/             Shared TypeScript interfaces
 ```
 
