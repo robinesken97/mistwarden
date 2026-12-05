@@ -341,6 +341,8 @@ describe('token picture framing', () => {
     const tokens = JSON.parse((await h.call('list_tokens', { campaignId: C, mapId: MAP })).text);
     expect(tokens.map((t: { picture: unknown }) => t.picture)).toEqual([null, { assetId: PICTURE, ...framing }]);
     expect(h.sent('GET /api/assets/framing')).toHaveLength(1);
+  });
+});
 
 describe('token vision on or off', () => {
   it('reports it on list_tokens and get_map, on unless the token says false', async () => {
