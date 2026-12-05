@@ -76,7 +76,7 @@ describe('YouTubeSync', () => {
     sync.update(video(), 0);
     player.state = YT_STATE.PLAYING;
     sync.update(video({ version: 6, pausedAt: NOW }), 0);
-    expect(player.calls.at(-1)).toBe('pause');
+    expect(player.calls.slice(-1)[0]).toBe('pause');
     player.state = YT_STATE.PAUSED;
     player.time = 30;
     now = NOW + 60_000;
@@ -87,7 +87,7 @@ describe('YouTubeSync', () => {
     // "Start again": the table is at 0, the player at 29.
     player.state = YT_STATE.PLAYING;
     sync.update(video({ version: 8, startedAt: NOW + 60_000 }), 0);
-    expect(player.calls.at(-1)).toBe('seek 0');
+    expect(player.calls.slice(-1)[0]).toBe('seek 0');
   });
 
   it('moves a video that starts far off once, then not again within the cooldown', () => {
@@ -96,7 +96,7 @@ describe('YouTubeSync', () => {
     sync.update(video(), 0);
     player.time = 24; // landed on a keyframe 6 s early
     sync.stateChanged(YT_STATE.PLAYING);
-    expect(player.calls.at(-1)).toBe('seek 30');
+    expect(player.calls.slice(-1)[0]).toBe('seek 30');
     player.time = 25;
     sync.stateChanged(YT_STATE.PLAYING);
     expect(player.calls.filter((c) => c.startsWith('seek'))).toHaveLength(1);
@@ -128,7 +128,7 @@ describe('YouTubeSync', () => {
     vi.advanceTimersByTime(3000);
     expect(o.onBlocked).toHaveBeenLastCalledWith(true);
     sync.start();
-    expect(player.calls.at(-1)).toBe('play');
+    expect(player.calls.slice(-1)[0]).toBe('play');
     sync.stateChanged(YT_STATE.PLAYING);
     expect(o.onBlocked).toHaveBeenLastCalledWith(false);
     expect(o.onDuration).toHaveBeenCalledWith('Ab3_-xYz012', 600);
