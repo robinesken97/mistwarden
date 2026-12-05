@@ -1745,6 +1745,8 @@ export interface NowPlaying {
   loop: boolean;
   crossfadeSeconds: number;
   setBy: string | null;
+  /** The mood in force and the map's tint it brings, or none. */
+  mood: { id: string; hue: string } | null;
 }
 
 export interface AtmosphereStateBroadcast {
@@ -1760,9 +1762,23 @@ export interface AtmosphereListenersBroadcast {
 
 export type AtmosphereControlEvent =
   | { action: 'play'; playlistId: string }
+  | { action: 'mood'; moodId: string | null }
   | { action: 'pause' | 'resume' | 'next' | 'previous' }
   | { action: 'volume' | 'crossfade'; value: number }
   | { action: 'shuffle'; value: boolean };
+
+/** The weather effects a GM may lay over the map (backend ATMOSPHERE_EFFECTS). */
+export type AtmosphereEffect = 'rain' | 'mist' | 'leaves' | 'sparkles' | 'snow' | 'wind';
+
+/** A mood: one tap for the map's tint, the weather and a playlist (GM only). Mistwarden, 2026-12-05. */
+export interface AtmosphereMood {
+  id: string;
+  name: string;
+  /** #RRGGBB */
+  hue: string;
+  effect: AtmosphereEffect | null;
+  playlistId: string | null;
+}
 
 /** A playlist as the GM's panel lists it. */
 export interface AtmospherePlaylist {

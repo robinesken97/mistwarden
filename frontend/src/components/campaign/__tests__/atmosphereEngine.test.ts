@@ -58,7 +58,7 @@ function state(extra: Partial<NowPlaying> = {}): NowPlaying {
   return {
     version: 3, assetId: 'a', title: 'A', source: 'playlist', playlistId: 'p', playlistName: 'P', trackId: 't1',
     order: ['t1', 't2'], trackIndex: 0, shuffle: false, nextAssetId: 'b', startedAt: NOW - 30_000, pausedAt: null,
-    duration: null, volume: 0.6, loop: false, crossfadeSeconds: 4, setBy: 'gm', ...extra,
+    duration: null, volume: 0.6, loop: false, crossfadeSeconds: 4, setBy: 'gm', mood: null, ...extra,
   };
 }
 

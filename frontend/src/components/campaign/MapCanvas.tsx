@@ -9,6 +9,7 @@ import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, us
 import { ZoomIn, ZoomOut, Maximize2, Grid3x3, Ghost, Ruler, Zap, MapPin, Pencil, Paintbrush, Eye, EyeOff, Layers, ScanEye, ChevronRight, BookOpen, ScrollText, Dices, RotateCcw, RotateCw, Trash2, Ellipsis, SquareDashedMousePointer, type LucideIcon } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { useTableChrome } from '@/stores/tableChromeStore';
+import { useAtmosphereStore } from '@/stores/atmosphereStore';
 import TopBarMenu, { MenuHeading, MenuRow, MenuSeparator } from './TopBarMenu';
 import { MapRail, RailCell, RailHint, RailPopover, RailZoom, useRailHint } from './map/MapRail';
 import { TokenActionBar, type BarAction } from './map/TokenActionBar';
@@ -271,6 +272,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // or one the GM is preparing. Every emit, request and filter below is for
   // it; the table's own map is the context's to follow (receiveTableMap).
   const { viewedMap: currentMap, isPreparing, receiveTableMap, updateMap, upsertCampaignMap, registerViewedMapGuard, userRole, campaign, updateCampaignSpiritLayer, gmViewBothPlanes, playerSpiritVisible, setPlayerSpiritVisible, activeVibeEffect, updateVibe, activeAtmosphereEffect } = useCampaign();
+  // A mood in force (the server's now-playing state) brings its own tint, drawn instead of the vibe's.
+  const moodHue = useAtmosphereStore((s) => s.nowPlaying?.mood?.hue ?? null);
+  const tint = moodHue ? { hue: moodHue, filter: '' } : activeVibeEffect;
   const characterHpCache = useCharacterHp();
   // Live token state comes from the game store, not the campaign context —
   // socket handlers write there directly (outside React), and this
@@ -5674,7 +5678,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         className="absolute inset-0 select-none [-webkit-touch-callout:none] outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand"
         style={{
           // Re-checked here as well as on the server: a filter is CSS.
-          filter: activeVibeEffect && isSafeVibeFilter(activeVibeEffect.filter) ? activeVibeEffect.filter : undefined,
+          filter: tint && isSafeVibeFilter(tint.filter) ? tint.filter : undefined,
           transition: 'filter 3s ease',
         }}
       >
@@ -5722,11 +5726,11 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       <p role="status" aria-live="polite" className="sr-only">{selectionAnnouncement}</p>
 
       {/* Vibe hue tint overlay — color tint layered on top of canvas */}
-      {activeVibeEffect && (
+      {tint && (
         <div
           className="absolute inset-0 pointer-events-none"
           style={{
-            backgroundColor: isHexColor(activeVibeEffect.hue) ? activeVibeEffect.hue : undefined,
+            backgroundColor: isHexColor(tint.hue) ? tint.hue : undefined,
             opacity: 0.12,
             mixBlendMode: 'multiply',
             transition: 'background-color 3s ease, opacity 3s ease',
