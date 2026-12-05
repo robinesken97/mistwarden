@@ -14,7 +14,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
 import PersonalNotes from '../PersonalNotes';
 import AiWriteCard from '../AiWriteCard';
 import { LayoutProvider } from '@/contexts/LayoutContext';
@@ -33,6 +33,7 @@ vi.mock('@/services/api', () => {
     createNote: vi.fn(),
     updateNote: vi.fn(),
     deleteNote: vi.fn(),
+    orderNoteFolders: vi.fn(),
     writeWithAi: vi.fn(),
   };
   return { api: client, default: client };
@@ -343,5 +344,43 @@ describe('AI writing help', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Generate' }));
     expect(await screen.findByRole('alert')).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Preview' })).toBeNull();
+  });
+});
+
+// Mistwarden, 2026-12-05: notes in folders.
+describe('PersonalNotes folders', () => {
+  const filed = (id: string, title: string, folder: string | null) => ({ ...summary(id, title), folder, sortIndex: null });
+
+  beforeEach(() => {
+    listNotes.mockResolvedValue({
+      notes: [filed('n1', 'First', null), filed('n2', 'Second', 'Act I'), filed('n3', 'Third', 'Act I')],
+      folders: ['Act I', 'Act I/Arc C'],
+    });
+    getNote.mockImplementation((_c: string, id: string) => Promise.resolve({ note: { ...full(id, id === 'n2' ? 'Second' : 'Third', ''), folder: 'Act I' } }));
+  });
+
+  it('lists only the chosen folder\'s notes, in the order sent, and moves the open one down', async () => {
+    render(<PersonalNotes />);
+    const folder = await screen.findByLabelText<HTMLSelectElement>('Folder');
+    const titles = () => Array.from(screen.getByLabelText<HTMLSelectElement>('Choose a note').options).slice(1).map((o) => o.textContent);
+    expect(titles()).toEqual(['First']);
+    fireEvent.change(folder, { target: { value: 'Act I' } });
+    expect(titles()).toEqual(['Second', 'Third']);
+
+    await openNote('n2');
+    fireEvent.click(screen.getByRole('button', { name: 'More for Second' }));
+    const menu = screen.getByRole('menu', { name: 'More for Second' });
+    expect(within(menu).getByRole('menuitem', { name: 'Move up (already first)' })).toBeDisabled();
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Move down' }));
+    await waitFor(() => expect(updateNote).toHaveBeenCalledWith('camp-1', 'n2', { position: 1 }));
+  });
+
+  it('makes a new note in the chosen folder', async () => {
+    const createNote = api.createNote as ReturnType<typeof vi.fn>;
+    createNote.mockResolvedValue({ note: { ...full('n4', 'Untitled note', ''), folder: 'Act I' } });
+    render(<PersonalNotes />);
+    fireEvent.change(await screen.findByLabelText('Folder'), { target: { value: 'Act I' } });
+    fireEvent.click(screen.getByRole('button', { name: 'New note' }));
+    await waitFor(() => expect(createNote).toHaveBeenCalledWith('camp-1', 'Untitled note', '', 'Act I'));
   });
 });

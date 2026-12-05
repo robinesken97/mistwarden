@@ -33,6 +33,8 @@ import { previewCampaignImport, importCampaign, importTempDirectory, IMPORT_FAIL
 import { ArchiveRefusedError } from '../utils/archive';
 import { CreateCampaignSchema, UpdateCampaignSchema, TransferGMSchema, CampaignInviteSchema, VibeSettingsSchema } from '../validators/campaigns';
 import { CreatePersonalNoteSchema, UpdatePersonalNoteSchema, MAX_NOTES_PER_CAMPAIGN } from '../validators/personalNotes';
+import { FolderOrderSchema } from '../validators/folders';
+import { inFolderOrder, noteSiblings, orderedFolders, placement } from '../utils/folders';
 import { UpdateSessionNotesSchema, EndSessionSchema } from '../validators/sessionNotes';
 import { listLeftCampaigns, getLeftCampaign, getLeftCampaignNote, getLeftCampaignNotes } from './leftCampaigns';
 import { leftNotesDownloadLimiter } from '../middleware/leftNotesDownloadLimiter';
@@ -2077,9 +2079,12 @@ router.get('/:campaignId/notes', campaignMember, async (req: AuthenticatedReques
     const notes = await prisma.personalNote.findMany({
       where: { campaignId: req.params.campaignId, userId: req.session.userId! },
       orderBy: { updatedAt: 'desc' },
-      select: { id: true, title: true, createdAt: true, updatedAt: true },
+      select: { id: true, title: true, folder: true, sortIndex: true, createdAt: true, updatedAt: true },
     });
-    return res.status(200).json({ notes });
+    // Mistwarden, 2026-12-05: in the Notes panel's order, by folder and
+    // place (utils/folders.ts), with the caller's folders in order.
+    const folders = orderedFolders(notes.map((n) => n.folder), await noteFolderOrder(req.params.campaignId, req.session.userId!));
+    return res.status(200).json({ notes: inFolderOrder(notes, folders, (n) => n.title), folders });
   } catch (error) {
     logger.error('Error fetching personal notes', { err: error });
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to fetch notes' });
@@ -2111,13 +2116,17 @@ router.post('/:campaignId/notes', campaignMember, async (req: AuthenticatedReque
       });
     }
 
-    const note = await prisma.personalNote.create({
-      data: {
-        campaignId,
-        userId,
-        title: parsed.data.title,
-        content: parsed.data.content ?? '',
-      },
+    const note = await prisma.$transaction(async (tx) => {
+      const created = await tx.personalNote.create({
+        data: {
+          campaignId,
+          userId,
+          title: parsed.data.title,
+          content: parsed.data.content ?? '',
+        },
+      });
+      const at = await placement(created, parsed.data, (folder) => noteSiblings(tx, created, folder));
+      return at ? tx.personalNote.update({ where: { id: created.id }, data: at }) : created;
     });
 
     return res.status(201).json({ note });
@@ -2152,9 +2161,49 @@ router.get('/:campaignId/notes/:noteId', campaignMember, async (req: Authenticat
   }
 });
 
+/** The caller's note folders in order (CampaignMembership.noteFolderOrder). */
+async function noteFolderOrder(campaignId: string, userId: string): Promise<unknown> {
+  const membership = await prisma.campaignMembership.findUnique({
+    where: { userId_campaignId: { userId, campaignId } },
+    select: { noteFolderOrder: true },
+  });
+  return membership?.noteFolderOrder ?? [];
+}
+
+/**
+ * PUT /api/campaigns/:campaignId/notes/folders
+ * The order of the caller's note folders: every folder path, siblings in the
+ * order wanted. Kept on the caller's membership, never sent to anyone else.
+ * Answers their folders as the note list orders them. Before the route with
+ * :noteId, which would take "folders" for one.
+ * Requires: Campaign membership (any role)
+ */
+router.put('/:campaignId/notes/folders', campaignMember, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const parsed = FolderOrderSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      return res.status(400).json({ error: 'Validation Error', message: parsed.error.issues[0]?.message ?? 'Invalid folder order' });
+    }
+    const { campaignId } = req.params;
+    const userId = req.session.userId!;
+    const folders = [...new Set(parsed.data.folders as string[])];
+    await prisma.campaignMembership.update({
+      where: { userId_campaignId: { userId, campaignId } },
+      data: { noteFolderOrder: folders },
+      select: { id: true },
+    });
+    const notes = await prisma.personalNote.findMany({ where: { campaignId, userId }, select: { folder: true } });
+    return res.status(200).json({ folders: orderedFolders(notes.map((n) => n.folder), folders) });
+  } catch (error) {
+    logger.error('Error ordering note folders', { err: error });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to order the folders' });
+  }
+});
+
 /**
  * PUT /api/campaigns/:campaignId/notes/:noteId
- * Rename a note, replace its body, or both.
+ * Rename a note, replace its body, or both; or move it to a folder or a
+ * place in its folder.
  * Requires: Campaign membership, and authorship.
  */
 router.put('/:campaignId/notes/:noteId', campaignMember, async (req: AuthenticatedRequest, res: Response) => {
@@ -2175,20 +2224,21 @@ router.put('/:campaignId/notes/:noteId', campaignMember, async (req: Authenticat
         campaignId: req.params.campaignId,
         userId: req.session.userId!,
       },
-      select: { id: true },
+      select: { id: true, campaignId: true, userId: true, folder: true },
     });
 
     if (!owned) {
       return res.status(404).json({ error: 'Not Found', message: 'Note not found' });
     }
 
-    const note = await prisma.personalNote.update({
+    const note = await prisma.$transaction(async (tx) => tx.personalNote.update({
       where: { id: owned.id },
       data: {
         ...(parsed.data.title !== undefined ? { title: parsed.data.title } : {}),
         ...(parsed.data.content !== undefined ? { content: parsed.data.content } : {}),
+        ...(await placement(owned, parsed.data, (folder) => noteSiblings(tx, owned, folder))),
       },
-    });
+    }));
 
     return res.status(200).json({ note });
   } catch (error) {

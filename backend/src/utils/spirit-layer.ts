@@ -809,7 +809,7 @@ export const MAP_FIELDS_SENT_TO_EVERYONE = [
 
 /** Decided for each recipient by filterMapData; MapFieldsDecided says what each may be. */
 export const MAP_FIELDS_DECIDED_PER_RECIPIENT = [
-  'tokens', 'wallSegments', 'lights', 'fogData', 'spiritLayerUrl', 'annotations',
+  'tokens', 'wallSegments', 'lights', 'fogData', 'spiritLayerUrl', 'annotations', 'folder', 'sortIndex',
 ] as const satisfies readonly (keyof MapRow)[];
 
 /**
@@ -848,6 +848,10 @@ interface MapFieldsDecided {
   spiritLayerUrl: string | null;
   /** Empty for everyone: nothing reads them, and a campaign import stores whatever its archive held. */
   annotations: [];
+  /** The GM's alone: a folder's name can say what is still to come. Null for anyone else. */
+  folder: string | null;
+  /** Its place in the GM's Scenes panel; null for anyone else. */
+  sortIndex: number | null;
 }
 
 /** The fields decided for one recipient, every one of the list's and nothing else. */
@@ -926,6 +930,8 @@ export function filterMapData(
     // Fog data is GM-only (full state); players receive derived revealed-cells via WebSocket
     fogData: userRole === 'GM' ? mapData.fogData : null,
     annotations: [],
+    folder: userRole === 'GM' ? mapData.folder : null,
+    sortIndex: userRole === 'GM' ? mapData.sortIndex : null,
   };
   return { ...mapFieldsSentToEveryone(mapData), ...decided };
 }

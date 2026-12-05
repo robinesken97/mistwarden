@@ -251,6 +251,12 @@ model Campaign {
   // route or import writes it, and only such a campaign can be reset.
   isPractice Boolean @default(false)
 
+  // Mistwarden, 2026-12-05: the order of the Scenes panel's folders, as a
+  // list of folder paths (Map.folder). The GM's alone: the Prisma client
+  // omits it from every read (config/prismaClient.ts), so a campaign sent to
+  // a player never carries it; only a query that selects it reads it.
+  sceneFolderOrder Json @default("[]")
+
   // Metadata
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
@@ -293,6 +299,12 @@ model CampaignMembership {
 
   // Character Assignment
   characterIds String[] // Array of character IDs this user controls
+
+  // Mistwarden, 2026-12-05: the order of this member's note folders, as a
+  // list of folder paths (PersonalNote.folder). Theirs alone: the Prisma
+  // client omits it from every read (config/prismaClient.ts), so the
+  // memberships every member is sent never carry it.
+  noteFolderOrder Json @default("[]")
 
   // Metadata
   joinedAt DateTime @default(now())
@@ -346,6 +358,12 @@ model PersonalNote {
 
   title   String
   content String @db.Text
+
+  // Mistwarden, 2026-12-05: the folder it is filed in, as a path ("Act I/Arc C");
+  // null is the top level. Its place there: null until it is moved, and the
+  // natural order of the titles places it (utils/folders.ts).
+  folder    String?
+  sortIndex Int?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -582,6 +600,13 @@ model Map {
   // Mistwarden, 2026-11-28: a scene template, a map the GM copies scenes
   // from. Never the current map, so never sent to a player.
   isTemplate Boolean @default(false)
+
+  // Mistwarden, 2026-12-05: the folder the GM files it in, as a path
+  // ("Act I/Arc C"); null is the top level. The GM's alone, never sent to a
+  // player (filterMapData). Its place there: null until it is moved, and the
+  // natural order of the names places it (utils/folders.ts).
+  folder    String?
+  sortIndex Int?
 
   // Layers
   baseLayerUrl   String // Main map image

@@ -13,6 +13,7 @@
 import { z } from 'zod';
 import { MAP_LIMITS, MAX_COORDINATE, MAX_FOG_CELLS } from './mapLimits';
 import { GRID_TYPES } from '../utils/tokenCentre';
+import { FolderPlaceSchema } from './folders';
 
 export { MAP_LIMITS, MAX_COORDINATE, MAX_FOG_CELLS };
 
@@ -104,6 +105,8 @@ export const DuplicateMapSchema = z
     tokens: z.boolean('tokens must be a boolean').default(true),
     fog: z.boolean('fog must be a boolean').default(true),
     drawings: z.boolean('drawings must be a boolean').default(true),
+    // The copy's folder (the source's by default) and place there.
+    ...FolderPlaceSchema.shape,
   })
   .strict();
 

@@ -58,6 +58,8 @@ import { gmActionLimiter } from '../middleware/gmActionLimiter';
 import { Prisma, type Map as MapRow } from '@prisma/client';
 import { cellOnMap, isHexGrid } from '../utils/tokenCentre';
 import { loadFogState, applyWsFogOperation, broadcastFogState, type Token, broadcastMapData, resendSightAfterChange, fogFits, FogTooLargeError } from '../websocket/shared';
+import { FolderOrderSchema, FolderPlaceSchema } from '../validators/folders';
+import { inFolderOrder, mapSiblings, orderedFolders, placement, type FolderPlace } from '../utils/folders';
 import { MapSideSchema, GridSizeSchema, GridTypeSchema, GridOffsetSchema, GRID_FRAME_SELECT, FeetPerSquareSchema, DrawnBackgroundSchema, DuplicateMapSchema, GridColorSchema, GridOpacitySchema, GridLineWidthSchema, MAP_LIMITS, MAP_NAME_TOO_LONG_MESSAGE, MAP_IMAGE_NOT_A_MAP_PICTURE_MESSAGE, SPIRIT_LAYER_NOT_A_MAP_PICTURE_MESSAGE, dimensionProblem, wallOutsideMap, lightOutsideMap, geometryRegion, WALL_OUTSIDE_MAP_MESSAGE, LIGHT_OUTSIDE_MAP_MESSAGE, GEOMETRY_MARGIN_SQUARES, tooManyTokensMessage } from '../validators/maps';
 
 /**
@@ -313,7 +315,7 @@ async function resendInitiativeFor(campaignId: string, tokenId: string): Promise
 router.post('/', campaignGM, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { campaignId } = req.params;
-    const { name, imageUrl, width, height, gridSize, gridType, gridOffsetX, gridOffsetY, spiritLayerUrl, feetPerSquare, diagonalRule, drawnBackground, snapTokens } = req.body;
+    const { name, imageUrl, width, height, gridSize, gridType, gridOffsetX, gridOffsetY, spiritLayerUrl, feetPerSquare, diagonalRule, drawnBackground, snapTokens, folder, position } = req.body;
 
     // Validation
     if (!name || typeof name !== 'string' || name.trim().length === 0) {
@@ -353,6 +355,11 @@ router.post('/', campaignGM, async (req: AuthenticatedRequest, res: Response) =>
     }
     if (snapTokens !== undefined && typeof snapTokens !== 'boolean') {
       return res.status(400).json({ error: 'Validation Error', message: 'snapTokens must be a boolean' });
+    }
+    // Its folder and place there, both optional (validators/folders.ts).
+    const place = FolderPlaceSchema.safeParse({ folder, position });
+    if (!place.success) {
+      return res.status(400).json({ error: 'Validation Error', message: place.error.issues[0]?.message ?? 'Invalid folder' });
     }
 
     // feetPerSquare: whole number from 1 to 100, defaults to 5
@@ -402,7 +409,7 @@ router.post('/', campaignGM, async (req: AuthenticatedRequest, res: Response) =>
     }
 
     // Create the map
-    const map = await prisma.map.create({
+    const created = await prisma.map.create({
       data: {
         campaignId,
         name: name.trim(),
@@ -430,6 +437,7 @@ router.post('/', campaignGM, async (req: AuthenticatedRequest, res: Response) =>
         explorationEnabled: false,
       },
     });
+    const map = await placeMap(created, place.data);
 
     return res.status(201).json({ map });
   } catch (error) {
@@ -464,11 +472,23 @@ router.get('/', campaignMember, async (req: AuthenticatedRequest, res: Response)
         // The GM's alone, for Edit Map; a player is sent it with the map,
         // when the spirit layer is theirs to see (filterMapData).
         spiritLayerUrl: role === 'GM',
+        // The GM's alone, never a player's (filterMapData).
+        folder: role === 'GM',
+        sortIndex: role === 'GM',
       },
       orderBy: { createdAt: 'desc' },
     });
+    if (role !== 'GM') return res.status(200).json({ maps });
 
-    return res.status(200).json({ maps });
+    // The GM's in the Scenes panel's order: the scenes, then the templates,
+    // each by folder and place, and the scenes' folders in order.
+    const { sceneFolderOrder } = await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId }, select: { sceneFolderOrder: true } });
+    const inOrder = (list: typeof maps) => {
+      const folders = orderedFolders(list.map((m) => m.folder), sceneFolderOrder);
+      return { folders, maps: inFolderOrder(list, folders, (m) => m.name) };
+    };
+    const scenes = inOrder(maps.filter((m) => !m.isTemplate));
+    return res.status(200).json({ maps: [...scenes.maps, ...inOrder(maps.filter((m) => m.isTemplate)).maps], folders: scenes.folders });
   } catch (error) {
     logger.error('Error fetching maps', { err: error });
     return res.status(500).json({
@@ -477,6 +497,38 @@ router.get('/', campaignMember, async (req: AuthenticatedRequest, res: Response)
     });
   }
 });
+
+/**
+ * PUT /api/campaigns/:campaignId/maps/folders
+ * The order of the Scenes panel's folders: every folder path, siblings in
+ * the order wanted. Answers the scenes' folders as GET /maps orders them.
+ * Before the routes with :id, which would take "folders" for one.
+ * Requires: GM role
+ */
+router.put('/folders', campaignGM, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const parsed = FolderOrderSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      return res.status(400).json({ error: 'Validation Error', message: parsed.error.issues[0]?.message ?? 'Invalid folder order' });
+    }
+    const { campaignId } = req.params;
+    const folders = [...new Set(parsed.data.folders as string[])];
+    await prisma.campaign.update({ where: { id: campaignId }, data: { sceneFolderOrder: folders }, select: { id: true } });
+    const scenes = await prisma.map.findMany({ where: { campaignId, isTemplate: false }, select: { folder: true } });
+    return res.status(200).json({ folders: orderedFolders(scenes.map((m) => m.folder), folders) });
+  } catch (error) {
+    logger.error('Error ordering scene folders', { err: error });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to order the folders' });
+  }
+});
+
+/** A map just made, put where `place` says (validators/folders.ts). */
+async function placeMap(map: MapRow, place: FolderPlace): Promise<MapRow> {
+  return prisma.$transaction(async (tx) => {
+    const at = await placement(map, place, (folder) => mapSiblings(tx, map, folder));
+    return at ? tx.map.update({ where: { id: map.id }, data: at }) : map;
+  });
+}
 
 /**
  * POST /api/campaigns/:campaignId/maps/import-uvtt
@@ -563,6 +615,14 @@ async function importUvttFile(req: AuthenticatedRequest, res: Response, signal: 
       }
       // Optional; anything that is not a usable grid size gets the default
       const gridSizePx = usable(GridSizeSchema, Number(req.body.gridSize)) ?? 70;
+      // Its folder and place there, both optional; a field sent twice is refused.
+      const place = FolderPlaceSchema.safeParse({
+        folder: req.body.folder,
+        position: req.body.position === undefined ? undefined : Number(req.body.position),
+      });
+      if (!place.success) {
+        return answer(400, { error: 'Validation Error', message: place.error.issues[0]?.message ?? 'Invalid folder' });
+      }
 
       // ── Parse the UVTT file ──────────────────────────────────────────────
       const confirmed = req.body.confirm === 'true' || req.body.confirm === true;
@@ -760,6 +820,7 @@ async function importUvttFile(req: AuthenticatedRequest, res: Response, signal: 
             explorationEnabled: false,
           },
         });
+        map = await placeMap(map, place.data);
         signal.throwIfAborted();
       } catch (error) {
         // The rows first: a row that cannot be removed keeps its files, which
@@ -1050,7 +1111,7 @@ const MAP_EDIT_LOCKED_READ = {
 router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { campaignId, id } = req.params;
-    const { name, width, height, gridSize, gridType, gridOffsetX, gridOffsetY, imageUrl, spiritLayerUrl, feetPerSquare, diagonalRule, lightingEnabled, fogEnabled, globalIllumination, explorationEnabled, snapTokens, gridColor, gridOpacity, gridLineWidth } = req.body;
+    const { name, width, height, gridSize, gridType, gridOffsetX, gridOffsetY, imageUrl, spiritLayerUrl, feetPerSquare, diagonalRule, lightingEnabled, fogEnabled, globalIllumination, explorationEnabled, snapTokens, gridColor, gridOpacity, gridLineWidth, folder, position } = req.body;
 
     // Fetch the map to verify it exists and belongs to campaign
     const existingMap = await prisma.map.findUnique({
@@ -1220,6 +1281,13 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
       ?? (gridOpacity === undefined ? null : dimensionProblem(GridOpacitySchema, gridOpacity))
       ?? (gridLineWidth === undefined ? null : dimensionProblem(GridLineWidthSchema, gridLineWidth));
     if (lookProblem) return res.status(400).json({ error: 'Validation Error', message: lookProblem });
+
+    // Its folder and place there (validators/folders.ts): the GM's alone,
+    // so moving the table's scene tells nobody.
+    const place = FolderPlaceSchema.safeParse({ folder, position });
+    if (!place.success) {
+      return res.status(400).json({ error: 'Validation Error', message: place.error.issues[0]?.message ?? 'Invalid folder' });
+    }
     if (gridColor !== undefined) updateData.gridColor = gridColor;
     if (gridOpacity !== undefined) updateData.gridOpacity = gridOpacity;
     if (gridLineWidth !== undefined) updateData.gridLineWidth = gridLineWidth;
@@ -1252,6 +1320,7 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
     // of what was sent.
     const { updatedMap, before, moved } = await withMapsLocked([id], async (tx) => {
       const current = await tx.map.findUniqueOrThrow({ where: { id }, select: MAP_EDIT_LOCKED_READ });
+      Object.assign(updateData, await placement(existingMap, place.data, (to) => mapSiblings(tx, existingMap, to)));
       const size = (field: 'width' | 'height' | 'gridSize') =>
         typeof updateData[field] === 'number' ? (updateData[field] as number) : current[field];
       const kx = (size('width') * size('gridSize')) / (current.width * current.gridSize);
@@ -1543,8 +1612,12 @@ const copyMapRoute = (kind: CopyKind) => async (req: AuthenticatedRequest, res: 
           globalIllumination: source.globalIllumination,
           explorationEnabled: source.explorationEnabled,
           isTemplate,
+          // The source's folder, unless the request names one.
+          folder: source.folder,
         },
       });
+      const at = await placement(map, { folder: options.folder, position: options.position }, (to) => mapSiblings(tx, map, to));
+      const placed = at ? await tx.map.update({ where: { id: map.id }, data: at }) : map;
 
       // Drawings and areas keep their author, audience and time, which their order goes by.
       if (options.drawings) {
@@ -1555,7 +1628,7 @@ const copyMapRoute = (kind: CopyKind) => async (req: AuthenticatedRequest, res: 
       }
       const areas = await tx.mapArea.findMany({ where: { mapId: id } });
       await tx.mapArea.createMany({ data: areas.map(({ id: _id, mapId: _mapId, ...rest }) => ({ ...rest, mapId: map.id })) });
-      return { done: map };
+      return { done: placed };
     });
     if (!('done' in copied)) return sendRefusal(res, copied);
     return res.status(201).json({ map: copied.done });

@@ -265,6 +265,8 @@ export function prepareMap(raw: unknown, ctx: MapContext): PreparedMap | null {
       ...(map.gridLineWidth !== undefined ? { gridLineWidth: map.gridLineWidth } : {}),
       // Absent in archives from before scene templates: an ordinary scene.
       isTemplate: map.isTemplate ?? false,
+      folder: map.folder ?? null,
+      sortIndex: map.sortIndex ?? null,
       tokens: tokens as unknown as Prisma.InputJsonValue,
       // Unused: a map's drawings are rows of MapDrawing.
       annotations: [],
