@@ -22,6 +22,13 @@ import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { placeholderColor } from './map/layers/drawTokens';
 import FramedPicture from '@/components/assets/FramedPicture';
 
+/**
+ * A condition's pill, amber as its badge on the map, with its name as the
+ * token carries it: a listed one in the list's spelling, a typed one as typed.
+ * The Token Roster's rows use it too.
+ */
+export const CONDITION_PILL = 'px-1.5 py-0.5 rounded-ui bg-warm-amber/20 border border-warm-amber/40 text-xs font-medium text-brand-ink';
+
 interface TokenDetailsCardProps {
   token: Token;
   /** The square named under the token's name, in the compact layout's dock. */
@@ -139,7 +146,7 @@ export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove,
           {conditions.length > 0 && (
             <div className="mt-1 flex flex-wrap gap-1" aria-label="Conditions">
               {conditions.map((condition) => (
-                <span key={condition} className="px-1.5 py-0.5 rounded-ui bg-warm-amber/20 border border-warm-amber/40 text-xs font-medium text-brand-ink capitalize">
+                <span key={condition} className={CONDITION_PILL}>
                   {condition}
                 </span>
               ))}
@@ -211,10 +218,7 @@ export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove,
                 <Row label="Conditions">
                   <span className="flex flex-wrap gap-1">
                     {conditions.map((condition) => (
-                      <span
-                        key={condition}
-                        className="px-1.5 py-0.5 rounded-ui bg-warm-amber/20 border border-warm-amber/40 text-xs font-medium text-brand-ink capitalize"
-                      >
+                      <span key={condition} className={CONDITION_PILL}>
                         {condition}
                       </span>
                     ))}
