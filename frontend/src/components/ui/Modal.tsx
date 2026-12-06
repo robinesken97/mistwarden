@@ -160,11 +160,11 @@ export default function Modal({
                   one (the box's 8 px of padding hang past it). */}
               {titleAside != null ? (
                 // One centred row: a spacer as wide as the X keeps the title on the dialog's middle.
-                <div className="flex items-center gap-u12 mb-u16 shrink-0">
+                <div className="flex items-center gap-u8 sm:gap-u12 mb-u16 shrink-0">
                   <span className="w-9 shrink-0" aria-hidden="true" />
                   <div className="flex-1 min-w-0 flex justify-center">
-                    <div className="inline-flex items-center gap-u12 min-w-0 max-w-full">
-                      <h2 id={titleId} className="shrink-0 whitespace-nowrap text-2xl leading-8 font-semibold text-brand-ink font-heading">{title}</h2>
+                    <div className="inline-flex items-center gap-u8 sm:gap-u12 min-w-0 max-w-full">
+                      <h2 id={titleId} className="shrink-0 whitespace-nowrap text-xl sm:text-2xl leading-8 font-semibold text-brand-ink font-heading">{title}</h2>
                       <div className="inline-flex items-center gap-u8 min-w-0 overflow-hidden whitespace-nowrap">{titleAside}</div>
                     </div>
                   </div>
