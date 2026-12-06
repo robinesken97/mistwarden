@@ -89,12 +89,13 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
           const bonus = species[a] + extra;
           const Icon = ABILITY_ICONS[a];
           return (
-            <div key={a} className={cn('flex flex-col gap-2 rounded-[14px] border-2 bg-surface p-3', main.has(a) ? 'border-info-ink/70' : 'border-ink/12')}>
-              <div className="flex h-5 items-center justify-between">
+            <div key={a} className={cn('relative flex flex-col gap-2 rounded-[14px] border-2 bg-surface p-3 pt-4', main.has(a) ? 'border-info-ink/70' : 'border-ink/12')}>
+              <div className="flex h-5 items-center justify-center">
                 <span className="inline-flex items-center gap-1 text-xs font-bold tracking-[.06em] text-brand-ink"><Icon className={LABEL_ICON} aria-hidden="true" />{SHORT[a]}</span>
-                {main.has(a) && <span className="inline-flex h-[18px] items-center rounded-full border border-info-ink/60 bg-info-ink/15 px-1.5 text-[10.5px] font-semibold text-info-ink">Class</span>}
+                {/* A badge on the top border, so it never crowds the centred label at any width. */}
+                {main.has(a) && <span className="absolute -top-[10px] left-1/2 -translate-x-1/2 rounded-full bg-surface"><span className="inline-flex h-[18px] items-center rounded-full border border-info-ink/60 bg-info-ink/15 px-1.5 text-[10.5px] font-semibold text-info-ink">Class</span></span>}
               </div>
-              <div className="-mt-1.5 text-xs leading-4 text-ink-muted">{capital(a)}</div>
+              <div className="-mt-1.5 text-center text-xs leading-4 text-ink-muted">{capital(a)}</div>
               <div className="mt-1 text-center font-heading text-[40px] font-bold leading-none text-ink">{totals[a]}</div>
               <div className="self-center rounded-full border border-brand/45 bg-brand/12 px-2.5 text-[13px] font-bold leading-[22px] text-brand-ink">{signed(abilityModifier(totals[a]))}</div>
               <div className="mt-1">
