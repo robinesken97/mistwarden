@@ -50,6 +50,10 @@ export interface ClassProgression {
     pactSlots?: { count: number; level: number };
     columns?: Record<string, string>;
   }>;
+  /** For the character builder: the skills to pick from (empty: any), proficiencies and starting equipment lines of options. */
+  skillChoices?: { count: number; from: string[] };
+  proficiencies?: { armor?: string; weapons?: string; tools?: string };
+  startingEquipment?: string[][];
 }
 
 export interface SubclassProgression {

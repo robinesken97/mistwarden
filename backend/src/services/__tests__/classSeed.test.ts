@@ -6,7 +6,7 @@
  */
 
 import fixture from './fixtures/open5eSrdClasses.json';
-import { transformClass, transformSubclasses, firstLevelNamed, type Open5eClass } from '../classSeed';
+import { transformClass, transformSubclasses, firstLevelNamed, skillChoicesFrom, startingEquipmentFrom, type Open5eClass } from '../classSeed';
 
 const byName = (name: string) => (fixture.results as Open5eClass[]).find((c) => c.name === name)!;
 
@@ -62,5 +62,34 @@ describe('transformSubclasses', () => {
     expect(firstLevelNamed('Your tenets are these.')).toBeNull();
     const [sub] = transformSubclasses({ ...byName('Ranger'), archetypes: [{ name: 'X', document__slug: 'wotc-srd', desc: '##### Tenets\n\nNo level here.' }] }, 3);
     expect(sub.progression.features).toEqual([{ level: 3, name: 'Tenets' }]);
+  });
+});
+
+describe('the builder fields (stage 3)', () => {
+  it('reads the skill choices, Open5e\'s quirks included', () => {
+    expect(skillChoicesFrom('Choose two from History, Insight, Medicine, Persuasion, and Religion'))
+      .toEqual({ count: 2, from: ['History', 'Insight', 'Medicine', 'Persuasion', 'Religion'] });
+    // Fighter, as Open5e serves it: "Animal, Handling".
+    expect(skillChoicesFrom('Choose two skills from Acrobatics, Animal, Handling, Athletics')?.from).toEqual(['Acrobatics', 'Animal Handling', 'Athletics']);
+    expect(skillChoicesFrom('Choose any three')).toEqual({ count: 3, from: [] });
+    expect(skillChoicesFrom(undefined)).toBeUndefined();
+  });
+
+  it('reads the starting equipment as lines of options', () => {
+    const text = 'You start with the following equipment, in addition to the equipment granted by your background: \n \n'
+      + '* (*a*) a greataxe or (*b*) any martial melee weapon \n'
+      + '* *(a)* a scholar\'s pack or (*b*) an explorer\'s pack \n'
+      + '* (*a*) a mace or (*b*) a warhammer (if proficient) \n'
+      + '* (*a*) a rapier, (*b*) a longsword, or (*c*) any simple weapon \n'
+      + '* (*a*) Leather armor, two daggers, and thieves\' tools \n'
+      + '* An explorer\'s pack and four javelins';
+    expect(startingEquipmentFrom(text)).toEqual([
+      ['Greataxe', 'Any martial melee weapon'],
+      ["Scholar's pack", "Explorer's pack"],
+      ['Mace', 'Warhammer (if proficient)'],
+      ['Rapier', 'Longsword', 'Any simple weapon'],
+      ["Leather armor, two daggers, and thieves' tools"],
+      ["Explorer's pack and four javelins"],
+    ]);
   });
 });

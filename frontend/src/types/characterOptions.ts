@@ -1,0 +1,60 @@
+// Added for Mistwarden on 2026-12-06.
+/** The character options as their route sends them (backend routes/campaignCharacterOptions.ts, validators/characterOptions.ts). */
+
+import type { Ability } from '@/utils/levelUp';
+
+export interface SpeciesNumbers {
+  abilityBonuses: Array<{ ability: Ability; value: number }>;
+  /** +1s the player places. */
+  abilityChoices?: number;
+  skills: string[];
+  skillChoices?: number;
+  languages: string[];
+  languageChoices?: number;
+  proficiencies: string[];
+  traits: string[];
+  darkvision?: number;
+}
+
+export interface SpeciesData extends SpeciesNumbers {
+  size?: string;
+  speed?: number;
+  subspecies: Array<SpeciesNumbers & { name: string }>;
+}
+
+export interface BackgroundData {
+  skills: string[];
+  tools: string[];
+  languages: string[];
+  languageChoices?: number;
+  equipment: string[];
+  gold?: number;
+  feature?: string;
+}
+
+export interface FeatData {
+  prerequisite?: string;
+}
+
+export interface CharacterOptionRow<T> {
+  id: string;
+  name: string;
+  /** "srd", "custom", or "custom:<tag>" for an imported book's. */
+  source: string;
+  gameSystem: string | null;
+  campaignId: string | null;
+  data: T;
+  /** Null for a reader without the right to an imported book's texts. */
+  description: string | null;
+  featureTexts: Record<string, string> | null;
+}
+
+export type SpeciesRow = CharacterOptionRow<SpeciesData>;
+export type BackgroundRow = CharacterOptionRow<BackgroundData>;
+export type FeatRow = CharacterOptionRow<FeatData>;
+
+export interface CharacterOptions {
+  species: SpeciesRow[];
+  backgrounds: BackgroundRow[];
+  feats: FeatRow[];
+}

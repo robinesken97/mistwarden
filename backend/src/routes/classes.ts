@@ -1,6 +1,7 @@
 // Added for Mistwarden on 2026-12-06.
 /**
- * The instance's class library: the SRD import (services/classSeed.ts), for
+ * The instance's class library: the SRD import (services/classSeed.ts, and
+ * since stage 3 services/characterOptionSeed.ts: species, backgrounds, feats), for
  * platform admins only, as the spell import is. A campaign's members read the
  * classes through campaignClasses.ts. Mounted at /api/classes. No limiter of
  * its own, for the reason routes/spells.ts gives.
@@ -11,6 +12,7 @@ import { AuthenticatedRequest } from '../middleware/rbac';
 import { adminOnly, authenticated } from '../middleware/compose';
 import { prisma } from '../config/database';
 import { seedSrdClasses, getClassSeedStatus } from '../services/classSeed';
+import { seedSrdCharacterOptions, getCharacterOptionSeedStatus } from '../services/characterOptionSeed';
 import { SeedSourceError } from '../services/creatureSeed';
 import logger from '../utils/logger';
 
@@ -21,8 +23,8 @@ let seedInProgress = false;
 
 router.get('/seed/status', authenticated, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const status = await getClassSeedStatus(prisma);
-    return res.json({ ...status, seedInProgress, canSeed: req.session.platformRole === 'ADMIN' });
+    const [status, options] = await Promise.all([getClassSeedStatus(prisma), getCharacterOptionSeedStatus(prisma)]);
+    return res.json({ ...status, ...options, seedInProgress, canSeed: req.session.platformRole === 'ADMIN' });
   } catch (error) {
     logger.error('Error checking class seed status:', error);
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to check class seed status' });
@@ -35,8 +37,14 @@ router.post('/seed', adminOnly, async (_req: AuthenticatedRequest, res: Response
   }
   seedInProgress = true;
   try {
-    const result = await seedSrdClasses(prisma);
-    return res.json({ message: 'SRD class import complete', ...result });
+    // The classes, then the species, backgrounds and feat: the SRD character options, in one action.
+    const classes = await seedSrdClasses(prisma);
+    const options = await seedSrdCharacterOptions(prisma);
+    const sum = (key: keyof typeof classes) => classes[key] + options[key];
+    return res.json({
+      message: 'SRD character options import complete',
+      fetched: sum('fetched'), created: sum('created'), updated: sum('updated'), unchanged: sum('unchanged'), rejected: sum('rejected'),
+    });
   } catch (error) {
     if (error instanceof SeedSourceError) {
       logger.warn('SRD class import stopped', { reason: error.message });

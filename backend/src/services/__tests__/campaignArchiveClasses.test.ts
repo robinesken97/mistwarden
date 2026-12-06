@@ -39,6 +39,9 @@ beforeAll(async () => {
 afterAll(async () => {
   await prisma.classTemplate.deleteMany({ where: { name: { endsWith: run } } });
   await prisma.subclassTemplate.deleteMany({ where: { name: { endsWith: run } } });
+  await prisma.speciesTemplate.deleteMany({ where: { name: { endsWith: run } } });
+  await prisma.backgroundTemplate.deleteMany({ where: { name: { endsWith: run } } });
+  await prisma.featTemplate.deleteMany({ where: { name: { endsWith: run } } });
   await prisma.campaign.deleteMany({ where: { ownerId: userId } });
   await cleanupUsers([userId]);
   await prisma.$disconnect();
@@ -103,4 +106,25 @@ it('keeps a malformed imported tag imported, takes no "srd", and leaves out a cl
   const kept = await prisma.classTemplate.findMany({ where: { campaignId: result.campaignId }, orderBy: { name: 'asc' } });
   expect(kept.map((c) => [c.name, c.source])).toEqual([[`Bad Tag ${run}`, 'custom:imported'], [`Claims SRD ${run}`, 'custom']]);
   expect(result.warnings.some((w) => w.startsWith(`Left out class "No Levels ${run}"`))).toBe(true);
+});
+
+it("carries the campaign's own species, backgrounds and feats with their sources (stage 3)", async () => {
+  const source = await createTestCampaign(userId, { name: 'Optionbook' });
+  await prisma.campaignMembership.create({ data: { userId, campaignId: source.id, role: 'GM', characterIds: [] } });
+  const own = { campaignId: source.id, createdById: userId };
+  await prisma.speciesTemplate.create({ data: { ...own, name: `Lampkin ${run}`, source: 'custom:homebrew', data: { speed: 25, traits: ['Glow'] }, featureTexts: { Glow: 'You shed dim light.' } } });
+  await prisma.speciesTemplate.create({ data: { name: `Server Kin ${run}`, data: {} } });
+  await prisma.backgroundTemplate.create({ data: { ...own, name: `Wickmaker ${run}`, data: { skills: ['Arcana'], gold: 10 } } });
+  await prisma.featTemplate.create({ data: { ...own, name: `Steady Flame ${run}`, data: { prerequisite: 'None' }, description: 'You keep it lit.' } });
+
+  const file = path.join(SCRATCH, 'optionbook.mistwarden');
+  const prepared = await prepareCampaignExport(source.id, { userId, isAdmin: false });
+  await prepared.writeTo(fs.createWriteStream(file));
+  const result = await importCampaign(file, userId);
+  expect(result.warnings.filter((w) => /species|background|feat/i.test(w))).toEqual([]);
+  expect(await prisma.speciesTemplate.findMany({ where: { campaignId: result.campaignId } })).toEqual([expect.objectContaining({
+    name: `Lampkin ${run}`, source: 'custom:homebrew', createdById: userId, featureTexts: { Glow: 'You shed dim light.' }, data: expect.objectContaining({ speed: 25 }),
+  })]);
+  expect(await prisma.backgroundTemplate.findMany({ where: { campaignId: result.campaignId } })).toEqual([expect.objectContaining({ name: `Wickmaker ${run}`, data: expect.objectContaining({ gold: 10 }) })]);
+  expect(await prisma.featTemplate.findMany({ where: { campaignId: result.campaignId } })).toEqual([expect.objectContaining({ name: `Steady Flame ${run}`, description: 'You keep it lit.' })]);
 });

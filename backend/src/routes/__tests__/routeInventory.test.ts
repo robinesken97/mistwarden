@@ -138,6 +138,7 @@ const TESTED: Record<string, string> = {
   'POST /api/classes/seed': 'routes/__tests__/classes.e2e.test.ts',
   'GET /api/campaigns/:campaignId/classes': 'routes/__tests__/classes.e2e.test.ts',
   'GET /api/campaigns/:campaignId/classes/:classId': 'routes/__tests__/classes.e2e.test.ts',
+  'GET /api/campaigns/:campaignId/character-options': 'routes/__tests__/classes.e2e.test.ts',
   'GET /api/campaigns/:campaignId/spells': 'routes/__tests__/spells.e2e.test.ts',
   'GET /api/campaigns/:campaignId/spells/:spellId': 'routes/__tests__/spells.e2e.test.ts',
   'POST /api/campaigns/:campaignId/spells': 'routes/__tests__/spells.e2e.test.ts',

@@ -12997,6 +12997,12 @@ paths:
                     type: integer
                   srdSubclasses:
                     type: integer
+                  srdSpecies:
+                    type: integer
+                  srdBackgrounds:
+                    type: integer
+                  srdFeats:
+                    type: integer
                   seedInProgress:
                     type: boolean
                   canSeed:
@@ -13007,11 +13013,13 @@ paths:
   /api/classes/seed:
     post:
       tags: [Classes]
-      summary: Import the SRD classes
+      summary: Import the SRD classes and character options
       description: |
         Fetch the twelve SRD 5.1 classes from Open5e (`/v1/classes/?document__slug=wotc-srd`)
         and store each, with its SRD subclass, with no campaign, which every
-        campaign lists. **Platform admins only.** Pages come from
+        campaign lists; then the SRD species with their SRD subspecies, its
+        background and its feat (`/v1/races/`, `/v1/backgrounds/`,
+        `/v1/feats/`), likewise. The counts are the sums of both. **Platform admins only.** Pages come from
         `https://api.open5e.com` only, as the spell import's do. A class's
         numbers and feature names are read from its table, its texts from its
         headings; subclasses Open5e lists from other documents are left out.
@@ -13105,6 +13113,31 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+
+  /api/campaigns/{campaignId}/character-options:
+    parameters:
+      - $ref: '#/components/parameters/CampaignId'
+    get:
+      tags: [Classes]
+      summary: List the campaign's species, backgrounds and feats
+      description: >-
+        Any member, for the character builder (Mistwarden). The SRD's, the
+        server's own and the campaign's own, never another campaign's, by
+        name, each with `data` (numbers and names: ability bonuses, skills,
+        languages, traits, subspecies; a background's skills, tools,
+        equipment and feature; a feat's prerequisite), `description` and
+        `featureTexts`. An imported row (`source` `custom:<tag>`) comes with
+        its texts null, its `data` kept, as a class does.
+      operationId: listCampaignCharacterOptions
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: '`{ species, backgrounds, feats }`'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
 
   # ============================================
   # ITEM LIBRARY ENDPOINTS

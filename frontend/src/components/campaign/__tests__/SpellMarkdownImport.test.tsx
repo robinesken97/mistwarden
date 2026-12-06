@@ -89,11 +89,11 @@ describe('the SRD classes', () => {
     renderLibrary();
     await userEvent.click(await screen.findByRole('button', { name: 'Import' }));
     api.getClassSeedStatus.mockResolvedValue({ srdClasses: 12, srdSubclasses: 12, seedInProgress: false, canSeed: true });
-    await userEvent.click(screen.getByRole('menuitem', { name: 'Import SRD classes' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Import SRD character options' }));
     expect(api.seedSrdClasses).toHaveBeenCalledTimes(1);
-    expect(await screen.findByText('Imported the SRD classes and subclasses: 24 new, 0 brought up to date.')).toBeInTheDocument();
+    expect(await screen.findByText('Imported the SRD classes, species, background and feat: 24 new, 0 brought up to date.')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Import' }));
-    expect(await screen.findByRole('menuitem', { name: 'Update SRD classes' })).toBeInTheDocument();
+    expect(await screen.findByRole('menuitem', { name: 'Update SRD character options' })).toBeInTheDocument();
   });
 
   it('are not offered to a GM who is not an administrator', async () => {
@@ -101,7 +101,7 @@ describe('the SRD classes', () => {
     api.getSpellSeedStatus.mockResolvedValue({ srdCount: 0, seedInProgress: false, canSeed: false });
     renderLibrary();
     expect(await screen.findByText('Frost Bloom')).toBeInTheDocument();
-    expect(screen.queryByText('Import SRD classes')).not.toBeInTheDocument();
+    expect(screen.queryByText('Import SRD character options')).not.toBeInTheDocument();
     expect(api.getClassSeedStatus).not.toHaveBeenCalled();
   });
 });

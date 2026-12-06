@@ -760,6 +760,36 @@ erDiagram
         string campaignId FK
     }
 
+    SpeciesTemplate {
+        string id PK
+        string name
+        string source
+        json data
+        json featureTexts
+        string createdById FK
+        string campaignId FK
+    }
+
+    BackgroundTemplate {
+        string id PK
+        string name
+        string source
+        json data
+        json featureTexts
+        string createdById FK
+        string campaignId FK
+    }
+
+    FeatTemplate {
+        string id PK
+        string name
+        string source
+        json data
+        json featureTexts
+        string createdById FK
+        string campaignId FK
+    }
+
     ItemTemplate {
         string id PK
         string name
@@ -870,6 +900,12 @@ erDiagram
     User ||--o{ ClassTemplate : "made"
     Campaign ||--o{ SubclassTemplate : "scoped to"
     User ||--o{ SubclassTemplate : "made"
+    Campaign ||--o{ SpeciesTemplate : "scoped to"
+    User ||--o{ SpeciesTemplate : "made"
+    Campaign ||--o{ BackgroundTemplate : "scoped to"
+    User ||--o{ BackgroundTemplate : "made"
+    Campaign ||--o{ FeatTemplate : "scoped to"
+    User ||--o{ FeatTemplate : "made"
     Campaign ||--o{ ItemTemplate : "scoped to"
     User ||--o{ ItemTemplate : "made"
     ItemTemplate ||--o{ ItemTemplate : "overridden by"

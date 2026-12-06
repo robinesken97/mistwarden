@@ -1,0 +1,76 @@
+// Added for Mistwarden on 2026-12-06.
+/**
+ * The guided builder end to end in the page: New character asks how to start,
+ * Guided opens the eight steps with the campaign's SRD options, and the last
+ * step creates a plain 5E character in that campaign.
+ */
+import { describe, expect, it, vi } from 'vitest';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { GameSystem, type Campaign } from '@/types';
+import NewCharacterChooser from '../NewCharacterChooser';
+import CharacterBuilder from '../CharacterBuilder';
+
+const api = vi.hoisted(() => ({
+  listCampaignCharacterOptions: vi.fn(),
+  listCampaignClasses: vi.fn(),
+  getCampaignClass: vi.fn(),
+  getStarterSheet: vi.fn(),
+  createCharacter: vi.fn(),
+}));
+vi.mock('@/services/api', () => ({ default: api }));
+// The library pickers are tested beside them.
+vi.mock('@/components/character-sheets/fifth-edition/components/LibraryPicker', () => ({ ItemPicker: () => null, SpellPicker: () => null }));
+
+const CAMPAIGN = { id: 'c1', name: 'Practice table', gameSystem: GameSystem.FIFTH_EDITION } as unknown as Campaign;
+const ELF = {
+  id: 'elf', name: 'Elf', source: 'srd', gameSystem: 'FIFTH_EDITION', campaignId: null, description: '', featureTexts: {},
+  data: { size: 'Medium', speed: 30, darkvision: 60, abilityBonuses: [{ ability: 'dexterity', value: 2 }], skills: ['Perception'], languages: ['Common', 'Elvish'], proficiencies: [], traits: ['Darkvision'], subspecies: [] },
+};
+const STARTER = {
+  characterName: 'New Character', class: 'Fighter', level: 1, race: 'Human', proficiencyBonus: 2,
+  stats: Object.fromEntries(['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'].map((a) => [a, { score: 10, modifier: 0 }])),
+  hp: { maximum: 10, current: 10, temporary: 0 }, hitDice: [], currency: { cp: 0, sp: 0, ep: 0, gp: 0, pp: 0 },
+  inventory: [], featuresAndTraits: [], proficienciesAndLanguages: [], spellcasting: { class: '', ability: '', cantrips: [], spells: [], slots: {} },
+};
+
+const wrap = (ui: React.ReactNode) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>);
+
+describe('New character', () => {
+  it('offers the three ways and shows the campaign\'s sources', async () => {
+    api.listCampaignCharacterOptions.mockResolvedValue({ species: [ELF], backgrounds: [], feats: [] });
+    api.listCampaignClasses.mockResolvedValue({ classes: [], subclasses: [] });
+    const onChoose = vi.fn();
+    wrap(<NewCharacterChooser campaigns={[CAMPAIGN]} onClose={() => {}} onChoose={onChoose} />);
+    expect(screen.getAllByRole('radio').map((r) => r.textContent)).toEqual([expect.stringMatching(/^Guided/), expect.stringMatching(/^Blank sheet/), expect.stringMatching(/^Import file/)]);
+    expect(await screen.findByText('SRD 5.1')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /Let's go/ }));
+    expect(onChoose).toHaveBeenCalledWith('guided', CAMPAIGN);
+  });
+
+  it('builds a character through the eight steps', async () => {
+    api.listCampaignCharacterOptions.mockResolvedValue({ species: [ELF], backgrounds: [], feats: [] });
+    api.listCampaignClasses.mockResolvedValue({ classes: [], subclasses: [] });
+    api.getStarterSheet.mockResolvedValue({ data: STARTER });
+    api.createCharacter.mockImplementation(async (body: object) => ({ character: { id: 'n1', ...body } }));
+    const onCreated = vi.fn();
+    wrap(<CharacterBuilder campaign={CAMPAIGN} onClose={() => {}} onCreated={onCreated} />);
+
+    const dialog = screen.getByRole('dialog', { name: 'New character' });
+    await userEvent.click(await within(dialog).findByText('Elf'));
+    for (let step = 1; step < 8; step += 1) {
+      expect(within(dialog).getByText(`Step ${step} of 8`)).toBeInTheDocument();
+      await userEvent.click(within(dialog).getAllByRole('button', { name: /^Next|^Skip$/ }).find((b) => /^Next/.test(b.getAttribute('aria-label') ?? b.textContent ?? ''))!);
+    }
+    await userEvent.type(within(dialog).getByLabelText(/^Name/), 'Aldra');
+    await userEvent.click(within(dialog).getByRole('button', { name: /Create character/ }));
+
+    expect(api.createCharacter).toHaveBeenCalledTimes(1);
+    const body = api.createCharacter.mock.calls[0][0];
+    expect(body).toMatchObject({ name: 'Aldra', campaignId: 'c1', gameSystem: GameSystem.FIFTH_EDITION });
+    expect(body.data).toMatchObject({ race: 'Elf', speed: 30 });
+    expect(body.data.skills.perception.proficient).toBe(true);
+    expect(onCreated).toHaveBeenCalledWith(expect.objectContaining({ id: 'n1' }));
+  });
+});

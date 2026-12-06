@@ -56,7 +56,7 @@ const plusMinus = (n: number) => (n >= 0 ? `+ ${n}` : `− ${-n}`);
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /** SRD 5.1 "Multiclassing", Prerequisites: every ability listed, 13 or higher; Fighter either. Shown, not enforced. */
-const PREREQUISITES: Record<string, { all?: Ability[]; any?: Ability[] }> = {
+export const PREREQUISITES: Record<string, { all?: Ability[]; any?: Ability[] }> = {
   barbarian: { all: ['strength'] }, bard: { all: ['charisma'] }, cleric: { all: ['wisdom'] }, druid: { all: ['wisdom'] },
   fighter: { any: ['strength', 'dexterity'] }, monk: { all: ['dexterity', 'wisdom'] }, paladin: { all: ['strength', 'charisma'] },
   ranger: { all: ['dexterity', 'wisdom'] }, rogue: { all: ['dexterity'] }, sorcerer: { all: ['charisma'] },

@@ -2209,6 +2209,16 @@
       ]
     },
     {
+      "method": "GET",
+      "path": "/api/campaigns/:campaignId/character-options",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireCampaignMember",
+        "<anonymous>"
+      ]
+    },
+    {
       "method": "POST",
       "path": "/api/items/import-markdown",
       "handlers": [
@@ -2587,6 +2597,11 @@
     {
       "name": "router",
       "path": "/api/campaigns/:campaignId/classes",
+      "route": false
+    },
+    {
+      "name": "router",
+      "path": "/api/campaigns/:campaignId/character-options",
       "route": false
     },
     {

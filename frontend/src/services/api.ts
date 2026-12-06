@@ -7,6 +7,7 @@ import { rememberSignInNotice } from '@/services/signInNotice';
 import { signInPath } from '@/utils/returnTo';
 import type { WallSegment, WallsAdded } from '@/types/walls';
 import type { ClassDetail, ClassListRow, SubclassListRow } from '@/types/classes';
+import type { CharacterOptions } from '@/types/characterOptions';
 import type { SpellImportReport, SpellInput, SpellSeedStatus, SpellSummary, SpellTemplate } from '@/types/spells';
 import type { ItemInput, ItemSummary, ItemTemplate } from '@/types/items';
 import type {
@@ -1635,6 +1636,12 @@ class ApiClient {
   /** One class with its subclasses and the texts this reader may read. */
   async getCampaignClass(campaignId: string, classId: string): Promise<ClassDetail> {
     const response = await this.client.get(`/api/campaigns/${campaignId}/classes/${classId}`);
+    return response.data;
+  }
+
+  /** A campaign's species, backgrounds and feats, with the texts this reader may read (Mistwarden, character builder). */
+  async listCampaignCharacterOptions(campaignId: string): Promise<CharacterOptions> {
+    const response = await this.client.get(`/api/campaigns/${campaignId}/character-options`);
     return response.data;
   }
 

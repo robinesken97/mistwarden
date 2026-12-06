@@ -1,0 +1,197 @@
+// Added for Mistwarden on 2026-12-06.
+/** The builder's last three steps: equipment, spells, name and picture. */
+
+import { useState } from 'react';
+import { Library, Upload } from 'lucide-react';
+import { Input, Select } from '@/components/ui/Input';
+import Button from '@/components/ui/Button';
+import { cn } from '@/utils/cn';
+import { levelInWords } from '@/utils/spells';
+import { spellSlotsFor, type ClassProgression } from '@/utils/levelUp';
+import type { BuilderState } from '@/utils/characterBuilder';
+import type { BackgroundRow } from '@/types/characterOptions';
+import { ItemPicker, SpellPicker } from '@/components/character-sheets/fifth-edition/components/LibraryPicker';
+import { CARD, CARD_TITLE, Dot, DotList, RemoveButton } from './ui';
+import { Aside } from './originSteps';
+
+interface StepProps {
+  state: BuilderState;
+  set: (patch: Partial<BuilderState>) => void;
+  campaignId: string;
+}
+
+/** A name and an "Add" button, for an entry of the player's own. */
+function OwnEntry({ label, onAdd, extra }: { label: string; onAdd: (name: string) => void; extra?: React.ReactNode }) {
+  const [name, setName] = useState('');
+  return (
+    <form className="flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); if (name.trim()) { onAdd(name.trim()); setName(''); } }}>
+      <Input aria-label={label} placeholder={label} maxLength={120} value={name} onChange={(e) => setName(e.target.value)} className="h-11 min-w-40 flex-1 rounded-[10px]" />
+      {extra}
+      <Button type="submit" disabled={!name.trim()} className="h-11 rounded-[10px]">Add</Button>
+    </form>
+  );
+}
+
+export function EquipmentStep({ state, set, campaignId, prog, className, background }: StepProps & { prog: ClassProgression | undefined; className: string; background: BackgroundRow | undefined }) {
+  const [picking, setPicking] = useState(false);
+  const lines = prog?.startingEquipment ?? [];
+  const gold = state.gold ?? background?.data.gold ?? 0;
+  return (
+    <div className="flex flex-1 flex-col gap-4 lg:min-h-0 lg:flex-row">
+      <section className="flex min-w-0 flex-1 flex-col gap-3">
+        <div className={cn(CARD, 'flex flex-col gap-2 p-3.5')}>
+          <div className={CARD_TITLE}>Starting equipment{className ? ` · ${className}` : ''}</div>
+          {lines.length === 0 && <p className="text-[13px] text-ink-muted">{className ? `${className} lists no starting equipment here. Add what you carry on the right.` : 'Choose a class for its starting equipment, or add items on the right.'}</p>}
+          {lines.map((options, i) => {
+            const chosen = Math.min(state.equipmentChoices[i] ?? 0, options.length - 1);
+            if (options.length === 1) {
+              return <div key={i} className="flex min-h-11 items-center gap-2.5 text-[13.5px] text-ink"><Dot origin="class" />{options[0]}</div>;
+            }
+            return (
+              <div key={i} role="radiogroup" aria-label={`Starting equipment, line ${i + 1}`} className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
+                {options.map((o, j) => (
+                  <button key={j} type="button" role="radio" aria-checked={j === chosen}
+                    onClick={() => { const next = [...state.equipmentChoices]; next[i] = j; set({ equipmentChoices: next }); }}
+                    className={cn('min-h-11 rounded-[10px] border-2 px-2.5 py-1.5 text-left text-[13.5px] leading-[1.3] focus-visible:outline-2 focus-visible:outline-brand',
+                      j === chosen ? 'border-info-ink/60 bg-info-ink/13 text-ink' : 'border-ink/12 text-ink-muted hover:bg-ink/5')}>
+                    {o}
+                  </button>
+                ))}
+              </div>
+            );
+          })}
+        </div>
+        {background && background.data.equipment.length > 0 && (
+          <div className={cn(CARD, 'flex flex-col gap-2 p-3.5')}>
+            <div className={CARD_TITLE}>From the background · {background.name}</div>
+            <DotList items={background.data.equipment.map((e, i) => ({ key: `${i}`, origin: 'background', children: e }))} />
+          </div>
+        )}
+      </section>
+      <Aside label="More equipment">
+        <div className={CARD_TITLE}>More equipment</div>
+        {state.items.length === 0 && <p className="text-[13px] text-ink-muted">Nothing added yet.</p>}
+        {state.items.map((item, i) => (
+          <div key={i} className="flex min-h-11 items-center gap-2">
+            <Dot origin="extra" />
+            <span className="min-w-0 flex-1 truncate text-sm text-ink">{item.name}</span>
+            <Input type="number" min={1} max={999} aria-label={`Quantity of ${item.name}`} value={item.quantity}
+              onChange={(e) => set({ items: state.items.map((x, j) => (j === i ? { ...x, quantity: Math.max(1, Number(e.target.value) || 1) } : x)) })}
+              className="h-11 w-16 rounded-[10px] text-center" />
+            <RemoveButton label={`Remove ${item.name}`} onClick={() => set({ items: state.items.filter((_, j) => j !== i) })} />
+          </div>
+        ))}
+        <Button type="button" variant="secondary" icon={Library} onClick={() => setPicking(true)} className="h-11 justify-center rounded-[10px]">Add from the Item Library</Button>
+        <OwnEntry label="Item of your own" onAdd={(name) => set({ items: [...state.items, { name, quantity: 1 }] })} />
+        <label className="flex flex-col gap-1.5 border-t-2 border-brand/50 pt-2 text-xs font-bold tracking-[.04em] text-brand-ink uppercase">Gold pieces
+          <Input type="number" min={0} max={100000} value={gold} onChange={(e) => set({ gold: Math.max(0, Number(e.target.value) || 0) })} className="h-11 rounded-[10px] text-base font-normal normal-case tracking-normal" />
+        </label>
+      </Aside>
+      {picking && (
+        <ItemPicker campaignId={campaignId} onClose={() => setPicking(false)} onPick={(row) => {
+          set({ items: [...state.items, { name: row.name, quantity: 1, libraryItemId: row.id }] });
+          return `Added ${row.name}`;
+        }} />
+      )}
+    </div>
+  );
+}
+
+export function SpellsStep({ state, set, campaignId, prog, className }: StepProps & { prog: ClassProgression | undefined; className: string }) {
+  const [picking, setPicking] = useState(false);
+  const [level, setLevel] = useState(0);
+  const classLevel = state.cls?.level ?? 1;
+  const slots = prog && state.cls ? spellSlotsFor([{ name: state.cls.name, level: classLevel }], () => prog) : [];
+  const highest = slots.reduce((top, n, i) => (n > 0 ? i + 1 : top), 0);
+  const row = prog?.levels[classLevel - 1];
+  const caster = !!prog && prog.casterKind !== 'none' && (highest > 0 || !!row?.cantripsKnown);
+  const add = (s: BuilderState['spells'][number]) => {
+    if (state.spells.some((x) => x.name.toLowerCase() === s.name.toLowerCase())) return `${s.name} is chosen already`;
+    set({ spells: [...state.spells, s] });
+    return `Added ${s.name}`;
+  };
+  return (
+    <div className="flex flex-1 flex-col gap-4 lg:min-h-0 lg:flex-row">
+      <section className="flex min-w-0 flex-1 flex-col gap-3">
+        <div className={cn(CARD, 'flex flex-col gap-2 p-3.5')}>
+          <div className={CARD_TITLE}>Spells{className ? ` · ${className} ${classLevel}` : ''}</div>
+          {!caster && <p className="text-[13px] text-ink-muted">{className ? `Not needed: ${className} casts no spells at level ${classLevel}. Spells from elsewhere can still be added.` : 'No class chosen. Spells can still be added.'}</p>}
+          {caster && (
+            <p className="text-[13px] text-ink-muted">
+              {[row?.cantripsKnown ? `${row.cantripsKnown} cantrips known` : '', row?.spellsKnown ? `${row.spellsKnown} spells known` : '', highest ? `slots up to ${levelInWords(highest)}` : ''].filter(Boolean).join(' · ')}
+            </p>
+          )}
+          {state.spells.length === 0 && <p className="text-[13px] text-ink-muted">None chosen yet.</p>}
+          <ul className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+            {state.spells.map((s, i) => (
+              <li key={s.name} className="flex min-h-11 items-center gap-2 rounded-[10px] border-2 border-ink/12 pl-2.5">
+                <Dot origin={s.librarySpellId ? 'class' : 'extra'} />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-semibold text-ink">{s.name}</span>
+                  <span className="block text-xs text-ink-muted">{levelInWords(s.level)}</span>
+                </span>
+                <RemoveButton label={`Remove ${s.name}`} onClick={() => set({ spells: state.spells.filter((_, j) => j !== i) })} />
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
+      <Aside label="Add spells">
+        <div className={CARD_TITLE}>Add spells</div>
+        <Button type="button" variant="secondary" icon={Library} onClick={() => setPicking(true)} className="h-11 justify-center rounded-[10px]">From the Spell Library</Button>
+        <OwnEntry label="Spell of your own" onAdd={(name) => add({ name, level })}
+          extra={(
+            <Select aria-label="Spell level" value={level} onChange={(e) => setLevel(Number(e.target.value))} className="h-11 w-28 rounded-[10px]">
+              {Array.from({ length: 10 }, (_, l) => <option key={l} value={l}>{l === 0 ? 'Cantrip' : `Level ${l}`}</option>)}
+            </Select>
+          )} />
+      </Aside>
+      {picking && (
+        <SpellPicker campaignId={campaignId} maxLevel={Math.max(highest, 0)} onClose={() => setPicking(false)}
+          onPick={(s) => add({ name: s.name, level: s.level, ritual: s.ritual, concentration: s.concentration, librarySpellId: s.id })} />
+      )}
+    </div>
+  );
+}
+
+const ALIGNMENTS = ['Lawful good', 'Neutral good', 'Chaotic good', 'Lawful neutral', 'Neutral', 'Chaotic neutral', 'Lawful evil', 'Neutral evil', 'Chaotic evil'];
+
+export function DetailsStep({ state, set, picture, onPicture, summary }: Omit<StepProps, 'campaignId'> & {
+  picture: string | null; onPicture: (file: File | null) => void; summary: Array<{ key: string; origin: 'species' | 'class' | 'background' | 'extra'; children: React.ReactNode }>;
+}) {
+  return (
+    <div className="flex flex-1 flex-col gap-4 lg:min-h-0 lg:flex-row">
+      <section className="flex min-w-0 flex-1 flex-col gap-3">
+        <div className={cn(CARD, 'grid grid-cols-1 gap-4 p-3.5 sm:grid-cols-[120px_minmax(0,1fr)]')}>
+          <div className="flex flex-col items-center gap-2">
+            <span className="grid size-[120px] place-items-center overflow-hidden rounded-full border-2 border-ink/12 bg-canvas">
+              {picture ? <img src={picture} alt="" className="size-full object-cover" /> : <Upload className="size-6 text-ink-muted" aria-hidden="true" />}
+            </span>
+            <label className="flex h-11 w-full cursor-pointer items-center justify-center rounded-[10px] border border-ink/12 text-sm text-ink hover:bg-ink/5 focus-within:outline-2 focus-within:outline-brand">
+              {picture ? 'Change picture' : 'Add picture'}
+              <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="sr-only" onChange={(e) => onPicture(e.target.files?.[0] ?? null)} />
+            </label>
+            {picture && <button type="button" onClick={() => onPicture(null)} className="h-11 text-sm text-ink-muted underline">Remove picture</button>}
+          </div>
+          <div className="flex flex-col gap-3">
+            <label className="flex flex-col gap-1.5 text-[13px] text-ink-muted">Name
+              <Input value={state.name} onChange={(e) => set({ name: e.target.value })} maxLength={100} placeholder="Your character's name" className="h-11 rounded-[10px] text-base" />
+            </label>
+            <label className="flex flex-col gap-1.5 text-[13px] text-ink-muted">Alignment
+              <Select value={state.alignment ?? ''} onChange={(e) => set({ alignment: e.target.value || undefined })} className="h-11 rounded-[10px]">
+                <option value="">Not set</option>
+                {ALIGNMENTS.map((a) => <option key={a} value={a}>{a}</option>)}
+              </Select>
+            </label>
+          </div>
+        </div>
+      </section>
+      <Aside label="Summary">
+        <div className={CARD_TITLE}>What the sheet gets</div>
+        {summary.length ? <DotList items={summary} /> : <p className="text-[13px] text-ink-muted">Nothing chosen yet: a blank sheet with this name.</p>}
+        <p className="text-[12.5px] text-ink-muted">Everything stays editable on the sheet afterwards.</p>
+      </Aside>
+    </div>
+  );
+}
+

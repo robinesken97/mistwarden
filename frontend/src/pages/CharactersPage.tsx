@@ -1,4 +1,5 @@
 // Modified for Mistwarden on 2026-11-24: Mistwarden name.
+// Modified for Mistwarden on 2026-12-06: New character asks how to start (guided builder, blank sheet, import).
 // ============================================
 // Characters Page
 // Character library management for players
@@ -18,6 +19,8 @@ import NewCharacterModal, { type TemplatePublishFailure } from '@/components/cha
 import DeleteCharacterModal from '@/components/character/DeleteCharacterModal';
 import AssignCharacterModal from '@/components/character/AssignCharacterModal';
 import ImportCharacterModal from '@/components/character/ImportCharacterModal';
+import NewCharacterChooser from '@/components/character/builder/NewCharacterChooser';
+import CharacterBuilder from '@/components/character/builder/CharacterBuilder';
 import CharacterSheetViewerModal from '@/components/character/CharacterSheetViewerModal';
 import EmptyState from '@/components/common/EmptyState';
 import type { Character, CharacterSummary, Campaign } from '@/types';
@@ -37,6 +40,8 @@ export default function CharactersPage() {
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [showAssignModal, setShowAssignModal] = useState(false);
   const [showImportModal, setShowImportModal] = useState(false);
+  const [showChooser, setShowChooser] = useState(false);
+  const [builderCampaign, setBuilderCampaign] = useState<Campaign | null>(null);
   const [selectedCharacter, setSelectedCharacter] = useState<CharacterSummary | null>(null);
 
   // Server resources via react-query (shared cache with DashboardPage)
@@ -272,7 +277,7 @@ export default function CharactersPage() {
                   Import
                 </Button>
                 <Button
-                  onClick={() => setShowCreateModal(true)}
+                  onClick={() => setShowChooser(true)}
                   className="flex items-center gap-2"
                 >
                   <Plus className="w-5 h-5" />
@@ -303,7 +308,7 @@ export default function CharactersPage() {
                 description="Create your first character to get started! You can create characters for any of your campaigns or prepare them for future adventures."
                 action={
                   <Button
-                    onClick={() => setShowCreateModal(true)}
+                    onClick={() => setShowChooser(true)}
                     className="inline-flex items-center gap-2"
                   >
                     <Plus className="w-5 h-5" />
@@ -374,6 +379,30 @@ export default function CharactersPage() {
           onCharacterChanged={(stored) =>
             setCharactersData((prev) => prev.map((c) => (c.id === stored.id ? toCharacterSummary(stored) : c)))
           }
+        />
+      )}
+
+      {showChooser && (
+        <NewCharacterChooser
+          campaigns={campaigns}
+          onClose={() => setShowChooser(false)}
+          onChoose={(way, campaign) => {
+            setShowChooser(false);
+            if (way === 'guided') setBuilderCampaign(campaign);
+            else if (way === 'blank') setShowCreateModal(true);
+            else setShowImportModal(true);
+          }}
+        />
+      )}
+
+      {builderCampaign && (
+        <CharacterBuilder
+          campaign={builderCampaign}
+          onClose={() => setBuilderCampaign(null)}
+          onCreated={(character) => {
+            handleCharacterCreated(character);
+            setBuilderCampaign(null);
+          }}
         />
       )}
 

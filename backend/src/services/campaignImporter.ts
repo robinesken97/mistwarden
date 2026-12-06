@@ -57,6 +57,7 @@ import {
   prepareTokenTemplate,
   prepareSpell,
   prepareClass,
+  prepareCharacterOption,
   prepareItem,
   importedGameSystem,
   label,
@@ -1035,6 +1036,19 @@ export async function importCampaign(
               await inBatches(raws, (raw) => { const row = prepareClass(raw, report, 'subclass'); return row ? { ...row, id: randomUUID(), ...stamp } : null; },
                 (data: Prisma.SubclassTemplateCreateManyInput[]) => tx.subclassTemplate.createMany({ data }));
             }
+          }
+
+          // Its own species, backgrounds and feats, likewise (Mistwarden, 2026-12-06, stage 3).
+          const optionTables = { species: tx.speciesTemplate, background: tx.backgroundTemplate, feat: tx.featTemplate } as unknown as
+            Record<'species' | 'background' | 'feat', typeof tx.featTemplate>;
+          for (const [kind, path, many] of [['species', 'species', 'species'], ['background', 'backgrounds', 'backgrounds'], ['feat', 'feats', 'feats']] as const) {
+            const entry = directory.files.find((f) => f.path === `character-options/${path}.json`);
+            if (!entry) continue;
+            const raws = await readListEntry(archivePath, entry, total, null, many.charAt(0).toUpperCase() + many.slice(1), report,
+              { max: IMPORT_LIMITS.MAX_CLASSES, one: kind, many });
+            if (!Array.isArray(raws)) continue;
+            await inBatches(raws, (raw) => { const row = prepareCharacterOption(raw, report, kind); return row ? { ...row, id: randomUUID(), createdById: importingUserId, campaignId: newCampaignId } : null; },
+              (data: Prisma.FeatTemplateCreateManyInput[]) => optionTables[kind].createMany({ data }));
           }
 
           // The campaign's own items, overrides relinked to this server's instance item of the
