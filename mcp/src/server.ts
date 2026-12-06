@@ -13,7 +13,7 @@ const settings = readSettings();
 const where = await readSession(settings.sessionFile).then((s) => s.baseUrl, (err: Error) => `nowhere yet (${err.message})`);
 
 const server = new McpServer(
-  { name: 'mistwarden', version: '1.1.0' },
+  { name: 'mistwarden', version: '1.2.0' },
   {
     instructions:
       'Builds scenes in a self-hosted Mistwarden campaign as its GM, and with the co-GM switch helps run the game. ' +

@@ -268,7 +268,7 @@ info:
     Real-time campaign features (token movement, dice, chat, initiative, etc.) use Socket.io.
     The event reference is `backend/docs/WEBSOCKET_DOCUMENTATION.md`.
 
-  version: 1.1.0
+  version: 1.2.0
   contact:
     name: Mistwarden
     url: https://github.com/robinesken97/mistwarden
