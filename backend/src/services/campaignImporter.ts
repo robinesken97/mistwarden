@@ -877,7 +877,7 @@ export async function importCampaign(
               spiritLayerStyle: campaignSettings.spiritLayerStyle ?? 'wispy',
               playersMayDraw: campaignSettings.playersMayDraw ?? true,
               useCreatureSize: campaignSettings.useCreatureSize ?? false,
-              playersReadImportedSpells: campaignSettings.playersReadImportedSpells ?? false,
+              playersReadImportedTexts: campaignSettings.playersReadImportedTexts ?? false,
               sceneFolderOrder: campaignSettings.sceneFolderOrder ?? [],
               // An archive with moods brings them (below); one without gets the starters when opened.
               moodsSeeded: campaignSettings.moods !== undefined,

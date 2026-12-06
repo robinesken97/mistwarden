@@ -145,7 +145,7 @@ export const CampaignSettingsSchema = z.object({
   // Absent before the setting existed: off, the default.
   useCreatureSize: z.boolean().optional().catch(undefined),
   // Absent before the setting existed: off, the default.
-  playersReadImportedSpells: z.boolean().optional().catch(undefined),
+  playersReadImportedTexts: z.boolean().optional().catch(undefined),
   // Absent before scene folders, or not a list of folder paths: none, every folder in natural order.
   sceneFolderOrder: FolderOrderSchema.shape.folders.optional().catch(undefined),
   // Absent before playlists (Mistwarden, 2026-12-05), or unreadable: none.

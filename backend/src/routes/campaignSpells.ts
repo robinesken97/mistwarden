@@ -3,7 +3,7 @@
  * the instance's own and the campaign's own, never another campaign's), and
  * its GM's own spells. A spell imported from Markdown is read without its
  * description by anyone but the GM and an administrator, unless the GM lets
- * the campaign's players read it (playersReadImportedSpells). Mounted at
+ * the campaign's players read it (playersReadImportedTexts). Mounted at
  * /api/campaigns/:campaignId/spells; the instance's spells and the imports
  * are routes/spells.ts. No limiter of its own, for the reason given there.
  */

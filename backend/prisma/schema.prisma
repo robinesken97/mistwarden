@@ -240,9 +240,11 @@ model Campaign {
   // block's size; off, it starts at 1x1.
   useCreatureSize Boolean @default(false)
 
-  // Mistwarden, 2026-12-06: players may read the text of a spell imported
-  // from Markdown (services/libraryText.ts); off, only the GM and an admin do.
-  playersReadImportedSpells Boolean @default(false)
+  // Mistwarden, 2026-12-06: players may read the text of a library row
+  // imported from Markdown (services/libraryText.ts); off, only the GM and an
+  // admin do. Today it covers spells only; later class, species, background
+  // and feat texts; never creatures or items.
+  playersReadImportedTexts Boolean @default(false)
 
   // Dice Settings
   // When the GM clears roll history, this records when — rolls older than it

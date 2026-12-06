@@ -265,10 +265,10 @@ export default function CampaignSettingsModal({
     }
   };
 
-  const handlePlayersReadImportedSpells = async (next: boolean) => {
+  const handlePlayersReadImportedTexts = async (next: boolean) => {
     setSpellTextShown(next);
     try {
-      await campaignService.updateCampaign(campaign.id, { playersReadImportedSpells: next });
+      await campaignService.updateCampaign(campaign.id, { playersReadImportedTexts: next });
       await refreshCampaign();
       showToast(next ? 'Players can read imported spell texts now' : 'Only you can read imported spell texts now', 'success');
     } catch (err) {
@@ -572,8 +572,8 @@ export default function CampaignSettingsModal({
               <div className="pt-4 mt-4 border-t border-moss-green/15">
                 <ChoiceSegments
                   label="Players may read imported spell texts"
-                  value={(spellTextShown ?? campaign.playersReadImportedSpells ?? false) ? 'on' : 'off'}
-                  onChange={(v) => void handlePlayersReadImportedSpells(v === 'on')}
+                  value={(spellTextShown ?? campaign.playersReadImportedTexts ?? false) ? 'on' : 'off'}
+                  onChange={(v) => void handlePlayersReadImportedTexts(v === 'on')}
                   options={[['off', 'Off'], ['on', 'On']]}
                   describedBy="cs-spell-text-help"
                 />

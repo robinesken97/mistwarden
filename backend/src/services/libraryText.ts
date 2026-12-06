@@ -3,8 +3,9 @@
  * GM and an administrator. An imported book's text is the GM's to read, not
  * the table's, so anyone else gets the row with its description null. One
  * rule for the Spell and the Item Library; loosening it is this file. A
- * campaign's GM may let its members read imported spells' text
- * (playersReadImportedSpells); items and creatures stay the GM's.
+ * campaign's GM may let its members read imported texts
+ * (playersReadImportedTexts): today it covers spells only; later class,
+ * species, background and feat texts; never creatures or items.
  */
 
 import type { AuthenticatedRequest } from '../middleware/rbac';
@@ -18,8 +19,8 @@ export const readsLibraryText = (req: AuthenticatedRequest): boolean =>
 export async function readsSpellText(req: AuthenticatedRequest): Promise<boolean> {
   if (readsLibraryText(req)) return true;
   if (!req.campaignMembership) return false;
-  const campaign = await prisma.campaign.findUnique({ where: { id: req.params.campaignId }, select: { playersReadImportedSpells: true } });
-  return campaign?.playersReadImportedSpells === true;
+  const campaign = await prisma.campaign.findUnique({ where: { id: req.params.campaignId }, select: { playersReadImportedTexts: true } });
+  return campaign?.playersReadImportedTexts === true;
 }
 
 /** The row as this reader may read it. */

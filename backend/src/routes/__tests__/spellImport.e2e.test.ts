@@ -161,10 +161,10 @@ describe('POST /api/spells/import-markdown', () => {
     const [bloom] = await imported();
     const read = (who: { agent: request.Agent }, id: string) => who.agent.get(`/api/campaigns/${id}/spells/${bloom.id}`);
     // A player may not turn it on.
-    expect((await player.agent.put(`/api/campaigns/${campaignId}`).send({ playersReadImportedSpells: true })).status).toBe(403);
+    expect((await player.agent.put(`/api/campaigns/${campaignId}`).send({ playersReadImportedTexts: true })).status).toBe(403);
     expect((await read(player, campaignId)).body.description).toBeNull();
 
-    expect((await gm.agent.put(`/api/campaigns/${campaignId}`).send({ playersReadImportedSpells: true })).status).toBe(200);
+    expect((await gm.agent.put(`/api/campaigns/${campaignId}`).send({ playersReadImportedTexts: true })).status).toBe(200);
     expect((await read(player, campaignId)).body.description).toMatch(/^Frost bursts/);
     // An imported item's text stays the GM's.
     const item = await prisma.itemTemplate.create({ data: { name: `Frost Charm ${run}`, source: `custom:${tag}`, description: 'Item text.' } });
@@ -186,7 +186,7 @@ describe('POST /api/spells/import-markdown', () => {
     expect((await read(other, campaignId)).status).toBe(403);
 
     // Off again, the text is the GM's again.
-    expect((await gm.agent.put(`/api/campaigns/${campaignId}`).send({ playersReadImportedSpells: false })).status).toBe(200);
+    expect((await gm.agent.put(`/api/campaigns/${campaignId}`).send({ playersReadImportedTexts: false })).status).toBe(200);
     expect((await read(player, campaignId)).body.description).toBeNull();
   });
 
@@ -210,7 +210,7 @@ describe('POST /api/spells/import-markdown', () => {
 
   it('stays out of a campaign archive, which carries the campaign\'s own spells', async () => {
     await prisma.spellTemplate.create({ data: { name: `Own Spell ${run}`, source: 'custom', campaignId, createdById: gm.id, level: 1 } });
-    await prisma.campaign.update({ where: { id: campaignId }, data: { playersReadImportedSpells: true } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { playersReadImportedTexts: true } });
     const file = path.join(SCRATCH, 'archive.cozyvtt');
     const prepared = await prepareCampaignExport(campaignId, { userId: gm.id, isAdmin: false });
     await prepared.writeTo(fs.createWriteStream(file));
@@ -218,7 +218,7 @@ describe('POST /api/spells/import-markdown', () => {
     const copies = await prisma.spellTemplate.findMany({ where: { campaignId: result.campaignId } });
     expect(copies.map((s) => s.name)).toEqual([`Own Spell ${run}`]);
     // The campaign's setting goes with it.
-    expect((await prisma.campaign.findUnique({ where: { id: result.campaignId } }))?.playersReadImportedSpells).toBe(true);
+    expect((await prisma.campaign.findUnique({ where: { id: result.campaignId } }))?.playersReadImportedTexts).toBe(true);
   });
 });
 

@@ -317,7 +317,7 @@ describe('Players may read imported spell texts', () => {
     render(<CampaignSettingsModal isOpen onDeleted={() => undefined} onClose={() => undefined} />);
     expect(choice('Off')).toBeChecked();
     fireEvent.click(choice('On'));
-    await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { playersReadImportedSpells: true }));
+    await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { playersReadImportedTexts: true }));
   });
 });
 

@@ -401,7 +401,7 @@ export async function prepareCampaignExport(
     spiritLayerStyle: campaign.spiritLayerStyle,
     playersMayDraw: campaign.playersMayDraw,
     useCreatureSize: campaign.useCreatureSize,
-    playersReadImportedSpells: campaign.playersReadImportedSpells,
+    playersReadImportedTexts: campaign.playersReadImportedTexts,
     sceneFolderOrder: campaign.sceneFolderOrder,
     // Tracks name their asset by id, as the periods do; the importer points them at its copies.
     // The id is only for the moods to name their playlist; an import makes new ones.
