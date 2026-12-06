@@ -165,4 +165,15 @@ describe('filling a sheet form', () => {
     expect(fittingSize(bonds, 'Short.', font)).toBe(8);
     expect(fittingSize(bonds, 'I have an ancient text that holds terrible secrets that must not fall into the wrong hands.', font)).toBeLessThan(8);
   });
+
+  it('moves what a small box cannot hold to the added page instead of losing it', async () => {
+    const items = Array.from({ length: 30 }, (_, i) => ({ name: `Item ${i + 1}`, quantity: 1, equipped: false }));
+    const form = await tinyForm(['CharacterName', 'Equipment'], [], ['Equipment']);
+    const result = await fillSheetForm(form, wizard({ inventory: items }));
+    expect(result.addedPages).toBe(1);
+    const { text } = await readBack(result.bytes);
+    expect(text('Equipment')).toContain('Item 1');
+    expect(text('Equipment')).not.toContain('Item 30');
+  });
 });
+

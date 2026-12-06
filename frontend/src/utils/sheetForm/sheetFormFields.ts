@@ -39,6 +39,8 @@ export interface SheetFormValues {
   checks: string[];
   /** What did not fit, for the added page: a heading and its text. */
   overflow: Array<{ title: string; text: string }>;
+  /** A box field's heading, for the added page when the form's box is smaller than its text. */
+  titles: Record<string, string>;
 }
 
 const ABILITIES = [
@@ -163,6 +165,8 @@ export function sheetFormValues(data: FifthEditionCharacterData): SheetFormValue
   const text: Record<string, string> = {};
   const checks: string[] = [];
   const overflow: SheetFormValues['overflow'] = [];
+  /** Each box's heading, for text a form's box turns out too small for. */
+  const titles: Record<string, string> = {};
   const put = (field: string, value: unknown) => {
     if (value === undefined || value === null || String(value).trim() === '') return;
     text[field] = String(value);
@@ -172,13 +176,15 @@ export function sheetFormValues(data: FifthEditionCharacterData): SheetFormValue
     if (!value.trim()) return;
     const [fits, rest] = splitText(value.trim(), BOX_CHARS[field] ?? value.length);
     put(field, fits);
+    titles[field] = title;
     if (rest) overflow.push({ title: `${title} (continued)`, text: rest });
   };
 
   const name = data.characterName;
   put('CharacterName', name);
   put('CharacterName 2', name);
-  put('ClassLevel', [data.class, data.level].filter((v) => v !== undefined && v !== '').join(' '));
+  // A class text that names its own levels ("Fighter 5 / Wizard 3") is not followed by the total.
+  put('ClassLevel', /\d/.test(data.class ?? '') ? data.class : [data.class, data.level].filter((v) => v !== undefined && v !== '').join(' '));
   put('Background', data.background);
   put('PlayerName', data.playerName);
   put('Race', data.race);
@@ -295,5 +301,5 @@ export function sheetFormValues(data: FifthEditionCharacterData): SheetFormValue
     if (extra.length > 0) overflow.push({ title: 'More spells', text: extra.join('\n') });
   }
 
-  return { text, checks, overflow };
+  return { text, checks, overflow, titles };
 }

@@ -10,7 +10,7 @@
  */
 
 import type { FifthEditionCharacterData } from '@/types/game-systems';
-import { sheetFormFieldNames, sheetFormValues } from './sheetFormFields';
+import { sheetFormFieldNames, sheetFormValues, splitText } from './sheetFormFields';
 
 type PdfLib = typeof import('pdf-lib');
 type PDFForm = import('pdf-lib').PDFForm;
@@ -70,6 +70,31 @@ export function wrappedLines(text: string, font: PDFFont, size: number, width: n
   return lines;
 }
 
+const MIN_BOX_SIZE = 6;
+
+/**
+ * Whether a text fits a multi-line box at a size. Viewers pad a box more than
+ * its border and start the first line about a line down: checked against
+ * macOS Preview, whose Helvetica runs about 6 % wider than pdf-lib measures it
+ * and which pads 4 pt a side: lines are measured 10 % short, 1.3 leading,
+ * half a line on top and 4 pt kept free.
+ */
+function fitsBox(text: string, font: PDFFont, size: number, rect: { width: number; height: number }): boolean {
+  return (wrappedLines(text, font, size, rect.width * 0.9 - 8) * 1.3 + 0.6) * size + 4 <= rect.height;
+}
+
+/** The longest head of a text, cut at a space or line break, that fits a box at the smallest size; and the rest. */
+export function cutToBox(text: string, font: PDFFont, rect: { width: number; height: number }): [string, string] {
+  if (fitsBox(text, font, MIN_BOX_SIZE, rect)) return [text, ''];
+  let low = 0;
+  let high = text.length;
+  while (high - low > 1) {
+    const mid = Math.floor((low + high) / 2);
+    if (fitsBox(splitText(text, mid)[0], font, MIN_BOX_SIZE, rect)) low = mid; else high = mid;
+  }
+  return splitText(text, low);
+}
+
 /**
  * The size a value is drawn at so it fits its box. A one-line field takes the
  * largest size that fits both its height and its width (pdf-lib's own auto size
@@ -82,11 +107,8 @@ export function fittingSize(field: import('pdf-lib').PDFTextField, text: string,
   if (!rect) return field.isMultiline() ? 8 : 10;
   const inner = Math.max(1, rect.width - 6);
   if (field.isMultiline()) {
-    for (let size = 8; size > 6; size -= 0.5) {
-      // Viewers pad a box more than its border: 1.3 leading and 6 pt kept free, checked in macOS Preview.
-      if (wrappedLines(text, font, size, inner - 2) * size * 1.3 <= rect.height - 6) return size;
-    }
-    return 6;
+    for (let size = 8; size > MIN_BOX_SIZE; size -= 0.5) if (fitsBox(text, font, size, rect)) return size;
+    return MIN_BOX_SIZE;
   }
   const byHeight = rect.height * 0.7;
   const unit = text ? font.widthOfTextAtSize(text, 1) : 0;
@@ -126,7 +148,19 @@ export async function fillSheetForm(formBytes: ArrayBuffer | Uint8Array, data: F
     // the form's auto size, which blows a box of many lines up.
     const max = field.getMaxLength();
     const drawn = drawable(value, font);
-    const shown = max !== undefined && drawn.length > max ? drawn.slice(0, max) : drawn;
+    let shown = max !== undefined && drawn.length > max ? drawn.slice(0, max) : drawn;
+    const rect = field.acroField.getWidgets()[0]?.getRectangle();
+    if (field.isMultiline() && rect) {
+      // What the box cannot hold even at the smallest size goes first on the added pages, so nothing is lost.
+      const [fits, rest] = cutToBox(shown, font, rect);
+      if (rest) {
+        shown = fits;
+        const title = `${values.titles[name] ?? name} (continued)`;
+        const section = values.overflow.find((o) => o.title === title);
+        if (section) section.text = `${rest}\n${section.text}`;
+        else values.overflow.unshift({ title, text: rest });
+      }
+    }
     if (!field.isCombed()) setFontSize(field, fittingSize(field, shown, font));
     field.setText(shown);
     filled += 1;
