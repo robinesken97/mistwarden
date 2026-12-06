@@ -73,4 +73,24 @@ describe('New character', () => {
     expect(body.data.skills.perception.proficient).toBe(true);
     expect(onCreated).toHaveBeenCalledWith(expect.objectContaining({ id: 'n1' }));
   });
+  it("picks a background's skills in selects, each offered once", async () => {
+    const lamplighter = {
+      id: 'lamp', name: 'Lamplighter', source: 'custom', gameSystem: 'FIFTH_EDITION', campaignId: 'c1', description: '', featureTexts: {},
+      data: { skills: [], skillChoices: { count: 2, from: ['Arcana', 'Perception', 'Survival'] }, tools: [], languages: [], equipment: [] },
+    };
+    api.listCampaignCharacterOptions.mockResolvedValue({ species: [ELF], backgrounds: [lamplighter], feats: [] });
+    api.listCampaignClasses.mockResolvedValue({ classes: [], subclasses: [] });
+    wrap(<CharacterBuilder campaign={CAMPAIGN} onClose={() => {}} onCreated={() => {}} />);
+
+    const dialog = screen.getByRole('dialog', { name: 'New character' });
+    await userEvent.click(await within(dialog).findByText('Elf'));
+    await userEvent.click(within(dialog).getByRole('button', { name: /^Background$/ }));
+    await userEvent.click(within(dialog).getByText('Lamplighter'));
+    const first = within(dialog).getByRole('combobox', { name: 'Background skill 1 of 2' });
+    const second = within(dialog).getByRole('combobox', { name: 'Background skill 2 of 2' });
+    // The elf's Perception is not offered.
+    expect(within(first).getAllByRole('option').map((o) => o.textContent)).toEqual(['Choose a skill…', 'Arcana', 'Survival']);
+    await userEvent.selectOptions(first, 'Arcana');
+    expect(within(second).getAllByRole('option').map((o) => o.textContent)).toEqual(['Choose a skill…', 'Survival']);
+  });
 });
