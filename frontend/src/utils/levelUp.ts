@@ -1,0 +1,421 @@
+// Added for Mistwarden on 2026-12-06.
+// ============================================
+// The level-up assistant's engine: a 5E sheet and the player's choices in,
+// the new sheet and a history entry out. Pure: no React, no requests.
+//
+// Free entry wins. The engine writes plain values into the sheet's own
+// fields once; nothing is recomputed later, and the player may change any of
+// it by hand. The entry records each field it changed (before → after, or
+// the entries it appended to a list), so undo puts back only what still
+// holds what the level-up wrote, as the fog undo does (map/fogHistory.ts).
+//
+// Rules: SRD 5.1 ("Leveling Up", "Multiclassing"). The class data comes from
+// the class library (backend validators/classes.ts), whose progression this
+// file mirrors.
+// ============================================
+
+import type {
+  FifthEditionCharacterData,
+  FifthEditionClassLevel,
+  LevelUpChange,
+  LevelUpEntry,
+} from '@/types/game-systems/fifthEdition';
+import {
+  ABILITY_LABELS,
+  FIFTH_EDITION_SKILLS,
+  abilityModifier,
+  fifthEditionSpellAttackBonus,
+  fifthEditionSpellSaveDC,
+  proficiencyBonusForLevel,
+} from '@/utils/rules/fifthEdition';
+import { fifthEditionInitiativeModifier } from '@/utils/rules/initiative';
+import { hitDiceMaximum } from '@/utils/hitDice';
+
+export type Ability = 'strength' | 'dexterity' | 'constitution' | 'intelligence' | 'wisdom' | 'charisma';
+export type CasterKind = 'full' | 'half' | 'third' | 'pact' | 'none';
+
+/** As backend validators/classes.ts ClassProgressionSchema. */
+export interface ClassProgression {
+  hitDie: number;
+  savingThrows: Ability[];
+  casterKind: CasterKind;
+  spellcastingAbility?: Ability;
+  subclassTitle?: string;
+  subclassLevel: number;
+  levels: Array<{
+    features: string[];
+    cantripsKnown?: number;
+    spellsKnown?: number;
+    pactSlots?: { count: number; level: number };
+    columns?: Record<string, string>;
+  }>;
+}
+
+export interface SubclassProgression {
+  features: Array<{ level: number; name: string }>;
+}
+
+/** A class as the library serves it; texts are null for a reader without the right. */
+export interface LibraryClass {
+  name: string;
+  progression: ClassProgression;
+  featureTexts?: Record<string, string> | null;
+}
+
+export interface LibrarySubclass {
+  name: string;
+  progression: SubclassProgression;
+  featureTexts?: Record<string, string> | null;
+}
+
+export interface LevelUpChoices {
+  /** The class gaining the level: the character's own or a new one (multiclassing). */
+  cls: LibraryClass;
+  /** The subclass chosen now, or the one the class has. */
+  subclass?: LibrarySubclass;
+  /** The hit die as rolled, or the class's fixed value. */
+  hp: { roll: number } | 'average';
+  /** An ability score improvement: +2 to one or +1 to two. */
+  asi?: Partial<Record<Ability, number>>;
+  /** A feat in place of the improvement, as a feature. */
+  feat?: { name: string; description?: string };
+  /** Spells learned or added; level 0 goes to the cantrips. */
+  spells?: Array<{ name: string; level: number; ritual?: boolean; concentration?: boolean; librarySpellId?: string }>;
+  /** Every class the character has, for the spell slots of a multiclass; the levelled one may be left out. */
+  library?: LibraryClass[];
+  /** When, for the entry; now by default. */
+  at?: Date;
+}
+
+export const ASI_FEATURE = 'Ability Score Improvement';
+export const MAX_LEVEL = 20;
+/** The most level-ups the sheet keeps, one per level. */
+export const MAX_LEVEL_UPS = 20;
+
+/** SRD 5.1 "Multiclass Spellcaster: Spell Slots per Spell Level", by caster level 1 to 20. */
+export const SPELL_SLOT_TABLE: readonly (readonly number[])[] = [
+  [2], [3], [4, 2], [4, 3], [4, 3, 2], [4, 3, 3], [4, 3, 3, 1], [4, 3, 3, 2], [4, 3, 3, 3, 1], [4, 3, 3, 3, 2],
+  [4, 3, 3, 3, 2, 1], [4, 3, 3, 3, 2, 1], [4, 3, 3, 3, 2, 1, 1], [4, 3, 3, 3, 2, 1, 1], [4, 3, 3, 3, 2, 1, 1, 1],
+  [4, 3, 3, 3, 2, 1, 1, 1], [4, 3, 3, 3, 2, 1, 1, 1, 1], [4, 3, 3, 3, 3, 1, 1, 1, 1], [4, 3, 3, 3, 3, 2, 1, 1, 1],
+  [4, 3, 3, 3, 3, 2, 2, 1, 1],
+];
+
+const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/**
+ * The caster level for the slot table. One spellcasting class uses its own
+ * table: a half caster's is the full table at half its level rounded up, from
+ * 2nd level (the SRD's paladin and ranger tables). Several add up, half and
+ * third casters rounded down (SRD 5.1, "Multiclassing", Spell Slots).
+ */
+export function casterLevel(classes: Array<{ kind: CasterKind; level: number }>): number {
+  // A half or third caster has the Spellcasting feature from 2nd or 3rd level only.
+  const casters = classes.filter((c) => c.kind === 'full' || (c.kind === 'half' && c.level >= 2) || (c.kind === 'third' && c.level >= 3));
+  if (casters.length === 1) {
+    const { kind, level } = casters[0];
+    if (kind === 'full') return level;
+    // shortcut: the SRD has no third caster; its single-class table is assumed to follow the half caster's pattern from 3rd level.
+    const divisor = kind === 'half' ? 2 : 3;
+    return level < divisor ? 0 : Math.ceil(level / divisor);
+  }
+  return casters.reduce((sum, c) => sum + (c.kind === 'full' ? c.level : Math.floor(c.level / (c.kind === 'half' ? 2 : 3))), 0);
+}
+
+/**
+ * Slots per spell level 1 to 9 (index 0 is 1st). Pact slots are added at
+ * their level: the sheet has one set of slots, and the SRD lets either kind
+ * cast the other's spells.
+ */
+export function spellSlotsFor(classes: FifthEditionClassLevel[], progressionOf: (name: string) => ClassProgression | undefined): number[] {
+  const kinds = classes.map((c) => ({ kind: progressionOf(c.name)?.casterKind ?? 'none', level: c.level }));
+  const level = Math.min(casterLevel(kinds), MAX_LEVEL);
+  const slots = Array.from({ length: 9 }, (_, i) => (level > 0 ? SPELL_SLOT_TABLE[level - 1][i] ?? 0 : 0));
+  for (const c of classes) {
+    const pact = progressionOf(c.name)?.levels[c.level - 1]?.pactSlots;
+    if (pact) slots[pact.level - 1] += pact.count;
+  }
+  return slots;
+}
+
+/** The fixed hit point value a level gives: the die's average rounded up (SRD 5.1, "Leveling Up"). */
+export const averageHitDie = (hitDie: number) => Math.floor(hitDie / 2) + 1;
+
+/** A feature's text by name, "Song of Rest (d6)" finding "Song of Rest", "Relentless" finding "Relentless Rage". */
+export function featureText(texts: Record<string, string> | null | undefined, name: string): string | undefined {
+  if (!texts) return undefined;
+  const base = name.replace(/\s*\(.*\)\s*$/, '').trim().toLowerCase();
+  const headings = Object.keys(texts);
+  const hit = headings.find((h) => h.toLowerCase() === base)
+    ?? headings.find((h) => base.startsWith(h.toLowerCase()) || h.toLowerCase().startsWith(base));
+  return hit === undefined ? undefined : texts[hit];
+}
+
+/** The sheet's classes, read from `class` and `level` where it has none recorded. */
+export function sheetClasses(sheet: FifthEditionCharacterData): FifthEditionClassLevel[] {
+  if (sheet.classes && sheet.classes.length > 0) return sheet.classes;
+  return sheet.class?.trim() ? [{ name: sheet.class.trim(), level: sheet.level }] : [];
+}
+
+/** What the level about to be gained brings, for the assistant's steps. */
+export function levelPreview(sheet: FifthEditionCharacterData, cls: LibraryClass) {
+  const current = sheetClasses(sheet).find((c) => sameName(c.name, cls.name));
+  const classLevel = (current?.level ?? 0) + 1;
+  const row = cls.progression.levels[classLevel - 1];
+  return {
+    classLevel,
+    level: sheet.level + 1,
+    features: row?.features.filter((f) => f !== ASI_FEATURE) ?? [],
+    asi: row?.features.includes(ASI_FEATURE) ?? false,
+    subclassDue: !current?.subclass && classLevel >= cls.progression.subclassLevel,
+    cantripsKnown: row?.cantripsKnown,
+    spellsKnown: row?.spellsKnown,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Paths and the diff
+// ---------------------------------------------------------------------------
+
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const equal = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+function getPath(root: unknown, path: string): unknown {
+  return path.split('.').reduce<unknown>((at, key) => (isObject(at) || Array.isArray(at) ? (at as Record<string, unknown>)[key] : undefined), root);
+}
+
+/** A copy of root with the path set (undefined removes it); null when a parent is missing. */
+function setPath<T>(root: T, path: string, value: unknown): T | null {
+  const [key, ...rest] = path.split('.');
+  if (!isObject(root) && !Array.isArray(root)) return null;
+  const copy: Record<string, unknown> = Array.isArray(root) ? ([...root] as unknown as Record<string, unknown>) : { ...root };
+  if (rest.length === 0) {
+    if (value === undefined && !Array.isArray(root)) delete copy[key];
+    else copy[key] = value;
+    return copy as T;
+  }
+  const child = setPath(copy[key], rest.join('.'), value);
+  if (child === null) return null;
+  copy[key] = child;
+  return copy as T;
+}
+
+/** The fields from `before` to `after`, by leaf; a list that only grew is recorded as what was appended. */
+export function sheetChanges(before: unknown, after: unknown, path = ''): LevelUpChange[] {
+  if (equal(before, after)) return [];
+  const at = (k: string | number) => (path ? `${path}.${k}` : String(k));
+  if (Array.isArray(before) && Array.isArray(after)) {
+    if (after.length > before.length && before.every((v, i) => equal(v, after[i]))) return [{ path, added: after.slice(before.length) }];
+    if (after.length === before.length) return before.flatMap((v, i) => sheetChanges(v, after[i], at(i)));
+  } else if (isObject(before) && isObject(after)) {
+    return [...new Set([...Object.keys(before), ...Object.keys(after)])].flatMap((k) => sheetChanges(before[k], after[k], at(k)));
+  }
+  return [{ path, before, after }];
+}
+
+// ---------------------------------------------------------------------------
+// Level up and undo
+// ---------------------------------------------------------------------------
+
+/**
+ * Totals the sheet stores beside their inputs, moved by what the level-up
+ * changed in those inputs (ability modifiers, proficiency bonus) and nothing
+ * else: a stored total the editor would read as holding an extra bonus keeps
+ * it, as the editor keeps it.
+ */
+function withDerivedTotals(before: FifthEditionCharacterData, after: FifthEditionCharacterData): FifthEditionCharacterData {
+  const out = { ...after };
+  const modDelta = (ability: string) => {
+    const key = ability as keyof FifthEditionCharacterData['stats'];
+    return (after.stats?.[key]?.modifier ?? 0) - (before.stats?.[key]?.modifier ?? 0);
+  };
+  const pbDelta = after.proficiencyBonus - before.proficiencyBonus;
+  if (out.savingThrows) {
+    out.savingThrows = Object.fromEntries(Object.entries(out.savingThrows).map(([ability, save]) => [
+      ability, { ...save, bonus: save.bonus + modDelta(ability) + (save.proficient ? pbDelta : 0) },
+    ])) as typeof out.savingThrows;
+  }
+  if (out.skills) {
+    const skills = { ...out.skills } as Record<string, { proficient: boolean; expertise: boolean; bonus: number }>;
+    let perceptionDelta = 0;
+    for (const def of FIFTH_EDITION_SKILLS) {
+      const skill = skills[def.key];
+      if (!skill) continue;
+      const delta = modDelta(ABILITY_LABELS[def.ability].toLowerCase()) + (skill.expertise ? 2 : skill.proficient ? 1 : 0) * pbDelta;
+      skills[def.key] = { ...skill, bonus: skill.bonus + delta };
+      if (def.key === 'perception') perceptionDelta = delta;
+    }
+    out.skills = skills as unknown as typeof out.skills;
+    if (typeof out.passivePerception === 'number') out.passivePerception += perceptionDelta;
+  }
+  if (typeof out.initiative === 'number') out.initiative += fifthEditionInitiativeModifier(after) - fifthEditionInitiativeModifier(before);
+  const sc = out.spellcasting;
+  if (sc) {
+    out.spellcasting = {
+      ...sc,
+      ...(typeof sc.spellSaveDC === 'number' ? { spellSaveDC: sc.spellSaveDC + fifthEditionSpellSaveDC(after) - fifthEditionSpellSaveDC(before) } : {}),
+      ...(typeof sc.spellAttackBonus === 'number' ? { spellAttackBonus: sc.spellAttackBonus + fifthEditionSpellAttackBonus(after) - fifthEditionSpellAttackBonus(before) } : {}),
+    };
+  }
+  return out;
+}
+
+export interface LevelUpResult {
+  sheet: FifthEditionCharacterData;
+  entry: LevelUpEntry;
+}
+
+/**
+ * The sheet one level up in `choices.cls`, with the entry recording what
+ * changed, appended to `levelUps`. Throws at level 20, or for an ability
+ * improvement that is not +2 to one score or +1 to two.
+ */
+export function levelUp(sheet: FifthEditionCharacterData, choices: LevelUpChoices): LevelUpResult {
+  if (sheet.level >= MAX_LEVEL) throw new Error(`A character's level is at most ${MAX_LEVEL}.`);
+  const { cls } = choices;
+  const prog = cls.progression;
+  const preview = levelPreview(sheet, cls);
+  const out: FifthEditionCharacterData = { ...sheet, level: preview.level, proficiencyBonus: proficiencyBonusForLevel(preview.level) };
+
+  // Classes and the text the sheet shows.
+  const before = sheetClasses(sheet);
+  const existing = before.find((c) => sameName(c.name, cls.name));
+  const subclassName = existing?.subclass ?? choices.subclass?.name;
+  const levelled = { name: existing?.name ?? cls.name, level: preview.classLevel, ...(subclassName ? { subclass: subclassName } : {}) };
+  out.classes = existing ? before.map((c) => (c === existing ? levelled : c)) : [...before, levelled];
+  out.class = out.classes.length === 1 ? (existing && sheet.class?.trim() ? sheet.class : levelled.name) : out.classes.map((c) => `${c.name} ${c.level}`).join(' / ');
+
+  // Ability scores, capped at 20.
+  const asi = Object.entries(choices.asi ?? {}).filter(([, n]) => n);
+  const points = asi.reduce((sum, [, n]) => sum + (n ?? 0), 0);
+  if (asi.length > 0 && (points !== 2 || asi.length > 2 || asi.some(([, n]) => !Number.isInteger(n) || n! < 1))) {
+    throw new Error('An ability score improvement is +2 to one score or +1 to two.');
+  }
+  if (asi.length > 0) {
+    out.stats = { ...sheet.stats };
+    for (const [ability, n] of asi) {
+      const was = sheet.stats[ability as Ability].score;
+      // Capped at 20, never lowering a score already above it.
+      const score = Math.max(was, Math.min(20, was + n!));
+      out.stats[ability as Ability] = { score, modifier: abilityModifier(score) };
+    }
+  }
+
+  // Hit points: the die or its average plus Constitution, and the whole level
+  // count again for a Constitution modifier the improvement raised.
+  const conBefore = sheet.stats.constitution.modifier;
+  const conAfter = out.stats.constitution.modifier;
+  const die = choices.hp === 'average' ? averageHitDie(prog.hitDie) : choices.hp.roll;
+  if (choices.hp !== 'average' && (!Number.isInteger(die) || die < 1 || die > prog.hitDie)) throw new Error(`A d${prog.hitDie} rolls 1 to ${prog.hitDie}.`);
+  const hpGain = die + conBefore + (conAfter - conBefore) * preview.level;
+  if (sheet.hp) {
+    out.hp = { ...sheet.hp, maximum: Math.max(1, sheet.hp.maximum + hpGain), current: sheet.hp.current + hpGain };
+  }
+
+  // A hit die: the class's pool grows by one, or a new class starts one.
+  const pools = sheet.hitDice ?? [];
+  const pool = pools.findIndex((hd) => sameName(hd.class, cls.name));
+  if (pool >= 0) {
+    const hd = pools[pool];
+    const maximum = (hitDiceMaximum(hd) ?? existing?.level ?? 0) + 1;
+    out.hitDice = pools.map((p, i) => (i === pool ? { ...hd, maximum, remaining: hd.remaining + 1 } : p));
+  } else {
+    out.hitDice = [...pools, { class: cls.name, die: `d${prog.hitDie}`, maximum: 1, remaining: 1 }];
+  }
+
+  // Features: the class's at its new level, the subclass's at it (all up to it, when chosen now), a feat.
+  const subclassFeatures = choices.subclass
+    ? choices.subclass.progression.features.filter((f) => (existing?.subclass ? f.level === preview.classLevel : f.level <= preview.classLevel))
+    : [];
+  // Trimmed as the editor saves them (utils/featureEntries.ts), so undo still finds them as written.
+  const feature = (name: string, description: string | undefined) => ({ name: name.trim(), description: (description ?? '').trim() });
+  const newFeatures = [
+    ...preview.features.map((name) => feature(name, featureText(cls.featureTexts, name))),
+    ...subclassFeatures.map((f) => feature(f.name, featureText(choices.subclass!.featureTexts, f.name))),
+    ...(choices.feat ? [feature(choices.feat.name, choices.feat.description)] : []),
+  ];
+  if (newFeatures.length > 0) out.featuresAndTraits = [...(sheet.featuresAndTraits ?? []), ...newFeatures];
+
+  // Spell slots and spells.
+  const library = choices.library ?? [];
+  const progressionOf = (name: string) => (sameName(name, cls.name) ? prog : library.find((c) => sameName(c.name, name))?.progression);
+  // Slots only when every class is known: one counted as a non-caster would write too few.
+  const slots = out.classes.every((c) => progressionOf(c.name)) ? spellSlotsFor(out.classes, progressionOf) : [];
+  const spells = choices.spells ?? [];
+  if (slots.some((n) => n > 0) || spells.length > 0) {
+    const spellcasting = { ...(sheet.spellcasting ?? {}) };
+    if (slots.some((n) => n > 0)) {
+      spellcasting.slots = Object.fromEntries(slots.map((total, i) => {
+        const key = String(i + 1) as keyof NonNullable<typeof spellcasting.slots>;
+        const expended = Math.min(spellcasting.slots?.[key]?.expended ?? 0, total);
+        return [key, { total, expended }];
+      })) as unknown as NonNullable<typeof spellcasting.slots>;
+    }
+    if (!spellcasting.ability && prog.spellcastingAbility && !sheet.spellcasting?.class) {
+      spellcasting.class = cls.name;
+      spellcasting.ability = prog.spellcastingAbility[0].toUpperCase() + prog.spellcastingAbility.slice(1);
+    }
+    const cantrips = spells.filter((s) => s.level === 0).map((s) => s.name.trim());
+    if (cantrips.length > 0) spellcasting.cantrips = [...(spellcasting.cantrips ?? []), ...cantrips];
+    const newSpells = spells.filter((s) => s.level > 0).map((s) => ({
+      level: s.level, name: s.name, prepared: false, ritual: s.ritual ?? false, concentration: s.concentration ?? false,
+      ...(s.librarySpellId ? { librarySpellId: s.librarySpellId } : {}),
+    }));
+    if (newSpells.length > 0) spellcasting.spells = [...(spellcasting.spells ?? []), ...newSpells];
+    out.spellcasting = spellcasting;
+  }
+
+  const result = withDerivedTotals(sheet, out);
+  const entry: LevelUpEntry = {
+    at: (choices.at ?? new Date()).toISOString(),
+    className: levelled.name,
+    classLevel: preview.classLevel,
+    level: preview.level,
+    ...(choices.hp === 'average' ? {} : { hpRoll: die }),
+    hpGain,
+    choices: {
+      hp: choices.hp === 'average' ? 'average' : 'roll',
+      ...(choices.subclass && !existing?.subclass ? { subclass: choices.subclass.name } : {}),
+      ...(asi.length > 0 ? { asi: Object.fromEntries(asi) } : {}),
+      ...(choices.feat ? { feat: choices.feat.name } : {}),
+      ...(spells.length > 0 ? { spells: spells.map((s) => s.name) } : {}),
+    },
+    changes: sheetChanges(sheet, result),
+  };
+  return { sheet: { ...result, levelUps: [...(sheet.levelUps ?? []), entry].slice(-MAX_LEVEL_UPS) }, entry };
+}
+
+/**
+ * The sheet with the last level-up taken back where its fields still hold
+ * what it wrote: a field changed by hand since keeps the hand's value, and an
+ * appended entry is removed only while it is still there as written. Null
+ * when there is none to undo. `kept` lists the paths left as they are.
+ */
+export function undoLastLevelUp(sheet: FifthEditionCharacterData): { sheet: FifthEditionCharacterData; kept: string[] } | null {
+  const entries = sheet.levelUps ?? [];
+  const entry = entries[entries.length - 1];
+  if (!entry) return null;
+  let out: FifthEditionCharacterData = { ...sheet, levelUps: entries.slice(0, -1) };
+  if (out.levelUps!.length === 0) delete out.levelUps;
+  const kept: string[] = [];
+  // Last change first, so a list's entries go before anything after them is put back.
+  for (const change of [...entry.changes].reverse()) {
+    const current = getPath(out, change.path);
+    if (change.added) {
+      if (!Array.isArray(current)) { kept.push(change.path); continue; }
+      const remaining = [...current];
+      for (const item of change.added) {
+        const at = remaining.findIndex((v) => equal(v, item));
+        if (at >= 0) remaining.splice(at, 1);
+        else kept.push(change.path);
+      }
+      out = setPath(out, change.path, remaining) ?? out;
+    } else if (equal(current, change.after)) {
+      const next = setPath(out, change.path, change.before);
+      if (next) out = next;
+      else kept.push(change.path);
+    } else {
+      kept.push(change.path);
+    }
+  }
+  return { sheet: out, kept: [...new Set(kept)] };
+}

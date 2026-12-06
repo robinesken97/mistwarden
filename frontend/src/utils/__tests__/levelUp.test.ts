@@ -1,0 +1,279 @@
+// Added for Mistwarden on 2026-12-06.
+/**
+ * The level-up engine. Class data here is SRD 5.1's, as the class library's
+ * seed reads it from Open5e (backend services/classSeed.ts); only the rows a
+ * test needs are filled in.
+ */
+
+import { describe, expect, it } from 'vitest';
+import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
+import {
+  ASI_FEATURE, casterLevel, featureText, levelUp, sheetChanges, spellSlotsFor, undoLastLevelUp,
+  type CasterKind, type ClassProgression, type LibraryClass, type LibrarySubclass,
+} from '../levelUp';
+
+function progression(hitDie: number, casterKind: CasterKind, subclassLevel: number, features: Record<number, string[]>, extra: Partial<ClassProgression> = {}): ClassProgression {
+  return {
+    hitDie, savingThrows: [], casterKind, subclassLevel,
+    levels: Array.from({ length: 20 }, (_, i) => ({ features: features[i + 1] ?? [] })),
+    ...extra,
+  };
+}
+
+const ASI = [4, 8, 12, 16, 19];
+const withAsi = (features: Record<number, string[]>) => ({ ...features, ...Object.fromEntries(ASI.map((l) => [l, [...(features[l] ?? []), ASI_FEATURE]])) });
+
+const WIZARD: LibraryClass = {
+  name: 'Wizard',
+  progression: progression(6, 'full', 2, withAsi({ 1: ['Spellcasting', 'Arcane Recovery'], 2: ['Arcane Tradition'] }), { spellcastingAbility: 'intelligence' }),
+  featureTexts: { 'Arcane Tradition': 'When you reach 2nd level, you choose an arcane tradition.' },
+};
+const EVOCATION: LibrarySubclass = {
+  name: 'School of Evocation',
+  progression: { features: [{ level: 2, name: 'Evocation Savant' }, { level: 2, name: 'Sculpt Spells' }, { level: 6, name: 'Potent Cantrip' }] },
+  featureTexts: { 'Sculpt Spells': 'Beginning at 2nd level, you can create pockets of relative safety.' },
+};
+const PALADIN: LibraryClass = { name: 'Paladin', progression: progression(10, 'half', 3, withAsi({ 2: ['Fighting Style', 'Spellcasting', 'Divine Smite'], 3: ['Divine Health', 'Sacred Oath'] })) };
+const RANGER: LibraryClass = { name: 'Ranger', progression: progression(10, 'half', 3, withAsi({})) };
+const FIGHTER: LibraryClass = { name: 'Fighter', progression: progression(10, 'none', 3, withAsi({ 1: ['Fighting Style', 'Second Wind'], 5: ['Extra Attack'] })) };
+const pact = [[1, 1], [2, 1], [2, 2], [2, 2], [2, 3]] as const;
+const WARLOCK: LibraryClass = {
+  name: 'Warlock',
+  progression: {
+    ...progression(8, 'pact', 1, withAsi({ 2: ['Eldritch Invocations'], 3: ['Pact Boon'] })),
+    levels: Array.from({ length: 20 }, (_, i) => ({ features: [], ...(pact[i] ? { pactSlots: { count: pact[i][0], level: pact[i][1] } } : {}) })),
+  },
+};
+const LIBRARY = [WIZARD, PALADIN, RANGER, FIGHTER, WARLOCK];
+const progressionOf = (name: string) => LIBRARY.find((c) => c.name === name)?.progression;
+
+const score = (s: number) => ({ score: s, modifier: Math.floor((s - 10) / 2) });
+
+function sheet(over: Partial<FifthEditionCharacterData> = {}): FifthEditionCharacterData {
+  return {
+    characterName: 'Test', class: 'Wizard', level: 1, race: 'Human', proficiencyBonus: 2,
+    stats: { strength: score(8), dexterity: score(14), constitution: score(14), intelligence: score(16), wisdom: score(12), charisma: score(10) },
+    savingThrows: {
+      strength: { proficient: false, bonus: -1 }, dexterity: { proficient: false, bonus: 2 }, constitution: { proficient: false, bonus: 2 },
+      intelligence: { proficient: true, bonus: 5 }, wisdom: { proficient: true, bonus: 3 }, charisma: { proficient: false, bonus: 0 },
+    },
+    hp: { maximum: 8, current: 8, temporary: 0 },
+    hitDice: [{ class: 'Wizard', die: 'd6', maximum: 1, remaining: 1 }],
+    featuresAndTraits: [{ name: 'Spellcasting', description: '' }],
+    spellcasting: {
+      class: 'Wizard', ability: 'Intelligence', spellSaveDC: 13, spellAttackBonus: 5, cantrips: ['Light'],
+      slots: Object.fromEntries(Array.from({ length: 9 }, (_, i) => [String(i + 1), { total: i === 0 ? 2 : 0, expended: 0 }])) as never,
+      spells: [],
+    },
+    ...over,
+  };
+}
+
+const AT = new Date('2026-12-06T12:00:00Z');
+
+describe('spell slots', () => {
+  it('follow the full caster table (Wizard 5: 4/3/2)', () => {
+    expect(spellSlotsFor([{ name: 'Wizard', level: 5 }], progressionOf).slice(0, 4)).toEqual([4, 3, 2, 0]);
+  });
+
+  it("give a lone half caster the full table at half its level, rounded up, from 2nd (Paladin's table)", () => {
+    expect(casterLevel([{ kind: 'half', level: 1 }])).toBe(0);
+    expect(spellSlotsFor([{ name: 'Paladin', level: 2 }], progressionOf).slice(0, 2)).toEqual([2, 0]);
+    expect(spellSlotsFor([{ name: 'Paladin', level: 5 }], progressionOf).slice(0, 3)).toEqual([4, 2, 0]);
+    expect(spellSlotsFor([{ name: 'Paladin', level: 9 }], progressionOf).slice(0, 4)).toEqual([4, 3, 2, 0]);
+    expect(spellSlotsFor([{ name: 'Paladin', level: 20 }], progressionOf).slice(0, 6)).toEqual([4, 3, 3, 3, 2, 0]);
+  });
+
+  it('add up a multiclass, half casters rounded down (the SRD ranger 4 / wizard 3 has 4/3/2)', () => {
+    expect(spellSlotsFor([{ name: 'Ranger', level: 4 }, { name: 'Wizard', level: 3 }], progressionOf).slice(0, 4)).toEqual([4, 3, 2, 0]);
+    expect(casterLevel([{ kind: 'half', level: 3 }, { kind: 'full', level: 1 }])).toBe(2);
+  });
+
+  it('leave out a half caster below 2nd level, which has no Spellcasting yet (paladin 1 / ranger 3 uses the ranger table)', () => {
+    expect(casterLevel([{ kind: 'half', level: 1 }, { kind: 'half', level: 3 }])).toBe(2);
+  });
+
+  it("put a warlock's pact slots at their level, beside any others", () => {
+    expect(spellSlotsFor([{ name: 'Warlock', level: 3 }], progressionOf).slice(0, 3)).toEqual([0, 2, 0]);
+    expect(spellSlotsFor([{ name: 'Warlock', level: 2 }, { name: 'Wizard', level: 1 }], progressionOf)[0]).toBe(4);
+  });
+});
+
+describe('levelUp', () => {
+  it('takes a wizard to 2nd level with the average, a subclass and its features, as a history entry', () => {
+    const before = sheet();
+    const { sheet: after, entry } = levelUp(before, { cls: WIZARD, subclass: EVOCATION, hp: 'average', at: AT });
+    expect(after).toMatchObject({
+      level: 2, proficiencyBonus: 2, class: 'Wizard',
+      classes: [{ name: 'Wizard', level: 2, subclass: 'School of Evocation' }],
+      // d6 average 4, Constitution +2.
+      hp: { maximum: 14, current: 14 },
+      hitDice: [{ class: 'Wizard', maximum: 2, remaining: 2 }],
+    });
+    expect(after.featuresAndTraits).toEqual([
+      { name: 'Spellcasting', description: '' },
+      { name: 'Arcane Tradition', description: 'When you reach 2nd level, you choose an arcane tradition.' },
+      { name: 'Evocation Savant', description: '' },
+      { name: 'Sculpt Spells', description: 'Beginning at 2nd level, you can create pockets of relative safety.' },
+    ]);
+    expect(after.spellcasting?.slots?.['1']).toEqual({ total: 3, expended: 0 });
+    expect(entry).toMatchObject({ at: AT.toISOString(), className: 'Wizard', classLevel: 2, level: 2, hpGain: 6, choices: { hp: 'average', subclass: 'School of Evocation' } });
+    expect(entry.hpRoll).toBeUndefined();
+    expect(entry.changes).toEqual(expect.arrayContaining([
+      { path: 'level', before: 1, after: 2 },
+      { path: 'hp.maximum', before: 8, after: 14 },
+      { path: 'spellcasting.slots.1.total', before: 2, after: 3 },
+      { path: 'featuresAndTraits', added: after.featuresAndTraits!.slice(1) },
+    ]));
+    expect(after.levelUps).toEqual([entry]);
+  });
+
+  it('records a rolled hit die and refuses one the die cannot show', () => {
+    const { entry } = levelUp(sheet(), { cls: WIZARD, hp: { roll: 1 } });
+    expect(entry).toMatchObject({ hpRoll: 1, hpGain: 3, choices: { hp: 'roll' } });
+    expect(() => levelUp(sheet(), { cls: WIZARD, hp: { roll: 7 } })).toThrow(/d6 rolls 1 to 6/);
+  });
+
+  it("raises the hit point maximum by a level for each level when the improvement raises Constitution's modifier (SRD 5.1 example)", () => {
+    // A 7th-level fighter takes Constitution from 17 to 18 at 8th level: +4 instead of +3, so 8 more hit points.
+    const fighter = sheet({
+      class: 'Fighter', level: 7, proficiencyBonus: 3, hp: { maximum: 70, current: 60, temporary: 0 }, spellcasting: undefined,
+      stats: { ...sheet().stats, constitution: score(17) }, hitDice: [{ class: 'Fighter', die: 'd10', maximum: 7, remaining: 3 }],
+    });
+    const { sheet: after, entry } = levelUp(fighter, { cls: FIGHTER, hp: 'average', asi: { constitution: 1, strength: 1 } });
+    expect(after.stats.constitution).toEqual({ score: 18, modifier: 4 });
+    expect(after.stats.strength).toEqual({ score: 9, modifier: -1 });
+    // d10 average 6, +3 for the old modifier, +8 for the raised one over eight levels.
+    expect(entry.hpGain).toBe(6 + 3 + 8);
+    expect(after.hp).toMatchObject({ maximum: 87, current: 77 });
+    expect(after.spellcasting).toBeUndefined();
+  });
+
+  it('refuses an improvement that is not +2 to one or +1 to two, and caps a score at 20', () => {
+    expect(() => levelUp(sheet(), { cls: WIZARD, hp: 'average', asi: { strength: 3 } })).toThrow(/\+2 to one score or \+1 to two/);
+    expect(() => levelUp(sheet(), { cls: WIZARD, hp: 'average', asi: { strength: 1, dexterity: 1, wisdom: 1 } })).toThrow();
+    const strong = sheet({ stats: { ...sheet().stats, intelligence: score(19) } });
+    expect(levelUp(strong, { cls: WIZARD, hp: 'average', asi: { intelligence: 2 } }).sheet.stats.intelligence).toEqual({ score: 20, modifier: 5 });
+  });
+
+  it('never lowers a score already above 20', () => {
+    const capstone = sheet({ stats: { ...sheet().stats, strength: score(24) } });
+    expect(levelUp(capstone, { cls: WIZARD, hp: 'average', asi: { strength: 1, constitution: 1 } }).sheet.stats.strength).toEqual({ score: 24, modifier: 7 });
+  });
+
+  it('moves stored totals by what changed, keeping a difference the editor reads as an extra bonus', () => {
+    // Perception +9 where the rules give +3 (Wisdom +1, proficient +2): +6 from items the sheet never recorded apart.
+    const wizard4 = sheet({
+      level: 4, classes: [{ name: 'Wizard', level: 4 }], passivePerception: 17,
+      skills: { perception: { proficient: true, expertise: false, bonus: 9 } } as never,
+    });
+    const { sheet: after } = levelUp(wizard4, { cls: WIZARD, hp: 'average' });
+    expect(after.skills?.perception.bonus).toBe(10);
+    expect(after.passivePerception).toBe(18);
+  });
+
+  it('leaves the slots alone when a class of the character is not in the library', () => {
+    const multi = sheet({ level: 4, class: 'Paladin 1 / Wizard 3', classes: [{ name: 'Paladin', level: 1 }, { name: 'Wizard', level: 3 }] });
+    const { sheet: after } = levelUp(multi, { cls: PALADIN, hp: 'average' });
+    expect(after.spellcasting?.slots).toEqual(multi.spellcasting?.slots);
+    expect(levelUp(multi, { cls: PALADIN, hp: 'average', library: LIBRARY }).sheet.spellcasting?.slots?.['2'].total).toBe(3);
+  });
+
+  it('refuses a level past 20', () => {
+    expect(() => levelUp(sheet({ level: 20 }), { cls: WIZARD, hp: 'average' })).toThrow(/at most 20/);
+  });
+
+  it('multiclasses a sheet that only names one class: classes recorded, a new hit die pool, the proficiency bonus by total level', () => {
+    const fighter = sheet({ class: 'Fighter', level: 4, hitDice: [{ class: 'Fighter', total: '4d10', remaining: 4 }], spellcasting: undefined });
+    const { sheet: after } = levelUp(fighter, { cls: WIZARD, hp: 'average', library: LIBRARY });
+    expect(after).toMatchObject({
+      level: 5, proficiencyBonus: 3, class: 'Fighter 4 / Wizard 1',
+      classes: [{ name: 'Fighter', level: 4 }, { name: 'Wizard', level: 1 }],
+      hitDice: [{ class: 'Fighter', total: '4d10', remaining: 4 }, { class: 'Wizard', die: 'd6', maximum: 1, remaining: 1 }],
+      spellcasting: { class: 'Wizard', ability: 'Intelligence' },
+    });
+    expect(after.featuresAndTraits?.map((f) => (typeof f === 'string' ? f : f.name))).toEqual(['Spellcasting', 'Spellcasting', 'Arcane Recovery']);
+    expect(after.spellcasting?.slots?.['1'].total).toBe(2);
+    // The new proficiency bonus reaches the stored totals: Intelligence save 3 + 3.
+    expect(after.savingThrows?.intelligence.bonus).toBe(6);
+    expect(after.spellcasting?.spellSaveDC).toBeUndefined();
+  });
+
+  it("keeps a warlock's spent slots within the new totals, so the sheet still saves", () => {
+    const warlock = sheet({
+      class: 'Warlock', level: 2, classes: [{ name: 'Warlock', level: 2 }],
+      spellcasting: { slots: { ...sheet().spellcasting!.slots!, '1': { total: 2, expended: 2 } } },
+    });
+    const { sheet: after } = levelUp(warlock, { cls: WARLOCK, hp: 'average', library: LIBRARY });
+    expect(after.spellcasting?.slots?.['1']).toEqual({ total: 0, expended: 0 });
+    expect(after.spellcasting?.slots?.['2']).toEqual({ total: 2, expended: 0 });
+  });
+
+  it('adds new cantrips to the cantrips and spells to the list, linked to the library', () => {
+    const id = '11111111-2222-4333-8444-555555555555';
+    const { sheet: after } = levelUp(sheet(), {
+      cls: WIZARD, hp: 'average',
+      spells: [{ name: 'Fire Bolt', level: 0 }, { name: 'Magic Missile', level: 1, librarySpellId: id }],
+    });
+    expect(after.spellcasting?.cantrips).toEqual(['Light', 'Fire Bolt']);
+    expect(after.spellcasting?.spells).toEqual([{ level: 1, name: 'Magic Missile', prepared: false, ritual: false, concentration: false, librarySpellId: id }]);
+  });
+
+  it('updates the spell save DC and attack the sheet stores when the proficiency bonus rises', () => {
+    const wizard4 = sheet({ level: 4, classes: [{ name: 'Wizard', level: 4 }] });
+    const { sheet: after } = levelUp(wizard4, { cls: WIZARD, hp: 'average' });
+    expect(after.spellcasting).toMatchObject({ spellSaveDC: 14, spellAttackBonus: 6 });
+  });
+});
+
+describe('undoLastLevelUp', () => {
+  it('gives back the sheet as it was when nothing was changed since', () => {
+    const before = sheet();
+    const { sheet: after } = levelUp(before, { cls: WIZARD, subclass: EVOCATION, hp: 'average', spells: [{ name: 'Shield', level: 1 }] });
+    const undone = undoLastLevelUp(after)!;
+    expect(undone.kept).toEqual([]);
+    expect(undone.sheet).toEqual(before);
+  });
+
+  it('leaves what was changed by hand since, and a feature added by hand', () => {
+    const before = sheet();
+    const { sheet: after } = levelUp(before, { cls: WIZARD, subclass: EVOCATION, hp: 'average' });
+    const edited: FifthEditionCharacterData = {
+      ...after,
+      hp: { ...after.hp!, maximum: 15, current: 3 },
+      featuresAndTraits: [...after.featuresAndTraits!, { name: 'Lucky find', description: '' }],
+    };
+    const { sheet: undone, kept } = undoLastLevelUp(edited)!;
+    expect(kept.sort()).toEqual(['hp.current', 'hp.maximum']);
+    expect(undone.hp).toEqual({ maximum: 15, current: 3, temporary: 0 });
+    expect(undone.level).toBe(1);
+    expect(undone.classes).toBeUndefined();
+    expect(undone.featuresAndTraits).toEqual([{ name: 'Spellcasting', description: '' }, { name: 'Lucky find', description: '' }]);
+    expect(undone.levelUps).toBeUndefined();
+  });
+
+  it('undoes one level-up at a time, the last first', () => {
+    const one = levelUp(sheet(), { cls: WIZARD, hp: 'average' }).sheet;
+    const two = levelUp(one, { cls: WIZARD, subclass: EVOCATION, hp: 'average' }).sheet;
+    expect(two.levelUps).toHaveLength(2);
+    expect(undoLastLevelUp(two)!.sheet).toEqual(one);
+    expect(undoLastLevelUp(sheet())).toBeNull();
+  });
+});
+
+describe('sheetChanges and featureText', () => {
+  it('records a list that only grew as what was added, and any other change by leaf', () => {
+    expect(sheetChanges({ a: [1, 2], b: { c: 1 } }, { a: [1, 2, 3], b: { c: 2, d: 1 } })).toEqual([
+      { path: 'a', added: [3] }, { path: 'b.c', before: 1, after: 2 }, { path: 'b.d', before: undefined, after: 1 },
+    ]);
+    expect(sheetChanges({ a: [1, 2] }, { a: [2] })).toEqual([{ path: 'a', before: [1, 2], after: [2] }]);
+  });
+
+  it("finds a feature's text by the table's name for it", () => {
+    const texts = { 'Song of Rest': 'a', 'Relentless Rage': 'b', 'Wild Shape': 'c' };
+    expect(featureText(texts, 'Song of Rest (d8)')).toBe('a');
+    expect(featureText(texts, 'Relentless')).toBe('b');
+    expect(featureText(texts, 'Wild Shape Improvement')).toBe('c');
+    expect(featureText(null, 'Anything')).toBeUndefined();
+  });
+});

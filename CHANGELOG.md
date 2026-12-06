@@ -6,6 +6,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Added (class library)
 - A class library for the coming level-up assistant: classes and subclasses scoped as spells are (SRD, the server's own, a campaign's own). An administrator imports the twelve SRD 5.1 classes with one SRD subclass each from Open5e (`POST /api/classes/seed`); a class's numbers and feature names come from its own table, its texts from its headings. A campaign's members read them (`GET /api/campaigns/:id/classes`, `/classes/:classId`); an imported class's texts follow the campaign's switch for imported texts, its numbers are always shown. No interface yet; migration `class_templates`.
+- The level-up engine behind the coming assistant (`frontend/src/utils/levelUp.ts`, no interface yet): a 5E sheet and the choices (class, hit die rolled or average plus Constitution, ability improvement or feat, subclass, new spells) give the next level's plain values (level, proficiency bonus, hit points, hit dice, features with their texts, spell slots for single and multiclass casters, the totals the sheet stores) and a history entry of each field it changed. Undoing the last level-up puts back only fields still as it wrote them, so changes by hand stay. A 5E sheet may now hold `classes` (levels per class, for multiclassing; `class` stays the text shown and `level` the total) and `levelUps` (that history, at most 20).
 
 ## [1.2.0] - 2026-12-06
 
