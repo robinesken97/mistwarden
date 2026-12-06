@@ -201,17 +201,19 @@ export default function LevelUpWizard({ character, onClose, onApplied }: LevelUp
   const caster = !!cls && (cls.progression.casterKind !== 'none' || Object.values(sheet.spellcasting?.slots ?? {}).some((s) => s.total > 0));
   const steps: StepId[] = [
     ...(needsSplit ? ['split' as const] : []),
-    'class', 'hp', 'features',
-    ...(preview?.asi ? ['asi' as const] : []),
-    ...(caster ? ['slots' as const, 'spells' as const] : []),
-    'proficiency', 'summary',
+    // Always the same steps, so "Step N of M" never changes; a step the class does not need says so.
+    'class', 'hp', 'features', 'asi', 'slots', 'spells', 'proficiency', 'summary',
   ];
   const step = steps[Math.min(stepIndex, steps.length - 1)];
+  const notNeeded = step === 'asi' && !preview?.asi ? 'No ability improvement or feat at this level.'
+    : (step === 'slots' || step === 'spells') && !caster ? `Not needed: ${classRow?.name ?? 'this class'} casts no spells at this level.`
+      : null;
   const splitTotal = classes.reduce((sum, c) => sum + c.level, 0);
   const splitReady = classes.length > 0 && splitTotal === sheet.level && classes.every((c) => c.level > 0 && c.name.trim());
   const subclassMissing = !!preview?.subclassDue && subclassOptions.length > 0 && !subclassName;
   const canNext = step === 'split' ? splitReady
     : step === 'class' ? !!classRow && !!preview && !subclassMissing
+      : notNeeded ? true
       : step === 'asi' ? improvement === 'feat' ? !!feat.name.trim() : !!asi
         : true;
 
@@ -301,7 +303,8 @@ export default function LevelUpWizard({ character, onClose, onApplied }: LevelUp
             {step === 'features' && cls && preview && (
               <FeaturesStep cls={detailQuery.data ?? cls} subclass={subclass} preview={preview} existingSubclass={current?.subclass} feat={choices?.feat} loading={detailQuery.isLoading} />
             )}
-            {step === 'asi' && (
+            {notNeeded && <p className="text-sm text-ink-secondary">{notNeeded}</p>}
+            {step === 'asi' && !notNeeded && (
               <AsiStep
                 sheet={sheet}
                 improvement={improvement}
@@ -316,8 +319,8 @@ export default function LevelUpWizard({ character, onClose, onApplied }: LevelUp
                 onFeat={setFeat}
               />
             )}
-            {step === 'slots' && <SlotsStep before={sheet} after={prepared?.after ?? null} preview={preview} />}
-            {step === 'spells' && (
+            {step === 'slots' && !notNeeded && <SlotsStep before={sheet} after={prepared?.after ?? null} preview={preview} />}
+            {step === 'spells' && !notNeeded && (
               <SpellsStep spells={spells} onChange={setSpells} onPick={() => setPicking(true)} maxLevel={highestSlot(prepared?.after ?? sheet)} />
             )}
             {step === 'proficiency' && <ProficiencyStep before={sheet} after={prepared?.after ?? null} />}
@@ -402,12 +405,24 @@ function SplitStep({ sheet, library, subclasses, classes, unmatched, total, onCh
           const own = subclasses.filter((s) => known && sameName(s.className, known.name));
           return (
             <div key={i} className="grid grid-cols-1 items-center gap-u12 p-u12 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_2.75rem]">
-              <label className="flex flex-col gap-1.5 text-xs text-ink-muted">Class
+              {/* A phone: the X beside the class select; wider, `contents` puts it in the row's last column. */}
+              <div className="flex items-end gap-u8 sm:contents">
+              <label className="flex min-w-0 flex-1 flex-col gap-1.5 text-xs text-ink-muted">Class
                 <Select value={c.name} onChange={(e) => set(i, { name: e.target.value, subclass: undefined })} className="min-h-11">
                   {library.map((l) => <option key={l.id} value={l.name}>{l.name}</option>)}
                   {free.map((n) => <option key={`free-${n}`} value={n}>{n} (own entry)</option>)}
                 </Select>
               </label>
+              <button
+                type="button"
+                aria-label={`Remove ${c.name}`}
+                disabled={classes.length === 1}
+                onClick={() => onChange(classes.filter((_, j) => j !== i))}
+                className="grid size-11 shrink-0 place-items-center rounded-ui sm:order-last border border-ink/15 text-ink-muted hover:bg-ink/5 disabled:opacity-40"
+              >
+                <X className="size-4" aria-hidden="true" />
+              </button>
+              </div>
               <Stepper label="Level" value={c.level} min={0} max={MAX_LEVEL} onChange={(level) => set(i, { level })} />
               <label className="flex flex-col gap-1.5 text-xs text-ink-muted">Subclass
                 <Select value={c.subclass ?? ''} onChange={(e) => set(i, { subclass: e.target.value || undefined })} className="min-h-11">
@@ -416,15 +431,6 @@ function SplitStep({ sheet, library, subclasses, classes, unmatched, total, onCh
                   {c.subclass && !own.some((s) => s.name === c.subclass) && <option value={c.subclass}>{c.subclass} (own entry)</option>}
                 </Select>
               </label>
-              <button
-                type="button"
-                aria-label={`Remove ${c.name}`}
-                disabled={classes.length === 1}
-                onClick={() => onChange(classes.filter((_, j) => j !== i))}
-                className="grid size-11 place-items-center rounded-ui border border-ink/15 text-ink-muted hover:bg-ink/5 disabled:opacity-40"
-              >
-                <X className="size-4" aria-hidden="true" />
-              </button>
             </div>
           );
         })}
@@ -550,7 +556,7 @@ function HpStep({ sheet, cls, mode, roll, onMode, onRoll, gain, after }: {
   const die = cls.progression.hitDie;
   const con = sheet.stats?.constitution?.modifier ?? 0;
   return (
-    <div className="mx-auto flex max-w-xl flex-col gap-u16">
+    <div className="flex flex-col gap-u16">
       <label className="flex flex-col gap-1.5 text-sm text-ink-muted">Hit points for this level
         <Select value={mode} onChange={(e) => onMode(e.target.value as 'average' | 'roll')} className="min-h-11">
           <option value="average">Fixed value: {averageHitDie(die)} (d{die} average) {signed(con)} Constitution</option>
@@ -615,7 +621,7 @@ function AsiStep({ sheet, improvement, onImprovement, mode, onMode, first, secon
     return <option key={a} value={a}>{capital(a)} {score(a)} → {to} ({signed(abilityModifier(to))})</option>;
   };
   return (
-    <div className="mx-auto flex max-w-xl flex-col gap-u16">
+    <div className="flex flex-col gap-u16">
       <label className="flex flex-col gap-1.5 text-sm text-ink-muted">At this level
         <Select value={improvement} onChange={(e) => onImprovement(e.target.value as 'asi' | 'feat')} className="min-h-11">
           <option value="asi">{ASI_FEATURE}</option>
@@ -662,7 +668,7 @@ function SlotsStep({ before, after, preview }: { before: FifthEditionCharacterDa
     .map((l) => ({ level: Number(l), was: before.spellcasting?.slots?.[l]?.total ?? 0, now: after?.spellcasting?.slots?.[l]?.total ?? 0 }))
     .filter((r) => r.was > 0 || r.now > 0);
   return (
-    <div className="mx-auto flex max-w-xl flex-col gap-u16">
+    <div className="flex flex-col gap-u16">
       <div className="grid grid-cols-2 gap-1.5">
         <div className={TILE}><div className={TILE_LABEL}>Cantrips known</div><div className={TILE_VALUE}>{preview?.cantripsKnown ?? '–'}</div></div>
         <div className={TILE}><div className={TILE_LABEL}>Spells known</div><div className={TILE_VALUE}>{preview?.spellsKnown ?? 'Prepared from the list'}</div></div>
@@ -698,7 +704,7 @@ function SpellsStep({ spells, onChange, onPick, maxLevel }: {
     setName('');
   };
   return (
-    <div className="mx-auto flex max-w-2xl flex-col gap-u16">
+    <div className="flex flex-col gap-u16">
       <Button type="button" variant="secondary" icon={Library} onClick={onPick} className="min-h-11 self-start">
         Add from the Spell Library (up to {levelInWords(maxLevel).toLowerCase()})
       </Button>
@@ -739,7 +745,7 @@ function ProficiencyStep({ before, after }: { before: FifthEditionCharacterData;
     ...(typeof before.spellcasting?.spellAttackBonus === 'number' ? [{ label: 'Spell attack', was: signed(before.spellcasting.spellAttackBonus), now: after?.spellcasting?.spellAttackBonus !== undefined ? signed(after.spellcasting.spellAttackBonus) : '–' }] : []),
   ];
   return (
-    <div className="mx-auto flex max-w-xl flex-col gap-u12">
+    <div className="flex flex-col gap-u12">
       <div className={cn('grid gap-1.5', tiles.length === 1 ? 'grid-cols-1' : tiles.length === 2 ? 'grid-cols-2' : 'grid-cols-3')}>
         {tiles.map((t) => (
           <div key={t.label} className={TILE}><div className={TILE_LABEL}>{t.label}</div><div className={TILE_VALUE}>{t.was} → {t.now}</div></div>
@@ -771,7 +777,7 @@ function SummaryStep({ sheet, prepared, classRow, skipped }: {
     ...(skipped.size ? [{ key: 'skipped', dot: 'bg-ink-muted', children: <span className="text-ink-muted">Skipped: {[...skipped].map((s) => STEP_TITLES[s].toLowerCase()).join(', ')}</span> }] : []),
   ];
   return (
-    <div className="mx-auto flex max-w-2xl flex-col gap-u12">
+    <div className="flex flex-col gap-u12">
       <DotList items={lines} />
       <p className="text-sm text-ink-muted">Everything stays editable on the sheet, and the level-up can be undone there while its fields are as it wrote them.</p>
     </div>
