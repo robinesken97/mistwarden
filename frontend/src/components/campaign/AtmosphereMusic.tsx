@@ -427,11 +427,16 @@ function QueueAudioDialog({ campaignId, userId, isGM, onClose }: { campaignId: s
         {audio && audio.length > 0 && (
           <ul className={cn('overflow-hidden rounded-[14px] border', LINE)}>
             {audio.map((a, i) => (
-              <li key={a.id} className={cn('flex flex-wrap items-center gap-x-2.5 gap-y-2 px-3 py-2.5', i > 0 && `border-t ${LINE}`)}>
-                <Music className="size-[18px] shrink-0 text-ink-secondary" aria-hidden="true" />
-                <span className="min-w-0 flex-1 truncate text-[0.8125rem] font-semibold text-ink">{a.name}</span>
-                {added.has(a.id) && <Check className="size-4 shrink-0 text-brand-ink" aria-label="Added" />}
-                <span className="flex gap-1.5"><QueueButtons name={a.name} onAdd={(at) => add(a, at)} /></span>
+              // Icon column + text column: the full name, then the buttons under it where the row runs out (always on a phone).
+              <li key={a.id} className={cn('grid grid-cols-[18px_minmax(0,1fr)] items-start gap-x-2.5 px-3 py-2.5', i > 0 && `border-t ${LINE}`)}>
+                <Music className="mt-px size-[18px] text-ink-secondary" aria-hidden="true" />
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2">
+                  <span className="flex min-w-[9rem] flex-1 items-start gap-1.5 break-words text-[0.8125rem] font-semibold leading-5 text-ink max-sm:basis-full">
+                    <span className="min-w-0 flex-1">{a.name}</span>
+                    {added.has(a.id) && <Check className="size-4 shrink-0 text-brand-ink" aria-label="Added" />}
+                  </span>
+                  <span className="flex gap-1.5"><QueueButtons name={a.name} onAdd={(at) => add(a, at)} /></span>
+                </div>
               </li>
             ))}
           </ul>
@@ -891,12 +896,17 @@ function PlaylistDialog({ campaignId, userId, playlist, onClose, onSaved }: {
           {tracks.length === 0 && <p className="text-sm text-ink-secondary">Pick tracks from your audio below.</p>}
           <ol className="flex flex-col gap-1">
             {tracks.map((t, i) => (
-              <li key={t.assetId} className="flex items-center gap-u8 text-sm">
-                <span className="w-5 shrink-0 text-right tabular-nums text-ink-muted">{i + 1}</span>
-                <span className="min-w-0 flex-1 truncate">{t.name}</span>
-                <IconButton icon={ArrowUp} label={`Move ${t.name} up`} disabled={i === 0} onClick={() => move(i, i - 1)} />
-                <IconButton icon={ArrowDown} label={`Move ${t.name} down`} disabled={i === tracks.length - 1} onClick={() => move(i, i + 1)} />
-                <IconButton icon={X} tone="danger" label={`Take ${t.name} out`} onClick={() => setTracks((list) => list.filter((x) => x.assetId !== t.assetId))} />
+              // Number column + text column: the full name, the buttons under it where the row runs out (always on a phone).
+              <li key={t.assetId} className="grid grid-cols-[1.25rem_minmax(0,1fr)] items-center gap-x-u8 text-sm">
+                <span className="self-start pt-0.5 text-right tabular-nums text-ink-muted">{i + 1}</span>
+                <div className="flex flex-wrap items-center gap-x-u8">
+                  <span className="min-w-[9rem] flex-1 break-words max-sm:basis-full">{t.name}</span>
+                  <span className="flex">
+                    <IconButton icon={ArrowUp} label={`Move ${t.name} up`} disabled={i === 0} onClick={() => move(i, i - 1)} />
+                    <IconButton icon={ArrowDown} label={`Move ${t.name} down`} disabled={i === tracks.length - 1} onClick={() => move(i, i + 1)} />
+                    <IconButton icon={X} tone="danger" label={`Take ${t.name} out`} onClick={() => setTracks((list) => list.filter((x) => x.assetId !== t.assetId))} />
+                  </span>
+                </div>
               </li>
             ))}
           </ol>
