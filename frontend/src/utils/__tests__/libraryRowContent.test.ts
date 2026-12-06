@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-05.
 import { describe, it, expect } from 'vitest';
 import {
-  creatureLine, creatureSource, CR_WORDS, importedSourceOptions, itemLine, sortLibrary, itemSource, itemSymbol, itemType, rangeInBrief, RARITY_WORDS, SCHOOL_WORDS, spellLine,
+  creatureLine, creatureSource, CR_WORDS, importedSourceOptions, itemLine, sortLibrary, itemSource, itemSymbol, itemType, rangeInBrief, RARITY_WORDS, SCHOOL_WORDS, SCOPE_WORDS, shortSourceFilter, spellLine,
   spellSource, spellSymbol, spellType, tokenLine,
 } from '../libraryRowContent';
 import type { CreatureTemplate, NpcStatBlock } from '@/types';
@@ -119,6 +119,12 @@ describe("a Library tab's source filter", () => {
 
   it('lists nothing without an import', () => {
     expect(importedSourceOptions(['srd', 'custom'])).toEqual([]);
+  });
+
+  it("names the choice in a narrow row's short word: Source for none, an import's tag, else the tab's word", () => {
+    expect(['', 'campaign', 'instance', 'srd', 'imported', 'custom:xgte'].map((v) => shortSourceFilter(v, SCOPE_WORDS))).toEqual([
+      'Source', 'Own', 'Server', 'SRD', 'Imports', 'XGTE',
+    ]);
   });
 });
 

@@ -63,6 +63,15 @@ export function importedSourceOptions(sources: Iterable<string>): Array<{ value:
     .sort((a, b) => a.label.localeCompare(b.label));
 }
 
+/** Spells' and Creatures' source filter words in a narrow row. */
+export const SCOPE_WORDS: Record<string, string> = { campaign: 'Own', instance: 'Server', srd: 'SRD', imported: 'Imports' };
+
+/** A source filter's choice as a narrow row's select shows it: "Source" for none, an import's tag, else the tab's own short word. */
+export function shortSourceFilter(value: string, words: Record<string, string>): string {
+  if (!value) return 'Source';
+  return value.startsWith(IMPORTED) ? tagOf(value) : (words[value] ?? value);
+}
+
 /** A tab's sort: by name A–Z, or by its main value (a spell's level, a creature's CR) lowest or highest first. */
 export type LibrarySort = 'name' | 'up' | 'down';
 export const LIBRARY_SORTS: readonly LibrarySort[] = ['name', 'up', 'down'];
