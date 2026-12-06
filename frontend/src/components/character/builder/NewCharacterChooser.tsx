@@ -93,7 +93,7 @@ export default function NewCharacterChooser({ campaigns, onClose, onChoose }: Ne
               </Select>
             </label>
             <div className="flex min-w-0 flex-col gap-1.5 text-[13px] text-ink-muted">Sources of this campaign
-              <div className="flex min-h-11 flex-nowrap items-center gap-1.5 overflow-hidden">
+              <div className="flex min-h-11 min-w-0 flex-wrap content-center items-center gap-1.5">
                 {(sources.data ?? []).map((s) => (
                   <span key={s} className={cn('inline-flex h-[26px] shrink-0 items-center rounded-full border px-2.5 text-xs',
                     s === 'custom' ? 'border-ink/18 text-ink-muted' : 'border-brand/45 bg-brand/12 font-semibold text-brand-ink')}>{sourceName(s)}</span>

@@ -20,7 +20,8 @@ export interface SpeciesNumbers {
 export interface SpeciesData extends SpeciesNumbers {
   size?: string;
   speed?: number;
-  subspecies: Array<SpeciesNumbers & { name: string }>;
+  /** `from`: set by the builder on a subspecies merged in from another row of the same name (its texts and source). */
+  subspecies: Array<SpeciesNumbers & { name: string; from?: CharacterOptionRow<SpeciesData> }>;
 }
 
 export interface BackgroundData {

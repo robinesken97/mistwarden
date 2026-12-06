@@ -3,7 +3,7 @@
 
 import { useState } from 'react';
 import { Library, Upload } from 'lucide-react';
-import { Input, Select } from '@/components/ui/Input';
+import { Input, Select, Textarea } from '@/components/ui/Input';
 import Button from '@/components/ui/Button';
 import { cn } from '@/utils/cn';
 import { levelInWords } from '@/utils/spells';
@@ -13,6 +13,7 @@ import type { BackgroundRow } from '@/types/characterOptions';
 import { ItemPicker, SpellPicker } from '@/components/character-sheets/fifth-edition/components/LibraryPicker';
 import { CARD, CARD_TITLE, Dot, DotList, RemoveButton } from './ui';
 import { Aside } from './originSteps';
+import { EntryList, ItemEntry, SpellEntry } from './libraryEntries';
 
 interface StepProps {
   state: BuilderState;
@@ -38,15 +39,13 @@ export function EquipmentStep({ state, set, campaignId, prog, className, backgro
   const gold = state.gold ?? background?.data.gold ?? 0;
   return (
     <div className="flex flex-1 flex-col gap-4 lg:min-h-0 lg:flex-row">
-      <section className="flex min-w-0 flex-1 flex-col gap-3">
+      <section className="flex min-w-0 flex-1 flex-col gap-3 lg:min-h-0 lg:overflow-y-auto">
         <div className={cn(CARD, 'flex flex-col gap-2 p-3.5')}>
           <div className={CARD_TITLE}>Starting equipment{className ? ` · ${className}` : ''}</div>
           {lines.length === 0 && <p className="text-[13px] text-ink-muted">{className ? `${className} lists no starting equipment here. Add what you carry on the right.` : 'Choose a class for its starting equipment, or add items on the right.'}</p>}
           {lines.map((options, i) => {
             const chosen = Math.min(state.equipmentChoices[i] ?? 0, options.length - 1);
-            if (options.length === 1) {
-              return <div key={i} className="flex min-h-11 items-center gap-2.5 text-[13.5px] text-ink"><Dot origin="class" />{options[0]}</div>;
-            }
+            if (options.length === 1) return null;
             return (
               <div key={i} role="radiogroup" aria-label={`Starting equipment, line ${i + 1}`} className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
                 {options.map((o, j) => (
@@ -60,11 +59,18 @@ export function EquipmentStep({ state, set, campaignId, prog, className, backgro
               </div>
             );
           })}
+          {lines.some((options) => options.length === 1) && (
+            <EntryList campaignId={campaignId} kind="items">
+              {lines.filter((options) => options.length === 1).map(([item], i) => <ItemEntry key={i} campaignId={campaignId} name={item} origin="class" />)}
+            </EntryList>
+          )}
         </div>
         {background && background.data.equipment.length > 0 && (
           <div className={cn(CARD, 'flex flex-col gap-2 p-3.5')}>
             <div className={CARD_TITLE}>From the background · {background.name}</div>
-            <DotList items={background.data.equipment.map((e, i) => ({ key: `${i}`, origin: 'background', children: e }))} />
+            <EntryList campaignId={campaignId} kind="items">
+              {background.data.equipment.map((e, i) => <ItemEntry key={i} campaignId={campaignId} name={e} origin="background" />)}
+            </EntryList>
           </div>
         )}
       </section>
@@ -122,18 +128,14 @@ export function SpellsStep({ state, set, campaignId, prog, className }: StepProp
             </p>
           )}
           {state.spells.length === 0 && <p className="text-[13px] text-ink-muted">None chosen yet.</p>}
-          <ul className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-            {state.spells.map((s, i) => (
-              <li key={s.name} className="flex min-h-11 items-center gap-2 rounded-[10px] border-2 border-ink/12 pl-2.5">
-                <Dot origin={s.librarySpellId ? 'class' : 'extra'} />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-semibold text-ink">{s.name}</span>
-                  <span className="block text-xs text-ink-muted">{levelInWords(s.level)}</span>
-                </span>
-                <RemoveButton label={`Remove ${s.name}`} onClick={() => set({ spells: state.spells.filter((_, j) => j !== i) })} />
-              </li>
-            ))}
-          </ul>
+          {state.spells.length > 0 && (
+            <EntryList campaignId={campaignId} kind="spells">
+              {state.spells.map((s, i) => (
+                <SpellEntry key={s.name} campaignId={campaignId} spell={s} origin={s.librarySpellId ? 'class' : 'extra'}
+                  onRemove={() => set({ spells: state.spells.filter((_, j) => j !== i) })} />
+              ))}
+            </EntryList>
+          )}
         </div>
       </section>
       <Aside label="Add spells">
@@ -154,6 +156,11 @@ export function SpellsStep({ state, set, campaignId, prog, className }: StepProp
   );
 }
 
+const PERSONALITY = [['traits', 'Personality traits'], ['ideals', 'Ideals'], ['bonds', 'Bonds'], ['flaws', 'Flaws']] as const;
+const APPEARANCE = [['age', 'Age'], ['height', 'Height'], ['weight', 'Weight'], ['eyes', 'Eyes'], ['skin', 'Skin'], ['hair', 'Hair']] as const;
+const FIELD = 'flex flex-col gap-1.5 text-[13px] text-ink-muted';
+const AREA = 'min-h-[88px] rounded-[10px] text-base';
+
 const ALIGNMENTS = ['Lawful good', 'Neutral good', 'Chaotic good', 'Lawful neutral', 'Neutral', 'Chaotic neutral', 'Lawful evil', 'Neutral evil', 'Chaotic evil'];
 
 export function DetailsStep({ state, set, picture, onPicture, summary }: Omit<StepProps, 'campaignId'> & {
@@ -161,7 +168,7 @@ export function DetailsStep({ state, set, picture, onPicture, summary }: Omit<St
 }) {
   return (
     <div className="flex flex-1 flex-col gap-4 lg:min-h-0 lg:flex-row">
-      <section className="flex min-w-0 flex-1 flex-col gap-3">
+      <section className="flex min-w-0 flex-1 flex-col gap-3 lg:min-h-0 lg:overflow-y-auto">
         <div className={cn(CARD, 'grid grid-cols-1 gap-4 p-3.5 sm:grid-cols-[120px_minmax(0,1fr)]')}>
           <div className="flex flex-col items-center gap-2">
             <span className="grid size-[120px] place-items-center overflow-hidden rounded-full border-2 border-ink/12 bg-canvas">
@@ -183,6 +190,29 @@ export function DetailsStep({ state, set, picture, onPicture, summary }: Omit<St
                 {ALIGNMENTS.map((a) => <option key={a} value={a}>{a}</option>)}
               </Select>
             </label>
+          </div>
+        </div>
+        <div className={cn(CARD, 'flex flex-col gap-3 p-3.5')}>
+          <div className={CARD_TITLE}>Personality</div>
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            {PERSONALITY.map(([key, label]) => (
+              <label key={key} className={FIELD}>{label}
+                <Textarea rows={3} maxLength={2000} value={state.personality?.[key] ?? ''} onChange={(e) => set({ personality: { ...state.personality, [key]: e.target.value } })} className={AREA} />
+              </label>
+            ))}
+          </div>
+        </div>
+        <div className={cn(CARD, 'flex flex-col gap-3 p-3.5')}>
+          <div className={CARD_TITLE}>Backstory and appearance</div>
+          <label className={FIELD}>Backstory
+            <Textarea rows={4} maxLength={10000} value={state.backstory ?? ''} onChange={(e) => set({ backstory: e.target.value })} className={AREA} />
+          </label>
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
+            {APPEARANCE.map(([key, label]) => (
+              <label key={key} className={FIELD}>{label}
+                <Input maxLength={60} value={state.appearance?.[key] ?? ''} onChange={(e) => set({ appearance: { ...state.appearance, [key]: e.target.value } })} className="h-11 rounded-[10px] text-base" />
+              </label>
+            ))}
           </div>
         </div>
       </section>

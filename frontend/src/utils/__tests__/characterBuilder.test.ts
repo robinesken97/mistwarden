@@ -9,7 +9,8 @@ import { describe, expect, it } from 'vitest';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import type { BackgroundRow, SpeciesRow } from '@/types/characterOptions';
 import {
-  POINT_BUY_BUDGET, abilityTotals, backgroundSkillOptions, backgroundSkillPicks, buildCharacter, emptyBuilderState, pointBuySpent, rollAbility, skillOrigins, speciesNumbers,
+  POINT_BUY_BUDGET, abilityTotals, backgroundSkillOptions, backgroundSkillPicks, buildCharacter, emptyBuilderState, mergeSpecies, pointBuySpent, rollAbility, skillOrigins, speciesNumbers,
+  traitUnder, withClassFields,
   type BuilderState,
 } from '../characterBuilder';
 import { levelUp, type LibraryClass, type LibrarySubclass } from '../levelUp';
@@ -201,5 +202,61 @@ describe('buildCharacter', () => {
     const sheet = buildCharacter(STARTER, state({}), {});
     expect(sheet).toMatchObject({ class: '', level: 1, race: '', hitDice: [] });
     expect(sheet.classes).toBeUndefined();
+  });
+});
+
+describe('rows of the same species name', () => {
+  // A book row that only adds a subspecies: no size, speed, bonuses or traits of its own.
+  const ADD_ON: SpeciesRow = {
+    ...ELF, id: 'elf-addon', source: 'custom:book', featureTexts: { 'Forest Hide': 'You can try to hide in light foliage.' },
+    data: { abilityBonuses: [], skills: [], languages: [], proficiencies: [], traits: [], subspecies: [
+      { name: 'Wood Folk', abilityBonuses: [{ ability: 'wisdom', value: 1 }], skills: [], languages: [], proficiencies: [], traits: ['Forest Hide'] },
+      { name: 'High Elf', abilityBonuses: [], skills: [], languages: [], proficiencies: [], traits: [] },
+    ] },
+  };
+
+  it('merges an add-on row into the base: one entry, the base numbers, the union of subspecies', () => {
+    const rows = mergeSpecies([ADD_ON, HALF_ELF, ELF]);
+    expect(rows.map((r) => r.id)).toEqual(['elf', 'half-elf']);
+    const elf = rows[0];
+    expect(elf.data.speed).toBe(30);
+    expect(elf.data.traits).toEqual(ELF.data.traits);
+    expect(elf.data.subspecies.map((s) => s.name)).toEqual(['High Elf', 'Wood Folk']);
+    // The merged-in subspecies keeps its own numbers on top of the base's.
+    expect(speciesNumbers(elf, 'Wood Folk').abilityBonuses).toEqual([{ ability: 'dexterity', value: 2 }, { ability: 'wisdom', value: 1 }]);
+    expect(speciesNumbers(elf, 'Wood Folk').traits).toEqual(['Darkvision', 'Keen Senses', 'Forest Hide']);
+  });
+
+  it('writes a merged-in subspecies trait with the text rule of its own row', () => {
+    const elf = mergeSpecies([ELF, ADD_ON])[0];
+    const sheet = buildCharacter(STARTER, state({ species: { name: 'Elf', id: 'elf', subspecies: 'Wood Folk' } }), { species: elf });
+    const trait = (n: string) => sheet.featuresAndTraits?.flatMap((f) => (typeof f === 'string' || f.name !== n ? [] : [f.description]))[0];
+    expect(trait('Keen Senses')).toBe('You have proficiency in the Perception skill.');
+    // An imported book's text is pointed to, not copied into the sheet.
+    expect(trait('Forest Hide')).toBe('See Elf in the character options.');
+  });
+
+  it('leaves single rows untouched', () => {
+    expect(mergeSpecies([ELF, HALF_ELF])).toEqual([ELF, HALF_ELF]);
+  });
+
+  it('shows a trait under its group without the group name again', () => {
+    expect(traitUnder('Hill Dwarf', 'Hill Dwarf: Ability Score Increase')).toBe('Ability Score Increase');
+    expect(traitUnder('Hill Dwarf', 'Dwarven Toughness')).toBe('Dwarven Toughness');
+  });
+});
+
+describe('a class without the builder fields', () => {
+  const description = [
+    '#### Hit Points', '', '- **Hit Dice:** 1d8 per rogue level', '',
+    '#### Proficiencies', '', '- **Armor:** Light armor', '- **Weapons:** Simple weapons, hand crossbows', "- **Tools:** Thieves' tools",
+    '- **Saving Throws:** Dexterity, Intelligence', '- **Skills:** Choose four from Acrobatics, Athletics, Deception, and Sleight of Hand', '',
+    '#### Equipment', '', 'You start with the following equipment:', '', '- (*a*) a rapier or (*b*) a shortsword', '- your choice of leather armor or padded armor', '- two daggers',
+  ].join('\n');
+  it('reads proficiencies, skill choice and starting equipment from its text', () => {
+    const cls = withClassFields({ ...WIZARD, progression: { ...WIZARD.progression, proficiencies: undefined, skillChoices: undefined, startingEquipment: undefined }, description });
+    expect(cls.progression.proficiencies).toEqual({ armor: 'Light armor', weapons: 'Simple weapons, hand crossbows', tools: "Thieves' tools" });
+    expect(cls.progression.skillChoices).toEqual({ count: 4, from: ['Acrobatics', 'Athletics', 'Deception', 'Sleight of Hand'] });
+    expect(cls.progression.startingEquipment).toEqual([['Rapier', 'Shortsword'], ['Leather armor', 'Padded armor'], ['Two daggers']]);
   });
 });
