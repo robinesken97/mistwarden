@@ -26,6 +26,8 @@ import {
   TokenTemplateImportSchema,
   SpellTemplateImportSchema,
   ItemTemplateImportSchema,
+  ClassTemplateImportSchema,
+  SubclassTemplateImportSchema,
   type ImportToken,
 } from '../validators/campaignImport';
 import { MAP_LIMITS, GEOMETRY_MARGIN_SQUARES, wallWithinMap, lightWithinMap } from '../validators/maps';
@@ -699,6 +701,34 @@ export function prepareSpell(raw: unknown, report: ImportReport): SpellRow | nul
     source: 'custom',
     area: spellAreaJson(area),
   };
+}
+
+type ClassRow = Omit<Prisma.ClassTemplateCreateManyInput, 'id' | 'createdById' | 'campaignId'>;
+type SubclassRow = Omit<Prisma.SubclassTemplateCreateManyInput, 'id' | 'createdById' | 'campaignId'>;
+
+/**
+ * A campaign's own class or subclass from the archive, held to what the class
+ * library stores, its source kept; or null, said among the warnings, when it
+ * cannot be stored. Added for Mistwarden on 2026-12-06.
+ */
+export function prepareClass(raw: unknown, report: ImportReport, kind: 'class'): ClassRow | null;
+export function prepareClass(raw: unknown, report: ImportReport, kind: 'subclass'): SubclassRow | null;
+export function prepareClass(raw: unknown, report: ImportReport, kind: 'class' | 'subclass'): ClassRow | SubclassRow | null {
+  const fallback = `Unnamed ${kind}`;
+  const rawName = raw !== null && typeof raw === 'object' ? (raw as Record<string, unknown>).name : undefined;
+  const fitted = fitToSchema<z.infer<typeof ClassTemplateImportSchema> | z.infer<typeof SubclassTemplateImportSchema>>(
+    kind === 'class' ? ClassTemplateImportSchema : SubclassTemplateImportSchema, raw);
+  if (!fitted.ok) {
+    report.warn(`Left out ${kind} "${label(rawName, fallback)}": ${describeIssue(fitted.issue)}`);
+    return null;
+  }
+  const { gameSystem, ...row } = fitted.value;
+  const whose = `${kind === 'class' ? 'Class' : 'Subclass'} "${label(row.name, fallback)}"`;
+  sayCut(fitted.cut, (what) => report.warn(`${whose}: ${what}`));
+  return {
+    ...row,
+    gameSystem: importedGameSystem(gameSystem, `${whose}: its`, `${whose}: its game system is no longer supported, so it was imported with none.`, report),
+  } as ClassRow | SubclassRow;
 }
 
 type ItemRow = Omit<Prisma.ItemTemplateCreateManyInput, 'id' | 'createdById' | 'campaignId' | 'baseItemId'>;

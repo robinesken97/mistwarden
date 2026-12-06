@@ -56,6 +56,7 @@ import {
   prepareCreature,
   prepareTokenTemplate,
   prepareSpell,
+  prepareClass,
   prepareItem,
   importedGameSystem,
   label,
@@ -1015,6 +1016,24 @@ export async function importCampaign(
                 const row = prepareSpell(raw, report);
                 return row ? { ...row, id: randomUUID(), createdById: importingUserId, campaignId: newCampaignId } : null;
               }, (data: Prisma.SpellTemplateCreateManyInput[]) => tx.spellTemplate.createMany({ data }));
+            }
+          }
+
+          // The campaign's own classes and subclasses, each keeping its source (Mistwarden, 2026-12-06).
+          for (const kind of ['class', 'subclass'] as const) {
+            const entry = directory.files.find((f) => f.path === (kind === 'class' ? 'classes/classes.json' : 'classes/subclasses.json'));
+            if (!entry) continue;
+            const many = kind === 'class' ? 'classes' : 'subclasses';
+            const raws = await readListEntry(archivePath, entry, total, null, many === 'classes' ? 'Classes' : 'Subclasses', report,
+              { max: IMPORT_LIMITS.MAX_CLASSES, one: kind, many });
+            if (!Array.isArray(raws)) continue;
+            const stamp = { createdById: importingUserId, campaignId: newCampaignId };
+            if (kind === 'class') {
+              await inBatches(raws, (raw) => { const row = prepareClass(raw, report, 'class'); return row ? { ...row, id: randomUUID(), ...stamp } : null; },
+                (data: Prisma.ClassTemplateCreateManyInput[]) => tx.classTemplate.createMany({ data }));
+            } else {
+              await inBatches(raws, (raw) => { const row = prepareClass(raw, report, 'subclass'); return row ? { ...row, id: randomUUID(), ...stamp } : null; },
+                (data: Prisma.SubclassTemplateCreateManyInput[]) => tx.subclassTemplate.createMany({ data }));
             }
           }
 
