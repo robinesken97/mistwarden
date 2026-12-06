@@ -212,6 +212,9 @@ describe('levelUp', () => {
     // Confirmed as a class of its own, the homebrew name stays, and the Fighter level is a second class.
     const after = levelUp(own, { cls: FIGHTER, hp: 'average', classes: [{ name: 'Kämpfer', level: 4 }] }).sheet;
     expect(after.classes).toEqual([{ name: 'Kämpfer', level: 4 }, { name: 'Fighter', level: 1 }]);
+    // Confirmed as the library's Fighter, the sheet's one pool grows, whatever it is called.
+    const mapped = levelUp({ ...own, hitDice: [{ class: 'Kämpfer', die: 'd10', maximum: 4, remaining: 2 }] }, { cls: FIGHTER, hp: 'average', classes: [{ name: 'Fighter', level: 4 }] }).sheet;
+    expect(mapped.hitDice).toEqual([{ class: 'Kämpfer', die: 'd10', maximum: 5, remaining: 3 }]);
   });
 
   it('proposes a class split from the class text, library names matched, unknown ones kept as written', () => {

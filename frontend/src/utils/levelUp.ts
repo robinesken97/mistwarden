@@ -391,7 +391,9 @@ export function prepareLevelUp(sheet: FifthEditionCharacterData, choices: LevelU
 
   // A hit die: the class's pool grows by one, or a new class starts one.
   const pools = sheet.hitDice ?? [];
-  const pool = pools.findIndex((hd) => sameName(hd.class, cls.name));
+  // A lone class's lone pool is its own, whatever the sheet calls it ("Druide" confirmed as Druid).
+  const lonePool = existing && before.length === 1 && pools.length === 1 ? 0 : -1;
+  const pool = Math.max(pools.findIndex((hd) => sameName(hd.class, cls.name)), lonePool);
   if (pool >= 0) {
     const hd = pools[pool];
     const maximum = (hitDiceMaximum(hd) ?? existing?.level ?? 0) + 1;
