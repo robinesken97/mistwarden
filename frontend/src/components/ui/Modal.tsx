@@ -54,8 +54,16 @@ export interface ModalProps {
    * title and pills side by side, never stacked (Mistwarden, 2026-12-06).
    */
   titleAside?: React.ReactNode;
-  /** Below 640 px, a sheet from the bottom edge, full width, instead of a window. */
+  /** Below 640 px, a sheet from the bottom edge, full width, with a grab handle, instead of a window. */
   phoneSheet?: boolean;
+  /**
+   * Like fitViewport, header and footer stay in view and only the body
+   * scrolls, but the dialog is as tall as its content, up to 90 % of the
+   * screen (Mistwarden, 2026-12-06).
+   */
+  fitContent?: boolean;
+  /** Width, padding and background of the panel, in place of size's (Mistwarden, 2026-12-06). */
+  panelClassName?: string;
   children: React.ReactNode;
 }
 
@@ -95,6 +103,8 @@ export default function Modal({
   fitViewport = false,
   titleAside,
   phoneSheet = false,
+  fitContent = false,
+  panelClassName,
 }: ModalProps) {
   const titleId = useId();
   const dialogExit = useMotionExit({ opacity: 0, scale: 0.95, y: 20 });
@@ -143,14 +153,14 @@ export default function Modal({
               exit={dialogExit}
               transition={{ duration: 0.2 }}
               className={cn(
-                'w-full p-u16 sm:p-u24 relative rounded-ui-lg border border-brand/20 shadow-2xl',
-                'bg-surface-light/95 backdrop-blur-panel',
-                fitViewport ? 'h-[90dvh] flex flex-col overflow-hidden' : 'max-h-[90dvh] overflow-y-auto',
-                phoneSheet && 'max-sm:rounded-b-none max-sm:border-b-0',
-                SIZE_CLASSES[size]
+                'w-full relative rounded-ui-lg border shadow-2xl',
+                panelClassName ?? cn('p-u16 sm:p-u24 border-brand/20 bg-surface-light/95 backdrop-blur-panel', SIZE_CLASSES[size]),
+                fitViewport ? 'h-[90dvh] flex flex-col overflow-hidden' : fitContent ? 'max-h-[90dvh] flex flex-col overflow-hidden' : 'max-h-[90dvh] overflow-y-auto',
+                phoneSheet && 'max-sm:rounded-b-none max-sm:border-b-0'
               )}
               onClick={(e) => e.stopPropagation()}
             >
+              {phoneSheet && <span className="mx-auto mb-u8 block h-[0.3125rem] w-10 shrink-0 rounded-full bg-ink/25 sm:hidden" aria-hidden="true" />}
               {/* Header */}
               {/* Top-aligned, so a title that wraps keeps the X level with
                   its first line: a line is 32 px, the icon chip 40, and the
@@ -161,21 +171,21 @@ export default function Modal({
               {titleAside != null ? (
                 // One centred row: a spacer as wide as the X keeps the title on the dialog's middle.
                 <div className="flex items-center gap-u8 sm:gap-u12 mb-u16 shrink-0">
-                  <span className="w-9 shrink-0" aria-hidden="true" />
+                  <span className="w-11 shrink-0" aria-hidden="true" />
                   <div className="flex-1 min-w-0 flex justify-center">
-                    <div className="inline-flex items-center gap-u8 sm:gap-u12 min-w-0 max-w-full">
-                      <h2 id={titleId} className="shrink-0 whitespace-nowrap text-xl sm:text-2xl leading-8 font-semibold text-brand-ink font-heading">{title}</h2>
-                      <div className="inline-flex items-center gap-u8 min-w-0 overflow-hidden whitespace-nowrap">{titleAside}</div>
+                    <div className="inline-flex items-center gap-u8 sm:gap-[0.625rem] min-w-0 max-w-full">
+                      <h2 id={titleId} className="shrink-0 whitespace-nowrap text-xl sm:text-2xl leading-[1.625rem] font-bold text-ink font-heading">{title}</h2>
+                      <div className="inline-flex items-center gap-u8 sm:gap-[0.625rem] min-w-0 overflow-hidden whitespace-nowrap">{titleAside}</div>
                     </div>
                   </div>
                   <button
                     type="button"
                     onClick={handleClose}
                     disabled={closeDisabled}
-                    className="touch-hit -mr-2 shrink-0 p-2 rounded-lg hover:bg-ink/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed focus:outline-hidden focus:ring-2 focus:ring-brand"
+                    className="grid size-11 shrink-0 place-items-center rounded-[0.625rem] border border-ink/12 hover:bg-ink/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed focus:outline-hidden focus:ring-2 focus:ring-brand"
                     aria-label="Close dialog"
                   >
-                    <X className="w-5 h-5 text-ink-muted" aria-hidden="true" />
+                    <X className="size-[1.125rem] text-ink" aria-hidden="true" />
                   </button>
                 </div>
               ) : (
@@ -213,7 +223,7 @@ export default function Modal({
               )}
 
               {/* Body */}
-              {fitViewport ? <div className="flex-1 min-h-0 flex flex-col">{children}</div> : children}
+              {fitViewport || fitContent ? <div className="flex-1 min-h-0 flex flex-col">{children}</div> : children}
 
               {/* Footer */}
               {footer && <div className={cn(DIALOG_ACTIONS, 'pt-u16 shrink-0')}>{footer}</div>}
