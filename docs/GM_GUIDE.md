@@ -87,7 +87,7 @@ To invite a player to your campaign:
 
 *Screenshot pending — Invite player flow.*
 
-**About that checkbox.** It's off by default, and the invitation reaches them either way — the dashboard is what they actually accept from. Tick it only when a nudge in their inbox is genuinely useful; if they're sitting across the table from you, it isn't. If your instance has no mail server set up the option is greyed out and says so, rather than pretending to send something.
+**About that switch.** It's off by default, and the invitation reaches them either way — the dashboard is what they actually accept from. Tick it only when a nudge in their inbox is genuinely useful; if they're sitting across the table from you, it isn't. If your instance has no mail server set up the option is greyed out and says so, rather than pretending to send something.
 
 The email's subject line names your instance and nothing else ("You have a new campaign invitation on Mistwarden"); the campaign's name, its description and your display name are in the body. Each GM can have the instance send 20 invitation emails an hour. Past that, **Send Invitation** with the box ticked says so and how many minutes to wait; untick the box and the invitation goes through at once, without the email.
 
@@ -213,7 +213,7 @@ A map made before version 1.5.1 may be larger than this. It still opens, and Edi
 
 ### Hex grids and the grid offset
 
-Under **Grid Settings** in From a map picture and Edit scene, **Grid Type** picks **Squares**, **Hexes, point up** (rows of hexes, every other row moved half a hex right) or **Hexes, flat top** (columns of hexes, every other column moved half a hex down). On a hex map:
+Under **Grid Settings** in From a map picture and Edit scene, **Grid Type** picks **Squares**, **Pointy hex** (hexes point up: rows of hexes, every other row moved half a hex right) or **Flat hex** (hexes flat on top: columns of hexes, every other column moved half a hex down). On a hex map:
 
 - **Grid Size** is the distance between the centres of two neighbouring hexes, in map pixels. The map's size in pixels stays **Width** × **Grid Size** by **Height** × **Grid Size**, so the picture, walls, doors, lights, drawings and fog stay where they are when you switch.
 - A token stands on one hex, whatever its size; a large creature is drawn around that hex's centre. A hex counts as on the map when its centre lies inside the picture. When you switch the grid type, or change the grid size or offset, every token moves to the cell nearest where it stood on the picture, and a rider stays on its mount. A token can land up to about half a cell away, and switching to hexes and back can leave it one square off where it started. A token whose hex is no longer on the map after a change of width or height moves to the nearest one.

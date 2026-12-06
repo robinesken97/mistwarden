@@ -8,6 +8,7 @@
 // Tabs: Dashboard | Users | Settings | Activity
 //
 // Modified for Mistwarden on 2026-11-24: Mistwarden theme, font and name as defaults.
+// Modified for Mistwarden on 2026-12-06: Create User's role choice is a segment row.
 // ============================================
 
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
@@ -90,7 +91,7 @@ import ConfirmDialog from '@/components/common/ConfirmDialog';
 import Button from '@/components/ui/Button';
 import { apiErrorMessage, apiErrorStatus, apiDeletionBlockers } from '@/utils/errors';
 import Modal, { DIALOG_ACTIONS } from '@/components/ui/Modal';
-import ChoiceSegments from '@/components/ui/ChoiceSegments';
+import ChoiceSegments, { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
 import { ScrollChevrons, scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import { cn } from '@/utils/cn';
 import { assetScopeLabel } from '@/utils/assetUrl';
@@ -2882,19 +2883,14 @@ export default function AdminPage() {
 
             <div>
               <label className="block text-sm font-medium text-stone-gray mb-2">Platform Role</label>
-              <div className="flex gap-2">
+              <div className={`grid grid-cols-2 ${SEGMENT_TRACK}`}>
                 {(['USER', 'ADMIN'] as const).map(role => (
                   <button
                     key={role}
                     type="button"
+                    aria-pressed={createUserForm.platformRole === role}
                     onClick={() => setCreateUserForm(f => ({ ...f, platformRole: role }))}
-                    className={`flex-1 py-2 rounded-lg text-sm font-medium border transition-colors ${
-                      createUserForm.platformRole === role
-                        ? role === 'ADMIN'
-                          ? 'bg-moss-green text-brand-text border-moss-green'
-                          : 'bg-stone-gray/20 text-stone-gray border-stone-gray/40'
-                        : 'border-warm-gray/30 text-warm-gray hover:border-warm-gray/60'
-                    }`}
+                    className={`${SEGMENT_BUTTON} ${createUserForm.platformRole === role ? SEGMENT_ON : SEGMENT_OFF}`}
                   >
                     {role}
                   </button>

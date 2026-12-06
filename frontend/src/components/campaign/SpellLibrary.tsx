@@ -21,6 +21,7 @@ import { AREA_ELEMENTS, AREA_LIMITS, AREA_SHAPES, type AreaElement, type AreaSha
 import { AREA_ELEMENT_STYLES } from './map/layers/drawAreas';
 import SlideOver, { SlideOverHeader } from '@/components/ui/SlideOver';
 import { Input, Select } from '@/components/ui/Input';
+import CheckChip from '@/components/ui/CheckChip';
 import NoticeText from '@/components/common/NoticeText';
 import { SRD_ATTRIBUTION, SRD_MODIFIED } from '@/constants/gameContentNotices';
 import { SPELL_SCOPE_LABELS, areaInWords, levelInWords, spellScope, type SpellScopeName } from '@/utils/spells';
@@ -350,9 +351,9 @@ function SpellForm({ draft, setDraft, onSubmit, busy, isAdmin, isGM }: SpellForm
       {text('range', 'Range')}
       {text('components', 'Components')}
       {text('duration', 'Duration')}
-      <div className="flex gap-4">
-        <label className="touch-target flex items-center gap-2 text-xs text-stone-gray"><input type="checkbox" checked={draft.concentration} onChange={(e) => set('concentration', e.target.checked)} className="accent-moss-green" /> Concentration</label>
-        <label className="touch-target flex items-center gap-2 text-xs text-stone-gray"><input type="checkbox" checked={draft.ritual} onChange={(e) => set('ritual', e.target.checked)} className="accent-moss-green" /> Ritual</label>
+      <div className="flex flex-wrap gap-2">
+        <CheckChip checked={draft.concentration} onChange={(e) => set('concentration', e.target.checked)}>Concentration</CheckChip>
+        <CheckChip checked={draft.ritual} onChange={(e) => set('ritual', e.target.checked)}>Ritual</CheckChip>
       </div>
       <fieldset className="space-y-2 border-t border-moss-green/20 pt-2">
         <legend className="text-xs font-semibold text-brand-ink">Area</legend>

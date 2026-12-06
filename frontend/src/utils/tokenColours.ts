@@ -52,11 +52,12 @@ export function hpTier(fraction: number): HpTier {
 export const hueColour = (channels: string): string => `rgb(${channels})`;
 
 /**
- * A disposition button that is picked, in the token editor, Token Manager and
- * Creature Library: the disposition's tint, border and readable text.
+ * A disposition segment that is picked, in the token editor, Token Manager and
+ * Creature Library: the chosen segment's look (ui/ChoiceSegments.tsx) in the
+ * disposition's tint, ring and readable text.
  */
 export const DISPOSITION_PICKED = {
-  friendly: 'border-token-friendly bg-token-friendly/10 text-token-friendly-ink font-semibold',
-  neutral: 'border-token-neutral bg-token-neutral/10 text-token-neutral-ink font-semibold',
-  hostile: 'border-token-hostile bg-token-hostile/10 text-token-hostile-ink font-semibold',
+  friendly: 'bg-token-friendly/20 font-semibold text-token-friendly-ink ring-1 ring-inset ring-token-friendly/50 shadow-[0_1px_2px_rgb(0_0_0/0.25)]',
+  neutral: 'bg-token-neutral/20 font-semibold text-token-neutral-ink ring-1 ring-inset ring-token-neutral/50 shadow-[0_1px_2px_rgb(0_0_0/0.25)]',
+  hostile: 'bg-token-hostile/20 font-semibold text-token-hostile-ink ring-1 ring-inset ring-token-hostile/50 shadow-[0_1px_2px_rgb(0_0_0/0.25)]',
 } as const;

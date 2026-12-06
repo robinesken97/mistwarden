@@ -10,6 +10,13 @@
 import { useId, useRef } from 'react';
 import { cn } from '@/utils/cn';
 
+/** The track and a segment's chosen and plain look, for rows that keep their own markup (aria-pressed, icons, two lines). */
+export const SEGMENT_TRACK = 'gap-1 rounded-xl bg-ink/5 p-1';
+export const SEGMENT_ON = 'bg-brand/20 font-semibold text-brand-ink ring-1 ring-inset ring-brand/50 shadow-[0_1px_2px_rgb(0_0_0/0.25)]';
+export const SEGMENT_OFF = 'font-medium text-ink-muted hover:text-ink';
+/** A segment's box: at least 32 px with a mouse, 44 px on a touch screen, its content centred; a long label wraps. */
+export const SEGMENT_BUTTON = 'flex min-h-8 pointer-coarse:min-h-11 min-w-0 items-center justify-center gap-2 rounded-lg px-2 py-1 text-center text-sm leading-tight transition-[color,background-color,box-shadow] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-60';
+
 export interface ChoiceSegmentsProps<T extends string> {
   /** The caption above, which names the group. */
   label: string;
@@ -45,7 +52,7 @@ export default function ChoiceSegments<T extends string>({ label, value, options
         aria-labelledby={labelId}
         aria-describedby={describedBy}
         onKeyDown={onKeyDown}
-        className="grid grid-flow-col auto-cols-fr gap-1 rounded-xl bg-ink/5 p-1"
+        className={cn('grid grid-flow-col auto-cols-fr', SEGMENT_TRACK)}
       >
         {options.map(([v, text]) => {
           const on = v === value;
@@ -61,7 +68,7 @@ export default function ChoiceSegments<T extends string>({ label, value, options
               className={cn(
                 'flex h-8 pointer-coarse:h-11 min-w-0 items-center justify-center rounded-lg px-3 text-sm whitespace-nowrap transition-[color,background-color,box-shadow]',
                 'focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-60',
-                on ? 'bg-brand/20 font-semibold text-brand-ink ring-1 ring-inset ring-brand/50 shadow-[0_1px_2px_rgb(0_0_0/0.25)]' : 'font-medium text-ink-muted hover:text-ink',
+                on ? SEGMENT_ON : SEGMENT_OFF,
               )}
             >
               {text}

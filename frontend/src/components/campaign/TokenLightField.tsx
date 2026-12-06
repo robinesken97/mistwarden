@@ -11,6 +11,7 @@
 
 import { useEffect, useState } from 'react';
 import type { CarriedLight } from '@/types/walls';
+import CheckChip from '@/components/ui/CheckChip';
 import { LIGHT_COLOR_PRESETS, LIGHT_PRESETS } from './GmLightControls';
 
 const MAX_RADIUS = 100;
@@ -19,7 +20,7 @@ const TORCH = LIGHT_PRESETS.find((p) => p.label === 'Torch') ?? LIGHT_PRESETS[0]
 
 const pill = (on: boolean) =>
   `touch-hit px-2 py-0.5 text-xs rounded-full border transition-colors ${
-    on ? 'bg-warm-amber/25 border-warm-amber text-accent-ink' : 'border-warm-amber/30 text-warm-gray hover:bg-warm-amber/10'
+    on ? 'border-brand bg-brand/15 text-brand-ink' : 'border-ink-muted/30 text-ink-secondary hover:bg-ink/5'
   }`;
 
 interface TokenLightFieldProps {
@@ -67,16 +68,9 @@ export default function TokenLightField({ value, onChange, disabled }: TokenLigh
 
   return (
     <div className="mb-3">
-      <label className="touch-target flex items-center gap-2 cursor-pointer">
-        <input
-          type="checkbox"
-          checked={lit}
-          disabled={disabled}
-          onChange={(e) => change({ enabled: e.target.checked })}
-          className="rounded-sm"
-        />
-        <span className="text-xs text-stone-gray font-medium">Carries a light</span>
-      </label>
+      <CheckChip checked={lit} disabled={disabled} onChange={(e) => change({ enabled: e.target.checked })}>
+        Carries a light
+      </CheckChip>
       {lit && (
         <div className="mt-2 space-y-2">
           <div className="flex flex-wrap gap-1" role="group" aria-label="Light presets">

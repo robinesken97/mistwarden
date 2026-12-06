@@ -1,3 +1,4 @@
+// Modified for Mistwarden on 2026-12-06: Import tokens is a pill (CheckChip), not a sliding switch.
 // Modified for Mistwarden on 2026-12-04: campaign archives are exported as .mistwarden; .cozyvtt still imports.
 // Modified for Mistwarden on 2026-11-24: messages name Mistwarden.
 // ============================================
@@ -22,6 +23,7 @@ import api from '@/services/api';
 import type { CampaignImportPreview, CampaignImportResult, CampaignImportSkipped } from '@/types';
 import Button from '@/components/ui/Button';
 import Modal, { DIALOG_ACTIONS } from '@/components/ui/Modal';
+import CheckChip from '@/components/ui/CheckChip';
 import { cn } from '@/utils/cn';
 import { apiErrorMessage, apiErrorStatus, errorMessage as thrownMessage } from '@/utils/errors';
 import { readArchiveManifest } from '@/utils/archiveManifest';
@@ -256,21 +258,9 @@ export default function CampaignImportDialog({
                   <p className="text-sm font-semibold text-stone-gray">Import tokens</p>
                   <p className="text-xs text-warm-gray">Include tokens placed on maps</p>
                 </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={importTokens}
-                  onClick={() => setImportTokens((v) => !v)}
-                  className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-hidden focus:ring-2 focus:ring-moss-green/50 ${
-                    importTokens ? 'bg-moss-green' : 'bg-warm-gray/30'
-                  }`}
-                >
-                  <span
-                    className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
-                      importTokens ? 'translate-x-6' : 'translate-x-1'
-                    }`}
-                  />
-                </button>
+                <CheckChip className="min-w-18" checked={importTokens} onChange={(e) => setImportTokens(e.target.checked)} aria-label="Import tokens">
+                  {importTokens ? 'On' : 'Off'}
+                </CheckChip>
               </div>
             </div>
 

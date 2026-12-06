@@ -23,7 +23,7 @@ import { FIRST_LEVEL, pictureAddress } from './map/mapPictureLevel';
 
 const pill = (on: boolean) =>
   `touch-hit px-u12 py-0.5 text-xs rounded-full border transition-colors ${
-    on ? 'bg-warm-amber/25 border-warm-amber text-accent-ink' : 'border-warm-amber/30 text-warm-gray hover:bg-warm-amber/10'
+    on ? 'border-brand bg-brand/15 text-brand-ink' : 'border-ink-muted/30 text-ink-secondary hover:bg-ink/5'
   }`;
 
 const field =

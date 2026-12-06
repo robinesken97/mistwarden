@@ -3,7 +3,7 @@
 // GM slide-over panel for adding and managing tokens on the current map
 // ============================================
 
-import { CHOICE_BTN, CHOICE_ROW } from './choiceRow';
+import { CHOICE_BTN, CHOICE_OFF, CHOICE_ON, CHOICE_ROW } from './choiceRow';
 import { DISPOSITION_PICKED } from '@/utils/tokenColours';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import {
@@ -423,8 +423,8 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
                   onClick={() => { setTokenType(type); setPlaceHidden(type === TokenType.OBJECT); }}
                   className={`${CHOICE_BTN} ${
                     tokenType === type
-                      ? 'border-moss-green bg-moss-green/10 text-brand-ink font-semibold'
-                      : 'border-moss-green/20 hover:border-moss-green/40 text-stone-gray'
+                      ? CHOICE_ON
+                      : CHOICE_OFF
                   }`}
                 >
                   {label}
@@ -563,8 +563,8 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
                   title={desc}
                   className={`${CHOICE_BTN} ${
                     displayMode === mode
-                      ? 'border-moss-green bg-moss-green/10 text-brand-ink font-semibold'
-                      : 'border-moss-green/20 hover:border-moss-green/40 text-stone-gray'
+                      ? CHOICE_ON
+                      : CHOICE_OFF
                   }`}
                 >
                   {label}
@@ -600,7 +600,7 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
                           ? color === 'teal'  ? DISPOSITION_PICKED.friendly
                           : color === 'amber' ? DISPOSITION_PICKED.neutral
                           :                    DISPOSITION_PICKED.hostile
-                          : 'border-moss-green/20 hover:border-moss-green/40 text-stone-gray'
+                          : CHOICE_OFF
                       }`}
                     >
                       {label}
@@ -711,8 +711,8 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
                     onClick={() => setTokenSize(opt.value)}
                     className={`${CHOICE_BTN} ${
                       isSelected
-                        ? 'border-moss-green bg-moss-green/10 text-brand-ink font-semibold'
-                        : 'border-moss-green/20 hover:border-moss-green/40 text-stone-gray'
+                        ? CHOICE_ON
+                        : CHOICE_OFF
                     }`}
                   >
                     <span className="block">{opt.label}</span>
@@ -734,8 +734,8 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
                   onClick={() => setTokenLayer(TokenLayer.TOKEN)}
                   className={`${CHOICE_BTN} ${
                     tokenLayer === TokenLayer.TOKEN
-                      ? 'border-moss-green bg-moss-green/10 text-brand-ink font-semibold'
-                      : 'border-moss-green/20 hover:border-moss-green/40 text-stone-gray'
+                      ? CHOICE_ON
+                      : CHOICE_OFF
                   }`}
                 >
                   Material Plane
@@ -744,8 +744,8 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
                   onClick={() => setTokenLayer(TokenLayer.SPIRIT)}
                   className={`${CHOICE_BTN} ${
                     tokenLayer === TokenLayer.SPIRIT
-                      ? 'border-spirit-purple bg-spirit-purple/10 text-spirit-ink font-semibold'
-                      : 'border-moss-green/20 hover:border-moss-green/40 text-stone-gray'
+                      ? 'bg-spirit/20 font-semibold text-spirit-ink ring-1 ring-inset ring-spirit/50 shadow-[0_1px_2px_rgb(0_0_0/0.25)]'
+                      : CHOICE_OFF
                   }`}
                 >
                   Spirit Realm

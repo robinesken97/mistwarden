@@ -10,6 +10,7 @@
  */
 
 import { DISPOSITION_PICKED } from '@/utils/tokenColours';
+import { CHOICE_BTN, CHOICE_OFF, CHOICE_ROW } from './choiceRow';
 import { creatureTypeIcon, statBlockIcon } from '@/utils/tokenIcons';
 import TokenSymbol from './TokenSymbol';
 import LibraryRow, { useLibraryColumns } from './LibraryRow';
@@ -1364,7 +1365,7 @@ function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, heading
       {/* Disposition */}
       <div>
         <label className="text-xs text-stone-gray block mb-0.5">Disposition</label>
-        <div className="flex gap-2">
+        <div className={CHOICE_ROW}>
           {([
             { d: TokenDisposition.FRIENDLY, label: 'Friendly', color: 'teal' },
             { d: TokenDisposition.NEUTRAL, label: 'Neutral', color: 'amber' },
@@ -1374,12 +1375,12 @@ function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, heading
               key={d}
               type="button"
               onClick={() => setDisposition(d)}
-              className={`flex-1 min-h-10 pointer-coarse:min-h-11 py-1 text-xs rounded-ui border transition-all ${
+              className={`${CHOICE_BTN} ${
                 disposition === d
                   ? color === 'teal'  ? DISPOSITION_PICKED.friendly
                   : color === 'amber' ? DISPOSITION_PICKED.neutral
                   :                    DISPOSITION_PICKED.hostile
-                  : 'border-moss-green/20 hover:border-moss-green/40 text-stone-gray'
+                  : CHOICE_OFF
               }`}
             >
               {label}
