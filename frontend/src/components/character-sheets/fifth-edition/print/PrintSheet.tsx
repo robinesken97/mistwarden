@@ -62,9 +62,9 @@ export function PrintSheet({ character }: { character: Character }) {
   const allies = data.alliesAndOrganizations?.name?.trim() || data.alliesAndOrganizations?.description?.trim();
   const bio = looks.length > 0 || traits.length > 0 || data.backstory?.trim() || allies || data.treasure?.trim();
 
-  const tiles: Array<[string, string]> = [];
+  const tiles: Array<[string, string, string?]> = [];
   if (data.armorClass !== undefined) tiles.push(['Armor Class', String(data.armorClass)]);
-  if (data.hp) tiles.push(['Hit Points', `${data.hp.current} / ${data.hp.maximum}${data.hp.temporary > 0 ? ` +${data.hp.temporary}` : ''}`]);
+  if (data.hp) tiles.push(['Hit Points', `${data.hp.current} / ${data.hp.maximum}`, data.hp.temporary > 0 ? `+${data.hp.temporary} temporary` : undefined]);
   if (data.speed !== undefined) tiles.push(['Speed', `${data.speed} ft`]);
   if (stats?.dexterity) tiles.push(['Initiative', formatModifier(fifthEditionInitiativeModifier(data))]);
   tiles.push(['Proficiency', formatModifier(data.proficiencyBonus)]);
@@ -86,10 +86,11 @@ export function PrintSheet({ character }: { character: Character }) {
           <div className="pp-subtitle">Level {data.level} {data.race} {data.class}</div>
           {identity && <div className="pp-muted">{identity}</div>}
           <div className="pp-tiles">
-            {tiles.map(([label, value]) => (
+            {tiles.map(([label, value, note]) => (
               <div key={label} className="pp-tile pp-box">
                 <div className="pp-label">{label}</div>
                 <div className="pp-tile-value">{value}</div>
+                {note && <div className="pp-muted pp-small">{note}</div>}
               </div>
             ))}
           </div>

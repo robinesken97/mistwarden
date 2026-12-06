@@ -36,6 +36,10 @@
   line-height: 1.35;
 }
 
+.print-root p {
+  margin: 0 0 1.5mm;
+}
+
 .print-paper {
   background: #fff;
   color: var(--pp-ink);

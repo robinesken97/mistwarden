@@ -57,14 +57,14 @@ export function inPages<T>(items: readonly T[], size: number): T[][] {
 }
 
 /**
- * A spell text cut to what fits on a card, at a word, or null when the whole
- * text fits.
+ * A spell text cut to what fits on a card, at a word; `cut` says whether
+ * anything was left out.
  *
  * shortcut: a character budget, not a measurement; a card's text box holds
  * about this many characters at its type size. Measure the box if cards in
  * another size are ever wanted.
  */
-export const CARD_TEXT_MAX = 900;
+export const CARD_TEXT_MAX = 600;
 export function cardText(text: string): { text: string; cut: boolean } {
   if (text.length <= CARD_TEXT_MAX) return { text, cut: false };
   const head = text.slice(0, CARD_TEXT_MAX);
