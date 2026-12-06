@@ -2,8 +2,7 @@
  * A campaign's Spell Library: what its members may read (the SRD's spells,
  * the instance's own and the campaign's own, never another campaign's), and
  * its GM's own spells. A spell imported from Markdown is read without its
- * description by anyone but the GM and an administrator, unless the GM lets
- * the campaign's players read it (playersReadImportedSpells). Mounted at
+ * description by anyone but the GM and an administrator. Mounted at
  * /api/campaigns/:campaignId/spells; the instance's spells and the imports
  * are routes/spells.ts. No limiter of its own, for the reason given there.
  */
@@ -16,7 +15,7 @@ import {
   createSpell, updateSpell, deleteSpell, visibleFrom, SPELL_LIST_SELECT, SPELL_NOT_FOUND,
 } from '../services/spellLibrary';
 import { sendSpellOutcome } from './spells';
-import { libraryRowForReader, readsSpellText } from '../services/libraryText';
+import { libraryRowForReader, readsLibraryText } from '../services/libraryText';
 import logger from '../utils/logger';
 
 const router = Router({ mergeParams: true });
@@ -44,8 +43,8 @@ router.get('/:spellId', campaignMember, async (req: AuthenticatedRequest, res: R
       where: { id: req.params.spellId, ...visibleFrom(req.params.campaignId) },
     });
     if (!spell) return res.status(404).json({ error: 'Not Found', message: SPELL_NOT_FOUND });
-    // An imported book's text is the GM's to read, unless the GM lets the players (services/libraryText.ts).
-    return res.json(libraryRowForReader(spell, await readsSpellText(req)));
+    // An imported book's text is the GM's to read, not the table's (services/libraryText.ts).
+    return res.json(libraryRowForReader(spell, readsLibraryText(req)));
   } catch (error) {
     logger.error('Error reading a spell:', error);
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to read the spell' });

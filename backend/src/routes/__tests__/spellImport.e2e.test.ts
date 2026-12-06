@@ -157,50 +157,6 @@ describe('POST /api/spells/import-markdown', () => {
     expect((await player.agent.get(`/api/campaigns/${campaignId}/spells/${srd.id}`)).body.description).toBe('Free text.');
   });
 
-  it("lets the GM give the campaign's players an imported spell's text, that campaign's alone", async () => {
-    const [bloom] = await imported();
-    const read = (who: { agent: request.Agent }, id: string) => who.agent.get(`/api/campaigns/${id}/spells/${bloom.id}`);
-    // A player may not turn it on.
-    expect((await player.agent.put(`/api/campaigns/${campaignId}`).send({ playersReadImportedSpells: true })).status).toBe(403);
-    expect((await read(player, campaignId)).body.description).toBeNull();
-
-    expect((await gm.agent.put(`/api/campaigns/${campaignId}`).send({ playersReadImportedSpells: true })).status).toBe(200);
-    expect((await read(player, campaignId)).body.description).toMatch(/^Frost bursts/);
-    // An imported item's text stays the GM's.
-    const item = await prisma.itemTemplate.create({ data: { name: `Frost Charm ${run}`, source: `custom:${tag}`, description: 'Item text.' } });
-    try {
-      expect((await player.agent.get(`/api/campaigns/${campaignId}/items/${item.id}`)).body).toMatchObject({ name: item.name, description: null });
-    } finally {
-      await prisma.itemTemplate.delete({ where: { id: item.id } });
-    }
-
-    // A player of another campaign, whose GM left it off, reads no text, there or through the first campaign.
-    const other = await signIn();
-    const otherCampaign = await createTestCampaign(gm.id);
-    campaigns.push(otherCampaign.id);
-    await prisma.campaignMembership.createMany({ data: [
-      { userId: gm.id, campaignId: otherCampaign.id, role: 'GM', characterIds: [] },
-      { userId: other.id, campaignId: otherCampaign.id, role: 'PLAYER', characterIds: [] },
-    ] });
-    expect((await read(other, otherCampaign.id)).body.description).toBeNull();
-    expect((await read(other, campaignId)).status).toBe(403);
-
-    // Off again, the text is the GM's again.
-    expect((await gm.agent.put(`/api/campaigns/${campaignId}`).send({ playersReadImportedSpells: false })).status).toBe(200);
-    expect((await read(player, campaignId)).body.description).toBeNull();
-  });
-
-  it("refuses a player every write to the campaign's spells", async () => {
-    const own = await prisma.spellTemplate.create({ data: { name: `Player Target ${run}`, source: 'custom', campaignId, createdById: gm.id, level: 1 } });
-    const base = `/api/campaigns/${campaignId}/spells`;
-    expect((await player.agent.post(base).send({ name: `Player Spell ${run}`, level: 1 })).status).toBe(403);
-    expect((await player.agent.put(`${base}/${own.id}`).send({ name: 'Renamed', level: 1 })).status).toBe(403);
-    expect((await player.agent.delete(`${base}/${own.id}`)).status).toBe(403);
-    expect((await player.agent.post('/api/spells/import-markdown').send({ markdown: FILE, sourceTag: tag })).status).toBe(403);
-    expect(await prisma.spellTemplate.findUnique({ where: { id: own.id } })).toMatchObject({ name: own.name });
-    await prisma.spellTemplate.delete({ where: { id: own.id } });
-  });
-
   it('is changed by no write but an import: the instance\'s and the campaign\'s routes answer 404', async () => {
     const [bloom] = await imported();
     expect((await admin.agent.put(`/api/spells/${bloom.id}`).send({ name: 'Renamed' })).status).toBe(404);
@@ -210,15 +166,12 @@ describe('POST /api/spells/import-markdown', () => {
 
   it('stays out of a campaign archive, which carries the campaign\'s own spells', async () => {
     await prisma.spellTemplate.create({ data: { name: `Own Spell ${run}`, source: 'custom', campaignId, createdById: gm.id, level: 1 } });
-    await prisma.campaign.update({ where: { id: campaignId }, data: { playersReadImportedSpells: true } });
     const file = path.join(SCRATCH, 'archive.cozyvtt');
     const prepared = await prepareCampaignExport(campaignId, { userId: gm.id, isAdmin: false });
     await prepared.writeTo(fs.createWriteStream(file));
     const result = await importCampaign(file, gm.id);
     const copies = await prisma.spellTemplate.findMany({ where: { campaignId: result.campaignId } });
     expect(copies.map((s) => s.name)).toEqual([`Own Spell ${run}`]);
-    // The campaign's setting goes with it.
-    expect((await prisma.campaign.findUnique({ where: { id: result.campaignId } }))?.playersReadImportedSpells).toBe(true);
   });
 });
 

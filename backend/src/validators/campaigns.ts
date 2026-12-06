@@ -131,7 +131,6 @@ export const UpdateCampaignSchema = z.object({
   chatCooldownSeconds: z.number({ error: COOLDOWN_MESSAGE }).int(COOLDOWN_MESSAGE).min(1, COOLDOWN_MESSAGE).max(300, COOLDOWN_MESSAGE).optional(),
   playersMayDraw: z.boolean({ error: 'playersMayDraw must be true or false' }).optional(),
   useCreatureSize: z.boolean({ error: 'useCreatureSize must be true or false' }).optional(),
-  playersReadImportedSpells: z.boolean({ error: 'playersReadImportedSpells must be true or false' }).optional(),
 });
 
 export type UpdateCampaignInput = z.infer<typeof UpdateCampaignSchema>;
