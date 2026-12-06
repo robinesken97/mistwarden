@@ -831,10 +831,9 @@ function SpellsStep({ before, after, preview, spells, onChange, onPick, maxLevel
   const tiles = [
     ...slotLevels.map((l) => ({ key: `slot-${l}`, label: `${levelInWords(l)} slots`, was: slotTotal(before, l), now: slotTotal(after, l) })),
     ...(typeof dc(before) === 'number' ? [{ key: 'dc', label: 'Spell save DC', was: dc(before)!, now: dc(after) ?? '–' }] : []),
-  ];
-  const known = [
-    ...(preview?.cantripsKnown !== undefined ? [{ key: 'cantrips', label: 'Cantrips known', value: preview.cantripsKnown }] : []),
-    ...(preview?.spellsKnown !== undefined ? [{ key: 'known', label: 'Spells known', value: preview.spellsKnown }] : []),
+    // Known counts are sibling tiles in the same grid as the slots (board: Prepared as a tile).
+    ...(preview?.cantripsKnown !== undefined ? [{ key: 'cantrips', label: 'Cantrips known', was: undefined, now: preview.cantripsKnown }] : []),
+    ...(preview?.spellsKnown !== undefined ? [{ key: 'known', label: 'Spells known', was: undefined, now: preview.spellsKnown }] : []),
   ];
   return (
     <>
@@ -843,12 +842,7 @@ function SpellsStep({ before, after, preview, spells, onChange, onPick, maxLevel
       ) : (
         // As many equal columns as tiles, so no row ends in an empty gap; a phone two a row.
         <div className={cn('grid grid-cols-2 gap-[0.625rem] sm:gap-u12', tiles.length <= 4 ? 'sm:flex' : 'sm:grid-cols-4')}>
-          {tiles.map((t) => <Stat key={t.key} className="sm:flex-1" label={t.label} before={t.was} value={t.now} dim={t.was === t.now} />)}
-        </div>
-      )}
-      {known.length > 0 && (
-        <div className={cn('grid gap-[0.375rem]', known.length === 1 ? 'grid-cols-1' : 'grid-cols-2')}>
-          {known.map((k) => <div key={k.key} className={TILE}><div className={TILE_LABEL}>{k.label}</div><div className={TILE_VALUE}>{k.value}</div></div>)}
+          {tiles.map((t) => <Stat key={t.key} className="sm:flex-1" label={t.label} before={t.was} value={t.now} dim={t.was !== undefined && t.was === t.now} />)}
         </div>
       )}
       <div className="flex flex-wrap items-center justify-between gap-u12">
