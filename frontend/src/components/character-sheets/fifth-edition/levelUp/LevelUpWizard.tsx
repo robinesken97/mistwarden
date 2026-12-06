@@ -656,12 +656,12 @@ function HpChoice({ on, name, description, value, control, onClick }: {
       type="button"
       aria-pressed={on}
       onClick={onClick}
-      className={cn(OPTION, on ? OPTION_ON : OPTION_OFF, 'grid items-center justify-items-center gap-u8 px-u12 py-[0.875rem] sm:grid-cols-[minmax(0,1fr)_5.25rem] sm:justify-items-start sm:gap-x-u12 sm:gap-y-0 sm:p-u16')}
+      className={cn(OPTION, on ? OPTION_ON : OPTION_OFF, 'flex flex-col items-center gap-u8 px-u12 py-[0.875rem] text-center sm:p-u16')}
     >
-      <span className="font-heading text-base font-bold leading-6 sm:col-start-1 sm:row-start-1 sm:text-[1.1875rem]">{name}</span>
-      <span className="mt-[0.375rem] text-[0.84375rem] leading-[1.125rem] text-ink-muted max-sm:hidden sm:col-start-1 sm:row-start-2">{description}</span>
-      <span className={cn('font-heading text-[2.75rem] font-bold leading-[2.75rem] sm:col-start-2 sm:row-span-3 sm:row-start-1 sm:justify-self-center sm:text-[3.5rem] sm:leading-none', !on && 'text-ink-muted')}>{value}</span>
-      <span className="flex sm:col-start-1 sm:row-start-3 sm:mt-u12">{control}</span>
+      <span className="font-heading text-base font-bold leading-6 sm:text-[1.1875rem]">{name}</span>
+      <span className="-mt-u8 text-[0.84375rem] leading-[1.125rem] text-ink-muted max-sm:hidden">{description}</span>
+      <span className={cn('font-heading text-[2.75rem] font-bold leading-[2.75rem] sm:text-[3.5rem] sm:leading-none', !on && 'text-ink-muted')}>{value}</span>
+      <span className="flex">{control}</span>
     </button>
   );
 }
