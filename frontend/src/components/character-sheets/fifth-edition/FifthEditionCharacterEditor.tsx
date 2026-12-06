@@ -3168,7 +3168,8 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
                   {/* Uses ticked off on the sheet, and when they come back (Mistwarden, 2026-12-06). 0 or empty: none. */}
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-ink-secondary">
                     <label className="flex items-center gap-2">
-                      Uses
+                      {/* One label width on a phone, where the two wrap, so both controls start on one line. */}
+                      <span className="max-sm:min-w-16">Uses</span>
                       <NumberField
                         min={0}
                         max={FEATURE_USES_MAX}
@@ -3186,11 +3187,11 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
                           )
                         }
                         aria-label={`Feature ${index + 1} uses`}
-                        className="w-16 px-2 py-1 border border-ink/20 rounded-sm focus:outline-hidden focus:ring-2 focus:ring-brand"
+                        className="h-10 w-16 px-2 py-1 border border-ink/20 rounded-sm pointer-coarse:h-11 focus:outline-hidden focus:ring-2 focus:ring-brand"
                       />
                     </label>
                     <label className="flex items-center gap-2">
-                      Recharge
+                      <span className="max-sm:min-w-16">Recharge</span>
                       <select
                         value={feature.uses?.recharge ?? 'long'}
                         disabled={!feature.uses}
