@@ -68,16 +68,17 @@ export interface LibraryColumns {
  * them where they are: line 2's fixed columns (`--library-l2`, the last
  * column the rest), the type and source pills' (`--library-type`,
  * `--library-source`). Measured in a hidden copy of the cells, once per set
- * of values; a list out of sight (or a test's DOM) measures nothing and
- * tries again on the next render.
+ * of values and list element: a panel that closes draws its list anew on the
+ * next open, and that one needs them too. A list out of sight (or a test's
+ * DOM) measures nothing and tries again on the next render.
  */
 export function useLibraryColumns<T extends HTMLElement>(columns: LibraryColumns) {
   const ref = useRef<T>(null);
-  const measured = useRef('');
+  const measured = useRef<{ root: T; key: string } | null>(null);
   const key = JSON.stringify(columns);
   useLayoutEffect(() => {
     const root = ref.current;
-    if (!root || measured.current === key) return;
+    if (!root || (measured.current?.root === root && measured.current.key === key)) return;
     const probe = document.createElement('div');
     probe.className = 'library-row-probe';
     probe.setAttribute('aria-hidden', 'true');
@@ -106,7 +107,7 @@ export function useLibraryColumns<T extends HTMLElement>(columns: LibraryColumns
     root.style.setProperty('--library-l2', [...line2.map((w) => `${w}px`), 'minmax(0,1fr)'].join(' '));
     if (columns.types) root.style.setProperty('--library-type', `${type}px`);
     if (columns.sources) root.style.setProperty('--library-source', `${source}px`);
-    measured.current = key;
+    measured.current = { root, key };
   });
   return ref;
 }
