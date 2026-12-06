@@ -30,7 +30,7 @@ describe('the drawing tools', () => {
     for (const name of names) {
       expect(radio('Tool', name)).toHaveAttribute('aria-checked', name === 'Arrow' ? 'true' : 'false');
     }
-    expect(screen.getByRole('radiogroup', { name: 'Tool' }).style.gridTemplateColumns).toBe('repeat(3, minmax(0, 1fr))');
+    expect(screen.getByRole('radiogroup', { name: 'Tool' }).style.gridTemplateColumns).toMatch(/^repeat\(3, minmax\(0(px)?, 1fr\)\)$/);
     choose('Tool', 'Ellipse');
     expect(props.onKindChange).toHaveBeenCalledWith('ellipse');
   });
