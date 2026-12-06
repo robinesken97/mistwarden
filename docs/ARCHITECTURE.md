@@ -738,6 +738,28 @@ erDiagram
         string campaignId FK
     }
 
+    ClassTemplate {
+        string id PK
+        string name
+        string source
+        GameSystem gameSystem
+        json progression
+        json featureTexts
+        string createdById FK
+        string campaignId FK
+    }
+
+    SubclassTemplate {
+        string id PK
+        string name
+        string className
+        string source
+        json progression
+        json featureTexts
+        string createdById FK
+        string campaignId FK
+    }
+
     ItemTemplate {
         string id PK
         string name
@@ -844,6 +866,10 @@ erDiagram
     User ||--o{ CreatureTemplate : "made"
     Campaign ||--o{ SpellTemplate : "scoped to"
     User ||--o{ SpellTemplate : "made"
+    Campaign ||--o{ ClassTemplate : "scoped to"
+    User ||--o{ ClassTemplate : "made"
+    Campaign ||--o{ SubclassTemplate : "scoped to"
+    User ||--o{ SubclassTemplate : "made"
     Campaign ||--o{ ItemTemplate : "scoped to"
     User ||--o{ ItemTemplate : "made"
     ItemTemplate ||--o{ ItemTemplate : "overridden by"

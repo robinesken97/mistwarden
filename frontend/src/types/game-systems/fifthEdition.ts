@@ -383,4 +383,42 @@ export interface FifthEditionCharacterData extends SheetChrome {
   alliesAndOrganizations?: FifthEditionAlliesAndOrganizations;
   treasure?: string;
   additionalFeaturesAndTraits?: string;
+  /**
+   * Levels per class, for multiclassing (Mistwarden, 2026-12-06). `class`
+   * stays the text the sheet shows ("Fighter 3 / Rogue 2") and `level` the
+   * total. Absent on a sheet never levelled up by the assistant, which reads
+   * `class` and `level` as one class.
+   */
+  classes?: FifthEditionClassLevel[];
+  /** What each level-up through the assistant changed, oldest first (utils/levelUp.ts). */
+  levelUps?: LevelUpEntry[];
+}
+
+export interface FifthEditionClassLevel {
+  name: string;
+  level: number;
+  subclass?: string;
+}
+
+/** One field a level-up changed: a value it replaced, or entries it appended to a list. */
+export interface LevelUpChange {
+  /** Dotted path into the sheet: "hp.maximum", "spellcasting.slots.1.total". */
+  path: string;
+  before?: unknown;
+  after?: unknown;
+  added?: unknown[];
+}
+
+export interface LevelUpEntry {
+  at: string;
+  className: string;
+  /** The class's level reached. */
+  classLevel: number;
+  /** The character's level reached. */
+  level: number;
+  /** The die as rolled, absent when the average was taken. */
+  hpRoll?: number;
+  hpGain: number;
+  choices?: Record<string, unknown>;
+  changes: LevelUpChange[];
 }

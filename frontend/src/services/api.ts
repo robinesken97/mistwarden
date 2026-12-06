@@ -6,6 +6,7 @@ import { loadPage } from '@/services/pageLoad';
 import { rememberSignInNotice } from '@/services/signInNotice';
 import { signInPath } from '@/utils/returnTo';
 import type { WallSegment, WallsAdded } from '@/types/walls';
+import type { ClassDetail, ClassListRow, SubclassListRow } from '@/types/classes';
 import type { SpellImportReport, SpellInput, SpellSeedStatus, SpellSummary, SpellTemplate } from '@/types/spells';
 import type { ItemInput, ItemSummary, ItemTemplate } from '@/types/items';
 import type {
@@ -1622,6 +1623,28 @@ class ApiClient {
 
   async seedSrdSpells(): Promise<{ message: string; fetched: number; created: number; updated: number; rejected: number }> {
     const response = await this.client.post('/api/spells/seed');
+    return response.data;
+  }
+
+  /** A campaign's class library: numbers and feature names, no texts (backend routes/campaignClasses.ts). */
+  async listCampaignClasses(campaignId: string): Promise<{ classes: ClassListRow[]; subclasses: SubclassListRow[] }> {
+    const response = await this.client.get(`/api/campaigns/${campaignId}/classes`);
+    return response.data;
+  }
+
+  /** One class with its subclasses and the texts this reader may read. */
+  async getCampaignClass(campaignId: string, classId: string): Promise<ClassDetail> {
+    const response = await this.client.get(`/api/campaigns/${campaignId}/classes/${classId}`);
+    return response.data;
+  }
+
+  async getClassSeedStatus(): Promise<{ srdClasses: number; srdSubclasses: number; seedInProgress: boolean; canSeed: boolean }> {
+    const response = await this.client.get('/api/classes/seed/status');
+    return response.data;
+  }
+
+  async seedSrdClasses(): Promise<{ message: string; fetched: number; created: number; updated: number; unchanged: number; rejected: number }> {
+    const response = await this.client.post('/api/classes/seed');
     return response.data;
   }
 

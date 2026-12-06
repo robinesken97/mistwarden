@@ -118,4 +118,20 @@ describe('Modal title icon', () => {
     expect(screen.getByTestId('mark').parentElement).toHaveAttribute('aria-hidden', 'true');
     expect(screen.getByRole('dialog', { name: 'Remove token' })).toBeInTheDocument();
   });
+
+  it('puts pills beside a centred title in one row, still named by the title, and closes on the X', () => {
+    const onClose = vi.fn();
+    render(
+      <Modal open onClose={onClose} title="Level up" titleAside={<span>Level 5 → 6</span>} phoneSheet fitViewport>
+        <p>Body</p>
+      </Modal>
+    );
+    const dialog = screen.getByRole('dialog', { name: 'Level up' });
+    const heading = screen.getByRole('heading', { name: 'Level up' });
+    expect(heading.nextElementSibling).toHaveTextContent('Level 5 → 6');
+    expect(heading.parentElement).toHaveClass('inline-flex');
+    expect(dialog).toHaveClass('max-sm:rounded-b-none');
+    fireEvent.click(screen.getByRole('button', { name: 'Close dialog' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
 });

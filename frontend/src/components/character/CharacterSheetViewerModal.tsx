@@ -29,7 +29,11 @@ import { PLACE_SPELL_AREA_EVENT } from '@/utils/spells';
 // Import editor modal
 import CharacterSheetEditorModal from './CharacterSheetEditorModal';
 import { SHEET_SHELL_DIALOG, SHEET_SHELL_OVERLAY } from './sheetShell';
-import { errorSummary } from '@/utils/errors';
+import { apiErrorMessage, apiErrorStatus, errorSummary } from '@/utils/errors';
+import ConfirmDialog from '@/components/common/ConfirmDialog';
+import LevelUpWizard from '../character-sheets/fifth-edition/levelUp/LevelUpWizard';
+import { undoLastLevelUp } from '@/utils/levelUp';
+import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 
 interface CharacterSheetViewerModalProps {
   character: Character;
@@ -89,6 +93,11 @@ export default function CharacterSheetViewerModal({
   const rollFeedback = useRollFeedback(socket);
   const [character, setCharacter] = useState(initialCharacter);
   const [showEditor, setShowEditor] = useState(false);
+  // Mistwarden, 2026-12-06: the level-up assistant and undoing the last level-up.
+  const [showLevelUp, setShowLevelUp] = useState(false);
+  const [undoOpen, setUndoOpen] = useState(false);
+  const [undoing, setUndoing] = useState(false);
+  const [undoProblem, setUndoProblem] = useState<string | null>(null);
   // Roll mode, for every test a click or a tap rolls on this sheet: held
   // while it is open, Normal each time it opens, and never stored.
   const [rollMode, setRollMode] = useState<RollMode>('normal');
@@ -183,7 +192,7 @@ export default function CharacterSheetViewerModal({
 
   // Every open dialog hears Escape, so with the editor open over the sheet
   // the sheet leaves it to the editor.
-  const modalRef = useFocusTrap(true, showEditor ? undefined : onClose);
+  const modalRef = useFocusTrap(true, showEditor || showLevelUp || undoOpen ? undefined : onClose);
 
   // Handle click-to-roll: rolls at the table, and says so when refused.
   // Named so the panel heads the entry with the character whose sheet this
@@ -223,7 +232,19 @@ export default function CharacterSheetViewerModal({
     }
     switch (character.gameSystem) {
       case 'FIFTH_EDITION':
-        return <FifthEditionCharacterView character={character} printable onEdit={canEdit ? handleEdit : undefined} onRoll={rollHandler} rollMode={rollMode} onSpendHitDie={spendHitDie} />;
+        return (
+          <FifthEditionCharacterView
+            character={character}
+            printable
+            onEdit={canEdit ? handleEdit : undefined}
+            onRoll={rollHandler}
+            rollMode={rollMode}
+            onSpendHitDie={spendHitDie}
+            // The level-up assistant reads the campaign's class library: for the owner and the GM of a character in a campaign.
+            onLevelUp={canEdit && character.campaignId ? () => setShowLevelUp(true) : undefined}
+            onUndoLevelUp={canEdit ? () => { setUndoProblem(null); setUndoOpen(true); } : undefined}
+          />
+        );
       case 'FANTASY_D20':
         return <FantasyD20CharacterView character={character} onEdit={canEdit ? handleEdit : undefined} onRoll={rollHandler} rollMode={rollMode} />;
       case 'HORROR_D100':
@@ -377,6 +398,51 @@ export default function CharacterSheetViewerModal({
     document.body
     )}
 
+      {showLevelUp && (
+        <LevelUpWizard
+          character={character}
+          onClose={() => setShowLevelUp(false)}
+          onApplied={(saved) => {
+            setShowLevelUp(false);
+            setCharacter((previous) => ({ ...saved, user: saved.user ?? previous.user }));
+            onCharacterChanged?.(saved);
+          }}
+        />
+      )}
+
+      {undoOpen && (
+        <ConfirmDialog
+          isOpen
+          title="Undo level-up?"
+          message={undoMessage(character)}
+          confirmLabel="Undo level-up"
+          variant="warning"
+          isLoading={undoing}
+          onCancel={() => setUndoOpen(false)}
+          onConfirm={() => {
+            setUndoing(true);
+            setUndoProblem(null);
+            // Taken back from the character as stored now, saved with the version it was read at.
+            void api.getCharacter(character.id)
+              .then(async ({ character: fresh }) => {
+                const undone = undoLastLevelUp(fresh.data as FifthEditionCharacterData);
+                if (!undone) throw new Error('This character has no level-up to undo.');
+                const { character: saved } = await api.updateCharacter(character.id, { data: undone.sheet, updatedAt: fresh.updatedAt });
+                setCharacter((previous) => ({ ...saved, user: saved.user ?? previous.user }));
+                onCharacterChanged?.(saved);
+                setUndoOpen(false);
+              })
+              .catch((error: unknown) => setUndoProblem(
+                apiErrorStatus(error) === 409 ? 'The character was changed meanwhile. Try again.'
+                  : apiErrorMessage(error) ?? (error instanceof Error ? error.message : 'The level-up could not be undone.'),
+              ))
+              .finally(() => setUndoing(false));
+          }}
+        >
+          {undoProblem && <p role="alert" className="mt-2 text-sm text-danger-ink">{undoProblem}</p>}
+        </ConfirmDialog>
+      )}
+
       {/* Character Editor Modal */}
       {showEditor && (
         <CharacterSheetEditorModal
@@ -387,4 +453,14 @@ export default function CharacterSheetViewerModal({
       )}
     </>
   );
+}
+
+/** What undoing the last level-up will do, said before it is done: fields changed by hand since stay. */
+function undoMessage(character: Character): string {
+  const data = character.data as FifthEditionCharacterData;
+  const last = data.levelUps?.[data.levelUps.length - 1];
+  const undone = undoLastLevelUp(data);
+  if (!last || !undone) return 'This character has no level-up to undo.';
+  const kept = undone.kept.length ? ` These fields were changed since and stay as they are: ${undone.kept.join(', ')}.` : '';
+  return `This takes back level ${last.level} (${last.className} ${last.classLevel}): every field it wrote goes back to what it held before.${kept}`;
 }

@@ -12,6 +12,7 @@ import type { CharacterData } from '../../../../types';
 import type { ItemSummary } from '@/types/items';
 import type { SpellSummary } from '@/types/spells';
 import { fifthEditionCharacter } from './fifthEditionFixture';
+import { SpellPicker } from '../components/LibraryPicker';
 
 const api = vi.hoisted(() => ({
   listCampaignItems: vi.fn(),
@@ -179,5 +180,18 @@ describe('a linked row whose library row changed', () => {
     tab(/Spells/);
     await screen.findByRole('button', { name: 'From the library' });
     expect(screen.queryByText('Library changed — apply?')).toBeNull();
+  });
+});
+
+describe('the spell picker with a highest level', () => {
+  it('lists only spells up to it, and offers only those levels', async () => {
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <SpellPicker campaignId="c1" maxLevel={1} onClose={vi.fn()} onPick={() => ''} />
+      </QueryClientProvider>
+    );
+    expect(await screen.findByRole('button', { name: 'Add Hush Bell' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add Sleet Lance' })).not.toBeInTheDocument();
+    expect(within(screen.getByRole('combobox', { name: 'Level' })).queryByRole('option', { name: /2nd/ })).not.toBeInTheDocument();
   });
 });

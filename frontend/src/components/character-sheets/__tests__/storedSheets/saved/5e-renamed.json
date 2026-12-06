@@ -364,5 +364,35 @@
     "description": "description 3159"
   },
   "treasure": "treasure 3160",
-  "additionalFeaturesAndTraits": "additionalFeaturesAndTraits 3161"
+  "additionalFeaturesAndTraits": "additionalFeaturesAndTraits 3161",
+  "classes": [
+    {
+      "name": "name 3201",
+      "level": 5,
+      "subclass": "subclass 3202"
+    }
+  ],
+  "levelUps": [
+    {
+      "at": "at 3203",
+      "className": "className 3204",
+      "classLevel": 5,
+      "level": 5,
+      "hpRoll": 7,
+      "hpGain": 9,
+      "choices": {
+        "hp": "hp 3205"
+      },
+      "changes": [
+        {
+          "path": "path 3206",
+          "before": "before 3207",
+          "after": "after 3208",
+          "added": [
+            "added 3209"
+          ]
+        }
+      ]
+    }
+  ]
 }

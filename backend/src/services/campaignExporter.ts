@@ -59,6 +59,7 @@ function dataFileLabel(name: string): string {
   if (name.startsWith('token-templates/')) return 'token templates';
   if (name.startsWith('spells/')) return 'spells';
   if (name.startsWith('items/')) return 'items';
+  if (name.startsWith('classes/')) return 'classes';
   if (name.startsWith('assets/')) return 'picture and sound list';
   return 'settings';
 }
@@ -157,6 +158,9 @@ export async function prepareCampaignExport(
       tokenTemplates: true,
       // The campaign's own; the SRD's and the instance's have no campaign.
       spellTemplates: { orderBy: [{ name: 'asc' }, { id: 'asc' }] },
+      // Likewise its own classes and subclasses (Mistwarden, 2026-12-06).
+      classTemplates: { orderBy: [{ name: 'asc' }, { id: 'asc' }] },
+      subclassTemplates: { orderBy: [{ name: 'asc' }, { id: 'asc' }] },
       // The campaign's own items, hidden ones and overrides included; the instance's have no campaign.
       itemTemplates: { orderBy: [{ name: 'asc' }, { id: 'asc' }], include: { baseItem: { select: { source: true, name: true } } } },
       // The atmosphere's playlists, oldest first, each track with its name so an import without the files can say which.
@@ -328,6 +332,15 @@ export async function prepareCampaignExport(
     element: spell.element,
   }));
 
+  // 5b'. The campaign's own classes and subclasses, as the class library takes
+  // them, each with its source, so an imported book's texts stay the GM's.
+  const classesData = campaign.classTemplates.map((c) => ({
+    name: c.name, source: c.source, gameSystem: c.gameSystem, description: c.description, progression: c.progression, featureTexts: c.featureTexts,
+  }));
+  const subclassesData = campaign.subclassTemplates.map((c) => ({
+    name: c.name, className: c.className, source: c.source, gameSystem: c.gameSystem, description: c.description, progression: c.progression, featureTexts: c.featureTexts,
+  }));
+
   // 5c. The campaign's own items, as the Item Library takes them. An override
   // names its instance item by source and name, which an import on another
   // server looks for; ids would mean nothing there.
@@ -442,6 +455,12 @@ export async function prepareCampaignExport(
   if (spellsData.length > 0) {
     dataFiles.push({ name: 'spells/spells.json', content: JSON.stringify(spellsData, null, 2) });
   }
+  if (classesData.length > 0) {
+    dataFiles.push({ name: 'classes/classes.json', content: JSON.stringify(classesData, null, 2) });
+  }
+  if (subclassesData.length > 0) {
+    dataFiles.push({ name: 'classes/subclasses.json', content: JSON.stringify(subclassesData, null, 2) });
+  }
   if (itemsData.length > 0) {
     dataFiles.push({ name: 'items/items.json', content: JSON.stringify(itemsData, null, 2) });
   }
@@ -456,6 +475,8 @@ export async function prepareCampaignExport(
     [tokenTemplatesData.length, IMPORT_LIMITS.MAX_TOKEN_TEMPLATES, 'token templates'],
     [spellsData.length, IMPORT_LIMITS.MAX_SPELLS, 'spells'],
     [itemsData.length, IMPORT_LIMITS.MAX_ITEMS, 'items'],
+    [classesData.length, IMPORT_LIMITS.MAX_CLASSES, 'classes'],
+    [subclassesData.length, IMPORT_LIMITS.MAX_CLASSES, 'subclasses'],
   ] as const) {
     if (count > max) {
       throw new ExportTooLargeError(

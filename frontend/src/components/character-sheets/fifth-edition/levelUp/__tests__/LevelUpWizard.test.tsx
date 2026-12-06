@@ -1,0 +1,118 @@
+// Added for Mistwarden on 2026-12-06.
+/**
+ * The level-up wizard: it confirms the class split first when the sheet has
+ * none, names an imported feature by reference only, saves with the version it
+ * read, and keeps the choices when someone else saved first. Class data is
+ * SRD 5.1's (Fighter); the imported class is made up.
+ */
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { Character } from '@/types';
+import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
+import type { ClassDetail, ClassListRow } from '@/types/classes';
+import minimal from '../../../__tests__/storedSheets/minimal/5e.json';
+import LevelUpWizard from '../LevelUpWizard';
+
+const api = vi.hoisted(() => ({
+  listCampaignClasses: vi.fn(),
+  getCampaignClass: vi.fn(),
+  getCharacter: vi.fn(),
+  updateCharacter: vi.fn(),
+}));
+vi.mock('@/services/api', () => ({ default: api }));
+
+const levels = (features: Record<number, string[]>) => Array.from({ length: 20 }, (_, i) => ({ features: features[i + 1] ?? [] }));
+const row = (id: string, name: string, source: string, features: Record<number, string[]>): ClassListRow => ({
+  id, name, source, gameSystem: 'FIFTH_EDITION', campaignId: null, updatedAt: '2026-01-01T00:00:00.000Z',
+  progression: { hitDie: 10, savingThrows: ['strength', 'constitution'], casterKind: 'none', subclassLevel: 3, levels: levels(features) },
+});
+const FIGHTER = row('c-fighter', 'Fighter', 'srd', { 1: ['Fighting Style', 'Second Wind'], 2: ['Action Surge (one use)'] });
+const detail = (r: ClassListRow, featureTexts: Record<string, string>): ClassDetail => ({ ...r, description: null, subclasses: [], featureTexts });
+
+function character(data: Partial<FifthEditionCharacterData> = {}): Character {
+  return {
+    id: 'char-1', userId: 'user-1', name: 'Tess', gameSystem: 'FIFTH_EDITION', campaignId: 'camp-1', tokenImageUrl: null,
+    createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-02T00:00:00.000Z',
+    data: { ...(JSON.parse(JSON.stringify(minimal)) as FifthEditionCharacterData), ...data },
+  } as unknown as Character;
+}
+
+function open(c: Character, onApplied = vi.fn()) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(<QueryClientProvider client={client}><LevelUpWizard character={c} onClose={vi.fn()} onApplied={onApplied} /></QueryClientProvider>);
+  return onApplied;
+}
+
+const stepTitle = () => screen.getByRole('heading', { level: 3 }).textContent;
+async function nextUntil(title: string) {
+  for (let i = 0; i < 12 && stepTitle() !== title; i++) {
+    const next = screen.getByRole('button', { name: /^Next/ });
+    await waitFor(() => expect(next).toBeEnabled());
+    fireEvent.click(next);
+  }
+  expect(stepTitle()).toBe(title);
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  api.listCampaignClasses.mockResolvedValue({ classes: [FIGHTER], subclasses: [] });
+  api.getCampaignClass.mockResolvedValue(detail(FIGHTER, { 'Action Surge': 'Starting at 2nd level, you can push yourself beyond your normal limits for a moment.' }));
+});
+
+describe('the level-up wizard', () => {
+  it('confirms the class split first when the sheet records none', async () => {
+    open(character());
+    expect(await screen.findByRole('heading', { name: 'Confirm the classes' })).toBeInTheDocument();
+    expect(screen.getByText('Levels: 1 of 1')).toBeInTheDocument();
+  });
+
+  it('skips the split when the sheet records its classes', async () => {
+    open(character({ classes: [{ name: 'Fighter', level: 1 }] }));
+    expect(await screen.findByRole('heading', { name: 'Class' })).toBeInTheDocument();
+  });
+
+  it('applies to the character as stored now, with the version it read', async () => {
+    const c = character({ classes: [{ name: 'Fighter', level: 1 }] });
+    api.getCharacter.mockResolvedValue({ character: { ...c, updatedAt: '2026-01-03T00:00:00.000Z' } });
+    api.updateCharacter.mockImplementation(async (_id: string, body: { data: unknown }) => ({ character: { ...c, data: body.data } }));
+    const onApplied = open(c);
+    await screen.findByRole('heading', { name: 'Class' });
+    await nextUntil('Summary');
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+
+    await waitFor(() => expect(onApplied).toHaveBeenCalledTimes(1));
+    const [id, body] = api.updateCharacter.mock.calls[0] as [string, { data: FifthEditionCharacterData; updatedAt: string }];
+    expect(id).toBe('char-1');
+    expect(body.updatedAt).toBe('2026-01-03T00:00:00.000Z');
+    expect(body.data.level).toBe(2);
+    expect(body.data.classes).toEqual([{ name: 'Fighter', level: 2 }]);
+    expect(body.data.levelUps).toHaveLength(1);
+  });
+
+  it('keeps the choices and says so when someone else saved first', async () => {
+    const c = character({ classes: [{ name: 'Fighter', level: 1 }] });
+    api.getCharacter.mockResolvedValue({ character: c });
+    api.updateCharacter.mockRejectedValue(Object.assign(new Error('conflict'), { isAxiosError: true, response: { status: 409, data: {} } }));
+    const onApplied = open(c);
+    await screen.findByRole('heading', { name: 'Class' });
+    await nextUntil('Summary');
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+
+    expect(await screen.findByText(/changed while you applied/)).toBeInTheDocument();
+    expect(onApplied).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Apply' })).toBeEnabled();
+  });
+
+  it('names an imported feature by reference, without its text', async () => {
+    const book = row('c-book', 'Lamplighter', 'custom:homebrew', { 2: ['Kindle'] });
+    api.listCampaignClasses.mockResolvedValue({ classes: [book], subclasses: [] });
+    api.getCampaignClass.mockResolvedValue(detail(book, { Kindle: 'Made-up imported text.' }));
+    open(character({ class: 'Lamplighter', classes: [{ name: 'Lamplighter', level: 1 }] }));
+    await screen.findByRole('heading', { name: 'Class' });
+    await nextUntil('New features');
+
+    expect(await screen.findByText('See Lamplighter in the class library.')).toBeInTheDocument();
+    expect(screen.queryByText('Made-up imported text.')).not.toBeInTheDocument();
+  });
+});

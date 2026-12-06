@@ -7,6 +7,7 @@
 import { z } from 'zod';
 import { CreateSpellSchema } from './spells';
 import { CreateItemSchema } from './items';
+import { CreateClassSchema, CreateSubclassSchema } from './classes';
 import { GameSystemSchema } from './gameSystem';
 import { normaliseGameSystem } from '../legacy/gameSystemAliases';
 import { ImportVibeSettingsSchema } from './campaigns';
@@ -45,6 +46,8 @@ export const IMPORT_LIMITS = {
   MAX_SPELLS: 2000,
   // And as many items (services/itemLibrary.ts).
   MAX_ITEMS: 2000,
+  // And as many classes, and subclasses, of its own (Mistwarden, 2026-12-06).
+  MAX_CLASSES: 500,
   // How deeply a data file may nest objects and lists. An export reaches
   // six, at a map token's stat block's proficiencies; this is five times that.
   MAX_JSON_DEPTH: 32,
@@ -413,5 +416,12 @@ export const ItemTemplateImportSchema = CreateItemSchema.extend({
   source: z.string().regex(/^custom(:[a-z0-9][a-z0-9-]{0,31})?$/).catch('custom').default('custom'),
   base: z.object({ source: z.string().max(40), name: z.string().max(200) }).nullable().optional().catch(null),
 }).strip();
+/** The source a campaign's own class or subclass keeps: "custom", or "custom:<tag>" for an imported book's, whose texts the player-text rule (services/libraryText.ts) then still holds back. Added for Mistwarden on 2026-12-06. */
+// A malformed imported tag stays imported, never becoming "custom", whose texts players read.
+const classSource = z.string().regex(/^custom(:[a-z0-9][a-z0-9-]{0,31})?$/)
+  .catch((ctx) => (typeof ctx.input === 'string' && ctx.input.startsWith('custom:') ? 'custom:imported' : 'custom'))
+  .default('custom');
+export const ClassTemplateImportSchema = CreateClassSchema.extend({ gameSystem: z.unknown().optional(), source: classSource }).strip();
+export const SubclassTemplateImportSchema = CreateSubclassSchema.extend({ gameSystem: z.unknown().optional(), source: classSource }).strip();
 export type TokenTemplateImportData = z.infer<typeof TokenTemplateImportSchema>;
 export type AssetManifestData = z.infer<typeof AssetManifestSchema>;

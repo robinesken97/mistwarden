@@ -1,0 +1,106 @@
+// Added for Mistwarden on 2026-12-06.
+/**
+ * A campaign archive carries the campaign's own classes and subclasses, in
+ * `classes/`, each with its source, so an imported book's texts stay the
+ * GM's after an import. The SRD's and the instance's stay out. Class data is
+ * made up for the test.
+ *
+ * Requires PostgreSQL at DATABASE_URL.
+ */
+
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { randomUUID } from 'crypto';
+
+const SCRATCH = fs.mkdtempSync(path.join(os.tmpdir(), 'mistwarden-archive-classes-'));
+process.env.UPLOAD_DIR = path.join(SCRATCH, 'uploads');
+
+import { importCampaign } from '../campaignImporter';
+import { prepareCampaignExport } from '../campaignExporter';
+import { prisma, createTestUser, createTestCampaign, cleanupUsers } from '../../__tests__/helpers/db';
+import { writeZip } from '../../__tests__/helpers/zipFixtures';
+import { openArchiveFile } from '../../utils/archive';
+
+jest.setTimeout(60000);
+
+const run = randomUUID().slice(0, 8);
+let userId: string;
+
+const progression = {
+  hitDie: 8, savingThrows: ['wisdom'], casterKind: 'none', subclassLevel: 3,
+  levels: Array.from({ length: 20 }, (_, i) => ({ features: i === 0 ? ['Lantern Sense'] : [] })),
+};
+
+beforeAll(async () => {
+  userId = (await createTestUser({ displayName: 'Archive Classes' })).id;
+});
+
+afterAll(async () => {
+  await prisma.classTemplate.deleteMany({ where: { name: { endsWith: run } } });
+  await prisma.subclassTemplate.deleteMany({ where: { name: { endsWith: run } } });
+  await prisma.campaign.deleteMany({ where: { ownerId: userId } });
+  await cleanupUsers([userId]);
+  await prisma.$disconnect();
+  fs.rmSync(SCRATCH, { recursive: true, force: true });
+});
+
+it("carries the campaign's own classes and subclasses there and back with their sources, and neither the SRD's nor the instance's", async () => {
+  const source = await createTestCampaign(userId, { name: 'Classbook' });
+  await prisma.campaignMembership.create({ data: { userId, campaignId: source.id, role: 'GM', characterIds: [] } });
+  await prisma.classTemplate.createMany({
+    data: [
+      { name: `Lamplighter ${run}`, source: 'custom:homebrew', campaignId: source.id, createdById: userId, progression, description: 'Keeps the lamps.', featureTexts: { 'Lantern Sense': 'You see by lamplight.' } },
+      { name: `Server Class ${run}`, source: 'custom', campaignId: null, createdById: userId, progression },
+      { name: `SRD Class ${run}`, source: 'srd', campaignId: null, progression },
+    ],
+  });
+  await prisma.subclassTemplate.create({
+    data: { name: `Wick Order ${run}`, className: `Lamplighter ${run}`, source: 'custom', campaignId: source.id, createdById: userId, progression: { features: [{ level: 3, name: 'Bright Wick' }] } },
+  });
+
+  const file = path.join(SCRATCH, 'classbook.mistwarden');
+  const prepared = await prepareCampaignExport(source.id, { userId, isAdmin: false });
+  await prepared.writeTo(fs.createWriteStream(file));
+  const directory = await openArchiveFile(file, 100);
+  expect(directory.files.map((f) => f.path)).toEqual(expect.arrayContaining(['classes/classes.json', 'classes/subclasses.json']));
+
+  const result = await importCampaign(file, userId);
+  expect(result.warnings.filter((w) => /class/i.test(w))).toEqual([]);
+  const classes = await prisma.classTemplate.findMany({ where: { campaignId: result.campaignId } });
+  expect(classes).toEqual([expect.objectContaining({
+    name: `Lamplighter ${run}`, source: 'custom:homebrew', createdById: userId, description: 'Keeps the lamps.',
+    featureTexts: { 'Lantern Sense': 'You see by lamplight.' }, progression: expect.objectContaining({ hitDie: 8, subclassLevel: 3 }),
+  })]);
+  const subclasses = await prisma.subclassTemplate.findMany({ where: { campaignId: result.campaignId } });
+  expect(subclasses).toEqual([expect.objectContaining({ name: `Wick Order ${run}`, className: `Lamplighter ${run}`, source: 'custom', progression: { features: [{ level: 3, name: 'Bright Wick' }] } })]);
+});
+
+it('keeps a malformed imported tag imported, takes no "srd", and leaves out a class the library would refuse', async () => {
+  const file = path.join(SCRATCH, 'crafted.mistwarden');
+  await writeZip(file, [
+    {
+      name: 'manifest.json',
+      data: JSON.stringify({
+        formatVersion: 1, exportedAt: '2026-12-06T12:00:00.000Z', exportedFrom: 'Mistwarden v1.2.0', campaignName: 'Crafted',
+        gameSystem: 'NONE', mapCount: 0, tokenCount: 0, creatureCount: 0, tokenTemplateCount: 0, assetCount: 0,
+        includesAudio: false, totalSizeBytes: 0,
+      }),
+    },
+    { name: 'campaign.json', data: JSON.stringify({ name: 'Crafted', description: null, gameSystem: null, vibeSettings: { periods: [] } }) },
+    {
+      name: 'classes/classes.json',
+      data: JSON.stringify([
+        { name: `Bad Tag ${run}`, source: 'custom:Not A Tag', progression },
+        { name: `Claims SRD ${run}`, source: 'srd', progression },
+        { name: `No Levels ${run}`, progression: { ...progression, levels: [] } },
+      ]),
+    },
+    { name: 'assets/asset-manifest.json', data: '{}' },
+  ]);
+
+  const result = await importCampaign(file, userId);
+  const kept = await prisma.classTemplate.findMany({ where: { campaignId: result.campaignId }, orderBy: { name: 'asc' } });
+  expect(kept.map((c) => [c.name, c.source])).toEqual([[`Bad Tag ${run}`, 'custom:imported'], [`Claims SRD ${run}`, 'custom']]);
+  expect(result.warnings.some((w) => w.startsWith(`Left out class "No Levels ${run}"`))).toBe(true);
+});

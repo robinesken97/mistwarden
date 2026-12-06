@@ -49,6 +49,13 @@ export interface ModalProps {
    * should size themselves with flex-1 and min-h-0.
    */
   fitViewport?: boolean;
+  /**
+   * Status pills beside the title: the header becomes one centred row,
+   * title and pills side by side, never stacked (Mistwarden, 2026-12-06).
+   */
+  titleAside?: React.ReactNode;
+  /** Below 640 px, a sheet from the bottom edge, full width, instead of a window. */
+  phoneSheet?: boolean;
   children: React.ReactNode;
 }
 
@@ -86,6 +93,8 @@ export default function Modal({
   layer = 'base',
   children,
   fitViewport = false,
+  titleAside,
+  phoneSheet = false,
 }: ModalProps) {
   const titleId = useId();
   const dialogExit = useMotionExit({ opacity: 0, scale: 0.95, y: 20 });
@@ -123,7 +132,7 @@ export default function Modal({
               gaps are on the panel spacing scale.
               Its height is a share of what the browser shows (dvh), so a
               phone's toolbar never covers its foot. */}
-          <div className={cn('fixed inset-0 flex items-center justify-center p-u8 sm:p-u16', zDialog)}>
+          <div className={cn('fixed inset-0 flex items-center justify-center p-u8 sm:p-u16', phoneSheet && 'max-sm:items-end max-sm:p-0', zDialog)}>
             <motion.div
               ref={modalRef}
               role="dialog"
@@ -137,6 +146,7 @@ export default function Modal({
                 'w-full p-u16 sm:p-u24 relative rounded-ui-lg border border-brand/20 shadow-2xl',
                 'bg-surface-light/95 backdrop-blur-panel',
                 fitViewport ? 'h-[90dvh] flex flex-col overflow-hidden' : 'max-h-[90dvh] overflow-y-auto',
+                phoneSheet && 'max-sm:rounded-b-none max-sm:border-b-0',
                 SIZE_CLASSES[size]
               )}
               onClick={(e) => e.stopPropagation()}
@@ -148,6 +158,27 @@ export default function Modal({
                   centred on. Its icon ends on the right padding edge, where
                   the footer's buttons end, as the title starts on the left
                   one (the box's 8 px of padding hang past it). */}
+              {titleAside != null ? (
+                // One centred row: a spacer as wide as the X keeps the title on the dialog's middle.
+                <div className="flex items-center gap-u8 sm:gap-u12 mb-u16 shrink-0">
+                  <span className="w-9 shrink-0" aria-hidden="true" />
+                  <div className="flex-1 min-w-0 flex justify-center">
+                    <div className="inline-flex items-center gap-u8 sm:gap-u12 min-w-0 max-w-full">
+                      <h2 id={titleId} className="shrink-0 whitespace-nowrap text-xl sm:text-2xl leading-8 font-semibold text-brand-ink font-heading">{title}</h2>
+                      <div className="inline-flex items-center gap-u8 min-w-0 overflow-hidden whitespace-nowrap">{titleAside}</div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleClose}
+                    disabled={closeDisabled}
+                    className="touch-hit -mr-2 shrink-0 p-2 rounded-lg hover:bg-ink/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed focus:outline-hidden focus:ring-2 focus:ring-brand"
+                    aria-label="Close dialog"
+                  >
+                    <X className="w-5 h-5 text-ink-muted" aria-hidden="true" />
+                  </button>
+                </div>
+              ) : (
               <div className="flex items-start justify-between gap-u12 mb-u16 shrink-0">
                 <div className="flex items-start gap-u12 min-w-0">
                   {Icon && (
@@ -179,6 +210,7 @@ export default function Modal({
                   <X className="w-5 h-5 text-ink-muted" aria-hidden="true" />
                 </button>
               </div>
+              )}
 
               {/* Body */}
               {fitViewport ? <div className="flex-1 min-h-0 flex flex-col">{children}</div> : children}
