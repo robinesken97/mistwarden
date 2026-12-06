@@ -30,6 +30,7 @@ import {
 } from '@/utils/rules/fifthEdition';
 import { fifthEditionInitiativeModifier } from '@/utils/rules/initiative';
 import { hitDiceMaximum } from '@/utils/hitDice';
+import { IMPORTED_SPELL_PREFIX } from '@/utils/spells';
 
 export type Ability = 'strength' | 'dexterity' | 'constitution' | 'intelligence' | 'wisdom' | 'charisma';
 export type CasterKind = 'full' | 'half' | 'third' | 'pact' | 'none';
@@ -58,12 +59,15 @@ export interface SubclassProgression {
 /** A class as the library serves it; texts are null for a reader without the right. */
 export interface LibraryClass {
   name: string;
+  /** As the library stores it: "srd", "custom", or "custom:<tag>" for an imported book's. */
+  source: string;
   progression: ClassProgression;
   featureTexts?: Record<string, string> | null;
 }
 
 export interface LibrarySubclass {
   name: string;
+  source: string;
   progression: SubclassProgression;
   featureTexts?: Record<string, string> | null;
 }
@@ -139,6 +143,19 @@ export function spellSlotsFor(classes: FifthEditionClassLevel[], progressionOf: 
 
 /** The fixed hit point value a level gives: the die's average rounded up (SRD 5.1, "Leveling Up"). */
 export const averageHitDie = (hitDie: number) => Math.floor(hitDie / 2) + 1;
+
+/**
+ * The text a level-up writes into the sheet for a feature: the library's,
+ * or, for an imported book's class or subclass, a pointer to the library.
+ * A sheet is read by its player whatever the campaign's player-text switch
+ * says, and the GM who levels it up reads imported texts, so copying them
+ * would hand them on; the library holds them back by that switch
+ * (backend services/libraryText.ts), now and after it is turned off.
+ */
+export function featureDescription(row: LibraryClass | LibrarySubclass, name: string): string | undefined {
+  if (row.source.startsWith(IMPORTED_SPELL_PREFIX)) return `See ${row.name} in the class library.`;
+  return featureText(row.featureTexts, name);
+}
 
 /** A feature's text by name, "Song of Rest (d6)" finding "Song of Rest", "Relentless" finding "Relentless Rage". */
 export function featureText(texts: Record<string, string> | null | undefined, name: string): string | undefined {
@@ -340,8 +357,8 @@ export function levelUp(sheet: FifthEditionCharacterData, choices: LevelUpChoice
   // Trimmed as the editor saves them (utils/featureEntries.ts), so undo still finds them as written.
   const feature = (name: string, description: string | undefined) => ({ name: name.trim(), description: (description ?? '').trim() });
   const newFeatures = [
-    ...preview.features.map((name) => feature(name, featureText(cls.featureTexts, name))),
-    ...subclassFeatures.map((f) => feature(f.name, featureText(choices.subclass!.featureTexts, f.name))),
+    ...preview.features.map((name) => feature(name, featureDescription(cls, name))),
+    ...subclassFeatures.map((f) => feature(f.name, featureDescription(choices.subclass!, f.name))),
     ...(choices.feat ? [feature(choices.feat.name, choices.feat.description)] : []),
   ];
   if (newFeatures.length > 0) out.featuresAndTraits = [...(sheet.featuresAndTraits ?? []), ...newFeatures];

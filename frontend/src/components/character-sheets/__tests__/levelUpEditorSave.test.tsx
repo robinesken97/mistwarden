@@ -20,11 +20,13 @@ vi.mock('@/hooks/queries', () => ({
 const levels = (features: Record<number, string[]>) => Array.from({ length: 20 }, (_, i) => ({ features: features[i + 1] ?? [] }));
 const FIGHTER: LibraryClass = {
   name: 'Fighter',
+  source: 'srd',
   progression: { hitDie: 10, savingThrows: ['strength', 'constitution'], casterKind: 'none', subclassLevel: 3, levels: levels({ 2: ['Action Surge (one use)'] }) },
   featureTexts: { 'Action Surge': 'Starting at 2nd level, you can push yourself beyond your normal limits for a moment. \n \nOnce you use this feature, you must finish a short or long rest before you can use it again. ' },
 };
 const WIZARD: LibraryClass = {
   name: 'Wizard',
+  source: 'srd',
   progression: {
     hitDie: 6, savingThrows: ['intelligence', 'wisdom'], casterKind: 'full', spellcastingAbility: 'intelligence', subclassLevel: 2,
     levels: levels({ 1: ['Spellcasting', 'Arcane Recovery'] }),

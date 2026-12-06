@@ -25,20 +25,23 @@ const withAsi = (features: Record<number, string[]>) => ({ ...features, ...Objec
 
 const WIZARD: LibraryClass = {
   name: 'Wizard',
+  source: 'srd',
   progression: progression(6, 'full', 2, withAsi({ 1: ['Spellcasting', 'Arcane Recovery'], 2: ['Arcane Tradition'] }), { spellcastingAbility: 'intelligence' }),
   featureTexts: { 'Arcane Tradition': 'When you reach 2nd level, you choose an arcane tradition.' },
 };
 const EVOCATION: LibrarySubclass = {
   name: 'School of Evocation',
+  source: 'srd',
   progression: { features: [{ level: 2, name: 'Evocation Savant' }, { level: 2, name: 'Sculpt Spells' }, { level: 6, name: 'Potent Cantrip' }] },
   featureTexts: { 'Sculpt Spells': 'Beginning at 2nd level, you can create pockets of relative safety.' },
 };
-const PALADIN: LibraryClass = { name: 'Paladin', progression: progression(10, 'half', 3, withAsi({ 2: ['Fighting Style', 'Spellcasting', 'Divine Smite'], 3: ['Divine Health', 'Sacred Oath'] })) };
-const RANGER: LibraryClass = { name: 'Ranger', progression: progression(10, 'half', 3, withAsi({})) };
-const FIGHTER: LibraryClass = { name: 'Fighter', progression: progression(10, 'none', 3, withAsi({ 1: ['Fighting Style', 'Second Wind'], 5: ['Extra Attack'] })) };
+const PALADIN: LibraryClass = { name: 'Paladin', source: 'srd', progression: progression(10, 'half', 3, withAsi({ 2: ['Fighting Style', 'Spellcasting', 'Divine Smite'], 3: ['Divine Health', 'Sacred Oath'] })) };
+const RANGER: LibraryClass = { name: 'Ranger', source: 'srd', progression: progression(10, 'half', 3, withAsi({})) };
+const FIGHTER: LibraryClass = { name: 'Fighter', source: 'srd', progression: progression(10, 'none', 3, withAsi({ 1: ['Fighting Style', 'Second Wind'], 5: ['Extra Attack'] })) };
 const pact = [[1, 1], [2, 1], [2, 2], [2, 2], [2, 3]] as const;
 const WARLOCK: LibraryClass = {
   name: 'Warlock',
+  source: 'srd',
   progression: {
     ...progression(8, 'pact', 1, withAsi({ 2: ['Eldritch Invocations'], 3: ['Pact Boon'] })),
     levels: Array.from({ length: 20 }, (_, i) => ({ features: [], ...(pact[i] ? { pactSlots: { count: pact[i][0], level: pact[i][1] } } : {}) })),
@@ -281,6 +284,25 @@ describe('sheetChanges and featureText', () => {
       { path: 'a', added: [3] }, { path: 'b.c', before: 1, after: 2 }, { path: 'b.d', before: undefined, after: 1 },
     ]);
     expect(sheetChanges({ a: [1, 2] }, { a: [2] })).toEqual([{ path: 'a', before: [1, 2], after: [2] }]);
+  });
+
+  it("writes an imported book's feature as its name and a pointer to the library, never its text; the SRD's with its text", () => {
+    const book: LibraryClass = { ...WIZARD, name: 'Lamplighter', source: 'custom:homebrew', featureTexts: { 'Arcane Tradition': 'Made-up imported text.' } };
+    const bookOrder: LibrarySubclass = { ...EVOCATION, name: 'Wick Order', source: 'custom:homebrew' };
+    const { sheet: after } = levelUp(sheet({ class: 'Lamplighter', hitDice: [] }), { cls: book, subclass: bookOrder, hp: 'average' });
+    expect(after.featuresAndTraits).toEqual([
+      { name: 'Spellcasting', description: '' },
+      { name: 'Arcane Tradition', description: 'See Lamplighter in the class library.' },
+      { name: 'Evocation Savant', description: 'See Wick Order in the class library.' },
+      { name: 'Sculpt Spells', description: 'See Wick Order in the class library.' },
+    ]);
+    expect(JSON.stringify(after)).not.toContain('Made-up imported text');
+    // A book's subclass of the SRD's class: the class's text, the subclass's pointer.
+    const mixed = levelUp(sheet(), { cls: WIZARD, subclass: bookOrder, hp: 'average' }).sheet;
+    expect(mixed.featuresAndTraits?.slice(1, 3)).toEqual([
+      { name: 'Arcane Tradition', description: 'When you reach 2nd level, you choose an arcane tradition.' },
+      { name: 'Evocation Savant', description: 'See Wick Order in the class library.' },
+    ]);
   });
 
   it("finds a feature's text by the table's name for it", () => {
