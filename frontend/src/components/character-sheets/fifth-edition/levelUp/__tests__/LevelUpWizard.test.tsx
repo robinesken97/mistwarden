@@ -129,6 +129,14 @@ describe('the level-up wizard', () => {
     expect(screen.getByText('2 of 2 points placed. No score goes above 20.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Raise constitution' })).toBeDisabled();
     expect(next).toBeEnabled();
+
+    // +2 to one score: the point goes to one score only.
+    fireEvent.click(screen.getByRole('radio', { name: '+2 to one score' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Raise wisdom' }));
+    expect(screen.getByRole('button', { name: 'Raise strength' })).toBeDisabled();
+    expect(next).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Raise wisdom' }));
+    expect(next).toBeEnabled();
   });
 
   it('names an imported feature by reference, without its text', async () => {

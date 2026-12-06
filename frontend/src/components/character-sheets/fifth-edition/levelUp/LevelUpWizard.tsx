@@ -25,6 +25,7 @@ import { apiErrorMessage, apiErrorStatus } from '@/utils/errors';
 import { cn } from '@/utils/cn';
 import { levelInWords } from '@/utils/spells';
 import { abilityModifier } from '@/utils/rules/fifthEdition';
+import { hitDiceMaximum } from '@/utils/hitDice';
 import {
   ASI_FEATURE,
   ClassSplitError,
@@ -325,7 +326,9 @@ export default function LevelUpWizard({ character, onClose, onApplied }: LevelUp
     features: `What level ${classLevel} brings. The texts go onto the sheet as shown here.`,
     asi: <><span className="max-sm:hidden">{ASI_FEATURE}: place two points, or take a feat your GM allows.</span><span className="sm:hidden">Place two points, or take a feat.</span></>,
     spells: 'Spell slots at the new level, and the spells you add.',
-    summary: `${name} becomes a level ${nextLevel} ${classRow?.name ?? 'character'}.`,
+    summary: classRow && classes.length === 1 && current
+      ? `${name} becomes a level ${nextLevel} ${classRow.name}.`
+      : `${name} becomes level ${nextLevel}${classRow ? `, ${classRow.name} ${classLevel}` : ''}.`,
   };
 
   const blocked = !campaignId ? 'This character is in no campaign, and the class library is a campaign\'s. Add the character to a campaign to level up here, or change the sheet by hand.'
@@ -411,7 +414,7 @@ export default function LevelUpWizard({ character, onClose, onApplied }: LevelUp
                 maxLevel={highestSlot(prepared?.after ?? sheet)}
               />
             )}
-            {step === 'summary' && <SummaryStep sheet={sheet} prepared={prepared} classRow={classRow} skipped={skipped} />}
+            {step === 'summary' && <SummaryStep sheet={sheet} prepared={prepared} skipped={skipped} />}
           </div>
 
           {(problem || (prepared?.error && step !== 'split')) && (
@@ -722,7 +725,7 @@ function FeaturesStep({ cls, subclass, preview, existingSubclass, feat, loading 
         <article key={c.key} className={cn('rounded-[0.875rem] border-2 bg-canvas p-u16', c.border)}>
           <h4 className="font-heading text-[1.1875rem] font-bold leading-6 text-ink">{c.name}</h4>
           {/* Open5e texts are Markdown (bold, tables), shown as the notes show it. */}
-          <div className="prose-notes mt-[0.375rem] text-sm leading-[1.3125rem] text-ink-muted">
+          <div className="prose-notes mt-[0.375rem] text-sm leading-[1.3125rem]" style={{ color: 'rgb(var(--rgb-ink-muted))' }}>
             <Markdown>{c.text?.trim() || 'No text in the library; the sheet gets the name.'}</Markdown>
           </div>
           {'next' in c && <div className="mt-[0.375rem] text-[0.8125rem] leading-[1.125rem] text-brand-ink">Chosen in the next step.</div>}
@@ -751,6 +754,7 @@ function AsiStep({ sheet, mode, onMode, points, onPoints, placed, feat, onFeat }
             key={value}
             type="button"
             role="radio"
+            aria-label={label}
             aria-checked={mode === value}
             onClick={() => onMode(value)}
             className={cn('h-10 truncate rounded-[0.5625rem] px-u4 text-sm', mode === value ? 'bg-brand font-bold text-brand-text' : 'text-ink-muted hover:text-ink')}
@@ -775,7 +779,8 @@ function AsiStep({ sheet, mode, onMode, points, onPoints, placed, feat, onFeat }
               const add = points[a] ?? 0;
               const was = score(a);
               const total = Math.min(20, was + add);
-              const canRaise = add < perScore && placed < 2 && was + add < 20;
+              // +2 to one score: once a score has a point, the others take none.
+              const canRaise = add < perScore && placed < 2 && was + add < 20 && (mode === 'two' || add > 0 || placed === 0);
               const set = (n: number) => onPoints({ ...points, [a]: n });
               return (
                 <div key={a} className={cn(OPTION, add ? OPTION_ON : OPTION_OFF, 'flex flex-col gap-u8 p-u8 sm:p-u12')}>
@@ -826,7 +831,7 @@ function SpellsStep({ before, after, preview, spells, onChange, onPick, maxLevel
   const tiles = [
     ...slotLevels.map((l) => ({ key: `slot-${l}`, label: `${levelInWords(l)} slots`, was: slotTotal(before, l), now: slotTotal(after, l) })),
     ...(typeof dc(before) === 'number' ? [{ key: 'dc', label: 'Spell save DC', was: dc(before)!, now: dc(after) ?? '–' }] : []),
-  ].slice(0, 4);
+  ];
   const known = [
     ...(preview?.cantripsKnown !== undefined ? [{ key: 'cantrips', label: 'Cantrips known', value: preview.cantripsKnown }] : []),
     ...(preview?.spellsKnown !== undefined ? [{ key: 'known', label: 'Spells known', value: preview.spellsKnown }] : []),
@@ -837,7 +842,7 @@ function SpellsStep({ before, after, preview, spells, onChange, onPick, maxLevel
         <p className="text-sm text-ink-muted">No spell slots at this level.</p>
       ) : (
         // As many equal columns as tiles, so no row ends in an empty gap; a phone two a row.
-        <div className="grid grid-cols-2 gap-[0.625rem] sm:flex sm:gap-u12">
+        <div className={cn('grid grid-cols-2 gap-[0.625rem] sm:gap-u12', tiles.length <= 4 ? 'sm:flex' : 'sm:grid-cols-4')}>
           {tiles.map((t) => <Stat key={t.key} className="sm:flex-1" label={t.label} before={t.was} value={t.now} dim={t.was === t.now} />)}
         </div>
       )}
@@ -890,20 +895,19 @@ function SpellsStep({ before, after, preview, spells, onChange, onPick, maxLevel
   );
 }
 
-function SummaryStep({ sheet, prepared, classRow, skipped }: {
+function SummaryStep({ sheet, prepared, skipped }: {
   sheet: FifthEditionCharacterData;
   prepared: { entry: ReturnType<typeof prepareLevelUp> | null; after: FifthEditionCharacterData | null; error: string | null } | null;
-  classRow: ClassListRow | undefined;
   skipped: ReadonlySet<StepId>;
 }) {
   if (!prepared?.entry || !prepared.after) return <p className="text-sm text-ink-muted">{prepared?.error ?? 'Choose a class first.'}</p>;
   const { entry, after } = prepared;
   const chosen = (entry.choices ?? {}) as { hp?: string; subclass?: string; asi?: Record<string, number>; feat?: string; spells?: string[] };
   const added = (after.featuresAndTraits ?? []).slice((sheet.featuresAndTraits ?? []).length).map((f) => (typeof f === 'string' ? f : f.name));
-  const className = classRow?.name ?? entry.className;
-  const pool = (d: FifthEditionCharacterData) => (d.hitDice ?? []).find((h) => sameName(h.class, className)) ?? ((d.hitDice ?? []).length === 1 ? d.hitDice![0] : undefined);
-  const hdBefore = pool(sheet)?.maximum ?? 0;
-  const hdAfter = pool(after)?.maximum;
+  // Every pool together, so a new class's first die counts on top of the others.
+  const hitDice = (d: FifthEditionCharacterData) => (d.hitDice ?? []).reduce((sum, h) => sum + (hitDiceMaximum(h) ?? 0), 0);
+  const hdBefore = hitDice(sheet);
+  const hdAfter = after.hitDice?.length ? hitDice(after) : undefined;
   const tiles: Array<{ key: string; label: string; was: React.ReactNode; now: React.ReactNode }> = [
     { key: 'level', label: 'Level', was: sheet.level, now: after.level },
     ...(sheet.hp && after.hp ? [{ key: 'hp', label: 'Hit points', was: sheet.hp.maximum, now: after.hp.maximum }] : []),
@@ -912,9 +916,9 @@ function SummaryStep({ sheet, prepared, classRow, skipped }: {
     ...(typeof sheet.spellcasting?.spellSaveDC === 'number' ? [{ key: 'dc', label: 'Spell save DC', was: sheet.spellcasting.spellSaveDC, now: after.spellcasting?.spellSaveDC ?? '–' }] : []),
     { key: 'pb', label: 'Proficiency', was: signed(sheet.proficiencyBonus), now: signed(after.proficiencyBonus) },
     ...Array.from({ length: 9 }, (_, i) => i + 1)
-      .filter((l) => slotTotal(sheet, l) > 0 || slotTotal(after, l) > 0)
+      .filter((l) => slotTotal(sheet, l) !== slotTotal(after, l))
       .map((l) => ({ key: `slot-${l}`, label: `${levelInWords(l)} slots`, was: slotTotal(sheet, l), now: slotTotal(after, l) })),
-  ].slice(0, 8);
+  ];
   const lines = [
     ...(chosen.subclass ? [{ key: 'subclass', children: <>Subclass: {chosen.subclass}</> }] : []),
     ...(added.length ? [{ key: 'features', children: <>{added.join(', ')}</> }] : []),
