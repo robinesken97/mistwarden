@@ -83,7 +83,7 @@ export default function SpellMarkdownImport({ onChanged, open }: { onChanged: ()
       <div className="px-2 pb-2 space-y-2">
         <p className="text-stone-gray">
           5e-style spells: a heading per spell, its level and school in italics, then a bold <strong>Casting Time:</strong>, Range, Components and Duration.
-          Every campaign lists them; players see all but the description.
+          Every campaign lists them; players see all but the description, unless their GM lets them read it.
         </p>
         <label className="block">
           <span className="block mb-0.5">Markdown files</span>
