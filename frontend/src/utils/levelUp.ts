@@ -85,7 +85,12 @@ export interface LevelUpChoices {
   feat?: { name: string; description?: string };
   /** Spells learned or added; level 0 goes to the cantrips. */
   spells?: Array<{ name: string; level: number; ritual?: boolean; concentration?: boolean; librarySpellId?: string }>;
-  /** Every class the character has, for the spell slots of a multiclass; the levelled one may be left out. */
+  /**
+   * The library's classes, the levelled one may be left out: the spell slots
+   * of a multiclass, and whether a sheet's class text names a class of its
+   * own (else it is read as `cls`, sheetClasses). Without it, a sheet that
+   * only says "Wizard" levelling as a Fighter becomes a Fighter, not both.
+   */
   library?: LibraryClass[];
   /** When, for the entry; now by default. */
   at?: Date;
