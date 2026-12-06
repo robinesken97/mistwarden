@@ -199,6 +199,20 @@ describe('levelUp', () => {
     expect(after.spellcasting?.spellSaveDC).toBeUndefined();
   });
 
+  it('reads a class text that names no library class as the class levelled, never as a second class', () => {
+    const own = sheet({ class: 'Kämpfer', level: 4, hitDice: [{ class: 'Kämpfer', die: 'd10', maximum: 4, remaining: 2 }], spellcasting: undefined });
+    const { sheet: after } = levelUp(own, { cls: FIGHTER, hp: 'average', library: LIBRARY });
+    expect(after).toMatchObject({
+      level: 5, class: 'Kämpfer', classes: [{ name: 'Fighter', level: 5 }],
+      hitDice: [{ class: 'Kämpfer', die: 'd10', maximum: 5, remaining: 3 }],
+    });
+    // Fighter 5's feature, not Fighter 1's.
+    expect(after.featuresAndTraits?.map((f) => (typeof f === 'string' ? f : f.name))).toEqual(['Spellcasting', 'Extra Attack']);
+    // A text naming several classes is no record of them either.
+    const free = levelUp(sheet({ class: 'Fighter 5 / Wizard 3', level: 8 }), { cls: WIZARD, hp: 'average', library: LIBRARY }).sheet;
+    expect(free.classes).toEqual([{ name: 'Wizard', level: 9 }]);
+  });
+
   it("keeps a warlock's spent slots within the new totals, so the sheet still saves", () => {
     const warlock = sheet({
       class: 'Warlock', level: 2, classes: [{ name: 'Warlock', level: 2 }],

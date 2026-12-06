@@ -150,15 +150,24 @@ export function featureText(texts: Record<string, string> | null | undefined, na
   return hit === undefined ? undefined : texts[hit];
 }
 
-/** The sheet's classes, read from `class` and `level` where it has none recorded. */
-export function sheetClasses(sheet: FifthEditionCharacterData): FifthEditionClassLevel[] {
+/**
+ * The sheet's classes for a level in `cls`: those it records, or else its
+ * class text as one class at the character's level. Only recorded classes
+ * count as several: a text that names no class of the library ("Kämpfer", a
+ * homebrew name, "Fighter 5 / Wizard 3") is read as `cls` itself, never as a
+ * second class; one that names another library class is that class.
+ */
+export function sheetClasses(sheet: FifthEditionCharacterData, cls: LibraryClass, library: LibraryClass[] = []): FifthEditionClassLevel[] {
   if (sheet.classes && sheet.classes.length > 0) return sheet.classes;
-  return sheet.class?.trim() ? [{ name: sheet.class.trim(), level: sheet.level }] : [];
+  const text = sheet.class?.trim();
+  if (!text) return [];
+  const known = [cls, ...library].some((c) => sameName(c.name, text));
+  return [{ name: known ? text : cls.name, level: sheet.level }];
 }
 
-/** What the level about to be gained brings, for the assistant's steps. */
-export function levelPreview(sheet: FifthEditionCharacterData, cls: LibraryClass) {
-  const current = sheetClasses(sheet).find((c) => sameName(c.name, cls.name));
+/** What the level about to be gained brings, for the assistant's steps; `library` as LevelUpChoices.library. */
+export function levelPreview(sheet: FifthEditionCharacterData, cls: LibraryClass, library: LibraryClass[] = []) {
+  const current = sheetClasses(sheet, cls, library).find((c) => sameName(c.name, cls.name));
   const classLevel = (current?.level ?? 0) + 1;
   const row = cls.progression.levels[classLevel - 1];
   return {
@@ -273,11 +282,11 @@ export function levelUp(sheet: FifthEditionCharacterData, choices: LevelUpChoice
   if (sheet.level >= MAX_LEVEL) throw new Error(`A character's level is at most ${MAX_LEVEL}.`);
   const { cls } = choices;
   const prog = cls.progression;
-  const preview = levelPreview(sheet, cls);
+  const preview = levelPreview(sheet, cls, choices.library);
   const out: FifthEditionCharacterData = { ...sheet, level: preview.level, proficiencyBonus: proficiencyBonusForLevel(preview.level) };
 
   // Classes and the text the sheet shows.
-  const before = sheetClasses(sheet);
+  const before = sheetClasses(sheet, cls, choices.library);
   const existing = before.find((c) => sameName(c.name, cls.name));
   const subclassName = existing?.subclass ?? choices.subclass?.name;
   const levelled = { name: existing?.name ?? cls.name, level: preview.classLevel, ...(subclassName ? { subclass: subclassName } : {}) };
@@ -313,7 +322,9 @@ export function levelUp(sheet: FifthEditionCharacterData, choices: LevelUpChoice
 
   // A hit die: the class's pool grows by one, or a new class starts one.
   const pools = sheet.hitDice ?? [];
-  const pool = pools.findIndex((hd) => sameName(hd.class, cls.name));
+  // A class text read as `cls` (sheetClasses) grows the sheet's lone pool, whatever it is called.
+  const lonePool = existing && !sheet.classes?.length && pools.length === 1 ? 0 : -1;
+  const pool = Math.max(pools.findIndex((hd) => sameName(hd.class, cls.name)), lonePool);
   if (pool >= 0) {
     const hd = pools[pool];
     const maximum = (hitDiceMaximum(hd) ?? existing?.level ?? 0) + 1;
