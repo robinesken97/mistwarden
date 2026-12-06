@@ -16,6 +16,8 @@ import { queryKeys, useCampaignItemsQuery, useCampaignSpellsQuery } from '@/hook
 import { apiErrorMessage } from '@/utils/errors';
 import { levelInWords } from '@/utils/spells';
 import { ROW } from '@/components/campaign/SpellLibrary';
+import { SymbolDisc } from '@/components/campaign/TokenSymbol';
+import { itemSymbol, rangeInBrief, spellSymbol } from '@/utils/libraryRowContent';
 import type { ItemSummary } from '@/types/items';
 import type { SpellSummary } from '@/types/spells';
 
@@ -28,6 +30,8 @@ interface Row {
   id: string;
   name: string;
   meta: string;
+  /** The Library's symbol for it (kind or school, ringed in rarity or school colour). */
+  symbol: { src: string; ring: string };
 }
 
 interface PickerProps<T> {
@@ -91,6 +95,7 @@ export function ItemPicker({ campaignId, onClose, onPick }: PickerProps<ItemSumm
         id: i.id,
         name: i.name,
         meta: [i.subtype ?? capital(i.kind), i.rarity, i.costCp !== null && gp(i.costCp)].filter(Boolean).join(' · '),
+        symbol: itemSymbol(i.kind, i.rarity),
       }))}
       onPick={(id) => onPick(items.find((i) => i.id === id)!)}
       onClose={onClose}
@@ -120,7 +125,7 @@ export function SpellPicker({ campaignId, onClose, onPick, maxLevel = 9 }: Picke
       }
       query={query}
       total={spells.length}
-      rows={shown.map((s) => ({ id: s.id, name: s.name, meta: [levelInWords(s.level), s.school].filter(Boolean).join(' · ') }))}
+      rows={shown.map((s) => ({ id: s.id, name: s.name, meta: [levelInWords(s.level), s.school, s.castingTime, s.range && rangeInBrief(s.range)].filter(Boolean).join(' · '), symbol: spellSymbol(s.school) }))}
       onPick={(id) => onPick(spells.find((s) => s.id === id)!)}
       onClose={onClose}
     />
@@ -169,11 +174,12 @@ function PickerDialog({ campaignId, title, what, search, onSearch, filters, quer
           {rows.slice(0, SHOWN_MAX).map((r) => (
             <li key={r.id}>
               <button type="button" className={ROW} onClick={() => setSaid(onPick(r.id))} aria-label={`Add ${r.name}`}>
-                <Plus className="w-4 h-4 shrink-0 text-brand-ink" aria-hidden="true" />
+                <SymbolDisc {...r.symbol} className="size-10 shrink-0" />
                 <span className="flex-1 min-w-0">
                   <span className="block text-sm font-medium text-ink break-words">{r.name}</span>
                   {r.meta && <span className="block text-xs text-ink-muted">{r.meta}</span>}
                 </span>
+                <Plus className="w-4 h-4 shrink-0 text-brand-ink" aria-hidden="true" />
               </button>
             </li>
           ))}

@@ -13,6 +13,7 @@ import type { BackgroundRow } from '@/types/characterOptions';
 import { ItemPicker, SpellPicker } from '@/components/character-sheets/fifth-edition/components/LibraryPicker';
 import { CARD, CARD_TITLE, Dot, DotList, RemoveButton } from './ui';
 import { Aside } from './originSteps';
+import { EntryList, ItemEntry, SpellEntry } from './libraryEntries';
 
 interface StepProps {
   state: BuilderState;
@@ -44,9 +45,7 @@ export function EquipmentStep({ state, set, campaignId, prog, className, backgro
           {lines.length === 0 && <p className="text-[13px] text-ink-muted">{className ? `${className} lists no starting equipment here. Add what you carry on the right.` : 'Choose a class for its starting equipment, or add items on the right.'}</p>}
           {lines.map((options, i) => {
             const chosen = Math.min(state.equipmentChoices[i] ?? 0, options.length - 1);
-            if (options.length === 1) {
-              return <div key={i} className="flex min-h-11 items-center gap-2.5 text-[13.5px] text-ink"><Dot origin="class" />{options[0]}</div>;
-            }
+            if (options.length === 1) return null;
             return (
               <div key={i} role="radiogroup" aria-label={`Starting equipment, line ${i + 1}`} className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
                 {options.map((o, j) => (
@@ -60,11 +59,18 @@ export function EquipmentStep({ state, set, campaignId, prog, className, backgro
               </div>
             );
           })}
+          {lines.some((options) => options.length === 1) && (
+            <EntryList campaignId={campaignId} kind="items">
+              {lines.filter((options) => options.length === 1).map(([item], i) => <ItemEntry key={i} campaignId={campaignId} name={item} origin="class" />)}
+            </EntryList>
+          )}
         </div>
         {background && background.data.equipment.length > 0 && (
           <div className={cn(CARD, 'flex flex-col gap-2 p-3.5')}>
             <div className={CARD_TITLE}>From the background · {background.name}</div>
-            <DotList items={background.data.equipment.map((e, i) => ({ key: `${i}`, origin: 'background', children: e }))} />
+            <EntryList campaignId={campaignId} kind="items">
+              {background.data.equipment.map((e, i) => <ItemEntry key={i} campaignId={campaignId} name={e} origin="background" />)}
+            </EntryList>
           </div>
         )}
       </section>
@@ -122,18 +128,14 @@ export function SpellsStep({ state, set, campaignId, prog, className }: StepProp
             </p>
           )}
           {state.spells.length === 0 && <p className="text-[13px] text-ink-muted">None chosen yet.</p>}
-          <ul className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-            {state.spells.map((s, i) => (
-              <li key={s.name} className="flex min-h-11 items-center gap-2 rounded-[10px] border-2 border-ink/12 pl-2.5">
-                <Dot origin={s.librarySpellId ? 'class' : 'extra'} />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-semibold text-ink">{s.name}</span>
-                  <span className="block text-xs text-ink-muted">{levelInWords(s.level)}</span>
-                </span>
-                <RemoveButton label={`Remove ${s.name}`} onClick={() => set({ spells: state.spells.filter((_, j) => j !== i) })} />
-              </li>
-            ))}
-          </ul>
+          {state.spells.length > 0 && (
+            <EntryList campaignId={campaignId} kind="spells">
+              {state.spells.map((s, i) => (
+                <SpellEntry key={s.name} campaignId={campaignId} spell={s} origin={s.librarySpellId ? 'class' : 'extra'}
+                  onRemove={() => set({ spells: state.spells.filter((_, j) => j !== i) })} />
+              ))}
+            </EntryList>
+          )}
         </div>
       </section>
       <Aside label="Add spells">
