@@ -123,15 +123,6 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
   const [importedSources, setImportedSources] = useState<string[]>([]);
   // Every CR, so the next page or a search leaves line 2's columns where they are; none for a system without ratings.
   const rowsRef = useLibraryColumns<HTMLDivElement>({ line2: [creatureModel(campaignSystem) === 'printed' ? [] : CR_WORDS] });
-  /**
-   * Whether to limit the library to this campaign's game system.
-   *
-   * Defaults to doing so: a Horror d100 table has no use for the 5E SRD's
-   * 322 monsters in its browse list. It stays a toggle rather than a hard rule
-   * because only 5E ships SRD content, so a GM running anything else may
-   * legitimately want to borrow a stat block as a starting point.
-   */
-  const [matchGameSystem, setMatchGameSystem] = useState(true);
 
   // ── Data state ──
   const [creatures, setCreatures] = useState<CreatureTemplate[]>([]);
@@ -195,9 +186,6 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
         source: sourceFilter || undefined,
         cr: crFilter || undefined,
         sort: creatureModel(campaignSystem) === 'printed' || sort === 'name' ? undefined : sort === 'up' ? 'cr' : '-cr',
-        // A campaign with no system set has nothing to match against, so it
-        // always sees everything.
-        gameSystem: matchGameSystem ? (campaignSystem ?? undefined) : undefined,
         limit: LIMIT,
         offset: newOffset,
       });
@@ -213,7 +201,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
     } finally {
       setIsLoading(false);
     }
-  }, [campaign, campaignSystem, searchQuery, sourceFilter, crFilter, sort, matchGameSystem, offset]);
+  }, [campaign, campaignSystem, searchQuery, sourceFilter, crFilter, sort, offset]);
 
   // Fetch on open and when filters change
   useEffect(() => {
@@ -232,11 +220,8 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
       })
       .catch(() => {})
       .finally(() => setIsLoadingFavorites(false));
-    // matchGameSystem belongs here with the other filters: without it, toggling
-    // between this campaign's system and all systems changed the dropdown but
-    // never refetched the list.
   // eslint-disable-next-line react-hooks/exhaustive-deps -- fetches on opening and on a filter change; typing searches through the debounce below
-  }, [isOpen, campaign?.id, sourceFilter, crFilter, sort, matchGameSystem]);
+  }, [isOpen, campaign?.id, sourceFilter, crFilter, sort]);
 
   // Debounced search
   useEffect(() => {
@@ -469,7 +454,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
           {creatureModel(campaignSystem) !== 'printed' && <LibrarySortButton sort={sort} onNext={nextSort} value="CR" />}
         </div>
 
-        {/* Filters: CR and source side by side, as on Spells; the game system under them. */}
+        {/* Filters: CR and source side by side, as on Spells. Every game system's creatures, unfiltered. */}
         <div className="flex gap-2">
           <Select value={crFilter} onChange={(e) => setCrFilter(e.target.value)} aria-label="Challenge rating" className="text-sm flex-1">
             <option value="">All CRs</option>
@@ -483,20 +468,6 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
             <ImportedSourceOptions sources={importedSources} />
           </Select>
         </div>
-        {/* Only meaningful when the campaign has a system to match. */}
-        {campaignSystem && (
-          <Select
-            aria-label="Game system filter"
-            value={matchGameSystem ? 'campaign' : 'all'}
-            onChange={(e) => setMatchGameSystem(e.target.value === 'campaign')}
-            className="text-sm"
-          >
-            <option value="campaign">
-              {GAME_SYSTEM_SHORT_LABELS[campaignSystem]} only (this campaign)
-            </option>
-            <option value="all">All game systems</option>
-          </Select>
-        )}
 
         {/* Action buttons: equal columns across the panel, as the Markdown import under them is. */}
         <div className="grid grid-flow-col auto-cols-fr gap-2">
@@ -608,22 +579,6 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
             <p className="text-sm text-stone-gray">
               {searchQuery ? 'No creatures match your search.' : 'No creatures in the library yet.'}
             </p>
-            {/* The likeliest reason a non-5E campaign looks empty: only
-                5E ships SRD content, and the library defaults to this
-                campaign's system. Say so rather than looking broken. */}
-            {!searchQuery && matchGameSystem && campaignSystem && (srdCount ?? 0) > 0 && (
-              <p className="mt-2 text-xs text-stone-gray">
-                Showing {GAME_SYSTEM_SHORT_LABELS[campaignSystem]} creatures only.{' '}
-                <button
-                  type="button"
-                  onClick={() => setMatchGameSystem(false)}
-                  className="underline hover:text-brand-ink"
-                >
-                  Show all game systems
-                </button>{' '}
-                to browse creatures from other systems.
-              </p>
-            )}
             {!searchQuery && srdCount === 0 && !canSeed && (
               <p className="mt-4 text-xs text-stone-gray">
                 The ~320 {SRD_SYSTEM_LABEL} SRD creatures have not been imported on this server.

@@ -674,10 +674,9 @@ The library supports:
 - **Search** — Type in the search bar to filter by creature name
 - **Source filter** — **SRD 5.1** for imported creatures, or **Custom / Homebrew** for your own
 - **Challenge Rating filter** — Narrow down by CR
-- **Game system filter** — Defaults to your campaign's own system, so a Horror d100 table isn't scrolling past the 5E SRD's 300 monsters. Switch it to **All game systems** to browse everything — useful when you want to adapt a stat block from another system. Creatures saved without a system recorded always appear, whichever way this is set
 - **Pagination** — Results load in pages; scroll down and click **Load More** to fetch additional creatures
 
-> **Library looks empty in a non-5E campaign?** Only 5E ships SRD content, and the library defaults to your campaign's system. The empty state offers a one-click switch to **All game systems**.
+The library lists every creature on the server, whatever its game system.
 
 ### Favorites
 

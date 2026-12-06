@@ -98,12 +98,12 @@ describe('a campaign of a system this build does not have', () => {
     expect(edited).not.toHaveProperty('gameSystem');
   });
 
-  it('shows the Creature Library unfiltered, asking for no system', async () => {
-    campaign.gameSystem = 'SOMETHING_ELSE';
+  it.each(['SOMETHING_ELSE', 'FIFTH_EDITION'])('shows the Creature Library unfiltered in a campaign of %s, asking for no system', async (system) => {
+    campaign.gameSystem = system;
     api.listCreatures.mockClear();
     render(<CreatureLibrary isOpen onClose={() => {}} />);
     await waitFor(() => expect(api.listCreatures).toHaveBeenCalled());
-    expect(api.listCreatures.mock.lastCall?.[1]).toMatchObject({ gameSystem: undefined });
+    expect(api.listCreatures.mock.lastCall?.[1]).not.toHaveProperty('gameSystem');
     expect(screen.queryByRole('combobox', { name: 'Game system filter' })).toBeNull();
   });
 });
