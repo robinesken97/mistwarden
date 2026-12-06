@@ -309,9 +309,10 @@ describe('GM character overview and level-up approval', () => {
       expect(classesJump.body.code).toBe('LEVEL_UP_ONE_LEVEL_ONLY');
 
       // The GM is exempt from the one-level cap.
+      const fresh = (await gmAgent.get(`/api/characters/${characterId}`)).body.character;
       const gmJump = await gmAgent
         .put(`/api/characters/${characterId}`)
-        .send({ data: { ...loaded.data, level: loaded.data.level + 2 }, updatedAt: loaded.updatedAt });
+        .send({ data: { ...fresh.data, level: fresh.data.level + 2 }, updatedAt: fresh.updatedAt });
       expect(gmJump.status).toBe(200);
     });
 
