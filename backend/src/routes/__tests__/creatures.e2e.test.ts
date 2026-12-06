@@ -331,6 +331,21 @@ describe('Creature template routes', () => {
       expect(names).toContain('Filter Test Anything');
     });
 
+    it('keeps an imported creature with no system recorded in a campaign\'s filtered list', async () => {
+      // A Markdown import from before the parser named 5E stored none; it must not vanish from a 5E campaign.
+      const imported = await prisma.creatureTemplate.create({
+        data: { name: 'Filter Test Imported Hag', source: 'custom:mm', gameSystem: null, statBlock: {} },
+      });
+      try {
+        const res = await gmAgent.get(
+          `/api/campaigns/${campaignId}/creatures?limit=100&search=Filter Test &gameSystem=FIFTH_EDITION`
+        );
+        expect(res.body.creatures.map((c: { name: string }) => c.name)).toContain('Filter Test Imported Hag');
+      } finally {
+        await prisma.creatureTemplate.delete({ where: { id: imported.id } });
+      }
+    });
+
     it('filters to a non-5e system correctly', async () => {
       const res = await gmAgent.get(
         `/api/campaigns/${campaignId}/creatures?limit=100&search=Filter Test &gameSystem=HORROR_D100`

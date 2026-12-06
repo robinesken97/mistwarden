@@ -193,6 +193,9 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
         source: sourceFilter || undefined,
         cr: crFilter || undefined,
         sort: creatureModel(campaignSystem) === 'printed' || sort === 'name' ? undefined : sort === 'up' ? 'cr' : '-cr',
+        // Only this campaign's system, and creatures with none recorded (the server adds those): no table mixes systems.
+        // A campaign with no system set has nothing to match against, so it sees everything.
+        gameSystem: campaignSystem ?? undefined,
         limit: LIMIT,
         offset: newOffset,
       });
@@ -228,7 +231,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
       .catch(() => {})
       .finally(() => setIsLoadingFavorites(false));
   // eslint-disable-next-line react-hooks/exhaustive-deps -- fetches on opening and on a filter change; typing searches through the debounce below
-  }, [isOpen, campaign?.id, sourceFilter, crFilter, sort]);
+  }, [isOpen, campaign?.id, campaignSystem, sourceFilter, crFilter, sort]);
 
   // Debounced search
   useEffect(() => {
@@ -477,7 +480,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
       <LibraryScroll ref={scrollRef}>
       <div className="px-4 py-3 space-y-2">
 
-        {/* Filters: CR and source side by side, as on Spells. Every game system's creatures, unfiltered. */}
+        {/* Filters: CR and source side by side, as on Spells. The campaign's game system alone, with no choice of another. */}
         <div className="flex gap-2">
           <Select value={crFilter} onChange={(e) => setCrFilter(e.target.value)} aria-label="Challenge rating" className="text-sm flex-1">
             <option value="">All CRs</option>

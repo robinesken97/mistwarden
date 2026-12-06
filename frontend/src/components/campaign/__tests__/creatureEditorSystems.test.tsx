@@ -98,13 +98,25 @@ describe('a campaign of a system this build does not have', () => {
     expect(edited).not.toHaveProperty('gameSystem');
   });
 
-  it.each(['SOMETHING_ELSE', 'FIFTH_EDITION'])('shows the Creature Library unfiltered in a campaign of %s, asking for no system', async (system) => {
+  it('shows the Creature Library unfiltered, asking for no system', async () => {
+    campaign.gameSystem = 'SOMETHING_ELSE';
+    api.listCreatures.mockClear();
+    render(<CreatureLibrary isOpen onClose={() => {}} />);
+    await waitFor(() => expect(api.listCreatures).toHaveBeenCalled());
+    expect(api.listCreatures.mock.lastCall?.[1]?.gameSystem).toBeUndefined();
+    expect(screen.queryByRole('combobox', { name: 'Game system filter' })).toBeNull();
+  });
+});
+
+describe('the Creature Library\'s game system', () => {
+  it.each(['FIFTH_EDITION', 'HORROR_D100'])('asks for the creatures of a %s campaign alone, offering no other system', async (system) => {
     campaign.gameSystem = system;
     api.listCreatures.mockClear();
     render(<CreatureLibrary isOpen onClose={() => {}} />);
     await waitFor(() => expect(api.listCreatures).toHaveBeenCalled());
-    expect(api.listCreatures.mock.lastCall?.[1]).not.toHaveProperty('gameSystem');
+    expect(api.listCreatures.mock.lastCall?.[1]).toMatchObject({ gameSystem: system });
     expect(screen.queryByRole('combobox', { name: 'Game system filter' })).toBeNull();
+    expect(screen.queryByRole('option', { name: /All game systems/ })).toBeNull();
   });
 });
 

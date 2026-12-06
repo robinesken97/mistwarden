@@ -676,7 +676,7 @@ The library supports:
 - **Challenge Rating filter** — Narrow down by CR
 - **Pagination** — Results load in pages; scroll down and click **Load More** to fetch additional creatures
 
-The library lists every creature on the server, whatever its game system.
+The library lists your campaign's game system's creatures, and those with no system recorded; no other system's are offered. A campaign with no game system set lists every creature.
 
 ### Favorites
 
