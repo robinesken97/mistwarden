@@ -17,6 +17,8 @@ import {
   Edit,
   Dices,
   Printer,
+  TrendingUp,
+  Undo2,
 } from 'lucide-react';
 import { hitDieExpression, hitDiceMaximum, spendRoll, canSpendHitDie } from '@/utils/hitDice';
 import { Character } from '../../../types';
@@ -62,6 +64,10 @@ interface FifthEditionCharacterViewProps {
   onSpendHitDie?: (index: number) => void;
   /** Offers "Print / PDF" (the print view in a new tab): for a stored character, not a template. */
   printable?: boolean;
+  /** Opens the level-up assistant: for the owner and the GM (Mistwarden, 2026-12-06). */
+  onLevelUp?: () => void;
+  /** Takes back the last level-up; offered while the sheet keeps one. */
+  onUndoLevelUp?: () => void;
 }
 
 const HEADER_BUTTON = 'flex min-h-11 w-fit items-center gap-2 rounded-[10px] border-2 border-(--sheet-accent) px-3.5 font-semibold text-(--sheet-accent) transition-colors hover:bg-(--sheet-accent-bg) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)';
@@ -80,7 +86,7 @@ const TABS: SheetTab<TabId>[] = [
 /**
  * FifthEditionCharacterView - Read-only 5E character sheet
  */
-export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps> = ({ character, onEdit, onRoll, rollMode, onSpendHitDie, printable = false }) => {
+export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps> = ({ character, onEdit, onRoll, rollMode, onSpendHitDie, printable = false, onLevelUp, onUndoLevelUp }) => {
   const [activeTab, setActiveTab] = useState<TabId>('overview');
   const sheetTabsId = useId();
   const data = character.data as FifthEditionCharacterData;
@@ -199,6 +205,22 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
             {meta.length > 0 && (
               <div className="mt-1 flex flex-wrap gap-x-1.5 text-sm text-ink-secondary">
                 {meta.flatMap((item, index) => (index === 0 ? [item] : [<span key={`dot-${index}`} aria-hidden="true">·</span>, item]))}
+              </div>
+            )}
+            {(onLevelUp || (onUndoLevelUp && (data.levelUps?.length ?? 0) > 0)) && (
+              <div className="mt-2.5 flex flex-wrap gap-2">
+                {onLevelUp && (
+                  <button type="button" onClick={onLevelUp} className={HEADER_BUTTON}>
+                    <TrendingUp className="w-4 h-4" aria-hidden="true" />
+                    <span>Level up</span>
+                  </button>
+                )}
+                {onUndoLevelUp && (data.levelUps?.length ?? 0) > 0 && (
+                  <button type="button" onClick={onUndoLevelUp} className={HEADER_BUTTON}>
+                    <Undo2 className="w-4 h-4" aria-hidden="true" />
+                    <span>Undo last level-up</span>
+                  </button>
+                )}
               </div>
             )}
             <div className={`mt-3.5 grid grid-cols-6 gap-2.5 ${portrait ? '' : `@min-[37rem]:[&>*]:col-span-1 ${ROW_OF[tiles.length]}`}`}>
