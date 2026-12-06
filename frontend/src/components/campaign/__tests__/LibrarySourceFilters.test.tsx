@@ -116,8 +116,10 @@ describe('Library › Spells filters', () => {
 
     const range = screen.getByRole('combobox', { name: 'Range' });
     expect(entries(range)).toEqual(['All ranges', 'Touch', 'Ranged']);
-    expect(range.parentElement).toBe(screen.getByRole('combobox', { name: 'Level' }).parentElement);
-    expect(range.parentElement).toBe(screen.getByRole('combobox', { name: 'Source' }).parentElement);
+    const row = (select: HTMLElement) => select.closest('.\\@container');
+    expect(row(range)).not.toBeNull();
+    expect(row(range)).toBe(row(screen.getByRole('combobox', { name: 'Level' })));
+    expect(row(range)).toBe(row(screen.getByRole('combobox', { name: 'Source' })));
     await userEvent.selectOptions(range, 'touch');
     expect(screen.getByText('Ember Rain')).toBeInTheDocument();
     expect(screen.queryByText('Thorn Lattice')).not.toBeInTheDocument();
@@ -126,6 +128,23 @@ describe('Library › Spells filters', () => {
     expect(screen.getByText('Thorn Lattice')).toBeInTheDocument();
     expect(screen.queryByText('Ember Rain')).not.toBeInTheDocument();
     expect(screen.queryByText('Hollow Echo')).not.toBeInTheDocument();
+  });
+
+  it("shows a narrow row's short label for each choice, hidden from a screen reader, the select keeping its words", async () => {
+    api.listCampaignSpells.mockResolvedValue([spell({ range: 'Touch' }), spell({ id: 's2', name: 'Hollow Echo', source: 'custom:xgte' })]);
+    withQueries(<SpellLibrary isOpen onClose={() => {}} />);
+    expect(await screen.findByText('Hollow Echo')).toBeInTheDocument();
+
+    const short = (name: string) => screen.getByRole('combobox', { name }).nextElementSibling as HTMLElement;
+    expect(['Level', 'Range', 'Source'].map((name) => short(name).textContent)).toEqual(['Level', 'Range', 'Source']);
+    expect(short('Level')).toHaveAttribute('aria-hidden', 'true');
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Level' }), '3');
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Range' }), 'touch');
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Source' }), 'custom:xgte');
+    expect(['Level', 'Range', 'Source'].map((name) => short(name).textContent)).toEqual(['Lv 3', 'Touch', 'XGTE']);
+    expect(screen.getByRole('combobox', { name: 'Level' })).toHaveDisplayValue('Level 3');
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Level' }), '0');
+    expect(short('Level')).toHaveTextContent('Cantrip');
   });
 });
 

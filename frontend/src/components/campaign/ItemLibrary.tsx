@@ -28,10 +28,10 @@ import SlideOver, { SlideOverHeader } from '@/components/ui/SlideOver';
 import { Button, CheckChip, Field, Modal } from '@/components/ui';
 import { Input, Select, Textarea } from '@/components/ui/Input';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
-import LibraryRow, { ImportedSourceOptions, useLibraryColumns } from './LibraryRow';
+import LibraryRow, { FilterSelect, ImportedSourceOptions, useLibraryColumns } from './LibraryRow';
 import { SymbolDisc } from './TokenSymbol';
 import { LibraryActions, LibraryScroll } from './LibraryScroll';
-import { itemLine, itemSource, itemSymbol, itemType, KIND_WORDS, RARITY_WORDS } from '@/utils/libraryRowContent';
+import { itemLine, itemSource, shortSourceFilter, itemSymbol, itemType, KIND_WORDS, RARITY_WORDS } from '@/utils/libraryRowContent';
 import { ITEM_KINDS, ITEM_RARITIES, type ItemInput, type ItemSummary } from '@/types/items';
 import { cn } from '@/utils/cn';
 
@@ -47,6 +47,8 @@ export const itemOrigin = (i: ItemSummary): ItemOrigin => (i.campaignId === null
 const ORIGIN_FILTERS: Array<[string, string]> = [
   ['', 'All sources'], ['campaign', 'Campaign’s own'], ['changed', 'Changed here'], ['server', 'Server’s'], ['hidden', 'Hidden'],
 ];
+/** The same in a narrow row (FilterSelect). */
+const ORIGIN_WORDS: Record<string, string> = { campaign: 'Own', changed: 'Changed', server: 'Server', hidden: 'Hidden', imported: 'Imports' };
 
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -184,17 +186,17 @@ function ItemLibraryContent() {
       )}
 
       <LibraryScroll>
-        <div className="flex gap-2 px-4 py-3">
-          <Select aria-label="Rarity" value={rarity} onChange={(e) => setRarity(e.target.value)} className="text-sm flex-1">
+        <div className="@container flex gap-2 px-4 py-3">
+          <FilterSelect aria-label="Rarity" short={rarity === '' ? 'Rarity' : rarity === MUNDANE ? 'Mundane' : capital(rarity)} value={rarity} onChange={(e) => setRarity(e.target.value)}>
             <option value="">All rarities</option>
             <option value={MUNDANE}>Mundane</option>
             {rarities.map((r) => <option key={r} value={r}>{capital(r)}</option>)}
-          </Select>
-          <Select aria-label="Source" value={origin} onChange={(e) => setOrigin(e.target.value)} className="text-sm flex-1">
+          </FilterSelect>
+          <FilterSelect aria-label="Source" short={shortSourceFilter(origin, ORIGIN_WORDS)} value={origin} onChange={(e) => setOrigin(e.target.value)}>
             {ORIGIN_FILTERS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             {/* An import's items: its server items and the campaign's changed versions of them. */}
             <ImportedSourceOptions sources={items.map((i) => i.source)} />
-          </Select>
+          </FilterSelect>
         </div>
 
       <div ref={rowsRef} className="library-rows-typed library-rows-priced border-t border-moss-green/10">

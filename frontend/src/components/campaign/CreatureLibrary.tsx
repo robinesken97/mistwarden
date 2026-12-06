@@ -13,8 +13,8 @@ import { DISPOSITION_PICKED } from '@/utils/tokenColours';
 import { CHOICE_BTN, CHOICE_OFF, CHOICE_ROW } from './choiceRow';
 import { creatureTypeIcon, statBlockIcon } from '@/utils/tokenIcons';
 import TokenSymbol from './TokenSymbol';
-import LibraryRow, { ImportedSourceOptions, LibrarySortButton, useLibraryColumns, useLibrarySort } from './LibraryRow';
-import { creatureLine, creatureSource, CR_WORDS } from '@/utils/libraryRowContent';
+import LibraryRow, { FilterSelect, ImportedSourceOptions, LibrarySortButton, useLibraryColumns, useLibrarySort } from './LibraryRow';
+import { creatureLine, creatureSource, CR_WORDS, SCOPE_WORDS, shortSourceFilter } from '@/utils/libraryRowContent';
 import { FILTER_SCOPES, SPELL_SCOPE_LABELS } from '@/utils/spells';
 import { useState, useEffect, useEffectEvent, useCallback, useRef, type RefObject } from 'react';
 import {
@@ -58,7 +58,7 @@ import Button from '@/components/ui/Button';
 import SlideOver, { SlideOverHeader } from '@/components/ui/SlideOver';
 import { LibraryActions, LibraryScroll } from './LibraryScroll';
 import type { MenuAction } from '@/components/ui/menu';
-import { Input, Select } from '@/components/ui/Input';
+import { Input } from '@/components/ui/Input';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import NoticeText from '@/components/common/NoticeText';
 import { SRD_ATTRIBUTION, SRD_MODIFIED } from '@/constants/gameContentNotices';
@@ -481,18 +481,18 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
       <div className="px-4 py-3 space-y-2">
 
         {/* Filters: CR and source side by side, as on Spells. The campaign's game system alone, with no choice of another. */}
-        <div className="flex gap-2">
-          <Select value={crFilter} onChange={(e) => setCrFilter(e.target.value)} aria-label="Challenge rating" className="text-sm flex-1">
+        <div className="@container flex gap-2">
+          <FilterSelect short={crFilter ? `CR ${crFilter}` : 'CR'} value={crFilter} onChange={(e) => setCrFilter(e.target.value)} aria-label="Challenge rating">
             <option value="">All CRs</option>
             {CR_OPTIONS.map((cr) => (
               <option key={cr} value={cr}>CR {cr}</option>
             ))}
-          </Select>
-          <Select value={sourceFilter} onChange={(e) => setSourceFilter(e.target.value)} aria-label="Source" className="text-sm flex-1">
+          </FilterSelect>
+          <FilterSelect short={shortSourceFilter(sourceFilter, SCOPE_WORDS)} value={sourceFilter} onChange={(e) => setSourceFilter(e.target.value)} aria-label="Source">
             <option value="">All sources</option>
             {FILTER_SCOPES.map((k) => <option key={k} value={k}>{SPELL_SCOPE_LABELS[k]}</option>)}
             <ImportedSourceOptions sources={importedSources} />
-          </Select>
+          </FilterSelect>
         </div>
 
         {seedResult && (

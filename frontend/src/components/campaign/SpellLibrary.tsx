@@ -20,13 +20,13 @@ import { apiErrorMessage } from '@/utils/errors';
 import { AREA_ELEMENTS, AREA_LIMITS, AREA_SHAPES, type AreaElement, type AreaShape } from '@/constants/areaLimits';
 import { AREA_ELEMENT_STYLES } from './map/layers/drawAreas';
 import SlideOver, { SlideOverHeader } from '@/components/ui/SlideOver';
-import { Input, Select } from '@/components/ui/Input';
+import { Input } from '@/components/ui/Input';
 import CheckChip from '@/components/ui/CheckChip';
 import NoticeText from '@/components/common/NoticeText';
 import { SRD_ATTRIBUTION, SRD_MODIFIED } from '@/constants/gameContentNotices';
 import { FILTER_SCOPES, SPELL_SCOPE_LABELS, areaInWords, levelInWords, spellRangeKind, spellScope } from '@/utils/spells';
-import { LEVEL_WORDS, SCHOOL_WORDS, sortLibrary, spellLine, spellSource, spellSymbol, spellType } from '@/utils/libraryRowContent';
-import LibraryRow, { ImportedSourceOptions, LibrarySortButton, useLibraryColumns, useLibrarySort } from './LibraryRow';
+import { LEVEL_WORDS, SCHOOL_WORDS, SCOPE_WORDS, shortSourceFilter, sortLibrary, spellLine, spellSource, spellSymbol, spellType } from '@/utils/libraryRowContent';
+import LibraryRow, { FilterSelect, ImportedSourceOptions, LibrarySortButton, useLibraryColumns, useLibrarySort } from './LibraryRow';
 import { SymbolDisc } from './TokenSymbol';
 import SpellMarkdownImport from './SpellMarkdownImport';
 import { LibraryActions, LibraryScroll } from './LibraryScroll';
@@ -231,21 +231,21 @@ function SpellLibraryContent() {
           </div>
 
           <LibraryScroll ref={scrollRef}>
-            <div className="flex gap-2 px-4 py-3">
-              <Select aria-label="Level" value={level} onChange={(e) => setLevel(e.target.value)} className="text-sm flex-1 min-w-0">
+            <div className="@container flex gap-2 px-4 py-3">
+              <FilterSelect shortBelow="md" aria-label="Level" short={level === '' ? 'Level' : level === '0' ? 'Cantrip' : `Lv ${level}`} value={level} onChange={(e) => setLevel(e.target.value)}>
                 <option value="">All levels</option>
                 {LEVELS.map((l) => <option key={l} value={l}>{levelInWords(l)}</option>)}
-              </Select>
-              <Select aria-label="Range" value={range} onChange={(e) => setRange(e.target.value)} className="text-sm flex-1 min-w-0">
+              </FilterSelect>
+              <FilterSelect shortBelow="md" aria-label="Range" short={range === '' ? 'Range' : range === 'touch' ? 'Touch' : 'Ranged'} value={range} onChange={(e) => setRange(e.target.value)}>
                 <option value="">All ranges</option>
                 <option value="touch">Touch</option>
                 <option value="ranged">Ranged</option>
-              </Select>
-              <Select aria-label="Source" value={source} onChange={(e) => setSource(e.target.value)} className="text-sm flex-1 min-w-0">
+              </FilterSelect>
+              <FilterSelect shortBelow="md" aria-label="Source" short={shortSourceFilter(source, SCOPE_WORDS)} value={source} onChange={(e) => setSource(e.target.value)}>
                 <option value="">All sources</option>
                 {FILTER_SCOPES.map((k) => <option key={k} value={k}>{SPELL_SCOPE_LABELS[k]}</option>)}
                 <ImportedSourceOptions sources={spells.map((s) => s.source)} />
-              </Select>
+              </FilterSelect>
             </div>
             {isAdmin && showImport && <div className="px-4 pb-2"><SpellMarkdownImport open onChanged={() => void refresh()} /></div>}
 

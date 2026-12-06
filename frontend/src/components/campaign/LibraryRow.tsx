@@ -19,6 +19,7 @@ import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode }
 import { ArrowDown01, ArrowDown10, ArrowDownAZ } from 'lucide-react';
 import { importedSourceOptions, LIBRARY_SORTS, type LibrarySort, type RowLine, type RowSource, type RowType } from '@/utils/libraryRowContent';
 import IconButton from '@/components/ui/IconButton';
+import { Select, type SelectProps } from '@/components/ui/Input';
 import { optionalStorage } from '@/utils/optionalStorage';
 import { cn } from '@/utils/cn';
 
@@ -90,6 +91,30 @@ export function LibrarySortButton({ sort, onNext, value }: { sort: LibrarySort; 
       // As tall as the search field beside it (its row stretches it), and as wide; IconButton's own size gives way.
       className="h-auto! w-[38px]! self-stretch pointer-coarse:w-11!"
     />
+  );
+}
+
+/** Where a filter row turns to short labels: a row of two below 24rem, of three below 28rem. Whole class names, for Tailwind to find. */
+const SHORT_BELOW = {
+  sm: ['@max-sm:text-transparent', '@max-sm:flex'],
+  md: ['@max-md:text-transparent', '@max-md:flex'],
+} as const;
+
+/**
+ * A filter select of a tab's filter row, an `@container`. In a narrow row
+ * (`shortBelow`) the closed select shows `short` over its own text, so the
+ * row's selects fit side by side unclipped; the list, the value a screen
+ * reader reads and the aria-label stay the full words.
+ */
+export function FilterSelect({ short, shortBelow = 'sm', className, ...props }: SelectProps & { short: string; shortBelow?: keyof typeof SHORT_BELOW }) {
+  const [hideText, showShort] = SHORT_BELOW[shortBelow];
+  return (
+    <div className="relative min-w-0 flex-1">
+      <Select {...props} className={cn('text-sm [&_optgroup]:text-ink [&_option]:text-ink', hideText, className)} />
+      <span aria-hidden="true" className={cn('pointer-events-none absolute inset-y-0 left-2 right-8 hidden items-center overflow-hidden whitespace-nowrap text-sm text-ink', showShort)}>
+        {short}
+      </span>
+    </div>
   );
 }
 
