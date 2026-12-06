@@ -251,32 +251,29 @@ export function SlideOverClose({ className, iconClassName = 'w-5 h-5', title }: 
  * touch-hit), as the Token Manager's is. In the Library tab (PanelTabsContext,
  * 2026-12-05) it is taller: a 40 px tile with the tab's icon, the title in
  * 21 px over a line about it, the count 10 px beside the title, and the X
- * framed. The Scenes panel draws the same header (MapManager).
+ * framed (PanelHeader's tall header). The Scenes and Documents panels draw
+ * the same header.
  */
 export function SlideOverHeader({ title, count, countLabel }: { title: string; count?: number; countLabel?: string }) {
   const { titleId } = useSlideOver('SlideOverHeader');
   const tabbed = useContext(PanelTabsContext);
   if (tabbed) {
-    const Icon = tabbed.icon;
     return (
       <>
-        <div className="flex shrink-0 items-center gap-3 pt-3.5 pr-3 pb-3 pl-4">
-          <span aria-hidden="true" className="inline-flex size-10 shrink-0 items-center justify-center rounded-[12px] border border-brand/35 bg-brand/16 text-brand-ink">
-            <Icon className="w-5 h-5" />
-          </span>
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2.5">
-              <h2 id={titleId} className="min-w-0 truncate font-heading text-[21px] leading-[1.1] font-bold text-brand-ink">{tabbed.title}</h2>
-              {/* A fixed 20 px pill, centred on the title's line. */}
-              {count !== undefined && <span className="h-5 shrink-0 rounded-full bg-ink/10 px-u8 text-xs leading-5 font-medium tabular-nums text-warm-gray" aria-label={countLabel}>{count}</span>}
-            </div>
-            <p className="mt-0.5 truncate text-[12.5px] text-ink-secondary">{tabbed.subtitle}</p>
-          </div>
-          <HeaderClose
-            className="touch-hit inline-flex size-10 shrink-0 items-center justify-center rounded-[12px] border border-ink/18 text-ink-secondary hover:bg-ink/5 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
-            iconClassName="w-[18px] h-[18px]"
-          />
-        </div>
+        <PanelHeader
+          title={tabbed.title}
+          titleId={titleId}
+          icon={tabbed.icon}
+          subtitle={tabbed.subtitle}
+          count={count}
+          countLabel={countLabel}
+          actions={
+            <HeaderClose
+              className="touch-hit inline-flex size-10 shrink-0 items-center justify-center rounded-[12px] border border-ink/18 text-ink-secondary hover:bg-ink/5 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+              iconClassName="w-[18px] h-[18px]"
+            />
+          }
+        />
         {tabbed.tabs}
       </>
     );

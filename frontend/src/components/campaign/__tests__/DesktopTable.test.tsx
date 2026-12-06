@@ -180,6 +180,32 @@ describe('the tabs and their panel', () => {
   });
 });
 
+describe('the panel header', () => {
+  /** The panel's header: its heading, the line under it, and the icon tile's svg. */
+  const header = () => {
+    const heading = within(panel()).getByRole('heading', { level: 2 });
+    const row = heading.closest('.shrink-0')!;
+    return { title: heading.textContent, subtitle: row.querySelector('p')?.textContent, icon: row.querySelector('[aria-hidden="true"] > svg') };
+  };
+
+  it('gives Gallery and Dice the tall header: the tab’s icon in a hidden tile, the title as the heading, a line under it', () => {
+    renderTable();
+    fireEvent.click(tab('Gallery'));
+    expect(header()).toMatchObject({ title: 'Gallery', subtitle: 'Pictures to show the table' });
+    expect(header().icon).toHaveClass('lucide-images');
+    fireEvent.click(tab('Dice'));
+    expect(header()).toMatchObject({ title: 'Dice', subtitle: 'Rolls and the roll log' });
+    expect(header().icon).toHaveClass('lucide-dices');
+  });
+
+  it("words a player's Gallery from their side", () => {
+    state.role = 'PLAYER';
+    renderTable();
+    fireEvent.click(tab('Gallery'));
+    expect(header()).toMatchObject({ title: 'Gallery', subtitle: 'Pictures the GM shows you' });
+  });
+});
+
 describe('the Library tabs', () => {
   it('opens Tokens first for the GM, then the panel last shown, and closes on a second press', () => {
     renderTable();

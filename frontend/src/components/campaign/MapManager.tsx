@@ -104,6 +104,7 @@ import {
 } from '@/utils/uvttImport';
 import type { UvttImportDecision } from '@/utils/uvttImport';
 import { lightsDecidingPeriod } from '@/utils/lightsDecide';
+import { wideTabSubtitle } from './sessionTabs';
 
 interface MapManagerProps {
   isOpen: boolean;
@@ -114,7 +115,7 @@ interface MapManagerProps {
 export const MAX_PINNED_SCENES = 6;
 
 /** The Scenes panel's tall header, as the Library's (SlideOver's PanelTabsContext). */
-const SCENES_HEADER = { title: 'Scenes', subtitle: 'Maps of this campaign', icon: MapIcon, tabs: null };
+const SCENES_HEADER = { title: 'Scenes', subtitle: wideTabSubtitle('scenes', true), icon: MapIcon, tabs: null };
 
 /** The Scenes tab's view, kept per device: 'all' is one list of every scene, else the folders. */
 export const SCENE_VIEW_KEY = 'mistwarden.sceneView';

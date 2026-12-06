@@ -2,8 +2,7 @@
 // ============================================
 // PanelHeader / SectionHeader: a title, its count, and the actions at the right
 //
-// PanelHeader is a side panel's top row, as DesktopTable's tab panels and the
-// Scenes panel draw it: 52 px ('panel'), or 44 in the phone's dock ('dock');
+// PanelHeader is a side panel's top row: 52 px ('panel');
 // the title in the heading face 16 px from the left and taking the room, then
 // the count in a pill as SectionHeader's, then the actions, the last 4 px from the
 // right edge (usually a borderless 40-px button, whose icon then sits 16 px
@@ -11,8 +10,14 @@
 // the Gallery's folders: small, semibold, muted, its count in a pill. It can
 // be the <summary> of a <details>. Both take any node as actions, a portal
 // target included.
+//
+// With an icon and a subtitle it is the tall header (2026-12-06): a 40 px
+// tile with the icon, the title in 21 px over a line about the panel, the
+// count 10 px beside the title, then the actions. The Library and Scenes
+// panels (SlideOverHeader) and every tab panel (DesktopTable) draw it.
 // ============================================
 
+import type { LucideIcon } from 'lucide-react';
 import { cn } from '@/utils/cn';
 
 /** A count beside a title: one look in a panel's header and a group's. */
@@ -27,20 +32,41 @@ export interface PanelHeaderProps {
   /** At the right edge, 8 px apart, as given. */
   actions?: React.ReactNode;
   /**
-   * 'panel' is the side column's 52-px row, 'dock' the phone dock's 44,
-   * 'card' a small floating card's (Mapmaker): no inset of its own, as the
+   * 'panel' is the side column's 52-px row, 'card' a small floating card's (Mapmaker): no inset of its own, as the
    * card's padding is its inset, and a 16-px title that is never cut: with
    * a wider heading font the actions wrap under it.
    */
-  size?: 'panel' | 'dock' | 'card';
+  size?: 'panel' | 'card';
   /** The heading's id, for a dialog or region it names (aria-labelledby). */
   titleId?: string;
   className?: string;
+  /** With `subtitle`, the tall header: the icon in a tile before the title (size is then unused). */
+  icon?: LucideIcon;
+  /** The line under the title in the tall header. */
+  subtitle?: string;
 }
 
-export function PanelHeader({ title, count, countLabel, actions, size = 'panel', titleId, className }: PanelHeaderProps) {
+export function PanelHeader({ title, count, countLabel, actions, size = 'panel', titleId, className, icon: Icon, subtitle }: PanelHeaderProps) {
+  if (Icon) {
+    return (
+      <div className={cn('flex shrink-0 items-center gap-3 pt-3.5 pr-3 pb-3 pl-4', className)}>
+        <span aria-hidden="true" className="inline-flex size-10 shrink-0 items-center justify-center rounded-[12px] border border-brand/35 bg-brand/16 text-brand-ink">
+          <Icon className="w-5 h-5" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2.5">
+            <h2 id={titleId} className="min-w-0 truncate font-heading text-[21px] leading-[1.1] font-bold text-brand-ink">{title}</h2>
+            {/* A fixed 20 px pill, centred on the title's line. */}
+            {count !== undefined && <span className="h-5 shrink-0 rounded-full bg-ink/10 px-u8 text-xs leading-5 font-medium tabular-nums text-warm-gray" aria-label={countLabel}>{count}</span>}
+          </div>
+          <p className="mt-0.5 truncate text-[12.5px] text-ink-secondary">{subtitle}</p>
+        </div>
+        {actions}
+      </div>
+    );
+  }
   return (
-    <div className={cn('flex shrink-0 items-center border-b border-ink/10', size === 'card' ? 'min-h-8 flex-wrap gap-u4 pb-u8' : cn('gap-u8 pl-u16 pr-u4', size === 'dock' ? 'h-11' : 'h-13'), className)}>
+    <div className={cn('flex shrink-0 items-center border-b border-ink/10', size === 'card' ? 'min-h-8 flex-wrap gap-u4 pb-u8' : 'h-13 gap-u8 pl-u16 pr-u4', className)}>
       <h2 id={titleId} className={cn('font-heading font-bold text-brand-ink', size === 'card' ? 'grow shrink-0 text-base' : 'min-w-0 flex-1 truncate text-xl')}>{title}</h2>
       {count !== undefined && <span className={cn(COUNT_PILL, 'shrink-0 text-xs text-warm-gray')} aria-label={countLabel}>{count}</span>}
       {actions}

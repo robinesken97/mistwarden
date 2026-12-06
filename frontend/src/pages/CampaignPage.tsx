@@ -24,7 +24,7 @@ import { LayoutProvider, useTableLayout } from '@/contexts/LayoutContext';
 import { useGameStore } from '@/stores/gameStore';
 import { useInitiativeSync } from '@/hooks/useInitiativeSync';
 import { usePresenceSync } from '@/hooks/usePresenceSync';
-import { ArrowLeft, LibraryBig, Loader2 } from 'lucide-react';
+import { ArrowLeft, BookOpen, LibraryBig, Loader2 } from 'lucide-react';
 
 // Campaign components
 import { InvitePlayerButton } from '@/components/campaign/CampaignInfo';
@@ -36,6 +36,7 @@ import CampaignRoster from '@/components/campaign/CampaignRoster';
 // the sidebars while the canvas code downloads.
 const MapCanvas = lazy(() => import('@/components/campaign/MapCanvas'));
 import MapManager from '@/components/campaign/MapManager';
+import { wideTabSubtitle } from '@/components/campaign/sessionTabs';
 import TokenManager from '@/components/campaign/TokenManager';
 import AtmospherePanel from '@/components/campaign/AtmospherePanel';
 import AtmospherePlayer from '@/components/campaign/AtmospherePlayer';
@@ -289,7 +290,7 @@ function CampaignPageContent() {
       <PanelCloseContext.Provider value={libraryClose}>
         {userRole === 'GM' && <MapManager isOpen={library === 'scenes'} onClose={closeLibrary} />}
         {/* The Library tab: one header, its sub-tabs under it (LibraryTabs). */}
-        <PanelTabsContext.Provider value={{ title: 'Library', subtitle: "Your campaign's collection", icon: LibraryBig, tabs: <LibraryTabs isGM={userRole === 'GM'} /> }}>
+        <PanelTabsContext.Provider value={{ title: 'Library', subtitle: wideTabSubtitle('library', userRole === 'GM'), icon: LibraryBig, tabs: <LibraryTabs isGM={userRole === 'GM'} /> }}>
           {userRole === 'GM' && (
             <>
               <TokenManager isOpen={library === 'tokens'} onClose={closeLibrary} />
@@ -303,7 +304,9 @@ function CampaignPageContent() {
           <SpellLibrary isOpen={library === 'spells'} onClose={closeLibrary} />
         </PanelTabsContext.Provider>
         {/* Every member reads what is shared; the GM also shares (the server checks). */}
-        <CampaignDocumentsPanel isOpen={library === 'documents'} onClose={closeLibrary} campaignId={campaign.id} isGM={userRole === 'GM'} />
+        <PanelTabsContext.Provider value={{ title: 'Documents', subtitle: wideTabSubtitle('documents', userRole === 'GM'), icon: BookOpen, tabs: null }}>
+          <CampaignDocumentsPanel isOpen={library === 'documents'} onClose={closeLibrary} campaignId={campaign.id} isGM={userRole === 'GM'} />
+        </PanelTabsContext.Provider>
       </PanelCloseContext.Provider>
       </InPanelContext.Provider>
     ),
