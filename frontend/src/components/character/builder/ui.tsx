@@ -6,7 +6,7 @@
  * pink, class blue, species green, extra amber, pickable dashed blue).
  */
 
-import { Minus, Plus } from 'lucide-react';
+import { Minus, Plus, type LucideIcon } from 'lucide-react';
 import { cn } from '@/utils/cn';
 import type { Origin } from '@/utils/characterBuilder';
 
@@ -113,11 +113,14 @@ export function Segmented<T extends string>({ label, options, value, onChange, c
   );
 }
 
-/** A tile of the aside's row of three: label above, a 14-px value. */
-export function Tile({ label, value }: { label: string; value: React.ReactNode }) {
+/** A label's decorative symbol: 14 px, muted (as the level-up wizard's). */
+export const LABEL_ICON = 'size-3.5 shrink-0 text-ink-muted';
+
+/** A tile of the aside's row of three: label (with its symbol) above, a 14-px value. */
+export function Tile({ label, icon: Icon, value }: { label: string; icon?: LucideIcon; value: React.ReactNode }) {
   return (
     <div className="min-w-0 rounded-[10px] bg-canvas p-2 text-center">
-      <div className="text-[11px] leading-4 text-ink-muted">{label}</div>
+      <div className="flex items-center justify-center gap-1 whitespace-nowrap text-[11px] leading-4 text-ink-muted">{Icon && <Icon className={LABEL_ICON} aria-hidden="true" />}{label}</div>
       <div className="mt-0.5 truncate text-sm font-bold text-ink">{value}</div>
     </div>
   );
