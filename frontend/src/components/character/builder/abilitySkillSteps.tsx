@@ -31,7 +31,10 @@ const METHODS: Array<{ value: AbilityMethod; label: string }> = [
   { value: 'standard', label: 'Standard' }, { value: 'pointBuy', label: 'Point Buy' }, { value: 'roll', label: 'Roll' }, { value: 'manual', label: 'Manual' },
 ];
 
-export function AbilitiesStep({ state, set, numbers, speciesName, className: clsName, rolls, onRoll }: StepProps & { className?: string; rolls: number[]; onRoll: () => void }) {
+export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, subspecies, className: clsName, rolls, onRoll }: StepProps & {
+  /** How many of the bonuses are the species' own; the rest are its subspecies'. */
+  speciesBase: number; subspecies?: string; className?: string; rolls: number[]; onRoll: () => void;
+}) {
   const totals = abilityTotals(state, numbers);
   const species = speciesBonus(state, numbers);
   const spent = pointBuySpent(state.base);
@@ -120,7 +123,7 @@ export function AbilitiesStep({ state, set, numbers, speciesName, className: cls
           <div className={CARD_TITLE}>Species bonus{speciesName ? ` · ${speciesName}` : ''}</div>
           <div className="flex min-h-11 flex-wrap items-center gap-1.5">
             {!state.customOrigin && numbers.abilityBonuses.map((b, i) => (
-              <span key={i} className="inline-flex h-8 items-center rounded-full border border-brand/60 bg-brand/14 px-3 text-[13px] font-semibold text-brand-ink">{signed(b.value)} {SHORT[b.ability]}</span>
+              <span key={i} className="inline-flex h-8 items-center rounded-full border border-brand/60 bg-brand/14 px-3 text-[13px] font-semibold text-brand-ink">{signed(b.value)} {SHORT[b.ability]}{subspecies && i >= speciesBase ? ` · ${subspecies}` : ''}</span>
             ))}
             {Array.from({ length: freeChoices }, (_, i) => (
               <Select key={i} aria-label={`Free +1, number ${i + 1}`} value={state.speciesChoices[i] ?? ''} className="h-11 w-36 rounded-[10px]"
@@ -215,7 +218,7 @@ export function SkillsStep({ state, set, numbers, background, prog }: StepProps 
   const toPick = (choice?.count ?? 0) + (numbers.skillChoices ?? 0);
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-4 lg:flex-row">
+    <div className="flex flex-1 flex-col gap-4 lg:min-h-0 lg:flex-row">
       <section className="flex min-w-0 flex-1 flex-col gap-3">
         <div className="flex items-center gap-2.5">
           <div className="min-w-0 flex-1">

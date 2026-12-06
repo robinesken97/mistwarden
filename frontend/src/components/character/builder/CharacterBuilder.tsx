@@ -55,8 +55,8 @@ const BAR_LOOK: Record<StepState, string> = {
 };
 /** Content and bars centred at most 1360 px wide, 24 px from the edge (the Mac boards); 20 under 1280, 16 under 1024. */
 const GUTTER = 'px-3 sm:px-4 lg:px-5 xl:px-[max(24px,calc((100%-1360px)/2))]';
-const FRAME_BUTTON = 'inline-flex h-11 items-center justify-center gap-2 whitespace-nowrap rounded-[10px] border border-ink/12 px-4 text-sm text-ink hover:bg-ink/5 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-brand';
-const PRIMARY = 'inline-flex h-11 items-center justify-center gap-2 whitespace-nowrap rounded-[10px] bg-brand px-5 text-sm font-bold text-brand-text hover:bg-brand-hover disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand';
+const FRAME_BUTTON = 'inline-flex h-11 items-center justify-center gap-2 whitespace-nowrap rounded-[10px] border border-ink/12 text-ink hover:bg-ink/5 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-brand';
+const PRIMARY = 'inline-flex h-11 items-center justify-center gap-2 whitespace-nowrap rounded-[10px] bg-brand px-5 font-bold text-brand-text hover:bg-brand-hover disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand';
 
 export interface CharacterBuilderProps {
   campaign: Campaign;
@@ -168,33 +168,33 @@ export default function CharacterBuilder({ campaign, onClose, onCreated }: Chara
         aria-modal="true"
         aria-label="New character"
         // ≥1800 px: the whole frame at 125 %, as the large-screen board asks.
-        className="flex h-full w-full flex-col min-[1800px]:h-[80%] min-[1800px]:w-[80%] min-[1800px]:[zoom:1.25]"
+        className="flex h-full w-full flex-col min-[1800px]:[zoom:1.25]"
       >
         {/* Header: a phone gets the step's title and the steps menu; wider, one centred row of title and pills. */}
         <header className={cn('shrink-0 border-b border-ink/12', GUTTER)}>
           <div className="flex items-center gap-2 py-3 sm:hidden">
-            <button type="button" aria-label="Close" onClick={onClose} disabled={saving} className={cn(FRAME_BUTTON, 'w-11 px-0')}><X className="size-[18px]" aria-hidden="true" /></button>
+            <button type="button" aria-label="Close" onClick={onClose} disabled={saving} className={cn(FRAME_BUTTON, 'w-11')}><X className="size-[18px]" aria-hidden="true" /></button>
             <div className="min-w-0 flex-1">
               <div className="truncate font-heading text-[19px] font-bold leading-[1.15]">{step.label}</div>
               <div className="truncate text-[12.5px] text-ink-muted">Step {index + 1} of {STEPS.length}{state.species ? ` · ${state.species.subspecies || state.species.name}` : ''}</div>
             </div>
-            <button type="button" aria-label="All steps" aria-expanded={stepsOpen} onClick={() => setStepsOpen((o) => !o)} className={cn(FRAME_BUTTON, 'px-3')}><List className="size-4" aria-hidden="true" />Steps</button>
+            <button type="button" aria-label="All steps" aria-expanded={stepsOpen} onClick={() => setStepsOpen((o) => !o)} className={cn(FRAME_BUTTON, 'text-sm px-3')}><List className="size-4" aria-hidden="true" />Steps</button>
           </div>
           <div className="grid h-16 grid-cols-[100px_minmax(0,1fr)_100px] items-center max-sm:hidden lg:h-[72px] lg:grid-cols-[140px_minmax(0,1fr)_140px] xl:grid-cols-[160px_minmax(0,1fr)_160px]">
-            <button type="button" aria-label="Close" onClick={onClose} disabled={saving} className={cn(FRAME_BUTTON, 'w-11 justify-self-start px-0')}><X className="size-[18px]" aria-hidden="true" /></button>
+            <button type="button" aria-label="Close" onClick={onClose} disabled={saving} className={cn(FRAME_BUTTON, 'w-11 justify-self-start')}><X className="size-[18px]" aria-hidden="true" /></button>
             <div className="flex min-w-0 items-center justify-self-center gap-2.5 whitespace-nowrap">
               <h1 className="flex h-[26px] shrink-0 items-center font-heading text-[22px] font-bold leading-none lg:text-2xl">New character</h1>
               <span className="sr-only">: </span>
               <span className="flex min-w-0 items-center gap-2.5 overflow-hidden">{pills}</span>
             </div>
-            <button type="button" onClick={() => void create()} disabled={saving} className={cn(FRAME_BUTTON, 'justify-self-end px-3.5 lg:px-4')}>
+            <button type="button" onClick={() => void create()} disabled={saving} className={cn(FRAME_BUTTON, 'justify-self-end px-3.5 text-sm lg:px-4')}>
               <span className="lg:hidden">Save draft</span><span className="max-lg:hidden">Save as draft</span>
             </button>
           </div>
         </header>
 
         {/* The steps: eight bars on a phone (its menu below), eight buttons wider. */}
-        <nav aria-label="Steps" className={cn('shrink-0 sm:border-b sm:border-ink/12 sm:py-3 md:max-lg:border-b-0 md:max-lg:pb-2', GUTTER)}>
+        <nav aria-label="Steps" className={cn('shrink-0 sm:border-b sm:border-ink/12 sm:py-3', GUTTER)}>
           <div aria-hidden="true" className="grid grid-cols-8 gap-1 pb-2.5 sm:hidden">
             {STEPS.map((s, i) => <span key={s.id} className={cn('h-1.5 rounded-full', BAR_LOOK[stepState(s.id, i)])} />)}
           </div>
@@ -211,6 +211,7 @@ export default function CharacterBuilder({ campaign, onClose, onCreated }: Chara
               );
             })}
           </div>
+          <p className="mt-2 hidden text-[13px] text-ink-muted md:max-lg:block">Step {index + 1} of {STEPS.length} · <b className="text-ink">{step.label}</b> · tap an icon to jump to a step</p>
         </nav>
 
         <main ref={mainRef} className={cn('flex min-h-0 flex-1 flex-col overflow-y-auto py-3 sm:py-4 lg:overflow-hidden', GUTTER)}>
@@ -218,12 +219,13 @@ export default function CharacterBuilder({ campaign, onClose, onCreated }: Chara
           {loadProblem ? <p role="alert" className="text-sm text-danger-ink">{loadProblem}</p>
             : loading ? <p className="text-sm text-ink-muted">Loading the campaign&apos;s options…</p>
               : (
-                <div className={cn('flex min-h-0 flex-1 flex-col', step.id !== 'abilities' && step.id !== 'skills' ? '' : 'lg:overflow-y-auto')}>
+                <div className={cn('flex flex-1 flex-col lg:min-h-0', step.id !== 'abilities' && step.id !== 'skills' ? '' : 'lg:overflow-y-auto')}>
                   {step.id === 'species' && <SpeciesStep state={state} set={set} species={optionsQuery.data?.species ?? []} />}
                   {step.id === 'class' && <ClassStep state={state} set={set} classes={classRows} subclasses={classesQuery.data?.subclasses ?? []} detail={detailQuery.data} />}
                   {step.id === 'background' && <BackgroundStep state={state} set={set} backgrounds={optionsQuery.data?.backgrounds ?? []} />}
                   {step.id === 'abilities' && (
-                    <AbilitiesStep state={state} set={set} numbers={numbers} speciesName={state.species?.subspecies || state.species?.name || ''}
+                    <AbilitiesStep state={state} set={set} numbers={numbers} speciesName={state.species?.name ?? ''}
+                      speciesBase={speciesRow?.data.abilityBonuses.length ?? numbers.abilityBonuses.length} subspecies={state.species?.subspecies}
                       className={state.cls?.name} rolls={rolls} onRoll={roll} />
                   )}
                   {step.id === 'skills' && <SkillsStep state={state} set={set} numbers={numbers} speciesName="" background={backgroundRow} prog={prog} />}
@@ -237,15 +239,15 @@ export default function CharacterBuilder({ campaign, onClose, onCreated }: Chara
 
         {/* Footer: a phone and portrait three equal buttons; from 1024 px Back | Step N of 8 | Skip, Next. */}
         <footer className={cn('grid shrink-0 grid-cols-3 items-center gap-2 border-t border-ink/12 pb-3.5 pt-2.5 sm:h-[76px] sm:py-0 lg:flex lg:h-[72px] lg:gap-2.5', GUTTER)}>
-          <button type="button" onClick={() => go(index - 1)} disabled={index === 0 || saving} className={cn(FRAME_BUTTON, 'max-lg:h-12 lg:px-4')}>
+          <button type="button" onClick={() => go(index - 1)} disabled={index === 0 || saving} className={cn(FRAME_BUTTON, 'px-4 max-lg:h-12')}>
             <ArrowLeft className="size-4 max-lg:hidden" aria-hidden="true" />
-            <span className="lg:hidden">‹ Back</span><span className="max-lg:hidden">{prev?.label ?? 'Back'}</span>
+            <span className="sm:hidden">‹ Back</span><span className="max-sm:hidden lg:hidden">‹ {prev?.label ?? 'Back'}</span><span className="max-lg:hidden">{prev?.label ?? 'Back'}</span>
           </button>
           <div className="flex-1 text-center text-[13px] text-ink-muted max-lg:hidden">Step {index + 1} of {STEPS.length}</div>
-          <button type="button" onClick={skip} disabled={saving} className={cn(FRAME_BUTTON, 'max-lg:h-12')}>Skip</button>
+          <button type="button" onClick={skip} disabled={saving} className={cn(FRAME_BUTTON, 'px-4 max-lg:h-12')}>Skip</button>
           <button type="button" onClick={next} disabled={saving} className={cn(PRIMARY, 'max-lg:h-12')}>
             {last ? (<><Check className="size-4" aria-hidden="true" />{saving ? 'Creating…' : 'Create character'}</>) : (
-              <><span className="lg:hidden">Next ›</span><span className="max-lg:hidden">{nextStep.label}</span><ArrowRight className="size-4 max-lg:hidden" aria-hidden="true" /></>
+              <><span className="sm:hidden">Next ›</span><span className="max-sm:hidden lg:hidden">{nextStep.label} ›</span><span className="max-lg:hidden">{nextStep.label}</span><ArrowRight className="size-4 max-lg:hidden" aria-hidden="true" /></>
             )}
           </button>
         </footer>

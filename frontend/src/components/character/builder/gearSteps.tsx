@@ -24,8 +24,8 @@ interface StepProps {
 function OwnEntry({ label, onAdd, extra }: { label: string; onAdd: (name: string) => void; extra?: React.ReactNode }) {
   const [name, setName] = useState('');
   return (
-    <form className="flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); if (name.trim()) { onAdd(name.trim()); setName(''); } }}>
-      <Input aria-label={label} placeholder={label} maxLength={120} value={name} onChange={(e) => setName(e.target.value)} className="h-11 min-w-0 flex-1 rounded-[10px]" />
+    <form className="flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); if (name.trim()) { onAdd(name.trim()); setName(''); } }}>
+      <Input aria-label={label} placeholder={label} maxLength={120} value={name} onChange={(e) => setName(e.target.value)} className="h-11 min-w-40 flex-1 rounded-[10px]" />
       {extra}
       <Button type="submit" disabled={!name.trim()} className="h-11 rounded-[10px]">Add</Button>
     </form>
@@ -37,7 +37,7 @@ export function EquipmentStep({ state, set, campaignId, prog, className, backgro
   const lines = prog?.startingEquipment ?? [];
   const gold = state.gold ?? background?.data.gold ?? 0;
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-4 lg:flex-row">
+    <div className="flex flex-1 flex-col gap-4 lg:min-h-0 lg:flex-row">
       <section className="flex min-w-0 flex-1 flex-col gap-3">
         <div className={cn(CARD, 'flex flex-col gap-2 p-3.5')}>
           <div className={CARD_TITLE}>Starting equipment{className ? ` · ${className}` : ''}</div>
@@ -111,7 +111,7 @@ export function SpellsStep({ state, set, campaignId, prog, className }: StepProp
     return `Added ${s.name}`;
   };
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-4 lg:flex-row">
+    <div className="flex flex-1 flex-col gap-4 lg:min-h-0 lg:flex-row">
       <section className="flex min-w-0 flex-1 flex-col gap-3">
         <div className={cn(CARD, 'flex flex-col gap-2 p-3.5')}>
           <div className={CARD_TITLE}>Spells{className ? ` · ${className} ${classLevel}` : ''}</div>
@@ -160,7 +160,7 @@ export function DetailsStep({ state, set, picture, onPicture, summary }: Omit<St
   picture: string | null; onPicture: (file: File | null) => void; summary: Array<{ key: string; origin: 'species' | 'class' | 'background' | 'extra'; children: React.ReactNode }>;
 }) {
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-4 lg:flex-row">
+    <div className="flex flex-1 flex-col gap-4 lg:min-h-0 lg:flex-row">
       <section className="flex min-w-0 flex-1 flex-col gap-3">
         <div className={cn(CARD, 'grid grid-cols-1 gap-4 p-3.5 sm:grid-cols-[120px_minmax(0,1fr)]')}>
           <div className="flex flex-col items-center gap-2">

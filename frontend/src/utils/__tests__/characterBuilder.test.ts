@@ -29,7 +29,7 @@ const HALF_ELF: SpeciesRow = {
 };
 const ACOLYTE: BackgroundRow = {
   id: 'acolyte', name: 'Acolyte', source: 'srd', gameSystem: 'FIFTH_EDITION', campaignId: null, description: '',
-  data: { skills: ['Insight', 'Religion'], tools: [], languages: [], languageChoices: 2, equipment: ['A holy symbol', 'Vestments'], gold: 15, feature: 'Shelter of the Faithful' },
+  data: { skills: ['Insight', 'Religion'], tools: [], languages: [], languageChoices: 2, equipment: ['A holy symbol', 'Vestments', 'A pouch containing 15 gp'], gold: 15, feature: 'Shelter of the Faithful' },
   featureTexts: { 'Shelter of the Faithful': 'As an acolyte, you command respect.' },
 };
 const levels = (features: Record<number, string[]>, extra: Record<number, object> = {}) =>

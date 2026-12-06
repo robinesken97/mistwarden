@@ -71,7 +71,7 @@ function SearchRow({ noun, search, onSearch, onOwn, ownFields }: {
       <div className="flex items-center gap-2">
         <label className="relative block flex-1">
           <span className="sr-only">Search {noun}</span>
-          <Search className="pointer-events-none absolute left-3.5 top-3.5 size-4 text-ink-muted" aria-hidden="true" />
+          <Search className="pointer-events-none absolute left-3.5 top-3.5 z-10 size-4 text-ink-muted" aria-hidden="true" />
           <Input value={search} onChange={(e) => onSearch(e.target.value)} placeholder={`Search ${noun}…`} className="h-11 rounded-[10px] bg-surface pl-10 text-base" />
         </label>
         <button type="button" aria-label={`Create a custom ${noun.replace(/(e?s)$/, '')}`} title={`Create a custom ${noun.replace(/(e?s)$/, '')}`}
@@ -146,8 +146,8 @@ export function SpeciesStep({ state, set, species }: OriginStepProps & { species
   const numbers = speciesNumbers(row, state.species?.subspecies);
   const choose = (s: SpeciesRow) => set({ species: { name: s.name, id: s.id, subspecies: s.data.subspecies[0]?.name }, speciesChoices: [], speciesSkills: [], customOrigin: null });
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-4 lg:flex-row">
-      <section className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
+    <div className="flex flex-1 flex-col gap-4 lg:min-h-0 lg:flex-row">
+      <section className="flex min-w-0 flex-col gap-3 lg:min-h-0 lg:flex-1">
         <SearchRow noun="species" search={search} onSearch={setSearch} onOwn={(name) => set({ species: { name }, speciesChoices: [], speciesSkills: [] })} />
         <div className="grid grid-cols-1 content-start gap-2 sm:grid-cols-2 lg:min-h-0 lg:overflow-y-auto">
           {species.filter((s) => contains(s.name, search)).map((s) => (
@@ -215,8 +215,8 @@ export function ClassStep({ state, set, classes, subclasses, detail }: OriginSte
   const caster = prog ? { full: 'Full spellcaster', half: 'Half spellcaster', third: 'Third spellcaster', pact: 'Pact spellcaster', none: 'No spellcasting' }[prog.casterKind] : '';
   const skills = prog?.skillChoices;
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-4 lg:flex-row">
-      <section className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
+    <div className="flex flex-1 flex-col gap-4 lg:min-h-0 lg:flex-row">
+      <section className="flex min-w-0 flex-col gap-3 lg:min-h-0 lg:flex-1">
         <SearchRow noun="classes" search={search} onSearch={setSearch} ownFields="hitDie"
           onOwn={(name, hitDie) => set({ cls: { name, level, hitDie: hitDie ?? 8 }, classSkills: [], equipmentChoices: [], spells: [] })} />
         <div className="grid grid-cols-1 content-start gap-2 sm:grid-cols-3 xl:grid-cols-4 lg:min-h-0 lg:overflow-y-auto">
@@ -308,8 +308,8 @@ export function BackgroundStep({ state, set, backgrounds }: OriginStepProps & { 
   const row = backgrounds.find((b) => b.id === state.background?.id);
   const d = row?.data;
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-4 lg:flex-row">
-      <section className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
+    <div className="flex flex-1 flex-col gap-4 lg:min-h-0 lg:flex-row">
+      <section className="flex min-w-0 flex-col gap-3 lg:min-h-0 lg:flex-1">
         <SearchRow noun="backgrounds" search={search} onSearch={setSearch} onOwn={(name) => set({ background: { name } })} />
         <div className="grid grid-cols-1 content-start gap-2 sm:grid-cols-2 lg:min-h-0 lg:overflow-y-auto">
           {backgrounds.filter((b) => contains(b.name, search)).map((b) => (

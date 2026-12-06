@@ -163,7 +163,8 @@ export function startingItems(state: BuilderState, cls: LibraryClass | undefined
   const lines = cls?.progression.startingEquipment ?? [];
   return [
     ...lines.map((options, i) => options[Math.min(state.equipmentChoices[i] ?? 0, options.length - 1)]),
-    ...(background?.data.equipment ?? []),
+    // The pouch of coins is the background's gold, which goes to the purse.
+    ...(background?.data.equipment ?? []).filter((item) => !(background?.data.gold && /\b\d+\s*gp\b/i.test(item))),
   ];
 }
 
