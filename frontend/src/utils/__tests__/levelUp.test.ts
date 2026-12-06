@@ -8,7 +8,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import {
-  ASI_FEATURE, ClassSplitError, applyLevelUp, casterLevel, featureText, levelUp, prepareLevelUp, proposeClassSplit, sheetChanges, spellSlotsFor, undoLastLevelUp,
+  ASI_FEATURE, ClassSplitError, StaleLevelUpError, applyLevelUp, casterLevel, featureText, levelUp, prepareLevelUp, proposeClassSplit, sheetChanges, spellSlotsFor, undoLastLevelUp,
   type CasterKind, type ClassProgression, type LevelUpChoices, type LibraryClass, type LibrarySubclass,
 } from '../levelUp';
 import { sheetFormValues } from '../sheetForm/sheetFormFields';
@@ -323,12 +323,19 @@ describe('sheetChanges and featureText', () => {
     expect(before.level).toBe(1);
   });
 
-  it('refuses a pending level-up once the sheet moved on, rather than overwrite what changed since', () => {
+  it('applies a pending level-up over play since (damage, a hit die spent), and refuses when a field it writes changed', () => {
     const before = sheet();
     const pending = prepareLevelUp(before, { cls: WIZARD, subclass: EVOCATION, hp: 'average' });
-    expect(() => applyLevelUp({ ...before, hp: { ...before.hp!, current: 3 } }, pending)).toThrow(/hp\.current/);
-    const levelled = applyLevelUp(before, pending);
-    expect(() => applyLevelUp(levelled, pending)).toThrow(/level/);
+    // Hit by 5 and a hit die spent while the level-up waited: the 6 points and the die are added to what is left.
+    const played = { ...before, hp: { ...before.hp!, current: 3 }, hitDice: [{ ...before.hitDice![0], remaining: 0 }] };
+    const applied = applyLevelUp(played, pending);
+    expect(applied.hp).toEqual({ maximum: 14, current: 9, temporary: 0 });
+    expect(applied.hitDice).toEqual([{ class: 'Wizard', die: 'd6', maximum: 2, remaining: 1 }]);
+    // Undo takes back what was written, so the damage stays.
+    expect(undoLastLevelUp(applied)!).toMatchObject({ kept: [], sheet: { hp: { maximum: 8, current: 3 }, hitDice: [{ maximum: 1, remaining: 0 }] } });
+    // A field it writes, changed by hand: refused, nothing overwritten.
+    expect(() => applyLevelUp({ ...before, hp: { ...before.hp!, maximum: 10 } }, pending)).toThrow(StaleLevelUpError);
+    expect(() => applyLevelUp(applyLevelUp(before, pending), pending)).toThrow(StaleLevelUpError);
   });
 
   it("finds a feature's text by the table's name for it", () => {

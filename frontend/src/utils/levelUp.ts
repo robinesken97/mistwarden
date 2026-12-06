@@ -462,31 +462,50 @@ export function prepareLevelUp(sheet: FifthEditionCharacterData, choices: LevelU
   return entry;
 }
 
+/** A sheet the level-up no longer fits: a field it writes changed since it was prepared. */
+export class StaleLevelUpError extends Error {
+  constructor(readonly path: string) {
+    super(`The sheet changed since this level-up was prepared (${path}). Prepare it again.`);
+    this.name = 'StaleLevelUpError';
+  }
+}
+
+/** Fields play moves while a level-up waits (damage, a hit die spent): the level-up adds its difference to them. */
+const playedField = (path: string) => path === 'hp.current' || /^hitDice\.\d+\.remaining$/.test(path);
+
 /**
- * The sheet with a pending level-up applied and appended to `levelUps`.
- * Throws when the sheet moved on since it was prepared: another level gained,
- * or a field it changes no longer holding what it held then (damage taken
- * since, a score changed by hand), which it would otherwise overwrite.
- * Prepare it again then.
+ * The sheet with a pending level-up applied and appended to `levelUps`. Only
+ * the fields it writes are checked, as undo checks them: current hit points
+ * and remaining hit dice get its difference added to what they hold now;
+ * any other field it writes must still hold what it held when prepared,
+ * else a StaleLevelUpError (another level gained, a score or maximum changed
+ * by hand), so nothing is overwritten. The entry records what was written.
  */
 export function applyLevelUp(sheet: FifthEditionCharacterData, pending: PendingLevelUp): FifthEditionCharacterData {
-  const stale = (path: string) => new Error(`The sheet changed since this level-up was prepared (${path}). Prepare it again.`);
-  if (sheet.level !== pending.level - 1) throw stale('level');
   let out: FifthEditionCharacterData = sheet;
+  const written: LevelUpChange[] = [];
   for (const change of pending.changes) {
     const current = getPath(out, change.path);
-    let next: FifthEditionCharacterData | null;
+    let applied: LevelUpChange;
     if (change.added) {
-      if (!Array.isArray(current)) throw stale(change.path);
-      next = setPath(out, change.path, [...current, ...change.added]);
+      if (!Array.isArray(current)) throw new StaleLevelUpError(change.path);
+      applied = change;
+      out = setPath(out, change.path, [...current, ...change.added]) ?? out;
+    } else if (playedField(change.path) && typeof current === 'number' && typeof change.before === 'number' && typeof change.after === 'number') {
+      applied = { path: change.path, before: current, after: current + change.after - change.before };
     } else {
-      if (!equal(current, change.before)) throw stale(change.path);
-      next = setPath(out, change.path, change.after);
+      if (!equal(current, change.before)) throw new StaleLevelUpError(change.path);
+      applied = change;
     }
-    if (!next) throw stale(change.path);
-    out = next;
+    if (!change.added) {
+      const next = setPath(out, change.path, applied.after);
+      if (!next) throw new StaleLevelUpError(change.path);
+      out = next;
+    }
+    written.push(applied);
   }
-  return { ...out, levelUps: [...(sheet.levelUps ?? []), pending].slice(-MAX_LEVEL_UPS) };
+  const entry = { ...pending, changes: written };
+  return { ...out, levelUps: [...(sheet.levelUps ?? []), entry].slice(-MAX_LEVEL_UPS) };
 }
 
 /** prepareLevelUp and applyLevelUp at once, for a level-up that needs no approval. */
