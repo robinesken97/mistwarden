@@ -1804,8 +1804,8 @@ export type AtmosphereControlEvent =
   | { action: 'play'; playlistId: string }
   | { action: 'mood'; moodId: string | null }
   | { action: 'youtube'; videoId: string; title: string }
-  | { action: 'pause' | 'resume' | 'next' | 'previous' }
-  | { action: 'volume' | 'crossfade'; value: number }
+  | { action: 'pause' | 'resume' | 'next' | 'previous' | 'stop' }
+  | { action: 'volume' | 'crossfade' | 'seek'; value: number }
   | { action: 'shuffle'; value: boolean };
 
 /** The weather effects a GM may lay over the map (backend ATMOSPHERE_EFFECTS). */

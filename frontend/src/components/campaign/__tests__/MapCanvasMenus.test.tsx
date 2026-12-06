@@ -485,8 +485,8 @@ describe('the token menu in Player Preview', () => {
   it("is the GM's, on a token the preview draws and on a hidden one", () => {
     render(<MapCanvas />);
     show(hero('char-alice', 'alice'), goblin({ visible: false, position: { x: 3, y: 10 } }));
-    fireEvent.click(within(slot).getByRole('button', { name: 'As player' }));
-    fireEvent.click(within(screen.getByRole('group', { name: 'As player' })).getByRole('button', { name: 'Alice' }));
+    fireEvent.click(within(slot).getByRole('button', { name: 'View' }));
+    fireEvent.click(within(screen.getByRole('group', { name: 'View' })).getByRole('button', { name: 'Alice' }));
 
     rightClick(2, 19);
     expect(rows()).toEqual(['View Character Sheet', 'Roll...', ...GM_ROTATE, MOUNT, ...GM_ITEMS]);

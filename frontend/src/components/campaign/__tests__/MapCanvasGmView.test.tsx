@@ -1,8 +1,9 @@
 /**
  * The GM's own view (map/gmView.ts): Markers hides the GM's wall lines and
  * light icons, unless a wall or light tool is up; Lighting preview draws the
- * map as its lights fall, under the tokens, without the fog tint and without
- * a viewer, so nothing is explored. A player's screen does neither.
+ * map as its lights fall, under the tokens, without a viewer, so nothing is
+ * explored; the fog tint is its own switch. The View menu's switches send
+ * nothing. A player's screen does none of it.
  *
  * The stand-ins are those of MapCanvasLayerFault.test.tsx.
  */
@@ -127,6 +128,10 @@ vi.mock('../map/layers/drawLights', async (original) => {
   const real = await original<typeof import('../map/layers/drawLights')>();
   return { ...real, drawLightIcons: vi.fn(real.drawLightIcons), drawDynamicLighting: vi.fn() };
 });
+vi.mock('../map/layers/drawTokens', async (original) => {
+  const real = await original<typeof import('../map/layers/drawTokens')>();
+  return { ...real, drawTokens: vi.fn(real.drawTokens) };
+});
 vi.mock('../map/layers/drawFog', async (original) => {
   const real = await original<typeof import('../map/layers/drawFog')>();
   return { ...real, drawFog: vi.fn(real.drawFog) };
@@ -136,6 +141,8 @@ import MapCanvas from '../MapCanvas';
 import { drawWalls } from '../map/layers/drawWalls';
 import { drawDynamicLighting, drawLightIcons } from '../map/layers/drawLights';
 import { drawFog } from '../map/layers/drawFog';
+import { drawTokens } from '../map/layers/drawTokens';
+import { useTableChrome } from '@/stores/tableChromeStore';
 import { useGameStore } from '@/stores/gameStore';
 
 /** A 20 by 20 map of 50 pixel squares: 1,000 by 1,000 map pixels. */
@@ -228,6 +235,7 @@ afterEach(() => {
   vi.mocked(drawLightIcons).mockClear();
   vi.mocked(drawDynamicLighting).mockClear();
   vi.mocked(drawFog).mockClear();
+  vi.mocked(drawTokens).mockClear();
 });
 
 const rail = () => screen.getByRole('navigation', { name: 'Map tools' });
@@ -301,7 +309,8 @@ describe('Lighting preview', () => {
     expect(vi.mocked(drawFog).mock.calls.some(([, state]) => state.isGM)).toBe(true);
   });
 
-  it('draws the map as its lights fall, under the tokens, through no viewer, without the fog tint, and explores nothing', async () => {
+  // Mistwarden: the fog tint is its own switch (the View menu), over the preview too.
+  it('draws the map as its lights fall, under the tokens, through no viewer, with the fog tint only as its own switch says, and explores nothing', async () => {
     h.set({ currentMap: mapWith({ ...MARKED, fogEnabled: true }) });
     await shown(token('tok-a', 'A', 5, 5));
     choose('Lighting preview', 'On', openGrid());
@@ -319,6 +328,11 @@ describe('Lighting preview', () => {
     expect(state.enabledLights.map((l) => l.id)).toEqual(['l1']);
     vi.mocked(drawFog).mockClear();
     act(() => { useGameStore.getState().setTokens([token('tok-a', 'A', 6, 5)]); });
+    await nextFrame();
+    expect(vi.mocked(drawFog).mock.calls.some(([, s]) => s.isGM)).toBe(true);
+    vi.mocked(drawFog).mockClear();
+    act(() => { window.localStorage.setItem('mistwarden.gmFogTint', 'off'); window.dispatchEvent(new Event('mistwarden:gmview')); });
+    act(() => { useGameStore.getState().setTokens([token('tok-a', 'A', 5, 5)]); });
     await nextFrame();
     expect(vi.mocked(drawFog).mock.calls.some(([, s]) => s.isGM)).toBe(false);
     expect(h.sent.filter(([event]) => event === 'exploration:reveal')).toEqual([]);
@@ -384,5 +398,68 @@ describe('Lighting preview', () => {
     expect(state.myTokens.map((t) => t.id)).toEqual(['tok-me']);
     expect(state.gmPreview).toBeUndefined();
     expect(lastWalls()).toMatchObject({ isGM: false });
+  });
+});
+
+describe('the View menu\'s switches', () => {
+  // The top bar's place for the eye (DesktopTable), which the map portals into.
+  let slot: HTMLElement;
+  beforeEach(() => {
+    slot = document.body.appendChild(document.createElement('div'));
+    useTableChrome.setState({ asPlayerSlot: slot });
+  });
+  afterEach(() => {
+    useTableChrome.setState({ asPlayerSlot: null });
+    slot.remove();
+  });
+  const eye = () => within(slot).getByRole('button', { name: 'View' });
+  const dot = () => within(slot).queryByTestId('menu-dot');
+  const list = () => screen.getByRole('group', { name: 'View' });
+  const drawnIds = () => last(vi.mocked(drawTokens).mock.calls)[1].tokens.map((t: Token) => t.id);
+
+  it('send nothing to anyone, explore nothing, and keep the list open', async () => {
+    h.set({ currentMap: mapWith({ ...MARKED, fogEnabled: true }) });
+    await shown(token('tok-a', 'A', 5, 5));
+    const before = h.sent.length;
+    fireEvent.click(eye());
+    for (const [group, value] of [['Fog tint', 'Off'], ['Lighting preview', 'On'], ['Hidden tokens', 'Hidden'], ['Markers', 'Shown'],
+      ['Fog tint', 'On'], ['Lighting preview', 'Off'], ['Hidden tokens', 'Shown'], ['Markers', 'Hidden']]) {
+      choose(group, value, list());
+      await nextFrame();
+    }
+    expect(list()).toBeInTheDocument();
+    expect(h.sent.slice(before)).toEqual([]);
+  });
+
+  it('Hidden tokens off take hidden tokens from the drawing and the selection, and mark the eye', async () => {
+    const hidden = { ...token('sneak', 'Sneak', 9, 9), visible: false } as Token;
+    await shown(token('tok-a', 'A', 5, 5), hidden);
+    expect(drawnIds()).toEqual(['tok-a', 'sneak']);
+    expect(dot()).toBeNull();
+    act(() => { useGameStore.getState().selectTokens(['tok-a', 'sneak']); });
+    fireEvent.click(eye());
+    choose('Hidden tokens', 'Hidden', list());
+    await nextFrame();
+    expect(window.localStorage.getItem('mistwarden.gmHiddenTokens')).toBe('off');
+    expect(drawnIds()).toEqual(['tok-a']);
+    expect([...useGameStore.getState().selectedTokenIds]).toEqual(['tok-a']);
+    expect(dot()).not.toBeNull();
+    choose('Hidden tokens', 'Shown', list());
+    await nextFrame();
+    expect(drawnIds()).toEqual(['tok-a', 'sneak']);
+    expect(dot()).toBeNull();
+  });
+
+  it('Fog tint off takes the tint from the GM\'s fog, and marks the eye', async () => {
+    h.set({ currentMap: mapWith({ ...MARKED, fogEnabled: true }) });
+    await shown(token('tok-a', 'A', 5, 5));
+    expect(vi.mocked(drawFog).mock.calls.some(([, s]) => s.isGM)).toBe(true);
+    fireEvent.click(eye());
+    choose('Fog tint', 'Off', list());
+    vi.mocked(drawFog).mockClear();
+    act(() => { useGameStore.getState().setTokens([token('tok-a', 'A', 6, 5)]); });
+    await nextFrame();
+    expect(vi.mocked(drawFog).mock.calls.some(([, s]) => s.isGM)).toBe(false);
+    expect(dot()).not.toBeNull();
   });
 });

@@ -612,7 +612,7 @@ export async function changeQueue(io: Server, campaignId: string, userId: string
 
 // ── The actions ───────────────────────────────────────────────────
 
-export type ControlAction = 'pause' | 'resume' | 'next' | 'previous' | 'volume' | 'crossfade' | 'shuffle';
+export type ControlAction = 'pause' | 'resume' | 'next' | 'previous' | 'volume' | 'crossfade' | 'shuffle' | 'stop' | 'seek';
 
 /** `notice`: done, with something the GM should know (a mood whose music was not theirs to play). */
 export type ControlOutcome = { ok: true; state: NowPlaying | null; notice?: string } | { ok: false; message: string };
@@ -628,11 +628,12 @@ export async function playPlaylist(io: Server, campaignId: string, userId: strin
   return played;
 }
 
-/** One of the GM's controls; `value` is the volume (0 to 1), crossfade seconds, or shuffle on/off. */
+/** One of the GM's controls; `value` is the volume (0 to 1), crossfade seconds, shuffle on/off, or seconds to seek to. */
 export async function controlNowPlaying(io: Server, campaignId: string, userId: string, action: ControlAction, value?: unknown): Promise<ControlOutcome> {
   if (action === 'volume' && finite(value) === null) return { ok: false, message: 'volume must be a number from 0 to 1' };
   if (action === 'crossfade' && finite(value) === null) return { ok: false, message: `crossfade must be 0 to ${MAX_CROSSFADE_SECONDS} seconds` };
   if (action === 'shuffle' && typeof value !== 'boolean') return { ok: false, message: 'shuffle must be true or false' };
+  if (action === 'seek' && finite(value) === null) return { ok: false, message: 'seek must be a number of seconds' };
 
   if (action === 'shuffle') {
     const playing = (await load(campaignId))?.state;
@@ -658,6 +659,13 @@ export async function controlNowPlaying(io: Server, campaignId: string, userId: 
         return { ...mine, crossfadeSeconds: clamp(Math.round(value as number), 0, MAX_CROSSFADE_SECONDS) };
       case 'pause':
         return hasItem(cur) && cur.pausedAt === null ? { ...mine, pausedAt: now } : null;
+      case 'seek': {
+        // The same item from another point: playing or paused, it stays so; a new
+        // startedAt also moves playSince, so an "ended" sent before the seek is ignored.
+        if (!hasItem(cur)) return null;
+        const at = clamp(value as number, 0, cur.duration ?? Infinity);
+        return { ...mine, startedAt: (cur.pausedAt ?? now) - at * 1000 };
+      }
       case 'resume':
         return hasItem(cur) && cur.pausedAt !== null ? { ...mine, startedAt: now - (cur.pausedAt - cur.startedAt), pausedAt: null } : null;
       case 'next':
@@ -677,6 +685,10 @@ export async function controlNowPlaying(io: Server, campaignId: string, userId: 
         // A single track or video starts again.
         return { ...mine, startedAt: now, pausedAt: null };
       }
+      case 'stop':
+        // Stop and clear the queue: quiet as after a deleted playlist, with
+        // nothing waiting; the mood, volume and the players' switch stay.
+        return hasItem(cur) || cur.queue.length > 0 ? { ...stopped(cur, userId), queue: [] } : null;
     }
   }));
 }

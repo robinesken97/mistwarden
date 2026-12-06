@@ -141,7 +141,8 @@ export class YouTubeSync {
   /** Move the player to the table if it is more than a few seconds off. */
   private seekIfOff(s: NowPlaying, asked: boolean): void {
     const expected = this.expected(s);
-    if (!needsSeek(this.player.getCurrentTime(), expected)) return;
+    // Asked: the GM moved the table (a seek, a resume), so placed closely, not left within the drift.
+    if (!needsSeek(this.player.getCurrentTime(), expected, asked ? 0.5 : undefined)) return;
     if (!asked && this.now() - this.lastSeek < SEEK_COOLDOWN_MS) return;
     this.lastSeek = this.now();
     this.player.seekTo(expected, true);

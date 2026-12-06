@@ -96,6 +96,47 @@ export function MenuRow({ icon: Icon, label, onSelect, more, pressed, keepOpen, 
   );
 }
 
+/**
+ * The round mark of a choice (RADIO_MARK's look, ui/CheckChip.tsx), on a row
+ * button: ringed in brand with a dot while the row is pressed (aria-pressed).
+ */
+const CHOICE_MARK =
+  'mt-0.5 size-4 shrink-0 rounded-full border-2 border-ink-muted/60 transition-colors group-aria-pressed/mark:border-brand group-aria-pressed/mark:bg-[radial-gradient(circle,var(--color-brand)_38%,transparent_44%)]';
+
+/**
+ * One of a list's single choices (Mistwarden: the View menu's Look through):
+ * a round mark, the name, and a line saying what it does, which the row's
+ * name leaves out and its description reads.
+ */
+export function MenuChoice({ label, help, checked, onSelect, disabled }: {
+  label: string; help?: string; checked: boolean; onSelect: () => void; disabled?: boolean;
+}) {
+  const helpId = useId();
+  return (
+    <button
+      type="button"
+      onClick={onSelect}
+      disabled={disabled}
+      data-menu-row=""
+      aria-pressed={checked}
+      aria-label={label}
+      aria-describedby={help ? helpId : undefined}
+      className={cn(
+        'group/mark flex w-full items-start gap-3 min-h-10 pointer-coarse:min-h-11 px-4 py-2 text-left text-sm',
+        'hover:bg-brand/10 focus-visible:bg-brand/10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand',
+        'disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent',
+        checked ? 'font-semibold text-brand-ink' : 'text-ink',
+      )}
+    >
+      <span aria-hidden="true" className={CHOICE_MARK} />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate">{label}</span>
+        {help && <span id={helpId} className="block text-xs font-normal text-ink-muted">{help}</span>}
+      </span>
+    </button>
+  );
+}
+
 /** A line between groups of rows. */
 export function MenuSeparator() {
   return <div className="my-1 h-px bg-brand/20" role="separator" />;
@@ -116,6 +157,10 @@ export interface TopBarMenuProps {
   framed?: boolean;
   /** Drawn pressed while closed too (As player while a preview runs). */
   pressed?: boolean;
+  /** A dot on the button: something it sets is not as it starts (Mistwarden: the View menu's switches). */
+  dot?: boolean;
+  /** A small point from the list up to the button (Mistwarden: the View menu, wider than the button's corner). */
+  pointer?: boolean;
   disabled?: boolean;
   title?: string;
   tour?: string;
@@ -134,7 +179,7 @@ export interface TopBarMenuProps {
 }
 
 export default function TopBarMenu({
-  label, icon: Icon, text, framed = false, pressed = false, disabled, title, tour, align = 'left', className, listClassName, sheet = false, children, onOpenChange, buttonRef,
+  label, icon: Icon, text, framed = false, pressed = false, dot = false, pointer = false, disabled, title, tour, align = 'left', className, listClassName, sheet = false, children, onOpenChange, buttonRef,
 }: TopBarMenuProps) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -160,8 +205,9 @@ export default function TopBarMenu({
       const row = (e.target as Element).closest('button');
       // After the click has gone through the page: a window the row opens
       // closes on a click outside it, and a row taken out of the page first
-      // would count as outside.
-      if (row && !row.hasAttribute('data-keep-open')) setTimeout(() => closeRef.current());
+      // would count as outside. A row inside a part marked keep-open (a
+      // group of switches) keeps it open too.
+      if (row && !row.closest('[data-keep-open]')) setTimeout(() => closeRef.current());
     };
     panel?.addEventListener('click', onClick);
     panel?.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
@@ -169,6 +215,8 @@ export default function TopBarMenu({
   }, [open]);
 
   const moveFocus = (e: React.KeyboardEvent) => {
+    // Taken by a control in the list (a switch's segments move with the arrows).
+    if (e.defaultPrevented) return;
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== 'Home' && e.key !== 'End') return;
     const rows = Array.from(list.current?.querySelectorAll<HTMLElement>('button:not([disabled])') ?? []);
     if (rows.length === 0) return;
@@ -196,13 +244,17 @@ export default function TopBarMenu({
         aria-controls={open ? listId : undefined}
         title={title ?? label}
         data-tour={tour}
-        className={cn(framed ? BAR_ICON : BAR_BUTTON, (open || pressed) && BAR_BUTTON_ON, !text && !framed && 'px-0')}
+        className={cn(framed ? BAR_ICON : BAR_BUTTON, (open || pressed) && BAR_BUTTON_ON, !text && !framed && 'px-0', dot && 'relative')}
       >
         <Icon className={cn(framed ? 'w-[18px] h-[18px]' : 'w-4 h-4', 'shrink-0')} aria-hidden="true" />
+        {dot && <span aria-hidden="true" data-testid="menu-dot" className="absolute -top-1 -right-1 size-2.5 rounded-full bg-accent ring-2 ring-surface" />}
         {text && <span>{text}</span>}
         {text && <ChevronDown className="-ml-0.5 w-3 h-3 shrink-0 text-ink-muted" strokeWidth={3} aria-hidden="true" />}
       </button>
       {/* A sheet's backdrop: a press on it closes the sheet and reaches nothing under it. */}
+      {open && pointer && !sheet && (
+        <span aria-hidden="true" className={cn('absolute top-[calc(100%+2px)] z-81 size-2.5 rotate-45 border-l border-t border-brand/20 bg-surface', align === 'right' ? 'right-[14px]' : 'left-[14px]')} />
+      )}
       {open && sheet && <div aria-hidden="true" onClick={close} className={cn('fixed inset-x-0 top-0 z-79 bg-black/40', listClassName)} />}
       {open && (
         <div

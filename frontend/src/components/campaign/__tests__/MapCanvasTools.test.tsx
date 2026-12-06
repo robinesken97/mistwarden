@@ -1145,10 +1145,10 @@ describe('Preview Player View', () => {
     asPlayerSlot.remove();
     mapmakerSlot.remove();
   });
-  const asPlayerButton = () => within(asPlayerSlot).queryByRole('button', { name: 'As player' });
-  const asPlayerList = () => screen.getByRole('group', { name: 'As player' });
+  const asPlayerButton = () => within(asPlayerSlot).queryByRole('button', { name: 'View' });
+  const asPlayerList = () => screen.getByRole('group', { name: 'View' });
   /** The list closes a moment after a row's press (TopBarMenu). */
-  const listClosed = () => waitFor(() => expect(screen.queryByRole('group', { name: 'As player' })).toBeNull());
+  const listClosed = () => waitFor(() => expect(screen.queryByRole('group', { name: 'View' })).toBeNull());
   /** Open As player, press the row named `row`, and wait for the list to close. */
   async function asPlayer(row: string) {
     fireEvent.click(asPlayerButton()!);
@@ -1161,24 +1161,20 @@ describe('Preview Player View', () => {
     // The preview is on: Goblin is the one previewed, and the way back is offered.
     fireEvent.click(asPlayerButton()!);
     expect(within(asPlayerList()).getByRole('button', { name: 'Goblin' })).toHaveAttribute('aria-pressed', 'true');
-    expect(within(asPlayerList()).getByRole('button', { name: 'Back to GM view' })).toBeInTheDocument();
+    expect(within(asPlayerList()).getByRole('button', { name: 'Nobody (GM view)' })).toBeInTheDocument();
     fireEvent.click(asPlayerButton()!);
   }
 
-  it('is offered to the GM with fog or lighting on, and not with neither or to a player', () => {
+  // Mistwarden: on every map, as the View menu holds the GM's own view's switches too.
+  it('is offered to the GM on every map, and not to a player', () => {
     h.set({ currentMap: mapWith({ fogEnabled: true }) });
     const { unmount } = render(<MapCanvas />);
     expect(asPlayerButton()).toBeInTheDocument();
     unmount();
 
-    h.set({ currentMap: mapWith({ lightingEnabled: true }) });
-    const lit = render(<MapCanvas />);
-    expect(asPlayerButton()).toBeInTheDocument();
-    lit.unmount();
-
     h.set({ currentMap: mapWith() });
     const plain = render(<MapCanvas />);
-    expect(asPlayerButton()).toBeNull();
+    expect(asPlayerButton()).toBeInTheDocument();
     plain.unmount();
 
     h.set({ userRole: 'PLAYER', currentMap: mapWith({ fogEnabled: true, lightingEnabled: true }) });
@@ -1218,19 +1214,23 @@ describe('Preview Player View', () => {
 
     fireEvent.click(asPlayerButton()!);
     expect(asPlayerButton()).toHaveAttribute('aria-expanded', 'true');
-    expect(within(asPlayerList()).getAllByRole('button').map((b) => b.textContent)).toEqual(['Follow my selection', 'Goblin']);
-    expect(asPlayerList()).toHaveTextContent(/^Follow my selectionTokensGoblin$/);
+    // Each choice is named by its words alone; its line of help describes it.
+    const choices = within(asPlayerList()).getAllByRole('button', { pressed: false }).concat(within(asPlayerList()).getAllByRole('button', { pressed: true }))
+      .filter((b) => b.hasAttribute('data-menu-row'));
+    expect(choices.map((b) => b.getAttribute('aria-label')).sort()).toEqual(['Follow my selection', 'Goblin', 'Nobody (GM view)']);
+    expect(within(asPlayerList()).getByRole('button', { name: 'Follow my selection' })).toHaveAccessibleDescription('Look through whichever token you select');
+    expect(within(asPlayerList()).getByRole('button', { name: 'Nobody (GM view)' })).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(within(asPlayerList()).getByRole('button', { name: 'Goblin' }));
     // A row starts the preview and closes the list.
     await listClosed();
 
     fireEvent.click(asPlayerButton()!);
     expect(within(asPlayerList()).getByRole('button', { name: 'Goblin' })).toHaveAttribute('aria-pressed', 'true');
-    fireEvent.click(within(asPlayerList()).getByRole('button', { name: 'Back to GM view' }));
+    fireEvent.click(within(asPlayerList()).getByRole('button', { name: 'Nobody (GM view)' }));
     await listClosed();
 
     fireEvent.click(asPlayerButton()!);
-    expect(within(asPlayerList()).queryByRole('button', { name: 'Back to GM view' })).toBeNull();
+    expect(within(asPlayerList()).getByRole('button', { name: 'Nobody (GM view)' })).toHaveAttribute('aria-pressed', 'true');
     expect(within(asPlayerList()).getByRole('button', { name: 'Goblin' })).toHaveAttribute('aria-pressed', 'false');
   });
 
@@ -1243,8 +1243,10 @@ describe('Preview Player View', () => {
     openGmTab('Fog');
     choose('Fog', 'Off');
 
-    await asPlayer('Back to GM view');
-    expect(asPlayerButton()).toBeNull();
+    await asPlayer('Nobody (GM view)');
+    expect(asPlayerButton()).not.toHaveAttribute('aria-pressed');
+    expect(asPlayerButton()).toHaveClass('border-ink/18');
+    expect(asPlayerButton()).not.toHaveClass('bg-brand/20!');
   });
 
   it('still places a light, so the GM sees its effect as the player does', async () => {

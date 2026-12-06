@@ -44,6 +44,7 @@ vi.mock('@/services/api', () => {
 });
 
 import AtmospherePanel from '../AtmospherePanel';
+import { NowPlayingCard } from '../AtmosphereMusic';
 
 const playing: NowPlaying = {
   version: 1, assetId: 'rain', title: 'Rain on the roof', source: 'playlist', videoId: null, playlistId: 'p1', playlistName: 'Crypt',
@@ -103,6 +104,20 @@ describe('the Now playing card', () => {
       { action: 'crossfade', value: 0 },
       { action: 'shuffle', value: true },
     ]);
+  });
+
+  it('stops the table and clears its queue in one press, without asking', () => {
+    render(<AtmospherePanel isOpen onClose={() => {}} />);
+    const dialogs = screen.getAllByRole('dialog').length;
+    fireEvent.click(screen.getByRole('button', { name: 'Stop and clear queue' }));
+    expect(emitAtmosphereControl.mock.calls.map(([event]) => event)).toEqual([{ action: 'stop' }]);
+    // The panel is the only dialog: no confirmation opened.
+    expect(screen.getAllByRole('dialog')).toHaveLength(dialogs);
+  });
+
+  it('offers no stop to a player', () => {
+    render(<NowPlayingCard readOnly />);
+    expect(screen.queryByRole('button', { name: 'Stop and clear queue' })).toBeNull();
   });
 
   it('says how many players hear it', () => {

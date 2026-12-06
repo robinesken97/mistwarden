@@ -90,8 +90,8 @@ beforeEach(async () => {
 });
 
 describe('rights', () => {
-  it('refuses a player who tries to play, pause or turn the volume, and nothing is stored', async () => {
-    for (const payload of [{ action: 'play', playlistId }, { action: 'pause' }, { action: 'volume', value: 1 }]) {
+  it('refuses a player who tries to play, pause, seek or turn the volume, and nothing is stored', async () => {
+    for (const payload of [{ action: 'play', playlistId }, { action: 'pause' }, { action: 'seek', value: 30 }, { action: 'volume', value: 1 }]) {
       const refused = waitForEvent<{ message: string }>(p1, 'error');
       const quiet = expectNoEvent(p2, 'atmosphere.state');
       p1.emit('atmosphere.control', payload);
@@ -135,6 +135,65 @@ describe('the state the table is sent', () => {
     expect(resumed.pausedAt).toBeNull();
     // The paused time is added to the start, so the position goes on from the pause.
     expect(resumed.startedAt - playing.startedAt).toBeGreaterThanOrEqual(190);
+  });
+
+  it('seeks for every member, and a member who joins later starts there', async () => {
+    const playing = await playPlaylist();
+    const both = Promise.all([waitForEvent<StatePayload>(p1, 'atmosphere.state'), waitForEvent<StatePayload>(p2, 'atmosphere.state')]);
+    gm.emit('atmosphere.control', { action: 'seek', value: 42 });
+    for (const { state, serverNow } of await both) {
+      // The same track from 0:42: no new track, so no crossfade.
+      expect(state).toMatchObject({ assetId: tracks.a, trackIndex: 0, pausedAt: null, version: playing.version + 1 });
+      expect((serverNow - state.startedAt) / 1000).toBeGreaterThanOrEqual(42);
+      expect((serverNow - state.startedAt) / 1000).toBeLessThan(43);
+    }
+    const kept = await stored();
+    expect(kept.startedAt).toBe((await both)[0].state.startedAt);
+    // A page that loads now (a reload, a late joiner) is sent the moved start.
+    const answer = waitForEvent<StatePayload>(p2, 'atmosphere.state');
+    p2.emit('atmosphere.state.request');
+    expect((await answer).state.startedAt).toBe(kept.startedAt);
+  });
+
+  it('moves the paused position while paused, and resumes from there', async () => {
+    await playPlaylist();
+    let sent = waitForEvent<StatePayload>(p1, 'atmosphere.state');
+    gm.emit('atmosphere.control', { action: 'pause' });
+    await sent;
+    sent = waitForEvent<StatePayload>(p1, 'atmosphere.state');
+    gm.emit('atmosphere.control', { action: 'seek', value: 75.5 });
+    const moved = (await sent).state;
+    expect(moved.pausedAt).not.toBeNull();
+    expect(moved.pausedAt! - moved.startedAt).toBe(75_500);
+    expect((await stored()).startedAt).toBe(moved.startedAt);
+    sent = waitForEvent<StatePayload>(p1, 'atmosphere.state');
+    gm.emit('atmosphere.control', { action: 'resume' });
+    const { state, serverNow } = await sent;
+    expect((serverNow - state.startedAt) / 1000).toBeGreaterThanOrEqual(75.5);
+    expect((serverNow - state.startedAt) / 1000).toBeLessThan(76.5);
+  });
+
+  it('keeps a seek within the track, and refuses one that is not a number', async () => {
+    await prisma.atmospherePlaylistTrack.updateMany({ where: { playlistId, assetId: tracks.a }, data: { durationSeconds: 120 } });
+    await playPlaylist();
+    let sent = waitForEvent<StatePayload>(p1, 'atmosphere.state');
+    gm.emit('atmosphere.control', { action: 'pause' });
+    await sent;
+    sent = waitForEvent<StatePayload>(p1, 'atmosphere.state');
+    gm.emit('atmosphere.control', { action: 'seek', value: 500 });
+    let state = (await sent).state;
+    expect(state.duration).toBe(120);
+    expect(state.pausedAt! - state.startedAt).toBe(120_000);
+    sent = waitForEvent<StatePayload>(p1, 'atmosphere.state');
+    gm.emit('atmosphere.control', { action: 'seek', value: -10 });
+    state = (await sent).state;
+    expect(state.pausedAt).toBe(state.startedAt);
+
+    const refused = waitForEvent<{ message: string }>(gm, 'error');
+    const quiet = expectNoEvent(p1, 'atmosphere.state');
+    gm.emit('atmosphere.control', { action: 'seek', value: '30' });
+    expect((await refused).message).toBe('seek must be a number of seconds');
+    await quiet;
   });
 
   it('steps next and previous round the playlist', async () => {

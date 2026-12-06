@@ -338,3 +338,43 @@ describe('working the queue', () => {
     expect(await refused(p3, 'atmosphere.queue', { action: 'add', videoId: VIDEO[0] })).toBe('You are adding too fast. Wait a minute, then try again.');
   });
 });
+
+describe('stop and clear', () => {
+  it('stops the table and empties the queue for every member, kept for a page that loads later', async () => {
+    await act(gm, 'atmosphere.control', { action: 'play', playlistId });
+    await queue(gm, { action: 'add', assetId: files.q1, at: 'end' });
+    await queue(gm, { action: 'add', assetId: files.q2, at: 'end' });
+
+    const sent = Promise.all([gm, p1, p2, p3].map((c) => waitForEvent<Sent>(c, 'atmosphere.state')));
+    gm.emit('atmosphere.control', { action: 'stop' });
+    for (const { state } of await sent) {
+      expect(state).toMatchObject({ assetId: null, videoId: null, title: null, source: null, playlistId: null, queue: [], resume: null, nextAssetId: null });
+    }
+    expect(await stored()).toMatchObject({ assetId: null, queue: [], nextAssetId: null });
+
+    // A page that loads now (a reload, a late joiner) is sent nothing playing.
+    const late = await server.connectAndAuth(await server.loginAs(userIds[2]), campaignId);
+    try {
+      const answer = waitForEvent<Sent>(late, 'atmosphere.state');
+      late.emit('atmosphere.state.request');
+      expect((await answer).state).toMatchObject({ assetId: null, queue: [] });
+    } finally {
+      late.disconnect();
+    }
+  });
+
+  it('is refused to a player, and nothing changes', async () => {
+    const playing = await act(gm, 'atmosphere.control', { action: 'play', playlistId });
+    const quiet = expectNoEvent(p2, 'atmosphere.state');
+    expect(await refused(p1, 'atmosphere.control', { action: 'stop' })).toBe('Only the GM can control ambient audio');
+    await quiet;
+    expect((await stored()).assetId).toBe(playing.assetId);
+  });
+
+  it('sends nothing when nothing plays and nothing waits', async () => {
+    const quiet = expectNoEvent(p1, 'atmosphere.state', 400);
+    gm.emit('atmosphere.control', { action: 'stop' });
+    await quiet;
+    expect((await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId } })).vibeSettings).toEqual({});
+  });
+});

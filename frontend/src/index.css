@@ -815,6 +815,13 @@ select:not([multiple], [size]) {
   outline-offset: 2px;
   border-radius: 8px;
 }
+/* The Now playing card's seek bar (AtmosphereMusic.tsx): the card slider with
+   its thumb shown on hover, focus or drag where a mouse hovers; on a touch
+   screen always, as the finger takes the thumb. */
+@media (hover: hover) {
+  .seek-slider:not(:hover, :focus-visible, :active)::-webkit-slider-thumb { opacity: 0; }
+  .seek-slider:not(:hover, :focus-visible, :active)::-moz-range-thumb { opacity: 0; }
+}
 
 /* A Library row (components/campaign/LibraryRow.tsx), as the approved mockup
    draws it: the 40 px circle | the name over line 2 | on Spells and Items
