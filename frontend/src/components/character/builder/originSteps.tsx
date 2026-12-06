@@ -120,18 +120,25 @@ function SearchRow({ noun, search, onSearch, onOwn, ownFields }: {
   );
 }
 
-/** A row of a list: 2-px border, the chosen one in the brand colour; name, its line ~6 px below, then `more` wrapping below that. */
-function OptionRow({ selected, name, line, more, onClick, lead }: { selected: boolean; name: string; line: React.ReactNode; more?: React.ReactNode; onClick: () => void; lead?: React.ReactNode }) {
+/**
+ * A row of a list: 2-px border, the chosen one in the brand colour; name, its line ~6 px below.
+ * `more` (subspecies): a right-hand column in a card of 448 px and more, else a third line (kept when empty, so all rows match).
+ */
+function OptionRow({ selected, name, line, more, onClick, lead }: { selected: boolean; name: string; line: React.ReactNode; more?: string; onClick: () => void; lead?: React.ReactNode }) {
   return (
     <button type="button" aria-pressed={selected} onClick={onClick}
-      className={cn('flex min-h-[60px] w-full items-center gap-2.5 rounded-xl border-2 px-2.5 py-2 text-left focus-visible:outline-2 focus-visible:outline-brand',
+      className={cn('@container flex min-h-[60px] w-full items-center gap-2.5 rounded-xl border-2 px-2.5 py-2 text-left focus-visible:outline-2 focus-visible:outline-brand',
         selected ? 'border-brand bg-brand/12' : 'border-ink/12 bg-surface hover:bg-ink/5')}>
       {lead}
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-sm font-semibold leading-5 text-ink">{name}</span>
         <span className="mt-1.5 flex min-h-[18px] min-w-0 items-center gap-1 overflow-hidden whitespace-nowrap text-[12.5px] leading-4 text-ink-muted">{line}</span>
-        {more && <span className="mt-1 text-[12.5px] leading-[18px] text-ink-muted">{more}</span>}
+        {more !== undefined && <span className="mt-1 min-h-[18px] text-[12.5px] leading-[18px] text-ink-muted @md:hidden">{more}</span>}
       </span>
+      {more !== undefined && (
+        // A divider only beside subspecies; the column keeps its width either way, so names and pills line up.
+        <span className={cn('flex shrink-0 basis-[45%] items-center self-stretch pl-2.5 text-[12.5px] leading-[18px] text-ink-muted @max-md:hidden', more && 'border-l border-ink/12')}>{more}</span>
+      )}
       <ChevronRight className="size-4 shrink-0 text-ink-muted sm:hidden" aria-hidden="true" />
     </button>
   );
@@ -188,11 +195,11 @@ export function SpeciesStep({ state, set, species }: OriginStepProps & { species
     <div className="flex flex-1 flex-col gap-4 lg:min-h-0 lg:flex-row">
       <section className="flex min-w-0 flex-col gap-3 lg:min-h-0 lg:flex-1">
         <SearchRow noun="species" search={search} onSearch={setSearch} onOwn={(name) => set({ species: { name }, speciesChoices: [], speciesSkills: [] })} />
-        <div className="grid grid-cols-1 content-start gap-2 sm:grid-cols-2 lg:min-h-0 lg:overflow-y-auto">
+        <div className="grid grid-cols-1 auto-rows-fr content-start gap-2 sm:grid-cols-2 lg:min-h-0 lg:overflow-y-auto">
           {species.filter((s) => contains(s.name, search)).map((s) => (
             <OptionRow key={s.id} selected={s.id === row?.id} name={s.name} onClick={() => choose(s)}
               lead={rowRing(s.name, SPECIES_FALLBACK)}
-              line={<SpeciesLine s={s} />} more={s.data.subspecies.map((x) => x.name).join(', ') || undefined} />
+              line={<SpeciesLine s={s} />} more={s.data.subspecies.map((x) => x.name).join(', ')} />
           ))}
           {state.species && !row && <OptionRow selected name={state.species.name} line="Your own species" lead={rowRing(state.species.name)} onClick={() => undefined} />}
         </div>
