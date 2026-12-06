@@ -11,6 +11,7 @@
 import { z } from 'zod';
 import { GameSystemSchema } from './gameSystem';
 import { ABILITIES, CLASS_LIMITS } from './classes';
+import { FEATURE_RECHARGES, FEATURE_USES_MAX, type FeatureRecharge } from '../utils/featureEntries';
 
 const ability = z.enum(ABILITIES);
 const shortName = z.string().trim().min(1).max(60);
@@ -60,6 +61,11 @@ export const BackgroundDataSchema = z.object({
 
 export const FeatDataSchema = z.object({
   prerequisite: z.string().trim().max(200).optional(),
+  /** Uses it gives a sheet to tick off, and when they come back (Mistwarden, 2026-12-06). */
+  uses: z.object({
+    max: z.number().int().min(1).max(FEATURE_USES_MAX),
+    recharge: z.enum(FEATURE_RECHARGES as [FeatureRecharge, ...FeatureRecharge[]]),
+  }).optional(),
 });
 
 const name = z.string().trim().min(1).max(CLASS_LIMITS.maxNameLength);

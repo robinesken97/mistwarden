@@ -2,7 +2,7 @@
  * Character Sheet Viewer Modal
  */
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { X, Shield, User as UserIcon } from 'lucide-react';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
@@ -33,6 +33,7 @@ import { apiErrorMessage, apiErrorStatus, errorSummary } from '@/utils/errors';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import LevelUpWizard from '../character-sheets/fifth-edition/levelUp/LevelUpWizard';
 import { undoLastLevelUp } from '@/utils/levelUp';
+import { setFeatureUsed, takeRest, type RestKind } from '@/utils/featureUses';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 
 interface CharacterSheetViewerModalProps {
@@ -98,6 +99,11 @@ export default function CharacterSheetViewerModal({
   const [undoOpen, setUndoOpen] = useState(false);
   const [undoing, setUndoing] = useState(false);
   const [undoProblem, setUndoProblem] = useState<string | null>(null);
+  // Mistwarden, 2026-12-06: a feature's uses and the two rests.
+  const [rest, setRest] = useState<RestKind | null>(null);
+  const [resting, setResting] = useState(false);
+  const [sheetProblem, setSheetProblem] = useState<string | null>(null);
+  const saves = useRef<Promise<unknown>>(Promise.resolve());
   // Roll mode, for every test a click or a tap rolls on this sheet: held
   // while it is open, Normal each time it opens, and never stored.
   const [rollMode, setRollMode] = useState<RollMode>('normal');
@@ -169,6 +175,35 @@ export default function CharacterSheetViewerModal({
   const isGMEditingOtherCharacter =
     membership?.role === 'GM' && character.userId !== user?.id;
 
+  // A change to the sheet as stored now, saved with the version it was read
+  // at through the normal character update (the server checks owner or GM).
+  // One at a time, so two quick taps do not refuse each other.
+  const saveSheet = (change: (sheet: FifthEditionCharacterData) => FifthEditionCharacterData) => {
+    const run = saves.current.then(async () => {
+      const { character: fresh } = await api.getCharacter(character.id);
+      const { character: saved } = await api.updateCharacter(character.id, { data: change(fresh.data as FifthEditionCharacterData), updatedAt: fresh.updatedAt });
+      setCharacter((previous) => ({ ...saved, user: saved.user ?? previous.user }));
+      onCharacterChanged?.(saved);
+    });
+    saves.current = run.catch(() => undefined);
+    return run;
+  };
+  const saveProblem = (error: unknown, fallback: string) =>
+    apiErrorStatus(error) === 409 ? 'The character was changed meanwhile. Try again.'
+      : apiErrorMessage(error) ?? (error instanceof Error ? error.message : fallback);
+
+  const setFeatureUses = (index: number, name: string, used: number) => {
+    setSheetProblem(null);
+    // Shown at once; the stored sheet follows, or is loaded again if the save is refused.
+    setCharacter((previous) => {
+      try { return { ...previous, data: setFeatureUsed(previous.data as FifthEditionCharacterData, index, name, used) as unknown as Character['data'] }; } catch { return previous; }
+    });
+    void saveSheet((sheet) => setFeatureUsed(sheet, index, name, used)).catch((error: unknown) => {
+      setSheetProblem(saveProblem(error, 'The uses could not be saved.'));
+      void api.getCharacter(character.id).then(({ character: fresh }) => setCharacter((previous) => ({ ...fresh, user: fresh.user ?? previous.user }))).catch(() => undefined);
+    });
+  };
+
   // Handle edit - open editor modal
   const handleEdit = () => {
     setShowEditor(true);
@@ -192,7 +227,7 @@ export default function CharacterSheetViewerModal({
 
   // Every open dialog hears Escape, so with the editor open over the sheet
   // the sheet leaves it to the editor.
-  const modalRef = useFocusTrap(true, showEditor || showLevelUp || undoOpen ? undefined : onClose);
+  const modalRef = useFocusTrap(true, showEditor || showLevelUp || undoOpen || rest ? undefined : onClose);
 
   // Handle click-to-roll: rolls at the table, and says so when refused.
   // Named so the panel heads the entry with the character whose sheet this
@@ -243,6 +278,8 @@ export default function CharacterSheetViewerModal({
             // The level-up assistant reads the campaign's class library: for the owner and the GM of a character in a campaign.
             onLevelUp={canEdit && character.campaignId ? () => setShowLevelUp(true) : undefined}
             onUndoLevelUp={canEdit ? () => { setUndoProblem(null); setUndoOpen(true); } : undefined}
+            onSetFeatureUses={canEdit ? setFeatureUses : undefined}
+            onRest={canEdit ? (kind) => { setSheetProblem(null); setRest(kind); } : undefined}
           />
         );
       case 'FANTASY_D20':
@@ -301,6 +338,7 @@ export default function CharacterSheetViewerModal({
                 className="mr-auto"
               />
             )}
+            {sheetProblem && <p role="alert" className="mr-auto text-sm text-danger-ink">{sheetProblem}</p>}
             <button
               onClick={onClose}
               aria-label="Close dialog"
@@ -443,6 +481,38 @@ export default function CharacterSheetViewerModal({
         </ConfirmDialog>
       )}
 
+      {rest && (
+        <ConfirmDialog
+          isOpen
+          title={rest === 'short' ? 'Take a short rest?' : 'Take a long rest?'}
+          message={restChanges(character, rest).length ? 'This changes:' : 'Nothing on the sheet changes.'}
+          confirmLabel={rest === 'short' ? 'Short rest' : 'Long rest'}
+          variant="info"
+          isLoading={resting}
+          onCancel={() => setRest(null)}
+          onConfirm={() => {
+            setResting(true);
+            setSheetProblem(null);
+            void saveSheet((sheet) => takeRest(sheet, rest).sheet)
+              .then(() => setRest(null))
+              .catch((error: unknown) => setSheetProblem(saveProblem(error, 'The rest could not be saved.')))
+              .finally(() => setResting(false));
+          }}
+        >
+          {restChanges(character, rest).length > 0 && (
+            <ul className="mt-2 flex flex-col gap-1.5 text-sm text-ink">
+              {restChanges(character, rest).map((line) => (
+                <li key={line} className="grid grid-cols-[0.875rem_minmax(0,1fr)] gap-1.5">
+                  <span className="mt-[0.4375rem] size-2 rounded-full bg-brand" aria-hidden="true" />
+                  <span className="min-w-0">{line}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {sheetProblem && <p role="alert" className="mt-2 text-sm text-danger-ink">{sheetProblem}</p>}
+        </ConfirmDialog>
+      )}
+
       {/* Character Editor Modal */}
       {showEditor && (
         <CharacterSheetEditorModal
@@ -463,4 +533,9 @@ function undoMessage(character: Character): string {
   if (!last || !undone) return 'This character has no level-up to undo.';
   const kept = undone.kept.length ? ` These fields were changed since and stay as they are: ${undone.kept.join(', ')}.` : '';
   return `This takes back level ${last.level} (${last.className} ${last.classLevel}): every field it wrote goes back to what it held before.${kept}`;
+}
+
+/** What a rest will change on the sheet as shown, said before it is taken. */
+function restChanges(character: Character, kind: RestKind): string[] {
+  return takeRest(character.data as FifthEditionCharacterData, kind).changes;
 }

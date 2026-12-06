@@ -30,10 +30,44 @@
  * make a handful of built-in ones prettier, so nothing is guessed.
  */
 
+/** When a feature's uses come back (Mistwarden, 2026-12-06): a short rest, a long rest, dawn, or only by hand. */
+export type FeatureRecharge = 'short' | 'long' | 'dawn' | 'none';
+export const FEATURE_RECHARGES: readonly FeatureRecharge[] = ['short', 'long', 'dawn', 'none'];
+/** The most uses a feature can track. */
+export const FEATURE_USES_MAX = 99;
+
+/** A feature's uses: how many it has, how many are spent, and when they come back. */
+export interface FeatureUses {
+  max: number;
+  used: number;
+  recharge: FeatureRecharge;
+}
+
 /** One feature or trait. `description` is empty for anything a player typed. */
 export interface FeatureEntry {
   name: string;
   description?: string;
+  /** Absent for a feature without a count of uses, which is most. */
+  uses?: FeatureUses;
+}
+
+/**
+ * A feature's uses as stored, or undefined for none. A maximum outside 1–99
+ * reads as none; spent uses are held to 0–max and an unknown recharge reads
+ * as "none", so a hand-edited file never shows a tracker that cannot work.
+ */
+export function readFeatureUses(raw: unknown): FeatureUses | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const { max, used, recharge } = raw as Record<string, unknown>;
+  if (typeof max !== 'number' || !Number.isInteger(max) || max < 1 || max > FEATURE_USES_MAX) return undefined;
+  const spent = typeof used === 'number' && Number.isInteger(used) ? Math.min(max, Math.max(0, used)) : 0;
+  return { max, used: spent, recharge: FEATURE_RECHARGES.includes(recharge as FeatureRecharge) ? (recharge as FeatureRecharge) : 'none' };
+}
+
+/** `{ uses }` when the record has usable uses, else nothing, so an entry without them is written as it always was. */
+function usesOf(record: Record<string, unknown>): { uses?: FeatureUses } {
+  const uses = readFeatureUses(record.uses);
+  return uses ? { uses } : {};
 }
 
 /** How the editor has always split its comma-separated textbox. */
@@ -57,7 +91,7 @@ function toEntry(raw: unknown): FeatureEntry | null {
     if (!name) return null;
     const description =
       typeof record.description === 'string' ? record.description.trim() : '';
-    return { name, description };
+    return { name, description, ...usesOf(record) };
   }
 
   return null;
@@ -102,6 +136,7 @@ export function readFeatureEntriesForEditing(value: unknown): FeatureEntry[] {
       return {
         name: typeof record.name === 'string' ? record.name : '',
         description: typeof record.description === 'string' ? record.description : '',
+        ...usesOf(record),
       };
     }
     return { name: '', description: '' };

@@ -31,6 +31,7 @@ import {
 import { fifthEditionInitiativeModifier } from '@/utils/rules/initiative';
 import { hitDiceMaximum } from '@/utils/hitDice';
 import { IMPORTED_SPELL_PREFIX } from '@/utils/spells';
+import { addFeaturesWithUses } from '@/utils/featureUses';
 
 export type Ability = 'strength' | 'dexterity' | 'constitution' | 'intelligence' | 'wisdom' | 'charisma';
 export type CasterKind = 'full' | 'half' | 'third' | 'pact' | 'none';
@@ -280,6 +281,8 @@ export function sheetChanges(before: unknown, after: unknown, path = ''): LevelU
   if (Array.isArray(before) && Array.isArray(after)) {
     if (after.length > before.length && before.every((v, i) => equal(v, after[i]))) return [{ path, added: after.slice(before.length) }];
     if (after.length === before.length) return before.flatMap((v, i) => sheetChanges(v, after[i], at(i)));
+    // Entries changed in place and more added (a feature's count raised beside new features): each change, then the added.
+    if (after.length > before.length) return [...before.flatMap((v, i) => sheetChanges(v, after[i], at(i))), { path, added: after.slice(before.length) }];
   } else if (isObject(before) && isObject(after)) {
     return [...new Set([...Object.keys(before), ...Object.keys(after)])].flatMap((k) => sheetChanges(before[k], after[k], at(k)));
   }
@@ -417,7 +420,11 @@ export function prepareLevelUp(sheet: FifthEditionCharacterData, choices: LevelU
     ...subclassFeatures.map((f) => feature(f.name, featureDescription(choices.subclass!, f.name))),
     ...(choices.feat ? [feature(choices.feat.name, choices.feat.description)] : []),
   ];
-  if (newFeatures.length > 0) out.featuresAndTraits = [...(sheet.featuresAndTraits ?? []), ...newFeatures];
+  // Known features counted (utils/featureUses.ts), and the counts of those already there following the level.
+  const usesAt = (classLevel: number, charismaModifier: number) => ({ className: cls.name, classLevel, columns: prog.levels[classLevel - 1]?.columns, charismaModifier });
+  const features = addFeaturesWithUses(sheet.featuresAndTraits ?? [], newFeatures,
+    usesAt(preview.classLevel - 1, sheet.stats.charisma.modifier), usesAt(preview.classLevel, out.stats.charisma.modifier));
+  if (!equal(features, sheet.featuresAndTraits ?? [])) out.featuresAndTraits = features;
 
   // Spell slots and spells.
   const library = choices.library ?? [];
@@ -466,6 +473,13 @@ export function prepareLevelUp(sheet: FifthEditionCharacterData, choices: LevelU
     changes: sheetChanges(sheet, result),
   };
   return entry;
+}
+
+/** An entry with its spent uses left out, for matching a feature however many are ticked. */
+function withoutUsed(value: unknown): unknown {
+  if (!isObject(value) || !isObject(value.uses)) return value;
+  const { used: _used, ...uses } = value.uses;
+  return { ...value, uses };
 }
 
 /** A sheet the level-up no longer fits: a field it writes changed since it was prepared. */
@@ -540,7 +554,8 @@ export function undoLastLevelUp(sheet: FifthEditionCharacterData): { sheet: Fift
       if (!Array.isArray(current)) { kept.push(change.path); continue; }
       const remaining = [...current];
       for (const item of change.added) {
-        const at = remaining.findIndex((v) => equal(v, item));
+        // A feature whose uses were ticked since is still the one added.
+        const at = remaining.findIndex((v) => equal(withoutUsed(v), withoutUsed(item)));
         if (at >= 0) remaining.splice(at, 1);
         else kept.push(change.path);
       }

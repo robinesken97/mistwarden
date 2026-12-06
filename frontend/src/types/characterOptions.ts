@@ -2,6 +2,7 @@
 /** The character options as their route sends them (backend routes/campaignCharacterOptions.ts, validators/characterOptions.ts). */
 
 import type { Ability } from '@/utils/levelUp';
+import type { FeatureRecharge } from '@/utils/featureEntries';
 
 export interface SpeciesNumbers {
   abilityBonuses: Array<{ ability: Ability; value: number }>;
@@ -36,6 +37,8 @@ export interface BackgroundData {
 
 export interface FeatData {
   prerequisite?: string;
+  /** Uses it gives a sheet to tick off. */
+  uses?: { max: number; recharge: FeatureRecharge };
 }
 
 export interface CharacterOptionRow<T> {

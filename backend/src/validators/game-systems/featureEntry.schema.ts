@@ -13,6 +13,7 @@
 
 import { z } from 'zod';
 import { sheetLongTextSchema } from './sheetText';
+import { FEATURE_RECHARGES, FEATURE_USES_MAX, type FeatureRecharge } from '../../utils/featureEntries';
 
 /**
  * Accepts either shape.
@@ -23,12 +24,27 @@ import { sheetLongTextSchema } from './sheetText';
  * type "MarshKin-Amphibious" and "Fighting Style: Defense", and a rule clever
  * enough to find a description in the second would wreck the first.
  */
-export const featureEntrySchema = z.union([
-  sheetLongTextSchema.transform((name) => ({ name: name.trim(), description: '' })),
-  z.object({
-    // The long limit, not a one-line one: an older sheet's whole line,
-    // description and all, becomes the name.
-    name: sheetLongTextSchema.min(1),
-    description: sheetLongTextSchema.default(''),
+const fromString = sheetLongTextSchema.transform((name) => ({ name: name.trim(), description: '' }));
+const entryObject = z.object({
+  // The long limit, not a one-line one: an older sheet's whole line,
+  // description and all, becomes the name.
+  name: sheetLongTextSchema.min(1),
+  description: sheetLongTextSchema.default(''),
+});
+
+export const featureEntrySchema = z.union([fromString, entryObject]);
+
+/**
+ * A 5E feature, which may also count uses ticked off on the sheet and say when
+ * they come back (Mistwarden, 2026-12-06). Fantasy d20 keeps the plain entry.
+ */
+export const fifthEditionFeatureEntrySchema = z.union([
+  fromString,
+  entryObject.extend({
+    uses: z.object({
+      max: z.number().int().min(1).max(FEATURE_USES_MAX),
+      used: z.number().int().min(0).max(FEATURE_USES_MAX),
+      recharge: z.enum(FEATURE_RECHARGES as [FeatureRecharge, ...FeatureRecharge[]]),
+    }).refine((uses) => uses.used <= uses.max, { message: 'More uses spent than the feature has' }).optional(),
   }),
 ]);

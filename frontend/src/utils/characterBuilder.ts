@@ -22,6 +22,7 @@ import {
 } from '@/utils/rules/fifthEdition';
 import { fifthEditionInitiativeModifier } from '@/utils/rules/initiative';
 import { IMPORTED_SPELL_PREFIX } from '@/utils/spells';
+import { addFeaturesWithUses } from '@/utils/featureUses';
 import { averageHitDie, featureText, levelUp, type Ability, type LevelUpChoices, type LibraryClass, type LibrarySubclass } from '@/utils/levelUp';
 
 export const ABILITIES: Ability[] = ['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'];
@@ -253,7 +254,8 @@ export function buildCharacter(starter: FifthEditionCharacterData, state: Builde
     classes: [],
     hitDice: [],
     hp: { maximum: 0, current: 0, temporary: 0 },
-    featuresAndTraits: [...(starter.featuresAndTraits ?? []), ...features],
+    // A species trait with a count of uses (Relentless Endurance) starts counted; the class's are counted as each level is built.
+    featuresAndTraits: addFeaturesWithUses(starter.featuresAndTraits ?? [], features, {}, {}),
     proficienciesAndLanguages: proficiencies,
     inventory: [...(starter.inventory ?? []), ...inventory],
     currency: { cp: 0, sp: 0, ep: 0, pp: 0, ...starter.currency, gp: gold },

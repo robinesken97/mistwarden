@@ -31,7 +31,7 @@ import type {
 } from '../../../types/game-systems';
 import { apiErrorMessage, errorSummary } from '@/utils/errors';
 import { FIFTH_EDITION_CONDITIONS } from '@/utils/conditions';
-import { collectSheetFeatures, readFeatureEntriesForEditing } from '@/utils/featureEntries';
+import { collectSheetFeatures, readFeatureEntriesForEditing, FEATURE_USES_MAX, type FeatureRecharge } from '@/utils/featureEntries';
 import { useServerConfigQuery } from '@/hooks/queries';
 import { tokenPictureProblem, uploadTokenPicture } from '@/utils/tokenPicture';
 import NumberField from '../../ui/NumberField';
@@ -3164,6 +3164,54 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
                     >
                       ×
                     </button>
+                  </div>
+                  {/* Uses ticked off on the sheet, and when they come back (Mistwarden, 2026-12-06). 0 or empty: none. */}
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-ink-secondary">
+                    <label className="flex items-center gap-2">
+                      {/* One label width on a phone, where the two wrap, so both controls start on one line. */}
+                      <span className="max-sm:min-w-16">Uses</span>
+                      <NumberField
+                        min={0}
+                        max={FEATURE_USES_MAX}
+                        value={feature.uses?.max ?? 0}
+                        onChange={(max) =>
+                          updateField(
+                            'featuresAndTraits',
+                            featureRows.map((f, i) => {
+                              if (i !== index) return f;
+                              const { uses, ...rest } = f;
+                              return max > 0
+                                ? { ...rest, uses: { max, used: Math.min(uses?.used ?? 0, max), recharge: uses?.recharge ?? 'long' } }
+                                : rest;
+                            })
+                          )
+                        }
+                        aria-label={`Feature ${index + 1} uses`}
+                        className="h-10 w-16 px-2 py-1 border border-ink/20 rounded-sm pointer-coarse:h-11 focus:outline-hidden focus:ring-2 focus:ring-brand"
+                      />
+                    </label>
+                    <label className="flex items-center gap-2">
+                      <span className="max-sm:min-w-16">Recharge</span>
+                      <select
+                        value={feature.uses?.recharge ?? 'long'}
+                        disabled={!feature.uses}
+                        onChange={(e) =>
+                          updateField(
+                            'featuresAndTraits',
+                            featureRows.map((f, i) =>
+                              i === index && f.uses ? { ...f, uses: { ...f.uses, recharge: e.target.value as FeatureRecharge } } : f
+                            )
+                          )
+                        }
+                        aria-label={`Feature ${index + 1} recharge`}
+                        className="px-2 py-1 text-sm border border-ink/20 rounded-sm bg-paper disabled:opacity-50 focus:outline-hidden focus:ring-2 focus:ring-brand"
+                      >
+                        <option value="short">Short rest</option>
+                        <option value="long">Long rest</option>
+                        <option value="dawn">Dawn</option>
+                        <option value="none">By hand</option>
+                      </select>
+                    </label>
                   </div>
                   <textarea
                     value={feature.description}
