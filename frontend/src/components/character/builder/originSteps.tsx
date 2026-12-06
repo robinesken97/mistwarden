@@ -137,7 +137,7 @@ function OptionRow({ selected, name, line, more, onClick, lead }: { selected: bo
       </span>
       {more !== undefined && (
         // A divider only beside subspecies; the column keeps its width either way, so names and pills line up.
-        <span className={cn('flex shrink-0 basis-[45%] items-center self-stretch pl-2.5 text-[12.5px] leading-[18px] text-ink-muted @max-md:hidden', more && 'border-l border-ink/12')}>{more}</span>
+        <span className={cn('flex shrink-0 basis-1/2 items-center self-stretch pl-2.5 text-[12.5px] leading-[18px] text-ink-muted @max-md:hidden', more && 'border-l border-ink/12')}>{more}</span>
       )}
       <ChevronRight className="size-4 shrink-0 text-ink-muted sm:hidden" aria-hidden="true" />
     </button>
