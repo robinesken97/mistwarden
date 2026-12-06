@@ -53,6 +53,47 @@ function setFontSize(field: import('pdf-lib').PDFTextField, size: number): void 
   }
 }
 
+/** Lines a text wraps to at a size, word by word, in a box this wide. */
+export function wrappedLines(text: string, font: PDFFont, size: number, width: number): number {
+  let lines = 0;
+  for (const paragraph of text.split('\n')) {
+    let line = '';
+    lines += 1;
+    for (const word of paragraph.split(' ')) {
+      const next = line ? `${line} ${word}` : word;
+      if (line && font.widthOfTextAtSize(next, size) > width) {
+        lines += 1;
+        line = word;
+      } else line = next;
+    }
+  }
+  return lines;
+}
+
+/**
+ * The size a value is drawn at so it fits its box. A one-line field takes the
+ * largest size that fits both its height and its width (pdf-lib's own auto size
+ * looks at the height only, so "153" in a coin box lost its last digit). A
+ * multi-line box starts at 8 pt and shrinks to 6 before its text runs out of
+ * the box; what is longer still was already moved to the added pages.
+ */
+export function fittingSize(field: import('pdf-lib').PDFTextField, text: string, font: PDFFont): number {
+  const rect = field.acroField.getWidgets()[0]?.getRectangle();
+  if (!rect) return field.isMultiline() ? 8 : 10;
+  const inner = Math.max(1, rect.width - 6);
+  if (field.isMultiline()) {
+    for (let size = 8; size > 6; size -= 0.5) {
+      // Viewers pad a box more than its border: 1.3 leading and 6 pt kept free, checked in macOS Preview.
+      if (wrappedLines(text, font, size, inner - 2) * size * 1.3 <= rect.height - 6) return size;
+    }
+    return 6;
+  }
+  const byHeight = rect.height * 0.7;
+  const unit = text ? font.widthOfTextAtSize(text, 1) : 0;
+  const size = unit > 0 ? Math.min(byHeight, inner / unit) : byHeight;
+  return Math.max(4, Math.floor(size * 2) / 2);
+}
+
 export interface FilledSheetForm {
   bytes: Uint8Array;
   /** Fields given a value. */
@@ -83,10 +124,11 @@ export async function fillSheetForm(formBytes: ArrayBuffer | Uint8Array, data: F
     // A box of many lines at 8 pt, as BOX_CHARS assumes; one line sized to fit (0 = auto),
     // whatever the form says: a fixed size cuts a long name off, and many fields inherit
     // the form's auto size, which blows a box of many lines up.
-    if (!field.isCombed()) setFontSize(field, field.isMultiline() ? 8 : 0);
     const max = field.getMaxLength();
-    const shown = drawable(value, font);
-    field.setText(max !== undefined && shown.length > max ? shown.slice(0, max) : shown);
+    const drawn = drawable(value, font);
+    const shown = max !== undefined && drawn.length > max ? drawn.slice(0, max) : drawn;
+    if (!field.isCombed()) setFontSize(field, fittingSize(field, shown, font));
+    field.setText(shown);
     filled += 1;
   }
   for (const name of values.checks) {

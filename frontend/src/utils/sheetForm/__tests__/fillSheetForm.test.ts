@@ -4,8 +4,8 @@
  * the trailing space such forms carry); the character uses SRD content only.
  */
 import { describe, it, expect } from 'vitest';
-import { PDFDocument, PDFCheckBox, PDFName, PDFTextField } from 'pdf-lib';
-import { fillSheetForm, countMatchedFields } from '../fillSheetForm';
+import { PDFDocument, PDFCheckBox, PDFName, PDFTextField, StandardFonts } from 'pdf-lib';
+import { fillSheetForm, countMatchedFields, fittingSize } from '../fillSheetForm';
 import { BOX_CHARS, SPELL_ROWS, sheetFormValues, splitText } from '../sheetFormFields';
 import { fifthEditionCharacter } from '@/components/character-sheets/fifth-edition/__tests__/fifthEditionFixture';
 import type { FifthEditionCharacterData } from '@/types/game-systems';
@@ -149,5 +149,20 @@ describe('filling a sheet form', () => {
   it('cuts text at a word', () => {
     expect(splitText('one two three', 8)).toEqual(['one two', 'three']);
     expect(splitText('short', 8)).toEqual(['short', '']);
+  });
+
+  it('sizes a value to fit its box in width as well as height', async () => {
+    const doc = await PDFDocument.create();
+    const page = doc.addPage([612, 792]);
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    const coins = doc.getForm().createTextField('GP');
+    coins.addToPage(page, { x: 20, y: 700, width: 29, height: 18 });
+    const size = fittingSize(coins, '153', font);
+    expect(font.widthOfTextAtSize('153', size)).toBeLessThanOrEqual(29 - 6);
+    const bonds = doc.getForm().createTextField('Bonds');
+    bonds.enableMultiline();
+    bonds.addToPage(page, { x: 20, y: 600, width: 153, height: 35 });
+    expect(fittingSize(bonds, 'Short.', font)).toBe(8);
+    expect(fittingSize(bonds, 'I have an ancient text that holds terrible secrets that must not fall into the wrong hands.', font)).toBeLessThan(8);
   });
 });
