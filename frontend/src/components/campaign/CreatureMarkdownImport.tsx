@@ -28,7 +28,8 @@ function rowDetails(row: CreatureImportReport['rows'][number]): string {
   return [...(row.status === 'error' ? row.errors : []), ...row.warnings].join('; ');
 }
 
-export default function CreatureMarkdownImport({ onChanged }: { onChanged: () => void }) {
+/** `open`: drawn opened, as it is when the "+" menu's Import from Markdown shows it. */
+export default function CreatureMarkdownImport({ onChanged, open }: { onChanged: () => void; open?: boolean }) {
   const [files, setFiles] = useState<File[]>([]);
   const [tag, setTag] = useState('');
   const [heading, setHeading] = useState('');
@@ -91,7 +92,7 @@ export default function CreatureMarkdownImport({ onChanged }: { onChanged: () =>
   };
 
   return (
-    <details className="text-xs border border-moss-green/20 rounded-ui">
+    <details open={open} className="text-xs border border-moss-green/20 rounded-ui">
       <summary className="touch-target flex items-center gap-1 px-2 py-1.5 cursor-pointer text-brand-ink font-medium">
         <FileText className="w-3 h-3" /> Import from Markdown
       </summary>

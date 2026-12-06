@@ -79,7 +79,8 @@ const headings = () => screen.getAllByRole('heading', { level: 3 }).map((h) => h
 it('groups the scenes under their folders, in the order sent, and folds a folder', async () => {
   render(<MapManager isOpen onClose={() => {}} />);
   await screen.findByText('Room 2');
-  expect(headings()).toEqual(['Tavern', 'Room 2', 'Room 10', 'Gatehouse']);
+  // The scenes in no folder under No folder, then each folder's.
+  expect(headings()).toEqual(['No folder', 'Tavern', 'Room 2', 'Room 10', 'Gatehouse']);
   const arc = screen.getByRole('button', { name: 'Arc C, 2 scenes' });
   expect(arc).toHaveAttribute('aria-expanded', 'true');
   // A subfolder sits inside its parent's block, under the parent's one line; a top-level folder does not.

@@ -13,14 +13,16 @@ import { DISPOSITION_PICKED } from '@/utils/tokenColours';
 import { CHOICE_BTN, CHOICE_OFF, CHOICE_ROW } from './choiceRow';
 import { creatureTypeIcon, statBlockIcon } from '@/utils/tokenIcons';
 import TokenSymbol from './TokenSymbol';
-import LibraryRow, { useLibraryColumns } from './LibraryRow';
-import { creatureLine, creatureSource, CR_WORDS } from '@/utils/libraryRowContent';
+import LibraryRow, { FilterSelect, ImportedSourceOptions, LibrarySortButton, useLibraryColumns, useLibrarySort } from './LibraryRow';
+import { creatureLine, creatureSource, CR_WORDS, SCOPE_WORDS, shortSourceFilter } from '@/utils/libraryRowContent';
+import { FILTER_SCOPES, SPELL_SCOPE_LABELS } from '@/utils/spells';
 import { useState, useEffect, useEffectEvent, useCallback, useRef, type RefObject } from 'react';
 import {
   X,
   Search,
   Loader2,
   BookOpen,
+  FileText,
   Skull,
   Plus,
   Copy,
@@ -54,7 +56,9 @@ import { ABILITY_KEYS, CHALLENGE_RATINGS, type AbilityKey } from '@/utils/rules/
 import { GAME_SYSTEM_SHORT_LABELS, isGameSystem, playedGameSystem } from '@/constants/game-systems';
 import Button from '@/components/ui/Button';
 import SlideOver, { SlideOverHeader } from '@/components/ui/SlideOver';
-import { Input, Select } from '@/components/ui/Input';
+import { LibraryActions, LibraryScroll } from './LibraryScroll';
+import type { MenuAction } from '@/components/ui/menu';
+import { Input } from '@/components/ui/Input';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import NoticeText from '@/components/common/NoticeText';
 import { SRD_ATTRIBUTION, SRD_MODIFIED } from '@/constants/gameContentNotices';
@@ -74,12 +78,6 @@ import FramedPicture from '@/components/assets/FramedPicture';
 // and the creature form cannot drift apart — and so a CR the form offers is
 // always one the proficiency-bonus table recognises.
 const CR_OPTIONS = CHALLENGE_RATINGS;
-
-const SOURCE_FILTERS = [
-  { value: '', label: 'All Sources' },
-  { value: 'srd', label: 'SRD 5.1' },
-  { value: 'custom', label: 'Custom / Homebrew' },
-];
 
 /** The game system the SRD import seeds, whatever the campaign's. */
 const SRD_SYSTEM_LABEL = GAME_SYSTEM_SHORT_LABELS[GameSystem.FIFTH_EDITION];
@@ -122,18 +120,12 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
   const [searchQuery, setSearchQuery] = useState('');
   const [sourceFilter, setSourceFilter] = useState('');
   const [crFilter, setCrFilter] = useState('');
-  const [showFilters, setShowFilters] = useState(false);
+  // By CR the server sorts, as the list comes a page at a time.
+  const [sort, nextSort] = useLibrarySort('creatures');
+  /** Every import's source this campaign may list, for the source filter (the list's own pages may not hold them all). */
+  const [importedSources, setImportedSources] = useState<string[]>([]);
   // Every CR, so the next page or a search leaves line 2's columns where they are; none for a system without ratings.
   const rowsRef = useLibraryColumns<HTMLDivElement>({ line2: [creatureModel(campaignSystem) === 'printed' ? [] : CR_WORDS] });
-  /**
-   * Whether to limit the library to this campaign's game system.
-   *
-   * Defaults to doing so: a Horror d100 table has no use for the 5E SRD's
-   * 322 monsters in its browse list. It stays a toggle rather than a hard rule
-   * because only 5E ships SRD content, so a GM running anything else may
-   * legitimately want to borrow a stat block as a starting point.
-   */
-  const [matchGameSystem, setMatchGameSystem] = useState(true);
 
   // ── Data state ──
   const [creatures, setCreatures] = useState<CreatureTemplate[]>([]);
@@ -176,6 +168,10 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
   // import's reason stays up when the list loads again.
   const [seedError, setSeedError] = useState<string | null>(null);
 
+  /** The Markdown import, opened from the "+" at the top of the list. */
+  const [showImport, setShowImport] = useState(false);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+
   const searchTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   // The search the list last loaded with. Opening the library loads the list
   // (the effect below); the search box's wait reloads it only for a search
@@ -196,9 +192,10 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
         search: searchQuery || undefined,
         source: sourceFilter || undefined,
         cr: crFilter || undefined,
-        // A campaign with no system set has nothing to match against, so it
-        // always sees everything.
-        gameSystem: matchGameSystem ? (campaignSystem ?? undefined) : undefined,
+        sort: creatureModel(campaignSystem) === 'printed' || sort === 'name' ? undefined : sort === 'up' ? 'cr' : '-cr',
+        // Only this campaign's system, and creatures with none recorded (the server adds those): no table mixes systems.
+        // A campaign with no system set has nothing to match against, so it sees everything.
+        gameSystem: campaignSystem ?? undefined,
         limit: LIMIT,
         offset: newOffset,
       });
@@ -208,12 +205,13 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
         setCreatures((prev) => newOffset === 0 ? result.creatures : [...prev, ...result.creatures]);
       }
       setTotal(result.total);
+      setImportedSources(result.importedSources ?? []);
     } catch {
       setError('Failed to load creature library');
     } finally {
       setIsLoading(false);
     }
-  }, [campaign, campaignSystem, searchQuery, sourceFilter, crFilter, matchGameSystem, offset]);
+  }, [campaign, campaignSystem, searchQuery, sourceFilter, crFilter, sort, offset]);
 
   // Fetch on open and when filters change
   useEffect(() => {
@@ -232,11 +230,8 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
       })
       .catch(() => {})
       .finally(() => setIsLoadingFavorites(false));
-    // matchGameSystem belongs here with the other filters: without it, toggling
-    // between this campaign's system and all systems changed the dropdown but
-    // never refetched the list.
   // eslint-disable-next-line react-hooks/exhaustive-deps -- fetches on opening and on a filter change; typing searches through the debounce below
-  }, [isOpen, campaign?.id, sourceFilter, crFilter, matchGameSystem]);
+  }, [isOpen, campaign?.id, campaignSystem, sourceFilter, crFilter, sort]);
 
   // Debounced search
   useEffect(() => {
@@ -425,6 +420,13 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
 
   const hasMore = creatures.length < total;
 
+  // The search row's import: an administrator's. The SRD import's label
+  // names the system it seeds, whatever the campaign's.
+  const imports: MenuAction[] = [
+    ...(srdCount === 0 && canSeed ? [{ kind: 'command' as const, id: 'srd', label: `Import ${SRD_SYSTEM_LABEL} SRD`, icon: BookOpen, run: () => void handleSeedSrd(), busy: { active: isSeeding, label: 'Seeding...' } }] : []),
+    ...(canSeed ? [{ kind: 'command' as const, id: 'markdown', label: 'Import from Markdown', icon: FileText, run: () => { setShowImport(true); scrollRef.current?.scrollTo({ top: 0 }); } }] : []),
+  ];
+
   // The SRD 5.1 is credited wherever its material may be shown: an SRD
   // creature in the list or under Favorites, or a custom one on an instance
   // that holds SRD creatures, as a copy of one is custom and nothing on it
@@ -453,106 +455,53 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
       {/* ── Search & Filters ── */}
       <div className="px-4 py-3 border-b border-moss-green/10 space-y-2">
         {/* Search bar */}
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 w-[18px] h-[18px] text-stone-gray" aria-hidden="true" />
-          <Input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search creatures..."
-            aria-label="Search creatures"
-            className="pl-10 text-sm"
+        <div className="flex gap-2">
+          <div className="relative flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 w-[18px] h-[18px] text-stone-gray" aria-hidden="true" />
+            <Input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search creatures..."
+              aria-label="Search creatures"
+              className="pl-10 text-sm"
+            />
+          </div>
+          {/* No CR to sort by in a system without ratings. */}
+          {creatureModel(campaignSystem) !== 'printed' && <LibrarySortButton sort={sort} onNext={nextSort} value="CR" />}
+          {/* An empty form, in place of a creature's edit form that a wide screen may show under the list. */}
+          <LibraryActions
+            add={{ label: 'New creature', buttonRef: formCreateButtonRef, run: (button) => { setEditingCreature(null); setShowCreateForm(true); formOpened(button); } }}
+            imports={imports}
           />
         </div>
+      </div>
 
-        {/* Filter toggle */}
-        <button
-          onClick={() => setShowFilters(!showFilters)}
-          className="touch-target flex items-center gap-1 text-xs text-brand-ink hover:underline transition-colors"
-        >
-          {showFilters ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
-          Filters
-        </button>
+      <LibraryScroll ref={scrollRef}>
+      <div className="px-4 py-3 space-y-2">
 
-        {/* Filter controls */}
-        {showFilters && (
-          <div className="space-y-2">
-            <div className="flex gap-2">
-              <Select
-                value={sourceFilter}
-                onChange={(e) => setSourceFilter(e.target.value)}
-                aria-label="Source"
-                className="text-xs flex-1"
-              >
-                {SOURCE_FILTERS.map((f) => (
-                  <option key={f.value} value={f.value}>{f.label}</option>
-                ))}
-              </Select>
-              <Select
-                value={crFilter}
-                onChange={(e) => setCrFilter(e.target.value)}
-                aria-label="Challenge rating"
-                // A basis, not a width: Select's w-full would win over w-28 (cn does not merge).
-                className="text-xs basis-28 shrink-0"
-              >
-                <option value="">All CR</option>
-                {CR_OPTIONS.map((cr) => (
-                  <option key={cr} value={cr}>CR {cr}</option>
-                ))}
-              </Select>
-            </div>
-            {/* Only meaningful when the campaign has a system to match. */}
-            {campaignSystem && (
-              <Select
-                aria-label="Game system filter"
-                value={matchGameSystem ? 'campaign' : 'all'}
-                onChange={(e) => setMatchGameSystem(e.target.value === 'campaign')}
-                className="text-xs"
-              >
-                <option value="campaign">
-                  {GAME_SYSTEM_SHORT_LABELS[campaignSystem]} only (this campaign)
-                </option>
-                <option value="all">All game systems</option>
-              </Select>
-            )}
-          </div>
-        )}
-
-        {/* Action buttons: equal columns across the panel, as the Markdown import under them is. */}
-        <div className="grid grid-flow-col auto-cols-fr gap-2">
-          {/* An empty form, in place of a creature's edit form that a wide
-              screen may show under the list, as New Template does. */}
-          <button
-            ref={formCreateButtonRef}
-            onClick={(e) => { setEditingCreature(null); setShowCreateForm(true); formOpened(e.currentTarget); }}
-            className="touch-target flex min-h-10 pointer-coarse:min-h-11 items-center justify-center gap-1 rounded-ui border border-moss-green/20 px-2 text-xs text-brand-ink hover:bg-moss-green/10 transition-colors"
-          >
-            <Plus className="w-3 h-3" /> Create Custom
-          </button>
-          {/* The label names the system it imports: this seeds the 5E
-              bestiary whatever the campaign's system, which was not
-              obvious from a bare "Import SRD Creatures". */}
-          {srdCount === 0 && canSeed && (
-            <button
-              onClick={handleSeedSrd}
-              disabled={isSeeding}
-              className="touch-target flex min-h-10 pointer-coarse:min-h-11 items-center justify-center gap-1 rounded-ui border border-moss-green/20 px-2 text-xs text-info-ink hover:bg-moss-green/10 transition-colors"
-            >
-              {isSeeding ? (
-                <><Loader2 className="w-3 h-3 animate-spin" /> Seeding...</>
-              ) : (
-                <><BookOpen className="w-3 h-3" /> Import {SRD_SYSTEM_LABEL} SRD</>
-              )}
-            </button>
-          )}
+        {/* Filters: CR and source side by side, as on Spells. The campaign's game system alone, with no choice of another. */}
+        <div className="@container flex gap-2">
+          <FilterSelect short={crFilter ? `CR ${crFilter}` : 'CR'} value={crFilter} onChange={(e) => setCrFilter(e.target.value)} aria-label="Challenge rating">
+            <option value="">All CRs</option>
+            {CR_OPTIONS.map((cr) => (
+              <option key={cr} value={cr}>CR {cr}</option>
+            ))}
+          </FilterSelect>
+          <FilterSelect short={shortSourceFilter(sourceFilter, SCOPE_WORDS)} value={sourceFilter} onChange={(e) => setSourceFilter(e.target.value)} aria-label="Source">
+            <option value="">All sources</option>
+            {FILTER_SCOPES.map((k) => <option key={k} value={k}>{SPELL_SCOPE_LABELS[k]}</option>)}
+            <ImportedSourceOptions sources={importedSources} />
+          </FilterSelect>
         </div>
+
         {seedResult && (
           <div className="text-xs text-success-ink bg-success/10 rounded-sm px-2 py-1">
             {seedResult}
           </div>
         )}
         {/* An administrator's, as the SRD import is. */}
-        {canSeed && <CreatureMarkdownImport onChanged={() => fetchCreatures(true)} />}
+        {canSeed && showImport && <CreatureMarkdownImport open onChanged={() => fetchCreatures(true)} />}
       </div>
 
       {/* ── Error ── */}
@@ -616,7 +565,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
       )}
 
       {/* ── Creature List ── */}
-      <div className="flex-1 overflow-y-auto">
+      <div className="border-t border-moss-green/10">
         {isLoading && creatures.length === 0 ? (
           <div className="flex items-center justify-center py-12 text-stone-gray">
             <Loader2 className="w-5 h-5 animate-spin mr-2" />
@@ -628,22 +577,6 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
             <p className="text-sm text-stone-gray">
               {searchQuery ? 'No creatures match your search.' : 'No creatures in the library yet.'}
             </p>
-            {/* The likeliest reason a non-5E campaign looks empty: only
-                5E ships SRD content, and the library defaults to this
-                campaign's system. Say so rather than looking broken. */}
-            {!searchQuery && matchGameSystem && campaignSystem && (srdCount ?? 0) > 0 && (
-              <p className="mt-2 text-xs text-stone-gray">
-                Showing {GAME_SYSTEM_SHORT_LABELS[campaignSystem]} creatures only.{' '}
-                <button
-                  type="button"
-                  onClick={() => { setMatchGameSystem(false); setShowFilters(true); }}
-                  className="underline hover:text-brand-ink"
-                >
-                  Show all game systems
-                </button>{' '}
-                to browse creatures from other systems.
-              </p>
-            )}
             {!searchQuery && srdCount === 0 && !canSeed && (
               <p className="mt-4 text-xs text-stone-gray">
                 The ~320 {SRD_SYSTEM_LABEL} SRD creatures have not been imported on this server.
@@ -719,6 +652,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
       {mayListSrdCreature && (
         <SrdCredit className="px-4 py-2 border-t border-moss-green/10" />
       )}
+      </LibraryScroll>
       </div>{/* the list */}
 
       {formAsStep && <BackToList onClick={closeForm} />}

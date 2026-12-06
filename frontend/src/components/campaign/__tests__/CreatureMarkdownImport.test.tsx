@@ -45,6 +45,7 @@ describe('Import from Markdown', () => {
     render(<CreatureLibrary isOpen onClose={() => {}} />);
     expect(await screen.findByText('Moss Toad')).toBeInTheDocument();
     expect(screen.queryByText('Import from Markdown')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Import/ })).not.toBeInTheDocument();
   });
 
   it('runs a dry run for an administrator and shows each row of the report', async () => {
@@ -57,7 +58,8 @@ describe('Import from Markdown', () => {
       ],
     });
     render(<CreatureLibrary isOpen onClose={() => {}} />);
-    await userEvent.click(await screen.findByText('Import from Markdown'));
+    // The tab's one import, so its button starts it, opening the form.
+    await userEvent.click(await screen.findByRole('button', { name: 'Import from Markdown' }));
 
     await userEvent.upload(screen.getByLabelText('Markdown files'), new File(['### Moss Toad'], 'notes.md', { type: 'text/markdown' }));
     await userEvent.type(screen.getByLabelText('Source tag'), 'Notes');

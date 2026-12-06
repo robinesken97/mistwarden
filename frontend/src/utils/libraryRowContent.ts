@@ -55,13 +55,51 @@ export function itemSource(i: Pick<ItemSummary, 'source' | 'campaignId' | 'baseI
   return { label: i.source.startsWith(IMPORTED) ? tagOf(i.source) : 'Server', own: false };
 }
 
+/** A source filter's entry per import among `sources`: the source as stored ("custom:xgte") and its pill's tag (XGTE), by tag. */
+export function importedSourceOptions(sources: Iterable<string>): Array<{ value: string; label: string }> {
+  return [...new Set(sources)]
+    .filter((source) => source.startsWith(IMPORTED))
+    .map((value) => ({ value, label: tagOf(value) }))
+    .sort((a, b) => a.label.localeCompare(b.label));
+}
+
+/** Spells' and Creatures' source filter words in a narrow row. */
+export const SCOPE_WORDS: Record<string, string> = { campaign: 'Own', instance: 'Server', srd: 'SRD', imported: 'Imports' };
+
+/** A source filter's choice as a narrow row's select shows it: "Source" for none, an import's tag, else the tab's own short word. */
+export function shortSourceFilter(value: string, words: Record<string, string>): string {
+  if (!value) return 'Source';
+  return value.startsWith(IMPORTED) ? tagOf(value) : (words[value] ?? value);
+}
+
+/** A tab's sort: by name A–Z, or by its main value (a spell's level, a creature's CR) lowest or highest first. */
+export type LibrarySort = 'name' | 'up' | 'down';
+export const LIBRARY_SORTS: readonly LibrarySort[] = ['name', 'up', 'down'];
+
+/** `list` sorted as `sort` says, by `value` (null last either way), ties by name. */
+export function sortLibrary<T extends { name: string }>(list: readonly T[], sort: LibrarySort, value: (entry: T) => number | null): T[] {
+  const byName = (a: T, b: T) => a.name.localeCompare(b.name);
+  if (sort === 'name') return [...list].sort(byName);
+  const direction = sort === 'up' ? 1 : -1;
+  return [...list].sort((a, b) => {
+    const x = value(a), y = value(b);
+    if (x === y) return byName(a, b);
+    if (x === null) return 1;
+    if (y === null) return -1;
+    return (x - y) * direction;
+  });
+}
+
 /** "Medium humanoid (goblinoid)" is "Medium humanoid". */
 export const withoutParenthesis = (text: string) => text.replace(/\s*\([^)]*\)/g, '').trim();
 
-/** CR (none for a system without ratings: `rated` false) | size and type. */
+/** A CR the creature does not have: unknown, which is not CR 0. */
+export const NO_CR = 'CR —';
+
+/** CR, NO_CR without one (none for a system without ratings: `rated` false) | size and type. */
 export function creatureLine(c: Pick<CreatureTemplate, 'challengeRating' | 'creatureType' | 'statBlock'>, rated = true): RowLine {
   const type = (c.statBlock as NpcStatBlock | null)?.creatureType ?? c.creatureType ?? '';
-  return { value: rated && c.challengeRating ? `CR ${c.challengeRating}` : '', facts: [withoutParenthesis(type)] };
+  return { value: !rated ? '' : c.challengeRating ? `CR ${c.challengeRating}` : NO_CR, facts: [withoutParenthesis(type)] };
 }
 
 /** A spell's range in brief: "Self (15-foot cone)" is Self, "150 feet" is 150 ft; anything else as written. */
@@ -134,7 +172,7 @@ export function itemSymbol(kind: string, rarity: string | null): { src: string; 
 
 // ── Every value a column may show, measured once for the tab (useLibraryColumns) ──
 
-export const CR_WORDS = CHALLENGE_RATINGS.map((cr) => `CR ${cr}`);
+export const CR_WORDS = [...CHALLENGE_RATINGS.map((cr) => `CR ${cr}`), NO_CR];
 export const LEVEL_WORDS = Array.from({ length: 10 }, (_, level) => levelInWords(level));
 export const KIND_WORDS = ITEM_KINDS.map(capital);
 export const TOKEN_PLANES = ['Material', 'Spirit'];

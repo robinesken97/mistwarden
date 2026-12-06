@@ -331,6 +331,21 @@ describe('Creature template routes', () => {
       expect(names).toContain('Filter Test Anything');
     });
 
+    it('keeps an imported creature with no system recorded in a campaign\'s filtered list', async () => {
+      // A Markdown import from before the parser named 5E stored none; it must not vanish from a 5E campaign.
+      const imported = await prisma.creatureTemplate.create({
+        data: { name: 'Filter Test Imported Hag', source: 'custom:mm', gameSystem: null, statBlock: {} },
+      });
+      try {
+        const res = await gmAgent.get(
+          `/api/campaigns/${campaignId}/creatures?limit=100&search=Filter Test &gameSystem=FIFTH_EDITION`
+        );
+        expect(res.body.creatures.map((c: { name: string }) => c.name)).toContain('Filter Test Imported Hag');
+      } finally {
+        await prisma.creatureTemplate.delete({ where: { id: imported.id } });
+      }
+    });
+
     it('filters to a non-5e system correctly', async () => {
       const res = await gmAgent.get(
         `/api/campaigns/${campaignId}/creatures?limit=100&search=Filter Test &gameSystem=HORROR_D100`
@@ -365,6 +380,94 @@ describe('Creature template routes', () => {
 
       await prisma.creatureTemplate.delete({ where: { id: hidden.id } });
       await cleanupCampaigns([otherCampaign.id]);
+    });
+  });
+
+  describe('GET / — source filter', () => {
+    // The Library's source filter: the campaign's own, the server's, every
+    // import or one import's tag, as each row's source pill names it.
+    let ids: string[] = [];
+    const tagA = `custom:srctest-a-${Date.now()}`;
+    const tagB = `custom:srctest-b-${Date.now()}`;
+
+    beforeAll(async () => {
+      const made = await Promise.all([
+        { name: 'Source Test Own', source: 'custom', campaignId },
+        { name: 'Source Test Server', source: 'custom', campaignId: null },
+        { name: 'Source Test Srd', source: 'srd', campaignId: null },
+        { name: 'Source Test Import A', source: tagA, campaignId: null },
+        { name: 'Source Test Import B', source: tagB, campaignId: null },
+      ].map((data) => prisma.creatureTemplate.create({ data: { ...data, statBlock: commonerStatBlock } })));
+      ids = made.map((c) => c.id);
+    });
+
+    afterAll(async () => {
+      await prisma.creatureTemplate.deleteMany({ where: { id: { in: ids } } });
+    });
+
+    async function list(source: string) {
+      const res = await gmAgent.get(`/api/campaigns/${campaignId}/creatures`).query({ limit: 100, search: 'Source Test ', source });
+      expect(res.status).toBe(200);
+      return res.body as { creatures: Array<{ name: string }>; importedSources: string[] };
+    }
+    const names = async (source: string) => (await list(source)).creatures.map((c) => c.name).sort();
+
+    it('lists the campaign\'s own, the server\'s, every import and one import', async () => {
+      expect(await names('campaign')).toEqual(['Source Test Own']);
+      expect(await names('instance')).toEqual(['Source Test Server']);
+      expect(await names('imported')).toEqual(['Source Test Import A', 'Source Test Import B']);
+      expect(await names(tagB)).toEqual(['Source Test Import B']);
+    });
+
+    it('keeps the stored values working, as the MCP tools send them', async () => {
+      expect(await names('srd')).toEqual(['Source Test Srd']);
+      expect(await names('custom')).toEqual(['Source Test Own', 'Source Test Server']);
+    });
+
+    it('names every import\'s source whatever the page, search or filter', async () => {
+      const { importedSources } = await list('campaign');
+      expect(importedSources).toEqual(expect.arrayContaining([tagA, tagB]));
+      expect(importedSources.every((s) => s.startsWith('custom:'))).toBe(true);
+    });
+  });
+
+  describe('GET / — sort by CR', () => {
+    let ids: string[] = [];
+
+    beforeAll(async () => {
+      const made = await Promise.all(
+        [['Sort Test Ogre', '2'], ['Sort Test Imp', '1/8'], ['Sort Test Adept', '1/2'], ['Sort Test Bat', '1/2'],
+          ['Sort Test Rat', '0'], ['Sort Test Sidekick', null], ['Sort Test Drake', '10']]
+          .map(([name, challengeRating]) => prisma.creatureTemplate.create({ data: { name: name!, challengeRating, source: 'custom', campaignId, statBlock: commonerStatBlock } }))
+      );
+      ids = made.map((c) => c.id);
+    });
+
+    afterAll(async () => {
+      await prisma.creatureTemplate.deleteMany({ where: { id: { in: ids } } });
+    });
+
+    const names = async (query: Record<string, string | number>) => {
+      const res = await gmAgent.get(`/api/campaigns/${campaignId}/creatures`).query({ search: 'Sort Test ', ...query });
+      expect(res.status).toBe(200);
+      return res.body.creatures.map((c: { name: string }) => c.name.replace('Sort Test ', ''));
+    };
+
+    it('sorts fractions as numbers, ties by name, a creature without a CR last', async () => {
+      expect(await names({ sort: 'cr' })).toEqual(['Rat', 'Imp', 'Adept', 'Bat', 'Ogre', 'Drake', 'Sidekick']);
+      expect(await names({ sort: '-cr' })).toEqual(['Drake', 'Ogre', 'Adept', 'Bat', 'Imp', 'Rat', 'Sidekick']);
+      expect(await names({})).toEqual(['Adept', 'Bat', 'Drake', 'Imp', 'Ogre', 'Rat', 'Sidekick']);
+    });
+
+    it('pages the sorted list, with the total of all', async () => {
+      const res = await gmAgent.get(`/api/campaigns/${campaignId}/creatures`).query({ search: 'Sort Test ', sort: 'cr', limit: 2, offset: 2 });
+      expect(res.body.creatures.map((c: { name: string }) => c.name)).toEqual(['Sort Test Adept', 'Sort Test Bat']);
+      expect(res.body.total).toBe(7);
+    });
+
+    it('refuses a sort it does not know', async () => {
+      const res = await gmAgent.get(`/api/campaigns/${campaignId}/creatures?sort=size`);
+      expect(res.status).toBe(400);
     });
   });
 

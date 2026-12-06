@@ -50,6 +50,7 @@ describe('Import from Markdown', () => {
     renderLibrary();
     expect(await screen.findByText('Frost Bloom')).toBeInTheDocument();
     expect(screen.queryByText('Import from Markdown')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Import' })).not.toBeInTheDocument();
   });
 
   it('runs a dry run for an administrator and shows each row of the report', async () => {
@@ -62,7 +63,9 @@ describe('Import from Markdown', () => {
       ],
     });
     renderLibrary();
-    await userEvent.click(await screen.findByText('Import from Markdown'));
+    // Two imports, the SRD's and Markdown, so the button opens a menu of them.
+    await userEvent.click(await screen.findByRole('button', { name: 'Import' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Import from Markdown' }));
 
     await userEvent.upload(screen.getByLabelText('Markdown files'), new File(['### Frost Bloom'], 'spells.md', { type: 'text/markdown' }));
     await userEvent.type(screen.getByLabelText('Source tag'), 'Homebrew');
@@ -81,7 +84,8 @@ describe('an imported spell', () => {
     api.getSpellSeedStatus.mockResolvedValue({ srdCount: 0, seedInProgress: false, canSeed: true });
     api.getCampaignSpell.mockResolvedValue({ ...imported, description: 'Frost bursts.', createdById: null, createdAt: '', updatedAt: '' });
     renderLibrary();
-    expect(await screen.findByText('HOMEBREW')).toBeInTheDocument();
+    // The row's source pill (the source filter lists the tag too).
+    expect(await screen.findByText('HOMEBREW', { selector: '.library-row-source' })).toBeInTheDocument();
     await userEvent.click(screen.getByText('Frost Bloom'));
     expect(await screen.findByText('Frost bursts.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Edit/ })).not.toBeInTheDocument();

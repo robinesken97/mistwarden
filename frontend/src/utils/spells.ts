@@ -30,6 +30,9 @@ export const SPELL_SCOPE_LABELS: Record<SpellScopeName, string> = {
   srd: 'SRD 5.1',
 };
 
+/** A Library source filter's scopes before its imports (LibraryRow's ImportedSourceOptions), on Spells and Creatures. */
+export const FILTER_SCOPES: SpellScopeName[] = ['campaign', 'instance', 'srd'];
+
 const PRECEDENCE: Record<SpellScopeName, number> = { campaign: 0, instance: 1, imported: 2, srd: 3 };
 
 type Resolvable = Pick<SpellSummary, 'name' | 'source' | 'campaignId'> & Partial<Pick<SpellSummary, 'area' | 'element'>>;
@@ -76,6 +79,16 @@ export function withFallbackArea<T extends Resolvable>(spell: T, spells: readonl
 export function areaInWords(area: SpellArea): string {
   const shape = area.shape === 'sphere' ? 'radius' : area.shape === 'cylinder' ? 'radius cylinder' : area.shape;
   return area.shape === 'line' ? `${area.sizeFt} × ${area.widthFt ?? 5} ft. line` : `${area.sizeFt} ft. ${shape}`;
+}
+
+/**
+ * The range filter's kind of a spell's range as stored ("Touch", "Self (15-foot cone)", "30 feet", "Sight"):
+ * touch, self, or ranged for any other. A spell with no range is none of them.
+ */
+export function spellRangeKind(range: string | null | undefined): 'touch' | 'self' | 'ranged' | null {
+  const r = range?.trim().toLowerCase();
+  if (!r) return null;
+  return r.startsWith('touch') ? 'touch' : r.startsWith('self') ? 'self' : 'ranged';
 }
 
 /** "Cantrip", "Level 3". */

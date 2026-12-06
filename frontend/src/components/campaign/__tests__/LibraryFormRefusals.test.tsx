@@ -87,7 +87,7 @@ describe('the Creature Library', () => {
     api.createCreature.mockRejectedValue(refusal(TOO_LARGE));
     render(<CreatureLibrary isOpen onClose={() => {}} />);
     await waitForDialogFocus();
-    await userEvent.click(await screen.findByRole('button', { name: /Create Custom/ }));
+    await userEvent.click(await screen.findByRole('button', { name: 'New creature' }));
     await userEvent.type(screen.getByPlaceholderText('e.g. Hobgoblin'), 'Hobgoblin');
     await userEvent.click(screen.getByRole('button', { name: 'Create Creature' }));
     expect(await screen.findByText(TOO_LARGE)).toBeTruthy();

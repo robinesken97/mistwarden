@@ -180,7 +180,7 @@ Once your map is in the asset library:
 
 1. Inside your campaign, open the **Scenes** tab (on a phone **⋯ › Scenes**)
 2. The **Scenes** panel opens. On a wide screen it sits in the left panel slot beside the tab column with the **Scenes** tab lit; **×** returns you to the tab that was open. On a phone it opens as a sheet
-3. Click **Create scene**, then **From a map picture**, pick your uploaded image (or click **Upload New** to add one, choosing where it goes as below) and check the grid settings. Or choose **Blank scene** to draw one in Mistwarden (see [Drawing a map](#drawing-a-map)), or **From template ›** to start from a [scene template](#scene-templates)
+3. Click **+** (**Create scene**) beside the scene search, choose **Use a picture**, pick your uploaded image (or click **Upload New** to add one, choosing where it goes as below) and check the grid settings. Or choose **Draw a map** to draw one in Mistwarden (see [Drawing a map](#drawing-a-map)), or use **Use template** on the **Templates** tab to start from a [scene template](#scene-templates)
 4. The scene is now available to switch to at any time
 
 **Where an Upload New picture goes.** The upload window offers two places for the map picture, and for the spirit layer picture, with a line under each saying what it means. **Personal** is selected at first.
@@ -246,8 +246,8 @@ No map ready for the scene? Draw one in Mistwarden: a room or a clearing sketche
 
 **Making one**
 
-1. Open the **Scenes** tab and click **Create scene**.
-2. Choose **Blank scene**.
+1. Open the **Scenes** tab and click **+** (**Create scene**) beside the search.
+2. Choose **Draw a map**.
 3. Fill in the map's name, its **Width** and **Height** in grid squares, its **Detail (pixels per square)** (70 at first), the **Grid Settings**, and a **Background colour**: parchment at first, one of the colours offered, or any colour with **Another colour**.
 4. Click **Create scene**. Mistwarden puts a blank picture of that colour in the campaign's Asset Library, and opens the new map on your screen only, as **Open to prepare** does (see [Preparing a map while the table plays](#preparing-a-map-while-the-table-plays)), with **Mapmaker** on (below). Your players stay where they are. When it is ready, click **Bring everyone here** on the banner, or **Set active** in the Scenes panel.
 
@@ -308,7 +308,7 @@ Undo keeps up to 50 changes. It keeps only the part of the picture each change t
 **To keep the picture as it was**, or to give another map a copy of its own before you paint, make the copy first:
 
 1. Download the picture: in the Asset Library, click **Download** on the map's **Drawn map** picture, or in Mapmaker, click **Download picture** before you paint anything. Your browser saves it as a PNG file.
-2. Upload it as a new picture: in the Asset Library, click **Upload Asset**, choose **Map** and **Campaign**, and pick the file. Or, to start a new map on it, use **Upload New** under **Create scene › From a map picture**. It shows in the Asset Library as an ordinary map picture.
+2. Upload it as a new picture: in the Asset Library, click **Upload Asset**, choose **Map** and **Campaign**, and pick the file. Or, to start a new map on it, use **Upload New** under **Create scene** (**+**) **› Use a picture**. It shows in the Asset Library as an ordinary map picture.
 3. If it is for another map, pick the uploaded picture for that map in **Edit scene**.
 
 An uploaded picture is never painted over, so the copy stays as it is. (Mapmaker is not offered on it; mark it up with **Draw**.)
@@ -402,11 +402,11 @@ To make one, open the **⋯** menu on the scene's card in the Scenes panel and c
 
 ### Scene templates
 
-A scene template is a map you keep to make scenes from: an inn, a crossroads, a cave you use again and again. In the Scenes panel, choose **Save as template…** in a scene's **⋯** menu (the dialog has the same shape as **Duplicate scene**, and the name starts as the scene's name) and a copy is kept as a template of this campaign. Templates are listed in the panel's **Templates (n)** tab, beside **Scenes**. A template's card has one button, **Use template**, which makes a fresh scene copy and opens it to prepare. You can also pick one under **Create scene › From template ›** (it reads **No templates yet** when there are none). A template's **⋯** menu has **Edit…**, **Duplicate…** (the copy stays a template) and **Delete…**. Through the API: save any map as a template (`POST /api/campaigns/:id/maps/:mapId/save-as-template`, or the MCP server's `save_scene_as_template`) and make a scene from it whenever you need one (`.../create-from-template`, or `create_scene_from_template`); both copy as duplicating does, and keep the name, adding "(copy)" only when it is taken. A template is never shown to your players: it cannot be made the active map (making it active is refused), and nothing of it reaches them. Your campaign export keeps your templates as templates.
+A scene template is a map you keep to make scenes from: an inn, a crossroads, a cave you use again and again. In the Scenes panel, choose **Save as template…** in a scene's **⋯** menu (the dialog has the same shape as **Duplicate scene**, and the name starts as the scene's name) and a copy is kept as a template of this campaign. Templates are listed in the panel's **Templates (n)** tab, beside **Scenes**. A template's card has one button, **Use template**, which makes a fresh scene copy and opens it to prepare. A template's **⋯** menu has **Edit…**, **Duplicate…** (the copy stays a template) and **Delete…**. Through the API: save any map as a template (`POST /api/campaigns/:id/maps/:mapId/save-as-template`, or the MCP server's `save_scene_as_template`) and make a scene from it whenever you need one (`.../create-from-template`, or `create_scene_from_template`); both copy as duplicating does, and keep the name, adding "(copy)" only when it is taken. A template is never shown to your players: it cannot be made the active map (making it active is refused), and nothing of it reaches them. Your campaign export keeps your templates as templates.
 
 ### Folders and search
 
-In the Scenes panel, **Move to folder…** in a scene's or template's **⋯** menu files it in a folder: pick one of the folders shown or type a new one. A `/` puts a folder inside another ("Act I/Arc C"), at most four deep; an empty name is the top level. Folders open and shut with a click on their row, and this device remembers which are shut. **Move up** and **Move down** in a scene's menu, or a folder's own **⋯** menu, change the order; a scene never moved stays where its name falls ("Room 2" before "Room 10"). The search field at the top finds scenes, or templates on the **Templates** tab, by name, inside folders too, and shows each one's folder. Players never see your folders.
+In the Scenes panel, **Move to folder…** in a scene's or template's **⋯** menu files it in a folder: pick one of the folders shown or type a new one. A `/` puts a folder inside another ("Act I/Arc C"), at most four deep; an empty name is the top level. Folders open and shut with a click on their row, and this device remembers which are shut. **Move up** and **Move down** in a scene's menu, or a folder's own **⋯** menu, change the order; a scene never moved stays where its name falls ("Room 2" before "Room 10"). The search field at the top finds scenes, or templates on the **Templates** tab, by name, inside folders too, and shows each one's folder. Scenes in no folder come first, under **No folder** where folders or pinned scenes stand beside them. The **All scenes** button beside the search (a folder icon, a list icon while on) shows every scene once in one list by name instead, each with its folder, and this device remembers the choice; moving scenes is for the folder view, so their **⋯** menus leave it out there. Players never see your folders.
 
 Your notes have folders of the same kind: choose one with **Folder** in the Notes panel, and **Choose a note…** lists that folder. A note's **⋯** menu moves it.
 
@@ -642,7 +642,7 @@ Choose **Library › Creatures** (on a phone **⋯ › Creatures**) to open the 
 
 ### SRD Creature Seeding
 
-The first time you open the Creature Library on a new server, it may be empty. An administrator clicks **Import 5E SRD** to fetch the full 5E SRD bestiary from Open5e. This is a one-time operation that populates the library with hundreds of ready-to-use creatures, for every campaign on the server.
+The first time you open the Creature Library on a new server, it may be empty. An administrator clicks the import button beside the search (**Import 5E SRD**) to fetch the full 5E SRD bestiary from Open5e. This is a one-time operation that populates the library with hundreds of ready-to-use creatures, for every campaign on the server.
 
 **Only an administrator can run the import**, because every campaign on the server shares what it adds. If you are a GM but not an administrator, the empty library says so instead of offering the button: ask your server's administrator to open the Creature Library in any campaign of theirs and import the creatures, and they appear in yours too.
 
@@ -654,7 +654,7 @@ The first time you open the Creature Library on a new server, it may be empty. A
 
 ### Importing Stat Blocks from Markdown
 
-An administrator can add creatures to every campaign's library from Markdown files of 5e-style stat blocks, such as your own homebrew notes. Open the Creature Library in any campaign and expand **Import from Markdown**:
+An administrator can add creatures to every campaign's library from Markdown files of 5e-style stat blocks, such as your own homebrew notes. Open the Creature Library in any campaign and choose **Import from Markdown** with the import button beside the search:
 
 1. Pick one or more `.md` files, give a **Source tag** (lower-case letters, digits and dashes, such as `homebrew`) and, if only part of a file holds checked stat blocks, the heading they are under in **Only under heading** (for example `## Checked Blocks`).
 2. Click **Dry run**. Nothing is stored; the report lists every block with its line: **Imported**, **Updated** (one of that tag and name is stored already), **Skipped** with the reason, or **Refused** with each reason, and the warnings for what a stat block has no place for. It also counts the file's **Armor Class** lines, one for each creature imported, updated or refused.
@@ -674,10 +674,9 @@ The library supports:
 - **Search** — Type in the search bar to filter by creature name
 - **Source filter** — **SRD 5.1** for imported creatures, or **Custom / Homebrew** for your own
 - **Challenge Rating filter** — Narrow down by CR
-- **Game system filter** — Defaults to your campaign's own system, so a Horror d100 table isn't scrolling past the 5E SRD's 300 monsters. Switch it to **All game systems** to browse everything — useful when you want to adapt a stat block from another system. Creatures saved without a system recorded always appear, whichever way this is set
 - **Pagination** — Results load in pages; scroll down and click **Load More** to fetch additional creatures
 
-> **Library looks empty in a non-5E campaign?** Only 5E ships SRD content, and the library defaults to your campaign's system. The empty state offers a one-click switch to **All game systems**.
+The library lists your campaign's game system's creatures, and those with no system recorded; no other system's are offered. A campaign with no game system set lists every creature.
 
 ### Favorites
 
@@ -701,7 +700,7 @@ Click any creature in the library to expand its details, then click **Place on M
 
 ### Creating Custom Creatures
 
-Click **Create Custom** at the top of the Creature Library to create a custom creature template. On a screen narrower than 1,024 pixels, such as a phone or most tablets held upright, the form opens in place of the list, and **Back to the list** at its top, **Cancel** or saving takes you back to the list; on a wider screen it opens under the list. **Edit** on a custom creature opens the same form. Fill in:
+Click **+** (**New creature**) beside the search at the top of the Creature Library to create a custom creature template. On a screen narrower than 1,024 pixels, such as a phone or most tablets held upright, the form opens in place of the list, and **Back to the list** at its top, **Cancel** or saving takes you back to the list; on a wider screen it opens under the list. **Edit** on a custom creature opens the same form. Fill in:
 
 - **Name** — Required
 - **Stat Block** — The creature's combat stats (AC, speed, ability scores, attacks, etc.)
@@ -835,14 +834,14 @@ The Spell Library lists the spells a campaign can use, each with its level, scho
 
 Each row shows the spell's level (or **Cantrip**) and range (**Touch**, **Self** or so many ft), its school as a coloured pill, with a symbol for it; the rest shows when you open it. It holds four kinds of spell, each marked in the list by a source pill on the right, except the campaign's own:
 
-- **SRD 5.1** (pill **SRD**): the spells of the System Reference Document 5.1, which an administrator imports with **Import SRD spells**, once, for every campaign on the server. The server fetches them from Open5e and reads each spell's area from its own text (a "20-foot-radius sphere", a "line 100 feet long and 5 feet wide"). A spell whose text names no area clearly, such as one that only makes light, gets none; give a campaign spell of the same name an area if you want one. Running the import again adds no spell twice and brings the stored ones up to date. They cannot be edited.
+- **SRD 5.1** (pill **SRD**): the spells of the System Reference Document 5.1, which an administrator imports with **Import SRD spells** (the import button beside the search), once, for every campaign on the server. The server fetches them from Open5e and reads each spell's area from its own text (a "20-foot-radius sphere", a "line 100 feet long and 5 feet wide"). A spell whose text names no area clearly, such as one that only makes light, gets none; give a campaign spell of the same name an area if you want one. Running the import again adds no spell twice and brings the stored ones up to date. They cannot be edited.
 - **Server**: spells an administrator adds for every campaign on the server.
 - **Imported**, marked with its source tag in capitals: spells an administrator imports from Markdown files for every campaign on the server (see below). Players see everything of one but its description, which they are told is available to the GM; you and an administrator read it in full. They cannot be edited, only imported again, and no campaign export carries them.
-- **Campaign** (no pill): spells you add with **New spell**, for this campaign only. Open one in the list to **Edit** or **Delete** it. No other campaign sees them, and a campaign export carries them (the SRD's and the server's stay on the server).
+- **Campaign** (no pill): spells you add with **+** (**New spell**) beside the search, for this campaign only. Open one in the list to **Edit** or **Delete** it. No other campaign sees them, and a campaign export carries them (the SRD's and the server's stay on the server).
 
 Two spells may share a name. Where they do, the campaign's is the one a character sheet uses, then the server's, then an imported one, then the SRD's, so a campaign's own Fireball replaces the SRD's at your table. Where the one used has no area but one of the same name further down the list has (an imported spell whose text names none, beside the SRD's), **Place area** and **From spell…** place that one's area, and its look if the spell used has none.
 
-**Importing spells from Markdown.** An administrator can add spells to every campaign's library from Markdown files of 5e-style spells, such as your own homebrew notes. Open the Spell Library in any campaign and expand **Import from Markdown**:
+**Importing spells from Markdown.** An administrator can add spells to every campaign's library from Markdown files of 5e-style spells, such as your own homebrew notes. Open the Spell Library in any campaign and choose **Import from Markdown** with the import button beside the search:
 
 1. Pick one or more `.md` files and give a **Source tag** (lower-case letters, digits and dashes, such as `homebrew`).
 2. Click **Dry run**. Nothing is stored; the report lists every heading with its line: **Imported**, **Updated** (one of that tag and name is stored already), **Skipped** with the reason, or **Refused** with each reason, and warnings for what was not read. It also counts the file's **Casting Time** lines, one for each spell imported, updated or refused.
@@ -864,7 +863,7 @@ The Item Library holds the items of your campaign: the server's items (which an 
 Each item's row shows its kind and price (in its largest whole coin: **1,500 gp**, **15 sp**), its rarity as a coloured pill (**Mundane** for an ordinary item), and a symbol for its kind ringed in the rarity's colour; a server item carries a source pill after it, **Server** or the import's source tag in capitals, and your own items none. Open an item for its exact cost (in gp, sp and cp), weight and the rest, and *Changed here* for a server item you changed for this campaign or *Hidden from players* for one the players cannot see. Search by name, and filter by source or rarity. Open an item to read its description and act on it:
 
 - **Change for this campaign** (a server item): change its price, or anything else in the form, for this campaign alone; the server's item stays as it is. The item then shows *Changed here* when open, and **Reset to server's** drops your changes again. Saving without a change keeps nothing.
-- **Edit** and **Delete** (your own items), and **New item** above the list: name, type, rarity, value, weight, whether it needs attunement (and by whom), whether it is hidden, and a description.
+- **Edit** and **Delete** (your own items), and **+** (**New item**) beside the search: name, type, rarity, value, weight, whether it needs attunement (and by whom), whether it is hidden, and a description.
 - **Hide from players** and **Show to players**: a hidden item is shown only to you and to a player whose character holds it. Hiding a server item keeps a hidden version of it for this campaign.
 - **Give to character…**: pick a 5E character of the campaign and a quantity; the item is added to its inventory, or the row that already holds it gets more.
 
@@ -882,7 +881,7 @@ Choose **Library › Tokens › Templates** (on a phone **⋯ › Tokens › Tem
 
 There are two ways to create a template:
 
-1. **From the library** — Click **New Template** and fill in the form: name, image, type (NPC/player/object), disposition, display mode, size, HP, notes, and optional stat block. On a screen less than 1,024 pixels wide the form, and the one **Edit template** opens, take the list's place, as in the Creature Library: **Back to the list**, **Cancel** or saving takes you back.
+1. **From the library** — Click **+** (**New Template**) beside the search and fill in the form: name, image, type (NPC/player/object), disposition, display mode, size, HP, notes, and optional stat block. On a screen less than 1,024 pixels wide the form, and the one **Edit template** opens, take the list's place, as in the Creature Library: **Back to the list**, **Cancel** or saving takes you back.
 2. **From the map** — Right-click any token on the map and select **Save as Template**. This captures the token's current image, type, disposition, display mode, size, HP, notes, and stat block.
 
 **Max HP** is the template's hit points. **Show HP Bar** only decides whether players see them, so a monster can have hit points with its bar hidden. Leave Max HP empty for something that has no hit points, such as a chest.
@@ -1620,7 +1619,7 @@ edit, and players see the change straight away without reloading.
 
 ### Importing a Universal VTT file
 
-**Import UVTT** at the top of the Scenes panel takes a `.uvtt`, `.dd2vtt` or
+**Import UVTT**, the import button beside the search at the top of the Scenes panel, takes a `.uvtt`, `.dd2vtt` or
 `.df2vtt` file and makes a map from it: the picture, the walls, the doors and
 any lights, all placed for you. If the file brings lights, the map starts with
 dynamic lighting on; otherwise it starts off, like any new map.

@@ -10,9 +10,9 @@
  * sheet's Place area uses (utils/spells.ts resolveSpellByName).
  */
 
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { BookOpen, Loader2, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import { BookOpen, FileText, Pencil, Search, Trash2 } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import api from '@/services/api';
 import { queryKeys, useCampaignSpellsQuery } from '@/hooks/queries';
@@ -20,15 +20,17 @@ import { apiErrorMessage } from '@/utils/errors';
 import { AREA_ELEMENTS, AREA_LIMITS, AREA_SHAPES, type AreaElement, type AreaShape } from '@/constants/areaLimits';
 import { AREA_ELEMENT_STYLES } from './map/layers/drawAreas';
 import SlideOver, { SlideOverHeader } from '@/components/ui/SlideOver';
-import { Input, Select } from '@/components/ui/Input';
+import { Input } from '@/components/ui/Input';
 import CheckChip from '@/components/ui/CheckChip';
 import NoticeText from '@/components/common/NoticeText';
 import { SRD_ATTRIBUTION, SRD_MODIFIED } from '@/constants/gameContentNotices';
-import { SPELL_SCOPE_LABELS, areaInWords, levelInWords, spellScope, type SpellScopeName } from '@/utils/spells';
-import { LEVEL_WORDS, SCHOOL_WORDS, spellLine, spellSource, spellSymbol, spellType } from '@/utils/libraryRowContent';
-import LibraryRow, { useLibraryColumns } from './LibraryRow';
+import { FILTER_SCOPES, SPELL_SCOPE_LABELS, areaInWords, levelInWords, spellRangeKind, spellScope } from '@/utils/spells';
+import { LEVEL_WORDS, SCHOOL_WORDS, SCOPE_WORDS, shortSourceFilter, sortLibrary, spellLine, spellSource, spellSymbol, spellType } from '@/utils/libraryRowContent';
+import LibraryRow, { FilterSelect, ImportedSourceOptions, LibrarySortButton, useLibraryColumns, useLibrarySort } from './LibraryRow';
 import { SymbolDisc } from './TokenSymbol';
 import SpellMarkdownImport from './SpellMarkdownImport';
+import { LibraryActions, LibraryScroll } from './LibraryScroll';
+import type { MenuAction } from '@/components/ui/menu';
 import type { SpellInput, SpellSummary } from '@/types/spells';
 import { cn } from '@/utils/cn';
 
@@ -41,8 +43,6 @@ const LEVELS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 const SHAPE_LABELS: Record<AreaShape, string> = { sphere: 'Circle', cylinder: 'Cylinder', cone: 'Cone', line: 'Line', cube: 'Cube' };
 export const ROW = 'touch-target min-h-11 w-full flex items-center gap-2 px-4 py-2 text-left hover:bg-moss-green/5 transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand';
 const SMALL_ACTION = 'touch-target inline-flex items-center gap-1 text-xs text-brand-ink hover:underline transition-colors';
-/** New spell and the SRD import: equal columns across the panel, as the Creature Library's Create Custom row. */
-const PANEL_ACTION = 'touch-target flex min-h-10 pointer-coarse:min-h-11 items-center justify-center gap-1 rounded-ui border border-moss-green/20 px-2 text-xs text-brand-ink hover:bg-moss-green/10 transition-colors disabled:opacity-50';
 
 /** The form's state: text fields as typed, numbers as text until saved. */
 interface Draft {
@@ -100,12 +100,19 @@ function SpellLibraryContent() {
 
   const [search, setSearch] = useState('');
   const [level, setLevel] = useState('');
-  const [source, setSource] = useState<SpellScopeName | ''>('');
+  /** A scope (SpellScopeName), an import's source as stored, or '' for all. */
+  const [source, setSource] = useState('');
+  /** 'touch', 'ranged', or '' for all (Self spells show only there). */
+  const [range, setRange] = useState('');
+  const [sort, nextSort] = useLibrarySort('spells');
   const [openId, setOpenId] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [deleteArmed, setDeleteArmed] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  /** The Markdown import, opened from the "+" at the top of the list. */
+  const [showImport, setShowImport] = useState(false);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
 
   // Read again each time the library opens, so a spell the GM added reaches a player.
   useEffect(() => {
@@ -121,12 +128,19 @@ function SpellLibraryContent() {
   });
   const shown = useMemo(() => {
     const wanted = search.trim().toLowerCase();
-    return spells.filter((s) =>
+    return sortLibrary(spells.filter((s) =>
       (!wanted || s.name.toLowerCase().includes(wanted))
       && (level === '' || s.level === Number(level))
-      && (source === '' || spellScope(s) === source));
-  }, [spells, search, level, source]);
+      && (source === '' || spellScope(s) === source || s.source === source)
+      && (range === '' || spellRangeKind(s.range) === range)), sort, (s) => s.level);
+  }, [spells, search, level, source, range, sort]);
   const mayListSrd = spells.some((s) => s.source === 'srd') || (status.data?.srdCount ?? 0) > 0;
+
+  // The search row's "+" and import: the GM's own spells, or an administrator's for the server; the imports an administrator's.
+  const imports: MenuAction[] = isAdmin ? [
+    { kind: 'command', id: 'srd', label: (status.data?.srdCount ?? 0) > 0 ? 'Update SRD spells' : 'Import SRD spells', icon: BookOpen, run: () => void seed(), busy: { active: busy, label: 'Importing...' } },
+    { kind: 'command', id: 'markdown', label: 'Import from Markdown', icon: FileText, run: () => { setShowImport(true); scrollRef.current?.scrollTo({ top: 0 }); } },
+  ] : [];
 
   const mayEdit = (s: SpellSummary) => (spellScope(s) === 'campaign' ? isGM : spellScope(s) === 'instance' && isAdmin);
   const refresh = () => campaignId && queryClient.invalidateQueries({ queryKey: queryKeys.campaignSpells(campaignId) });
@@ -203,37 +217,40 @@ function SpellLibraryContent() {
       ) : (
         <>
           <div className="px-4 py-3 border-b border-moss-green/10 space-y-2">
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 w-[18px] h-[18px] text-stone-gray" aria-hidden="true" />
-              <Input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search spells..." aria-label="Search spells" className="pl-10 text-sm" />
-            </div>
             <div className="flex gap-2">
-              <Select aria-label="Level" value={level} onChange={(e) => setLevel(e.target.value)} className="text-sm flex-1">
-                <option value="">All levels</option>
-                {LEVELS.map((l) => <option key={l} value={l}>{levelInWords(l)}</option>)}
-              </Select>
-              <Select aria-label="Source" value={source} onChange={(e) => setSource(e.target.value as SpellScopeName | '')} className="text-sm flex-1">
-                <option value="">All sources</option>
-                {(Object.keys(SPELL_SCOPE_LABELS) as SpellScopeName[]).map((k) => <option key={k} value={k}>{SPELL_SCOPE_LABELS[k]}</option>)}
-              </Select>
+              <div className="relative flex-1">
+                <Search className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 w-[18px] h-[18px] text-stone-gray" aria-hidden="true" />
+                <Input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search spells..." aria-label="Search spells" className="pl-10 text-sm" />
+              </div>
+              <LibrarySortButton sort={sort} onNext={nextSort} value="level" />
+              <LibraryActions
+                add={isGM || isAdmin ? { label: 'New spell', run: () => setDraft({ ...EMPTY_DRAFT, scope: isGM ? 'campaign' : 'instance' }) } : undefined}
+                imports={imports}
+              />
             </div>
-            <div className="grid grid-flow-col auto-cols-fr gap-2">
-              {(isGM || isAdmin) && (
-                <button type="button" className={PANEL_ACTION} onClick={() => setDraft({ ...EMPTY_DRAFT, scope: isGM ? 'campaign' : 'instance' })}>
-                  <Plus className="w-3 h-3" aria-hidden="true" /> New spell
-                </button>
-              )}
-              {isAdmin && (
-                <button type="button" className={PANEL_ACTION} onClick={seed} disabled={busy}>
-                  {busy ? <Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" /> : <BookOpen className="w-3 h-3" aria-hidden="true" />}
-                  {(status.data?.srdCount ?? 0) > 0 ? 'Update SRD spells' : 'Import SRD spells'}
-                </button>
-              )}
-            </div>
-            {isAdmin && <SpellMarkdownImport onChanged={() => void refresh()} />}
           </div>
 
-          <div ref={rowsRef} className="library-rows-typed flex-1 overflow-y-auto">
+          <LibraryScroll ref={scrollRef}>
+            <div className="@container flex gap-2 px-4 py-3">
+              <FilterSelect shortBelow="md" aria-label="Level" short={level === '' ? 'Level' : level === '0' ? 'Cantrip' : `Lv ${level}`} value={level} onChange={(e) => setLevel(e.target.value)}>
+                <option value="">All levels</option>
+                {LEVELS.map((l) => <option key={l} value={l}>{levelInWords(l)}</option>)}
+              </FilterSelect>
+              <FilterSelect shortBelow="md" aria-label="Range" short={range === '' ? 'Range' : range === 'touch' ? 'Touch' : 'Ranged'} value={range} onChange={(e) => setRange(e.target.value)}>
+                <option value="">All ranges</option>
+                <option value="touch">Touch</option>
+                <option value="ranged">Ranged</option>
+              </FilterSelect>
+              <FilterSelect shortBelow="md" aria-label="Source" short={shortSourceFilter(source, SCOPE_WORDS)} value={source} onChange={(e) => setSource(e.target.value)}>
+                <option value="">All sources</option>
+                {FILTER_SCOPES.map((k) => <option key={k} value={k}>{SPELL_SCOPE_LABELS[k]}</option>)}
+                <ImportedSourceOptions sources={spells.map((s) => s.source)} />
+              </FilterSelect>
+            </div>
+            {isAdmin && showImport && <div className="px-4 pb-2"><SpellMarkdownImport open onChanged={() => void refresh()} /></div>}
+
+
+          <div ref={rowsRef} className="library-rows-typed border-t border-moss-green/10">
             {spellsQuery.isLoading && <p className="px-4 py-6 text-sm text-stone-gray">Loading spells...</p>}
             {spellsQuery.isError && <p className="px-4 py-6 text-sm text-danger-ink">{apiErrorMessage(spellsQuery.error) ?? 'Could not load the spells.'}</p>}
             {spellsQuery.isSuccess && spells.length === 0 && (
@@ -270,12 +287,13 @@ function SpellLibraryContent() {
             </ul>
           </div>
           {mayListSrd && (
-            // The credit the SRD's CC BY 4.0 licence asks for wherever its material is shown.
+            // The credit the SRD's CC BY 4.0 licence asks for wherever its material is shown: under the list it credits.
             <div className="space-y-1 px-4 py-2 border-t border-moss-green/10">
               <NoticeText text={SRD_ATTRIBUTION} className="text-xs text-ink-muted" />
               <NoticeText text={SRD_MODIFIED} className="text-xs text-ink-muted" />
             </div>
           )}
+          </LibraryScroll>
         </>
       )}
     </>

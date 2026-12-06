@@ -12,6 +12,8 @@ import { requireAuth } from '../middleware/auth';
 import { prisma } from '../config/database';
 import type { Prisma } from '@prisma/client';
 import { seedSrdCreatures, getSrdSeedStatus, SeedSourceError } from '../services/creatureSeed';
+import { IMPORT_SOURCE_PREFIX } from '../services/creatureImport';
+import { parseChallengeRating } from '../utils/rules/fifthEdition';
 import { normalizeAssetUrl } from '../utils/asset-urls';
 import { canReferenceAsset, isTokenPicture } from '../services/permissions';
 import { CreateCreatureSchema, UpdateCreatureSchema } from '../validators/creatures';
@@ -129,6 +131,11 @@ router.get('/', campaignGM, async (req: AuthenticatedRequest, res: Response) => 
       return res.status(400).json({ error: 'Validation Error', message: GAME_SYSTEM_NOT_SUPPORTED });
     }
     const gameSystem = system.value;
+    // The Library's sort: by name (the default), or by CR lowest or highest first.
+    const order = readEnumQuery(req.query.sort, 'sort', CREATURE_SORTS);
+    if (!order.ok) {
+      return res.status(400).json({ error: 'Validation Error', message: order.message });
+    }
 
     const take = Math.min(100, Math.max(1, parseInt(limit, 10) || 50));
     const skip = Math.max(0, parseInt(offset, 10) || 0);
@@ -153,15 +160,26 @@ router.get('/', campaignGM, async (req: AuthenticatedRequest, res: Response) => 
       // Matched as typed: a % or _ in it is not a wildcard.
       where.name = { contains: escapeLikePattern(search), mode: 'insensitive' };
     }
-    if (source) {
+    // The Library's source filter, as its rows name the source (libraryRowContent.ts
+    // creatureSource): the campaign's own, the server's, every import; else one source as stored.
+    if (source === 'campaign') {
+      where.campaignId = campaignId;
+    } else if (source === 'instance') {
+      where.campaignId = null;
+      where.NOT = [{ source: 'srd' }, { source: { startsWith: IMPORT_SOURCE_PREFIX } }];
+    } else if (source === 'imported') {
+      where.campaignId = null;
+      where.source = { startsWith: IMPORT_SOURCE_PREFIX };
+    } else if (source) {
       where.source = source;
     }
     if (cr) {
       where.challengeRating = cr;
     }
 
-    const [templates, total] = await Promise.all([
-      prisma.creatureTemplate.findMany({
+    const byCr = order.value === 'cr' || order.value === '-cr';
+    const [page, total, imported] = await Promise.all([
+      byCr ? pageByChallengeRating(where, order.value === 'cr' ? 1 : -1, skip, take) : prisma.creatureTemplate.findMany({
         where,
         // Same names together, the campaign's own first, then imported
         // (custom:<tag>), then the SRD's: a GM picking by name gets the most
@@ -171,11 +189,19 @@ router.get('/', campaignGM, async (req: AuthenticatedRequest, res: Response) => 
         skip,
       }),
       prisma.creatureTemplate.count({ where }),
+      // Every import's source this campaign may list, whatever the page, search or filter: the filter's entries.
+      prisma.creatureTemplate.findMany({
+        where: { AND: [...scopes, { campaignId: null, source: { startsWith: IMPORT_SOURCE_PREFIX } }] },
+        distinct: ['source'],
+        select: { source: true },
+        orderBy: { source: 'asc' },
+      }),
     ]);
 
     return res.json({
-      creatures: templates,
+      creatures: page,
       total,
+      importedSources: imported.map((c) => c.source),
       limit: take,
       offset: skip,
     });
@@ -184,6 +210,32 @@ router.get('/', campaignGM, async (req: AuthenticatedRequest, res: Response) => 
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to list creature templates' });
   }
 });
+
+const CREATURE_SORTS = ['name', 'cr', '-cr'] as const;
+
+/**
+ * One page of the creatures `where` finds, by challenge rating (`direction`
+ * 1 lowest first, -1 highest first) read as a number, so 1/8 comes before
+ * 1/2 and 1; a creature without a CR last either way, ties by name.
+ * shortcut: sorts every match's id, name and CR in memory (the stored CR is
+ * text); fine for a library of a few thousand, else store the CR as a number.
+ */
+async function pageByChallengeRating(where: Prisma.CreatureTemplateWhereInput, direction: 1 | -1, skip: number, take: number) {
+  const all = await prisma.creatureTemplate.findMany({ where, select: { id: true, name: true, source: true, challengeRating: true } });
+  const rated = all.map((c) => ({ ...c, cr: parseChallengeRating(c.challengeRating) }));
+  rated.sort((a, b) => {
+    if (a.cr !== b.cr) {
+      if (a.cr === null) return 1;
+      if (b.cr === null) return -1;
+      return (a.cr - b.cr) * direction;
+    }
+    return a.name.localeCompare(b.name) || a.source.localeCompare(b.source) || a.id.localeCompare(b.id);
+  });
+  const ids = rated.slice(skip, skip + take).map((c) => c.id);
+  const rows = await prisma.creatureTemplate.findMany({ where: { id: { in: ids } } });
+  // One deleted between the two reads is left out.
+  return ids.flatMap((id) => rows.filter((r) => r.id === id));
+}
 
 /**
  * Whether a template may be used from this campaign.

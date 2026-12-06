@@ -1,10 +1,11 @@
 // Added for Mistwarden on 2026-12-05.
 import { describe, it, expect } from 'vitest';
 import {
-  creatureLine, creatureSource, CR_WORDS, itemLine, itemSource, itemSymbol, itemType, rangeInBrief, RARITY_WORDS, SCHOOL_WORDS, spellLine,
+  creatureLine, creatureSource, CR_WORDS, importedSourceOptions, itemLine, sortLibrary, itemSource, itemSymbol, itemType, rangeInBrief, RARITY_WORDS, SCHOOL_WORDS, SCOPE_WORDS, shortSourceFilter, spellLine,
   spellSource, spellSymbol, spellType, tokenLine,
 } from '../libraryRowContent';
 import type { CreatureTemplate, NpcStatBlock } from '@/types';
+import { parseChallengeRating } from '@/utils/rules/fifthEdition';
 
 const creature = (challengeRating: string | null, creatureType: string | null) =>
   ({ challengeRating, creatureType, statBlock: { creatureType } as NpcStatBlock }) as Pick<CreatureTemplate, 'challengeRating' | 'creatureType' | 'statBlock'>;
@@ -15,9 +16,15 @@ describe("a Library row's line 2", () => {
     expect(creatureLine(creature('10', 'Huge undead (swarm of tiny wisps)'))).toEqual({ value: 'CR 10', facts: ['Huge undead'] });
   });
 
-  it('leaves the CR out for a system without ratings, and for a creature without one', () => {
+  it('leaves the CR out for a system without ratings', () => {
     expect(creatureLine(creature('3', 'Large beast'), false).value).toBe('');
-    expect(creatureLine(creature(null, null))).toEqual({ value: '', facts: [''] });
+    expect(creatureLine(creature(null, 'Medium humanoid'), false).value).toBe('');
+  });
+
+  it('shows an unknown CR as a dash, not as 0, so the CR column keeps its place', () => {
+    expect(creatureLine(creature(null, 'Medium humanoid'))).toEqual({ value: 'CR —', facts: ['Medium humanoid'] });
+    expect(creatureLine(creature('', null))).toEqual({ value: 'CR —', facts: [''] });
+    expect(CR_WORDS).toContain('CR —');
   });
 
   it("reads a spell's range in brief", () => {
@@ -98,5 +105,46 @@ describe("a Library row's symbol", () => {
     for (const src of [...spells, ...items]) expect(src).toBeTruthy();
     expect(itemSymbol('ring', 'rare').ring).toBe(itemType('rare').color);
     expect(spellSymbol('necromancy').ring).toBe(spellType('necromancy')?.color);
+  });
+});
+
+describe("a Library tab's source filter", () => {
+  it('lists each import once, by its tag as the source pill shows it, in order', () => {
+    expect(importedSourceOptions(['custom:xgte', 'srd', 'custom', 'custom:phb', 'custom:xgte', 'custom:grimoire-2'])).toEqual([
+      { value: 'custom:grimoire-2', label: 'GRIMOIRE-2' },
+      { value: 'custom:phb', label: 'PHB' },
+      { value: 'custom:xgte', label: 'XGTE' },
+    ]);
+  });
+
+  it('lists nothing without an import', () => {
+    expect(importedSourceOptions(['srd', 'custom'])).toEqual([]);
+  });
+
+  it("names the choice in a narrow row's short word: Source for none, an import's tag, else the tab's word", () => {
+    expect(['', 'campaign', 'instance', 'srd', 'imported', 'custom:xgte'].map((v) => shortSourceFilter(v, SCOPE_WORDS))).toEqual([
+      'Source', 'Own', 'Server', 'SRD', 'Imports', 'XGTE',
+    ]);
+  });
+});
+
+describe("a Library tab's sort", () => {
+  const spells = [{ name: 'Mind Knot', level: 2 }, { name: 'Kindle Spark', level: 0 }, { name: 'Ember Burst', level: 3 }, { name: 'Hearth Spark', level: 0 }];
+  const names = (list: Array<{ name: string }>) => list.map((e) => e.name);
+
+  it('sorts by name A to Z', () => {
+    expect(names(sortLibrary(spells, 'name', (s) => s.level))).toEqual(['Ember Burst', 'Hearth Spark', 'Kindle Spark', 'Mind Knot']);
+  });
+
+  it('sorts by level, cantrips as 0, both ways, ties by name', () => {
+    expect(names(sortLibrary(spells, 'up', (s) => s.level))).toEqual(['Hearth Spark', 'Kindle Spark', 'Mind Knot', 'Ember Burst']);
+    expect(names(sortLibrary(spells, 'down', (s) => s.level))).toEqual(['Ember Burst', 'Mind Knot', 'Hearth Spark', 'Kindle Spark']);
+  });
+
+  it('sorts fractional CRs as numbers and an unknown CR last, both ways', () => {
+    const creatures = [{ name: 'Ogre', cr: '1' }, { name: 'Sidekick', cr: null }, { name: 'Bat', cr: '1/8' }, { name: 'Imp', cr: '1/2' }, { name: 'Wolf', cr: '1/4' }, { name: 'Rat', cr: '0' }];
+    const cr = (c: { cr: string | null }) => parseChallengeRating(c.cr);
+    expect(names(sortLibrary(creatures, 'up', cr))).toEqual(['Rat', 'Bat', 'Wolf', 'Imp', 'Ogre', 'Sidekick']);
+    expect(names(sortLibrary(creatures, 'down', cr))).toEqual(['Ogre', 'Imp', 'Wolf', 'Bat', 'Rat', 'Sidekick']);
   });
 });

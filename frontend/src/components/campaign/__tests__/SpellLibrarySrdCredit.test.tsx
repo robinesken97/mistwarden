@@ -67,5 +67,6 @@ describe('the SRD credit in the Spell Library', () => {
     expect(await screen.findByText(/An administrator can import the SRD spells/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /New spell/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Import SRD spells/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Import/ })).not.toBeInTheDocument();
   });
 });
