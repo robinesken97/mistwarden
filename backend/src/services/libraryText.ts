@@ -4,8 +4,9 @@
  * the table's, so anyone else gets the row with its description null. One
  * rule for the Spell and the Item Library; loosening it is this file. A
  * campaign's GM may let its members read imported texts
- * (playersReadImportedTexts): today it covers spells only; later class,
- * species, background and feat texts; never creatures or items.
+ * (playersReadImportedTexts): it covers spells and, since 2026-12-06, class
+ * and subclass texts (Mistwarden); later species, background and feat texts;
+ * never creatures or items.
  */
 
 import type { AuthenticatedRequest } from '../middleware/rbac';
@@ -15,7 +16,7 @@ import { IMPORT_SOURCE_PREFIX } from './creatureImport';
 export const readsLibraryText = (req: AuthenticatedRequest): boolean =>
   req.campaignMembership?.role === 'GM' || req.session.platformRole === 'ADMIN';
 
-/** As readsLibraryText, and for a member of a campaign whose GM lets players read imported spells: that campaign's flag alone, from the route's campaignId the member was checked against. */
+/** As readsLibraryText, and for a member of a campaign whose GM lets players read imported texts (spells, classes, subclasses): that campaign's flag alone, from the route's campaignId the member was checked against. */
 export async function readsSpellText(req: AuthenticatedRequest): Promise<boolean> {
   if (readsLibraryText(req)) return true;
   if (!req.campaignMembership) return false;
@@ -29,4 +30,12 @@ export function libraryRowForReader<T extends { source: string; description: str
   readsText: boolean,
 ): T | (Omit<T, 'description'> & { description: null }) {
   return !readsText && row.source.startsWith(IMPORT_SOURCE_PREFIX) ? { ...row, description: null } : row;
+}
+
+/** A class or subclass as this reader may read it: an imported one without its texts, its numbers kept. Added for Mistwarden on 2026-12-06. */
+export function classRowForReader<T extends { source: string; description: string; featureTexts: unknown }>(
+  row: T,
+  readsText: boolean,
+): T | (Omit<T, 'description' | 'featureTexts'> & { description: null; featureTexts: null }) {
+  return !readsText && row.source.startsWith(IMPORT_SOURCE_PREFIX) ? { ...row, description: null, featureTexts: null } : row;
 }

@@ -148,6 +148,8 @@ model User {
   characterTemplates  CharacterTemplate[]    @relation("CharacterTemplateAuthor")
   creatureTemplates   CreatureTemplate[]     @relation("CreatureTemplateAuthor")
   spellTemplates      SpellTemplate[]        @relation("SpellTemplateAuthor")
+  classTemplates      ClassTemplate[]        @relation("ClassTemplateAuthor")
+  subclassTemplates   SubclassTemplate[]     @relation("SubclassTemplateAuthor")
   itemTemplates       ItemTemplate[]         @relation("ItemTemplateAuthor")
   personalNotes       PersonalNote[]
   diceMacros          DiceMacro[]
@@ -282,6 +284,8 @@ model Campaign {
   creatureTemplates  CreatureTemplate[]
   creatureFavorites  CreatureFavorite[]
   spellTemplates     SpellTemplate[]
+  classTemplates     ClassTemplate[]
+  subclassTemplates  SubclassTemplate[]
   itemTemplates      ItemTemplate[]
   tokenTemplates     TokenTemplate[]
   personalNotes      PersonalNote[]
@@ -1007,6 +1011,64 @@ model SpellTemplate {
   @@index([campaignId])
   @@index([source])
   @@index([name])
+  @@index([createdById])
+}
+
+// ============================================
+// CLASS LIBRARY (added for Mistwarden on 2026-12-06)
+// ============================================
+
+/// A class of the class library, scoped as a SpellTemplate is: the seeded SRD
+/// 5.1 classes and the instance's own (campaignId null), and a campaign's own.
+/// The progression (validators/classes.ts ClassProgressionSchema) holds the
+/// numbers and feature names; the texts sit apart, so an imported row's can
+/// be left out for a reader (services/libraryText.ts).
+model ClassTemplate {
+  id           String      @id @default(uuid())
+  name         String
+  /// "srd" for the seeded classes, "custom:<tag>" for one imported from Markdown, "custom" for every other
+  source       String      @default("custom")
+  gameSystem   GameSystem?
+  /// Null for an SRD or instance class, set for a campaign's own
+  campaignId   String?
+  campaign     Campaign?   @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  /// Null for the SRD classes, and once the author's account is deleted
+  createdById  String?
+  createdBy    User?       @relation("ClassTemplateAuthor", fields: [createdById], references: [id], onDelete: SetNull)
+  progression  Json
+  description  String      @default("")
+  /// Feature name to its text
+  featureTexts Json        @default("{}")
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  @@index([campaignId])
+  @@index([source])
+  @@index([name])
+  @@index([createdById])
+}
+
+/// A subclass, tied to its class by name, so a book's subclass can extend the
+/// SRD's class. Scoped and split as ClassTemplate.
+model SubclassTemplate {
+  id           String      @id @default(uuid())
+  name         String
+  className    String
+  source       String      @default("custom")
+  gameSystem   GameSystem?
+  campaignId   String?
+  campaign     Campaign?   @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  createdById  String?
+  createdBy    User?       @relation("SubclassTemplateAuthor", fields: [createdById], references: [id], onDelete: SetNull)
+  progression  Json
+  description  String      @default("")
+  featureTexts Json        @default("{}")
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  @@index([campaignId])
+  @@index([source])
+  @@index([className])
   @@index([createdById])
 }
 

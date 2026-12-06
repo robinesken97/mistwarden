@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (class library)
+- A class library for the coming level-up assistant: classes and subclasses scoped as spells are (SRD, the server's own, a campaign's own). An administrator imports the twelve SRD 5.1 classes with one SRD subclass each from Open5e (`POST /api/classes/seed`); a class's numbers and feature names come from its own table, its texts from its headings. A campaign's members read them (`GET /api/campaigns/:id/classes`, `/classes/:classId`); an imported class's texts follow the campaign's switch for imported texts, its numbers are always shown. No interface yet; migration `class_templates`.
+
 ## [1.2.0] - 2026-12-06
 
 Fixes and additions from the first table test of 1.1.0. Upgrading needs no manual step; the database migrations run on start, including `night_picture` and `players_read_imported_texts`.

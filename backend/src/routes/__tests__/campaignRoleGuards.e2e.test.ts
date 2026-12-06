@@ -129,6 +129,8 @@ const ANY_MEMBER = [
   'POST /api/campaigns/:campaignId/youtube/lookup',
   'GET /api/campaigns/:campaignId',
   'GET /api/campaigns/:campaignId/characters',
+  'GET /api/campaigns/:campaignId/classes',
+  'GET /api/campaigns/:campaignId/classes/:classId',
   'GET /api/campaigns/:campaignId/messages',
   'GET /api/campaigns/:campaignId/dice-rolls',
   'GET /api/campaigns/:campaignId/notes',
