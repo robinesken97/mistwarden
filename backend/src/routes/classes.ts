@@ -15,6 +15,8 @@ import { seedSrdClasses, getClassSeedStatus } from '../services/classSeed';
 import { seedSrdCharacterOptions, getCharacterOptionSeedStatus } from '../services/characterOptionSeed';
 import { SeedSourceError } from '../services/creatureSeed';
 import logger from '../utils/logger';
+import { importClasses, deleteImportedClasses } from '../services/classImport';
+import type { ImportOutcome } from '../services/creatureImport';
 
 const router = Router();
 
@@ -59,5 +61,23 @@ router.post('/seed', adminOnly, async (_req: AuthenticatedRequest, res: Response
     seedInProgress = false;
   }
 });
+
+/** Send an import's outcome, or a 500 for what went wrong in the server. */
+async function send(res: Response, write: () => Promise<ImportOutcome>, failure: string): Promise<void> {
+  try {
+    const outcome = await write();
+    res.status(outcome.status).json(outcome.body);
+  } catch (error) {
+    logger.error(`${failure}:`, error);
+    res.status(500).json({ error: 'Internal Server Error', message: failure });
+  }
+}
+
+// A book's classes and subclasses, converted to the library's JSON shape, under a source tag (custom:<tag>), with a dry run.
+router.post('/import', adminOnly, (req: AuthenticatedRequest, res: Response) =>
+  send(res, () => importClasses(req.body), 'Failed to import the classes'));
+
+router.delete('/imported/:sourceTag', adminOnly, (req: AuthenticatedRequest, res: Response) =>
+  send(res, () => deleteImportedClasses(req.params.sourceTag), 'Failed to delete the imported classes'));
 
 export default router;

@@ -136,6 +136,8 @@ const TESTED: Record<string, string> = {
   'DELETE /api/spells/:spellId': 'routes/__tests__/spells.e2e.test.ts',
   'GET /api/classes/seed/status': 'routes/__tests__/classes.e2e.test.ts',
   'POST /api/classes/seed': 'routes/__tests__/classes.e2e.test.ts',
+  'POST /api/classes/import': 'routes/__tests__/classImport.e2e.test.ts',
+  'DELETE /api/classes/imported/:sourceTag': 'routes/__tests__/classImport.e2e.test.ts',
   'GET /api/campaigns/:campaignId/classes': 'routes/__tests__/classes.e2e.test.ts',
   'GET /api/campaigns/:campaignId/classes/:classId': 'routes/__tests__/classes.e2e.test.ts',
   'GET /api/campaigns/:campaignId/character-options': 'routes/__tests__/classes.e2e.test.ts',
