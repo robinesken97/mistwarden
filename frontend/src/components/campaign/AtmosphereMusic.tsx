@@ -10,7 +10,7 @@
 // players while the GM allows it, add to it with Play next and Add to end.
 // ============================================
 
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { ArrowDown, ArrowUp, Check, Ellipsis, GripVertical, Library, Link, ListEnd, ListMusic, ListPlus, ListStart, Music, Pause, Square, Pencil, Play, Plus, Repeat, Shuffle, SkipBack, SkipForward, SquarePlay, Trash2, Users, Volume2, Waves, X } from 'lucide-react';
 import { useAtmosphereStore } from '@/stores/atmosphereStore';
 import { useWebSocket } from '@/contexts/WebSocketContext';
@@ -31,6 +31,8 @@ import { AssetScope } from '@/types';
 import type { Asset, AtmospherePlaylist, AtmosphereQueueItem, NowPlaying } from '@/types';
 
 const DEFAULT_CROSSFADE = 4;
+/** How far an arrow key moves the seek bar (s). */
+const SEEK_STEP = 5;
 const LINE = 'border-ink/15';
 
 /** The card's second line: where the track comes from, and how far along the list. */
@@ -84,6 +86,20 @@ export function NowPlayingCard({ moodName = null, readOnly = false }: { moodName
     el.addEventListener('change', () => sendVolume.current(parseFloat(el.value)));
   }, []);
 
+  // The seek bar, the same way: the time dragged to shows at once and is
+  // sent once, when let go; it stays shown until the table's start moves.
+  const [seekTarget, setSeekTarget] = useState<number | null>(null);
+  useEffect(() => setSeekTarget(null), [state?.startedAt]);
+  const sendSeek = useRef<(v: number) => void>(() => {});
+  sendSeek.current = (value) => {
+    setSeekTarget(value);
+    socket?.emitAtmosphereControl({ action: 'seek', value });
+  };
+  const seekSlider = useCallback((el: HTMLInputElement | null) => {
+    if (!el) return;
+    el.addEventListener('change', () => sendSeek.current(parseFloat(el.value)));
+  }, []);
+
   if (!state || !item) {
     return (
       <div className={cn('flex items-center gap-u12 rounded-2xl border p-3.5 text-sm text-ink-secondary', LINE)}>
@@ -94,8 +110,14 @@ export function NowPlayingCard({ moodName = null, readOnly = false }: { moodName
   }
 
   const duration = state.duration ?? durations[item] ?? null;
-  const position = positionSeconds(state, clockOffset, now, duration);
+  const position = seekTarget ?? positionSeconds(state, clockOffset, now, duration);
   const share = duration ? Math.min(1, position / duration) : 0;
+  const seekKey = (e: KeyboardEvent<HTMLInputElement>) => {
+    const step = { ArrowLeft: -SEEK_STEP, ArrowDown: -SEEK_STEP, ArrowRight: SEEK_STEP, ArrowUp: SEEK_STEP }[e.key];
+    if (step === undefined || !duration) return;
+    e.preventDefault();
+    sendSeek.current(Math.min(duration, Math.max(0, position + step)));
+  };
   const control = (action: 'pause' | 'resume' | 'next' | 'previous' | 'stop') => socket?.emitAtmosphereControl({ action });
   const crossfadeOn = state.crossfadeSeconds > 0;
 
@@ -122,17 +144,33 @@ export function NowPlayingCard({ moodName = null, readOnly = false }: { moodName
         </div>
       </div>
 
-      <div
-        role="progressbar"
-        aria-label="Track position"
-        aria-valuemin={0}
-        aria-valuemax={Math.round(duration ?? 0)}
-        aria-valuenow={Math.round(position)}
-        className="mt-3.5 mb-1 h-1 overflow-hidden rounded bg-ink/15"
-      >
-        <div className="h-full bg-brand" style={{ width: `${share * 100}%` }} />
-      </div>
-      <div className="flex justify-between text-[11px] tabular-nums text-ink-secondary">
+      {readOnly || !duration ? (
+        <div
+          role="progressbar"
+          aria-label="Track position"
+          aria-valuemin={0}
+          aria-valuemax={Math.round(duration ?? 0)}
+          aria-valuenow={Math.round(position)}
+          className="mt-3.5 mb-1 h-1 overflow-hidden rounded bg-ink/15"
+        >
+          <div className="h-full bg-brand" style={{ width: `${share * 100}%` }} />
+        </div>
+      ) : (
+        // The 44 px hit area overlaps the rows above and below; the 4 px track sits where the bar was.
+        // The margins are the wrapper's: .card-slider sets its own to 0.
+        <div className="relative -mt-1.5 -mb-4">
+        <input
+          type="range" min={0} max={duration} step={1} ref={seekSlider} value={Math.min(position, duration)}
+          onChange={(e) => setSeekTarget(parseFloat(e.target.value))}
+          onKeyDown={seekKey}
+          aria-label="Seek"
+          aria-valuetext={`${formatTime(position)} of ${formatTime(duration)}`}
+          className="seek-slider card-slider block h-11 w-full cursor-pointer"
+          style={{ '--fill': `${share * 100}%` } as CSSProperties}
+        />
+        </div>
+      )}
+      <div className="pointer-events-none flex justify-between text-[11px] tabular-nums text-ink-secondary">
         <span>{formatTime(position)}</span>
         <span>{duration ? formatTime(duration) : '–:––'}</span>
       </div>

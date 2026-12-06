@@ -23,6 +23,8 @@ const SWITCH_FADE = 0.4;
 /** A track that starts plays up from silence over this long (s). */
 const FADE_IN = 0.5;
 const HAVE_METADATA = 1;
+/** How close a page is placed when the GM moved the table (s). */
+const SEEK_SECONDS = 0.5;
 
 /** A tenth of a second of silence (8-bit, 8 kHz, mono WAV), to play in the tap that unlocks an empty element. */
 export const SILENT_WAV = (() => {
@@ -67,6 +69,8 @@ export class AtmosphereEngine {
   private clockOffset = 0;
   /** The track the crossfade is fading in, while it does. */
   private crossfadingTo: string | null = null;
+  /** The track and table start this page was last placed for; another start of that track is the GM moving it (a seek, a resume). */
+  private placedFor: { assetId: string; startedAt: number } | null = null;
   private reported = '';
   private blocked = false;
   private readonly now: () => number;
@@ -214,6 +218,12 @@ export class AtmosphereEngine {
     if (this.crossfadingTo === s.assetId) this.crossfadingTo = null;
     c.el.loop = s.loop;
 
+    // A seek during a crossfade cuts it short: this track plays on from there, the next one waits.
+    if (this.crossfadingTo && this.crossfadingTo !== s.assetId && s.startedAt !== this.placedFor?.startedAt) {
+      this.crossfadingTo = null;
+      this.unload(this.channels[1 - this.active]);
+    }
+
     if (s.pausedAt !== null) {
       // A crossfade cut short by the pause starts again after it.
       this.crossfadingTo = null;
@@ -242,8 +252,12 @@ export class AtmosphereEngine {
       this.report(s);
       return false;
     }
+    // Moved by the GM: placed closely, not left within the drift. A new
+    // track (one a crossfade started, too) keeps the drift.
+    const moved = this.placedFor?.assetId === s.assetId && this.placedFor.startedAt !== s.startedAt;
+    this.placedFor = { assetId: s.assetId!, startedAt: s.startedAt };
     // Before the metadata this sets where it starts; after, it seeks.
-    if (c.el.readyState < HAVE_METADATA || needsSeek(c.el.currentTime, expected)) {
+    if (c.el.readyState < HAVE_METADATA || needsSeek(c.el.currentTime, expected, moved ? SEEK_SECONDS : undefined)) {
       try { c.el.currentTime = expected; } catch { /* placed again once it has loaded */ }
     }
     return true;

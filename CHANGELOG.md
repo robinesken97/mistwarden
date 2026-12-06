@@ -9,6 +9,9 @@ Fixes from the first table test of 1.1.0.
 ### Added (stop the music)
 - **Stop and clear queue** on the GM's Now playing card in the Atmosphere panel, while something plays: one press, without asking, stops the music for everyone and empties **Up next**. The mood, the volume and **Players may add** stay as they are, and a player who joins or reloads afterwards hears nothing. New: `atmosphere.control` takes `action: 'stop'` (GM only).
 
+### Added (seek)
+- **Seek** on the GM's Now playing card: the progress bar is a slider. Drag or click it (a 44 px tall touch area), or use the arrow keys (5 s) and Home/End; the time dragged to shows while you drag, and the music jumps there for everyone when you let go. Paused, it moves the paused position. A seek is not a track change, so nothing crossfades, and a crossfade under way when you seek back ends. Players and a track of unknown length keep the plain bar. New: `atmosphere.control` takes `action: 'seek', value: seconds` (GM only).
+
 ### Added (fog undo)
 - **Undo** and **Redo** in the GM tools card's **Fog** tab, and Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z or Ctrl/Cmd+Y while a fog tool is up (with a wall tool up they undo walls, as before; Ctrl/Cmd+Shift+Z now also works there where the browser reports the key as a capital). A step is one box, brush stroke, lasso, **Reveal all** or **Hide all**, and undoing it hides or reveals only the squares that step changed, so a change made meanwhile on another device stays. Up to 50 steps, kept on this page: a map switch, a grid resize or a reload forgets them. Players get an undo as any other fog change. Hiding fog again does not forget what players explored: that ground shows as fog, and greyed again once revealed; **Reset explored areas** forgets it.
 

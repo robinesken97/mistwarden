@@ -12,7 +12,7 @@ import { withinCeiling } from '../shared';
 import { campaignSockets } from '../utils';
 import { activateMood, changeQueue, controlNowPlaying, playPlaylist, playYouTube, retintMood, sendNowPlaying, trackEnded, type ControlAction, type QueueRequest } from '../../services/nowPlaying';
 
-const CONTROL_ACTIONS: readonly ControlAction[] = ['pause', 'resume', 'next', 'previous', 'volume', 'crossfade', 'shuffle', 'stop'];
+const CONTROL_ACTIONS: readonly ControlAction[] = ['pause', 'resume', 'next', 'previous', 'volume', 'crossfade', 'shuffle', 'stop', 'seek'];
 
 /**
  * Tell the campaign's GM sockets how many players hear the music: a player
@@ -96,7 +96,8 @@ export function registerAtmosphereHandlers(io: Server, socket: AuthenticatedSock
    * { action: 'play', playlistId } | { action: 'mood', moodId } (null ends the mood's tint)
    * | { action: 'youtube', videoId, title } (Mistwarden: refused unless the instance has YouTube on)
    * | { action: 'pause' | 'resume' | 'next' | 'previous' } | { action: 'stop' } (stops and clears the queue)
-   * | { action: 'volume', value: 0..1 } | { action: 'crossfade', value: seconds } | { action: 'shuffle', value: boolean }.
+   * | { action: 'volume', value: 0..1 } | { action: 'crossfade', value: seconds } | { action: 'shuffle', value: boolean }
+   * | { action: 'seek', value: seconds } (the same item from there, playing or paused).
    * Answered with atmosphere.state to the room.
    */
   socket.on('atmosphere.control', async (data: { action?: unknown; playlistId?: unknown; moodId?: unknown; value?: unknown; videoId?: unknown; title?: unknown }) => {

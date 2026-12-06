@@ -96,6 +96,17 @@ describe('joining the table', () => {
     expect(a.currentTime).toBe(30);
   });
 
+  it('follows a seek closely: a move of less than the drift is not left alone', () => {
+    const e = engine();
+    e.update(state(), 0);
+    const a = playingOf('a');
+    a.loaded(200);
+    expect(a.currentTime).toBe(30);
+    // The GM seeks a second on: a new start, the same track.
+    e.update(state({ version: 4, startedAt: NOW - 31_000 }), 0);
+    expect(a.currentTime).toBe(31);
+  });
+
   it('says a one-shot has ended, and does not play it, when it joins after the end', () => {
     const e = engine();
     e.update(state({ startedAt: NOW - 300_000 }), 0);
@@ -132,11 +143,11 @@ describe('the crossfade', () => {
     // The server moves the table on, the next track started a crossfade ago:
     // the element already playing it goes on, neither restarted nor moved.
     b.loaded(120);
-    b.currentTime = 3.5;
+    b.currentTime = 2;
     e.update(state({ version: 4, assetId: 'b', nextAssetId: 'a', startedAt: NOW - 4000 }), 0);
     expect(e.current).toBe(b);
     expect(b.plays).toBe(1);
-    expect(b.currentTime).toBe(3.5);
+    expect(b.currentTime).toBe(2);
     await flush();
   });
 
@@ -151,6 +162,35 @@ describe('the crossfade', () => {
     a.fire('ended');
     e.update(state({ version: 4, assetId: 'b', nextAssetId: 'a', startedAt: NOW, crossfadeSeconds: 0 }), 0);
     expect(playingOf('b').plays).toBe(1);
+  });
+
+  it('is cut short by a seek back: the track plays on at full level, the next one waits', () => {
+    vi.useFakeTimers({ now: NOW });
+    const e = new AtmosphereEngine({
+      makeAudio: () => { const a = new FakeAudio(); made.push(a); return a as unknown as HTMLAudioElement; },
+      onEnded,
+      onBlocked,
+    });
+    try {
+      e.update(state(), 0);
+      const a = playingOf('a');
+      a.loaded(100);
+      vi.advanceTimersByTime(1000);
+      a.currentTime = 97;
+      a.fire('timeupdate');
+      expect(playingOf('b').plays).toBe(1);
+
+      // Mid-fade the GM seeks back to 0:20 of the same track.
+      e.update(state({ version: 4, startedAt: Date.now() - 20_000 }), 0);
+      vi.advanceTimersByTime(1000);
+      expect(e.current).toBe(a);
+      expect(a.currentTime).toBe(20);
+      expect(a.volume).toBeCloseTo(0.6);
+      expect(e.idle.paused).toBe(true);
+      expect(e.idle.volume).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('ends a crossfade the table leaves for another track: that track is faded in, not left silent', () => {
