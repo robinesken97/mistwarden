@@ -2921,6 +2921,115 @@ paths:
         '500':
           $ref: '#/components/responses/ServerError'
 
+  /api/campaigns/{campaignId}/characters/overview:
+    get:
+      tags:
+        - Campaigns
+      summary: GM character overview
+      description: >-
+        Every character assigned to a member of the campaign, with its sheet
+        `data` (as read by the caller) and its `levelUpApproved` flag, and
+        the member who owns it in `owner`. Players first, then GMs, then
+        spectators, each by name. Requires the campaign GM role.
+      operationId: getCampaignCharacterOverview
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CampaignId'
+      responses:
+        '200':
+          description: The campaign's characters.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  characters:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string, format: uuid }
+                        name: { type: string }
+                        userId: { type: string, format: uuid }
+                        campaignId: { type: string, format: uuid, nullable: true }
+                        gameSystem: { type: string, nullable: true }
+                        tokenImageUrl: { type: string, nullable: true }
+                        data: { type: object }
+                        levelUpApproved: { type: boolean }
+                        createdAt: { type: string, format: date-time }
+                        updatedAt: { type: string, format: date-time }
+                        owner:
+                          type: object
+                          nullable: true
+                          properties:
+                            id: { type: string, format: uuid }
+                            displayName: { type: string }
+                            avatarUrl: { type: string, nullable: true }
+                            role:
+                              type: string
+                              enum: [GM, PLAYER, SPECTATOR]
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /api/campaigns/{campaignId}/characters/{characterId}/level-up-approval:
+    put:
+      tags:
+        - Campaigns
+      summary: Grant or revoke a level-up approval
+      description: >-
+        Sets the character's `levelUpApproved` flag. It matters only while the
+        campaign's `requireLevelUpApproval` is on: then a player's save that
+        raises the level needs the flag, raises it by one level at most, and
+        clears the flag. The GM is exempt. The campaign receives the updated
+        character. Requires the campaign GM role.
+      operationId: setCharacterLevelUpApproval
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CampaignId'
+        - name: characterId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [approved]
+              properties:
+                approved: { type: boolean }
+      responses:
+        '200':
+          description: The updated character.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  character:
+                    type: object
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: The character is not in this campaign, or its owner has left it.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
   /api/campaigns/{campaignId}/invitable-users:
     get:
       tags:

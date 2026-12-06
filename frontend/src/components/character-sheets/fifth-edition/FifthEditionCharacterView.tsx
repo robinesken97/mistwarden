@@ -79,6 +79,10 @@ interface FifthEditionCharacterViewProps {
   printable?: boolean;
   /** Opens the level-up assistant: for the owner and the GM (Mistwarden, 2026-12-06). */
   onLevelUp?: () => void;
+  /** Disables the Level up button when the campaign requires GM approval and this character is not yet approved. */
+  levelUpDisabled?: boolean;
+  /** Short hint shown beside the disabled Level up button (e.g. "Waiting for your GM"). */
+  levelUpHint?: string;
   /** Takes back the last level-up; offered while the sheet keeps one. */
   onUndoLevelUp?: () => void;
   /**
@@ -91,7 +95,7 @@ interface FifthEditionCharacterViewProps {
   onRest?: (kind: RestKind) => void;
 }
 
-const HEADER_BUTTON = 'flex min-h-11 w-fit items-center gap-2 rounded-[10px] border-2 border-(--sheet-accent) px-3.5 font-semibold text-(--sheet-accent) transition-colors hover:bg-(--sheet-accent-bg) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)';
+const HEADER_BUTTON = 'flex min-h-11 w-fit items-center gap-2 rounded-[10px] border-2 border-(--sheet-accent) px-3.5 font-semibold text-(--sheet-accent) transition-colors hover:bg-(--sheet-accent-bg) disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)';
 
 type TabId = 'overview' | 'combat' | 'spells' | 'inventory' | 'features' | 'bio';
 
@@ -107,7 +111,7 @@ const TABS: SheetTab<TabId>[] = [
 /**
  * FifthEditionCharacterView - Read-only 5E character sheet
  */
-export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps> = ({ character, onEdit, onRoll, rollMode, onSpendHitDie, printable = false, onLevelUp, onUndoLevelUp, onSetFeatureUses, onRest }) => {
+export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps> = ({ character, onEdit, onRoll, rollMode, onSpendHitDie, printable = false, onLevelUp, levelUpDisabled = false, levelUpHint, onUndoLevelUp, onSetFeatureUses, onRest }) => {
   const [activeTab, setActiveTab] = useState<TabId>('overview');
   const sheetTabsId = useId();
   const data = character.data as FifthEditionCharacterData;
@@ -236,12 +240,25 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
               </div>
             )}
             {(onLevelUp || onRest || (onUndoLevelUp && (data.levelUps?.length ?? 0) > 0)) && (
-              <div className="mt-2.5 flex flex-wrap gap-2">
+              <div className="mt-2.5 flex flex-wrap items-center gap-2">
                 {onLevelUp && (
-                  <button type="button" onClick={onLevelUp} className={HEADER_BUTTON}>
-                    <TrendingUp className="w-4 h-4" aria-hidden="true" />
-                    <span>Level up</span>
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={onLevelUp}
+                      disabled={levelUpDisabled}
+                      aria-describedby={levelUpDisabled && levelUpHint ? 'level-up-approval-hint' : undefined}
+                      className={HEADER_BUTTON}
+                    >
+                      <TrendingUp className="w-4 h-4" aria-hidden="true" />
+                      <span>Level up</span>
+                    </button>
+                    {levelUpDisabled && levelUpHint && (
+                      <span id="level-up-approval-hint" className="text-xs font-medium text-ink-muted">
+                        {levelUpHint}
+                      </span>
+                    )}
+                  </>
                 )}
                 {onUndoLevelUp && (data.levelUps?.length ?? 0) > 0 && (
                   <button type="button" onClick={onUndoLevelUp} className={HEADER_BUTTON}>

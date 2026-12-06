@@ -612,6 +612,8 @@ export interface Campaign {
   useCreatureSize?: boolean;
   /** Players read the text of a spell imported from Markdown; off, only the GM and an administrator do. */
   playersReadImportedTexts?: boolean;
+  /** When on, players need GM approval per character before applying a level-up. */
+  requireLevelUpApproval?: boolean;
   /** The user's practice campaign, which its GM can reset; set by the server alone. */
   isPractice?: boolean;
   createdAt: string;
@@ -881,6 +883,15 @@ export interface Character {
    * character. Absent from every other response, live updates included.
    */
   user?: { id: string; displayName: string; avatarUrl: string | null };
+  /** Per-character GM approval flag for Campaign.requireLevelUpApproval. */
+  levelUpApproved?: boolean;
+  /** Included by GET / PUT /api/characters/:id when assigned to a campaign. */
+  campaign?: { id: string; name: string; requireLevelUpApproval?: boolean } | null;
+}
+
+/** A character returned by GET /api/campaigns/:campaignId/characters/overview (GM only). */
+export interface GmOverviewCharacter extends Character {
+  owner: { id: string; displayName: string; avatarUrl: string | null; role: CampaignRole } | null;
 }
 
 /**
@@ -1364,6 +1375,7 @@ export interface UpdateCampaignRequest {
   /** A token placed from a creature takes the stat block's size. */
   useCreatureSize?: boolean;
   playersReadImportedTexts?: boolean;
+  requireLevelUpApproval?: boolean;
 }
 
 // Character
@@ -1714,6 +1726,7 @@ export interface CampaignSettingsUpdatedBroadcast {
   chatCooldownEnabled: boolean;
   chatCooldownSeconds: number;
   playersMayDraw: boolean;
+  requireLevelUpApproval: boolean;
 }
 
 // Atmosphere Events

@@ -1,0 +1,293 @@
+// Added for Mistwarden on 2026-12-06.
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, waitFor, within, act } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { CampaignRole, GameSystem, type GmOverviewCharacter } from '@/types';
+import { useGameStore } from '@/stores/gameStore';
+
+const getCampaignCharacterOverview = vi.fn();
+const updateCharacter = vi.fn();
+const setCharacterLevelUpApproval = vi.fn();
+const showToast = vi.fn();
+
+const socketHandlers: Record<string, (data?: unknown) => void> = {};
+const socket = {
+  on: (event: string, fn: (data?: unknown) => void) => {
+    socketHandlers[event] = fn;
+  },
+  off: vi.fn((event: string) => {
+    delete socketHandlers[event];
+  }),
+};
+
+vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ socket }) }));
+vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast }) }));
+vi.mock('@/services/api', () => {
+  const client = {
+    getCampaignCharacterOverview: (...args: unknown[]) => getCampaignCharacterOverview(...args),
+    updateCharacter: (...args: unknown[]) => updateCharacter(...args),
+    setCharacterLevelUpApproval: (...args: unknown[]) => setCharacterLevelUpApproval(...args),
+  };
+  return { api: client, default: client };
+});
+
+import GmCharacterOverviewModal from '../GmCharacterOverviewModal';
+
+function makeCharacter(overrides: Partial<GmOverviewCharacter> = {}): GmOverviewCharacter {
+  return {
+    id: 'char-1',
+    userId: 'player-1',
+    campaignId: 'camp-1',
+    gameSystem: GameSystem.FIFTH_EDITION,
+    name: 'Bram',
+    tokenImageUrl: null,
+    levelUpApproved: false,
+    createdAt: '2026-12-01T10:00:00.000Z',
+    updatedAt: '2026-12-06T12:00:00.000Z',
+    owner: {
+      id: 'player-1',
+      displayName: 'Alex',
+      avatarUrl: null,
+      role: CampaignRole.PLAYER,
+    },
+    data: {
+      characterName: 'Bram',
+      class: 'Fighter',
+      level: 5,
+      race: 'Human',
+      proficiencyBonus: 3,
+      armorClass: 18,
+      inspiration: false,
+      hp: { current: 36, maximum: 44, temporary: 5 },
+      stats: {
+        strength: { score: 18, modifier: 4 },
+        dexterity: { score: 12, modifier: 1 },
+        constitution: { score: 14, modifier: 2 },
+        intelligence: { score: 10, modifier: 0 },
+        wisdom: { score: 14, modifier: 2 },
+        charisma: { score: 10, modifier: 0 },
+      },
+      skills: {
+        acrobatics: { proficient: false, expertise: false, bonus: 1 },
+        animalHandling: { proficient: false, expertise: false, bonus: 2 },
+        arcana: { proficient: false, expertise: false, bonus: 0 },
+        athletics: { proficient: true, expertise: false, bonus: 7 },
+        deception: { proficient: false, expertise: false, bonus: 0 },
+        history: { proficient: false, expertise: false, bonus: 0 },
+        insight: { proficient: false, expertise: false, bonus: 2 },
+        intimidation: { proficient: false, expertise: false, bonus: 0 },
+        investigation: { proficient: false, expertise: false, bonus: 0 },
+        medicine: { proficient: false, expertise: false, bonus: 2 },
+        nature: { proficient: false, expertise: false, bonus: 0 },
+        perception: { proficient: true, expertise: false, bonus: 5 },
+        performance: { proficient: false, expertise: false, bonus: 0 },
+        persuasion: { proficient: false, expertise: false, bonus: 0 },
+        religion: { proficient: false, expertise: false, bonus: 0 },
+        sleightOfHand: { proficient: false, expertise: false, bonus: 1 },
+        stealth: { proficient: false, expertise: false, bonus: 1 },
+        survival: { proficient: false, expertise: false, bonus: 2 },
+      },
+      hitDice: [{ class: 'Fighter', die: 'd10', maximum: 5, remaining: 3 }],
+      conditions: ['Poisoned'],
+      exhaustionLevel: 2,
+      spellcasting: {
+        slots: {
+          '1': { total: 0, expended: 0 },
+          '2': { total: 0, expended: 0 },
+          '3': { total: 0, expended: 0 },
+          '4': { total: 0, expended: 0 },
+          '5': { total: 0, expended: 0 },
+          '6': { total: 0, expended: 0 },
+          '7': { total: 0, expended: 0 },
+          '8': { total: 0, expended: 0 },
+          '9': { total: 0, expended: 0 },
+        },
+      },
+    },
+    ...overrides,
+  };
+}
+
+function makeWizard(): GmOverviewCharacter {
+  const base = makeCharacter({
+    id: 'char-2',
+    userId: 'player-2',
+    name: 'Mira',
+    owner: { id: 'player-2', displayName: 'Sam', avatarUrl: null, role: CampaignRole.PLAYER },
+  });
+  return {
+    ...base,
+    data: {
+      ...(base.data as Record<string, unknown>),
+      characterName: 'Mira',
+      class: 'Wizard',
+      level: 5,
+      armorClass: 13,
+      inspiration: true,
+      hp: { current: 26, maximum: 26, temporary: 0 },
+      hitDice: [{ class: 'Wizard', die: 'd6', maximum: 5, remaining: 5 }],
+      conditions: [],
+      exhaustionLevel: 0,
+      spellcasting: {
+        ability: 'Intelligence',
+        slots: {
+          '1': { total: 4, expended: 1 },
+          '2': { total: 3, expended: 2 },
+          '3': { total: 2, expended: 0 },
+          '4': { total: 0, expended: 0 },
+          '5': { total: 0, expended: 0 },
+          '6': { total: 0, expended: 0 },
+          '7': { total: 0, expended: 0 },
+          '8': { total: 0, expended: 0 },
+          '9': { total: 0, expended: 0 },
+        },
+      },
+    },
+  };
+}
+
+beforeEach(() => {
+  getCampaignCharacterOverview.mockReset();
+  updateCharacter.mockReset();
+  setCharacterLevelUpApproval.mockReset();
+  showToast.mockReset();
+  useGameStore.getState().clearGameState();
+});
+
+describe('GmCharacterOverviewModal', () => {
+  it('renders character stats, derived passive perception, conditions, exhaustion, hit dice, and only existing spell slot levels', async () => {
+    getCampaignCharacterOverview.mockResolvedValue({
+      characters: [makeCharacter(), makeWizard()],
+    });
+
+    render(
+      <GmCharacterOverviewModal
+        open
+        campaignId="camp-1"
+        requireLevelUpApproval={false}
+        onClose={() => undefined}
+      />,
+    );
+
+    const fighterCard = await screen.findByTestId('overview-card-char-1');
+    expect(within(fighterCard).getByText('Bram')).toBeInTheDocument();
+    expect(within(fighterCard).getByText('Level 5 Fighter · Alex')).toBeInTheDocument();
+    expect(within(fighterCard).getByText('36 / 44')).toBeInTheDocument();
+    expect(within(fighterCard).getByText('+5 temp')).toBeInTheDocument();
+    expect(within(fighterCard).getByText('18')).toBeInTheDocument();
+    // Passive Perception = 10 + (WIS +2 + PB +3) = 15
+    expect(within(fighterCard).getByText('15')).toBeInTheDocument();
+    expect(within(fighterCard).getByText('3 / 5')).toBeInTheDocument();
+    expect(within(fighterCard).getByText('Poisoned')).toBeInTheDocument();
+    expect(within(fighterCard).getByText('Exhaustion 2')).toBeInTheDocument();
+    expect(within(fighterCard).getByText('No spell slots')).toBeInTheDocument();
+    expect(within(fighterCard).getByText('No')).toBeInTheDocument();
+    // Approval button is hidden when campaign setting is off
+    expect(within(fighterCard).queryByRole('button', { name: /approve level-up/i })).toBeNull();
+
+    const wizardCard = screen.getByTestId('overview-card-char-2');
+    expect(within(wizardCard).getByText('Mira')).toBeInTheDocument();
+    expect(within(wizardCard).getByText('Level 5 Wizard · Sam')).toBeInTheDocument();
+    expect(within(wizardCard).getByText('Yes')).toBeInTheDocument();
+    expect(within(wizardCard).getByText('L1')).toBeInTheDocument();
+    expect(within(wizardCard).getByText('3/4')).toBeInTheDocument();
+    expect(within(wizardCard).getByText('L2')).toBeInTheDocument();
+    expect(within(wizardCard).getByText('1/3')).toBeInTheDocument();
+    expect(within(wizardCard).getByText('L3')).toBeInTheDocument();
+    expect(within(wizardCard).getByText('2/2')).toBeInTheDocument();
+    // Levels with total 0 are not rendered
+    expect(within(wizardCard).queryByText('L4')).toBeNull();
+  });
+
+  it('toggles inspiration through the existing character update path', async () => {
+    const user = userEvent.setup();
+    const bram = makeCharacter();
+    getCampaignCharacterOverview.mockResolvedValue({ characters: [bram] });
+    updateCharacter.mockResolvedValue({
+      character: {
+        ...bram,
+        updatedAt: '2026-12-06T12:01:00.000Z',
+        data: { ...(bram.data as Record<string, unknown>), inspiration: true },
+      },
+    });
+
+    render(
+      <GmCharacterOverviewModal
+        open
+        campaignId="camp-1"
+        requireLevelUpApproval={false}
+        onClose={() => undefined}
+      />,
+    );
+
+    const card = await screen.findByTestId('overview-card-char-1');
+    const toggle = within(card).getByRole('button', { name: /give inspiration to bram/i });
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+
+    await user.click(toggle);
+
+    await waitFor(() => expect(updateCharacter).toHaveBeenCalledTimes(1));
+    expect(updateCharacter).toHaveBeenCalledWith('char-1', {
+      data: expect.objectContaining({ inspiration: true }),
+      updatedAt: bram.updatedAt,
+    });
+
+    await waitFor(() => {
+      expect(within(card).getByRole('button', { name: /remove inspiration from bram/i })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+    });
+    expect(within(card).getByText('Yes')).toBeInTheDocument();
+  });
+
+  it('approves level-up when requireLevelUpApproval is on and reflects live socket updates', async () => {
+    const user = userEvent.setup();
+    const bram = makeCharacter();
+    getCampaignCharacterOverview.mockResolvedValue({ characters: [bram] });
+    setCharacterLevelUpApproval.mockResolvedValue({
+      character: { ...bram, levelUpApproved: true },
+    });
+
+    render(
+      <GmCharacterOverviewModal
+        open
+        campaignId="camp-1"
+        requireLevelUpApproval={true}
+        onClose={() => undefined}
+      />,
+    );
+
+    const card = await screen.findByTestId('overview-card-char-1');
+    const approveBtn = within(card).getByRole('button', { name: /approve level-up for bram/i });
+    await user.click(approveBtn);
+
+    await waitFor(() =>
+      expect(setCharacterLevelUpApproval).toHaveBeenCalledWith('camp-1', 'char-1', true),
+    );
+    await waitFor(() =>
+      expect(within(card).getByRole('button', { name: /revoke level-up approval for bram/i })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      ),
+    );
+
+    // Live update from socket clears approval after level-up and updates level
+    act(() => {
+      socketHandlers['character.updated']?.({
+        characterId: 'char-1',
+        character: {
+          ...bram,
+          levelUpApproved: false,
+          data: { ...(bram.data as Record<string, unknown>), level: 6 },
+        },
+      });
+    });
+
+    await waitFor(() => expect(within(card).getByText('Level 6 Fighter · Alex')).toBeInTheDocument());
+    expect(within(card).getByRole('button', { name: /approve level-up for bram/i })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+  });
+});

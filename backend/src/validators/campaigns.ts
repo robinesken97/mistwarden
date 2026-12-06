@@ -132,6 +132,7 @@ export const UpdateCampaignSchema = z.object({
   playersMayDraw: z.boolean({ error: 'playersMayDraw must be true or false' }).optional(),
   useCreatureSize: z.boolean({ error: 'useCreatureSize must be true or false' }).optional(),
   playersReadImportedTexts: z.boolean({ error: 'playersReadImportedTexts must be true or false' }).optional(),
+  requireLevelUpApproval: z.boolean({ error: 'requireLevelUpApproval must be true or false' }).optional(),
 });
 
 export type UpdateCampaignInput = z.infer<typeof UpdateCampaignSchema>;

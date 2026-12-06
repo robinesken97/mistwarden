@@ -43,6 +43,35 @@ import { isHorrorD100, sheetAsRead, sheetAsSent, sheetKeepingConversionRecord } 
 const router = Router();
 
 /**
+ * Whether an incoming 5E character sheet save increases the character's level
+ * or appends a new level-up entry. Used to enforce Campaign.requireLevelUpApproval
+ * and clear Character.levelUpApproved once applied.
+ */
+function totalLevel(sheet: ReturnType<typeof readJsonObject>): number {
+  const level = typeof sheet?.level === 'number' ? sheet.level : 1;
+  const classes = Array.isArray(sheet?.classes) ? sheet.classes : [];
+  const sum = classes.reduce((n: number, c) => {
+    const l = (c as { level?: unknown } | null)?.level;
+    return n + (typeof l === 'number' ? l : 0);
+  }, 0);
+  return Math.max(level, sum);
+}
+
+/** How many levels the incoming sheet adds over the stored one (a new levelUps entry counts as 1). */
+function fifthEditionLevelsGained(storedData: Prisma.JsonValue, nextData: unknown): number {
+  const prev = readJsonObject(storedData);
+  const next = readJsonObject(nextData as Prisma.JsonValue);
+  const prevUps = Array.isArray(prev?.levelUps) ? prev.levelUps.length : 0;
+  const nextUps = Array.isArray(next?.levelUps) ? next.levelUps.length : 0;
+  const gained = totalLevel(next) - totalLevel(prev);
+  return gained > 0 ? gained : nextUps > prevUps ? 1 : 0;
+}
+
+function isFifthEditionLevelUp(storedData: Prisma.JsonValue, nextData: unknown): boolean {
+  return fifthEditionLevelsGained(storedData, nextData) > 0;
+}
+
+/**
  * Tell a campaign's open pages that one of its characters came, went or was
  * deleted; they refetch the roster. Never throws: the change is saved.
  */
@@ -428,6 +457,7 @@ router.get('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
           select: {
             id: true,
             name: true,
+            requireLevelUpApproval: true,
           },
         },
         user: {
@@ -694,7 +724,47 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       name?: string;
       data?: Prisma.InputJsonValue;
       tokenImageUrl?: string | null;
+      levelUpApproved?: boolean;
     } = {};
+
+    // Level-up approval enforcement (Mistwarden, 2026-12-06):
+    // When Campaign.requireLevelUpApproval is on, a player cannot apply a
+    // level-up unless the GM has approved that character. Applying a level-up
+    // always clears the per-character flag. The GM can always level up.
+    const isLevelUp =
+      sheetSystem === 'FIFTH_EDITION' &&
+      data !== undefined &&
+      isFifthEditionLevelUp(character.data, sheetData);
+    let requireApprovalOnWrite = false;
+    if (isLevelUp) {
+      if (!isGm && character.campaignId !== null) {
+        const campaignSettings = await prisma.campaign.findUnique({
+          where: { id: character.campaignId },
+          select: { requireLevelUpApproval: true },
+        });
+        if (campaignSettings?.requireLevelUpApproval) {
+          if (!character.levelUpApproved) {
+            return res.status(403).json({
+              error: 'Forbidden',
+              code: 'LEVEL_UP_APPROVAL_REQUIRED',
+              message: 'Level-up requires GM approval for this character.',
+            });
+          }
+          // One approval buys one level.
+          if (fifthEditionLevelsGained(character.data, sheetData) > 1) {
+            return res.status(403).json({
+              error: 'Forbidden',
+              code: 'LEVEL_UP_ONE_LEVEL_ONLY',
+              message: 'An approval covers one level at a time.',
+            });
+          }
+          requireApprovalOnWrite = true;
+        }
+      }
+      if (character.levelUpApproved) {
+        updateData.levelUpApproved = false;
+      }
+    }
     if (name !== undefined) updateData.name = name;
     // A save by anyone but the GM keeps the GM's Notes as stored,
     // whatever it sent for them.
@@ -755,7 +825,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       if (linkRefusal) return res.status(400).json({ error: 'Validation Error', message: linkRefusal });
     }
 
-    const withCampaign = { campaign: { select: { id: true, name: true } } } as const;
+    const withCampaign = { campaign: { select: { id: true, name: true, requireLevelUpApproval: true } } } as const;
     let updatedCharacter;
     if (loadedAt !== undefined) {
       // Saved only if the character is still the version the caller loaded.
@@ -763,7 +833,11 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       // is caught too. Without it, a sheet open while the GM took hit points
       // put the old number back on its next save.
       const { count } = await prisma.character.updateMany({
-        where: { id, updatedAt: new Date(loadedAt) },
+        where: {
+          id,
+          updatedAt: new Date(loadedAt),
+          ...(requireApprovalOnWrite ? { levelUpApproved: true } : {}),
+        },
         data: updateData,
       });
       if (count === 0) {
@@ -774,20 +848,31 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
         });
       }
       updatedCharacter = await prisma.character.findUniqueOrThrow({ where: { id }, include: withCampaign });
-    } else if (keepsGmNotes || (data !== undefined && isHorrorD100(sheetSystem))) {
+    } else if (keepsGmNotes || (data !== undefined && isHorrorD100(sheetSystem)) || requireApprovalOnWrite) {
       // Saved whatever changed in between, so the GM's notes and the
       // conversion record kept are the ones stored at the moment of the
       // write, under the row's lock: a GM's edit or the conversion of the
       // stored sheet landing after the read above is not put back.
-      updatedCharacter = await prisma.$transaction(async (tx) => {
+      const txResult = await prisma.$transaction(async (tx) => {
         await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${id} FOR UPDATE`;
-        const fresh = await tx.character.findUniqueOrThrow({ where: { id }, select: { data: true } });
+        const fresh = await tx.character.findUniqueOrThrow({ where: { id }, select: { data: true, levelUpApproved: true } });
+        if (requireApprovalOnWrite && !fresh.levelUpApproved) {
+          return null;
+        }
         return tx.character.update({
           where: { id },
           data: data === undefined ? updateData : { ...updateData, data: toJson(sheetToStore(fresh.data)) },
           include: withCampaign,
         });
       });
+      if (!txResult) {
+        return res.status(403).json({
+          error: 'Forbidden',
+          code: 'LEVEL_UP_APPROVAL_REQUIRED',
+          message: 'Level-up requires GM approval for this character.',
+        });
+      }
+      updatedCharacter = txResult;
     } else {
       updatedCharacter = await prisma.character.update({
         where: { id },
@@ -1159,6 +1244,23 @@ router.post('/:id/assign', authenticated, async (req: AuthenticatedRequest, res:
     }
     const ownerId = character.userId;
 
+    // While its campaign requires level-up approval, only that campaign's GM
+    // may move a character out of it: otherwise a player could level it up
+    // outside and assign it back.
+    if (character.campaignId && (unassigning || campaignId !== character.campaignId)) {
+      const current = await prisma.campaign.findUnique({
+        where: { id: character.campaignId },
+        select: { requireLevelUpApproval: true },
+      });
+      if (current?.requireLevelUpApproval && !(await isGmOf(userId, character.campaignId))) {
+        return res.status(403).json({
+          error: 'Forbidden',
+          code: 'LEVEL_UP_APPROVAL_LOCKED',
+          message: 'Only the GM can take this character out of a campaign that requires level-up approval',
+        });
+      }
+    }
+
     // Handle unassignment (campaignId is null, empty string, or undefined)
     if (unassigning) {
       // Out of the campaign the character is in as it stands under its lock,
@@ -1169,7 +1271,7 @@ router.post('/:id/assign', authenticated, async (req: AuthenticatedRequest, res:
         if (leftCampaignId) await removeFromMemberCharacters(tx, ownerId, leftCampaignId, id);
         const updatedCharacter = await tx.character.update({
           where: { id },
-          data: { campaignId: null },
+          data: { campaignId: null, levelUpApproved: false },
           include: {
             campaign: {
               select: {

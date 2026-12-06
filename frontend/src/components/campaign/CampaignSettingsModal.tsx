@@ -98,6 +98,7 @@ export default function CampaignSettingsModal({
   // The same for Creature size from stat block.
   const [creatureSizeShown, setCreatureSizeShown] = useState<boolean | null>(null);
   const [spellTextShown, setSpellTextShown] = useState<boolean | null>(null);
+  const [levelUpApprovalShown, setLevelUpApprovalShown] = useState<boolean | null>(null);
 
   // ── Chat settings ────────────────────────────
   const [chatCooldownEnabled, setChatCooldownEnabled] = useState(false);
@@ -275,6 +276,22 @@ export default function CampaignSettingsModal({
       showToast(apiErrorMessage(err) ?? 'Could not change who reads imported spell texts', 'error');
     } finally {
       setSpellTextShown(null);
+    }
+  };
+
+  const handleRequireLevelUpApproval = async (next: boolean) => {
+    setLevelUpApprovalShown(next);
+    try {
+      await campaignService.updateCampaign(campaign.id, { requireLevelUpApproval: next });
+      await refreshCampaign();
+      showToast(
+        next ? 'Players now need your approval before levelling up' : 'Players can level up freely now',
+        'success'
+      );
+    } catch (err) {
+      showToast(apiErrorMessage(err) ?? 'Could not change level-up approval', 'error');
+    } finally {
+      setLevelUpApprovalShown(null);
     }
   };
 
@@ -579,6 +596,20 @@ export default function CampaignSettingsModal({
                 />
                 <p id="cs-spell-text-help" className="text-xs text-warm-gray mt-1">
                   On, this campaign's players read the description of a spell imported from Markdown in the Spell Library. Off, only you and an administrator do. Imported items and creatures stay yours. Saved at once.
+                </p>
+              </div>
+
+              {/* ── Level-up approval ── */}
+              <div className="pt-4 mt-4 border-t border-moss-green/15">
+                <ChoiceSegments
+                  label="Require GM approval for level-ups"
+                  value={(levelUpApprovalShown ?? campaign.requireLevelUpApproval ?? false) ? 'on' : 'off'}
+                  onChange={(v) => void handleRequireLevelUpApproval(v === 'on')}
+                  options={[['off', 'Off'], ['on', 'On']]}
+                  describedBy="cs-level-up-approval-help"
+                />
+                <p id="cs-level-up-approval-help" className="text-xs text-warm-gray mt-1">
+                  On, players wait until you approve their character in the Party overview before applying a level-up. You can always level up any character. Saved at once.
                 </p>
               </div>
 
