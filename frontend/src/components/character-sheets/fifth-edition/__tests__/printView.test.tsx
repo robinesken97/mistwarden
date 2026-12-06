@@ -1,0 +1,173 @@
+/**
+ * The print view of a 5E character (/characters/:id/print): the sheet and the
+ * spellbook as paper, its page breaks, and spell text only as the server gives
+ * it to this reader. The spells are SRD 5.1 ones plus one invented "imported"
+ * spell whose text the server keeps from a player.
+ */
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter, Route, Routes } from 'react-router';
+import type { SpellSummary, SpellTemplate } from '@/types/spells';
+import type { Character } from '@/types';
+import { fifthEditionCharacter } from './fifthEditionFixture';
+import { FifthEditionCharacterView } from '../FifthEditionCharacterView';
+import { cardText, collectPrintSpells, inPages, CARD_TEXT_MAX } from '@/utils/printSpells';
+import type { FifthEditionCharacterData } from '@/types/game-systems';
+
+const api = vi.hoisted(() => ({
+  listCampaignSpells: vi.fn(),
+  getCampaignSpell: vi.fn(),
+  getServerConfig: vi.fn(),
+}));
+vi.mock('@/services/api', () => ({ api, default: api }));
+const characterService = vi.hoisted(() => ({ getCharacter: vi.fn() }));
+vi.mock('@/services/character.service', () => ({ default: characterService }));
+
+import CharacterPrintPage from '@/pages/CharacterPrintPage';
+
+const summary = (over: Partial<SpellSummary>): SpellSummary => ({
+  id: 'mm', name: 'Magic Missile', source: 'srd', gameSystem: null, campaignId: null, level: 1, school: 'Evocation',
+  castingTime: '1 action', range: '120 feet', components: 'V, S', duration: 'Instantaneous', concentration: false,
+  ritual: false, area: null, element: 'none', updatedAt: '2026-12-01T10:00:00.000Z', ...over,
+});
+const LIBRARY = [
+  summary({}),
+  summary({ id: 'shield', name: 'Shield', castingTime: '1 reaction', range: 'Self', components: 'V, S', duration: '1 round', school: 'Abjuration' }),
+  summary({ id: 'glimmer', name: 'Glimmerweave', source: 'custom:test', level: 2, school: 'Illusion', concentration: true }),
+];
+const TEXT: Record<string, string | null> = {
+  mm: 'You create three glowing darts of magical force.',
+  shield: 'An invisible barrier of magical force appears and protects you.',
+  glimmer: null, // an imported text, kept from this reader
+};
+
+function wizard() {
+  return fifthEditionCharacter({
+    characterName: 'Ilsa',
+    class: 'Wizard',
+    customSkills: [{ name: 'Cartography', ability: 'intelligence', proficient: true }],
+    featuresAndTraits: [{ name: 'Arcane Recovery', description: 'Recover spell slots on a short rest.' }, { name: 'Lucky charm (from a tavern bet)' }],
+    spellcasting: {
+      class: 'Wizard',
+      ability: 'Intelligence',
+      cantrips: ['Fire Bolt', 'Light'],
+      slots: { 1: { total: 2, expended: 0 } },
+      spells: [
+        { name: 'Light', level: 0, prepared: false, ritual: false, concentration: false },
+        { name: 'Magic Missile', level: 1, prepared: true, ritual: false, concentration: false, librarySpellId: 'mm' },
+        { name: 'Shield', level: 1, prepared: false, ritual: false, concentration: false, librarySpellId: 'shield' },
+        { name: 'Glimmerweave', level: 2, prepared: true, ritual: false, concentration: true, librarySpellId: 'glimmer' },
+        { name: 'Homebrew Ward', level: 1, prepared: true, ritual: true, concentration: false },
+      ],
+    },
+  });
+}
+
+function renderPage(search: string, character: Character = { ...wizard(), campaignId: 'c1' }) {
+  characterService.getCharacter.mockResolvedValue(character);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={[`/characters/char-1/print${search}`]}>
+        <Routes><Route path="/characters/:id/print" element={<CharacterPrintPage />} /></Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  api.listCampaignSpells.mockResolvedValue(LIBRARY);
+  api.getCampaignSpell.mockImplementation(async (_c: string, id: string): Promise<SpellTemplate> => ({
+    ...LIBRARY.find((s) => s.id === id)!, description: TEXT[id], createdById: null, createdAt: '2026-12-01T10:00:00.000Z',
+  }));
+});
+
+describe('the spells a spellbook prints', () => {
+  it('takes typed cantrips once, then sorts by level and keeps the sheet order within one', () => {
+    const rows = collectPrintSpells(wizard().data as FifthEditionCharacterData);
+    expect(rows.map((r) => r.name)).toEqual(['Light', 'Fire Bolt', 'Magic Missile', 'Shield', 'Homebrew Ward', 'Glimmerweave']);
+  });
+
+  it('puts nine to a card page and cuts a long text at a word', () => {
+    expect(inPages(Array.from({ length: 19 }, (_, i) => i), 9).map((p) => p.length)).toEqual([9, 9, 1]);
+    const long = 'word '.repeat(400);
+    const cut = cardText(long);
+    expect(cut.cut).toBe(true);
+    expect(cut.text.length).toBeLessThanOrEqual(CARD_TEXT_MAX + 1);
+    expect(cut.text.endsWith('word…')).toBe(true);
+    expect(cardText('Short.')).toEqual({ text: 'Short.', cut: false });
+  });
+});
+
+describe('the print view', () => {
+  it('prints the sheet with what the player typed by hand, each part on its own page', async () => {
+    const { container } = renderPage('?show=sheet');
+    expect(await screen.findByText('Ilsa')).toBeInTheDocument();
+    expect(screen.getByText('Cartography')).toBeInTheDocument();
+    expect(screen.getByText('Lucky charm (from a tavern bet)')).toBeInTheDocument();
+    expect(screen.getByText('Arcane Recovery.')).toBeInTheDocument();
+    expect(screen.getByText('Rope')).toBeInTheDocument();
+    const pages = container.querySelectorAll('section.print-page');
+    expect(pages.length).toBe(2); // no biography written, so no third page
+    pages.forEach((page) => expect(page.getAttribute('data-print-part')).toBe('sheet'));
+    expect(container.querySelectorAll('.print-heading').length).toBeGreaterThan(4);
+    expect(container.querySelector('[data-print-hide]')).not.toBeNull();
+  });
+
+  it('prints the spellbook as cards, nine to a page, a new page for the spellbook', async () => {
+    const { container } = renderPage('?show=both&layout=cards');
+    await waitFor(() => expect(screen.getByRole('button', { name: /print \/ save as pdf/i })).toBeEnabled());
+    const spellbook = container.querySelector('section[data-print-part="spells"]')!;
+    expect(spellbook.classList.contains('print-page')).toBe(true);
+    expect(spellbook.querySelectorAll('.print-card-page').length).toBe(1);
+    const cards = spellbook.querySelectorAll('[data-spell-card]');
+    expect(cards.length).toBe(6);
+    const missile = within(cards[2] as HTMLElement);
+    expect(missile.getByText('Magic Missile')).toBeInTheDocument();
+    expect(missile.getByText('120 feet')).toBeInTheDocument();
+    expect(missile.getByText(TEXT.mm!)).toBeInTheDocument();
+    // Typed by hand: name and flags, no text and no hint.
+    const ward = within(cards[4] as HTMLElement);
+    expect(ward.getByText('Homebrew Ward')).toBeInTheDocument();
+    expect(ward.getByText('ritual')).toBeInTheDocument();
+    expect(ward.queryByText('Text available to the GM')).toBeNull();
+  });
+
+  it('prints a text the server keeps from this reader as a hint, with name and stats', async () => {
+    renderPage('?show=spells&layout=list');
+    const entry = (await screen.findByText('Glimmerweave')).closest('[data-spell-entry]') as HTMLElement;
+    await waitFor(() => expect(within(entry).getByText('Text available to the GM')).toBeInTheDocument());
+    expect(within(entry).getByText(/2nd-level illusion/)).toBeInTheDocument();
+    expect(within(entry).getByText('concentration')).toBeInTheDocument();
+    expect(screen.getByText(TEXT.mm!)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Cantrips' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Level 2' })).toBeInTheDocument();
+    // Read through the campaign's spell endpoints, once per linked spell.
+    expect(api.getCampaignSpell.mock.calls.map((c) => c[1]).sort()).toEqual(['glimmer', 'mm', 'shield']);
+    expect(api.getCampaignSpell.mock.calls.every((c) => c[0] === 'c1')).toBe(true);
+  });
+
+  it('prints a character outside any campaign from the sheet alone', async () => {
+    renderPage('?show=spells&layout=list', { ...wizard(), campaignId: null });
+    expect(await screen.findByText('Magic Missile')).toBeInTheDocument();
+    expect(api.listCampaignSpells).not.toHaveBeenCalled();
+    expect(api.getCampaignSpell).not.toHaveBeenCalled();
+  });
+});
+
+describe('the sheet’s Print / PDF', () => {
+  it('opens the print view in a new tab where the sheet offers it', () => {
+    render(<FifthEditionCharacterView character={wizard()} printable />);
+    const link = screen.getByRole('link', { name: /print \/ pdf/i });
+    expect(link).toHaveAttribute('href', '/characters/char-1/print');
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link.className).toContain('min-h-11');
+  });
+
+  it('is not there unless offered (a template)', () => {
+    render(<FifthEditionCharacterView character={wizard()} />);
+    expect(screen.queryByRole('link', { name: /print \/ pdf/i })).toBeNull();
+  });
+});

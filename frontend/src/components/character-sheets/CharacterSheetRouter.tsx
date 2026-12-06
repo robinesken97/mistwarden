@@ -48,7 +48,8 @@ export const CharacterSheetRouter: React.FC<CharacterSheetRouterProps> = ({
   const renderSheet = () => {
     switch (character.gameSystem) {
       case GameSystem.FIFTH_EDITION:
-        return <FifthEditionSheet {...props} />;
+        // A template's id is no character's: no print view for it.
+        return <FifthEditionSheet {...props} printable={!isTemplate} />;
 
       case GameSystem.FANTASY_D20:
         return <FantasyD20Sheet {...props} />;
