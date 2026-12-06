@@ -10,7 +10,7 @@ Mistwarden is a self-hosted, lean virtual tabletop for tables that meet in perso
 
 ## Screenshots
 
-Every shot shows the built-in practice campaign, whose maps and pictures are Mistwarden's own; the night picture and the music tracks were made for these shots.
+The table shots show the built-in practice campaign, whose maps and pictures are Mistwarden's own; the night picture and the music tracks were made for these shots.
 
 ![The GM's table: the practice courtyard with tokens, spell areas and the Initiative panel](docs/screenshots/map-table.png)
 
@@ -25,7 +25,7 @@ Every shot shows the built-in practice campaign, whose maps and pictures are Mis
 | ![The 5E character sheet, Overview tab](docs/screenshots/character-sheet-5e.png) | ![A tablet in landscape: tab column, Initiative panel and the map](docs/screenshots/tablet-layout.png) |
 | Character sheet | Tablet in landscape, by touch |
 
-<p align="center"><img src="docs/screenshots/phone-layout.png" alt="A phone: the map with the tool rail and the Dice panel docked above the tab bar" width="260" /><br /><em>Phone</em></p>
+<p align="center"><img src="docs/screenshots/dashboard.png" alt="The Dashboard: characters, library, documents, templates, campaigns and the user's own playlists" width="520" /> <img src="docs/screenshots/phone-layout.png" alt="A phone: the map with the tool rail and the Dice panel docked above the tab bar" width="260" /><br /><em>Dashboard with your own playlists · Phone</em></p>
 
 ## Features
 
@@ -50,6 +50,7 @@ Every shot shows the built-in practice campaign, whose maps and pictures are Mis
 ### Music and atmosphere
 - Your own audio (MP3, Ogg, WAV), uploaded for a campaign or for yourself.
 - Playlists with crossfade and shuffle. The server keeps what is playing, so the music goes on when the GM's tab closes, and a late joiner comes in at the same point.
+- **Your own playlists**, made on the Dashboard: each user builds their own, and as GM plays them at the table in every campaign they run.
 - **Up next** queue for the whole table; the GM can let players add tracks.
 - **Moods**: one tap sets the map's tint, the weather and a playlist. Six to start with; make your own.
 - Weather overlays: rain, mist, leaves, sparkles, snow, wind.
