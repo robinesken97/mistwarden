@@ -612,7 +612,7 @@ export async function changeQueue(io: Server, campaignId: string, userId: string
 
 // ── The actions ───────────────────────────────────────────────────
 
-export type ControlAction = 'pause' | 'resume' | 'next' | 'previous' | 'volume' | 'crossfade' | 'shuffle';
+export type ControlAction = 'pause' | 'resume' | 'next' | 'previous' | 'volume' | 'crossfade' | 'shuffle' | 'stop';
 
 /** `notice`: done, with something the GM should know (a mood whose music was not theirs to play). */
 export type ControlOutcome = { ok: true; state: NowPlaying | null; notice?: string } | { ok: false; message: string };
@@ -677,6 +677,10 @@ export async function controlNowPlaying(io: Server, campaignId: string, userId: 
         // A single track or video starts again.
         return { ...mine, startedAt: now, pausedAt: null };
       }
+      case 'stop':
+        // Stop and clear the queue: quiet as after a deleted playlist, with
+        // nothing waiting; the mood, volume and the players' switch stay.
+        return hasItem(cur) || cur.queue.length > 0 ? { ...stopped(cur, userId), queue: [] } : null;
     }
   }));
 }

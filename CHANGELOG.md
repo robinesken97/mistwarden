@@ -6,6 +6,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 Fixes from the first table test of 1.1.0.
 
+### Added (stop the music)
+- **Stop and clear queue** on the GM's Now playing card in the Atmosphere panel, while something plays: one press, without asking, stops the music for everyone and empties **Up next**. The mood, the volume and **Players may add** stay as they are, and a player who joins or reloads afterwards hears nothing. New: `atmosphere.control` takes `action: 'stop'` (GM only).
+
 ### Added (music queue)
 - **Music queue** in the Atmosphere panel: **Up next** under Now playing lists what plays before the playlist, for everyone (players open it as **Music** in the top bar, or in **⋯** on a phone). **Play next** and **Add to end** on your audio (**Queue a track from your audio**) and on a YouTube link's card add a track or video; the GM drags items by their grip to reorder (or uses the arrow keys) and takes them out, and **Next** skips to the next item. An add never cuts what plays: while nothing plays it starts at once, otherwise the queue follows at the end of the track (or at **Next**), and once it is empty the playlist, a mood's too, goes on at its next track. A single track or YouTube video started over a playlist hands back to the playlist at the track and point it left, instead of ending in quiet. **Players may add** (off by default, kept in an export, which leaves the queue itself out) lets players add their own audio and YouTube links, five items each and six adds a minute, and take out their own; the server refuses a player's add while it is off. Players can read only the item playing and the next one. New: socket `atmosphere.queue`; `GET`/`POST /api/campaigns/:campaignId/atmosphere/queue`; `atmosphere.state` carries `queue`, `fromQueue`, `resume` and `playersMayQueue`; `POST …/youtube/lookup` is open to players while the switch is on; MCP tools `get_music_queue` and `queue_music`.
 

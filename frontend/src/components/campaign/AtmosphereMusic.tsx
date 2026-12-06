@@ -11,7 +11,7 @@
 // ============================================
 
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
-import { ArrowDown, ArrowUp, Check, Ellipsis, GripVertical, Library, Link, ListEnd, ListMusic, ListPlus, ListStart, Music, Pause, Pencil, Play, Plus, Repeat, Shuffle, SkipBack, SkipForward, SquarePlay, Trash2, Users, Volume2, Waves, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, Ellipsis, GripVertical, Library, Link, ListEnd, ListMusic, ListPlus, ListStart, Music, Pause, Square, Pencil, Play, Plus, Repeat, Shuffle, SkipBack, SkipForward, SquarePlay, Trash2, Users, Volume2, Waves, X } from 'lucide-react';
 import { useAtmosphereStore } from '@/stores/atmosphereStore';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useCampaign } from '@/contexts/CampaignContext';
@@ -96,7 +96,7 @@ export function NowPlayingCard({ moodName = null, readOnly = false }: { moodName
   const duration = state.duration ?? durations[item] ?? null;
   const position = positionSeconds(state, clockOffset, now, duration);
   const share = duration ? Math.min(1, position / duration) : 0;
-  const control = (action: 'pause' | 'resume' | 'next' | 'previous') => socket?.emitAtmosphereControl({ action });
+  const control = (action: 'pause' | 'resume' | 'next' | 'previous' | 'stop') => socket?.emitAtmosphereControl({ action });
   const crossfadeOn = state.crossfadeSeconds > 0;
 
   return (
@@ -179,6 +179,12 @@ export function NowPlayingCard({ moodName = null, readOnly = false }: { moodName
           <Shuffle className="size-3.5" aria-hidden="true" />
           Shuffle
         </CheckChip>
+        {/* Undone by playing again, so no confirmation; playlists, moods and the library stay. */}
+        <button type="button" onClick={() => control('stop')} title="Stop the music for everyone and empty the queue"
+          className={cn('inline-flex min-h-8 pointer-coarse:min-h-11 items-center gap-1.5 rounded-full border px-3 text-[0.8125rem] font-semibold text-ink hover:bg-ink/5', LINE)}>
+          <Square className="size-3" fill="currentColor" aria-hidden="true" />
+          Stop and clear queue
+        </button>
       </div>
 
       {listeners && (
