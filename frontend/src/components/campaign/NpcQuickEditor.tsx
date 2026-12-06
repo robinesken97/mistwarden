@@ -8,7 +8,7 @@
 // - Visibility + remove quick actions
 // ============================================
 
-import { CHOICE_BTN, CHOICE_ROW } from './choiceRow';
+import { CHOICE_BTN, CHOICE_OFF, CHOICE_ROW } from './choiceRow';
 import HpStepper, { HpBar } from '@/components/ui/HpField';
 import { DISPOSITION_PICKED, HP_HUES, hpTier, hueColour } from '@/utils/tokenColours';
 import { applyHitPointChange } from '@/utils/rules/hitPoints';
@@ -126,10 +126,10 @@ function OfferedCondition({ name, active, onToggle, full }: {
       disabled={off}
       aria-describedby={off ? full : undefined}
       onClick={() => onToggle(name)}
-      className={`touch-target px-3 py-1 text-xs rounded-ui border transition-all disabled:opacity-50 disabled:cursor-not-allowed ${
+      className={`touch-target px-3 py-1 text-xs rounded-full border transition-all disabled:opacity-50 disabled:cursor-not-allowed ${
         active
-          ? 'border-warning/50 bg-warning/15 text-warning-ink'
-          : 'border-moss-green/20 hover:border-moss-green/40 text-stone-gray'
+          ? 'border-warning bg-warning/15 text-warning-ink'
+          : 'border-ink-muted/30 text-ink-secondary hover:bg-ink/5'
       }`}
     >
       {name}
@@ -1035,7 +1035,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
                   className={`${CHOICE_BTN} ${
                     disposition === d
                       ? activeClass
-                      : 'border-moss-green/20 hover:border-moss-green/40 text-stone-gray'
+                      : CHOICE_OFF
                   }`}
                 >
                   {label}

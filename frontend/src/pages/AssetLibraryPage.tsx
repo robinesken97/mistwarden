@@ -29,6 +29,7 @@ import AssetDetailPanel from '../components/assets/AssetDetailPanel';
 import Toast from '../components/Toast';
 import AssetCardSkeleton from '../components/skeletons/AssetCardSkeleton';
 import Button from '@/components/ui/Button';
+import { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
 
 type ViewMode = 'grid' | 'list';
 type FolderScope = 'all' | 'global' | 'user' | 'campaign';
@@ -227,17 +228,18 @@ export default function AssetLibraryPage() {
             </div>
 
             {/* Folder Scope */}
-            <div className="flex gap-2 flex-wrap">
+            <div role="group" aria-label="Folder" className={`grid grid-flow-col auto-cols-fr ${SEGMENT_TRACK}`}>
               {folderButtons.map(({ key, label, icon }) => (
-                <Button
+                <button
                   key={key}
+                  type="button"
+                  aria-pressed={folderScope === key}
                   onClick={() => setFolderScope(key)}
-                  variant={folderScope === key ? 'primary' : 'secondary'}
-                  className="flex items-center gap-2 rounded-lg!"
+                  className={`${SEGMENT_BUTTON} whitespace-nowrap ${folderScope === key ? SEGMENT_ON : SEGMENT_OFF}`}
                 >
                   {icon}
                   <span className="max-sm:sr-only">{label}</span>
-                </Button>
+                </button>
               ))}
             </div>
 
@@ -266,14 +268,10 @@ export default function AssetLibraryPage() {
             </select>
 
             {/* View Mode Toggle */}
-            <div role="group" aria-label="View mode" className="flex gap-2">
+            <div role="group" aria-label="View mode" className={`grid grid-cols-2 ${SEGMENT_TRACK}`}>
               <button
                 onClick={() => setViewMode('grid')}
-                className={`touch-target inline-flex items-center justify-center p-2 rounded-lg transition-colors ${
-                  viewMode === 'grid'
-                    ? 'bg-moss-green text-brand-text border border-transparent'
-                    : 'bg-paper-white text-stone-gray hover:bg-moss-green/10 border border-moss-green/20'
-                }`}
+                className={`touch-target flex min-h-8 items-center justify-center rounded-lg p-1.5 transition-[color,background-color,box-shadow] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand ${viewMode === 'grid' ? SEGMENT_ON : SEGMENT_OFF}`}
                 aria-label="Grid view"
                 aria-pressed={viewMode === 'grid'}
               >
@@ -281,11 +279,7 @@ export default function AssetLibraryPage() {
               </button>
               <button
                 onClick={() => setViewMode('list')}
-                className={`touch-target inline-flex items-center justify-center p-2 rounded-lg transition-colors ${
-                  viewMode === 'list'
-                    ? 'bg-moss-green text-brand-text border border-transparent'
-                    : 'bg-paper-white text-stone-gray hover:bg-moss-green/10 border border-moss-green/20'
-                }`}
+                className={`touch-target flex min-h-8 items-center justify-center rounded-lg p-1.5 transition-[color,background-color,box-shadow] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand ${viewMode === 'list' ? SEGMENT_ON : SEGMENT_OFF}`}
                 aria-label="List view"
                 aria-pressed={viewMode === 'list'}
               >
@@ -316,10 +310,11 @@ export default function AssetLibraryPage() {
                   <button
                     key={tag}
                     onClick={() => toggleTag(tag)}
+                    aria-pressed={selectedTags.includes(tag)}
                     className={`touch-target px-3 py-1 rounded-full text-xs font-medium border transition-colors ${
                       selectedTags.includes(tag)
-                        ? 'bg-moss-green text-brand-text border-moss-green'
-                        : 'bg-parchment/50 text-stone-gray border-moss-green/20 hover:border-moss-green/50'
+                        ? 'border-brand bg-brand/15 text-brand-ink'
+                        : 'border-ink-muted/30 text-ink-secondary hover:bg-ink/5'
                     }`}
                   >
                     {tag}

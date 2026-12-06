@@ -34,6 +34,7 @@ import StatBlockEditor from './npc-stat-blocks/StatBlockEditor';
 import Button from '@/components/ui/Button';
 import SlideOver, { SlideOverHeader } from '@/components/ui/SlideOver';
 import { Input, Select } from '@/components/ui/Input';
+import CheckChip from '@/components/ui/CheckChip';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import { useServerConfigQuery } from '@/hooks/queries';
 import { getUploadLimit, formatUploadLimit } from '@/utils/uploadLimits';
@@ -833,18 +834,17 @@ function TemplateForm({ campaignId, editingTemplate, asStep, headingRef, onCreat
           className="input-field input-field-number w-16 text-xs text-center"
           placeholder="None"
         />
-        <input
-          type="checkbox"
-          id="template-hp"
+        <CheckChip
+          className="ml-2"
           checked={showHpBar}
           onChange={(e) => {
             setShowHpBar(e.target.checked);
             // A bar needs hit points to show; start from 10 as the form always has.
             if (e.target.checked && hpMaxText.trim() === '') setHpMaxText('10');
           }}
-          className="rounded-sm border-moss-green/30 ml-2"
-        />
-        <label htmlFor="template-hp" className="text-[10px] text-stone-gray">Show HP Bar</label>
+        >
+          Show HP Bar
+        </CheckChip>
       </div>
 
       {/* Stat Block (NPC only) */}

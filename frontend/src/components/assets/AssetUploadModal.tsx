@@ -1,3 +1,4 @@
+// Modified for Mistwarden on 2026-12-06: type and scope choices are segments in a track.
 // Modified for Mistwarden on 2026-12-04: the drawn-map tag is kept out under its old name too.
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { motion } from 'framer-motion';
@@ -15,6 +16,7 @@ import { campaignsToPlaceAssetIn } from '@/utils/campaignRoles';
 import { ASSET_LIMITS, DRAWN_MAP_TAGS, DRAWN_MAP_TAG_REFUSAL } from '@/constants/assetLimits';
 import { assetNameFrom } from '@/utils/assetName';
 import { UPLOAD_EXTENSIONS } from '@/constants/uploadTypes';
+import { SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
 
 /** A file name's extension, lower case and with its dot, or '' for none. */
 function extensionOf(fileName: string): string {
@@ -364,7 +366,7 @@ export default function AssetUploadModal({
                 <label className="block text-sm font-medium text-brand-ink mb-2">
                   Asset Type
                 </label>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div className={`grid grid-cols-2 sm:grid-cols-4 ${SEGMENT_TRACK}`}>
                   {[
                     { type: AssetType.MAP, icon: MapPin, label: 'Map' },
                     { type: AssetType.TOKEN, icon: User, label: 'Token' },
@@ -375,10 +377,10 @@ export default function AssetUploadModal({
                       key={type}
                       onClick={() => setAssetType(type)}
                       disabled={uploading}
-                      className={`p-4 rounded-lg border-2 transition-all ${
+                      className={`p-3 rounded-lg transition-[color,background-color,box-shadow] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand ${
                         assetType === type
-                          ? 'border-moss-green bg-moss-green/10 text-brand-ink'
-                          : 'border-moss-green/20 text-stone-gray hover:border-moss-green/50'
+                          ? SEGMENT_ON
+                          : SEGMENT_OFF
                       } disabled:opacity-50`}
                     >
                       <Icon className="w-6 h-6 mx-auto mb-2" />
@@ -395,7 +397,7 @@ export default function AssetUploadModal({
                 <label className="block text-sm font-medium text-brand-ink mb-2">
                   Save to
                 </label>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className={`grid grid-cols-1 sm:grid-cols-2 ${SEGMENT_TRACK}`}>
                   {CAMPAIGN_OPTION_CHOICES.map(({ scope, icon: Icon, label, hint }) => (
                     <button
                       key={scope}
@@ -403,10 +405,10 @@ export default function AssetUploadModal({
                       onClick={() => setAssetScope(scope)}
                       disabled={uploading}
                       aria-pressed={assetScope === scope}
-                      className={`p-4 rounded-lg border-2 transition-all flex flex-col items-center gap-1 text-center ${
+                      className={`p-3 rounded-lg transition-[color,background-color,box-shadow] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand flex flex-col items-center gap-1 text-center ${
                         assetScope === scope
-                          ? 'border-moss-green bg-moss-green/10 text-brand-ink'
-                          : 'border-moss-green/20 text-stone-gray hover:border-moss-green/50'
+                          ? SEGMENT_ON
+                          : SEGMENT_OFF
                       } disabled:opacity-50`}
                     >
                       <Icon className="w-5 h-5" />
@@ -424,15 +426,15 @@ export default function AssetUploadModal({
                 <label className="block text-sm font-medium text-brand-ink mb-2">
                   Scope
                 </label>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className={`grid grid-flow-col auto-cols-fr ${SEGMENT_TRACK}`}>
                   {/* Personal — always visible */}
                   <button
                     onClick={() => setAssetScope(AssetScope.USER)}
                     disabled={uploading}
-                    className={`p-4 rounded-lg border-2 transition-all flex flex-col items-center gap-1 ${
+                    className={`p-3 rounded-lg transition-[color,background-color,box-shadow] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand flex flex-col items-center gap-1 ${
                       assetScope === AssetScope.USER
-                        ? 'border-moss-green bg-moss-green/10 text-brand-ink'
-                        : 'border-moss-green/20 text-stone-gray hover:border-moss-green/50'
+                        ? SEGMENT_ON
+                        : SEGMENT_OFF
                     } disabled:opacity-50`}
                   >
                     <User className="w-5 h-5" />
@@ -444,10 +446,10 @@ export default function AssetUploadModal({
                     <button
                       onClick={() => setAssetScope(AssetScope.CAMPAIGN)}
                       disabled={uploading}
-                      className={`p-4 rounded-lg border-2 transition-all flex flex-col items-center gap-1 ${
+                      className={`p-3 rounded-lg transition-[color,background-color,box-shadow] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand flex flex-col items-center gap-1 ${
                         assetScope === AssetScope.CAMPAIGN
-                          ? 'border-moss-green bg-moss-green/10 text-brand-ink'
-                          : 'border-moss-green/20 text-stone-gray hover:border-moss-green/50'
+                          ? SEGMENT_ON
+                          : SEGMENT_OFF
                       } disabled:opacity-50`}
                     >
                       <Users className="w-5 h-5" />
@@ -460,10 +462,10 @@ export default function AssetUploadModal({
                     <button
                       onClick={() => setAssetScope(AssetScope.GLOBAL)}
                       disabled={uploading}
-                      className={`p-4 rounded-lg border-2 transition-all flex flex-col items-center gap-1 ${
+                      className={`p-3 rounded-lg transition-[color,background-color,box-shadow] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand flex flex-col items-center gap-1 ${
                         assetScope === AssetScope.GLOBAL
-                          ? 'border-moss-green bg-moss-green/10 text-brand-ink'
-                          : 'border-moss-green/20 text-stone-gray hover:border-moss-green/50'
+                          ? SEGMENT_ON
+                          : SEGMENT_OFF
                       } disabled:opacity-50`}
                     >
                       <Globe className="w-5 h-5" />

@@ -306,17 +306,19 @@ export const HorrorD100CharacterView: React.FC<HorrorD100CharacterViewProps> = (
               return (
                 <div
                   key={key}
-                  className={`flex items-center space-x-2 px-3 py-2 rounded ${
+                  className={`flex items-center gap-2 px-3 py-2 rounded ${
                     value ? 'bg-danger/15 text-danger-ink font-semibold' : 'bg-paper text-warning-ink'
                   }`}
                 >
+                  {/* Read-only: the box stays for screen readers, a dot shows it (no boxes in the house style). */}
                   <input
                     type="checkbox"
                     checked={value}
                     readOnly
                     aria-label={label}
-                    className="w-4 h-4"
+                    className="sr-only"
                   />
+                  <span aria-hidden="true" className={`size-2 shrink-0 rounded-full border border-current ${value ? 'bg-current' : ''}`} />
                   <span className="text-sm">{label}</span>
                 </div>
               );

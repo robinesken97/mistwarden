@@ -11,6 +11,7 @@ import { Settings, Sun, Moon, Sunset, Sunrise, Clock } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import ConfigureVibeModal from '@/components/campaign/ConfigureVibeModal';
+import { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
 
 // ============================================
 // Period icon helper
@@ -115,7 +116,7 @@ export default function VibeTracker() {
 
         {/* Period Selection Grid — GM only, while the tracker is on */}
         {userRole === 'GM' && vibeEnabled && periods.length > 0 && (
-          <div className="grid grid-cols-2 gap-2">
+          <div className={`grid grid-cols-2 ${SEGMENT_TRACK}`}>
             {periods.map((period) => {
               const isActive = currentVibe === period.name;
               return (
@@ -124,21 +125,14 @@ export default function VibeTracker() {
                   onClick={() => handleChangePeriod(period.name)}
                   disabled={isSwitching}
                   title={`Set time of day to ${period.name}`}
-                  className={`
-                    touch-target flex items-center gap-2 px-3 py-2 rounded-lg border text-left
-                    transition-all duration-200 text-sm
-                    ${isActive
-                      ? 'border-moss-green bg-moss-green/10 text-brand-ink font-semibold ring-1 ring-moss-green/30'
-                      : 'border-moss-green/20 bg-parchment/40 text-stone-gray hover:bg-parchment/80 hover:border-moss-green/40'
-                    }
-                    disabled:opacity-50 disabled:cursor-not-allowed
-                  `}
+                  aria-pressed={isActive}
+                  className={`${SEGMENT_BUTTON} ${isActive ? SEGMENT_ON : SEGMENT_OFF}`}
                 >
                   <div
                     className="w-3.5 h-3.5 rounded-full shrink-0 ring-1 ring-ink/40"
                     style={{ backgroundColor: period.hue }}
                   />
-                  <span className="capitalize truncate">{period.name}</span>
+                  <span className="min-w-0 flex-1 text-left capitalize truncate">{period.name}</span>
                   {isActive && (
                     <span className="ml-auto w-1.5 h-1.5 rounded-full bg-moss-green shrink-0" />
                   )}

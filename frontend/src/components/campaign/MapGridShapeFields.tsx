@@ -8,6 +8,7 @@
 import { useId, useState } from 'react';
 import type { GridType } from '@/utils/tokenCentre';
 import { MAP_LIMITS } from '@/constants/mapLimits';
+import { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
 
 const CHOICES: ReadonlyArray<{ type: GridType; label: string }> = [
   { type: 'square', label: 'Squares' },
@@ -76,18 +77,14 @@ export default function MapGridShapeFields({
     <>
       <div>
         <span className="block text-xs font-medium text-stone-gray mb-2">Grid Type</span>
-        <div className="flex gap-2 flex-wrap">
+        <div className={`grid grid-flow-col auto-cols-fr ${SEGMENT_TRACK}`}>
           {CHOICES.map(({ type, label }) => (
             <button
               key={type}
               type="button"
               aria-pressed={gridType === type}
               onClick={() => onGridType(type)}
-              className={`min-h-10 pointer-coarse:min-h-11 px-3 py-1.5 rounded-lg text-sm transition-colors border ${
-                gridType === type
-                  ? 'bg-moss-green text-brand-text border-moss-green'
-                  : 'bg-paper-white text-stone-gray border-moss-green/30 hover:border-moss-green/60'
-              }`}
+              className={`${SEGMENT_BUTTON} ${gridType === type ? SEGMENT_ON : SEGMENT_OFF}`}
             >
               {label}
             </button>

@@ -24,7 +24,7 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import { Download, Loader2, Redo2, Undo2 } from 'lucide-react';
-import ToolStrip, { CHIP, HEADER_BUTTON, squareButton } from '@/components/campaign/compact/ToolStrip';
+import ToolStrip, { CHIP, CHIP_DOT, HEADER_BUTTON, squareButton } from '@/components/campaign/compact/ToolStrip';
 import SignedOutNotice from '@/components/common/SignedOutNotice';
 import { DRAWING_LIMITS } from '@/constants/drawingLimits';
 import { cn } from '@/utils/cn';
@@ -278,7 +278,7 @@ export default function PaintStrip({ settings, onSettingsChange, canUndo, canRed
       {tool === 'stamp' && (
         <div role="group" aria-label="Stamp" className="flex flex-wrap gap-2 pr-2">
           {PAINT_STAMPS.map(({ kind, label }) => (
-            <button key={kind} type="button" aria-pressed={settings.stamp === kind} onClick={() => onSettingsChange({ stamp: kind })} className={cn(CHIP, 'aria-pressed:border-brand aria-pressed:bg-brand/15')}>
+            <button key={kind} type="button" aria-pressed={settings.stamp === kind} onClick={() => onSettingsChange({ stamp: kind })} className={cn(CHIP, 'aria-pressed:border-brand aria-pressed:bg-brand/15 aria-pressed:text-brand-ink')}>
               {label}
             </button>
           ))}
@@ -286,7 +286,8 @@ export default function PaintStrip({ settings, onSettingsChange, canUndo, canRed
             {turnLabel(settings.turn)}
           </button>
           <label className={CHIP}>
-            <input type="checkbox" checked={settings.stampSnap} onChange={(e) => onSettingsChange({ stampSnap: e.target.checked })} className="accent-brand" />
+            <input type="checkbox" checked={settings.stampSnap} onChange={(e) => onSettingsChange({ stampSnap: e.target.checked })} className="sr-only" />
+            <span aria-hidden="true" className={CHIP_DOT} />
             Snap to grid
           </label>
         </div>
@@ -311,8 +312,9 @@ export default function PaintStrip({ settings, onSettingsChange, canUndo, canRed
                 name="paint-strip-shape-style"
                 checked={settings.style === style}
                 onChange={() => onSettingsChange({ style })}
-                className="accent-brand"
+                className="sr-only"
               />
+              <span aria-hidden="true" className={CHIP_DOT} />
               {label}
             </label>
           ))}
@@ -323,12 +325,14 @@ export default function PaintStrip({ settings, onSettingsChange, canUndo, canRed
         <div className="flex flex-wrap gap-2 pr-2">
           {tool === 'line' && (
             <label className={CHIP}>
-              <input type="checkbox" checked={settings.straight} onChange={(e) => onSettingsChange({ straight: e.target.checked })} className="accent-brand" />
+              <input type="checkbox" checked={settings.straight} onChange={(e) => onSettingsChange({ straight: e.target.checked })} className="sr-only" />
+              <span aria-hidden="true" className={CHIP_DOT} />
               15 degree steps
             </label>
           )}
           <label className={CHIP}>
-            <input type="checkbox" checked={settings.snap} onChange={(e) => onSettingsChange({ snap: e.target.checked })} className="accent-brand" />
+            <input type="checkbox" checked={settings.snap} onChange={(e) => onSettingsChange({ snap: e.target.checked })} className="sr-only" />
+            <span aria-hidden="true" className={CHIP_DOT} />
             Snap to grid
           </label>
         </div>
