@@ -116,6 +116,8 @@ export function NowPlayingCard({ moodName = null, readOnly = false }: { moodName
     const step = { ArrowLeft: -SEEK_STEP, ArrowDown: -SEEK_STEP, ArrowRight: SEEK_STEP, ArrowUp: SEEK_STEP }[e.key];
     if (step === undefined || !duration) return;
     e.preventDefault();
+    // A held key repeats ~30 times a second, which would spend the music-control rate limit.
+    if (e.repeat) return;
     sendSeek.current(Math.min(duration, Math.max(0, position + step)));
   };
   const control = (action: 'pause' | 'resume' | 'next' | 'previous' | 'stop') => socket?.emitAtmosphereControl({ action });
