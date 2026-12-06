@@ -7,7 +7,7 @@
  */
 
 import { useState } from 'react';
-import { ChevronRight, Plus, Search } from 'lucide-react';
+import { ChevronRight, Coins, Dices, Footprints, Languages, Moon, Plus, Ruler, Search, ShieldCheck, Star } from 'lucide-react';
 import { Input, Select } from '@/components/ui/Input';
 import Button from '@/components/ui/Button';
 import { cn } from '@/utils/cn';
@@ -39,11 +39,30 @@ const CLASS_MARKS: Record<string, { icon: string; ring: string }> = {
   warlock: { icon: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z', ring: '#a06ee0' },
   wizard: { icon: 'M12 2 6 20h12L12 2zM9 14h6', ring: '#5b9be0' },
 };
+/** The SRD species' marks, all in the species green (origin colour coding). */
+const SPECIES_RING = '#5bbf7a';
+const SPECIES_MARKS: Record<string, { icon: string; ring: string }> = {
+  dragonborn: { icon: 'M3 20c4-1 7-4 8-9 2 3 5 4 10 4-3-5-7-11-10-12-1 5-4 9-8 17z', ring: SPECIES_RING },
+  dwarf: { icon: 'M14 4l6 6-3 3-6-6zM11 7l-8 8 3 3 8-8', ring: SPECIES_RING },
+  elf: { icon: 'M20 14A8 8 0 1 1 10 4a6 6 0 0 0 10 10z', ring: SPECIES_RING },
+  gnome: { icon: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2', ring: SPECIES_RING },
+  'half-elf': { icon: 'M12 3a9 9 0 1 0 0 18zM12 3a9 9 0 0 1 0 18', ring: SPECIES_RING },
+  'half-orc': { icon: 'M7 4c0 8 2 12 5 14M17 4c0 8-2 12-5 14M7 13h10', ring: SPECIES_RING },
+  halfling: { icon: 'M8 13c-2 0-3 2-3 4s1 3 3 3 3-1 3-3-1-4-3-4zM16 3c-2 0-3 2-3 4s1 3 3 3 3-1 3-3-1-4-3-4z', ring: SPECIES_RING },
+  human: { icon: 'M12 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21c0-4 4-7 8-7s8 3 8 7', ring: SPECIES_RING },
+  tiefling: { icon: 'M6 3c0 5 2 8 6 8s6-3 6-8M12 11v10M8 17h8', ring: SPECIES_RING },
+};
 const OWN_MARK = { icon: 'M12 5v14M5 12h14', ring: 'rgb(169 155 224)' };
-const mark = (name: string) => CLASS_MARKS[name.toLowerCase()] ?? OWN_MARK;
+/** Any library species without a mark of its own: the step tab's symbol in the species green. */
+const SPECIES_FALLBACK = { icon: 'M12 3c3 3 5 6 5 9a5 5 0 0 1-10 0c0-3 2-6 5-9z', ring: SPECIES_RING };
+// A scroll (lucide's scroll-text, ISC), in the background pink.
+const BACKGROUND_MARK = { icon: 'M15 12h-5M15 8h-5M19 17V5a2 2 0 0 0-2-2H4M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3', ring: '#e07ab8' };
+type Mark = { icon: string; ring: string };
+const mark = (name: string, fallback: Mark) => CLASS_MARKS[name.toLowerCase()] ?? SPECIES_MARKS[name.toLowerCase()] ?? fallback;
+const PILL = 'inline-flex h-[18px] shrink-0 items-center rounded-md border border-ink/18 px-[5px] text-[10.5px] font-bold tracking-[.03em] text-brand-ink';
 
-function Ring({ name, size }: { name: string; size: 36 | 40 | 52 }) {
-  const m = mark(name);
+function Ring({ name, size, fallback }: { name: string; size: 36 | 40 | 52; fallback?: Mark }) {
+  const m = mark(name, fallback ?? OWN_MARK);
   return (
     <span aria-hidden="true" className="grid shrink-0 place-items-center rounded-full"
       style={{ width: size, height: size, background: 'radial-gradient(circle at 50% 40%,#3a3843,#17161b)', boxShadow: `inset 0 0 0 ${size === 52 ? 3 : 2}px ${m.ring}` }}>
@@ -51,6 +70,11 @@ function Ring({ name, size }: { name: string; size: 36 | 40 | 52 }) {
     </span>
   );
 }
+
+/** A list row's ring: 36 px on a phone, 40 above. */
+const rowRing = (name: string, fallback?: Mark) => (
+  <><span className="sm:hidden"><Ring name={name} size={36} fallback={fallback} /></span><span className="max-sm:hidden"><Ring name={name} size={40} fallback={fallback} /></span></>
+);
 
 /** A class's main abilities: the SRD's multiclass prerequisites, else its spellcasting ability. */
 function primary(row: ClassListRow): string[] {
@@ -97,7 +121,7 @@ function SearchRow({ noun, search, onSearch, onOwn, ownFields }: {
 }
 
 /** A row of a list: 2-px border, the chosen one in the brand colour; name, then its line ~6 px below. */
-function OptionRow({ selected, name, line, onClick, lead }: { selected: boolean; name: string; line: string; onClick: () => void; lead?: React.ReactNode }) {
+function OptionRow({ selected, name, line, onClick, lead }: { selected: boolean; name: string; line: React.ReactNode; onClick: () => void; lead?: React.ReactNode }) {
   return (
     <button type="button" aria-pressed={selected} onClick={onClick}
       className={cn('flex min-h-[60px] w-full items-center gap-2.5 rounded-xl border-2 px-2.5 py-2 text-left focus-visible:outline-2 focus-visible:outline-brand',
@@ -105,7 +129,7 @@ function OptionRow({ selected, name, line, onClick, lead }: { selected: boolean;
       {lead}
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-sm font-semibold leading-5 text-ink">{name}</span>
-        <span className="mt-1.5 truncate text-[12.5px] leading-4 text-ink-muted">{line}</span>
+        <span className="mt-1.5 flex min-w-0 items-center gap-1 overflow-hidden whitespace-nowrap text-[12.5px] leading-4 text-ink-muted">{line}</span>
       </span>
       <ChevronRight className="size-4 shrink-0 text-ink-muted sm:hidden" aria-hidden="true" />
     </button>
@@ -140,6 +164,21 @@ export interface OriginStepProps {
   set: (patch: Partial<BuilderState>) => void;
 }
 
+/** A species row's numbers as pills: bonuses (all six +1 folded to "+1 all"), speed, subspecies by name. */
+function SpeciesLine({ s }: { s: SpeciesRow }) {
+  const list = s.data.abilityBonuses;
+  const all = list.length === 6 && list.every((b) => b.value === list[0].value);
+  const pills = all ? [`${list[0].value >= 0 ? '+' : ''}${list[0].value} all`] : list.map((b) => `${SHORT[b.ability]} ${b.value >= 0 ? '+' : ''}${b.value}`);
+  if (s.data.abilityChoices) pills.push(`+1 ×${s.data.abilityChoices}`);
+  return (
+    <>
+      {pills.map((p) => <span key={p} className={PILL}>{p}</span>)}
+      {s.data.speed ? <b className="ml-1 shrink-0 font-semibold text-ink">{s.data.speed} ft.</b> : null}
+      {s.data.subspecies.length > 0 && <span className="ml-1 truncate">{s.data.subspecies.map((x) => x.name).join(', ')}</span>}
+    </>
+  );
+}
+
 export function SpeciesStep({ state, set, species }: OriginStepProps & { species: SpeciesRow[] }) {
   const [search, setSearch] = useState('');
   const row = species.find((s) => s.id === state.species?.id);
@@ -152,21 +191,22 @@ export function SpeciesStep({ state, set, species }: OriginStepProps & { species
         <div className="grid grid-cols-1 content-start gap-2 sm:grid-cols-2 lg:min-h-0 lg:overflow-y-auto">
           {species.filter((s) => contains(s.name, search)).map((s) => (
             <OptionRow key={s.id} selected={s.id === row?.id} name={s.name} onClick={() => choose(s)}
-              line={[bonuses(s.data.abilityBonuses) || (s.data.abilityChoices ? `+1 to ${s.data.abilityChoices} of your choice` : ''), s.data.speed ? `Speed ${s.data.speed}` : '', s.data.subspecies.length ? `${s.data.subspecies.length} subspecies` : ''].filter(Boolean).join(' · ')} />
+              lead={rowRing(s.name, SPECIES_FALLBACK)}
+              line={<SpeciesLine s={s} />} />
           ))}
-          {state.species && !row && <OptionRow selected name={state.species.name} line="Your own species" onClick={() => undefined} />}
+          {state.species && !row && <OptionRow selected name={state.species.name} line="Your own species" lead={rowRing(state.species.name)} onClick={() => undefined} />}
         </div>
       </section>
       <Aside label="Selected species">
         {!state.species ? <p className="text-sm text-ink-muted">Choose a species, or add your own with +.</p> : (
           <>
-            <AsideHead title={state.species.subspecies || state.species.name} sub={row ? [row.data.size, state.species.subspecies ? row.name : ''].filter(Boolean).join(' · ') || 'Species' : 'Your own species'} />
+            <AsideHead ring={<Ring name={state.species.name} size={52} fallback={row ? SPECIES_FALLBACK : undefined} />} title={state.species.subspecies || state.species.name} sub={row ? [row.data.size, state.species.subspecies ? row.name : ''].filter(Boolean).join(' · ') || 'Species' : 'Your own species'} />
             {row && (
               <>
                 <div className="grid grid-cols-3 gap-1.5">
-                  <Tile label="Size" value={row.data.size ?? '—'} />
-                  <Tile label="Speed" value={row.data.speed ? `${row.data.speed} ft` : '—'} />
-                  <Tile label="Darkvision" value={numbers.darkvision ? `${numbers.darkvision} ft` : '—'} />
+                  <Tile label="Size" icon={Ruler} value={row.data.size ?? '—'} />
+                  <Tile label="Speed" icon={Footprints} value={row.data.speed ? `${row.data.speed} ft` : '—'} />
+                  <Tile label="Darkvision" icon={Moon} value={numbers.darkvision ? `${numbers.darkvision} ft` : '—'} />
                 </div>
                 {row.data.subspecies.length > 0 && (
                   <label className="flex flex-col gap-1.5 text-[13px] text-ink-muted">Subspecies
@@ -260,9 +300,9 @@ export function ClassStep({ state, set, classes, subclasses, detail }: OriginSte
                 sub={prog ? [caster, prog.spellcastingAbility ? SHORT[prog.spellcastingAbility] : ''].filter(Boolean).join(' · ') : 'Your own class'} />
             </div>
             <div className="grid grid-cols-3 gap-1.5 md:max-lg:col-span-2">
-              <Tile label="Hit die" value={`d${state.cls.hitDie}`} />
-              <Tile label="Primary" value={row ? primary(row).join(' · ') || '—' : '—'} />
-              <Tile label="Saves" value={prog?.savingThrows.map((a) => SHORT[a]).join(' · ') || '—'} />
+              <Tile label="Hit die" icon={Dices} value={`d${state.cls.hitDie}`} />
+              <Tile label="Primary" icon={Star} value={row ? primary(row).join(' · ') || '—' : '—'} />
+              <Tile label="Saves" icon={ShieldCheck} value={prog?.savingThrows.map((a) => SHORT[a]).join(' · ') || '—'} />
             </div>
             {prog && (
               <>
@@ -313,22 +353,22 @@ export function BackgroundStep({ state, set, backgrounds }: OriginStepProps & { 
         <SearchRow noun="backgrounds" search={search} onSearch={setSearch} onOwn={(name) => set({ background: { name } })} />
         <div className="grid grid-cols-1 content-start gap-2 sm:grid-cols-2 lg:min-h-0 lg:overflow-y-auto">
           {backgrounds.filter((b) => contains(b.name, search)).map((b) => (
-            <OptionRow key={b.id} selected={b.id === row?.id} name={b.name} onClick={() => set({ background: { name: b.name, id: b.id }, gold: null })}
+            <OptionRow key={b.id} selected={b.id === row?.id} name={b.name} lead={rowRing(b.name, BACKGROUND_MARK)} onClick={() => set({ background: { name: b.name, id: b.id }, gold: null })}
               line={[b.data.skills.join(', '), b.data.feature].filter(Boolean).join(' · ')} />
           ))}
-          {state.background && !row && <OptionRow selected name={state.background.name} line="Your own background" onClick={() => undefined} />}
+          {state.background && !row && <OptionRow selected name={state.background.name} line="Your own background" lead={rowRing(state.background.name)} onClick={() => undefined} />}
         </div>
       </section>
       <Aside label="Selected background">
         {!state.background ? <p className="text-sm text-ink-muted">Choose a background, or add your own with +.</p> : (
           <>
-            <AsideHead title={state.background.name} sub={row ? 'Background' : 'Your own background'} />
+            <AsideHead ring={<Ring name={state.background.name} size={52} fallback={row ? BACKGROUND_MARK : undefined} />} title={state.background.name} sub={row ? 'Background' : 'Your own background'} />
             {d && (
               <>
                 <div className="grid grid-cols-3 gap-1.5">
-                  <Tile label="Skills" value={d.skills.length} />
-                  <Tile label="Languages" value={d.languages.length + (d.languageChoices ?? 0)} />
-                  <Tile label="Gold" value={d.gold ? `${d.gold} gp` : '—'} />
+                  <Tile label="Skills" icon={Star} value={d.skills.length} />
+                  <Tile label="Languages" icon={Languages} value={d.languages.length + (d.languageChoices ?? 0)} />
+                  <Tile label="Gold" icon={Coins} value={d.gold ? `${d.gold} gp` : '—'} />
                 </div>
                 <div className={cn(SECTION, 'text-[13.5px] leading-[1.45] text-ink-muted')}>
                   <div className={SECTION_LABEL}>Proficient with</div>

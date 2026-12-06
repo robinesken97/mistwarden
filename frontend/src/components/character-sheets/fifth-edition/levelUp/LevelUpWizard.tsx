@@ -17,7 +17,10 @@
 
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, ArrowRight, Box, Check, Library, Loader2, Minus, PenLine, Plus, X } from 'lucide-react';
+import {
+  ArrowLeft, ArrowRight, Award, BicepsFlexed, BookOpen, Box, Brain, Check, ChevronsUp, Dices, Eye, Feather, Heart, HeartPlus, Library, Loader2,
+  MessageCircle, Minus, Mountain, PenLine, Plus, ShieldCheck, Sparkles, Target, WandSparkles, X, type LucideIcon,
+} from 'lucide-react';
 import Modal from '@/components/ui/Modal';
 import { Input, Select, Textarea } from '@/components/ui/Input';
 import api from '@/services/api';
@@ -51,6 +54,12 @@ import '@/styles/note-markdown.css';
 const ABILITIES: Ability[] = ['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'];
 const SHORT: Record<Ability, string> = { strength: 'STR', dexterity: 'DEX', constitution: 'CON', intelligence: 'INT', wisdom: 'WIS', charisma: 'CHA' };
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+/** One symbol per ability, shared with the character builder. */
+export const ABILITY_ICONS: Record<Ability, LucideIcon> = {
+  strength: BicepsFlexed, dexterity: Feather, constitution: Mountain, intelligence: Brain, wisdom: Eye, charisma: MessageCircle,
+};
+/** A label's decorative symbol: 14 px, muted. */
+const LABEL_ICON = 'size-3.5 shrink-0 text-ink-muted';
 const signed = (n: number) => (n >= 0 ? `+${n}` : `−${-n}`);
 const plusMinus = (n: number) => (n >= 0 ? `+ ${n}` : `− ${-n}`);
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
@@ -104,7 +113,7 @@ const OPTION = 'rounded-[0.875rem] border-2 text-left text-ink focus-visible:out
 const OPTION_ON = 'border-brand bg-brand/12';
 const OPTION_OFF = 'border-ink/12 bg-surface hover:border-ink/25';
 const TILE = 'rounded-[0.625rem] bg-surface-light p-u8 text-center';
-const TILE_LABEL = 'text-[0.6875rem] leading-[0.875rem] text-ink-muted';
+const TILE_LABEL = 'flex items-center justify-center gap-1 whitespace-nowrap text-[0.6875rem] leading-[0.875rem] text-ink-muted';
 const TILE_VALUE = 'mt-0.5 whitespace-nowrap text-sm leading-5 font-bold text-ink';
 const SECTION = 'border-t-2 border-brand/50 pt-u8';
 const PILL = 'inline-flex h-[1.625rem] shrink-0 items-center whitespace-nowrap rounded-full border px-[0.6875rem] text-[0.8125rem]';
@@ -145,12 +154,12 @@ export function Stepper({ label, value, min, max, onChange, note }: {
 }
 
 /** A 110-px stat card: its label, a big serif value (before → after when given), a note. */
-function Stat({ label, before, value, note, dim = false, className }: {
-  label: string; before?: React.ReactNode; value: React.ReactNode; note?: React.ReactNode; dim?: boolean; className?: string;
+function Stat({ label, icon: Icon, before, value, note, dim = false, className }: {
+  label: string; icon?: LucideIcon; before?: React.ReactNode; value: React.ReactNode; note?: React.ReactNode; dim?: boolean; className?: string;
 }) {
   return (
     <div className={cn(CARD, 'flex h-[6.875rem] min-w-0 flex-col justify-between px-u16 py-[0.875rem]', dim && 'opacity-55', className)}>
-      <div className={cn(CAP, 'truncate')}>{label}</div>
+      <div className={cn(CAP, 'flex min-w-0 items-center gap-1')}>{Icon && <Icon className={LABEL_ICON} aria-hidden="true" />}<span className="truncate">{label}</span></div>
       <div className="whitespace-nowrap font-heading text-[1.875rem] font-bold leading-none text-ink">
         {before !== undefined && <>{before}<span className="mx-[0.375rem] font-normal text-ink-muted">→</span></>}{value}
       </div>
@@ -592,9 +601,9 @@ function ClassStep({ sheet, library, classes, selected, detailTexts, preview, su
             </div>
           </div>
           <div className="grid grid-cols-3 gap-[0.375rem]">
-            <div className={TILE}><div className={TILE_LABEL}>Hit die</div><div className={TILE_VALUE}>d{selected.progression.hitDie}</div></div>
-            <div className={TILE}><div className={TILE_LABEL}>Saves</div><div className={TILE_VALUE}>{selected.progression.savingThrows.map((a) => SHORT[a]).join(' · ') || '–'}</div></div>
-            <div className={TILE}><div className={TILE_LABEL}>Spellcasting</div><div className={TILE_VALUE}>{CASTER_WORDS[selected.progression.casterKind]}</div></div>
+            <div className={TILE}><div className={TILE_LABEL}><Dices className={LABEL_ICON} aria-hidden="true" />Hit die</div><div className={TILE_VALUE}>d{selected.progression.hitDie}</div></div>
+            <div className={TILE}><div className={TILE_LABEL}><ShieldCheck className={LABEL_ICON} aria-hidden="true" />Saves</div><div className={TILE_VALUE}>{selected.progression.savingThrows.map((a) => SHORT[a]).join(' · ') || '–'}</div></div>
+            <div className={TILE}><div className={TILE_LABEL}><Sparkles className={LABEL_ICON} aria-hidden="true" />Spellcasting</div><div className={TILE_VALUE}>{CASTER_WORDS[selected.progression.casterKind]}</div></div>
           </div>
           <div className={SECTION}>
             <div className={CAP}>Level {preview.classLevel}</div>
@@ -687,10 +696,11 @@ function HpStep({ sheet, cls, mode, roll, onMode, onRoll, gain, after }: {
       </div>
       {mode === 'roll' && <Stepper label={`d${die} rolled at the table`} value={roll} min={1} max={die} onChange={onRoll} />}
       <div className="grid grid-cols-2 gap-[0.625rem] sm:grid-cols-3 sm:gap-u12">
-        <Stat className="max-sm:hidden" label="Hit die" value={`d${die}`} note={cls.name} />
-        <Stat label="Gained" value={gain === undefined ? '–' : signed(gain)} note={`${mode === 'average' ? average : roll} ${plusMinus(con)} Constitution`} />
+        <Stat className="max-sm:hidden" label="Hit die" icon={Dices} value={`d${die}`} note={cls.name} />
+        <Stat label="Gained" icon={HeartPlus} value={gain === undefined ? '–' : signed(gain)} note={`${mode === 'average' ? average : roll} ${plusMinus(con)} Constitution`} />
         <Stat
           label="New maximum"
+          icon={Heart}
           before={before}
           value={after ?? '–'}
           note={gain === undefined ? undefined : <><span className="max-sm:hidden">Current hit points rise by {gain} too</span><span className="sm:hidden">Current HP too</span></>}
@@ -782,9 +792,10 @@ function AsiStep({ sheet, mode, onMode, points, onPoints, placed, feat, onFeat }
               // +2 to one score: once a score has a point, the others take none.
               const canRaise = add < perScore && placed < 2 && was + add < 20 && (mode === 'two' || add > 0 || placed === 0);
               const set = (n: number) => onPoints({ ...points, [a]: n });
+              const Icon = ABILITY_ICONS[a];
               return (
                 <div key={a} className={cn(OPTION, add ? OPTION_ON : OPTION_OFF, 'flex flex-col gap-u8 p-u8 sm:p-u12')}>
-                  <div className={cn(CAP, 'truncate text-center')}>{capital(a)} · {SHORT[a]}</div>
+                  <div className={cn(CAP, 'flex min-w-0 items-center justify-center gap-1')}>{/* No room beside "Constitution · CON" on a phone. */}<Icon className={cn(LABEL_ICON, 'max-sm:hidden')} aria-hidden="true" /><span className="truncate">{capital(a)} · {SHORT[a]}</span></div>
                   <div className="grid grid-cols-[2.75rem_minmax(0,1fr)_2.75rem] items-center gap-u4 sm:gap-u8">
                     <button type="button" className={STEP_BUTTON} aria-label={`Lower ${a}`} disabled={add === 0} onClick={() => set(add - 1)}>
                       <Minus className="size-[1.125rem]" aria-hidden="true" />
@@ -829,11 +840,11 @@ function SpellsStep({ before, after, preview, spells, onChange, onPick, maxLevel
   const slotLevels = Array.from({ length: 9 }, (_, i) => i + 1).filter((l) => slotTotal(before, l) > 0 || slotTotal(after, l) > 0);
   const dc = (d: FifthEditionCharacterData | null) => d?.spellcasting?.spellSaveDC;
   const tiles = [
-    ...slotLevels.map((l) => ({ key: `slot-${l}`, label: `${levelInWords(l)} slots`, was: slotTotal(before, l), now: slotTotal(after, l) })),
-    ...(typeof dc(before) === 'number' ? [{ key: 'dc', label: 'Spell save DC', was: dc(before)!, now: dc(after) ?? '–' }] : []),
+    ...slotLevels.map((l) => ({ key: `slot-${l}`, label: `${levelInWords(l)} slots`, icon: Sparkles, was: slotTotal(before, l), now: slotTotal(after, l) })),
+    ...(typeof dc(before) === 'number' ? [{ key: 'dc', label: 'Spell save DC', icon: Target, was: dc(before)!, now: dc(after) ?? '–' }] : []),
     // Known counts are sibling tiles in the same grid as the slots (board: Prepared as a tile).
-    ...(preview?.cantripsKnown !== undefined ? [{ key: 'cantrips', label: 'Cantrips known', was: undefined, now: preview.cantripsKnown }] : []),
-    ...(preview?.spellsKnown !== undefined ? [{ key: 'known', label: 'Spells known', was: undefined, now: preview.spellsKnown }] : []),
+    ...(preview?.cantripsKnown !== undefined ? [{ key: 'cantrips', label: 'Cantrips known', icon: WandSparkles, was: undefined, now: preview.cantripsKnown }] : []),
+    ...(preview?.spellsKnown !== undefined ? [{ key: 'known', label: 'Spells known', icon: BookOpen, was: undefined, now: preview.spellsKnown }] : []),
   ];
   return (
     <>
@@ -842,7 +853,7 @@ function SpellsStep({ before, after, preview, spells, onChange, onPick, maxLevel
       ) : (
         // As many equal columns as tiles, so no row ends in an empty gap; a phone two a row.
         <div className={cn('grid grid-cols-2 gap-[0.625rem] sm:gap-u12', tiles.length <= 4 ? 'sm:flex' : 'sm:grid-cols-4')}>
-          {tiles.map((t) => <Stat key={t.key} className="sm:flex-1" label={t.label} before={t.was} value={t.now} dim={t.was !== undefined && t.was === t.now} />)}
+          {tiles.map((t) => <Stat key={t.key} className="sm:flex-1" label={t.label} icon={t.icon} before={t.was} value={t.now} dim={t.was !== undefined && t.was === t.now} />)}
         </div>
       )}
       <div className="flex flex-wrap items-center justify-between gap-u12">
@@ -902,16 +913,16 @@ function SummaryStep({ sheet, prepared, skipped }: {
   const hitDice = (d: FifthEditionCharacterData) => (d.hitDice ?? []).reduce((sum, h) => sum + (hitDiceMaximum(h) ?? 0), 0);
   const hdBefore = hitDice(sheet);
   const hdAfter = after.hitDice?.length ? hitDice(after) : undefined;
-  const tiles: Array<{ key: string; label: string; was: React.ReactNode; now: React.ReactNode }> = [
-    { key: 'level', label: 'Level', was: sheet.level, now: after.level },
-    ...(sheet.hp && after.hp ? [{ key: 'hp', label: 'Hit points', was: sheet.hp.maximum, now: after.hp.maximum }] : []),
-    ...(hdAfter !== undefined ? [{ key: 'hd', label: 'Hit dice', was: hdBefore, now: hdAfter }] : []),
-    ...Object.keys(chosen.asi ?? {}).map((a) => ({ key: a, label: capital(a), was: sheet.stats[a as Ability].score, now: after.stats[a as Ability].score })),
-    ...(typeof sheet.spellcasting?.spellSaveDC === 'number' ? [{ key: 'dc', label: 'Spell save DC', was: sheet.spellcasting.spellSaveDC, now: after.spellcasting?.spellSaveDC ?? '–' }] : []),
-    { key: 'pb', label: 'Proficiency', was: signed(sheet.proficiencyBonus), now: signed(after.proficiencyBonus) },
+  const tiles: Array<{ key: string; label: string; icon: LucideIcon; was: React.ReactNode; now: React.ReactNode }> = [
+    { key: 'level', label: 'Level', icon: ChevronsUp, was: sheet.level, now: after.level },
+    ...(sheet.hp && after.hp ? [{ key: 'hp', label: 'Hit points', icon: Heart, was: sheet.hp.maximum, now: after.hp.maximum }] : []),
+    ...(hdAfter !== undefined ? [{ key: 'hd', label: 'Hit dice', icon: Dices, was: hdBefore, now: hdAfter }] : []),
+    ...Object.keys(chosen.asi ?? {}).map((a) => ({ key: a, label: capital(a), icon: ABILITY_ICONS[a as Ability], was: sheet.stats[a as Ability].score, now: after.stats[a as Ability].score })),
+    ...(typeof sheet.spellcasting?.spellSaveDC === 'number' ? [{ key: 'dc', label: 'Spell save DC', icon: Target, was: sheet.spellcasting.spellSaveDC, now: after.spellcasting?.spellSaveDC ?? '–' }] : []),
+    { key: 'pb', label: 'Proficiency', icon: Award, was: signed(sheet.proficiencyBonus), now: signed(after.proficiencyBonus) },
     ...Array.from({ length: 9 }, (_, i) => i + 1)
       .filter((l) => slotTotal(sheet, l) !== slotTotal(after, l))
-      .map((l) => ({ key: `slot-${l}`, label: `${levelInWords(l)} slots`, was: slotTotal(sheet, l), now: slotTotal(after, l) })),
+      .map((l) => ({ key: `slot-${l}`, label: `${levelInWords(l)} slots`, icon: Sparkles, was: slotTotal(sheet, l), now: slotTotal(after, l) })),
   ];
   const lines = [
     ...(chosen.subclass ? [{ key: 'subclass', children: <>Subclass: {chosen.subclass}</> }] : []),
@@ -925,7 +936,7 @@ function SummaryStep({ sheet, prepared, skipped }: {
   return (
     <>
       <div className="grid grid-cols-2 gap-[0.625rem] sm:grid-cols-4 sm:gap-u12">
-        {tiles.map((t) => <Stat key={t.key} label={t.label} before={t.was} value={t.now} dim={t.was === t.now} />)}
+        {tiles.map((t) => <Stat key={t.key} label={t.label} icon={t.icon} before={t.was} value={t.now} dim={t.was === t.now} />)}
       </div>
       <div className={cn(PANEL, 'grid grid-cols-1 gap-u16 p-u16 sm:grid-cols-2')}>
         <div>
