@@ -65,6 +65,16 @@ function tokenSource(token: Token, viewport: Viewport): { cx: number; cy: number
 }
 
 /**
+ * The tokens a viewer looks through: their own, less any whose vision the GM
+ * turned off (a familiar, a mount, someone unconscious), which are still
+ * theirs and still drawn, their own square lit like any of theirs. The
+ * server leaves out the same (playerSightOnLitMap).
+ */
+export function sightTokens(tokens: readonly Token[], own: (t: Token) => boolean): Token[] {
+  return tokens.filter((t) => own(t) && t.visionEnabled !== false);
+}
+
+/**
  * Compute visibility polygons for the viewer's tokens and all enabled
  * lights. Order matches the legacy render pipeline: tokens first, then
  * lights.
@@ -102,6 +112,18 @@ export function computeVisionState(
   });
 
   return { tokenVision, tokenSight, lightVision };
+}
+
+/**
+ * The sight of the GM's lighting preview (map/gmView.ts), which looks
+ * through no token: the whole map, so only the lights decide what is dark.
+ */
+export function wholeMapSight(mapWidthPx: number, mapHeightPx: number): VisionSource {
+  return {
+    poly: { points: [{ x: 0, y: 0 }, { x: mapWidthPx, y: 0 }, { x: mapWidthPx, y: mapHeightPx }, { x: 0, y: mapHeightPx }] },
+    cx: mapWidthPx / 2,
+    cy: mapHeightPx / 2,
+  };
 }
 
 /**

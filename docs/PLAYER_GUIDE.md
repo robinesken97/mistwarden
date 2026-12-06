@@ -1,7 +1,7 @@
 <!-- This file holds material under the ORC License, beside CozyVTT's own text under the AGPL-3.0. -->
 <!-- See GAME_CONTENT_NOTICES.md for the notice and credits. -->
 
-# CozyVTT Player Guide
+# Mistwarden Player Guide
 
 Welcome, adventurer! This guide will get you from "I got an invitation link" to "I'm rolling dice with my friends" as quickly and painlessly as possible.
 
@@ -27,7 +27,7 @@ No technical knowledge required. Let's go.
    - [Pointing at the Map](#pointing-at-the-map)
    - [Drawing and pointing](#drawing-and-pointing)
 9. [The Initiative Tracker](#the-initiative-tracker)
-10. [The Vibe Tracker](#the-vibe-tracker)
+10. [Time of Day](#time-of-day)
 11. [Managing Your Characters](#managing-your-characters)
 12. [Your Profile](#your-profile)
 13. [Quick Reference](#quick-reference)
@@ -49,7 +49,7 @@ The link is valid for **7 days**. If it expires, ask your administrator to send 
 
 **If you receive a temporary password instead:**
 
-1. Go to the CozyVTT URL
+1. Go to the Mistwarden URL
 2. Sign in with your email and the temporary password
 3. You'll be asked immediately to choose your own password — this is required, and until you do, the temporary one won't get you anywhere else in the app
 
@@ -65,7 +65,7 @@ Either way you end up with a password only you know. Pick something you'll actua
 
 Your GM invites you by typing part of your display name into a search and picking your account from the people who match. Two people can have the same display name, and your profile picture is how your GM tells you apart. Here's what happens next:
 
-1. **Log in** to CozyVTT
+1. **Log in** to Mistwarden
 2. On your **Dashboard**, a **Pending Invitations** section appears below the Your Characters, Asset Library, Documents and Character Templates cards. An invitation sent while the dashboard is open shows up when you come back to the tab, or within a minute
 3. Each invitation shows the campaign name and, after **GM:**, who runs the campaign
 4. Click **View Invitation →** to open it. Tick the characters you want to bring, if you have any created already, then click **Accept Invitation**. Only characters of the campaign's game system are offered, and only ones not already in a campaign: a 5E campaign takes 5E characters, and a campaign set to Flexible takes Flexible characters
@@ -144,13 +144,13 @@ On a computer, or a tablet held sideways, the page has three main areas, describ
 - The campaign's name and description are in **⋯ › Campaign info** in the top bar
 - The **Campaign Roster** showing all players and their characters
 - A small dot beside each person shows whether they're **in session** right now — green if they're connected, grey if not. Handy for telling "thinking" apart from "their internet fell over"
-- A character with hit points on its sheet shows a bar on its card, with the current and maximum beside it. On your own character you also get a row of buttons to change them: **−5**, **−** (one down), **+** (one up) and **+5**. Your GM has them on every character. The minus buttons are damage, so in 5E and Fantasy d20 your temporary hit points go first, and your hit points stop at 0. A Horror d100 character's hit points go below 0 when the damage is more than is left, since its rules keep track of the number
+- A character with hit points on its sheet shows a bar on its card, with the current and maximum beside it. On your own character you can also change them: type the new number into the field (Enter or tapping elsewhere sets it, Escape keeps the old one), or use **−1** and **+1** beside it. Your GM can do this on every character. A typed number is what your hit points are, and your temporary hit points stay as they are. **−1** is damage, so in 5E and Fantasy d20 your temporary hit points go first, and your hit points stop at 0. A Horror d100 character's hit points go below 0 when the damage is more than is left, since its rules keep track of the number
 - Click a character to read its sheet. Right-click one for a menu (on a touch screen, press and hold it): **View Character Sheet** for anyone's character, and for your own **Roll...**, **Temporary HP...** (see [Temporary hit points](#temporary-hit-points)), **Edit Character Sheet** and **Remove from Campaign**, which takes the character out of the campaign and keeps it in your library
 - If you're curious about your fellow adventurers, it's all here
-- **Leave Campaign** at the top of the tab, which takes you out of the campaign after asking (see [Leaving a campaign](#leaving-a-campaign)), and **About CozyVTT**, which shows the credits for the game rules the sheets use (see [Credits](USER_GUIDE.md#credits))
+- **Leave Campaign** at the top of the tab, which takes you out of the campaign after asking (see [Leaving a campaign](#leaving-a-campaign)), and **About Mistwarden**, which shows the credits for the game rules the sheets use (see [Credits](USER_GUIDE.md#credits))
 
 ### Center — The Map
-This is the battle map. During a session, you'll see your token here and can move it: press the mouse button on it, move it to where it should go and let go ([Moving Your Token](#moving-your-token)); a click only selects it. On a tablet or a phone, see [On a touch screen](#on-a-touch-screen). The rail on its right edge zooms and fits the view, and you move the view by dragging an empty part of the map ([Moving Around the Map](USER_GUIDE.md#moving-around-the-map)). The map may be a picture your GM uploaded or one they drew in CozyVTT; it works the same either way. When the GM saves a change to the map you are on, its picture changes where you are: your view, and a token you are carrying, stay as they were.
+This is the battle map. During a session, you'll see your token here and can move it: press the mouse button on it, move it to where it should go and let go ([Moving Your Token](#moving-your-token)); a click only selects it. On a tablet or a phone, see [On a touch screen](#on-a-touch-screen). The rail on its right edge zooms and fits the view, and you move the view by dragging an empty part of the map ([Moving Around the Map](USER_GUIDE.md#moving-around-the-map)). The map may be a picture your GM uploaded or one they drew in Mistwarden; it works the same either way. When the GM saves a change to the map you are on, its picture changes where you are: your view, and a token you are carrying, stay as they were.
 
 ### The Other Tabs — Your Tools
 A tabbed panel — click a tab to switch between:
@@ -158,14 +158,14 @@ A tabbed panel — click a tab to switch between:
 - **Dice** — Roll your dice
 - **Initiative** — See the turn order during combat
 - **Notes** — Your own private notes (see [Your Own Notes](#your-own-notes))
-- **Table** — The vibe and past sessions (the Live / Paused chip is in the top bar)
+- **Table** — The time of day and past sessions (the Live / Paused chip is in the top bar)
 
 ### The Top Bar
 The top bar shows:
-- **Dashboard** (back), the campaign name, a **Live**, **Paused** or **Inactive** chip, and a sun icon when a vibe is set
+- **Dashboard** (back), the campaign name, a **Live**, **Paused** or **Inactive** chip, and a sun icon when a time of day is set
 - A connection status, only while the page is connecting or disconnected, with **Retry**
-- **Library ▾**, with **Spells** and **Documents**: the rulebooks and handouts your GM has shared with this campaign are under **Documents**
-- **⋯**, with **Keyboard shortcuts** (every key the map takes: see [Keyboard Shortcuts](#keyboard-shortcuts)), **Tour** (a guided tour of your token, the dice, your character sheet and the chat: see [The guided tour](#the-guided-tour)), **Display on this device** and **Campaign info**
+- **Keyboard shortcuts**, a keyboard icon on a wide screen (every key the map takes: see [Keyboard Shortcuts](#keyboard-shortcuts))
+- **⋯**, with **Tour** (a guided tour of your token, the dice, your character sheet and the chat: see [The guided tour](#the-guided-tour)), **Display on this device** and **Campaign info**; on a tablet or phone it also holds **Keyboard shortcuts**
 
 *Screenshot pending — Campaign header with status indicators.*
 
@@ -173,7 +173,7 @@ The top bar shows:
 
 On a screen 1,024 pixels wide or more (an iPad held sideways, a laptop, a desktop) the page has the top bar above, a column of tabs on the left and the map with its rail of tools on the right.
 
-- The tabs are **Chat**, **Dice**, **Initiative**, **Party**, **Notes**, **Gallery** and **Table**. A tab opens its panel beside the column.
+- The tabs are **Party**, **Initiative**, **Dice**, **Chat** │ **Notes**, **Gallery** │ **Library** │ **Documents** │ **Table**, set in groups with thin lines between. A tab opens its panel beside the column. **Library** is the Spell Library; **Documents** holds the rulebooks and handouts your GM has shared with this campaign.
 - Press the open tab again, or the panel's fold button, to fold the panel away and give the map the room. It starts folded under 1,280 pixels and open from 1,280; your device remembers your choice.
 - The rail on the map's right edge has **Zoom out**, the zoom level, **Zoom in**, **Fit map**, **Grid**, **Measure**, **Spell area**, **Ping** and **Draw**. On a short screen it becomes two columns.
 - **Grid** opens a small panel beside the rail; **Draw** opens its tools in a card left of the rail.
@@ -182,11 +182,11 @@ On a screen 1,024 pixels wide or more (an iPad held sideways, a laptop, a deskto
 
 ### On a phone
 
-On a phone, on a tablet held upright and in a browser window narrower than 1,024 pixels, the map fills the screen under the same top bar, and the seven tabs (**Chat**, **Dice**, **Initiative**, **Party**, **Notes**, **Gallery**, **Table**) sit in a dock along the bottom, folded to their row. Tap a tab and its panel rises over the foot of the map, to 40 % of the screen; tap it again, or its **⌄**, to fold it. Drag the bar at the top of the panel up for more room (60 % on a tablet, the whole screen on a phone) or down to fold it. Your device remembers how you left it. A number on **Chat** counts the messages that came in while it was folded.
+On a phone, on a tablet held upright and in a browser window narrower than 1,024 pixels, the map fills the screen under the same top bar, and the tabs sit in a dock along the bottom (on a tablet **Party**, **Initiative**, **Dice**, **Chat**, **Notes**, **Gallery**, **Library**, **Documents**, **Table**; on a phone those seven without **Library** and **Documents**, which stay in **⋯**), folded to their row. Tap a tab and its panel rises over the foot of the map, to 40 % of the screen; tap it again, or its **⌄**, to fold it. Drag the bar at the top of the panel up for more room (60 % on a tablet, the whole screen on a phone) or down to fold it. Your device remembers how you left it. A number on **Chat** counts the messages that came in while it was folded.
 
 On a phone the top bar is slimmer: **Live** is a dot, and **⋯** rises as a sheet with **Spells** and **Documents** at its top. The map's rail on the right keeps eight cells: the zoom (tap it to fit the map; pinch to zoom), **Grid**, **Measure**, **Spell area**, **Ping** and **Draw**. **Draw** opens its tools in a strip above the dock. Press and hold your token for its menu, which rises from the bottom of the screen. Turn the phone on its side and the tabs move into the top bar, with a panel opening on the left. See [The campaign page on a phone or tablet](USER_GUIDE.md#the-campaign-page-on-a-phone-or-tablet) for the whole of it.
 
-To open CozyVTT from your phone's home screen like an app, full screen, see [Adding CozyVTT to your home screen](USER_GUIDE.md#adding-cozyvtt-to-your-home-screen).
+To open Mistwarden from your phone's home screen like an app, full screen, see [Adding Mistwarden to your home screen](USER_GUIDE.md#adding-mistwarden-to-your-home-screen).
 
 ### The guided tour
 
@@ -194,7 +194,7 @@ To open CozyVTT from your phone's home screen like an app, full screen, see [Add
 
 ### Rulebooks and Handouts
 
-Choose **Library ▾ › Documents** in the top bar to see what your GM has shared with the campaign: a rulebook, a page of house rules, a handout for the scene. **Read** opens it in a full-screen reader over the map, and the arrow beside it opens it in a new browser tab, handy for keeping the rules up on a second screen while you play. Only Firefox on a computer shows a PDF inside the reader. In Chrome, Edge, Safari and on a phone the reader offers **Open this PDF in a new tab** instead, as the arrow does.
+Open the **Documents** tab (on a phone **⋯ › Documents**) to see what your GM has shared with the campaign: a rulebook, a page of house rules, a handout for the scene. **Read** opens it in a full-screen reader over the map, and the arrow beside it opens it in a new browser tab, handy for keeping the rules up on a second screen while you play. A PDF shows inside the reader in every browser, with **−** and **+** to zoom; if one cannot be shown, the reader offers **Open this PDF in a new tab** instead, as the arrow does.
 
 You can read everything on that list and nothing that is not on it. Sharing is the GM's to do, so if a rulebook you expected is missing, ask them. If your GM edits a shared document, you see the new text the next time you open it.
 
@@ -202,9 +202,9 @@ You can keep documents of your own too, from **Documents** on your dashboard: up
 
 ### Connection Status
 
-When you first load the campaign page, CozyVTT connects to the live session. The top bar shows the connection only while it is not working: a spinning icon while it connects, and an icon with a red dot when it has dropped. Nothing there means you are connected. If you see a loading spinner, just wait a moment.
+When you first load the campaign page, Mistwarden connects to the live session. The top bar shows the connection only while it is not working: a spinning icon while it connects, and an icon with a red dot when it has dropped. Nothing there means you are connected. If you see a loading spinner, just wait a moment.
 
-If you lose connection (WiFi hiccup, a server restart), CozyVTT keeps trying to reconnect by itself for as long as it takes: every few seconds at first, then every 30 seconds, and at once when you come back to the tab. The top bar shows **Connecting...** while it tries. When it shows **Disconnected** or **Connection Error** in red, the **Retry** button beside it tries straight away.
+If you lose connection (WiFi hiccup, a server restart), Mistwarden keeps trying to reconnect by itself for as long as it takes: every few seconds at first, then every 30 seconds, and at once when you come back to the tab. The top bar shows **Connecting...** while it tries. When it shows **Disconnected** or **Connection Error** in red, the **Retry** button beside it tries straight away.
 
 ### If your GM hands you the game
 
@@ -280,7 +280,7 @@ Chat is for everything: in-character dialogue, out-of-character coordination, qu
 
 *Screenshot pending — Dice roller panel.*
 
-Click one of the seven dice in the row under the roll list, **d20** first, then **d4**, **d6**, **d8**, **d10**, **d12** and **d100**, to roll that die. **Adv** and **Dis** roll a d20 with advantage or disadvantage, and **4d6kh3** rolls four d6 and keeps the highest three; on a computer they sit in the row under the expression, and on a phone under **More**. Your result appears in the **Dice** panel immediately, where everyone at the table can see it. A roll you make from your sheet, the roster or the map's **Roll...** menu lands there too; if one doesn't go through, a message says why.
+Click one of the seven dice in the row under the roll list, **d20** first, then **d4**, **d6**, **d8**, **d10**, **d12** and **d100**, to roll that die; on a phone the row waits under **More**, so the roll list keeps its room. **Adv** and **Dis** roll a d20 with advantage or disadvantage, and **4d6kh3** rolls four d6 and keeps the highest three; on a computer they sit in the row under the expression, and on a phone under **More**. Your result appears in the **Dice** panel immediately, where everyone at the table can see it. A roll you make from your sheet, the roster or the map's **Roll...** menu lands there too; if one doesn't go through, a message says why.
 
 **Rolling custom expressions:**
 Type directly into the expression input and press **Enter** or **Roll**. The optional **Character** and **Purpose** boxes, under **More** (in the row under the expression on a computer, beside it on a phone), put a name and a note on the roll for everyone to read, such as "Goblin" and "Scimitar damage"; while **More** is closed it counts how many of them still hold text. The circular-arrow button (**Clear all fields**), beside **Roll** on a computer and under **More** on a phone, empties all the boxes. Supported notation:
@@ -329,13 +329,13 @@ Your list of saved rolls is **yours alone** — not even your GM can see it, onl
 the roll you make with one, with its character and its purpose or name — and saved rolls stay
 with the campaign you made them in, so one table's homebrew doesn't clutter
 another game. You can rename, edit or delete them from the same **Saved** button,
-and you can keep up to 50 per campaign. If an expression can't be rolled, CozyVTT
+and you can keep up to 50 per campaign. If an expression can't be rolled, Mistwarden
 says so when you save it rather than letting you find out later with a button
 that never works.
 
 **Why everyone saw my roll:** Dice results are public by default — everyone sees what you rolled unless you tick **Secret Roll** first (see *Secret rolls* below). When your GM rolls secretly, nothing reaches you at all, not even a notice that they rolled.
 
-**Your roll history sticks around.** The panel reads like the chat beside it — a running list, oldest at the top, newest at the bottom — so you can see several rolls at once instead of stepping through them one at a time. It's kept on the server, so refreshing the page, closing the tab and coming back, or losing your connection for a minute won't wipe it. Only the GM can clear it.
+**Your roll history sticks around.** The panel reads like the chat beside it — a running list, oldest at the top, newest at the bottom — so you can see several rolls at once instead of stepping through them one at a time. Each roll's coloured edge and word say what kind it was (attack, save, check, damage), the dice it rolled show as tiles, and with advantage or disadvantage the die that counts is outlined and the other struck through. A natural 20 says **Critical Hit!** or **Critical Success!** under the total, a natural 1 **Critical Miss!**. It's kept on the server, so refreshing the page, closing the tab and coming back, or losing your connection for a minute won't wipe it. Only the GM can clear it.
 
 **Secret rolls.** Tick **Secret Roll** (on a phone, under **More**) and your result is hidden from the other players. It still appears in your own list, marked as secret, so you can look back at it. **Your GM can see it too** — that is deliberate, so they can settle a dispute about what was actually rolled. If you would rather not have your secret rolls cluttering the list, the **Secret** button at the top of the panel (on a phone, the eye under **More**), which appears once the list holds a secret roll, hides them; that only changes your own view, and nobody else's rolls are affected either way.
 
@@ -454,9 +454,13 @@ Things worth knowing:
 
 ### Sound and weather on the map
 
-Your GM can start an ambient track and lay weather over the map: rain, mist, drifting leaves, sparkles, snow or wind. Both arrive on their own when your GM sets them, and stop when your GM stops them; there is nothing for you to turn on. The time of day can carry its own music too, which changes when the GM changes the vibe.
+Your GM can start an ambient track, tint the map and lay weather over it: rain, mist, drifting leaves, sparkles, snow or wind. A mood does all three at once. Both arrive on their own when your GM sets them, and stop when your GM stops them; there is nothing for you to turn on.
 
-If you hear nothing, check your browser has not blocked sound for the tab. Most browsers refuse to play audio until you have clicked something on the page, so clicking anywhere in the campaign usually starts it.
+Browsers, and Safari on an iPad above all, play no sound until you have tapped the page once. While yours waits, **Sound on** shows at the top of the table with "The GM is playing music": tap it, or anywhere on the page, and the music starts where the table is. Your GM can see how many players have not tapped it yet. To make it quieter on your device alone, use your device's volume; the slider in the GM's panel is for the whole table. If you still hear nothing, check your device is not muted and your browser has not blocked sound for the site.
+
+**Music** at the top of the table (on a phone, in **⋯**) shows what plays and **Up next**, the queue that plays before the GM's playlist, with who added each item. If your GM turns on **Players may add**, you can add to it too: **Queue a track from your audio** (your own uploads and the server's tracks) or a YouTube link, each with **Play next** or **Add to end**, up to five items at a time. You can take out what you added; the GM decides the order.
+
+When the GM plays a YouTube video, a small card with YouTube's player shows at the top right of the map (on a phone, bottom left, above the tabs). The same **Sound on** tap starts it where the table is. It stays on the screen while the video plays, as YouTube requires, and it may show ads.
 
 ---
 
@@ -504,6 +508,8 @@ Press **Esc** to drop the placement, and again to put the tool away.
 
 Shapes cover whole squares wherever the grid allows it. A cone's spreading edges are at an angle so they'll still clip across squares — that's the shape, not a bug. Judge the edge cases the way you would at the table, and if it matters, ask your GM.
 
+**Placed areas.** An area placed on the map, by you or the GM, shows its element as an effect inside a crisp edge: fire burns over scorched ground with drifting embers, cold lays a frost crust with drifting snow, water rolls in wave crests, lightning crawls and strikes, acid bubbles, poison smog drifts, necrotic veins creep inwards, radiant light turns, thunder sends a wave out over cracked ground, force shows a honeycomb, psychic rings run outwards. **None** is a plain grey template. Every screen draws the same area the same way. A just-placed area starts strong for a moment, then calms down. It lies over tokens, fog and darkness and never shows what the fog hides. Animated areas move about thirty times a second while one is on your screen. Turn **⋯ › Display on this device › Animate spell areas** off, or turn on reduced motion in your system, and each shows as a still picture. A slow device steps the effects down by itself (fewer particles, then a coarser effect, then the still picture) to keep the map smooth.
+
 ### Pointing at the Map
 
 Saying "no, the *other* door" never works. Instead, click the map, put your mouse where you mean and press **Tab**. A dot appears with rings radiating out of it, in your colour and labelled with your name, and everyone at the table sees it in the same spot for a couple of seconds.
@@ -534,7 +540,7 @@ If you ping repeatedly in quick succession, some will be quietly ignored — tha
 | **Polygon** | Click or tap each corner, then the first corner again, or **Done**, to close it. |
 | **Text label** | Click or tap where it goes, type it and press **Enter**. |
 | **Eraser** | Click or tap one of your own drawings to erase it. |
-| **Laser pointer** | Drag to point at something. Everyone sees the trail, which fades within 3 seconds; nothing is kept. With reduced motion turned on in your system the trail does not fade: it shows whole for 3 seconds, then goes. |
+| **Laser pointer** | Press and drag to point at something. Everyone sees a dot in your colour follow your finger or mouse, with a short tail that is longer the faster you move. Let go and the tail runs into the dot, which stays for a second and then fades; nothing is kept. The dot is sized to the map's squares, so it grows as you zoom in. With reduced motion turned on in your system there is no tail and the dot does not fade: it goes about a second after you let go. |
 
 Pick a colour (**Your colour**, your player colour, comes first and is where the pen and the laser start), a width, and for shapes **Fill** and **Snap**. **Clear mine** erases every drawing of yours on the map. You can erase only your own drawings; the GM can erase anyone's.
 
@@ -576,7 +582,7 @@ If a creature is somewhere you haven't explored, you won't see a ring for it —
 
 **Not sure which wolf is which?** Hover a name in the tracker and that creature's token lights up on the map with a thin white outline. It works the other way too — hover a token on the map and its row in the turn order tints. Hovering only points; it never selects or moves anything.
 
-**Reading conditions on the map.** A creature under a condition carries small amber badges above its token, each a two-letter code — **PA** for Paralyzed, **PO** for Poisoned, **PR** for Prone, and so on. In 5E the GM can mark effects the same way, with codes of their own, such as **BS** for Blessed, **CO** for Concentrating and **HM** for Hunter's Mark. If it has more than four, the extras collapse into a grey **+N** badge. Hover the token, or tap it on a touch screen, and the card in the bottom-left (on a phone, across the foot of the map) names every condition in full, so you can tell a Paralyzed enemy from a merely Poisoned one before deciding what to do about it.
+**Reading conditions on the map.** A creature under a condition carries small amber badges above its token, each a two-letter code — **PA** for Paralyzed, **PO** for Poisoned, **PR** for Prone, and so on. In 5E the GM can mark effects the same way, with codes of their own, such as **BS** for Blessed, **CO** for Concentrating and **HM** for Hunter's Mark. If it has more than four, the extras collapse into a grey **+N** badge. Hover the token, or click or tap it, and the card in the bottom-left (on a phone, across the foot of the map) names every condition in full, a typed one as the GM typed it, so you can tell a Paralyzed enemy from a merely Poisoned one before deciding what to do about it. Your own character's token shows the conditions ticked on your sheet, Exhausted for any level of exhaustion: tick or untick one and the badges change for everyone who can see the token. When the GM marks one of those conditions on your token, it is ticked on your sheet too; effects such as Blessed stay on the token.
 
 ### Rolling Your Own Initiative
 
@@ -605,15 +611,15 @@ Your GM can still roll for you (and re-roll, or type a value in by hand) — han
 
 **5E players: advantage on initiative.** If something gives your character advantage on initiative, tick **Advantage on initiative** beside the other bonus box on the Combat tab. Initiative then rolls two d20s and keeps the higher, **Roll Initiative** shows it as `2d20kh1` plus your modifier, and the sheet says **With advantage** under Initiative.
 
-Advantage and disadvantage cancel out, as the rules say, and one d20 is rolled. The sheet does this for you when it shows a level of exhaustion or the **Poisoned** condition, which both give disadvantage on the roll, and says **Advantage cancelled** under Initiative. A sheet saved before exhaustion had levels may show exhaustion as the **Exhausted** condition instead, and that cancels it too. Only what your sheet records counts: a condition the GM marks on your token doesn't. Frightened gives disadvantage only while you can see what frightens you, which the sheet can't tell, so ask your GM to set your initiative by hand then. Neither **Roll mode**, in the roll menu or in the sheet's header, changes initiative.
+Advantage and disadvantage cancel out, as the rules say, and one d20 is rolled. The sheet does this for you when it shows a level of exhaustion or the **Poisoned** condition, which both give disadvantage on the roll, and says **Advantage cancelled** under Initiative. A sheet saved before exhaustion had levels may show exhaustion as the **Exhausted** condition instead, and that cancels it too. Only what your sheet records counts, and a condition the GM marks on your token is recorded there. Frightened gives disadvantage only while you can see what frightens you, which the sheet can't tell, so ask your GM to set your initiative by hand then. Neither **Roll mode**, in the roll menu or in the sheet's header, changes initiative.
 
 ---
 
-## The Vibe Tracker
+## Time of Day
 
-The **Vibe Tracker**, in the **Table** tab, shows the time of day your GM has set for the scene: dawn, day, dusk and night unless your GM has named their own. When it changes, the whole map shifts colour to match over a few seconds, and the top bar's sun icon shows that one is set. If your GM edits or removes the current period, your view follows at once.
+**Time of Day**, in the **Table** tab, shows the time of day your GM has set for the scene: dawn, day, dusk and night unless your GM has named their own. When it changes, the whole map shifts colour to match over a few seconds, and the top bar's sun icon shows that one is set. If your GM edits or removes the current period, your view follows at once.
 
-*Screenshot pending — Vibe tracker showing the current period.*
+*Screenshot pending — Time of Day showing the current period.*
 
 You don't control this — only the GM does. Just let it color your roleplaying.
 
@@ -683,13 +689,13 @@ It rolls **one** die, not the whole pool — spending is one die at a time, and 
 
 **A hit die that isn't a plain die.** If your game uses something else — a homebrew class whose hit die is `2d6`, or one with a flat bonus like `1d10+1` — type that in the die box and it rolls exactly as written, with your Constitution added on top. Anything the dice roller understands works here.
 
-**Add the hit points yourself.** CozyVTT rolls the die and keeps count of what you have left, but it doesn't change your HP for you — use the **+** button on your roster card for the amount you rolled. (If your Constitution modifier is negative and the total comes out below zero, you regain nothing rather than losing hit points.)
+**Add the hit points yourself.** Mistwarden rolls the die and keeps count of what you have left, but it doesn't change your HP for you — use the **+** button on your roster card for the amount you rolled. (If your Constitution modifier is negative and the total comes out below zero, you regain nothing rather than losing hit points.)
 
 Once the pool is empty the number stops being clickable. Your GM can also spend one on your behalf if you're not at the table, and it comes off your sheet the same way.
 
 **Getting them back.** A short rest is when you *spend* hit dice — it doesn't give any back. A **long rest** does: you regain all your lost hit points, plus spent hit dice up to **half your total, rounded down, and always at least one**. So a level 5 fighter with `5d10` gets two back, not five, and a level 1 character gets their single die back.
 
-CozyVTT doesn't apply that for you yet. After a long rest, click **Edit** on your sheet and set the remaining number for each pool yourself — **Max** is there so you can see what you're counting back up towards.
+Mistwarden doesn't apply that for you yet. After a long rest, click **Edit** on your sheet and set the remaining number for each pool yourself — **Max** is there so you can see what you're counting back up towards.
 
 ### Weapons that do more than one thing
 
@@ -775,7 +781,7 @@ The campaign card on the dashboard calls a **Live** campaign **Active**.
 
 ### Keyboard Shortcuts
 
-On the map, once you've clicked it. Press `?` on the map, or choose **⋯ › Keyboard shortcuts**, to see this list on screen. It shows the keys that do something for you; the GM's also has the wall, undo and Mapmaker keys.
+On the map, once you've clicked it. Press `?` on the map, or press the keyboard button in the top bar (on a tablet or phone **⋯ › Keyboard shortcuts**), to see this list on screen. It shows the keys that do something for you; the GM's also has the wall, undo and Mapmaker keys.
 
 | Action | Shortcut |
 |--------|---------|
@@ -807,9 +813,9 @@ In the chat box:
 
 **I can't move my token.** Check that the session isn't Paused or Inactive, and that the token is yours to move (your GM sets that in **Edit Token**).
 
-**CozyVTT won't open on my tablet or old computer.** It needs Chrome or Edge 111, Firefox 128 or Safari 16.4 (iPadOS 16.4 on an iPad), or newer: Chrome, Edge and Safari from 2023, Firefox from 2024. An older browser may not load the app, or may draw parts of it wrongly, so update the browser or use another device.
+**Mistwarden won't open on my tablet or old computer.** It needs Chrome or Edge 111, Firefox 128 or Safari 16.4 (iPadOS 16.4 on an iPad), or newer: Chrome, Edge and Safari from 2023, Firefox from 2024. An older browser may not load the app, or may draw parts of it wrongly, so update the browser or use another device.
 
-**I lost connection.** CozyVTT reconnects by itself; **Retry** beside the connection status in the top bar tries at once. Your session state is saved on the server.
+**I lost connection.** Mistwarden reconnects by itself; **Retry** beside the connection status in the top bar tries at once. Your session state is saved on the server.
 
 **Someone edited my character.** Only you and your campaign's GM can edit your characters. If you have concerns, speak with your platform administrator.
 

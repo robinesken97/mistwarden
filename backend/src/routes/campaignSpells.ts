@@ -15,7 +15,7 @@ import {
   createSpell, updateSpell, deleteSpell, visibleFrom, SPELL_LIST_SELECT, SPELL_NOT_FOUND,
 } from '../services/spellLibrary';
 import { sendSpellOutcome } from './spells';
-import { IMPORT_SOURCE_PREFIX } from '../services/creatureImport';
+import { libraryRowForReader, readsLibraryText } from '../services/libraryText';
 import logger from '../utils/logger';
 
 const router = Router({ mergeParams: true });
@@ -43,10 +43,8 @@ router.get('/:spellId', campaignMember, async (req: AuthenticatedRequest, res: R
       where: { id: req.params.spellId, ...visibleFrom(req.params.campaignId) },
     });
     if (!spell) return res.status(404).json({ error: 'Not Found', message: SPELL_NOT_FOUND });
-    // An imported book's text is the GM's to read, not the table's (services/spellImport.ts).
-    const readsText = req.campaignMembership?.role === 'GM' || req.session.platformRole === 'ADMIN';
-    if (!readsText && spell.source.startsWith(IMPORT_SOURCE_PREFIX)) return res.json({ ...spell, description: null });
-    return res.json(spell);
+    // An imported book's text is the GM's to read, not the table's (services/libraryText.ts).
+    return res.json(libraryRowForReader(spell, readsLibraryText(req)));
   } catch (error) {
     logger.error('Error reading a spell:', error);
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to read the spell' });

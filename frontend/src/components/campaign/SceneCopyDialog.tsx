@@ -13,6 +13,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import FloatingLayer from '@/components/ui/FloatingLayer';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
+import { DIALOG_ACTIONS } from '@/components/ui/Modal';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { useTableLayout } from '@/contexts/LayoutContext';
 import { MAP_LIMITS } from '@/constants/mapLimits';
@@ -145,10 +146,12 @@ export default function SceneCopyDialog({ kind, sourceName, tableName, onSubmit,
             <ChoiceSegments label="Drawings" value={drawings} onChange={setDrawings} options={[['leave', 'Leave out'], ['copy', 'Copy']]} disabled={busy} />
             <p id={helpId} className="text-[0.8125rem] leading-[18px] text-ink-muted">{help}</p>
             {error && <p role="alert" className="text-sm text-danger-ink">{error}</p>}
-            <button type="submit" disabled={busy || !name.trim()} aria-describedby={helpId} className={SCENE_BUTTON_PRIMARY}>
-              {TEXT[kind].submit}
-            </button>
-            <button type="button" onClick={onClose} disabled={busy} className={SCENE_BUTTON_SECONDARY}>Cancel</button>
+            <div className={DIALOG_ACTIONS}>
+              <button type="button" onClick={onClose} disabled={busy} className={SCENE_BUTTON_SECONDARY}>Cancel</button>
+              <button type="submit" disabled={busy || !name.trim()} aria-describedby={helpId} className={SCENE_BUTTON_PRIMARY}>
+                {TEXT[kind].submit}
+              </button>
+            </div>
           </form>
         </div>
       </div>

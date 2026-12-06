@@ -11,7 +11,7 @@
  */
 
 import { it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { waitForDialogFocus } from '@/test/dialogFocus';
 import userEvent from '@testing-library/user-event';
 import type { Token } from '@/types';
@@ -69,6 +69,7 @@ beforeEach(() => {
 
 async function choosePlayer() {
   render(<TokenManager isOpen onClose={() => {}} />);
+  fireEvent.click(screen.getByRole('button', { name: 'New token' })); // the form opens behind New token
   await waitForDialogFocus();
   await userEvent.click(screen.getByRole('button', { name: 'Player' }));
 }
@@ -105,7 +106,7 @@ it('keeps a name already typed, and leaves a GM\'s character with nobody control
 it('sends no character for an NPC token', async () => {
   await choosePlayer();
   await userEvent.selectOptions(screen.getByLabelText('Character'), 'char-aldra');
-  await userEvent.click(screen.getByRole('button', { name: 'NPC / Creature' }));
+  await userEvent.click(screen.getByRole('button', { name: 'NPC' }));
   await userEvent.click(screen.getByRole('button', { name: 'Place on Map' }));
 
   await waitFor(() => expect(api.addToken).toHaveBeenCalled());

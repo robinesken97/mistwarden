@@ -24,7 +24,7 @@ import { LayoutProvider, useTableLayout } from '@/contexts/LayoutContext';
 import { useGameStore } from '@/stores/gameStore';
 import { useInitiativeSync } from '@/hooks/useInitiativeSync';
 import { usePresenceSync } from '@/hooks/usePresenceSync';
-import { ArrowLeft, Loader2 } from 'lucide-react';
+import { ArrowLeft, LibraryBig, Loader2 } from 'lucide-react';
 
 // Campaign components
 import { InvitePlayerButton } from '@/components/campaign/CampaignInfo';
@@ -45,17 +45,19 @@ import TableRefusals from '@/components/campaign/TableRefusals';
 import NpcQuickEditor from '@/components/campaign/NpcQuickEditor';
 import CreatureLibrary from '@/components/campaign/CreatureLibrary';
 import SpellLibrary from '@/components/campaign/SpellLibrary';
+import ItemLibrary from '@/components/campaign/ItemLibrary';
 import { SpellAreaCampaign } from '@/utils/spells';
 import TokenTemplateLibrary from '@/components/campaign/TokenTemplateLibrary';
 import TokenRoster from '@/components/campaign/TokenRoster';
 import CampaignSettingsModal from '@/components/campaign/CampaignSettingsModal';
-import CampaignDocumentsModal from '@/components/documents/CampaignDocumentsModal';
+import CampaignDocumentsPanel from '@/components/documents/CampaignDocumentsPanel';
+import LibraryTabs from '@/components/campaign/LibraryTabs';
 import ShortcutsPanel from '@/components/campaign/ShortcutsPanel';
 import TableTour from '@/components/campaign/TableTour';
 import SessionPanels from '@/components/campaign/SessionPanels';
 import DesktopTable from '@/components/campaign/DesktopTable';
 import { TableHosts, type TableParts } from '@/components/campaign/tableHosts';
-import { InPanelContext } from '@/components/ui/SlideOver';
+import { InPanelContext, PanelCloseContext, PanelTabsContext } from '@/components/ui/SlideOver';
 import { closeLibrary, openLibrary, useTableChrome } from '@/stores/tableChromeStore';
 import { type SessionToolKey } from '@/components/campaign/SessionToolbar';
 import { CampaignStatus } from '@/types';
@@ -129,12 +131,12 @@ function CampaignPageContent() {
   }, [socket, refreshCurrentMap]);
   const [isAtmospherePanelOpen, setIsAtmospherePanelOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  const [isDocumentsOpen, setIsDocumentsOpen] = useState(false);
   // The keyboard shortcuts window, opened from the header or by ? on the map.
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
-  // Scenes, Tokens, Creatures, Token Templates and Spells: shown in the
-  // panel slot, or a sheet on a compact layout (DesktopTable).
+  // Scenes, the Library tab's panels and Documents: shown in the panel slot,
+  // or a sheet on a compact layout (DesktopTable).
   const library = useTableChrome((s) => s.library);
+  const libraryClose = useTableChrome((s) => s.libraryClose);
   // The token in the quick editor, with the map it was opened on, which its
   // saves name: the map on screen can change under it (the table moved from
   // elsewhere, the map being prepared deleted).
@@ -219,7 +221,7 @@ function CampaignPageContent() {
   if (error) {
     return (
       <div className="min-h-page flex items-center justify-center bg-linear-to-br/srgb from-soft-cream via-parchment to-warm-amber/20">
-        <div className="card-cozy max-w-md text-center space-y-4">
+        <div className="card-panel max-w-md text-center space-y-4">
           <p className="text-danger-ink font-medium">{error}</p>
           <Button onClick={() => navigate('/dashboard')}>
             <ArrowLeft className="w-4 h-4 inline mr-2" />
@@ -234,7 +236,7 @@ function CampaignPageContent() {
   if (!campaign) {
     return (
       <div className="min-h-page flex items-center justify-center bg-linear-to-br/srgb from-soft-cream via-parchment to-warm-amber/20">
-        <div className="card-cozy max-w-md text-center space-y-4">
+        <div className="card-panel max-w-md text-center space-y-4">
           <p className="text-stone-gray">Campaign not found</p>
           <Button onClick={() => navigate('/dashboard')}>
             <ArrowLeft className="w-4 h-4 inline mr-2" />
@@ -284,16 +286,25 @@ function CampaignPageContent() {
     // The Library panel: each library's content, drawn in the panel slot (wide) or a sheet (compact).
     library: (
       <InPanelContext.Provider value={true}>
-        {userRole === 'GM' && (
-          <>
-            <MapManager isOpen={library === 'scenes'} onClose={closeLibrary} />
-            <TokenManager isOpen={library === 'tokens'} onClose={closeLibrary} />
-            <CreatureLibrary isOpen={library === 'creatures'} onClose={closeLibrary} />
-            <TokenTemplateLibrary isOpen={library === 'templates'} onClose={closeLibrary} />
-          </>
-        )}
-        {/* Every member reads the Spell Library. */}
-        <SpellLibrary isOpen={library === 'spells'} onClose={closeLibrary} />
+      <PanelCloseContext.Provider value={libraryClose}>
+        {userRole === 'GM' && <MapManager isOpen={library === 'scenes'} onClose={closeLibrary} />}
+        {/* The Library tab: one header, its sub-tabs under it (LibraryTabs). */}
+        <PanelTabsContext.Provider value={{ title: 'Library', subtitle: "Your campaign's collection", icon: LibraryBig, tabs: <LibraryTabs isGM={userRole === 'GM'} /> }}>
+          {userRole === 'GM' && (
+            <>
+              <TokenManager isOpen={library === 'tokens'} onClose={closeLibrary} />
+              <CreatureLibrary isOpen={library === 'creatures'} onClose={closeLibrary} />
+              <TokenTemplateLibrary isOpen={library === 'templates'} onClose={closeLibrary} />
+              {/* The GM's alone: players reach the items they may see from a sheet's Add from library. */}
+              <ItemLibrary isOpen={library === 'items'} onClose={closeLibrary} />
+            </>
+          )}
+          {/* Every member reads the Spell Library. */}
+          <SpellLibrary isOpen={library === 'spells'} onClose={closeLibrary} />
+        </PanelTabsContext.Provider>
+        {/* Every member reads what is shared; the GM also shares (the server checks). */}
+        <CampaignDocumentsPanel isOpen={library === 'documents'} onClose={closeLibrary} campaignId={campaign.id} isGM={userRole === 'GM'} />
+      </PanelCloseContext.Provider>
       </InPanelContext.Provider>
     ),
   };
@@ -312,21 +323,17 @@ function CampaignPageContent() {
           campaign={campaign}
           isOwner={isOwner}
           onOpenTool={(key) => sessionPanelOpeners[key]()}
-          onOpenDocuments={() => setIsDocumentsOpen(true)}
-          onOpenSpells={() => openLibrary('spells')}
           onOpenShortcuts={() => setIsShortcutsOpen(true)}
           onLeft={endTable}
         />
       </TableHosts>
       </SpellAreaCampaign.Provider>
 
-      {/* Atmosphere Panel slide-over (GM only) */}
-      {userRole === 'GM' && (
-        <AtmospherePanel
-          isOpen={isAtmospherePanelOpen}
-          onClose={() => setIsAtmospherePanelOpen(false)}
-        />
-      )}
+      {/* Atmosphere Panel slide-over (a player's: the music and the queue, Mistwarden) */}
+      <AtmospherePanel
+        isOpen={isAtmospherePanelOpen}
+        onClose={() => setIsAtmospherePanelOpen(false)}
+      />
 
       {/* NPC Quick Editor — GM only */}
       {userRole === 'GM' && quickEdit && campaign && (
@@ -352,15 +359,6 @@ function CampaignPageContent() {
           isOpen={isSettingsOpen}
           onClose={() => setIsSettingsOpen(false)}
           onDeleted={endTable}
-        />
-      )}
-
-      {campaign?.id && (
-        <CampaignDocumentsModal
-          isOpen={isDocumentsOpen}
-          onClose={() => setIsDocumentsOpen(false)}
-          campaignId={campaign.id}
-          isGM={userRole === 'GM'}
         />
       )}
 

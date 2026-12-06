@@ -69,7 +69,7 @@ async function settle(done: () => boolean, timeoutMs = 10000): Promise<void> {
 async function newUser(role: 'PLAYER' | 'GM' | null): Promise<{ id: string; cookie: string }> {
   counter += 1;
   const user = await prisma.user.create({
-    data: { email: `flood-${counter}-${runId}@test.cozyvtt.local`, passwordHash: 'not-used-by-socket-auth', displayName: `Flood ${counter}` },
+    data: { email: `flood-${counter}-${runId}@test.mistwarden.local`, passwordHash: 'not-used-by-socket-auth', displayName: `Flood ${counter}` },
   });
   users.push(user.id);
   if (role) await prisma.campaignMembership.create({ data: { userId: user.id, campaignId, role, characterIds: [] } });
@@ -86,7 +86,7 @@ function serverEnd(client: ClientSocket): ServerSocket {
 beforeAll(async () => {
   counter += 1;
   const owner = await prisma.user.create({
-    data: { email: `flood-owner-${runId}@test.cozyvtt.local`, passwordHash: 'not-used-by-socket-auth', displayName: 'Flood owner' },
+    data: { email: `flood-owner-${runId}@test.mistwarden.local`, passwordHash: 'not-used-by-socket-auth', displayName: 'Flood owner' },
   });
   users.push(owner.id);
   campaignId = (await prisma.campaign.create({ data: { name: `Flood ${runId}`, ownerId: owner.id, vibeSettings: {}, status: 'ACTIVE' } })).id;

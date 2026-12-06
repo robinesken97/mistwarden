@@ -1,3 +1,4 @@
+// Modified for Mistwarden on 2026-12-04: the deployment guide link points at the Mistwarden repository.
 // ============================================
 // AdminPage
 //
@@ -7,6 +8,7 @@
 // Tabs: Dashboard | Users | Settings | Activity
 //
 // Modified for Mistwarden on 2026-11-24: Mistwarden theme, font and name as defaults.
+// Modified for Mistwarden on 2026-12-06: Create User's role choice is a segment row.
 // ============================================
 
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
@@ -88,8 +90,8 @@ import TableSkeleton from '@/components/skeletons/TableSkeleton';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import Button from '@/components/ui/Button';
 import { apiErrorMessage, apiErrorStatus, apiDeletionBlockers } from '@/utils/errors';
-import Modal from '@/components/ui/Modal';
-import ChoiceSegments from '@/components/ui/ChoiceSegments';
+import Modal, { DIALOG_ACTIONS } from '@/components/ui/Modal';
+import ChoiceSegments, { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
 import { ScrollChevrons, scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import { cn } from '@/utils/cn';
 import { assetScopeLabel } from '@/utils/assetUrl';
@@ -1048,7 +1050,7 @@ export default function AdminPage() {
                   className={`flex items-center gap-2 shrink-0 px-4 py-2 pointer-coarse:min-h-11 rounded-t-lg text-sm font-medium transition-colors ${
                     activeTab === tab.id
                       ? 'bg-paper text-brand-ink border border-b-paper border-moss-green/20 -mb-px'
-                      : 'text-warm-gray hover:text-brand-ink hover:bg-paper/50'
+                      : 'border border-transparent text-warm-gray hover:text-brand-ink hover:bg-paper/50'
                   }`}
                 >
                   <span aria-hidden="true">{tab.icon}</span>
@@ -1271,7 +1273,7 @@ export default function AdminPage() {
                 placeholder="Search by name or email..."
                 value={userSearch}
                 onChange={e => setUserSearch(e.target.value)}
-                className="input-cozy pl-9 w-full max-w-sm"
+                className="input-field pl-9 w-full max-w-sm"
               />
             </div>
 
@@ -1689,7 +1691,7 @@ export default function AdminPage() {
                                           placeholder={u.email}
                                           value={deleteEmail}
                                           onChange={e => setDeleteEmail(e.target.value)}
-                                          className="input-cozy text-sm flex-1"
+                                          className="input-field text-sm flex-1"
                                         />
                                         <button
                                           onClick={handleDeleteUser}
@@ -1752,7 +1754,7 @@ export default function AdminPage() {
                   placeholder="Search by name…"
                   value={adminAssetsSearch}
                   onChange={e => setAdminAssetsSearch(e.target.value)}
-                  className="input-cozy pl-9 w-full"
+                  className="input-field pl-9 w-full"
                 />
                 {adminAssetsSearch && (
                   <button
@@ -1768,7 +1770,7 @@ export default function AdminPage() {
               <select
                 value={adminAssetsScope}
                 onChange={e => setAdminAssetsScope(e.target.value)}
-                className="input-cozy text-sm"
+                className="input-field text-sm"
               >
                 <option value="">All Scopes</option>
                 <option value="GLOBAL">Global</option>
@@ -1780,7 +1782,7 @@ export default function AdminPage() {
               <select
                 value={adminAssetsType}
                 onChange={e => setAdminAssetsType(e.target.value)}
-                className="input-cozy text-sm"
+                className="input-field text-sm"
                 aria-label="Type"
               >
                 <option value="">All Types</option>
@@ -1796,7 +1798,7 @@ export default function AdminPage() {
               <select
                 value={adminAssetsOwner}
                 onChange={e => setAdminAssetsOwner(e.target.value)}
-                className="input-cozy text-sm"
+                className="input-field text-sm"
                 aria-label="Uploader"
               >
                 <option value="">Any Uploader</option>
@@ -1969,7 +1971,7 @@ export default function AdminPage() {
                                     <select
                                       value={assetScopePicker?.campaignId ?? ''}
                                       onChange={e => setAssetScopePicker(p => p ? { ...p, campaignId: e.target.value } : null)}
-                                      className="input-cozy text-xs flex-1"
+                                      className="input-field text-xs flex-1"
                                       autoFocus
                                     >
                                       <option value="">— select campaign —</option>
@@ -2065,7 +2067,7 @@ export default function AdminPage() {
                     value={settingsForm.instanceName}
                     maxLength={100}
                     onChange={e => setSettingsForm(f => ({ ...f, instanceName: e.target.value }))}
-                    className="input-cozy w-full"
+                    className="input-field w-full"
                     placeholder="Mistwarden"
                   />
                   <p className="text-xs text-warm-gray mt-1">
@@ -2858,7 +2860,7 @@ export default function AdminPage() {
                 type="email"
                 value={createUserForm.email}
                 onChange={e => setCreateUserForm(f => ({ ...f, email: e.target.value }))}
-                className="input-cozy w-full"
+                className="input-field w-full"
                 placeholder="user@example.com"
                 data-autofocus
               />
@@ -2873,7 +2875,7 @@ export default function AdminPage() {
                 type="text"
                 value={createUserForm.displayName}
                 onChange={e => setCreateUserForm(f => ({ ...f, displayName: e.target.value }))}
-                className="input-cozy w-full"
+                className="input-field w-full"
                 placeholder="Defaults to email username"
                 maxLength={50}
               />
@@ -2881,19 +2883,14 @@ export default function AdminPage() {
 
             <div>
               <label className="block text-sm font-medium text-stone-gray mb-2">Platform Role</label>
-              <div className="flex gap-2">
+              <div className={`grid grid-cols-2 ${SEGMENT_TRACK}`}>
                 {(['USER', 'ADMIN'] as const).map(role => (
                   <button
                     key={role}
                     type="button"
+                    aria-pressed={createUserForm.platformRole === role}
                     onClick={() => setCreateUserForm(f => ({ ...f, platformRole: role }))}
-                    className={`flex-1 py-2 rounded-lg text-sm font-medium border transition-colors ${
-                      createUserForm.platformRole === role
-                        ? role === 'ADMIN'
-                          ? 'bg-moss-green text-brand-text border-moss-green'
-                          : 'bg-stone-gray/20 text-stone-gray border-stone-gray/40'
-                        : 'border-warm-gray/30 text-warm-gray hover:border-warm-gray/60'
-                    }`}
+                    className={`${SEGMENT_BUTTON} ${createUserForm.platformRole === role ? SEGMENT_ON : SEGMENT_OFF}`}
                   >
                     {role}
                   </button>
@@ -2901,21 +2898,21 @@ export default function AdminPage() {
               </div>
             </div>
 
-            <div className="pt-2 flex gap-2">
-              <Button
-                onClick={handleCreateUser}
-                disabled={creatingUser || !createUserForm.email.trim()}
-                className="flex-1 flex items-center justify-center gap-2"
-              >
-                {creatingUser && <Loader2 className="w-4 h-4 animate-spin" />}
-                {createUserMode === 'invite' ? 'Send Invitation' : 'Create User'}
-              </Button>
+            <div className={cn(DIALOG_ACTIONS, 'pt-2')}>
               <Button
                 onClick={closeCreateUserModal}
                 disabled={creatingUser}
-                variant="secondary" className="flex-1"
+                variant="secondary"
               >
                 Cancel
+              </Button>
+              <Button
+                onClick={handleCreateUser}
+                disabled={creatingUser || !createUserForm.email.trim()}
+                className="flex items-center justify-center gap-2"
+              >
+                {creatingUser && <Loader2 className="w-4 h-4 animate-spin" />}
+                {createUserMode === 'invite' ? 'Send Invitation' : 'Create User'}
               </Button>
             </div>
           </div>
@@ -3018,7 +3015,7 @@ const PART_COLOUR: Record<PartState, string> = {
 };
 
 /** The deployment guide, where the card's hints send a self-hoster. */
-const DEPLOYMENT_GUIDE = 'https://github.com/CheekyChinchilla/CozyVTT/blob/main/docs/DEPLOYMENT.md';
+const DEPLOYMENT_GUIDE = 'https://github.com/robinesken97/mistwarden/blob/main/docs/DEPLOYMENT.md';
 
 /**
  * The dashboard's status card. API and DB are as GET /api/admin/health says;

@@ -37,7 +37,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useTokenListIgnoringMovement, useCombatState, usePeekTokenId, useGameStore } from '@/stores/gameStore';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useToast } from '@/contexts/ToastContext';
-import { useTableRoll } from '@/hooks/useTableRoll';
+import { tokenRollFields, useTableRoll } from '@/hooks/useTableRoll';
 import { useCoarsePointer } from '@/hooks/useMediaQuery';
 import { useLongPress } from '@/hooks/useLongPress';
 import { showRowWhileDraggedByGrip } from '@/utils/rowDrag';
@@ -58,6 +58,7 @@ import { tokenDisplayName, tokenPublicName, characterRollPublicName } from '@/ut
 import { controlsToken } from '@/utils/tokenOwnership';
 import { campaignHasCharacter, canRollTokenCharacter } from '@/utils/tokenCharacter';
 import { playedGameSystem } from '@/constants/game-systems';
+import FramedPicture from '@/components/assets/FramedPicture';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -114,7 +115,7 @@ function AddCombatantModal({ open, tokens, combatantIds, onAdd, onClose }: AddCo
               className="w-full flex items-center gap-3 p-2 rounded-lg hover:bg-moss-green/10 transition-colors text-left"
             >
               {token.imageUrl ? (
-                <img
+                <FramedPicture
                   src={token.imageUrl}
                   alt=""
                   className="w-8 h-8 rounded-full object-cover border border-moss-green/20 shrink-0"
@@ -261,6 +262,8 @@ function CombatantRow({
   // (the input's blur) leaves it where the click put it.
   const refocusValue = useRef(false);
   const name = tokenDisplayName(entry);
+  // From the hit points this viewer sees, else from what the server says in their place.
+  const down = entry.hp ? entry.hp.current <= 0 : entry.down === true;
   // A finger held on the row opens its menu, as a right-click does; the grip
   // and an input being typed in never long-press.
   const longPress = useLongPress((at) => onOpenMenu(entry.tokenId, at.clientX, at.clientY, false));
@@ -372,7 +375,7 @@ function CombatantRow({
       {/* Token image */}
       <div className="relative shrink-0">
         {entry.imageUrl ? (
-          <img
+          <FramedPicture
             src={entry.imageUrl}
             alt={entry.name}
             // A picture is a drag of its own to a browser: on a touch screen
@@ -380,10 +383,10 @@ function CombatantRow({
             draggable={coarsePointer ? false : undefined}
             className={`w-8 h-8 rounded-full object-cover shrink-0 border-2 ${
               isActive ? 'border-warm-amber' : 'border-moss-green/20'
-            }`}
+            }${down ? ' opacity-50' : ''}`}
           />
         ) : (
-          <div className={`rounded-full border-2 ${isActive ? 'border-warm-amber' : 'border-transparent'}`}>
+          <div className={`rounded-full border-2 ${isActive ? 'border-warm-amber' : 'border-transparent'}${down ? ' opacity-50' : ''}`}>
             <TokenSymbolAvatar token={token} type={entry.type} disposition={entry.disposition} characterId={entry.characterId} className="w-7 h-7" />
           </div>
         )}
@@ -445,9 +448,10 @@ function CombatantRow({
             {name}
           </div>
         )}
-        {entry.hp && (
+        {(entry.hp || down) && (
           <div className="text-xs text-stone-gray">
-            HP {entry.hp.current}/{entry.hp.max}
+            {entry.hp && `HP ${entry.hp.current}/${entry.hp.max}`}
+            {down && <span className={`font-semibold text-danger-ink${entry.hp ? ' ml-1.5' : ''}`}>Down</span>}
           </div>
         )}
       </div>
@@ -701,7 +705,7 @@ export default function InitiativeTracker() {
    * being prepared. As the server does with its initiative roll.
    */
   const rollFor = (tokenId: string) => (expression: string, purpose: string, characterName?: string) =>
-    tableRoll({ expression, purpose, characterName, ...(mapOf(tokenId) !== mapId ? { secret: true } : {}) });
+    tableRoll({ expression, purpose, characterName, ...tokenRollFields(tokenId, mapOf(tokenId)), ...(mapOf(tokenId) !== mapId ? { secret: true } : {}) });
 
   const handleSetInitiative = useCallback((tokenId: string, value: number | null) => {
     const onMap = mapOf(tokenId);
@@ -1025,6 +1029,7 @@ export default function InitiativeTracker() {
           // when the GM has another on screen.
           publicName={characterRollPublicName(tokenOf(sheet.tokenId) ?? tableTokenOf(sheet.tokenId), user?.id)}
           secretRolls={mapOf(sheet.tokenId) !== mapId}
+          rollToken={tokenRollFields(sheet.tokenId, mapOf(sheet.tokenId))}
           onClose={() => setSheet(null)}
         />
       )}

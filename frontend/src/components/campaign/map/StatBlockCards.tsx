@@ -147,7 +147,7 @@ function StatCard({ name, square, pinned, onPin, onClose, children }: {
             aria-pressed={pinned}
             aria-label={pinned ? 'Unpin' : 'Pin'}
             title={pinned ? 'Pinned: stays open' : 'Pin: keep this card open'}
-            className={cn(ICON_BUTTON, pinned ? 'border border-brand bg-brand/15 text-brand-ink' : 'text-ink-muted hover:bg-ink/5 hover:text-ink')}
+            className={cn(ICON_BUTTON, pinned ? 'border border-brand bg-brand/15 text-brand-ink' : 'border border-transparent text-ink-muted hover:bg-ink/5 hover:text-ink')}
           >
             <Pin className="size-5" aria-hidden="true" />
           </button>

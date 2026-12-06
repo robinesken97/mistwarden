@@ -21,7 +21,8 @@ import { Button, Modal } from '@/components/ui';
 import { extractAssetId } from '@/utils/assetUrl';
 import MapGridPreview from './MapGridPreview';
 import MapDimensionField from './MapDimensionField';
-import ChoiceSegments from '@/components/ui/ChoiceSegments';
+import ChoiceSegments, { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
+import { RADIO_MARK } from '@/components/ui/CheckChip';
 
 interface EditMapModalProps {
   isOpen: boolean;
@@ -31,6 +32,8 @@ interface EditMapModalProps {
   onUpdated: (map: CampaignMap) => void;
   /** Opened at the grid's settings (the map's Grid popover, Grid settings…). */
   atGrid?: boolean;
+  /** The time-of-day period that turns Global light off while in force (utils/lightsDecide.ts), or none. */
+  lightsDecideBy?: string | null;
 }
 
 // ============================================
@@ -93,6 +96,7 @@ export default function EditMapModal({
   onClose,
   onUpdated,
   atGrid = false,
+  lightsDecideBy = null,
 }: EditMapModalProps) {
   const gridSection = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -100,6 +104,7 @@ export default function EditMapModal({
   }, [isOpen, atGrid]);
   const [mapAssetId, setMapAssetId] = useState<string | null>(null);
   const [spiritAssetId, setSpiritAssetId] = useState<string | null>(null);
+  const [nightAssetId, setNightAssetId] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [width, setWidth] = useState(20);
   const [height, setHeight] = useState(20);
@@ -133,12 +138,15 @@ export default function EditMapModal({
   const opened = useRef<OpenedValues | null>(null);
   // The spirit layer picture is sent only once the GM has touched its picker.
   const spiritTouched = useRef(false);
+  // And the night picture.
+  const nightTouched = useRef(false);
 
   // Pre-fill fields from map prop whenever the modal opens
   useEffect(() => {
     if (isOpen && map) {
       opened.current = openedValues(map);
       spiritTouched.current = false;
+      nightTouched.current = false;
       setName(map.name);
       setWidth(map.width);
       setHeight(map.height);
@@ -148,6 +156,7 @@ export default function EditMapModal({
       setGridOffsetY(map.gridOffsetY ?? 0);
       setMapAssetId(extractAssetId(map.imageUrl));
       setSpiritAssetId(extractAssetId(map.spiritLayerUrl));
+      setNightAssetId(extractAssetId(map.nightImageUrl));
       const fps = map.feetPerSquare ?? 5;
       if (fps === 5) setFeetPreset('5');
       else if (fps === 10) setFeetPreset('10');
@@ -238,6 +247,7 @@ export default function EditMapModal({
       };
       const data: UpdateMapRequest = changedFields(opened.current, current);
       if (spiritTouched.current) data.spiritLayerUrl = spiritAssetId ?? null;
+      if (nightTouched.current) data.nightImageUrl = nightAssetId ?? null;
       const updatedMap = await mapService.updateMap(campaignId, map.id, data);
       onUpdated(updatedMap);
       onClose();
@@ -312,6 +322,19 @@ export default function EditMapModal({
               />
 
               <div>
+                <AssetPicker
+                  label="Night Picture (optional)"
+                  type={AssetType.MAP}
+                  allowUpload={false}
+                  searchPlaceholder="Search maps..."
+                  emptyMessage="No map assets found. Upload a map image in the Asset Library first."
+                  selectedAssetId={nightAssetId}
+                  onSelect={(asset) => { nightTouched.current = true; setNightAssetId(asset?.id ?? null); }}
+                />
+                <p className="mt-1 text-xs text-ink-muted">Shown instead of the map image while the time of day is a night period. It must be exactly as many pixels wide and high as the map image.</p>
+              </div>
+
+              <div>
                 <label className="block text-sm font-medium text-stone-gray mb-1">
                   Map Name <span className="text-danger-ink">*</span>
                 </label>
@@ -320,7 +343,7 @@ export default function EditMapModal({
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="Map name..."
-                  className="input-cozy"
+                  className="input-field"
                   maxLength={100}
                 />
               </div>
@@ -381,32 +404,20 @@ export default function EditMapModal({
                     {/* Grid Scale */}
                     <div>
                       <label className="block text-xs font-medium text-stone-gray mb-2">Grid Scale</label>
-                      <div className="flex gap-2 flex-wrap">
-                        {(['5', '10'] as const).map((v) => (
-                          <button
-                            key={v}
-                            type="button"
-                            onClick={() => setFeetPreset(v)}
-                            className={`min-h-10 pointer-coarse:min-h-11 px-3 py-1.5 rounded-lg text-sm transition-colors border ${
-                              feetPreset === v
-                                ? 'bg-moss-green text-brand-text border-moss-green'
-                                : 'bg-paper-white text-stone-gray border-moss-green/30 hover:border-moss-green/60'
-                            }`}
-                          >
-                            {v} ft
-                          </button>
-                        ))}
-                        <button
-                          type="button"
-                          onClick={() => setFeetPreset('custom')}
-                          className={`min-h-10 pointer-coarse:min-h-11 px-3 py-1.5 rounded-lg text-sm transition-colors border ${
-                            feetPreset === 'custom'
-                              ? 'bg-moss-green text-brand-text border-moss-green'
-                              : 'bg-paper-white text-stone-gray border-moss-green/30 hover:border-moss-green/60'
-                          }`}
-                        >
-                          Custom
-                        </button>
+                      <div className="flex gap-2 items-center">
+                        <div role="group" aria-label="Grid Scale" className={`grid flex-1 grid-cols-3 ${SEGMENT_TRACK}`}>
+                          {(['5', '10', 'custom'] as const).map((v) => (
+                            <button
+                              key={v}
+                              type="button"
+                              aria-pressed={feetPreset === v}
+                              onClick={() => setFeetPreset(v)}
+                              className={`${SEGMENT_BUTTON} ${feetPreset === v ? SEGMENT_ON : SEGMENT_OFF}`}
+                            >
+                              {v === 'custom' ? 'Custom' : `${v} ft`}
+                            </button>
+                          ))}
+                        </div>
                         {feetPreset === 'custom' && (
                           <input
                             type="number"
@@ -414,7 +425,7 @@ export default function EditMapModal({
                             onChange={(e) => setFeetCustom(feetPerSquareWithinLimits(e.target.value))}
                             min={MAP_LIMITS.minFeetPerSquare}
                             max={MAP_LIMITS.maxFeetPerSquare}
-                            className="input-cozy w-20"
+                            className="input-field w-20"
                             placeholder="ft"
                           />
                         )}
@@ -427,15 +438,16 @@ export default function EditMapModal({
                     <div>
                       <label className="block text-xs font-medium text-stone-gray mb-2">Diagonal Movement</label>
                       <div className="space-y-2">
-                        <label className="touch-target flex items-start gap-3 cursor-pointer group">
+                        <label className="touch-target flex items-start gap-3 cursor-pointer group group/mark">
                           <input
                             type="radio"
                             name="diagonalRule-edit"
                             value="flat"
                             checked={diagonalRule === 'flat'}
                             onChange={() => setDiagonalRule('flat')}
-                            className="mt-0.5 accent-moss-green"
+                            className="sr-only"
                           />
+                          <span aria-hidden="true" className={`mt-0.5 ${RADIO_MARK}`} />
                           <div className="flex-1">
                             <span className="text-sm text-stone-gray group-hover:text-brand-ink transition-colors">
                               Flat — every square costs the same
@@ -443,15 +455,16 @@ export default function EditMapModal({
                             <p className="text-xs text-stone-gray">{GAME_SYSTEM_SHORT_LABELS[GameSystem.FIFTH_EDITION]} default</p>
                           </div>
                         </label>
-                        <label className="touch-target flex items-start gap-3 cursor-pointer group">
+                        <label className="touch-target flex items-start gap-3 cursor-pointer group group/mark">
                           <input
                             type="radio"
                             name="diagonalRule-edit"
                             value="alternating"
                             checked={diagonalRule === 'alternating'}
                             onChange={() => setDiagonalRule('alternating')}
-                            className="mt-0.5 accent-moss-green"
+                            className="sr-only"
                           />
+                          <span aria-hidden="true" className={`mt-0.5 ${RADIO_MARK}`} />
                           <div className="flex-1">
                             {/* At the Grid Scale chosen: 10/20/10/20 ft on 10 ft squares. */}
                             <span className="text-sm text-stone-gray group-hover:text-brand-ink transition-colors">
@@ -595,6 +608,9 @@ export default function EditMapModal({
                         describedBy="edit-map-global-light-help"
                       />
                       <p id="edit-map-global-light-help" className="text-xs text-stone-gray mt-1">Everything in line of sight is lit. Off, lights and darkvision matter</p>
+                      {lightingEnabled && lightsDecideBy && (
+                        <p className="text-xs text-stone-gray mt-1">Off while {lightsDecideBy.charAt(0).toUpperCase() + lightsDecideBy.slice(1)} is active: lights decide. This setting applies again after it.</p>
+                      )}
                     </div>
                     {/* Explored memory */}
                     <div className="py-2">

@@ -1,3 +1,4 @@
+// Modified for Mistwarden on 2026-12-04: a deleted account's map pictures take their smaller copies with them.
 /**
  * Deleting an account, from the account itself or by an admin.
  *
@@ -35,10 +36,13 @@ import { prisma } from '../config/database';
 import { findUses, isAssetInUse, type FoundUse } from './assetUsage';
 import { writeSystemLog } from './systemLog';
 import { deleteFile } from '../utils/fileUtils';
+import { removeMapPictureVariants } from '../utils/mapPicture';
 import logger from '../utils/logger';
 import { destroyUserLoginSessions } from './sessionStore';
 import { isOnlyAdmin } from './platformAdmins';
 import { inSerializableTransaction } from '../utils/serializable';
+import { getSocketInstance } from '../websocket/utils';
+import { playlistDeletedEverywhere } from './nowPlaying';
 
 /**
  * A campaign that stops a deletion, with the other members its GM seat could
@@ -128,7 +132,7 @@ async function personalUploadUses(userId: string): Promise<Map<string, FoundUse[
 export async function deleteAccount(userId: string): Promise<AccountDeletion> {
   type Inside =
     | Exclude<AccountDeletion, { deleted: true }>
-    | (Extract<AccountDeletion, { deleted: true }> & { email: string; leftPersonal: LeftPersonal[] });
+    | (Extract<AccountDeletion, { deleted: true }> & { email: string; leftPersonal: LeftPersonal[]; playlistIds: string[] });
   const usesRead = await personalUploadUses(userId);
   return inSerializableTransaction(async (tx): Promise<Inside> => {
     const account = await tx.user.findUnique({ where: { id: userId }, select: { platformRole: true, email: true } });
@@ -225,10 +229,20 @@ export async function deleteAccount(userId: string): Promise<AccountDeletion> {
     // read the session, so a deleted admin's other device would otherwise
     // keep the role until the session expired.
     await destroyUserLoginSessions(userId, undefined, tx);
+    // Their own playlists go with the row; read first, to stop them where a handover left them playing.
+    const playlistIds = (await tx.atmospherePlaylist.findMany({ where: { ownerUserId: userId }, select: { id: true } })).map((p) => p.id);
     await tx.user.delete({ where: { id: userId } });
-    return { deleted: true, campaignIds, personal, leftPersonal, email: account?.email ?? '' };
+    return { deleted: true, campaignIds, personal, leftPersonal, playlistIds, email: account?.email ?? '' };
   }, { timeout: DELETION_TIMEOUT_MS, maxWait: DELETION_MAX_WAIT_MS }).then(async (result) => {
     if (!result.deleted) return result;
+    if (result.playlistIds.length > 0) {
+      try {
+        const io = getSocketInstance();
+        for (const id of result.playlistIds) await playlistDeletedEverywhere(io, id, userId);
+      } catch (error) {
+        logger.warn("A deleted account's playlists were not stopped where they played", { err: error, userId });
+      }
+    }
     // Written once the deletion has committed: a retried transaction would
     // otherwise write each line again.
     for (const file of result.leftPersonal) {
@@ -267,11 +281,14 @@ export async function removePersonalFiles(personal: PersonalAsset[]): Promise<vo
     if (doomed.length === 0) return;
     // Owned by no one now; nobody but an admin could have claimed one since.
     const where = { id: { in: doomed }, uploadedById: null };
-    const files = await prisma.asset.findMany({ where, select: { filePath: true, thumbnailPath: true } });
+    const files = await prisma.asset.findMany({ where, select: { id: true, type: true, filePath: true, thumbnailPath: true } });
     await prisma.asset.deleteMany({ where });
     for (const file of files.flatMap((f) => [f.filePath, f.thumbnailPath])) {
       if (!file) continue;
       await deleteFile(file).catch((error) => logger.error("Could not delete a deleted account's file", { err: error }));
+    }
+    for (const map of files.filter((f) => f.type === 'MAP')) {
+      await removeMapPictureVariants(map.id, map.filePath).catch((error) => logger.error("Could not delete a deleted account's map picture copies", { err: error }));
     }
   } catch (error) {
     logger.error("Account deleted, but its personal files could not all be removed", { err: error });

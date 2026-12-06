@@ -55,6 +55,12 @@ jobs:
       - run: npx vitest run --coverage --coverage.reporter=text-summary --coverage.reporter=json-summary
       - name: Coverage summary
         run: python3 ../scripts/coverage-summary.py Frontend coverage/coverage-summary.json >> "$GITHUB_STEP_SUMMARY"
+      # Mistwarden, 2026-12-04: the panel geometry sweep's rules, each run on a
+      # made-up panel that breaks it, so a rule that stops catching anything
+      # fails here. The sweep over the real panels needs a seeded instance and
+      # runs by hand (docs/DEVELOPMENT.md) until it gets a warn-only job.
+      - name: Geometry sweep self-test
+        run: npx playwright install --with-deps chromium && node scripts/geometry-sweep.mjs --selftest
       - run: npm run build
       # The production build removes every console.log, info, debug and trace
       # call (vite.config.ts), since they print chat messages, secret rolls and

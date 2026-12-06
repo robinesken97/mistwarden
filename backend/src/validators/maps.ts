@@ -13,8 +13,12 @@
 import { z } from 'zod';
 import { MAP_LIMITS, MAX_COORDINATE, MAX_FOG_CELLS } from './mapLimits';
 import { GRID_TYPES } from '../utils/tokenCentre';
+import { FolderPlaceSchema } from './folders';
 
 export { MAP_LIMITS, MAX_COORDINATE, MAX_FOG_CELLS };
+
+/** How many scenes a campaign's GM can pin to the top of the Scenes panel. */
+export const MAX_PINNED_SCENES = 6;
 
 const between = (what: string, min: number, max: number, unit: string) =>
   `${what} must be a whole number from ${min} to ${max}${unit}`;
@@ -104,12 +108,15 @@ export const DuplicateMapSchema = z
     tokens: z.boolean('tokens must be a boolean').default(true),
     fog: z.boolean('fog must be a boolean').default(true),
     drawings: z.boolean('drawings must be a boolean').default(true),
+    // The copy's folder (the source's by default) and place there.
+    ...FolderPlaceSchema.shape,
   })
   .strict();
 
 /** What the map routes answer for a picture or spirit layer that is not an asset uploaded as a map picture. */
 export const MAP_IMAGE_NOT_A_MAP_PICTURE_MESSAGE = 'The map image must be a map picture from the asset library.';
 export const SPIRIT_LAYER_NOT_A_MAP_PICTURE_MESSAGE = 'The spirit layer image must be a map picture from the asset library.';
+export const NIGHT_PICTURE_NOT_A_MAP_PICTURE_MESSAGE = 'The night picture must be a map picture from the asset library.';
 
 /** Width, height and grid size together, as every path that stores a map has them. */
 export const MapDimensionsSchema = z.object({

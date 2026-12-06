@@ -1,7 +1,8 @@
+// Modified for Mistwarden on 2026-12-04: campaign archives are exported as .mistwarden; .cozyvtt still imports.
 // Modified for Mistwarden on 2026-11-24: archives name Mistwarden and its version.
 /**
  * Campaign Export Service
- * Builds a .cozyvtt ZIP archive containing all campaign data:
+ * Builds a .mistwarden ZIP archive containing all campaign data:
  * maps, tokens, creatures (custom only), token templates, and asset files.
  *
  * The archive is written to the response as it is made, never held whole:
@@ -57,6 +58,7 @@ function dataFileLabel(name: string): string {
   if (name.startsWith('creatures/')) return 'creatures';
   if (name.startsWith('token-templates/')) return 'token templates';
   if (name.startsWith('spells/')) return 'spells';
+  if (name.startsWith('items/')) return 'items';
   if (name.startsWith('assets/')) return 'picture and sound list';
   return 'settings';
 }
@@ -77,11 +79,14 @@ const ZIP_BYTES_PER_ENTRY = 256;
 
 // ── Asset reference extractor ───────────────────────────────────────────────
 
-/** What the Asset Library shows of an asset: its own name, description and tags. */
+/** What the Asset Library shows of an asset: its own name, description and tags, and a token picture's framing. */
 interface AssetDetails {
   name: string;
   description: string | null;
   tags: string[];
+  focusX: number;
+  focusY: number;
+  zoom: number;
 }
 
 /**
@@ -125,7 +130,7 @@ async function resolveAssetFile(assetId: string, viewer: ExportViewer, campaignI
     type: asset.type,
     fileSize: asset.fileSize,
     details: (asset.scope === 'CAMPAIGN' && asset.campaignId === campaignId) || (asset.scope === 'USER' && asset.uploadedById === viewer.userId)
-      ? { name: asset.name, description: asset.description, tags: asset.tags }
+      ? { name: asset.name, description: asset.description, tags: asset.tags, focusX: asset.focusX, focusY: asset.focusY, zoom: asset.zoom }
       : null,
   };
 }
@@ -142,6 +147,8 @@ export async function prepareCampaignExport(
   // 1. Fetch campaign with all related data
   const campaign = await prisma.campaign.findUnique({
     where: { id: campaignId },
+    // Every read leaves the folder order out (config/prismaClient.ts); the archive carries it.
+    omit: { sceneFolderOrder: false },
     include: {
       // Oldest first, so an import makes them in the order they were made
       // and its Map Library lists them as this one does.
@@ -150,6 +157,14 @@ export async function prepareCampaignExport(
       tokenTemplates: true,
       // The campaign's own; the SRD's and the instance's have no campaign.
       spellTemplates: { orderBy: [{ name: 'asc' }, { id: 'asc' }] },
+      // The campaign's own items, hidden ones and overrides included; the instance's have no campaign.
+      itemTemplates: { orderBy: [{ name: 'asc' }, { id: 'asc' }], include: { baseItem: { select: { source: true, name: true } } } },
+      // The atmosphere's playlists, oldest first, each track with its name so an import without the files can say which.
+      playlists: {
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        include: { tracks: { orderBy: [{ position: 'asc' }, { id: 'asc' }], include: { asset: { select: { name: true } } } } },
+      },
+      moods: { orderBy: [{ position: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }] },
     },
   });
 
@@ -186,6 +201,7 @@ export async function prepareCampaignExport(
   // the importer points them at its copies of the files.
   if (includeAudio) {
     for (const id of atmosphereTrackIds(campaign.vibeSettings)) await registerAsset(id, 'AUDIO');
+    for (const playlist of campaign.playlists) for (const t of playlist.tracks) await registerAsset(t.assetId, 'AUDIO');
   }
 
   // 3. Build map data and register map assets
@@ -196,6 +212,7 @@ export async function prepareCampaignExport(
     const imageRef = await registerAsset(map.imageUrl);
     const baseLayerRef = await registerAsset(map.baseLayerUrl);
     const spiritLayerRef = map.spiritLayerUrl ? await registerAsset(map.spiritLayerUrl) : null;
+    const nightPictureRef = map.nightImageUrl ? await registerAsset(map.nightImageUrl) : null;
 
     // Register token image assets
     const tokens = includeTokens ? readTokens(map.tokens) : [];
@@ -207,6 +224,8 @@ export async function prepareCampaignExport(
       // Strip server-specific fields
       delete token.characterId;
       delete token.controlledBy;
+      // User ids, like the controller: a campaign imported anywhere has none of these players.
+      delete token.revealedTo;
       // The importer gives every token a new id, so a rider would name nothing.
       delete token.mountedOn;
     }
@@ -216,6 +235,7 @@ export async function prepareCampaignExport(
       name: map.name,
       imageAssetRef: imageRef || baseLayerRef,
       spiritLayerAssetRef: spiritLayerRef,
+      nightPictureAssetRef: nightPictureRef,
       width: map.width,
       height: map.height,
       gridSize: map.gridSize,
@@ -230,6 +250,9 @@ export async function prepareCampaignExport(
       gridOpacity: map.gridOpacity,
       gridLineWidth: map.gridLineWidth,
       isTemplate: map.isTemplate,
+      folder: map.folder,
+      sortIndex: map.sortIndex,
+      pinnedAt: map.pinnedAt?.toISOString() ?? null,
       tokens,
       // Empty: releases up to 1.5.4 store an archive's annotations and send
       // them to every member of the campaign, so a drawing for the GM alone
@@ -305,6 +328,30 @@ export async function prepareCampaignExport(
     element: spell.element,
   }));
 
+  // 5c. The campaign's own items, as the Item Library takes them. An override
+  // names its instance item by source and name, which an import on another
+  // server looks for; ids would mean nothing there.
+  const itemsData = campaign.itemTemplates.map((item) => ({
+    name: item.name,
+    source: item.source,
+    gameSystem: item.gameSystem,
+    kind: item.kind,
+    subtype: item.subtype,
+    rarity: item.rarity,
+    requiresAttunement: item.requiresAttunement,
+    attunementNote: item.attunementNote,
+    costCp: item.costCp,
+    weightLb: item.weightLb,
+    damage: item.damage,
+    properties: item.properties,
+    armorClass: item.armorClass,
+    strengthReq: item.strengthReq,
+    stealthDisadvantage: item.stealthDisadvantage,
+    description: item.description,
+    hidden: item.hidden,
+    base: item.baseItem,
+  }));
+
   // 6. Build asset manifest
   const assetManifest: Record<string, Omit<ArchivedAsset, 'filePath' | 'details'> & Partial<AssetDetails>> = {};
   for (const [id, info] of assetMap.entries()) {
@@ -348,12 +395,32 @@ export async function prepareCampaignExport(
     name: campaign.name,
     description: campaign.description,
     gameSystem: campaign.gameSystem,
-    vibeSettings: campaign.vibeSettings,
+    vibeSettings: vibeSettingsForArchive(campaign.vibeSettings),
     currentVibe: campaign.currentVibe,
     spiritLayerEnabled: campaign.spiritLayerEnabled,
     spiritLayerStyle: campaign.spiritLayerStyle,
     playersMayDraw: campaign.playersMayDraw,
     useCreatureSize: campaign.useCreatureSize,
+    sceneFolderOrder: campaign.sceneFolderOrder,
+    // Tracks name their asset by id, as the periods do; the importer points them at its copies.
+    // The id is only for the moods to name their playlist; an import makes new ones.
+    playlists: campaign.playlists.map((p) => ({
+      id: p.id,
+      name: p.name,
+      shuffle: p.shuffle,
+      tracks: p.tracks.map((t) => ({ assetId: t.assetId, name: t.asset.name, durationSeconds: t.durationSeconds })),
+    })),
+    // In their order; a mood names its playlist by the id above. Left out until
+    // the campaign has had its starters, so an import gets them as it would;
+    // after that always written, so starters the GM deleted stay deleted. A
+    // GM's own playlist is theirs, not the campaign's: the archive leaves it
+    // out, and a mood naming one names none.
+    moods: campaign.moodsSeeded
+      ? campaign.moods.map((m) => ({
+        name: m.name, hue: m.hue, effect: m.effect,
+        playlistId: m.playlistId && campaign.playlists.some((p) => p.id === m.playlistId) ? m.playlistId : null,
+      }))
+      : undefined,
   };
 
   // 10. The archive's data files, written before the pictures.
@@ -374,6 +441,9 @@ export async function prepareCampaignExport(
   if (spellsData.length > 0) {
     dataFiles.push({ name: 'spells/spells.json', content: JSON.stringify(spellsData, null, 2) });
   }
+  if (itemsData.length > 0) {
+    dataFiles.push({ name: 'items/items.json', content: JSON.stringify(itemsData, null, 2) });
+  }
   const assetManifestFile = { name: 'assets/asset-manifest.json', content: JSON.stringify(assetManifest, null, 2) };
 
   // 11. Refuse an archive an import would refuse or cut, before sending any
@@ -384,6 +454,7 @@ export async function prepareCampaignExport(
     [creaturesData.length, IMPORT_LIMITS.MAX_CREATURES, 'custom creatures'],
     [tokenTemplatesData.length, IMPORT_LIMITS.MAX_TOKEN_TEMPLATES, 'token templates'],
     [spellsData.length, IMPORT_LIMITS.MAX_SPELLS, 'spells'],
+    [itemsData.length, IMPORT_LIMITS.MAX_ITEMS, 'items'],
   ] as const) {
     if (count > max) {
       throw new ExportTooLargeError(
@@ -419,7 +490,7 @@ export async function prepareCampaignExport(
   }
 
   const safeName = campaign.name.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 50);
-  const filename = `${safeName}-export.cozyvtt`;
+  const filename = `${safeName}-export.mistwarden`;
 
   return {
     filename,
@@ -451,6 +522,22 @@ export async function prepareCampaignExport(
       });
     },
   };
+}
+
+/**
+ * The campaign's atmosphere settings as an archive carries them: without the
+ * live music queue, what it interrupted and who added what (Mistwarden). The
+ * GM's switch for players adding to the queue stays.
+ */
+export function vibeSettingsForArchive(vibeSettings: Parameters<typeof readJsonObject>[0]): Parameters<typeof readJsonObject>[0] {
+  const settings = readJsonObject(vibeSettings);
+  const audio = readJsonObject((settings?.atmosphereAudio ?? null) as Parameters<typeof readJsonObject>[0]);
+  if (!settings || !audio) return vibeSettings;
+  const kept = { ...audio };
+  delete kept.queue;
+  delete kept.fromQueue;
+  delete kept.resume;
+  return { ...settings, atmosphereAudio: kept } as Parameters<typeof readJsonObject>[0];
 }
 
 /** The audio assets a campaign's atmosphere names: its periods' tracks, then its ambient track. */

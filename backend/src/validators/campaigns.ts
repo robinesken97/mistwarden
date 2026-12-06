@@ -55,8 +55,14 @@ const vibePeriodLook = {
     .string()
     .max(200, { abort: true })
     .refine(isSafeVibeFilter, 'A period filter may only use brightness(), saturate(), contrast() and hue-rotate()'),
-  // An asset id, or none. A period sent without one has none.
+  // An asset id, or none. A period sent without one has none. Read and
+  // checked so older data loads, but never played (services/vibeSave.ts).
   audio: z.string().max(500).nullable().optional().transform((audio) => audio ?? null),
+  // Which of a map's pictures the period shows; stored as sent. One without
+  // is read by its name (frontend utils/periodPicture.ts).
+  picture: z.enum(['day', 'night'], { error: 'A period picture must be "day" or "night"' }).optional(),
+  // While the period is in force, Global light is off on every map (utils/lightsDecide.ts). One without is off.
+  lightsDecide: z.boolean({ error: 'lightsDecide must be true or false' }).optional(),
 };
 
 /** One atmosphere period, as the period editor makes it. */
@@ -77,11 +83,11 @@ export const VibePeriodSchema = z.object({
 export const VibeSettingsSchema = z.object({
   enabled: z.boolean({ error: 'enabled must be true or false' }).optional(),
   periods: z.array(VibePeriodSchema)
-    .min(1, 'A campaign needs at least one vibe period')
-    .max(CAMPAIGN_LIMITS.maxVibePeriods, `A campaign may have at most ${CAMPAIGN_LIMITS.maxVibePeriods} vibe periods`)
+    .min(1, 'A campaign needs at least one time of day')
+    .max(CAMPAIGN_LIMITS.maxVibePeriods, `A campaign may have at most ${CAMPAIGN_LIMITS.maxVibePeriods} times of day`)
     .refine(
       (periods) => new Set(periods.map((p) => p.name.toLowerCase())).size === periods.length,
-      'Each vibe period needs a different name'
+      'Each time of day needs a different name'
     ),
 }).passthrough();
 
@@ -93,7 +99,10 @@ export type VibeSettingsInput = z.output<typeof VibeSettingsSchema>;
  * an older version keeps its periods.
  */
 export const ImportVibeSettingsSchema = z.object({
-  periods: z.array(z.object({ name: z.string().max(100), ...vibePeriodLook }).strip()).max(CAMPAIGN_LIMITS.maxVibePeriods),
+  // A picture or flag this version does not know is read as none, so the period still arrives.
+  periods: z.array(z.object({
+    name: z.string().max(100), ...vibePeriodLook, picture: vibePeriodLook.picture.catch(undefined), lightsDecide: vibePeriodLook.lightsDecide.catch(undefined),
+  }).strip()).max(CAMPAIGN_LIMITS.maxVibePeriods),
 }).passthrough();
 
 const COOLDOWN_MESSAGE = 'chatCooldownSeconds must be an integer between 1 and 300';

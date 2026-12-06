@@ -135,6 +135,12 @@ export function createPrismaClient(url: string | undefined = process.env.DATABAS
 
   const client = new PrismaClient({
     adapter,
+    // Mistwarden, 2026-12-05: folder orders are their owner's alone, and
+    // campaign and membership rows are sent whole to every member in many
+    // places. Left out of every read, so none of them can carry one; a query
+    // that needs one selects it. The types still list them: read them only
+    // through such a select.
+    omit: { campaign: { sceneFolderOrder: true }, campaignMembership: { noteFolderOrder: true } },
     log: [
       ...(process.env.NODE_ENV === 'development' ? [{ emit: 'stdout' as const, level: 'query' as const }] : []),
       { emit: 'event', level: 'error' },
@@ -143,5 +149,6 @@ export function createPrismaClient(url: string | undefined = process.env.DATABAS
   });
   client.$on('error', (e) => logger.log(prismaErrorLevel(e.message), 'Database error', { target: e.target, detail: e.message }));
   client.$on('warn', (e) => logger.warn('Database warning', { target: e.target, detail: e.message }));
-  return client;
+  // The omitted columns' types are the one difference from a plain client.
+  return client as unknown as PrismaClient;
 }

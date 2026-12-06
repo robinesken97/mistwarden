@@ -97,6 +97,7 @@ the session.
 | Player-visible tools (`set_current_map`, `show_gallery_picture`, `share_document`) | no | no | yes | no |
 | Change named fields of a character sheet | no | only this account's own characters | no | yes, anyone's |
 | Clear every area of a map | no | yes | no | yes |
+| Give a character an item (`give_item`) | no | yes | no | no |
 
 The switches add up: `COGM=1` with `ALLOW_ANY_EDIT=1` lets edits reach
 anything, but on the map the players see only with `PLAYER_VISIBLE=1` too.
@@ -138,7 +139,8 @@ Every delete also needs a recent backup (below), whatever the switches.
   sharing. The descriptions of
   the write tools ask the assistant to call it before a batch of changes. On
   the local test stack an export of a small campaign took about 0.01 s
-  (220 KB with one 4096 px picture); it grows with the size of the pictures.
+  (220 KB with one 4096 px picture); it grows with the size of the pictures,
+  which the server keeps up to its `MAP_PICTURE_MAX_SIDE` setting.
   The server allows only a few exports per hour, so call it once per batch,
   not before every change.
 - **GM-only by default.** The tools that show something to the players at
@@ -164,12 +166,14 @@ Every delete also needs a recent backup (below), whatever the switches.
   (mode 0600), naming the file in its answer. Another member's character
   needs `MISTWARDEN_MCP_ALLOW_ANY_EDIT=1`; co-GM mode alone reaches only this
   account's own.
-- **Instance data.** `import_creatures_markdown` and `import_spells_markdown`
-  write to the instance's library, which every campaign of the instance sees,
+- **Instance data.** `import_creatures_markdown`, `import_spells_markdown`
+  and `import_items_markdown` write to the instance's library, which every campaign of the instance sees,
   and need a platform admin. They read a Markdown file under the file root and
   are dry runs unless the call passes `dryRun: false`. `create_backup` does
   not cover them: the way back is `delete_imported_creatures` /
-  `delete_imported_spells` for the same source tag, which need `confirm: true`.
+  `delete_imported_spells` / `delete_imported_items` for the same source tag,
+  which need `confirm: true`. Deleting imported items leaves a campaign's
+  override of one in place, as an item of its own.
 - **Bounded calls.** One tool call makes at most 100 requests to Mistwarden
   (`update_tokens` takes up to 90 changes, `delete_walls` up to 95 ids), and
   reads the campaign and the map once.
@@ -207,6 +211,19 @@ Two frames, as in Mistwarden itself:
   from the bottom row of hexes whose centres lie in the frame. `origin:
   "top-left"` is refused there, and `topRow` is null; fog stays in squares.
 
+- **Folders**: `list_maps` and `list_notes` give each map or note its
+  `folder` (a path such as `"Act I/Arc C"`, null at the top level) and its
+  `position` there (0 first), in the order of the Scenes and Notes panels.
+  The map and note tools that create, copy or change one take `folder` and
+  `position` too.
+
+- **Pinned scenes**: `list_maps` gives each map `pinned`, whether the GM
+  pinned it to the top of the Scenes panel; `update_map_settings` takes
+  `pinned: true` or `false`. At most 6 per campaign and never a template (the
+  server answers with an error). The same switches apply as to any other map
+  change: only maps this server created, and not the map players see now
+  unless `MISTWARDEN_MCP_PLAYER_VISIBLE=1`.
+
 `create_map_from_image` takes the grid in pixels of the original picture
 (`gridPx`) or as squares across (`squaresAcross`) and computes the map size
 from the original picture. So when the picture divides evenly into squares,
@@ -214,11 +231,24 @@ map pixels are the picture's own pixels, and a wall can be placed at the
 coordinates read off the source file, even if the server stored a smaller
 copy. Light radii and darkvision are in squares.
 
+**Night pictures**: `create_map_from_image` takes `nightPath`, a second
+picture exactly as many pixels wide and high as `path` (compared before
+either is uploaded), and `update_map_settings` takes `nightPicturePath` (a
+picture the same size as the map's stored picture; `null` removes it).
+While the time of day is a period whose `picture` is `night` (in
+`update_campaign`'s periods; a period named "night" without one counts as
+night), everyone sees the night picture without the period's tint.
+`list_maps` and `get_map` give `hasNightPicture`. A period with
+`lightsDecide: true` turns Global light off on every lit scene while it is
+in force, so only lights and darkvision decide what players see; left out,
+it is off whatever the name. Each scene's own `globalIllumination` stays as
+set.
+
 ## Tools
 
 Read: `list_campaigns`, `get_campaign`, `list_maps`, `get_map`,
 `get_map_summary`, `list_tokens`, `list_notes`, `get_note`, `list_gallery`,
-`get_messages`, `get_dice_rolls`, `get_initiative`, `list_sessions`,
+`get_messages`, `get_dice_rolls`, `get_initiative`, `get_music_queue`, `list_sessions`,
 `list_characters`, `get_character`.
 Maps: `create_map_from_image`, `import_uvtt`, `duplicate_scene`,
 `save_scene_as_template`, `create_scene_from_template` (scene templates: maps
@@ -228,11 +258,17 @@ everyone: `gridColor`, `gridOpacity`, `gridLineWidth`, which `get_map` lists
 as `gridLook`), `delete_map`.
 Tokens: `add_token`, `update_token` (also hit points, conditions, initiative,
 light, rotation, layer, display mode, picture, creature, character),
-`update_tokens` (batch), `delete_token`.
+`update_tokens` (batch), `delete_token`, `set_token_framing` (how a token
+picture sits in its circle everywhere it is drawn: the point kept in place and
+the zoom; `list_tokens` gives each token's `picture` with its asset id and
+framing).
 Creatures and spells: `search_creatures`, `get_creature`, `place_creature`
 (the creature's size only while the campaign's `useCreatureSize` is on, else
 1×1),
 `list_spells`, `get_spell`.
+Items: `search_items` (name, kind, rarity; hidden items only as the GM sees
+them), `get_item`, `give_item` (adds the item to a 5E character's inventory,
+or more of it; needs `MISTWARDEN_MCP_COGM=1`).
 Spell areas: `place_area`, `place_spell_area` (the spell's area as the server
 stores it, or shape and size given), `list_areas`, `remove_area`,
 `clear_areas`. Exploration: `reset_exploration`.
@@ -244,13 +280,14 @@ Characters: `update_character` (named fields; own characters with co-GM, anyone'
 Dice: `roll_dice` (a secret roll needs no switch).
 Local files: `list_files`, `search_files`, `read_file`.
 Instance library (platform admins): `import_creatures_markdown`,
-`import_spells_markdown`, `delete_imported_creatures`,
-`delete_imported_spells`, `match_token_pictures`.
+`import_spells_markdown`, `import_items_markdown`, `delete_imported_creatures`,
+`delete_imported_spells`, `delete_imported_items`, `match_token_pictures`.
 Backup: `create_backup`.
 Table, with co-GM or player-visible: `send_chat`, `send_whisper`,
 `start_combat`, `next_turn`, `end_combat`, `add_to_initiative`,
 `roll_initiative`, `remove_from_initiative`, `set_initiative`,
-`set_initiative_order`, `set_vibe`, `set_atmosphere`, `update_campaign` (name,
+`set_initiative_order`, `set_vibe`, `set_atmosphere`, `queue_music` (an audio
+asset or a YouTube video into the music queue), `update_campaign` (name,
 description, status, drawing, `useCreatureSize`, chat cooldown, vibe settings
 only),
 `start_session`, `pause_session`, `resume_session`, `end_session`,
@@ -282,8 +319,9 @@ to check it before the session.
   build went wrong; deleting is possible only for what this server created.
 - **Rate limits** per address: 300 requests a minute in general, 30 uploads a
   minute, a few exports an hour.
-- **Pictures** larger than 4096 px on a side are shrunk by the server when
-  stored; the map keeps the grid of the original. 1 to 500 squares a side,
+- **Pictures** larger than the server's `MAP_PICTURE_MAX_SIDE` setting (4096 px
+  by default, `mapPictureMaxSide` in `/api/config`) on a side are shrunk by the
+  server when stored; the map keeps the grid of the original. 1 to 500 squares a side,
   10 to 500 pixels a square, 5,000 walls, 200 lights and 1,000 tokens a map,
   200 notes a campaign.
 - **Uploaded token pictures** are campaign pictures, like those uploaded in

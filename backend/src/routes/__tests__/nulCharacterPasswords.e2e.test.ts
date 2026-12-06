@@ -71,7 +71,7 @@ describe('a password holding U+0000 reaches the route', () => {
   });
 
   it('POST /api/auth/register: the account is made with it, and signs in with it alone', async () => {
-    const email = `nul-password-${Date.now()}@test.cozyvtt.local`;
+    const email = `nul-password-${Date.now()}@test.mistwarden.local`;
     const res = await caller().post('/api/auth/register').send({ email, password: WITH_NUL, displayName: 'Nul Password' });
     expect(res.status).toBe(201);
     await prisma.user.update({ where: { email }, data: { isApproved: true } });
@@ -81,7 +81,7 @@ describe('a password holding U+0000 reaches the route', () => {
   });
 
   it('POST /api/setup/init: refused for its setup token, as any', async () => {
-    const res = await caller().post('/api/setup/init').send({ email: 'x@test.cozyvtt.local', password: WITH_NUL, displayName: 'X' });
+    const res = await caller().post('/api/setup/init').send({ email: 'x@test.mistwarden.local', password: WITH_NUL, displayName: 'X' });
     expect(res.status).toBe(403);
     expect(res.body.message).not.toBe(REFUSAL);
   });
@@ -134,13 +134,13 @@ describe('a password holding U+0000 reaches the route', () => {
 
 describe('everything else in the same requests is still checked', () => {
   it('refuses U+0000 in the email beside the password', async () => {
-    const res = await caller().post('/api/auth/login').send({ email: 'a\u0000@test.cozyvtt.local', password: WITH_NUL });
+    const res = await caller().post('/api/auth/login').send({ email: 'a\u0000@test.mistwarden.local', password: WITH_NUL });
     expect(res.status).toBe(400);
     expect(res.body.message).toBe(REFUSAL);
   });
 
   it('refuses a password that is not text and holds it', async () => {
-    const res = await caller().post('/api/auth/login').send({ email: 'a@test.cozyvtt.local', password: { text: '\u0000' } });
+    const res = await caller().post('/api/auth/login').send({ email: 'a@test.mistwarden.local', password: { text: '\u0000' } });
     expect(res.body.message).toBe(REFUSAL);
   });
 

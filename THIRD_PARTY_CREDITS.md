@@ -34,7 +34,15 @@ The SIL Open Font License (OFL) allows fonts to be used, studied, modified, and 
 
 ## Game Content
 
-CozyVTT contains game content: the sheets of its three game systems, the arithmetic they work out, and their example characters. An administrator can also import creature and spell data from the [Open5e](https://open5e.com/) SRD API into an instance's own database. The 5E content comes from the System Reference Document 5.1, under the Creative Commons Attribution 4.0 International License (CC BY 4.0), and the Fantasy d20 content from rules released under the ORC License. The Horror d100 sheet follows rules released under the ORC License too: its characteristics and their rolls, its derived attributes, its skills, its weapons table and most of its conditions are theirs, in CozyVTT's own words, as are the professions, weapons, wealth levels and equipment names its example characters use; its arrangement, its story notes and the boxes themselves are not from those rules. The licensed material is not offered under CozyVTT's AGPL-3.0 licence. [GAME_CONTENT_NOTICES.md](GAME_CONTENT_NOTICES.md) has each licence's notice and the credits it asks for, and the app shows them in **About CozyVTT**.
+Mistwarden contains game content, which it takes from CozyVTT: the sheets of its three game systems, the arithmetic they work out, and their example characters. An administrator can also import creature and spell data from the [Open5e](https://open5e.com/) SRD API into an instance's own database. The 5E content comes from the System Reference Document 5.1, under the Creative Commons Attribution 4.0 International License (CC BY 4.0), and the Fantasy d20 content from rules released under the ORC License. The Horror d100 sheet follows rules released under the ORC License too: its characteristics and their rolls, its derived attributes, its skills, its weapons table and most of its conditions are theirs, in Mistwarden's own words rather than the rules', as are the professions, weapons, wealth levels and equipment names its example characters use; its arrangement, its story notes and the boxes themselves are not from those rules. The licensed material is not offered under Mistwarden's AGPL-3.0 licence. [GAME_CONTENT_NOTICES.md](GAME_CONTENT_NOTICES.md) has each licence's notice and the credits it asks for, and the app shows them in **About Mistwarden**.
+
+## Music
+
+Mistwarden ships no music. The optional starter music pack ([DEPLOYMENT.md](docs/DEPLOYMENT.md#optional-starter-music-pack)) is downloaded from incompetech.com when an administrator runs its import, not shipped with the code: the repository holds only the list of tracks, `backend/src/scripts/starter-music.json`. Every track in it is by Kevin MacLeod, licensed under the [Creative Commons Attribution 4.0 International License](https://creativecommons.org/licenses/by/4.0/) (CC BY 4.0), as incompetech.com states for its catalog (checked 2026-12-05). The import stores each track's credit as its description, in the form incompetech.com asks for:
+
+> Title Kevin MacLeod (incompetech.com) Licensed under Creative Commons: By Attribution 4.0 https://creativecommons.org/licenses/by/4.0/
+
+with the track's title in place of *Title*.
 
 ## Icons
 
@@ -42,13 +50,13 @@ UI icons are provided by [Lucide](https://lucide.dev/), licensed under the ISC L
 
 ## Pictures
 
-The pictures in the repository are CozyVTT's own artwork, its logo, its mascot and the app's icons, except the token symbols below, which come from game-icons.net. None came from a game publisher.
+The pictures in the repository are Mistwarden's own work, except the token and Library symbols below, which come from game-icons.net. The logo, the picture the app uses as its mascot and the app's icons are the Mistwarden lantern (drawn in `frontend/src/components/common/MistwardenArt.tsx`, 2026-11-24), which replaced CozyVTT's artwork. None came from a game publisher.
 
 - `assets/default-logo.png` and `frontend/public/default-logo.png`: the logo
 - `frontend/public/default-mascot.png`: the mascot
 - `frontend/public/favicon.svg`, `frontend/public/favicon-32.png`, `frontend/public/favicon-192.png`, `frontend/public/icon-512.png` and `frontend/public/apple-touch-icon.png`: the app's icons, which a browser shows in a tab or on a home screen
-- `backend/assets/practice/courtyard.png` and `backend/assets/practice/practice-notice.png`: the practice campaign's map and handout, Mistwarden's own work, drawn as SVG by `backend/scripts/render-practice-pictures.js` (2026-11-28)
-- `docs/screenshots/character-sheet-5e.png`, `docs/screenshots/fog-lighting.png`, `docs/screenshots/gallery.png`, `docs/screenshots/gm-tools.png`, `docs/screenshots/map-table.png`, `docs/screenshots/phone-layout.png`, `docs/screenshots/scenes.png`, `docs/screenshots/spell-area.png`, `docs/screenshots/stat-blocks.png`, `docs/screenshots/tablet-layout.png`: screenshots of Mistwarden showing the practice campaign above (2026-11-28, 2026-11-29); the token symbols in them are from game-icons.net, credited below
+- `backend/assets/practice/courtyard.png`, `backend/assets/practice/practice-notice.png`, `backend/assets/practice/wilds.png` and `backend/assets/practice/practice-sketch.png`: the practice campaign's maps and handouts, Mistwarden's own work, drawn as SVG by `backend/scripts/render-practice-pictures.js` (2026-11-28, 2026-12-04); `backend/assets/practice/practice-handbook.md`, its sample document, Mistwarden's own text (2026-12-04)
+- `docs/screenshots/atmosphere.png`, `docs/screenshots/character-sheet-5e.png`, `docs/screenshots/dashboard.png`, `docs/screenshots/fog-lighting.png`, `docs/screenshots/gm-tools.png`, `docs/screenshots/library.png`, `docs/screenshots/map-table.png`, `docs/screenshots/phone-layout.png`, `docs/screenshots/scenes.png`, `docs/screenshots/stat-blocks.png`, `docs/screenshots/tablet-layout.png`: screenshots of Mistwarden showing the practice campaign above (2026-12-06; the Dashboard shows an empty campaign of its own), with a night picture made from its courtyard and music tracks synthesised for them, both Mistwarden's own work; the token symbols in them are from game-icons.net, credited below; the Wolf's stat block is SRD 5.1 material, credited in [GAME_CONTENT_NOTICES.md](GAME_CONTENT_NOTICES.md)
 
 ### Token symbols
 
@@ -83,6 +91,38 @@ A token with no picture is drawn as a symbol for its creature type or class. The
 | `frontend/src/assets/token-icons/warlock.svg` | pentagram-rose | Icons by Lorc from game-icons.net, CC BY 3.0 |
 | `frontend/src/assets/token-icons/wizard.svg` | wizard-staff | Icons by Lorc from game-icons.net, CC BY 3.0 |
 | `frontend/src/assets/token-icons/person.svg` | person | Icons by Delapouite from game-icons.net, CC BY 3.0 |
+
+### Library symbols
+
+In the Library, a spell is drawn with a symbol for its school and an item with one for its kind (`spell.svg` and `item.svg` for any other), on the same disc as a token's symbol. They are from [game-icons.net](https://game-icons.net/) under the same licence (CC BY 3.0), downloaded and changed as the token symbols above (2026-12-05).
+
+| File | Icon | Credit |
+|------|------|--------|
+| `frontend/src/assets/library-icons/spell-abjuration.svg` | magic-shield | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/spell-conjuration.svg` | magic-portal | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/spell-divination.svg` | crystal-ball | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/spell-enchantment.svg` | spiral-bloom | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/spell-evocation.svg` | fireball | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/spell-illusion.svg` | domino-mask | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/spell-necromancy.svg` | death-skull | Icons by Sbed from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/spell-transmutation.svg` | cauldron | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/spell.svg` | sparkles | Icons by Delapouite from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/item-armor.svg` | breastplate | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/item-gear.svg` | knapsack | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/item-mount.svg` | horse-head | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/item-potion.svg` | potion-ball | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/item-ring.svg` | ring | Icons by Delapouite from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/item-rod.svg` | crystal-wand | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/item-scroll.svg` | scroll-unfurled | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/item-shield.svg` | checked-shield | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/item-staff.svg` | wizard-staff | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/item-tool.svg` | toolbox | Icons by Delapouite from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/item-trade.svg` | two-coins | Icons by Delapouite from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/item-vehicle.svg` | old-wagon | Icons by Delapouite from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/item-wand.svg` | fairy-wand | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/item-weapon.svg` | broadsword | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/item-wondrous.svg` | magic-lamp | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/item.svg` | swap-bag | Icons by Lorc from game-icons.net, CC BY 3.0 |
 
 ## Campaign Export/Import Libraries
 

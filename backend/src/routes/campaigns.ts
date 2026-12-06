@@ -1,3 +1,4 @@
+// Modified for Mistwarden on 2026-12-04: campaign archives are exported as .mistwarden; .cozyvtt still imports.
 import { Router, Request, Response, NextFunction } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
@@ -32,6 +33,8 @@ import { previewCampaignImport, importCampaign, importTempDirectory, IMPORT_FAIL
 import { ArchiveRefusedError } from '../utils/archive';
 import { CreateCampaignSchema, UpdateCampaignSchema, TransferGMSchema, CampaignInviteSchema, VibeSettingsSchema } from '../validators/campaigns';
 import { CreatePersonalNoteSchema, UpdatePersonalNoteSchema, MAX_NOTES_PER_CAMPAIGN } from '../validators/personalNotes';
+import { FolderOrderSchema } from '../validators/folders';
+import { inFolderOrder, noteSiblings, orderedFolders, placement } from '../utils/folders';
 import { UpdateSessionNotesSchema, EndSessionSchema } from '../validators/sessionNotes';
 import { listLeftCampaigns, getLeftCampaign, getLeftCampaignNote, getLeftCampaignNotes } from './leftCampaigns';
 import { leftNotesDownloadLimiter } from '../middleware/leftNotesDownloadLimiter';
@@ -67,7 +70,7 @@ import path from 'path';
 import fsp from 'fs/promises';
 import { resendDrawings } from '../services/mapDrawings';
 import { resendAreas } from '../services/mapAreas';
-import { openPracticeCampaign, resetPracticeCampaign } from '../services/practiceCampaign';
+import { openPracticeCampaign, resetPracticeCampaign, seedPracticeTable, PRACTICE_WEATHER } from '../services/practiceCampaign';
 import { practiceCampaignLimiter } from '../middleware/practiceCampaignLimiter';
 import { currentMapChanged } from '../websocket/handlers/drawings';
 const router = Router();
@@ -119,20 +122,20 @@ const importUpload = multer({
         })
         .catch((err: Error) => cb(err, IMPORT_TEMP_DIR));
     },
-    filename: (_req, _file, cb) => cb(null, `${randomUUID()}.cozyvtt`),
+    filename: (_req, _file, cb) => cb(null, `${randomUUID()}.mistwarden`),
   }),
   limits: { fileSize: CAMPAIGN_ARCHIVE_MAX_BYTES, files: 1, ...MULTIPART_FIELD_LIMITS },
   fileFilter: (_req, file, cb) => {
-    // Accept .cozyvtt or .zip MIME types
+    // A ZIP type, or the archive's extension: .mistwarden, or .cozyvtt from before the rename
     const allowed = [
       'application/zip',
       'application/x-zip-compressed',
       'application/octet-stream',
     ];
-    if (allowed.includes(file.mimetype) || file.originalname.endsWith('.cozyvtt')) {
+    if (allowed.includes(file.mimetype) || ['.mistwarden', '.cozyvtt'].some((ext) => file.originalname.endsWith(ext))) {
       cb(null, true);
     } else {
-      cb(new Error('Invalid file type. Only .cozyvtt archives are accepted.'));
+      cb(new Error('Invalid file type. Only .mistwarden and .cozyvtt archives are accepted.'));
     }
   },
 });
@@ -301,6 +304,13 @@ router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response)
 router.post('/practice', authenticated, practiceCampaignLimiter, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { campaignId, created } = await openPracticeCampaign(req.session.userId!);
+    if (created) {
+      try {
+        await seedPracticeTable(getSocketInstance(), campaignId, req.session.userId!);
+      } catch (err) {
+        logger.warn('Practice campaign made, but its table not set', { err, campaignId });
+      }
+    }
     // SECURITY: see note in GET /api/campaigns — never embed `email` in member-facing payloads.
     const campaign = await prisma.campaign.findUnique({
       where: { id: campaignId },
@@ -333,15 +343,29 @@ router.post('/:campaignId/practice/reset', campaignGM, practiceCampaignLimiter, 
     }
 
     // The live half: the order in memory goes, and every page goes onto the
-    // new map. Best effort; the reset is saved.
+    // new map, its dice log cleared; then the order, chat and dice log are
+    // set again. Best effort; the reset is saved.
     clearCombatState(campaignId);
     currentMapChanged(campaignId);
     try {
       const map = await prisma.map.findUnique({ where: { id: outcome.mapId } });
       if (map) await broadcastMapData(getSocketInstance(), campaignId, map);
       broadcastToCampaign(campaignId, 'gallery.changed', { campaignId });
+      // The atmosphere is set again too: the vibe and its periods, and the weather.
+      const atmosphere = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { vibeSettings: true, currentVibe: true } });
+      const timestamp = new Date().toISOString();
+      broadcastToCampaign(campaignId, 'vibe.settings.updated', {
+        campaignId, vibeSettings: atmosphere?.vibeSettings, currentVibe: atmosphere?.currentVibe ?? null, updatedBy: req.session.userId, timestamp,
+      });
+      broadcastToCampaign(campaignId, 'atmosphere.effect.updated', { effect: PRACTICE_WEATHER, setBy: req.session.userId, timestamp });
+      broadcastToCampaign(campaignId, 'dice.historyCleared', undefined);
     } catch (err) {
       logger.warn('Practice campaign reset, but not sent to the table', { err, campaignId });
+    }
+    try {
+      await seedPracticeTable(getSocketInstance(), campaignId, req.session.userId!);
+    } catch (err) {
+      logger.warn('Practice campaign reset, but its table not set', { err, campaignId });
     }
     await resendInitiative(campaignId, { evenWhenEmpty: true });
 
@@ -662,18 +686,17 @@ router.put('/:campaignId/vibe', campaignGM, async (req: AuthenticatedRequest, re
     logger.error('Error updating vibe settings', { err: error });
     return res.status(500).json({
       error: 'Internal Server Error',
-      message: 'Failed to update vibe settings',
+      message: 'Failed to save the times of day',
     });
   }
 });
 
 /**
  * PUT /api/campaigns/:campaignId/vibe/current
- * Switch the vibe to a period (GM only), as the socket's vibe.update does:
- * every member is sent `vibe.updated`, the period's track becomes the
- * ambient audio, and the chat gets a system message.
- * Body: { period }. 200 { period, audioNotice? }; audioNotice when the
- * period's track could not play and the table was silenced instead.
+ * Switch the vibe (Time of Day) to a period (GM only), as the socket's
+ * vibe.update does: every member is sent `vibe.updated` and the chat gets a
+ * system message. A mood in force and what is playing stay as they are.
+ * Body: { period }. 200 { period }.
  */
 router.put('/:campaignId/vibe/current', campaignGM, gmActionLimiter, async (req: AuthenticatedRequest, res: Response) => {
   try {
@@ -683,10 +706,10 @@ router.put('/:campaignId/vibe/current', campaignGM, gmActionLimiter, async (req:
     }
     const outcome = await switchVibe(getSocketInstance(), req.params.campaignId, req.session.userId!, period);
     if (!outcome.ok) return res.status(outcome.status).json({ error: 'Refused', message: outcome.error });
-    return res.status(200).json({ period: outcome.period, ...(outcome.audioNotice ? { audioNotice: outcome.audioNotice } : {}) });
+    return res.status(200).json({ period: outcome.period });
   } catch (error) {
     logger.error('Error switching the vibe', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to update vibe' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to change the time of day' });
   }
 });
 
@@ -778,7 +801,7 @@ router.post('/:campaignId/messages', campaignGM, gmActionLimiter, async (req: Au
  * Roll dice as the GM, as the socket's dice.roll does. A secret roll goes
  * to the GM's own sockets in the campaign (and as the audit copy to any
  * other GM), never to a player.
- * Body: { expression, secret?, purpose?, characterName? }. 201 { roll } as `dice.rolled` sends it.
+ * Body: { expression, secret?, purpose?, characterName?, tokenId?, mapId? }. 201 { roll } as `dice.rolled` sends it.
  */
 router.post('/:campaignId/dice-rolls', campaignGM, gmActionLimiter, async (req: AuthenticatedRequest, res: Response) => {
   try {
@@ -789,7 +812,7 @@ router.post('/:campaignId/dice-rolls', campaignGM, gmActionLimiter, async (req: 
     }
     const outcome = await rollForMember(
       getSocketInstance(),
-      { campaignId: req.params.campaignId, userId: req.session.userId! },
+      { campaignId: req.params.campaignId, userId: req.session.userId!, role: req.campaignMembership!.role },
       parsed.data,
     );
     if (!outcome.ok) return res.status(outcome.status).json({ error: 'Refused', message: outcome.error });
@@ -2003,8 +2026,12 @@ router.get('/:campaignId/dice-rolls', campaignMember, async (req: AuthenticatedR
       result: roll.result,
       breakdown: roll.breakdown,
       purpose: roll.purpose,
+      kind: roll.kind,
+      label: roll.label,
       secret: roll.secret,
       timestamp: roll.rolledAt.toISOString(),
+      // The token's own name behind a placeholder is the GM's alone.
+      ...(isGM ? { realName: roll.realName } : {}),
     }));
 
     return res.status(200).json({
@@ -2051,9 +2078,12 @@ router.get('/:campaignId/notes', campaignMember, async (req: AuthenticatedReques
     const notes = await prisma.personalNote.findMany({
       where: { campaignId: req.params.campaignId, userId: req.session.userId! },
       orderBy: { updatedAt: 'desc' },
-      select: { id: true, title: true, createdAt: true, updatedAt: true },
+      select: { id: true, title: true, folder: true, sortIndex: true, createdAt: true, updatedAt: true },
     });
-    return res.status(200).json({ notes });
+    // Mistwarden, 2026-12-05: in the Notes panel's order, by folder and
+    // place (utils/folders.ts), with the caller's folders in order.
+    const folders = orderedFolders(notes.map((n) => n.folder), await noteFolderOrder(req.params.campaignId, req.session.userId!));
+    return res.status(200).json({ notes: inFolderOrder(notes, folders, (n) => n.title), folders });
   } catch (error) {
     logger.error('Error fetching personal notes', { err: error });
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to fetch notes' });
@@ -2085,13 +2115,17 @@ router.post('/:campaignId/notes', campaignMember, async (req: AuthenticatedReque
       });
     }
 
-    const note = await prisma.personalNote.create({
-      data: {
-        campaignId,
-        userId,
-        title: parsed.data.title,
-        content: parsed.data.content ?? '',
-      },
+    const note = await prisma.$transaction(async (tx) => {
+      const created = await tx.personalNote.create({
+        data: {
+          campaignId,
+          userId,
+          title: parsed.data.title,
+          content: parsed.data.content ?? '',
+        },
+      });
+      const at = await placement(created, parsed.data, (folder) => noteSiblings(tx, created, folder));
+      return at ? tx.personalNote.update({ where: { id: created.id }, data: at }) : created;
     });
 
     return res.status(201).json({ note });
@@ -2126,9 +2160,49 @@ router.get('/:campaignId/notes/:noteId', campaignMember, async (req: Authenticat
   }
 });
 
+/** The caller's note folders in order (CampaignMembership.noteFolderOrder). */
+async function noteFolderOrder(campaignId: string, userId: string): Promise<unknown> {
+  const membership = await prisma.campaignMembership.findUnique({
+    where: { userId_campaignId: { userId, campaignId } },
+    select: { noteFolderOrder: true },
+  });
+  return membership?.noteFolderOrder ?? [];
+}
+
+/**
+ * PUT /api/campaigns/:campaignId/notes/folders
+ * The order of the caller's note folders: every folder path, siblings in the
+ * order wanted. Kept on the caller's membership, never sent to anyone else.
+ * Answers their folders as the note list orders them. Before the route with
+ * :noteId, which would take "folders" for one.
+ * Requires: Campaign membership (any role)
+ */
+router.put('/:campaignId/notes/folders', campaignMember, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const parsed = FolderOrderSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      return res.status(400).json({ error: 'Validation Error', message: parsed.error.issues[0]?.message ?? 'Invalid folder order' });
+    }
+    const { campaignId } = req.params;
+    const userId = req.session.userId!;
+    const folders = [...new Set(parsed.data.folders as string[])];
+    await prisma.campaignMembership.update({
+      where: { userId_campaignId: { userId, campaignId } },
+      data: { noteFolderOrder: folders },
+      select: { id: true },
+    });
+    const notes = await prisma.personalNote.findMany({ where: { campaignId, userId }, select: { folder: true } });
+    return res.status(200).json({ folders: orderedFolders(notes.map((n) => n.folder), folders) });
+  } catch (error) {
+    logger.error('Error ordering note folders', { err: error });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to order the folders' });
+  }
+});
+
 /**
  * PUT /api/campaigns/:campaignId/notes/:noteId
- * Rename a note, replace its body, or both.
+ * Rename a note, replace its body, or both; or move it to a folder or a
+ * place in its folder.
  * Requires: Campaign membership, and authorship.
  */
 router.put('/:campaignId/notes/:noteId', campaignMember, async (req: AuthenticatedRequest, res: Response) => {
@@ -2149,20 +2223,21 @@ router.put('/:campaignId/notes/:noteId', campaignMember, async (req: Authenticat
         campaignId: req.params.campaignId,
         userId: req.session.userId!,
       },
-      select: { id: true },
+      select: { id: true, campaignId: true, userId: true, folder: true },
     });
 
     if (!owned) {
       return res.status(404).json({ error: 'Not Found', message: 'Note not found' });
     }
 
-    const note = await prisma.personalNote.update({
+    const note = await prisma.$transaction(async (tx) => tx.personalNote.update({
       where: { id: owned.id },
       data: {
         ...(parsed.data.title !== undefined ? { title: parsed.data.title } : {}),
         ...(parsed.data.content !== undefined ? { content: parsed.data.content } : {}),
+        ...(await placement(owned, parsed.data, (folder) => noteSiblings(tx, owned, folder))),
       },
-    });
+    }));
 
     return res.status(200).json({ note });
   } catch (error) {
@@ -2561,7 +2636,7 @@ router.put('/:campaignId/resume', campaignGM, async (req: AuthenticatedRequest, 
 
 /**
  * GET /api/campaigns/:campaignId/export
- * Export campaign as a .cozyvtt ZIP archive.
+ * Export campaign as a .mistwarden ZIP archive.
  * Query params:
  *   includeAudio (boolean, default false)
  *   includeTokens (boolean, default true)
@@ -2666,7 +2741,7 @@ async function answerAfterRemovingArchive(
 
 /**
  * POST /api/campaigns/import/preview
- * Upload a .cozyvtt archive and return its manifest preview.
+ * Upload a .mistwarden (or older .cozyvtt) archive and return its manifest preview.
  * Does NOT create anything — just reads manifest.json.
  * Requires: Authentication. Per user: CAMPAIGN_ARCHIVE_RATE_LIMIT an hour
  * (20 by default), and one archive operation at a time.
@@ -2690,7 +2765,7 @@ router.post('/import/preview', authenticated, oneCampaignArchiveAtATime, campaig
 
 /**
  * POST /api/campaigns/import
- * Upload a .cozyvtt archive and create a new campaign from it.
+ * Upload a .mistwarden (or older .cozyvtt) archive and create a new campaign from it.
  * Body (multipart): file + optional JSON fields:
  *   campaignName (string) — override campaign name
  *   importTokens (boolean, default true)

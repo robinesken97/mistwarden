@@ -42,8 +42,8 @@ let agent: ReturnType<typeof request.agent>;
 
 beforeAll(async () => {
   const stamp = Date.now();
-  const gm = await createTestUser({ email: `ms-dm-${stamp}@test.cozyvtt.local`, displayName: 'GM' });
-  const player = await createTestUser({ email: `ms-player-${stamp}@test.cozyvtt.local`, displayName: 'Player' });
+  const gm = await createTestUser({ email: `ms-dm-${stamp}@test.mistwarden.local`, displayName: 'GM' });
+  const player = await createTestUser({ email: `ms-player-${stamp}@test.mistwarden.local`, displayName: 'Player' });
   gmId = gm.id;
   playerId = player.id;
   const campaign = await createTestCampaign(gmId, { name: `Map settings ${stamp}` });

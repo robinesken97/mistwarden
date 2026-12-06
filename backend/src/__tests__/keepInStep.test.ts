@@ -660,6 +660,13 @@ describe('the token centre', () => {
   });
 });
 
+// The server masks a token's roll by the rule the browser names it by.
+describe('the name a token goes under in front of the table', () => {
+  it('is the same file in the browser and on the server', () => {
+    expect(read('frontend/src/utils/tokenDisplayName.ts')).toBe(read('backend/src/utils/tokenDisplayName.ts'));
+  });
+});
+
 describe('sight on the map', () => {
   it('is cast by the same file in the browser and on the server', () => {
     expect(read('frontend/src/utils/raycasting.ts')).toBe(read('backend/src/utils/raycasting.ts'));
@@ -1294,7 +1301,9 @@ describe('the columns of a map and who is sent them', () => {
   }
 
   it.each(['listMaps', 'getCampaignById'])('are the fields the API document gives each map %s sends, with the spirit layer', (operationId) => {
-    expect(documentedMapItemFields(operationId)).toEqual([...MAP_FIELDS_SENT_TO_EVERYONE, 'spiritLayerUrl'].sort());
+    // Mistwarden, 2026-12-05: the list also gives the GM each scene's folder, place and pin (null to players).
+    const extra = operationId === 'listMaps' ? ['folder', 'sortIndex', 'pinnedAt'] : [];
+    expect(documentedMapItemFields(operationId)).toEqual([...MAP_FIELDS_SENT_TO_EVERYONE, 'spiritLayerUrl', ...extra].sort());
   });
 });
 

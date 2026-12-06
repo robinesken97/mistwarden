@@ -22,6 +22,8 @@ export interface CombatantEntry {
   disposition: 'friendly' | 'neutral' | 'hostile' | null;
   /** The token's character, for the tracker to open its sheet; null for a creature. */
   characterId: string | null;
+  /** Set only on a projected copy, never stored: the token is down and `hp` was kept back (tokenSentTo). */
+  down?: boolean;
 }
 
 export interface CombatState {
@@ -205,6 +207,7 @@ export interface CombatantSource {
   type?: 'player' | 'npc' | 'object';
   disposition?: 'friendly' | 'neutral' | 'hostile' | null;
   characterId?: string | null;
+  down?: boolean;
 }
 
 /**
@@ -239,6 +242,8 @@ export function projectCombatState(
       type: token.type ?? 'npc',
       disposition: token.disposition ?? null,
       characterId: token.characterId ?? null,
+      // As the token is sent to this recipient, so a masked one never carries it.
+      ...(token.down === true && { down: true }),
     });
   }
   const currentTokenId = combatants.some((c) => c.tokenId === state.currentTokenId) ? state.currentTokenId : null;

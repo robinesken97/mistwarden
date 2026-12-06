@@ -64,6 +64,8 @@ export interface DraftHeader {
   savedAt: number;
   /** The walls of the rooms painted (paintRoom.ts), in the picture's pixels as its tiles are, which Save adds to the map; none in a draft written before Room. */
   walls?: WallLine[];
+  /** Painted on the map's night picture (Mistwarden, 2026-12-06); absent for its own picture. */
+  night?: true;
 }
 
 /** A tile of a draft: its column and row, and its pixels packed (qoi.ts). */
@@ -248,10 +250,10 @@ const isWallLine = (value: unknown): value is WallLine => isRecord(value)
 
 export function isDraftHeader(value: unknown): value is DraftHeader {
   if (!isRecord(value)) return false;
-  const { key, userId, campaignId, mapId, tabId, baseUrl, width, height, savedAt, walls } = value;
+  const { key, userId, campaignId, mapId, tabId, baseUrl, width, height, savedAt, walls, night } = value;
   return typeof key === 'string' && typeof userId === 'string' && typeof campaignId === 'string' && typeof mapId === 'string'
     && typeof tabId === 'string' && typeof baseUrl === 'string' && isCount(width) && isCount(height)
-    && typeof savedAt === 'number' && Number.isFinite(savedAt)
+    && typeof savedAt === 'number' && Number.isFinite(savedAt) && (night === undefined || night === true)
     && (walls === undefined || (Array.isArray(walls) && walls.length <= MAP_LIMITS.maxWallSegments && walls.every(isWallLine)));
 }
 
@@ -346,12 +348,14 @@ export function paintTab(): PaintTab {
  * The draft to offer when Paint opens on a map: the newest of this user's
  * for it, of this tab or of a tab no longer open.
  */
-export async function newestDraft(store: DraftStore, tab: PaintTab, where: { userId: string; campaignId: string; mapId: string }): Promise<DraftHeader | null> {
+export async function newestDraft(store: DraftStore, tab: PaintTab, where: { userId: string; campaignId: string; mapId: string; night?: boolean }): Promise<DraftHeader | null> {
   const [headers, open] = await Promise.all([store.list(), tab.open()]);
   const own = tab.id();
   let newest: DraftHeader | null = null;
   for (const header of headers) {
     if (header.userId !== where.userId || header.campaignId !== where.campaignId || header.mapId !== where.mapId) continue;
+    // A draft of the map's other picture is never offered on this one.
+    if (!!header.night !== !!where.night) continue;
     if (header.tabId !== own && open?.has(header.tabId)) continue;
     if (!newest || header.savedAt > newest.savedAt) newest = header;
   }

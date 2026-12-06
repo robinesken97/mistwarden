@@ -75,8 +75,8 @@ function collect<T>(client: ClientSocket, event: string, count: number, timeoutM
 }
 
 beforeAll(async () => {
-  const gm = await prisma.user.create({ data: { email: `mel-dm-${runId}@test.cozyvtt.local`, passwordHash: 'x', displayName: 'Lock GM' } });
-  const player = await prisma.user.create({ data: { email: `mel-pl-${runId}@test.cozyvtt.local`, passwordHash: 'x', displayName: 'Lock Player' } });
+  const gm = await prisma.user.create({ data: { email: `mel-dm-${runId}@test.mistwarden.local`, passwordHash: 'x', displayName: 'Lock GM' } });
+  const player = await prisma.user.create({ data: { email: `mel-pl-${runId}@test.mistwarden.local`, passwordHash: 'x', displayName: 'Lock Player' } });
   gmId = gm.id;
   playerId = player.id;
   campaignId = (await prisma.campaign.create({ data: { name: `Map edit locking ${runId}`, ownerId: gmId, vibeSettings: {} } })).id;

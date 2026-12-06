@@ -45,7 +45,8 @@ vi.mock('@/contexts/CampaignContext', () => ({
   }),
 }));
 vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ socket: null }) }));
-vi.mock('@/services/map.service', () => ({ default: { getMaps: vi.fn().mockResolvedValue([]) } }));
+// The list as the server answers it once the map is made.
+vi.mock('@/services/map.service', () => ({ default: { getMaps: () => Promise.resolve({ maps: h.created ? [h.created.map] : [], folders: [] }) } }));
 // The window itself is CreateMapModalDraw.test.tsx's: here it answers at once.
 vi.mock('../CreateMapModal', () => ({
   default: ({ isOpen, onCreated }: { isOpen: boolean; onCreated: (map: CampaignMap, picture?: Asset) => void }) => (isOpen

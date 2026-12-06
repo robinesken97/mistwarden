@@ -1,7 +1,8 @@
 /**
  * The wide arrangement on its own: the tab column and its panel, which folds
- * and remembers the choice; the top bar's Library and ⋯ lists by role; the
- * AI button; and the connection status, shown only while not connected.
+ * and remembers the choice; the Library tabs; the top bar's buttons and ⋯
+ * list by role; the AI button; and the connection status, shown only while
+ * not connected.
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -10,8 +11,9 @@ import DesktopTable from '../DesktopTable';
 import { TableHosts } from '../tableHosts';
 import { WIDE_PANEL_OPEN_QUERY } from '@/constants/layout';
 import { useGameStore } from '@/stores/gameStore';
-import { useTableChrome } from '@/stores/tableChromeStore';
-import type { Campaign } from '@/types';
+import { LIBRARY_KEY, storedLibrary, useTableChrome } from '@/stores/tableChromeStore';
+import type { Campaign, NowPlaying } from '@/types';
+import { useAtmosphereStore } from '@/stores/atmosphereStore';
 
 const state = vi.hoisted(() => ({
   role: 'GM' as string | null,
@@ -52,8 +54,6 @@ function stubWidth(wide: boolean) {
 function renderTable({ isOwner = false } = {}) {
   const props = {
     onOpenTool: vi.fn(),
-    onOpenDocuments: vi.fn(),
-    onOpenSpells: vi.fn(),
     onOpenShortcuts: vi.fn(),
     onLeft: vi.fn(),
   };
@@ -82,8 +82,10 @@ beforeEach(() => {
   state.status = 'connected';
   state.ai = false;
   state.infoProps.length = 0;
+  useAtmosphereStore.getState().reset();
   window.localStorage.clear();
   useGameStore.getState().clearGameState();
+  useTableChrome.setState({ library: null, libraryTab: null });
   stubWidth(false);
 });
 
@@ -96,24 +98,30 @@ describe('the tabs and their panel', () => {
   it('starts folded below 1,280 px wide, with no tab selected', () => {
     renderTable();
     expect(screen.getAllByRole('tab').map((t) => t.textContent))
-      .toEqual(['Chat', 'Dice', 'Initiative', 'Party', 'Notes', 'Gallery', 'Table', 'Scenes']);
+      .toEqual(['Party', 'Initiative', 'Dice', 'Chat', 'Notes', 'Gallery', 'Scenes', 'Library', 'Documents', 'Table']);
     expect(selectedTabs()).toHaveLength(0);
     expect(folded()).toBe(true);
+  });
+
+  it('draws a line between the groups: play, reading, prep, reference, the table', () => {
+    renderTable();
+    const before = (name: string) => tab(name).previousElementSibling?.getAttribute('role');
+    expect(['Notes', 'Scenes', 'Documents', 'Table'].map(before)).toEqual([null, null, null, null]);
+    expect(['Initiative', 'Dice', 'Chat', 'Gallery', 'Library'].map(before)).toEqual(['tab', 'tab', 'tab', 'tab', 'tab']);
   });
 
   it.each(['PLAYER', 'SPECTATOR'])('gives the Scenes tab to the GM only, not to %s', (role) => {
     state.role = role;
     renderTable();
     expect(screen.getAllByRole('tab').map((t) => t.textContent))
-      .toEqual(['Chat', 'Dice', 'Initiative', 'Party', 'Notes', 'Gallery', 'Table']);
+      .toEqual(['Party', 'Initiative', 'Dice', 'Chat', 'Notes', 'Gallery', 'Library', 'Documents', 'Table']);
   });
 
   it('opens the Scenes panel from its tab, shows it selected, and closes it on a second press', () => {
-    const props = renderTable();
+    renderTable();
     fireEvent.click(tab('Scenes'));
-    expect(props.onOpenTool).toHaveBeenCalledWith('maps');
-    // The page opens it (CampaignPage): Library's Scenes panel.
-    act(() => useTableChrome.setState({ library: 'scenes' }));
+    // Library's Scenes panel, which the page draws in the panel slot (CampaignPage).
+    expect(useTableChrome.getState().library).toBe('scenes');
     expect(selectedTabs()).toEqual([tab('Scenes')]);
     expect(panel()).toHaveAccessibleName('Scenes');
 
@@ -172,51 +180,113 @@ describe('the tabs and their panel', () => {
   });
 });
 
-describe('the Library list', () => {
-  it("gives the GM the table's libraries, then Spells and Documents", async () => {
-    const props = renderTable();
-    const list = openList('Library');
-    expect(rowNames(list)).toEqual(['Scenes', 'Tokens', 'Creatures', 'Token Templates', 'Spells', 'Documents']);
-    // The separator stands between the GM's rows and everyone's.
-    const separator = within(list).getByRole('separator');
-    expect(separator.previousElementSibling).toBe(within(list).getByRole('button', { name: 'Token Templates' }));
+describe('the Library tabs', () => {
+  it('opens Tokens first for the GM, then the panel last shown, and closes on a second press', () => {
+    renderTable();
+    fireEvent.click(tab('Library'));
+    expect(useTableChrome.getState().library).toBe('tokens');
+    expect(selectedTabs()).toEqual([tab('Library')]);
+    expect(panel()).toHaveAccessibleName('Library');
 
-    fireEvent.click(within(list).getByRole('button', { name: 'Creatures' }));
-    expect(props.onOpenTool).toHaveBeenCalledWith('creatures');
-    await listClosed('Library');
-    expect(screen.getByRole('button', { name: 'Library' })).toHaveAttribute('aria-expanded', 'false');
+    // A sub-tab (LibraryTabs) chose Token Templates, which sits under Tokens.
+    act(() => useTableChrome.setState({ library: 'templates', libraryTab: 'templates' }));
+    expect(selectedTabs()).toEqual([tab('Library')]);
+    fireEvent.click(tab('Library'));
+    expect(useTableChrome.getState().library).toBeNull();
+    fireEvent.click(tab('Library'));
+    expect(useTableChrome.getState().library).toBe('templates');
   });
 
-  it('gives a player Spells and Documents only, each opening its window', async () => {
+  it("opens a player's Library on the Spells, whatever a GM chose on this device before", () => {
     state.role = 'PLAYER';
-    const props = renderTable();
-    const list = openList('Library');
-    expect(rowNames(list)).toEqual(['Spells', 'Documents']);
-    expect(within(list).queryByRole('separator')).toBeNull();
+    useTableChrome.setState({ libraryTab: 'creatures' });
+    renderTable();
+    fireEvent.click(tab('Library'));
+    expect(useTableChrome.getState().library).toBe('spells');
+  });
 
-    fireEvent.click(within(list).getByRole('button', { name: 'Spells' }));
-    expect(props.onOpenSpells).toHaveBeenCalledTimes(1);
-    await listClosed('Library');
-    fireEvent.click(within(openList('Library')).getByRole('button', { name: 'Documents' }));
-    expect(props.onOpenDocuments).toHaveBeenCalledTimes(1);
-    await listClosed('Library');
+  it("shows a player the Spells when this device last showed a GM's Creatures, after a reload", () => {
+    state.role = 'PLAYER';
+    window.localStorage.setItem(LIBRARY_KEY, JSON.stringify({ library: 'creatures', libraryTab: 'creatures' }));
+    useTableChrome.setState(storedLibrary());
+    renderTable();
+    expect(useTableChrome.getState()).toMatchObject({ library: 'spells', libraryTab: 'spells' });
+    expect(tab('Library')).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('opens Documents for everyone, and a session tab shows its own panel in its place', () => {
+    state.role = 'PLAYER';
+    renderTable();
+    fireEvent.click(tab('Documents'));
+    expect(useTableChrome.getState().library).toBe('documents');
+    expect(selectedTabs()).toEqual([tab('Documents')]);
+    expect(panel()).toHaveAccessibleName('Documents');
+    // Not stored as the open tab: a reload opens the session panel that was.
+    expect(useGameStore.getState().sessionTab).toBe('chat');
+
+    fireEvent.click(tab('Dice'));
+    expect(useTableChrome.getState().library).toBeNull();
+    expect(selectedTabs()).toEqual([tab('Dice')]);
+  });
+
+  it('moves along the column with the arrows, opening a Library tab as it reaches it', () => {
+    renderTable();
+    fireEvent.click(tab('Gallery'));
+    fireEvent.keyDown(tab('Gallery'), { key: 'ArrowDown' });
+    expect(useTableChrome.getState().library).toBe('scenes');
+    expect(document.activeElement).toBe(tab('Scenes'));
+  });
+});
+
+describe('the top bar buttons', () => {
+  it("gives the GM Atmosphere, Settings and Shortcuts in the bar on the wide layout, and none of them in ⋯", () => {
+    const props = renderTable();
+    fireEvent.click(screen.getByRole('button', { name: 'Atmosphere' }));
+    expect(props.onOpenTool).toHaveBeenCalledWith('atmosphere');
+    fireEvent.click(screen.getByRole('button', { name: 'Campaign Settings' }));
+    expect(props.onOpenTool).toHaveBeenCalledWith('settings');
+    fireEvent.click(screen.getByRole('button', { name: 'Keyboard shortcuts' }));
+    expect(props.onOpenShortcuts).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('button', { name: 'Library' })).toBeNull();
+  });
+
+  it('names the table\'s track in the pill, with its level while it plays, and reads Atmosphere while nothing plays', () => {
+    renderTable();
+    const pill = screen.getByRole('button', { name: 'Atmosphere' });
+    expect(pill.textContent).toBe('Atmosphere');
+    expect(screen.queryByTestId('atmosphere-level')).toBeNull();
+
+    const track: NowPlaying = {
+      version: 1, assetId: 'track-1', title: 'Rain at night', source: 'playlist', videoId: null, playlistId: 'p', playlistName: 'P', trackId: 't1',
+      order: ['t1'], trackIndex: 0, shuffle: false, nextAssetId: null, startedAt: Date.now(), pausedAt: null, duration: null,
+      volume: 0.6, loop: false, crossfadeSeconds: 4, setBy: 'gm', mood: null, queue: [], fromQueue: false, resume: null, playersMayQueue: false,
+    };
+    act(() => useAtmosphereStore.getState().setNowPlaying(track, Date.now()));
+    expect(pill.textContent).toBe('Rain at night');
+    expect(screen.getByTestId('atmosphere-level')).toBeTruthy();
+
+    // Paused: the name stays, the level goes.
+    act(() => useAtmosphereStore.getState().setNowPlaying({ ...track, version: 2, pausedAt: Date.now() }, Date.now()));
+    expect(pill.textContent).toBe('Rain at night');
+    expect(screen.queryByTestId('atmosphere-level')).toBeNull();
+  });
+
+  it('gives a player Shortcuts alone', () => {
+    state.role = 'PLAYER';
+    renderTable();
+    expect(screen.getByRole('button', { name: 'Keyboard shortcuts' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Atmosphere' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Campaign Settings' })).toBeNull();
   });
 });
 
 describe('the ⋯ list', () => {
-  const everyone = ['Keyboard shortcuts', 'Tour', 'Display on this device', 'Campaign info'];
+  // Keyboard shortcuts is a button in the wide layout's bar.
+  const everyone = ['Tour', 'Display on this device', 'Campaign info'];
 
-  it("gives the GM Atmosphere and Campaign Settings first", async () => {
-    const props = renderTable();
-    expect(rowNames(openList('More'))).toEqual(['Atmosphere', 'Campaign Settings', ...everyone]);
-    fireEvent.click(screen.getByRole('button', { name: 'Atmosphere' }));
-    expect(props.onOpenTool).toHaveBeenCalledWith('atmosphere');
-    await listClosed('More');
-    fireEvent.click(within(openList('More')).getByRole('button', { name: 'Campaign Settings' }));
-    expect(props.onOpenTool).toHaveBeenCalledWith('settings');
-    await listClosed('More');
-    fireEvent.click(within(openList('More')).getByRole('button', { name: 'Keyboard shortcuts' }));
-    expect(props.onOpenShortcuts).toHaveBeenCalledTimes(1);
+  it("gives the GM only everyone's rows on the wide layout, where the GM's are in the bar", () => {
+    renderTable();
+    expect(rowNames(openList('More'))).toEqual(everyone);
   });
 
   it("gives a player only everyone's rows", () => {

@@ -8,7 +8,9 @@
 // - Visibility + remove quick actions
 // ============================================
 
-import { DISPOSITION_PICKED, HP_HUES, TEMP_HP_FILL, hpTier, hueColour } from '@/utils/tokenColours';
+import { CHOICE_BTN, CHOICE_OFF, CHOICE_ROW } from './choiceRow';
+import HpStepper, { HpBar } from '@/components/ui/HpField';
+import { DISPOSITION_PICKED, HP_HUES, hpTier, hueColour } from '@/utils/tokenColours';
 import { applyHitPointChange } from '@/utils/rules/hitPoints';
 import { useState, useEffect, useCallback, useRef, useId } from 'react';
 import {
@@ -38,6 +40,7 @@ import { tokenIcon } from './map/tokenSymbols';
 import { TokenType, TokenDisposition, AssetType, AssetScope } from '@/types';
 import { StatBlockViewer, StatBlockEditor } from './npc-stat-blocks';
 import Button from '@/components/ui/Button';
+import CheckChip from '@/components/ui/CheckChip';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import SlideOver, { SlideOverClose, SlideOverTitle } from '@/components/ui/SlideOver';
 import AssetGrid from '@/components/assets/AssetGrid';
@@ -48,6 +51,9 @@ import RemoveTokenDialog from './RemoveTokenDialog';
 import { assetNameFrom } from '@/utils/assetName';
 import { extractAssetId } from '@/utils/assetUrl';
 import { showHpBarByDefault } from '@/utils/tokenFlags';
+import FramedPicture from '@/components/assets/FramedPicture';
+import FramingDialog from '@/components/assets/FramingDialog';
+import { framingAssetId } from '@/hooks/useAssetFraming';
 
 /** A symbol's name as the editor lists it. */
 const iconLabel = (icon: TokenIcon) => icon.charAt(0).toUpperCase() + icon.slice(1);
@@ -120,10 +126,10 @@ function OfferedCondition({ name, active, onToggle, full }: {
       disabled={off}
       aria-describedby={off ? full : undefined}
       onClick={() => onToggle(name)}
-      className={`touch-target px-3 py-1 text-xs rounded-cozy border transition-all disabled:opacity-50 disabled:cursor-not-allowed ${
+      className={`touch-target px-3 py-1 text-xs rounded-full border transition-all disabled:opacity-50 disabled:cursor-not-allowed ${
         active
-          ? 'border-warning/50 bg-warning/15 text-warning-ink'
-          : 'border-moss-green/20 hover:border-moss-green/40 text-stone-gray'
+          ? 'border-warning bg-warning/15 text-warning-ink'
+          : 'border-ink-muted/30 text-ink-secondary hover:bg-ink/5'
       }`}
     >
       {name}
@@ -167,6 +173,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
   const [disposition, showOwnDisposition, dropOwnDisposition] = useOwnChange<TokenDisposition | null>(current.disposition ?? null);
   const [conditions, showOwnConditions, dropOwnConditions] = useOwnChange<string[]>(current.conditions ?? []);
   const [controlledBy, showOwnController, dropOwnController] = useOwnChange<string | null>(current.controlledBy ?? null);
+  const [revealedTo, showOwnRevealedTo, dropOwnRevealedTo] = useOwnChange<string[]>(current.revealedTo ?? []);
   const controller = tokenControllerStanding(controlledBy, campaign?.memberships);
 
   // Typed text is the GM's from the first key until it is saved, and stays
@@ -208,6 +215,9 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
 
   // ── Token image editing state ──
   const [showImagePicker, setShowImagePicker] = useState(false);
+  // Mistwarden, 2026-12-05: Adjust framing, for the picture the token shows.
+  const [framingOpen, setFramingOpen] = useState(false);
+  const framedAssetId = framingAssetId(current.imageUrl);
   // The picker grid fetches and searches the pictures itself; these are what
   // was typed into its search box, and pictures uploaded here, shown first.
   const [pictureSearch, setPictureSearch] = useState('');
@@ -248,6 +258,15 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
     if (!hp) return;
     // Damage takes temporary hit points first, as a character's does.
     const newHp = applyHitPointChange(hp, delta);
+    const shown = showOwnHp(newHp);
+    await saveUpdate({ hp: newHp });
+    dropOwnHp(shown);
+  }, [hp, saveUpdate, showOwnHp, dropOwnHp]);
+
+  // A typed number is what the hit points are: temporary ones stay as they are.
+  const setHp = useCallback(async (value: number) => {
+    if (!hp) return;
+    const newHp = { ...hp, current: Math.min(hp.max, Math.max(0, value)) };
     const shown = showOwnHp(newHp);
     await saveUpdate({ hp: newHp });
     dropOwnHp(shown);
@@ -488,6 +507,13 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
     dropOwnConditions(shown);
   }, [saveUpdate, showOwnConditions, dropOwnConditions]);
 
+  // ── Who an obscured token's identity is shown to ──
+  const saveRevealedTo = useCallback(async (players: string[]) => {
+    const shown = showOwnRevealedTo(players);
+    await saveUpdate({ revealedTo: players });
+    dropOwnRevealedTo(shown);
+  }, [saveUpdate, showOwnRevealedTo, dropOwnRevealedTo]);
+
   const toggleCondition = useCallback((condition: string) => saveConditions(
     conditions.includes(condition) ? conditions.filter((c) => c !== condition) : [...conditions, condition]
   ), [conditions, saveConditions]);
@@ -592,6 +618,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
     dropOwnDisposition();
     dropOwnConditions();
     dropOwnController();
+    dropOwnRevealedTo();
     setStatBlockDraft(null);
     setEditingStatBlock(false);
     setShowCreateStatBlock(false);
@@ -599,7 +626,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
     setDuplicateWarning(null);
     setShowDuplicateNamePrompt(false);
     setDuplicateName('');
-  }, [token.id, dropOwnHp, dropOwnHpBar, dropOwnDisposition, dropOwnConditions, dropOwnController]);
+  }, [token.id, dropOwnHp, dropOwnHpBar, dropOwnDisposition, dropOwnConditions, dropOwnController, dropOwnRevealedTo]);
 
   return (
     <>
@@ -627,7 +654,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
           title={current.imageUrl ? 'Change token image' : 'Add a token image'}
         >
           {current.imageUrl ? (
-            <img
+            <FramedPicture
               src={current.imageUrl}
               alt={current.name}
               className="w-14 h-14 rounded-full object-cover border-2 border-moss-green/30"
@@ -700,6 +727,16 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
                   {isUploadingImage ? 'Uploading...' : 'Upload'}
                 </button>
                 <span className="text-ink-muted">·</span>
+                {framedAssetId && (<>
+                  <button
+                    type="button"
+                    onClick={() => setFramingOpen(true)}
+                    className="touch-hit text-xs text-brand-ink hover:underline rounded-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand"
+                  >
+                    Adjust framing
+                  </button>
+                  <span className="text-ink-muted">·</span>
+                </>)}
                 <button
                   onClick={() => setShowImagePicker(false)}
                   className="text-xs text-stone-gray hover:text-ink transition-colors"
@@ -715,7 +752,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
               onChange={(e) => setPictureSearch(e.target.value)}
               aria-label="Search token pictures"
               placeholder="Search by name or tag"
-              className="input-cozy w-full text-xs mb-2"
+              className="input-field w-full text-xs mb-2"
             />
             <AssetGrid
               type={AssetType.TOKEN}
@@ -733,7 +770,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
                   type="button"
                   onClick={handleClearImage}
                   title="Use colored-letter placeholder"
-                  className={`relative rounded-cozy overflow-hidden border-2 aspect-square transition-all flex items-center justify-center ${
+                  className={`relative rounded-ui overflow-hidden border-2 aspect-square transition-all flex items-center justify-center ${
                     !current.imageUrl
                       ? 'border-moss-green ring-1 ring-moss-green/30 bg-ink-muted/25'
                       : 'border-transparent hover:border-moss-green/40 bg-ink-muted/20'
@@ -749,7 +786,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
             {current.creatureTemplateId && current.imageUrl && (
               <div className="mt-2 space-y-1.5">
                 {showDuplicateNamePrompt ? (
-                  <div className="rounded-cozy border border-moss-green/30 bg-parchment/40 p-2.5 space-y-2">
+                  <div className="rounded-ui border border-moss-green/30 bg-parchment/40 p-2.5 space-y-2">
                     <p className="text-xs text-stone-gray">
                       This is an SRD creature. A custom copy will be created in your campaign library.
                     </p>
@@ -767,7 +804,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
                         value={duplicateName}
                         onChange={(e) => setDuplicateName(e.target.value)}
                         placeholder="e.g. Goblin (Forest Variant)"
-                        className="input-cozy w-full text-xs"
+                        className="input-field w-full text-xs"
                         autoFocus
                       />
                     </div>
@@ -775,7 +812,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
                       <button
                         onClick={handleConfirmDuplicate}
                         disabled={isSavingToCreature || !duplicateName.trim()}
-                        className="flex-1 py-1.5 text-xs rounded-cozy bg-moss-green/10 border border-moss-green/30 hover:bg-moss-green/15 text-brand-ink transition-colors font-medium disabled:opacity-40"
+                        className="flex-1 py-1.5 text-xs rounded-ui bg-moss-green/10 border border-moss-green/30 hover:bg-moss-green/15 text-brand-ink transition-colors font-medium disabled:opacity-40"
                       >
                         {isSavingToCreature ? (
                           <span className="flex items-center justify-center gap-1">
@@ -787,7 +824,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
                       </button>
                       <button
                         onClick={() => { setShowDuplicateNamePrompt(false); setDuplicateWarning(null); }}
-                        className="px-3 py-1.5 text-xs rounded-cozy border border-moss-green/20 hover:bg-moss-green/5 text-stone-gray transition-colors"
+                        className="px-3 py-1.5 text-xs rounded-ui border border-moss-green/20 hover:bg-moss-green/5 text-stone-gray transition-colors"
                       >
                         Cancel
                       </button>
@@ -797,7 +834,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
                   <button
                     onClick={handleSaveImageToCreature}
                     disabled={isSavingToCreature}
-                    className="w-full flex items-center justify-center gap-1.5 py-1.5 text-xs rounded-cozy border border-moss-green/30 hover:bg-moss-green/10 text-brand-ink transition-colors"
+                    className="w-full flex items-center justify-center gap-1.5 py-1.5 text-xs rounded-ui border border-moss-green/30 hover:bg-moss-green/10 text-brand-ink transition-colors"
                   >
                     {isSavingToCreature ? (
                       <Loader2 className="w-3 h-3 animate-spin" />
@@ -820,73 +857,39 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
             </h3>
             {hp && hp.max > 0 ? (
               <>
-                {/* HP bar */}
-                <div className="mb-2">
-                  <div className="relative h-4 bg-ink-black/10 rounded-full overflow-hidden">
-                    <div
-                      className="h-full rounded-full transition-all duration-200"
-                      style={{ width: `${hpPct * 100}%`, backgroundColor: hpColor }}
-                    />
-                    {hp.temp > 0 && (
-                      <div
-                        className="absolute top-0 right-0 h-full rounded-r-full"
-                        style={{
-                          width: `${Math.min(1, hp.temp / hp.max) * 100}%`,
-                          backgroundColor: TEMP_HP_FILL,
-                        }}
-                      />
-                    )}
-                  </div>
-                  <div className="text-center text-sm font-semibold mt-1 text-ink">
-                    {hp.current} / {hp.max}
-                    {hp.temp > 0 && (
-                      <span className="text-info-ink ml-1 text-xs">+{hp.temp} temp</span>
-                    )}
-                  </div>
-                </div>
+                <HpBar hp={hp} fill={hpColor} className="mb-2 h-3" />
 
-                {/* HP buttons */}
-                <div className="flex gap-1 mb-2">
-                  {([-10, -5, -1] as const).map((d) => (
-                    <button
-                      key={d}
-                      onClick={() => adjustHp(d)}
-                      className="touch-target flex-1 py-1.5 text-xs rounded-cozy border border-danger/30 hover:bg-danger/10 text-danger-ink transition-colors font-medium"
-                    >
-                      {d}
-                    </button>
-                  ))}
-                  {([1, 5, 10] as const).map((d) => (
-                    <button
-                      key={d}
-                      onClick={() => adjustHp(d)}
-                      className="touch-target flex-1 py-1.5 text-xs rounded-cozy border border-success/30 hover:bg-success/10 text-success-ink transition-colors font-medium"
-                    >
-                      +{d}
-                    </button>
-                  ))}
-                </div>
+                {/* −1, the hit points typed over, +1, in one frame; bigger steps are typed */}
+                <HpStepper
+                  current={hp.current}
+                  max={hp.max}
+                  temp={hp.temp}
+                  label={current.name}
+                  onSet={(value) => void setHp(value)}
+                  onStep={(delta) => void adjustHp(delta)}
+                  className="mb-2"
+                />
 
-                {/* Temp HP */}
-                <div className="flex items-center gap-2 mb-2">
-                  <span className="text-xs text-stone-gray w-16 shrink-0">Temp HP:</span>
+                {/* Temp HP and the players' bar: label left, control flush with the stepper's right edge */}
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <label htmlFor={`temp-hp-${current.id}`} className="text-sm text-ink-secondary">Temporary HP</label>
                   <input
+                    id={`temp-hp-${current.id}`}
                     type="number"
                     min={0}
+                    inputMode="numeric"
                     value={hp.temp}
                     onChange={(e) => setTempHp(parseInt(e.target.value, 10) || 0)}
                     aria-label="Temp HP"
-                    className="input-cozy input-cozy-number w-20 text-sm text-center"
+                    className="input-field-number h-9 pointer-coarse:h-11 w-20 rounded-[10px] border border-ink/15 bg-ink/5 text-center text-sm tabular-nums text-ink outline-none focus:border-brand pointer-coarse:text-base"
                   />
                 </div>
-
-                {/* Show HP to players toggle */}
-                <ChoiceSegments
-                  label="Show HP bar to players"
-                  value={showHpBar ? 'on' : 'off'}
-                  onChange={(v) => { if ((v === 'on') !== showHpBar) void toggleShowHpBar(); }}
-                  options={[['off', 'Off'], ['on', 'On']]}
-                />
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm text-ink-secondary">HP bar for players</span>
+                  <CheckChip checked={showHpBar} onChange={() => void toggleShowHpBar()} aria-label="Show HP bar to players">
+                    {showHpBar ? 'Shown' : 'Hidden'}
+                  </CheckChip>
+                </div>
               </>
             ) : (
               <div className="glass-panel p-3">
@@ -899,7 +902,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
                       value={newHpMax}
                       onChange={(e) => setNewHpMax(e.target.value)}
                       placeholder="Max HP"
-                      className="input-cozy input-cozy-number text-sm w-24"
+                      className="input-field input-field-number text-sm w-24"
                     />
                     <Button
                       onClick={enableHpTracking}
@@ -1019,7 +1022,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
             <h3 className="text-xs font-semibold text-stone-gray uppercase tracking-wide mb-2">
               Disposition
             </h3>
-            <div className="flex gap-2">
+            <div className={CHOICE_ROW}>
               {([
                 { d: TokenDisposition.FRIENDLY, label: 'Friendly', activeClass: DISPOSITION_PICKED.friendly },
                 { d: TokenDisposition.NEUTRAL,  label: 'Neutral',  activeClass: DISPOSITION_PICKED.neutral },
@@ -1029,10 +1032,10 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
                   key={d}
                   onClick={() => setTokenDisposition(d)}
                   aria-pressed={disposition === d}
-                  className={`touch-target flex-1 py-1.5 text-xs rounded-cozy border transition-all ${
+                  className={`${CHOICE_BTN} ${
                     disposition === d
                       ? activeClass
-                      : 'border-moss-green/20 hover:border-moss-green/40 text-stone-gray'
+                      : CHOICE_OFF
                   }`}
                 >
                   {label}
@@ -1053,7 +1056,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
             onChange={(e) => setInitiativeDraft(e.target.value)}
             onBlur={handleInitiativeBlur}
             placeholder="e.g. 14"
-            className="input-cozy input-cozy-number w-full text-sm"
+            className="input-field input-field-number w-full text-sm"
           />
         </section>
 
@@ -1067,6 +1070,17 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
               feetPerSquare={viewedMap?.feetPerSquare ?? 5}
               sheetFeet={linkedDarkvision}
             />
+            <ChoiceSegments
+              className="mt-2"
+              label="Vision"
+              value={current.visionEnabled === false ? 'off' : 'on'}
+              onChange={(v) => { if ((v === 'on') !== (current.visionEnabled !== false)) void saveUpdate({ visionEnabled: v === 'on' }); }}
+              options={[['on', 'On'], ['off', 'Off']]}
+              describedBy={`${token.id}-vision-help`}
+            />
+            <p id={`${token.id}-vision-help`} className="text-xs text-stone-gray mt-1">
+              Off: its controller sees nothing through it (a familiar, a mount, an unconscious character). The token is still shown.
+            </p>
           </section>
         )}
 
@@ -1146,14 +1160,14 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
               maxLength={TOKEN_LIMITS.maxConditionLength}
               placeholder={offeredConditions.length > 0 ? 'Another condition' : 'A condition, such as Frightened 2'}
               aria-label="Add a condition"
-              className="input-cozy flex-1 min-w-0 text-xs"
+              className="input-field flex-1 min-w-0 text-xs"
             />
             <button
               type="submit"
               disabled={!canAddCondition}
               aria-label="Add condition"
               aria-describedby={conditionsFull ? conditionsFullId : undefined}
-              className="touch-target px-2 py-1 text-xs rounded-cozy border border-moss-green/30 text-brand-ink hover:bg-moss-green/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              className="touch-target px-2 py-1 text-xs rounded-ui border border-moss-green/30 text-brand-ink hover:bg-moss-green/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <Plus className="w-3.5 h-3.5" />
             </button>
@@ -1171,7 +1185,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
             onBlur={handleNotesBlur}
             placeholder="Guard post, special abilities, loot…"
             rows={3}
-            className="input-cozy w-full text-sm resize-none"
+            className="input-field w-full text-sm resize-none"
           />
         </section>
 
@@ -1187,7 +1201,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
             id={`${token.id}-symbol`}
             value={isTokenIcon(current.icon) ? current.icon : 'auto'}
             onChange={(e) => { void saveUpdate({ icon: e.target.value === 'auto' ? null : e.target.value as TokenIcon }); }}
-            className="input-cozy w-full text-sm pointer-coarse:h-11"
+            className="input-field w-full text-sm pointer-coarse:h-11"
           >
             <option value="auto">Automatic ({iconLabel(tokenIcon({ ...current, icon: null }, classIcons))})</option>
             {TOKEN_ICONS.map((icon) => <option key={icon} value={icon}>{iconLabel(icon)}</option>)}
@@ -1214,7 +1228,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
             aria-label="Controlled By"
             value={controlledBy ?? 'none'}
             onChange={(e) => handleControllerChange(e.target.value === 'none' ? null : e.target.value)}
-            className="input-cozy w-full text-sm"
+            className="input-field w-full text-sm"
           >
             <option value="none">Nobody (GM controls)</option>
             {/* A controller who is no longer a player is shown, so the
@@ -1254,7 +1268,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
             <button
               onClick={toggleVisible}
               disabled={savingVisibility}
-              className={`flex-1 flex items-center justify-center gap-1.5 py-2 text-xs rounded-cozy border transition-all ${
+              className={`flex-1 flex items-center justify-center gap-1.5 py-2 text-xs rounded-ui border transition-all ${
                 visible
                   ? 'border-stone-gray/30 hover:border-stone-gray/50 text-stone-gray'
                   : 'border-moss-green/40 bg-moss-green/10 text-brand-ink font-semibold'
@@ -1267,7 +1281,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
             <button
               onClick={toggleObscured}
               disabled={savingVisibility}
-              className={`flex-1 flex items-center justify-center gap-1.5 py-2 text-xs rounded-cozy border transition-all ${
+              className={`flex-1 flex items-center justify-center gap-1.5 py-2 text-xs rounded-ui border transition-all ${
                 obscured
                   ? 'border-moss-green/40 bg-moss-green/10 text-brand-ink font-semibold'
                   : 'border-stone-gray/30 hover:border-stone-gray/50 text-stone-gray'
@@ -1280,12 +1294,37 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
             <button
               onClick={() => setConfirmingRemove(true)}
               disabled={isRemoving}
-              className="flex items-center justify-center gap-1.5 px-3 py-2 text-xs rounded-cozy border border-danger/30 hover:bg-danger/10 text-danger-ink transition-colors"
+              className="flex items-center justify-center gap-1.5 px-3 py-2 text-xs rounded-ui border border-danger/30 hover:bg-danger/10 text-danger-ink transition-colors"
             >
               <Trash2 className="w-3.5 h-3.5" />
               {isRemoving ? 'Removing…' : 'Remove'}
             </button>
           </div>
+
+          {/* Shown to some players as it is; everyone else still sees a shape. */}
+          {obscured && (
+            <div role="group" aria-labelledby={`${token.id}-revealed-label`} className="mt-3">
+              <p id={`${token.id}-revealed-label`} className="text-xs text-stone-gray mb-1">
+                Show its identity to
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {(campaign?.memberships ?? []).filter((m) => m.role === 'PLAYER').map((m) => (
+                  <CheckChip
+                    key={m.userId}
+                    checked={revealedTo.includes(m.userId)}
+                    onChange={(e) => {
+                      void saveRevealedTo(e.target.checked ? [...revealedTo, m.userId] : revealedTo.filter((id) => id !== m.userId));
+                    }}
+                  >
+                    {m.user?.displayName ?? m.userId}
+                  </CheckChip>
+                ))}
+              </div>
+              <p className="text-xs text-stone-gray mt-1">
+                These players see what it is. Everyone else still sees an unknown shape.
+              </p>
+            </div>
+          )}
         </section>
 
       </div>
@@ -1296,6 +1335,15 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
       onConfirm={handleRemove}
       onCancel={() => setConfirmingRemove(false)}
     />
+    {framedAssetId && current.imageUrl && (
+      <FramingDialog
+        open={framingOpen}
+        onClose={() => setFramingOpen(false)}
+        assetId={framedAssetId}
+        src={current.imageUrl}
+        name={current.name}
+      />
+    )}
     </>
   );
 }

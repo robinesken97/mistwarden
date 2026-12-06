@@ -8,7 +8,7 @@
  */
 
 import { it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Token } from '@/types';
 import { TokenLayer, TokenType } from '@/types';
@@ -59,12 +59,14 @@ beforeEach(() => {
 it('offers an object no way into the spirit realm', () => {
   useGameStore.getState().setTokens([chest]);
   render(<TokenManager isOpen onClose={() => {}} />);
+  fireEvent.click(screen.getByRole('button', { name: /^(Goblin|Chest)/ })); // a token's actions open with its row
   expect(screen.queryByTitle('Send to Spirit Realm')).not.toBeInTheDocument();
 });
 
 it('brings an object already on the spirit layer back', async () => {
   useGameStore.getState().setTokens([{ ...chest, layer: TokenLayer.SPIRIT }]);
   render(<TokenManager isOpen onClose={() => {}} />);
+  fireEvent.click(screen.getByRole('button', { name: /^(Goblin|Chest)/ })); // a token's actions open with its row
   await userEvent.click(screen.getByTitle('Return to Material Plane'));
   expect(api.updateToken).toHaveBeenCalledWith('campaign-1', 'map-1', 'chest', { layer: TokenLayer.TOKEN });
 });
@@ -72,5 +74,6 @@ it('brings an object already on the spirit layer back', async () => {
 it('still sends a creature to the spirit realm', () => {
   useGameStore.getState().setTokens([goblin]);
   render(<TokenManager isOpen onClose={() => {}} />);
+  fireEvent.click(screen.getByRole('button', { name: /^(Goblin|Chest)/ })); // a token's actions open with its row
   expect(screen.getByTitle('Send to Spirit Realm')).toBeInTheDocument();
 });

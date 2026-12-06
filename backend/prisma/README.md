@@ -1,13 +1,13 @@
-# CozyVTT Database Schema
+# Mistwarden Database Schema
 
-Prisma schema and migrations for CozyVTT. PostgreSQL 14+, Prisma 7. The
+Prisma schema and migrations for Mistwarden. PostgreSQL 14+, Prisma 7. The
 command-line tools read their settings, the database address included, from
 [`../prisma.config.ts`](../prisma.config.ts); the app's client connects
 through the `pg` driver (`src/config/prismaClient.ts`).
 
 ## Models
 
-The schema is in [`schema.prisma`](./schema.prisma) — 27 models grouped by domain:
+The schema is in [`schema.prisma`](./schema.prisma) — 31 models grouped by domain:
 
 **User & auth**
 - `User` — accounts with optional MFA, which an administrator must turn on within 7 days
@@ -22,13 +22,14 @@ The schema is in [`schema.prisma`](./schema.prisma) — 27 models grouped by dom
 
 **Game content**
 - `Character` — flexible JSON-backed character sheets, optionally bound to a campaign + game system
-- `Map` — base + spirit layer, tokens, walls, lights, fog, annotations; per-map switches for fog of war, Global Illumination and explored memory (`fogEnabled`, `globalIllumination`, `explorationEnabled`, all default on so existing maps keep their behaviour); `drawnBackground`, the colour a map drawn in CozyVTT is made in (null for one made from a picture); the grid: `gridSize` (a float since `20261127200000_hex_grid`: pixels between neighbouring cell centres), `gridType` (`square`, `hexPointy`, `hexFlat`) and `gridOffsetX`/`gridOffsetY` (map pixels, default 0), placed by `src/utils/tokenCentre.ts`
+- `Map` — base + spirit layer, tokens, walls, lights, fog, annotations; per-map switches for fog of war, Global Illumination and explored memory (`fogEnabled`, `globalIllumination`, `explorationEnabled`, all default on so existing maps keep their behaviour); `drawnBackground`, the colour a map drawn in Mistwarden is made in (null for one made from a picture); the grid: `gridSize` (a float since `20261127200000_hex_grid`: pixels between neighbouring cell centres), `gridType` (`square`, `hexPointy`, `hexFlat`) and `gridOffsetX`/`gridOffsetY` (map pixels, default 0), placed by `src/utils/tokenCentre.ts`
 - `MapExploration` — one player's explored cells on one map; never read when deciding which tokens to send
 - `MapDrawing` — one drawing on one map (a stroke, a shape or a text label): its kind, colours, width and points in whole map pixels from the top-left, who drew it (`authorId`, null once their account is deleted) and who is sent it (`audience`, `ALL` or `GM`). It goes with its map. `layer` is `MARKUP` for everything drawn so far; `GROUND`, `pattern` and `stamp` are kept for GM-drawn map art and not accepted yet
 - `MapArea` — one spell area on one map (a sphere, cylinder, cone, line or cube): its anchor in map pixels, its aim in radians, its size in feet so it is drawn by the map's feet per square, its element's look, label, who placed it (`authorId`, null once their account is deleted) and who is sent it (`audience`). It goes with its map
 - `CreatureTemplate` — SRD bestiary + custom creatures (campaign-scoped or global). `source` says which; `createdById` is the author, null for SRD creatures and once the author's account is deleted
 - `CreatureFavorite` — GM's per-campaign starred creatures
 - `SpellTemplate` — the Spell Library: SRD 5.1 spells an administrator imports (`source` `srd`), the server's own (`custom`, no campaign) and a campaign's own. `area` is `{ shape, sizeFt, widthFt? }` as a `MapArea` takes it, or null; `element` its look. A placed area copies what it needs and keeps only the id, in `MapArea.spellId`. No unique index on the name, which Postgres would not apply where `campaignId` is null: the SRD import finds a spell by name under a lock, and a custom spell's name is checked within its scope
+- `ItemTemplate` — the Item Library: the server's items (`campaignId` null; imported from Markdown as `custom:<tag>`, or an administrator's `custom`) and a campaign's own. `kind` is what it is made as, `rarity` set makes it magic (`varies` for several); `costCp` is copper. A campaign row with `baseItemId` overrides that instance row in its campaign (set null when the base is deleted, one per base and campaign); a `hidden` campaign row is shown to players only once a character of theirs links to it (`services/itemLinks.ts`). No unique index on the name, for the reason given for spells: the import finds an item by tag and name under a lock
 - `TokenTemplate` — reusable token configurations copyable across campaigns
 - `CharacterTemplate` — shareable starter sheets any signed-in user can copy
 - `PersonalNote` — a player's own Markdown notes for one campaign. **Private to
@@ -65,6 +66,9 @@ The schema is in [`schema.prisma`](./schema.prisma) — 27 models grouped by dom
 - `Asset` — file metadata (the actual files live in `backend/uploads/`); scoped GLOBAL / USER / CAMPAIGN. When the uploader's account is deleted, `uploadedById` becomes null on the uploads that stay (those in a campaign or the global library, and personal ones still in use or shared into a campaign); the avatar and every other personal upload are deleted, row and file (`services/accountDeletion.ts`). `picturesReadAt` is when a document's text was last read for `DocumentPicture`; it is null on every other asset, and on a document stored before those rows were kept until a request has read it
 - `Message` — chat history (player, GM, system, dice rolls, character actions, whispers). A `WHISPER` is for one member, named in `recipientId`; when that account is deleted the column becomes null and the whisper stays
 - `DiceRoll` — historical dice rolls with breakdowns; `userId` becomes null when the roller's account is deleted, and the roll stays
+- `AtmospherePlaylist` — a GM's playlist of the campaign's audio tracks (`campaignId`), with whether it plays shuffled; `ownerUserId` is for a user's own playlists, which nothing makes yet. Deleted with its campaign or owner
+- `AtmospherePlaylistTrack` — one track of a playlist: the audio asset, its `position`, and its duration in seconds when the GM's browser read it. Deleted with its playlist or its asset. What plays now is not a row: it is the `atmosphereAudio` key of `Campaign.vibeSettings` (`services/nowPlaying.ts`)
+- `AtmosphereMood` — a GM's mood (`campaignId`): a name, the map's tint (`hue`, `#RRGGBB`), a weather `effect` or none, and a playlist or none (`SetNull` when the playlist is deleted), in `position` order. `ownerUserId` is for a user's own moods, which nothing makes yet. A campaign gets the six starter moods the first time its moods are listed, once (`Campaign.moodsSeeded`). The mood in force is not a row: it is `mood` in the now-playing state. Deleted with its campaign or owner
 
 **Platform**
 - `SystemLog` — admin-visible audit log. The admin MFA rule also reads its rows: the policy's start date and each administrator's 7-day restart are lines there (`services/adminMfaPolicy.ts`)
@@ -99,7 +103,7 @@ Note: `AssetType` includes `OTHER`, but the upload route rejects it — only MAP
 
 - **Email uniqueness** — `User.email` unique index, case-folded to lowercase before insert
 - **One GM per campaign** — enforced in `routes/campaigns.ts` (the hand-over and the role route) and `services/campaignMembers.ts` (a removal or a leave never takes the GM out), not by a constraint, because the GM role is a value in the membership row. The database enforces one membership per user per campaign (`@@unique([userId, campaignId])`)
-- **Cascade deletions** — deleting a campaign removes its memberships, invitations, maps (and their explored memory and drawings), sessions, messages, dice rolls, creature templates and favourites, token templates, personal notes, dice macros and document links. Its campaign-scoped assets are kept: the delete route turns each into its uploader's USER asset first, and `Asset.campaignId` is `SetNull`
+- **Cascade deletions** — deleting a campaign removes its memberships, invitations, maps (and their explored memory and drawings), sessions, messages, dice rolls, creature templates and favourites, token templates, personal notes, dice macros, playlists, moods and document links. Its campaign-scoped assets are kept: the delete route turns each into its uploader's USER asset first, and `Asset.campaignId` is `SetNull`
 - **Unbounded text is bounded by the validator, not the column** — `PersonalNote.content` is `TEXT`, which Postgres would let grow to a gigabyte. The 100,000-character limit lives in `validators/personalNotes.ts` so the column never has to change if it is revisited, and the list endpoint does not select the column at all
 - **Soft references** — `Character.campaignId` uses `SetNull` so deleting a campaign doesn't kill the player's character
 - **Deleting a user** keeps their chat messages, dice rolls, the uploads that stay (see `Asset` above), their published character templates and the creatures they made, with the user column set to null. Whispers sent to them stay too, with `Message.recipientId` set to null, and so does what they drew on maps, with `MapDrawing.authorId` set to null. `Campaign.ownerId` still refuses the deletion: `services/accountDeletion.ts` passes a campaign they own to its sitting GM first, and refuses while they hold the GM seat of any campaign, owned or not, or own one with nobody in the seat. It also refuses the instance's only admin

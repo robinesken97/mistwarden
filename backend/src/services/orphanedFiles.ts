@@ -1,3 +1,4 @@
+// Modified for Mistwarden on 2026-12-04: the smaller copies of map pictures in uploads/cache are judged too.
 // ============================================
 // Files in the uploads folder that no asset names
 // ============================================
@@ -26,11 +27,16 @@ import fs from 'fs/promises';
 import type { Dirent } from 'fs';
 import { prisma } from '../config/database';
 import { deleteFile, getUploadsDirectory } from '../utils/fileUtils';
+import { mapPictureVariantNames } from '../utils/mapPicture';
 import logger from '../utils/logger';
 import { errorCode } from '../utils/errors';
 
-/** The folders under the uploads folder that asset files are written to. */
-export const ASSET_FOLDERS = ['maps', 'tokens', 'audio', 'avatars', 'documents'] as const;
+/**
+ * The folders under the uploads folder that asset files are written to, and
+ * the cache of smaller map pictures (utils/mapPicture.ts), whose files are
+ * named by their map picture's row.
+ */
+export const ASSET_FOLDERS = ['maps', 'tokens', 'audio', 'avatars', 'documents', 'cache'] as const;
 
 /** A file changed more recently than this is not judged; its upload may be finishing. */
 export const ORPHAN_MIN_AGE_MS = 60 * 60 * 1000;
@@ -103,9 +109,9 @@ async function filesInAssetFolders(): Promise<FoundFile[]> {
   return found;
 }
 
-/** The file name of every file and thumbnail an asset row names. */
+/** The file name of every file and thumbnail an asset row names, and of a map picture's smaller copies. */
 async function namedFileNames(): Promise<Set<string>> {
-  const rows = await prisma.asset.findMany({ select: { filePath: true, thumbnailPath: true } });
+  const rows = await prisma.asset.findMany({ select: { id: true, type: true, filePath: true, thumbnailPath: true } });
   const names = new Set<string>();
   const add = (stored: string | null) => {
     if (stored) names.add(path.posix.basename(stored.replace(/\\/g, '/')));
@@ -113,6 +119,7 @@ async function namedFileNames(): Promise<Set<string>> {
   for (const row of rows) {
     add(row.filePath);
     add(row.thumbnailPath);
+    if (row.type === 'MAP') for (const name of mapPictureVariantNames(row.id, row.filePath)) names.add(name);
   }
   return names;
 }

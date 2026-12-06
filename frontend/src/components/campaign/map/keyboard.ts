@@ -64,6 +64,8 @@ export type MapKeyAction =
   | { kind: 'menu' }
   | { kind: 'visibility' }
   | { kind: 'select' }
+  | { kind: 'markers' }
+  | { kind: 'lighting' }
   | { kind: 'shortcuts' };
 
 /** The parts of a key press the map reads. */
@@ -107,6 +109,10 @@ export function mapKeyAction(e: KeyPress): MapKeyAction | null {
   if (e.key === 'h' || e.key === 'H') return e.ctrlKey || e.metaKey || e.altKey ? null : { kind: 'visibility' };
   // S turns the Select tool on or off. Mapmaker's own S is heard first, while it is on.
   if (e.key === 's' || e.key === 'S') return e.ctrlKey || e.metaKey || e.altKey ? null : { kind: 'select' };
+  // W shows or hides the GM's walls and lights on this screen.
+  if (e.key === 'w' || e.key === 'W') return e.ctrlKey || e.metaKey || e.altKey ? null : { kind: 'markers' };
+  // V turns the GM's lighting preview on or off on this screen.
+  if (e.key === 'v' || e.key === 'V') return e.ctrlKey || e.metaKey || e.altKey ? null : { kind: 'lighting' };
   return null;
 }
 
@@ -165,6 +171,8 @@ export const MAP_SHORTCUTS: readonly MapShortcut[] = [
   { keys: ['S'], does: 'Turn the Select tool on or off: drag a box round tokens to select them, then drag one to move them all', who: 'everyone' },
   { keys: ['Shift + click'], does: 'Add a token to the selection, or take it out (Cmd or Ctrl + click too)', who: 'everyone' },
   { keys: ['H'], does: 'Hide the selected token from players, or reveal it', who: 'gm' },
+  { keys: ['W'], does: 'Show or hide the walls and lights on your screen', who: 'gm' },
+  { keys: ['V'], does: 'Turn the lighting preview on or off on your screen', who: 'gm' },
   { keys: ['Arrow keys'], does: 'Nudge the selected walls one pixel', who: 'gm' },
   { keys: ['Shift + arrow keys'], does: 'Nudge the selected walls one square', who: 'gm' },
   { keys: ['Ctrl + A'], does: 'Select every wall, in Select mode', who: 'gm' },

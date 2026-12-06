@@ -68,8 +68,8 @@ export default function SessionPanels() {
   /** What a panel is: a tab panel named by its tab, in the column, the dock or the top bar. */
   const panel = (tab: SessionTab) => ({ role: 'tabpanel', 'aria-labelledby': `session-tab-${tab}` });
 
-  // Narrow layouts keep a little less room round the panels; a wide one's content starts under its 16 px title.
-  const pad = compact ? 'p-2' : 'p-4';
+  // Content starts under the panel's 16 px title on every layout; narrow ones keep a little less room above and below.
+  const pad = compact ? 'px-4 py-2' : 'p-4';
   // A panel that scrolls inside itself clips what is taller than it: the
   // four not shown stay in the page, only invisible, and one taller than the
   // sheet made the sheet itself scroll on past its content, whichever tab was
@@ -101,7 +101,8 @@ export default function SessionPanels() {
         data-tour="panel-initiative"
         {...panel('initiative')}
         className={cn(
-          'absolute inset-0', pad, 'overflow-y-auto',
+          // scroll-py: a control focused at the edge scrolls in with its focus ring.
+          'absolute inset-0', pad, 'overflow-y-auto scroll-py-u8',
           activeTab === 'initiative' ? 'animate-fade-in' : 'invisible'
         )}
       >
@@ -122,7 +123,7 @@ export default function SessionPanels() {
       <div
         id="session-tabpanel-gallery"
         {...panel('gallery')}
-        className={cn('absolute inset-0', pad, 'overflow-y-auto', activeTab === 'gallery' ? 'animate-fade-in' : 'invisible')}
+        className={cn('absolute inset-0', pad, 'overflow-y-auto scroll-py-u8', activeTab === 'gallery' ? 'animate-fade-in' : 'invisible')}
       >
         <GalleryPanel />
       </div>
@@ -132,7 +133,7 @@ export default function SessionPanels() {
         data-tour="panel-session"
         {...panel('session')}
         className={cn(
-          'absolute inset-0', pad, 'overflow-y-auto space-y-4',
+          'absolute inset-0', pad, 'overflow-y-auto scroll-py-u8 space-y-4',
           activeTab === 'session' ? 'animate-fade-in' : 'invisible'
         )}
       >

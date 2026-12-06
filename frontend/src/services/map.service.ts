@@ -11,9 +11,9 @@ class MapService {
   /**
    * Get all maps for a campaign (lightweight list, no tokens)
    */
-  async getMaps(campaignId: string): Promise<CampaignMap[]> {
+  async getMaps(campaignId: string): Promise<{ maps: CampaignMap[]; folders: string[] }> {
     const response = await api.listMaps(campaignId);
-    return response.maps;
+    return { maps: response.maps, folders: response.folders ?? [] };
   }
 
   /**

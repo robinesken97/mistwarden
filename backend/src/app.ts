@@ -28,6 +28,9 @@ import campaignRoutes from './routes/campaigns';
 import campaignMacroRoutes from './routes/campaignMacros';
 import campaignDocumentRoutes from './routes/campaignDocuments';
 import campaignGalleryRoutes from './routes/campaignGallery';
+import campaignPlaylistRoutes from './routes/campaignPlaylists';
+import userPlaylistRoutes from './routes/userPlaylists';
+import campaignMoodRoutes from './routes/campaignMoods';
 import campaignAiRoutes from './routes/campaignAi';
 import userRoutes from './routes/users';
 import characterRoutes from './routes/characters';
@@ -39,12 +42,16 @@ import creatureRoutes from './routes/creatures';
 import spellRoutes from './routes/spells';
 import creatureImportRoutes from './routes/creatureImport';
 import campaignSpellRoutes from './routes/campaignSpells';
+import itemRoutes from './routes/items';
+import campaignItemRoutes from './routes/campaignItems';
+import campaignInventoryRoutes from './routes/campaignInventory';
 import tokenTemplateRoutes from './routes/tokenTemplates';
 import adminRoutes from './routes/admin';
 import adminStorageRoutes from './routes/adminStorage';
 import configRoutes from './routes/config';
 import { prisma } from './config/database';
 import { positiveIntegerFromEnv } from './config/env';
+import { YOUTUBE_FRAME_ORIGIN, YOUTUBE_SCRIPT_ORIGIN, youtubeEnabled } from './services/youtube';
 
 /**
  * `ws://` and `wss://` for the request's own host on any port, or nothing for
@@ -113,12 +120,18 @@ export function createApp(options: AppOptions): express.Express {
   // its policy lives in frontend/security-headers.conf. The two describe the
   // same application and should be changed together; the page's is the wider of
   // the two, because it also covers the page's stylesheets, fonts and frames.
+  //
+  // Mistwarden, 2026-12-05: with YOUTUBE_ENABLED=true both also allow the
+  // YouTube player, its script from www.youtube.com and its frame from
+  // www.youtube-nocookie.com, and nothing else of YouTube's.
+  const youtube = youtubeEnabled();
   app.use(
     helmet({
       contentSecurityPolicy: {
         directives: {
           defaultSrc: ["'self'"],
-          scriptSrc: ["'self'"],
+          scriptSrc: ["'self'", ...(youtube ? [YOUTUBE_SCRIPT_ORIGIN] : [])],
+          ...(youtube ? { frameSrc: ["'self'", YOUTUBE_FRAME_ORIGIN] } : {}),
           styleSrc: ["'self'", "'unsafe-inline'"], // Required for Framer Motion / Tailwind inline styles
           imgSrc: ["'self'", 'data:', 'blob:'],    // Canvas exports and base64 avatars
           // The live table's socket on this host only. A bare ws: or wss:
@@ -241,6 +254,10 @@ export function createApp(options: AppOptions): express.Express {
   app.use('/api/campaigns', campaignMacroRoutes);
   app.use('/api/campaigns', campaignDocumentRoutes);
   app.use('/api/campaigns', campaignGalleryRoutes);
+  app.use('/api/campaigns', campaignPlaylistRoutes);
+  app.use('/api/campaigns', campaignMoodRoutes);
+  // Mistwarden: a user's own playlists, for every campaign they run.
+  app.use('/api/playlists', userPlaylistRoutes);
   app.use('/api/campaigns', campaignAiRoutes);
 
   // Characters
@@ -266,6 +283,11 @@ export function createApp(options: AppOptions): express.Express {
   // Spell Library: the instance's spells and the SRD import, and each campaign's
   app.use('/api/spells', spellRoutes);
   app.use('/api/campaigns/:campaignId/spells', campaignSpellRoutes);
+
+  // Item Library: the instance's items and the Markdown import, each campaign's, and giving one to a character
+  app.use('/api/items', itemRoutes);
+  app.use('/api/campaigns/:campaignId/items', campaignItemRoutes);
+  app.use('/api/campaigns/:campaignId/characters/:characterId/inventory', campaignInventoryRoutes);
 
   // Token Templates (nested under campaigns)
   app.use('/api/campaigns/:campaignId/token-templates', tokenTemplateRoutes);

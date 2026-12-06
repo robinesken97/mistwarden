@@ -31,7 +31,7 @@ import {
   Move,
 } from 'lucide-react';
 import Button from '@/components/ui/Button';
-import Modal from '@/components/ui/Modal';
+import Modal, { DIALOG_ACTIONS } from '@/components/ui/Modal';
 import { AboutButton } from '@/components/common/AboutDialog';
 import { cn } from '@/utils/cn';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
@@ -215,12 +215,12 @@ function AvatarCropModal({ imageSrc, onConfirm, onClose }: AvatarCropModalProps)
 
   // The window fits a phone 360 px tall on its side, with a finger as the
   // pointer. Modal is at most 90dvh (324 px there); its padding (24 px from
-  // 640 px wide), border and header (the 44 px close button and 24 px below
-  // it) take 118, leaving 206 for the picture beside its controls. The
+  // 640 px wide), border and header (the 44 px close button and 16 px below
+  // it) take 110, leaving 214 for the picture beside its controls. The
   // picture takes 90dvh less 7.5rem, 204; the controls are the 44 px slider,
   // the hint and the buttons in one 44 px row, 12 px apart, so they stay
   // shorter. Held upright the controls go under the picture: the padding,
-  // border and header take 102 on a phone, and the controls with the gap
+  // border and header take 94 on a phone, and the controls with the gap
   // above them at most 176, so the picture takes 90dvh less 18rem (288), and
   // at most the width there is. The test of this window holds the classes.
   return (
@@ -282,9 +282,9 @@ function AvatarCropModal({ imageSrc, onConfirm, onClose }: AvatarCropModalProps)
             <Move className="w-3 h-3 shrink-0" aria-hidden="true" />
             Saved as 512×512 JPEG. Drag the picture or use the arrow keys to move it; slide to zoom.
           </p>
-          <div className="flex gap-3">
-            <Button onClick={onClose} variant="secondary" className="flex-1 touch-target">Cancel</Button>
-            <Button onClick={handleConfirm} disabled={!imgLoaded} className="flex-1 touch-target">
+          <div className={DIALOG_ACTIONS}>
+            <Button onClick={onClose} variant="secondary" className="touch-target">Cancel</Button>
+            <Button onClick={handleConfirm} disabled={!imgLoaded} className="touch-target">
               Apply & Upload
             </Button>
           </div>
@@ -794,7 +794,7 @@ export default function ProfilePage() {
                       value={displayName}
                       onChange={(e) => setDisplayName(e.target.value)}
                       maxLength={DISPLAY_NAME_MAX_LENGTH}
-                      className="input-cozy w-full"
+                      className="input-field w-full"
                       autoFocus
                     />
                     <p className="text-xs text-warm-gray mt-0.5 text-right">{displayName.length}/{DISPLAY_NAME_MAX_LENGTH}</p>
@@ -839,7 +839,7 @@ export default function ProfilePage() {
                       maxLength={500}
                       rows={3}
                       placeholder="Tell the table a bit about yourself..."
-                      className="input-cozy w-full resize-none text-sm"
+                      className="input-field w-full resize-none text-sm"
                     />
                     <p className="text-xs text-warm-gray mt-0.5 text-right">{bio.length}/500</p>
                   </>
@@ -892,7 +892,7 @@ export default function ProfilePage() {
                     type={showPwCurrent ? 'text' : 'password'}
                     value={pwCurrent}
                     onChange={(e) => setPwCurrent(e.target.value)}
-                    className="input-cozy w-full pr-10"
+                    className="input-field w-full pr-10"
                     placeholder="Current password"
                     autoComplete="current-password"
                   />
@@ -914,7 +914,7 @@ export default function ProfilePage() {
                     type={showPwNew ? 'text' : 'password'}
                     value={pwNew}
                     onChange={(e) => setPwNew(e.target.value)}
-                    className="input-cozy w-full pr-10"
+                    className="input-field w-full pr-10"
                     placeholder="At least 12 characters"
                     autoComplete="new-password"
                   />
@@ -935,7 +935,7 @@ export default function ProfilePage() {
                   type="password"
                   value={pwConfirm}
                   onChange={(e) => setPwConfirm(e.target.value)}
-                  className={`input-cozy w-full ${pwConfirm && pwNew !== pwConfirm ? 'border-danger/60' : ''}`}
+                  className={`input-field w-full ${pwConfirm && pwNew !== pwConfirm ? 'border-danger/60' : ''}`}
                   placeholder="Repeat new password"
                   autoComplete="new-password"
                 />
@@ -1082,7 +1082,7 @@ export default function ProfilePage() {
                     type="text"
                     value={deleteConfirmText}
                     onChange={(e) => setDeleteConfirmText(e.target.value)}
-                    className="input-cozy w-full border-danger/30 focus:ring-danger"
+                    className="input-field w-full border-danger/30 focus:ring-danger"
                     placeholder="DELETE"
                     autoComplete="off"
                   />
@@ -1094,7 +1094,7 @@ export default function ProfilePage() {
                     type="password"
                     value={deletePassword}
                     onChange={(e) => setDeletePassword(e.target.value)}
-                    className="input-cozy w-full border-danger/30 focus:ring-danger"
+                    className="input-field w-full border-danger/30 focus:ring-danger"
                     placeholder="Enter your password"
                     autoComplete="current-password"
                   />

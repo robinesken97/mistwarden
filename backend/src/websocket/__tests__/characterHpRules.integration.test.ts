@@ -34,7 +34,7 @@ function oldHorrorD100Sheet(name: string): Record<string, unknown> {
 }
 
 const runId = randomUUID().slice(0, 8);
-const email = (name: string) => `hprules-${name}-${runId}@test.cozyvtt.local`;
+const email = (name: string) => `hprules-${name}-${runId}@test.mistwarden.local`;
 
 let server: WsTestServer;
 let gmId: string;
@@ -114,6 +114,19 @@ describe('damage and healing', () => {
     gm.emit('character.hp.update', { characterId, delta: 4 });
     await updated;
     expect(await storedHp()).toEqual({ current: 24, maximum: 30, temporary: 8 });
+  });
+
+  it('sets current hit points to a typed number, leaving temporary hit points as they are', async () => {
+    const gm = await server.connectAndAuth(gmCookie, campaignId);
+    const updated = waitForEvent<{ hp: { current: number; max: number; temp: number } }>(gm, 'character.hp.updated');
+    gm.emit('character.hp.update', { characterId, current: 7 });
+    expect((await updated).hp).toEqual({ current: 7, max: 30, temp: 8 });
+    expect(await storedHp()).toEqual({ current: 7, maximum: 30, temporary: 8 });
+
+    const capped = waitForEvent(gm, 'character.hp.updated');
+    gm.emit('character.hp.update', { characterId, current: 99 });
+    await capped;
+    expect(await storedHp()).toEqual({ current: 30, maximum: 30, temporary: 8 });
   });
 
   it.each([0.5, -2.25, 1e9])('refuses a change of %d hit points', async (delta) => {

@@ -70,7 +70,7 @@ const base = (mapId: string) => `/api/campaigns/${campaignId}/maps/${mapId}`;
 
 beforeAll(async () => {
   const stamp = Date.now();
-  const user = await createTestUser({ email: `wallbounds-${stamp}@test.cozyvtt.local` });
+  const user = await createTestUser({ email: `wallbounds-${stamp}@test.mistwarden.local` });
   gmId = user.id;
   campaignId = (await createTestCampaign(gmId, { name: `Wall bounds ${stamp}` })).id;
   await prisma.campaignMembership.create({ data: { userId: gmId, campaignId, role: 'GM', characterIds: [] } });

@@ -28,8 +28,14 @@ export interface ModalProps {
   title: string;
   /** Optional lucide icon shown beside the title in a soft brand chip. */
   icon?: LucideIcon;
+  /**
+   * A small icon inside the title, before its first line and centred on it
+   * (ConfirmDialog's variant mark, in the variant's colour). Hidden from
+   * screen readers: the title alone names the dialog.
+   */
+  titleIcon?: React.ReactNode;
   size?: ModalSize;
-  /** Right-aligned action row rendered below the body. */
+  /** The action row below the body, laid out by DIALOG_ACTIONS: the buttons as siblings, the primary last. */
   footer?: React.ReactNode;
   /** Disables closing (X/Escape) while an operation is in flight. */
   closeDisabled?: boolean;
@@ -46,6 +52,21 @@ export interface ModalProps {
   children: React.ReactNode;
 }
 
+/**
+ * A dialog's row of buttons, the one rule for every footer (Modal's `footer`,
+ * and a row a dialog draws in its body). From 640 px wide (sm) the buttons
+ * keep their own width, at least 96 px, at the right, the primary last in the
+ * DOM, so it is rightmost and last in the focus order. Below that they share
+ * the row at equal width; a label too long for half a row, or a third
+ * button, stacks them full width. Nothing is cut short.
+ */
+export const DIALOG_ACTIONS = cn(
+  // A label stays on one line, so one too long for half a row wraps the row, not the label;
+  // min-w-fit, as touch-target's 44-px min-width would let the label run out of its button.
+  'flex flex-wrap gap-u12 *:justify-center *:whitespace-nowrap *:min-w-fit *:grow *:basis-[calc(50%-0.375rem)] has-[>:nth-child(3)]:flex-col',
+  'sm:justify-end sm:*:grow-0 sm:*:basis-auto sm:*:min-w-24 sm:has-[>:nth-child(3)]:flex-row'
+);
+
 const SIZE_CLASSES: Record<ModalSize, string> = {
   sm: 'max-w-sm',
   md: 'max-w-lg',
@@ -58,6 +79,7 @@ export default function Modal({
   onClose,
   title,
   icon: Icon,
+  titleIcon,
   size = 'md',
   footer,
   closeDisabled = false,
@@ -97,10 +119,11 @@ export default function Modal({
 
           {/* Dialog. On a phone (below sm) its margin is 8 px where it was
               16, its padding 16 px where it was 24, and its footer's buttons
-              wrap; from sm up it is laid out as it always was.
+              share the row (DIALOG_ACTIONS); from sm up it is laid out as it always was. Paddings and
+              gaps are on the panel spacing scale.
               Its height is a share of what the browser shows (dvh), so a
               phone's toolbar never covers its foot. */}
-          <div className={cn('fixed inset-0 flex items-center justify-center p-2 sm:p-4', zDialog)}>
+          <div className={cn('fixed inset-0 flex items-center justify-center p-u8 sm:p-u16', zDialog)}>
             <motion.div
               ref={modalRef}
               role="dialog"
@@ -111,8 +134,8 @@ export default function Modal({
               exit={dialogExit}
               transition={{ duration: 0.2 }}
               className={cn(
-                'w-full p-4 sm:p-6 relative rounded-cozy-lg border border-brand/20 shadow-2xl',
-                'bg-surface-light/95 backdrop-blur-cozy',
+                'w-full p-u16 sm:p-u24 relative rounded-ui-lg border border-brand/20 shadow-2xl',
+                'bg-surface-light/95 backdrop-blur-panel',
                 fitViewport ? 'h-[90dvh] flex flex-col overflow-hidden' : 'max-h-[90dvh] overflow-y-auto',
                 SIZE_CLASSES[size]
               )}
@@ -121,30 +144,35 @@ export default function Modal({
               {/* Header */}
               {/* Top-aligned, so a title that wraps keeps the X level with
                   its first line: a line is 32 px, the icon chip 40, and the
-                  X's box is centred on whichever the first line is centred
-                  on. Its box ends on the right padding edge, where the
-                  footer's buttons end. */}
-              <div className="flex items-start justify-between gap-3 mb-6 shrink-0">
-                <div className="flex items-start gap-3 min-w-0">
+                  X's 36-px box is centred on whichever the first line is
+                  centred on. Its icon ends on the right padding edge, where
+                  the footer's buttons end, as the title starts on the left
+                  one (the box's 8 px of padding hang past it). */}
+              <div className="flex items-start justify-between gap-u12 mb-u16 shrink-0">
+                <div className="flex items-start gap-u12 min-w-0">
                   {Icon && (
                     <div className="p-2 rounded-lg bg-brand/10 shrink-0" aria-hidden="true">
                       <Icon className="w-6 h-6 text-brand-ink" />
                     </div>
                   )}
-                  <h2 id={titleId} className={cn('min-w-0 break-words text-2xl font-semibold text-brand-ink font-heading', Icon && 'mt-1')}>
-                    {title}
+                  <h2 id={titleId} className={cn('min-w-0 break-words text-2xl font-semibold text-brand-ink font-heading', Icon && 'mt-1', titleIcon != null && 'flex items-start gap-u8')}>
+                    {titleIcon ? (<>
+                      {/* As tall as the title's 32-px line, so the icon sits on its middle. */}
+                      <span aria-hidden="true" className="flex h-8 shrink-0 items-center">{titleIcon}</span>
+                      <span className="min-w-0">{title}</span>
+                    </>) : title}
                   </h2>
                 </div>
 
-                {/* 44 by 44 for a finger on a touch screen, as <Button iconOnly> is. */}
+                {/* Drawn 36 px for every pointer; a finger gets 44 (touch-hit), as the panel header's buttons do. */}
                 <button
                   type="button"
                   onClick={handleClose}
                   disabled={closeDisabled}
                   className={cn(
-                    'shrink-0 p-2 rounded-lg hover:bg-ink/10 transition-colors touch-target pointer-coarse:[&>svg]:mx-auto',
+                    'touch-hit -mr-2 shrink-0 p-2 rounded-lg hover:bg-ink/10 transition-colors',
                     'disabled:opacity-50 disabled:cursor-not-allowed focus:outline-hidden focus:ring-2 focus:ring-brand',
-                    Icon ? 'mt-0.5 pointer-coarse:-mt-0.5' : '-my-0.5 pointer-coarse:-my-1.5',
+                    Icon ? 'mt-0.5' : '-my-0.5',
                   )}
                   aria-label="Close dialog"
                 >
@@ -156,7 +184,7 @@ export default function Modal({
               {fitViewport ? <div className="flex-1 min-h-0 flex flex-col">{children}</div> : children}
 
               {/* Footer */}
-              {footer && <div className="flex flex-wrap sm:flex-nowrap gap-3 justify-end pt-4 shrink-0">{footer}</div>}
+              {footer && <div className={cn(DIALOG_ACTIONS, 'pt-u16 shrink-0')}>{footer}</div>}
             </motion.div>
           </div>
         </>

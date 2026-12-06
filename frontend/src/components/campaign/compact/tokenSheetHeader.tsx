@@ -10,6 +10,7 @@ import { placeholderColor } from '@/components/campaign/map/layers/drawTokens';
 import { useCharacterIcons } from '@/stores/gameStore';
 import TokenSymbol from '@/components/campaign/TokenSymbol';
 import { tokenIcon } from '@/components/campaign/map/tokenSymbols';
+import FramedPicture from '@/components/assets/FramedPicture';
 
 type Member = Pick<CampaignMembership, 'userId' | 'role'> & { user?: { displayName?: string } };
 
@@ -35,7 +36,7 @@ export function tokenSheetLine(
 export function TokenSheetPicture({ token, imageSrc }: { token: Token; imageSrc?: string }) {
   const classIcons = useCharacterIcons();
   if (imageSrc) {
-    return <img src={imageSrc} alt="" className="size-10 shrink-0 rounded-full border-2 border-warm-amber/50 object-cover" />;
+    return <FramedPicture src={imageSrc} alt="" className="size-10 shrink-0 rounded-full border-2 border-warm-amber/50 object-cover" />;
   }
   // Mistwarden, 2026-11-27: the symbol the map draws; a masked token keeps its question mark.
   if (!(token.obscured && !token.name)) {

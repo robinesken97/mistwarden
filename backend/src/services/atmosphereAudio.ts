@@ -6,16 +6,16 @@
 // member fetch whatever their campaign is playing, because the sound is not
 // relayed through the server, each player's browser fetches the file itself.
 // So every setter has to ask the same question the serving route asks, of the
-// acting GM. Both the Atmosphere panel's handler and the vibe switch go
+// acting GM. The Atmosphere panel's handler, REST and the tools go
 // through here, so that question is asked once, the persisted state has one
 // shape, and the broadcast is the same event however the track was chosen.
 
 import { Server } from 'socket.io';
 import { prisma } from '../config/database';
 import logger from '../utils/logger';
-import { readJsonObject } from '../utils/prisma-json';
 import { canReadAsset } from './permissions';
 import { setVibeSettingsLiveKey } from './vibeSettingsColumn';
+import { setSingleTrack } from './nowPlaying';
 
 export interface SetAmbientAudioResult {
   ok: boolean;
@@ -39,7 +39,7 @@ export async function setCampaignAmbientAudio(
   assetId: string | null,
   opts: { volume?: number; loop?: boolean } = {},
 ): Promise<SetAmbientAudioResult> {
-  let audioUrl: string | null = null;
+  let track: { assetId: string; title: string } | null = null;
 
   if (assetId) {
     const asset = await prisma.asset.findUnique({ where: { id: assetId } });
@@ -56,7 +56,7 @@ export async function setCampaignAmbientAudio(
       return { ok: false, message: 'Audio asset not found' };
     }
 
-    audioUrl = `/api/assets/audio/${assetId}`;
+    track = { assetId, title: asset.name };
   }
 
   const volume = typeof opts.volume === 'number'
@@ -64,38 +64,12 @@ export async function setCampaignAmbientAudio(
     : 0.5;
   const loop = opts.loop !== false; // default true
 
-  // Its own part of the vibe settings, in one statement (vibeSettingsColumn).
-  await setVibeSettingsLiveKey(campaignId, 'atmosphereAudio', assetId ? { assetId, volume, loop } : null);
-
-  io.to(campaignId).emit('atmosphere.audio.updated', {
-    assetId,
-    audioUrl,
-    volume,
-    loop,
-    setBy: actingUserId,
-    timestamp: new Date().toISOString(),
-  });
+  // The table's now-playing state (services/nowPlaying.ts), which sends
+  // atmosphere.state and atmosphere.audio.updated.
+  await setSingleTrack(io, campaignId, actingUserId, track, { volume, loop });
 
   logger.info('atmosphere audio set', { assetId: assetId ?? 'none', userId: actingUserId, campaignId });
   return { ok: true };
-}
-
-/**
- * The volume the table last used for ambience, for a setter that has no
- * volume of its own (the vibe switch). Falls back to the player default.
- */
-export async function lastAmbientVolume(campaignId: string): Promise<number> {
-  const campaign = await prisma.campaign.findUnique({
-    where: { id: campaignId },
-    select: { vibeSettings: true },
-  });
-  const settings = readJsonObject(campaign?.vibeSettings) ?? {};
-  const audio = settings.atmosphereAudio;
-  if (audio && typeof audio === 'object' && !Array.isArray(audio)) {
-    const volume = (audio as Record<string, unknown>).volume;
-    if (typeof volume === 'number') return Math.min(1, Math.max(0, volume));
-  }
-  return 0.5;
 }
 
 /** The weather effects a GM may lay over the map; null is none. */

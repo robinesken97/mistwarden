@@ -43,8 +43,8 @@ beforeAll(async () => {
   base = `http://127.0.0.1:${(provider.address() as AddressInfo).port}`;
 
   const stamp = Date.now();
-  const gmUser = await createTestUser({ email: `ai-gm-${stamp}@test.cozyvtt.local`, displayName: 'Secret GM Name' });
-  const playerUser = await createTestUser({ email: `ai-player-${stamp}@test.cozyvtt.local`, displayName: 'Secret Player Name' });
+  const gmUser = await createTestUser({ email: `ai-gm-${stamp}@test.mistwarden.local`, displayName: 'Secret GM Name' });
+  const playerUser = await createTestUser({ email: `ai-player-${stamp}@test.mistwarden.local`, displayName: 'Secret Player Name' });
   ids.push(gmUser.id, playerUser.id);
   campaignId = (await createTestCampaign(gmUser.id, { name: `Mistvale ${stamp}` })).id;
   await prisma.campaignMembership.createMany({

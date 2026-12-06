@@ -20,7 +20,7 @@ import ActionSheet from '../ActionSheet';
 import { SIDEWAYS_QUERY } from '@/constants/layout';
 
 const nextFrame = () => act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
-const onSheetEntry = () => (window.history.state as Record<string, unknown> | null)?.cozyvttSheet === true;
+const onSheetEntry = () => (window.history.state as Record<string, unknown> | null)?.mistwardenSheet === true;
 
 afterEach(async () => {
   cleanup();
@@ -130,7 +130,7 @@ describe('an action sheet', () => {
     render(<Sheet items={tokenMenuItems(token(), { ...GM_VIEW, actions: tokenActions() })} />);
     const sheet = screen.getByRole('dialog', { name: 'Goblin' });
     expect(sheet.className).toContain('pointer-events-none');
-    const card = within(sheet).getByRole('heading', { name: 'Goblin' }).closest('.rounded-cozy-lg') as HTMLElement;
+    const card = within(sheet).getByRole('heading', { name: 'Goblin' }).closest('.rounded-ui-lg') as HTMLElement;
     expect(card.className).toContain('pointer-events-auto');
     expect(within(sheet).getByRole('button', { name: 'Cancel' }).className).toContain('pointer-events-auto');
   });

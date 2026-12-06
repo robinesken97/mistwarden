@@ -57,6 +57,10 @@ export interface MaskableToken {
   mountedOn?: string | null;
   icon?: string | null;
   nameHidden?: boolean;
+  visionEnabled?: boolean;
+  revealedTo?: string[];
+  /** Worked out by tokenSentTo, never stored: at 0 hit points or fewer, sent where `hp` is not. */
+  down?: boolean;
 }
 
 /** Every field a masked token has, so a test can pin the exact set. */
@@ -124,7 +128,8 @@ export function maskObscuredToken<T extends MaskableToken>(token: T): T {
  * deleting the GM's fields, so a field added to tokens later is not sent
  * until it is added here. Of these, `hp` goes only to the controller or with
  * the bar on, and `sightRadius` and `creatureTemplateId` only to the
- * controller. Left out: `notes` and `statBlock`, the GM's. `metadata` is
+ * controller, and `visionEnabled` too. Left out: `notes` and `statBlock`,
+ * the GM's, and `revealedTo`, whose names are the GM's to know. `metadata` is
  * sent: only the GM writes it, and a player who may see the token may read it.
  */
 export const PLAYER_TOKEN_FIELDS = [
@@ -152,6 +157,7 @@ export const PLAYER_TOKEN_FIELDS = [
   'light',
   'mountedOn',
   'icon',
+  'visionEnabled',
 ] as const satisfies readonly (keyof MaskableToken)[];
 
 /**
@@ -173,13 +179,26 @@ export const PLAYER_TOKEN_FIELDS = [
  * hides (`nameHidden`, itself never sent) goes to nobody but the controller,
  * and nor does the symbol worked out from the stat block: anyone else is
  * sent only a symbol the GM set, else none (drawn as a person).
+ *
+ * Mistwarden, 2026-12-05: an obscured token the GM has `revealed` to this
+ * recipient (its `revealedTo`, itself never sent) reaches them unmasked and
+ * as not obscured, so their client draws it as any other token; it is not
+ * theirs, so hit points, darkvision and a hidden name stay as for anyone. *
+ * Mistwarden, 2026-12-05: a token whose hit points are kept back is sent
+ * `down: true` once they are 0 or fewer, never the numbers, so the table sees
+ * a creature drop with its bar off. The mask leaves it out like everything
+ * else; where `hp` is sent, the client works it out from that.
  */
-export function tokenSentTo<T extends MaskableToken>(token: T, own: boolean, mountSent = false): T {
+export function tokenSentTo<T extends MaskableToken>(token: T, own: boolean, mountSent = false, revealed = false): T {
   const listed = PLAYER_TOKEN_FIELDS.filter((field) => field in token).map((field) => [field, token[field]]);
   // Whatever fields T has beyond the list are exactly what this leaves out.
   const sent = Object.fromEntries(listed) as T;
   if (!mountSent) delete sent.mountedOn;
-  if (!(own || token.showHpBar === true)) delete sent.hp;
+  if (!(own || token.showHpBar === true)) {
+    delete sent.hp;
+    const hp = token.hp as { current?: unknown } | null | undefined;
+    if (typeof hp?.current === 'number' && hp.current <= 0) sent.down = true;
+  }
   // A hidden name hides the creature type too: only a symbol the GM chose goes out.
   const icon = token.icon || (!own && token.nameHidden === true ? null : statBlockIcon(token.statBlock));
   if (icon) sent.icon = icon;
@@ -187,9 +206,11 @@ export function tokenSentTo<T extends MaskableToken>(token: T, own: boolean, mou
   if (!own && token.nameHidden === true) sent.name = '';
   if (!own) {
     delete sent.sightRadius;
+    delete sent.visionEnabled;
     // The link resolves to a library entry, whose stat block and true name
     // the GM may have renamed the token to hide.
     delete sent.creatureTemplateId;
   }
-  return !own && token.obscured === true ? maskObscuredToken(sent) : sent;
+  if (own || token.obscured !== true) return sent;
+  return revealed ? { ...sent, obscured: false } : maskObscuredToken(sent);
 }

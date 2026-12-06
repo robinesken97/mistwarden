@@ -108,8 +108,10 @@ describe('POST /api/spells/seed', () => {
       .toMatchObject({ area: null, element: 'none' });
 
     const second = await admin.agent.post('/api/spells/seed');
-    expect(second.body).toMatchObject({ fetched: 3, created: 0, updated: 3 });
+    // Nothing changed at Open5e, so nothing is written and no updatedAt moves.
+    expect(second.body).toMatchObject({ fetched: 3, created: 0, updated: 0, unchanged: 3 });
     expect(await prisma.spellTemplate.count({ where: mine })).toBe(3);
+    expect((await prisma.spellTemplate.findFirstOrThrow({ where: { id: fireball.id } })).updatedAt).toEqual(fireball.updatedAt);
   });
 
   it('answers 502, having written nothing, when Open5e cannot be read', async () => {

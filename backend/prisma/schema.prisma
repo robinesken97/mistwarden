@@ -148,12 +148,15 @@ model User {
   characterTemplates  CharacterTemplate[]    @relation("CharacterTemplateAuthor")
   creatureTemplates   CreatureTemplate[]     @relation("CreatureTemplateAuthor")
   spellTemplates      SpellTemplate[]        @relation("SpellTemplateAuthor")
+  itemTemplates       ItemTemplate[]         @relation("ItemTemplateAuthor")
   personalNotes       PersonalNote[]
   diceMacros          DiceMacro[]
   mapExplorations     MapExploration[]
   drawings            MapDrawing[]
   mapAreas            MapArea[]
   documentLinks       CampaignDocument[]
+  playlists           AtmospherePlaylist[]
+  moods               AtmosphereMood[]
 
   @@index([email])
 }
@@ -250,6 +253,12 @@ model Campaign {
   // route or import writes it, and only such a campaign can be reset.
   isPractice Boolean @default(false)
 
+  // Mistwarden, 2026-12-05: the order of the Scenes panel's folders, as a
+  // list of folder paths (Map.folder). The GM's alone: the Prisma client
+  // omits it from every read (config/prismaClient.ts), so a campaign sent to
+  // a player never carries it; only a query that selects it reads it.
+  sceneFolderOrder Json @default("[]")
+
   // Metadata
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
@@ -267,11 +276,18 @@ model Campaign {
   creatureTemplates  CreatureTemplate[]
   creatureFavorites  CreatureFavorite[]
   spellTemplates     SpellTemplate[]
+  itemTemplates      ItemTemplate[]
   tokenTemplates     TokenTemplate[]
   personalNotes      PersonalNote[]
   diceMacros         DiceMacro[]
   documentLinks      CampaignDocument[]
   galleryPictures    GalleryPicture[]
+  playlists          AtmospherePlaylist[]
+  moods              AtmosphereMood[]
+
+  // Mistwarden, 2026-12-05: whether the starter moods were added (on the
+  // first listing), so moods the GM deleted do not come back.
+  moodsSeeded Boolean @default(false)
 
   @@index([ownerId])
   @@index([status])
@@ -291,6 +307,12 @@ model CampaignMembership {
 
   // Character Assignment
   characterIds String[] // Array of character IDs this user controls
+
+  // Mistwarden, 2026-12-05: the order of this member's note folders, as a
+  // list of folder paths (PersonalNote.folder). Theirs alone: the Prisma
+  // client omits it from every read (config/prismaClient.ts), so the
+  // memberships every member is sent never carry it.
+  noteFolderOrder Json @default("[]")
 
   // Metadata
   joinedAt DateTime @default(now())
@@ -344,6 +366,12 @@ model PersonalNote {
 
   title   String
   content String @db.Text
+
+  // Mistwarden, 2026-12-05: the folder it is filed in, as a path ("Act I/Arc C");
+  // null is the top level. Its place there: null until it is moved, and the
+  // natural order of the titles places it (utils/folders.ts).
+  folder    String?
+  sortIndex Int?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -581,9 +609,25 @@ model Map {
   // from. Never the current map, so never sent to a player.
   isTemplate Boolean @default(false)
 
+  // Mistwarden, 2026-12-05: the folder the GM files it in, as a path
+  // ("Act I/Arc C"); null is the top level. The GM's alone, never sent to a
+  // player (filterMapData). Its place there: null until it is moved, and the
+  // natural order of the names places it (utils/folders.ts).
+  folder    String?
+  sortIndex Int?
+
+  // Mistwarden, 2026-12-05: when the GM pinned it to the top of the Scenes
+  // panel, the pins in that order; null is not pinned. At most 6 per
+  // campaign (routes/maps.ts), never a template's, the GM's alone.
+  pinnedAt DateTime?
+
   // Layers
   baseLayerUrl   String // Main map image
   spiritLayerUrl String? // Optional spirit realm overlay
+  // Mistwarden, 2026-12-06: the map's picture at night, the same pixel size
+  // as imageUrl (routes/maps.ts). Shown instead of it while the time of day
+  // is a night period; null keeps the day picture with the period's tint.
+  nightImageUrl  String?
 
   // State
   tokens      Json // Array of token objects with positions
@@ -739,6 +783,13 @@ model Asset {
   // Thumbnail
   thumbnailPath String?
 
+  /// How a token picture sits in its circle (Mistwarden): the point of the
+  /// picture kept in place, as a share of its width and height, and how far
+  /// it is zoomed in. 0.5 / 0.5 / 1 shows the whole picture, as before.
+  focusX Float @default(0.5)
+  focusY Float @default(0.5)
+  zoom   Float @default(1)
+
   createdAt DateTime @default(now())
 
   /// Campaigns this document has been shared with. Only meaningful for
@@ -748,6 +799,9 @@ model Asset {
 
   /// The campaign galleries showing this picture (Mistwarden).
   galleryPictures GalleryPicture[]
+
+  /// The playlists this track is in (Mistwarden).
+  playlistTracks AtmospherePlaylistTrack[]
 
   /// When a document's text was last read for the assets it names
   /// (DocumentPicture). Null on every other asset, and on a document stored
@@ -839,6 +893,16 @@ model DiceRoll {
   // Character Context
   characterName String?
   purpose       String? // e.g., "Attack roll", "Perception check"
+  // The token's own name, when the roll was made for a token whose name is
+  // kept from the table (characterName then holds the placeholder). The
+  // server reads it off the token, never from the client, and sends it to
+  // GMs only. Null for every other roll, and for rolls from before it.
+  realName      String?
+  // What the roll is (attack, save, check, damage, initiative, hitdie,
+  // custom) and what it is for without that word ("Longsword"). Null for
+  // free rolls and rolls from before them; the log then reads `purpose`.
+  kind          String?
+  label         String?
 
   // Visibility
   secret Boolean @default(false) // Secret rolls visible only to roller and GM
@@ -938,6 +1002,60 @@ model SpellTemplate {
   @@index([source])
   @@index([name])
   @@index([createdById])
+}
+
+// ============================================
+// ITEM LIBRARY (instance and campaign items)
+// ============================================
+
+/// An item of the Item Library: the instance's (campaignId null: imported or
+/// an administrator's) or a campaign's own (its GM's), services/itemLibrary.ts.
+model ItemTemplate {
+  id                  String         @id @default(uuid())
+  name                String
+  /// "custom:<tag>" for one imported from Markdown, "custom" for every other; an override keeps its base's
+  source              String         @default("custom")
+  gameSystem          GameSystem?
+  /// Null for an instance item, set for a campaign's own
+  campaignId          String?
+  campaign            Campaign?      @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  createdById         String?
+  createdBy           User?          @relation("ItemTemplateAuthor", fields: [createdById], references: [id], onDelete: SetNull)
+  /// weapon, armor, shield, gear, tool, mount, vehicle, trade, wondrous, potion, ring, rod, scroll, staff, wand (validators/items.ts)
+  kind                String         @default("gear")
+  /// "Martial melee", "Light armor", "Wondrous item (boots)"
+  subtype             String?
+  /// common … artifact, or varies; null for a mundane item
+  rarity              String?
+  requiresAttunement  Boolean        @default(false)
+  /// "by a cleric"
+  attunementNote      String?
+  /// In copper pieces, so sorting and sums are exact; a 5E sheet's value is gp (costCp / 100)
+  costCp              Int?
+  weightLb            Float?
+  /// "1d8 slashing"
+  damage              String?
+  properties          String[]       @default([])
+  /// "11 + Dex modifier (max 2)"
+  armorClass          String?
+  strengthReq         Int?
+  stealthDisadvantage Boolean        @default(false)
+  description         String         @default("")
+  /// A campaign item players are not shown until a character of theirs holds it
+  hidden              Boolean        @default(false)
+  /// The instance item this campaign item stands in for in its campaign; null once that one is deleted
+  baseItemId          String?
+  baseItem            ItemTemplate?  @relation("ItemOverride", fields: [baseItemId], references: [id], onDelete: SetNull)
+  overrides           ItemTemplate[] @relation("ItemOverride")
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+
+  @@unique([campaignId, baseItemId])
+  @@index([campaignId])
+  @@index([source])
+  @@index([name])
+  @@index([createdById])
+  @@index([baseItemId])
 }
 
 // ============================================
@@ -1042,4 +1160,76 @@ model SystemSettings {
   // Metadata
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+}
+
+// Mistwarden, 2026-12-05: a GM's playlist of audio tracks for the table.
+// Owned by a campaign; ownerUserId is for a user's own playlists, usable in
+// every campaign they run, which no route makes yet. Exactly one of the two is
+// set. What is playing lives in Campaign.vibeSettings.atmosphereAudio, which
+// names the playlist by id whoever owns it.
+model AtmospherePlaylist {
+  id String @id @default(uuid())
+
+  campaignId  String?
+  campaign    Campaign? @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  ownerUserId String?
+  ownerUser   User?     @relation(fields: [ownerUserId], references: [id], onDelete: Cascade)
+
+  name    String
+  shuffle Boolean @default(false)
+
+  tracks AtmospherePlaylistTrack[]
+  moods  AtmosphereMood[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([campaignId])
+  @@index([ownerUserId])
+}
+
+/// One track of a playlist, in order. Goes with its audio asset.
+model AtmospherePlaylistTrack {
+  id String @id @default(uuid())
+
+  playlistId String
+  playlist   AtmospherePlaylist @relation(fields: [playlistId], references: [id], onDelete: Cascade)
+  assetId    String
+  asset      Asset              @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  position Int
+  /// Read by the GM's browser when the track was added; null when unknown.
+  durationSeconds Float?
+
+  @@index([playlistId])
+  @@index([assetId])
+}
+
+// Mistwarden, 2026-12-05: a mood, one tap for the map's tint, the weather and
+// a playlist. Owned like a playlist: by a campaign now; ownerUserId is for a
+// user's own moods, which no route makes yet. The mood in force is part of
+// the now-playing state (Campaign.vibeSettings.atmosphereAudio.mood).
+model AtmosphereMood {
+  id String @id @default(uuid())
+
+  campaignId  String?
+  campaign    Campaign? @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  ownerUserId String?
+  ownerUser   User?     @relation(fields: [ownerUserId], references: [id], onDelete: Cascade)
+
+  name       String
+  /// The map's tint, #RRGGBB.
+  hue        String
+  /// A weather effect (services/atmosphereAudio.ts ATMOSPHERE_EFFECTS), or none.
+  effect     String?
+  playlistId String?
+  playlist   AtmospherePlaylist? @relation(fields: [playlistId], references: [id], onDelete: SetNull)
+  position   Int                 @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([campaignId])
+  @@index([ownerUserId])
+  @@index([playlistId])
 }

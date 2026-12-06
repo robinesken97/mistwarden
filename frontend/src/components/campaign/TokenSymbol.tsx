@@ -17,16 +17,21 @@ export default function TokenSymbol({ icon, type, disposition, className = 'w-8 
   disposition: string | null | undefined;
   className?: string;
 }) {
+  return <SymbolDisc src={tokenIconUrl(icon)} ring={hueColour(TOKEN_HUES[tokenKind(type, disposition)])} className={className} />;
+}
+
+/** The dark disc with a white symbol (`src`), ringed in `ring`: a token's, or a Library spell's or item's (utils/libraryRowContent.ts). */
+export function SymbolDisc({ src, ring, className = 'w-8 h-8' }: { src: string; ring: string; className?: string }) {
   return (
     <div
       aria-hidden="true"
       className={`${className} rounded-full shrink-0 flex items-center justify-center`}
       style={{
         background: `radial-gradient(circle at 50% 40%, ${SYMBOL_DISC_CENTRE}, ${SYMBOL_DISC_EDGE})`,
-        boxShadow: `inset 0 0 0 2px ${hueColour(TOKEN_HUES[tokenKind(type, disposition)])}, 0 0 0 1px rgb(0 0 0 / 0.5)`,
+        boxShadow: `inset 0 0 0 2px ${ring}, 0 0 0 1px rgb(0 0 0 / 0.5)`,
       }}
     >
-      <img src={tokenIconUrl(icon)} alt="" className="w-2/3 h-2/3" draggable={false} />
+      <img src={src} alt="" className="w-2/3 h-2/3" draggable={false} />
     </div>
   );
 }

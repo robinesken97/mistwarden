@@ -37,11 +37,15 @@ import { assetUsageFor } from '../services/assetUsage';
 import { mayRemoveAsset } from '../services/assetRemoval';
 import { recordDocumentPictures, assetIdsNamedInBytes, assetIdsNamedInFile } from '../services/sharedDocumentPictures';
 import { UpdateAssetScopeSchema } from '../validators/assetScope';
+import { AssetFramingSchema } from '../validators/assetFraming';
+import { campaignSockets, getSocketInstance } from '../websocket/utils';
+import { playlistChanged } from '../services/nowPlaying';
+import type { AuthenticatedFields } from '../websocket/auth';
 import { removeAvatars, clearAvatarIfNoneLeft } from '../services/avatars';
 import path from 'path';
 import fs from 'fs';
 import { pipeline } from 'stream';
-import { shrinkMapPicture } from '../utils/mapPicture';
+import { shrinkMapPicture, mapPictureLevel, mapPictureVariant, removeMapPictureVariants, MAP_PICTURE_LEVELS } from '../utils/mapPicture';
 import { generateThumbnail } from '../utils/thumbnails';
 import logger from '../utils/logger';
 import { errorCode } from '../utils/errors';
@@ -67,6 +71,7 @@ import { MULTIPART_FIELD_LIMITS, MULTIPART_NAME_CHARSET } from '../utils/multipa
 import { getTempDirectory } from '../utils/fileUtils';
 import { megabytes } from '../utils/campaignArchiveSize';
 import { openArchiveFile, ArchiveRefusedError } from '../utils/archive';
+import { pairedPictureResizeProblem } from '../services/nightPicture';
 import {
   ASSET_ZIP_LIMITS,
   ZIP_ASSET_TYPES,
@@ -126,6 +131,9 @@ const ASSET_PUBLIC_SELECT = {
   name: true,
   description: true,
   tags: true,
+  focusX: true,
+  focusY: true,
+  zoom: true,
   createdAt: true,
   uploadedBy: { select: { id: true, displayName: true } },
   campaign: { select: { id: true, name: true } },
@@ -566,7 +574,7 @@ router.post(
       const mimeType = req.detectedMimeType ?? 'application/octet-stream';
       const originalName = shortenFileName(file.originalname, MAX_ORIGINAL_NAME_LENGTH);
 
-      // A map larger than a tablet can hold is stored shrunk (utils/mapPicture.ts).
+      // A map larger than MAP_PICTURE_MAX_SIDE is stored shrunk (utils/mapPicture.ts).
       if (req.assetType === 'MAP' && mimeType.startsWith('image/')) {
         const shrunk = await shrinkMapPicture(file.path);
         if (shrunk) {
@@ -739,7 +747,11 @@ router.post(
   async (req: AuthenticatedRequest, res: Response) => {
     const archive = req.file?.path;
     let started = false;
-    const refuse = (status: number, error: string, message: string) => res.status(status).json({ error, message });
+    // The archive is removed before the answer, so whoever is refused finds none left.
+    const refuse = async (status: number, error: string, message: string) => {
+      if (archive && !started) await fs.promises.rm(archive, { force: true }).catch(() => undefined);
+      return res.status(status).json({ error, message });
+    };
     try {
       if (!archive) return refuse(400, 'Validation Error', 'No file uploaded.');
       const userId = req.session.userId!;
@@ -792,8 +804,6 @@ router.post(
     } catch (error) {
       logger.error('Error starting an asset ZIP import', { err: error });
       return refuse(500, 'Internal Server Error', 'Failed to import the archive');
-    } finally {
-      if (!started && archive) await fs.promises.rm(archive, { force: true }).catch(() => undefined);
     }
   }
 );
@@ -807,6 +817,40 @@ router.get('/import-zip/:jobId', authenticated, (req: AuthenticatedRequest, res:
   const job = zipImportJobFor(String(req.params.jobId), req.session.userId!);
   if (!job) return res.status(404).json({ error: 'Not Found', message: 'No such import' });
   return res.json({ job: describeZipImportJob(job) });
+});
+
+/** The most asset ids GET /api/assets/framing answers for at once. */
+const MAX_FRAMING_IDS = 100;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * GET /api/assets/framing?ids=<id>,<id>
+ * The framing (focusX, focusY, zoom) of up to 100 token pictures at once, by
+ * id, for the map, the roster and the lists that draw a token's picture from
+ * its address alone. Each id the caller may not read (the rule GET /:id
+ * applies) is left out, as is one that is not there.
+ */
+router.get('/framing', authenticated, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const query = readStringQueries(req.query, ['ids'] as const);
+    if (!query.ok) return res.status(400).json({ error: 'Validation Error', message: query.message });
+    const ids = [...new Set((query.values.ids ?? '').split(',').map((id) => id.trim()).filter(Boolean))];
+    if (ids.length > MAX_FRAMING_IDS || ids.some((id) => !UUID.test(id))) {
+      return res.status(400).json({ error: 'Validation Error', message: `ids must be up to ${MAX_FRAMING_IDS} asset ids, separated by commas` });
+    }
+    const rows = await prisma.asset.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, scope: true, campaignId: true, uploadedById: true, type: true, focusX: true, focusY: true, zoom: true },
+    });
+    const framings: Record<string, { focusX: number; focusY: number; zoom: number }> = {};
+    for (const row of rows) {
+      if (await canReadAssetFile(row, req)) framings[row.id] = { focusX: row.focusX, focusY: row.focusY, zoom: row.zoom };
+    }
+    return res.json({ framings });
+  } catch (error) {
+    logger.error('Error fetching asset framings', { err: error });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to fetch the framings' });
+  }
 });
 
 /**
@@ -958,11 +1002,19 @@ router.delete('/:id', authenticated, async (req: AuthenticatedRequest, res: Resp
       }
     }
 
+    // The playlists the track is in (Mistwarden): their rows go with it, and a
+    // campaign playing one takes its new order, as after an edit.
+    const inPlaylists = asset.type === 'AUDIO'
+      ? (await prisma.atmospherePlaylistTrack.findMany({ where: { assetId: id }, select: { playlistId: true }, distinct: ['playlistId'] })).map((t) => t.playlistId)
+      : [];
+
     // The record first: a delete that fails leaves the file for the record
     // that still names it.
     await prisma.asset.delete({
       where: { id },
     });
+
+    for (const playlistId of inPlaylists) await playlistChanged(getSocketInstance(), playlistId, null);
 
     // Delete file from filesystem
     try {
@@ -979,6 +1031,13 @@ router.delete('/:id', authenticated, async (req: AuthenticatedRequest, res: Resp
       } catch (thumbError) {
         logger.error('Error deleting thumbnail', { err: thumbError });
       }
+    }
+
+    // Mistwarden, 2026-12-04: the smaller copies made of a map picture go with it.
+    if (asset.type === 'MAP') {
+      await removeMapPictureVariants(asset.id, asset.filePath).catch((err) =>
+        logger.error('Error deleting the smaller copies of a map picture', { err, assetId: asset.id })
+      );
     }
 
     // The last avatar picture gone leaves the profile with no avatar, so
@@ -1306,6 +1365,12 @@ router.put(
           });
         }
 
+        // Mistwarden, 2026-12-06: a map's day and night pictures stay the same size.
+        const sizeProblem = await pairedPictureResizeProblem(asset.id, target, upload);
+        if (sizeProblem) {
+          return res.status(400).json({ error: 'Validation Error', message: sizeProblem });
+        }
+
         thumbnail = await generateThumbnail(upload);
         await copyFileAtomically(upload, target);
         // The thumbnail's name as stored, or one beside the picture for a picture that had none.
@@ -1514,10 +1579,19 @@ router.get('/documents/:id', authenticated, async (req: AuthenticatedRequest, re
  * GET /api/assets/maps/:id
  * Serve a map image
  * Requires: Authentication + access to asset
+ * Query: size=4096|8192 asks for a copy at most that long on its longer side
+ * (utils/mapPicture.ts), for a device that cannot hold the picture itself.
  */
 router.get('/maps/:id', authenticated, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { id } = req.params;
+    const level = mapPictureLevel(req.query.size);
+    if (req.query.size !== undefined && level === null) {
+      return res.status(400).json({
+        error: 'Validation Error',
+        message: `size must be one of ${MAP_PICTURE_LEVELS.join(', ')}.`,
+      });
+    }
 
     const asset = await prisma.asset.findUnique({
       where: { id, type: 'MAP' },
@@ -1542,6 +1616,13 @@ router.get('/maps/:id', authenticated, async (req: AuthenticatedRequest, res: Re
         error: 'Not Found',
         message: 'Asset file not found on server',
       });
+    }
+
+    // Mistwarden, 2026-12-04: a smaller copy for a device that cannot hold the picture.
+    // A drawn picture is rewritten in place and kept within what any device holds, so it has no copies.
+    if (level !== null && !isDrawnPicture(asset)) {
+      if (handleAssetCaching(req, res, `${asset.id}-${level}`)) return;
+      return sendImageAsset(res, (await mapPictureVariant(asset.id, mapPath, level)) ?? mapPath);
     }
 
     // Send file with appropriate content type
@@ -1952,6 +2033,87 @@ router.patch('/:id/scope', authenticated, async (req: AuthenticatedRequest, res:
       error: 'Internal Server Error',
       message: 'Failed to update asset scope',
     });
+  }
+});
+
+/**
+ * Tell the open tables that show a token picture how it is now framed:
+ * `asset.framing.updated` with its id and framing, to each socket in its
+ * campaign's room, and in the rooms of its uploader's campaigns (where a
+ * personal picture is used), that may read it, so the id of a picture a
+ * player is not shown never reaches them. A global picture is everyone's to
+ * read, so every socket is told. Never throws: the framing is already saved.
+ */
+async function announceFraming(
+  asset: AssetAccessFacts & { id: string },
+  framing: { focusX: number; focusY: number; zoom: number }
+): Promise<void> {
+  try {
+    const io = getSocketInstance();
+    const payload = { assetId: asset.id, ...framing };
+    if (asset.scope === 'GLOBAL') {
+      io.emit('asset.framing.updated', payload);
+      return;
+    }
+    const uploaderCampaigns = asset.uploadedById
+      ? await prisma.campaignMembership.findMany({ where: { userId: asset.uploadedById }, select: { campaignId: true } })
+      : [];
+    const campaignIds = new Set([asset.campaignId, ...uploaderCampaigns.map((m) => m.campaignId)].filter((id): id is string => !!id));
+    for (const campaignId of campaignIds) {
+      for (const s of await campaignSockets(io, campaignId)) {
+        const { userId } = s as unknown as AuthenticatedFields;
+        if (userId && (await canReadAsset(asset, userId, false))) s.emit('asset.framing.updated', payload);
+      }
+    }
+  } catch (error) {
+    logger.warn('asset.framing.updated not sent; the framing stands', { err: error, assetId: asset.id });
+  }
+}
+
+/**
+ * PATCH /api/assets/:id/framing
+ * Set how a token picture sits in its circle: { focusX, focusY, zoom }, the
+ * point kept in place (0 to 1 each) and the zoom (1 to 4). Whoever may
+ * change the asset where it is (mayChangeAsset: its owner, a campaign
+ * asset's GM, or an admin); one the caller may not read answers 404, one
+ * they may read but not change 403, and a picture that is not a token's 400.
+ * Every open table that shows it is told (asset.framing.updated).
+ */
+router.patch('/:id/framing', authenticated, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const { id } = req.params;
+    const parsed = AssetFramingSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({
+        error: 'Validation Error',
+        message: parsed.error.issues[0]?.message ?? 'Send focusX, focusY and zoom as numbers',
+      });
+    }
+    const userId = req.session.userId!;
+    const isAdmin = req.session.platformRole === 'ADMIN';
+
+    const asset = await prisma.asset.findUnique({ where: { id } });
+    if (!asset || !(await canReadAssetFile(asset, req))) {
+      return res.status(404).json({ error: 'Not Found', message: 'Asset not found' });
+    }
+    if (asset.type !== 'TOKEN') {
+      return res.status(400).json({ error: 'Validation Error', message: 'Only a token picture has a framing' });
+    }
+    if (!(await mayChangeAsset(asset, userId, isAdmin))) {
+      return res.status(403).json({ error: 'Forbidden', message: "Only the picture's owner, its campaign's GM or an admin can change its framing" });
+    }
+
+    const { focusX, focusY, zoom } = parsed.data;
+    const updated = await prisma.asset.update({
+      where: { id },
+      data: { focusX, focusY, zoom },
+      select: ASSET_PUBLIC_SELECT,
+    });
+    await announceFraming(asset, { focusX, focusY, zoom });
+    return res.json({ message: 'Framing updated', asset: { ...updated, canChange: true } });
+  } catch (error) {
+    logger.error('Error updating asset framing', { err: error });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to update the framing' });
   }
 });
 

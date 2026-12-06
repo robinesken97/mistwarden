@@ -13,6 +13,7 @@ import { api } from '@/services/api';
 import campaignService from '@/services/campaign.service';
 import { useAuth } from '@/contexts/AuthContext';
 import { Button, Modal } from '@/components/ui';
+import { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
 import { apiErrorMessage } from '@/utils/errors';
 import { campaignsToPlaceAssetIn } from '@/utils/campaignRoles';
 import { AssetScope, AssetType, PlatformRole, type AssetZipImportJob, type Campaign } from '@/types';
@@ -24,11 +25,17 @@ interface AssetZipImportModalProps {
   onImported: () => void;
 }
 
-/** A choice in a row of equal pills: on is the accent frame and tint, off a grey frame. */
+/** A switch among the options: on is the accent frame and tint, off a grey frame. */
 const pill = (on: boolean) =>
-  `min-h-11 px-3 rounded-full border text-sm font-medium transition-colors disabled:opacity-50 ${
-    on ? 'bg-warm-amber/25 border-warm-amber text-accent-ink' : 'border-ink-muted/30 text-stone-gray hover:bg-warm-amber/10'
+  `inline-flex min-h-11 items-center gap-2 px-3 rounded-full border text-sm font-medium transition-colors disabled:opacity-50 ${
+    on ? 'border-brand bg-brand/15 text-brand-ink' : 'border-ink-muted/30 text-ink-secondary hover:bg-ink/5'
   }`;
+
+/** The pill's dot, filled while it is on (as ui/CheckChip.tsx). */
+const Dot = ({ on }: { on: boolean }) => <span aria-hidden="true" className={`size-2 shrink-0 rounded-full border border-current ${on ? 'bg-current' : ''}`} />;
+
+/** One of a fixed set of choices, as a segment (ui/ChoiceSegments.tsx) in its track. */
+const segment = (on: boolean) => `${SEGMENT_BUTTON} ${on ? SEGMENT_ON : SEGMENT_OFF}`;
 
 /** How often the import's progress is asked for. */
 const POLL_MS = 1000;
@@ -153,19 +160,17 @@ export default function AssetZipImportModal({ isOpen, onClose, onImported }: Ass
       size="lg"
       closeDisabled={uploading}
       footer={
-        <div className="flex justify-end gap-3">
-          {finished ? (
-            <>
-              <Button variant="secondary" onClick={reset} className="min-h-11">Import another</Button>
-              <Button onClick={handleClose} className="min-h-11">Done</Button>
-            </>
-          ) : (
-            <>
-              <Button variant="secondary" onClick={handleClose} disabled={uploading} className="min-h-11">Cancel</Button>
-              <Button onClick={start} disabled={!file || running} className="min-h-11">Import</Button>
-            </>
-          )}
-        </div>
+        finished ? (
+          <>
+            <Button variant="secondary" onClick={reset} className="min-h-11">Import another</Button>
+            <Button onClick={handleClose} className="min-h-11">Done</Button>
+          </>
+        ) : (
+          <>
+            <Button variant="secondary" onClick={handleClose} disabled={uploading} className="min-h-11">Cancel</Button>
+            <Button onClick={start} disabled={!file || running} className="min-h-11">Import</Button>
+          </>
+        )
       }
     >
       <div className="space-y-5">
@@ -178,9 +183,9 @@ export default function AssetZipImportModal({ isOpen, onClose, onImported }: Ass
 
             <fieldset disabled={running}>
               <legend className="block text-sm font-medium text-brand-ink mb-2">Import as</legend>
-              <div className="grid grid-cols-2 gap-2">
+              <div className={`grid grid-cols-2 ${SEGMENT_TRACK}`}>
                 {[{ value: AssetType.TOKEN, label: 'Tokens' }, { value: AssetType.MAP, label: 'Maps' }].map((o) => (
-                  <button key={o.value} type="button" aria-pressed={type === o.value} onClick={() => setType(o.value as AssetType.TOKEN | AssetType.MAP)} className={pill(type === o.value)}>
+                  <button key={o.value} type="button" aria-pressed={type === o.value} onClick={() => setType(o.value as AssetType.TOKEN | AssetType.MAP)} className={segment(type === o.value)}>
                     {o.label}
                   </button>
                 ))}
@@ -189,9 +194,9 @@ export default function AssetZipImportModal({ isOpen, onClose, onImported }: Ass
 
             <fieldset disabled={running}>
               <legend className="block text-sm font-medium text-brand-ink mb-2">Save to</legend>
-              <div className={`grid ${gridCols} gap-2`}>
+              <div className={`grid ${gridCols} ${SEGMENT_TRACK}`}>
                 {scopes.map((o) => (
-                  <button key={o.scope} type="button" aria-pressed={scope === o.scope} onClick={() => setScope(o.scope)} className={pill(scope === o.scope)}>
+                  <button key={o.scope} type="button" aria-pressed={scope === o.scope} onClick={() => setScope(o.scope)} className={segment(scope === o.scope)}>
                     {o.label}
                   </button>
                 ))}
@@ -201,7 +206,7 @@ export default function AssetZipImportModal({ isOpen, onClose, onImported }: Ass
                   aria-label="Campaign"
                   value={campaignId}
                   onChange={(e) => setCampaignId(e.target.value)}
-                  className="input-cozy mt-2"
+                  className="input-field mt-2"
                 >
                   <option value="">Choose a campaign</option>
                   {campaigns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
@@ -220,17 +225,19 @@ export default function AssetZipImportModal({ isOpen, onClose, onImported }: Ass
                 onChange={(e) => setTags(e.target.value)}
                 disabled={running}
                 placeholder="e.g. Token pack"
-                className="input-cozy min-h-11"
+                className="input-field min-h-11"
               />
             </div>
 
             <fieldset disabled={running}>
               <legend className="sr-only">Options</legend>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div className="flex flex-wrap gap-2">
                 <button type="button" aria-pressed={dropTopFolder} onClick={() => setDropTopFolder((v) => !v)} className={pill(dropTopFolder)}>
+                  <Dot on={dropTopFolder} />
                   Leave out the shared top folder
                 </button>
                 <button type="button" aria-pressed={allowDuplicates} onClick={() => setAllowDuplicates((v) => !v)} className={pill(allowDuplicates)}>
+                  <Dot on={allowDuplicates} />
                   Import duplicates too
                 </button>
               </div>

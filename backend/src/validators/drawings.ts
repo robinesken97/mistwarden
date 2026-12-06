@@ -181,7 +181,8 @@ export function drawingOutsideMap(points: ReadonlyArray<readonly [number, number
  * One frame of a drawing on its way, or of the laser pointer: what the other
  * screens draw until the stroke is stored or fades. A frame carries only the
  * points added since the one before, and `end` says the stroke is over, kept
- * or cancelled, so the other screens drop it at once. Nothing is stored.
+ * or cancelled, so the other screens drop it at once (a laser's head stays a
+ * moment as a dot). Nothing is stored.
  */
 export const DrawingPreviewSchema = z.object(
   {

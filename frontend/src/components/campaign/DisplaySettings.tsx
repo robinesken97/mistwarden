@@ -2,7 +2,7 @@
 /**
  * How this device draws the table: the fog's mist, the dice animation,
  * token names, whether carried lights follow a token while it is dragged,
- * and whether spell areas move.
+ * whether spell areas move, how sharp large map pictures load, and the dice sound.
  * Each choice stays on the device that made it (localStorage), so a slow
  * tablet can go flat while the laptop keeps the mist. The desk layout opens
  * it from the header (DisplaySettingsButton), the compact one from More.
@@ -14,10 +14,12 @@ import Button from '@/components/ui/Button';
 import Tooltip from '@/components/ui/Tooltip';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { DICE_MODES, type DiceMode } from '@/dice/mode';
+import { diceSoundOn, setDiceSound } from '@/dice/sound';
 import { optionalStorage } from '@/utils/optionalStorage';
 import { DICE_MODE_KEY, diceMode, FOG_MIST_EVENT, FOG_MIST_KEY, FOG_MIST_MODES, fogMistMode, type FogMistMode } from './DiceOverlay';
 import { lightsFollowDrag, setLightsFollowDrag } from './map/lightsFollow';
 import { animateAreas, setAnimateAreas } from './map/areaAnimation';
+import { mapDetailLight, setMapDetailLight } from './map/mapPictureLevel';
 import { hpNumbersShown, setHpNumbersShown, setTokenNameMode, tokenNameMode, TOKEN_NAME_MODES, type TokenNameMode } from './map/namePlates';
 
 export const DISPLAY_SETTINGS_LABEL = 'Display on this device';
@@ -27,7 +29,7 @@ const MIST_LABELS: Record<FogMistMode, string> = { mist: 'Mist', still: 'Still m
 const NAME_LABELS: Record<TokenNameMode, string> = { always: 'Always', hover: 'On hover or tap', never: 'Never' };
 
 // A height, not a min-height: WebKit ignores min-height on a styled select.
-const SELECT = 'w-full px-2 py-1 pointer-coarse:h-11 text-sm border border-warm-amber/30 rounded-cozy bg-parchment/60';
+const SELECT = 'w-full px-2 py-1 pointer-coarse:h-11 text-sm border border-warm-amber/30 rounded-ui bg-parchment/60';
 
 /** The choices, each with a line saying what it does. */
 export function DisplaySettings() {
@@ -37,9 +39,13 @@ export function DisplaySettings() {
   const namesId = useId();
   const areasId = useId();
   const hpId = useId();
+  const detailId = useId();
+  const soundId = useId();
   const [follow, setFollow] = useState(lightsFollowDrag);
   const [hpNumbers, setHpNumbers] = useState(hpNumbersShown);
   const [animate, setAnimate] = useState(animateAreas);
+  const [light, setLight] = useState(mapDetailLight);
+  const [sound, setSound] = useState(diceSoundOn);
   return (
     <div className="space-y-3">
       <div>
@@ -67,6 +73,16 @@ export function DisplaySettings() {
           {DICE_MODES.map((mode) => <option key={mode} value={mode}>{DICE_LABELS[mode]}</option>)}
         </select>
         <p id={`${diceId}-help`} className="mt-1 text-xs text-ink-muted">How rolls tumble across the screen. The result in the log is the same either way.</p>
+      </div>
+      <div>
+        <ChoiceSegments
+          label="Dice sound"
+          value={sound ? 'on' : 'off'}
+          onChange={(v) => { setSound(v === 'on'); setDiceSound(v === 'on'); }}
+          options={[['off', 'Off'], ['on', 'On']]}
+          describedBy={`${soundId}-help`}
+        />
+        <p id={`${soundId}-help`} className="mt-1 text-xs text-ink-muted">A short rattle when a roll you can see lands, while this tab is open. It follows the device's volume and silent switch.</p>
       </div>
       <div>
         <label htmlFor={namesId} className="block text-sm font-semibold text-ink">Token names</label>
@@ -109,7 +125,17 @@ export function DisplaySettings() {
           options={[['off', 'Off'], ['on', 'On']]}
           describedBy={`${areasId}-help`}
         />
-        <p id={`${areasId}-help`} className="mt-1 text-xs text-ink-muted">Fire flickers and frost drifts in a placed area. Off, or with reduced motion, they hold still.</p>
+        <p id={`${areasId}-help`} className="mt-1 text-xs text-ink-muted">Fire burns, frost glints and lightning strikes in a placed area. Off, or with reduced motion, each shows as a still picture.</p>
+      </div>
+      <div>
+        <ChoiceSegments
+          label="Large map pictures"
+          value={light ? 'light' : 'full'}
+          onChange={(v) => { setLight(v === 'light'); setMapDetailLight(v === 'light'); }}
+          options={[['full', 'Sharp'], ['light', 'Light']]}
+          describedBy={`${detailId}-help`}
+        />
+        <p id={`${detailId}-help`} className="mt-1 text-xs text-ink-muted">A large map loads a smaller copy first and a sharper one as you zoom in. Light keeps the smaller copy, for a device that struggles. A sharper copy already loaded stays until the map is opened again.</p>
       </div>
     </div>
   );
@@ -163,7 +189,7 @@ export function DisplaySettingsButton() {
           data-tour="display-panel"
           role="group"
           aria-label={DISPLAY_SETTINGS_LABEL}
-          className="absolute right-0 top-full z-80 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-cozy border border-ink/10 bg-paper p-3 shadow-xl"
+          className="absolute right-0 top-full z-80 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-ui border border-ink/10 bg-paper p-3 shadow-xl"
         >
           <h2 className="mb-2 text-sm font-semibold text-ink">{DISPLAY_SETTINGS_LABEL}</h2>
           <DisplaySettings />

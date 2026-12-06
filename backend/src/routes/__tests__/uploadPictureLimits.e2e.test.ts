@@ -22,6 +22,7 @@ import { createTestApp } from '../../__tests__/helpers/test-app';
 import { prisma, createTestUser, cleanupUsers, TEST_PASSWORD } from '../../__tests__/helpers/db';
 import { craftedGif, craftedAnimatedWebp, plainPng } from '../../__tests__/helpers/animatedPictures';
 import * as pictureLimits from '../../utils/pictureLimits';
+import { MAP_PICTURE_MAX_SIDE } from '../../utils/mapPicture';
 
 const app = createTestApp();
 
@@ -140,12 +141,12 @@ describe('an uploaded picture over its file size limit', () => {
 
 // Mistwarden, 2026-11-27: large maps are stored shrunk (utils/mapPicture.ts).
 describe('an uploaded map larger than a tablet can hold', () => {
-  it('is stored shrunk to 4,096 pixels on its longer side, in its own format', async () => {
+  it('is stored shrunk to MAP_PICTURE_MAX_SIDE on its longer side, in its own format', async () => {
     const res = await upload('MAP', await plainPng(2_000, 8_000), 'tower.png');
     expect(res.status).toBe(201);
     const asset = await prisma.asset.findUniqueOrThrow({ where: { id: res.body.asset.id } });
     const stored = await sharp(asset.filePath).metadata();
-    expect([stored.format, stored.width, stored.height]).toEqual(['png', 1024, 4096]);
+    expect([stored.format, stored.width, stored.height]).toEqual(['png', MAP_PICTURE_MAX_SIDE / 4, MAP_PICTURE_MAX_SIDE]);
     expect(asset.fileSize).toBe(fs.statSync(asset.filePath).size);
   }, 30000);
 

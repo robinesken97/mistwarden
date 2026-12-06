@@ -14,6 +14,7 @@
  */
 
 import { z } from 'zod';
+import { FolderPlaceSchema } from './folders';
 
 /** Long enough for a heading that fits a dropdown, short enough to render. */
 export const MAX_NOTE_TITLE_LENGTH = 120;
@@ -32,6 +33,8 @@ export const CreatePersonalNoteSchema = z.object({
   title: z.string().trim().min(1, 'A note needs a title').max(MAX_NOTE_TITLE_LENGTH),
   // A note is usually created empty and written into afterwards.
   content: z.string().max(MAX_NOTE_CONTENT_LENGTH).optional(),
+  // Mistwarden, 2026-12-05: its folder and place there (validators/folders.ts).
+  ...FolderPlaceSchema.shape,
 });
 
 /**
@@ -43,10 +46,12 @@ export const UpdatePersonalNoteSchema = z
   .object({
     title: z.string().trim().min(1, 'A note needs a title').max(MAX_NOTE_TITLE_LENGTH).optional(),
     content: z.string().max(MAX_NOTE_CONTENT_LENGTH).optional(),
+    // Mistwarden, 2026-12-05: moves it to a folder, or to a place in its folder, or both.
+    ...FolderPlaceSchema.shape,
   })
   .refine(
-    (body) => body.title !== undefined || body.content !== undefined,
-    { message: 'Nothing to update: send a title, content, or both' }
+    (body) => body.title !== undefined || body.content !== undefined || body.folder !== undefined || body.position !== undefined,
+    { message: 'Nothing to update: send a title, content, folder or position' }
   );
 
 export type CreatePersonalNoteInput = z.infer<typeof CreatePersonalNoteSchema>;

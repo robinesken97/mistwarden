@@ -1,0 +1,51 @@
+// Added for Mistwarden on 2026-12-05.
+// ============================================
+// An Item Library item's cost, which the server keeps in copper pieces
+// (costCp), as Library › Items shows and edits it: gold, silver and copper
+// pieces (1 gp = 10 sp = 100 cp). No cost (null) is not a cost of 0.
+// ============================================
+
+export interface Coins {
+  gp: string;
+  sp: string;
+  cp: string;
+}
+
+/** 520 → "5 gp 2 sp"; 0 → "0 gp". */
+export function coinsInWords(costCp: number): string {
+  const parts = [
+    [Math.floor(costCp / 100), 'gp'],
+    [Math.floor((costCp % 100) / 10), 'sp'],
+    [costCp % 10, 'cp'],
+  ] as const;
+  const shown = parts.filter(([n]) => n > 0).map(([n, coin]) => `${n.toLocaleString('en-US')} ${coin}`);
+  return shown.length ? shown.join(' ') : '0 gp';
+}
+
+/** A Library row's price, in its largest whole coin: 150000 → "1,500 gp", 150 → "15 sp", 5 → "5 cp"; no cost, no price. */
+export function priceInBrief(costCp: number | null): string {
+  if (costCp === null) return '';
+  const [n, coin] = costCp % 100 === 0 ? [costCp / 100, 'gp'] : costCp % 10 === 0 ? [costCp / 10, 'sp'] : [costCp, 'cp'];
+  return `${n.toLocaleString('en-US')} ${coin}`;
+}
+
+/** The form's three boxes for a cost; empty boxes for none, and for a coin it has none of. */
+export function coinsOf(costCp: number | null): Coins {
+  if (costCp === null) return { gp: '', sp: '', cp: '' };
+  // Free: 0 in the gold box, so it does not read as no cost.
+  if (costCp === 0) return { gp: '0', sp: '', cp: '' };
+  const box = (n: number) => (n === 0 ? '' : String(n));
+  return { gp: box(Math.floor(costCp / 100)), sp: box(Math.floor((costCp % 100) / 10)), cp: box(costCp % 10) };
+}
+
+/**
+ * The cost the boxes say, in copper: null when all three are empty, 'invalid'
+ * when one holds anything but a whole number of pieces.
+ */
+export function costFromCoins(coins: Coins): number | null | 'invalid' {
+  const boxes = [coins.gp, coins.sp, coins.cp].map((b) => b.trim());
+  if (boxes.every((b) => b === '')) return null;
+  if (boxes.some((b) => b !== '' && !/^\d+$/.test(b))) return 'invalid';
+  const [gp, sp, cp] = boxes.map((b) => (b === '' ? 0 : Number(b)));
+  return gp * 100 + sp * 10 + cp;
+}

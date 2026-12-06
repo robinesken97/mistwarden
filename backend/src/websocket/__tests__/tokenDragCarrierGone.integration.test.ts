@@ -44,7 +44,7 @@ type Moved = { tokenId: string; x: number; y: number; dragging?: boolean };
 
 beforeAll(async () => {
   const [gm, player, watcher] = await Promise.all(['dm', 'player', 'watcher'].map((name) =>
-    prisma.user.create({ data: { email: `carriergone-${name}-${runId}@test.cozyvtt.local`, passwordHash: 'not-used-by-socket-auth', displayName: `Carrier ${name}` } })));
+    prisma.user.create({ data: { email: `carriergone-${name}-${runId}@test.mistwarden.local`, passwordHash: 'not-used-by-socket-auth', displayName: `Carrier ${name}` } })));
   gmId = gm.id;
   playerId = player.id;
   watcherId = watcher.id;

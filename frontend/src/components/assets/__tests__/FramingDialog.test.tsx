@@ -1,0 +1,107 @@
+/**
+ * Adjust framing: the picture opens as saved, a drag (mouse or finger), the
+ * arrow keys and the Zoom slider change it, Reset brings back the whole
+ * picture, and Save stores it for every picture of the asset on the page.
+ */
+import { it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+
+vi.mock('framer-motion', () => {
+  const MotionDiv = (props: { children?: unknown }) => <div>{props.children as never}</div>;
+  return {
+    useReducedMotionConfig: () => false,
+    motion: new Proxy({}, { get: () => MotionDiv }),
+    AnimatePresence: ({ children }: { children?: unknown }) => <>{children as never}</>,
+  };
+});
+const getAssetFramings = vi.hoisted(() => vi.fn());
+const setAssetFraming = vi.hoisted(() => vi.fn());
+vi.mock('@/services/api', () => {
+  const api = { getAssetFramings, setAssetFraming };
+  return { api, default: api };
+});
+
+import FramingDialog from '../FramingDialog';
+import FramedPicture from '../FramedPicture';
+import { resetFramingsForTests } from '@/hooks/useAssetFraming';
+
+const ID = '11111111-1111-4111-8111-111111111111';
+const SRC = `/api/assets/tokens/${ID}`;
+
+beforeEach(() => {
+  resetFramingsForTests();
+  getAssetFramings.mockReset().mockResolvedValue({ framings: { [ID]: { focusX: 0.5, focusY: 0.5, zoom: 2 } } });
+  setAssetFraming.mockReset().mockResolvedValue({ message: 'Framing updated', asset: {} });
+});
+
+function setup(onClose = vi.fn()) {
+  render(
+    <>
+      <FramedPicture src={SRC} alt="Elsewhere" className="w-8 h-8 rounded-full" />
+      <FramingDialog open onClose={onClose} assetId={ID} src={SRC} name="Fox" />
+    </>
+  );
+  return {
+    onClose,
+    slider: () => screen.getByRole('slider', { name: /zoom/i }) as HTMLInputElement,
+    preview: () => screen.getByRole('group', { name: /picture position of fox/i }),
+  };
+}
+
+it('opens on the saved framing and saves a drag and a zoom', async () => {
+  const { slider, preview, onClose } = setup();
+  await waitFor(() => expect(slider().value).toBe('2'));
+  expect(getAssetFramings).toHaveBeenCalledWith([ID]);
+
+  // A 192-px circle at zoom 2 lets the picture travel 192 px: a 48-px drag left shows a quarter more on the right.
+  fireEvent.pointerDown(preview(), { clientX: 100, clientY: 100, pointerId: 1, pointerType: 'touch' });
+  fireEvent.pointerMove(preview(), { clientX: 52, clientY: 100, pointerId: 1, pointerType: 'touch' });
+  fireEvent.pointerUp(preview(), { clientX: 52, clientY: 100, pointerId: 1, pointerType: 'touch' });
+  fireEvent.change(slider(), { target: { value: '3' } });
+
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+  expect(setAssetFraming).toHaveBeenCalledWith(ID, { focusX: 0.75, focusY: 0.5, zoom: 3 });
+  expect(onClose).toHaveBeenCalled();
+  // The other picture of the asset on the page is drawn with the new framing at once.
+  const elsewhere = screen.getByAltText('Elsewhere');
+  expect(elsewhere.style.width).toBe('300%');
+  expect(elsewhere.parentElement?.className).toContain('overflow-hidden');
+});
+
+it('moves the picture with the arrow keys, and zooms with a native slider the keyboard steps', async () => {
+  const { slider, preview } = setup();
+  await waitFor(() => expect(slider().value).toBe('2'));
+  preview().focus();
+  await userEvent.keyboard('{ArrowRight}{ArrowRight}{ArrowUp}');
+  // The browser steps a range input with the arrow keys; jsdom does not, so its limits are checked.
+  expect(slider()).toMatchObject({ type: 'range', min: '1', max: '4', step: '0.05' });
+  expect(slider()).toHaveAttribute('aria-valuetext', '200 %');
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+  const [, saved] = setAssetFraming.mock.calls[0];
+  expect(saved.focusX).toBeCloseTo(0.54);
+  expect(saved.focusY).toBeCloseTo(0.48);
+  expect(saved.zoom).toBe(2);
+});
+
+it('resets to the whole picture, and shows why a save was refused', async () => {
+  setAssetFraming.mockRejectedValue({ response: { data: { message: "Only the picture's owner, its campaign's GM or an admin can change its framing" } } });
+  const { slider, onClose } = setup();
+  await waitFor(() => expect(slider().value).toBe('2'));
+  await userEvent.click(screen.getByRole('button', { name: 'Reset' }));
+  expect(slider().value).toBe('1');
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+  expect(setAssetFraming).toHaveBeenCalledWith(ID, { focusX: 0.5, focusY: 0.5, zoom: 1 });
+  expect(await screen.findByRole('alert')).toHaveTextContent(/owner/);
+  expect(onClose).not.toHaveBeenCalled();
+});
+
+it('does not move the whole picture, which has nothing to move', async () => {
+  getAssetFramings.mockResolvedValue({ framings: {} });
+  const { preview } = setup();
+  fireEvent.pointerDown(preview(), { clientX: 100, clientY: 100, pointerId: 1 });
+  fireEvent.pointerMove(preview(), { clientX: 10, clientY: 10, pointerId: 1 });
+  expect(screen.getByText('Zoom in to move the picture in the circle.')).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+  expect(setAssetFraming).toHaveBeenCalledWith(ID, { focusX: 0.5, focusY: 0.5, zoom: 1 });
+});

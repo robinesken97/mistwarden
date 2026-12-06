@@ -12,7 +12,8 @@ import type { Server } from 'socket.io';
 import type { AuthenticatedSocket } from './auth';
 import type { SocketAck } from './ack';
 import type { Map as MapRow } from '@prisma/client';
-import { getSpiritVisibilityBatch, filterMapData } from '../utils/spirit-layer';
+import { getSpiritVisibilityBatch, filterMapData, TIME_OF_DAY_SELECT } from '../utils/spirit-layer';
+import { effectiveGlobalIllumination } from '../utils/lightsDecide';
 import { campaignSockets, stillInCampaign } from './utils';
 import { prisma } from '../config/database';
 import { canReadMap } from '../services/permissions';
@@ -66,6 +67,12 @@ export interface Token {
   icon?: string | null;
   /** The name is sent to nobody but the controller; see utils/tokenMask.ts. GM-only on write. */
   nameHidden?: boolean;
+  /** False: the token gives its controller no sight (playerSightOnLitMap); absent is true. GM-only on write. */
+  visionEnabled?: boolean;
+  /** Players who see this obscured token unmasked; sent to nobody but the GM. See utils/tokenMask.ts. GM-only on write. */
+  revealedTo?: string[];
+  /** Never stored: what a player is sent in place of hit points they may not see; see utils/tokenMask.ts. */
+  down?: boolean;
 }
 
 /** One window of a flood ceiling: at most `limit` events in any `windowMs`. */
@@ -274,6 +281,14 @@ export const SOCKET_CEILINGS = {
   'map.change': gmEvent('map updates'),
   'atmosphere.effect.set': atmosphere,
   'atmosphere.audio.set': atmosphere,
+  'atmosphere.control': atmosphere,
+  // The queue (Mistwarden): a player's adds are held lower in services/nowPlaying.ts.
+  'atmosphere.queue': atmosphere,
+  // Any member's page: one report per track end, one per sound unlock, one
+  // state request per join or wake; far fewer than these at a real table.
+  'atmosphere.track.ended': { windows: [{ limit: 10, windowMs: 10 * SECOND }], refusal: 'Too many track reports at once.' },
+  'atmosphere.listening': { windows: [{ limit: 10, windowMs: 10 * SECOND }], refusal: 'Too many sound reports at once.' },
+  'atmosphere.state.request': { windows: [{ limit: 10, windowMs: 10 * SECOND }], refusal: 'Too many requests for the music at once. Wait a few seconds.' },
   'vibe.update': atmosphere,
   'spirit_layer.toggle': spiritLayer,
   'spirit_layer.style_change': spiritLayer,
@@ -580,7 +595,8 @@ export interface HandlerContext {
  * Send every connected member the map as they are allowed to see it: the GM
  * everything, each player only what their role, plane and sight permit. One
  * resync path for a map switch, a spirit-realm crossing, a lighting or
- * Global Illumination change, and a light, wall or door change on a lit map,
+ * Global Illumination change, a time of day that turns Global light off or
+ * back on, and a light, wall or door change on a lit map,
  * so a player is never left holding a token the server would no longer send
  * them, or missing one it now would. `players` leaves out the GM, who is
  * sent everything whatever the light.
@@ -599,14 +615,17 @@ export async function broadcastMapData(
   // map.changed puts every page onto the map it carries, so it only ever
   // carries the table's. Asked here, after the reads above, as well as by
   // each caller: a resend that passed its caller's check can still be under
-  // way when the GM switches maps, and would put the table back.
-  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } });
+  // way when the GM switches maps, and would put the table back. The time
+  // of day is read with it, the last read before sending, so a period
+  // switched meanwhile counts here (its own re-send follows).
+  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true, ...TIME_OF_DAY_SELECT } });
   if (campaign?.currentMapId !== map.id) return;
+  const globalLightNow = effectiveGlobalIllumination(map.globalIllumination, campaign);
   for (const s of stillInCampaign(members, campaignId)) {
     const member = s as unknown as AuthenticatedSocket;
     if (audience === 'players' && member.role === 'GM') continue;
     const spiritVisible = member.role === 'GM' ? true : member.userId ? (visibility.get(member.userId) ?? false) : false;
-    const mapData = filterMapData(map, member.role || 'PLAYER', spiritVisible, member.userId);
+    const mapData = filterMapData(map, member.role || 'PLAYER', spiritVisible, member.userId, globalLightNow);
     s.emit('map.changed', { mapId: map.id, mapData, spiritVisible });
   }
 }

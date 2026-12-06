@@ -209,17 +209,18 @@ describe('the Crop Avatar window on a small screen', () => {
     const { dialog, header, close, picture, buttons } = await parts();
 
     expect(dialog).toContain('max-h-[90dvh]');
-    expect(dialog).toContain('sm:p-6');
+    expect(dialog).toContain('sm:p-u24');
     expect(dialog).toContain('max-w-2xl');
-    expect(header).toContain('mb-6');
-    expect(close).toContain('touch-target');
+    expect(header).toContain('mb-u16');
+    // Drawn 36 px with its 44-px touch area around it, so the header row stays 32 px.
+    expect(close).toContain('touch-hit');
     // 90% of 360 is 324; less 118 for the padding, border and header leaves
     // 206, and the picture takes 204.
     expect(picture).toContain('w-[min(300px,calc(90dvh-7.5rem))]');
     // The buttons share one row, so the controls (44 + 12 + the hint + 12 +
     // 44) stay shorter than the picture.
     expect(buttons.split(' ')).toContain('flex');
-    expect(buttons).not.toContain('flex-col');
+    expect(buttons.split(' ')).not.toContain('flex-col');
   });
 
   it('keeps the picture and its controls within the height of a phone held upright', async () => {

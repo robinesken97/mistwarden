@@ -18,6 +18,7 @@ import {
   sheetNameFor,
 } from '../validators/game-systems';
 import { CreateCharacterSchema, UpdateCharacterSchema } from '../validators/characters';
+import { dropLinksOnMove, dropUnknownLinks, refuseUnknownLinks, withoutHiddenLinks } from '../services/itemLinks';
 import { TOKEN_IMAGE_NOT_A_TOKEN_PICTURE_MESSAGE, TokenSightRadiusSchema } from '../validators/tokens';
 import { broadcastToCampaign, emitCharacterUpdated, getSocketInstance } from '../websocket/utils';
 import { broadcastMapData } from '../websocket/shared';
@@ -31,6 +32,7 @@ import { readTokens, toJson, readJsonObject, sheetPortrait } from '../utils/pris
 import { extractCharacterHp, sameCharacterHp } from '../utils/characterHp';
 import { migrateLegacySheetFields } from '../utils/sheetFieldMigrations';
 import { withMapsLocked } from '../utils/mapTokens';
+import { reconcileSheetConditions, sameConditions, sheetConditions, tokensFollowSheetConditions } from '../utils/sheetConditions';
 import { systemsCompatible } from '../utils/gameSystemCompatibility';
 import { holdOwnerCreates } from '../utils/ownerLimit';
 import { getCharacterTemplate } from '../utils/character-templates';
@@ -278,6 +280,9 @@ router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response)
     // the character is created in. Anyone else's are not stored.
     const isGm = await isGmOf(userId, campaignId || null);
     if (!isGm) sheetData = sheetWithoutGmNotes(finalGameSystem ?? null, sheetData);
+    // Library links only to rows the creator is shown where the character goes;
+    // others (a character file from elsewhere) are dropped, the rows kept.
+    sheetData = await dropUnknownLinks(finalGameSystem ?? null, campaignId || null, { userId, isGm }, sheetData) as typeof sheetData;
 
     // Both halves in one transaction. Written separately, a failure between
     // them would produce exactly the state this fixes: a character carrying a
@@ -469,7 +474,9 @@ router.get('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     // Any campaign member (GM, player or spectator) can view characters in
     // the campaign, while the owner is still a member of it.
     if (character.campaignId && membership && (await ownerStillIn(character.userId, character.campaignId))) {
-      return res.status(200).json({ character: characterForReader(character, isGm) });
+      // A link to a hidden library item reaches only whom it is shown (services/itemLinks.ts).
+      const sent = isGm ? character : await withoutHiddenLinks(character.campaignId, character, userId);
+      return res.status(200).json({ character: characterForReader(sent, isGm) });
     }
 
     // Anyone else is answered as if it were not there.
@@ -741,6 +748,13 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       }
     }
 
+    // A library link the stored sheet does not have must be to a row the editor
+    // is shown, or a player could read a hidden item by linking to it.
+    if (data !== undefined) {
+      const linkRefusal = await refuseUnknownLinks(sheetSystem, character.campaignId, { userId, isGm }, sheetData, character.data);
+      if (linkRefusal) return res.status(400).json({ error: 'Validation Error', message: linkRefusal });
+    }
+
     const withCampaign = { campaign: { select: { id: true, name: true } } } as const;
     let updatedCharacter;
     if (loadedAt !== undefined) {
@@ -911,6 +925,25 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
         // The character update itself already succeeded and is what the user
         // asked for; a failure to repaint tokens must not fail the request.
         logger.error('Failed to sync tokens after character update', { err: error });
+      }
+    }
+
+    // Mistwarden, 2026-12-05: a change to the conditions the sheet records
+    // reaches every token coupled to it (utils/sheetConditions.ts), whoever
+    // saved, since the token's are a copy of the sheet's.
+    if (
+      data !== undefined &&
+      updatedCharacter.campaignId &&
+      !sameConditions(sheetConditions(sheetSystem, sheetAsRead(sheetSystem, character.data)), sheetConditions(sheetSystem, updatedCharacter.data))
+    ) {
+      try {
+        if ((await tokensFollowSheetConditions(updatedCharacter.id)).length > 0) {
+          tokensChanged = true;
+          campaignsWithChangedTokens.add(updatedCharacter.campaignId);
+        }
+      } catch (error) {
+        // The sheet is saved, as the token sync above.
+        logger.error('Failed to sync token conditions after character update', { err: error });
       }
     }
 
@@ -1214,7 +1247,10 @@ router.post('/:id/assign', authenticated, async (req: AuthenticatedRequest, res:
       const fromCampaignId = held?.campaignId ?? null;
       if (fromCampaignId && fromCampaignId !== campaignId) await removeFromMemberCharacters(tx, userId, fromCampaignId, id);
       await addToMemberCharacters(tx, userId, campaignId, id);
-      if (fromCampaignId !== campaignId) await clearGmNotes(tx, id);
+      if (fromCampaignId !== campaignId) {
+        await clearGmNotes(tx, id);
+        await dropLinksOnMove(tx, id, campaignId, { userId, isGm: membership.role === 'GM' });
+      }
       const updatedCharacter = await tx.character.update({
         where: { id },
         data: { campaignId },
@@ -1234,6 +1270,9 @@ router.post('/:id/assign', authenticated, async (req: AuthenticatedRequest, res:
     // Both campaigns' open pages follow: the one it left, and the one it joined.
     if (fromCampaignId && fromCampaignId !== campaignId) announceCharacter(fromCampaignId, 'character.unassigned', id, userId);
     announceCharacter(campaignId, 'character.assigned', id, userId);
+    // Mistwarden, 2026-12-05: tokens of it already on the campaign's maps
+    // and its sheet now share their conditions (utils/sheetConditions.ts).
+    await followTokensOnJoin(campaignId, id);
 
     return res.status(200).json({
       message: 'Character assigned to campaign successfully',
@@ -1247,6 +1286,21 @@ router.post('/:id/assign', authenticated, async (req: AuthenticatedRequest, res:
     });
   }
 });
+
+/**
+ * After a character joins a campaign: its sheet and any tokens of it already
+ * on the campaign's maps share their conditions, and a page showing one of
+ * them refetches its map. The character stays assigned if this fails.
+ */
+export async function followTokensOnJoin(campaignId: string, characterId: string): Promise<void> {
+  try {
+    if ((await reconcileSheetConditions(characterId)).length === 0) return;
+    broadcastToCampaign(campaignId, 'character.updated', { characterId, tokensChanged: true });
+    await resendInitiative(campaignId);
+  } catch (error) {
+    logger.error('Failed to share token conditions with a joining character', { err: error });
+  }
+}
 
 /**
  * POST /api/characters/:id/copy

@@ -52,7 +52,7 @@ let agent: ReturnType<typeof request.agent>;
 
 beforeAll(async () => {
   const u = await createTestUser({
-    email: `serve-ct-${Date.now()}@test.cozyvtt.local`,
+    email: `serve-ct-${Date.now()}@test.mistwarden.local`,
     displayName: 'Serve CT',
   });
   userId = u.id;

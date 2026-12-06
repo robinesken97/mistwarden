@@ -6,8 +6,8 @@
 // ============================================
 
 import { useCallback } from 'react';
-import { AlertTriangle, AlertCircle, HelpCircle, Loader2 } from 'lucide-react';
-import { Button, Modal } from '@/components/ui';
+import { AlertTriangle, AlertCircle, HelpCircle } from 'lucide-react';
+import { Button, Modal, type ButtonVariant } from '@/components/ui';
 
 export type ConfirmVariant = 'danger' | 'warning' | 'info';
 
@@ -32,25 +32,28 @@ interface ConfirmDialogProps {
   onCancel: () => void;
 }
 
+// The confirm is a <Button>: danger is its danger look, warning its primary
+// (the accent fill); info keeps the brand fill, which no Button variant has,
+// set over the primary's with ! so it wins whatever the stylesheet order.
+// The variant's icon sits in the title, 20 px, so the message runs the full
+// width from the same left edge as the title and the buttons.
 const VARIANT_CONFIG: Record<ConfirmVariant, {
   icon: React.ReactNode;
-  iconBg: string;
-  confirmClass: string;
+  button: ButtonVariant;
+  confirmClass?: string;
 }> = {
   danger: {
-    icon: <AlertTriangle className="w-6 h-6 text-danger-ink" aria-hidden="true" />,
-    iconBg: 'bg-danger/10',
-    confirmClass: 'bg-danger-fill hover:brightness-90 focus:ring-danger text-white',
+    icon: <AlertTriangle className="w-5 h-5 text-danger-ink" aria-hidden="true" />,
+    button: 'danger',
   },
   warning: {
-    icon: <AlertCircle className="w-6 h-6 text-accent-ink" aria-hidden="true" />,
-    iconBg: 'bg-warm-amber/10',
-    confirmClass: 'bg-accent hover:bg-accent-hover focus:ring-accent text-accent-text',
+    icon: <AlertCircle className="w-5 h-5 text-accent-ink" aria-hidden="true" />,
+    button: 'primary',
   },
   info: {
-    icon: <HelpCircle className="w-6 h-6 text-brand-ink" aria-hidden="true" />,
-    iconBg: 'bg-brand/10',
-    confirmClass: 'bg-brand hover:bg-brand-hover focus:ring-brand text-brand-text',
+    icon: <HelpCircle className="w-5 h-5 text-brand-ink" aria-hidden="true" />,
+    button: 'primary',
+    confirmClass: 'bg-brand! hover:bg-brand-hover! text-brand-text! focus:ring-brand!',
   },
 };
 
@@ -70,16 +73,18 @@ export default function ConfirmDialog({
     if (!isLoading) onCancel();
   }, [isLoading, onCancel]);
 
-  const { icon, iconBg, confirmClass } = VARIANT_CONFIG[variant];
+  const { icon, button, confirmClass } = VARIANT_CONFIG[variant];
 
   return (
     <Modal
       open={isOpen}
       onClose={handleCancel}
       title={title}
+      titleIcon={icon}
       size="sm"
       layer="overlay"
       closeDisabled={isLoading}
+      // Laid out by the footer's rule (DIALOG_ACTIONS): Cancel, then the confirm at the right.
       footer={
         <>
           <Button
@@ -90,33 +95,21 @@ export default function ConfirmDialog({
           >
             {cancelLabel}
           </Button>
-          <button
+          <Button
             type="button"
+            variant={button}
             onClick={onConfirm}
-            disabled={isLoading}
-            aria-busy={isLoading}
-            className={`px-4 py-2 rounded-cozy font-medium transition-[color,background-color,filter] duration-200
-                        focus:outline-hidden focus:ring-2 focus:ring-offset-2
-                        disabled:opacity-50 disabled:cursor-not-allowed
-                        flex items-center gap-2 ${confirmClass}`}
+            loading={isLoading}
+            className={confirmClass}
           >
-            {isLoading && (
-              <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-            )}
             {confirmLabel}
-          </button>
+          </Button>
         </>
       }
     >
-      <div className="flex items-start gap-4">
-        <div className={`p-2.5 rounded-full ${iconBg} shrink-0`} aria-hidden="true">
-          {icon}
-        </div>
-        {/* pt-3 centres the message's first 20 px line on the 44 px icon. */}
-        <div className="min-w-0 pt-3 space-y-3">
-          <p className="text-sm text-ink-secondary">{message}</p>
-          {children}
-        </div>
+      <div className="space-y-u12">
+        <p className="text-sm text-ink-secondary">{message}</p>
+        {children}
       </div>
     </Modal>
   );

@@ -136,12 +136,16 @@ services:
       AI_MODEL: ${AI_MODEL:-}
       AI_BASE_URL: ${AI_BASE_URL:-}
       AI_RATE_LIMIT: ${AI_RATE_LIMIT:-10}
+      # Mistwarden: YouTube videos as table music; off unless true (the frontend gets it too)
+      YOUTUBE_ENABLED: ${YOUTUBE_ENABLED:-false}
       # Upload limits
       MAX_MAP_SIZE_MB: ${MAX_MAP_SIZE_MB:-50}
       MAX_TOKEN_SIZE_MB: ${MAX_TOKEN_SIZE_MB:-5}
       MAX_AUDIO_SIZE_MB: ${MAX_AUDIO_SIZE_MB:-20}
       MAX_AVATAR_SIZE_MB: ${MAX_AVATAR_SIZE_MB:-2}
       MAX_DOCUMENT_SIZE_MB: ${MAX_DOCUMENT_SIZE_MB:-50}
+      # Longest side a map picture is kept at; larger ones are shrunk (Mistwarden)
+      MAP_PICTURE_MAX_SIDE: ${MAP_PICTURE_MAX_SIDE:-4096}
       # Read-only here: lets the backend warn at startup when the Nginx body
       # cap is smaller than the limits above (it is applied by the nginx service)
       NGINX_MAX_BODY_SIZE: ${NGINX_MAX_BODY_SIZE:-55M}
@@ -150,6 +154,7 @@ services:
       ASSET_UPLOAD_RATE_LIMIT: ${ASSET_UPLOAD_RATE_LIMIT:-30}
       ASSET_ZIP_IMPORT_RATE_LIMIT: ${ASSET_ZIP_IMPORT_RATE_LIMIT:-10}
       ASSET_ZIP_MAX_MB: ${ASSET_ZIP_MAX_MB:-500}
+      CAMPAIGN_ARCHIVE_MAX_MB: ${CAMPAIGN_ARCHIVE_MAX_MB:-500}
       ASSET_ZIP_MAX_FILES: ${ASSET_ZIP_MAX_FILES:-5000}
       ASSET_ZIP_MAX_UNPACKED_MB: ${ASSET_ZIP_MAX_UNPACKED_MB:-2048}
       CAMPAIGN_ARCHIVE_RATE_LIMIT: ${CAMPAIGN_ARCHIVE_RATE_LIMIT:-20}
@@ -212,12 +217,17 @@ services:
       - NET_BIND_SERVICE
     # It only serves the built app, so its files are read-only, apart from
     # nginx's pid file and scratch folders, held in memory: nothing large
-    # passes through it.
+    # passes through it. Its site settings are rendered into
+    # /etc/nginx/conf.d as it starts (Mistwarden: for YOUTUBE_ENABLED).
     read_only: true
     tmpfs:
       - /run
       - /var/cache/nginx
       - /tmp
+      - /etc/nginx/conf.d
+    environment:
+      # Mistwarden: lets the page's security policy allow the YouTube player; the same switch as the backend's
+      YOUTUBE_ENABLED: ${YOUTUBE_ENABLED:-false}
     depends_on:
       - backend
     expose:

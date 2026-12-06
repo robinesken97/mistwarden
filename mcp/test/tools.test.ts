@@ -6,10 +6,12 @@ import os from 'node:os';
 import path from 'node:path';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { z } from 'zod';
 import type { Settings } from '../src/config.ts';
 import { inMap, Manifest } from '../src/guards.ts';
 import { Api } from '../src/http.ts';
 import { registerTools } from '../src/tools.ts';
+import { gridPng } from './png.ts';
 
 const C = '11111111-2222-4333-8444-555555555555';
 const MAP = '66666666-7777-4888-9999-000000000000';
@@ -45,14 +47,22 @@ function harness(switches: Partial<Settings> = {}, extra: Record<string, Route> 
   const calls: Array<{ route: string; body?: Record<string, unknown> }> = [];
   const fetchImpl = (async (url: string, init?: RequestInit) => {
     const route = `${init?.method} ${new URL(url).pathname}`;
-    const body = typeof init?.body === 'string' ? (JSON.parse(init.body) as Record<string, unknown>) : undefined;
+    const body = typeof init?.body === 'string' ? (JSON.parse(init.body) as Record<string, unknown>)
+      // A form's text fields (the file left out).
+      : init?.body instanceof FormData ? Object.fromEntries([...init.body].filter(([, v]) => typeof v === 'string')) : undefined;
     calls.push({ route, body });
     const answer = routes[route] as Route | undefined;
-    return new Response(JSON.stringify(answer !== undefined ? answer(body) : { message: `no route ${route}` }), { status: answer !== undefined ? 200 : 404, headers: { 'content-type': 'application/json' } });
+    const answered = answer?.(body);
+    // A route may answer with its own Response, a refusal for one.
+    if (answered instanceof Response) return answered;
+    return new Response(JSON.stringify(answer !== undefined ? answered : { message: `no route ${route}` }), { status: answer !== undefined ? 200 : 404, headers: { 'content-type': 'application/json' } });
   }) as typeof fetch;
 
   const handlers = new Map<string, (args: unknown) => Promise<{ content: Array<{ text: string }>; isError?: boolean }>>();
-  const server = { registerTool: (name: string, _meta: unknown, fn: never) => handlers.set(name, fn) } as unknown as McpServer;
+  const inputs = new Map<string, z.ZodRawShape>();
+  const server = {
+    registerTool: (name: string, meta: { inputSchema: z.ZodRawShape }, fn: never) => { inputs.set(name, meta.inputSchema); handlers.set(name, fn); },
+  } as unknown as McpServer;
   const settings: Settings = {
     sessionFile: path.join(dir, 'session.json'), stateDir: dir, backupDir: path.join(dir, 'backups'), fileRoot: path.join(dir, 'files'),
     allowAnyEdit: false, playerVisible: false, coGm: false, backupMaxAgeHours: 6, ...switches,
@@ -65,16 +75,18 @@ function harness(switches: Partial<Settings> = {}, extra: Record<string, Route> 
     return { isError: !!r.isError, text: r.content[0].text };
   };
   const sent = (route: string) => calls.filter((c) => c.route === route);
-  return { names, call, sent };
+  /** A tool's arguments as the MCP client's call is checked against its schema, unknown keys dropped. */
+  const parsed = (name: string, args: Record<string, unknown>) => z.object(inputs.get(name)!).parse(args);
+  return { names, call, sent, parsed };
 }
 
-const TABLE_TOOLS = ['send_chat', 'send_whisper', 'start_combat', 'next_turn', 'roll_initiative', 'set_vibe', 'start_session', 'end_session', 'update_campaign'];
+const TABLE_TOOLS = ['send_chat', 'send_whisper', 'start_combat', 'next_turn', 'roll_initiative', 'set_vibe', 'queue_music', 'start_session', 'end_session', 'update_campaign'];
 
 describe('switches', () => {
   it('registers no table tool without co-GM or player-visible; reading and secret rolls are always there', () => {
     const { names } = harness();
     for (const t of TABLE_TOOLS) expect(names).not.toContain(t);
-    for (const t of ['roll_dice', 'get_initiative', 'get_messages', 'list_sessions', 'read_file', 'import_creatures_markdown']) expect(names).toContain(t);
+    for (const t of ['roll_dice', 'get_initiative', 'get_music_queue', 'get_messages', 'list_sessions', 'read_file', 'import_creatures_markdown']) expect(names).toContain(t);
     expect(new Set(names).size).toBe(names.length);
     for (const switches of [{ coGm: true }, { playerVisible: true }]) {
       const on = harness(switches).names;
@@ -89,6 +101,26 @@ describe('switches', () => {
     expect(pub.text).toMatch(/whole table/);
     expect((await h.call('roll_dice', { campaignId: C, expression: '1d20', secret: true })).isError).toBe(false);
     expect(h.sent(`POST /api/campaigns/${C}/dice-rolls`).map((c) => c.body?.secret)).toEqual([true]);
+  });
+});
+
+describe('queue_music', () => {
+  const refusal = () => new Response(JSON.stringify({ error: 'Validation Error', message: 'YouTube is switched off on this server' }), { status: 400, headers: { 'content-type': 'application/json' } });
+
+  it('is a table tool, and passes on the server refusing a video while YouTube is off', async () => {
+    expect(harness().names).not.toContain('queue_music');
+    const h = harness({ coGm: true }, { [`POST /api/campaigns/${C}/atmosphere/queue`]: refusal });
+    const r = await h.call('queue_music', { campaignId: C, videoId: 'abcdefghijk', title: 'Rain' });
+    expect(r.isError).toBe(true);
+    expect(r.text).toMatch(/YouTube is switched off/);
+    expect(h.sent(`POST /api/campaigns/${C}/atmosphere/queue`).map((c) => c.body)).toEqual([{ videoId: 'abcdefghijk', title: 'Rain' }]);
+  });
+
+  it('refuses neither or both of a file and a video before asking the server', async () => {
+    const h = harness({ playerVisible: true });
+    expect((await h.call('queue_music', { campaignId: C })).isError).toBe(true);
+    expect((await h.call('queue_music', { campaignId: C, videoId: 'abcdefghijk', audioAssetId: TOKEN })).isError).toBe(true);
+    expect(h.sent(`POST /api/campaigns/${C}/atmosphere/queue`)).toEqual([]);
   });
 });
 
@@ -148,6 +180,30 @@ describe('instance imports', () => {
       [true, '### Thrumwing Drake\n'],
       [false, '### Thrumwing Drake\n'],
     ]);
+  });
+});
+
+describe('items', () => {
+  const CHAR = 'cccccccc-0000-4000-8000-000000000009';
+  const ITEM = 'eeeeeeee-0000-4000-8000-000000000001';
+  const give = { [`POST /api/campaigns/${C}/characters/${CHAR}/inventory`]: () => ({ message: 'Item given', added: true, quantity: 2, character: { data: {} } }) };
+
+  it('gives an item only in co-GM mode, without echoing the sheet', async () => {
+    const off = harness({}, give);
+    expect((await off.call('give_item', { campaignId: C, characterId: CHAR, itemId: ITEM, quantity: 2 })).text).toMatch(/MISTWARDEN_MCP_COGM/);
+    expect(off.sent(`POST /api/campaigns/${C}/characters/${CHAR}/inventory`)).toEqual([]);
+    const on = harness({ coGm: true }, give);
+    const r = await on.call('give_item', { campaignId: C, characterId: CHAR, itemId: ITEM, quantity: 2 });
+    expect(JSON.parse(r.text)).toEqual({ message: 'Item given', added: true, quantity: 2 });
+    expect(on.sent(`POST /api/campaigns/${C}/characters/${CHAR}/inventory`)[0].body).toEqual({ itemId: ITEM, quantity: 2 });
+  });
+
+  it('imports items as a dry run unless asked otherwise', async () => {
+    await mkdir(path.join(dir, 'files'));
+    await writeFile(path.join(dir, 'files', 'gear.md'), '## Reed Rope\n');
+    const h = harness({}, { 'POST /api/items/import-markdown': (b) => ({ dryRun: b?.dryRun, rows: [] }) });
+    await h.call('import_items_markdown', { path: 'gear.md', sourceTag: 'mcp-test' });
+    expect(h.sent('POST /api/items/import-markdown').map((c) => c.body?.dryRun)).toEqual([true]);
   });
 });
 
@@ -274,6 +330,17 @@ describe('place_creature and useCreatureSize', () => {
   });
 });
 
+describe('update_campaign and the time of day', () => {
+  it("keeps a period's lights decide through the tool's schema and sends it", async () => {
+    const h = harness({ coGm: true }, { [`PUT /api/campaigns/${C}`]: (b) => ({ campaign: { id: C, ...b } }) });
+    const periods = [{ name: 'day', hue: '#FFFFFF', filter: '' }, { name: 'dark', hue: '#1A1A2E', filter: '', picture: 'night', lightsDecide: true }];
+    const args = h.parsed('update_campaign', { campaignId: C, vibeSettings: { periods } });
+    expect((args.vibeSettings as { periods: Array<{ lightsDecide?: boolean }> }).periods.map((p) => p.lightsDecide)).toEqual([undefined, true]);
+    await h.call('update_campaign', args);
+    expect((h.sent(`PUT /api/campaigns/${C}`)[0].body?.vibeSettings as { periods: unknown[] }).periods).toEqual(periods);
+  });
+});
+
 describe('update_map_settings and the grid look', () => {
   it("sends the look and answers with it", async () => {
     const look = { gridColor: '#ffffff', gridOpacity: 0.6, gridLineWidth: 1 };
@@ -285,5 +352,198 @@ describe('update_map_settings and the grid look', () => {
     expect(r.isError).toBe(false);
     expect(h.sent(`PUT /api/campaigns/${C}/maps/${MAP}`)[0].body).toEqual(look);
     expect(JSON.parse(r.text).gridLook).toEqual(look);
+  });
+});
+
+describe('night pictures', () => {
+  const NIGHT = 'dddddddd-0000-4000-8000-000000000001';
+
+  it('create_map_from_image refuses a night picture of another size before uploading anything', async () => {
+    const h = harness();
+    await mkdir(path.join(dir, 'files'));
+    await writeFile(path.join(dir, 'files', 'day.png'), gridPng(200, 100));
+    await writeFile(path.join(dir, 'files', 'night.png'), gridPng(200, 120));
+    const r = await h.call('create_map_from_image', { campaignId: C, path: 'day.png', nightPath: 'night.png', name: 'Yard', gridPx: 50 });
+    expect(r.isError).toBe(true);
+    expect(r.text).toMatch(/200 x 120 pixels, the picture 200 x 100/);
+    expect(h.sent('POST /api/assets/upload')).toEqual([]);
+  });
+
+  it('create_map_from_image uploads both and names the night picture on the map', async () => {
+    let uploads = 0;
+    const h = harness({}, {
+      'POST /api/assets/upload': () => ({ asset: { id: uploads++ === 0 ? MAP : NIGHT } }),
+      'GET /api/config': () => ({ mapPictureMaxSide: 4096 }),
+      [`POST /api/campaigns/${C}/maps`]: (b) => ({ map: { id: MAP, name: b?.name, width: b?.width, height: b?.height, gridSize: b?.gridSize, nightImageUrl: b?.nightImageUrl } }),
+    });
+    await mkdir(path.join(dir, 'files'));
+    await writeFile(path.join(dir, 'files', 'day.png'), gridPng(200, 100));
+    await writeFile(path.join(dir, 'files', 'night.png'), gridPng(200, 100));
+    const r = await h.call('create_map_from_image', { campaignId: C, path: 'day.png', nightPath: 'night.png', name: 'Yard', gridPx: 50 });
+    expect(r.isError).toBe(false);
+    expect(h.sent(`POST /api/campaigns/${C}/maps`)[0].body).toMatchObject({ imageUrl: MAP, nightImageUrl: NIGHT });
+    expect(JSON.parse(r.text).hasNightPicture).toBe(true);
+  });
+
+  it('update_map_settings uploads a night picture, or removes it with null', async () => {
+    const h = harness({ playerVisible: true }, {
+      'POST /api/assets/upload': () => ({ asset: { id: NIGHT } }),
+      [`PUT /api/campaigns/${C}/maps/${MAP}`]: (b) => ({ map: { id: MAP, name: 'Crypt', width: 10, height: 10, gridSize: 50, ...b } }),
+    });
+    await (await Manifest.load(dir, C)).add('map', [MAP]);
+    await mkdir(path.join(dir, 'files'));
+    await writeFile(path.join(dir, 'files', 'night.png'), gridPng(500, 500));
+    const set = await h.call('update_map_settings', { campaignId: C, mapId: MAP, nightPicturePath: 'night.png' });
+    expect(JSON.parse(set.text).hasNightPicture).toBe(true);
+    const off = await h.call('update_map_settings', { campaignId: C, mapId: MAP, nightPicturePath: null });
+    expect(JSON.parse(off.text).hasNightPicture).toBe(false);
+    expect(h.sent(`PUT /api/campaigns/${C}/maps/${MAP}`).map((c) => c.body)).toEqual([{ nightImageUrl: NIGHT }, { nightImageUrl: null }]);
+  });
+});
+
+describe('token picture framing', () => {
+  const PICTURE = 'cccccccc-0000-4000-8000-000000000001';
+  const framing = { focusX: 0.3, focusY: 0.2, zoom: 2 };
+
+  it('set_token_framing sends the framing and answers the saved one', async () => {
+    const h = harness({}, {
+      [`PATCH /api/assets/${PICTURE}/framing`]: (b) => ({ asset: { id: PICTURE, name: 'Rat', ...b } }),
+    });
+    const r = await h.call('set_token_framing', { assetId: PICTURE, ...framing });
+    expect(r.isError).toBe(false);
+    expect(h.sent(`PATCH /api/assets/${PICTURE}/framing`)[0].body).toEqual(framing);
+    expect(JSON.parse(r.text)).toEqual({ assetId: PICTURE, name: 'Rat', ...framing });
+  });
+
+  it("set_token_framing passes on the server's refusal", async () => {
+    const h = harness();
+    const r = await h.call('set_token_framing', { assetId: PICTURE, ...framing });
+    expect(r.isError).toBe(true);
+  });
+
+  it('list_tokens gives each picture its asset id and framing, and null for a token with none', async () => {
+    const pictured = { ...token, id: 'aaaaaaaa-0000-4000-8000-000000000002', name: 'Fox', imageUrl: `/api/assets/tokens/${PICTURE}` };
+    const h = harness({}, {
+      [`GET /api/campaigns/${C}/maps/${MAP}`]: () => ({ map: { id: MAP, name: 'Crypt', width: 10, height: 10, gridSize: 50, tokens: [token, pictured] } }),
+      'GET /api/assets/framing': () => ({ framings: { [PICTURE]: framing } }),
+    });
+    const tokens = JSON.parse((await h.call('list_tokens', { campaignId: C, mapId: MAP })).text);
+    expect(tokens.map((t: { picture: unknown }) => t.picture)).toEqual([null, { assetId: PICTURE, ...framing }]);
+    expect(h.sent('GET /api/assets/framing')).toHaveLength(1);
+  });
+});
+
+// Mistwarden, 2026-12-05: folders for scenes and notes.
+describe('folders', () => {
+  const NOTE = 'eeeeeeee-0000-4000-8000-000000000001';
+  const OTHER = 'eeeeeeee-0000-4000-8000-000000000002';
+  const row = (id: string, name: string, folder: string | null, isTemplate = false) => ({ id, name, width: 10, height: 10, gridSize: 50, folder, isTemplate });
+
+  it('lists maps with their folder and place in it, counting scenes and templates apart', async () => {
+    const h = harness({}, {
+      [`GET /api/campaigns/${C}/maps`]: () => ({ maps: [
+        row(MAP, 'Crypt', null), row(TOKEN, 'Inn', 'Act I'), row(DOOR, 'Mill', 'Act I'), row(WALL, 'Ruin', 'Act I', true),
+      ] }),
+    });
+    const listed = JSON.parse((await h.call('list_maps', { campaignId: C })).text) as Array<{ folder: string | null; position: number }>;
+    expect(listed.map((m) => [m.folder, m.position])).toEqual([[null, 0], ['Act I', 0], ['Act I', 1], ['Act I', 0]]);
+  });
+
+  it('lists notes with their folder and place in it, without the stored index', async () => {
+    const h = harness({}, {
+      [`GET /api/campaigns/${C}/notes`]: () => ({ notes: [
+        { id: NOTE, title: 'Rumours', updatedAt: 'x', folder: null, sortIndex: null },
+        { id: OTHER, title: 'Inn keeper', updatedAt: 'x', folder: 'People', sortIndex: 4 },
+      ] }),
+    });
+    const listed = JSON.parse((await h.call('list_notes', { campaignId: C })).text);
+    expect(listed).toEqual([
+      { id: NOTE, title: 'Rumours', updatedAt: 'x', folder: null, position: 0, createdByThisServer: false },
+      { id: OTHER, title: 'Inn keeper', updatedAt: 'x', folder: 'People', position: 0, createdByThisServer: false },
+    ]);
+  });
+
+  it('sends folder and position when creating and moving a note, and leaves them out otherwise', async () => {
+    const h = harness({}, {
+      [`GET /api/campaigns/${C}/notes`]: () => ({ notes: [] }),
+      [`POST /api/campaigns/${C}/notes`]: (b) => ({ note: { id: NOTE, title: b?.title, folder: b?.folder ?? null } }),
+      [`PUT /api/campaigns/${C}/notes/${NOTE}`]: (b) => ({ note: { id: NOTE, title: 'Rumours', updatedAt: 'x', folder: b?.folder ?? null } }),
+    });
+    const made = JSON.parse((await h.call('create_note', { campaignId: C, title: 'Rumours', markdown: '', folder: 'Act I/Town', position: 0 })).text);
+    expect(made.folder).toBe('Act I/Town');
+    expect(h.sent(`POST /api/campaigns/${C}/notes`)[0].body).toEqual({ title: 'Rumours', content: '', folder: 'Act I/Town', position: 0 });
+    await h.call('update_note', { campaignId: C, noteId: NOTE, folder: null });
+    await h.call('update_note', { campaignId: C, noteId: NOTE, markdown: 'more' });
+    expect(h.sent(`PUT /api/campaigns/${C}/notes/${NOTE}`).map((c) => c.body)).toEqual([{ folder: null }, { content: 'more' }]);
+  });
+
+  it('files a map through update_map_settings and a copy through duplicate_scene', async () => {
+    const h = harness({}, {
+      [`PUT /api/campaigns/${C}/maps/${MAP}`]: (b) => ({ map: { ...row(MAP, 'Crypt', null), ...b } }),
+      [`POST /api/campaigns/${C}/maps/${MAP}/duplicate`]: (b) => ({ map: { ...row(TOKEN, 'Crypt (copy)', null), folder: b?.folder, tokens: [], wallSegments: [], lights: [] } }),
+    });
+    await (await Manifest.load(dir, C)).add('map', [MAP]);
+    // MAP is the map players see; filing it still needs the player-visible switch, as every change to it does.
+    expect((await h.call('update_map_settings', { campaignId: C, mapId: MAP, folder: 'Act I' })).isError).toBe(true);
+    const on = harness({ playerVisible: true }, {
+      [`PUT /api/campaigns/${C}/maps/${MAP}`]: (b) => ({ map: { ...row(MAP, 'Crypt', null), ...b } }),
+    });
+    const filed = JSON.parse((await on.call('update_map_settings', { campaignId: C, mapId: MAP, folder: 'Act I', position: 2 })).text);
+    expect(on.sent(`PUT /api/campaigns/${C}/maps/${MAP}`)[0].body).toEqual({ folder: 'Act I', position: 2 });
+    expect(filed.folder).toBe('Act I');
+    const copy = JSON.parse((await h.call('duplicate_scene', { campaignId: C, mapId: MAP, folder: 'Act II' })).text);
+    expect(h.sent(`POST /api/campaigns/${C}/maps/${MAP}/duplicate`)[0].body).toEqual({ folder: 'Act II' });
+    expect(copy.folder).toBe('Act II');
+  });
+
+  // Mistwarden, 2026-12-05: pinned scenes.
+  it('lists whether each map is pinned, and pins one through update_map_settings', async () => {
+    const h = harness({ playerVisible: true }, {
+      [`GET /api/campaigns/${C}/maps`]: () => ({ maps: [
+        { ...row(MAP, 'Crypt', null), pinnedAt: '2026-12-05T12:00:00.000Z' }, row(TOKEN, 'Inn', null),
+      ] }),
+      [`PUT /api/campaigns/${C}/maps/${MAP}`]: (b) => ({ map: { ...row(MAP, 'Crypt', null), pinnedAt: b?.pinned ? '2026-12-05T12:00:00.000Z' : null } }),
+    });
+    const listed = JSON.parse((await h.call('list_maps', { campaignId: C })).text) as Array<{ pinned: boolean }>;
+    expect(listed.map((m) => m.pinned)).toEqual([true, false]);
+    await (await Manifest.load(dir, C)).add('map', [MAP]);
+    const unpinned = JSON.parse((await h.call('update_map_settings', { campaignId: C, mapId: MAP, pinned: false })).text);
+    expect(h.sent(`PUT /api/campaigns/${C}/maps/${MAP}`)[0].body).toEqual({ pinned: false });
+    expect(unpinned.pinned).toBe(false);
+    expect(JSON.parse((await h.call('update_map_settings', { campaignId: C, mapId: MAP, pinned: true })).text).pinned).toBe(true);
+  });
+
+  it('sends folder and position as form fields with a Universal VTT import', async () => {
+    await mkdir(path.join(dir, 'files'), { recursive: true });
+    await writeFile(path.join(dir, 'files', 'cellar.dd2vtt'), '{}');
+    const h = harness({}, {
+      [`POST /api/campaigns/${C}/maps/import-uvtt`]: () => ({ map: row(MAP, 'cellar', 'Act I'), wallCount: 0, portalCount: 0, lightCount: 0 }),
+    });
+    expect((await h.call('import_uvtt', { campaignId: C, path: 'cellar.dd2vtt', folder: null, position: 1 })).isError).toBe(false);
+    expect(h.sent(`POST /api/campaigns/${C}/maps/import-uvtt`)[0].body).toMatchObject({ name: 'cellar', folder: '', position: '1' });
+  });
+});
+
+describe('token vision on or off', () => {
+  it('reports it on list_tokens and get_map, on unless the token says false', async () => {
+    const blind = { ...token, id: 'aaaaaaaa-0000-4000-8000-000000000002', name: 'Owl', visionEnabled: false };
+    const h = harness({}, {
+      [`GET /api/campaigns/${C}/maps/${MAP}`]: () => ({ map: { id: MAP, name: 'Crypt', width: 10, height: 10, gridSize: 50, tokens: [token, blind] } }),
+    });
+    const listed = JSON.parse((await h.call('list_tokens', { campaignId: C, mapId: MAP })).text) as Array<{ name: string; visionEnabled: boolean }>;
+    expect(listed.map((t) => [t.name, t.visionEnabled])).toEqual([['Rat', true], ['Owl', false]]);
+    const map = JSON.parse((await h.call('get_map', { campaignId: C, mapId: MAP })).text) as { tokens: Array<{ name: string; visionEnabled: boolean }> };
+    expect(map.tokens.map((t) => [t.name, t.visionEnabled])).toEqual([['Rat', true], ['Owl', false]]);
+  });
+
+  it('sends it with update_token and update_tokens; co-GM mode may not change it, as with darkvision', async () => {
+    const h = harness({ allowAnyEdit: true, playerVisible: true });
+    expect((await h.call('update_token', { campaignId: C, mapId: MAP, tokenId: TOKEN, visionEnabled: false })).isError).toBe(false);
+    expect((await h.call('update_tokens', { campaignId: C, mapId: MAP, changes: [{ tokenId: TOKEN, visionEnabled: true }] })).isError).toBe(false);
+    expect(h.sent(`PUT /api/campaigns/${C}/maps/${MAP}/tokens/${TOKEN}`).map((c) => c.body)).toEqual([{ visionEnabled: false }, { visionEnabled: true }]);
+
+    const coGm = harness({ coGm: true });
+    expect((await coGm.call('update_token', { campaignId: C, mapId: MAP, tokenId: TOKEN, visionEnabled: false })).text).toMatch(/not created by this MCP server/);
+    expect(coGm.sent(`PUT /api/campaigns/${C}/maps/${MAP}/tokens/${TOKEN}`)).toEqual([]);
   });
 });

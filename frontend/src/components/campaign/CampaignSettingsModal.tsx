@@ -1,3 +1,4 @@
+// Modified for Mistwarden on 2026-12-04: campaign archives are exported as .mistwarden; .cozyvtt still imports.
 // ============================================
 // CampaignSettingsModal
 // GM-only slide-over panel for campaign settings
@@ -384,7 +385,7 @@ export default function CampaignSettingsModal({
       const outcome = await api.downloadCampaignExport(
         campaign.id,
         { includeAudio: exportIncludeAudio },
-        `${safeName}-export.cozyvtt`
+        `${safeName}-export.mistwarden`
       );
       if (outcome === 'saved') showToast('Campaign exported successfully', 'success');
     } catch (err) {
@@ -478,7 +479,7 @@ export default function CampaignSettingsModal({
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   maxLength={CAMPAIGN_LIMITS.maxNameLength}
-                  className="input-cozy w-full"
+                  className="input-field w-full"
                   placeholder="My Campaign"
                 />
               </div>
@@ -496,7 +497,7 @@ export default function CampaignSettingsModal({
                   onChange={(e) => setDescription(e.target.value)}
                   rows={4}
                   maxLength={CAMPAIGN_LIMITS.maxDescriptionLength}
-                  className="input-cozy w-full resize-none"
+                  className="input-field w-full resize-none"
                   placeholder="Describe your campaign…"
                 />
                 <p className="mt-1 text-xs text-warm-gray text-right">
@@ -560,7 +561,7 @@ export default function CampaignSettingsModal({
                   Export Campaign
                 </div>
                 <p className="text-xs text-warm-gray">
-                  Download a <span className="font-mono">.cozyvtt</span> archive containing maps, creatures,
+                  Download a <span className="font-mono">.mistwarden</span> archive containing maps, creatures,
                   token templates, and all associated assets. Character data is not included for privacy.
                 </p>
 
@@ -603,7 +604,7 @@ export default function CampaignSettingsModal({
                     Practice campaign
                   </div>
                   <p className="text-xs text-warm-gray">
-                    Puts the map, tokens, fog, notes and gallery back as they were. Members and their characters stay.
+                    Puts the scenes, tokens, fog, notes, gallery, past sessions, token templates, campaign items and spells, atmosphere, handbook, chat, dice log and initiative order back as they were. Members and their characters stay. Invite a second account first, and the reset gives that player tokens, a picture and a whisper to try.
                   </p>
                   <Button
                     type="button"
@@ -663,7 +664,7 @@ export default function CampaignSettingsModal({
                         const v = Math.max(1, Math.min(300, Number(e.target.value)));
                         setChatCooldownSeconds(v);
                       }}
-                      className="input-cozy w-28"
+                      className="input-field w-28"
                     />
                     <span className="text-sm text-warm-gray">
                       {chatCooldownSeconds === 1
@@ -772,7 +773,7 @@ export default function CampaignSettingsModal({
                               const role = roleChoice(e.target.value);
                               if (role) void handleChangeRole(membership, role);
                             }}
-                            className="touch-target rounded-cozy border border-ink-muted/30 bg-paper/80 px-2 py-1 text-xs font-medium text-ink focus:outline-hidden focus:ring-2 focus:ring-brand aria-disabled:opacity-60"
+                            className="touch-target rounded-ui border border-ink-muted/30 bg-paper/80 px-2 py-1 text-xs font-medium text-ink focus:outline-hidden focus:ring-2 focus:ring-brand aria-disabled:opacity-60"
                           >
                             {ROLE_CHOICES.map((role) => (
                               <option key={role} value={role}>{CAMPAIGN_ROLE_LABEL[role]}</option>
@@ -908,7 +909,7 @@ export default function CampaignSettingsModal({
                       type="text"
                       value={deleteConfirmName}
                       onChange={(e) => setDeleteConfirmName(e.target.value)}
-                      className="input-cozy w-full border-danger/30 focus:border-danger/60 focus:ring-danger/20"
+                      className="input-field w-full border-danger/30 focus:border-danger/60 focus:ring-danger/20"
                       placeholder={campaign.name}
                       autoComplete="off"
                     />
@@ -966,7 +967,7 @@ export default function CampaignSettingsModal({
       <ConfirmDialog
         isOpen={showResetConfirm}
         title="Reset practice campaign"
-        message={`Reset "${campaign.name}"? Its maps, tokens, drawings, spell areas, notes, gallery and initiative order start over, and the dice history is cleared. Members and their characters stay.`}
+        message={`Reset "${campaign.name}"? Its scenes, tokens, drawings, spell areas, notes, gallery, past sessions, token templates, campaign items and spells, atmosphere, chat, dice log and initiative order start over (the chat's messages are deleted), and the handbook's text is put back. Members and their characters stay; a session still open stays too.`}
         confirmLabel="Reset"
         cancelLabel="Cancel"
         variant="danger"

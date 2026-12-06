@@ -22,7 +22,7 @@ let mapId: string;
 let tokenId: string;
 
 beforeAll(async () => {
-  const gm = await prisma.user.create({ data: { email: `move-id-dm-${runId}@test.cozyvtt.local`, passwordHash: 'x', displayName: 'Move Id GM' } });
+  const gm = await prisma.user.create({ data: { email: `move-id-dm-${runId}@test.mistwarden.local`, passwordHash: 'x', displayName: 'Move Id GM' } });
   gmId = gm.id;
   campaignId = (await prisma.campaign.create({ data: { name: `Move Id ${runId}`, ownerId: gmId, vibeSettings: {}, status: 'ACTIVE' } })).id;
   await prisma.campaignMembership.create({ data: { userId: gmId, campaignId, role: 'GM', characterIds: [] } });

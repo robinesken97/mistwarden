@@ -132,7 +132,7 @@ export default function ActionSheet({ open, title, items, onClose, subtitle, lea
         onKeyDown={(event) => { if (event.key === 'Enter' && event.repeat) event.preventDefault(); }}
       >
         <motion.div {...motionProps} className={cn('flex flex-col gap-2', sideways ? 'h-full justify-end' : 'max-h-[calc(100dvh-1rem)]')}>
-          <div className={cn('flex min-h-0 flex-col overflow-hidden rounded-cozy-lg border border-brand/20 bg-surface-light shadow-2xl', open && 'pointer-events-auto')}>
+          <div className={cn('flex min-h-0 flex-col overflow-hidden rounded-ui-lg border border-brand/20 bg-surface-light shadow-2xl', open && 'pointer-events-auto')}>
             <div className="flex shrink-0 items-center gap-3 border-b border-ink/10 px-4 py-3">
               {leading}
               <div className="min-w-0 flex-1">
@@ -175,7 +175,7 @@ export default function ActionSheet({ open, title, items, onClose, subtitle, lea
           <button
             type="button"
             onClick={onClose}
-            className={cn('min-h-13 shrink-0 rounded-cozy-lg border border-brand/20 bg-surface-light text-base font-semibold text-ink shadow-2xl transition-colors hover:bg-ink/5 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand', open && 'pointer-events-auto')}
+            className={cn('min-h-13 shrink-0 rounded-ui-lg border border-brand/20 bg-surface-light text-base font-semibold text-ink shadow-2xl transition-colors hover:bg-ink/5 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand', open && 'pointer-events-auto')}
           >
             Cancel
           </button>

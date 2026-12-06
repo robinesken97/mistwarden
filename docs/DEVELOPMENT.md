@@ -1,6 +1,6 @@
-# CozyVTT — Development Setup
+# Mistwarden — Development Setup
 
-This guide covers everything you need to run CozyVTT locally **for development work** — hot reload, exposed ports for debugging, source-mounted volumes.
+This guide covers everything you need to run Mistwarden locally **for development work** — hot reload, exposed ports for debugging, source-mounted volumes.
 
 > 🚨 **Looking to deploy a production instance?** You're in the wrong file. See **[DEPLOYMENT.md](./DEPLOYMENT.md)** for the production setup guide (hardened Docker stack, Nginx reverse proxy, SSL/TLS, backups). Deploying the dev stack to a public-facing server is a security risk — it exposes the database port and runs services with hot-reload tooling and verbose logging.
 
@@ -43,7 +43,7 @@ cozyvtt/
 │   │   ├── game-systems/  The GameSystem enum, re-exported from Prisma
 │   │   ├── middleware/     Auth and role guards, the sign-in and other limiters, upload checks
 │   │   ├── routes/        Express route handlers
-│   │   ├── scripts/       Scripts run by hand: data migrations, checks, the SRD creature seed
+│   │   ├── scripts/       Scripts run by hand: data migrations, checks, the SRD creature seed, the starter music import
 │   │   ├── services/      Business logic layer
 │   │   ├── types/         Shared TypeScript types
 │   │   ├── utils/         Helpers (dice parser, asset URLs, etc.)
@@ -73,6 +73,7 @@ cozyvtt/
 │   │   ├── types/         TypeScript type definitions
 │   │   └── utils/         Client-side helpers
 │   ├── e2e/               Playwright smoke tests against a running instance
+│   ├── scripts/           The panel geometry sweep (Playwright, run by hand)
 │   └── public/            Static assets
 │
 ├── .github/               The CI workflow, Dependabot's settings and the issue templates
@@ -115,7 +116,8 @@ Copy `backend/.env.example` to `backend/.env` and fill in the values.
 | `AI_MODEL` | For `openai` | `claude-opus-5-5` | The model to ask |
 | `AI_BASE_URL` | For `openai` | — | The OpenAI-compatible server's address ending in `/v1`; for `anthropic`, an optional proxy |
 | `AI_RATE_LIMIT` | No | `10` | Writing-help requests a minute per GM |
-| `INSTANCE_NAME` | No | — | The name emails use while the name in Admin > Settings is empty or still CozyVTT |
+| `YOUTUBE_ENABLED` | No | `false` | Mistwarden: `true` lets a GM play YouTube videos as table music; see DEPLOYMENT.md, YouTube music |
+| `INSTANCE_NAME` | No | — | The name emails use while the name in Admin > Settings is empty or still Mistwarden |
 | `SETUP_TOKEN` | No | — | The token the setup wizard asks for; unset, the backend makes one and prints it in its log until setup has run |
 | `UPLOAD_DIR` | No | `uploads` | Where uploaded files are stored, relative to the backend folder |
 | `BACKUP_DIR` | No | `backups` | Where the Admin Panel writes backups; must not be inside the uploads folder |
@@ -129,10 +131,12 @@ Copy `backend/.env.example` to `backend/.env` and fill in the values.
 | `MAX_AUDIO_SIZE_MB` | No | `20` | Upload size limit for audio files |
 | `MAX_AVATAR_SIZE_MB` | No | `2` | Upload size limit for avatar images |
 | `MAX_DOCUMENT_SIZE_MB` | No | `50` | Upload size limit for PDF, text and Markdown documents |
+| `MAP_PICTURE_MAX_SIDE` | No | `4096` | Longest side in pixels a map picture is kept at, 1024 to 16384; a larger one is shrunk on upload or import. Smaller copies (`?size=4096` or `8192` on the picture's address) are made on request in `uploads/cache/maps` |
 | `NGINX_MAX_BODY_SIZE` | No | — | Request body cap for the bundled Nginx (`client_max_body_size`, `55M` in `docker-compose.yml`); must cover the largest limit above. The backend only reads it for a startup warning, so leave it unset here: unset, it takes it that a proxy of your own is in front and says what that proxy must allow |
 | `ASSET_UPLOAD_RATE_LIMIT` | No | `30` | Asset uploads per minute per user |
 | `ASSET_ZIP_IMPORT_RATE_LIMIT` | No | `10` | ZIP imports into the asset library per user per hour |
 | `ASSET_ZIP_MAX_MB` | No | `500` | Largest ZIP the asset library imports; the bundled Nginx lets 512 MB through on `/api/assets/import-zip`, so a larger value needs `nginx/locations.conf` raised too |
+| `CAMPAIGN_ARCHIVE_MAX_MB` | No | `500` | Largest campaign archive exported or imported; the bundled Nginx lets 512 MB through on the import routes, so a larger value needs `nginx/locations.conf` raised too |
 | `ASSET_ZIP_MAX_FILES` | No | `5000` | Most entries, folders included, a ZIP import may list |
 | `ASSET_ZIP_MAX_UNPACKED_MB` | No | `2048` | Most a ZIP import may unpack to; each picture is also held to its type's `MAX_*_SIZE_MB` |
 
@@ -513,6 +517,31 @@ afterwards on an instance that is not throwaway. WebKit here is Playwright's bui
 it catches layout and engine differences, but final checks on iOS belong on a
 real device.
 
+### Panel geometry sweep (Playwright)
+
+`frontend/scripts/geometry-sweep.mjs` opens the table's side panels in
+Chromium and measures them against the layout rules instead of comparing
+pictures: equal left and right insets, rows of controls flush at both edges,
+44-px touch targets on a touch screen, no text under 12 px, and keyboard focus
+rings that no scrolling box clips. It signs in through the API and only opens
+panels, so it changes nothing on the instance:
+
+```bash
+cd frontend
+node scripts/geometry-sweep.mjs --base http://localhost:3000 \
+  --creds creds.json --campaign <campaign id> \
+  --viewports 1440,1024t,390t --roles gm,ana --out geometry-sweep
+```
+
+`creds.json` holds `<role>Email` and `<role>Password` pairs (`gmEmail`,
+`gmPassword`, `anaEmail`, …); keep it out of the repository. A viewport ending
+in `t` is a touch screen. Findings are printed by panel and rule and written
+to `<out>/findings.json` beside a screenshot of each panel; the exit code is 1
+while there are any. CI does not run it yet: today's panels still have
+findings, which the primitives migration (`components/ui`) works through; CI runs
+only `node scripts/geometry-sweep.mjs --selftest`, which checks that each rule
+still catches a made-up break.
+
 ### Checking sign-in by hand
 
 The automated suites cover sign-in from both ends: the backend's route tests
@@ -568,7 +597,7 @@ python3 -m unittest discover -s scripts/tests
 Some of those deserve a note:
 
 - **No other company's product names a feature of ours.** Describe a tool in
-  CozyVTT's own words: `scripts/tests/test_product_names.py` fails on a tracked
+  Mistwarden's own words: `scripts/tests/test_product_names.py` fails on a tracked
   file that names another company's drawing program, an animation studio or
   another tabletop program, and keep such names out of commit messages too.
 - **The campaign's game master is the GM.** `scripts/tests/test_gm_wording.py`
@@ -576,12 +605,12 @@ Some of those deserve a note:
   the role. The stored role is `GM` too; where a
   page must name the value older versions stored, it goes in a code span,
   and code spans and fenced blocks are not read.
-- **A game system goes by its CozyVTT name.** `scripts/tests/test_system_names.py`
+- **A game system goes by its Mistwarden name.** `scripts/tests/test_system_names.py`
   fails on a tracked line or path that names a game, its publisher or its
   setting, outside the licence attribution lines, and on a game system value
   older versions stored anywhere but where old values are read, or quoted in
   a code span of the changelog. Both checks read the whole changelog.
-- **CozyVTT is a self-hosted project.** `scripts/tests/test_self_hosted_wording.py`
+- **Mistwarden is a self-hosted project.** `scripts/tests/test_self_hosted_wording.py`
   holds the tracked text to that.
 - **A renamed heading or a moved file takes its links with it.**
   `scripts/tests/test_doc_anchors.py` reads every link in tracked Markdown
@@ -900,7 +929,7 @@ not be installed. Self-hosters upgrade with `git pull` and
 `docker compose up -d --build` and nothing else, so before a release is
 tagged, rehearse exactly that:
 
-1. In a second checkout (`git worktree add ../cozy-rehearsal <previous-tag>`),
+1. In a second checkout (`git worktree add ../mistwarden-rehearsal <previous-tag>`),
    copy `.env.example` to `.env`, give it ports of its own (`HTTP_PORT`,
    `HTTPS_PORT`) and its own secrets, and start the production stack with
    `docker compose up -d --build`. Its containers are named `cozyvtt-*`, like
@@ -1069,4 +1098,4 @@ current layer and crossover status.
 
 ### Contributing
 
-CozyVTT does not accept cold Pull Requests. If you'd like to contribute to the official project, please read [CONTRIBUTING.md](CONTRIBUTING.md) first.
+Mistwarden does not accept cold Pull Requests. If you'd like to contribute to the official project, please read [CONTRIBUTING.md](CONTRIBUTING.md) first.

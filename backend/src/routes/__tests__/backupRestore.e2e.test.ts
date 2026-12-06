@@ -248,8 +248,8 @@ async function login(email: string) {
 
 beforeAll(async () => {
   const stamp = Date.now();
-  const a = await createTestUser({ email: `restore-admin-${stamp}@test.cozyvtt.local`, role: PlatformRole.ADMIN });
-  const u = await createTestUser({ email: `restore-user-${stamp}@test.cozyvtt.local` });
+  const a = await createTestUser({ email: `restore-admin-${stamp}@test.mistwarden.local`, role: PlatformRole.ADMIN });
+  const u = await createTestUser({ email: `restore-user-${stamp}@test.mistwarden.local` });
   adminId = a.id;
   userId = u.id;
   admin = await login(a.email);
@@ -471,7 +471,7 @@ describe('POST /api/admin/backups/restore', () => {
     const zip = await backupZip({ 'database.sql': DUMP_FROM_NEWER_CLIENT });
     const original = fs.mkdtemp.bind(fs);
     const refused = jest.spyOn(fs, 'mkdtemp').mockImplementation(((prefix: string) =>
-      prefix.includes('cozyvtt-restore-')
+      prefix.includes('mistwarden-restore-')
         ? Promise.reject(Object.assign(new Error('ENOENT: no such file or directory'), { code: 'ENOENT' }))
         : original(prefix)) as never);
     try {

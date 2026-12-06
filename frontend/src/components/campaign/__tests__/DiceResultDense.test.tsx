@@ -1,20 +1,17 @@
 /**
- * A roll in the compact layout's Dice log takes two lines.
- *
- * A roll card took about 150 px: who and what for, the expression with its
- * total, a formula line and a row of dice. The log in a sheet half a phone's
- * height is about 110 px, so it showed part of one roll. On the compact
- * layout a roll is two lines: who rolled, what for and when; then the
- * expression, its working (the dice as plain text) and the total beside both.
- * It keeps what a player reads: a critical or a fumble, a secret roll, the
- * die kept and the one dropped, the purpose that says damage, and everything
- * a screen reader said of the full card.
+ * A roll in the Dice log is a card: a left edge in the kind's colour, line 1
+ * whose it is (with the Secret pill), line 2 the kind word, the label and an
+ * Advantage/Disadvantage pill, line 3 the dice as chips with the modifier and
+ * the expression (its own line above the dice, not on a phone); a right column as wide as its widest line with the time, the total and a
+ * critical's text. A GM's copy of a roll for a token kept from the table
+ * names the token, marked hidden.
  */
 
 import { it, expect, vi } from 'vitest';
 import { render, within } from '@testing-library/react';
 import { createElement } from 'react';
 import DiceResult from '../DiceResult';
+import { LayoutProvider } from '@/contexts/LayoutContext';
 import type { DiceRolledEvent } from '@/types';
 
 vi.mock('framer-motion', () => ({
@@ -75,129 +72,124 @@ function at<T>(draw: () => T): T {
   }
 }
 
-function renderDense(r: DiceRolledEvent, isCurrentUser = true, rollerIsGM = false) {
-  const view = at(() => render(<DiceResult roll={r} isCurrentUser={isCurrentUser} rollerIsGM={rollerIsGM} dense />));
+function renderDense(r: DiceRolledEvent, isCurrentUser = true, rollerIsGM = false, compact = false) {
+  const view = at(() => render(
+    <LayoutProvider compact={compact}>
+      <DiceResult roll={r} isCurrentUser={isCurrentUser} rollerIsGM={rollerIsGM} dense />
+    </LayoutProvider>
+  ));
   return view.container.firstElementChild as HTMLElement;
 }
 
-/** The entry's two lines, and the total beside them. */
+/** The card's parts: the left column's three lines and the right column (time, total, crit). */
 function parts(entry: HTMLElement) {
-  const [text, total] = [...entry.children] as HTMLElement[];
-  const [first, second] = [...text.children] as HTMLElement[];
-  return { text, first, second, total };
+  const [left, right] = [...entry.children] as HTMLElement[];
+  const line = (n: string) => left.querySelector(`[data-dice-line="${n}"]`) as HTMLElement;
+  const [name, what, expr] = [line('name'), line('what'), line('expr')];
+  const dice = left.lastElementChild as HTMLElement;
+  const [time, total, crit] = [...right.children] as HTMLElement[];
+  return { name, what, expr, dice, right, time, total, crit };
 }
 
-it('writes a roll on two lines, the total beside them', () => {
-  const entry = renderDense(roll());
-  const { text, first, second, total } = parts(entry);
-  expect(entry.children).toHaveLength(2);
-  expect(text.children).toHaveLength(2);
-  expect(first).toHaveTextContent("Aria's Sellsword (you rolled)· Longsword attack8m ago");
-  expect(second).toHaveTextContent('1d20+5[13] + 5');
-  expect(total).toHaveTextContent('= 18');
-  expect(total.className.split(' ')).toEqual(expect.arrayContaining(['text-xl', 'font-bold']));
-  // No third line: the formula and the dice are the working.
-  expect(within(entry).queryByText(/Formula/)).toBeNull();
+it('edges the card in the kind colour and names the kind, label and time', () => {
+  const entry = renderDense(roll({ kind: 'attack', label: 'Longsword' }));
+  expect(entry.className).toContain('border-l-warning-ink');
+  const { name, what, time, total, right } = parts(entry);
+  expect(name).toHaveTextContent("Aria's Sellsword");
+  expect(what).toHaveTextContent('Attack Longsword');
+  expect(within(what).getByText('Attack').className).toContain('text-warning-ink');
+  expect(time).toHaveTextContent('8m ago');
+  expect(total).toHaveTextContent('18');
+  expect(right.className).toContain('items-center');
 });
 
-it('strikes through the die advantage dropped, and says so to a screen reader', () => {
-  const entry = renderDense(advantage([9, 14], 14));
-  const { first, second } = parts(entry);
-  expect(first).toHaveTextContent('Perception (Advantage)');
-  expect(second).toHaveTextContent('2d20kh1[9 dropped 14]');
-  const dropped = within(second).getByText('9');
+it('keeps a neutral edge for initiative, hit dice and free rolls', () => {
+  for (const r of [roll({ kind: 'initiative', label: 'Goblin' }), roll({ purpose: null }), roll({ kind: 'hitdie', label: 'Fighter' })]) {
+    expect(renderDense(r).className).toContain('border-l-ink-muted/40');
+  }
+  expect(parts(renderDense(roll({ purpose: 'Free roll' }))).what).toHaveTextContent('Roll Free roll');
+});
+
+it('reads an old row\'s kind and label off its purpose', () => {
+  const { what } = parts(renderDense(roll({ purpose: 'Dexterity Saving Throw' })));
+  expect(what).toHaveTextContent('Save Dexterity');
+});
+
+it('shows both d20s of an advantage roll, the dropped one struck, with the mode pill and 1d20 as the expression', () => {
+  const entry = renderDense(advantage([17, 6], 17));
+  const { what, expr, dice } = parts(entry);
+  expect(within(what).getByText('Advantage').className).toContain('text-success-ink');
+  const [kept, dropped] = [...dice.children] as HTMLElement[];
+  expect(kept).toHaveTextContent('17');
+  expect(kept.className).toContain('border-success');
+  expect(dropped).toHaveTextContent('6 dropped');
   expect(dropped.className).toContain('line-through');
-  expect(within(second).getByText('14').className).not.toContain('line-through');
+  expect(dropped.className).not.toContain('opacity');
+  expect(expr).toHaveTextContent('1d20');
+  expect(expr).not.toHaveTextContent('kh');
 });
 
-it('colours a critical and a fumble, and names them', () => {
-  const crit = renderDense(advantage([9, 20], 20));
-  expect(parts(crit).total.className).toContain('text-success-ink');
-  expect(crit.className).toContain('bg-success/10');
-  expect(parts(crit).second).toHaveTextContent('Critical success!');
-  expect(within(parts(crit).second).getByText('20').className).toContain('text-success-ink');
-
-  const fumble = renderDense(roll({ result: 6, breakdown: { expression: '1d20+5', formula: '1 + 5', total: 6, rolls: [{ type: 'dice', notation: '1d20', count: 1, sides: 20, results: [1], kept: [1], total: 1 }, { type: 'modifier', value: 5 }] } }));
-  expect(parts(fumble).total.className).toContain('text-danger-ink');
-  expect(fumble.className).toContain('bg-danger/10');
-  expect(parts(fumble).second).toHaveTextContent('Critical fail!');
+it('puts a critical\'s text under the total, on two lines, by kind', () => {
+  const hit = renderDense({ ...advantage([20, 9], 20), kind: 'attack', label: 'Longsword' });
+  expect(parts(hit).crit.textContent).toBe('Critical\nHit!');
+  expect(parts(hit).crit.className).toContain('text-success-ink');
+  expect(parts(renderDense(advantage([20, 9], 20))).crit.textContent).toBe('Critical\nSuccess!');
+  const miss = renderDense(advantage([1, 9], 1));
+  expect(parts(miss).crit.textContent).toBe('Critical\nMiss!');
+  expect(parts(miss).crit.className).toContain('text-danger-ink');
+  expect(parts(renderDense({ ...advantage([20, 9], 20), kind: 'damage' })).crit).toBeUndefined();
 });
 
-it('marks a secret roll as secret, yours or one the GM is shown', () => {
+it('marks a secret roll with the Secret pill, yours or one the GM is shown', () => {
   const mine = renderDense(roll({ secret: true, characterName: null, purpose: 'Stealth' }));
-  const badge = within(parts(mine).first).getByText(/Secret/);
-  expect(badge).toHaveTextContent('🔒 Secret');
+  const badge = within(parts(mine).name).getByText('Secret').closest('[title]') as HTMLElement;
   expect(badge).toHaveAttribute('title', 'Hidden from the other players — your GM can still see it');
-
   const theirs = renderDense(roll({ secret: true }), false, false);
-  expect(within(parts(theirs).first).getByText(/Secret/)).toHaveTextContent('🔒 Secret (GM view)');
+  expect(within(parts(theirs).name).getByText('Secret').closest('[title]')).toHaveTextContent('Secret (GM view)');
 });
 
-// On a narrow line the name and the Secret mark were cut through while the
-// purpose kept its width (seen at 1280 by 720): the purpose now gives way first.
-it('shortens the purpose before the name, and never the Secret mark or the time', () => {
-  const entry = renderDense(roll({ secret: true, purpose: 'Longsword attack against the goblin chief' }));
-  const { first } = parts(entry);
-  const name = within(first).getByText("Aria's Sellsword").parentElement as HTMLElement;
-  const purpose = within(first).getByText(/Longsword attack against/) as HTMLElement;
-  const badge = within(first).getByText(/Secret/);
-  const time = within(first).getByText('8m ago');
-  const shrinkOf = (el: HTMLElement) => {
-    const found = el.className.split(' ').find((c) => c === 'shrink' || c.startsWith('shrink-'));
-    if (found === 'shrink') return 1;
-    if (found === 'shrink-0') return 0;
-    return Number(found?.match(/shrink-\[(\d+)\]/)?.[1] ?? 1);
-  };
-  expect(purpose.className).toContain('truncate');
-  expect(purpose.className).not.toContain('max-w-');
-  expect(shrinkOf(purpose)).toBeGreaterThan(0);
-  // The name gives way only past two thirds of the line, never to make room for the purpose.
-  expect(shrinkOf(name)).toBe(0);
-  expect(name.className).toContain('max-w-[65%]');
-  expect(shrinkOf(badge)).toBe(0);
-  expect(shrinkOf(time)).toBe(0);
+it("names a GM's roll for a token kept from the table by the token, the suffix muted", () => {
+  const { name } = parts(renderDense(roll({ characterName: 'Unknown creature', realName: 'Captain Imelda Sorrowgate', secret: true }), false, true));
+  expect(name).toHaveTextContent('Captain Imelda Sorrowgate (hidden)');
+  expect(name).not.toHaveTextContent('Unknown creature');
+  expect(within(name).getByText('(hidden)', { exact: false }).className).toContain('text-ink-muted');
 });
 
-it('keeps the purpose that says a roll is damage, and the working of every group', () => {
-  const entry = renderDense(roll({
-    expression: '1d8+1d6-2',
-    result: 7,
-    purpose: 'Longsword damage',
+it("shows the placeholder where the roll has no real name, as a player's copy never has", () => {
+  const { name } = parts(renderDense(roll({ characterName: 'Unknown creature' }), false, true));
+  expect(name).toHaveTextContent('Unknown creature');
+  expect(name).not.toHaveTextContent('(hidden)');
+});
+
+it('writes the expression on its own line, then each die as a chip, the modifier only on a phone', () => {
+  const { expr, dice } = parts(renderDense(roll({
+    expression: '1d8+1d6-2', result: 7, kind: 'damage', label: 'Longsword',
     breakdown: {
-      expression: '1d8+1d6-2',
-      formula: '5 + 4 - 2',
-      total: 7,
+      expression: '1d8+1d6-2', formula: '5 + 4 - 2', total: 7,
       rolls: [
         { type: 'dice', notation: '1d8', count: 1, sides: 8, results: [5], kept: [5], total: 5 },
         { type: 'dice', notation: '1d6', count: 1, sides: 6, results: [4], kept: [4], total: 4 },
         { type: 'modifier', value: 2 },
       ],
     },
-  }));
-  expect(parts(entry).first).toHaveTextContent('Longsword damage');
-  expect(parts(entry).second).toHaveTextContent('1d8+1d6-2[5] + [4] - 2');
+  })));
+  expect(expr).toHaveTextContent('1d8+1d6-2');
+  expect([...dice.children].map((c) => c.textContent)).toEqual(['5', '4']);
 });
 
-it('says as much to a screen reader as the full card does', () => {
-  const r = advantage([20, 9], 20);
-  const full = at(() => render(<DiceResult roll={r} isCurrentUser={false} rollerIsGM />)).container;
-  const dense = renderDense(r, false, true);
-  // Word by word, each text node apart: elements side by side join their text.
-  const words = (el: Element) => {
-    const out: string[] = [];
-    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-    for (let node = walker.nextNode(); node; node = walker.nextNode()) out.push(...((node.textContent ?? '').toLowerCase().match(/[a-z0-9()+]+/g) ?? []));
-    return out;
-  };
-  // The full card's words, less its label for the formula.
-  const needed = new Set(words(full).filter((w) => w !== 'formula'));
-  expect(needed).toEqual(new Set(['aria', 'fenwick', 'perception', '(advantage)', '8m', 'ago', '2d20kh1', '20', '9', 'critical', 'success']));
-  const said = new Set(words(dense));
-  for (const word of needed) expect(said, word).toContain(word);
+it('uses the compact padding and smaller chips on the compact layout, without the expression', () => {
+  const entry = renderDense(roll(), true, false, true);
+  expect(entry.className).toContain('p-u8');
+  expect((parts(entry).dice.firstElementChild as HTMLElement).className).toContain('h-6');
+  expect(parts(entry).expr).toBeNull();
+  expect(parts(entry).dice).toHaveTextContent('+ 5');
+  expect(parts(renderDense(roll())).dice).not.toHaveTextContent('+');
+  expect(entry).not.toHaveTextContent('1d20+5');
+  expect(renderDense(roll()).className).toContain('p-u12');
 });
 
-it('still shows the expression and the total of a roll stored without its dice', () => {
+it('still shows the total of a roll stored without its dice', () => {
   const entry = renderDense(roll({ breakdown: {} as DiceRolledEvent['breakdown'] }));
-  expect(parts(entry).second).toHaveTextContent('1d20+5');
   expect(parts(entry).total).toHaveTextContent('18');
+  expect(parts(entry).expr).toHaveTextContent('1d20+5');
 });

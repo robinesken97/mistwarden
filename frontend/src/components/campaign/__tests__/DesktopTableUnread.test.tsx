@@ -48,8 +48,6 @@ const renderTable = () => render(
       campaign={campaign}
       isOwner={false}
       onOpenTool={vi.fn()}
-      onOpenDocuments={vi.fn()}
-      onOpenSpells={vi.fn()}
       onOpenShortcuts={vi.fn()}
       onLeft={vi.fn()}
     />

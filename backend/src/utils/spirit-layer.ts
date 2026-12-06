@@ -234,7 +234,7 @@ export async function getSpiritVisibilityAcrossCampaigns(
  *   from it; nobody needs another creature's darkvision.
  *
  * - An `obscured` token reaches anyone but its controller as a shape with no
- *   identity.
+ *   identity, unless the GM has revealed it to them (`revealedTo`).
  *
  * The rule itself lives in `tokenMask.ts` (`tokenSentTo`), byte-identical
  * with the frontend copy, so the GM's Player Preview applies the same one.
@@ -243,7 +243,9 @@ export async function getSpiritVisibilityAcrossCampaigns(
  * so forgetting it can only hide too much.
  */
 export function tokenForRecipient(token: Token, userId: string | undefined, mountSent = false): Token {
-  return tokenSentTo(token, userId !== undefined && token.controlledBy === userId, mountSent);
+  // Revealed: an obscured token the GM shows this one player as it is.
+  const revealed = userId !== undefined && Array.isArray(token.revealedTo) && token.revealedTo.includes(userId);
+  return tokenSentTo(token, userId !== undefined && token.controlledBy === userId, mountSent, revealed);
 }
 
 /**
@@ -509,14 +511,17 @@ export function playerSightOnLitMap(
   const enabledLights = lightSources.filter((l) => l.enabled);
 
   // Find all tokens controlled by this player. Nobody's viewpoint matches
-  // nothing, not the tokens that carry no controller at all.
-  const myTokens = playerUserId ? tokens.filter((t) => t.controlledBy === playerUserId) : [];
+  // nothing, not the tokens that carry no controller at all. A token whose
+  // vision the GM turned off (a familiar, a mount, someone unconscious) is
+  // theirs but looks through nothing.
+  const myTokens = playerUserId ? tokens.filter((t) => t.controlledBy === playerUserId && t.visionEnabled !== false) : [];
 
-  // Nobody on the map to look through: nothing is seen, so nothing is sent.
-  // Lights deliberately do not help here — a light is not a viewer, and a
-  // token-less player receiving every visible token was a position leak.
+  // Nobody on the map to look through: nothing is seen, so nothing is sent
+  // but the player's own tokens. Lights deliberately do not help here — a
+  // light is not a viewer, and a token-less player receiving every visible
+  // token was a position leak.
   if (myTokens.length === 0) {
-    return { seesToken: () => false, seesPoint: () => false };
+    return { seesToken: (t) => !!playerUserId && t.controlledBy === playerUserId, seesPoint: () => false };
   }
 
   const startMs = Date.now();
@@ -566,7 +571,8 @@ export function playerSightOnLitMap(
   for (const t of tokens) {
     if (t.light?.enabled !== true) continue;
     const at = tokenCentre(t, map);
-    if (!carriedLightCounts(t.controlledBy === playerUserId, at, viewers, inside)) continue;
+    // "Own" as the client counts it: a bearer that looks through something.
+    if (!carriedLightCounts(myTokens.includes(t), at, viewers, inside)) continue;
     carriedLits.push(litOf({ ...t.light, ...at }, wallsKeyOf(wallSegs), wallSegs, mapWidthPx, mapHeightPx, gridSize));
   }
   const lits = carriedLits.length > 0 ? [...mapLits, ...carriedLits] : mapLits;
@@ -805,11 +811,13 @@ export function lightRemovalSentTo(
 export const MAP_FIELDS_SENT_TO_EVERYONE = [
   'id', 'campaignId', 'name', 'imageUrl', 'baseLayerUrl', 'width', 'height', 'gridSize', 'gridType', 'gridOffsetX', 'gridOffsetY', 'feetPerSquare', 'diagonalRule', 'snapTokens',
   'drawnBackground', 'gridColor', 'gridOpacity', 'gridLineWidth', 'lightingEnabled', 'fogEnabled', 'globalIllumination', 'explorationEnabled', 'isTemplate', 'createdAt', 'updatedAt',
+  // Every member draws it at night, so every member is sent it (a player only ever gets the table's map).
+  'nightImageUrl',
 ] as const satisfies readonly (keyof MapRow)[];
 
 /** Decided for each recipient by filterMapData; MapFieldsDecided says what each may be. */
 export const MAP_FIELDS_DECIDED_PER_RECIPIENT = [
-  'tokens', 'wallSegments', 'lights', 'fogData', 'spiritLayerUrl', 'annotations',
+  'tokens', 'wallSegments', 'lights', 'fogData', 'spiritLayerUrl', 'annotations', 'folder', 'sortIndex', 'pinnedAt',
 ] as const satisfies readonly (keyof MapRow)[];
 
 /**
@@ -848,6 +856,12 @@ interface MapFieldsDecided {
   spiritLayerUrl: string | null;
   /** Empty for everyone: nothing reads them, and a campaign import stores whatever its archive held. */
   annotations: [];
+  /** The GM's alone: a folder's name can say what is still to come. Null for anyone else. */
+  folder: string | null;
+  /** Its place in the GM's Scenes panel; null for anyone else. */
+  sortIndex: number | null;
+  /** When the GM pinned it to the top of their Scenes panel; null for anyone else. */
+  pinnedAt: Date | null;
 }
 
 /** The fields decided for one recipient, every one of the list's and nothing else. */
@@ -860,7 +874,19 @@ function mapFieldsSentToEveryone(map: MapRow): Pick<MapRow, MapFieldSentToEveryo
   return Object.fromEntries(MAP_FIELDS_SENT_TO_EVERYONE.map((field) => [field, map[field]])) as Pick<MapRow, MapFieldSentToEveryone>;
 }
 
-/** What a map's tokens and lighting are: all that decides which of its tokens a member is sent. */
+/**
+ * The campaign's time of day, read with a map wherever a player's sight is
+ * worked out from it: a period may turn the map's Global light off
+ * (effectiveGlobalIllumination in utils/lightsDecide.ts). Read each time,
+ * never kept, so a switch counts from the next read on.
+ */
+export const TIME_OF_DAY_SELECT = { vibeSettings: true, currentVibe: true } as const satisfies Prisma.CampaignSelect;
+
+/**
+ * What a map's tokens and lighting are: all that decides which of its tokens
+ * a member is sent. `globalIllumination` is the one in force, the time of day
+ * counted (effectiveGlobalIllumination in utils/lightsDecide.ts).
+ */
 export type MapTokenSight = Pick<
   MapRow,
   'tokens' | 'lightingEnabled' | 'wallSegments' | 'width' | 'height' | 'gridSize' | 'gridType' | 'gridOffsetX' | 'gridOffsetY' | 'lights' | 'globalIllumination'
@@ -911,10 +937,18 @@ export function filterMapData(
    * player every token on a lit map, silently, because a missing argument reads
    * exactly like "this user has no lighting restrictions".
    */
-  userId: string | undefined
+  userId: string | undefined,
+  /**
+   * The map's Global light as it applies now: effectiveGlobalIllumination
+   * (utils/lightsDecide.ts) of the stored flag and the campaign's time of
+   * day, read with the map. Which tokens are sent goes by it; the map is
+   * still sent with its stored flag, so the GM's setting is never written
+   * back as the period's. Required, for the reason `userId` is.
+   */
+  globalLightNow: boolean
 ): MapSent {
   const decided: DecidedForRecipient = {
-    tokens: tokensSentTo(mapData, userRole, spiritVisible, userId),
+    tokens: tokensSentTo({ ...mapData, globalIllumination: globalLightNow }, userRole, spiritVisible, userId),
     // Remove spirit layer URL if user shouldn't see it
     spiritLayerUrl: (userRole === 'GM' || spiritVisible) ? mapData.spiritLayerUrl : null,
     // Wall segments are sent to all roles (players need them for visibility
@@ -926,6 +960,9 @@ export function filterMapData(
     // Fog data is GM-only (full state); players receive derived revealed-cells via WebSocket
     fogData: userRole === 'GM' ? mapData.fogData : null,
     annotations: [],
+    folder: userRole === 'GM' ? mapData.folder : null,
+    sortIndex: userRole === 'GM' ? mapData.sortIndex : null,
+    pinnedAt: userRole === 'GM' ? mapData.pinnedAt : null,
   };
   return { ...mapFieldsSentToEveryone(mapData), ...decided };
 }

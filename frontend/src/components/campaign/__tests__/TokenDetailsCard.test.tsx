@@ -103,3 +103,14 @@ it('names the button Sheet for a character’s token', () => {
   fireEvent.click(screen.getByRole('button', { name: 'Sheet' }));
   expect(open).toHaveBeenCalledOnce();
 });
+
+// Without CSS capitals, so a typed condition reads as typed, as in the roster.
+it('names each condition as the token carries it, in both layouts', () => {
+  const marked = { ...wolf, conditions: ['Poisoned', 'marked by the hag'] } as Token;
+  for (const docked of [false, true]) {
+    render(<TokenDetailsCard token={marked} square={marked.position} hp={null} mayMove docked={docked} />);
+    expect(screen.getByText('Poisoned')).toBeInTheDocument();
+    expect(screen.getByText('marked by the hag').className.split(/\s+/)).not.toContain('capitalize');
+    cleanup();
+  }
+});

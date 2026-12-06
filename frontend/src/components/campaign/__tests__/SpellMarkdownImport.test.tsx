@@ -29,7 +29,7 @@ vi.mock('@/services/api', () => ({ api, default: api }));
 const imported: SpellSummary = {
   id: 's1', name: 'Frost Bloom', source: 'custom:homebrew', gameSystem: null, campaignId: null, level: 2, school: 'Evocation',
   castingTime: '1 action', range: '90 feet', components: 'V, S', duration: 'Instantaneous', concentration: false, ritual: false,
-  area: { shape: 'sphere', sizeFt: 10 }, element: 'cold',
+  area: { shape: 'sphere', sizeFt: 10 }, element: 'cold', updatedAt: '2026-12-01T00:00:00.000Z',
 };
 
 function renderLibrary() {
@@ -81,7 +81,7 @@ describe('an imported spell', () => {
     api.getSpellSeedStatus.mockResolvedValue({ srdCount: 0, seedInProgress: false, canSeed: true });
     api.getCampaignSpell.mockResolvedValue({ ...imported, description: 'Frost bursts.', createdById: null, createdAt: '', updatedAt: '' });
     renderLibrary();
-    expect(await screen.findByText('homebrew')).toBeInTheDocument();
+    expect(await screen.findByText('HOMEBREW')).toBeInTheDocument();
     await userEvent.click(screen.getByText('Frost Bloom'));
     expect(await screen.findByText('Frost bursts.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Edit/ })).not.toBeInTheDocument();

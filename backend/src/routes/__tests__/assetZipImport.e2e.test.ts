@@ -265,6 +265,7 @@ describe('POST /api/assets/import-zip', () => {
 
   it('leaves no archive behind', () => {
     const dir = path.join(UPLOAD_DIR, 'temp', 'asset-zip-imports');
+    // A job reports its end, and a refused import its answer, only once the archive is removed.
     expect(fs.existsSync(dir) ? fs.readdirSync(dir) : []).toEqual([]);
   });
 });

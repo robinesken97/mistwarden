@@ -38,6 +38,17 @@ describe('the open session tab', () => {
     expect((await freshStore()).getState().sessionTab).toBe('chat');
   });
 
+  // Library, Documents and Scenes show a Library panel and are never stored;
+  // Party is the panel's own flag. A value an older menu or a removed tab left
+  // behind opens the chat.
+  it.each(['library', 'documents', 'scenes', 'party', 'templates', 'tokens', 'spells', 'items', ''])(
+    'starts on the chat when the stored value is %j, which names no session panel',
+    async (stored) => {
+      window.localStorage.setItem(KEY, stored);
+      expect((await freshStore()).getState().sessionTab).toBe('chat');
+    },
+  );
+
   it('is remembered under the same key when another is opened', async () => {
     const store = await freshStore();
 

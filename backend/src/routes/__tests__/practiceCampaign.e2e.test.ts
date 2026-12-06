@@ -22,13 +22,18 @@ import { validateTokenShapes } from '../../validators/tokens';
 import { WallSegmentsArraySchema, LightSourcesArraySchema } from '../../validators/walls';
 import { ImportFogSchema, CampaignSettingsSchema } from '../../validators/campaignImport';
 import { validateCharacterData } from '../../validators/game-systems';
+import { Server } from 'socket.io';
 import { getState, setState } from '../../websocket/initiativeState';
-import { PRACTICE_CHARACTER_NAME, PRACTICE_NOTE_TITLE } from '../../services/practiceCampaign';
+import { setSocketInstance } from '../../websocket/utils';
+import { PRACTICE_CHARACTER_NAME, PRACTICE_NOTE_TITLE, PRACTICE_COURTYARD_NAME } from '../../services/practiceCampaign';
 
 jest.setTimeout(60000);
 
 const app = createTestApp();
 const userIds: string[] = [];
+// A socket server with no one connected, for the reset's live half.
+const io = new Server();
+setSocketInstance(io);
 
 async function signIn(displayName: string) {
   const user = await createTestUser({ displayName });
@@ -52,6 +57,9 @@ const contentOf = (campaignId: string) =>
     include: { maps: { include: { areas: true } }, galleryPictures: true, personalNotes: true, characters: true, memberships: true, assets: true },
   });
 
+/** The courtyard, the practice campaign's first scene, among its maps. */
+const courtyardOf = (campaign: Awaited<ReturnType<typeof contentOf>>) => campaign.maps.find((m) => m.name === PRACTICE_COURTYARD_NAME)!;
+
 describe('POST /api/campaigns/practice', () => {
   it('makes one practice campaign per user and opens it again after', async () => {
     const gm = await signIn('Practice Once');
@@ -72,8 +80,9 @@ describe('POST /api/campaigns/practice', () => {
     expect(a.body.campaign.id).toBe(b.body.campaign.id);
     expect(await prisma.campaign.count({ where: { ownerId: gm.id, isPractice: true } })).toBe(1);
     // The loser's pictures were removed again: only the winner's are on disk.
-    const assets = await prisma.asset.findMany({ where: { uploadedById: gm.id } });
-    expect(assets).toHaveLength(2);
+    expect(await prisma.asset.count({ where: { uploadedById: gm.id } })).toBe(6);
+    const assets = await prisma.asset.findMany({ where: { uploadedById: gm.id, type: 'MAP' } });
+    expect(assets).toHaveLength(4);
     const folder = path.dirname(path.resolve(assets[0].filePath));
     expect(fs.readdirSync(folder).sort()).toEqual(assets.flatMap((x) => [x.filename, `thumb_${x.filename}`]).sort());
   });
@@ -87,8 +96,9 @@ describe('POST /api/campaigns/practice', () => {
     const res = await gm.agent.post('/api/campaigns/practice');
     const campaign = await contentOf(res.body.campaign.id);
 
-    expect(campaign.maps).toHaveLength(1);
-    const map = campaign.maps[0];
+    // The courtyard, the wilds and a scene template; the courtyard is current.
+    expect(campaign.maps).toHaveLength(3);
+    const map = courtyardOf(campaign);
     expect(campaign.currentMapId).toBe(map.id);
     expect(map).toMatchObject({ width: 24, height: 18, gridSize: 70, fogEnabled: true, lightingEnabled: true });
     // The grid as every map from before its look was the map's: black, 0.4, 2 px.
@@ -100,25 +110,32 @@ describe('POST /api/campaigns/practice', () => {
     const by = (disposition: string) => tokens.filter((t) => t.disposition === disposition);
     expect(by('friendly')).toHaveLength(2);
     expect(by('friendly').every((t) => t.controlledBy === null)).toBe(true);
-    expect(by('hostile').map((t) => t.icon).sort()).toEqual(['beast', 'undead']);
+    expect(by('hostile').map((t) => t.icon).sort()).toEqual(['beast', 'beast', 'undead']);
     expect(by('neutral')).toHaveLength(1);
     // In the cellar, row 13 from the top: a stored position counts rows from the bottom.
     expect(tokens.find((t) => t.name === 'Skeleton')?.position).toEqual({ x: 20, y: 4 });
 
     const walls = WallSegmentsArraySchema.parse(map.wallSegments);
-    expect(walls.filter((w) => w.type.startsWith('door')).map((w) => w.type).sort()).toEqual(['door-closed', 'door-open']);
+    expect(walls.filter((w) => w.type.startsWith('door')).map((w) => w.type).sort()).toEqual(['door-closed', 'door-locked', 'door-open']);
     expect(LightSourcesArraySchema.parse(map.lights)).toHaveLength(1);
     const fog = ImportFogSchema.parse(map.fogData);
     expect(fog).toMatchObject({ fogCols: 24, fogRows: 18, cellPx: 70 });
     // The courtyard is revealed, the cellar (lower right) is not.
     expect(fog.revealed[10 * 24 + 5]).toBe(true);
     expect(fog.revealed[13 * 24 + 20]).toBe(false);
+    // One spell area of each element, named after it, for everyone, the GM's.
+    expect(map.areas.map((a) => a.element).sort()).toEqual(['acid', 'cold', 'fire', 'force', 'lightning', 'necrotic', 'poison', 'psychic', 'radiant', 'thunder', 'water']);
+    expect(map.areas.every((a) => a.audience === 'ALL' && a.authorId === gm.id && a.animated && a.label?.toLowerCase() === a.element)).toBe(true);
 
-    // Both pictures are stored files of the campaign, one shown on the map, one in the gallery.
-    expect(campaign.assets).toHaveLength(2);
+    // The four pictures and the document are stored files of the campaign: two maps' pictures, two in the gallery.
+    expect(campaign.assets).toHaveLength(6);
     for (const asset of campaign.assets) expect(fs.existsSync(path.resolve(asset.filePath))).toBe(true);
     expect(map.imageUrl).toBe(`/api/assets/maps/${campaign.assets.find((a) => a.originalName === 'courtyard.png')!.id}`);
-    expect(campaign.galleryPictures).toEqual([expect.objectContaining({ name: 'Practice notice', folder: 'Handouts', shownToAll: false })]);
+    // Without a player, nothing is shown to anyone.
+    expect(campaign.galleryPictures.map((g) => ({ name: g.name, folder: g.folder, shownToAll: g.shownToAll, shownTo: g.shownTo })).sort((a, b) => a.name.localeCompare(b.name))).toEqual([
+      { name: 'Practice notice', folder: 'Handouts', shownToAll: false, shownTo: [] },
+      { name: 'Sketch of the wilds', folder: 'Maps', shownToAll: false, shownTo: [] },
+    ]);
     expect(campaign.personalNotes).toEqual([expect.objectContaining({ userId: gm.id, title: PRACTICE_NOTE_TITLE })]);
 
     expect(campaign.characters).toHaveLength(1);
@@ -143,7 +160,7 @@ describe('POST /api/campaigns/:campaignId/practice/reset', () => {
     try {
       const gm = await signIn('Practice Creatures');
       const res = await gm.agent.post('/api/campaigns/practice');
-      const tokens = (await contentOf(res.body.campaign.id)).maps[0].tokens as Array<Record<string, unknown>>;
+      const tokens = courtyardOf(await contentOf(res.body.campaign.id)).tokens as Array<Record<string, unknown>>;
       const named = (name: string) => tokens.find((t) => t.name === name)!;
       expect(named('Wolf')).toMatchObject({ creatureTemplateId: wolf.id, statBlock: expect.objectContaining({ ac: 13, challengeRating: '1/4' }) });
       expect(validateTokenShapes(named('Wolf'))).toMatchObject({ ok: true });
@@ -160,7 +177,7 @@ describe('POST /api/campaigns/:campaignId/practice/reset', () => {
       const gm = await signIn('Practice Bad Creature');
       const res = await gm.agent.post('/api/campaigns/practice');
       expect(res.status).toBe(201);
-      const tokens = (await contentOf(res.body.campaign.id)).maps[0].tokens as Array<Record<string, unknown>>;
+      const tokens = courtyardOf(await contentOf(res.body.campaign.id)).tokens as Array<Record<string, unknown>>;
       expect(tokens.find((t) => t.name === 'Skeleton')!.statBlock ?? null).toBeNull();
     } finally {
       await prisma.creatureTemplate.delete({ where: { id: skeleton.id } });
@@ -178,25 +195,31 @@ describe('POST /api/campaigns/:campaignId/practice/reset', () => {
     // Named as the sample character, which the reset must leave alone: it is the player's.
     const own = await prisma.character.create({ data: { userId: player.id, campaignId, name: PRACTICE_CHARACTER_NAME, data: { mine: true }, gameSystem: 'FIFTH_EDITION' } });
     await prisma.campaignMembership.update({ where: { userId_campaignId: { userId: player.id, campaignId } }, data: { characterIds: [own.id] } });
-    await prisma.mapArea.create({ data: { mapId: before.maps[0].id, shape: 'circle', anchorX: 100, anchorY: 100, sizeFt: 20 } });
-    await prisma.map.update({ where: { id: before.maps[0].id }, data: { gridColor: '#ffffff', gridOpacity: 1, gridLineWidth: 3 } });
+    await prisma.mapArea.create({ data: { mapId: courtyardOf(before).id, shape: 'circle', anchorX: 100, anchorY: 100, sizeFt: 20 } });
+    await prisma.map.update({ where: { id: courtyardOf(before).id }, data: { gridColor: '#ffffff', gridOpacity: 1, gridLineWidth: 3 } });
     await prisma.personalNote.create({ data: { userId: player.id, campaignId, title: 'Mine', content: '' } });
     await prisma.map.create({ data: { campaignId, name: 'Extra', imageUrl: '', baseLayerUrl: '', width: 5, height: 5, tokens: [], annotations: [] } });
     await prisma.character.update({ where: { id: before.characters[0].id }, data: { data: { characterName: 'Changed' } } });
-    setState(campaignId, { active: true, round: 3, currentTokenId: null, combatants: [] });
+    setState(campaignId, { active: true, round: 3, currentTokenId: 'gone', combatants: [] });
 
     const res = await gm.agent.post(`/api/campaigns/${campaignId}/practice/reset`);
     expect(res.status).toBe(200);
 
     const after = await contentOf(campaignId);
-    expect(after.maps).toHaveLength(1);
-    expect(after.maps[0].id).toBe(res.body.mapId);
+    expect(after.maps).toHaveLength(3);
+    expect(courtyardOf(after).id).toBe(res.body.mapId);
     expect(after.currentMapId).toBe(res.body.mapId);
-    expect(after.maps[0].areas).toEqual([]);
-    expect(after.maps[0]).toMatchObject({ gridColor: '#000000', gridOpacity: 0.4, gridLineWidth: 2 });
+    // The area added is gone; the practice areas are made again.
+    expect(courtyardOf(after).areas.map((a) => a.shape)).toEqual(Array(11).fill('sphere'));
+    expect(courtyardOf(after)).toMatchObject({ gridColor: '#000000', gridOpacity: 0.4, gridLineWidth: 2 });
     expect(after.personalNotes.map((n) => n.title)).toEqual([PRACTICE_NOTE_TITLE]);
-    expect(after.galleryPictures).toHaveLength(1);
-    expect(getState(campaignId)).toMatchObject({ active: false, combatants: [] });
+    expect(after.galleryPictures).toHaveLength(2);
+    // The order is the practice fight again, on the new courtyard, in round 1.
+    const order = getState(campaignId);
+    expect(order).toMatchObject({ active: true, round: 1 });
+    expect(order.combatants.map((c) => c.name)).toEqual(['Scout', 'Wolf', 'Cellar Rat', 'Warden', 'Skeleton']);
+    expect(order.combatants.every((c) => c.mapId === res.body.mapId)).toBe(true);
+    expect(order.currentTokenId).toBe(order.combatants[0].tokenId);
     expect(after.rollHistoryClearedAt).not.toBeNull();
 
     // Members and their characters stay; the sample character is put back, not made twice.

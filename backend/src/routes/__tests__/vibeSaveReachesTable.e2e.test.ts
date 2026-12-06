@@ -10,8 +10,8 @@
  *
  * The save now sends every member `vibe.settings.updated` with the periods as
  * saved and the vibe they leave: the period in force, under its new spelling,
- * or none when it was renamed or deleted. The vibe owns the soundtrack, so its
- * track follows, unless the GM has another track playing over it.
+ * or none when it was renamed or deleted. The vibe (Time of Day) is visuals
+ * only: a save never starts or stops a track, whatever its periods' old audio.
  *
  * Requires PostgreSQL at DATABASE_URL.
  */
@@ -29,7 +29,6 @@ jest.setTimeout(30000);
 
 type Period = { name: string; hue: string; filter: string; audio: string | null };
 type SettingsSaved = { campaignId: string; currentVibe: string | null; vibeSettings: { periods: Period[] } };
-type AudioUpdated = { assetId: string | null; volume: number };
 
 const app = createTestApp();
 let server: WsTestServer;
@@ -72,8 +71,8 @@ const stored = async () => {
 
 beforeAll(async () => {
   const stamp = randomUUID().slice(0, 8);
-  const gmUser = await createTestUser({ email: `vibesave-table-dm-${stamp}@test.cozyvtt.local`, displayName: 'GM' });
-  const playerUser = await createTestUser({ email: `vibesave-table-player-${stamp}@test.cozyvtt.local`, displayName: 'Player' });
+  const gmUser = await createTestUser({ email: `vibesave-table-dm-${stamp}@test.mistwarden.local`, displayName: 'GM' });
+  const playerUser = await createTestUser({ email: `vibesave-table-player-${stamp}@test.mistwarden.local`, displayName: 'Player' });
   gmId = gmUser.id;
   playerId = playerUser.id;
   campaignId = (await createTestCampaign(gmId, { name: `Vibe save reaches the table ${stamp}` })).id;
@@ -129,18 +128,18 @@ it('takes the new spelling when only a period\'s capitals change', async () => {
   expect((await stored()).currentVibe).toBe('dawn');
 });
 
-it('ends the vibe, and its track, when the period in force is renamed', async () => {
+it('ends the vibe, and leaves the period\'s old track playing, when the period in force is renamed', async () => {
   await start(dawnTrack);
   const saved = waitForEvent<SettingsSaved>(player, 'vibe.settings.updated');
-  const stopped = waitForEvent<AudioUpdated>(player, 'atmosphere.audio.updated');
+  const noTrackChange = expectNoEvent(player, 'atmosphere.audio.updated', 500);
   expect((await save([dawn({ name: 'Sunrise' }), dusk])).status).toBe(200);
 
   expect((await saved).currentVibe).toBeNull();
-  expect((await stopped).assetId).toBeNull();
-  expect(await stored()).toEqual({ currentVibe: null, atmosphereAudio: null });
+  await noTrackChange;
+  expect(await stored()).toMatchObject({ currentVibe: null, atmosphereAudio: { assetId: dawnTrack } });
 });
 
-it('leaves a track the GM put on over the vibe when the period in force is deleted', async () => {
+it('leaves what is playing when the period in force is deleted', async () => {
   await start(battleTrack);
   const saved = waitForEvent<SettingsSaved>(player, 'vibe.settings.updated');
   const noTrackChange = expectNoEvent(player, 'atmosphere.audio.updated', 500);
@@ -151,13 +150,13 @@ it('leaves a track the GM put on over the vibe when the period in force is delet
   expect(await stored()).toMatchObject({ currentVibe: null, atmosphereAudio: { assetId: battleTrack } });
 });
 
-it('plays the new track of the period in force, at the table\'s volume', async () => {
-  await start(dawnTrack);
-  const changed = waitForEvent<AudioUpdated>(player, 'atmosphere.audio.updated');
+it('plays nothing when the period in force is given a track', async () => {
+  await start(null);
+  const noTrack = expectNoEvent(player, 'atmosphere.audio.updated', 500);
   expect((await save([dawn({ audio: battleTrack }), dusk])).status).toBe(200);
 
-  expect(await changed).toMatchObject({ assetId: battleTrack, volume: 0.4 });
-  expect((await stored()).atmosphereAudio).toMatchObject({ assetId: battleTrack });
+  await noTrack;
+  expect((await stored()).atmosphereAudio).toBeNull();
 });
 
 it('sends the periods when no vibe is in force, and starts nothing', async () => {

@@ -1,37 +1,38 @@
 /**
- * Configure Vibe Modal
- * Vibe Tracker Details
+ * Time of Day period editor (the vibe periods)
  *
  * GM-only modal for adding, editing, and removing time-of-day periods.
- * Each period has a name, hue color, CSS filter (built via sliders), and audio track (stub).
+ * Each period has a name, hue color and CSS filter (built via sliders); it
+ * changes only the map's look. Music comes from moods, so a period has no track.
  * Saves to PUT /api/campaigns/:id/vibe — backend validates and persists.
  */
 
-import { useState, useCallback, useEffect } from 'react';
-import { Plus, Trash2, RotateCcw, Music } from 'lucide-react';
+import { useState, useCallback, useId } from 'react';
+import { Plus, Trash2, RotateCcw, Clock } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
-import { useAuth } from '@/contexts/AuthContext';
 import Toast, { useToast } from '@/components/Toast';
 import api from '@/services/api';
-import type { Asset, VibePeriod, VibeSettings } from '@/types';
-import { Button, Modal } from '@/components/ui';
+import type { VibePeriod, VibeSettings } from '@/types';
+import { Button, DIALOG_ACTIONS, Modal } from '@/components/ui';
+import { cn } from '@/utils/cn';
 import { apiErrorMessage, errorSummary } from '@/utils/errors';
-import { assetScopeLabel } from '@/utils/assetUrl';
-import { settableAudioAssets } from '@/utils/audioAssets';
-import { listEveryAsset } from '@/services/assetPages';
-import { vibePeriodAudioAssetId } from '@/utils/vibeAudio';
 import { CAMPAIGN_LIMITS } from '@/constants/campaignLimits';
+import ChoiceSegments from '@/components/ui/ChoiceSegments';
+import { periodPicture } from '@/utils/periodPicture';
 
 // ============================================
 // Default presets (mirrors backend vibe-presets.ts)
 // ============================================
 
 const DEFAULT_PERIODS: VibePeriod[] = [
-  { name: 'dawn', hue: '#FFB88C', filter: 'brightness(0.9) saturate(1.1)', audio: null },
-  { name: 'day',  hue: '#FFFACD', filter: 'brightness(1.0) saturate(1.0)', audio: null },
-  { name: 'dusk', hue: '#FF9966', filter: 'brightness(0.85) saturate(1.3) hue-rotate(10deg)', audio: null },
-  { name: 'night', hue: '#1A1A2E', filter: 'brightness(0.6) saturate(0.7) contrast(1.1)', audio: null },
+  { name: 'dawn', hue: '#E8B4C8', filter: 'brightness(0.92) saturate(0.95) hue-rotate(-5deg)', audio: null, picture: 'day' },
+  { name: 'day',  hue: '#FFFFFF', filter: 'brightness(1.0) saturate(1.0)', audio: null, picture: 'day' },
+  { name: 'dusk', hue: '#FF9966', filter: 'brightness(0.85) saturate(1.1)', audio: null, picture: 'day' },
+  { name: 'night', hue: '#1A1A2E', filter: 'brightness(0.6) saturate(0.7) contrast(1.1)', audio: null, picture: 'night' },
 ];
+
+const PICTURE_CHOICES = [['day', 'Day'], ['night', 'Night']] as const;
+const LIGHTS_DECIDE_CHOICES = [['off', 'Off'], ['on', 'On']] as const;
 
 // ============================================
 // Filter string helpers
@@ -74,15 +75,14 @@ interface PeriodEditorProps {
   period: VibePeriod;
   index: number;
   canDelete: boolean;
-  /** The tracks this GM may open to the table; the picker offers nothing else. */
-  audioAssets: Asset[];
-  audioLoading: boolean;
   onChange: (index: number, updated: VibePeriod) => void;
   onDelete: (index: number) => void;
 }
 
-function PeriodEditor({ period, index, canDelete, audioAssets, audioLoading, onChange, onDelete }: PeriodEditorProps) {
+function PeriodEditor({ period, index, canDelete, onChange, onDelete }: PeriodEditorProps) {
   const filterVals = parseFilter(period.filter ?? '');
+  const pictureHelpId = useId();
+  const lightsHelpId = useId();
 
   const updateFilterVal = (key: keyof FilterValues, val: number) => {
     const updated = { ...filterVals, [key]: val };
@@ -100,7 +100,7 @@ function PeriodEditor({ period, index, canDelete, audioAssets, audioLoading, onC
             value={period.name}
             maxLength={CAMPAIGN_LIMITS.maxVibePeriodNameLength}
             onChange={(e) => onChange(index, { ...period, name: e.target.value })}
-            className="input-cozy w-full"
+            className="input-field w-full"
             placeholder="e.g. dawn, midday, twilight..."
           />
         </div>
@@ -112,6 +112,34 @@ function PeriodEditor({ period, index, canDelete, audioAssets, audioLoading, onC
         >
           <Trash2 className="w-4 h-4" />
         </button>
+      </div>
+
+      {/* Which picture of a map it shows */}
+      <div>
+        <ChoiceSegments
+          label="Map picture"
+          value={periodPicture(period)}
+          options={PICTURE_CHOICES}
+          onChange={(picture) => onChange(index, { ...period, picture })}
+          describedBy={pictureHelpId}
+        />
+        <p id={pictureHelpId} className="mt-1 text-xs text-ink-muted">
+          Night shows a map&apos;s night picture without this tint; a map without one shows its picture under the tint.
+        </p>
+      </div>
+
+      {/* Global light off on every scene while it is in force */}
+      <div>
+        <ChoiceSegments
+          label="Lights decide"
+          value={period.lightsDecide === true ? 'on' : 'off'}
+          options={LIGHTS_DECIDE_CHOICES}
+          onChange={(v) => onChange(index, { ...period, lightsDecide: v === 'on' })}
+          describedBy={lightsHelpId}
+        />
+        <p id={lightsHelpId} className="mt-1 text-xs text-ink-muted">
+          On: Global light is off on every scene while this period is active, so only lights and darkvision show players the map. Only on scenes with dynamic lighting.
+        </p>
       </div>
 
       {/* Hue color + preview */}
@@ -135,7 +163,7 @@ function PeriodEditor({ period, index, canDelete, audioAssets, audioLoading, onC
                 onChange(index, { ...period, hue: v });
               }
             }}
-            className="input-cozy w-32 font-mono text-sm"
+            className="input-field w-32 font-mono text-sm"
             placeholder="#FF9966"
           />
           {/* Preview swatch */}
@@ -235,35 +263,6 @@ function PeriodEditor({ period, index, canDelete, audioAssets, audioLoading, onC
         </div>
       </div>
 
-      {/* Audio track */}
-      <div>
-        <label className="block text-xs font-medium text-stone-gray mb-1">
-          <Music className="w-3 h-3 inline mr-1" />
-          Audio Track (optional)
-        </label>
-        <select
-          value={(() => {
-            const id = vibePeriodAudioAssetId(period.audio);
-            return id && audioAssets.some((a) => a.id === id) ? id : '';
-          })()}
-          onChange={(e) => onChange(index, { ...period, audio: e.target.value || null })}
-          className="input-cozy w-full"
-          disabled={audioLoading}
-          aria-label={`Audio track for ${period.name}`}
-        >
-          <option value="">{audioLoading ? 'Loading audio library…' : 'No audio'}</option>
-          {audioAssets.map((a) => (
-            <option key={a.id} value={a.id}>
-              {a.name} ({assetScopeLabel(a.scope)})
-            </option>
-          ))}
-        </select>
-        <p className="text-xs text-warm-gray mt-1">
-          Loops for everyone while this period is the vibe. A period with no
-          audio silences the table when chosen. Upload tracks in the Asset
-          Library (type: Audio).
-        </p>
-      </div>
     </div>
   );
 }
@@ -278,7 +277,6 @@ interface ConfigureVibeModalProps {
 
 export default function ConfigureVibeModal({ onClose }: ConfigureVibeModalProps) {
   const { campaign, updateVibeSettings } = useCampaign();
-  const { user } = useAuth();
   const { toast, showToast, hideToast } = useToast();
 
   // Initialize local state from campaign's current vibeSettings
@@ -286,28 +284,6 @@ export default function ConfigureVibeModal({ onClose }: ConfigureVibeModalProps)
     () => (campaign?.vibeSettings?.periods ?? DEFAULT_PERIODS).map((p) => ({ ...p }))
   );
   const [isSaving, setIsSaving] = useState(false);
-
-  // The tracks the picker may offer, the same set the Atmosphere panel plays from
-  const [audioAssets, setAudioAssets] = useState<Asset[]>([]);
-  const [audioLoading, setAudioLoading] = useState(true);
-  const [audioListFailed, setAudioListFailed] = useState(false);
-  useEffect(() => {
-    if (!campaign) return;
-    let cancelled = false;
-    listEveryAsset({ type: 'AUDIO' })
-      .then((assets) => {
-        if (!cancelled) setAudioAssets(settableAudioAssets(assets, user?.id, campaign.id));
-      })
-      .catch(() => {
-        if (!cancelled) setAudioListFailed(true);
-      })
-      .finally(() => {
-        if (!cancelled) setAudioLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [campaign, user?.id]);
 
   const handleClose = useCallback(() => onClose(), [onClose]);
 
@@ -322,7 +298,7 @@ export default function ConfigureVibeModal({ onClose }: ConfigureVibeModalProps)
   const handleAddPeriod = () => {
     setPeriods((prev) => [
       ...prev,
-      { name: `Period ${prev.length + 1}`, hue: '#AABBCC', filter: 'brightness(1.0) saturate(1.0)', audio: null },
+      { name: `Period ${prev.length + 1}`, hue: '#AABBCC', filter: 'brightness(1.0) saturate(1.0)', audio: null, picture: 'day' },
     ]);
   };
 
@@ -369,17 +345,6 @@ export default function ConfigureVibeModal({ onClose }: ConfigureVibeModalProps)
 
     if (!campaign) return;
 
-    // The server refuses a save whose audio is not a track this GM may set,
-    // so a free-text note from the old field, or a track that has since gone,
-    // saves as no audio. When the library failed to load the values pass
-    // through untouched, so a blip cannot silently strip every period.
-    const knownTrack = (audio: VibePeriod['audio']): string | null => {
-      const id = vibePeriodAudioAssetId(audio);
-      if (!id) return null;
-      if (audioListFailed || audioLoading) return id;
-      return audioAssets.some((a) => a.id === id) ? id : null;
-    };
-
     const newSettings: VibeSettings = {
       ...(campaign.vibeSettings ?? {}),
       enabled: true, // always keep enabled when GM is actively managing it
@@ -387,7 +352,10 @@ export default function ConfigureVibeModal({ onClose }: ConfigureVibeModalProps)
         ...p,
         name: p.name.trim(),
         filter: p.filter || 'brightness(1.0) saturate(1.0)',
-        audio: knownTrack(p.audio),
+        picture: periodPicture(p),
+        // A period no longer plays a track, so an old one is dropped on save
+        // (it could also be gone, and the server would refuse the save).
+        audio: null,
       })),
     };
 
@@ -396,11 +364,11 @@ export default function ConfigureVibeModal({ onClose }: ConfigureVibeModalProps)
       const result = await api.updateVibeSettings(campaign.id, newSettings);
       // Patch local context so VibeTracker reflects new periods immediately
       updateVibeSettings(result.vibeSettings, result.currentVibe);
-      showToast('Vibe periods saved!', 'success');
+      showToast('Times of day saved!', 'success');
       setTimeout(onClose, 900);
     } catch (err) {
-      console.error('Failed to save vibe settings:', errorSummary(err));
-      showToast(apiErrorMessage(err) || 'Failed to save vibe settings', 'error');
+      console.error('Failed to save the times of day:', errorSummary(err));
+      showToast(apiErrorMessage(err) || 'Failed to save the times of day', 'error');
     } finally {
       setIsSaving(false);
     }
@@ -419,8 +387,8 @@ export default function ConfigureVibeModal({ onClose }: ConfigureVibeModalProps)
       <Modal
         open
         onClose={handleClose}
-        title="Configure Vibe Periods"
-        icon={Music}
+        title="Time of Day"
+        icon={Clock}
         size="lg"
         closeDisabled={isSaving}
         fitViewport
@@ -437,7 +405,7 @@ export default function ConfigureVibeModal({ onClose }: ConfigureVibeModalProps)
               Restore Defaults
             </button>
 
-            <div className="flex items-center gap-3 ml-auto">
+            <div className={cn(DIALOG_ACTIONS, 'max-sm:w-full sm:ml-auto')}>
               <Button
                 onClick={onClose}
                 disabled={isSaving}
@@ -455,11 +423,13 @@ export default function ConfigureVibeModal({ onClose }: ConfigureVibeModalProps)
           </div>
         }
       >
+        {/* Outside the scrolling list: its -mt-4 tucks it under the title,
+            which inside an overflow box would cut its first line off; 52 px in
+            (the 40-px icon chip and its 12-px gap) puts it under the title's text. */}
+        <p className="shrink-0 text-sm text-ink-muted -mt-4 mb-6 pl-[52px]">
+          Define the time-of-day periods and their visual effects.
+        </p>
         <div className="flex-1 min-h-0 overflow-y-auto pr-1">
-          <p className="text-sm text-ink-muted -mt-4 mb-6">
-            Define the time-of-day periods and their visual effects.
-          </p>
-
           {/* Period Editors */}
           <div className="space-y-4 mb-6">
             {periods.map((period, index) => (
@@ -468,8 +438,6 @@ export default function ConfigureVibeModal({ onClose }: ConfigureVibeModalProps)
                 period={period}
                 index={index}
                 canDelete={periods.length > 1}
-                audioAssets={audioAssets}
-                audioLoading={audioLoading}
                 onChange={handlePeriodChange}
                 onDelete={handleDeletePeriod}
               />

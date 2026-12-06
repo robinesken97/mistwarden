@@ -1,9 +1,9 @@
 openapi: 3.0.3
 info:
-  title: CozyVTT Backend Route Reference
+  title: Mistwarden Backend Route Reference
   description: |
-    The HTTP routes CozyVTT's own web client calls, described for people working
-    on CozyVTT itself.
+    The HTTP routes Mistwarden's own web client calls, described for people working
+    on Mistwarden itself.
 
     ## No stability guarantee
     This is an internal surface, not a public API. It is **not versioned**, it
@@ -16,7 +16,7 @@ info:
     password to `/api/auth/login` and keeping the cookie it returns. That cookie
     also authenticates the Socket.io connection, which shares the same session.
 
-    So scripting CozyVTT is possible, and people have done it. What it does not
+    So scripting Mistwarden is possible, and people have done it. What it does not
     come with is a promise: a script authenticates **as a specific user** and can
     do only what that user could do in the browser, the session expires after an
     hour of inactivity by default (`SESSION_MAX_AGE`; 30 days when signing in
@@ -270,8 +270,8 @@ info:
 
   version: 1.1.0
   contact:
-    name: CozyVTT
-    url: https://cozyvtt.com
+    name: Mistwarden
+    url: https://github.com/robinesken97/mistwarden
   license:
     name: AGPL-3.0
     url: https://www.gnu.org/licenses/agpl-3.0.html
@@ -313,6 +313,8 @@ tags:
     description: Creature template library — SRD and custom creatures, favorites, seeding
   - name: Spells
     description: Spell Library — the SRD 5.1 spells an administrator imports, the server's own spells, and each campaign's own, with an area the AoE tool places (Mistwarden)
+  - name: Items
+    description: Item Library — the server's items (imported from Markdown or an administrator's) and each campaign's own, its overrides and hidden items, and giving an item to a character (Mistwarden)
   - name: Token Templates
     description: Reusable token configurations savable per-campaign and copyable across campaigns the GM owns
   - name: Walls & Lighting
@@ -320,7 +322,7 @@ tags:
   - name: Invitations
     description: Campaign invitation lifecycle (send, list, accept, decline)
   - name: Campaign Export/Import
-    description: Export and import campaigns as portable `.cozyvtt` archives
+    description: Export and import campaigns as portable `.mistwarden` archives (older `.cozyvtt` ones still import)
   - name: Messages
     description: Chat message history
   - name: Documents
@@ -411,6 +413,12 @@ paths:
                   maxUploadBytes:
                     type: integer
                     description: Largest configured limit — the cap enforced before the asset type is known
+                  mapPictureMaxSide:
+                    type: integer
+                    description: >-
+                      (Mistwarden) The longest side in pixels a map picture is
+                      kept at, from `MAP_PICTURE_MAX_SIDE` (1024 to 16384,
+                      default 4096); a larger one is shrunk when it is stored.
                   smtp:
                     type: object
                     description: >-
@@ -432,6 +440,7 @@ paths:
                   AVATAR: 2097152
                   DOCUMENT: 52428800
                 maxUploadBytes: 52428800
+                mapPictureMaxSide: 4096
                 smtp:
                   configured: true
 
@@ -536,7 +545,7 @@ paths:
                     empty is refused with 400 `Display name is required`.
                 instanceName:
                   type: string
-                  default: CozyVTT
+                  default: Mistwarden
                   description: >-
                     Shown in the browser tab and in the emails the instance
                     sends. Angle brackets are removed, the value is trimmed,
@@ -2520,6 +2529,7 @@ paths:
                                 gridLineWidth: { type: integer, enum: [1, 2, 3] }
                                 baseLayerUrl: { type: string }
                                 spiritLayerUrl: { type: string, nullable: true }
+                                nightImageUrl: { type: string, nullable: true, description: "The map's night picture, sent to every member. See Map." }
                                 lightingEnabled: { type: boolean }
                                 fogEnabled: { type: boolean }
                                 globalIllumination: { type: boolean }
@@ -2653,6 +2663,17 @@ paths:
                             type: string
                             maxLength: 500
                             nullable: true
+                          picture:
+                            type: string
+                            enum: [day, night]
+                            description: >-
+                              Which of a map's pictures the period shows: its
+                              night picture (`nightImageUrl`), drawn without the
+                              period's tint, or its picture under the tint. A map
+                              without a night picture shows its picture under the
+                              tint either way. Absent: `night` for a period named
+                              "night" (any case), `day` otherwise; stored as
+                              sent. Anything else answers 400.
                 spiritLayerEnabled:
                   type: boolean
                 spiritLayerStyle:
@@ -3438,8 +3459,8 @@ paths:
         read (their admin rights are not counted) that does not belong to
         another campaign; anything else is a 400 naming the period. Other
         problems answer 400 with each one led by its field, such as
-        `vibeSettings.periods.0.name: A period needs a name`. Switching to a period plays its track for
-        everyone; a period without one silences the table. Period names must
+        `vibeSettings.periods.0.name: A period needs a name`. A period's
+        `audio` is kept for older data but never played. Period names must
         be unique ignoring case. The current period stays current when the new
         list still has it, matched ignoring case, and takes the spelling it is
         saved with; otherwise (renamed or deleted) it is cleared. Other
@@ -3452,11 +3473,7 @@ paths:
         `campaignId`, the stored `vibeSettings`, the `currentVibe` the save
         left, `updatedBy` and `timestamp`. The current period is written only
         while it is still the one the save read, so a switch made meanwhile
-        stands. When the current period's track changes, the table is sent
-        `atmosphere.audio.updated` with the new one, if it is playing the old
-        one or nothing; when the save clears the current period while its
-        track plays, with none. A track the GM put on over the vibe is left
-        playing.
+        stands. What is playing and a mood in force are left as they are.
       operationId: updateVibe
       security:
         - cookieAuth: []
@@ -3507,6 +3524,17 @@ paths:
                               The id of an audio asset to play for the whole
                               table while this period is the vibe, or null
                               (or absent) for no audio.
+                          picture:
+                            type: string
+                            enum: [day, night]
+                            description: >-
+                              Which of a map's pictures the period shows: its
+                              night picture (`nightImageUrl`), drawn without the
+                              period's tint, or its picture under the tint. A map
+                              without a night picture shows its picture under the
+                              tint either way. Absent: `night` for a period named
+                              "night" (any case), `day` otherwise; stored as
+                              sent. Anything else answers 400.
       responses:
         '200':
           description: Atmosphere settings updated
@@ -3533,15 +3561,14 @@ paths:
     put:
       tags:
         - Campaigns
-      summary: Switch the vibe period
+      summary: Switch the time of day (vibe period)
       description: |
         Switch the current period as the socket's `vibe.update` does (GM
         only), matched ignoring case. Every member is sent `vibe.updated`;
-        the period's track becomes the ambient audio (`atmosphere.audio.updated`),
-        none silencing the table; the chat gets the system message
-        `Time advances to <Period>.` A track that cannot play silences the
-        table and is answered as `audioNotice`. An unknown period is a 400, a
-        campaign with the vibe tracker off a 409.
+        the chat gets the system message `Time advances to <Period>.` What
+        is playing and a mood in force are left as they are; a period's
+        stored `audio` is never played. An unknown period is a 400, a
+        campaign with Time of Day off a 409.
         Shares the GM's table-action limit with the other REST table actions:
         120 requests a minute per user (429 past it).
       operationId: switchVibe
@@ -3567,7 +3594,6 @@ paths:
                 type: object
                 properties:
                   period: { type: string, description: The period's name as stored. }
-                  audioNotice: { type: string }
         '409':
           $ref: '#/components/responses/Conflict'
         '400':
@@ -3652,6 +3678,638 @@ paths:
       responses:
         '200':
           description: Set.
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /api/campaigns/{campaignId}/atmosphere/queue:
+    get:
+      tags:
+        - Campaigns
+      summary: Read the music queue
+      description: |
+        What plays, the queue after it and the playlist the table goes back to
+        once it is empty (GM only), as every member is sent it in the
+        `atmosphere.state` socket event: queue items and the resume point
+        carry no file ids.
+      operationId: getMusicQueue
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CampaignId'
+      responses:
+        '200':
+          description: The now-playing state.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  state: { type: object }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    post:
+      tags:
+        - Campaigns
+      summary: Add to the music queue
+      description: |
+        As the socket's `atmosphere.queue` `{ action: 'add' }` does (GM only):
+        an audio track the GM may read, or a YouTube video while the instance
+        has YouTube on, at the end of the queue or next. While nothing plays
+        it starts at once; otherwise it waits for the end of what plays, and
+        a playlist goes on at its next track once the queue is empty. A track the GM may not read, a
+        bad video id or a full queue (50 items) is a 400.
+        Shares the GM's table-action limit with the other REST table actions:
+        120 requests a minute per user (429 past it).
+      operationId: queueMusic
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CampaignId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                assetId: { type: string, format: uuid }
+                videoId: { type: string, pattern: '^[A-Za-z0-9_-]{11}$' }
+                title: { type: string, maxLength: 200 }
+                at: { type: string, enum: [next, end] }
+      responses:
+        '201':
+          description: Added; the now-playing state.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  state: { type: object }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /api/campaigns/{campaignId}/playlists:
+    get:
+      tags:
+        - Campaigns
+      summary: List the campaign's playlists
+      description: |
+        The GM's playlists of the campaign's audio tracks, each with its tracks
+        in order (GM only). What is playing is not here: it is the
+        `atmosphere.state` socket event.
+      operationId: listPlaylists
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CampaignId'
+      responses:
+        '200':
+          description: The playlists.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  playlists:
+                    type: array
+                    items: { $ref: '#/components/schemas/AtmospherePlaylist' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    post:
+      tags:
+        - Campaigns
+      summary: Make a playlist
+      description: |
+        GM only. Every track must be an audio asset the GM may play in this
+        campaign: one of the campaign's, the GM's own, or the global library's
+        (400 otherwise). At most 100 playlists a campaign and 200 tracks a
+        playlist. `durationSeconds` is what the GM's browser read from the
+        file, used to refuse a "track ended" that comes too early.
+        Shares the GM's table-action limit with the other REST table actions:
+        120 requests a minute per user (429 past it).
+      operationId: createPlaylist
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CampaignId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, tracks]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 80 }
+                shuffle: { type: boolean }
+                tracks:
+                  type: array
+                  maxItems: 200
+                  items:
+                    type: object
+                    required: [assetId]
+                    properties:
+                      assetId: { type: string, format: uuid }
+                      durationSeconds: { type: number, nullable: true }
+      responses:
+        '201':
+          description: Made.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  playlist: { $ref: '#/components/schemas/AtmospherePlaylist' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /api/campaigns/{campaignId}/youtube/lookup:
+    post:
+      tags:
+        - Campaigns
+      summary: Read a pasted YouTube link
+      description: |
+        The GM's, or a player's while the GM lets players add to the music
+        queue (403 otherwise), and only while the instance sets
+        `YOUTUBE_ENABLED=true` (404 otherwise). Takes a video id or a watch, youtu.be, Shorts or
+        embed link and returns the video id (`^[A-Za-z0-9_-]{11}$`); a
+        playlist link, a channel or any other address is refused (400). The
+        title comes from YouTube's oEmbed endpoint, asked by the server with
+        a 4 s timeout; it is null when YouTube could not be asked, so the GM
+        types one. 422 when YouTube says the video does not exist or may not
+        be embedded. Playing it is the socket action `atmosphere.control`
+        `{ action: 'youtube', videoId, title }`.
+        Shares the GM's table-action limit with the other REST table actions:
+        120 requests a minute per user (429 past it).
+      operationId: lookupYouTube
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CampaignId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [url]
+              properties:
+                url: { type: string, maxLength: 500 }
+      responses:
+        '200':
+          description: The video.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  videoId: { type: string, pattern: '^[A-Za-z0-9_-]{11}$' }
+                  title: { type: string, nullable: true, maxLength: 200 }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          description: YouTube says the video does not exist or may not be played on other sites.
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/campaigns/{campaignId}/playlists/{playlistId}:
+    patch:
+      tags:
+        - Campaigns
+      summary: Change a playlist
+      description: |
+        GM only. Rename it, turn shuffle on or off, or replace its tracks in
+        the order sent; any field left out stays. A playlist that is playing
+        goes on with its track and takes the new order (members are sent
+        `atmosphere.state`).
+        Shares the GM's table-action limit with the other REST table actions:
+        120 requests a minute per user (429 past it).
+      operationId: updatePlaylist
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CampaignId'
+        - name: playlistId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, minLength: 1, maxLength: 80 }
+                shuffle: { type: boolean }
+                tracks:
+                  type: array
+                  maxItems: 200
+                  items:
+                    type: object
+                    required: [assetId]
+                    properties:
+                      assetId: { type: string, format: uuid }
+                      durationSeconds: { type: number, nullable: true }
+      responses:
+        '200':
+          description: Changed.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  playlist: { $ref: '#/components/schemas/AtmospherePlaylist' }
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    delete:
+      tags:
+        - Campaigns
+      summary: Delete a playlist
+      description: |
+        GM only. When it is playing, the music stops for everyone.
+        Shares the GM's table-action limit with the other REST table actions:
+        120 requests a minute per user (429 past it).
+      operationId: deletePlaylist
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CampaignId'
+        - name: playlistId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '204':
+          description: Deleted.
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /api/playlists:
+    get:
+      tags:
+        - Users
+      summary: List your own playlists
+      description: |
+        The caller's own playlists (Mistwarden), kept in the Dashboard and
+        played by reference in every campaign where the caller is the GM:
+        through `atmosphere.control` `{ action: 'play', playlistId }` or a
+        mood that names one. Each with its tracks in order.
+      operationId: listOwnPlaylists
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: The playlists.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  playlists:
+                    type: array
+                    items: { $ref: '#/components/schemas/AtmospherePlaylist' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    post:
+      tags:
+        - Users
+      summary: Make one of your own playlists
+      description: |
+        Every track must be audio from the caller's own uploads (scope USER)
+        or the global library (400 otherwise); a campaign's audio is refused,
+        as it would play in no other campaign. At most 100 playlists a user
+        and 200 tracks a playlist.
+        Shares the GM's table-action limit with the other REST table actions:
+        120 requests a minute per user (429 past it).
+      operationId: createOwnPlaylist
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, tracks]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 80 }
+                shuffle: { type: boolean }
+                tracks:
+                  type: array
+                  maxItems: 200
+                  items:
+                    type: object
+                    required: [assetId]
+                    properties:
+                      assetId: { type: string, format: uuid }
+                      durationSeconds: { type: number, nullable: true }
+      responses:
+        '201':
+          description: Made.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  playlist: { $ref: '#/components/schemas/AtmospherePlaylist' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/playlists/{playlistId}:
+    patch:
+      tags:
+        - Users
+      summary: Change one of your own playlists
+      description: |
+        The owner's alone (404 for anyone else). Rename it, turn shuffle on
+        or off, or replace its tracks in the order sent. Every campaign
+        playing it goes on with its track and takes the new order; one left
+        with no track goes quiet (members are sent `atmosphere.state`).
+        Shares the GM's table-action limit with the other REST table actions:
+        120 requests a minute per user (429 past it).
+      operationId: updateOwnPlaylist
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: playlistId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, minLength: 1, maxLength: 80 }
+                shuffle: { type: boolean }
+                tracks:
+                  type: array
+                  maxItems: 200
+                  items:
+                    type: object
+                    required: [assetId]
+                    properties:
+                      assetId: { type: string, format: uuid }
+                      durationSeconds: { type: number, nullable: true }
+      responses:
+        '200':
+          description: Changed.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  playlist: { $ref: '#/components/schemas/AtmospherePlaylist' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    delete:
+      tags:
+        - Users
+      summary: Delete one of your own playlists
+      description: |
+        The owner's alone (404 for anyone else). Every campaign playing it
+        goes quiet; a mood that names it keeps its tint and weather and
+        plays no music.
+        Shares the GM's table-action limit with the other REST table actions:
+        120 requests a minute per user (429 past it).
+      operationId: deleteOwnPlaylist
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: playlistId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '204':
+          description: Deleted.
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /api/campaigns/{campaignId}/moods:
+    get:
+      tags:
+        - Campaigns
+      summary: List the campaign's moods
+      description: |
+        The GM's moods in their order (GM only). The first listing of a
+        campaign adds the six starter moods, once; moods deleted later do not
+        come back. The mood in force is not here: it is `mood` in the
+        `atmosphere.state` socket event.
+      operationId: listMoods
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CampaignId'
+      responses:
+        '200':
+          description: The moods.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  moods:
+                    type: array
+                    items: { $ref: '#/components/schemas/AtmosphereMood' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    post:
+      tags:
+        - Campaigns
+      summary: Make a mood
+      description: |
+        GM only. The playlist, when given, must be one of this campaign's
+        (400 otherwise). At most 50 moods a campaign; a new one goes last.
+        Shares the GM's table-action limit with the other REST table actions:
+        120 requests a minute per user (429 past it).
+      operationId: createMood
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CampaignId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AtmosphereMoodInput' }
+      responses:
+        '201':
+          description: Made.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  mood: { $ref: '#/components/schemas/AtmosphereMood' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /api/campaigns/{campaignId}/moods/{moodId}:
+    patch:
+      tags:
+        - Campaigns
+      summary: Change a mood
+      description: |
+        GM only. Any field left out stays. A new tint of the mood in force
+        reaches every member at once (`atmosphere.state`).
+        Shares the GM's table-action limit with the other REST table actions:
+        120 requests a minute per user (429 past it).
+      operationId: updateMood
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CampaignId'
+        - name: moodId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AtmosphereMoodInput' }
+      responses:
+        '200':
+          description: Changed.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  mood: { $ref: '#/components/schemas/AtmosphereMood' }
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    delete:
+      tags:
+        - Campaigns
+      summary: Delete a mood
+      description: |
+        GM only. When it is in force, its tint ends for everyone; the weather
+        and the music stay.
+        Shares the GM's table-action limit with the other REST table actions:
+        120 requests a minute per user (429 past it).
+      operationId: deleteMood
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CampaignId'
+        - name: moodId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '204':
+          description: Deleted.
         '404':
           $ref: '#/components/responses/NotFound'
         '400':
@@ -5308,8 +5966,10 @@ paths:
         - Notes
       summary: List your own notes
       description: >
-        The caller's notes for this campaign, most recently edited first.
-        **Titles only** — `content` is deliberately not returned. A note may run
+        The caller's notes for this campaign in the Notes panel's order: the
+        top level first, then folder by folder (`folders`), within a folder
+        by place (`sortIndex`), anything never moved after the last note
+        whose title comes before its own, in natural order. **Titles only** — `content` is deliberately not returned. A note may run
         to 100,000 characters, and a list carrying every body would move
         megabytes each time the panel opened; fetch one note to read it.
       operationId: listPersonalNotes
@@ -5319,7 +5979,7 @@ paths:
         - $ref: '#/components/parameters/CampaignId'
       responses:
         '200':
-          description: Your notes, newest first
+          description: Your notes, in order
           content:
             application/json:
               schema:
@@ -5329,6 +5989,13 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/PersonalNoteSummary'
+                  folders:
+                    type: array
+                    items: { type: string }
+                    description: >-
+                      Every folder one of your notes is in, and each folder
+                      above one, parents before their children, siblings in
+                      the order PUT /notes/folders set.
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -5363,6 +6030,15 @@ paths:
                   type: string
                   maxLength: 100000
                   description: Markdown source.
+                folder:
+                  type: string
+                  nullable: true
+                  maxLength: 200
+                  description: The folder to file it in, a path of names joined by `/` (`Act I/Arc C`), at most 4 deep and 200 characters. Each name is trimmed and empty ones dropped; empty or null is the top level. Answers 400 past the limits.
+                position:
+                  type: integer
+                  minimum: 0
+                  description: Its place in the folder, 0 first; past the end is the end. The others in the folder move to make room. Without it, a note put in a folder goes after the last one whose name comes before its own (natural order, `Room 2` before `Room 10`).
       responses:
         '201':
           description: Note created
@@ -5379,6 +6055,55 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/campaigns/{campaignId}/notes/folders:
+    put:
+      tags:
+        - Notes
+      summary: Order your note folders
+      description: >-
+        The order of the caller's note folders, kept for them alone (on
+        their membership; never sent to anyone else). Siblings are ordered
+        by their place in the list; a folder not in it goes after the last
+        sibling whose name comes before its own. Duplicates are dropped.
+      operationId: orderNoteFolders
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CampaignId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [folders]
+              properties:
+                folders:
+                  type: array
+                  maxItems: 500
+                  items:
+                    type: string
+                    maxLength: 200
+                  description: Folder paths as a note's `folder` takes them; an empty one answers 400.
+      responses:
+        '200':
+          description: Your note folders in their new order, as GET /notes lists them.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  folders:
+                    type: array
+                    items: { type: string }
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -5427,7 +6152,7 @@ paths:
     put:
       tags:
         - Notes
-      summary: Rename a note, replace its body, or both
+      summary: Rename a note, replace its body, or move it
       operationId: updatePersonalNote
       security:
         - cookieAuth: []
@@ -5445,7 +6170,7 @@ paths:
           application/json:
             schema:
               type: object
-              description: At least one of the two must be present.
+              description: At least one of the four must be present.
               properties:
                 title:
                   type: string
@@ -5455,6 +6180,15 @@ paths:
                 content:
                   type: string
                   maxLength: 100000
+                folder:
+                  type: string
+                  nullable: true
+                  maxLength: 200
+                  description: The folder to move it to, a path of names joined by `/` (`Act I/Arc C`), at most 4 deep and 200 characters. Each name is trimmed and empty ones dropped; empty or null is the top level. Answers 400 past the limits.
+                position:
+                  type: integer
+                  minimum: 0
+                  description: Its place in the folder, 0 first; past the end is the end. The others in the folder move to make room. Without it, a note put in a folder goes after the last one whose name comes before its own (natural order, `Room 2` before `Room 10`).
       responses:
         '200':
           description: The updated note
@@ -6128,7 +6862,7 @@ paths:
           any of the three values or null. The body's shape is checked before the
           character is looked up: a `name` that is empty or over 200
           characters, a `gameSystem` that is not one of the three values or
-          null (`CozyVTT does not support that game system.`), a `tokenImageUrl` that is not text, or a malformed `updatedAt`
+          null (`Mistwarden does not support that game system.`), a `tokenImageUrl` that is not text, or a malformed `updatedAt`
           answers 400 to anyone, even for an id that does not exist.
         - If the character has a `gameSystem`, `data` is validated against
           that system's sheet schema (after moving sheet fields from before
@@ -6901,7 +7635,7 @@ paths:
                   description: >-
                     Comma-separated tags; each is trimmed, empty ones are
                     dropped and a repeated one is kept once. At most 50 tags of
-                    at most 50 characters each. `cozyvtt-drawn-map`, in any
+                    at most 50 characters each. `mistwarden-drawn-map`, in any
                     case, marks a picture Mapmaker made, which Mapmaker may change
                     and a later save writes over in place
                     (`PUT /api/assets/{id}/picture`): it is taken only on a MAP of
@@ -6936,16 +7670,17 @@ paths:
             more than 1,000 frames. An animated picture can have at most
             1,000.", "This animation is 400
             million pixels across its frames. An animated map can be at most
-            200 million.") or whose size cannot be read ("CozyVTT could not
+            200 million.") or whose size cannot be read ("Mistwarden could not
             read the size of this picture, so it cannot be checked. Save it
             again in an image editor and try once more."); a `name` over 200 characters
             ("The asset name must be 200 characters or fewer"), a
             `description` over 1,000 ("The asset description must be 1000
             characters or fewer"), more than 50 tags ("An asset can have at
             most 50 tags") or a tag over 50 characters ("Each tag must be 50
-            characters or fewer"); the tag `cozyvtt-drawn-map` on anything
-            but a CAMPAIGN MAP ("The tag cozyvtt-drawn-map is kept for maps
-            drawn in CozyVTT."); or `name`, `description` or `tags` sent
+            characters or fewer"); the tag `mistwarden-drawn-map` (or its old name
+            `cozyvtt-drawn-map`) on anything
+            but a CAMPAIGN MAP ("The tag mistwarden-drawn-map is kept for maps
+            drawn in Mistwarden."); or `name`, `description` or `tags` sent
             more than once ("Send the name once, as text.", and so on; this
             answered 500 before); or a field or the file's name holding
             U+0000 ("Text cannot contain the null character (U+0000).";
@@ -6996,7 +7731,7 @@ paths:
         (`Beasts/Horses/brown_horse.png` is "brown horse"), and tagged with
         the folders it sits in (`Beasts`, `Horses`), after any `tags` sent.
         Names and tags are NFC-normalised, held to the upload limits (200
-        characters, 50 tags of 50 characters), and `cozyvtt-drawn-map` is
+        characters, 50 tags of 50 characters), and `mistwarden-drawn-map` is
         never given. When every picture sits in one folder, that folder is
         left out of the tags unless `dropTopFolder` is `false`.
 
@@ -7530,6 +8265,124 @@ paths:
         '500':
           $ref: '#/components/responses/ServerError'
 
+  /api/assets/{id}/framing:
+    parameters:
+      - $ref: '#/components/parameters/AssetId'
+    patch:
+      tags:
+        - Assets
+      summary: Set a token picture's framing
+      description: |
+        How a token picture sits in its circle wherever it is drawn: on the
+        map, in the hover card, the roster, the initiative list and the
+        libraries. `focusX` and `focusY` are the point of the picture kept in
+        place, as a share of its width and height (0 to 1), and `zoom` how far
+        it is zoomed in (1, the whole picture, to 4). A new picture has 0.5,
+        0.5 and 1. Whoever may change the asset where it is may set it: its
+        owner, a campaign asset's GM (or its uploader while still a member),
+        or an admin, as for rewriting a document. Every open table that may
+        read the picture is sent `asset.framing.updated`.
+      operationId: setAssetFraming
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssetFraming'
+            example:
+              focusX: 0.3
+              focusY: 0.25
+              zoom: 1.8
+      responses:
+        '200':
+          description: The framing is saved.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: Framing updated
+                  asset:
+                    $ref: '#/components/schemas/Asset'
+        '400':
+          description: >-
+            A value missing, not a number or out of range ("focusX must be from
+            0 to 1", "zoom must be from 1 to 4"), or an asset that is not a
+            token picture ("Only a token picture has a framing").
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Validation Error
+                message: zoom must be from 1 to 4
+        '403':
+          description: >-
+            The caller may read the picture but not change it ("Only the
+            picture's owner, its campaign's GM or an admin can change its
+            framing").
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: >-
+            "Asset not found" for an asset that does not exist or that the
+            caller may not read.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /api/assets/framing:
+    get:
+      tags:
+        - Assets
+      summary: Read the framing of several token pictures
+      description: |
+        The framing of up to 100 assets at once, by id, for the pages that
+        draw a token's picture from its address alone. An id the caller may
+        not read (the rule `GET /api/assets/{id}` applies), or one that does
+        not exist, is left out of the answer.
+      operationId: getAssetFramings
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: ids
+          in: query
+          required: false
+          description: Up to 100 asset ids, separated by commas.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The framing of each readable asset, by id.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  framings:
+                    type: object
+                    additionalProperties:
+                      $ref: '#/components/schemas/AssetFraming'
+        '400':
+          description: >-
+            "ids must be up to 100 asset ids, separated by commas", or `ids`
+            sent more than once.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
   /api/assets/{id}/picture:
     put:
       tags:
@@ -7537,8 +8390,8 @@ paths:
       summary: Save a new painting over a drawn map's picture
       description: >-
         What **Save** in Mapmaker calls. Writes the uploaded picture over the
-        file of an existing picture drawn in CozyVTT: a `MAP` asset of
-        `CAMPAIGN` scope tagged exactly `cozyvtt-drawn-map`. The asset keeps
+        file of an existing picture drawn in Mistwarden: a `MAP` asset of
+        `CAMPAIGN` scope tagged exactly `mistwarden-drawn-map`. The asset keeps
         its id, so every address naming it (a map, a shared Document, a
         note) shows the new picture; no earlier version is kept. Only the
         current GM of the asset's campaign may call it; a platform admin who
@@ -7546,7 +8399,9 @@ paths:
         one `file` part and is checked as `POST /api/assets/upload` checks a
         map picture: within `MAX_MAP_SIZE_MB`, a PNG, JPEG, WebP or GIF by
         its bytes, within the picture limits. It must also be of the format
-        of the picture it replaces (a drawn picture is a PNG). The new file
+        of the picture it replaces (a drawn picture is a PNG), and, when a map
+        has it as its picture or night picture and has a night picture, of
+        the same pixel width and height (400 naming both sizes). The new file
         is copied beside the old one and renamed over it, so a reader gets
         one or the other whole; a refused or failed save leaves the old
         picture and its thumbnail as they were, and nothing behind. The
@@ -7600,7 +8455,7 @@ paths:
         '400':
           description: >-
             The asset is not a drawn picture of a campaign ("Only a picture
-            drawn in CozyVTT can be saved over. Upload a new picture
+            drawn in Mistwarden can be saved over. Upload a new picture
             instead."), checked before the file is read; or the file is
             refused as the map upload refuses it (no file, "MAP files must be
             smaller than <n>MB", "Could not determine file type. File may be
@@ -7614,7 +8469,7 @@ paths:
                 $ref: '#/components/schemas/Error'
               example:
                 error: Validation Error
-                message: Only a picture drawn in CozyVTT can be saved over. Upload a new picture instead.
+                message: Only a picture drawn in Mistwarden can be saved over. Upload a new picture instead.
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -7890,7 +8745,7 @@ paths:
         `Content-Security-Policy: default-src 'none'; sandbox` that applies
         whenever the browser renders the response as a document. Note it does
         not sandbox a PDF; a client embedding one should sandbox the frame
-        itself, as CozyVTT's reader does. Caching differs by format: a PDF
+        itself, as Mistwarden's reader does. Caching differs by format: a PDF
         cannot change under its id and is cacheable as immutable, while text
         and Markdown can be rewritten in place, so they are served
         `Cache-Control: private, no-cache` with an ETag that changes with the
@@ -7975,12 +8830,23 @@ paths:
         `application/octet-stream`) and `X-Content-Type-Options: nosniff`.
         It is cached as `private, max-age=31536000, immutable` with the ETag
         `"<asset id>"`; send that in `If-None-Match` for a 304. A picture
-        drawn in CozyVTT (tagged `cozyvtt-drawn-map`) is written over in place
+        drawn in Mistwarden (tagged `mistwarden-drawn-map`) is written over in place
         by `PUT /api/assets/{id}/picture`, so it is served
         `private, no-cache` instead, with the ETag
         `"<asset id>-<size in bytes>-<modified time in ms>"`, which changes
         with the file. A query after the id, such as a map's `?v=<n>`, is
-        ignored.
+        ignored, except `size`.
+
+        (Mistwarden, 2026-12-04) `?size=4096` or `?size=8192` asks for a copy
+        at most that many pixels on its longer side, in the picture's own
+        format, for a device that cannot hold the picture itself. The copy is
+        made on the first request (one at a time) and kept in
+        `uploads/cache/maps/` until the asset is deleted; it is cached as
+        `private, max-age=31536000, immutable` with the ETag
+        `"<asset id>-<size>"`. A picture that fits the size, an animated one
+        and a drawn one are sent as they are (a drawn one with its usual
+        headers). Any other `size`, or `size` given twice, answers 400
+        `size must be one of 4096, 8192.`
       operationId: serveMap
       security:
         - cookieAuth: []
@@ -7991,6 +8857,13 @@ paths:
           schema:
             type: string
             format: uuid
+        - name: size
+          in: query
+          required: false
+          description: (Mistwarden) A smaller copy, at most this many pixels on the longer side.
+          schema:
+            type: integer
+            enum: [4096, 8192]
       responses:
         '200':
           description: Map image
@@ -8005,6 +8878,12 @@ paths:
                 format: binary
         '304':
           description: Unchanged since the ETag in `If-None-Match`. No body.
+        '400':
+          description: A `size` other than 4096 or 8192, or given twice.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '404':
           description: >-
             No MAP asset with this id that the caller may read (`Map asset not
@@ -8289,10 +9168,14 @@ paths:
         - Maps
       summary: List campaign maps
       description: |
-        List the campaign's maps, newest first. The GM gets every map; a
-        player or spectator is sent only the map the campaign is showing
-        (`currentMapId`), or an empty list while it shows none. A map the GM
-        has prepared but not switched to is the GM's alone.
+        List the campaign's maps. The GM gets every map, in the Scenes
+        panel's order: the scenes, then the templates, each the top level
+        first and then folder by folder (`folders`), and within a folder by
+        place (`sortIndex`), anything never moved after the last one whose
+        name comes before its own, in natural order. A player or spectator is
+        sent only the map the campaign is showing (`currentMapId`), or an
+        empty list while it shows none. A map the GM has prepared but not
+        switched to is the GM's alone.
       operationId: listMaps
       security:
         - cookieAuth: []
@@ -8301,9 +9184,9 @@ paths:
       responses:
         '200':
           description: >-
-            List of maps. Each item is a summary of 16 fields, and for the GM
-            a 17th, `spiritLayerUrl`; not the full Map object: no tokens,
-            annotations, walls, lights or fog.
+            List of maps. Each item is a summary, with `spiritLayerUrl`,
+            `folder`, `sortIndex` and `pinnedAt` for the GM alone; not the full Map
+            object: no tokens, annotations, walls, lights or fog.
           content:
             application/json:
               schema:
@@ -8341,8 +9224,21 @@ paths:
                           type: string
                           nullable: true
                           description: The GM's alone; absent for anyone else.
+                        nightImageUrl: { type: string, nullable: true, description: "Sent to every member. See Map." }
+                        folder: { type: string, nullable: true, description: "The GM's alone; absent for anyone else. See Map." }
+                        sortIndex: { type: integer, nullable: true, description: "The GM's alone; absent for anyone else. See Map." }
+                        pinnedAt: { type: string, format: date-time, nullable: true, description: "The GM's alone; absent for anyone else. See Map." }
                         createdAt: { type: string, format: date-time }
                         updatedAt: { type: string, format: date-time }
+                  folders:
+                    type: array
+                    items: { type: string }
+                    description: >-
+                      The GM's alone, absent for anyone else: every folder a
+                      scene is in, and each folder above one, parents before
+                      their children, siblings in the order PUT
+                      /maps/folders set and any other after the last one whose
+                      name comes before its own.
         '403':
           $ref: '#/components/responses/Forbidden'
 
@@ -8379,6 +9275,16 @@ paths:
         either is not asked this.
 
 
+        `nightImageUrl`, optional, is taken and checked as `spiritLayerUrl`
+        is (`The night picture must be a map picture from the asset
+        library.`), and must also be exactly as many pixels wide and high as
+        the `imageUrl` picture, read from both files: otherwise 400, `The
+        night picture must be the same size as the map picture: the map
+        picture is W × H pixels, the night picture W × H.` (or, when either
+        file cannot be read as a picture, `The night picture and the map
+        picture could not both be read, so their sizes cannot be compared.`).
+
+
         `gridSize`, `feetPerSquare`, `diagonalRule` and `drawnBackground` are
         never rejected: a missing or out-of-range value is replaced with its
         default (50, 5, `flat`, null). `gridSize` is in range as a number from 10 to 500,
@@ -8387,7 +9293,7 @@ paths:
         `gridOffsetX`/`gridOffsetY` (numbers from -500 to 500, default 0)
         may be left out, but one sent that is not one of these answers 400.
         Otherwise only `name`,
-        `imageUrl`, `spiritLayerUrl`, `width` and `height` can make this route answer 400;
+        `imageUrl`, `spiritLayerUrl`, `nightImageUrl`, `width` and `height` can make this route answer 400;
         `width` and `height` must be whole numbers from 1 to 500, and `name`
         at most 200 characters once trimmed (`A map name can be at most 200
         characters.`).
@@ -8461,10 +9367,23 @@ paths:
                 drawnBackground:
                   type: string
                   example: '#e8dcc4'
-                  description: For a map drawn in CozyVTT, the colour its picture is made in, as `#rrggbb`. Null when omitted or written any other way.
+                  description: For a map drawn in Mistwarden, the colour its picture is made in, as `#rrggbb`. Null when omitted or written any other way.
                 spiritLayerUrl:
                   type: string
                   description: Asset id or exact asset address. Omitted or empty means none.
+                nightImageUrl:
+                  type: string
+                  nullable: true
+                  description: The night picture, the same pixel size as `imageUrl`. Asset id or exact asset address. Omitted, null or empty means none.
+                folder:
+                  type: string
+                  nullable: true
+                  maxLength: 200
+                  description: The folder to file it in, a path of names joined by `/` (`Act I/Arc C`), at most 4 deep and 200 characters. Each name is trimmed and empty ones dropped; empty or null is the top level. Answers 400 past the limits.
+                position:
+                  type: integer
+                  minimum: 0
+                  description: Its place in the folder, 0 first; past the end is the end. The others in the folder move to make room. Without it, a scene or note put in a folder goes after the last one whose name comes before its own (natural order, `Room 2` before `Room 10`).
       responses:
         '201':
           description: Map created
@@ -8475,6 +9394,56 @@ paths:
                 properties:
                   map:
                     $ref: '#/components/schemas/Map'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/campaigns/{campaignId}/maps/folders:
+    put:
+      tags:
+        - Maps
+      summary: Order the scene folders
+      description: >-
+        The order of the Scenes panel's folders (GM only), kept on the
+        campaign and never sent to a player. Siblings are ordered by their
+        place in the list; a folder not in it goes after the last sibling
+        whose name comes before its own. Duplicates are dropped. Names no
+        scene: a folder exists while a scene is in it or in a folder inside it.
+      operationId: orderSceneFolders
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CampaignId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [folders]
+              properties:
+                folders:
+                  type: array
+                  maxItems: 500
+                  items:
+                    type: string
+                    maxLength: 200
+                  description: Folder paths as a scene's `folder` takes them; an empty one answers 400.
+            example:
+              folders: ['Act II', 'Act I', 'Act I/Arc C']
+      responses:
+        '200':
+          description: The scenes' folders in their new order, as GET /maps lists them.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  folders:
+                    type: array
+                    items: { type: string }
         '400':
           $ref: '#/components/responses/BadRequest'
         '403':
@@ -8574,7 +9543,7 @@ paths:
         those two decide which tokens a player is sent, or anything the map is
         drawn from (`name`, `imageUrl`, `baseLayerUrl`, `width`, `height`,
         `gridSize`, `gridType`, `gridOffsetX`, `gridOffsetY`, `feetPerSquare`,
-        `diagonalRule`, `spiritLayerUrl`, `snapTokens`), and
+        `diagonalRule`, `spiritLayerUrl`, `nightImageUrl`, `snapTokens`), and
         the map is the one the campaign is showing, every member is also sent
         the map as they can now see it (`map.changed`); editing another map in
         the library sends no `map.changed`.
@@ -8640,6 +9609,15 @@ paths:
         a map picture from the asset library.`). The address already stored,
         sent back unchanged, is accepted whatever it names, so a map stored
         earlier with another kind of asset as its picture keeps it.
+
+        `nightImageUrl` is taken as `spiritLayerUrl` is (null or empty
+        removes it; `The night picture must be a map picture from the asset
+        library.`). Whenever the map has a night picture after the edit and
+        either it or `imageUrl` changes, the two must be exactly the same
+        pixel width and height, or the request answers 400 with both sizes,
+        as on create, and nothing is saved: a new picture for a map with a
+        night picture is refused unless the night picture is replaced or
+        removed in the same request.
       operationId: updateMap
       security:
         - cookieAuth: []
@@ -8706,6 +9684,10 @@ paths:
                 spiritLayerUrl:
                   type: string
                   nullable: true
+                nightImageUrl:
+                  type: string
+                  nullable: true
+                  description: The night picture, the same pixel size as the map's picture; null or empty removes it.
                 lightingEnabled:
                   type: boolean
                   description: Dynamic lighting on this map
@@ -8730,6 +9712,18 @@ paths:
                   type: integer
                   enum: [1, 2, 3]
                   description: On-screen pixels, whatever the zoom; 1 thin, 2 medium, 3 thick.
+                folder:
+                  type: string
+                  nullable: true
+                  maxLength: 200
+                  description: The folder to move it to, a path of names joined by `/` (`Act I/Arc C`), at most 4 deep and 200 characters. Each name is trimmed and empty ones dropped; empty or null is the top level. Answers 400 past the limits.
+                position:
+                  type: integer
+                  minimum: 0
+                  description: Its place in the folder, 0 first; past the end is the end. The others in the folder move to make room. Without it, a scene or note put in a folder goes after the last one whose name comes before its own (natural order, `Room 2` before `Room 10`).
+                pinned:
+                  type: boolean
+                  description: Pin the scene to the top of the GM's Scenes panel (true) or unpin it (false). Pinning one already pinned keeps its place. At most 6 per campaign, and never a template; either answers 409. Every GM page of the campaign is told (`map:pinned`).
       responses:
         '200':
           description: Map updated
@@ -8746,6 +9740,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          description: A seventh pin, or a pin on a template.
 
     delete:
       tags:
@@ -8807,7 +9803,9 @@ paths:
         Tokens get new ids and keep everything else: position, size, hit
         points, stat block, conditions, whether players see them
         (`visible`), `nameHidden`, `obscured`, icon, carried light, sight,
-        rotation, controller, character and creature. A rider names its
+        `visionEnabled`, rotation, controller, character and creature, and a
+        plain copy who an obscured token is revealed to (`revealedTo`); a
+        scene template and a scene made from one start with it empty. A rider names its
         mount's new id; one whose mount is not on the map rides nothing.
         Each token's `initiative` is cleared, and the initiative order is not
         copied. Drawings and areas keep their author, audience and time,
@@ -8857,6 +9855,15 @@ paths:
                 drawings:
                   type: boolean
                   default: true
+                folder:
+                  type: string
+                  nullable: true
+                  maxLength: 200
+                  description: The copy's folder, the source's when left out, a path of names joined by `/` (`Act I/Arc C`), at most 4 deep and 200 characters. Each name is trimmed and empty ones dropped; empty or null is the top level. Answers 400 past the limits.
+                position:
+                  type: integer
+                  minimum: 0
+                  description: Its place in the folder, 0 first; past the end is the end. The others in the folder move to make room. Without it, a scene or note put in a folder goes after the last one whose name comes before its own (natural order, `Room 2` before `Room 10`).
             example:
               tokens: true
               fog: false
@@ -8923,6 +9930,15 @@ paths:
                 drawings:
                   type: boolean
                   default: true
+                folder:
+                  type: string
+                  nullable: true
+                  maxLength: 200
+                  description: The copy's folder, the source's when left out. As for duplicate.
+                position:
+                  type: integer
+                  minimum: 0
+                  description: Its place in the folder, as for duplicate.
       responses:
         '201':
           description: The copy, as stored.
@@ -8984,6 +10000,15 @@ paths:
                 drawings:
                   type: boolean
                   default: true
+                folder:
+                  type: string
+                  nullable: true
+                  maxLength: 200
+                  description: The copy's folder, the source's when left out. As for duplicate.
+                position:
+                  type: integer
+                  minimum: 0
+                  description: Its place in the folder, as for duplicate.
       responses:
         '201':
           description: The copy, as stored.
@@ -9070,7 +10095,11 @@ paths:
         controlled by that character's owner, while the owner is a player of
         this campaign, unless `controlledBy` says otherwise. A character
         owned by the GM or a spectator gives its token no controller.
-        `name` and `position` are required. The position is whole grid
+        A token bound to a `FIFTH_EDITION` or `HORROR_D100` character whose
+        owner is still a member carries the conditions its sheet records
+        followed by those sent; a listed condition sent that the sheet lacks
+        is written to the sheet, which loses none it had (see the update
+        below). `name` and `position` are required. The position is whole grid
         squares and must be on the map (`x` at least 0 and less than the
         map's width, `y` likewise with its height; 400 otherwise). A token
         whose footprint (`size`) would then hang off the far edge is moved
@@ -9168,6 +10197,21 @@ paths:
         the spirit plane answers 403 (`You cannot interact with spirit layer
         tokens`) for a player who cannot currently see that plane, even one
         that names them in `controlledBy`.
+
+        On a token whose `characterId` names a `FIFTH_EDITION` or `HORROR_D100`
+        character of this campaign whose owner is still a member, the listed
+        conditions (the fifteen 5E conditions, `Exhausted` standing for the
+        sheet's exhaustion level, or the four Horror d100 ones), matched in
+        any case, are the sheet's: `conditions` is written to the sheet, and the
+        token stores the sheet's conditions followed by its other ones (effects,
+        typed conditions). A change to the sheet's conditions from anyone but
+        the GM or the character's owner answers 403 (`Only the character's
+        owner or the GM can change the conditions its sheet records`) and
+        nothing is stored; a change to the other ones alone goes through. The
+        character's tokens on the campaign's other maps follow, and every member
+        is sent `character.updated` (`tokensChanged` true when another map's
+        token changed). `PUT /api/characters/{id}` changing a sheet's conditions
+        writes them to every such token the same way.
 
         `imageUrl` takes an asset id or an asset's exact address
         (`/api/assets/<kind>/<id>`); a bare id is stored as
@@ -9336,6 +10380,19 @@ paths:
                 nameHidden:
                   type: boolean
                   description: Keep the token's name from players who do not control it. GM only (403 for a player).
+                visionEnabled:
+                  type: boolean
+                  description: False gives the token's controller no sight from it on a lit map (a familiar, a mount, someone unconscious); the token is still sent to them. GM only (403 for a player).
+                revealedTo:
+                  type: array
+                  maxItems: 100
+                  items:
+                    type: string
+                    format: uuid
+                  description: |
+                    Players who are sent this obscured token unmasked, as not obscured. Replaces the
+                    list; ids that are not players of the campaign are dropped. GM only (403 for a
+                    player); never sent to a player.
                 type:
                   type: string
                   enum: [player, npc, object]
@@ -10602,7 +11659,7 @@ paths:
                 $ref: '#/components/schemas/Error'
               example:
                 error: Validation Error
-                message: CozyVTT does not support that game system.
+                message: Mistwarden does not support that game system.
         '403':
           $ref: '#/components/responses/Forbidden'
 
@@ -11233,6 +12290,13 @@ paths:
                   description: A heading's text, with or without its `#`s.
                 dryRun:
                   type: boolean
+                stopAtHeadings:
+                  type: array
+                  maxItems: 50
+                  items:
+                    type: string
+                    maxLength: 200
+                  description: Headings, in any case, where an item's text ends, such as a section of rules after a list's last item.
       responses:
         '200':
           description: What was imported, or would be in a dry run
@@ -11437,6 +12501,9 @@ paths:
                   updated:
                     type: integer
                     description: SRD spells already stored, rewritten from Open5e and the parser.
+                  unchanged:
+                    type: integer
+                    description: SRD spells already stored as Open5e and the parser give them; not written, so their updatedAt stays.
                   rejected:
                     type: integer
                     description: Spells the library would refuse, left out.
@@ -11486,8 +12553,9 @@ paths:
         limits included, is listed with each reason, never cut.
 
         A spell of the tag and name (case and punctuation aside) already
-        stored is updated in place, keeping its id. One of an SRD spell's name
-        is a spell of its own; a name means the imported one. `dryRun`
+        stored is updated in place, keeping its id, or left alone when its
+        content is unchanged (`unchanged`; its updatedAt stays). One of an SRD
+        spell's name is a spell of its own; a name means the imported one. `dryRun`
         reports the same and writes nothing. One import or SRD seed at a time,
         under a lock.
       operationId: importSpellMarkdown
@@ -11531,6 +12599,7 @@ paths:
                     properties:
                       imported: { type: integer }
                       updated: { type: integer }
+                      unchanged: { type: integer }
                       skipped: { type: integer }
                       errors: { type: integer }
                   rows:
@@ -11545,7 +12614,7 @@ paths:
                           type: string
                         status:
                           type: string
-                          enum: [imported, updated, skipped, error]
+                          enum: [imported, updated, unchanged, skipped, error]
                         reason:
                           type: string
                           description: Why a heading was skipped.
@@ -11803,6 +12872,468 @@ paths:
       responses:
         '200':
           description: Deleted
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  # ============================================
+  # ITEM LIBRARY ENDPOINTS
+  # ============================================
+
+  /api/items/import-markdown:
+    post:
+      tags: [Items]
+      summary: Import items from a Markdown file
+      description: |
+        Read the items of one Markdown file and store them with no campaign,
+        which every campaign lists, under `source` `custom:<sourceTag>`.
+        **Platform admins only.** Players read everything of one but its
+        description, as for imported spells; the item routes cannot change
+        them, only a campaign's override can (`POST …/items/{itemId}/override`).
+
+        Two shapes are read. A table whose header has a name column (`Name`,
+        `Armor`, `Item` or `Goods`) and `Cost`, with any of `Damage`,
+        `Weight`, `Properties`, `Armor Class`, `Strength`, `Stealth`; tables
+        printed side by side are read per half. Its kind comes from the
+        nearest heading above (armor, weapons, gear, tools, mounts, vehicles,
+        trade goods); a table under any other heading is skipped and listed. A
+        row with a name alone, or in bold or italics, is the subtype of the
+        rows below it. And an entry: a heading followed by a type line
+        `<Kind>[ (<detail>)], <rarity>[ (requires attunement[ by …])]`, plain,
+        in italics or itself a heading, its text up to the next entry or a
+        shallower heading, or at one named in `stopAtHeadings`; the type line
+        may also follow a name in capitals on the heading itself. Several
+        rarities, or "rarity varies", are stored as `varies`, the subtype
+        keeping the book's words. A type line whose kind the library has not
+        is refused and ends the entry before it. A cost or weight that is no
+        price or weight is stored as none, with a warning; a row priced per day
+        or the like with no weight (a service) is skipped.
+
+        An item of the tag and name (case and punctuation aside) already
+        stored is updated in place, keeping its id, or left alone when its
+        content is unchanged (`unchanged`). `dryRun` reports the same and
+        writes nothing. One import at a time, under a lock.
+      operationId: importItemMarkdown
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [markdown, sourceTag]
+              additionalProperties: false
+              properties:
+                markdown:
+                  type: string
+                  maxLength: 900000
+                sourceTag:
+                  type: string
+                  pattern: '^[a-z0-9][a-z0-9-]{0,31}$'
+                  description: Read in lower case.
+                dryRun:
+                  type: boolean
+      responses:
+        '200':
+          description: What was imported, or would be in a dry run
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  sourceTag:
+                    type: string
+                  dryRun:
+                    type: boolean
+                  counts:
+                    type: object
+                    properties:
+                      imported: { type: integer }
+                      updated: { type: integer }
+                      unchanged: { type: integer }
+                      skipped: { type: integer }
+                      errors: { type: integer }
+                  rows:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        line:
+                          type: integer
+                          description: The table row's or the entry heading's line in the file.
+                        name:
+                          type: string
+                        status:
+                          type: string
+                          enum: [imported, updated, unchanged, skipped, error]
+                        reason:
+                          type: string
+                        errors:
+                          type: array
+                          items: { type: string }
+                        warnings:
+                          type: array
+                          items: { type: string }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/items/imported/{sourceTag}:
+    delete:
+      tags: [Items]
+      summary: Delete the items imported under a source tag
+      description: '**Platform admins only.** Deletes every item with no campaign whose source is `custom:<sourceTag>`. A campaign''s override of one stays, as an item of its own (`baseItemId` null).'
+      operationId: deleteImportedItems
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: sourceTag
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  sourceTag:
+                    type: string
+                  deleted:
+                    type: integer
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/items:
+    post:
+      tags: [Items]
+      summary: Add an item of the server's own
+      description: An item with no campaign, which every campaign lists; never hidden. Platform admins only. 409 when the server has an item of its own of that name, in any case.
+      operationId: createInstanceItem
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ItemInput'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ItemTemplate'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /api/items/{itemId}:
+    parameters:
+      - $ref: '#/components/parameters/ItemId'
+    put:
+      tags: [Items]
+      summary: Change an item of the server's own
+      description: Any fields of `ItemInput`, none required. Platform admins only. An imported item or a campaign's answers 404.
+      operationId: updateInstanceItem
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ItemInput'
+      responses:
+        '200':
+          description: Changed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ItemTemplate'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    delete:
+      tags: [Items]
+      summary: Delete an item of the server's own
+      description: Platform admins only. An imported item or a campaign's answers 404. A campaign's override of it stays, as an item of its own.
+      operationId: deleteInstanceItem
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Deleted
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/campaigns/{campaignId}/items:
+    parameters:
+      - $ref: '#/components/parameters/CampaignId'
+    get:
+      tags: [Items]
+      summary: List the items a member is shown
+      description: >-
+        The server's items and this campaign's own, by name, without
+        descriptions. An instance item the campaign overrides is left out; its
+        override is listed. A hidden item is listed for the GM, and for a
+        member one of whose characters in the campaign links to it (or to its
+        base); for anyone else it is not there. Any member.
+      operationId: listCampaignItems
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: The items
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ItemSummary'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [Items]
+      summary: Add a campaign item
+      description: GM only; `hidden` keeps it from the players. 409 when the campaign has an item of that name, in any case.
+      operationId: createCampaignItem
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ItemInput'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ItemTemplate'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /api/campaigns/{campaignId}/items/{itemId}:
+    parameters:
+      - $ref: '#/components/parameters/CampaignId'
+      - $ref: '#/components/parameters/ItemId'
+    get:
+      tags: [Items]
+      summary: Read one item in full
+      description: >-
+        Any member, for an item the list shows them; any other answers 404. An
+        instance item the campaign overrides answers as its override. An item
+        imported from Markdown (`source` `custom:<tag>`), an override of one
+        included, comes with `description` null for anyone but the campaign's
+        GM and a platform admin.
+      operationId: getCampaignItem
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: The item
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ItemTemplate'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Items]
+      summary: Change a campaign item
+      description: Any fields of `ItemInput`, none required. GM only; an override is the campaign's to change. The server's items and another campaign's answer 404.
+      operationId: updateCampaignItem
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ItemInput'
+      responses:
+        '200':
+          description: Changed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ItemTemplate'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    delete:
+      tags: [Items]
+      summary: Delete a campaign item
+      description: GM only. Deleting an override puts the server's item back in its place. Sheets keep their copied rows.
+      operationId: deleteCampaignItem
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Deleted
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/campaigns/{campaignId}/items/{itemId}/override:
+    parameters:
+      - $ref: '#/components/parameters/CampaignId'
+      - $ref: '#/components/parameters/ItemId'
+    post:
+      tags: [Items]
+      summary: Override a server item in the campaign
+      description: >-
+        GM only. Copies the server's item into the campaign, every field and
+        its `source` kept, with `baseItemId` naming it; the campaign then lists
+        and reads the copy in its place, to change with `PUT`. 409 when the
+        campaign overrides it already (the answer's `itemId` names that one).
+      operationId: overrideCampaignItem
+      security:
+        - cookieAuth: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                hidden:
+                  type: boolean
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ItemTemplate'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /api/campaigns/{campaignId}/characters/{characterId}/inventory:
+    parameters:
+      - $ref: '#/components/parameters/CampaignId'
+      - name: characterId
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags: [Items]
+      summary: Give a character an item
+      description: >-
+        GM only, to a 5E character of the campaign whose owner is a member. Adds
+        an inventory row copied from the item (name, weight, `value` =
+        `costCp` / 100 gp, equippable for weapons, armor and shields,
+        attunement, a short note) and linked to it (`libraryItemId`, the
+        override's base where there is one; `libraryAppliedId`;
+        `librarySyncedAt`), or adds to the quantity of the row already linked
+        to the same item. Written under the character's row lock; the sheet
+        is checked against its schema (500 rows at most) and sent as
+        `character.updated`. updatedAt moves, so a save from an editor opened
+        before answers 409. A hidden item becomes visible to the character's
+        player.
+      operationId: giveCampaignItem
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [itemId]
+              properties:
+                itemId:
+                  type: string
+                  format: uuid
+                quantity:
+                  type: integer
+                  minimum: 1
+                  maximum: 10000
+                  default: 1
+      responses:
+        '200':
+          description: Given
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                  added:
+                    type: boolean
+                    description: True for a new row, false for more of one held.
+                  quantity:
+                    type: integer
+                  character:
+                    type: object
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -12169,7 +13700,7 @@ paths:
       tags: [Campaign Export/Import]
       summary: Export campaign
       description: |
-        Export a campaign as a .cozyvtt ZIP archive (GM only). The archive is
+        Export a campaign as a .mistwarden ZIP archive (GM only). The archive is
         sent as it is made, with no `Content-Length`; asset files are stored
         in it uncompressed. Before anything is sent, the asset files' recorded
         sizes, the JSON files and the ZIP's own overhead are added up, and an
@@ -12230,7 +13761,7 @@ paths:
             ZIP archive, sent with `Content-Disposition: attachment` and a file
             name of the campaign's name (characters other than letters, digits,
             `_` and `-` replaced by `_`, cut to 50) followed by
-            `-export.cozyvtt`.
+            `-export.mistwarden`.
           content:
             application/zip:
               schema:
@@ -12305,7 +13836,7 @@ paths:
       tags: [Campaign Export/Import]
       summary: Preview import archive
       description: >-
-        Upload a .cozyvtt archive and return its manifest without creating
+        Upload a .mistwarden (or older .cozyvtt) archive and return its manifest without creating
         anything. Only `manifest.json` is read and validated. The app's import
         window reads the manifest in the browser and calls this only for an
         archive it cannot read there, so that the server says what is wrong
@@ -12313,7 +13844,7 @@ paths:
         and one archive operation at a time. The upload is one file in the `file` field, at most
         500 MB, accepted when its MIME type is `application/zip`,
         `application/x-zip-compressed` or `application/octet-stream`, or its
-        name ends in `.cozyvtt`. The archive must also be no larger than the
+        name ends in `.mistwarden` or `.cozyvtt`. The archive must also be no larger than the
         instance's `campaignExportSizeLimit` setting (500 MB; no route
         changes it, and a stored value above 500 MB counts as 500 MB), list
         no more than 1,000 files, and have a
@@ -12407,7 +13938,7 @@ paths:
       tags: [Campaign Export/Import]
       summary: Import campaign
       description: |
-        Upload a .cozyvtt archive and create a new campaign from it. Any
+        Upload a .mistwarden (or older .cozyvtt) archive and create a new campaign from it. Any
         signed-in user may call it; they become the new campaign's owner and
         GM. The upload rules are those of the preview route, and the
         `campaignExportSizeLimit` setting bounds both the archive and the
@@ -13944,7 +15475,7 @@ paths:
                 $ref: '#/components/schemas/Error'
               example:
                 error: Validation Error
-                message: CozyVTT does not support that game system.
+                message: Mistwarden does not support that game system.
         '401':
           $ref: '#/components/responses/Unauthorized'
     post:
@@ -14304,7 +15835,7 @@ paths:
                     type: object
                     description: The sheet, in the shape that game system's data takes; for a flexible template (null gameSystem), the `FlexibleCharacterData` layout.
         '400':
-          description: '`gameSystem` is neither `null`/`undefined` nor a recognised game system: `CozyVTT does not support that game system.`, which does not repeat the value sent.'
+          description: '`gameSystem` is neither `null`/`undefined` nor a recognised game system: `Mistwarden does not support that game system.`, which does not repeat the value sent.'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
@@ -14322,7 +15853,8 @@ paths:
         receives everything. Initiative rolls that threw dice are included,
         as a secret roll when the token was not sent to every player. Rolls
         older than the last history clear are omitted; the rows themselves
-        are kept, so a GM can still audit them.
+        are kept, so a GM can still audit them. `realName` is in a GM's copy
+        only; a player's has no such key.
       operationId: getCampaignDiceRolls
       security:
         - cookieAuth: []
@@ -14369,6 +15901,14 @@ paths:
                         purpose: { type: string, nullable: true }
                         secret: { type: boolean }
                         timestamp: { type: string, format: date-time }
+                        realName:
+                          type: string
+                          nullable: true
+                          description: >
+                            GM only. The token's own name, where the roll was
+                            made for a token whose name is kept from the table
+                            and `characterName` is "Unknown creature". Null
+                            otherwise, and for rolls from before it was kept.
                   pagination:
                     type: object
                     properties:
@@ -14392,7 +15932,12 @@ paths:
         sent as `dice.rolled` with the fields in the body; a secret roll goes
         to the GM's own sockets in this campaign and as `dice.rolled.secret` to
         any other GM, never to a player. An expression that does not parse is
-        a 400.
+        a 400. With `tokenId` and `mapId` the roll is named by that token: one
+        whose name is kept from the table (obscured, name hidden, hidden or on
+        the spirit layer) goes under "Unknown creature", whatever
+        `characterName` says, with its own name as `realName` for GMs; a
+        hidden token's roll is secret unless `secret` is sent. A token that is
+        not found is ignored.
         Shares the GM's table-action limit with the other REST table actions:
         120 requests a minute per user (429 past it).
       operationId: rollDiceAsGm
@@ -14412,6 +15957,8 @@ paths:
                 secret: { type: boolean }
                 purpose: { type: string, nullable: true, maxLength: 300 }
                 characterName: { type: string, nullable: true, maxLength: 200 }
+                tokenId: { type: string, nullable: true, maxLength: 100 }
+                mapId: { type: string, nullable: true, maxLength: 100 }
       responses:
         '201':
           description: The roll as `dice.rolled` sends it.
@@ -14433,6 +15980,7 @@ paths:
                       purpose: { type: string, nullable: true }
                       timestamp: { type: string, format: date-time }
                       secret: { type: boolean }
+                      realName: { type: string, nullable: true, description: 'Set only where `characterName` is the placeholder (see the history).' }
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -14483,9 +16031,13 @@ paths:
       summary: Open the caller's practice campaign
       description: >
         The practice campaign the caller runs as GM, or a new one made now:
-        one per user. It holds a small map with walls, doors, a light, fog and
-        tokens, a sample 5E character, a GM note and a gallery picture, all
-        made with Mistwarden's own pictures. Per user: 20 requests an hour,
+        one per user. It holds a sample of every feature (two scenes in scene
+        folders, a scene template, a sample 5E character with rows linked to
+        the campaign's items and spell, campaign items and a campaign spell, a
+        GM note in a note folder, gallery pictures, a Markdown and a PDF
+        document, a past session, token templates, an atmosphere), all made
+        with Mistwarden's own pictures, and a fight under way: an initiative
+        order, chat messages and a dice log. Per user: 20 requests an hour,
         together with the reset.
       operationId: openPracticeCampaign
       security:
@@ -14524,9 +16076,10 @@ paths:
       summary: Reset a practice campaign
       description: >
         GM only. Puts a practice campaign back as it was made: its maps (with
-        their drawings, spell areas and explored memory), notes and gallery go
-        and are made again, the initiative order is cleared and the dice
-        history hidden. Members and their characters stay; the sample
+        their drawings, spell areas and explored memory), notes, gallery, token
+        templates and the campaign's own items and spells go and are made again, the chat is deleted, the dice history hidden, and
+        the sample initiative order, chat and dice rolls set again. Members
+        and their characters stay; the sample
         character's sheet is put back. Any other campaign is refused with 409
         and left as it is.
       operationId: resetPracticeCampaign
@@ -14611,7 +16164,7 @@ paths:
         position, or without a `range` above 0, is left out. Its bright
         radius is the light's
         `bright_range` when that is a number of 0 or more, capped at the dim
-        radius (CozyVTT's own export writes it), and otherwise half the
+        radius (Mistwarden's own export writes it), and otherwise half the
         range. A light with `enabled: false` is imported switched off. A
         file that is not JSON or lacks `resolution.map_size`, `image` or
         `line_of_sight` answers 400 with `error: Parse Error`.
@@ -14719,6 +16272,15 @@ paths:
                   description: >-
                     Import the walls belonging to objects, from
                     objects_line_of_sight. Omitted means leave them out.
+                folder:
+                  type: string
+                  nullable: true
+                  maxLength: 200
+                  description: The folder to file it in, a path of names joined by `/` (`Act I/Arc C`), at most 4 deep and 200 characters. Each name is trimmed and empty ones dropped; empty or null is the top level. Answers 400 past the limits.
+                position:
+                  type: string
+                  pattern: '^[0-9]+$'
+                  description: Its place in the folder, 0 first; past the end is the end. The others in the folder move to make room. Without it, a scene or note put in a folder goes after the last one whose name comes before its own (natural order, `Room 2` before `Room 10`).
       responses:
         '201':
           description: Map created, with counts of what was imported
@@ -14849,7 +16411,7 @@ paths:
         closed), its windows as open portals (a window does not block sight, so
         it is not written as a wall), and every light, switched off ones
         included, each with its dim radius as `range`, `intensity` 0 when it is
-        off, and two keys of CozyVTT's own, `bright_range` and `enabled`, which
+        off, and two keys of Mistwarden's own, `bright_range` and `enabled`, which
         other tools skip and a re-import reads back. Walls are joined into
         polylines in time proportional to their number. Tokens, fog and the
         spirit layer are not included.
@@ -14976,7 +16538,7 @@ paths:
         place). Needs pg_dump and psql present in the backend image. The archive's
         database.sql is
         checked before anything runs: it must be a complete pg_dump of a
-        CozyVTT database (pg_dump's closing line present, the User and
+        Mistwarden database (pg_dump's closing line present, the User and
         _prisma_migrations tables created in the schema the instance keeps
         its data in, and on an instance whose `DATABASE_URL` names a schema,
         no table in any other) holding nothing but SQL; a line
@@ -15053,11 +16615,11 @@ paths:
             upload could not be read: <reason>. Nothing was changed.`; a file
             that is not a ZIP archive; an archive listing more than 100,000
             entries or holding an unsafe path; a ZIP that is not a complete
-            CozyVTT backup; or a backup of a database schema other than the
+            Mistwarden backup; or a backup of a database schema other than the
             one the instance keeps its data in (the one `?schema=` in
             `DATABASE_URL` names, `public` without it), which names both
             schemas. A ZIP without `database.sql` answers `This file
-            does not appear to be a valid CozyVTT backup (database.sql not
+            does not appear to be a valid Mistwarden backup (database.sql not
             found inside ZIP)`; the other `Invalid Backup` messages give the
             reason and end "Nothing was changed." None of these changes
             anything. Before 1.5.2 every refusal here but the missing file and
@@ -15126,6 +16688,12 @@ components:
   parameters:
     SpellId:
       name: spellId
+      in: path
+      required: true
+      schema:
+        type: string
+    ItemId:
+      name: itemId
       in: path
       required: true
       schema:
@@ -15223,6 +16791,37 @@ components:
       description: Items per page (max 100)
 
   schemas:
+    AtmospherePlaylist:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        shuffle: { type: boolean }
+        tracks:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string, format: uuid, description: The playlist track row. }
+              assetId: { type: string, format: uuid }
+              name: { type: string, description: The audio asset's name. }
+              durationSeconds: { type: number, nullable: true }
+    AtmosphereMood:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        hue: { type: string, description: 'The map''s tint, #RRGGBB.' }
+        effect: { type: string, nullable: true, enum: [rain, mist, leaves, sparkles, snow, wind, null] }
+        playlistId: { type: string, format: uuid, nullable: true }
+    AtmosphereMoodInput:
+      type: object
+      description: To make a mood, name and hue are required; a change may send any field.
+      properties:
+        name: { type: string, minLength: 1, maxLength: 40 }
+        hue: { type: string, pattern: '^#[0-9A-Fa-f]{6}$' }
+        effect: { type: string, nullable: true, enum: [rain, mist, leaves, sparkles, snow, wind, null] }
+        playlistId: { type: string, format: uuid, nullable: true }
     InitiativeState:
       type: object
       description: The initiative order, as `initiative.state` sends it.
@@ -15356,6 +16955,70 @@ components:
           nullable: true
         element:
           type: string
+        updatedAt:
+          type: string
+          format: date-time
+          description: When the spell last changed; a 5E sheet's linked spell row compares it with its `librarySyncedAt`.
+    ItemInput:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, maxLength: 100 }
+        kind:
+          type: string
+          enum: [weapon, armor, shield, gear, tool, mount, vehicle, trade, wondrous, potion, ring, rod, scroll, staff, wand]
+          default: gear
+        subtype: { type: string, nullable: true, maxLength: 300 }
+        rarity:
+          type: string
+          nullable: true
+          enum: [common, uncommon, rare, very rare, legendary, artifact, varies]
+          description: Null for a mundane item.
+        requiresAttunement: { type: boolean }
+        attunementNote: { type: string, nullable: true, maxLength: 300 }
+        costCp: { type: integer, nullable: true, minimum: 0, description: 'In copper pieces; a 5E sheet''s value is costCp / 100 gp.' }
+        weightLb: { type: number, nullable: true, minimum: 0 }
+        damage: { type: string, nullable: true, maxLength: 300 }
+        properties: { type: array, maxItems: 20, items: { type: string, maxLength: 100 } }
+        armorClass: { type: string, nullable: true, maxLength: 300 }
+        strengthReq: { type: integer, nullable: true, minimum: 1, maximum: 30 }
+        stealthDisadvantage: { type: boolean }
+        description: { type: string, maxLength: 20000 }
+        hidden: { type: boolean, description: 'A campaign item only: kept from players until a character of theirs links to it.' }
+    ItemSummary:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        source: { type: string, description: '`custom:<tag>` for an import (and an override of one), else `custom`.' }
+        gameSystem: { type: string, nullable: true }
+        campaignId: { type: string, nullable: true }
+        kind: { type: string }
+        subtype: { type: string, nullable: true }
+        rarity: { type: string, nullable: true }
+        requiresAttunement: { type: boolean }
+        attunementNote: { type: string, nullable: true }
+        costCp: { type: integer, nullable: true }
+        weightLb: { type: number, nullable: true }
+        damage: { type: string, nullable: true }
+        properties: { type: array, items: { type: string } }
+        armorClass: { type: string, nullable: true }
+        strengthReq: { type: integer, nullable: true }
+        stealthDisadvantage: { type: boolean }
+        hidden: { type: boolean }
+        baseItemId: { type: string, nullable: true, description: 'The server item this campaign item overrides.' }
+        updatedAt: { type: string, format: date-time }
+    ItemTemplate:
+      allOf:
+        - $ref: '#/components/schemas/ItemSummary'
+        - type: object
+          properties:
+            description:
+              type: string
+              nullable: true
+              description: Null for an item imported from Markdown, read by anyone but the GM or a platform admin.
+            createdById: { type: string, nullable: true }
+            createdAt: { type: string, format: date-time }
     SpellTemplate:
       allOf:
         - $ref: '#/components/schemas/SpellSummary'
@@ -15369,9 +17032,6 @@ components:
               type: string
               nullable: true
             createdAt:
-              type: string
-              format: date-time
-            updatedAt:
               type: string
               format: date-time
     User:
@@ -15632,6 +17292,14 @@ components:
           format: uuid
         title:
           type: string
+        folder:
+          type: string
+          nullable: true
+          description: The folder it is filed in, a path such as `Act I/Arc C`; null is the top level.
+        sortIndex:
+          type: integer
+          nullable: true
+          description: Its place in its folder; null until it is moved, when its title places it.
         createdAt:
           type: string
           format: date-time
@@ -15963,6 +17631,27 @@ components:
         message:
           type: string
           description: Why a `failed` job stopped.
+    AssetFraming:
+      type: object
+      description: How a token picture sits in its circle.
+      required: [focusX, focusY, zoom]
+      properties:
+        focusX:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: The point kept in place, as a share of the picture's width.
+        focusY:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: The point kept in place, as a share of the picture's height.
+        zoom:
+          type: number
+          minimum: 1
+          maximum: 4
+          description: How far the picture is zoomed in; 1 shows it whole.
+
     Asset:
       type: object
       properties:
@@ -16009,6 +17698,15 @@ components:
           type: array
           items:
             type: string
+        focusX:
+          type: number
+          description: A token picture's framing (PATCH /api/assets/{id}/framing); 0.5 until set.
+        focusY:
+          type: number
+          description: A token picture's framing; 0.5 until set.
+        zoom:
+          type: number
+          description: A token picture's framing; 1 (the whole picture) until set.
         createdAt:
           type: string
           format: date-time
@@ -16052,6 +17750,16 @@ components:
           type: string
           nullable: true
           description: Null for anyone but the GM unless the spirit layer is visible to them.
+        nightImageUrl:
+          type: string
+          nullable: true
+          description: >-
+            The map's picture at night, exactly as many pixels wide and high as
+            `imageUrl`; null for none. Sent to every member as stored: while
+            the campaign's current period shows the night picture (its
+            `picture`), every member draws it in place of `imageUrl`, without
+            the period's tint. A player may read its file only while the map is
+            the campaign's current map, as they may its picture.
         width:
           type: integer
           description: In grid squares, 1 to 500. A map stored before that limit may be larger.
@@ -16099,7 +17807,7 @@ components:
         drawnBackground:
           type: string
           nullable: true
-          description: The colour a map drawn in CozyVTT was made in, as `#rrggbb`, which Mapmaker's eraser paints. Null for a map made from a picture.
+          description: The colour a map drawn in Mistwarden was made in, as `#rrggbb`, which Mapmaker's eraser paints. Null for a map made from a picture.
         gridColor:
           type: string
           default: '#000000'
@@ -16150,6 +17858,19 @@ components:
         isTemplate:
           type: boolean
           description: A scene template, which the GM makes scenes from. Never the current map (making it current answers 409), so never sent to a player. Set only when the map is made (save-as-template, create-from-template, a copy of a template, an import); default false.
+        folder:
+          type: string
+          nullable: true
+          description: The folder the GM files it in, a path such as `Act I/Arc C`; null is the top level. Copies and templates keep it. The GM's alone; null for anyone else.
+        sortIndex:
+          type: integer
+          nullable: true
+          description: Its place in its folder; null until it is moved, when its name places it. The GM's alone; null for anyone else.
+        pinnedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: When the GM pinned the scene to the top of the Scenes panel, which lists pins in this order; null is not pinned. At most 6 per campaign, never a template; copies start unpinned. The GM's alone; null for anyone else.
         wallSegments:
           type: array
           items:
@@ -16195,7 +17916,8 @@ components:
         A token as the GM sees it. A player is sent a subset of each token they
         may see at all, built from a fixed list of the fields below, so a field
         not listed here never reaches a player: never `notes` or `statBlock`;
-        `hp` only for a token they control or one whose `showHpBar` is on;
+        `hp` only for a token they control or one whose `showHpBar` is on,
+        and in its place `down: true` while it is at 0 or fewer;
         `sightRadius` and `creatureTemplateId` only for a token they control.
         `metadata` is sent to every player who may see the token (only the GM
         can write it), so it is no place for secrets. A token whose `obscured` is true reaches anyone but its
@@ -16326,6 +18048,26 @@ components:
           type: boolean
           default: false
           description: The GM keeps the token's name from the table. GM only, and never sent to a player; a player who does not control the token receives `name` empty.
+        visionEnabled:
+          type: boolean
+          default: true
+          description: False gives the token's controller no sight from it on a lit map; the token is still sent to them. GM only on write; sent only to the controller. Absent on older tokens, which see.
+        revealedTo:
+          type: array
+          items:
+            type: string
+            format: uuid
+          description: |
+            Players who are sent this token, while it is obscured, unmasked and with `obscured`
+            false. GM only, and never sent to a player. Kept by a plain map copy, emptied by a
+            scene template and a scene made from one, left out of a campaign export.
+        down:
+          type: boolean
+          description: |
+            Never stored, never sent to the GM: sent `true` to a player in place of `hp` they
+            may not see, while the token's hit points are 0 or fewer, so the table sees a
+            creature drop with its bar off. Absent otherwise, from a token masked as obscured
+            too; where `hp` is sent, a client works it out from that.
         light:
           allOf:
             - $ref: '#/components/schemas/CarriedLight'
@@ -16389,6 +18131,16 @@ components:
         nameHidden:
           type: boolean
           description: Keep the token's name from players who do not control it; false when omitted.
+        visionEnabled:
+          type: boolean
+          description: False gives the token's controller no sight from it; true when omitted.
+        revealedTo:
+          type: array
+          maxItems: 100
+          items:
+            type: string
+            format: uuid
+          description: Players who are sent this obscured token unmasked; ids that are not players of the campaign are dropped. Empty when omitted.
         sightRadius:
           type: number
           minimum: 0
@@ -16552,6 +18304,9 @@ components:
           type: string
           enum: [friendly, neutral, hostile]
           nullable: true
+        down:
+          type: boolean
+          description: As the token's `down` is sent to this member, in place of hit points they may not see; absent otherwise.
 
     CombatState:
       type: object

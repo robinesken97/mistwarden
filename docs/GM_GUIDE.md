@@ -1,9 +1,9 @@
 <!-- This file holds material under the ORC License, beside CozyVTT's own text under the AGPL-3.0. -->
 <!-- See GAME_CONTENT_NOTICES.md for the notice and credits. -->
 
-# CozyVTT GM Guide
+# Mistwarden GM Guide
 
-So you're running the show as the game master, the GM for short. Welcome to the GM side of CozyVTT — where you get all the tools to build worlds, set the atmosphere, and guide your players through whatever story you have waiting for them.
+So you're running the show as the game master, the GM for short. Welcome to the GM side of Mistwarden — where you get all the tools to build worlds, set the atmosphere, and guide your players through whatever story you have waiting for them.
 
 This guide focuses on GM-specific features. For general platform features (character sheets, dice, chat, etc.), refer to the [User Guide](USER_GUIDE.md).
 
@@ -16,17 +16,18 @@ This guide focuses on GM-specific features. For general platform features (chara
 3. [Setting Up Tokens](#setting-up-tokens)
 4. [The Creature Library](#the-creature-library)
 5. [The Spell Library](#the-spell-library)
-6. [Token Templates](#token-templates)
-7. [Campaign Export & Import](#campaign-export--import)
-8. [Managing Your Players](#managing-your-players)
-9. [Running a Session](#running-a-session)
-10. [Combat and Initiative](#combat-and-initiative)
-11. [Fog of War](#fog-of-war)
-12. [Walls & Dynamic Lighting](#walls--dynamic-lighting)
-13. [The Spirit Layer](#the-spirit-layer)
-14. [Atmosphere Controls](#atmosphere-controls)
-15. [Session State and Continuity](#session-state-and-continuity)
-16. [Tips and Best Practices](#tips-and-best-practices)
+6. [The Item Library](#the-item-library)
+7. [Token Templates](#token-templates)
+8. [Campaign Export & Import](#campaign-export--import)
+9. [Managing Your Players](#managing-your-players)
+10. [Running a Session](#running-a-session)
+11. [Combat and Initiative](#combat-and-initiative)
+12. [Fog of War](#fog-of-war)
+13. [Walls & Dynamic Lighting](#walls--dynamic-lighting)
+14. [The Spirit Layer](#the-spirit-layer)
+15. [Atmosphere Controls](#atmosphere-controls)
+16. [Session State and Continuity](#session-state-and-continuity)
+17. [Tips and Best Practices](#tips-and-best-practices)
 
 ---
 
@@ -46,7 +47,7 @@ Click **Create Campaign** and you're taken directly to the campaign page.
 
 ### Campaign Settings
 
-Once inside the campaign, choose **Campaign Settings** in the **⋯** menu of the top bar to open the Campaign Settings panel. It has four tabs:
+Once inside the campaign, choose **Settings** in the top bar (an icon on a tablet; on a phone **⋯ › Campaign Settings**) to open the Campaign Settings panel. It has four tabs:
 
 - **General** — the **Campaign Name** and **Description**, saved with **Save Changes**; **Players may draw**, on in every campaign until you turn it off and saved as soon as you switch it (see [Drawing on the map](#drawing-on-the-map)); **Creature size from stat block**, **Off** or **On**, off at first and saved as soon as you switch it (see [Creature size](#creature-size)); and **Export Campaign** (see [Exporting a Campaign](#exporting-a-campaign))
 - **Chat** — **Enable message cooldown**, off by default, makes everyone in the chat, you included, wait between messages, for the **Cooldown duration** you set (1 to 300 seconds). While someone waits, a line under their chat box counts down, such as "Wait 5s before sending another message"
@@ -57,7 +58,7 @@ Once inside the campaign, choose **Campaign Settings** in the **⋯** menu of th
 
 Campaign Settings and the other side panels, Spirit Layer, Atmosphere and the token editor, close the same way: press **Escape**, click **Close** (the **×** at the top of the panel, at least 44 pixels square on a phone or a tablet) or click outside the panel. While one is open, Tab moves only among its controls. A window a panel opens, such as **Invite Player**, closes alone on Escape and leaves the panel open.
 
-The Library panels, **Scenes**, **Tokens**, **Creatures**, **Token Templates** and **Spells**, open in the panel beside the tab column on a wide screen, where the map and the tabs stay usable: **Escape** inside the panel or its **×** closes it, and the tab that was open shows again; pressing a tab shows that tab. On a tablet or a phone they open as a sheet over the map, which also closes on a tap above it or the browser's Back.
+The **Scenes**, **Library** (**Tokens** with **Manager** and **Templates**, **Creatures**, **Spells**, **Items**) and **Documents** panels open in the panel beside the tab column on a wide screen, where the map and the tabs stay usable: **Escape** inside the panel or the button at its top right closes it, and the tab that was open shows again: the button reads **← Initiative** (the name of that tab), or shows the fold icon when no tab was open; pressing a tab shows that tab, and pressing **Library** again closes it (it reopens on the sub-tab you used last). On a tablet or a phone they open as a sheet over the map, which also closes on a tap above it or the browser's Back.
 
 ### The guided tour
 
@@ -69,9 +70,9 @@ In a campaign of your own the tour only explains. In your practice campaign each
 
 On a screen 1,024 pixels wide or more (an iPad held sideways, a laptop, a desktop) the campaign page has three parts. Narrower screens keep the top bar and map and put the tabs in a dock (see [On a phone](#on-a-phone)).
 
-- **Top bar:** **Dashboard**, the campaign's title, the **Live**, **Paused** or **Inactive** chip and a sun icon when a vibe is set. A connection status shows only while it connects or is down, with **Retry**. On the right: **Library ▾** (**Scenes**, **Tokens**, **Creatures**, **Token Templates**, **Spells**, **Documents**), **AI** (when the server has an AI set up), **As player ▾** (while the map has dynamic lighting or fog of war on) and **⋯** (**Mapmaker**, **Atmosphere**, **Campaign Settings**, **Keyboard shortcuts**, **Tour**, **Display on this device**, **Campaign info**).
+- **Top bar:** **Dashboard**, the campaign's title, the **Live**, **Paused** or **Inactive** chip and a sun icon when a time of day is set. A connection status shows only while it connects or is down, with **Retry**. On the right: **Atmosphere**, a pill with a music note that names the track playing, with a small moving level beside it (it reads **Atmosphere** while nothing plays), then after a thin line framed icon buttons: **Settings** (Campaign Settings, a gear; **Atmosphere** and **Settings** are in **⋯** on a phone), **Keyboard shortcuts** (a keyboard, on a wide screen; in **⋯** on a tablet or phone), **AI** (a wand, when the server has an AI set up), **As player ▾** (an eye, while the map has dynamic lighting or fog of war on) and **⋯** (**Mapmaker**, **Tour**, **Display on this device**, **Campaign info**, and where it is not in the bar, **Atmosphere**, **Campaign Settings**, **Keyboard shortcuts**).
 - **AI writing help** (the top bar's **AI**): choose **NPC**, **Read-aloud** or **Notes**, say what to write and **Generate**. What is sent to the AI is your request, the campaign's name and its game system. The text shows as a preview, which nothing keeps until you choose **Insert into note**, which puts it at the cursor of the note open in **Notes** (greyed out while none is), or **Save as note**, which keeps it as a new private note. A card under the button; on a phone a sheet.
-- **Left tabs:** **Chat**, **Dice**, **Initiative**, **Party**, **Notes**, **Gallery**, **Table**. A tab opens its panel beside the column; press the open tab again, or the panel's fold button, to fold it away. The panel starts folded under 1,280 pixels and open from 1,280; each device remembers your choice.
+- **Left tabs:** **Party**, **Initiative**, **Dice**, **Chat** │ **Notes**, **Gallery** │ **Scenes**, **Library** │ **Documents** │ **Table**, in groups with thin lines between; **Library** has the sub-tabs **Tokens** (**Manager**, **Templates**), **Creatures**, **Spells** and **Items**. A tab opens its panel beside the column; press the open tab again, or the panel's fold button, to fold it away. The panel starts folded under 1,280 pixels and open from 1,280; each device remembers your choice.
 - **Map rail**, on the map's right edge: **Zoom out**, the zoom level, **Zoom in**, **Fit map**, **Grid**, **Measure**, **Spell area**, **Ping**, **Draw**, **Spirit Layer** and **GM tools**. **Grid** opens a small popover beside it; **Measure**, **Spell area**, **Draw**, **Spirit Layer** and **GM tools** each open a card left of it, one at a time, and **Mapmaker** its panel. On a phone the cards are strips across the foot of the map. On a short screen the rail becomes two columns.
 - **Token card**, at the map's bottom left: the selected or hovered token's picture, name and, where it has them, **HP**, initiative and conditions. While you carry a token, **Carried** and the distance show in it.
 
@@ -86,9 +87,9 @@ To invite a player to your campaign:
 
 *Screenshot pending — Invite player flow.*
 
-**About that checkbox.** It's off by default, and the invitation reaches them either way — the dashboard is what they actually accept from. Tick it only when a nudge in their inbox is genuinely useful; if they're sitting across the table from you, it isn't. If your instance has no mail server set up the option is greyed out and says so, rather than pretending to send something.
+**About that switch.** It's off by default, and the invitation reaches them either way — the dashboard is what they actually accept from. Tick it only when a nudge in their inbox is genuinely useful; if they're sitting across the table from you, it isn't. If your instance has no mail server set up the option is greyed out and says so, rather than pretending to send something.
 
-The email's subject line names your instance and nothing else ("You have a new campaign invitation on CozyVTT"); the campaign's name, its description and your display name are in the body. Each GM can have the instance send 20 invitation emails an hour. Past that, **Send Invitation** with the box ticked says so and how many minutes to wait; untick the box and the invitation goes through at once, without the email.
+The email's subject line names your instance and nothing else ("You have a new campaign invitation on Mistwarden"); the campaign's name, its description and your display name are in the body. Each GM can have the instance send 20 invitation emails an hour. Past that, **Send Invitation** with the box ticked says so and how many minutes to wait; untick the box and the invitation goes through at once, without the email.
 
 The search deliberately shows display names and profile pictures and not email addresses, and lists nobody until you type, so running a campaign doesn't become a way to collect everyone's address or a list of everyone on the instance. Two people can have the same display name; their profile pictures are how to tell them apart, and if neither has one, ask your player which they are.
 
@@ -106,7 +107,7 @@ The **Party** tab's **Campaign Roster** shows all players currently in your camp
 
 **Placing a character.** Drag any character from the roster onto the canvas, or right-click it and choose **Add to Map**, which drops it in the centre of the current map. On a touch screen, drag it by the grip at the start of its row, or press and hold the row for the menu. Either works whether or not the character has a token picture: one without a picture is drawn as a coloured circle with its initial, the same as a creature with no art. The token is created as a **player** token, controlled by whoever owns the character while they are a player, so they can move it themselves; a character of your own, or one a spectator owns, is placed with no controller, so you move it. Only the controller can, and the map is drawn from the controller's point of view; change it any time in **Edit Token → Controlled By**.
 
-**Hit points and the character menu.** A character with hit points on its sheet shows a bar on its roster card. You get **−5**, **−** (one down), **+** (one up) and **+5** buttons on every character; a player has them on their own character only. The minus buttons are damage: in 5E and Fantasy d20 they take temporary hit points first, as the rules do, and only what is left comes off the character's hit points, which stop at 0. A Horror d100 character's hit points go below 0 when the damage is more than is left, since its rules keep track of the number. The plus buttons heal, up to the maximum, and never add temporary hit points. Click a character to read its sheet, or right-click it (on a touch screen, press and hold it) for **View Character Sheet**, **Roll...**, **Temporary HP...** (see [Granting Temporary Hit Points](#granting-temporary-hit-points)), **Edit Character Sheet**, **Add to Map** and **Remove from Campaign**. Remove from Campaign takes the character out of the campaign and leaves it with its owner; you can do it to any player's character, and the player can bring it back with **Assign to Campaign** on their Characters page.
+**Hit points and the character menu.** A character with hit points on its sheet shows a bar on its roster card. Every character has a field with its hit points, between **−1** and **+1**; a player has them on their own character only. Type a number into the field to set the hit points to it (Enter or leaving the field sets it, Escape keeps the old one); temporary hit points stay as they are. **−1** is damage: in 5E and Fantasy d20 it takes temporary hit points first, as the rules do, and only what is left comes off the character's hit points, which stop at 0. A Horror d100 character's hit points go below 0 when the damage is more than is left, since its rules keep track of the number. **+1** heals, up to the maximum, and never add temporary hit points. Click a character to read its sheet, or right-click it (on a touch screen, press and hold it) for **View Character Sheet**, **Roll...**, **Temporary HP...** (see [Granting Temporary Hit Points](#granting-temporary-hit-points)), **Edit Character Sheet**, **Add to Map** and **Remove from Campaign**. Remove from Campaign takes the character out of the campaign and leaves it with its owner; you can do it to any player's character, and the player can bring it back with **Assign to Campaign** on their Characters page.
 
 **Stacking tokens is a GM privilege.** Players are stopped from finishing a move on a square someone else is standing in — the rules say you cannot end your move in another creature's space, and the map now enforces it. You are exempt: place a rider on a mount, pile up a swarm or arrange scenery however you need to. A creature at zero hit points does not block anyone; it is drawn faded and can be stood on. Players only know a creature is down if they can see its hit points, so for them this applies to characters, their own tokens and creatures whose **Show HP bar** is on; a creature whose bar you keep off still looks standing to them, and still blocks its square, until you remove it. And if you do stack a token on top of a player's, they can still click the square and get their own token back.
 
@@ -135,7 +136,7 @@ What happens:
 
 **A campaign has exactly one GM**, so handing it over is a swap rather than an
 addition. If you want two people running a game at once, that is not something
-CozyVTT does yet.
+Mistwarden does yet.
 
 > **Getting it back.** The new GM can hand it back the same way. And if the
 > campaign is yours — you created it — you keep a way in regardless: an **Owner
@@ -156,7 +157,7 @@ yours and you no longer want it, delete it from the **Danger Zone** tab of
 
 ## Preparing Your Maps
 
-Good maps make great sessions. Here's how to get them into CozyVTT.
+Good maps make great sessions. Here's how to get them into Mistwarden.
 
 ### Uploading Map Assets
 
@@ -168,7 +169,7 @@ Before you can use a map in your campaign, it needs to live in the **Asset Libra
 4. Set the type to **Map**
 5. Set the scope to **Campaign** (shared with the campaign: its players and spectators see a map picture in the asset library only while the table is on a map using it) or **Personal** (private to you until the players are shown something that uses it)
 6. Give it a descriptive name — you'll thank yourself later when you have twenty maps
-7. Add tags if you like (e.g., "dungeon", "outdoor", "tavern"). The tag `cozyvtt-drawn-map` is kept for maps drawn in CozyVTT, and the window does not add it
+7. Add tags if you like (e.g., "dungeon", "outdoor", "tavern"). The tag `mistwarden-drawn-map` is kept for maps drawn in Mistwarden, and the window does not add it
 8. Click **Upload**
 
 *GIF pending — Uploading a map to the asset library.*
@@ -177,9 +178,9 @@ Before you can use a map in your campaign, it needs to live in the **Asset Libra
 
 Once your map is in the asset library:
 
-1. Inside your campaign, open the **Scenes** tab (or **Library ▾ › Scenes** in the top bar; on a phone **⋯ › Library › Scenes**)
+1. Inside your campaign, open the **Scenes** tab (on a phone **⋯ › Scenes**)
 2. The **Scenes** panel opens. On a wide screen it sits in the left panel slot beside the tab column with the **Scenes** tab lit; **×** returns you to the tab that was open. On a phone it opens as a sheet
-3. Click **Create scene**, then **From a map picture**, pick your uploaded image (or click **Upload New** to add one, choosing where it goes as below) and check the grid settings. Or choose **Blank scene** to draw one in CozyVTT (see [Drawing a map](#drawing-a-map)), or **From template ›** to start from a [scene template](#scene-templates)
+3. Click **Create scene**, then **From a map picture**, pick your uploaded image (or click **Upload New** to add one, choosing where it goes as below) and check the grid settings. Or choose **Blank scene** to draw one in Mistwarden (see [Drawing a map](#drawing-a-map)), or **From template ›** to start from a [scene template](#scene-templates)
 4. The scene is now available to switch to at any time
 
 **Where an Upload New picture goes.** The upload window offers two places for the map picture, and for the spirit layer picture, with a line under each saying what it means. **Personal** is selected at first.
@@ -202,7 +203,7 @@ You can change a map's **Width**, **Height** and **Grid Size** later with **Edit
 | Grid Offset X and Y (pixels) | -500 | 500 |
 | Feet per square (**Grid Scale**) | 1 | 100 |
 
-From a map picture and Edit scene offer nothing outside these, and applying a **Grid detected** suggestion keeps it inside them. A Universal VTT file whose map is more than 500 squares on a side is refused when you import it. A map you draw in CozyVTT has a limit of its own besides (see [Drawing a map](#drawing-a-map)).
+From a map picture and Edit scene offer nothing outside these, and applying a **Grid detected** suggestion keeps it inside them. A Universal VTT file whose map is more than 500 squares on a side is refused when you import it. A map you draw in Mistwarden has a limit of its own besides (see [Drawing a map](#drawing-a-map)).
 
 A map holds up to **1,000 tokens**. Adding one more, or moving tokens onto a map that would take it past 1,000, is refused with a message; a map that already had more before version 1.5.1 keeps them, and you can still move, edit and remove them.
 
@@ -212,7 +213,7 @@ A map made before version 1.5.1 may be larger than this. It still opens, and Edi
 
 ### Hex grids and the grid offset
 
-Under **Grid Settings** in From a map picture and Edit scene, **Grid Type** picks **Squares**, **Hexes, point up** (rows of hexes, every other row moved half a hex right) or **Hexes, flat top** (columns of hexes, every other column moved half a hex down). On a hex map:
+Under **Grid Settings** in From a map picture and Edit scene, **Grid Type** picks **Squares**, **Pointy hex** (hexes point up: rows of hexes, every other row moved half a hex right) or **Flat hex** (hexes flat on top: columns of hexes, every other column moved half a hex down). On a hex map:
 
 - **Grid Size** is the distance between the centres of two neighbouring hexes, in map pixels. The map's size in pixels stays **Width** × **Grid Size** by **Height** × **Grid Size**, so the picture, walls, doors, lights, drawings and fog stay where they are when you switch.
 - A token stands on one hex, whatever its size; a large creature is drawn around that hex's centre. A hex counts as on the map when its centre lies inside the picture. When you switch the grid type, or change the grid size or offset, every token moves to the cell nearest where it stood on the picture, and a rider stays on its mount. A token can land up to about half a cell away, and switching to hexes and back can leave it one square off where it started. A token whose hex is no longer on the map after a change of width or height moves to the nearest one.
@@ -226,7 +227,7 @@ Under **Grid Settings** in From a map picture and Edit scene, **Grid Type** pick
 
 A map stores how its grid is drawn, the same for everyone at the table: a colour (`gridColor`, `#rrggbb`), how opaque it is (`gridOpacity`, 0.1 to 1) and how wide its lines are on screen (`gridLineWidth`, 1 thin, 2 medium or 3 thick pixels, whatever the zoom). Every map starts with the look the grid always had: black at 0.4, 2 pixels. You set it with `PUT /api/campaigns/:id/maps/:mapId` or the MCP server's `update_map_settings`; every member's page is told at once, and it travels with the map in a campaign export and in a copy of the map. Each player keeps only their own **show grid** on or off.
 
-In the web app, the **Grid** cell on the map's rail opens a small popover in two groups. **Only on your screen**: **Grid: Hidden | Shown**, and for you **Place freely: Off | On** (below). **For everyone on this scene**: **Line colour** (five colours, or any other with the pipette), **Opacity** (10 to 100 %), **Line width** (**Thin | Medium | Thick**), **Snap tokens: Grid | Off** (the setting below) and **Grid settings…**, which opens the scene's settings at the grid. Each change is drawn at once and reaches every player's map.
+In the web app, the **Grid** cell on the map's rail opens a small popover in two groups. **Only on your screen**: **Grid: Hidden | Shown**, **Markers: Hidden | Shown**, on a map with dynamic lighting **Lighting preview: Off | On**, and for you **Place freely: Off | On** (below). **Markers** are the wall and window lines and the light icons. They are hidden unless you show them here or with `W`, so a large map's picture shows through; doors are always drawn, so you can open them, and a wall or light tool shows its markers anyway. **Lighting preview** (`V` turns it on and off) shows you the map as its lights fall, including lights your visible tokens carry: unlit ground is dimmed but still readable, there is no fog tint, and you need not pick a token. Your tokens, hidden ones too, stay drawn over the dark. It records nothing as explored, and steps aside while a fog tool or Mapmaker is up. Both are remembered on this device only. **For everyone on this scene**: **Line colour** (five colours, or any other with the pipette), **Opacity** (10 to 100 %), **Line width** (**Thin | Medium | Thick**), **Snap tokens: Grid | Off** (the setting below) and **Grid settings…**, which opens the scene's settings at the grid. Each change is drawn at once and reaches every player's map.
 
 ### Tokens between squares
 
@@ -241,14 +242,14 @@ Changing the grid of a map whose tokens do not snap keeps each token where it st
 
 ### Drawing a map
 
-No map ready for the scene? Draw one in CozyVTT: a room or a clearing sketched while your players wait, or a dungeon drawn with care before the session. A drawn map is a map like any other: tokens, walls, lights, fog of war, export and import work on it as on an uploaded one.
+No map ready for the scene? Draw one in Mistwarden: a room or a clearing sketched while your players wait, or a dungeon drawn with care before the session. A drawn map is a map like any other: tokens, walls, lights, fog of war, export and import work on it as on an uploaded one.
 
 **Making one**
 
 1. Open the **Scenes** tab and click **Create scene**.
 2. Choose **Blank scene**.
 3. Fill in the map's name, its **Width** and **Height** in grid squares, its **Detail (pixels per square)** (70 at first), the **Grid Settings**, and a **Background colour**: parchment at first, one of the colours offered, or any colour with **Another colour**.
-4. Click **Create scene**. CozyVTT puts a blank picture of that colour in the campaign's Asset Library, and opens the new map on your screen only, as **Open to prepare** does (see [Preparing a map while the table plays](#preparing-a-map-while-the-table-plays)), with **Mapmaker** on (below). Your players stay where they are. When it is ready, click **Bring everyone here** on the banner, or **Set active** in the Scenes panel.
+4. Click **Create scene**. Mistwarden puts a blank picture of that colour in the campaign's Asset Library, and opens the new map on your screen only, as **Open to prepare** does (see [Preparing a map while the table plays](#preparing-a-map-while-the-table-plays)), with **Mapmaker** on (below). Your players stay where they are. When it is ready, click **Bring everyone here** on the banner, or **Set active** in the Scenes panel.
 
 If the picture cannot be made, the window says so and nothing is created: "This browser could not make the map's picture" means the device ran short, so choose fewer squares and try again.
 
@@ -262,7 +263,7 @@ If the picture cannot be made, the window says so and nothing is created: "This 
 | 409 by 409, or 500 by 335 | 10 |
 | 410 by 410, or 500 by 336 | Refused |
 
-**Its picture in the Asset Library.** Each drawn map's picture is in the campaign's library, named **Drawn map** and tagged `cozyvtt-drawn-map`. Until what you paint is saved, it is one pixel a square of the map's colour, which the map stretches over its grid, so a new drawn map takes almost no room. So **Save** a drawn map at least once before you export it to Universal VTT: until then the export carries that one-pixel-a-square picture, and another tabletop shows a picture as many pixels across as the map has squares. As with every map picture, your players do not see it there until the table is on its map.
+**Its picture in the Asset Library.** Each drawn map's picture is in the campaign's library, named **Drawn map** and tagged `mistwarden-drawn-map` (`cozyvtt-drawn-map` on one drawn before the rename). Until what you paint is saved, it is one pixel a square of the map's colour, which the map stretches over its grid, so a new drawn map takes almost no room. So **Save** a drawn map at least once before you export it to Universal VTT: until then the export carries that one-pixel-a-square picture, and another tabletop shows a picture as many pixels across as the map has squares. As with every map picture, your players do not see it there until the table is on its map.
 
 **Painting it**
 
@@ -334,9 +335,9 @@ A draft is kept in that browser only, for you and that map, and for each tab: tw
 
 Deleting the scene in the Scenes panel asks "Discard your painting?" with **Discard my painting** and **Not now** only: a picture saved then would go with the map. **Bring everyone here**, and **Set active** on the scene you are on, ask nothing: the map stays on your screen and your paint with it, not yet saved, so your players see the picture as it was last saved until you click **Save** (if a save is under way, they are brought once it has landed).
 
-Reloading the page, closing the tab or typing another address gets your browser's own question instead, in the browser's words; if the browser does not ask, the draft keeps your painting. While you have paint not saved, CozyVTT keeps you signed in, and if you are signed out anyway the page stays where it is and the Mapmaker panel says so: sign in again in a new tab, then click **Save**.
+Reloading the page, closing the tab or typing another address gets your browser's own question instead, in the browser's words; if the browser does not ask, the draft keeps your painting. While you have paint not saved, Mistwarden keeps you signed in, and if you are signed out anyway the page stays where it is and the Mapmaker panel says so: sign in again in a new tab, then click **Save**.
 
-If the table is moved to another map from somewhere else (another tab of yours, say) while you have paint not saved on its map, your screen stays on that map, as a map you are preparing, with your paint. If the map leaves your screen without asking (it is deleted from another tab or device, or someone else becomes the GM), CozyVTT says "Your painting was not saved" and offers **Download my painting**, which saves it on your device as a PNG picture, or **Discard my painting**; until you choose, leaving the page is asked about as with paint not saved.
+If the table is moved to another map from somewhere else (another tab of yours, say) while you have paint not saved on its map, your screen stays on that map, as a map you are preparing, with your paint. If the map leaves your screen without asking (it is deleted from another tab or device, or someone else becomes the GM), Mistwarden says "Your painting was not saved" and offers **Download my painting**, which saves it on your device as a PNG picture, or **Discard my painting**; until you choose, leaving the page is asked about as with paint not saved.
 
 **Download picture**, in the Mapmaker panel, saves the picture as it is now on your device, as a PNG named after the map, with what you painted and whether or not it is saved. It is the way to keep paint that cannot be saved: a picture over the server's size limit, a campaign deleted while you paint, or a sign-in that must be changed before anything else is saved.
 
@@ -352,7 +353,7 @@ A save never deletes a picture: the drawn picture is written over, and an upload
 
 ### Switching Maps
 
-Open the **Scenes** panel and click **Set active** on the scene you want. This immediately updates the view for all connected players — no need to coordinate. When there are tokens on the map the table is on, you are first asked which to bring along. If they cannot be read (a dropped connection, say), the switch stops and the panel says why; click **Set active** again. **Set active** always takes your own screen with the table, so if you were preparing another map (below), you stop preparing it.
+Open the **Scenes** panel and choose **Set active** in the **⋯** menu of the scene you want, or click **Show** on its tile if it is pinned (see [Pinned scenes](#pinned-scenes)). This immediately updates the view for all connected players — no need to coordinate. When there are tokens on the map the table is on, you are first asked which to bring along. If they cannot be read (a dropped connection, say), the switch stops and the panel says why; choose **Set active** again. **Set active** always takes your own screen with the table, so if you were preparing another map (below), you stop preparing it.
 
 *GIF pending — Switching maps, showing player view update.*
 
@@ -364,11 +365,11 @@ Plan your map order loosely in advance (forest → cave entrance → dungeon int
 
 You can work on any map of the campaign on your own screen while your players stay on theirs: draw its walls, place lights and creatures, hide tokens, paint fog and draw on it, then bring the table there when it is ready.
 
-1. Open the **Scenes** panel and click **Open to prepare** on the scene you want. Every card but the active scene's has it.
-2. The map opens on your screen. On a wide screen the panel stays open beside it; on a tablet or phone the sheet closes to show the map. A banner over it reads, for example, "Preparing **Crypt**. The table is on **Village**." The scene's card says **Preparing**, and its buttons become **Set active** and **Back to the table**.
+1. Open the **Scenes** panel and tap the card of the scene you want, or choose **Open to prepare** in its **⋯** menu. Every card but the active scene's has it.
+2. The map opens on your screen. On a wide screen the panel stays open beside it; on a tablet or phone the sheet closes to show the map. A banner over it reads, for example, "Preparing **Crypt**. The table is on **Village**." The scene's card says **Preparing**, and its **⋯** menu offers **Set active** and **Back to the table**; a tap on the active scene's card also takes you back to the table.
 3. Work on it as on any map. Your players are sent nothing of it: not its picture, its tokens, its walls, lights and fog, its drawings or its name, and nothing tells them you are preparing a map. One thing of yours does show: a token picture you upload into the campaign's library for a creature there is in their Asset Library at once (see **Prepare ahead** below).
 4. When you are done, either:
-   - click **Back to the table** to see the table's map again. The map you prepared stays as you left it; or
+   - choose **Back to the table** to see the table's map again. The map you prepared stays as you left it; or
    - click **Bring everyone here** to make it the active map, as **Set active** does. You are asked which of the tokens on the table's map to bring along, and everyone, you included, is then on the new map.
 
 While you prepare a map:
@@ -379,13 +380,19 @@ While you prepare a map:
 | **As player** | Dimmed, and its tooltip says it is off while you prepare. Your players have never seen this map, so there is nothing to preview. After **Back to the table** it is offered again, and starts off |
 | Rolls from its tokens | A roll from a token's **Roll...**, from its sheet, or from its row in the initiative tracker goes to you alone, as a secret roll, so the creature's name never reaches the dice log |
 | The initiative tracker | Shows the table's fight. **Add Combatant** lists the tokens of the map you are preparing; your players are not sent a combatant you add there until the table comes to that map |
-| The campaign's own controls | Still change every player's screen, as **What reaches the table?** on the banner says: the **Spirit Layer** (opening it, its style, who is in the realm), **Atmosphere**, the vibe and the session controls. Anything you do to the map itself (its walls, lights, fog, tokens, drawings and settings) is for the map you are preparing |
+| The campaign's own controls | Still change every player's screen, as **What reaches the table?** on the banner says: the **Spirit Layer** (opening it, its style, who is in the realm), **Atmosphere**, the time of day and the session controls. Anything you do to the map itself (its walls, lights, fog, tokens, drawings and settings) is for the map you are preparing |
 | Reloading the page | Brings you back to the map you were preparing, in that tab only. Another tab of yours stays on the table's map, unless you made it by duplicating this one, which copies what it was showing |
 | Two of your tabs on one prepared map | Each shows the other's walls, lights, fog and drawings as you make them, but not an **Edit scene** save, a token's switches or a placement; open the map again in the other tab to see those |
 | Your phone's **Back** | Takes you back to the table, as **Back to the table** does, asking first about paint not saved (see [Drawing a map](#drawing-a-map)) |
 | Another tab, or a handover of the GM seat | Making the map you are preparing active from anywhere ends preparing and shows it with the table. If someone else becomes the GM, or the map is deleted, your screen goes back to the table's map and a message says why; paint not saved on it is offered to you as a picture to download |
 
 A map picture you upload while preparing stays out of your players' Asset Library until the table is on a map using it (see **Prepare ahead** below).
+
+### Pinned scenes
+
+Pin the scenes you switch between most, up to six, and they sit at the top of the **Scenes** tab under **Pinned**, as tiles in the order you pinned them. Choose **Pin** in a scene's **⋯** menu; when six are pinned it reads **Pin (6 pinned already)** and is off until you unpin one. Each tile shows the scene's picture, its name and **Show**, which makes it the active map as **Set active** does (the question about the table's tokens appears under the tiles). The active scene's tile says **Active** instead. The pin badge on a tile, or **Unpin** in the scene's **⋯**, unpins it. A pinned scene keeps its card in the list too. The tiles are hidden while you search and on the **Templates** tab; a template cannot be pinned.
+
+Pins are kept on the server, so they are the same on every device you use as the GM, and a pin made on one shows on your other open pages at once. Players never see them. A campaign export keeps them (at most six, in the same order). Through the API, send `pinned: true` or `false` to `PUT /api/campaigns/:id/maps/:mapId`; the MCP server's `update_map_settings` takes `pinned` and `list_maps` says which scenes are pinned.
 
 ### Duplicating a map
 
@@ -395,7 +402,13 @@ To make one, open the **⋯** menu on the scene's card in the Scenes panel and c
 
 ### Scene templates
 
-A scene template is a map you keep to make scenes from: an inn, a crossroads, a cave you use again and again. In the Scenes panel, choose **Save as template…** in a scene's **⋯** menu (the dialog has the same shape as **Duplicate scene**, and the name starts as the scene's name) and a copy is kept as a template of this campaign. Templates are listed under **Templates (n)**, pinned below the scenes; the chevron folds it, folded at first and remembered per device. A template's card has a **Template** badge and one button, **Use template**, which makes a fresh scene copy and opens it to prepare. You can also pick one under **Create scene › From template ›** (it reads **No templates yet** when there are none). A template's **⋯** menu has **Edit…**, **Duplicate…** (the copy stays a template) and **Delete…**. Through the API: save any map as a template (`POST /api/campaigns/:id/maps/:mapId/save-as-template`, or the MCP server's `save_scene_as_template`) and make a scene from it whenever you need one (`.../create-from-template`, or `create_scene_from_template`); both copy as duplicating does, and keep the name, adding "(copy)" only when it is taken. A template is never shown to your players: it cannot be made the active map (making it active is refused), and nothing of it reaches them. Your campaign export keeps your templates as templates.
+A scene template is a map you keep to make scenes from: an inn, a crossroads, a cave you use again and again. In the Scenes panel, choose **Save as template…** in a scene's **⋯** menu (the dialog has the same shape as **Duplicate scene**, and the name starts as the scene's name) and a copy is kept as a template of this campaign. Templates are listed in the panel's **Templates (n)** tab, beside **Scenes**. A template's card has one button, **Use template**, which makes a fresh scene copy and opens it to prepare. You can also pick one under **Create scene › From template ›** (it reads **No templates yet** when there are none). A template's **⋯** menu has **Edit…**, **Duplicate…** (the copy stays a template) and **Delete…**. Through the API: save any map as a template (`POST /api/campaigns/:id/maps/:mapId/save-as-template`, or the MCP server's `save_scene_as_template`) and make a scene from it whenever you need one (`.../create-from-template`, or `create_scene_from_template`); both copy as duplicating does, and keep the name, adding "(copy)" only when it is taken. A template is never shown to your players: it cannot be made the active map (making it active is refused), and nothing of it reaches them. Your campaign export keeps your templates as templates.
+
+### Folders and search
+
+In the Scenes panel, **Move to folder…** in a scene's or template's **⋯** menu files it in a folder: pick one of the folders shown or type a new one. A `/` puts a folder inside another ("Act I/Arc C"), at most four deep; an empty name is the top level. Folders open and shut with a click on their row, and this device remembers which are shut. **Move up** and **Move down** in a scene's menu, or a folder's own **⋯** menu, change the order; a scene never moved stays where its name falls ("Room 2" before "Room 10"). The search field at the top finds scenes, or templates on the **Templates** tab, by name, inside folders too, and shows each one's folder. Players never see your folders.
+
+Your notes have folders of the same kind: choose one with **Folder** in the Notes panel, and **Choose a note…** lists that folder. A note's **⋯** menu moves it.
 
 ### Creature size
 
@@ -404,6 +417,7 @@ A scene template is a map you keep to make scenes from: an inn, a crossroads, a 
 ### Map Best Practices
 
 - **Resolution matters** — Maps look best at 70–100 pixels per grid square. Going higher increases load time without visible benefit at normal zoom levels.
+- **Large map pictures** — The server keeps a map picture up to the size its administrator set (`MAP_PICTURE_MAX_SIDE`, 4,096 pixels on the longer side unless raised; see `docs/DEPLOYMENT.md`). Every screen first loads a copy at most 4,096 pixels long, and a sharper one once you zoom in past what that copy shows: a laptop or desktop goes on to the picture itself, an iPhone or iPad (or a device with 4 GB of memory or less) stops at 8,192 pixels, since a tablet cannot hold a 16,000 pixel picture. The sharper picture replaces the copy once it is ready, without a blank moment; every copy covers the same squares, so walls, tokens and fog stay where they are. If a device ever closed the page while loading the sharper picture, it keeps that map at the smaller copy from then on and says so when the map opens. **Display on this device › Large map pictures › Light** keeps every map at the first copy on that device. Zooming out goes down to the whole map, however large.
 - **Label your maps** — Use descriptive names like "Session 3 - Goblin Cave" rather than "map_final_v3.png"
 - **Prepare ahead** — Load all maps you might need before the session starts so there's no fumbling during play, or prepare the next one during play with **Open to prepare** (see [Preparing a map while the table plays](#preparing-a-map-while-the-table-plays)). Players cannot see a map until you switch to it: its picture, walls, lights and tokens stay yours alone while you prepare it. A map picture stays out of your players' Asset Library until the table is on a map using it, whether it is in your **Personal** library or the campaign's, and leaves it again when the table moves on. **Upload New** in the Create Map window puts the map image, and the spirit layer image, in your **Personal** library unless you choose **Campaign** (see [Adding Maps to Your Campaign](#adding-maps-to-your-campaign) for what each choice means when you leave). Token images are not hidden: one uploaded into the campaign's library, for a creature you mean to bring in later, can be seen there at once, and neither is a picture in the **Global** library, which is everyone's. Your instance's administrators can open every picture on it, a prepared map's included
 - **Keep backups** — Export important maps so you can recover them if needed
@@ -418,20 +432,20 @@ Tokens are the visual representations of everyone (and everything) on the map.
 
 ### Opening the Token Manager
 
-Choose **Library ▾ › Tokens** in the top bar to open the Token Manager.
+Choose **Library › Tokens › Manager** (on a phone **⋯ › Tokens**) to open the Token Manager. It lists the tokens on the current map, one row each, as the other Library tabs list theirs (see [Library rows](#the-creature-library)): its picture or symbol, its name, and under it **Material** or **Spirit**, who controls it and whether it is hidden. Tap or click a row for its actions: obscure or reveal, hide or show, the spirit layer, move to another map, remove.
 
 *Screenshot pending — Token Manager panel.*
 
 ### Creating a Token
 
-The Token Manager opens on the form for a new token. Fill in what applies, then click **Place on Map**; the token appears in the middle of the current map, ready to move into position.
+Click **+ New token** above the list to open the form for a new token (click it again to fold it away). Fill in what applies, then click **Place on Map**; the token appears in the middle of the current map, ready to move into position.
 
-- **Token Type** — **Player**, **NPC / Creature** or **Object**
+- **Token Type** — **Player**, **NPC** (any creature that is not a player character) or **Object**
 - **Character** — for a Player token, the character it stands for, listed by name with its owner in brackets. The token then opens that character's sheet and rolls with its numbers. Picking one names the token after the character if you have not typed a name, sets **Controlled by** to its owner while they are a player, and uses the character's token picture if you pick no image. **No character** leaves the token linked to nothing. Dragging a character from the roster, or **Add to Map** on it, does the same in one step
 - **Token image** — Upload one, pick a token image from your library, or leave it empty for a placeholder
 - **Token Name** — Shown when anyone points at the token
 - **Display Mode** — Pog, Top-Down or Full Art (see below)
-- **Disposition** (Friendly, Neutral or Hostile), **HP Max** (0 means no HP bar; once it is above 0, **Show HP bar to players** appears, ticked for a friendly or neutral creature and unticked for a hostile one; picking a disposition resets it) and **Initiative** — for creatures
+- **Disposition** (Friendly, Neutral or Hostile), **HP Max** (0 means no HP bar; once it is above 0, **HP bar for players** appears, ticked for a friendly or neutral creature and unticked for a hostile one; picking a disposition resets it) and **Initiative** — for creatures
 - **GM Notes** (never shown to players) and **Hidden from players on placement** — for creatures and objects
 - **Size (grid cells)** — Small/Med, Large or Huge
 - **Darkvision** — How far the token sees with no light, in grid squares (0 = none; at the usual 5 ft a square, 12 = 60 ft, and the hint works it out for the map's own scale); not offered for Objects
@@ -442,7 +456,7 @@ The Token Manager opens on the form for a new token. Fill in what applies, then 
 
 ### Token Roster
 
-The **Token Roster** (visible only to you, in the **Party** tab) lists all tokens on the current map. Point at a token in the list for its actions: edit it, hide or show it, obscure or reveal its identity, duplicate it, or remove it. The buttons stay visible on a touch screen and while you tab through them. On a phone or a tablet they are bigger, at least 44 pixels square, and go on a line under the token's name when the panel is narrow; so do a combatant's die and bin in the initiative tracker, whose grip and name are as big (see the player guide's [On a touch screen](PLAYER_GUIDE.md#on-a-touch-screen)). If an action fails, a message pops up saying what went wrong. Removing a token, here, in the Token Manager, in the quick editor or with **Remove from Map** in the token's right-click menu, asks first and names the token.
+The **Token Roster** (visible only to you, in the **Party** tab) lists all tokens on the current map. Each token has one **⋯** button at the end of its row for its actions: edit it, hide or show it, obscure or reveal its identity, duplicate it, or remove it. With a mouse they open as a menu; on a phone or a tablet the button is at least 44 pixels square and opens them as a list; a combatant's die and bin in the initiative tracker go on a line under its name when the panel is narrow, and its grip and name are as big (see the player guide's [On a touch screen](PLAYER_GUIDE.md#on-a-touch-screen)). Under a token's name and hit points, its conditions and effects are written out in full as small amber pills, so you can read what the two-letter badges on the map stand for. If an action fails, a message pops up saying what went wrong. Removing a token, here, in the Token Manager, in the quick editor or with **Remove from Map** in the token's right-click menu, asks first and names the token.
 
 ### Placing Tokens on the Map
 
@@ -488,7 +502,7 @@ Right-click any token on the map and choose **Edit Token**, or click the pencil 
 - **Hide from Players** or **Show to Players**, the same switch as the eye in the roster and as **Hide from Players** / **Reveal to Players** on the right-click menu
 - **Obscure Identity** or **Reveal Identity**, the same switch as on the right-click menu, in the roster and in the Token Manager (see [Obscuring a Token's Identity](#obscuring-a-tokens-identity))
 - Set which way the token faces in **Facing**, in degrees clockwise (see [Turning a Token](#turning-a-token))
-- Apply or remove conditions. A 5E campaign is offered all fifteen 5E conditions, the same set the character sheet uses, and a Horror d100 campaign the sheet's four: Major Wound, Dying, Unconscious and Temporary Insanity. A token that carries a condition offered before 1.7.0 keeps it, shown as one you typed. Under the 5E conditions, an **Effects** group offers the states a spell, a class feature or an action leaves a creature in, which the rules do not count as conditions: **Baned**, **Blessed**, **Concentrating**, **Dodging**, **Hasted**, **Hunter's Mark**, **Raging** and **Slowed**. An effect goes on and comes off as a condition does. A token marked **Hexed** before 1.7.0 keeps it, shown as a condition of your own. In every game system you can also type a condition of your own, such as *Frightened 2* or *Marked*, and press Enter or **+** to add it; it can be up to 60 characters, and a token can carry up to 50 conditions and effects. At 50, the listed ones it doesn't carry and the **+** button are greyed out, with a note saying so, until you take one off. Typing a listed condition or effect adds the listed one, in any capitals and with a straight or a curly apostrophe, and one the token already has, spelled either way, is not added twice. Click a condition above the list to take it off. Each one shows as a small amber badge above the token — a two-letter code, so **PA**ralyzed, **PO**isoned, **PE**trified and **PR**one stay distinguishable at a glance. The effects have codes of their own: **BA** Baned, **BS** Blessed, **CO** Concentrating, **DO** Dodging, **HA** Hasted, **HM** Hunter's Mark, **RG** Raging and **SL** Slowed. Past four, the rest collapse into a grey **+N** badge so the row never grows wider than the token. Anyone can hover a token to read its conditions in full, or tap it on a touch screen, players included — they can't act around a condition they can't identify
+- Apply or remove conditions. A 5E campaign is offered all fifteen 5E conditions, the same set the character sheet uses, and a Horror d100 campaign the sheet's four: Major Wound, Dying, Unconscious and Temporary Insanity. A token that carries a condition offered before 1.7.0 keeps it, shown as one you typed. Under the 5E conditions, an **Effects** group offers the states a spell, a class feature or an action leaves a creature in, which the rules do not count as conditions: **Baned**, **Blessed**, **Concentrating**, **Dodging**, **Hasted**, **Hunter's Mark**, **Raging** and **Slowed**. An effect goes on and comes off as a condition does. A token marked **Hexed** before 1.7.0 keeps it, shown as a condition of your own. In every game system you can also type a condition of your own, such as *Frightened 2* or *Marked*, and press Enter or **+** to add it; it can be up to 60 characters, and a token can carry up to 50 conditions and effects. At 50, the listed ones it doesn't carry and the **+** button are greyed out, with a note saying so, until you take one off. Typing a listed condition or effect adds the listed one, in any capitals and with a straight or a curly apostrophe, and one the token already has, spelled either way, is not added twice. Click a condition above the list to take it off. On a token linked to a player's character in a 5E or Horror d100 campaign, the listed conditions are the character sheet's: marking one ticks it on the sheet, taking one off unticks it there, and a box the player ticks on the sheet shows on every token of that character, on every map of the campaign, as soon as it is saved. **Exhausted** is the sheet's exhaustion level: marked on a sheet with none it sets level 1, taken off it sets 0. Effects and conditions you type stay on the token alone. A player controlling a token of someone else's character can't change the sheet's conditions there, only the token's own. Each one shows as a small amber badge above the token — a two-letter code, so **PA**ralyzed, **PO**isoned, **PE**trified and **PR**one stay distinguishable at a glance. The effects have codes of their own: **BA** Baned, **BS** Blessed, **CO** Concentrating, **DO** Dodging, **HA** Hasted, **HM** Hunter's Mark, **RG** Raging and **SL** Slowed. Past four, the rest collapse into a grey **+N** badge so the row never grows wider than the token. Anyone can hover a token, or select it with a click or a tap, and the card at the map's bottom left names its conditions in full, a typed one as you typed it, players included; you also see them written out under the token's name in the **Token Roster** — they can't act around a condition they can't identify
 
 If a change cannot be saved, for example while the connection is down, a message says why. A button or a list goes back to what it was; what you typed into a box (the name, initiative, notes or the stat block) stays there, so you can put it right and save it again. Changes made to the token elsewhere while the editor is open, by you in another tab or by a player on their own token, show as they arrive. **Hide from Players** and **Obscure Identity** change only once the change is saved, and always show the token as your players have it, however it was last changed.
 
@@ -508,7 +522,7 @@ A Horror d100 sheet keeps no temporary hit points, since its rules give a charac
 
 #### Turning a Token
 
-A token can face any direction, to show which way a creature is looking or a cart is pointing ([#89](https://github.com/CheekyChinchilla/CozyVTT/issues/89)):
+A token can face any direction, to show which way a creature is looking or a cart is pointing:
 
 - **Right-click the token** and choose **Rotate Left** or **Rotate Right** to turn it 45 degrees. The menu stays open, so press again to keep turning.
 - **Select the token and press [ or ]** to turn it 45 degrees anticlockwise or clockwise, held or not.
@@ -534,7 +548,7 @@ After setting a token's image, you can save it back to the creature template so 
 
 1. In the quick editor, below the token image, click **Save image to creature template**
 
-**SRD creatures are read-only.** If the token is based on an SRD creature (imported from Open5e), CozyVTT will automatically create a custom duplicate of that creature for your campaign:
+**SRD creatures are read-only.** If the token is based on an SRD creature (imported from Open5e), Mistwarden will automatically create a custom duplicate of that creature for your campaign:
 
 - You'll be prompted to **name the duplicate** (e.g., "Ancient Red Dragon (Fire Variant)"), then click **Create & Save Image**
 - If a duplicate of that SRD creature already exists in your campaign, a warning appears asking if you want to create another
@@ -598,7 +612,7 @@ Your players are told this plainly now. The secret-roll checkbox used to read "o
 
 Some tokens shouldn't be visible to players until the right moment. A token on the spirit layer is seen only by players in the spirit realm (see [The Spirit Layer](#the-spirit-layer)).
 
-To hide a token from players entirely, right-click it on the map and choose **Hide from Players**, open **Edit Token** and choose the same, or click the eye beside it in the Token Roster. All three work for any token, whether it is a character, a creature or an object. A creature or an object can also be placed already hidden: tick **Hidden from players on placement** in the Token Manager, which is how you stage a monster in a room before the table knows it is there. A hidden token is never sent to players at all, so it cannot be found by pointing at its square or by reading the page, and it stops lending its sight to any player view or preview. **Show to Players** (**Reveal to Players** on the right-click menu) puts it back. On your own map a hidden token stays, slightly faded, with a dashed ring round it and a small red dot.
+To hide a token from players entirely, right-click it on the map and choose **Hide from Players**, open **Edit Token** and choose the same, or click the eye beside it in the Token Roster. All three work for any token, whether it is a character, a creature or an object. A creature or an object can also be placed already hidden: tick **Hidden from players on placement** in the Token Manager, which is how you stage a monster in a room before the table knows it is there. A hidden token is never sent to players at all, so it cannot be found by pointing at its square or by reading the page, and it stops lending its sight to any player view or preview. **Show to Players** (**Reveal to Players** on the right-click menu) puts it back. On your own map a hidden token stays, slightly faded, with a dashed ring round it and a small red dot. A roll you make for it (its **Roll...**, stat block card, sheet or initiative row) is a secret roll by itself, so the table is not told that something hidden acts; in your dice log it carries the token's own name, marked *(hidden)*.
 
 ### Riders and Mounts
 
@@ -610,7 +624,7 @@ A hidden mount stays hidden: its rider is still shown to the table and moves as 
 
 ### Obscuring a Token's Identity
 
-Sometimes the table should see that something is there without knowing what: a creature the party has not identified, a shape in the dark, an ally in disguise. Right-click the token and choose **Obscure Identity**, or use the same switch in **Edit Token**, the Token Roster or the Token Manager. Players who do not control the token then see a plain grey shape with a question mark where it stands, the hover card calls it an unknown creature, and so does its row in the initiative tracker. Its name, picture, conditions, hit points, disposition, facing, who controls it and what kind of token it is are not sent to their browsers at all, so nothing can be read from the page either. You keep seeing the token as it is, with a small **?** badge as a reminder, and **As player** shows you the shape the table sees. Rolls you make for it from its stat block, and its initiative roll, appear in the dice log as *Unknown creature*; the roll's label and dice still show, so when the attack's name would give the creature away, use a custom roll with a plain label. A roll a player makes from their character's sheet is headed with the character's name, with the player shown beside it as *(rolled by …)*, so obscuring a player's token hides the token, not the player or their character. **Reveal Identity** puts everything back.
+Sometimes the table should see that something is there without knowing what: a creature the party has not identified, a shape in the dark, an ally in disguise. Right-click the token and choose **Obscure Identity**, or use the same switch in **Edit Token**, the Token Roster or the Token Manager. Players who do not control the token then see a plain grey shape with a question mark where it stands, the hover card calls it an unknown creature, and so does its row in the initiative tracker. Its name, picture, conditions, hit points, disposition, facing, who controls it and what kind of token it is are not sent to their browsers at all, so nothing can be read from the page either. You keep seeing the token as it is, with a small **?** badge as a reminder, and **As player** shows you the shape the table sees. Rolls you make for it from its stat block, and its initiative roll, appear in the players' dice log as *Unknown creature* (in yours under its own name, marked *(hidden)*); the roll's label and dice still show, so when the attack's name would give the creature away, use a custom roll with a plain label. A roll a player makes from their character's sheet is headed with the character's name, with the player shown beside it as *(rolled by …)*, so obscuring a player's token hides the token, not the player or their character. **Reveal Identity** puts everything back.
 
 Obscuring is a switch you set by hand. It does not follow the light, since the rules have no half-seen state between dim light (a creature is lightly obscured) and darkness (heavily obscured), and a player's own token is never obscured to them.
 
@@ -622,7 +636,9 @@ The Creature Library is your GM-side catalog of creature templates — stat bloc
 
 ### Opening the Creature Library
 
-Choose **Library ▾ › Creatures** in the top bar to open the Creature Library panel. The library shows all available creature templates: both **SRD creatures** (imported from Open5e) and **custom creatures** you've created for this campaign.
+Choose **Library › Creatures** (on a phone **⋯ › Creatures**) to open the Creature Library panel. The library shows all available creature templates: both **SRD creatures** (imported from Open5e) and **custom creatures** you've created for this campaign.
+
+**Library rows.** The Creatures, Spells, Items and Tokens tabs list their entries in the same rows: a round symbol or picture, the name, and under it the most important value in bold with a few facts beside it, in columns that line up down the list. Creatures show their **CR** and size and type; spells their level (or **Cantrip**) and range (**Touch**, **Self** or so many ft), with their school as a coloured pill on the right and a symbol for it; items their kind and price, with their rarity as a coloured pill (**Mundane** for an ordinary item) and a symbol for the kind ringed in the rarity's colour. An entry from a book or the server carries its source as a pill on the right (**SRD**, a Markdown import's tag in capitals, **Server**); the campaign's own entries have none. The columns keep their width while you search. Nothing is cut off: a long name or fact wraps. Tap or click a row to open it for its details and actions.
 
 ### SRD Creature Seeding
 
@@ -665,7 +681,7 @@ The library supports:
 
 ### Favorites
 
-Star your most-used creatures for quick access. Click the **star icon** next to any creature in the library to favorite it. Favorites are stored **per-campaign, per-user** — your favorites in one campaign don't affect another.
+Star your most-used creatures for quick access. Open a creature's row and click the **star** after its buttons to favorite it. Favorites are stored **per-campaign, per-user** — your favorites in one campaign don't affect another.
 
 Favorites appear in a collapsible **"Favorites"** section at the top of the Creature Library panel, above the main creature list. Expand it to see all your starred creatures with one click.
 
@@ -678,7 +694,7 @@ Click any creature in the library to expand its details, then click **Place on M
 - The creature's name
 - Its stat block (viewable and editable in the quick editor)
 - Its hit points, taken from the stat block's **HP Max** (creatures with no HP recorded start at 10 — adjust in the quick editor)
-- Its HP bar **shown to players** only when its disposition is friendly or neutral; a hostile creature, or one with no disposition, keeps its hit points secret until you set **Show HP bar to players** to On in Edit Token
+- Its HP bar **shown to players** only when its disposition is friendly or neutral; a hostile creature, or one with no disposition, keeps its hit points secret until you set **HP bar for players** to **Shown** in Edit Token
 - Its image (if one has been associated)
 - Default disposition from the template (hostile, friendly, or neutral)
 - Display mode from the template (pog, top-down, or full-art)
@@ -714,7 +730,7 @@ Each list of traits, actions, bonus actions, reactions or legendary actions hold
 ### Saving Throws and Skills
 
 Rather than typing a number for each save and skill, you tick what the creature is
-good at and CozyVTT works out the bonus. This applies everywhere a stat block is
+good at and Mistwarden works out the bonus. This applies everywhere a stat block is
 edited: the Creature Library, the Token Template editor, and the quick editor on a
 token already on the map.
 
@@ -753,7 +769,7 @@ warning triangle — the value is still saved, it's just flagged so a typo doesn
 pass unnoticed. You can also override the proficiency bonus itself.
 
 **Existing creatures keep their numbers.** SRD creatures and anything you made
-earlier are read, not rewritten. CozyVTT works backwards from the printed bonus to
+earlier are read, not rewritten. Mistwarden works backwards from the printed bonus to
 show the right checkboxes — an SRD Goblin opens already showing Stealth as
 expertise, still at its printed +6. Where a printed value doesn't fit the rules
 (the Night Hag is one), it's kept exactly as published and shown as an override.
@@ -769,7 +785,7 @@ differently: creature stat blocks print final modifiers rather than deriving the
 from proficiency ranks. You'll see **Fortitude, Reflex and Will** instead of six
 ability saves, a **Level** instead of a Challenge Rating, **Attribute Modifiers**
 (Str +4, Dex -1) instead of ability scores, and you enter each modifier directly.
-CozyVTT warns if a number looks far off for the creature's level, but never
+Mistwarden warns if a number looks far off for the creature's level, but never
 changes it. The stat block then reads as that system prints one: its level, its
 modifiers, and Fort, Ref and Will. A 5E creature used in a Fantasy d20 campaign
 keeps its Challenge Rating, shown as CR.
@@ -815,14 +831,14 @@ To customize an SRD creature without modifying the original:
 
 ## The Spell Library
 
-The Spell Library lists the spells a campaign can use, each with its level, school, casting time, range, components, duration and, where it has one, the area it fills: a circle (a sphere seen from above), a cylinder, a cone, a line or a cube, with a look such as fire or cold. Open it with **Library ▾ › Spells** in the top bar, or **More → Spell Library** on a phone or a tablet. Every member of the campaign can read it; players cannot change it.
+The Spell Library lists the spells a campaign can use, each with its level, school, casting time, range, components, duration and, where it has one, the area it fills: a circle (a sphere seen from above), a cylinder, a cone, a line or a cube, with a look such as fire or cold. Open it with **Library › Spells** (a player's **Library** tab is the Spell Library alone), or **⋯ › Spells** on a phone. Every member of the campaign can read it; players cannot change it.
 
-It holds four kinds of spell, each marked in the list:
+Each row shows the spell's level (or **Cantrip**) and range (**Touch**, **Self** or so many ft), its school as a coloured pill, with a symbol for it; the rest shows when you open it. It holds four kinds of spell, each marked in the list by a source pill on the right, except the campaign's own:
 
-- **SRD 5.1**: the spells of the System Reference Document 5.1, which an administrator imports with **Import SRD spells**, once, for every campaign on the server. The server fetches them from Open5e and reads each spell's area from its own text (a "20-foot-radius sphere", a "line 100 feet long and 5 feet wide"). A spell whose text names no area clearly, such as one that only makes light, gets none; give a campaign spell of the same name an area if you want one. Running the import again adds no spell twice and brings the stored ones up to date. They cannot be edited.
+- **SRD 5.1** (pill **SRD**): the spells of the System Reference Document 5.1, which an administrator imports with **Import SRD spells**, once, for every campaign on the server. The server fetches them from Open5e and reads each spell's area from its own text (a "20-foot-radius sphere", a "line 100 feet long and 5 feet wide"). A spell whose text names no area clearly, such as one that only makes light, gets none; give a campaign spell of the same name an area if you want one. Running the import again adds no spell twice and brings the stored ones up to date. They cannot be edited.
 - **Server**: spells an administrator adds for every campaign on the server.
-- **Imported**, marked with its source tag: spells an administrator imports from Markdown files for every campaign on the server (see below). Players see everything of one but its description, which they are told is available to the GM; you and an administrator read it in full. They cannot be edited, only imported again, and no campaign export carries them.
-- **Campaign**: spells you add with **New spell**, for this campaign only. Open one in the list to **Edit** or **Delete** it. No other campaign sees them, and a campaign export carries them (the SRD's and the server's stay on the server).
+- **Imported**, marked with its source tag in capitals: spells an administrator imports from Markdown files for every campaign on the server (see below). Players see everything of one but its description, which they are told is available to the GM; you and an administrator read it in full. They cannot be edited, only imported again, and no campaign export carries them.
+- **Campaign** (no pill): spells you add with **New spell**, for this campaign only. Open one in the list to **Edit** or **Delete** it. No other campaign sees them, and a campaign export carries them (the SRD's and the server's stay on the server).
 
 Two spells may share a name. Where they do, the campaign's is the one a character sheet uses, then the server's, then an imported one, then the SRD's, so a campaign's own Fireball replaces the SRD's at your table. Where the one used has no area but one of the same name further down the list has (an imported spell whose text names none, beside the SRD's), **Place area** and **From spell…** place that one's area, and its look if the spell used has none.
 
@@ -841,13 +857,26 @@ What is read: a heading per spell (any level), its level and school in italics (
 
 The SRD credit its licence asks for is shown at the foot of the library whenever it may list an SRD spell.
 
+## The Item Library
+
+The Item Library holds the items of your campaign: the server's items (which an administrator adds or imports for every campaign) and the campaign's own. Open it with **Library › Items**, or **⋯ › Items** on a phone. Only you see this tab; players add the items they may see to their 5E sheets with **Add from library** on the sheet's Inventory tab, and never see a hidden one.
+
+Each item's row shows its kind and price (in its largest whole coin: **1,500 gp**, **15 sp**), its rarity as a coloured pill (**Mundane** for an ordinary item), and a symbol for its kind ringed in the rarity's colour; a server item carries a source pill after it, **Server** or the import's source tag in capitals, and your own items none. Open an item for its exact cost (in gp, sp and cp), weight and the rest, and *Changed here* for a server item you changed for this campaign or *Hidden from players* for one the players cannot see. Search by name, and filter by source or rarity. Open an item to read its description and act on it:
+
+- **Change for this campaign** (a server item): change its price, or anything else in the form, for this campaign alone; the server's item stays as it is. The item then shows *Changed here* when open, and **Reset to server's** drops your changes again. Saving without a change keeps nothing.
+- **Edit** and **Delete** (your own items), and **New item** above the list: name, type, rarity, value, weight, whether it needs attunement (and by whom), whether it is hidden, and a description.
+- **Hide from players** and **Show to players**: a hidden item is shown only to you and to a player whose character holds it. Hiding a server item keeps a hidden version of it for this campaign.
+- **Give to character…**: pick a 5E character of the campaign and a quantity; the item is added to its inventory, or the row that already holds it gets more.
+
+A sheet's row from the library keeps a copy of the item's name, weight, value and attunement. When you change the item (or change or reset a server item for the campaign), the sheet's editor shows **Library changed — apply?** under the row, and **Apply** copies the new values; quantity, equipped, attuned and notes stay the player's.
+
 ## Token Templates
 
 Token templates let you save reusable token configurations — image, stats, HP, size, disposition, and more — so you can place them on any map without re-configuring each time.
 
 ### Opening the Token Template Library
 
-Choose **Library ▾ › Token Templates** in the top bar. The panel slides open from the left, like the Creature Library.
+Choose **Library › Tokens › Templates** (on a phone **⋯ › Tokens › Templates**). The panel slides open from the left, like the Creature Library.
 
 ### Creating a Template
 
@@ -878,17 +907,17 @@ If you GM multiple campaigns, you can copy a template from one campaign to anoth
 
 ## Campaign Export & Import
 
-Export your campaign as a portable `.cozyvtt` archive and import it on another CozyVTT instance — or use it as a backup.
+Export your campaign as a portable `.mistwarden` archive and import it on another Mistwarden instance — or use it as a backup.
 
 ### Exporting a Campaign
 
-1. Open the campaign and choose **Campaign Settings** in the **⋯** menu
+1. Open the campaign and choose **Settings** in the top bar (on a phone **⋯ › Campaign Settings**)
 2. In the **General** tab, scroll to the **Export Campaign** section
-3. Optionally toggle **Include audio assets** (off by default to reduce file size). It adds the sound your atmosphere plays: the track of each time-of-day period and the ambient track
+3. Optionally toggle **Include audio assets** (off by default to reduce file size). It adds the sound your atmosphere plays: the ambient track and the tracks of your playlists (and any track an older time-of-day period still names, though it is never played)
 4. Click **Export Campaign**
 5. In Chrome and Edge, choose where to save the file; the archive is written there as it arrives. Other browsers download it as they would any file, and save it once it has all arrived
 
-A large campaign takes as long to export as your connection needs; nothing gives up after a set time. Choose where to save within a minute or so: on a large campaign, the web proxy that comes with CozyVTT gives up on a download that nothing has taken for longer than that, and the export has to be started again.
+A large campaign takes as long to export as your connection needs; nothing gives up after a set time. Choose where to save within a minute or so: on a large campaign, the web proxy that comes with Mistwarden gives up on a download that nothing has taken for longer than that, and the export has to be started again.
 
 **Size limit.** A campaign archive can hold up to **500 MB** of pictures, sound and campaign data, which is the most an import accepts. If the campaign's files add up to more, **Export Campaign** says how large they are instead of making an archive no server could import. If leaving out audio would bring it under the limit, the message says so; otherwise remove maps or pictures the campaign no longer uses and export again. Each person can export 20 campaigns an hour, one at a time.
 
@@ -898,8 +927,8 @@ A large campaign takes as long to export as your connection needs; nothing gives
 - Custom creatures and their stat blocks
 - Token templates
 - All associated asset files (map images, token images) that you can open yourself. Those in the campaign's own library and in your own **Personal** library go with their name, description and tags, so the Asset Library shows them in the imported campaign as it does here, and its search and tag chips find them as they did. A picture from another member's own library that the campaign uses, such as a player's token art, goes as its file alone, named after it in the imported campaign: what its owner called it stays theirs. A picture's or sound file's name over 255 characters, which versions of CozyVTT before 1.5.2 kept from an upload, goes shortened to 255 with its extension kept, as an upload shortens it today. A picture that has been deleted, or that someone uploaded to their own library and who has since left the campaign, is left out: the map or token that used it arrives without a picture, with everything else intact. Such a map shows "This map has no picture" until you choose one in **Edit scene**; a token without one is drawn as a plain marker until you choose one in **Edit Token**
-- Campaign settings (name, description, game system, vibe settings, spirit layer, **Players may draw**)
-- With **Include audio assets** ticked, the sound files the atmosphere uses, so each period and the ambient track play again in the imported campaign. Without it, the imported campaign's periods and ambient sound have no track, the import window says which, and you can choose new ones in the Atmosphere panel
+- Campaign settings (name, description, game system, time of day, spirit layer, **Players may draw**)
+- With **Include audio assets** ticked, the sound files the atmosphere uses, so the ambient track plays again in the imported campaign. Without it, the imported campaign's ambient sound has no track, its playlists come without the tracks that were left out, the import window says which, and you can choose new ones in the Atmosphere panel
 
 **What's NOT included:**
 - Character sheets (player privacy)
@@ -912,7 +941,7 @@ A large campaign takes as long to export as your connection needs; nothing gives
 ### Importing a Campaign
 
 1. From the **Dashboard**, click the **Import** button (next to Create Campaign)
-2. Drop a `.cozyvtt` archive on the window, or click the drop area (or press Enter on it) to choose one
+2. Drop a `.mistwarden` archive (or an older `.cozyvtt` one) on the window, or click the drop area (or press Enter on it) to choose one
 3. Review the preview: map count, creature count, token templates, asset count, and total size. The window reads these from the archive on your computer, so nothing is uploaded until you import
 4. Optionally rename the campaign and toggle whether to import tokens
 5. Click **Import Campaign**
@@ -920,22 +949,22 @@ A large campaign takes as long to export as your connection needs; nothing gives
 
 While **Importing campaign...** is showing, the window cannot be closed: Escape, a click outside it and the X do nothing, so you always see how the import ended. The window can be closed again once it says the import is complete or has failed.
 
-An archive can be up to **500 MB**. Anyone with an account can import one, players included, and becomes the new campaign's GM. Each person can import 20 campaigns an hour, one at a time. If the import window says the archive is larger than the server accepts, the web proxy in front of the server has a lower size limit than CozyVTT's; whoever runs the server can raise it as the deployment guide describes.
+An archive can be up to **500 MB**. Anyone with an account can import one, players included, and becomes the new campaign's GM. Each person can import 20 campaigns an hour, one at a time. If the import window says the archive is larger than the server accepts, the web proxy in front of the server has a lower size limit than Mistwarden's; whoever runs the server can raise it as the deployment guide describes.
 
 The imported campaign is created fresh with new IDs — it does not interfere with any existing campaigns. You become the GM automatically.
 
 An archive exported by an older version of CozyVTT imports into a newer one, with its game system and its drawings for the GM alone. It does not work the other way: 1.7.0 changed the names an archive gives the game systems and the GM, so 1.6.0 and older import an archive from 1.7.0 or later with no game system and without the drawings for the GM alone.
 
-**What comes back as it was, what is shortened, and what is left out.** Everything in the archive is held to what CozyVTT itself can store, so whatever arrives can be opened, edited and saved again. When the import finishes, its window lists anything it had to change under **Changed to fit**, and anything it could not bring in under **Left out**, each with the reason. The map count it shows is the maps it made.
+**What comes back as it was, what is shortened, and what is left out.** Everything in the archive is held to what Mistwarden itself can store, so whatever arrives can be opened, edited and saved again. When the import finishes, its window lists anything it had to change under **Changed to fit**, and anything it could not bring in under **Left out**, each with the reason. The map count it shows is the maps it made.
 
-- **Kept as it was:** everything a campaign made in CozyVTT holds, up to the limits the app itself has: maps up to 500 by 500 squares with any grid size from 10 to 500, up to 1,000 tokens, 5,000 walls and doors and 200 lights on each map, and their fog. The Map Library lists the maps in the order the original did, and the campaign opens on the oldest.
+- **Kept as it was:** everything a campaign made in Mistwarden holds, up to the limits the app itself has: maps up to 500 by 500 squares with any grid size from 10 to 500, up to 1,000 tokens, 5,000 walls and doors and 200 lights on each map, and their fog. The Map Library lists the maps in the order the original did, and the campaign opens on the oldest.
 - **Refused as a whole:** an archive of more than 1,000 files (one for each map and each picture or sound file), or with more than 10 MB of creatures, of token templates or of one map's data. Nothing is imported. Exporting checks the same limits and says when a campaign is over them, so a campaign that exports can be imported again.
 - **Creatures and token templates past 2,000:** an archive carries up to 2,000 of each. Any after the first 2,000 are left out and listed under **Left out** as one line. Exporting a campaign with more than 2,000 custom creatures or token templates says so instead of saving an archive.
 - **Shortened:** a map name over 200 characters, a token name over 200 characters, an asset's name over 200 characters or description over 1,000, token notes over 5,000 characters, and text or lists in a stat block longer than the creature editor allows (an action's description over 5,000 characters, say, or more than 50 actions). Older versions of CozyVTT stored some of these at any length, and an imported creature that kept them could not be placed on a map or saved.
 - **Game system:** a campaign or creature whose game system this server does not know, from a hand-edited archive for example, is imported with none.
 - **Moved:** a token that is not on a whole square, or that hangs off the edge of its map, is put on the nearest whole square inside it. On a map whose tokens do not snap, a token between squares keeps its place, to a hundredth of a square.
-- **Left out on its own:** a token that CozyVTT cannot store (one with no position, for example), and any tokens past the first 1,000 on a map. The rest of the map is imported. A stat block that cannot be stored even when shortened is left off its token or template, which are kept; a creature, which needs one, is left out.
-- **Walls, doors and lights left behind:** a wall, door or light that CozyVTT cannot store, one more than 500 squares outside its map, and any past the first 5,000 walls and doors or the first 200 lights on a map are not imported. The rest of the map is. The window lists these under **Changed to fit**, as a note on the map they belonged to, and not under **Left out**.
+- **Left out on its own:** a token that Mistwarden cannot store (one with no position, for example), and any tokens past the first 1,000 on a map. The rest of the map is imported. A stat block that cannot be stored even when shortened is left off its token or template, which are kept; a creature, which needs one, is left out.
+- **Walls, doors and lights left behind:** a wall, door or light that Mistwarden cannot store, one more than 500 squares outside its map, and any past the first 5,000 walls and doors or the first 200 lights on a map are not imported. The rest of the map is. The window lists these under **Changed to fit**, as a note on the map they belonged to, and not under **Left out**.
 - **Left out whole:** a map larger than the map limits (more than 500 squares on a side, a grid size outside 10 to 500, or more than 100 feet per square). Make the map smaller on the server it came from, export again and import that.
 - **Files built too deeply:** a data file built far more deeply than any export writes, as a damaged or hand-made file can be, costs only what it holds. For a map, that map is left out; the creatures file leaves out every creature, and the token templates file every template, each listed under **Left out**. In the campaign's own files (its settings and the lists of what the archive holds) it stops the import, with a message naming the file.
 - **Pictures and sound** that are missing from the archive, larger than an upload of their kind may be, or not a format the upload window accepts, are left out, and whatever used them arrives without them. So is a picture over the size and frame limits an upload has (see [Asset Types](USER_GUIDE.md#asset-types) in the User Guide), with the limit it is over as the reason.
@@ -973,7 +1002,7 @@ The Campaign Roster in the **Party** tab gives you a real-time view of all playe
 
 ### Changing a member's role
 
-1. Open **Campaign Settings** (**⋯ › Campaign Settings**) and its **Members** tab.
+1. Open **Campaign Settings** (**Settings** in the top bar; on a phone **⋯ › Campaign Settings**) and its **Members** tab.
 2. Beside the member, choose **Player** or **Spectator** in the role picker.
 
 The change is saved as soon as you choose, and you are told so, as "Mara is now a spectator". If it is refused, for example because they have just left the campaign, the picker goes back to their role and the message says why.
@@ -1049,7 +1078,7 @@ Players assign their own characters to your campaign when they accept an invitat
 
 ### Sharing Rulebooks and Handouts
 
-**Library ▾ › Documents** (**Campaign documents**) in the top bar opens the documents shared with this campaign. Every member sees it; what the GM sees in addition is the means to change it.
+The **Documents** tab (on a phone **⋯ › Documents**) lists the documents shared with this campaign. Every member sees it; what the GM sees in addition is the means to change it.
 
 **Three ways to put a document in front of the table:**
 
@@ -1104,7 +1133,7 @@ Draw is for marking up any map with a picture, and the whole table sees it live;
 | **Polygon** | Click or tap each corner, then the first corner again, or **Done** in the panel, to close it once it has three. **Cancel**, or **Esc**, drops it. |
 | **Text label** | Click or tap where the label's top left corner goes, type up to 200 characters and press **Enter**. **Esc** drops it, and a click elsewhere on the map keeps it and starts another. Its letters are four times the width tall. |
 | **Eraser** | Click or tap a drawing to erase it. |
-| **Laser pointer** | Drag to point. Everyone sees the trail fade within 3 seconds of where you pointed; nothing is kept. With reduced motion turned on in your system the trail does not fade: it shows whole for 3 seconds, then goes. |
+| **Laser pointer** | Press and drag to point. Everyone sees a dot in your colour follow the press live, with a tail of the last moment of movement, so a fast sweep leaves a long tail and a slow one a short tail. Let go and the tail runs into the dot, which stays for a second and then fades; nothing is kept. The dot is sized to the map's squares (about a third of one across), so it grows as you zoom in. With reduced motion turned on in your system there is no tail and the dot does not fade: it goes about a second after you let go. |
 
 - **Colour**: **Your colour** first (your player colour, the one your pings have, where the pen and the laser start), then eight named ones, or any other with the pipette or a typed hex code.
 - **Width**: from 1 to 64, in the map's own pixels, so a stroke grows and shrinks with the zoom like the map does.
@@ -1112,7 +1141,7 @@ Draw is for marking up any map with a picture, and the whole table sees it live;
 - **Snap: Grid | Off**: puts the ends of lines and arrows, and the corners of shapes and polygons, on the nearest corner or middle of a square.
 - **Who sees it: Everyone | Only me**: with **Only me** the drawing is yours alone. On your screen it is dashed and faded, so you can tell it from what the table sees; it never reaches a player's browser, and it is left out of the **As player** view. It is not offered with the laser pointer, which goes to everyone.
 
-While the drawing tools are up a click draws: it moves no token and opens no door. The right mouse button moves the map, and with a finger two fingers move and pinch it. One finger draws; for the eraser, the text label and the polygon a tap acts and a slide moves the map. A second finger, or **Esc**, drops a stroke you are drawing from every screen; the laser pointer's trail fades as it would.
+While the drawing tools are up a click draws: it moves no token and opens no door. The right mouse button moves the map, and with a finger two fingers move and pinch it. One finger draws; for the eraser, the text label and the polygon a tap acts and a slide moves the map. A second finger, or **Esc**, drops a stroke you are drawing from every screen; the laser pointer is let go as on a release.
 
 Drawings are the topmost layer of the map: they show over the tokens, and over a player's fog and the dark of a lit map, so the table can plan over ground it cannot see yet ("we'll head this way"). A drawing for everyone shows to every player wherever it is; to keep a note from the players, set **Who sees it** to **Only me**. The **As player** view shows the drawings over its fog, as a player sees them, and none of yours alone.
 
@@ -1147,7 +1176,7 @@ Click **Resume Session** when you're ready to continue. The same session carries
 
 ### Ending a Session
 
-Click **End Session** when the adventure is done for the night. The campaign becomes **Inactive**, so players cannot move tokens or draw until you start the next session. Nothing needs saving: token positions, fog, walls, lights, drawings, chat and the dice history are stored as you play, and a snapshot of the current map's tokens, the vibe and the spirit layer is kept with the session record as a note of where the night ended; nothing is ever restored from it. An initiative order is not part of that; it lasts only while the server is running, so end combat before you finish if you want a clean slate.
+Click **End Session** when the adventure is done for the night. The campaign becomes **Inactive**, so players cannot move tokens or draw until you start the next session. Nothing needs saving: token positions, fog, walls, lights, drawings, chat and the dice history are stored as you play, and a snapshot of the current map's tokens, the time of day and the spirit layer is kept with the session record as a note of where the night ended; nothing is ever restored from it. An initiative order is not part of that; it lasts only while the server is running, so end combat before you finish if you want a clean slate.
 
 Untick **Save game state** in the dialog to take no new snapshot. If you paused during the session, the snapshot taken then stays with the record. An ended session cannot be resumed; the next game is a new session.
 
@@ -1167,7 +1196,7 @@ or the **cross** to cancel.
 list — it is a record that the session happened — but it goes back to reading
 "No notes were written."
 
-This exists for a specific reason. CozyVTT saved session notes long before
+This exists for a specific reason. Mistwarden saved session notes long before
 anything displayed them, so the first time you open Past Sessions you may find
 recaps going back months that nobody has ever seen — including any you wrote as
 private reminders to yourself, back when nothing showed them to anyone. Read
@@ -1186,21 +1215,27 @@ This is perfect for behind-the-screen perception checks, wandering monster rolls
 
 *Screenshot pending — Secret dice roll option.*
 
-### The Vibe Tracker
+### Time of Day
 
-The **Vibe Tracker**, in the **Table** tab, sets the time of day for the scene. A new campaign has four periods, dawn, day, dusk and night; click one to switch. Each period tints the whole map for everyone with its own colour filter, fading over a few seconds, and its name shows as a sun icon in the top bar. The gear beside the tracker opens the period editor, where you can rename periods, add or remove them, and set each one's colour and filter with sliders. Each period can also carry an **audio track**, picked from the same set the Atmosphere panel plays: switching to that period starts the track looping for everyone at the table, and switching to a period without one silences the table. Saving the period editor updates everyone's tracker at once. Edit the period in force and its new colour applies straight away, and a new track for it starts playing. Rename or delete the period in force and the vibe ends for everyone: the tint fades and its track stops, though a track you put on from the Atmosphere panel keeps playing. Pick a period to set the vibe again. Changing only the capitals of a name, such as dawn to Dawn, keeps that period in force. If the tracker has been switched off for the campaign, the panel says so in place of the periods, and saving the period editor turns it back on.
+**Time of Day**, in the **Table** tab, sets the time of day for the scene. A new campaign has four periods, dawn, day, dusk and night; click one to switch. Each period tints the whole map for everyone with its own colour filter, fading over a few seconds, and its name shows as a sun icon in the top bar. Time of Day changes only how the map looks: it never starts, stops or changes music, and a mood in force stays in force (see [Moods and the time of day](#moods)). The gear beside it opens the period editor, where you can rename periods, add or remove them, and set each one's colour and filter with sliders. Saving the period editor updates everyone's view at once. Edit the period in force and its new colour applies straight away. Rename or delete the period in force and the time of day ends for everyone: the tint fades. Pick a period to set it again. Changing only the capitals of a name, such as dawn to Dawn, keeps that period in force. If Time of Day has been switched off for the campaign, the panel says so in place of the periods, and saving the period editor turns it back on.
+
+Periods from older versions may still name an audio track; it is kept but never played, and saving the period editor drops it. Music comes from moods and the **Atmosphere** panel.
 
 Switching the period as the story moves on, from a bright afternoon to a cold night on the road, sets the mood before you say a word.
 
-*GIF pending — GM changing the vibe and player view updating.*
+**Night pictures.** A scene can have a second picture for the night: pick it under **Night Picture (optional)** in **Create scene** or **Edit scene** (Remove takes it off). It must be exactly as many pixels wide and high as the map picture, so walls, lights and tokens sit on it where they sit by day; a picture of another size is refused with both sizes named, and so is a new map picture of another size while the scene has a night picture. Each period in the period editor chooses **Day** or **Night** under **Map picture** (night is Night, the others Day, until you choose), and **Off** or **On** under **Lights decide** (Off until you choose; see [Global light](#global-light)). While a Night period is in force, everyone sees the scene's night picture, without the period's tint, since the picture is the night; a scene without a night picture shows its picture under the period's tint as before. A mood's tint still goes over either. Drawing works at night as by day, and the drawings show at both. Mapmaker paints the picture on screen, at night the night picture (when it is one drawn in Mapmaker), and Save writes that picture, keeping its size. On a scene with a night picture, Mapmaker opens only where Save can keep that size, so not on a scene too large to edit on a tablet; Draw works there by day and at night; if the time of day turns while you have paint not saved, you are asked whether to save it to the picture you painted. A player's device holds one picture at a time, so a switch shows the new picture a moment later, starting at its first sharpness level. **Restore Defaults** in the period editor gives Day without a tint, Dawn a mild cool pink, Dusk a mild warm orange and Night dark blue (for scenes without a night picture).
+
+*GIF pending — GM changing the time of day and player view updating.*
 
 ### Keyboard Shortcuts
 
-Every key in the player guide's [Keyboard Shortcuts](PLAYER_GUIDE.md#keyboard-shortcuts) works for you too, on every token the map shows you. Press `?` on the map, or choose **⋯ › Keyboard shortcuts**, to see them all on screen. These are yours alone: `H` for a token's visibility, keys for the walls (see [Selecting and Moving Walls](#selecting-and-moving-walls)) and their undo, and for **Mapmaker** (see [Drawing a map](#drawing-a-map)):
+Every key in the player guide's [Keyboard Shortcuts](PLAYER_GUIDE.md#keyboard-shortcuts) works for you too, on every token the map shows you. Press `?` on the map, or press the keyboard button in the top bar (on a tablet or phone **⋯ › Keyboard shortcuts**), to see them all on screen. These are yours alone: `H` for a token's visibility, `W` for the walls and lights on your screen, `V` for the lighting preview, keys for the walls (see [Selecting and Moving Walls](#selecting-and-moving-walls)) and their undo, and for **Mapmaker** (see [Drawing a map](#drawing-a-map)):
 
 | Action | Shortcut |
 |--------|---------|
 | Hide the selected token from players, or reveal it | `H` |
+| Show or hide the walls and lights on your screen | `W` |
+| Turn the lighting preview on or off on your screen | `V` |
 | Nudge the selected walls one pixel | `Arrow keys` |
 | Nudge the selected walls one square | `Shift + arrow keys` |
 | Select every wall, in **Select** mode | `Ctrl + A` |
@@ -1257,9 +1292,10 @@ On a tablet held upright the table keeps the wide layout's top bar and rail, and
 
 | On a computer or tablet | On a phone |
 |---|---|
-| The top bar's **Library ▾**: **Scenes**, **Tokens**, **Creatures**, **Token Templates**, **Spells**, **Documents** | **⋯**, at the top of its sheet, as tiles |
-| **⋯**: **Mapmaker** (where offered), **Atmosphere**, **Campaign Settings**, **Keyboard shortcuts**, **Tour**, **Display on this device**, **Campaign info**; **Owner Settings** for the owner once someone else is the GM | **⋯**, the same rows under the tiles (**Shortcuts**) |
-| **AI**, **As player ▾** | The same, as icons |
+| The **Scenes**, **Library** and **Documents** tabs: **Scenes**, **Tokens** (**Manager**, **Templates**), **Creatures**, **Spells**, **Items**, **Documents** | **⋯**, at the top of its sheet, as tiles (**Scenes**, **Tokens**, **Creatures**, **Spells**, **Items**, **Documents**; templates under **Tokens › Templates**) |
+| The **Atmosphere** pill and **Settings** (a gear) in the top bar; **Keyboard shortcuts**, a keyboard icon on a wide screen (in **⋯** on a tablet) | **⋯**, under the tiles (**Atmosphere**, **Campaign Settings**, **Shortcuts**) |
+| **⋯**: **Mapmaker** (where offered), **Tour**, **Display on this device**, **Campaign info**; **Owner Settings** for the owner once someone else is the GM | **⋯**, the same rows under the tiles |
+| **AI**, **As player ▾**, as framed icons | The same, as plain icons |
 | The tabs | The dock along the bottom, or the top bar on a phone on its side |
 | The map's rail: zoom, **Grid**, **Measure**, **Spell area**, **Ping**, **Draw**, **Spirit Layer**, **GM tools** | The same rail with eight cells: the zoom is a chip that fits the map (pinch to zoom) |
 | **Draw** and **Mapmaker** open a card beside the rail | They open a strip above the dock, with the map above it to draw or paint on |
@@ -1299,7 +1335,7 @@ You keep everything else: only you decide who is in the fight, drag the order ar
 | **Horror d100** | **No roll.** Characters are ranked in DEX order, so the control reads **Set Initiative** and takes their DEX. Nothing appears in the dice log, because no dice were thrown |
 | **NPCs** | A 5E stat block rolls from its recorded Dexterity. A stat block made for another game system, and a token with no sheet or stat block, rolls a plain d20 |
 
-Two things worth knowing. **In Horror d100**, whatever moves a character's place for one round, such as a spell, which is cast one place later for each of its levels, depends on the round rather than the character, so click the value and type it in when it applies. And a 5E character with **Advantage on initiative** ticked rolls two d20s and keeps the higher, unless their sheet shows a level of exhaustion or the **Poisoned** condition, which cancel it ([Rolling Your Own Initiative](PLAYER_GUIDE.md#rolling-your-own-initiative)). A condition you mark on their token doesn't count, so type the value in by hand when one should.
+Two things worth knowing. **In Horror d100**, whatever moves a character's place for one round, such as a spell, which is cast one place later for each of its levels, depends on the round rather than the character, so click the value and type it in when it applies. And a 5E character with **Advantage on initiative** ticked rolls two d20s and keeps the higher, unless their sheet shows a level of exhaustion or the **Poisoned** condition, which cancel it ([Rolling Your Own Initiative](PLAYER_GUIDE.md#rolling-your-own-initiative)). A condition you mark on their token counts too, since it is written to their sheet.
 
 Since values are saved on the token, you can always click a number and correct it, whatever produced it.
 
@@ -1341,7 +1377,7 @@ This works for players too, and it's read-only — hovering never selects, moves
 
 ### A Combatant's Sheet and Rolls
 
-You can roll for a combatant, or look something up on their sheet, straight from the tracker, without finding their token on the map ([#90](https://github.com/CheekyChinchilla/CozyVTT/issues/90)):
+You can roll for a combatant, or look something up on their sheet, straight from the tracker, without finding their token on the map:
 
 - **Click or tap a combatant's name, or right-click its row,** for the same sheet and roll choices as right-clicking their token on the map: **View Character Sheet** for a player's character, and **Roll...**, which opens the character's rolls or, for a creature, the rolls from its stat block. On a touch screen you can also press and hold the row. The menu opens under the name.
 - **Double-click a player character's row** to open their sheet at once; on the name, the menu its first click opened closes as the sheet opens. Double-clicking a creature does nothing.
@@ -1517,14 +1553,14 @@ The **Brush** tool lets you paint over the map to quickly trace walls:
 
 ### Snap-to-Wall for Doors and Windows
 
-When drawing a **door** or **window**, CozyVTT can automatically **snap to an existing wall** and replace a section of it — saving you from manually splitting walls.
+When drawing a **door** or **window**, Mistwarden can automatically **snap to an existing wall** and replace a section of it — saving you from manually splitting walls.
 
 **How it works:**
 
 1. Select a door or **Window** from the **Draw type** buttons
 2. Click near an existing wall to start — the starting point snaps to the nearest wall (shown as a green dot)
 3. Click a second point along the **same wall** — the endpoint also snaps
-4. CozyVTT automatically:
+4. Mistwarden automatically:
    - Removes the original wall segment between your two points
    - Creates the door or window segment in its place
    - Preserves the remaining wall stubs on either side
@@ -1597,7 +1633,7 @@ option to import it as Personal; moving it to **Personal** afterwards (under
 **Move to…** in the Asset Library) changes only what happens to it if you
 leave the campaign (see [Adding Maps to Your Campaign](#adding-maps-to-your-campaign)).
 
-**Size limits.** The picture inside the file must be a PNG, JPEG or WebP no larger than the map size limit (50 MB unless your host changed it), and at most 16,384 pixels on each side. An animated WebP also has the frame limits an uploaded map has (see [Asset Types](USER_GUIDE.md#asset-types) in the User Guide). A file whose picture is over a limit is refused with a message saying which, and nothing is imported. It travels inside the file as text, which makes the file about a third bigger than the picture, so the import accepts a file of up to the map limit plus a third plus 8 MB (75 MB at 50 MB). A file over that is refused straight away with a message saying so. A map holds at most 5,000 wall segments, doors included, and 200 lights; a file with more is refused before anything is imported, and if it would fit without its furniture walls the message says so. A file holding more than a million points, doors, lights and settings in all, far more than any map uses even with its furniture walls left in the file, is refused straight away. The map's name can be up to 200 characters. A PDF is not accepted as a map picture, here or anywhere else, since a PDF cannot be drawn on the map. If the file is refused although it is under these limits, the proxy in front of CozyVTT may have a smaller limit (your host can raise it; see *Upload Size Limits* in the Deployment guide).
+**Size limits.** The picture inside the file must be a PNG, JPEG or WebP no larger than the map size limit (50 MB unless your host changed it), and at most 16,384 pixels on each side. An animated WebP also has the frame limits an uploaded map has (see [Asset Types](USER_GUIDE.md#asset-types) in the User Guide). A file whose picture is over a limit is refused with a message saying which, and nothing is imported. It travels inside the file as text, which makes the file about a third bigger than the picture, so the import accepts a file of up to the map limit plus a third plus 8 MB (75 MB at 50 MB). A file over that is refused straight away with a message saying so. A map holds at most 5,000 wall segments, doors included, and 200 lights; a file with more is refused before anything is imported, and if it would fit without its furniture walls the message says so. A file holding more than a million points, doors, lights and settings in all, far more than any map uses even with its furniture walls left in the file, is refused straight away. The map's name can be up to 200 characters. A PDF is not accepted as a map picture, here or anywhere else, since a PDF cannot be drawn on the map. If the file is refused although it is under these limits, the proxy in front of Mistwarden may have a smaller limit (your host can raise it; see *Upload Size Limits* in the Deployment guide).
 
 **One import at a time.** Start the next import once the last one has finished. A second file sent while one is still being read is refused with "Another import is still running", and nothing is lost: send it again. Importing a folder of maps one after another is never slowed down. If another GM on the same server is importing a map at the same moment, yours waits until theirs has been read and then goes ahead; with very large files that can add a few seconds. While yours uploads, waits and runs, the **Import UVTT** button shows a spinning circle. Two limits keep one import from holding up everyone else's, and either way the answer comes within a minute of your file finishing its upload, in red at the top of the Map Library:
 
@@ -1610,7 +1646,7 @@ If you close the page or lose your connection while your import is waiting its t
 
 **One file is one map.** A Universal VTT holds a single picture, so a dungeon
 with several levels comes as one file per level, and each one becomes its own
-map in CozyVTT. That is how the format works everywhere, not a CozyVTT limit.
+map in Mistwarden. That is how the format works everywhere, not a Mistwarden limit.
 
 **Furniture walls.** Some tools keep the walls for furniture, pillars and
 crates apart from the room walls. They block sight the same way a wall does, so
@@ -1618,11 +1654,11 @@ whether a table should hide what is behind it is your call: when a file has
 them, the import asks "Furniture:" with **Sight passes** or **Blocks sight**; **Sight passes** means only the architecture
 blocks sight.
 
-**If CozyVTT asks "Some walls sit outside this map's picture".** The file
+**If Mistwarden asks "Some walls sit outside this map's picture".** The file
 describes walls in places its own picture does not reach. That normally means
 the tool that exported it cropped the picture to part of the map but wrote out
 the walls for all of it, which is a fault in that tool rather than in the file
-you chose or in CozyVTT. Import it and everything inside the picture works
+you chose or in Mistwarden. Import it and everything inside the picture works
 normally; the walls beyond the edge arrive with nothing underneath them, and
 they cannot block sight, because sight stops at the edge of the map. If a whole
 section of your map is missing its artwork, check whether the tool you exported
@@ -1669,6 +1705,8 @@ Sight is worked out from the middle of each token. A Large or Huge token sees fr
 **Global light** is a per-map switch, in **Edit scene** and at the top of the **Lights** panel. With it on, everything in a token's line of sight counts as lit, so walls are all that limit what a player sees; lights only add glow. With it off, lights and darkvision decide: a player sees what their tokens' darkvision reaches, plus whatever a light source lights, and the square they stand on.
 
 New maps start with it off. Maps made before it existed have it on, which is exactly how lighting always worked for them, so nothing changes at your table until you untick it. When you do, the Lights panel warns you if there are no lights on the map yet: until you place one, or give the party darkvision, players see almost nothing.
+
+**Lights decide at night.** A time-of-day period can turn Global light off on every scene while it is in force: in the period editor, set **Lights decide** to **On** for it (Night, say). Switch to that period and players see only what lights and darkvision show them, on every scene with dynamic lighting; switch to a period without it and each scene's own Global light applies again. Your setting on each scene is not changed: the **Lights** panel shows Global light as **Off** with the reason (*Off while Night is active: lights decide.*) and offers no switch until the period ends; **Edit scene** still edits the scene's own setting and says why it is off for now. A period without **Lights decide**, whatever its name, changes nothing here. It has no effect on a scene without dynamic lighting.
 
 ### Explored Areas
 
@@ -1828,33 +1866,61 @@ To clear spirit-layer tokens off your own screen, use the spirit tokens button i
 
 ## Atmosphere Controls
 
-Set the mood with audio and visual effects — the Atmosphere panel is your toolkit for immersion.
+Set the mood with a tint, music and weather — the Atmosphere panel is your toolkit for immersion. From the top: the **Now playing** card, **Moods**, **Music** and **Weather**.
 
 ### Opening the Atmosphere Panel
 
-Choose **⋯ › Atmosphere** in the top bar.
+Choose **Atmosphere** in the top bar, the pill with the music note, which names the track playing (on a phone **⋯ › Atmosphere**).
 
 *Screenshot pending — Atmosphere panel.*
 
-### Ambient Audio
+### Music
 
-Upload audio files to your Asset Library (type: **Audio**; MP3, Ogg or WAV, an Ogg file recorded in Opus included), then select them in the Atmosphere panel. All connected players hear the audio automatically.
+Upload audio files to your Asset Library (type: **Audio**; MP3, Ogg or WAV, an Ogg file recorded in Opus included), then play them from the Atmosphere panel. Every connected player hears the same track at the same point, and a player who joins late comes in where the table is.
 
-- Set a specific audio track for the current scene
-- Once a track plays, the panel shows **Now Playing** with a stop button, a volume slider with a mute button, and a **Loop track** switch. The switch starts on, so a track repeats until you change or stop it; turn it off for a sound that should play once. Volume, mute and looping change for the whole table, not only your screen
-- Use ambient sounds (rain, tavern chatter, dungeon drips) to set the scene without narrating it
+**Now playing.** The card at the top of the panel shows the track, where it comes from (a playlist and how far along it, or a single track), how far it has played, and **Previous**, **Pause**/**Play** and **Next**. The slider sets the volume for the whole table; it is sent when you let it go. **Crossfade** fades each track into the next over 4 seconds (click it again to turn the fade off), and **Shuffle** plays the playlist in a random order. A browser that does not let a page set its volume plays the music at the device's volume and cuts to the next track instead of fading. Under them the card counts the players who hear the music and those who have not tapped **Sound on** yet (see below).
 
-**Which tracks you can play.** The panel lists your own audio, anything in the global library, and audio uploaded to this campaign. Audio belonging to a *different* campaign is not offered, even one you play in, because it belongs to that table.
+**Playlists.** Under **Music**, **New playlist from your audio** opens a window: give the playlist a name, tick the tracks to put in, and order them with the arrows. The play button on a playlist's row starts it from its first track; the same button pauses and resumes it while it plays. **⋯** on the row edits or deletes it. Editing the playlist that is playing keeps its track playing and goes on in the new order; deleting it stops the music. A playlist plays round: after its last track it starts again from the first.
 
-**Vibes carry their own music.** A track picked in the period editor starts whenever you switch to that period. The Atmosphere panel then acts as a live override: stop its track, or let a non-looping one finish, and the vibe's music comes back on its own. Stopping the vibe's own track from the panel silences the table until the next vibe switch. The return after a finished one-shot is sent by your browser, so keep your tab open while one plays.
+**Your own playlists.** A playlist you make on the Dashboard under **Your Playlists** is yours, not a campaign's: it plays in every campaign where you are the GM, and edits reach all of them. In the Atmosphere panel it is listed under the campaign's playlists, under **Yours, in every campaign**, with the same play button and **⋯** (edit, or delete it from every campaign). It takes your own audio and the global library's, never a campaign's (that would play in no other campaign). Editing it on the Dashboard while it plays at one or more tables keeps their track playing in the new order; deleting it, or every track of it, stops the music there; deleting one of its files from the Library takes it out at every table playing it. It is never in a campaign export, and a mood naming it is exported without a playlist. Only you can play it: a GM you hand a campaign to gets a mood that names it without its music (see Moods).
 
-**What your players can hear.** The sound is not relayed from your computer; each player's browser fetches the track from your CozyVTT instance. So while a track is playing, everyone in the campaign can fetch that one track, including a track from your personal library. Stop it, and it is private to you again. Nothing else in your library is exposed, and no one can browse or list your audio.
+**Which tracks you can play.** The window lists your own audio, anything in the global library, and audio uploaded to this campaign. Audio belonging to a *different* campaign is not offered, even one you play in, because it belongs to that table. If your administrator imported the optional starter music pack ([DEPLOYMENT.md](DEPLOYMENT.md#optional-starter-music-pack)), its tracks are in the global library, tagged `starter-music` and the mood they belong to, each with its licence credit in its description; the import can also give a campaign one playlist per mood and set each on the mood of the same name, unless you picked a playlist for that mood yourself. Deleting an audio file from the Library also takes it out of every playlist that had it.
 
-*GIF pending — Setting ambient audio and the player hearing it start.*
+**The table goes on without you.** The server keeps what is playing and moves to the next track when the current one ends on any player's screen, so you can close your tab, or your laptop can sleep, and the music goes on. A sound that does not loop ends in quiet.
 
-### Atmosphere Effects
+**Sound on.** Browsers, and Safari on an iPad above all, do not play sound until the page has been tapped once. A player whose page is waiting sees **Sound on** at the top of the table; one tap on it, or anywhere on the page, starts the music. Until then the card counts them among those who have not tapped it.
 
-Visual particle overlays render on top of the map to complement your audio. Choose one under **Particle Overlay** in the panel; click the active one again, or **None**, to clear it. Six effects are available:
+**What your players can hear.** The sound is not relayed from your computer; each player's browser fetches the track from your Mistwarden instance. A player can fetch only the track playing and the one after it (fetched a little early, for the crossfade), including a track from your personal library while it plays. Nothing else in your library or in a playlist is exposed, and no one can browse or list your audio.
+
+**YouTube.** If the server's admin has switched it on (`YOUTUBE_ENABLED=true`; see the deployment guide), **Music** has two tabs, **Library** (your playlists) and **YouTube**. Paste a YouTube link (a watch, `youtu.be`, Shorts or embed link) and press **Add**: the server asks YouTube for the video's title and shows it; if YouTube cannot be asked, type a title yourself. **Play for everyone** puts the video in **Now playing** in place of whatever was playing; **Pause**, **Next** and the volume work on it as on your own audio. When it ends, the playlist it took over from (a mood's too) goes on where it left off; if nothing was playing before, the table goes quiet. Playlist links, channels and other addresses are refused.
+
+While a video plays, every screen, yours and each player's, shows YouTube's own player as a small card (200 by 200 pixels) at the top right of the map, or above the tab bar on a phone. YouTube requires it to stay visible, and it may show ads, which Mistwarden does not block or skip; your own audio has neither. Players start it with the same **Sound on** tap, and it plays at the point the table is at. A video is not kept in a campaign export: an archive brings back your playlists and moods, not the video that was playing.
+
+**The queue.** **Up next**, under Now playing, lists what plays before the playlist, for you and every player. Add to it with **Play next** (after the item playing) or **Add to end**: from **Queue a track from your audio** under the playlists, or from a YouTube link's card. Nothing you add cuts what plays: while nothing plays the first item starts at once; otherwise the queue starts when the current track ends. A looping single track never ends by itself: the queue waits until you press **Next**. It plays in order, and when it is empty the playlist goes on at its next track (**Then back to …** under the list says which). A single track or video you start over a playlist hands back to the playlist at the same track and point. **Next** skips to the next item. Drag an item by its grip (⋮⋮) to reorder it, or focus the grip and use the arrow keys; **×** takes it out. The queue holds 50 items.
+
+**Players may add**, beside **Up next**, lets players add to the queue: their own audio and YouTube links, five items each at most, six adds a minute. A player can take out what they added; only you reorder or take out anyone's. It is off by default, and the server refuses a player's add while it is off. The switch is kept in a campaign export; the queue itself is not.
+
+*GIF pending — Starting a playlist and a player hearing it start.*
+
+### Moods
+
+A mood sets the map's tint, the weather and the music in one tap. Every campaign starts with six: **Crypt**, **Misty Forest**, **Haunted House**, **Thunderstorm**, **Tavern** and **Campfire**, each with its own tint and weather. None of them has music until you give it a playlist.
+
+- **Tap a mood** to put it in force for the whole table. Its tile shows **Active**, the players' map takes its tint and weather, and its playlist starts from the first track. A mood without a playlist leaves the music as it is; a mood whose playlist is already playing lets it play on where it is.
+- **Tap the active mood again** to end its tint. The weather and the music stay until you change them.
+- **New mood** (the dashed tile) opens a window: a name, a tint (pick a colour or type it as `#RRGGBB`), the weather, and a playlist from those under **Music** (the campaign's, and **Yours, in every campaign**), or none.
+- A mood naming another GM's own playlist (left from before the campaign was handed to you) puts its tint and weather in force without music, and says so; pick a playlist of your own or the campaign's to give it music.
+- **Edit** turns the tiles into doors: tap one to change it or delete it, then **Done**. Changing the tint of the mood in force changes the map at once; deleting it ends its tint. Deleting a playlist leaves the moods that used it without music.
+
+The small icons on a tile show its weather and, with a note, that it has a playlist. The **Now playing** card names the mood in force.
+
+**Moods and the time of day.** A mood's tint is drawn over the map instead of the time of day's while the mood is in force. Switching the time of day leaves the mood and its music as they are; the new period's tint shows once you end the mood (tap the active mood again).
+
+Moods go into a campaign archive with the campaign. An imported campaign's moods use its own copies of the playlists, never the playlists of the campaign it came from.
+
+### Weather
+
+Visual particle overlays render on top of the map to complement your audio. Choose one of the pills under **Weather** in the panel, each with its icon; click the active one again, or **None**, to clear it. A mood sets the weather too. Six effects are available:
 
 | Effect | Description |
 |--------|-------------|
@@ -1867,13 +1933,13 @@ Visual particle overlays render on top of the map to complement your audio. Choo
 
 *Screenshot pending — Map with atmosphere effect applied.*
 
-**Pro tip:** Layer effects purposefully. Spooky dungeon? Set the vibe to night and add mist. Forest ambush? Leaves with suspenseful audio. Magical temple? Sparkles with ethereal music.
+**Pro tip:** Layer effects purposefully. Spooky dungeon? Set the time of day to night and add mist. Forest ambush? Leaves with suspenseful audio. Magical temple? Sparkles with ethereal music.
 
 ---
 
 ## Session State and Continuity
 
-CozyVTT remembers your campaign between sessions, so you can pick up exactly where you left off.
+Mistwarden remembers your campaign between sessions, so you can pick up exactly where you left off.
 
 ### What Gets Saved
 
@@ -1883,7 +1949,7 @@ Everything is stored as you play, so there is no save step and nothing is lost b
 - **Drawings**: what you and the players drew on each map stays there until it is erased
 - **Chat and dice history**: the full log is there when players rejoin
 - **Map selection**: the active map remains active
-- **Atmosphere settings**: audio, effects and the vibe are remembered
+- **Atmosphere settings**: audio, playlists, moods (and the one in force), effects and the time of day are remembered
 - **Explored areas**: each player's memory of a lit map
 
 The one exception is an **initiative order**, which lives only while the server is running: a restart or an upgrade forgets it, though the initiative values stay on the tokens.
@@ -1914,7 +1980,7 @@ When you're ready to play again, navigate to the campaign and click **Start Sess
 
 ### During the Session
 
-- **Use the vibe tracker** to signal tone shifts without breaking narrative immersion
+- **Use Time of Day** to signal tone shifts without breaking narrative immersion
 - **Roll in the open** for skill checks players would witness; roll secretly for perception checks and GM rolls
 - **Switch maps with confidence** — the transition is instant; use it for dramatic scene changes
 - **Keep the initiative tracker visible** during combat so players always know whose turn it is
@@ -1926,7 +1992,7 @@ As a GM, you can run as many campaigns as you like simultaneously. Each campaign
 
 ### Working with the Admin
 
-If you're on a shared CozyVTT instance, coordinate with your platform administrator for:
+If you're on a shared Mistwarden instance, coordinate with your platform administrator for:
 - Creating accounts for new players before you invite them
 - Uploading assets to the Global scope (available to all GMs on the platform)
 - Recovering from any platform-level issues

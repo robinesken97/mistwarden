@@ -39,6 +39,7 @@ vi.mock('@/services/api', () => {
     getRegistrationStatus: vi.fn(async () => ({ allowRegistration: false })),
     getUserPreferences: vi.fn(async () => ({})),
     updateUserPreferences: vi.fn(),
+    listOwnPlaylists: vi.fn(async () => ({ playlists: [] })),
   };
   return { api: client, default: client };
 });

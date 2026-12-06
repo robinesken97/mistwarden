@@ -1,11 +1,11 @@
 <!-- This file holds material under the ORC License, beside CozyVTT's own text under the AGPL-3.0. -->
 <!-- See GAME_CONTENT_NOTICES.md for the notice and credits. -->
 
-# CozyVTT — Adding a Game System
+# Mistwarden — Adding a Game System
 
-This guide explains how to add a new tabletop game system to CozyVTT end to end. It names the files, the functions you extend and the reference systems to copy from, as the code ships them.
+This guide explains how to add a new tabletop game system to Mistwarden end to end. It names the files, the functions you extend and the reference systems to copy from, as the code ships them.
 
-CozyVTT currently ships three systems you can choose: **5E**, **Fantasy d20** and **Horror d100**. Adding another system means touching a fixed set of registration points, all listed in the [Full checklist](#full-checklist). There is no plugin loader and no config file. Most of those points are `switch` statements with a `default` branch, so neither the compiler nor the tests point you at them: work through the checklist.
+Mistwarden currently ships three systems you can choose: **5E**, **Fantasy d20** and **Horror d100**. Adding another system means touching a fixed set of registration points, all listed in the [Full checklist](#full-checklist). There is no plugin loader and no config file. Most of those points are `switch` statements with a `default` branch, so neither the compiler nor the tests point you at them: work through the checklist.
 
 ---
 
@@ -39,7 +39,7 @@ CozyVTT currently ships three systems you can choose: **5E**, **Fantasy d20** an
 
 A character's data is stored as an unstructured JSON blob on the `Character.data` column. The `Character.gameSystem` column (a Prisma enum) tells the rest of the app how to interpret that blob. Nothing about the JSON is enforced by the database — **the Zod schema is the single enforcement point** and runs on every character create/update.
 
-So a "game system" in CozyVTT is really seven coordinated pieces:
+So a "game system" in Mistwarden is really seven coordinated pieces:
 
 | # | Piece | Location |
 |---|-------|----------|
@@ -807,7 +807,7 @@ one shared function rather than one per component.
 
 **Styling.** Use the shared UI primitives and theme tokens so the sheet follows every theme:
 
-- Inputs: the shared `input-cozy` class, or the `<Input>` / `<Field>` components in `frontend/src/components/ui/`, which carry it. The sheets written so far draw their own boxes from theme tokens instead (`border border-ink/20 rounded-sm focus:ring-2 focus:ring-brand`); either is fine. Size a box's text for the desktop and leave the touch screen to `index.css`: where the pointer is coarse it draws every text box, dropdown and text area at 16 px or more, and a larger one at its own size, so Safari on an iPhone or an iPad does not zoom the page when one is tapped. `text-xs` and `text-sm` are covered; a size in pixels below 16 (`text-[11px]`) must be one the rule there names, and `touchFormControls.test.ts` fails until it is. Write a text size in px or rem: the test also fails on one it cannot read (in em, a percentage, `clamp()` or a variable) and on a font size in a style object, which no stylesheet rule can raise, unless that expression keeps 16 px on a touch screen itself (`Math.max(coarsePointer ? 16 : …, …)`).
+- Inputs: the shared `input-field` class, or the `<Input>` / `<Field>` components in `frontend/src/components/ui/`, which carry it. The sheets written so far draw their own boxes from theme tokens instead (`border border-ink/20 rounded-sm focus:ring-2 focus:ring-brand`); either is fine. Size a box's text for the desktop and leave the touch screen to `index.css`: where the pointer is coarse it draws every text box, dropdown and text area at 16 px or more, and a larger one at its own size, so Safari on an iPhone or an iPad does not zoom the page when one is tapped. `text-xs` and `text-sm` are covered; a size in pixels below 16 (`text-[11px]`) must be one the rule there names, and `touchFormControls.test.ts` fails until it is. Write a text size in px or rem: the test also fails on one it cannot read (in em, a percentage, `clamp()` or a variable) and on a font size in a style object, which no stylesheet rule can raise, unless that expression keeps 16 px on a touch screen itself (`Math.max(coarsePointer ? 16 : …, …)`).
 - Numbers: `<NumberField>`, so a box can be cleared and retyped. Lists typed as text ("Common, Elven", or one per line): `<ListField>`, which keeps the text as typed while the box is in use. Splitting and joining the text on every keystroke throws away the comma, space or new line typed after a word.
 - Buttons: the `<Button>` component (`frontend/src/components/ui/Button.tsx`).
 - Tabs: `<SheetTabs>` (`frontend/src/components/character-sheets/SheetTabs.tsx`), given an `id` from `useId()`, the tabs, the open one and the header colour for its underline; spread `sheetTabPanel(id, activeTab)` on the sheet's body, which is the tabs' panel. It is a `tablist` the arrows, Home and End move through (`utils/tabKeys.ts`, shared with the session rail and the Admin Panel). It wraps onto more rows where the tabs do not fit, so every tab stays in reach on a phone and on a tablet held upright; do not write a tab bar of your own, which `sheetTabs.test.tsx` refuses.
@@ -895,7 +895,7 @@ does not derive fabricates numbers that look authoritative.
 4. **Proficiency editor.** If saves and skills are derived, model it on `ProficiencyEditor.tsx`. If they are printed, model it on `FantasyD20ProficiencyEditor.tsx`, which computes nothing on purpose.
 5. **Roll mode labels.** The entries in `utils/rollModes.ts` from [Step 11](#step-11-rolls-initiative-and-hit-points) serve the creature pickers too.
 6. **Initiative.** `resolveStatBlockInitiative` in `utils/rules/initiative.ts` (two copies) derives a creature's initiative for 5E only; any other creature rolls a flat d20, as does a stat block whose own `gameSystem` names a system other than the campaign's. Extend it if your stat blocks hold what initiative is worked out from.
-7. **Conditions.** To list the system's conditions in the token editor, add a case to `conditionsOffered` (and to `effectsOffered`, if the system has effects) in `frontend/src/utils/conditions.ts`, with a two-letter code for each in `CONDITION_ABBREVIATIONS`, and add the list to the names `utils/__tests__/conditions.test.ts` checks the codes against. Without it the GM types each condition by hand.
+7. **Conditions.** To list the system's conditions in the token editor, add a case to `conditionsOffered` (and to `effectsOffered`, if the system has effects) in `frontend/src/utils/conditions.ts`, with a two-letter code for each in `CONDITION_ABBREVIATIONS`, and add the list to the names `utils/__tests__/conditions.test.ts` checks the codes against. Without it the GM types each condition by hand. For a token linked to a character to carry the conditions its sheet records, and to write them back, add the system to `backend/src/utils/sheetConditions.ts` (where the sheet keeps them, and the names the token editor lists them under); without it a token's conditions stay its own.
 8. **Area templates.** A cone is drawn Fantasy d20's way in a Fantasy d20 campaign and 5E's in every other (`coneRule` in `MapCanvas.tsx`). Add your system there if its cones differ.
 
 Bounds live in `backend/src/validators/statBlock.ts`, the save and skill ones in
@@ -984,7 +984,7 @@ Only the maps typed `Record<GameSystem, …>` fail to compile when a system is m
 **Agreed first**
 - [ ] **Game content settled first**, each condition in [Game content sources](#game-content-sources):
   - [ ] The rules are published under an open licence (condition 1)
-  - [ ] A CozyVTT name for the label, the enum value and the stored keys (condition 2)
+  - [ ] A Mistwarden name for the label, the enum value and the stored keys (condition 2)
   - [ ] Content only from the open document, in our own sentences (condition 3)
   - [ ] The notice in both places (condition 4)
   - [ ] The system's names added to the names check (condition 5)
@@ -1045,19 +1045,19 @@ Nothing to do in these: `utils/sheetFieldMigrations.ts` moves the fields of shee
 
 ## Game content sources
 
-CozyVTT's sheets hold the structure of a game's rules (attribute names, skill lists, formulas, what a sheet records) in CozyVTT's own sentences. They hold no rulebook text, adventures, stat blocks or artwork. Every game system in CozyVTT uses rules published under an open licence, under a CozyVTT name, and shows that licence's notice.
+Mistwarden's sheets hold the structure of a game's rules (attribute names, skill lists, formulas, what a sheet records) in Mistwarden's own sentences. They hold no rulebook text, adventures, stat blocks or artwork. Every game system in Mistwarden uses rules published under an open licence, under a Mistwarden name, and shows that licence's notice.
 
 **Settle these nine things before you write any code for a new system.** If one cannot be met, open an issue and stop.
 
 1. **An open licence.** The system's rules are published under an open licence: one whose own text lets anyone use the rules in any software, with nothing further to ask for. Name the licence and link it in the issue and in the pull request.
-2. **A CozyVTT name.** The system gets a label of CozyVTT's own, made of the rules' licence and the kind of game. Its enum value and stored keys use that name too. Add it to `frontend/src/constants/game-systems.ts`.
-3. **Our own sentences.** Content comes only from the open document, and every sentence is written in CozyVTT's own words. Take the mechanics (numbers, lists of skills, formulas) and write the prose yourself. Anything the licence marks as closed or reserved stays out.
-4. **Its notice is shown.** Add the licence's required notice to [`GAME_CONTENT_NOTICES.md`](../GAME_CONTENT_NOTICES.md), which links every licence in use, and to `frontend/src/constants/gameContentNotices.ts`, which the **About CozyVTT** window shows. A test checks the two against each other. For rules under the ORC License, list each file that holds them in [Files that hold ORC material](#files-that-hold-orc-material) and give it the header shown there.
-5. **The names check knows it.** Tracked files call a system by its CozyVTT name, and `scripts/tests/test_system_names.py` fails on a line or a path that names a game, its publisher or its setting, outside the licence attribution lines. Add the new system's names of that kind to it as a new encoded group in `GROUPS`, with samples of each name form in the test (the file stores them hex-encoded, so the list itself does not name them). Join the words of a name with `[\s_-]+`, so a file name's hyphens and underscores count, and match a name no ordinary word shares in any letter case, outside identifiers, paths and web addresses, as the existing groups do.
-6. **Say what you changed.** CC BY 4.0 asks a work to say whether it changed the material. Beside the credit, on a line of its own and apart from any sentence the licensor asks for word for word, say that CozyVTT changed it, as the 5E notice's "reformatted and, in places, reworded" line does.
+2. **A Mistwarden name.** The system gets a label of Mistwarden's own, made of the rules' licence and the kind of game. Its enum value and stored keys use that name too. Add it to `frontend/src/constants/game-systems.ts`.
+3. **Our own sentences.** Content comes only from the open document, and every sentence is written in Mistwarden's own words. Take the mechanics (numbers, lists of skills, formulas) and write the prose yourself. Anything the licence marks as closed or reserved stays out.
+4. **Its notice is shown.** Add the licence's required notice to [`GAME_CONTENT_NOTICES.md`](../GAME_CONTENT_NOTICES.md), which links every licence in use, and to `frontend/src/constants/gameContentNotices.ts`, which the **About Mistwarden** window shows. A test checks the two against each other. For rules under the ORC License, list each file that holds them in [Files that hold ORC material](#files-that-hold-orc-material) and give it the header shown there.
+5. **The names check knows it.** Tracked files call a system by its Mistwarden name, and `scripts/tests/test_system_names.py` fails on a line or a path that names a game, its publisher or its setting, outside the licence attribution lines. Add the new system's names of that kind to it as a new encoded group in `GROUPS`, with samples of each name form in the test (the file stores them hex-encoded, so the list itself does not name them). Join the words of a name with `[\s_-]+`, so a file name's hyphens and underscores count, and match a name no ordinary word shares in any letter case, outside identifiers, paths and web addresses, as the existing groups do.
+6. **Say what you changed.** CC BY 4.0 asks a work to say whether it changed the material. Beside the credit, on a line of its own and apart from any sentence the licensor asks for word for word, say that Mistwarden changed it, as the 5E notice's "reformatted and, in places, reworded" line does.
 7. **Rules features stay open.** A feature that expresses rules under the ORC License offers those rules under the ORC License as well, as its share-alike terms ask, so it goes in the file table below like any other.
 8. **The numbers and the structure too.** The numbers, formulas, skill lists, base values and the sheet's structure come from the open document too. Credit a licence only for what comes from its document.
-9. **Every source checked.** Check the licence of any source the content passes through on its way to CozyVTT, such as a site or an API that serves an open document in another form, as well as the document's own.
+9. **Every source checked.** Check the licence of any source the content passes through on its way to Mistwarden, such as a site or an API that serves an open document in another form, as well as the document's own.
 
 Tracked files never write a game's, a publisher's or a setting's name, in code, comments, tests, docs, the changelog or a commit message; say "the system's publisher".
 
@@ -1076,7 +1076,7 @@ These files hold material under the ORC License, beside CozyVTT's own code under
 
 A guide starts with the same two lines as HTML comments, saying *text* where these say *code*, and a JSON file, which can hold no comment, is covered by this list alone. When you add rules from an ORC document to a file, add the file here and give it the header; when a file no longer holds any, take it out of both.
 
-The Horror d100 sheet follows the open d100 rules: its characteristics and their rolls, its derived attributes, its skills with their categories and base chances, its weapons table and damage notation, three of its four conditions (Dying is CozyVTT's name for the state at 0 hit points) and its terms are that document's, written in CozyVTT's own sentences, as are the professions, weapons, wealth levels and equipment names in the example characters. The rows below list every file outside the tests that holds them; test files and their fixtures repeat the same names and numbers. The sheet's arrangement, its header colours and its titled notes are not from that document.
+The Horror d100 sheet follows the open d100 rules: its characteristics and their rolls, its derived attributes, its skills with their categories and base chances, its weapons table and damage notation, three of its four conditions (Dying is Mistwarden's name for the state at 0 hit points) and its terms are that document's, written in Mistwarden's own sentences, as are the professions, weapons, wealth levels and equipment names in the example characters. The rows below list every file outside the tests that holds them; test files and their fixtures repeat the same names and numbers. The sheet's arrangement, its header colours and its titled notes are not from that document.
 
 | System | Files | What they hold |
 |---|---|---|
@@ -1097,7 +1097,7 @@ The Horror d100 sheet follows the open d100 rules: its characteristics and their
 | Horror d100 | `frontend/src/components/character-sheets/horror-d100/specialisations.ts` | The Firearm, Knowledge, Melee Weapon and Science specialties offered, with their base chances |
 | Horror d100 | `frontend/src/constants/horrorD100SkillNames.ts` | The skill categories, the name each skill and specialty is listed under, such as **Drive (Automobile)**, **Research** and **Status**, and which skills take an experience check |
 | Horror d100 | `backend/src/utils/rules/horrorD100.ts`, `frontend/src/utils/rules/horrorD100.ts` | The sheet's rules: the characteristic rolls, hit points, the major wound level, power points, the damage modifier table, the experience bonus, MOV, maximum Sanity, every skill with its base chance, and the weapon skill names its reader accepts, such as **Firearm (Rifle)** |
-| Horror d100 | `frontend/src/types/game-systems/horrorD100Sheet.ts`, `backend/src/validators/game-systems/horrorD100Sheet.schema.ts` | What the sheet records: the characteristics and the skill list |
+| Horror d100 | `frontend/src/types/game-systems/horrorD100Sheet.ts`, `backend/src/validators/game-systems/horrorD100Sheet.schema.ts` | What the sheet records: the characteristics and the skill list, and the names its four conditions are listed under |
 | Horror d100 | `backend/src/legacy/horrorD100Sheet.ts` | The conversion of a sheet from before 1.7.0, which places each old value under the open d100 rules' characteristic or skill |
 | Horror d100 | `frontend/src/utils/conditions.ts` | The four conditions a character can be under |
 | Horror d100 | `backend/src/utils/character-templates/horrorD100-templates.ts`, `Examples/horror_d100_character.json`, `Examples/horror_d100_character_minimal.json` | The example characters' professions, specialties, weapons, wealth levels and equipment names |

@@ -3,7 +3,7 @@
  *
  * A picture is served under its asset's id, and an uploaded one never
  * changes there, so a browser may keep it for a year. A picture Paint made
- * (tagged cozyvtt-drawn-map) is written over in place by each save, so a
+ * (tagged mistwarden-drawn-map) is written over in place by each save, so a
  * browser holding it a year would show a shared Document, or a map, the
  * painting from before. It is revalidated on every request instead, with an
  * ETag from its id, size and modified time, as an editable text document

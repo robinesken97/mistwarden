@@ -47,8 +47,8 @@ async function newMap(data: { wallSegments?: Wall[]; lights?: Light[] } = {}): P
 }
 
 beforeAll(async () => {
-  const gm = await prisma.user.create({ data: { email: `opid-dm-${runId}@test.cozyvtt.local`, passwordHash: 'x', displayName: 'Op GM' } });
-  const player = await prisma.user.create({ data: { email: `opid-pl-${runId}@test.cozyvtt.local`, passwordHash: 'x', displayName: 'Op Player' } });
+  const gm = await prisma.user.create({ data: { email: `opid-dm-${runId}@test.mistwarden.local`, passwordHash: 'x', displayName: 'Op GM' } });
+  const player = await prisma.user.create({ data: { email: `opid-pl-${runId}@test.mistwarden.local`, passwordHash: 'x', displayName: 'Op Player' } });
   gmId = gm.id;
   playerId = player.id;
   campaignId = (await prisma.campaign.create({ data: { name: `Op ids ${runId}`, ownerId: gmId, vibeSettings: {} } })).id;

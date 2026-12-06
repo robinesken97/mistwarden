@@ -43,7 +43,7 @@ const cone = (audience: 'ALL' | 'GM') => ({ shape: 'cone', anchorX: 125, anchorY
 
 beforeAll(async () => {
   const users = await Promise.all(
-    (['gm', 'p1', 'p2'] as const).map((who) => createTestUser({ email: `rest-table-${who}-${runId}@test.cozyvtt.local`, displayName: `Rest ${who}` }))
+    (['gm', 'p1', 'p2'] as const).map((who) => createTestUser({ email: `rest-table-${who}-${runId}@test.mistwarden.local`, displayName: `Rest ${who}` }))
   );
   [ids.gm, ids.p1, ids.p2] = users.map((u) => u.id);
   campaignId = (await prisma.campaign.create({
@@ -95,6 +95,8 @@ it('refuses a player every route with 403', async () => {
     playerRest.put(`${base()}/vibe/current`).send({ period: 'Dusk' }),
     playerRest.put(`${base()}/atmosphere/effect`).send({ effect: 'rain' }),
     playerRest.put(`${base()}/atmosphere/audio`).send({ assetId: null }),
+    playerRest.get(`${base()}/atmosphere/queue`),
+    playerRest.post(`${base()}/atmosphere/queue`).send({ assetId: randomUUID() }),
     playerRest.post(`${base()}/messages`).send({ content: 'hello' }),
     playerRest.post(`${base()}/dice-rolls`).send({ expression: '1d20' }),
     playerRest.post(`${base()}/maps/${mapId}/areas`).send({ area: cone('ALL') }),
@@ -206,7 +208,7 @@ describe('vibe', () => {
   it('refuses a period the campaign does not have', async () => {
     const res = await gmRest.put(`${base()}/vibe/current`).send({ period: 'Midnight' });
     expect(res.status).toBe(400);
-    expect(res.body.message).toBe("Unknown vibe period 'Midnight'. Available: Dawn, Dusk");
+    expect(res.body.message).toBe("Unknown time of day 'Midnight'. Available: Dawn, Dusk");
   });
 });
 
@@ -233,6 +235,46 @@ describe('atmosphere', () => {
     const missing = await gmRest.put(`${base()}/atmosphere/audio`).send({ assetId: randomUUID(), volume: 0.3 });
     expect(missing.status).toBe(404);
     expect(missing.body.message).toBe('Audio asset not found');
+  });
+});
+
+describe('the music queue', () => {
+  it('adds the GM\'s track for every player, reads the queue back, and refuses a track that is not there', async () => {
+    const assetId = (await prisma.asset.create({
+      data: {
+        type: 'AUDIO', scope: 'USER', uploadedById: ids.gm, filename: `rest-${runId}.ogg`, originalName: `rest-${runId}.ogg`,
+        mimeType: 'audio/ogg', fileSize: 1, filePath: `/nonexistent/rest-${runId}.ogg`, name: 'Bells',
+      },
+    })).id;
+    try {
+      const heard = waitForEvent<Payload>(p1, 'atmosphere.state');
+      const added = await gmRest.post(`${base()}/atmosphere/queue`).send({ assetId, at: 'end' });
+      expect(added.status).toBe(201);
+      // Nothing was playing, so it starts at once.
+      expect(added.body.state).toMatchObject({ assetId, title: 'Bells', fromQueue: true, queue: [] });
+      expect(await heard).toMatchObject({ state: { assetId, title: 'Bells', fromQueue: true } });
+
+      const read = await gmRest.get(`${base()}/atmosphere/queue`);
+      expect(read.status).toBe(200);
+      expect(read.body.state).toMatchObject({ title: 'Bells', queue: [] });
+
+      const missing = await gmRest.post(`${base()}/atmosphere/queue`).send({ assetId: randomUUID() });
+      expect(missing.status).toBe(400);
+      expect(missing.body.message).toBe('Audio asset not found');
+
+      const was = process.env.YOUTUBE_ENABLED;
+      process.env.YOUTUBE_ENABLED = 'false';
+      try {
+        const video = await gmRest.post(`${base()}/atmosphere/queue`).send({ videoId: 'abcdefghijk', title: 'Rain' });
+        expect(video.status).toBe(400);
+        expect(video.body.message).toBe('YouTube is switched off on this server');
+      } finally {
+        if (was === undefined) delete process.env.YOUTUBE_ENABLED; else process.env.YOUTUBE_ENABLED = was;
+      }
+    } finally {
+      await gmRest.put(`${base()}/atmosphere/audio`).send({ assetId: null });
+      await prisma.asset.delete({ where: { id: assetId } });
+    }
   });
 });
 

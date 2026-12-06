@@ -3,10 +3,10 @@
 // GM slide-over panel for adding and managing tokens on the current map
 // ============================================
 
+import { CHOICE_BTN, CHOICE_OFF, CHOICE_ON, CHOICE_ROW } from './choiceRow';
 import { DISPOSITION_PICKED } from '@/utils/tokenColours';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import {
-  Swords,
   Loader2,
   Eye,
   EyeOff,
@@ -27,7 +27,8 @@ import { AssetType, AssetScope, TokenLayer, TokenType, TokenDisposition } from '
 import { gmTokenControls } from '@/utils/gmTokenMenu';
 import { apiErrorMessage } from '@/utils/errors';
 import Button from '@/components/ui/Button';
-import SlideOver, { SlideOverClose, SlideOverTitle } from '@/components/ui/SlideOver';
+import SlideOver, { SlideOverHeader } from '@/components/ui/SlideOver';
+import { IconButton, SectionHeader, Select } from '@/components/ui';
 import AssetGrid from '@/components/assets/AssetGrid';
 import { ASSET_TILE_CHECK, ASSET_TILE_PICKED, assetTileClass } from '@/components/assets/assetTile';
 import TokenVisionField, { squaresForFeet, useSheetDarkvisionFeet } from './TokenVisionField';
@@ -38,10 +39,19 @@ import { setTokenFlag, showHpBarByDefault } from '@/utils/tokenFlags';
 import { tokenControllerStanding } from '@/utils/tokenCopy';
 import { assetNameFrom } from '@/utils/assetName';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
+import FramedPicture from '@/components/assets/FramedPicture';
+import LibraryRow, { useLibraryColumns } from './LibraryRow';
+import { TokenSymbolAvatar } from './TokenSymbol';
+import { TOKEN_PLANES, tokenLine } from '@/utils/libraryRowContent';
 
 // ============================================
 // Constants
 // ============================================
+
+/** New token: as the Item Library's New item. */
+const PANEL_ACTION = 'touch-target flex min-h-10 pointer-coarse:min-h-11 w-full items-center justify-center gap-1 rounded-ui border border-moss-green/20 px-2 text-xs text-brand-ink hover:bg-moss-green/10 transition-colors';
+/** Tokens have no source of their own: each is the campaign's, so no pill. */
+const TOKEN_SOURCE = { label: 'Campaign', own: true };
 
 const SIZE_OPTIONS = [
   { label: 'Small/Med', sublabel: '1×1', value: { width: 1, height: 1 } },
@@ -113,6 +123,10 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
   const [tokenToRemove, setTokenToRemove] = useState<Token | null>(null);
 
   const [error, setError] = useState<string | null>(null);
+  // The form for a new token, behind its button so the list stands at the top.
+  const [showAdd, setShowAdd] = useState(false);
+  const [openTokenId, setOpenTokenId] = useState<string | null>(null);
+  const rowsRef = useLibraryColumns<HTMLUListElement>({ line2: [TOKEN_PLANES] });
 
   // Cleared each time the manager opens, as it was when it fetched itself.
   useEffect(() => {
@@ -371,50 +385,46 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
     <SlideOver
       open={isOpen}
       onClose={onClose}
-      className="max-w-sm bg-paper-white shadow-2xl overflow-y-auto flex flex-col"
+      className="max-w-sm bg-paper-white shadow-2xl flex h-full flex-col overflow-hidden"
     >
-      {/* Header */}
-      <div className="flex items-center justify-between px-5 py-4 border-b border-moss-green/20 bg-parchment/60 sticky top-0 z-10">
-        <div className="flex items-center gap-2">
-          <Swords className="w-5 h-5 text-brand-ink" />
-          <SlideOverTitle className="text-lg font-bold text-brand-ink">Token Manager</SlideOverTitle>
-        </div>
-        <SlideOverClose className="btn-secondary p-1.5" iconClassName="w-4 h-4" title="Close" />
-      </div>
+      <SlideOverHeader title="Token Manager" />
 
-      {/* Body */}
-      <div className="flex-1 overflow-y-auto p-5 space-y-6">
+      {/* Body; its scroll padding keeps a focused field's ring in view at the edges. */}
+      <div className="min-h-0 flex-1 overflow-y-auto scroll-py-u8 p-u16 space-y-u24">
         {/* Error */}
         {error && (
-          <div className="px-4 py-3 bg-danger/10 border border-danger/20 text-danger-ink text-sm rounded-cozy">
+          <div className="px-u16 py-u12 bg-danger/10 border border-danger/20 text-danger-ink text-sm rounded-ui">
             {error}
           </div>
         )}
 
+        <button type="button" className={PANEL_ACTION} aria-expanded={showAdd} onClick={() => setShowAdd(!showAdd)}>
+          <Plus className="w-3 h-3" aria-hidden="true" /> New token
+        </button>
+
         {/* ── Section 1: Add Token ── */}
+        {showAdd && (
         <section>
-          <h3 className="text-sm font-semibold text-stone-gray uppercase tracking-wide mb-3">
-            Add Token
-          </h3>
+          <SectionHeader title="Add Token" className="mb-u12" />
 
           {/* Token Type Selector */}
-          <div className="mb-3">
-            <label className="text-xs text-stone-gray font-medium block mb-1">
+          <div className="mb-u12">
+            <label className="text-xs text-stone-gray font-medium block mb-u4">
               Token Type
             </label>
-            <div className="flex gap-2">
+            <div className={CHOICE_ROW}>
               {([
                 { type: TokenType.PLAYER, label: 'Player' },
-                { type: TokenType.NPC,    label: 'NPC / Creature' },
+                { type: TokenType.NPC,    label: 'NPC' },
                 { type: TokenType.OBJECT, label: 'Object' },
               ] as const).map(({ type, label }) => (
                 <button
                   key={type}
                   onClick={() => { setTokenType(type); setPlaceHidden(type === TokenType.OBJECT); }}
-                  className={`touch-target flex-1 py-1.5 text-xs rounded-cozy border transition-all ${
+                  className={`${CHOICE_BTN} ${
                     tokenType === type
-                      ? 'border-moss-green bg-moss-green/10 text-brand-ink font-semibold'
-                      : 'border-moss-green/20 hover:border-moss-green/40 text-stone-gray'
+                      ? CHOICE_ON
+                      : CHOICE_OFF
                   }`}
                 >
                   {label}
@@ -422,7 +432,7 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
               ))}
             </div>
             {tokenType === TokenType.PLAYER && (
-              <p className="text-xs text-stone-gray mt-1">
+              <p className="text-xs text-stone-gray mt-u4">
                 A player token stands for a character: the token opens its sheet and rolls with its numbers. For summoned creatures, use NPC type and assign a player as controller.
               </p>
             )}
@@ -430,17 +440,17 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
 
           {/* The character a Player token stands for */}
           {tokenType === TokenType.PLAYER && (
-            <div className="mb-3">
+            <div className="mb-u12">
               {characters.length > 0 ? (
                 <>
-                  <label htmlFor="token-manager-character" className="text-xs text-stone-gray font-medium block mb-1">
+                  <label htmlFor="token-manager-character" className="text-xs text-stone-gray font-medium block mb-u4">
                     Character
                   </label>
-                  <select
+                  <Select
                     id="token-manager-character"
                     value={characterId}
                     onChange={(e) => pickCharacter(e.target.value)}
-                    className="input-cozy w-full text-sm"
+                    className="text-sm"
                   >
                     <option value="">No character</option>
                     {characters.map((c) => (
@@ -448,10 +458,10 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
                         {c.name} ({ownerName(c.userId)})
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 </>
               ) : (
-                <p className="text-[10px] text-stone-gray">
+                <p className="text-xs text-stone-gray">
                   No characters are in this campaign yet. A player brings one from their Characters page.
                 </p>
               )}
@@ -459,7 +469,7 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
           )}
 
           {/* Asset picker grid */}
-          <div className="mb-3">
+          <div className="mb-u12">
             {/* Hidden file input for inline upload */}
             <input
               ref={fileInputRef}
@@ -469,24 +479,20 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
               onChange={handleFileChange}
             />
 
-            <div className="flex items-center justify-between gap-2 mb-1">
+            <div className="flex items-center justify-between gap-u8 mb-u8">
               <p className="text-xs text-stone-gray">Token image (optional)</p>
-              <button
+              <IconButton
+                icon={isUploading ? Loader2 : Upload}
+                label={isUploading ? 'Uploading…' : 'Upload'}
+                showLabel
                 onClick={() => fileInputRef.current?.click()}
                 disabled={isUploading}
                 title="Upload a new token image"
-                className="touch-target flex items-center gap-1 text-xs text-brand-ink hover:underline disabled:opacity-40 transition-colors"
-              >
-                {isUploading ? (
-                  <Loader2 className="w-3 h-3 animate-spin" />
-                ) : (
-                  <Upload className="w-3 h-3" />
-                )}
-                {isUploading ? 'Uploading…' : 'Upload'}
-              </button>
+                className={isUploading ? '[&>svg]:animate-spin' : undefined}
+              />
             </div>
             {uploadError && (
-              <p className="text-[11px] text-danger-ink mb-1.5">{uploadError}</p>
+              <p className="text-xs text-danger-ink mb-u8">{uploadError}</p>
             )}
             <input
               type="search"
@@ -494,7 +500,7 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
               onChange={(e) => setPictureSearch(e.target.value)}
               aria-label="Search token pictures"
               placeholder="Search by name or tag"
-              className="input-cozy w-full text-sm mb-1.5"
+              className="input-field w-full text-sm mb-u8"
             />
             <AssetGrid
               type={AssetType.TOKEN}
@@ -527,8 +533,8 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
           </div>
 
           {/* Token Name */}
-          <div className="mb-3">
-            <label className="text-xs text-stone-gray font-medium block mb-1">
+          <div className="mb-u12">
+            <label className="text-xs text-stone-gray font-medium block mb-u4">
               Token Name
             </label>
             <input
@@ -536,16 +542,16 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
               value={tokenName}
               onChange={(e) => setTokenName(e.target.value)}
               placeholder="e.g. Goblin, Party Wizard…"
-              className="input-cozy w-full text-sm"
+              className="input-field w-full text-sm"
             />
           </div>
 
           {/* Display Mode Selector — all token types */}
-          <div className="mb-3">
-            <label className="text-xs text-stone-gray font-medium block mb-1">
+          <div className="mb-u12">
+            <label className="text-xs text-stone-gray font-medium block mb-u4">
               Display Mode
             </label>
-            <div className="flex gap-2">
+            <div className={CHOICE_ROW}>
               {([
                 { mode: 'pog' as TokenDisplayMode,      label: 'Pog',      desc: 'Circular with border' },
                 { mode: 'top-down' as TokenDisplayMode,  label: 'Top-Down', desc: 'Circular, no border' },
@@ -555,17 +561,17 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
                   key={mode}
                   onClick={() => setDisplayMode(mode)}
                   title={desc}
-                  className={`touch-target flex-1 py-1.5 text-xs rounded-cozy border transition-all ${
+                  className={`${CHOICE_BTN} ${
                     displayMode === mode
-                      ? 'border-moss-green bg-moss-green/10 text-brand-ink font-semibold'
-                      : 'border-moss-green/20 hover:border-moss-green/40 text-stone-gray'
+                      ? CHOICE_ON
+                      : CHOICE_OFF
                   }`}
                 >
                   {label}
                 </button>
               ))}
             </div>
-            <p className="text-xs text-stone-gray mt-1">
+            <p className="text-xs text-stone-gray mt-u4">
               {displayMode === 'pog' && 'Classic round token with a colored disposition ring.'}
               {displayMode === 'top-down' && 'Circular crop, ideal for overhead/bird\u2019s-eye art.'}
               {displayMode === 'full-art' && 'Shows full image including transparency — great for standees and monsters.'}
@@ -576,11 +582,11 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
           {tokenType === TokenType.NPC && (
             <>
               {/* Disposition */}
-              <div className="mb-3">
-                <label className="text-xs text-stone-gray font-medium block mb-1">
+              <div className="mb-u12">
+                <label className="text-xs text-stone-gray font-medium block mb-u4">
                   Disposition
                 </label>
-                <div className="flex gap-2">
+                <div className={CHOICE_ROW}>
                   {([
                     { d: TokenDisposition.FRIENDLY, label: 'Friendly', color: 'teal' },
                     { d: TokenDisposition.NEUTRAL,  label: 'Neutral',  color: 'amber' },
@@ -589,12 +595,12 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
                     <button
                       key={d}
                       onClick={() => { setDisposition(d); setShowHpBar(showHpBarByDefault(d)); }}
-                      className={`touch-target flex-1 py-1.5 text-xs rounded-cozy border transition-all ${
+                      className={`${CHOICE_BTN} ${
                         disposition === d
                           ? color === 'teal'  ? DISPOSITION_PICKED.friendly
                           : color === 'amber' ? DISPOSITION_PICKED.neutral
                           :                    DISPOSITION_PICKED.hostile
-                          : 'border-moss-green/20 hover:border-moss-green/40 text-stone-gray'
+                          : CHOICE_OFF
                       }`}
                     >
                       {label}
@@ -604,8 +610,8 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
               </div>
 
               {/* HP Max */}
-              <div className="mb-3">
-                <label className="text-xs text-stone-gray font-medium block mb-1">
+              <div className="mb-u12">
+                <label className="text-xs text-stone-gray font-medium block mb-u4">
                   HP Max <span className="font-normal">(0 = no HP bar)</span>
                 </label>
                 <input
@@ -613,11 +619,11 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
                   min={0}
                   value={hpMax}
                   onChange={(e) => setHpMax(Math.max(0, parseInt(e.target.value, 10) || 0))}
-                  className="input-cozy input-cozy-number w-full text-sm"
+                  className="input-field input-field-number w-full text-sm"
                 />
                 {hpMax > 0 && (
                   <ChoiceSegments
-                    className="mt-2"
+                    className="mt-u8"
                     label="Show HP bar to players"
                     value={showHpBar ? 'on' : 'off'}
                     onChange={(v) => setShowHpBar(v === 'on')}
@@ -627,8 +633,8 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
               </div>
 
               {/* Initiative */}
-              <div className="mb-3">
-                <label className="text-xs text-stone-gray font-medium block mb-1">
+              <div className="mb-u12">
+                <label className="text-xs text-stone-gray font-medium block mb-u4">
                   Initiative <span className="font-normal">(optional)</span>
                 </label>
                 <input
@@ -636,13 +642,13 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
                   value={initiative}
                   onChange={(e) => setInitiative(e.target.value)}
                   placeholder="e.g. 14"
-                  className="input-cozy input-cozy-number w-full text-sm"
+                  className="input-field input-field-number w-full text-sm"
                 />
               </div>
 
               {/* GM Notes */}
-              <div className="mb-3">
-                <label className="text-xs text-stone-gray font-medium block mb-1">
+              <div className="mb-u12">
+                <label className="text-xs text-stone-gray font-medium block mb-u4">
                   GM Notes <span className="font-normal">(not shown to players)</span>
                 </label>
                 <textarea
@@ -650,7 +656,7 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
                   onChange={(e) => setTokenNotes(e.target.value)}
                   placeholder="Guard post, key holder…"
                   rows={2}
-                  className="input-cozy w-full text-sm resize-none"
+                  className="input-field w-full text-sm resize-none"
                 />
               </div>
             </>
@@ -658,7 +664,7 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
 
           {/* Hidden on placement — NPCs and objects, the tokens that are secrets */}
           {gmTokenControls(tokenType).placeHidden && (
-            <div className="mb-3">
+            <div className="mb-u12">
               <ChoiceSegments
                 label="Hidden from players on placement"
                 value={placeHidden ? 'on' : 'off'}
@@ -666,7 +672,7 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
                 options={[['off', 'Off'], ['on', 'On']]}
                 describedBy="token-place-hidden-help"
               />
-              <p id="token-place-hidden-help" className="text-xs text-stone-gray mt-1">
+              <p id="token-place-hidden-help" className="text-xs text-stone-gray mt-u4">
                 Reveal later by right-clicking it — useful for a monster waiting in a room, a secret door, a trapped chest.
               </p>
             </div>
@@ -676,8 +682,8 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
           {tokenType === TokenType.OBJECT && (
             <>
               {/* GM Notes */}
-              <div className="mb-3">
-                <label className="text-xs text-stone-gray font-medium block mb-1">
+              <div className="mb-u12">
+                <label className="text-xs text-stone-gray font-medium block mb-u4">
                   GM Notes <span className="font-normal">(not shown to players)</span>
                 </label>
                 <textarea
@@ -685,32 +691,32 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
                   onChange={(e) => setTokenNotes(e.target.value)}
                   placeholder="Locked with iron key…"
                   rows={2}
-                  className="input-cozy w-full text-sm resize-none"
+                  className="input-field w-full text-sm resize-none"
                 />
               </div>
             </>
           )}
 
           {/* Size */}
-          <div className="mb-3">
-            <label className="text-xs text-stone-gray font-medium block mb-1">
+          <div className="mb-u12">
+            <label className="text-xs text-stone-gray font-medium block mb-u4">
               Size (grid cells)
             </label>
-            <div className="flex gap-2">
+            <div className={CHOICE_ROW}>
               {SIZE_OPTIONS.map((opt) => {
                 const isSelected = tokenSize.width === opt.value.width;
                 return (
                   <button
                     key={opt.label}
                     onClick={() => setTokenSize(opt.value)}
-                    className={`flex-1 py-1.5 text-center text-xs rounded-cozy border transition-all ${
+                    className={`${CHOICE_BTN} ${
                       isSelected
-                        ? 'border-moss-green bg-moss-green/10 text-brand-ink font-semibold'
-                        : 'border-moss-green/20 hover:border-moss-green/40 text-stone-gray'
+                        ? CHOICE_ON
+                        : CHOICE_OFF
                     }`}
                   >
                     <span className="block">{opt.label}</span>
-                    <span className="block text-[10px]">{opt.sublabel}</span>
+                    <span className="block text-xs">{opt.sublabel}</span>
                   </button>
                 );
               })}
@@ -719,27 +725,27 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
 
           {/* Layer (not shown for Object — always placed on material plane) */}
           {tokenType !== TokenType.OBJECT && (
-            <div className="mb-3">
-              <label className="text-xs text-stone-gray font-medium block mb-1">
+            <div className="mb-u12">
+              <label className="text-xs text-stone-gray font-medium block mb-u4">
                 Place on Layer
               </label>
-              <div className="flex gap-2">
+              <div className={CHOICE_ROW}>
                 <button
                   onClick={() => setTokenLayer(TokenLayer.TOKEN)}
-                  className={`touch-target flex-1 py-1.5 text-xs rounded-cozy border transition-all ${
+                  className={`${CHOICE_BTN} ${
                     tokenLayer === TokenLayer.TOKEN
-                      ? 'border-moss-green bg-moss-green/10 text-brand-ink font-semibold'
-                      : 'border-moss-green/20 hover:border-moss-green/40 text-stone-gray'
+                      ? CHOICE_ON
+                      : CHOICE_OFF
                   }`}
                 >
                   Material Plane
                 </button>
                 <button
                   onClick={() => setTokenLayer(TokenLayer.SPIRIT)}
-                  className={`touch-target flex-1 py-1.5 text-xs rounded-cozy border transition-all ${
+                  className={`${CHOICE_BTN} ${
                     tokenLayer === TokenLayer.SPIRIT
-                      ? 'border-spirit-purple bg-spirit-purple/10 text-spirit-ink font-semibold'
-                      : 'border-moss-green/20 hover:border-moss-green/40 text-stone-gray'
+                      ? 'bg-spirit/20 font-semibold text-spirit-ink ring-1 ring-inset ring-spirit/50 shadow-[0_1px_2px_rgb(0_0_0/0.25)]'
+                      : CHOICE_OFF
                   }`}
                 >
                   Spirit Realm
@@ -758,15 +764,15 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
 
           {/* Assign to player (NPC and Player only) */}
           {tokenType !== TokenType.OBJECT && players.length > 0 && (
-            <div className="mb-3">
-              <label htmlFor="token-manager-controller" className="text-xs text-stone-gray font-medium block mb-1">
+            <div className="mb-u12">
+              <label htmlFor="token-manager-controller" className="text-xs text-stone-gray font-medium block mb-u4">
                 Controlled by
               </label>
-              <select
+              <Select
                 id="token-manager-controller"
                 value={assignTo}
                 onChange={(e) => setAssignTo(e.target.value)}
-                className="input-cozy w-full text-sm"
+                className="text-sm"
               >
                 <option value="none">Nobody (GM controls)</option>
                 {players.map((m) => (
@@ -774,52 +780,43 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
                     {m.user?.displayName ?? m.userId}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
           )}
 
           {!viewedMap && (
-            <p className="text-xs text-warning-ink mb-2">
+            <p className="text-xs text-warning-ink mb-u8">
               No map is currently loaded — load a map first.
             </p>
           )}
 
           <Button
             onClick={handleAddToken}
-            disabled={!canAdd || isAdding}
-            className="w-full flex items-center justify-center gap-2"
+            disabled={!canAdd}
+            loading={isAdding}
+            icon={Plus}
+            className="w-full"
           >
-            {isAdding ? (
-              <Loader2 className="w-4 h-4 animate-spin" />
-            ) : (
-              <Plus className="w-4 h-4" />
-            )}
             {isAdding ? 'Placing…' : 'Place on Map'}
           </Button>
-          <p className="text-xs text-stone-gray mt-1.5 text-center">
+          <p className="text-xs text-stone-gray mt-u8 text-center">
             Token is placed at the map center — drag it into position afterwards.
           </p>
         </section>
+        )}
 
         {/* ── Section 2: Tokens on This Map ── */}
         <section>
-          <h3 className="text-sm font-semibold text-stone-gray uppercase tracking-wide mb-1">
-            Tokens on Map
-            {tokens.length > 0 && (
-              <span className="ml-2 text-xs font-normal normal-case text-stone-gray">
-                ({tokens.length})
-              </span>
-            )}
-          </h3>
+          <SectionHeader title="Tokens on Map" count={tokens.length > 0 ? tokens.length : undefined} className="mb-u8" />
 
           {!viewedMap ? (
             <p className="text-sm text-stone-gray italic">No map loaded.</p>
           ) : tokens.length === 0 ? (
             <p className="text-sm text-stone-gray italic">
-              No tokens on this map yet. Add one above.
+              No tokens on this map yet. Add one with New token.
             </p>
           ) : (
-            <div className="space-y-2">
+            <ul ref={rowsRef} className="-mx-u16">
               {tokens.map((token) => {
                 const isSpirit = token.layer === TokenLayer.SPIRIT;
                 const controller = tokenControllerStanding(token.controlledBy, campaign?.memberships);
@@ -827,165 +824,110 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
                 const isTogglingLyr = togglingLayerId === token.id;
                 const isDeleting = deletingId === token.id;
                 const isShowingMapPicker = movingTokenId === token.id;
+                const obscureTitle = token.obscured ? 'Reveal identity' : 'Obscure identity';
+                const visibleTitle = token.visible ? 'Hide from players' : 'Show to players';
+                const layerTitle = isSpirit ? 'Return to Material Plane' : 'Send to Spirit Realm';
+                const open = openTokenId === token.id;
 
                 return (
-                  <div key={token.id} className="glass-panel p-3">
-                    <div className="flex items-center gap-2">
-                      {/* Token avatar */}
-                      {token.imageUrl ? (
-                        <img
-                          src={token.imageUrl}
-                          alt={token.name}
-                          className="w-9 h-9 rounded-full object-cover shrink-0 border border-moss-green/20"
-                        />
-                      ) : (
-                        <div className="w-9 h-9 rounded-full bg-stone-gray/10 flex items-center justify-center shrink-0">
-                          <Swords className="w-4 h-4 text-stone-gray" />
+                  <LibraryRow
+                    key={token.id}
+                    name={token.name}
+                    source={TOKEN_SOURCE}
+                    line={tokenLine(isSpirit, controller, token.visible)}
+                    expanded={open}
+                    onToggle={() => setOpenTokenId(open ? null : token.id)}
+                    symbol={token.imageUrl ? (
+                      <FramedPicture
+                        src={token.imageUrl}
+                        alt={token.name}
+                        className="size-10 rounded-full object-cover shrink-0 border border-moss-green/20"
+                      />
+                    ) : (
+                      <TokenSymbolAvatar token={token} type={token.type} disposition={token.disposition} className="size-10" />
+                    )}
+                  >
+                    {open && (
+                    <div className="px-u16 pb-u12">
+                        <div className="flex flex-wrap items-center gap-u8">
+                          {/* Obscure / reveal identity */}
+                          {/* Drawn pressed while the toggle is on, as the icon's colour said it before. */}
+                          <IconButton
+                            icon={HelpCircle}
+                            active={token.obscured}
+                            label={obscureTitle}
+                            title={obscureTitle}
+                            onClick={() => handleToggleObscured(token)}
+                            disabled={isTogglingVis}
+                          />
+
+                          {/* Visibility toggle */}
+                          <IconButton
+                            icon={isTogglingVis ? Loader2 : token.visible ? Eye : EyeOff}
+                            active={!token.visible}
+                            label={visibleTitle}
+                            title={visibleTitle}
+                            onClick={() => handleToggleVisibility(token)}
+                            disabled={isTogglingVis}
+                            className={isTogglingVis ? '[&>svg]:animate-spin' : undefined}
+                          />
+
+                          {/* Spirit layer toggle. An object keeps to the material
+                             plane, as on the map's right-click menu; one already
+                             on the spirit layer is offered only the way back. */}
+                          {(gmTokenControls(token.type).crossPlanes || isSpirit) && (
+                            <IconButton
+                              icon={isTogglingLyr ? Loader2 : Ghost}
+                              active={isSpirit}
+                              label={layerTitle}
+                              title={layerTitle}
+                              onClick={() => handleToggleLayer(token)}
+                              disabled={isTogglingLyr}
+                              className={isTogglingLyr ? '[&>svg]:animate-spin' : undefined}
+                            />
+                          )}
+
+                          {/* Move to another map */}
+                          {otherMaps.length > 0 && (
+                            <IconButton
+                              icon={MapIcon}
+                              label="Move to another map"
+                              title="Move to another map"
+                              aria-expanded={isShowingMapPicker}
+                              active={isShowingMapPicker}
+                              onClick={() => setMovingTokenId(isShowingMapPicker ? null : token.id)}
+                            />
+                          )}
+
+                          {/* Delete */}
+                          <IconButton
+                            icon={isDeleting ? Loader2 : Trash2}
+                            tone="danger"
+                            label={`Remove ${token.name} from map`}
+                            title="Remove from map"
+                            onClick={() => setTokenToRemove(token)}
+                            disabled={isDeleting}
+                            className={isDeleting ? '[&>svg]:animate-spin' : undefined}
+                          />
                         </div>
-                      )}
-
-                      {/* Name + badges */}
-                      <div className="min-w-0 flex-1">
-                        <p className="text-sm font-medium text-charcoal truncate">
-                          {token.name}
-                        </p>
-                        <div className="flex items-center gap-1 mt-0.5 flex-wrap">
-                          <span
-                            className={`text-[10px] px-1.5 py-0.5 rounded font-medium ${
-                              isSpirit
-                                ? 'bg-spirit-purple/15 text-spirit-ink'
-                                : 'bg-moss-green/10 text-brand-ink'
-                            }`}
-                          >
-                            {isSpirit ? 'Spirit' : 'Material'}
-                          </span>
-                          {!token.visible && (
-                            <span className="text-[10px] px-1.5 py-0.5 rounded-sm font-medium bg-stone-gray/10 text-stone-gray">
-                              Hidden
-                            </span>
-                          )}
-                          {controller.kind === 'player' && (
-                            <span className="text-[10px] px-1.5 py-0.5 rounded-sm font-medium bg-warm-amber/10 text-accent-ink">
-                              {controller.name}
-                            </span>
-                          )}
-                          {controller.kind === 'not a player' && (
-                            <span
-                              className="text-[10px] px-1.5 py-0.5 rounded-sm font-medium bg-stone-gray/10 text-stone-gray"
-                              title="No longer a player in this campaign, so they cannot move this token. Choose who controls it in Edit Token."
-                            >
-                              {controller.name ?? 'Former member'}, not a player
-                            </span>
-                          )}
-                        </div>
-                      </div>
-
-                      {/* Action buttons */}
-                      <div className="flex items-center gap-0.5 shrink-0">
-                        {/* Obscure / reveal identity */}
-                        <button
-                          onClick={() => handleToggleObscured(token)}
-                          disabled={isTogglingVis}
-                          className="p-1.5 rounded-sm hover:bg-moss-green/10 transition-colors"
-                          title={token.obscured ? 'Reveal identity' : 'Obscure identity'}
-                          aria-label={token.obscured ? 'Reveal identity' : 'Obscure identity'}
-                        >
-                          <HelpCircle className={`w-3.5 h-3.5 ${token.obscured ? 'text-brand-ink' : 'text-stone-gray'}`} />
-                        </button>
-
-                        {/* Visibility toggle */}
-                        <button
-                          onClick={() => handleToggleVisibility(token)}
-                          disabled={isTogglingVis}
-                          className="p-1.5 rounded-sm hover:bg-moss-green/10 transition-colors"
-                          title={token.visible ? 'Hide from players' : 'Show to players'}
-                          aria-label={token.visible ? 'Hide from players' : 'Show to players'}
-                        >
-                          {isTogglingVis ? (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin text-stone-gray" />
-                          ) : token.visible ? (
-                            <Eye className="w-3.5 h-3.5 text-brand-ink" />
-                          ) : (
-                            <EyeOff className="w-3.5 h-3.5 text-stone-gray" />
-                          )}
-                        </button>
-
-                        {/* Spirit layer toggle. An object keeps to the material
-                           plane, as on the map's right-click menu; one already
-                           on the spirit layer is offered only the way back. */}
-                        {(gmTokenControls(token.type).crossPlanes || isSpirit) && (
-                          <button
-                            onClick={() => handleToggleLayer(token)}
-                            disabled={isTogglingLyr}
-                            className="p-1.5 rounded-sm hover:bg-spirit-purple/10 transition-colors"
-                            title={isSpirit ? 'Return to Material Plane' : 'Send to Spirit Realm'}
-                            aria-label={isSpirit ? 'Return to Material Plane' : 'Send to Spirit Realm'}
-                          >
-                            {isTogglingLyr ? (
-                              <Loader2 className="w-3.5 h-3.5 animate-spin text-stone-gray" />
-                            ) : (
-                              <Ghost
-                                className={`w-3.5 h-3.5 ${
-                                  isSpirit ? 'text-spirit-ink' : 'text-stone-gray'
-                                }`}
-                              />
-                            )}
-                          </button>
-                        )}
-
-                        {/* Move to another map */}
-                        {otherMaps.length > 0 && (
-                          <button
-                            onClick={() =>
-                              setMovingTokenId(isShowingMapPicker ? null : token.id)
-                            }
-                            className={`p-1.5 rounded transition-colors ${
-                              isShowingMapPicker
-                                ? 'bg-warm-amber/15 text-accent-ink'
-                                : 'hover:bg-warm-amber/10 text-stone-gray hover:text-accent-ink'
-                            }`}
-                            title="Move to another map"
-                            aria-label="Move to another map"
-                          >
-                            <MapIcon className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-
-                        {/* Delete */}
-                        <button
-                          onClick={() => setTokenToRemove(token)}
-                          disabled={isDeleting}
-                          className="p-1.5 rounded-sm hover:bg-danger/10 transition-colors"
-                          title="Remove from map"
-                          aria-label={`Remove ${token.name} from map`}
-                        >
-                          {isDeleting ? (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin text-stone-gray" />
-                          ) : (
-                            <Trash2 className="w-3.5 h-3.5 text-danger-ink hover:text-danger-ink transition-colors" />
-                          )}
-                        </button>
-                      </div>
-                    </div>
-
                     {/* Inline map picker for Move to Map */}
                     {isShowingMapPicker && (
-                      <div className="mt-2 pt-2 border-t border-moss-green/10">
-                        <p className="text-[11px] text-stone-gray mb-1.5">
+                      <div className="mt-u8 pt-u8 border-t border-moss-green/10">
+                        <p className="text-xs text-stone-gray mb-u4">
                           Move to which map?
                         </p>
                         {isMovingTokenMap ? (
-                          <div className="flex items-center gap-2 text-stone-gray text-xs py-1">
+                          <div className="flex items-center gap-u8 text-stone-gray text-xs py-u4">
                             <Loader2 className="w-3 h-3 animate-spin" />
                             Moving token…
                           </div>
                         ) : (
-                          <div className="space-y-0.5">
+                          <div className="space-y-u4">
                             {otherMaps.map((m) => (
                               <button
                                 key={m.id}
                                 onClick={() => handleMoveToMap(token, m.id)}
-                                className="w-full text-left px-2 py-1.5 text-xs text-charcoal hover:bg-moss-green/10 rounded-sm flex items-center gap-1.5 transition-colors"
+                                className="touch-target w-full text-left px-u8 py-1.5 text-xs text-charcoal hover:bg-moss-green/10 rounded-sm flex items-center gap-u4 transition-colors"
                               >
                                 <ChevronRight className="w-3 h-3 text-stone-gray" />
                                 {m.name}
@@ -995,10 +937,12 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
                         )}
                       </div>
                     )}
-                  </div>
+                    </div>
+                    )}
+                  </LibraryRow>
                 );
               })}
-            </div>
+            </ul>
           )}
         </section>
       </div>

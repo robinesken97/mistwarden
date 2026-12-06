@@ -122,7 +122,7 @@ async function makeMap(campaignId: string, name: string, image: string, spirit?:
 beforeAll(async () => {
   const stamp = Date.now();
   const made = await Promise.all((['gm', 'player', 'spectator', 'otherGm', 'deputy'] as const).map((who) =>
-    createTestUser({ email: `tables-${who}-${stamp}@test.cozyvtt.local`, displayName: `Tables ${who}` })));
+    createTestUser({ email: `tables-${who}-${stamp}@test.mistwarden.local`, displayName: `Tables ${who}` })));
   [user.gm, user.player, user.spectator, user.otherGm, user.deputy] = made.map((u) => u.id);
   camp.a = (await createTestCampaign(user.gm, { name: `Tables A ${stamp}` })).id;
   camp.b = (await createTestCampaign(user.gm, { name: `Tables B ${stamp}` })).id;

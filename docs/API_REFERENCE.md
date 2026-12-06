@@ -1,6 +1,6 @@
-# CozyVTT — API Reference
+# Mistwarden — API Reference
 
-This document covers the CozyVTT REST API and WebSocket event protocol.
+This document covers the Mistwarden REST API and WebSocket event protocol.
 
 The backend also ships a full **OpenAPI 3.0 specification** at `backend/docs/API_DOCUMENTATION.yaml`. Load it into [Swagger UI](https://swagger.io/tools/swagger-ui/) or [Redoc](https://redocly.github.io/redoc/) for interactive documentation with request/response schemas.
 
@@ -30,7 +30,7 @@ The backend also ships a full **OpenAPI 3.0 specification** at `backend/docs/API
 
 ## Authentication
 
-CozyVTT uses **session-based authentication**. The session cookie is set on login and must be included in every subsequent request (browsers do this automatically with `credentials: 'include'`).
+Mistwarden uses **session-based authentication**. The session cookie is set on login and must be included in every subsequent request (browsers do this automatically with `credentials: 'include'`).
 
 ### Session Cookie
 
@@ -294,7 +294,7 @@ Returns the instance's appearance settings, with its name, which the browser tab
 **Response:**
 ```json
 {
-  "instanceName": "CozyVTT",
+  "instanceName": "Mistwarden",
   "themeId": "cozy-default",
   "customThemeColors": null,
   "fontId": "default",
@@ -612,7 +612,7 @@ Roll history for a campaign, newest first; rolls with the same timestamp are ord
 - `limit` — rolls to return (default: 50, max: 100)
 - `offset` — rolls to skip (default: 0)
 
-**Response `200`:** `{ rolls, pagination }`, each roll `{ id, userId, userName, characterName, expression, result, breakdown, purpose, secret, timestamp }`.
+**Response `200`:** `{ rolls, pagination }`, each roll `{ id, userId, userName, characterName, expression, result, breakdown, purpose, secret, timestamp }`, and for a GM `realName`: the token's own name where the roll was made for a token whose name is kept from the table and `characterName` is "Unknown creature", else null (as for every roll from before it was kept). A player's rolls have no `realName` key.
 
 **Visibility is enforced here, not in the client.** A GM receives every roll in the campaign. Anyone else receives public rolls plus their *own* secret rolls, and never another user's — matching what the live `dice.rolled` socket event delivers. Filtering client-side would still have put the rolls on the wire, so the rule lives in the query.
 
@@ -627,10 +627,13 @@ What the web client sends over the socket, for a script or the MCP bridge that h
 | Route | Body | As the socket's | Answers |
 |-------|------|-----------------|---------|
 | `POST /api/campaigns/:campaignId/messages` | `{ content, recipientId? }` | `chat.message` | `201 { message }`; a whisper reaches only its recipient's and the GM's sockets; the campaign's chat cooldown holds for the GM too (`429`) |
-| `POST /api/campaigns/:campaignId/dice-rolls` | `{ expression, secret?, purpose?, characterName? }` | `dice.roll` | `201 { roll }`; a secret roll goes to the GM's own sockets, never to a player |
-| `PUT /api/campaigns/:campaignId/vibe/current` | `{ period }` | `vibe.update` | `200 { period, audioNotice? }`; the period's track plays and the chat gets the system message |
+| `POST /api/campaigns/:campaignId/dice-rolls` | `{ expression, secret?, purpose?, characterName?, tokenId?, mapId? }` | `dice.roll` | `201 { roll }`; a secret roll goes to the GM's own sockets, never to a player; a roll for a hidden token is secret unless `secret` is sent |
+| `PUT /api/campaigns/:campaignId/vibe/current` | `{ period }` | `vibe.update` | `200 { period }`; the chat gets the system message; music and a mood in force are left alone |
 | `PUT /api/campaigns/:campaignId/atmosphere/effect` | `{ effect }`, one of `rain`, `mist`, `leaves`, `sparkles`, `snow`, `wind`, or `null` | `atmosphere.effect.set` | `200`; an unknown effect is a `400` here, where the socket clears the weather |
 | `PUT /api/campaigns/:campaignId/atmosphere/audio` | `{ assetId, volume?, loop? }`, `assetId` null to stop | `atmosphere.audio.set` | `200`; a track the GM may not read is a `404` |
+| `GET /api/campaigns/:campaignId/atmosphere/queue` | | `atmosphere.state.request` | `200 { state }`: what plays, the queue and the playlist it goes back to, as members are sent it (no file ids) |
+| `POST /api/campaigns/:campaignId/atmosphere/queue` | `{ assetId }` or `{ videoId, title? }`, and `at`: `next` or `end` (default) | `atmosphere.queue` `add` | `201 { state }`; a track the GM may not read, a bad video id, YouTube off or a full queue (50) is a `400` |
+| `POST /api/campaigns/:campaignId/youtube/lookup` | `{ url }` | | `200 { videoId, title }`; the GM, or a player while **Players may add** is on (else `403`); a link that is not one video is a `400`, a video YouTube refuses a `422`, YouTube off a `404` |
 | `POST /api/campaigns/:campaignId/maps/:id/areas` | `{ area }` as `area:add` carries it | `area:add` | `201 { id }`; an area for the GM alone reaches no player |
 | `DELETE /api/campaigns/:campaignId/maps/:id/areas/:areaId` | | `area:remove` | `200` |
 | `DELETE /api/campaigns/:campaignId/maps/:id/areas` | | `area:clear` | `200` |
@@ -644,6 +647,19 @@ What the web client sends over the socket, for a script or the MCP bridge that h
 | `PUT /api/campaigns/:campaignId/initiative/combatants/:tokenId` | `{ value }`, a number or `null` | `initiative.set` | `200 { state }`; only a token in the order (`404` otherwise), on the map it joined from |
 | `POST /api/campaigns/:campaignId/initiative/roll` | `{ tokenId, mapId, expression? }` | the GM's `initiative.roll` | `200 { value, rolled, state }`; the server rolls from the sheet or stat block, `expression` only when neither applies; a token not in the order joins it |
 | `PUT /api/campaigns/:campaignId/initiative/order` | `{ tokenIds }` | `initiative.reorder` | `200 { state }`; combatants left out keep their places after those named |
+
+### Your own playlists
+
+A user's own playlists, kept in the Dashboard and played by reference in every campaign where that user is the GM (`atmosphere.control` `{ action: 'play', playlistId }`, or a mood naming one). Each is its owner's alone: anyone else gets `404`. Writes share the table-action limit.
+
+| Route | Body | Answers |
+|-------|------|---------|
+| `GET /api/playlists` | | `200 { playlists }`, the caller's own, each with its tracks in order |
+| `POST /api/playlists` | `{ name, shuffle?, tracks: [{ assetId, durationSeconds? }] }` | `201 { playlist }`; a track must be the caller's own upload or global audio (`400` for a campaign's or someone else's); at most 100 playlists and 200 tracks |
+| `PATCH /api/playlists/:playlistId` | any of `name`, `shuffle`, `tracks` | `200 { playlist }`; every campaign playing it keeps its track and takes the new order, and goes quiet when no track is left |
+| `DELETE /api/playlists/:playlistId` | | `204`; every campaign playing it goes quiet; a mood naming it keeps its tint and weather |
+
+The campaign routes (`/api/campaigns/:campaignId/playlists…`) list and change only the campaign's own; a mood (`POST`/`PATCH …/moods`) may name the GM's own. A campaign export leaves a user's playlists out and writes a mood's link to one as none.
 
 ---
 
@@ -726,10 +742,10 @@ Copy a token template to another campaign. Requires GM role in both the source a
 
 ### `GET /api/campaigns/:campaignId/export`
 
-Export a campaign as a `.cozyvtt` ZIP archive. Requires GM role. Each user may export 20 campaigns an hour, and run one archive operation (export, import or preview) at a time; a request past either answers `429` with a `message` saying so.
+Export a campaign as a `.mistwarden` ZIP archive. Requires GM role. Each user may export 20 campaigns an hour, and run one archive operation (export, import or preview) at a time; a request past either answers `429` with a `message` saying so.
 
 **Query params:**
-- `includeAudio` — `true` to include audio assets (default: `false`): the tracks of the campaign's atmosphere periods and its ambient track. An import plays the imported copies.
+- `includeAudio` — `true` to include audio assets (default: `false`): the campaign's ambient track and playlist tracks (and any track an older atmosphere period still names, kept but never played). An import plays the imported copies.
 - `includeTokens` — `false` to exclude tokens on maps (default: `true`)
 
 **Response:** Binary ZIP file with `Content-Type: application/zip` and `Content-Disposition: attachment`, sent as it is made (no `Content-Length`). A campaign whose files would make an archive over 500 MB, the most an import accepts, answers `422` with `error: "Export Too Large"` and a `message` giving the size.
@@ -738,7 +754,7 @@ Export a campaign as a `.cozyvtt` ZIP archive. Requires GM role. Each user may e
 
 ### `POST /api/campaigns/import/preview`
 
-Upload a `.cozyvtt` archive and return its manifest preview without creating anything. The app's import window reads the manifest in the browser and uses this route only for an archive it cannot read there. Requires authentication. Each user may preview 20 archives an hour, one archive operation at a time; past either answers `429`.
+Upload a `.mistwarden` (or older `.cozyvtt`) archive and return its manifest preview without creating anything. The app's import window reads the manifest in the browser and uses this route only for an archive it cannot read there. Requires authentication. Each user may preview 20 archives an hour, one archive operation at a time; past either answers `429`.
 
 **Request:** `multipart/form-data` with field `file` containing the archive, at most 500 MB; a larger one answers `413`. The bundled nginx gives this route and the import 512 MB, apart from `NGINX_MAX_BODY_SIZE`, and five minutes to answer.
 
@@ -766,10 +782,10 @@ Upload a `.cozyvtt` archive and return its manifest preview without creating any
 
 ### `POST /api/campaigns/import`
 
-Import a `.cozyvtt` archive and create a new campaign. Requires authentication; any signed-in user may import, and becomes the new campaign's GM. Each user may import 20 campaigns an hour, one archive operation at a time; past either answers `429`.
+Import a `.mistwarden` (or older `.cozyvtt`) archive and create a new campaign. Requires authentication; any signed-in user may import, and becomes the new campaign's GM. Each user may import 20 campaigns an hour, one archive operation at a time; past either answers `429`.
 
 **Request:** `multipart/form-data` with fields:
-- `file` — the `.cozyvtt` archive (required)
+- `file` — the `.mistwarden` or `.cozyvtt` archive (required)
 - `campaignName` — override the campaign name (optional, string)
 - `importTokens` — `false` to skip token import (optional, default `true`)
 
@@ -863,6 +879,8 @@ Send `updatedAt` exactly as `GET /api/characters/:id` gave it, and the save is r
 
 (The `data` above is cut short; a real 5E sheet also needs `class`, `level`, `race`, `proficiencyBonus` and `stats`.)
 
+A save that changes the conditions a 5E or Horror d100 sheet records (its condition boxes, and a 5E sheet's exhaustion level, which a token shows as `Exhausted`) writes them to every token bound to the character on its campaign's maps, keeping each token's other conditions, and every member is sent `character.updated` with `tokensChanged: true`. The token routes write the other way: a listed condition set on or taken off such a token is ticked or unticked on the sheet, by the GM or the character's owner only.
+
 ---
 
 ### `DELETE /api/characters/:id`
@@ -888,6 +906,8 @@ Assign a character to a campaign.
 
 List the campaign's maps. The GM gets every map. Anyone else gets only the map the campaign is currently showing, or an empty list when it is showing none: a map the GM has prepared stays theirs until they switch the table to it.
 
+The GM's list comes in the Scenes panel's order (scenes, then templates; the top level, then each folder), each map with its `folder` (a path such as `"Act I/Arc C"`, or null) and `sortIndex` (null until moved), and `folders` lists the scene folders in order. Players get neither; `PUT /api/campaigns/:id/maps/folders` (GM only) stores the folder order as `{ "folders": ["Act I", "Act I/Arc C"] }`.
+
 ---
 
 ### `POST /api/campaigns/:id/maps`
@@ -909,7 +929,15 @@ Create a new map (GM only).
 
 The grid's look is the map's, the same for everyone: `PUT /api/campaigns/:id/maps/:mapId` takes `gridColor` (`#rrggbb`), `gridOpacity` (0.1 to 1) and `gridLineWidth` (1, 2 or 3 on-screen pixels: thin, medium, thick), each answering `400` when outside that. A map starts black at 0.4 and 2 pixels, the look the grid had before it could be set, and so does one from an archive that does not name a look. Every change of one of them, or of a per-map flag, is sent to whoever may read the map as one `map:settings:updated` carrying the four flags and the three look fields.
 
+Creating, changing (`PUT …/maps/:mapId`), duplicating or copying a map from or to a template, and the UVTT import also take `folder` (a path of names joined by `/`, at most 4 deep and 200 characters; null or `""` is the top level) and `position` (its place in the folder, 0 first). A folder alone puts the map where its name falls there. Personal notes take the same two fields, and `PUT /api/campaigns/:id/notes/folders` stores the order of your note folders.
+
+`PUT …/maps/:mapId` also takes `pinned` (a boolean; anything else answers `400`), GM only. `true` pins the scene to the top of the GM's Scenes panel, keeping the time it was first pinned (`pinnedAt`, which orders the pins); `false` clears it. At most 6 scenes of a campaign are pinned: a seventh, or a pin on a template, answers `409`. `GET …/maps` gives the GM each map's `pinnedAt` (players are never sent it), and a change is sent to the campaign's GM pages as `map:pinned` (`{ mapId, pinnedAt }`). Duplicates and templates start unpinned; a campaign archive keeps the pins.
+
 `imageUrl` and the optional `spiritLayerUrl` may not name an asset of another kind: one that is not a map picture (type `MAP`), whatever folder an address gives, answers `400` with `The map image must be a map picture from the asset library.` or `The spirit layer image must be a map picture from the asset library.` An address naming no existing asset is stored as sent. An asset the caller may not read answers `403` first. `PUT /api/campaigns/:id/maps/:mapId` checks a new picture or spirit layer the same way, and accepts the address already stored, sent back unchanged. A map picture's address may carry a version, `/api/assets/maps/:id?v=<digits>` (up to 16 digits), as a drawn map's picture does after **Save** in Mapmaker; it is stored as sent and names the same asset. Any other query answers `403`.
+
+`nightImageUrl` (optional; `null` or empty removes it on `PUT`) is the map's night picture, taken and checked as `spiritLayerUrl` is (`The night picture must be a map picture from the asset library.`). It must be exactly as many pixels wide and high as the map's picture, read from both files, on create and whenever either picture changes on `PUT`; otherwise `400` with both sizes (`The night picture must be the same size as the map picture: the map picture is 400 × 200 pixels, the night picture 500 × 200.`), and nothing is saved. It is sent with the map to every member; while the campaign's current Time of Day period shows the night picture (the period's `picture`, `"day"` or `"night"` in `vibeSettings.periods`; a period without one is `"night"` when named "night"), every member draws it in place of the picture, without the period's tint. A player may read its file only while the map is the campaign's current map. Duplicates, templates and campaign exports keep it.
+
+A Time of Day period may carry `lightsDecide: true` in `vibeSettings.periods` (left out, or any other value, is off, whatever the period's name; a campaign import reads a value that is not `true` or `false` as left out). While that period is the campaign's current one, every map's Global light counts as off when the server decides which tokens a player or spectator is sent: the map's `GET`, `map.changed`, token moves and drag frames, a player's door toggle and `initiative.state`. `globalIllumination` itself is stored and sent as the GM set it; each member's page works the same rule out from `vibeSettings` and `currentVibe`. Switching to or from such a period, setting or clearing the flag on the current period, or deleting the current period sends players the current map again (`map.changed`) and the initiative order.
 
 ### `POST /api/campaigns/:id/maps/:mapId/duplicate`
 
@@ -927,7 +955,7 @@ Copy a map within its campaign (GM only), for a new scene built from one you hav
 
 **Response** `201`: `{ "map": { ... } }`, the copy as stored.
 
-The copy takes the same picture and spirit layer picture (the same assets), the grid and its look, `drawnBackground`, the four per-map flags, every wall, door and light (with their ids, which are the map's own), and every spell area; unless sent as `false`, it also takes the tokens, the fog's revealed squares and the drawings. Tokens get new ids and keep everything else, hit points, stat block, conditions, `visible`, `nameHidden`, `obscured`, icon, carried light, sight, rotation, controller, character and creature included; a rider names its mount's new id, and one whose mount is not on the map rides nothing. Each token's `initiative` is cleared. Drawings and areas keep their author, audience and creation time. Nobody's explored areas are copied, nor the initiative order. Without `name` the copy is named `<name> (copy)`, or `(copy 2)` and on when that is taken, at most 200 characters. It is not made the current map and nothing is broadcast, as for `POST /api/campaigns/:id/maps`. A source over the token, wall or light limit of a map answers `400` (`Limit Exceeded`). It counts against the GM's limit of 120 table actions a minute. The copy of a scene template is a template, of a scene a scene.
+The copy takes the same picture and spirit layer picture (the same assets), the grid and its look, `drawnBackground`, the four per-map flags, every wall, door and light (with their ids, which are the map's own), and every spell area; unless sent as `false`, it also takes the tokens, the fog's revealed squares and the drawings. Tokens get new ids and keep everything else, hit points, stat block, conditions, `visible`, `nameHidden`, `obscured`, icon, carried light, sight, `visionEnabled`, rotation, controller, character and creature included, and who an obscured token is revealed to (`revealedTo`, emptied in a scene template and a scene made from one); a rider names its mount's new id, and one whose mount is not on the map rides nothing. Each token's `initiative` is cleared. Drawings and areas keep their author, audience and creation time. Nobody's explored areas are copied, nor the initiative order. Without `name` the copy is named `<name> (copy)`, or `(copy 2)` and on when that is taken, at most 200 characters. It is not made the current map and nothing is broadcast, as for `POST /api/campaigns/:id/maps`. A source over the token, wall or light limit of a map answers `400` (`Limit Exceeded`). It counts against the GM's limit of 120 table actions a minute. The copy of a scene template is a template, of a scene a scene.
 
 ### `POST /api/campaigns/:id/maps/:mapId/save-as-template` and `POST /api/campaigns/:id/maps/:mapId/create-from-template`
 
@@ -1438,12 +1466,12 @@ live refresh.
 
 ### `PUT /api/assets/:id/picture`
 
-Write a new picture over a picture drawn in CozyVTT, as **Save** in Mapmaker
-does: a campaign map picture tagged `cozyvtt-drawn-map`. The asset keeps its
+Write a new picture over a picture drawn in Mistwarden, as **Save** in Mapmaker
+does: a campaign map picture tagged `mistwarden-drawn-map` (or `cozyvtt-drawn-map`, its name before the rename). The asset keeps its
 id, so every address naming it shows the new picture; no earlier version is
 kept. **Only the GM of the asset's campaign**, a platform admin included in
 the refusal (`403`). An asset the caller may not read answers `404`; any other
-picture answers `400` with `Only a picture drawn in CozyVTT can be saved over.
+picture answers `400` with `Only a picture drawn in Mistwarden can be saved over.
 Upload a new picture instead.` The multipart body carries one `file`, checked
 as a map upload is (`MAX_MAP_SIZE_MB`, the type from its bytes, the picture
 limits), and of the same format as the picture it replaces. A refused save
@@ -1793,7 +1821,7 @@ it was is written to the backup list first, and the response names it as `safety
 
 One restore runs at a time: a second sent while the first takes its upload or writes that
 backup answers `409`. A refused file answers `400` (not named `.zip`, not a ZIP archive,
-more than 100,000 entries, a file name it cannot write, not a complete CozyVTT backup, a backup of a schema other than
+more than 100,000 entries, a file name it cannot write, not a complete Mistwarden backup, a backup of a schema other than
 the one `DATABASE_URL` names, or an upload that could not be read, such as one cut off) or `413` (over 4 GB, or
 unpacking to more than 10 GiB), with the reason. While the database is being replaced,
 live connections are closed and every other API request, a second restore included,
@@ -1818,9 +1846,12 @@ Public. Returns the upload limits the server enforces, derived from the `MAX_<TY
     "DOCUMENT": 52428800
   },
   "maxUploadBytes": 52428800,
+  "mapPictureMaxSide": 4096,
   "smtp": { "configured": true }
 }
 ```
+
+`mapPictureMaxSide` (Mistwarden) is the longest side in pixels a map picture is kept at, from `MAP_PICTURE_MAX_SIDE` (1024 to 16384, default 4096); a larger one is shrunk when it is uploaded or imported. `GET /api/assets/maps/:id?size=4096` or `?size=8192` serves a copy at most that long on its longer side, made on the first request and kept until the picture is deleted, with the ETag `"<id>-<size>"`; a picture that already fits, an animated one or a drawn one is sent as it is, and any other `size` answers `400`.
 
 Sizes are in bytes. `maxUploadBytes` is the largest configured limit — the cap applied while parsing an upload, before the asset type is known. See [Upload Size Limits](DEPLOYMENT.md#upload-size-limits) for the environment variables and the matching reverse-proxy setting.
 

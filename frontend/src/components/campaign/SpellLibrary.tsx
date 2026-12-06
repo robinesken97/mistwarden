@@ -12,17 +12,22 @@
 
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { BookOpen, ChevronDown, ChevronRight, Loader2, Pencil, Plus, Search, Sparkles, Trash2 } from 'lucide-react';
+import { BookOpen, Loader2, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import api from '@/services/api';
 import { queryKeys, useCampaignSpellsQuery } from '@/hooks/queries';
 import { apiErrorMessage } from '@/utils/errors';
 import { AREA_ELEMENTS, AREA_LIMITS, AREA_SHAPES, type AreaElement, type AreaShape } from '@/constants/areaLimits';
 import { AREA_ELEMENT_STYLES } from './map/layers/drawAreas';
-import SlideOver, { SlideOverClose, SlideOverTitle } from '@/components/ui/SlideOver';
+import SlideOver, { SlideOverHeader } from '@/components/ui/SlideOver';
+import { Input, Select } from '@/components/ui/Input';
+import CheckChip from '@/components/ui/CheckChip';
 import NoticeText from '@/components/common/NoticeText';
 import { SRD_ATTRIBUTION, SRD_MODIFIED } from '@/constants/gameContentNotices';
-import { IMPORTED_SPELL_PREFIX, SPELL_SCOPE_LABELS, areaInWords, levelInWords, spellScope, type SpellScopeName } from '@/utils/spells';
+import { SPELL_SCOPE_LABELS, areaInWords, levelInWords, spellScope, type SpellScopeName } from '@/utils/spells';
+import { LEVEL_WORDS, SCHOOL_WORDS, spellLine, spellSource, spellSymbol, spellType } from '@/utils/libraryRowContent';
+import LibraryRow, { useLibraryColumns } from './LibraryRow';
+import { SymbolDisc } from './TokenSymbol';
 import SpellMarkdownImport from './SpellMarkdownImport';
 import type { SpellInput, SpellSummary } from '@/types/spells';
 import { cn } from '@/utils/cn';
@@ -34,8 +39,10 @@ interface SpellLibraryProps {
 
 const LEVELS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 const SHAPE_LABELS: Record<AreaShape, string> = { sphere: 'Circle', cylinder: 'Cylinder', cone: 'Cone', line: 'Line', cube: 'Cube' };
-const ROW = 'touch-target min-h-11 w-full flex items-center gap-2 px-4 py-2 text-left hover:bg-moss-green/5 transition-colors';
+export const ROW = 'touch-target min-h-11 w-full flex items-center gap-2 px-4 py-2 text-left hover:bg-moss-green/5 transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand';
 const SMALL_ACTION = 'touch-target inline-flex items-center gap-1 text-xs text-brand-ink hover:underline transition-colors';
+/** New spell and the SRD import: equal columns across the panel, as the Creature Library's Create Custom row. */
+const PANEL_ACTION = 'touch-target flex min-h-10 pointer-coarse:min-h-11 items-center justify-center gap-1 rounded-ui border border-moss-green/20 px-2 text-xs text-brand-ink hover:bg-moss-green/10 transition-colors disabled:opacity-50';
 
 /** The form's state: text fields as typed, numbers as text until saved. */
 interface Draft {
@@ -106,6 +113,12 @@ function SpellLibraryContent() {
   }, [campaignId, queryClient]);
 
   const spells = useMemo(() => spellsQuery.data ?? [], [spellsQuery.data]);
+  // Every value the columns may show, so a search leaves them where they are.
+  const rowsRef = useLibraryColumns<HTMLDivElement>({
+    line2: [LEVEL_WORDS],
+    types: [...new Set([...SCHOOL_WORDS, ...spells.flatMap((s) => spellType(s.school)?.label ?? [])])],
+    sources: [...new Set(spells.map(spellSource).filter((src) => !src.own).map((src) => src.label))],
+  });
   const shown = useMemo(() => {
     const wanted = search.trim().toLowerCase();
     return spells.filter((s) =>
@@ -180,12 +193,7 @@ function SpellLibraryContent() {
 
   return (
     <>
-      <div className="flex items-center gap-3 px-5 py-4 border-b border-moss-green/20 bg-parchment/60 sticky top-0 z-10">
-        <Sparkles className="w-5 h-5 text-brand-ink shrink-0" aria-hidden="true" />
-        <SlideOverTitle className="flex-1 text-base font-bold text-brand-ink">Spell Library</SlideOverTitle>
-        <span className="text-xs text-stone-gray">{shown.length} spell{shown.length === 1 ? '' : 's'}</span>
-        <SlideOverClose className="btn-secondary p-1.5 shrink-0" iconClassName="w-4 h-4" title="Close" />
-      </div>
+      <SlideOverHeader title="Spell Library" count={shown.length} countLabel={`${shown.length} spell${shown.length === 1 ? '' : 's'}`} />
 
       {message && (
         <p role="status" className={cn('mx-4 mt-2 text-xs rounded-sm px-2 py-1', message.ok ? 'text-success-ink bg-success/10' : 'text-danger-ink bg-danger/10')}>{message.text}</p>
@@ -196,27 +204,27 @@ function SpellLibraryContent() {
         <>
           <div className="px-4 py-3 border-b border-moss-green/10 space-y-2">
             <div className="relative">
-              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-stone-gray" aria-hidden="true" />
-              <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search spells..." aria-label="Search spells" className="input-cozy w-full pl-8 text-sm" />
+              <Search className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 w-[18px] h-[18px] text-stone-gray" aria-hidden="true" />
+              <Input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search spells..." aria-label="Search spells" className="pl-10 text-sm" />
             </div>
             <div className="flex gap-2">
-              <select aria-label="Level" value={level} onChange={(e) => setLevel(e.target.value)} className="input-cozy text-sm flex-1">
+              <Select aria-label="Level" value={level} onChange={(e) => setLevel(e.target.value)} className="text-sm flex-1">
                 <option value="">All levels</option>
                 {LEVELS.map((l) => <option key={l} value={l}>{levelInWords(l)}</option>)}
-              </select>
-              <select aria-label="Source" value={source} onChange={(e) => setSource(e.target.value as SpellScopeName | '')} className="input-cozy text-sm flex-1">
+              </Select>
+              <Select aria-label="Source" value={source} onChange={(e) => setSource(e.target.value as SpellScopeName | '')} className="text-sm flex-1">
                 <option value="">All sources</option>
                 {(Object.keys(SPELL_SCOPE_LABELS) as SpellScopeName[]).map((k) => <option key={k} value={k}>{SPELL_SCOPE_LABELS[k]}</option>)}
-              </select>
+              </Select>
             </div>
-            <div className="flex flex-wrap gap-x-4">
+            <div className="grid grid-flow-col auto-cols-fr gap-2">
               {(isGM || isAdmin) && (
-                <button type="button" className={SMALL_ACTION} onClick={() => setDraft({ ...EMPTY_DRAFT, scope: isGM ? 'campaign' : 'instance' })}>
+                <button type="button" className={PANEL_ACTION} onClick={() => setDraft({ ...EMPTY_DRAFT, scope: isGM ? 'campaign' : 'instance' })}>
                   <Plus className="w-3 h-3" aria-hidden="true" /> New spell
                 </button>
               )}
               {isAdmin && (
-                <button type="button" className={SMALL_ACTION} onClick={seed} disabled={busy}>
+                <button type="button" className={PANEL_ACTION} onClick={seed} disabled={busy}>
                   {busy ? <Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" /> : <BookOpen className="w-3 h-3" aria-hidden="true" />}
                   {(status.data?.srdCount ?? 0) > 0 ? 'Update SRD spells' : 'Import SRD spells'}
                 </button>
@@ -225,7 +233,7 @@ function SpellLibraryContent() {
             {isAdmin && <SpellMarkdownImport onChanged={() => void refresh()} />}
           </div>
 
-          <div className="flex-1 overflow-y-auto">
+          <div ref={rowsRef} className="library-rows-typed flex-1 overflow-y-auto">
             {spellsQuery.isLoading && <p className="px-4 py-6 text-sm text-stone-gray">Loading spells...</p>}
             {spellsQuery.isError && <p className="px-4 py-6 text-sm text-danger-ink">{apiErrorMessage(spellsQuery.error) ?? 'Could not load the spells.'}</p>}
             {spellsQuery.isSuccess && spells.length === 0 && (
@@ -233,21 +241,18 @@ function SpellLibraryContent() {
                 {isAdmin ? 'No spells yet. Import the SRD spells or add one of your own.' : 'No spells yet. An administrator can import the SRD spells.'}
               </p>
             )}
-            <ul className="divide-y divide-moss-green/10">
+            <ul>
               {shown.map((s) => (
-                <li key={s.id}>
-                  <button type="button" className={ROW} aria-expanded={openId === s.id} onClick={() => setOpenId(openId === s.id ? null : s.id)}>
-                    {openId === s.id ? <ChevronDown className="w-4 h-4 shrink-0" aria-hidden="true" /> : <ChevronRight className="w-4 h-4 shrink-0" aria-hidden="true" />}
-                    <span className="flex-1 min-w-0">
-                      <span className="block text-sm font-medium text-ink truncate">{s.name}</span>
-                      <span className="block text-xs text-ink-muted">
-                        {levelInWords(s.level)}{s.school ? ` · ${s.school}` : ''}{s.area ? ` · ${areaInWords(s.area)}` : ''}
-                      </span>
-                    </span>
-                    <span className="text-xs px-2 py-0.5 rounded-full border border-moss-green/30 text-stone-gray shrink-0">
-                      {spellScope(s) === 'imported' ? s.source.slice(IMPORTED_SPELL_PREFIX.length) : SPELL_SCOPE_LABELS[spellScope(s)]}
-                    </span>
-                  </button>
+                <LibraryRow
+                  key={s.id}
+                  name={s.name}
+                  source={spellSource(s)}
+                  type={spellType(s.school)}
+                  line={spellLine(s)}
+                  expanded={openId === s.id}
+                  onToggle={() => setOpenId(openId === s.id ? null : s.id)}
+                  symbol={<SymbolDisc {...spellSymbol(s.school)} className="size-10" />}
+                >
                   {openId === s.id && campaignId && (
                     <SpellDetails campaignId={campaignId} spell={s}>
                       {mayEdit(s) && (
@@ -260,7 +265,7 @@ function SpellLibraryContent() {
                       )}
                     </SpellDetails>
                   )}
-                </li>
+                </LibraryRow>
               ))}
             </ul>
           </div>
@@ -277,8 +282,8 @@ function SpellLibraryContent() {
   );
 }
 
-/** A listed spell opened: its particulars, and its description read from the server. */
-function SpellDetails({ campaignId, spell, children }: { campaignId: string; spell: SpellSummary; children: ReactNode }) {
+/** A listed spell opened (here, or a sheet's linked spell row): its particulars, and its description read from the server. */
+export function SpellDetails({ campaignId, spell, children }: { campaignId: string; spell: SpellSummary; children?: ReactNode }) {
   const full = useQuery({ queryKey: ['campaign-spell', campaignId, spell.id], queryFn: () => api.getCampaignSpell(campaignId, spell.id) });
   const facts: Array<[string, string | null]> = [
     ['Casting time', spell.castingTime], ['Range', spell.range], ['Components', spell.components], ['Duration', spell.duration],
@@ -316,20 +321,20 @@ function SpellForm({ draft, setDraft, onSubmit, busy, isAdmin, isGM }: SpellForm
   const text = (key: 'school' | 'castingTime' | 'range' | 'components' | 'duration', label: string) => (
     <label className="block space-y-1">
       <span className="text-xs font-medium text-stone-gray">{label}</span>
-      <input type="text" value={draft[key]} onChange={(e) => set(key, e.target.value)} className="input-cozy w-full text-sm" />
+      <input type="text" value={draft[key]} onChange={(e) => set(key, e.target.value)} className="input-field w-full text-sm" />
     </label>
   );
   return (
     <form onSubmit={onSubmit} className="flex-1 overflow-y-auto px-4 py-3 space-y-3">
       <label className="block space-y-1">
         <span className="text-xs font-medium text-stone-gray">Name</span>
-        <input type="text" required value={draft.name} onChange={(e) => set('name', e.target.value)} className="input-cozy w-full text-sm" />
+        <input type="text" required value={draft.name} onChange={(e) => set('name', e.target.value)} className="input-field w-full text-sm" />
       </label>
       {/* Only a new spell may choose: an existing one stays where it is. */}
       {draft.id === null && isAdmin && isGM && (
         <label className="block space-y-1">
           <span className="text-xs font-medium text-stone-gray">For</span>
-          <select value={draft.scope} onChange={(e) => set('scope', e.target.value as Draft['scope'])} className="input-cozy w-full text-sm">
+          <select value={draft.scope} onChange={(e) => set('scope', e.target.value as Draft['scope'])} className="input-field w-full text-sm">
             <option value="campaign">This campaign</option>
             <option value="instance">Every campaign on this server</option>
           </select>
@@ -337,7 +342,7 @@ function SpellForm({ draft, setDraft, onSubmit, busy, isAdmin, isGM }: SpellForm
       )}
       <label className="block space-y-1">
         <span className="text-xs font-medium text-stone-gray">Level</span>
-        <select value={draft.level} onChange={(e) => set('level', e.target.value)} className="input-cozy w-full text-sm">
+        <select value={draft.level} onChange={(e) => set('level', e.target.value)} className="input-field w-full text-sm">
           {LEVELS.map((l) => <option key={l} value={l}>{levelInWords(l)}</option>)}
         </select>
       </label>
@@ -346,13 +351,13 @@ function SpellForm({ draft, setDraft, onSubmit, busy, isAdmin, isGM }: SpellForm
       {text('range', 'Range')}
       {text('components', 'Components')}
       {text('duration', 'Duration')}
-      <div className="flex gap-4">
-        <label className="touch-target flex items-center gap-2 text-xs text-stone-gray"><input type="checkbox" checked={draft.concentration} onChange={(e) => set('concentration', e.target.checked)} className="accent-moss-green" /> Concentration</label>
-        <label className="touch-target flex items-center gap-2 text-xs text-stone-gray"><input type="checkbox" checked={draft.ritual} onChange={(e) => set('ritual', e.target.checked)} className="accent-moss-green" /> Ritual</label>
+      <div className="flex flex-wrap gap-2">
+        <CheckChip checked={draft.concentration} onChange={(e) => set('concentration', e.target.checked)}>Concentration</CheckChip>
+        <CheckChip checked={draft.ritual} onChange={(e) => set('ritual', e.target.checked)}>Ritual</CheckChip>
       </div>
       <fieldset className="space-y-2 border-t border-moss-green/20 pt-2">
         <legend className="text-xs font-semibold text-brand-ink">Area</legend>
-        <select aria-label="Area shape" value={draft.shape} onChange={(e) => set('shape', e.target.value as AreaShape | '')} className="input-cozy w-full text-sm">
+        <select aria-label="Area shape" value={draft.shape} onChange={(e) => set('shape', e.target.value as AreaShape | '')} className="input-field w-full text-sm">
           <option value="">No area</option>
           {AREA_SHAPES.map((shape) => <option key={shape} value={shape}>{SHAPE_LABELS[shape]}</option>)}
         </select>
@@ -360,26 +365,26 @@ function SpellForm({ draft, setDraft, onSubmit, busy, isAdmin, isGM }: SpellForm
           <div className="flex gap-2">
             <label className="flex-1 space-y-1">
               <span className="text-xs font-medium text-stone-gray">{draft.shape === 'sphere' || draft.shape === 'cylinder' ? 'Radius' : draft.shape === 'cube' ? 'Side' : 'Length'} (ft)</span>
-              <input type="number" min={AREA_LIMITS.minSizeFt} max={AREA_LIMITS.maxSizeFt} step={5} value={draft.sizeFt} onChange={(e) => set('sizeFt', e.target.value)} className="input-cozy w-full text-sm" />
+              <input type="number" min={AREA_LIMITS.minSizeFt} max={AREA_LIMITS.maxSizeFt} step={5} value={draft.sizeFt} onChange={(e) => set('sizeFt', e.target.value)} className="input-field w-full text-sm" />
             </label>
             {draft.shape === 'line' && (
               <label className="flex-1 space-y-1">
                 <span className="text-xs font-medium text-stone-gray">Width (ft)</span>
-                <input type="number" min={AREA_LIMITS.minWidthFt} max={AREA_LIMITS.maxWidthFt} step={5} value={draft.widthFt} onChange={(e) => set('widthFt', e.target.value)} className="input-cozy w-full text-sm" />
+                <input type="number" min={AREA_LIMITS.minWidthFt} max={AREA_LIMITS.maxWidthFt} step={5} value={draft.widthFt} onChange={(e) => set('widthFt', e.target.value)} className="input-field w-full text-sm" />
               </label>
             )}
           </div>
         )}
         <label className="block space-y-1">
           <span className="text-xs font-medium text-stone-gray">Look</span>
-          <select value={draft.element} onChange={(e) => set('element', e.target.value as AreaElement)} className="input-cozy w-full text-sm">
+          <select value={draft.element} onChange={(e) => set('element', e.target.value as AreaElement)} className="input-field w-full text-sm">
             {AREA_ELEMENTS.map((el) => <option key={el} value={el}>{AREA_ELEMENT_STYLES[el].name}</option>)}
           </select>
         </label>
       </fieldset>
       <label className="block space-y-1">
         <span className="text-xs font-medium text-stone-gray">Description</span>
-        <textarea value={draft.description} onChange={(e) => set('description', e.target.value)} rows={6} className="input-cozy w-full text-sm" />
+        <textarea value={draft.description} onChange={(e) => set('description', e.target.value)} rows={6} className="input-field w-full text-sm" />
       </label>
       <div className="flex gap-2 justify-end">
         <button type="button" className="btn-secondary touch-target px-3 py-1.5 text-sm" onClick={() => setDraft(null)}>Cancel</button>

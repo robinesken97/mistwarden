@@ -9,7 +9,7 @@ import Toast, { useToast } from '@/components/Toast';
 import { CampaignRole } from '@/types';
 import type { CampaignInvitation, CharacterSummary } from '@/types';
 import { CAMPAIGN_ROLE_LABEL } from '@/utils/campaignRoles';
-import { Modal } from '@/components/ui';
+import { DIALOG_ACTIONS, Modal } from '@/components/ui';
 import { apiErrorMessage } from '@/utils/errors';
 import { gameSystemName, playedGameSystem } from '@/constants/game-systems';
 import { systemsCompatible } from '@/utils/gameSystemCompatibility';
@@ -164,14 +164,16 @@ export default function InvitationModal({
                 {characters.map((character) => (
                   <label
                     key={character.id}
-                    className="flex items-center gap-3 p-3 rounded-lg bg-parchment/50 hover:bg-parchment cursor-pointer transition-colors"
+                    className="group flex items-center gap-3 p-3 rounded-lg border border-ink-muted/30 hover:bg-ink/5 cursor-pointer transition-colors has-[:checked]:border-brand has-[:checked]:bg-brand/15 has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-brand"
                   >
+                    {/* The row is the pill (as CheckChip): the box hidden, a dot filled while chosen. */}
                     <input
                       type="checkbox"
                       checked={selectedCharacterIds.includes(character.id)}
                       onChange={() => toggleCharacter(character.id)}
-                      className="w-4 h-4 rounded-sm border-moss-green/30 text-brand-ink focus:ring-moss-green focus:ring-offset-0"
+                      className="sr-only"
                     />
+                    <span aria-hidden="true" className="size-2 shrink-0 rounded-full border border-brand-ink group-has-[:checked]:bg-brand-ink" />
                     {character.tokenImageUrl ? (
                       <img
                         src={character.tokenImageUrl}
@@ -202,7 +204,7 @@ export default function InvitationModal({
           </div>
 
           {/* Actions */}
-          <div className="flex items-center justify-end gap-3">
+          <div className={DIALOG_ACTIONS}>
             <button
               onClick={handleDecline}
               disabled={processing}

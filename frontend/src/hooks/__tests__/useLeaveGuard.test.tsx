@@ -15,7 +15,7 @@ const page = vi.hoisted(() => ({ navigate: vi.fn() }));
 vi.mock('react-router', () => ({ useNavigate: () => page.navigate }));
 
 /** Whether the browser's current history entry is one held by a sheet, a dialog or a guard. */
-const onHeldEntry = () => (window.history.state as Record<string, unknown> | null)?.cozyvttSheet === true;
+const onHeldEntry = () => (window.history.state as Record<string, unknown> | null)?.mistwardenSheet === true;
 
 /** The campaign page's address, with the dashboard before it. */
 function arriveAt(path: string) {

@@ -26,7 +26,8 @@ interface MapRow {
   id: string; name: string; width: number; height: number; gridSize: number; feetPerSquare?: number;
   gridType?: string; gridOffsetX?: number; gridOffsetY?: number; snapTokens?: boolean;
   lightingEnabled?: boolean; fogEnabled?: boolean; globalIllumination?: boolean; explorationEnabled?: boolean;
-  gridColor?: string; gridOpacity?: number; gridLineWidth?: number; isTemplate?: boolean;
+  gridColor?: string; gridOpacity?: number; gridLineWidth?: number; isTemplate?: boolean; folder?: string | null; pinnedAt?: string | null;
+  nightImageUrl?: string | null;
   tokens?: TokenRow[]; wallSegments?: WallRow[]; lights?: LightRow[];
 }
 interface Campaign { id: string; name: string; userRole: string; currentMapId: string | null; useCreatureSize?: boolean; memberships: Member[]; maps: MapRow[] }
@@ -34,9 +35,19 @@ interface CarriedLight { brightRadius: number; dimRadius: number; color: string;
 interface TokenRow {
   id: string; name: string; position: { x: number; y: number }; size: { width: number; height: number };
   visible: boolean; controlledBy: string | null; sightRadius?: number; type?: string; disposition?: string | null; layer?: string;
-  mountedOn?: string | null;
+  mountedOn?: string | null; visionEnabled?: boolean;
   hp?: { current: number; max: number; temp: number } | null; conditions?: string[]; initiative?: number | null; rotation?: number;
   light?: CarriedLight | null; showHpBar?: boolean; displayMode?: string; creatureTemplateId?: string | null; characterId?: string | null;
+  imageUrl?: string | null;
+}
+
+/** How a token picture sits in its circle (PATCH /api/assets/:id/framing). */
+interface Framing { focusX: number; focusY: number; zoom: number }
+
+/** The asset id a token's imageUrl names (a bare id or /api/assets/tokens/<id>), or null. */
+function pictureAssetId(imageUrl: string | null | undefined): string | null {
+  const last = imageUrl?.replace(/[?#].*$/, '').split('/').pop() ?? '';
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(last) ? last : null;
 }
 interface Creature {
   id: string; name: string; source: string; challengeRating: string | null; creatureType: string | null; imageUrl: string | null;
@@ -74,6 +85,22 @@ const id = (what: string) => z.string().uuid().describe(what);
 const campaignIdArg = id('Campaign id (from list_campaigns).');
 const mapIdArg = id('Map id (from list_maps).');
 const pixel = (what: string) => z.number().finite().describe(`${what}, in MAP PIXELS (origin top-left, y grows downward).`);
+
+// Mistwarden, 2026-12-05: folders for scenes and notes (backend validators/folders.ts).
+const folderArgs = {
+  folder: z.string().max(200).nullable().optional().describe('Folder path, names joined by "/" as in "Act I/Arc C" (at most 4 deep, 200 characters); null or "" is the top level.'),
+  position: z.number().int().min(0).max(100_000).optional().describe('Place in its folder, 0 first; past the end is the end. Default: where its name falls in natural order ("Room 2" before "Room 10").'),
+};
+
+/** Each item's place within its group (folder), the list being in the server's order. */
+function placesIn<T>(items: readonly T[], groupOf: (item: T) => string): number[] {
+  const next = new Map<string, number>();
+  return items.map((item) => {
+    const at = next.get(groupOf(item)) ?? 0;
+    next.set(groupOf(item), at + 1);
+    return at;
+  });
+}
 
 const BACKUP_FIRST = 'Before a batch of changes to a campaign, call create_backup once: there is no undo.';
 const BACKUP_NEEDED = 'Refused unless create_backup succeeded for this campaign within the last hours (MISTWARDEN_MCP_BACKUP_MAX_AGE_HOURS, default 6).';
@@ -126,7 +153,7 @@ function tokenSummary(t: TokenRow, map: MapRow) {
     // Rows from the top are squares; a hex map's rows are not the map's height.
     topRow: isHexMap(map) ? null : topRowOf(t.position.y, t.size.height, map.height),
     size: t.size.width, visible: t.visible, controlledBy: t.controlledBy, darkvision: t.sightRadius ?? 0, type: t.type, layer: t.layer,
-    mountedOn: t.mountedOn ?? null,
+    mountedOn: t.mountedOn ?? null, visionEnabled: t.visionEnabled !== false,
   };
 }
 
@@ -180,14 +207,15 @@ export function registerTools(server: McpServer, ctx: Context): string[] {
     };
   }, true);
 
-  tool('list_maps', 'List the maps of a campaign with size (squares), grid size (map pixels per square), whether players see it now, whether it is a scene template (isTemplate; never shown to players), and whether this server created it.', { campaignId: campaignIdArg }, async ({ campaignId }) => {
+  tool('list_maps', 'List the maps of a campaign in the order of the Scenes panel (scenes, then templates; the top level, then each folder) with size (squares), grid size (map pixels per square), whether players see it now, whether it is a scene template (isTemplate; never shown to players), its folder (null at the top level) and position there (0 first), whether it is pinned to the top of the Scenes panel (pinned), whether it has a night picture (hasNightPicture), and whether this server created it.', { campaignId: campaignIdArg }, async ({ campaignId }) => {
     const { campaign, manifest } = await campaignAsGm(ctx, campaignId);
     const { maps } = await ctx.api.json<{ maps: MapRow[] }>('GET', `/api/campaigns/${campaignId}/maps`);
-    return maps.map((m) => ({
+    const positions = placesIn(maps, (m) => `${m.isTemplate ?? false}/${m.folder ?? ''}`);
+    return maps.map((m, i) => ({
       id: m.id, name: m.name, width: m.width, height: m.height, gridSize: m.gridSize,
       gridType: m.gridType ?? 'square', gridOffsetX: m.gridOffsetX ?? 0, gridOffsetY: m.gridOffsetY ?? 0, snapTokens: m.snapTokens ?? true,
       pixelWidth: m.width * m.gridSize, pixelHeight: m.height * m.gridSize,
-      current: m.id === campaign.currentMapId, isTemplate: m.isTemplate ?? false, createdByThisServer: manifest.has('map', m.id),
+      current: m.id === campaign.currentMapId, isTemplate: m.isTemplate ?? false, folder: m.folder ?? null, position: positions[i], pinned: m.pinnedAt != null, hasNightPicture: m.nightImageUrl != null, createdByThisServer: manifest.has('map', m.id),
     }));
   }, true);
 
@@ -204,7 +232,7 @@ export function registerTools(server: McpServer, ctx: Context): string[] {
       id: map.id, name: map.name, width: map.width, height: map.height, gridSize: map.gridSize, feetPerSquare: map.feetPerSquare,
       gridType: map.gridType ?? 'square', gridOffsetX: map.gridOffsetX ?? 0, gridOffsetY: map.gridOffsetY ?? 0, snapTokens: map.snapTokens ?? true,
       pixelWidth: map.width * map.gridSize, pixelHeight: map.height * map.gridSize,
-      current: map.id === campaign.currentMapId, isTemplate: map.isTemplate ?? false, createdByThisServer: manifest.has('map', map.id),
+      current: map.id === campaign.currentMapId, isTemplate: map.isTemplate ?? false, hasNightPicture: map.nightImageUrl != null, createdByThisServer: manifest.has('map', map.id),
       settings: { lightingEnabled: map.lightingEnabled, fogEnabled: map.fogEnabled, globalIllumination: map.globalIllumination, explorationEnabled: map.explorationEnabled },
       gridLook: gridLookOf(map),
       tokens: (map.tokens ?? []).map((t) => tokenSummary(t, map)),
@@ -214,10 +242,11 @@ export function registerTools(server: McpServer, ctx: Context): string[] {
     };
   }, true);
 
-  tool('list_notes', "List this account's own notes in a campaign (titles only; notes are private to their author).", { campaignId: campaignIdArg }, async ({ campaignId }) => {
+  tool('list_notes', "List this account's own notes in a campaign (titles only; notes are private to their author), in the order of the Notes panel: the top level, then each folder, with the note's folder (null at the top level) and position there (0 first).", { campaignId: campaignIdArg }, async ({ campaignId }) => {
     const { manifest } = await campaignAsGm(ctx, campaignId);
-    const { notes } = await ctx.api.json<{ notes: Array<{ id: string; title: string; updatedAt: string }> }>('GET', `/api/campaigns/${campaignId}/notes`);
-    return notes.map((n) => ({ ...n, createdByThisServer: manifest.has('note', n.id) }));
+    const { notes } = await ctx.api.json<{ notes: Array<{ id: string; title: string; updatedAt: string; folder?: string | null; sortIndex?: number | null }> }>('GET', `/api/campaigns/${campaignId}/notes`);
+    const positions = placesIn(notes, (n) => n.folder ?? '');
+    return notes.map(({ sortIndex: _stored, ...n }, i) => ({ ...n, folder: n.folder ?? null, position: positions[i], createdByThisServer: manifest.has('note', n.id) }));
   }, true);
 
   tool('get_note', 'Read one of your notes in full (title and Markdown content).', { campaignId: campaignIdArg, noteId: id('Note id (from list_notes).') }, async ({ campaignId, noteId }) => {
@@ -233,7 +262,7 @@ export function registerTools(server: McpServer, ctx: Context): string[] {
 
   // ---- Backup ----
 
-  tool('create_backup', `Download an export of the campaign (maps with their pictures, tokens, notes) to a local folder. The gallery is not in it: a picture shown only in the gallery is lost with its file, and a map picture keeps its file but not its gallery name, folder or sharing. Nor are the instance's imported creatures and spells (undo an import with delete_imported_creatures / delete_imported_spells). ${BACKUP_FIRST} The delete tools refuse without a recent one. The server allows only a few exports per hour.`, { campaignId: campaignIdArg }, async ({ campaignId }) => {
+  tool('create_backup', `Download an export of the campaign (maps with their pictures, tokens, notes) to a local folder. The gallery is not in it: a picture shown only in the gallery is lost with its file, and a map picture keeps its file but not its gallery name, folder or sharing. Nor are the instance's imported creatures, spells and items (undo an import with delete_imported_creatures / delete_imported_spells / delete_imported_items). ${BACKUP_FIRST} The delete tools refuse without a recent one. The server allows only a few exports per hour.`, { campaignId: campaignIdArg }, async ({ campaignId }) => {
     const { campaign, manifest } = await campaignAsGm(ctx, campaignId);
     const started = Date.now();
     const res = await ctx.api.request('GET', `/api/campaigns/${campaignId}/export`);
@@ -250,32 +279,44 @@ export function registerTools(server: McpServer, ctx: Context): string[] {
   // ---- Maps ----
 
   tool('create_map_from_image', `Create a map (GM-only until shown) from a local picture under MISTWARDEN_MCP_FILE_ROOT (PNG, JPEG, WebP).
-Give the grid as gridPx (pixels of the ORIGINAL picture per square) or squaresAcross (number of squares across the picture). The map size in squares is computed from the original picture, so the map-pixel frame equals the original picture's pixels when the picture divides evenly: wall and light coordinates can be read straight off the source file, even though the server shrinks pictures larger than 4096 px on a side for storage.
+Give the grid as gridPx (pixels of the ORIGINAL picture per square) or squaresAcross (number of squares across the picture). The map size in squares is computed from the original picture, so the map-pixel frame equals the original picture's pixels when the picture divides evenly: wall and light coordinates can be read straight off the source file, even though the server shrinks pictures larger than its MAP_PICTURE_MAX_SIDE setting (4096 px by default) on a side for storage.
+A night picture (nightPath) is shown instead of the picture while the time of day is a night period; it must have exactly the picture's pixel width and height.
 Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already used by a map in this campaign unless allowDuplicate is true. ${BACKUP_FIRST}`, {
     campaignId: campaignIdArg,
     path: z.string().describe('Picture path, relative to MISTWARDEN_MCP_FILE_ROOT or absolute inside it.'),
+    nightPath: z.string().optional().describe('Night picture path, as path; the same pixel size as the picture.'),
     name: z.string().min(1).max(200),
     gridPx: z.number().positive().optional().describe('Source-picture pixels per square.'),
     squaresAcross: z.number().int().positive().optional().describe('Squares across the picture (used when gridPx is not given).'),
     feetPerSquare: z.number().int().min(1).max(100).optional().describe('Default 5.'),
     allowDuplicate: z.boolean().optional(),
+    ...folderArgs,
   }, async (a) => {
     const { campaign, manifest } = await campaignAsGm(ctx, a.campaignId);
     assertNewName('map', a.name, campaign.maps.map((m) => m.name), a.allowDuplicate);
     const { file, bytes } = await readLocal(ctx, a.path);
     const info = pictureInfo(bytes);
     const grid = gridForPicture(info.width, info.height, { gridPx: a.gridPx, squaresAcross: a.squaresAcross });
+    // Read and compared before anything is uploaded, so a mismatch leaves nothing behind.
+    const night = a.nightPath === undefined ? null : await readLocal(ctx, a.nightPath);
+    const nightInfo = night && pictureInfo(night.bytes);
+    if (nightInfo && (nightInfo.width !== info.width || nightInfo.height !== info.height)) {
+      throw new Error(`The night picture is ${nightInfo.width} x ${nightInfo.height} pixels, the picture ${info.width} x ${info.height}: they must be the same size.`);
+    }
     const asset = await uploadPicture(ctx, a.campaignId, 'MAP', a.name, file, bytes, info.mime);
     await manifest.add('asset', [asset.id]);
+    const nightAsset = night && nightInfo ? await uploadPicture(ctx, a.campaignId, 'MAP', `${a.name} (night)`, night.file, night.bytes, nightInfo.mime) : null;
+    if (nightAsset) await manifest.add('asset', [nightAsset.id]);
+    const { mapPictureMaxSide } = await ctx.api.json<{ mapPictureMaxSide: number }>('GET', '/api/config');
     const { map } = await ctx.api.json<{ map: MapRow }>('POST', `/api/campaigns/${a.campaignId}/maps`, {
-      json: { name: a.name, imageUrl: asset.id, width: grid.width, height: grid.height, gridSize: grid.gridSize, feetPerSquare: a.feetPerSquare },
+      json: { name: a.name, imageUrl: asset.id, ...(nightAsset ? { nightImageUrl: nightAsset.id } : {}), width: grid.width, height: grid.height, gridSize: grid.gridSize, feetPerSquare: a.feetPerSquare, folder: a.folder, position: a.position },
     });
     await manifest.add('map', [map.id]);
     return {
       mapId: map.id, name: map.name, width: map.width, height: map.height, gridSize: map.gridSize,
       pixelWidth: map.width * map.gridSize, pixelHeight: map.height * map.gridSize,
-      originalPicture: { width: info.width, height: info.height },
-      storedPictureShrunk: Math.max(info.width, info.height) > 4096,
+      originalPicture: { width: info.width, height: info.height }, hasNightPicture: nightAsset !== null,
+      storedPictureShrunk: Math.max(info.width, info.height) > mapPictureMaxSide,
       note: grid.exact ? 'Map pixels equal the original picture pixels.' : 'The picture does not divide evenly into squares: map pixels differ slightly from picture pixels (the picture is stretched to the map).',
     };
   });
@@ -288,6 +329,7 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     confirm: z.boolean().optional(),
     includeObjectWalls: z.boolean().optional(),
     allowDuplicate: z.boolean().optional(),
+    ...folderArgs,
   }, async (a) => {
     const { campaign, manifest } = await campaignAsGm(ctx, a.campaignId);
     const { file, bytes } = await readLocal(ctx, a.path);
@@ -298,6 +340,9 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     if (a.gridSize !== undefined) form.append('gridSize', String(a.gridSize));
     if (a.confirm) form.append('confirm', 'true');
     if (a.includeObjectWalls) form.append('includeObjectWalls', 'true');
+    // A form has no null: an empty folder is the top level, as for the server.
+    if (a.folder !== undefined) form.append('folder', a.folder ?? '');
+    if (a.position !== undefined) form.append('position', String(a.position));
     form.append('file', new Blob([new Uint8Array(bytes)], { type: 'application/json' }), path.basename(file));
     const res = await ctx.api.request('POST', `/api/campaigns/${a.campaignId}/maps/import-uvtt`, { form });
     const body = (await res.json()) as { map?: MapRow; message?: string; code?: string; [k: string]: unknown };
@@ -311,7 +356,7 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     return { mapId: map.id, name: map.name, width: map.width, height: map.height, gridSize: map.gridSize, walls: body.wallCount, doors: body.portalCount, lights: body.lightCount };
   });
 
-  tool('update_map_settings', `Change a map's name, size, grid or settings. Only maps this server created (unless MISTWARDEN_MCP_ALLOW_ANY_EDIT=1), and not the map the players currently see (unless MISTWARDEN_MCP_PLAYER_VISIBLE=1). Turning fog on starts with everything hidden. Changing width, height or gridSize changes the map-pixel frame that walls, lights and fog use.`, {
+  tool('update_map_settings', `Change a map's name, size, grid or settings, or pin it to the top of the Scenes panel. Only maps this server created (unless MISTWARDEN_MCP_ALLOW_ANY_EDIT=1), and not the map the players currently see (unless MISTWARDEN_MCP_PLAYER_VISIBLE=1). Turning fog on starts with everything hidden. Changing width, height or gridSize changes the map-pixel frame that walls, lights and fog use.`, {
     campaignId: campaignIdArg, mapId: mapIdArg,
     name: z.string().min(1).max(200).optional(),
     feetPerSquare: z.number().int().min(1).max(100).optional(),
@@ -330,16 +375,26 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     gridColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional().describe('Grid colour for everyone, as #rrggbb (default #000000; #ffffff for white).'),
     gridOpacity: z.number().min(0.1).max(1).optional().describe('How opaque the grid is, 0.1 to 1 (default 0.4).'),
     gridLineWidth: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional().describe('Grid line width on screen: 1 thin, 2 medium (default), 3 thick.'),
-  }, async ({ campaignId, mapId, ...changes }) => {
+    pinned: z.boolean().optional().describe('Pin the scene to the top of the GM\'s Scenes panel (true) or unpin it (false). At most 6 pinned per campaign; a template cannot be pinned.'),
+    nightPicturePath: z.string().nullable().optional().describe('A local picture under MISTWARDEN_MCP_FILE_ROOT to show instead of the map\'s picture while the time of day is a night period, exactly as many pixels wide and high as the map\'s stored picture; null removes the night picture.'),
+    ...folderArgs,
+  }, async ({ campaignId, mapId, nightPicturePath, ...changes }) => {
     const { campaign, manifest } = await campaignAsGm(ctx, campaignId);
     assertEditable(manifest, 'map', mapId, ctx.settings.allowAnyEdit);
     assertNotLive(ctx.settings, campaign.currentMapId, mapId);
-    const { map } = await ctx.api.json<{ map: MapRow }>('PUT', `/api/campaigns/${campaignId}/maps/${mapId}`, { json: changes });
+    let nightImageUrl: string | null | undefined = nightPicturePath === null ? null : undefined;
+    if (nightPicturePath) {
+      const { file, bytes } = await readLocal(ctx, nightPicturePath);
+      const asset = await uploadPicture(ctx, campaignId, 'MAP', `${path.basename(file, path.extname(file))} (night)`.slice(0, 200), file, bytes, pictureInfo(bytes).mime);
+      await manifest.add('asset', [asset.id]);
+      nightImageUrl = asset.id;
+    }
+    const { map } = await ctx.api.json<{ map: MapRow }>('PUT', `/api/campaigns/${campaignId}/maps/${mapId}`, { json: { ...changes, ...(nightImageUrl !== undefined ? { nightImageUrl } : {}) } });
     return {
       id: map.id, name: map.name, width: map.width, height: map.height, gridSize: map.gridSize, gridType: map.gridType ?? 'square',
       gridOffsetX: map.gridOffsetX ?? 0, gridOffsetY: map.gridOffsetY ?? 0,
       lightingEnabled: map.lightingEnabled, fogEnabled: map.fogEnabled, globalIllumination: map.globalIllumination, explorationEnabled: map.explorationEnabled, snapTokens: map.snapTokens ?? true,
-      gridLook: gridLookOf(map),
+      gridLook: gridLookOf(map), folder: map.folder ?? null, pinned: map.pinnedAt != null, hasNightPicture: map.nightImageUrl != null,
     };
   });
 
@@ -350,6 +405,7 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     fog: z.boolean().optional().describe('Copy the revealed fog squares (default true); without, the copy starts all hidden.'),
     drawings: z.boolean().optional().describe('Copy the drawings (default true).'),
     allowDuplicate: z.boolean().optional().describe('Allow a name already used by a map in this campaign.'),
+    ...folderArgs,
   };
   /** A copy by one of the map copy routes; it owns on the copy what it owned on the original, nothing else. */
   const copyScene = async ({ campaignId, mapId, allowDuplicate, ...options }: z.infer<z.ZodObject<typeof copyOptions>>, route: 'duplicate' | 'save-as-template' | 'create-from-template') => {
@@ -366,7 +422,7 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     if (before.length === after.length) {
       await manifest.add('token', after.filter((_, i) => manifest.has('token', inMap(mapId, before[i].id))).map((t) => inMap(map.id, t.id)));
     }
-    return { mapId: map.id, name: map.name, isTemplate: map.isTemplate ?? false, tokens: after.length, walls: (map.wallSegments ?? []).length, lights: (map.lights ?? []).length, current: false };
+    return { mapId: map.id, name: map.name, isTemplate: map.isTemplate ?? false, folder: map.folder ?? null, tokens: after.length, walls: (map.wallSegments ?? []).length, lights: (map.lights ?? []).length, current: false };
   };
 
   // Mistwarden, 2026-11-28: a copy is new and seen by nobody, so it needs no backup and may be made from any map, the one players see too.
@@ -459,6 +515,7 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     size: z.number().int().min(1).max(10).optional(),
     visible: z.boolean().optional(),
     darkvision: z.number().min(0).max(200).optional(),
+    visionEnabled: z.boolean().optional().describe('false: the token gives its controller no sight (a familiar, a mount, someone unconscious); it is still drawn.'),
     type: z.enum(['player', 'npc', 'object']).optional(),
     disposition: z.enum(['friendly', 'neutral', 'hostile']).nullable().optional(),
     controlledBy: z.string().uuid().nullable().optional(),
@@ -468,7 +525,7 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     ...tokenLook,
     hp: z.object({ current: z.number().int().min(0).max(99999).optional(), max: z.number().int().min(1).max(99999).optional(), temp: z.number().int().min(0).optional() })
       .nullable().optional().describe('Hit points; fields left out keep their value (a token without hit points needs max). null removes them.'),
-    conditions: z.array(z.string().min(1).max(100)).max(50).optional().describe('REPLACES the whole list of conditions.'),
+    conditions: z.array(z.string().min(1).max(100)).max(50).optional().describe('REPLACES the whole list of conditions. On a token linked to a 5E or Horror d100 character, the listed conditions (Exhausted is the exhaustion level) are written to its sheet and show on its other tokens.'),
     initiative: z.number().nullable().optional().describe('The initiative value kept on the token.'),
     rotation: z.number().min(0).max(360).optional().describe('Facing in degrees.'),
     light: z.object({
@@ -512,7 +569,7 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     const imageUrl = c.imagePath ? await uploadTokenPicture(manifest, campaignId, c.name ?? current.name, c.imagePath) : c.imageUrl;
     const baseLight = c.light ? { color: '#ffd9a0', enabled: true, ...c.light } : c.light === null ? null : current.light;
     const body: Record<string, unknown> = {
-      name: c.name, visible: c.visible, sightRadius: c.darkvision, type: c.type, disposition: c.disposition, controlledBy: c.controlledBy, notes: c.notes, mountedOn: c.mountedOn,
+      name: c.name, visible: c.visible, sightRadius: c.darkvision, visionEnabled: c.visionEnabled, type: c.type, disposition: c.disposition, controlledBy: c.controlledBy, notes: c.notes, mountedOn: c.mountedOn,
       icon: c.icon, nameHidden: c.nameHidden,
       size: c.size !== undefined ? { width: size, height: size } : undefined,
       position: c.x !== undefined && c.y !== undefined ? toCell(map, c.x, c.y, c.origin, size) : undefined,
@@ -692,28 +749,28 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
   // ---- Notes ----
 
   tool('create_note', 'Create a private note (only this account sees it) in Markdown: GM notes, NPC descriptions, read-aloud texts. Up to 120 characters of title, 100000 of content, 200 notes per campaign. Refuses a title already used by one of your notes unless allowDuplicate is true.', {
-    campaignId: campaignIdArg, title: z.string().min(1).max(120), markdown: z.string().max(100_000), allowDuplicate: z.boolean().optional(),
-  }, async ({ campaignId, title, markdown, allowDuplicate }) => {
+    campaignId: campaignIdArg, title: z.string().min(1).max(120), markdown: z.string().max(100_000), allowDuplicate: z.boolean().optional(), ...folderArgs,
+  }, async ({ campaignId, title, markdown, allowDuplicate, folder, position }) => {
     const { manifest } = await campaignAsGm(ctx, campaignId);
     const { notes } = await ctx.api.json<{ notes: Array<{ title: string }> }>('GET', `/api/campaigns/${campaignId}/notes`);
     assertNewName('note', title, notes.map((n) => n.title), allowDuplicate);
-    const { note } = await ctx.api.json<{ note: { id: string; title: string } }>('POST', `/api/campaigns/${campaignId}/notes`, { json: { title, content: markdown } });
+    const { note } = await ctx.api.json<{ note: { id: string; title: string; folder?: string | null } }>('POST', `/api/campaigns/${campaignId}/notes`, { json: { title, content: markdown, folder, position } });
     await manifest.add('note', [note.id]);
-    return { noteId: note.id, title: note.title };
+    return { noteId: note.id, title: note.title, folder: note.folder ?? null };
   });
 
-  tool('update_note', 'Change the title or content of a note this server created. markdown REPLACES the whole content (read it first with get_note to append).', {
-    campaignId: campaignIdArg, noteId: id('Note id.'), title: z.string().min(1).max(120).optional(), markdown: z.string().max(100_000).optional(),
-  }, async ({ campaignId, noteId, title, markdown }) => {
+  tool('update_note', 'Change the title, content, folder or place of a note this server created. markdown REPLACES the whole content (read it first with get_note to append).', {
+    campaignId: campaignIdArg, noteId: id('Note id.'), title: z.string().min(1).max(120).optional(), markdown: z.string().max(100_000).optional(), ...folderArgs,
+  }, async ({ campaignId, noteId, title, markdown, folder, position }) => {
     const { manifest } = await campaignAsGm(ctx, campaignId);
     assertEditable(manifest, 'note', noteId, ctx.settings.allowAnyEdit);
-    const { note } = await ctx.api.json<{ note: { id: string; title: string; updatedAt: string } }>('PUT', `/api/campaigns/${campaignId}/notes/${noteId}`, { json: { title, content: markdown } });
-    return { noteId: note.id, title: note.title, updatedAt: note.updatedAt };
+    const { note } = await ctx.api.json<{ note: { id: string; title: string; updatedAt: string; folder?: string | null } }>('PUT', `/api/campaigns/${campaignId}/notes/${noteId}`, { json: { title, content: markdown, folder, position } });
+    return { noteId: note.id, title: note.title, updatedAt: note.updatedAt, folder: note.folder ?? null };
   });
 
   // ---- Gallery ----
 
-  tool('add_gallery_picture', 'Add a local picture (under MISTWARDEN_MCP_FILE_ROOT) to the campaign gallery, NOT shown to players. Pictures over 4096 px on a side are shrunk by the server. Refuses a name already in the gallery unless allowDuplicate is true.', {
+  tool('add_gallery_picture', 'Add a local picture (under MISTWARDEN_MCP_FILE_ROOT) to the campaign gallery, NOT shown to players. Pictures larger than the MAP_PICTURE_MAX_SIDE setting of the server (4096 px by default) on a side are shrunk by it. Refuses a name already in the gallery unless allowDuplicate is true.', {
     campaignId: campaignIdArg, path: z.string(), name: z.string().min(1).max(120), folder: z.string().max(80).optional(), allowDuplicate: z.boolean().optional(),
   }, async (a) => {
     const { manifest } = await campaignAsGm(ctx, a.campaignId);
@@ -756,8 +813,29 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     const { manifest } = await campaignAsGm(ctx, campaignId);
     const map = await getMap(ctx, campaignId, mapId);
     const needle = name?.toLocaleLowerCase();
-    return (map.tokens ?? []).filter((t) => !needle || t.name.toLocaleLowerCase().includes(needle)).map((t) => tokenDetail(t, map, manifest));
+    const tokens = (map.tokens ?? []).filter((t) => !needle || t.name.toLocaleLowerCase().includes(needle));
+    // Each picture's framing, 100 ids a request as the server takes them.
+    const ids = [...new Set(tokens.map((t) => pictureAssetId(t.imageUrl)).filter((i): i is string => i !== null))];
+    const framings: Record<string, Framing> = {};
+    for (let i = 0; i < ids.length; i += 100) {
+      const q = new URLSearchParams({ ids: ids.slice(i, i + 100).join(',') });
+      Object.assign(framings, (await ctx.api.json<{ framings: Record<string, Framing> }>('GET', `/api/assets/framing?${q}`)).framings);
+    }
+    return tokens.map((t) => {
+      const assetId = pictureAssetId(t.imageUrl);
+      return { ...tokenDetail(t, map, manifest), picture: assetId ? { assetId, ...(framings[assetId] ?? { focusX: 0.5, focusY: 0.5, zoom: 1 }) } : null };
+    });
   }, true);
+
+  tool('set_token_framing', 'Set how a token picture sits in its circle wherever it is drawn (the map, the token card, the party and initiative lists, the libraries), for every token using the picture: focusX and focusY (0 to 1) are the point of the picture kept in place (0.5, 0.5 centres it; 0 is the left or top edge), zoom is 1 (the whole picture) to 4. focusX/focusY change nothing at zoom 1. Open tables redraw it at once. The server allows the picture\'s owner, its campaign\'s GM or an admin. The assetId is picture.assetId from list_tokens.', {
+    assetId: id('The token picture\'s asset id (picture.assetId from list_tokens).'),
+    focusX: z.number().min(0).max(1).describe('0 (left edge) to 1 (right edge).'),
+    focusY: z.number().min(0).max(1).describe('0 (top edge) to 1 (bottom edge).'),
+    zoom: z.number().min(1).max(4).describe('1 shows the whole picture; 2 shows half its width.'),
+  }, async ({ assetId, focusX, focusY, zoom }) => {
+    const { asset } = await ctx.api.json<{ asset: { id: string; name: string } & Framing }>('PATCH', `/api/assets/${assetId}/framing`, { json: { focusX, focusY, zoom } });
+    return { assetId: asset.id, name: asset.name, focusX: asset.focusX, focusY: asset.focusY, zoom: asset.zoom };
+  });
 
   // ---- Creatures and spells ----
 
@@ -841,6 +919,47 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     await campaignAsGm(ctx, campaignId);
     return ctx.api.json('GET', `/api/campaigns/${campaignId}/spells/${spellId}`);
   }, true);
+
+  interface Item { id: string; name: string; source: string; kind: string; subtype: string | null; rarity: string | null; costCp: number | null; weightLb: number | null; requiresAttunement: boolean; hidden: boolean; baseItemId: string | null }
+
+  tool('search_items', 'Search the items this campaign may use (the instance\'s, imported ones included, and the campaign\'s own; a campaign\'s override listed in place of the item it changes), filtered here by name, kind and rarity: id, name, source, kind, subtype, rarity (null for a mundane item), cost in copper (costCp; a 5E sheet\'s value is costCp / 100 gp), weight, attunement, hidden.', {
+    campaignId: campaignIdArg,
+    query: z.string().max(200).optional().describe('Part of the name.'),
+    kind: z.string().max(20).optional().describe('weapon, armor, shield, gear, tool, mount, vehicle, trade, wondrous, potion, ring, rod, scroll, staff or wand.'),
+    rarity: z.string().max(20).optional().describe('common, uncommon, rare, very rare, legendary, artifact or varies.'),
+    limit: z.number().int().min(1).max(200).optional().describe('Default 50.'),
+  }, async ({ campaignId, query, kind, rarity, limit }) => {
+    await campaignAsGm(ctx, campaignId);
+    const needle = query?.toLocaleLowerCase();
+    const { items } = await ctx.api.json<{ items: Item[] }>('GET', `/api/campaigns/${campaignId}/items`);
+    const found = items.filter((i) => (!needle || i.name.toLocaleLowerCase().includes(needle)) && (!kind || i.kind === kind) && (!rarity || i.rarity === rarity));
+    return {
+      total: found.length,
+      items: found.slice(0, limit ?? 50).map((i) => ({
+        id: i.id, name: i.name, source: i.source, kind: i.kind, subtype: i.subtype, rarity: i.rarity, costCp: i.costCp, weightLb: i.weightLb,
+        requiresAttunement: i.requiresAttunement, hidden: i.hidden, overrides: i.baseItemId,
+      })),
+    };
+  }, true);
+
+  tool('get_item', 'One item in full, with its description. An instance item the campaign overrides answers as its override.', { campaignId: campaignIdArg, itemId: id('Item id (from search_items).') }, async ({ campaignId, itemId }) => {
+    await campaignAsGm(ctx, campaignId);
+    return ctx.api.json('GET', `/api/campaigns/${campaignId}/items/${itemId}`);
+  }, true);
+
+  tool('give_item', 'Give a 5E character of the campaign an item from the library: a new inventory row copied from it, or more of one the character holds already. A hidden item becomes visible to that character\'s player. Players see the change at once; an editor open on the sheet must reload. Needs MISTWARDEN_MCP_COGM=1.', {
+    campaignId: campaignIdArg, characterId: id('Character id (from list_characters).'), itemId: id('Item id (from search_items).'),
+    quantity: z.number().int().min(1).max(10_000).optional().describe('Default 1.'),
+  }, async ({ campaignId, characterId, itemId, quantity }) => {
+    await campaignAsGm(ctx, campaignId);
+    if (!ctx.settings.coGm) throw new GuardError('Refused: giving items changes a player\'s sheet at the table. Start the server with MISTWARDEN_MCP_COGM=1.');
+    assertUuid(characterId, 'characterId');
+    assertUuid(itemId, 'itemId');
+    const { character: _sheet, ...given } = await ctx.api.json<Record<string, unknown>>('POST', `/api/campaigns/${campaignId}/characters/${characterId}/inventory`, {
+      json: { itemId, quantity: quantity ?? 1 },
+    });
+    return given;
+  });
 
   // ---- Spell areas (game state) ----
 
@@ -954,6 +1073,8 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     secret: z.boolean().optional().describe('Default false.'),
     purpose: z.string().max(200).optional().describe('What the roll is for, shown with it.'),
     characterName: z.string().max(200).optional().describe('Who rolls, shown with it.'),
+    kind: z.enum(['attack', 'save', 'check', 'damage', 'initiative', 'hitdie', 'custom']).optional().describe('What the roll is, for the dice log\'s colour and word.'),
+    label: z.string().max(300).optional().describe('What it is for without the kind word, e.g. "Longsword".'),
   }, async ({ campaignId, ...roll }) => {
     await campaignAsGm(ctx, campaignId);
     if (!roll.secret) assertTableAction(ctx.settings, 'a public roll');
@@ -979,6 +1100,11 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
   tool('get_initiative', 'The initiative order as the GM sees it: round, whose turn, each combatant with its token.', { campaignId: campaignIdArg }, async ({ campaignId }) => {
     await campaignAsGm(ctx, campaignId);
     return (await ctx.api.json<{ state: unknown }>('GET', `/api/campaigns/${campaignId}/initiative`)).state;
+  }, true);
+
+  tool('get_music_queue', 'What the table\'s music plays now and the queue after it (titles, YouTube ids, who added each), the playlist it goes back to, and whether players may add.', { campaignId: campaignIdArg }, async ({ campaignId }) => {
+    await campaignAsGm(ctx, campaignId);
+    return (await ctx.api.json<{ state: unknown }>('GET', `/api/campaigns/${campaignId}/atmosphere/queue`)).state;
   }, true);
 
   tool('list_sessions', 'The campaign\'s sessions, newest first (up to 50), with their recaps; one without endedAt is still open (running or paused, see the campaign status).', { campaignId: campaignIdArg }, async ({ campaignId }) => {
@@ -1039,7 +1165,7 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
       tokenIds: z.array(z.string().min(1).max(100)).min(1).max(200),
     }, async (a) => (await put(`${c(a)}/initiative/order`, { tokenIds: a.tokenIds })).state);
 
-    table('set_vibe', 'Switch the time of day (vibe period) by name: its colour and track reach every member, and the chat gets a note.', { period: z.string().min(1).max(100) }, async (a) =>
+    table('set_vibe', 'Switch the time of day (vibe period) by name: its colour reaches every member and the chat gets a note. Music and a mood in force are left alone.', { period: z.string().min(1).max(100) }, async (a) =>
       put(`${c(a)}/vibe/current`, { period: a.period }));
     table('set_atmosphere', 'Set the weather over the map (effect, null clears it) and/or the ambient track (audioAssetId of an audio asset, null stops it).', {
       effect: z.string().max(50).nullable().optional().describe('A weather effect name; the server lists the allowed ones when refusing.'),
@@ -1051,11 +1177,18 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
       if (a.audioAssetId !== undefined) Object.assign(out, await put(`${c(a)}/atmosphere/audio`, { assetId: a.audioAssetId, volume: a.volume, loop: a.loop }));
       return out;
     });
-    table('update_campaign', 'Change the campaign\'s name, description, status (PREPARATION, COMPLETED or ARCHIVED, between sessions only), whether players may draw, whether a token placed from a creature takes the stat block\'s size (useCreatureSize; off means 1x1), the chat cooldown, or the vibe settings (vibeSettings REPLACES the periods: read them first).', {
+    table('queue_music', 'Add to the music queue, which plays before the playlist: an audio asset (audioAssetId) or a YouTube video id (videoId, with a title; only where the server has YouTube on). at "next" plays it after the current item, "end" (default) last; it never cuts what plays: with nothing playing it starts at once, else the queue follows the current track and the playlist goes on after the queue.', {
+      audioAssetId: z.string().uuid().optional(), videoId: z.string().regex(/^[A-Za-z0-9_-]{11}$/).optional(), title: z.string().max(200).optional(),
+      at: z.enum(['next', 'end']).optional(),
+    }, async (a) => {
+      if ((a.audioAssetId === undefined) === (a.videoId === undefined)) throw new GuardError('Give audioAssetId or videoId, one of them.');
+      return (await post(`${c(a)}/atmosphere/queue`, { assetId: a.audioAssetId, videoId: a.videoId, title: a.title, at: a.at })).state;
+    });
+    table('update_campaign', 'Change the campaign\'s name, description, status (PREPARATION, COMPLETED or ARCHIVED, between sessions only), whether players may draw, whether a token placed from a creature takes the stat block\'s size (useCreatureSize; off means 1x1), the chat cooldown, or the time-of-day settings (vibeSettings REPLACES the periods: read them first; a period\'s audio is kept but never played).', {
       name: z.string().min(1).max(200).optional(), description: z.string().max(5000).nullable().optional(),
       status: z.enum(['PREPARATION', 'COMPLETED', 'ARCHIVED']).optional(), playersMayDraw: z.boolean().optional(), useCreatureSize: z.boolean().optional(),
       chatCooldownEnabled: z.boolean().optional(), chatCooldownSeconds: z.number().int().min(1).max(300).optional(),
-      vibeSettings: z.object({ enabled: z.boolean().optional(), periods: z.array(z.object({ name: z.string(), hue: z.string(), filter: z.string(), audio: z.string().nullable().optional() })).min(1) }).passthrough().optional(),
+      vibeSettings: z.object({ enabled: z.boolean().optional(), periods: z.array(z.object({ name: z.string(), hue: z.string(), filter: z.string(), audio: z.string().nullable().optional(), picture: z.enum(['day', 'night']).optional().describe('Which picture the period shows: a map\'s night picture (where it has one; else its picture under this period\'s tint) or its picture. Left out: night for a period named "night", day otherwise.'), lightsDecide: z.boolean().optional().describe('While this period is in force, Global light is off on every scene, so only lights and darkvision decide what players see (only on scenes with dynamic lighting). Left out: off, whatever the name.') })).min(1) }).passthrough().optional(),
     }, async ({ campaignId, name, description, status, playersMayDraw, useCreatureSize, chatCooldownEnabled, chatCooldownSeconds, vibeSettings }) => {
       // Only these fields: no game system, no spirit layer, nothing about members.
       const { campaign } = await put(`/api/campaigns/${campaignId}`, { name, description, status, playersMayDraw, useCreatureSize, chatCooldownEnabled, chatCooldownSeconds, vibeSettings });
@@ -1160,8 +1293,20 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     json: { markdown: await importBody(a.path), sourceTag: a.sourceTag, dryRun: a.dryRun ?? true },
   })));
 
-  for (const [name, route, what] of [['delete_imported_creatures', '/api/creatures/imported/', 'creatures'], ['delete_imported_spells', '/api/spells/imported/', 'spells']] as const) {
-    tool(name, `Delete every ${what} imported under a sourceTag. Cannot be undone; needs confirm: true. ${INSTANCE}`, {
+  tool('import_items_markdown', `Import items from a Markdown file under MISTWARDEN_MCP_FILE_ROOT into the instance's items, under a sourceTag: equipment tables (a name and a Cost column) and magic item entries (a heading, then a type line such as "Wondrous item, rare (requires attunement)"). DRY RUN by default (dryRun: true): answers what would be imported, updated, left unchanged, skipped and refused; call again with dryRun: false to write. ${INSTANCE}`, {
+    path: z.string().max(1000), sourceTag, dryRun: z.boolean().optional().describe('Default true.'),
+    stopAtHeadings: z.array(z.string().min(1).max(200)).max(50).optional()
+      .describe('Headings (text, any case) where an item\'s text ends, e.g. the title of a section of rules that follows the last item of a list. Use it when the dry run warns that an item runs over headings.'),
+  }, async (a) => importReport(await ctx.api.json('POST', '/api/items/import-markdown', {
+    json: { markdown: await importBody(a.path), sourceTag: a.sourceTag, dryRun: a.dryRun ?? true, stopAtHeadings: a.stopAtHeadings },
+  })));
+
+  for (const [name, route, what, more] of [
+    ['delete_imported_creatures', '/api/creatures/imported/', 'creatures', ''],
+    ['delete_imported_spells', '/api/spells/imported/', 'spells', ''],
+    ['delete_imported_items', '/api/items/imported/', 'items', ' Campaigns\' overrides of them stay, as items of their own.'],
+  ] as const) {
+    tool(name, `Delete every ${what} imported under a sourceTag. Cannot be undone; needs confirm: true.${more} ${INSTANCE}`, {
       sourceTag, confirm: z.literal(true).describe('Must be true.'),
     }, async (a) => ctx.api.json('DELETE', `${route}${a.sourceTag}`));
   }

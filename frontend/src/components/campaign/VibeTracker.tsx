@@ -1,6 +1,5 @@
 /**
- * Vibe Tracker
- * Vibe Tracker Details
+ * Time of Day (the vibe tracker; code, data and events keep the vibe name)
  *
  * Displays the current time-of-day period and lets the GM switch between periods.
  * All users see the current period indicator; only the GM can change it or configure periods.
@@ -12,6 +11,7 @@ import { Settings, Sun, Moon, Sunset, Sunrise, Clock } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import ConfigureVibeModal from '@/components/campaign/ConfigureVibeModal';
+import { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
 
 // ============================================
 // Period icon helper
@@ -70,7 +70,7 @@ export default function VibeTracker() {
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Sun className="w-4 h-4 text-accent-ink" />
-            <h3 className="text-sm font-semibold text-brand-ink">Vibe Tracker</h3>
+            <h3 className="text-sm font-semibold text-brand-ink">Time of Day</h3>
           </div>
 
           {userRole === 'GM' && (
@@ -101,7 +101,7 @@ export default function VibeTracker() {
           ) : (
             <div className="flex items-center gap-2 text-warm-gray">
               <Clock className="w-4 h-4" />
-              <span className="text-sm italic">No vibe set</span>
+              <span className="text-sm italic">No time of day set</span>
             </div>
           )}
         </div>
@@ -109,14 +109,14 @@ export default function VibeTracker() {
         {/* With the tracker off, saving the period editor turns it on. */}
         {userRole === 'GM' && !vibeEnabled && (
           <p className="text-xs text-warm-gray">
-            The vibe tracker is off for this campaign. Open the period editor
+            Time of Day is off for this campaign. Open the period editor
             with the gear above and save its periods to turn it on.
           </p>
         )}
 
         {/* Period Selection Grid — GM only, while the tracker is on */}
         {userRole === 'GM' && vibeEnabled && periods.length > 0 && (
-          <div className="grid grid-cols-2 gap-2">
+          <div className={`grid grid-cols-2 ${SEGMENT_TRACK}`}>
             {periods.map((period) => {
               const isActive = currentVibe === period.name;
               return (
@@ -124,22 +124,15 @@ export default function VibeTracker() {
                   key={period.name}
                   onClick={() => handleChangePeriod(period.name)}
                   disabled={isSwitching}
-                  title={`Set vibe to ${period.name}`}
-                  className={`
-                    touch-target flex items-center gap-2 px-3 py-2 rounded-lg border text-left
-                    transition-all duration-200 text-sm
-                    ${isActive
-                      ? 'border-moss-green bg-moss-green/10 text-brand-ink font-semibold ring-1 ring-moss-green/30'
-                      : 'border-moss-green/20 bg-parchment/40 text-stone-gray hover:bg-parchment/80 hover:border-moss-green/40'
-                    }
-                    disabled:opacity-50 disabled:cursor-not-allowed
-                  `}
+                  title={`Set time of day to ${period.name}`}
+                  aria-pressed={isActive}
+                  className={`${SEGMENT_BUTTON} ${isActive ? SEGMENT_ON : SEGMENT_OFF}`}
                 >
                   <div
                     className="w-3.5 h-3.5 rounded-full shrink-0 ring-1 ring-ink/40"
                     style={{ backgroundColor: period.hue }}
                   />
-                  <span className="capitalize truncate">{period.name}</span>
+                  <span className="min-w-0 flex-1 text-left capitalize truncate">{period.name}</span>
                   {isActive && (
                     <span className="ml-auto w-1.5 h-1.5 rounded-full bg-moss-green shrink-0" />
                   )}

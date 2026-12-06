@@ -25,8 +25,9 @@ import { PAINT_COLOURS, pickedColour } from './map/paint/paintColours';
 import { DrawnPictureRefused, uploadDrawnPicture } from '@/services/drawnPicture';
 import MapGridPreview from './MapGridPreview';
 import MapDimensionField from './MapDimensionField';
-import ChoiceSegments from '@/components/ui/ChoiceSegments';
+import ChoiceSegments, { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
 import MapGridShapeFields from './MapGridShapeFields';
+import { RADIO_MARK } from '@/components/ui/CheckChip';
 import type { GridType } from '@/utils/tokenCentre';
 
 interface CreateMapModalProps {
@@ -65,6 +66,7 @@ export default function CreateMapModal({
   // Asset selection
   const [mapAssetId, setMapAssetId] = useState<string | null>(null);
   const [spiritAssetId, setSpiritAssetId] = useState<string | null>(null);
+  const [nightAssetId, setNightAssetId] = useState<string | null>(null);
 
   // Map metadata
   const [name, setName] = useState('');
@@ -102,6 +104,7 @@ export default function CreateMapModal({
       setBackground(DRAWN_MAP_BACKGROUND);
       setMapAssetId(null);
       setSpiritAssetId(null);
+      setNightAssetId(null);
       setName('');
       setWidth(20);
       setHeight(20);
@@ -240,6 +243,7 @@ export default function CreateMapModal({
         // A hex map always snaps; the server keeps it so whatever is sent.
         snapTokens: gridType === 'square' ? snapTokens : true,
         ...(spiritAssetId ? { spiritLayerUrl: spiritAssetId } : {}),
+        ...(nightAssetId ? { nightImageUrl: nightAssetId } : {}),
       };
       const map = await mapService.createMap(campaignId, data);
       onCreated(map);
@@ -294,18 +298,14 @@ export default function CreateMapModal({
               )}
 
               {/* A picture, or a map drawn here, unless chosen before. */}
-              {!start && <div role="group" aria-label="How to make the map" className="flex gap-2 flex-wrap">
+              {!start && <div role="group" aria-label="How to make the map" className={`grid grid-cols-2 ${SEGMENT_TRACK}`}>
                 {([['picture', 'Use a picture'], ['drawing', 'Draw a map']] as const).map(([way, label]) => (
                   <button
                     key={way}
                     type="button"
                     aria-pressed={making === way}
                     onClick={() => setMaking(way)}
-                    className={`touch-target px-3 py-1.5 rounded-lg text-sm transition-colors border ${
-                      making === way
-                        ? 'bg-moss-green text-brand-text border-moss-green'
-                        : 'bg-paper-white text-stone-gray border-moss-green/30 hover:border-moss-green/60'
-                    }`}
+                    className={`${SEGMENT_BUTTON} ${making === way ? SEGMENT_ON : SEGMENT_OFF}`}
                   >
                     {label}
                   </button>
@@ -338,6 +338,20 @@ export default function CreateMapModal({
                 onSelect={handleSpiritAssetSelect}
                 campaignOption={campaignId}
               />
+
+              {/* Night picture, uploaded the same way */}
+              <div>
+                <AssetPicker
+                  label="Night Picture (optional)"
+                  type={AssetType.MAP}
+                  searchPlaceholder="Search maps..."
+                  emptyMessage="No map assets found. Upload a map image to get started."
+                  selectedAssetId={nightAssetId}
+                  onSelect={(asset) => setNightAssetId(asset?.id ?? null)}
+                  campaignOption={campaignId}
+                />
+                <p className="mt-1 text-xs text-ink-muted">Shown instead of the map image while the time of day is a night period. It must be exactly as many pixels wide and high as the map image.</p>
+              </div>
               </>)}
 
               {/* Map Name */}
@@ -350,7 +364,7 @@ export default function CreateMapModal({
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="e.g. Tavern Interior, World Map..."
-                  className="input-cozy"
+                  className="input-field"
                   maxLength={100}
                 />
               </div>
@@ -477,32 +491,20 @@ export default function CreateMapModal({
                     {/* Grid Scale */}
                     <div>
                       <label className="block text-xs font-medium text-stone-gray mb-2">Grid Scale</label>
-                      <div className="flex gap-2 flex-wrap">
-                        {(['5', '10'] as const).map((v) => (
-                          <button
-                            key={v}
-                            type="button"
-                            onClick={() => setFeetPreset(v)}
-                            className={`min-h-10 pointer-coarse:min-h-11 px-3 py-1.5 rounded-lg text-sm transition-colors border ${
-                              feetPreset === v
-                                ? 'bg-moss-green text-brand-text border-moss-green'
-                                : 'bg-paper-white text-stone-gray border-moss-green/30 hover:border-moss-green/60'
-                            }`}
-                          >
-                            {v} ft
-                          </button>
-                        ))}
-                        <button
-                          type="button"
-                          onClick={() => setFeetPreset('custom')}
-                          className={`min-h-10 pointer-coarse:min-h-11 px-3 py-1.5 rounded-lg text-sm transition-colors border ${
-                            feetPreset === 'custom'
-                              ? 'bg-moss-green text-brand-text border-moss-green'
-                              : 'bg-paper-white text-stone-gray border-moss-green/30 hover:border-moss-green/60'
-                          }`}
-                        >
-                          Custom
-                        </button>
+                      <div className="flex gap-2 items-center">
+                        <div role="group" aria-label="Grid Scale" className={`grid flex-1 grid-cols-3 ${SEGMENT_TRACK}`}>
+                          {(['5', '10', 'custom'] as const).map((v) => (
+                            <button
+                              key={v}
+                              type="button"
+                              aria-pressed={feetPreset === v}
+                              onClick={() => setFeetPreset(v)}
+                              className={`${SEGMENT_BUTTON} ${feetPreset === v ? SEGMENT_ON : SEGMENT_OFF}`}
+                            >
+                              {v === 'custom' ? 'Custom' : `${v} ft`}
+                            </button>
+                          ))}
+                        </div>
                         {feetPreset === 'custom' && (
                           <input
                             type="number"
@@ -510,7 +512,7 @@ export default function CreateMapModal({
                             onChange={(e) => setFeetCustom(feetPerSquareWithinLimits(e.target.value))}
                             min={MAP_LIMITS.minFeetPerSquare}
                             max={MAP_LIMITS.maxFeetPerSquare}
-                            className="input-cozy w-20"
+                            className="input-field w-20"
                             placeholder="ft"
                           />
                         )}
@@ -523,15 +525,16 @@ export default function CreateMapModal({
                     <div>
                       <label className="block text-xs font-medium text-stone-gray mb-2">Diagonal Movement</label>
                       <div className="space-y-2">
-                        <label className="touch-target flex items-start gap-3 cursor-pointer group">
+                        <label className="touch-target flex items-start gap-3 cursor-pointer group group/mark">
                           <input
                             type="radio"
                             name="diagonalRule-create"
                             value="flat"
                             checked={diagonalRule === 'flat'}
                             onChange={() => setDiagonalRule('flat')}
-                            className="mt-0.5 accent-moss-green"
+                            className="sr-only"
                           />
+                          <span aria-hidden="true" className={`mt-0.5 ${RADIO_MARK}`} />
                           <div className="flex-1">
                             <span className="text-sm text-stone-gray group-hover:text-brand-ink transition-colors">
                               Flat — every square costs the same
@@ -539,15 +542,16 @@ export default function CreateMapModal({
                             <p className="text-xs text-stone-gray">{GAME_SYSTEM_SHORT_LABELS[GameSystem.FIFTH_EDITION]} default</p>
                           </div>
                         </label>
-                        <label className="touch-target flex items-start gap-3 cursor-pointer group">
+                        <label className="touch-target flex items-start gap-3 cursor-pointer group group/mark">
                           <input
                             type="radio"
                             name="diagonalRule-create"
                             value="alternating"
                             checked={diagonalRule === 'alternating'}
                             onChange={() => setDiagonalRule('alternating')}
-                            className="mt-0.5 accent-moss-green"
+                            className="sr-only"
                           />
+                          <span aria-hidden="true" className={`mt-0.5 ${RADIO_MARK}`} />
                           <div className="flex-1">
                             {/* At the Grid Scale chosen: 10/20/10/20 ft on 10 ft squares. */}
                             <span className="text-sm text-stone-gray group-hover:text-brand-ink transition-colors">

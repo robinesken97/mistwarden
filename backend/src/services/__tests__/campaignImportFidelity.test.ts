@@ -195,6 +195,48 @@ describe('a campaign exported and imported again', () => {
   }, 60_000);
 });
 
+describe('a map with a night picture, exported and imported again', () => {
+  it('comes back with a copy of its night picture, and the periods with their pictures and lights decide', async () => {
+    const source = await createTestCampaign(userId, { name: 'Night round trip' });
+    await prisma.campaignMembership.create({ data: { userId, campaignId: source.id, role: 'GM', characterIds: [] } });
+    await prisma.campaign.update({
+      where: { id: source.id },
+      data: { vibeSettings: { enabled: true, periods: [{ name: 'day', hue: '#FFFFFF', filter: '', audio: null, picture: 'day' }, { name: 'moonlit', hue: '#1A1A2E', filter: '', audio: null, picture: 'night', lightsDecide: true }] } },
+    });
+    fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+    const asset = async (label: string) => {
+      const file = path.join(UPLOAD_DIR, `${label}.png`);
+      fs.writeFileSync(file, PNG);
+      return prisma.asset.create({
+        data: { type: 'MAP', scope: 'CAMPAIGN', campaignId: source.id, uploadedById: userId, filename: `${label}.png`, originalName: `${label}.png`, mimeType: 'image/png', fileSize: PNG.length, filePath: file, name: label },
+      });
+    };
+    const [day, night] = [await asset('yard-day'), await asset('yard-night')];
+    await prisma.map.create({
+      data: {
+        campaignId: source.id, name: 'Yard', imageUrl: `/api/assets/maps/${day.id}`, baseLayerUrl: `/api/assets/maps/${day.id}`,
+        nightImageUrl: `/api/assets/maps/${night.id}`, width: 4, height: 4, gridSize: 50, tokens: [], annotations: [],
+      },
+    });
+
+    const file = path.join(SCRATCH, 'night.cozyvtt');
+    const prepared = await prepareCampaignExport(source.id, { userId, isAdmin: false });
+    await prepared.writeTo(fs.createWriteStream(file));
+    const result = await importCampaign(file, userId);
+
+    const [map] = await importedMaps(result.campaignId);
+    const copy = map.nightImageUrl?.match(/^\/api\/assets\/maps\/([0-9a-f-]+)$/)?.[1];
+    expect(copy).toBeDefined();
+    expect(copy).not.toBe(night.id);
+    expect(map.imageUrl).not.toBe(map.nightImageUrl);
+    expect(await prisma.asset.findUnique({ where: { id: copy }, select: { campaignId: true, type: true } })).toEqual({ campaignId: result.campaignId, type: 'MAP' });
+    const imported = await prisma.campaign.findUniqueOrThrow({ where: { id: result.campaignId }, select: { vibeSettings: true } });
+    const periods = (imported.vibeSettings as { periods: Array<{ picture?: string; lightsDecide?: boolean }> }).periods;
+    expect(periods.map((p) => p.picture)).toEqual(['day', 'night']);
+    expect(periods.map((p) => p.lightsDecide)).toEqual([undefined, true]);
+  });
+});
+
 // ── Archives as other versions wrote them, or as anyone could ─────────────
 
 const PICTURE_ID = '66666666-6666-4666-8666-666666666666';

@@ -18,6 +18,7 @@ import { facing } from '@/utils/tokenRotation';
 import type { TokenIcon } from '@/utils/tokenIcons';
 import { tokenIcon } from '../tokenSymbols';
 import { drawHpBar, drawNamePlate, hpBarHeight, NAME_PLATE_MIN_TOKEN_PX, UNDER_TOKEN_GAP, type TokenNameMode } from '../namePlates';
+import { framingSourceRect, isDefaultFraming, type Framing } from '@/utils/framing';
 
 /** How much of its opacity a token at zero hit points keeps. */
 export const DOWNED_TOKEN_ALPHA = 0.45;
@@ -90,6 +91,8 @@ export interface TokenDrawState {
   nameMode: TokenNameMode;
   /** This device's choice: the current and maximum HP written in the bar (map/namePlates.ts). */
   hpNumbers: boolean;
+  /** A token picture's framing by its address (hooks/useAssetFraming.ts); the whole picture when none. */
+  framingFor?: (address: string | null | undefined) => Framing | undefined;
 }
 
 // ── Turn highlight ──────────────────────────────────────────────────────────
@@ -140,6 +143,11 @@ export const SELECT_RING_GAP = 23;
 export const HIDDEN_TOKEN_ALPHA = 0.75;
 /** The hidden token's dashed ring, this many screen pixels out from the token. */
 const HIDDEN_RING_GAP = 4;
+/**
+ * The cross over a token that is down: a light core over a dark casing, in
+ * screen pixels, so it reads on any picture and stays calm beside the rings.
+ */
+export const DOWN_MARKER_STROKES = [['rgba(20, 16, 28, 0.8)', 4], ['rgba(244, 240, 232, 0.9)', 2]] as const;
 const SELECT_RING_CASING_WIDTH = 4;
 const SELECT_RING_CORE_WIDTH = 2;
 const SELECT_RING_DASH = [7, 4];
@@ -174,6 +182,23 @@ function traceTokenOutline(
 }
 
 type TokenGeometry = { tokenX: number; tokenY: number; tokenWidth: number; tokenHeight: number; centerX: number; centerY: number; radius: number };
+
+/** A cross across the middle of a token that is down, half its width. */
+function drawDownMarker(ctx: CanvasRenderingContext2D, zoom: number, geom: TokenGeometry): void {
+  const arm = Math.min(geom.tokenWidth, geom.tokenHeight) / 4;
+  ctx.lineCap = 'round';
+  for (const [colour, width] of DOWN_MARKER_STROKES) {
+    ctx.strokeStyle = colour;
+    ctx.lineWidth = width / zoom;
+    ctx.beginPath();
+    ctx.moveTo(geom.centerX - arm, geom.centerY - arm);
+    ctx.lineTo(geom.centerX + arm, geom.centerY + arm);
+    ctx.moveTo(geom.centerX + arm, geom.centerY - arm);
+    ctx.lineTo(geom.centerX - arm, geom.centerY + arm);
+    ctx.stroke();
+  }
+  ctx.lineCap = 'butt';
+}
 
 /** The selection ring around a token's outline, dashed, in screen pixels at any zoom. */
 function drawSelectionRing(ctx: CanvasRenderingContext2D, displayMode: string, zoom: number, geom: TokenGeometry): void {
@@ -210,6 +235,24 @@ export function cachedTokenImage(
   images: ReadonlyMap<string, HTMLImageElement>
 ): HTMLImageElement | undefined {
   return token.imageUrl ? images.get(token.id) : undefined;
+}
+
+/**
+ * A token's picture in its box, cut as its framing says (utils/framing.ts):
+ * the same image, only a part of it drawn, so no picture is made for it.
+ */
+function drawFramedPicture(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  framing: Framing | undefined,
+  x: number, y: number, w: number, h: number
+): void {
+  if (isDefaultFraming(framing)) {
+    ctx.drawImage(img, x, y, w, h);
+    return;
+  }
+  const r = framingSourceRect(framing, img.naturalWidth, img.naturalHeight);
+  ctx.drawImage(img, r.sx, r.sy, r.sw, r.sh, x, y, w, h);
 }
 
 /** Turn what is drawn next to face `rotation` degrees, about a centre point. */
@@ -366,7 +409,8 @@ export function drawTokens(
     // movement allows, since a downed token no longer holds its square.
     // Multiplied in rather than assigned, so a hidden or spirit-layer token
     // keeps its own reduction as well.
-    if (isTokenDowned(token, state.characterHpCache)) {
+    const downed = isTokenDowned(token, state.characterHpCache);
+    if (downed) {
       ctx.globalAlpha *= DOWNED_TOKEN_ALPHA;
     }
     if (heldHere || state.heldFaded?.has(token.id)) ctx.globalAlpha *= HELD_TOKEN_ALPHA;
@@ -388,13 +432,13 @@ export function drawTokens(
           ctx.rect(tokenX, tokenY, tokenWidth, tokenHeight);
         }
         ctx.clip();
-        ctx.drawImage(tokenImg, tokenX, tokenY, tokenWidth, tokenHeight);
+        drawFramedPicture(ctx, tokenImg, state.framingFor?.(token.imageUrl), tokenX, tokenY, tokenWidth, tokenHeight);
       } else {
         // Pog and Top-down: circular clip
         ctx.beginPath();
         ctx.arc(centerX, centerY, radius, 0, Math.PI * 2);
         ctx.clip();
-        ctx.drawImage(tokenImg, tokenX, tokenY, tokenWidth, tokenHeight);
+        drawFramedPicture(ctx, tokenImg, state.framingFor?.(token.imageUrl), tokenX, tokenY, tokenWidth, tokenHeight);
       }
     } else {
       drawPictureless(ctx, token, sprite, centerX, centerY, radius);
@@ -403,6 +447,10 @@ export function drawTokens(
 
     const geom = { tokenX, tokenY, tokenWidth, tokenHeight, centerX, centerY, radius };
     const isPeeked = state.peekTokenId === token.id;
+
+    // Down: crossed out over the faded picture, upright and at full strength,
+    // for the GM from its hit points and for a player from `down` alike.
+    if (downed) drawDownMarker(ctx, zoom, geom);
 
     // Tracker-hover wash — lifts the token art itself. Filled on the token's
     // own outline, so it never bleeds onto the map or a neighbouring token.
@@ -696,12 +744,12 @@ export function drawTokens(
         ctx.beginPath();
         if (ctx.roundRect) { ctx.roundRect(ghostX, ghostY, ghostW, ghostH, cr); } else { ctx.rect(ghostX, ghostY, ghostW, ghostH); }
         ctx.clip();
-        ctx.drawImage(tokenImg, ghostX, ghostY, ghostW, ghostH);
+        drawFramedPicture(ctx, tokenImg, state.framingFor?.(draggedToken.imageUrl), ghostX, ghostY, ghostW, ghostH);
       } else {
         ctx.beginPath();
         ctx.arc(ghostCX, ghostCY, ghostR, 0, Math.PI * 2);
         ctx.clip();
-        ctx.drawImage(tokenImg, ghostX, ghostY, ghostW, ghostH);
+        drawFramedPicture(ctx, tokenImg, state.framingFor?.(draggedToken.imageUrl), ghostX, ghostY, ghostW, ghostH);
       }
     } else {
       drawPictureless(ctx, draggedToken, spriteFor(draggedToken, false), ghostCX, ghostCY, ghostR);

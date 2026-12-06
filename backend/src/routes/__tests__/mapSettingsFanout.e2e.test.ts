@@ -28,7 +28,7 @@ let gm: ReturnType<typeof request.agent>;
 
 beforeAll(async () => {
   const stamp = randomUUID().slice(0, 8);
-  const gmUser = await createTestUser({ email: `mapset-dm-${stamp}@test.cozyvtt.local`, displayName: 'GM' });
+  const gmUser = await createTestUser({ email: `mapset-dm-${stamp}@test.mistwarden.local`, displayName: 'GM' });
   gmId = gmUser.id;
   campaignId = (await createTestCampaign(gmId, { name: `Map settings ${stamp}` })).id;
   await prisma.campaignMembership.create({ data: { userId: gmId, campaignId, role: 'GM', characterIds: [] } });

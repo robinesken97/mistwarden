@@ -42,8 +42,8 @@ const waitFor = async (done: () => boolean, timeoutMs = 3000) => {
 
 beforeAll(async () => {
   const stamp = randomUUID().slice(0, 8);
-  const gmUser = await createTestUser({ email: `resize-draw-dm-${stamp}@test.cozyvtt.local`, displayName: 'GM' });
-  const playerUser = await createTestUser({ email: `resize-draw-p-${stamp}@test.cozyvtt.local`, displayName: 'Player' });
+  const gmUser = await createTestUser({ email: `resize-draw-dm-${stamp}@test.mistwarden.local`, displayName: 'GM' });
+  const playerUser = await createTestUser({ email: `resize-draw-p-${stamp}@test.mistwarden.local`, displayName: 'Player' });
   gmId = gmUser.id;
   playerId = playerUser.id;
   campaignId = (await createTestCampaign(gmId, { name: `Resize drawings ${stamp}` })).id;

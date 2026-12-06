@@ -74,9 +74,9 @@ const fetchTrack = (agent: ReturnType<typeof request.agent>, id: string) => agen
 beforeAll(async () => {
   const stamp = Date.now();
   const [d, p, s] = await Promise.all([
-    createTestUser({ email: `atmo-dm-${stamp}@test.cozyvtt.local`, displayName: 'Atmo GM' }),
-    createTestUser({ email: `atmo-player-${stamp}@test.cozyvtt.local`, displayName: 'Atmo Player' }),
-    createTestUser({ email: `atmo-stranger-${stamp}@test.cozyvtt.local`, displayName: 'Atmo Stranger' }),
+    createTestUser({ email: `atmo-dm-${stamp}@test.mistwarden.local`, displayName: 'Atmo GM' }),
+    createTestUser({ email: `atmo-player-${stamp}@test.mistwarden.local`, displayName: 'Atmo Player' }),
+    createTestUser({ email: `atmo-stranger-${stamp}@test.mistwarden.local`, displayName: 'Atmo Stranger' }),
   ]);
   gmId = d.id; playerId = p.id; strangerId = s.id;
   campaignId = (await createTestCampaign(gmId, { name: `Atmo ${stamp}` })).id;

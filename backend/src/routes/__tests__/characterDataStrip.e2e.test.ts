@@ -21,7 +21,7 @@ let userId: string;
 let agent: ReturnType<typeof request.agent>;
 
 beforeAll(async () => {
-  const u = await createTestUser({ email: `strip-${Date.now()}@test.cozyvtt.local`, displayName: 'Strip' });
+  const u = await createTestUser({ email: `strip-${Date.now()}@test.mistwarden.local`, displayName: 'Strip' });
   userId = u.id;
   agent = request.agent(app);
   expect((await agent.post('/api/auth/login').send({ email: u.email, password: TEST_PASSWORD })).status).toBe(200);

@@ -255,7 +255,10 @@
       "equipped": false,
       "requiresAttunement": true,
       "attuned": false,
-      "value": 108
+      "value": 108,
+      "libraryItemId": "0a1b2c3d-0000-4000-8000-000000003170",
+      "libraryAppliedId": "0a1b2c3d-0000-4000-8000-000000003171",
+      "librarySyncedAt": "2026-12-05T10:00:00.000Z"
     }
   ],
   "proficiencies": {
@@ -334,7 +337,10 @@
         "name": "name 3146",
         "prepared": true,
         "ritual": false,
-        "concentration": true
+        "concentration": true,
+        "librarySpellId": "0a1b2c3d-0000-4000-8000-000000003172",
+        "libraryAppliedId": "0a1b2c3d-0000-4000-8000-000000003173",
+        "librarySyncedAt": "2026-12-05T11:00:00.000Z"
       }
     ]
   },

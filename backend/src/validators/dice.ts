@@ -9,6 +9,9 @@
  */
 
 import { z } from 'zod';
+export const ROLL_KINDS = ['attack', 'save', 'check', 'damage', 'initiative', 'hitdie', 'custom'] as const;
+export type RollKind = (typeof ROLL_KINDS)[number];
+
 import { MAX_ROLL_CHARACTER_NAME_LENGTH, MAX_ROLL_PURPOSE_LENGTH } from './diceLimits';
 
 export const DiceRollSchema = z.object(
@@ -22,7 +25,17 @@ export const DiceRollSchema = z.object(
       .string({ error: 'Purpose must be text' })
       .max(MAX_ROLL_PURPOSE_LENGTH, { error: `Purpose must be ${MAX_ROLL_PURPOSE_LENGTH} characters or fewer` })
       .nullish(),
+    // What the roll is, for the dice log; a free roll sends neither.
+    kind: z.enum(ROLL_KINDS, { error: 'kind must be one of ' + ROLL_KINDS.join(', ') }).nullish(),
+    label: z
+      .string({ error: 'Label must be text' })
+      .max(MAX_ROLL_PURPOSE_LENGTH, { error: `Label must be ${MAX_ROLL_PURPOSE_LENGTH} characters or fewer` })
+      .nullish(),
     secret: z.boolean({ error: 'secret must be true or false' }).optional(),
+    // The token rolled for, on its map: the server reads its name and
+    // whether it is hidden off the token itself (services/dice.ts).
+    tokenId: z.string({ error: 'tokenId must be text' }).max(100, { error: 'tokenId must be 100 characters or fewer' }).nullish(),
+    mapId: z.string({ error: 'mapId must be text' }).max(100, { error: 'mapId must be 100 characters or fewer' }).nullish(),
   },
   { error: 'Dice expression required' }
 );

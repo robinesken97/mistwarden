@@ -16,11 +16,12 @@
 import { createContext, useContext, useId, type HTMLAttributes, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence, useIsPresent } from 'framer-motion';
-import { X } from 'lucide-react';
+import { ArrowLeft, PanelLeftClose, X, type LucideIcon } from 'lucide-react';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { useCompactLayout } from '@/contexts/LayoutContext';
 import { useMotionExit } from '@/utils/motion';
 import { cn } from '@/utils/cn';
+import { PanelHeader } from './PanelHeader';
 
 export interface SlideOverProps {
   open: boolean;
@@ -48,6 +49,41 @@ const SlideOverContext = createContext<SlideOverContextValue | null>(null);
  * place, with the same title and close, and no backdrop, motion or trap.
  */
 export const InPanelContext = createContext(false);
+
+/**
+ * In the campaign page's Library tab: the title its panels' headers show in
+ * place of their own, with its icon and a line under it, and the sub-tabs
+ * drawn under it (LibraryTabs).
+ */
+export const PanelTabsContext = createContext<{ title: string; subtitle: string; icon: LucideIcon; tabs: ReactNode } | null>(null);
+
+/**
+ * On the campaign page's wide layout, what a Library panel's close does: back
+ * to the tab under it (named on the button), or fold the panel, as a tab
+ * panel's fold button does. Null: an X.
+ */
+export const PanelCloseContext = createContext<{ back: string } | 'fold' | null>(null);
+
+/** A Library header's close: Back to the tab under it, Fold, or an X; `className` gives its look. */
+function HeaderClose({ className, iconClassName }: { className: string; iconClassName: string }) {
+  const { close } = useSlideOver('HeaderClose');
+  const kind = useContext(PanelCloseContext);
+  if (kind && kind !== 'fold') {
+    return (
+      <button type="button" onClick={close} aria-label={`Back to ${kind.back}`} title={`Back to ${kind.back}`} className={cn(className.replace('size-10', 'h-10'), 'gap-1.5 px-2.5 text-sm font-medium')}>
+        <ArrowLeft className={iconClassName} aria-hidden="true" />
+        <span className="max-w-28 truncate">{kind.back}</span>
+      </button>
+    );
+  }
+  const Icon = kind === 'fold' ? PanelLeftClose : X;
+  const label = kind === 'fold' ? 'Fold panel' : 'Close';
+  return (
+    <button type="button" onClick={close} aria-label={label} title={label} className={className}>
+      <Icon className={iconClassName} aria-hidden="true" />
+    </button>
+  );
+}
 
 function useSlideOver(part: string): SlideOverContextValue {
   const value = useContext(SlideOverContext);
@@ -164,6 +200,11 @@ function SlideOverPanel({ onClose, side, className, titleId, children }: SlideOv
   );
 }
 
+/** The id that names the panel, for a heading drawn by another component (PanelHeader's titleId). */
+export function useSlideOverTitleId(): string {
+  return useSlideOver('useSlideOverTitleId').titleId;
+}
+
 /** The panel's heading, which names the dialog. Renders an h2. */
 export function SlideOverTitle({ children, ...rest }: HTMLAttributes<HTMLHeadingElement>) {
   const { titleId } = useSlideOver('SlideOverTitle');
@@ -200,5 +241,59 @@ export function SlideOverClose({ className, iconClassName = 'w-5 h-5', title }: 
     >
       <X className={iconClassName} aria-hidden="true" />
     </button>
+  );
+}
+
+/**
+ * A Library panel's header (Mistwarden, 2026-12-04): the tab panels'
+ * PanelHeader, its heading naming the panel, the count beside it and the X
+ * last, drawn 40 px with its icon 16 px from the edge (a finger gets 44,
+ * touch-hit), as the Token Manager's is. In the Library tab (PanelTabsContext,
+ * 2026-12-05) it is taller: a 40 px tile with the tab's icon, the title in
+ * 21 px over a line about it, the count 10 px beside the title, and the X
+ * framed. The Scenes panel draws the same header (MapManager).
+ */
+export function SlideOverHeader({ title, count, countLabel }: { title: string; count?: number; countLabel?: string }) {
+  const { titleId } = useSlideOver('SlideOverHeader');
+  const tabbed = useContext(PanelTabsContext);
+  if (tabbed) {
+    const Icon = tabbed.icon;
+    return (
+      <>
+        <div className="flex shrink-0 items-center gap-3 pt-3.5 pr-3 pb-3 pl-4">
+          <span aria-hidden="true" className="inline-flex size-10 shrink-0 items-center justify-center rounded-[12px] border border-brand/35 bg-brand/16 text-brand-ink">
+            <Icon className="w-5 h-5" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2.5">
+              <h2 id={titleId} className="min-w-0 truncate font-heading text-[21px] leading-[1.1] font-bold text-brand-ink">{tabbed.title}</h2>
+              {/* A fixed 20 px pill, centred on the title's line. */}
+              {count !== undefined && <span className="h-5 shrink-0 rounded-full bg-ink/10 px-u8 text-xs leading-5 font-medium tabular-nums text-warm-gray" aria-label={countLabel}>{count}</span>}
+            </div>
+            <p className="mt-0.5 truncate text-[12.5px] text-ink-secondary">{tabbed.subtitle}</p>
+          </div>
+          <HeaderClose
+            className="touch-hit inline-flex size-10 shrink-0 items-center justify-center rounded-[12px] border border-ink/18 text-ink-secondary hover:bg-ink/5 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+            iconClassName="w-[18px] h-[18px]"
+          />
+        </div>
+        {tabbed.tabs}
+      </>
+    );
+  }
+  return (
+    <PanelHeader
+      title={title}
+      titleId={titleId}
+      count={count}
+      countLabel={countLabel}
+      actions={
+        <HeaderClose
+          // A compact layout's sheet (finger-controls) draws it 44 px: 2 px further out keeps the icon 16 px in.
+          className="touch-hit in-[.finger-controls]:-mr-0.5 inline-flex size-10 shrink-0 items-center justify-center rounded-xl text-ink-muted hover:text-ink hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-brand"
+          iconClassName="w-4 h-4"
+        />
+      }
+    />
   );
 }

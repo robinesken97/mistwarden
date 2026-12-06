@@ -117,7 +117,7 @@ function deploymentGuideSections(): string[] {
 /** A link into the deployment guide, at a section it has. */
 function expectGuideLink(link: HTMLElement, section: string) {
   const href = link.getAttribute('href') ?? '';
-  expect(href).toBe(`https://github.com/CheekyChinchilla/CozyVTT/blob/main/docs/DEPLOYMENT.md#${section}`);
+  expect(href).toBe(`https://github.com/robinesken97/mistwarden/blob/main/docs/DEPLOYMENT.md#${section}`);
   expect(deploymentGuideSections()).toContain(section);
 }
 

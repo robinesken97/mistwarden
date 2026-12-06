@@ -296,7 +296,7 @@ describe("a player's explored ground on the largest map", () => {
       } as unknown as Token]);
     });
     fire('exploration:state', { mapId: MAP_ID, userId: 'me', cells: [] });
-    pictures.find((p) => p.src === '/api/assets/maps/x')!.load();
+    pictures.find((p) => p.src === '/api/assets/maps/x?size=4096')!.load();
     await nextFrame();
 
     const reports = sentOf('exploration:reveal') as Array<{ mapId: string; cells: number[]; userId: string }>;
@@ -364,7 +364,7 @@ describe('a carried light following a drag', () => {
       });
       seenSquares = 100;
       fire('exploration:state', { mapId: MAP_ID, userId: 'me', cells: [] });
-      pictures.find((p) => p.src === '/api/assets/maps/x')!.load();
+      pictures.find((p) => p.src === '/api/assets/maps/x?size=4096')!.load();
       await nextFrame();
       expect(sentOf('exploration:reveal').length).toBeGreaterThan(0);
 

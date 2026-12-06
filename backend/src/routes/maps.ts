@@ -13,13 +13,16 @@ import { prisma } from '../config/database';
 import {
   canActOnTokenPlane, filterMapData, filterTokensByRole, getSpiritVisibility, lightChangeReachesPlayers, lightChangeSentTo,
   lightListChangeReachesPlayers, lightReachesPlayers, lightRemovalSentTo, lightsReplacedSentTo, lightsSentTo, MAP_SELECT_SENT_TO_EVERYONE,
-  wallChangeReachesPlayers, wallChangeSentTo, wallListChangeReachesPlayers, wallSentTo, wallsReplacedSentTo, wallsSentTo,
+  TIME_OF_DAY_SELECT, wallChangeReachesPlayers, wallChangeSentTo, wallListChangeReachesPlayers, wallSentTo, wallsReplacedSentTo, wallsSentTo,
 } from '../utils/spirit-layer';
-import { emitToMapReaders, emitToMapReadersAs, getSocketInstance } from '../websocket/utils';
+import { effectiveGlobalIllumination, type TimeOfDay } from '../utils/lightsDecide';
+import { bestEffort, campaignSockets, emitCharacterUpdated, emitToMapReaders, emitToMapReadersAs, getSocketInstance } from '../websocket/utils';
+import type { AuthenticatedSocket } from '../websocket/auth';
+import { coupledCharacter, conditionsThroughSheet, tokensFollowSheetConditions } from '../utils/sheetConditions';
 import { normalizeAssetUrl, extractAssetId } from '../utils/asset-urls';
 import { storedFilePath } from '../utils/storedPath';
 import { inBackgroundAfter } from '../utils/backgroundWork';
-import { canReadAssetById, canReferenceAsset, isMapPicture, isTokenPicture, canControlToken, canHoldTokens, canMoveTokensNow, canReadMap, PAUSED_MOVE_REFUSAL } from '../services/permissions';
+import { canReadAssetById, canReferenceAsset, isMapPicture, isTokenPicture, canControlToken, canHoldTokens, playersAmong, canMoveTokensNow, canReadMap, PAUSED_MOVE_REFUSAL } from '../services/permissions';
 import { WallSegmentSchema, WallSegmentsArraySchema, FogOperationSchema, LightSourceSchema, LightSourcesArraySchema, LightSourceUpdateSchema, DUPLICATE_WALL_ID_MESSAGE, DUPLICATE_LIGHT_ID_MESSAGE, MAX_WALL_SEGMENTS, MAX_LIGHT_SOURCES, TOO_MANY_WALLS_MESSAGE, TOO_MANY_LIGHTS_MESSAGE } from '../validators/walls';
 import { validateTokenShapes, TokenMetadataSchema, MoveTokensSchema, TOKEN_TYPES, TOKEN_DISPOSITIONS, TOKEN_DISPLAY_MODES, TOKEN_IMAGE_NOT_A_TOKEN_PICTURE_MESSAGE, WHOLE_SQUARES_MESSAGE } from '../validators/tokens';
 import { withMapsLocked, clampTokenPosition, regridTokens, roundTokenPosition, mayPlaceFreely, isWholeCell, snapTokenPositions, tokensSnap } from '../utils/mapTokens';
@@ -44,6 +47,7 @@ import { uploadLimiter } from './assets';
 import { openPicture, NotAPictureError } from '../utils/sharpInput';
 import { pictureLimitProblem } from '../utils/pictureLimits';
 import { shrinkMapPicture } from '../utils/mapPicture';
+import { nightPictureSizeProblem } from '../services/nightPicture';
 import logger from '../utils/logger';
 import { errorMessage } from '../utils/errors';
 import { getState as getCombatState, setState as setCombatState, removeCombatants } from '../websocket/initiativeState';
@@ -55,10 +59,12 @@ import { areasFor, resendAreas, scaleAreas, addArea, removeArea, clearAreas, ARE
 import { AreaAddEventSchema, AreaRemoveEventSchema, AreaClearEventSchema, AREA_SHARE_FULL } from '../validators/areas';
 import { resetExploration } from '../websocket/handlers/exploration';
 import { gmActionLimiter } from '../middleware/gmActionLimiter';
-import { Prisma, type Map as MapRow } from '@prisma/client';
+import { Prisma, type Character, type Map as MapRow } from '@prisma/client';
 import { cellOnMap, isHexGrid } from '../utils/tokenCentre';
 import { loadFogState, applyWsFogOperation, broadcastFogState, type Token, broadcastMapData, resendSightAfterChange, fogFits, FogTooLargeError } from '../websocket/shared';
-import { MapSideSchema, GridSizeSchema, GridTypeSchema, GridOffsetSchema, GRID_FRAME_SELECT, FeetPerSquareSchema, DrawnBackgroundSchema, DuplicateMapSchema, GridColorSchema, GridOpacitySchema, GridLineWidthSchema, MAP_LIMITS, MAP_NAME_TOO_LONG_MESSAGE, MAP_IMAGE_NOT_A_MAP_PICTURE_MESSAGE, SPIRIT_LAYER_NOT_A_MAP_PICTURE_MESSAGE, dimensionProblem, wallOutsideMap, lightOutsideMap, geometryRegion, WALL_OUTSIDE_MAP_MESSAGE, LIGHT_OUTSIDE_MAP_MESSAGE, GEOMETRY_MARGIN_SQUARES, tooManyTokensMessage } from '../validators/maps';
+import { FolderOrderSchema, FolderPlaceSchema } from '../validators/folders';
+import { inFolderOrder, mapSiblings, orderedFolders, placement, type FolderPlace } from '../utils/folders';
+import { MapSideSchema, GridSizeSchema, GridTypeSchema, GridOffsetSchema, GRID_FRAME_SELECT, FeetPerSquareSchema, DrawnBackgroundSchema, DuplicateMapSchema, GridColorSchema, GridOpacitySchema, GridLineWidthSchema, MAP_LIMITS, MAP_NAME_TOO_LONG_MESSAGE, MAP_IMAGE_NOT_A_MAP_PICTURE_MESSAGE, SPIRIT_LAYER_NOT_A_MAP_PICTURE_MESSAGE, NIGHT_PICTURE_NOT_A_MAP_PICTURE_MESSAGE, dimensionProblem, wallOutsideMap, lightOutsideMap, geometryRegion, WALL_OUTSIDE_MAP_MESSAGE, LIGHT_OUTSIDE_MAP_MESSAGE, GEOMETRY_MARGIN_SQUARES, tooManyTokensMessage, MAX_PINNED_SCENES } from '../validators/maps';
 
 /**
  * The largest UVTT file accepted. The picture travels as base64 text, about
@@ -203,6 +209,38 @@ async function tellMapReaders(campaignId: string, mapId: string, event: string, 
   }
 }
 
+export const PIN_LIMIT_MESSAGE = `At most ${MAX_PINNED_SCENES} scenes can be pinned. Unpin one first.`;
+export const TEMPLATE_NOT_PINNED_MESSAGE = 'A template cannot be pinned.';
+class PinLimitReached extends Error {}
+
+/**
+ * A scene's pin time after `pinned`, inside the edit's transaction: kept when
+ * it was pinned already, so re-pinning keeps its place; a new pin counts the
+ * campaign's others under a lock of the campaign's pins, so two pins at once
+ * cannot both pass the limit.
+ */
+async function pinnedAtAfter(tx: Prisma.TransactionClient, campaignId: string, mapId: string, pinned: boolean): Promise<Date | null> {
+  if (!pinned) return null;
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`scene-pins:${campaignId}`}))`;
+  const { pinnedAt } = await tx.map.findUniqueOrThrow({ where: { id: mapId }, select: { pinnedAt: true } });
+  if (pinnedAt) return pinnedAt;
+  const others = await tx.map.count({ where: { campaignId, pinnedAt: { not: null }, id: { not: mapId } } });
+  if (others >= MAX_PINNED_SCENES) throw new PinLimitReached(PIN_LIMIT_MESSAGE);
+  return new Date();
+}
+
+/**
+ * MAP:PINNED — a scene was pinned or unpinned, sent to the campaign's GM
+ * sockets alone (a pin is the GM's), so every GM page shows the same pins.
+ */
+async function tellGmsPinned(campaignId: string, mapId: string, pinnedAt: Date | null): Promise<void> {
+  await bestEffort('map:pinned', async () => {
+    for (const s of await campaignSockets(getSocketInstance(), campaignId)) {
+      if ((s as unknown as AuthenticatedSocket).role === 'GM') s.emit('map:pinned', { mapId, pinnedAt });
+    }
+  });
+}
+
 /**
  * tellMapReaders, with what each reader is told decided from their role
  * (emitToMapReadersAs): a locked door and a light that is off are the GM's.
@@ -277,6 +315,25 @@ function resendSoonIfCurrent(campaignId: string, mapId: string): void {
   });
 }
 
+/**
+ * Mistwarden, 2026-12-05: a token write that changed its character's sheet
+ * (conditionsThroughSheet) has the sheet's other tokens follow it and tells
+ * the table: an open sheet reloads, and a page refetches its map when another
+ * token changed (utils/sheetConditions.ts). The writes stand if this fails.
+ */
+async function afterSheetConditions(campaignId: string, sheet: Character, userId: string): Promise<void> {
+  await bestEffort('A sheet\'s conditions passed on from a token', async () => {
+    const others = await tokensFollowSheetConditions(sheet.id);
+    // The map on screen goes out again if one of them is on it.
+    for (const mapId of others) resendSoonIfCurrent(campaignId, mapId);
+    await emitCharacterUpdated(campaignId, sheet, { characterId: sheet.id, userId, tokensChanged: others.length > 0 });
+    if (others.length > 0) await resendInitiative(campaignId);
+  });
+}
+
+/** Refused a player changing, on a token they control, the conditions of a sheet that is not theirs. */
+const NOT_YOUR_SHEET_CONDITIONS = 'Only the character\'s owner or the GM can change the conditions its sheet records';
+
 // The token shape lives in websocket/shared.ts — see the note there on why this
 // file no longer keeps its own copy.
 
@@ -313,7 +370,7 @@ async function resendInitiativeFor(campaignId: string, tokenId: string): Promise
 router.post('/', campaignGM, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { campaignId } = req.params;
-    const { name, imageUrl, width, height, gridSize, gridType, gridOffsetX, gridOffsetY, spiritLayerUrl, feetPerSquare, diagonalRule, drawnBackground, snapTokens } = req.body;
+    const { name, imageUrl, width, height, gridSize, gridType, gridOffsetX, gridOffsetY, spiritLayerUrl, nightImageUrl, feetPerSquare, diagonalRule, drawnBackground, snapTokens, folder, position } = req.body;
 
     // Validation
     if (!name || typeof name !== 'string' || name.trim().length === 0) {
@@ -354,6 +411,11 @@ router.post('/', campaignGM, async (req: AuthenticatedRequest, res: Response) =>
     if (snapTokens !== undefined && typeof snapTokens !== 'boolean') {
       return res.status(400).json({ error: 'Validation Error', message: 'snapTokens must be a boolean' });
     }
+    // Its folder and place there, both optional (validators/folders.ts).
+    const place = FolderPlaceSchema.safeParse({ folder, position });
+    if (!place.success) {
+      return res.status(400).json({ error: 'Validation Error', message: place.error.issues[0]?.message ?? 'Invalid folder' });
+    }
 
     // feetPerSquare: whole number from 1 to 100, defaults to 5
     const mapFeetPerSquare = usable(FeetPerSquareSchema, feetPerSquare) ?? 5;
@@ -367,6 +429,10 @@ router.post('/', campaignGM, async (req: AuthenticatedRequest, res: Response) =>
     // Normalize asset URLs to full paths
     const normalizedImageUrl = normalizeAssetUrl(imageUrl, 'maps');
     const normalizedSpiritLayerUrl = spiritLayerUrl ? normalizeAssetUrl(spiritLayerUrl, 'maps') : null;
+    if (nightImageUrl !== undefined && nightImageUrl !== null && typeof nightImageUrl !== 'string') {
+      return res.status(400).json({ error: 'Validation Error', message: 'Night picture URL must be a string or null' });
+    }
+    const normalizedNightImageUrl = nightImageUrl ? normalizeAssetUrl(nightImageUrl, 'maps') : null;
 
     // imageUrl is required, should never be null at this point
     if (!normalizedImageUrl) {
@@ -384,7 +450,7 @@ router.post('/', campaignGM, async (req: AuthenticatedRequest, res: Response) =>
     // the read rule then saw a legitimate-looking reference and allowed it.
     // Refusing the reference is the half of that fix that stops it being
     // created in the first place.
-    for (const url of [normalizedImageUrl, normalizedSpiritLayerUrl]) {
+    for (const url of [normalizedImageUrl, normalizedSpiritLayerUrl, normalizedNightImageUrl]) {
       if (!(await canReferenceAsset(url, req.session.userId!, undefined, campaignId))) {
         return res.status(403).json({
           error: 'Forbidden',
@@ -400,9 +466,16 @@ router.post('/', campaignGM, async (req: AuthenticatedRequest, res: Response) =>
     if (!(await isMapPicture(normalizedSpiritLayerUrl))) {
       return res.status(400).json({ error: 'Validation Error', message: SPIRIT_LAYER_NOT_A_MAP_PICTURE_MESSAGE });
     }
+    if (normalizedNightImageUrl) {
+      if (!(await isMapPicture(normalizedNightImageUrl))) {
+        return res.status(400).json({ error: 'Validation Error', message: NIGHT_PICTURE_NOT_A_MAP_PICTURE_MESSAGE });
+      }
+      const sizeProblem = await nightPictureSizeProblem(normalizedImageUrl, normalizedNightImageUrl);
+      if (sizeProblem) return res.status(400).json({ error: 'Validation Error', message: sizeProblem });
+    }
 
     // Create the map
-    const map = await prisma.map.create({
+    const created = await prisma.map.create({
       data: {
         campaignId,
         name: name.trim(),
@@ -420,6 +493,7 @@ router.post('/', campaignGM, async (req: AuthenticatedRequest, res: Response) =>
         snapTokens: snapTokens === false && !isHexGrid({ gridType: gridType ?? 'square' }) ? false : true,
         drawnBackground: mapDrawnBackground,
         spiritLayerUrl: normalizedSpiritLayerUrl,
+        nightImageUrl: normalizedNightImageUrl,
         tokens: [], // Initialize empty tokens array
         annotations: [], // Initialize empty annotations array
         // New maps start with manual fog off and lights that matter; the GM
@@ -430,6 +504,7 @@ router.post('/', campaignGM, async (req: AuthenticatedRequest, res: Response) =>
         explorationEnabled: false,
       },
     });
+    const map = await placeMap(created, place.data);
 
     return res.status(201).json({ map });
   } catch (error) {
@@ -464,11 +539,24 @@ router.get('/', campaignMember, async (req: AuthenticatedRequest, res: Response)
         // The GM's alone, for Edit Map; a player is sent it with the map,
         // when the spirit layer is theirs to see (filterMapData).
         spiritLayerUrl: role === 'GM',
+        // The GM's alone, never a player's (filterMapData).
+        folder: role === 'GM',
+        sortIndex: role === 'GM',
+        pinnedAt: role === 'GM',
       },
       orderBy: { createdAt: 'desc' },
     });
+    if (role !== 'GM') return res.status(200).json({ maps });
 
-    return res.status(200).json({ maps });
+    // The GM's in the Scenes panel's order: the scenes, then the templates,
+    // each by folder and place, and the scenes' folders in order.
+    const { sceneFolderOrder } = await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId }, select: { sceneFolderOrder: true } });
+    const inOrder = (list: typeof maps) => {
+      const folders = orderedFolders(list.map((m) => m.folder), sceneFolderOrder);
+      return { folders, maps: inFolderOrder(list, folders, (m) => m.name) };
+    };
+    const scenes = inOrder(maps.filter((m) => !m.isTemplate));
+    return res.status(200).json({ maps: [...scenes.maps, ...inOrder(maps.filter((m) => m.isTemplate)).maps], folders: scenes.folders });
   } catch (error) {
     logger.error('Error fetching maps', { err: error });
     return res.status(500).json({
@@ -477,6 +565,38 @@ router.get('/', campaignMember, async (req: AuthenticatedRequest, res: Response)
     });
   }
 });
+
+/**
+ * PUT /api/campaigns/:campaignId/maps/folders
+ * The order of the Scenes panel's folders: every folder path, siblings in
+ * the order wanted. Answers the scenes' folders as GET /maps orders them.
+ * Before the routes with :id, which would take "folders" for one.
+ * Requires: GM role
+ */
+router.put('/folders', campaignGM, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const parsed = FolderOrderSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      return res.status(400).json({ error: 'Validation Error', message: parsed.error.issues[0]?.message ?? 'Invalid folder order' });
+    }
+    const { campaignId } = req.params;
+    const folders = [...new Set(parsed.data.folders as string[])];
+    await prisma.campaign.update({ where: { id: campaignId }, data: { sceneFolderOrder: folders }, select: { id: true } });
+    const scenes = await prisma.map.findMany({ where: { campaignId, isTemplate: false }, select: { folder: true } });
+    return res.status(200).json({ folders: orderedFolders(scenes.map((m) => m.folder), folders) });
+  } catch (error) {
+    logger.error('Error ordering scene folders', { err: error });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to order the folders' });
+  }
+});
+
+/** A map just made, put where `place` says (validators/folders.ts). */
+async function placeMap(map: MapRow, place: FolderPlace): Promise<MapRow> {
+  return prisma.$transaction(async (tx) => {
+    const at = await placement(map, place, (folder) => mapSiblings(tx, map, folder));
+    return at ? tx.map.update({ where: { id: map.id }, data: at }) : map;
+  });
+}
 
 /**
  * POST /api/campaigns/:campaignId/maps/import-uvtt
@@ -563,6 +683,14 @@ async function importUvttFile(req: AuthenticatedRequest, res: Response, signal: 
       }
       // Optional; anything that is not a usable grid size gets the default
       const gridSizePx = usable(GridSizeSchema, Number(req.body.gridSize)) ?? 70;
+      // Its folder and place there, both optional; a field sent twice is refused.
+      const place = FolderPlaceSchema.safeParse({
+        folder: req.body.folder,
+        position: req.body.position === undefined ? undefined : Number(req.body.position),
+      });
+      if (!place.success) {
+        return answer(400, { error: 'Validation Error', message: place.error.issues[0]?.message ?? 'Invalid folder' });
+      }
 
       // ── Parse the UVTT file ──────────────────────────────────────────────
       const confirmed = req.body.confirm === 'true' || req.body.confirm === true;
@@ -682,7 +810,7 @@ async function importUvttFile(req: AuthenticatedRequest, res: Response, signal: 
         });
       }
 
-      // A map larger than a tablet can hold is stored shrunk (utils/mapPicture.ts).
+      // A map larger than MAP_PICTURE_MAX_SIDE is stored shrunk (utils/mapPicture.ts).
       const imageBuffer = (await shrinkMapPicture(parsed.imageBuffer)) ?? parsed.imageBuffer;
 
       // ── Save the embedded image as an asset ──────────────────────────────
@@ -760,6 +888,7 @@ async function importUvttFile(req: AuthenticatedRequest, res: Response, signal: 
             explorationEnabled: false,
           },
         });
+        map = await placeMap(map, place.data);
         signal.throwIfAborted();
       } catch (error) {
         // The rows first: a row that cannot be removed keeps its files, which
@@ -918,9 +1047,10 @@ router.get('/:id', campaignMember, async (req: AuthenticatedRequest, res: Respon
     const { campaignId, id } = req.params;
     const userId = req.session.userId!;
 
-    // Fetch the map
+    // Fetch the map, with the time of day that decides its Global light
     const map = await prisma.map.findUnique({
       where: { id },
+      include: { campaign: { select: TIME_OF_DAY_SELECT } },
     });
 
     if (!map) {
@@ -974,7 +1104,7 @@ router.get('/:id', campaignMember, async (req: AuthenticatedRequest, res: Respon
     // it — so on a lit map the two WebSocket paths filtered tokens by what the
     // player could see while this one, the fetch the client makes on opening a
     // map, handed over every token on it.
-    const responseMap = filterMapData(map, membership.role, spiritVisible, userId);
+    const responseMap = filterMapData(map, membership.role, spiritVisible, userId, effectiveGlobalIllumination(map.globalIllumination, map.campaign));
 
     return res.status(200).json({ map: responseMap, spiritVisible });
   } catch (error) {
@@ -995,7 +1125,7 @@ router.get('/:id', campaignMember, async (req: AuthenticatedRequest, res: Respon
  * send, or missing one it now would.
  */
 export const MAP_FIELDS_THAT_RESEND_THE_MAP = [
-  'name', 'imageUrl', 'baseLayerUrl', 'width', 'height', 'gridSize', 'gridType', 'gridOffsetX', 'gridOffsetY', 'feetPerSquare', 'diagonalRule', 'spiritLayerUrl',
+  'name', 'imageUrl', 'baseLayerUrl', 'width', 'height', 'gridSize', 'gridType', 'gridOffsetX', 'gridOffsetY', 'feetPerSquare', 'diagonalRule', 'spiritLayerUrl', 'nightImageUrl',
   'lightingEnabled', 'globalIllumination', 'snapTokens',
 ] as const satisfies readonly (keyof MapRow)[];
 
@@ -1050,7 +1180,7 @@ const MAP_EDIT_LOCKED_READ = {
 router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { campaignId, id } = req.params;
-    const { name, width, height, gridSize, gridType, gridOffsetX, gridOffsetY, imageUrl, spiritLayerUrl, feetPerSquare, diagonalRule, lightingEnabled, fogEnabled, globalIllumination, explorationEnabled, snapTokens, gridColor, gridOpacity, gridLineWidth } = req.body;
+    const { name, width, height, gridSize, gridType, gridOffsetX, gridOffsetY, imageUrl, spiritLayerUrl, nightImageUrl, feetPerSquare, diagonalRule, lightingEnabled, fogEnabled, globalIllumination, explorationEnabled, snapTokens, gridColor, gridOpacity, gridLineWidth, folder, position, pinned } = req.body;
 
     // Fetch the map to verify it exists and belongs to campaign
     const existingMap = await prisma.map.findUnique({
@@ -1180,6 +1310,30 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
       updateData.spiritLayerUrl = normalizedSpiritLayerUrl;
     }
 
+    if (nightImageUrl !== undefined) {
+      // Null takes the night picture off
+      if (nightImageUrl !== null && typeof nightImageUrl !== 'string') {
+        return res.status(400).json({ error: 'Validation Error', message: 'Night picture URL must be a string or null' });
+      }
+      const normalizedNightImageUrl = nightImageUrl ? normalizeAssetUrl(nightImageUrl, 'maps') : null;
+      if (!(await canReferenceAsset(normalizedNightImageUrl, req.session.userId!, existingMap.nightImageUrl, campaignId))) {
+        return res.status(403).json({ error: 'Forbidden', message: 'You do not have access to that image' });
+      }
+      if (!(await isMapPicture(normalizedNightImageUrl, existingMap.nightImageUrl))) {
+        return res.status(400).json({ error: 'Validation Error', message: NIGHT_PICTURE_NOT_A_MAP_PICTURE_MESSAGE });
+      }
+      updateData.nightImageUrl = normalizedNightImageUrl;
+    }
+
+    // The night picture is drawn in the map picture's place, so the pair must
+    // be the same size: checked when either of them changes.
+    const dayAfter = (updateData.imageUrl as string | undefined) ?? existingMap.imageUrl;
+    const nightAfter = updateData.nightImageUrl !== undefined ? (updateData.nightImageUrl as string | null) : existingMap.nightImageUrl;
+    if (nightAfter && (dayAfter !== existingMap.imageUrl || nightAfter !== existingMap.nightImageUrl)) {
+      const sizeProblem = await nightPictureSizeProblem(dayAfter, nightAfter);
+      if (sizeProblem) return res.status(400).json({ error: 'Validation Error', message: sizeProblem });
+    }
+
     if (lightingEnabled !== undefined) {
       if (typeof lightingEnabled !== 'boolean') {
         return res.status(400).json({ error: 'Validation Error', message: 'lightingEnabled must be a boolean' });
@@ -1220,6 +1374,20 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
       ?? (gridOpacity === undefined ? null : dimensionProblem(GridOpacitySchema, gridOpacity))
       ?? (gridLineWidth === undefined ? null : dimensionProblem(GridLineWidthSchema, gridLineWidth));
     if (lookProblem) return res.status(400).json({ error: 'Validation Error', message: lookProblem });
+
+    // Its folder and place there (validators/folders.ts): the GM's alone,
+    // so moving the table's scene tells nobody.
+    const place = FolderPlaceSchema.safeParse({ folder, position });
+    if (!place.success) {
+      return res.status(400).json({ error: 'Validation Error', message: place.error.issues[0]?.message ?? 'Invalid folder' });
+    }
+    // Pinned to the top of the GM's Scenes panel: a scene's, never a template's.
+    if (pinned !== undefined && typeof pinned !== 'boolean') {
+      return res.status(400).json({ error: 'Validation Error', message: 'pinned must be a boolean' });
+    }
+    if (pinned === true && existingMap.isTemplate) {
+      return res.status(409).json({ error: 'Conflict', message: TEMPLATE_NOT_PINNED_MESSAGE });
+    }
     if (gridColor !== undefined) updateData.gridColor = gridColor;
     if (gridOpacity !== undefined) updateData.gridOpacity = gridOpacity;
     if (gridLineWidth !== undefined) updateData.gridLineWidth = gridLineWidth;
@@ -1252,6 +1420,8 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
     // of what was sent.
     const { updatedMap, before, moved } = await withMapsLocked([id], async (tx) => {
       const current = await tx.map.findUniqueOrThrow({ where: { id }, select: MAP_EDIT_LOCKED_READ });
+      Object.assign(updateData, await placement(existingMap, place.data, (to) => mapSiblings(tx, existingMap, to)));
+      if (pinned !== undefined) updateData.pinnedAt = await pinnedAtAfter(tx, campaignId, id, pinned);
       const size = (field: 'width' | 'height' | 'gridSize') =>
         typeof updateData[field] === 'number' ? (updateData[field] as number) : current[field];
       const kx = (size('width') * size('gridSize')) / (current.width * current.gridSize);
@@ -1311,6 +1481,10 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
       if (moved.areasScaled > 0) await resendAreas(campaignId, id);
     }
 
+    if (existingMap.pinnedAt?.getTime() !== updatedMap.pinnedAt?.getTime()) {
+      await tellGmsPinned(campaignId, id, updatedMap.pinnedAt);
+    }
+
     // Any per-map flag or grid look change reaches every connected client at
     // once, as one event carrying all of them, so a client never holds a stale one.
     const settingsSent = ['lightingEnabled', 'fogEnabled', 'globalIllumination', 'explorationEnabled', 'gridColor', 'gridOpacity', 'gridLineWidth'] as const;
@@ -1339,6 +1513,7 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
 
     return res.status(200).json({ map: updatedMap });
   } catch (error) {
+    if (error instanceof PinLimitReached) return res.status(409).json({ error: 'Conflict', message: error.message });
     logger.error('Error updating map', { err: error });
     return res.status(500).json({
       error: 'Internal Server Error',
@@ -1439,14 +1614,17 @@ function nameOrCopyName(source: string, taken: readonly string[]): string {
  * conditions, visibility, controller, carried light and the rest. A rider
  * names its mount's new id; one whose mount is not on the map rides nothing.
  * The initiative a token carries stays with the fight on the source map.
+ * Who an obscured token is revealed to is kept only by a plain copy: a scene
+ * template is set up to be used again, and a reveal is a moment of play.
  */
-function copiedTokens(tokens: readonly Token[]): Token[] {
+function copiedTokens(tokens: readonly Token[], keepReveals: boolean): Token[] {
   const newIds = new Map(tokens.map((t) => [t.id, randomUUID()]));
   return tokens.map((t) => ({
     ...t,
     id: newIds.get(t.id)!,
     ...(t.mountedOn ? { mountedOn: newIds.get(t.mountedOn) ?? null } : {}),
     ...(t.initiative !== undefined ? { initiative: null } : {}),
+    ...(!keepReveals && t.revealedTo !== undefined ? { revealedTo: [] } : {}),
   }));
 }
 
@@ -1498,7 +1676,7 @@ const copyMapRoute = (kind: CopyKind) => async (req: AuthenticatedRequest, res: 
       if (kind === 'fromTemplate' && !source.isTemplate) return { status: 409, error: 'Conflict', message: NOT_A_TEMPLATE_MESSAGE };
       // A plain copy is what its source is: a template's copy is a template.
       const isTemplate = kind === 'saveAsTemplate' || (kind === 'duplicate' && source.isTemplate);
-      const tokens = options.tokens ? copiedTokens(readTokens(source.tokens)) : [];
+      const tokens = options.tokens ? copiedTokens(readTokens(source.tokens), kind === 'duplicate') : [];
       const walls = Array.isArray(source.wallSegments) ? source.wallSegments : [];
       const lights = Array.isArray(source.lights) ? source.lights : [];
       // A map stored over a cap before it existed is not copied past it.
@@ -1517,6 +1695,7 @@ const copyMapRoute = (kind: CopyKind) => async (req: AuthenticatedRequest, res: 
           imageUrl: source.imageUrl,
           baseLayerUrl: source.baseLayerUrl,
           spiritLayerUrl: source.spiritLayerUrl,
+          nightImageUrl: source.nightImageUrl,
           width: source.width,
           height: source.height,
           gridSize: source.gridSize,
@@ -1543,8 +1722,12 @@ const copyMapRoute = (kind: CopyKind) => async (req: AuthenticatedRequest, res: 
           globalIllumination: source.globalIllumination,
           explorationEnabled: source.explorationEnabled,
           isTemplate,
+          // The source's folder, unless the request names one.
+          folder: source.folder,
         },
       });
+      const at = await placement(map, { folder: options.folder, position: options.position }, (to) => mapSiblings(tx, map, to));
+      const placed = at ? await tx.map.update({ where: { id: map.id }, data: at }) : map;
 
       // Drawings and areas keep their author, audience and time, which their order goes by.
       if (options.drawings) {
@@ -1555,7 +1738,7 @@ const copyMapRoute = (kind: CopyKind) => async (req: AuthenticatedRequest, res: 
       }
       const areas = await tx.mapArea.findMany({ where: { mapId: id } });
       await tx.mapArea.createMany({ data: areas.map(({ id: _id, mapId: _mapId, ...rest }) => ({ ...rest, mapId: map.id })) });
-      return { done: map };
+      return { done: placed };
     });
     if (!('done' in copied)) return sendRefusal(res, copied);
     return res.status(201).json({ map: copied.done });
@@ -1843,7 +2026,14 @@ router.post('/:id/tokens', campaignGM, async (req: AuthenticatedRequest, res: Re
       obscured: shapes.value.obscured ?? false,
       icon: shapes.value.icon ?? null,
       nameHidden: shapes.value.nameHidden ?? false,
+      // Both decide what players are sent, so the GM's alone, like the light above.
+      visionEnabled: shapes.value.visionEnabled ?? true,
+      revealedTo: await playersAmong(campaignId, shapes.value.revealedTo ?? []),
     };
+
+    // A token coupled to its character's sheet carries the sheet's
+    // conditions as well as any sent (utils/sheetConditions.ts).
+    const coupled = await coupledCharacter(characterId, campaignId);
 
     // Appended under the map's lock, to the list as it is then: another
     // write landing between this route's read and its write used to be lost.
@@ -1853,7 +2043,7 @@ router.post('/:id/tokens', campaignGM, async (req: AuthenticatedRequest, res: Re
     // footprint is kept on the map, as the client keeps it on a move:
     // placing from a library puts a token at the map's centre, so a large
     // creature on a small map would otherwise hang off the far edge.
-    const appended = await withMapsLocked([mapId], async (tx): Promise<LockedEdit<{ map: MapRow; token: typeof newToken }>> => {
+    const appended = await withMapsLocked([mapId], async (tx): Promise<LockedEdit<{ map: MapRow; token: typeof newToken; sheet: Character | null }>> => {
       const fresh = await tx.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true, snapTokens: true, ...GRID_FRAME_SELECT } });
       if (!isWholeCell(requested) && !mayPlaceFreely('GM', fresh)) {
         return { status: 400, error: 'Validation Error', message: WHOLE_SQUARES_MESSAGE };
@@ -1871,12 +2061,20 @@ router.post('/:id/tokens', campaignGM, async (req: AuthenticatedRequest, res: Re
       if (tokens.length >= MAP_LIMITS.maxTokens) {
         return { status: 400, error: 'Limit Exceeded', message: tooManyTokensMessage(tokens.length + 1) };
       }
-      const token = { ...newToken, position: roundTokenPosition(clampTokenPosition(requested, size, fresh)) };
-      return { done: { map: await tx.map.update({ where: { id: mapId }, data: { tokens: toJson([...tokens, token]) } }), token } };
+      let sheet: Character | null = null;
+      let conditions = newToken.conditions;
+      if (coupled) {
+        const through = await conditionsThroughSheet(tx, coupled, conditions, { merge: true, maySetSheet: true });
+        if ('refused' in through) return { status: 403, error: 'Forbidden', message: NOT_YOUR_SHEET_CONDITIONS };
+        ({ conditions, written: sheet } = through);
+      }
+      const token = { ...newToken, conditions, position: roundTokenPosition(clampTokenPosition(requested, size, fresh)) };
+      return { done: { map: await tx.map.update({ where: { id: mapId }, data: { tokens: toJson([...tokens, token]) } }), token, sheet } };
     });
     if (!('done' in appended)) return sendRefusal(res, appended);
-    const { map: updatedMap, token: addedToken } = appended.done;
+    const { map: updatedMap, token: addedToken, sheet: addedToSheet } = appended.done;
     resendSoonIfCurrent(campaignId, mapId);
+    if (addedToSheet) await afterSheetConditions(campaignId, addedToSheet, req.session.userId!);
 
     // A player's spirit-layer token placed on the map the table is on moves
     // them to the spirit plane, which changes what they are sent of the
@@ -2035,7 +2233,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       // `size`, `sightRadius` and `light` are here because each decides what
       // the server sends this player: a token always sees half its own footprint, so a
       // player who could enlarge their token would enlarge their sight.
-      const restrictedFields = ['hp', 'notes', 'showHpBar', 'type', 'disposition', 'initiative', 'visible', 'name', 'imageUrl', 'layer', 'controlledBy', 'displayMode', 'statBlock', 'creatureTemplateId', 'metadata', 'sightRadius', 'light', 'size', 'obscured', 'icon', 'nameHidden'];
+      const restrictedFields = ['hp', 'notes', 'showHpBar', 'type', 'disposition', 'initiative', 'visible', 'name', 'imageUrl', 'layer', 'controlledBy', 'displayMode', 'statBlock', 'creatureTemplateId', 'metadata', 'sightRadius', 'light', 'size', 'obscured', 'icon', 'nameHidden', 'visionEnabled', 'revealedTo'];
       for (const field of restrictedFields) {
         if (updates[field] !== undefined) {
           return res.status(403).json({ error: 'Forbidden', message: `Only the GM can update token field: ${field}` });
@@ -2059,6 +2257,9 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
         message: 'Token controlledBy must name a player of this campaign',
       });
     }
+
+    // Revealed only to players of this campaign; anyone else named is dropped.
+    const revealedTo = shapes.value.revealedTo === undefined ? undefined : await playersAmong(campaignId, shapes.value.revealedTo);
 
     // New art the GM may read; the art already on the token may stay.
     const nextImageUrl = updates.imageUrl === undefined
@@ -2123,6 +2324,8 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       ...(shapes.value.obscured !== undefined && { obscured: shapes.value.obscured }),
       ...(updates.icon !== undefined && { icon: shapes.value.icon ?? null }),
       ...(shapes.value.nameHidden !== undefined && { nameHidden: shapes.value.nameHidden }),
+      ...(shapes.value.visionEnabled !== undefined && { visionEnabled: shapes.value.visionEnabled }),
+      ...(revealedTo !== undefined && { revealedTo }),
     };
 
     // Merged into the token as it is under the map's lock, so a move that
@@ -2133,7 +2336,10 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     // between this route's read and the lock used to be judged by the old
     // token, leaving it off the map's edge or its metadata written over.
     const requested = shapes.value.position;
-    const written = await withMapsLocked([mapId], async (tx): Promise<LockedEdit<{ token: Token; map: MapRow }>> => {
+    // Conditions sent for a token coupled to its character's sheet are the
+    // sheet's to keep (utils/sheetConditions.ts).
+    const coupled = shapes.value.conditions ? await coupledCharacter(existingToken.characterId, campaignId) : null;
+    const written = await withMapsLocked([mapId], async (tx): Promise<LockedEdit<{ token: Token; map: MapRow & { campaign: TimeOfDay }; sheet: Character | null }>> => {
       const fresh = await tx.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true, snapTokens: true, ...GRID_FRAME_SELECT } });
       const tokens = readTokens(fresh.tokens);
       const index = tokens.findIndex((t) => t.id === tokenId);
@@ -2167,7 +2373,18 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
         }
       }
 
-      tokens[index] = { ...current, ...changes, ...(metadata && { metadata }) };
+      // A coupled token's listed conditions are its sheet's, which only the
+      // owner or the GM changes; a player controlling the token may still
+      // change its others.
+      let sheet: Character | null = null;
+      let conditions = changes.conditions;
+      if (coupled && conditions && current.characterId === coupled.id) {
+        const through = await conditionsThroughSheet(tx, coupled, conditions, { maySetSheet: isGM || coupled.userId === userId });
+        if ('refused' in through) return { status: 403, error: 'Forbidden', message: NOT_YOUR_SHEET_CONDITIONS };
+        ({ conditions, written: sheet } = through);
+      }
+
+      tokens[index] = { ...current, ...changes, ...(conditions && { conditions }), ...(metadata && { metadata }) };
       let next = tokens;
 
       // Coupling, judged on the list as it is here. The rider is this token,
@@ -2201,12 +2418,13 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       if (requested && !mountId) next = moveCoupled(next, tokenId, requested, fresh).tokens;
 
       const token = next.find((t) => t.id === tokenId)!;
-      const map = await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(next) } });
-      return { done: { token, map } };
+      const map = await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(next) }, include: { campaign: { select: TIME_OF_DAY_SELECT } } });
+      return { done: { token, map, sheet } };
     });
     if (!('done' in written)) return sendRefusal(res, written);
-    const { token: updatedToken, map: updatedMap } = written.done;
+    const { token: updatedToken, map: updatedMap, sheet: updatedSheet } = written.done;
     resendSoonIfCurrent(campaignId, mapId);
+    if (updatedSheet) await afterSheetConditions(campaignId, updatedSheet, userId);
 
     // A combatant's own change follows the token. A layer, visibility or
     // controller change on any token may move a player between planes,
@@ -2229,7 +2447,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       message: 'Token updated successfully',
       // Picked from the whole list, so a rider keeps its mount where the mount is sent too.
       token: isGM ? updatedToken : (filterTokensByRole(updatedMap.tokens, membership.role, spiritVisible, userId).find((t) => t.id === tokenId) ?? null),
-      map: filterMapData(updatedMap, membership.role, spiritVisible, userId),
+      map: filterMapData(updatedMap, membership.role, spiritVisible, userId, effectiveGlobalIllumination(updatedMap.globalIllumination, updatedMap.campaign)),
     });
   } catch (error) {
     logger.error('Error updating token', { err: error });

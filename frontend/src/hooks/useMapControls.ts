@@ -45,6 +45,19 @@ const FILL_LIMIT = 3;
 const BUTTON_STEP = 1.1;
 
 /**
+ * The zoom that fits the whole map in the canvas with a 5% margin on each
+ * side, or Infinity before the canvas or the map has a size. Mistwarden,
+ * 2026-12-04: the zoom floor goes down to it, so a 16,000 pixel map fits.
+ */
+export function wholeMapFit(
+  canvas: { width: number; height: number },
+  map: { width: number; height: number; gridSize: number } | null | undefined
+): number {
+  const fit = map ? Math.min((canvas.width * 0.9) / (map.width * map.gridSize), (canvas.height * 0.9) / (map.height * map.gridSize)) : NaN;
+  return fit > 0 && Number.isFinite(fit) ? fit : Infinity;
+}
+
+/**
  * The pan that keeps the map point under the screen point `about` where it
  * is when the zoom is multiplied by `ratio`:
  * (about - pan) / zoom = (about - newPan) / newZoom.
@@ -157,7 +170,7 @@ export function useMapControls(config: MapControlsConfig) {
       // Scale down to fit entirely inside the canvas with a 5% margin on each side
       const fitWidth = (canvasWidth * 0.9) / mapWidthPx;
       const fitHeight = (canvasHeight * 0.9) / mapHeightPx;
-      const whole = Math.min(fitWidth, fitHeight);
+      const whole = wholeMapFit({ width: canvasWidth, height: canvasHeight }, { width: mapWidth, height: mapHeight, gridSize });
       const fitZoom = clampZoom(fill ? Math.min(Math.max(fitWidth, fitHeight), whole * FILL_LIMIT) : whole);
 
       // Center the scaled map in the canvas, or the focus where the map overfills it

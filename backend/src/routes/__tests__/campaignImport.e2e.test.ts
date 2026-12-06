@@ -124,6 +124,23 @@ describe('POST /api/campaigns/import/preview', () => {
     expect(tempFiles()).toEqual([]);
   });
 
+  // Browsers give these extensions no ZIP type, so the name is what lets them in.
+  it.each(['keep.mistwarden', 'keep.cozyvtt'])('takes %s however the browser types it', async (filename) => {
+    const res = await player
+      .post('/api/campaigns/import/preview')
+      .attach('file', fs.readFileSync(exported), { filename, contentType: 'text/plain' });
+    expect(res.status).toBe(200);
+    expect(res.body.preview).toMatchObject({ campaignName: 'Round Trip' });
+  });
+
+  it('refuses another file the browser does not call a ZIP', async () => {
+    const res = await player
+      .post('/api/campaigns/import/preview')
+      .attach('file', fs.readFileSync(exported), { filename: 'keep.txt', contentType: 'text/plain' });
+    expect({ status: res.status, message: res.body.message }).toEqual({ status: 400, message: 'Invalid file type. Only .mistwarden and .cozyvtt archives are accepted.' });
+    expect(tempFiles()).toEqual([]);
+  });
+
   it('refuses a visitor who is not signed in', async () => {
     const res = await request(app).post('/api/campaigns/import/preview').attach('file', exported);
     expect(res.status).toBe(401);

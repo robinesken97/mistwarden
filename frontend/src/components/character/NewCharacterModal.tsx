@@ -5,12 +5,14 @@
 
 import { useState, FormEvent, useEffect, useRef } from 'react';
 import { Loader2, User, Sparkles } from 'lucide-react';
-import { Modal } from '@/components/ui';
+import { DIALOG_ACTIONS, Modal } from '@/components/ui';
+import { cn } from '@/utils/cn';
 import { Character, GameSystem, Campaign } from '@/types';
 import { GAME_SYSTEM_OPTIONS, gameSystemName, playedGameSystem } from '@/constants/game-systems';
 import { SHEET_NAME_MAX } from '@/constants/sheetLimits';
 import api from '@/services/api';
 import Button from '@/components/ui/Button';
+import { RADIO_MARK } from '@/components/ui/CheckChip';
 import { apiErrorMessage, apiValidationIssues, errorMessage, errorSummary } from '@/utils/errors';
 
 /** Set when the character was made and publishing it as a template was not. */
@@ -310,7 +312,7 @@ export default function NewCharacterModal({
                     placeholder="Aria Moonshadow"
                     disabled={loading}
                     maxLength={SHEET_NAME_MAX}
-                    className="input-cozy w-full disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="input-field w-full disabled:opacity-50 disabled:cursor-not-allowed"
                     data-autofocus
                     required
                   />
@@ -333,7 +335,7 @@ export default function NewCharacterModal({
                       value={selectedCampaignId || ''}
                       onChange={(e) => chooseCampaign(e.target.value || null)}
                       disabled={loading || loadingCampaigns}
-                      className="input-cozy w-full disabled:opacity-50 disabled:cursor-not-allowed"
+                      className="input-field w-full disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       <option value="">Unassigned Character</option>
                       {availableCampaigns.map((c) => (
@@ -370,7 +372,7 @@ export default function NewCharacterModal({
                       setSelectedTemplate('blank'); // Reset template when game system changes
                     }}
                     disabled={loading || isGameSystemLocked()}
-                    className="input-cozy w-full disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="input-field w-full disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     <option value="">Flexible (No System)</option>
                     {GAME_SYSTEM_OPTIONS.map((option) => (
@@ -399,7 +401,7 @@ export default function NewCharacterModal({
                       {getTemplateOptions().map((template) => (
                         <label
                           key={template.value}
-                          className={`flex items-start p-4 rounded-lg border-2 cursor-pointer transition-all ${
+                          className={`group/mark flex items-start p-4 rounded-lg border-2 cursor-pointer transition-all ${
                             selectedTemplate === template.value
                               ? 'border-moss-green bg-moss-green/5'
                               : 'border-ink/10 hover:border-moss-green/50'
@@ -412,8 +414,9 @@ export default function NewCharacterModal({
                             checked={selectedTemplate === template.value}
                             onChange={(e) => setSelectedTemplate(e.target.value)}
                             disabled={loading}
-                            className="mt-1 mr-3"
+                            className="sr-only"
                           />
+                          <span aria-hidden="true" className={`mt-1 mr-3 ${RADIO_MARK}`} />
                           <div className="flex-1">
                             <div className="flex items-center gap-2">
                               <span className="font-semibold text-ink">
@@ -447,12 +450,12 @@ export default function NewCharacterModal({
                 </div>
 
                 {/* Actions */}
-                <div className="flex gap-3 pt-2">
+                <div className={cn(DIALOG_ACTIONS, 'pt-2')}>
                   <Button
                     type="button"
                     onClick={handleClose}
                     disabled={loading}
-                    variant="secondary" className="flex-1 disabled:opacity-50 disabled:cursor-not-allowed"
+                    variant="secondary" className="disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     Cancel
                   </Button>
@@ -460,7 +463,7 @@ export default function NewCharacterModal({
                   <Button
                     type="submit"
                     disabled={loading || !isFormValid}
-                    className="flex-1 disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     {loading ? (
                       <>

@@ -1,11 +1,12 @@
 /**
  * Campaign Import Zod Validation Schemas
- * Strict schemas for every JSON file inside a .cozyvtt archive.
+ * Strict schemas for every JSON file inside a .mistwarden (or older .cozyvtt) archive.
  * All unknown/extra fields are stripped (.strip() mode).
  */
 
 import { z } from 'zod';
 import { CreateSpellSchema } from './spells';
+import { CreateItemSchema } from './items';
 import { GameSystemSchema } from './gameSystem';
 import { normaliseGameSystem } from '../legacy/gameSystemAliases';
 import { ImportVibeSettingsSchema } from './campaigns';
@@ -17,8 +18,11 @@ import { TOKEN_LIMITS } from './tokenLimits';
 import { CarriedLightSchema } from './walls';
 import { TOKEN_ICONS } from '../utils/tokenIcons';
 import { CAMPAIGN_LIMITS } from './campaignLimits';
+import { MAX_MOODS, MoodSchema } from './moods';
 import { ASSET_LIMITS } from './assetLimits';
+import { FolderOrderSchema, FolderPathSchema, FolderPositionSchema } from './folders';
 import { tidyTags, isDrawnMapTag } from './assets';
+import { AssetFramingSchema } from './assetFraming';
 
 // ── Limits ──────────────────────────────────────────────────────────────────
 
@@ -39,6 +43,8 @@ export const IMPORT_LIMITS = {
   MAX_TOKEN_TEMPLATES: 2000,
   // A campaign holds as many spells of its own (services/spellLibrary.ts).
   MAX_SPELLS: 2000,
+  // And as many items (services/itemLibrary.ts).
+  MAX_ITEMS: 2000,
   // How deeply a data file may nest objects and lists. An export reaches
   // six, at a map token's stat block's proficiencies; this is five times that.
   MAX_JSON_DEPTH: 32,
@@ -138,7 +144,27 @@ export const CampaignSettingsSchema = z.object({
   playersMayDraw: z.boolean().optional().catch(undefined),
   // Absent before the setting existed: off, the default.
   useCreatureSize: z.boolean().optional().catch(undefined),
+  // Absent before scene folders, or not a list of folder paths: none, every folder in natural order.
+  sceneFolderOrder: FolderOrderSchema.shape.folders.optional().catch(undefined),
+  // Absent before playlists (Mistwarden, 2026-12-05), or unreadable: none.
+  playlists: z.array(z.object({
+    // Absent before moods: then no mood can name it.
+    id: z.string().max(100).optional().catch(undefined),
+    name: z.string().trim().min(1).max(80),
+    shuffle: z.boolean().optional().catch(undefined),
+    tracks: z.array(z.object({
+      assetId: z.string().max(100),
+      name: z.string().max(500).optional().catch(undefined),
+      durationSeconds: z.number().positive().max(24 * 60 * 60).nullable().optional().catch(undefined),
+    }).strip()).max(200),
+  }).strip()).max(100).optional().catch(undefined),
+  // Absent before moods (Mistwarden, 2026-12-05): the campaign gets the starter
+  // moods when first opened. One mood the app cannot store is left out alone.
+  moods: z.array(z.unknown()).max(MAX_MOODS).optional().catch(undefined),
 }).strip();
+
+/** One mood of an archive; playlistId names a playlist of the same archive. */
+export const ImportMoodSchema = MoodSchema.extend({ playlistId: z.string().max(100).nullable().optional().catch(undefined) });
 
 // ── Token (within a map) ────────────────────────────────────────────────────
 
@@ -179,6 +205,10 @@ export const ImportTokenSchema = z.object({
   // hidden name stays hidden when the flag is not one.
   icon: z.enum(TOKEN_ICONS).nullable().optional().catch(null),
   nameHidden: z.boolean().optional().default(false).catch(true),
+  // Mistwarden, 2026-12-05. A flag that is not one leaves the token seeing,
+  // as tokens did before it. `revealedTo` names users of the exporting
+  // server, so it is stripped.
+  visionEnabled: z.boolean().optional().default(true).catch(true),
 }).strip();
 
 // ── Fog ─────────────────────────────────────────────────────────────────────
@@ -217,6 +247,7 @@ export const ImportMapSchema = z.object({
   name: z.unknown().optional(),
   imageAssetRef: z.string().max(200).nullable().optional().catch(null),
   spiritLayerAssetRef: z.string().max(200).nullable().optional().catch(null),
+  nightPictureAssetRef: z.string().max(200).nullable().optional().catch(null),
   // The limits every other path that stores a map applies (validators/maps.ts)
   width: MapSideSchema('Map width'),
   height: MapSideSchema('Map height'),
@@ -238,6 +269,11 @@ export const ImportMapSchema = z.object({
   gridLineWidth: GridLineWidthSchema.optional().catch(undefined),
   // Absent before scene templates, or not a boolean: an ordinary scene.
   isTemplate: z.boolean().optional().catch(undefined),
+  // Absent before scene folders, or unusable: the top level, in natural order.
+  folder: FolderPathSchema.optional().catch(undefined),
+  sortIndex: FolderPositionSchema.nullable().optional().catch(undefined),
+  // Absent before pinned scenes, or not a time: not pinned.
+  pinnedAt: z.coerce.date().nullable().optional().catch(undefined),
   tokens: z.unknown().optional(),
   // The map's drawings, each checked as drawing:add checks one. An export
   // writes them under `drawings` and `annotations` empty (campaignExporter.ts).
@@ -340,6 +376,11 @@ export const AssetEntrySchema = z.object({
   name: ImportAssetTextSchema,
   description: ImportAssetTextSchema,
   tags: ImportAssetTagsSchema.optional(),
+  // A token picture's framing (validators/assetFraming.ts). An archive made
+  // before it was carried, or one out of range, gives the whole picture.
+  focusX: AssetFramingSchema.shape.focusX.optional().catch(undefined),
+  focusY: AssetFramingSchema.shape.focusY.optional().catch(undefined),
+  zoom: AssetFramingSchema.shape.zoom.optional().catch(undefined),
 }).strip();
 
 // Each entry is checked on its own by the importer: one that is not an
@@ -364,5 +405,11 @@ export type CreatureTemplateData = z.infer<typeof CreatureTemplateSchema>;
 
 /** A campaign's own spell, as the Spell Library takes one; its game system is read as a creature's is. */
 export const SpellTemplateImportSchema = CreateSpellSchema.extend({ gameSystem: z.unknown().optional() }).strip();
+/** A campaign's own item as an archive carries it: its source kept, and the instance item it overrides by source and name. */
+export const ItemTemplateImportSchema = CreateItemSchema.extend({
+  gameSystem: z.unknown().optional(),
+  source: z.string().regex(/^custom(:[a-z0-9][a-z0-9-]{0,31})?$/).catch('custom').default('custom'),
+  base: z.object({ source: z.string().max(40), name: z.string().max(200) }).nullable().optional().catch(null),
+}).strip();
 export type TokenTemplateImportData = z.infer<typeof TokenTemplateImportSchema>;
 export type AssetManifestData = z.infer<typeof AssetManifestSchema>;

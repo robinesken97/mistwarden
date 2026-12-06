@@ -1,5 +1,8 @@
+// Modified for Mistwarden on 2026-12-04: checks the window's Mistwarden
+// wording and Mistwarden's own ORC statements.
+
 /**
- * The About CozyVTT window: the version and licence, where the source code
+ * The About Mistwarden window: the licence, where the source code
  * is, and the credits the game rules' licences ask for wherever the rules are
  * used.
  */
@@ -8,7 +11,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AboutButton, SOURCE_CODE_URL } from '../AboutDialog';
-import { COZYVTT_ORC_STATEMENTS, GAME_CONTENT_NOTICES, INDEPENDENT_PRODUCT } from '@/constants/gameContentNotices';
+import { GAME_CONTENT_NOTICES, INDEPENDENT_PRODUCT, MISTWARDEN_ORC_STATEMENTS } from '@/constants/gameContentNotices';
 import { waitForDialogFocus } from '@/test/dialogFocus';
 import { version } from '../../../../package.json';
 
@@ -60,7 +63,7 @@ async function openAbout() {
 const paragraph = (text: string) => (_: string, element: Element | null) =>
   element?.tagName === 'P' && element.textContent === text;
 
-describe('the About CozyVTT window', () => {
+describe('the About Mistwarden window', () => {
   it("lists each game system's credit lines under the system's name", async () => {
     const { dialog } = await openAbout();
 
@@ -74,11 +77,11 @@ describe('the About CozyVTT window', () => {
     }
   });
 
-  it("shows CozyVTT's own statements the ORC licence asks for, and that it is independent of any publisher", async () => {
+  it("shows Mistwarden's own statements the ORC licence asks for, and that it is independent of any publisher", async () => {
     const { dialog } = await openAbout();
 
-    const own = within(dialog).getByRole('region', { name: "CozyVTT's own material" });
-    for (const line of COZYVTT_ORC_STATEMENTS) {
+    const own = within(dialog).getByRole('region', { name: "Mistwarden's own material" });
+    for (const line of MISTWARDEN_ORC_STATEMENTS) {
       expect(within(own).getByText(paragraph(line))).toBeInTheDocument();
     }
     expect(within(dialog).getByText(paragraph(INDEPENDENT_PRODUCT))).toBeInTheDocument();
@@ -99,10 +102,10 @@ describe('the About CozyVTT window', () => {
     const { dialog } = await openAbout();
 
     expect(within(dialog).getByText(paragraph(
-      'CozyVTT is free software: you can redistribute it and modify it under the terms of the GNU Affero General Public License v3.0, as published by the Free Software Foundation.'
+      'Mistwarden is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public License v3.0, as published by the Free Software Foundation.'
     ))).toBeInTheDocument();
     expect(within(dialog).getByText(paragraph(
-      'CozyVTT is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License for more details.'
+      'Mistwarden is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License for more details.'
     ))).toBeInTheDocument();
   });
 
@@ -111,13 +114,13 @@ describe('the About CozyVTT window', () => {
     const { dialog } = await openAbout();
 
     expect(within(dialog).getByText(paragraph(
-      "The open game rules CozyVTT's sheets draw on are not under its licence. Each is credited here as its own licence asks."
+      "The open game rules Mistwarden's sheets draw on are not under its licence. Each is credited here as its own licence asks."
     ))).toBeInTheDocument();
   });
 
   // The sign-in page is public, and an exact version tells a stranger which
   // instances have not taken a fix.
-  it("does not show CozyVTT's version", async () => {
+  it("does not show Mistwarden's version", async () => {
     const { dialog } = await openAbout();
 
     expect(dialog.textContent).not.toContain(version);
@@ -166,7 +169,7 @@ describe('the About CozyVTT window', () => {
   it('makes each web address in a credit a link that opens in a new tab', async () => {
     const { dialog } = await openAbout();
 
-    const addresses = [...GAME_CONTENT_NOTICES.flatMap(({ lines }) => lines), ...COZYVTT_ORC_STATEMENTS].flatMap(addressesIn);
+    const addresses = [...GAME_CONTENT_NOTICES.flatMap(({ lines }) => lines), ...MISTWARDEN_ORC_STATEMENTS].flatMap(addressesIn);
     expect(addresses.length).toBeGreaterThanOrEqual(5);
     for (const address of new Set(addresses)) {
       for (const link of within(dialog).getAllByRole('link', { name: address })) {

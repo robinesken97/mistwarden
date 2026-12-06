@@ -72,7 +72,7 @@ export default function FantasyD20ProficiencyEditor({
               ? `Unusual for a level ${level} creature — check against the benchmark tables`
               : undefined
           }
-          className={`input-cozy input-cozy-number w-14 text-center text-xs ${
+          className={`input-field input-field-number w-14 text-center text-xs ${
             implausible ? 'border-warning text-warning-ink' : ''
           }`}
         />
@@ -99,7 +99,7 @@ export default function FantasyD20ProficiencyEditor({
 
   return (
     <div className="space-y-3 pl-1">
-      <p className="rounded-cozy border border-moss-green/20 bg-parchment/40 px-2 py-1.5 text-xs text-ink-muted">
+      <p className="rounded-ui border border-moss-green/20 bg-parchment/40 px-2 py-1.5 text-xs text-ink-muted">
         Fantasy d20 stat blocks list final modifiers, so these are entered
         directly rather than derived. Compare against the creature-building
         benchmarks for the creature&apos;s level.
@@ -137,7 +137,7 @@ export default function FantasyD20ProficiencyEditor({
               setNewSkill('');
               if (chosen) onChange(setFantasyD20Bonus(statBlock, 'skills', chosen, 0));
             }}
-            className="input-cozy flex-1 text-xs"
+            className="input-field flex-1 text-xs"
           >
             <option value="">Add a trained skill…</option>
             {availableSkills.map((skill) => (

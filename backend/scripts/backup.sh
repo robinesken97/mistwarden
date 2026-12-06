@@ -1,4 +1,5 @@
 #!/bin/bash
+# Modified for Mistwarden on 2026-12-04: backups are named mistwarden_*; cozyvtt_* ones are still kept private and pruned.
 # Mistwarden Backup Script (database + uploaded files)
 #
 # Usage (Docker):
@@ -8,8 +9,9 @@
 #   DATABASE_URL="postgresql://user:pass@host:5432/dbname" ./backend/scripts/backup.sh
 #
 # The backup file is written to ./backups/ (created if it doesn't exist).
-# Filename format: cozyvtt_YYYYMMDD_HHMMSS.sql.gz (database)
-#                  cozyvtt_YYYYMMDD_HHMMSS.uploads.tar.gz (uploaded files, same timestamp)
+# Filename format: mistwarden_YYYYMMDD_HHMMSS.sql.gz (database)
+#                  mistwarden_YYYYMMDD_HHMMSS.uploads.tar.gz (uploaded files, same timestamp)
+# Files named cozyvtt_*, from before the rename, are kept private and pruned too.
 #
 # Uploads (maps, tokens, pictures, audio, documents) live in ./backend/uploads
 # (bind-mounted at /app/uploads). Set BACKUP_UPLOADS=no to skip them (huge
@@ -23,8 +25,8 @@ umask 077
 
 BACKUP_DIR="${BACKUP_DIR:-./backups}"
 TIMESTAMP=$(date +%Y%m%d_%H%M%S)
-BACKUP_FILE="$BACKUP_DIR/cozyvtt_${TIMESTAMP}.sql.gz"
-UPLOADS_FILE="$BACKUP_DIR/cozyvtt_${TIMESTAMP}.uploads.tar.gz"
+BACKUP_FILE="$BACKUP_DIR/mistwarden_${TIMESTAMP}.sql.gz"
+UPLOADS_FILE="$BACKUP_DIR/mistwarden_${TIMESTAMP}.uploads.tar.gz"
 UPLOADS_DIR="${UPLOADS_DIR:-./backend/uploads}"
 
 # umask covers only what this creates. A folder that already exists, and the
@@ -36,7 +38,7 @@ mkdir -p "$BACKUP_DIR"
 if ! chmod 700 "$BACKUP_DIR" 2>/dev/null; then
   echo "⚠️  Could not make $BACKUP_DIR readable by $(id -un) alone; check who owns it."
 fi
-if ! find "$BACKUP_DIR" -maxdepth 1 -type f \( -name 'cozyvtt_*.sql.gz' -o -name 'cozyvtt_*.uploads.tar.gz' \) -exec chmod 600 {} + 2>/dev/null; then
+if ! find "$BACKUP_DIR" -maxdepth 1 -type f \( -name 'mistwarden_*.sql.gz' -o -name 'mistwarden_*.uploads.tar.gz' -o -name 'cozyvtt_*.sql.gz' -o -name 'cozyvtt_*.uploads.tar.gz' \) -exec chmod 600 {} + 2>/dev/null; then
   echo "⚠️  Could not make every backup in $BACKUP_DIR readable by $(id -un) alone; check who owns them."
 fi
 
@@ -71,7 +73,7 @@ backup_uploads() {
 
 prune_backups() {
   local days="${BACKUP_RETAIN_DAYS:-30}" pruned
-  pruned=$(find "$BACKUP_DIR" \( -name "cozyvtt_*.sql.gz" -o -name "cozyvtt_*.uploads.tar.gz" \) -mtime +"$days" -print -delete | wc -l)
+  pruned=$(find "$BACKUP_DIR" \( -name "mistwarden_*.sql.gz" -o -name "mistwarden_*.uploads.tar.gz" -o -name "cozyvtt_*.sql.gz" -o -name "cozyvtt_*.uploads.tar.gz" \) -mtime +"$days" -print -delete | wc -l)
   if [[ $pruned -gt 0 ]]; then
     echo "🗑️  Pruned $pruned backup file(s) older than ${days} days"
   fi

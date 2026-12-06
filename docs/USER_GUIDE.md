@@ -1,9 +1,9 @@
 <!-- This file holds material under the ORC License, beside CozyVTT's own text under the AGPL-3.0. -->
 <!-- See GAME_CONTENT_NOTICES.md for the notice and credits. -->
 
-# CozyVTT User Guide
+# Mistwarden User Guide
 
-Welcome to CozyVTT — your cozy, self-hosted virtual tabletop for adventuring with friends. Whether you're rolling dice across a dungeon crawl or weaving stories through the astral plane, CozyVTT keeps everyone at the same table, no matter where they are.
+Welcome to Mistwarden — your self-hosted virtual tabletop for adventuring with friends. Whether you're rolling dice across a dungeon crawl or weaving stories through the astral plane, Mistwarden keeps everyone at the same table, no matter where they are.
 
 This guide covers everything you need to get started, from the setup wizard to advanced session features.
 
@@ -29,7 +29,7 @@ This guide covers everything you need to get started, from the setup wizard to a
 
 ### First-Time Setup (Admin Only)
 
-When you first navigate to your CozyVTT instance, you'll be greeted by the **Setup Wizard** — a short four-step process that creates the administrator account and configures the platform. Nobody else has an account until it is done, so run it before you share the address with anyone.
+When you first navigate to your Mistwarden instance, you'll be greeted by the **Setup Wizard** — a short four-step process that creates the administrator account and configures the platform. Nobody else has an account until it is done, so run it before you share the address with anyone.
 
 *Screenshot pending — Setup wizard welcome screen.*
 
@@ -67,7 +67,7 @@ Once setup is complete, you'll be logged in as the administrator and taken to yo
 
 ### Logging In
 
-Navigate to your CozyVTT URL and enter your email and password. If Multi-Factor Authentication (MFA) is enabled on your account, you'll be prompted for your authenticator code after entering your password. If you opened a link to a page, such as a campaign, while signed out, signing in takes you on to that page.
+Navigate to your Mistwarden URL and enter your email and password. If Multi-Factor Authentication (MFA) is enabled on your account, you'll be prompted for your authenticator code after entering your password. If you opened a link to a page, such as a campaign, while signed out, signing in takes you on to that page.
 
 **Too many wrong passwords locks sign-in for a while.** There are two limits. A correct password never counts towards either, so signing in normally cannot lock you out.
 
@@ -96,7 +96,7 @@ When the second limit locks an account, the Admin Panel's **Activity** tab gets 
 
 ### User Accounts
 
-CozyVTT has two platform-level roles:
+Mistwarden has two platform-level roles:
 
 | Role | What they can do |
 |------|-----------------|
@@ -165,6 +165,8 @@ After logging in, the **Dashboard** is your home base. From here you can see eve
 
 **Notes From Campaigns You Have Left** — Shown only if you left a campaign, or a GM removed you from one, in which you kept personal notes or saved rolls. **Open** beside a campaign shows each note and your saved rolls, and **Download** in the window it opens saves them all as one Markdown file. They cannot be changed here. If the campaign is deleted, they are deleted with it.
 
+**Your Playlists** — Playlists of your own audio and the global library's that belong to you, not to one campaign. Make, edit and delete them here (**New playlist from your audio**, **⋯** on a row); they play from the Atmosphere panel of every campaign you run as GM (see the GM Guide, Music). There is no preview here.
+
 **Your Characters**, **Asset Library**, **Documents** and **Character Templates** — each section has a button that takes you to that page in one click.
 
 ### Creating a New Campaign
@@ -192,7 +194,7 @@ The campaign page is your command center during play. On a computer, or a tablet
 
 - **Left Sidebar** — Campaign info, the campaign roster, and (for GMs) the token roster
 - **Center Canvas** — The battle map where tokens live and adventures happen
-- **Right Sidebar** — a tabbed panel with **Chat**, **Dice**, **Initiative**, **Notes** and **Session** (vibe, session controls and past sessions); a badge on the Chat tab shows unread messages while you're on another tab. When the panel is too narrow for every name, the tabs other than the open one show only their icon; point at one to see its name
+- **Right Sidebar** — a tabbed panel with **Chat**, **Dice**, **Initiative**, **Notes** and **Session** (time of day, session controls and past sessions); a badge on the Chat tab shows unread messages while you're on another tab. When the panel is too narrow for every name, the tabs other than the open one show only their icon; point at one to see its name
 
 You can **drag the dividers** between the columns to resize them, and collapse the side columns entirely to give the map more room. On a touch screen, such as a tablet held sideways, a divider takes your finger anywhere in a strip 44 pixels wide around it, so you need not hit the thin line itself. A menu or a picker open over that strip takes your tap itself. Your layout and last-used tab are remembered per browser. The **header bar** across the top contains navigation, connection status, and GM controls.
 
@@ -202,15 +204,15 @@ You can **drag the dividers** between the columns to resize them, and collapse t
 
 ### The campaign page on a phone or tablet
 
-On a phone, on a tablet held upright and in a browser window narrower than 1,024 pixels, the map fills the screen under the top bar, with the map's rail on its right and the seven tabs in a dock along the bottom. Nothing is left out: every tab, tool and window of the wide layout is one or two taps away. The layout starts below 64 times the browser's text size, which is 1,024 pixels at the usual 16. Every control on the map and in the panels is at least 44 by 44 pixels.
+On a phone, on a tablet held upright and in a browser window narrower than 1,024 pixels, the map fills the screen under the top bar, with the map's rail on its right and the tabs in a dock along the bottom (seven on a phone; a tablet adds **Library** and **Documents**, and for the GM **Scenes**). Nothing is left out: every tab, tool and window of the wide layout is one or two taps away. The layout starts below 64 times the browser's text size, which is 1,024 pixels at the usual 16. Every control on the map and in the panels is at least 44 by 44 pixels.
 
 *Screenshot pending — The campaign page on a phone, with the Dice panel open.*
 
 **The dock** is folded to its tab row until you use it. Tap a tab and its panel rises over the foot of the map to 40 % of the screen; tap the tab again, or the panel's **⌄**, to fold it. Drag the bar at the top of the panel to resize it: on a tablet it snaps to folded, 40 % or 60 %, on a phone to folded, 40 % or the whole screen under the top bar. The map keeps its zoom and place underneath, and its rail and the token card move up to stay above the panel. Each device remembers the dock as you left it.
 
-**On a tablet** the top bar is the wide layout's (**Library ▾**, **AI**, **As player ▾**, **⋯**), the rail has every cell, and a token's menu opens beside it.
+**On a tablet** the top bar is the wide layout's (for the GM the **Atmosphere** pill and **Campaign Settings**, then **AI**, **As player ▾** and **⋯**, all but the pill framed icons; **Keyboard shortcuts** is in **⋯**), the dock's tab row has every tab, the rail has every cell, and a token's menu opens beside it.
 
-**On a phone** the top bar is slimmer: the session's state is a dot, **AI** and **As player** are icons, and **⋯** rises as a sheet with **Library** at its top as tiles (**Scenes**, **Tokens**, **Creatures**, **Token Templates**, **Spells**, **Documents**; a player sees **Spells** and **Documents**), then **Mapmaker** where it is offered, **Atmosphere**, **Campaign Settings**, **Shortcuts**, **Tour**, **Display on this device** and **Campaign info**. The rail has eight cells: the zoom (tap it to fit the map; pinch to zoom), **Grid**, **Measure**, **Spell area**, **Ping**, **Draw**, **Spirit Layer** and **GM tools**; where the map is too short for one column it splits into two. **Draw** and **Mapmaker** open their tools in a strip above the dock. Menus rise from the bottom of the screen: press and hold a token, a door, a character in the roster or a combatant. The browser's **Back** closes a window opened over the map, and a character editor with changes not yet saved asks **Discard Changes?** first.
+**On a phone** the top bar is slimmer: the session's state is a dot, **AI** and **As player** are icons, and **⋯** rises as a sheet with the **Scenes**, **Library** and **Documents** tabs at its top as tiles (**Scenes**, **Tokens**, **Creatures**, **Spells**, **Items**, **Documents**; a player sees **Spells** and **Documents**; templates are under **Tokens › Templates**), then **Mapmaker** where it is offered, **Atmosphere** (a player: **Music**), **Campaign Settings**, **Shortcuts**, **Tour**, **Display on this device** and **Campaign info**. The rail has eight cells: the zoom (tap it to fit the map; pinch to zoom), **Grid**, **Measure**, **Spell area**, **Ping**, **Draw**, **Spirit Layer** and **GM tools**; where the map is too short for one column it splits into two. **Draw** and **Mapmaker** open their tools in a strip above the dock. Menus rise from the bottom of the screen: press and hold a token, a door, a character in the roster or a combatant. The browser's **Back** closes a window opened over the map, and a character editor with changes not yet saved asks **Discard Changes?** first.
 
 **A GM preparing a map** the table is not on sees a banner across the top of the map naming the map on their screen and the one the table is on, with **What reaches the table?**, **Back to the table** and **Bring everyone here** (on a phone upright the two buttons share a row of their own; on its side they read **Back** and **Bring everyone**). The phone's **Back** goes back to the table. Players see nothing of it (see [Preparing a map while the table plays](GM_GUIDE.md#preparing-a-map-while-the-table-plays) in the GM Guide).
 
@@ -222,36 +224,39 @@ On a phone, on a tablet held upright and in a browser window narrower than 1,024
 
 **A phone with a notch or a home indicator** keeps the page clear of them, upright and on its side. The on-screen keyboard never covers what you type: on Android the page makes room for it, and on an iPhone an open sheet, such as the chat, rises to stand on it.
 
-### Adding CozyVTT to your home screen
+<!-- The heading below was "Adding CozyVTT to your home screen": this keeps links made to it working. -->
+<a id="adding-cozyvtt-to-your-home-screen"></a>
 
-CozyVTT can sit on a phone's or a tablet's home screen like an app: it opens full screen, without the browser's address bar, at your dashboard. It is the same CozyVTT, from your server; nothing is installed or kept offline.
+### Adding Mistwarden to your home screen
 
-**The option is in your browser's own menu, not inside CozyVTT.** CozyVTT has no button for it, because each browser adds a site to the home screen in its own way.
+Mistwarden can sit on a phone's or a tablet's home screen like an app: it opens full screen, without the browser's address bar, at your dashboard. It is the same Mistwarden, from your server; nothing is installed or kept offline.
+
+**The option is in your browser's own menu, not inside Mistwarden.** Mistwarden has no button for it, because each browser adds a site to the home screen in its own way.
 
 **On an iPhone or an iPad, in Safari:**
 
-1. Open your CozyVTT in Safari and sign in.
+1. Open your Mistwarden in Safari and sign in.
 2. Tap **Share** (the square with an arrow pointing up), at the foot of the screen on an iPhone or at the top on an iPad.
 3. Scroll down the list that opens and tap **Add to Home Screen**. If it is not there, tap **Edit Actions…** at the very end of the list and add it.
 4. Tap **Add**.
 
-You should see the CozyVTT icon on your home screen. Tapping it opens your dashboard full screen.
+You should see the Mistwarden icon on your home screen. Tapping it opens your dashboard full screen.
 
 **On an iPhone or an iPad, in Chrome:**
 
-1. Open your CozyVTT in Chrome and sign in.
+1. Open your Mistwarden in Chrome and sign in.
 2. Tap **Share** in the address bar (the square with an arrow pointing up).
 3. Tap **Add to Home Screen**, then **Add**.
 
 **On Android, in Chrome:**
 
-1. Open your CozyVTT in Chrome and sign in.
+1. Open your Mistwarden in Chrome and sign in.
 2. Tap **⋮** (top right), then **Install app** or **Add to Home screen**.
 3. Tap **Install** or **Add**.
 
-You should see the CozyVTT icon on your home screen or in your app list.
+You should see the Mistwarden icon on your home screen or in your app list.
 
-**Full screen on Android needs `https://`.** Chrome installs CozyVTT as an app, opening full screen, only from an address that starts with `https://`. Over plain `http://` it offers **Add to Home screen** in place of **Install app**, and the icon then opens CozyVTT in an ordinary browser tab with the address bar showing. To get the full-screen app, serve CozyVTT over HTTPS, as [SSL/TLS with Let's Encrypt](DEPLOYMENT.md#ssltls-with-lets-encrypt) in the deployment guide describes, or through a tunnel that gives it an `https://` address.
+**Full screen on Android needs `https://`.** Chrome installs Mistwarden as an app, opening full screen, only from an address that starts with `https://`. Over plain `http://` it offers **Add to Home screen** in place of **Install app**, and the icon then opens Mistwarden in an ordinary browser tab with the address bar showing. To get the full-screen app, serve Mistwarden over HTTPS, as [SSL/TLS with Let's Encrypt](DEPLOYMENT.md#ssltls-with-lets-encrypt) in the deployment guide describes, or through a tunnel that gives it an `https://` address.
 
 Other browsers have the same option in their own menu, often named **Add to Home screen** or **Install**.
 
@@ -259,9 +264,9 @@ Other browsers have the same option in their own menu, often named **Add to Home
 
 ### Adding Maps
 
-Maps are the battlegrounds, taverns, and dungeons your players will explore. Before a session, upload your map images to the **Asset Library** (see [The Asset Library](#the-asset-library)), then add them to your campaign, or draw a map in CozyVTT.
+Maps are the battlegrounds, taverns, and dungeons your players will explore. Before a session, upload your map images to the **Asset Library** (see [The Asset Library](#the-asset-library)), then add them to your campaign, or draw a map in Mistwarden.
 
-As the GM, choose **Library ▾ › Scenes** in the top bar (on a phone, **⋯ › Library › Scenes**). The panel opens beside the tab column on a wide screen, and as a sheet on a tablet or phone.
+As the GM, open the **Scenes** tab (on a phone, **⋯ › Scenes**). The panel opens beside the tab column on a wide screen, and as a sheet on a tablet or phone.
 
 *Screenshot pending — Scenes panel.*
 
@@ -299,14 +304,14 @@ the seat back later. See
 
 Tokens represent characters, monsters, NPCs, and objects on the map.
 
-**Placing tokens:** Open the **Token Manager** (the crossed-swords icon in the header) to add, configure, and manage all tokens in your campaign. GMs can also place tokens directly from the **Creature Library** (see [GM Guide](GM_GUIDE.md#the-creature-library)).
+**Placing tokens:** Open the **Token Manager** (**Library › Tokens › Manager**) to add, configure, and manage all tokens in your campaign. GMs can also place tokens directly from the **Creature Library** (see [GM Guide](GM_GUIDE.md#the-creature-library)).
 
 *Screenshot pending — Token Manager panel.*
 
 Each token has:
 - **Name** — Displayed on hover
 - **Image** — Choose from your asset library (TOKEN type assets), or leave blank for a colored-letter placeholder
-- **Type** — Player, NPC / Creature, or Object
+- **Type** — Player, NPC (any creature that is not a player character), or Object
 - **HP** — Hit points, which players see only for their own token or once the GM turns on the token's HP bar
 - **Size** — How many grid squares the token occupies (default 1×1)
 - **Display Mode** — **Pog** (circular), **Top-Down** (overhead art), or **Full-Art** (full rectangular image)
@@ -396,7 +401,7 @@ Templates you publish are visible to everyone on your instance, so a template ne
 
 If someone else saved the template while you had it open, such as a template editor tidying it, your save is refused so that it cannot put the older version back. For the sheet, a box headed **This template has changed** lists your changes, already put onto the newest version, and works as it does for a character (see [The Character Editor](#the-character-editor)): **Save my changes** saves them, **Keep editing** goes back without saving. For **Save Details**, if the other person changed the name or description too, a message under the name says what it is now called, and pressing **Save Details** again saves yours in its place; otherwise yours is saved straight away.
 
-**Importing from another instance.** The **Import** button accepts any character JSON — one you exported from this instance, one you wrote yourself, or one exported from a *different* CozyVTT server. That last case is the useful one: export a character from wherever you built it, bring the file to a new instance, and publish it there for that group to copy. Character exports and templates hold the same thing — a sheet plus a game system — so no conversion is involved. You'll see a preview before anything is published, and you can set the name and description at that point. A file made for a game system this instance doesn't have is refused when you choose it, with the message "This character is for a game system this CozyVTT does not have."
+**Importing from another instance.** The **Import** button accepts any character JSON — one you exported from this instance, one you wrote yourself, or one exported from a *different* Mistwarden server. That last case is the useful one: export a character from wherever you built it, bring the file to a new instance, and publish it there for that group to copy. Character exports and templates hold the same thing — a sheet plus a game system — so no conversion is involved. You'll see a preview before anything is published, and you can set the name and description at that point. A file made for a game system this instance doesn't have is refused when you choose it, with the message "This character is for a game system this Mistwarden does not have."
 
 > **A note on template images.** A template's picture has to be a **global** asset, because everyone who can see the template needs to be able to load it — a personal asset would show as broken for everyone but you. If you don't have permission to upload global assets, pick an existing global one or leave the image blank.
 
@@ -419,7 +424,7 @@ Once assigned, that character becomes available as a token in the campaign, and 
 
 ### Character Sheets by Game System
 
-CozyVTT includes sheets for several popular game systems. Here's a quick overview of what each one covers:
+Mistwarden includes sheets for several popular game systems. Here's a quick overview of what each one covers:
 
 Every box on a sheet has a length limit, far above what a sheet needs: a character's name can be up to 200 characters, notes, descriptions, backstories and features up to 100,000, the 5E proficiency boxes up to 2,000, a few short 5E boxes (a skill of your own's name, a further damage line, a hit die, a weapon property) up to 40 to 60, and any other box up to 1,000.
 
@@ -455,7 +460,7 @@ The action-economy tactician's dream:
 
 #### Horror d100
 
-For when the vibes turn from cozy to eldritch. The sheet follows the open d100 rules: its characteristics, what it works out from them, its skills and its terms are theirs, in CozyVTT's own words. It has five tabs:
+For when the vibes turn from cozy to eldritch. The sheet follows the open d100 rules: its characteristics, what it works out from them, its skills and its terms are theirs, in Mistwarden's own words. It has five tabs:
 
 - **Overview.**
   - Characteristics: STR, CON, SIZ, INT, POW, DEX and CHA, and EDU, which is optional (untick **Use EDU** in the editor to leave it out). Under each is the roll it gives at five times its value: Effort for STR, Stamina for CON, Idea for INT, Luck for POW, Agility for DEX, Charm for CHA and Knowledge for EDU. SIZ gives none.
@@ -488,7 +493,7 @@ To put the sections, or the entries of a list, in another order, drag them up or
 
 #### Unsupported system
 
-CozyVTT once held the start of a sheet for a fourth game system. It never offered that system in its lists, but a script could make campaigns, characters, templates and creatures for it. The upgrade to 1.7.0 keeps every one of them and gives each no game system:
+Mistwarden once held the start of a sheet for a fourth game system. It never offered that system in its lists, but a script could make campaigns, characters, templates and creatures for it. The upgrade to 1.7.0 keeps every one of them and gives each no game system:
 
 - **A character or template** shows **Flexible** where its system is named, and opens as a Flexible sheet with no sections. What it held is still stored with it: saving the sheet keeps it, and for a character it is in the file **Export** writes.
 - **A campaign** plays as any campaign with no system: it takes Flexible characters, and its creatures, rolls and initiative are those of a campaign with none.
@@ -517,7 +522,7 @@ The Asset Library is where all your campaign media lives — maps, token images,
 
 A PNG that is animated is refused for now, for every kind of picture.
 
-A map drawn in CozyVTT keeps its picture in the campaign's library too, named **Drawn map** and tagged `cozyvtt-drawn-map`, one for each drawn map: each save writes over it, and no earlier version is kept (see [Drawing a map](GM_GUIDE.md#drawing-a-map)).
+A map drawn in Mistwarden keeps its picture in the campaign's library too, named **Drawn map** and tagged `mistwarden-drawn-map`, one for each drawn map: each save writes over it, and no earlier version is kept (see [Drawing a map](GM_GUIDE.md#drawing-a-map)).
 
 A map, token or avatar picture can be at most 16,384 pixels wide and 16,384 pixels tall (a WebP at most 16,383, the most the format allows). An animated GIF or WebP also has limits, because every player's browser unpacks every frame of it:
 
@@ -575,20 +580,20 @@ Two kinds of file can end up reachable by administrators alone. Both are found o
 
 **Files with no owner.** When an account is deleted, its avatar and the personal files nothing uses are deleted with it, and the files it uploaded that a campaign still uses stay, with no owner. A personal file that only one campaign uses or shares becomes that campaign's own when the account was in that campaign, so its table goes on seeing it; one that several campaigns use, a campaign the account was not in, or something outside a campaign such as a character template, stays personal with no owner, and the **Activity** tab gets a line naming it. A campaign's own files that outlive their uploader and then their campaign end up the same way. To list them, set the **Uploader** filter to **No Uploader (account deleted)**. Documents are listed only when the **Type** filter is set to **Document**. From there each one can be moved to Global or into a campaign, so people can use it again, or deleted.
 
-**Leftover files.** These are files in the uploads folder that no asset names at all: for example a file that could not be removed when its asset was deleted, or one that a restored backup brought back although the restored database does not know it. Nothing in CozyVTT shows or uses them; they only take up disk space.
+**Leftover files.** These are files in the uploads folder that no asset names at all: for example a file that could not be removed when its asset was deleted, or one that a restored backup brought back although the restored database does not know it. Nothing in Mistwarden shows or uses them; they only take up disk space.
 
 1. Under **Leftover Files**, press **Check for Leftover Files**. You see the list, each file's size and when it last changed, and the total. Checking deletes nothing. At most 5,000 files are listed at a time; once those are deleted, check again for the rest.
 2. If you want them gone, press **Delete *N* Files** and confirm. Each file is checked again first and kept if an asset names it by then. You are told how many were deleted and how many were kept.
 
-A file changed in the last hour is not listed, since an upload may still be finishing; the check tells you how many it left out, and checking again later lists them. A deleted file cannot be brought back without a backup of the uploads folder. Only the folders CozyVTT writes uploads to are looked at; anything else you keep in the uploads folder is left alone. Do not run the check while a backup is being restored.
+A file changed in the last hour is not listed, since an upload may still be finishing; the check tells you how many it left out, and checking again later lists them. A deleted file cannot be brought back without a backup of the uploads folder. Only the folders Mistwarden writes uploads to are looked at; anything else you keep in the uploads folder is left alone. Do not run the check while a backup is being restored.
 
-**How full the disk is.** CozyVTT does not limit how much one account uploads in total, so keep an eye on the disk. The **System Overview** on the Admin Panel's **Dashboard** tab shows, under **Storage**, how much space is free on the disk that holds the uploads. Once that disk is more than 80% full, a red warning at the top of the page says how full it is and what to do: delete files nobody needs from the **Assets** tab, delete old backups, or move the uploads folder to a larger disk (see [File Storage](DEPLOYMENT.md#file-storage)).
+**How full the disk is.** Mistwarden does not limit how much one account uploads in total, so keep an eye on the disk. The **System Overview** on the Admin Panel's **Dashboard** tab shows, under **Storage**, how much space is free on the disk that holds the uploads. Once that disk is more than 80% full, a red warning at the top of the page says how full it is and what to do: delete files nobody needs from the **Assets** tab, delete old backups, or move the uploads folder to a larger disk (see [File Storage](DEPLOYMENT.md#file-storage)).
 
 ---
 
 ## Documents
 
-Rulebooks, house rules, handouts: the things a table reads rather than looks at. **Documents** on your dashboard keeps them apart from maps and tokens, and lets you read them without leaving CozyVTT.
+Rulebooks, house rules, handouts: the things a table reads rather than looks at. **Documents** on your dashboard keeps them apart from maps and tokens, and lets you read them without leaving Mistwarden.
 
 ### What you can keep here
 
@@ -616,7 +621,7 @@ A GM can share their own documents, and Global ones, with their campaign from in
 
 ### Reading
 
-Click a document's name or its **Read** button to open it in a full-screen reader over whatever page you are on. **Open in a new tab** does what it says, for reading on a second screen while play continues. A PDF is shown by your browser's own PDF viewer. Firefox on a computer shows it inside the reader. Chrome, Edge, Safari and phone browsers will not show a PDF inside another page, so there the reader says so and offers **Open this PDF in a new tab** in its place. If a PDF does not appear in Firefox, use **Open this PDF in a new tab** above it, or **Open in a new tab** at the bottom of the reader.
+Click a document's name or its **Read** button to open it in a full-screen reader over whatever page you are on. **Open in a new tab** does what it says, for reading on a second screen while play continues. Firefox on a computer shows a PDF with its own PDF viewer. Chrome, Edge, Safari and phone and tablet browsers show it with Mistwarden's own viewer: scroll through the pages, see which page you are on, and zoom with **−** and **+**. If that viewer cannot open a PDF, the reader offers **Open this PDF in a new tab** in its place. If a PDF does not appear in Firefox, use **Open this PDF in a new tab** above it, or **Open in a new tab** at the bottom of the reader.
 
 ### Editing
 
@@ -634,7 +639,7 @@ What you type is saved exactly as typed, and replaces the old text all at once: 
 
 Uploads are checked rather than trusted. A PDF must really be a PDF, and a text or Markdown file must really be text; a program renamed to `.md` is refused. Documents are always shown as text or as a PDF, never as a web page, so a file that contains HTML or a script is displayed as-is and nothing in it can run. There is no need to avoid typing `<` or `>` in a document; they show as typed.
 
-Pictures in a Markdown document or note only load from your own CozyVTT, and only a map, token or avatar picture from the asset library. An image that points at another website would make every reader's browser contact that site, revealing who opened the document, and one that points anywhere else on your CozyVTT would make every reader's browser ask for that page as them; instead its description (or *image not shown*, when it has none) is shown and nothing is fetched. To show a picture, upload it to your asset library as a map or token image and use its address, which looks like `/api/assets/maps/` or `/api/assets/tokens/` followed by a long id: for example `![The old mill](/api/assets/maps/bc5f19c0-158b-4330-a5cc-6133666a4fec)`. To find it, right-click the picture in the **Asset Library** and choose your browser's **Open image in new tab**: the address bar of the new tab shows it. For a handout, a GM uploads its picture with **Campaign** as the scope: a map picture in the campaign's library, in a handout the GM wrote or uploaded and shared with the campaign, shows to every member of that campaign, as long as its address is within the handout's first 1 MB. A picture in the GM's **Personal** library is not shown that way, and anywhere else, such as your own notes, a campaign's map picture shows to its players only while the table is on a map using it (see [Uploading Assets](#uploading-assets)).
+Pictures in a Markdown document or note only load from your own Mistwarden, and only a map, token or avatar picture from the asset library. An image that points at another website would make every reader's browser contact that site, revealing who opened the document, and one that points anywhere else on your Mistwarden would make every reader's browser ask for that page as them; instead its description (or *image not shown*, when it has none) is shown and nothing is fetched. To show a picture, upload it to your asset library as a map or token image and use its address, which looks like `/api/assets/maps/` or `/api/assets/tokens/` followed by a long id: for example `![The old mill](/api/assets/maps/bc5f19c0-158b-4330-a5cc-6133666a4fec)`. To find it, right-click the picture in the **Asset Library** and choose your browser's **Open image in new tab**: the address bar of the new tab shows it. For a handout, a GM uploads its picture with **Campaign** as the scope: a map picture in the campaign's library, in a handout the GM wrote or uploaded and shared with the campaign, shows to every member of that campaign, as long as its address is within the handout's first 1 MB. A picture in the GM's **Personal** library is not shown that way, and anywhere else, such as your own notes, a campaign's map picture shows to its players only while the table is on a map using it (see [Uploading Assets](#uploading-assets)).
 
 Links in a document or note open in a new tab, so following one never takes you away from the table.
 
@@ -696,7 +701,7 @@ If the person leaves the campaign, the **To** list keeps them and says they are 
 
 ### Rolling Dice
 
-The **Dice Roller** has its own **Dice** tab beside Chat. Each roll in its list takes two lines: who rolled it, what for and when, then the expression and the dice, with the total large beside them. Click one of the seven dice under the list (**d20** first, then d4 to d100) to roll it, or type a custom expression and press **Enter** or **Roll**. **Adv**, **Dis**, **4d6kh3**, your saved rolls, **Saved** and **Secret Roll** sit in the row under the expression; **More** opens the **Character** and **Purpose** boxes.
+The **Dice Roller** has its own **Dice** tab beside Chat. Each roll in its list is a card whose left edge is coloured by its kind: amber for an attack, blue for a save, cyan for a check, pink for damage, grey for anything else. It shows who rolled it, then the kind (**Attack**, **Save**, **Check**, **Damage**, **Initiative**, **Hit Die** or **Roll**) with what it was for, and an **Advantage** or **Disadvantage** pill; under that the expression as written (such as `8d6+5`), then each die as a small tile; a phone leaves the expression out and shows the modifier after the dice instead. With advantage or disadvantage the die that counts has a green or red border and the other is struck through. On the right are the time and, under it, the total, large and bold; a natural 20 on a single d20 adds **Critical Hit!** (attacks) or **Critical Success!** in green, and a natural 1 **Critical Miss!** in red. Nothing is cut short: long names wrap. Click one of the seven dice under the list (**d20** first, then d4 to d100; on a phone they are under **More**) to roll it, or type a custom expression and press **Enter** or **Roll**. **Adv**, **Dis**, **4d6kh3**, your saved rolls, **Saved** and **Secret Roll** sit in the row under the expression; **More** opens the **Character** and **Purpose** boxes.
 
 *GIF pending — Rolling dice and seeing the result in the Dice panel.*
 
@@ -782,13 +787,13 @@ The toolbar at the top left of the map holds the controls for your own view; poi
 
 | Control | What it does |
 |---|---|
-| **Zoom Out**, **Zoom In** | Change the zoom, from 10% to 300%, keeping the middle of the map view where it is. The current zoom is shown between them. **Ctrl** (**Cmd** on a Mac) with the mouse wheel, or a trackpad pinch, zooms too, towards the pointer, as do **Ctrl**/**Cmd** with **+** and **−**; **Ctrl**/**Cmd** with **0** fits the map. The plain wheel, or two fingers sliding on a trackpad, moves the view. On a touch screen pinching two fingers on the map zooms, about your fingers |
+| **Zoom Out**, **Zoom In** | Change the zoom, from 10% (or the whole map, for a map too large to fit at 10%) to 300%, keeping the middle of the map view where it is. The current zoom is shown between them. **Ctrl** (**Cmd** on a Mac) with the mouse wheel, or a trackpad pinch, zooms too, towards the pointer, as do **Ctrl**/**Cmd** with **+** and **−**; **Ctrl**/**Cmd** with **0** fits the map. The plain wheel, or two fingers sliding on a trackpad, moves the view. On a touch screen pinching two fingers on the map zooms, about your fingers |
 | **Fit to Screen** | Shows the whole map in the space available |
 | **Toggle Grid** | Shows or hides the grid lines, which start shown. While they are shown, the **Grid Color** button beside it switches them between black and white |
-| **Ruler**, **AoE Shape** | Measure a distance and lay a spell area over the map (see [Measuring and Spell Areas](PLAYER_GUIDE.md#measuring-and-spell-areas)) |
+| **Ruler**, **AoE Shape** | Measure a distance and lay a spell area over the map, drawn as its element's moving effect, or still with **Display on this device › Animate spell areas** off or reduced motion (see [Measuring and Spell Areas](PLAYER_GUIDE.md#measuring-and-spell-areas)) |
 | **Ping** | The next click or tap on the map shows everyone that spot, as **Tab** does over the map (see [Pointing at the Map](PLAYER_GUIDE.md#pointing-at-the-map)). Click it again, or press **Esc**, to put it away without pinging. On a touch screen, two quick taps on empty ground ping too, while no tool is up |
 | **Draw** | Opens the drawing tools: a pen, lines, arrows, rectangles, ellipses, polygons, text labels, an eraser and a laser pointer, in a colour and width you choose. The table sees what you draw as you draw it. The GM always has it; a player has it while the GM lets players draw, except while the session is paused or has ended; while they may not draw, it offers only the **Eraser** and **Clear mine**, and only while the map holds drawings of theirs; a spectator does not have it, and nobody has it on a map with no picture or one whose picture failed to load (see [Drawing and pointing](PLAYER_GUIDE.md#drawing-and-pointing) and, for the GM, [Drawing on the map](GM_GUIDE.md#drawing-on-the-map)) |
-| **Mapmaker** | The GM's, on a map drawn in CozyVTT or one with no picture: paints the map's picture with brushes and textures, shapes, rooms that add their own walls, stamps, a fill bucket, text and more, on the GM's screen until **Save** makes it the map's picture (see [Drawing a map](GM_GUIDE.md#drawing-a-map)) |
+| **Mapmaker** | The GM's, on a map drawn in Mistwarden or one with no picture: paints the map's picture with brushes and textures, shapes, rooms that add their own walls, stamps, a fill bucket, text and more, on the GM's screen until **Save** makes it the map's picture (see [Drawing a map](GM_GUIDE.md#drawing-a-map)) |
 
 To move the view, drag an empty part of the map, or scroll with the wheel or two fingers on a trackpad; on a touch screen, drag it with one finger.
 
@@ -810,13 +815,13 @@ Token movement is broadcast to everyone in real time — your party can watch yo
 
 > **Note:** Token movement is disabled while the session is paused and after the GM has ended it, until the next session starts.
 
-### The Vibe Tracker
+### Time of Day
 
-The **Vibe Tracker**, in the **Session** tab, shows the time of day the GM has set for the scene: dawn, day, dusk and night by default, or periods the GM has named. Each one tints the whole map with its own colour filter, and the header shows which is current.
+**Time of Day**, in the **Session** tab, shows the time of day the GM has set for the scene: dawn, day, dusk and night by default, or periods the GM has named. Each one tints the whole map with its own colour filter, and the header shows which is current. A scene can also have a night picture of its own: at night you then see that picture instead of the day one, without a tint over it.
 
 It's your GM's way of setting the tone without breaking the narrative.
 
-*Screenshot pending — Vibe tracker showing the current period.*
+*Screenshot pending — Time of Day showing the current period.*
 
 ### The Initiative Tracker
 
@@ -834,7 +839,7 @@ Whoever's turn it is also gets a pulsing gold ring around their token on the map
 
 ### Session State Saving
 
-CozyVTT saves as you play: token positions, fog, walls, lights, drawings, chat and dice history, and the atmosphere are all stored the moment they change, so there is no save button and nothing is lost by closing the page. When you come back, everything is right where you left it. The one exception is an initiative order, which lasts only while the server is running.
+Mistwarden saves as you play: token positions, fog, walls, lights, drawings, chat and dice history, and the atmosphere are all stored the moment they change, so there is no save button and nothing is lost by closing the page. When you come back, everything is right where you left it. The one exception is an initiative order, which lasts only while the server is running.
 
 Ending a session records it, with the GM's notes, under **Past Sessions**.
 
@@ -856,6 +861,8 @@ If you are a player and the map has gone dark or your token has vanished, ask yo
 
 GMs can set ambient audio tracks and visual atmosphere effects from the Atmosphere panel. Six visual overlays are available — rain, mist, leaves, sparkles, snow, and wind. Players hear the audio and see the visual effects automatically when connected to an active session.
 
+Players open **Music** (top bar; on a phone in **⋯**) to see what plays and the queue after it, and, when the GM allows it, to add to the queue.
+
 The track your GM chooses is fetched by your own browser from the instance, which is why you can hear a track that lives in the GM's personal library. That access lasts as long as the track is playing and covers only that one track.
 
 *Screenshot pending — Atmosphere controls panel.*
@@ -863,6 +870,8 @@ The track your GM chooses is fetched by your own browser from the instance, whic
 ### Dynamic Lighting
 
 When a GM enables dynamic lighting on a map, players only see what their tokens can make out: bright light shows clearly, dim light and the dark within a token's **darkvision** show half-dark, and everything else is black. A token's darkvision (in grid squares; 12 is 60 ft at 5 ft a square) is set by the GM and starts at none. A map's **Global light** setting makes everything in line of sight count as lit; maps made before 1.5.0 have it on, which is how lighting always behaved. Areas a player has explored stay on their map in grey until they can see them again; each player has their own memory of a map, and the GM can turn it off per map or reset it. Light sources placed by the GM have two radii:
+
+A GM can set a time of day, such as Night, to let **lights decide**: while it is in force, Global light is off on every map with dynamic lighting, so you see only what lights and your tokens' darkvision show you. When the time of day moves on, each map's own setting applies again.
 
 - **Bright radius** — full visibility, strong glow (e.g. the inner 20 ft of a torch)
 - **Dim radius** — reduced visibility with a fainter glow (e.g. the outer 20 ft of a torch)
@@ -880,7 +889,7 @@ across a courtyard once you have a clear line to it.
 
 ### Appearance & Theming
 
-CozyVTT theming works in two layers:
+Mistwarden theming works in two layers:
 
 **Per-user (every account)** — From your **Profile** page you pick the theme and font *you* want to see when you're logged in. Your choice is saved to your account and persists across logout/login. See the [Your Profile → Themes](#themes--fonts) section below.
 
@@ -888,7 +897,7 @@ CozyVTT theming works in two layers:
 
 - **Default theme** — 16 built-in themes spanning warm, cool, dark, neutral, and vibrant palettes
 - **Default font** — 8 open-source font families (Quicksand + Inter default, plus medieval, elegant, handwritten, etc.)
-- **Custom theme builder** — primary, accent, background, and text colors; complementary shades derived automatically. The picker shows a live **Readability** check with the contrast ratio of each key text/background pair, flagging anything below the 4.5:1 minimum, and CozyVTT adjusts text shades automatically where it can
+- **Custom theme builder** — primary, accent, background, and text colors; complementary shades derived automatically. The picker shows a live **Readability** check with the contrast ratio of each key text/background pair, flagging anything below the 4.5:1 minimum, and Mistwarden adjusts text shades automatically where it can
 Changes preview live as you configure them.
 
 **Custom branding (logo, mascot, favicon)** is not part of the Appearance panel yet. The instance
@@ -1005,9 +1014,9 @@ Click **Sign Out** in the Danger Zone section, or **Logout** at the top of the d
 
 ## Credits
 
-CozyVTT's three game systems draw on rules their publishers released under open licences, and those licences ask for a credit wherever the rules are used. **About CozyVTT** shows those credits, with CozyVTT's own licence, its no-warranty notice and a link to its source code.
+Mistwarden's three game systems draw on rules their publishers released under open licences, and those licences ask for a credit wherever the rules are used. **About Mistwarden** shows those credits, with Mistwarden's own licence, its no-warranty notice and a link to its source code.
 
-To open it, click **About CozyVTT**:
+To open it, click **About Mistwarden**:
 
 | Where | What you see |
 |---|---|
@@ -1016,36 +1025,36 @@ To open it, click **About CozyVTT**:
 | The sign-in page | Under the sign-in form, so it can be read without an account |
 | A campaign | At the foot of the **Campaign Info** panel, under **Your role** (on a phone, in **Party**) |
 
-The window lists each game system's credit under the system's name, then the statements CozyVTT makes about its own material. The web addresses in a credit open in a new tab. Close the window with **Close**, the **X** or `Esc`.
+The window lists each game system's credit under the system's name, then the statements Mistwarden makes about its own material, among them the credit for the material it takes from CozyVTT, which Mistwarden is based on. The web addresses in a credit open in a new tab. Close the window with **Close**, the **X** or `Esc`.
 
-The full notices are in [GAME_CONTENT_NOTICES.md](../GAME_CONTENT_NOTICES.md), which also says what each game system takes from its open rules. The open game rules CozyVTT draws on are not offered under its own licence, the AGPL-3.0: each stays under its own.
+The full notices are in [GAME_CONTENT_NOTICES.md](../GAME_CONTENT_NOTICES.md), which also says what each game system takes from its open rules. The open game rules Mistwarden draws on are not offered under its own licence, the AGPL-3.0: each stays under its own.
 
 The Creature Library also credits the SRD 5.1 at its foot while it may show SRD material: when it lists an SRD creature, in its list or under **Favorites**, or any creature on an instance that holds SRD creatures, since a copy of one is marked only **Custom**.
 
-If you host CozyVTT for other people, leave **About CozyVTT** where they can open it; [the hardening checklist](DEPLOYMENT.md#hardening-checklist) says why.
+If you host Mistwarden for other people, leave **About Mistwarden** where they can open it; [the hardening checklist](DEPLOYMENT.md#hardening-checklist) says why.
 
 ---
 
 ## Troubleshooting & FAQ
 
-### CozyVTT does not open on an old phone, tablet or computer
+### Mistwarden does not open on an old phone, tablet or computer
 
-CozyVTT needs Chrome or Edge 111, Firefox 128 or Safari 16.4 (iPadOS 16.4 on an iPad), or a newer version: Chrome, Edge and Safari from 2023, Firefox from 2024. An older browser may not load the app, or may draw parts of it wrongly. Update the browser, or the device's system software if that is what holds the browser back. An iPad that cannot update past iPadOS 15 needs another device. A phone or computer that installs its browser updates is not affected.
+Mistwarden needs Chrome or Edge 111, Firefox 128 or Safari 16.4 (iPadOS 16.4 on an iPad), or a newer version: Chrome, Edge and Safari from 2023, Firefox from 2024. An older browser may not load the app, or may draw parts of it wrongly. Update the browser, or the device's system software if that is what holds the browser back. An iPad that cannot update past iPadOS 15 needs another device. A phone or computer that installs its browser updates is not affected.
 
 ### I can't connect to my campaign
 
 - Check that you have an active internet connection
 - Look at the connection indicator in the campaign header; it turns green once you're connected. On a phone the header shows the connection only while it is not working: a spinning icon while it connects, and an icon with a red dot when it has dropped. You don't need a live session to connect
-- Try refreshing the page — CozyVTT will reconnect automatically
+- Try refreshing the page — Mistwarden will reconnect automatically
 - If the problem persists, check with your platform administrator that the server is running
 
 ### A page says "Can't reach the server"
 
-CozyVTT did not answer when the page checked who is signed in, usually because the server is restarting, being upgraded or being restored from a backup. A restart or an upgrade does not sign you out. The page tries again by itself, after a few seconds and then every 30 seconds, and opens as soon as the server answers; **Try Again** checks at once. If it stays for more than a few minutes, ask your platform administrator whether the server is running.
+Mistwarden did not answer when the page checked who is signed in, usually because the server is restarting, being upgraded or being restored from a backup. A restart or an upgrade does not sign you out. The page tries again by itself, after a few seconds and then every 30 seconds, and opens as soon as the server answers; **Try Again** checks at once. If it stays for more than a few minutes, ask your platform administrator whether the server is running.
 
 ### A page says "The instance is being restored from a backup"
 
-An administrator is restoring CozyVTT from a backup. When the restore starts, an open campaign page goes to the sign-in page, which says "The instance is being restored from a backup. Sign in again once it has finished." Until it has finished, signing in answers "The instance is being restored from a backup. Try again in a minute; everyone signs in again once it has finished." and a page you open says "Can't reach the server". Wait a minute or two and sign in again: a finished restore signs everyone out, and everything is as it was when the backup was made.
+An administrator is restoring Mistwarden from a backup. When the restore starts, an open campaign page goes to the sign-in page, which says "The instance is being restored from a backup. Sign in again once it has finished." Until it has finished, signing in answers "The instance is being restored from a backup. Try again in a minute; everyone signs in again once it has finished." and a page you open says "Can't reach the server". Wait a minute or two and sign in again: a finished restore signs everyone out, and everything is as it was when the backup was made.
 
 ### My token disappeared from the map
 
@@ -1059,7 +1068,7 @@ If a character sheet window says **Error Loading Character Sheet**, that sheet h
 
 ### I lost connection mid-session
 
-CozyVTT reconnects by itself for as long as the connection is away, trying again every few seconds at first and then every 30 seconds, and at once when you come back to a tab or a phone screen you had left. The connection indicator shows **Connecting...** meanwhile. Your session state (token positions, etc.) is preserved, and chat messages other people sent while you were away, a pause or the end of the session, the map the table moved to, the vibe, the weather and ambient track, the spirit layer, and a dice history the GM cleared are all brought up to date once you're back. A chat message you send while disconnected is marked **Not sent**; click **Retry** once you are back. If the indicator shows **Connection Error** or **Disconnected**, press **Retry**, or refresh the page; everything should be right where you left it.
+Mistwarden reconnects by itself for as long as the connection is away, trying again every few seconds at first and then every 30 seconds, and at once when you come back to a tab or a phone screen you had left. The connection indicator shows **Connecting...** meanwhile. Your session state (token positions, etc.) is preserved, and chat messages other people sent while you were away, a pause or the end of the session, the map the table moved to, the time of day, the weather and ambient track, the spirit layer, and a dice history the GM cleared are all brought up to date once you're back. A chat message you send while disconnected is marked **Not sent**; click **Retry** once you are back. If the indicator shows **Connection Error** or **Disconnected**, press **Retry**, or refresh the page; everything should be right where you left it.
 
 If the page says "You were removed from this campaign." or "This campaign was deleted.", the GM has removed you or the campaign is gone, and the page takes you to your dashboard. It says "You left this campaign." when you have left it, from this tab or another. A page that reconnects more than a minute after you left or were removed says "You are not a member of this campaign." instead, and one that reconnects after the campaign was deleted says "This campaign does not exist. It may have been deleted." See [If you leave or are removed](PLAYER_GUIDE.md#if-you-leave-or-are-removed).
 

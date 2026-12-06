@@ -1,3 +1,4 @@
+// Modified for Mistwarden on 2026-12-04: the invitation describes Mistwarden without the upstream's word.
 // Modified for Mistwarden on 2026-11-24: messages name Mistwarden; the email header in Mistwarden colours.
 import nodemailer from 'nodemailer';
 import logger from '../utils/logger';
@@ -64,7 +65,7 @@ async function getInstanceName(): Promise<string> {
 // ============================================
 
 /**
- * Wrap content in a styled CozyVTT email shell.
+ * Wrap content in a styled Mistwarden email shell.
  * All styles are inlined for broad email client compatibility.
  */
 function emailLayout(name: string, content: string, previewText?: string): string {
@@ -256,7 +257,7 @@ export async function sendInvitationEmail(
   const content =
     h2(`You're invited to ${escapeHtml(instanceName)}`) +
     p(`Hello <strong>${escapeHtml(displayName)}</strong>,`) +
-    p(`<strong>${escapeHtml(invitedByName)}</strong> has invited you to join ${escapeHtml(instanceName)}, a cozy virtual tabletop for online tabletop RPG campaigns. Click below to choose a password and finish setting up your account.`) +
+    p(`<strong>${escapeHtml(invitedByName)}</strong> has invited you to join ${escapeHtml(instanceName)}, a self-hosted virtual tabletop for tabletop RPG campaigns. Click below to choose a password and finish setting up your account.`) +
     ctaButton('Accept Invitation', inviteLink) +
     infoBox(
       `Or copy and paste this link into your browser:<br>` +

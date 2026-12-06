@@ -1,119 +1,88 @@
+// Modified for Mistwarden on 2026-12-05: rewritten for the server's now-playing state
 /**
- * Who answers when a non-looping track finishes.
- *
- * The GM's client re-asserts the current vibe's track, so a one-shot sound
- * effect does not leave the table silent until the next vibe switch, and with
- * a track-less vibe it clears the finished track from the stored state so a
- * late joiner does not start it from the top. A player's client answers
- * nothing: everyone's copy of the track ended on its own.
+ * The page's player asks for the table's music on every join, and shows the
+ * Sound on pill while the browser will not play until a tap. One tap on it
+ * starts the sound and tells the server this page hears it.
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render } from '@testing-library/react';
-import type { Campaign, CampaignRole } from '@/types';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { useAtmosphereStore } from '@/stores/atmosphereStore';
+import type { NowPlaying } from '@/types';
 
-const TRACK = '11111111-1111-4111-8111-111111111111';
-
+let refuse = true;
 class FakeAudio {
-  loop = true;
-  volume = 0;
-  src = '';
-  private listeners = new Map<string, Set<() => void>>();
-  addEventListener(type: string, cb: () => void) {
-    if (!this.listeners.has(type)) this.listeners.set(type, new Set());
-    this.listeners.get(type)!.add(cb);
-  }
-  removeEventListener(type: string, cb: () => void) {
-    this.listeners.get(type)?.delete(cb);
-  }
-  dispatch(type: string) {
-    for (const cb of this.listeners.get(type) ?? []) cb();
-  }
-  pause() {}
+  preload = '';
+  loop = false;
+  volume = 1;
+  paused = true;
+  currentTime = 0;
+  duration = NaN;
+  readyState = 0;
+  private address: string | null = null;
+  get src() { return this.address ?? ''; }
+  set src(v: string) { this.address = v; }
+  getAttribute(name: string) { return name === 'src' ? this.address : null; }
+  removeAttribute() { this.address = null; }
+  addEventListener() {}
+  removeEventListener() {}
   load() {}
-  removeAttribute(name: string) {
-    if (name === 'src') this.src = '';
-  }
+  pause() { this.paused = true; }
   play() {
+    if (refuse) return Promise.reject(Object.assign(new Error('blocked'), { name: 'NotAllowedError' }));
+    this.paused = false;
     return Promise.resolve();
   }
 }
+vi.stubGlobal('Audio', FakeAudio);
 
-const created: FakeAudio[] = [];
-const lastAudio = () => created[created.length - 1];
-vi.stubGlobal(
-  'Audio',
-  class extends FakeAudio {
-    constructor() {
-      super();
-      created.push(this);
-    }
-  },
-);
-
-const mockState: {
-  campaign: Partial<Campaign>;
-  userRole: CampaignRole;
-  currentVibe: string | null;
-} = { campaign: {}, userRole: 'GM' as CampaignRole, currentVibe: null };
-
+const socket = {
+  onAtmosphereState: vi.fn(), onAtmosphereListeners: vi.fn(), onAtmosphereEffectUpdated: vi.fn(), off: vi.fn(),
+  emitAtmosphereStateRequest: vi.fn(), emitAtmosphereListening: vi.fn(), emitAtmosphereTrackEnded: vi.fn(),
+};
 vi.mock('@/contexts/CampaignContext', () => ({
-  useCampaign: () => ({
-    campaign: mockState.campaign,
-    userRole: mockState.userRole,
-    currentVibe: mockState.currentVibe,
-    activeAtmosphereAudio: { assetId: 'one-shot', audioUrl: '/api/assets/audio/one-shot', volume: 0.7, loop: false },
-    updateAtmosphereAudio: vi.fn(),
-    updateAtmosphereEffect: vi.fn(),
-  }),
+  useCampaign: () => ({ userRole: 'PLAYER', updateAtmosphereEffect: vi.fn() }),
 }));
-
-const emitAtmosphereAudioSet = vi.fn();
-vi.mock('@/contexts/WebSocketContext', () => ({
-  useWebSocket: () => ({
-    socket: {
-      emitAtmosphereAudioSet,
-      onAtmosphereAudioUpdated: vi.fn(),
-      onAtmosphereEffectUpdated: vi.fn(),
-      off: vi.fn(),
-    },
-  }),
-}));
+vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ socket, joinedEpoch: 1 }) }));
 
 import AtmospherePlayer from '../AtmospherePlayer';
 
-describe('AtmospherePlayer after a track ends', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    created.length = 0;
-    mockState.campaign = {
-      id: 'c1',
-      vibeSettings: {
-        enabled: true,
-        periods: [{ name: 'battle', hue: '#FF9966', filter: 'none', audio: TRACK }],
-      },
-    };
-    mockState.userRole = 'GM' as CampaignRole;
-    mockState.currentVibe = 'battle';
+const playing: NowPlaying = {
+  version: 1, assetId: 'rain', title: 'Rain', source: 'track', videoId: null, playlistId: null, playlistName: null, trackId: null,
+  order: [], trackIndex: -1, shuffle: false, nextAssetId: null, startedAt: Date.now() - 10_000, pausedAt: null,
+  duration: null, volume: 0.5, loop: true, crossfadeSeconds: 4, setBy: 'gm', mood: null, queue: [], fromQueue: false, resume: null, playersMayQueue: false,
+};
+
+beforeEach(() => {
+  refuse = true;
+  vi.clearAllMocks();
+  useAtmosphereStore.getState().reset();
+});
+
+describe('the music on a player\'s page', () => {
+  it('asks for the state and the server\'s clock when it joins', () => {
+    render(<AtmospherePlayer />);
+    expect(socket.emitAtmosphereStateRequest).toHaveBeenCalledTimes(1);
+    // And says whether its sound is on, for the GM's count.
+    expect(socket.emitAtmosphereListening).toHaveBeenCalledTimes(1);
   });
 
-  it("the GM's client re-asserts the vibe's track", () => {
+  it('shows Sound on while the browser refuses to play, and one tap turns it on', async () => {
     render(<AtmospherePlayer />);
-    lastAudio().dispatch('ended');
-    expect(emitAtmosphereAudioSet).toHaveBeenCalledWith({ assetId: TRACK, volume: 0.7, loop: true });
+    act(() => useAtmosphereStore.getState().setNowPlaying(playing, Date.now()));
+    const pill = await screen.findByRole('status');
+    expect(pill).toHaveTextContent('The GM is playing music');
+    expect(socket.emitAtmosphereListening).toHaveBeenLastCalledWith(false);
+
+    refuse = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Sound on' }));
+    await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
+    expect(socket.emitAtmosphereListening).toHaveBeenLastCalledWith(true);
   });
 
-  it('with a track-less vibe the GM clears the finished track', () => {
-    mockState.currentVibe = null;
+  it('shows nothing while nothing plays', async () => {
     render(<AtmospherePlayer />);
-    lastAudio().dispatch('ended');
-    expect(emitAtmosphereAudioSet).toHaveBeenCalledWith({ assetId: null, volume: 0.7, loop: true });
-  });
-
-  it("a player's client answers nothing", () => {
-    mockState.userRole = 'PLAYER' as CampaignRole;
-    render(<AtmospherePlayer />);
-    lastAudio().dispatch('ended');
-    expect(emitAtmosphereAudioSet).not.toHaveBeenCalled();
+    act(() => useAtmosphereStore.getState().setBlocked(true));
+    expect(screen.queryByRole('status')).toBeNull();
   });
 });

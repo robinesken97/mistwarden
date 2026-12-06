@@ -497,6 +497,8 @@ export interface ServerConfig {
   smtp?: { configured: boolean };
   /** Mistwarden: whether a GM's writing help is set up on this server. */
   ai?: { enabled: boolean };
+  /** Mistwarden: whether a GM may play YouTube videos as table music (YOUTUBE_ENABLED). */
+  youtube?: { enabled: boolean };
 }
 
 // ============================================
@@ -647,6 +649,10 @@ export interface VibePeriod {
   hue: string;
   filter: string;
   audio?: string | null;
+  /** Which of a map's pictures it shows; left out by periods stored before it existed (utils/periodPicture.ts). */
+  picture?: 'day' | 'night';
+  /** While in force, Global light is off on every map, so lights and darkvision decide (utils/lightsDecide.ts). Left out: off. */
+  lightsDecide?: boolean;
 }
 
 /**
@@ -731,6 +737,10 @@ export interface Session {
 export interface PersonalNoteSummary {
   id: string;
   title: string;
+  /** The folder it is filed in ("Act I/Arc C"), null at the top level. Absent from a left campaign's notes. */
+  folder?: string | null;
+  /** Its place in its folder, null until moved. */
+  sortIndex?: number | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -901,6 +911,8 @@ export interface CampaignMap {
   imageUrl: string;
   baseLayerUrl: string;
   spiritLayerUrl: string | null;
+  /** Drawn instead of imageUrl, the same pixel size, while the time of day shows the night picture; null for none. */
+  nightImageUrl?: string | null;
   width: number;
   height: number;
   /** Pixels between neighbouring cell centres, squares and hexes alike; not necessarily whole. */
@@ -924,6 +936,12 @@ export interface CampaignMap {
   gridLineWidth?: 1 | 2 | 3;
   /** A scene template: never the current map, so only the GM is sent one. Absent on older payloads means false. */
   isTemplate?: boolean;
+  /** The folder the GM files it in ("Act I/Arc C"), null at the top level. The GM's alone: null or absent for anyone else. */
+  folder?: string | null;
+  /** Its place in its folder, null until moved. The GM's alone. */
+  sortIndex?: number | null;
+  /** When the GM pinned it to the top of the Scenes panel (ISO time), null if not pinned. The GM's alone. */
+  pinnedAt?: string | null;
   tokens: Token[];
   annotations: Annotation[];
   wallSegments?: import('./walls').WallSegment[];
@@ -997,6 +1015,22 @@ export interface Token {
    * to a player only with the mount itself (utils/tokenMask.ts).
    */
   mountedOn?: string | null;
+  /**
+   * False: the token gives its controller no sight (a familiar, a mount,
+   * someone unconscious); it is still drawn. Absent is true. Sent only to the
+   * controller; GM only on write.
+   */
+  visionEnabled?: boolean;
+  /**
+   * Players who see this obscured token unmasked (as not obscured). The GM's
+   * alone: never sent to any player. GM only on write.
+   */
+  revealedTo?: string[];
+  /**
+   * At 0 hit points or fewer, sent to a player in place of `hp` they may not
+   * see (utils/tokenMask.ts); never stored. Where `hp` is known, it decides.
+   */
+  down?: boolean;
 }
 
 export interface Position {
@@ -1089,6 +1123,10 @@ export interface Asset {
   name: string;
   description: string | null;
   tags: string[];
+  /** How a token picture sits in its circle (utils/framing.ts): 0.5, 0.5 and 1 until set. */
+  focusX?: number;
+  focusY?: number;
+  zoom?: number;
   createdAt: string;
   /** Populated by backend include — available in list responses */
   uploadedBy?: { id: string; displayName: string } | null;
@@ -1359,6 +1397,7 @@ export interface CreateMapRequest {
   /** For a map drawn in CozyVTT: the colour it is made in, as #rrggbb. */
   drawnBackground?: string;
   spiritLayerUrl?: string;
+  nightImageUrl?: string;
 }
 
 export interface UpdateMapRequest {
@@ -1373,6 +1412,7 @@ export interface UpdateMapRequest {
   diagonalRule?: 'flat' | 'alternating';
   imageUrl?: string;
   spiritLayerUrl?: string | null;
+  nightImageUrl?: string | null;
   lightingEnabled?: boolean;
   fogEnabled?: boolean;
   globalIllumination?: boolean;
@@ -1381,6 +1421,12 @@ export interface UpdateMapRequest {
   gridColor?: string;
   gridOpacity?: number;
   gridLineWidth?: 1 | 2 | 3;
+  /** Move it to this folder (null or '' the top level)… */
+  folder?: string | null;
+  /** …or to this place in its folder, 0 first. */
+  position?: number;
+  /** Pin it to the top of the Scenes panel, or unpin it (at most 6, never a template). */
+  pinned?: boolean;
 }
 
 /** What POST /maps/:id/duplicate takes; each part is copied unless sent as false. */
@@ -1425,6 +1471,10 @@ export interface CreateTokenRequest {
   nameHidden?: boolean;
   /** GM only: the light the token carries; null for none. */
   light?: import('./walls').CarriedLight | null;
+  /** GM only: false gives the controller no sight from this token. */
+  visionEnabled?: boolean;
+  /** GM only: players who see this obscured token unmasked. */
+  revealedTo?: string[];
 }
 
 export interface UpdateTokenRequest {
@@ -1456,6 +1506,10 @@ export interface UpdateTokenRequest {
   nameHidden?: boolean;
   /** GM only: the light the token carries; null for none. */
   light?: import('./walls').CarriedLight | null;
+  /** GM only: false gives the controller no sight from this token. */
+  visionEnabled?: boolean;
+  /** GM only: players who see this obscured token unmasked. */
+  revealedTo?: string[];
   /** Ride this token (null gets off): the GM any two, a player two they control. */
   mountedOn?: string | null;
 }
@@ -1510,7 +1564,14 @@ export interface DiceRollEvent {
   expression: string;
   characterName?: string;
   purpose?: string;
+  /** What the roll is (attack, save, ...) and what for without that word; a free roll sends neither. */
+  kind?: string;
+  label?: string;
+  /** Omitted: secret when the token rolled for is hidden, else public. */
   secret?: boolean;
+  /** The token rolled for, on its map: the server names the roll by it. */
+  tokenId?: string;
+  mapId?: string;
 }
 
 /** The server's answer to a `dice.roll` sent with an acknowledgement: the stored roll's id, or why not. */
@@ -1535,8 +1596,13 @@ export interface DiceRolledEvent {
   result: number;
   breakdown: DiceRollBreakdown;
   purpose: string | null;
+  /** Null for free rolls and rolls from before kinds; the log then reads `purpose`. */
+  kind?: string | null;
+  label?: string | null;
   timestamp: string;
   secret?: boolean;
+  /** GM only: the token's own name where `characterName` is the placeholder. */
+  realName?: string | null;
 }
 
 export interface DiceRolledSecretEvent extends DiceRolledEvent {
@@ -1671,6 +1737,98 @@ export interface AtmosphereAudioUpdatedBroadcast {
   timestamp: string;
 }
 
+/** What the table is playing, as the server keeps it (backend services/nowPlaying.ts). Mistwarden, 2026-12-05. */
+export interface NowPlaying {
+  version: number;
+  assetId: string | null;
+  title: string | null;
+  source: 'track' | 'playlist' | 'vibe' | 'youtube' | null;
+  /** The YouTube video playing (source 'youtube', Mistwarden); null otherwise. */
+  videoId: string | null;
+  playlistId: string | null;
+  playlistName: string | null;
+  trackId: string | null;
+  order: string[];
+  trackIndex: number;
+  shuffle: boolean;
+  nextAssetId: string | null;
+  /** Server time (ms) the track started, or would have. */
+  startedAt: number;
+  pausedAt: number | null;
+  /** Seconds, when known. */
+  duration: number | null;
+  volume: number;
+  loop: boolean;
+  crossfadeSeconds: number;
+  setBy: string | null;
+  /** The mood in force and the map's tint it brings, or none. */
+  mood: { id: string; hue: string } | null;
+  /** What plays next, before the playlist (Mistwarden); sent without file ids. */
+  queue: AtmosphereQueueItem[];
+  /** The item playing came from the queue. */
+  fromQueue: boolean;
+  /** The playlist the table goes back to once the queue is empty. */
+  resume: { playlistId: string; playlistName: string | null } | null;
+  /** The GM lets players add to the queue. */
+  playersMayQueue: boolean;
+}
+
+/** One item of the music queue: a track of this server, or a YouTube video (videoId). */
+export interface AtmosphereQueueItem {
+  id: string;
+  videoId: string | null;
+  title: string;
+  addedBy: string | null;
+}
+
+/** atmosphere.queue: add (anyone the GM allows), remove (the GM, or a player their own), move and the switch (the GM). */
+export type AtmosphereQueueEvent =
+  | { action: 'add'; assetId: string; at: 'next' | 'end' }
+  | { action: 'add'; videoId: string; title: string; at: 'next' | 'end' }
+  | { action: 'remove'; itemId: string }
+  | { action: 'move'; itemId: string; toIndex: number }
+  | { action: 'players'; value: boolean };
+
+export interface AtmosphereStateBroadcast {
+  state: NowPlaying;
+  /** The server's clock when it was sent, ms. */
+  serverNow: number;
+}
+
+export interface AtmosphereListenersBroadcast {
+  listening: number;
+  notListening: number;
+}
+
+export type AtmosphereControlEvent =
+  | { action: 'play'; playlistId: string }
+  | { action: 'mood'; moodId: string | null }
+  | { action: 'youtube'; videoId: string; title: string }
+  | { action: 'pause' | 'resume' | 'next' | 'previous' }
+  | { action: 'volume' | 'crossfade'; value: number }
+  | { action: 'shuffle'; value: boolean };
+
+/** The weather effects a GM may lay over the map (backend ATMOSPHERE_EFFECTS). */
+export type AtmosphereEffect = 'rain' | 'mist' | 'leaves' | 'sparkles' | 'snow' | 'wind';
+
+/** A mood: one tap for the map's tint, the weather and a playlist (GM only). Mistwarden, 2026-12-05. */
+export interface AtmosphereMood {
+  id: string;
+  name: string;
+  /** #RRGGBB */
+  hue: string;
+  effect: AtmosphereEffect | null;
+  playlistId: string | null;
+}
+
+/** A playlist as the GM's panel lists it. */
+export interface AtmospherePlaylist {
+  id: string;
+  name: string;
+  shuffle: boolean;
+  tracks: Array<{ id: string; assetId: string; name: string; durationSeconds: number | null }>;
+}
+
 // Spirit Layer Events
 export interface SpiritLayerToggleEvent {
   visible: boolean;
@@ -1714,10 +1872,8 @@ export interface HitDiceSpendEvent {
   index: number;
 }
 
-export interface CharacterHpUpdateEvent {
-  characterId: string;
-  delta: number;
-}
+/** `character.hp.update`: `delta` changes the hit points (damage takes temporary ones first); `current` sets them. */
+export type CharacterHpUpdateEvent = { characterId: string; delta: number; current?: never } | { characterId: string; current: number; delta?: never };
 
 /** `character.hp.temporary`: the character takes `temporary`, from 1 to 99,999, in place of any it has. */
 export interface CharacterTemporaryHpEvent {
@@ -1783,6 +1939,8 @@ export interface CombatantEntry {
   disposition: 'friendly' | 'neutral' | 'hostile' | null;
   /** The token's character, as this viewer may know it; null for a creature. */
   characterId: string | null;
+  /** The token is down and `hp` is kept from this viewer (Token.down). */
+  down?: boolean;
 }
 
 export interface CombatState {

@@ -12,7 +12,7 @@ import { useTableRoll } from '@/hooks/useTableRoll';
 import { useRollFeedback } from '@/hooks/useRollFeedback';
 import { canEditCharacter, canEditCharacterIn, canRollAsCharacter } from '@/services/permissions';
 import { api } from '@/services/api';
-import type { Campaign, Character, CampaignMembership } from '@/types';
+import type { Campaign, Character, CampaignMembership, DiceRollEvent } from '@/types';
 import { gameSystemName, isSupportedOrNoSystem } from '@/constants/game-systems';
 
 // Import view components
@@ -53,6 +53,11 @@ interface CharacterSheetViewerModalProps {
    * a map the table is not on.
    */
   secretRolls?: boolean;
+  /**
+   * The token the sheet was opened from, on its map: its rolls name it, so
+   * the server names them by it and keeps a hidden token's roll secret.
+   */
+  rollToken?: Pick<DiceRollEvent, 'tokenId' | 'mapId'>;
   onClose: () => void;
   /**
    * Called with the character as stored, each time the sheet loads it again
@@ -70,6 +75,7 @@ export default function CharacterSheetViewerModal({
   campaign,
   publicName,
   secretRolls = false,
+  rollToken,
   onClose,
   onCharacterChanged,
 }: CharacterSheetViewerModalProps) {
@@ -187,7 +193,7 @@ export default function CharacterSheetViewerModal({
   const handleRoll = (expression: string, purpose: string) => {
     rollFeedback.sent();
     return tableRoll(
-      { expression, purpose, characterName: publicName ?? character.name, ...(secretRolls ? { secret: true } : {}) },
+      { expression, purpose, characterName: publicName ?? character.name, ...rollToken, ...(secretRolls ? { secret: true } : {}) },
       (id) => rollFeedback.made(id, purpose || expression),
     );
   };

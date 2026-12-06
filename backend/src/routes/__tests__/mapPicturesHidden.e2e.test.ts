@@ -112,10 +112,10 @@ async function makeMap(name: string, layers: { image?: string; base?: string; sp
 beforeAll(async () => {
   const stamp = Date.now();
   const [gmUser, playerUser, spectatorUser, adminUser] = await Promise.all([
-    createTestUser({ email: `pictures-dm-${stamp}@test.cozyvtt.local`, displayName: 'Pictures GM' }),
-    createTestUser({ email: `pictures-player-${stamp}@test.cozyvtt.local`, displayName: 'Pictures Player' }),
-    createTestUser({ email: `pictures-spec-${stamp}@test.cozyvtt.local`, displayName: 'Pictures Spectator' }),
-    createTestUser({ email: `pictures-admin-${stamp}@test.cozyvtt.local`, displayName: 'Pictures Admin', role: 'ADMIN' }),
+    createTestUser({ email: `pictures-dm-${stamp}@test.mistwarden.local`, displayName: 'Pictures GM' }),
+    createTestUser({ email: `pictures-player-${stamp}@test.mistwarden.local`, displayName: 'Pictures Player' }),
+    createTestUser({ email: `pictures-spec-${stamp}@test.mistwarden.local`, displayName: 'Pictures Spectator' }),
+    createTestUser({ email: `pictures-admin-${stamp}@test.mistwarden.local`, displayName: 'Pictures Admin', role: 'ADMIN' }),
   ]);
   gmId = gmUser.id;
   playerId = playerUser.id;

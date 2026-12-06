@@ -32,7 +32,7 @@ const LAMP = { id: 'l1', x: 150, y: 250, brightRadius: 2, dimRadius: 4, color: '
 
 beforeAll(async () => {
   const stamp = randomUUID().slice(0, 8);
-  const gm = await createTestUser({ email: `resize-dm-${stamp}@test.cozyvtt.local`, displayName: 'GM' });
+  const gm = await createTestUser({ email: `resize-dm-${stamp}@test.mistwarden.local`, displayName: 'GM' });
   gmId = gm.id;
   campaignId = (await createTestCampaign(gmId, { name: `Resize ${stamp}` })).id;
   await prisma.campaignMembership.create({ data: { userId: gmId, campaignId, role: 'GM', characterIds: [] } });

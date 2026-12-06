@@ -36,8 +36,8 @@ const annotation = { id: 'note', type: 'circle', position: { x: 1, y: 1 }, color
 
 beforeAll(async () => {
   const stamp = randomUUID().slice(0, 8);
-  const gmUser = await createTestUser({ email: `mfs-dm-${stamp}@test.cozyvtt.local`, displayName: 'GM' });
-  const playerUser = await createTestUser({ email: `mfs-player-${stamp}@test.cozyvtt.local`, displayName: 'Player' });
+  const gmUser = await createTestUser({ email: `mfs-dm-${stamp}@test.mistwarden.local`, displayName: 'GM' });
+  const playerUser = await createTestUser({ email: `mfs-player-${stamp}@test.mistwarden.local`, displayName: 'Player' });
   gmId = gmUser.id;
   playerId = playerUser.id;
   campaignId = (await createTestCampaign(gmId, { name: `Map fields sent ${stamp}` })).id;
@@ -101,10 +101,10 @@ describe('the map list and the campaign fetch', () => {
   const everyone = [...MAP_FIELDS_SENT_TO_EVERYONE].sort();
   const withSpiritLayer = [...MAP_FIELDS_SENT_TO_EVERYONE, 'spiritLayerUrl'].sort();
 
-  it('list each map with the fields everyone is sent, and its spirit layer for the GM alone', async () => {
+  it('list each map with the fields everyone is sent, and its spirit layer, folder and pin for the GM alone', async () => {
     const mine = await gm.get(`/api/campaigns/${campaignId}/maps`);
     expect(mine.status).toBe(200);
-    expect(Object.keys(mine.body.maps[0]).sort()).toEqual(withSpiritLayer);
+    expect(Object.keys(mine.body.maps[0]).sort()).toEqual([...withSpiritLayer, 'folder', 'sortIndex', 'pinnedAt'].sort());
     const theirs = await player.get(`/api/campaigns/${campaignId}/maps`);
     expect(theirs.status).toBe(200);
     expect(Object.keys(theirs.body.maps[0]).sort()).toEqual(everyone);

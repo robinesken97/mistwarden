@@ -100,9 +100,9 @@ export async function findUses(assetId: string, db: Prisma.TransactionClient = p
   const [maps, mapsWithTokens, characters, characterTemplates, creatures, tokenTemplates, campaigns] =
     await Promise.all([
       db.map.findMany({
-        where: { OR: [{ imageUrl: mentions }, { baseLayerUrl: mentions }, { spiritLayerUrl: mentions }] },
+        where: { OR: [{ imageUrl: mentions }, { baseLayerUrl: mentions }, { spiritLayerUrl: mentions }, { nightImageUrl: mentions }] },
         select: {
-          id: true, name: true, campaignId: true, imageUrl: true, baseLayerUrl: true, spiritLayerUrl: true,
+          id: true, name: true, campaignId: true, imageUrl: true, baseLayerUrl: true, spiritLayerUrl: true, nightImageUrl: true,
           campaign: { select: { name: true } },
         },
       }),
@@ -125,7 +125,7 @@ export async function findUses(assetId: string, db: Prisma.TransactionClient = p
         select: { name: true, campaignId: true, imageUrl: true, campaign: { select: { name: true } } },
       }),
       // The track a campaign is playing, and the tracks its time-of-day
-      // periods play when the GM switches to them, inside its vibe settings.
+      // periods still name from before they stopped playing music.
       db.campaign.findMany({
         where: {
           OR: [
@@ -142,7 +142,7 @@ export async function findUses(assetId: string, db: Prisma.TransactionClient = p
     uses.push({ count: 1, ownerId: null, public: false, ...use });
 
   for (const m of maps) {
-    if (names(m.imageUrl) || names(m.baseLayerUrl) || names(m.spiritLayerUrl)) {
+    if (names(m.imageUrl) || names(m.baseLayerUrl) || names(m.spiritLayerUrl) || names(m.nightImageUrl)) {
       found({ kind: 'map', name: m.name, campaignId: m.campaignId, campaignName: m.campaign.name });
     }
   }
@@ -192,7 +192,7 @@ export async function findUses(assetId: string, db: Prisma.TransactionClient = p
     if (trackId === assetId) {
       found({ kind: 'campaignSetting', name: c.name, campaignId: c.id, campaignName: c.name });
     }
-    // A period's sound counts only as the vibe switch reads it.
+    // A period's sound counts only as utils/vibeAudio reads it.
     for (const period of Array.isArray(vibe?.periods) ? vibe.periods : []) {
       if (!period || typeof period !== 'object' || Array.isArray(period)) continue;
       const { name, audio } = period as Record<string, unknown>;

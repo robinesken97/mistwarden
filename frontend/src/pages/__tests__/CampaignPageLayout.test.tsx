@@ -173,7 +173,7 @@ vi.mock('@/components/campaign/TableRefusals', nothing);
 vi.mock('@/components/campaign/CreatureLibrary', nothing);
 vi.mock('@/components/campaign/TokenTemplateLibrary', nothing);
 vi.mock('@/components/campaign/CampaignSettingsModal', nothing);
-vi.mock('@/components/documents/CampaignDocumentsModal', nothing);
+vi.mock('@/components/documents/CampaignDocumentsPanel', nothing);
 vi.mock('@/components/ConnectionStatus', nothing);
 vi.mock('@/components/campaign/LeaveCampaign', nothing);
 
@@ -203,11 +203,11 @@ const widePanel = '#wide-panel';
 const partyPanel = '#wide-panel [role="tabpanel"][aria-labelledby="session-tab-party"]';
 const info = () => screen.queryByTestId('campaign-info');
 const invite = () => screen.queryByRole('button', { name: 'Invite Player', hidden: true });
-/** Opens the top bar's Library list. */
-const openLibrary = () => fireEvent.click(screen.getByRole('button', { name: 'Library' }));
+/** Opens the Scenes tab (the GM's), which shows the Library's Scenes panel. */
+const openScenes = () => fireEvent.click(screen.getByRole('tab', { name: /^Scenes/ }));
 /** The screen turns, or the window is resized, across 1,024 px. */
 const arrange = (compact: boolean) => act(() => screenWidth.set(compact));
-const onSheetEntry = () => (window.history.state as Record<string, unknown> | null)?.cozyvttSheet === true;
+const onSheetEntry = () => (window.history.state as Record<string, unknown> | null)?.mistwardenSheet === true;
 
 /** The page, once the map's code has loaded. */
 async function openPage() {
@@ -298,22 +298,20 @@ describe('the desktop arrangement, from 1,024 px wide', () => {
     expect(page.className.split(/\s+/)).not.toContain('h-dvh');
   });
 
-  // The GM's tools are in the top bar's Library list. The page decides by the
-  // stored role, whatever the label says.
+  // The Scenes tab is the GM's; Library and Documents are everyone's. The
+  // page decides by the stored role, whatever the label says.
   it.each([
     ['GM', 1],
     ['PLAYER', 0],
     ['SPECTATOR', 0],
-  ] as const)('shows the GM tools in the Library list to the stored role %s %d times', async (role, count) => {
+  ] as const)('shows the Scenes tab to the stored role %s %d times', async (role, count) => {
     const before = page.campaign.userRole;
     page.campaign.userRole = role;
     try {
       await openPage();
-      openLibrary();
-      for (const name of ['Scenes', 'Tokens', 'Creatures', 'Token Templates']) {
-        expect(screen.queryAllByRole('button', { name }), name).toHaveLength(count);
-      }
-      expect(screen.getByRole('button', { name: 'Documents' })).toBeTruthy();
+      expect(screen.queryAllByRole('tab', { name: /^Scenes/ })).toHaveLength(count);
+      expect(screen.getByRole('tab', { name: /^Library/ })).toBeTruthy();
+      expect(screen.getByRole('tab', { name: /^Documents/ })).toBeTruthy();
     } finally {
       page.campaign.userRole = before;
     }
@@ -362,11 +360,10 @@ describe('the tablet arrangement, below 1,024 px', () => {
     read.mockRestore();
   });
 
-  it("opens the GM's windows from the top bar's Library, as on the wide layout", async () => {
+  it("opens the GM's Scenes from its tab in the dock, as on the wide layout", async () => {
     screenWidth.state.compact = true;
     await openPage();
-    openLibrary();
-    fireEvent.click(screen.getByRole('button', { name: 'Scenes' }));
+    openScenes();
     expect(screen.getByRole('dialog', { name: 'Scenes panel' })).toBeTruthy();
   });
 });
@@ -410,8 +407,7 @@ describe('a change of arrangement', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Dice' }));
     chatArrives('mara');
     expect(screen.getByLabelText('1 unread messages')).toBeTruthy();
-    openLibrary();
-    fireEvent.click(screen.getByRole('button', { name: 'Scenes' }));
+    openScenes();
     fireEvent.click(screen.getByText('Edit Goblin'));
 
     arrange(true);

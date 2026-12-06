@@ -44,7 +44,7 @@ async function remembered(): Promise<number[]> {
 beforeAll(async () => {
   const [gm, player] = await Promise.all(
     ['dm', 'player'].map((name) =>
-      prisma.user.create({ data: { email: `explorewrites-${name}-${runId}@test.cozyvtt.local`, passwordHash: 'not-used-by-socket-auth', displayName: `Explore ${name}` } })
+      prisma.user.create({ data: { email: `explorewrites-${name}-${runId}@test.mistwarden.local`, passwordHash: 'not-used-by-socket-auth', displayName: `Explore ${name}` } })
     )
   );
   gmId = gm.id;

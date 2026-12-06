@@ -1,7 +1,7 @@
 // Modified for Mistwarden on 2026-11-24: messages name Mistwarden.
 /**
  * Campaign Import Service
- * Securely imports a .cozyvtt archive into a new campaign.
+ * Securely imports a .mistwarden (or older .cozyvtt) archive into a new campaign.
  *
  * Security mitigations:
  * - Path traversal: every entry path is checked, and files are written under
@@ -33,6 +33,7 @@ import { z } from 'zod';
 import path from 'path';
 import { shortenFileName, MAX_ORIGINAL_NAME_LENGTH } from '../validators/assets';
 import { ASSET_LIMITS } from '../validators/assetLimits';
+import { MAX_PINNED_SCENES } from '../validators/maps';
 import { cutText } from '../utils/cutText';
 import { removeNulCharacters } from '../validators/nulCharacter';
 import fs from 'fs';
@@ -46,6 +47,7 @@ import {
   AssetEntrySchema,
   IMPORT_LIMITS,
   IMPORTABLE_ASSET_TYPES,
+  ImportMoodSchema,
 } from '../validators/campaignImport';
 import type { AssetManifestData, AssetEntryData } from '../validators/campaignImport';
 import {
@@ -54,6 +56,7 @@ import {
   prepareCreature,
   prepareTokenTemplate,
   prepareSpell,
+  prepareItem,
   importedGameSystem,
   label,
   type SkippedItem,
@@ -319,24 +322,25 @@ async function readListEntry(
   archivePath: string,
   entry: ArchiveEntry,
   total: UnpackedTotal,
-  kind: SkippedKind,
+  kind: SkippedKind | null,
   what: string,
   report: ImportReport,
   limit: { max: number; one: string; many: string }
 ): Promise<unknown> {
+  // A list the import window has no kind for (items) says what it left out among the warnings.
+  const leftOut = (name: string, reason: string) => (kind ? report.skip(kind, name, reason) : report.warn(`Left out ${name}: ${reason}`));
   let text: string;
   try {
     text = await readEntryText(archivePath, entry, total);
   } catch (error) {
     if (!(error instanceof NestedTooDeepError)) throw error;
-    report.skip(kind, `${what} in the archive`, NESTED_TOO_DEEP_REASON);
+    leftOut(`${what} in the archive`, NESTED_TOO_DEEP_REASON);
     return [];
   }
   const cut = jsonListCut(text, limit.max);
   if (cut?.cutAt == null) return parseEntryText(text, entry, report);
   const over = cut.items - limit.max;
-  report.skip(
-    kind,
+  leftOut(
     `${over.toLocaleString('en-US')} ${over === 1 ? limit.one : limit.many}`,
     `An archive can carry ${limit.max.toLocaleString('en-US')} ${limit.many}. These were the last in its list.`
   );
@@ -497,6 +501,20 @@ export function remapAtmosphereAudio(
 }
 
 /**
+ * The imported campaign's music state: its ambient track, and the GM's
+ * switch letting players add to the queue (Mistwarden). The queue itself is
+ * the table's of the moment and stays behind. Undefined when neither is set.
+ */
+export function importedTableMusic(
+  vibeSettings: unknown,
+  ambient: ReturnType<typeof remapAtmosphereAudio>,
+): Record<string, unknown> | undefined {
+  const stored = (vibeSettings as { atmosphereAudio?: { playersMayQueue?: unknown } } | null | undefined)?.atmosphereAudio;
+  const playersMayQueue = stored?.playersMayQueue === true;
+  return ambient || playersMayQueue ? { ...ambient, ...(playersMayQueue && { playersMayQueue }) } : undefined;
+}
+
+/**
  * Say which atmosphere tracks the archive names but does not hold: an
  * export made without "Include audio assets", or by a version whose export
  * never included sound.
@@ -568,6 +586,10 @@ interface StagedAsset {
   name?: string;
   description?: string;
   tags: string[];
+  /** Its framing, when its entry gives one; the whole picture otherwise. */
+  focusX?: number;
+  focusY?: number;
+  zoom?: number;
 }
 
 /** Each kind of asset an archive carries, in words. */
@@ -687,6 +709,9 @@ async function stageAssets(
       name: fit(assetInfo.name, ASSET_LIMITS.maxNameLength, 'name'),
       description: fit(assetInfo.description, ASSET_LIMITS.maxDescriptionLength, 'description'),
       tags: assetInfo.tags ?? [],
+      focusX: assetInfo.focusX,
+      focusY: assetInfo.focusY,
+      zoom: assetInfo.zoom,
     });
   }
   return staged;
@@ -817,8 +842,9 @@ export async function importCampaign(
     const ambient = remapAtmosphereAudio(campaignSettings.vibeSettings, audioIdMap);
     sayMissingTracks(campaignSettings.vibeSettings, audioIdMap, ambient !== undefined, report);
     const keptVibe = preserveAtmosphereAudio(periodsRemapped);
+    const music = importedTableMusic(campaignSettings.vibeSettings, ambient);
     const vibeSettings =
-      keptVibe && typeof keptVibe === 'object' && ambient ? { ...(keptVibe as Record<string, unknown>), atmosphereAudio: ambient } : keptVibe;
+      keptVibe && typeof keptVibe === 'object' && music ? { ...(keptVibe as Record<string, unknown>), atmosphereAudio: music } : keptVibe;
     const name = campaignName || campaignSettings.name;
     const gameSystem = importedGameSystem(
       campaignSettings.gameSystem,
@@ -851,6 +877,9 @@ export async function importCampaign(
               spiritLayerStyle: campaignSettings.spiritLayerStyle ?? 'wispy',
               playersMayDraw: campaignSettings.playersMayDraw ?? true,
               useCreatureSize: campaignSettings.useCreatureSize ?? false,
+              sceneFolderOrder: campaignSettings.sceneFolderOrder ?? [],
+              // An archive with moods brings them (below); one without gets the starters when opened.
+              moodsSeeded: campaignSettings.moods !== undefined,
             },
           });
           await tx.campaignMembership.create({
@@ -874,6 +903,9 @@ export async function importCampaign(
                 name: a.name ?? cutText(a.originalName.replace(/\.[^.]+$/, ''), ASSET_LIMITS.maxNameLength),
                 description: a.description ?? null,
                 tags: a.tags,
+                focusX: a.focusX,
+                focusY: a.focusY,
+                zoom: a.zoom,
                 createdAt: new Date(importedAt + i),
               })),
             });
@@ -884,6 +916,7 @@ export async function importCampaign(
           let mapCount = 0;
           let tokenCount = 0;
           let firstMapId: string | null = null;
+          let pinCount = 0;
           for (let i = 0; i < manifestData.mapCount; i++) {
             const mapEntry = directory.files.find((f) => f.path === `maps/map-${i}.json`);
             if (!mapEntry) {
@@ -907,6 +940,8 @@ export async function importCampaign(
             }
             const prepared = prepareMap(mapRaw, { index: i, importTokens, remapAsset, isMapPicture, isTokenPicture, report });
             if (!prepared) continue;
+            // At most MAX_PINNED_SCENES pins, as the Scenes panel allows: the first ones the archive holds.
+            if (prepared.data.pinnedAt && ++pinCount > MAX_PINNED_SCENES) prepared.data.pinnedAt = null;
 
             const mapId = randomUUID();
             await tx.map.create({
@@ -980,6 +1015,76 @@ export async function importCampaign(
                 return row ? { ...row, id: randomUUID(), createdById: importingUserId, campaignId: newCampaignId } : null;
               }, (data: Prisma.SpellTemplateCreateManyInput[]) => tx.spellTemplate.createMany({ data }));
             }
+          }
+
+          // The campaign's own items, overrides relinked to this server's instance item of the
+          // same source and name where there is one, else kept as items of their own.
+          const itemsEntry = directory.files.find((f) => f.path === 'items/items.json');
+          if (itemsEntry) {
+            const itemsRaw = await readListEntry(archivePath, itemsEntry, total, null, 'Items', report,
+              { max: IMPORT_LIMITS.MAX_ITEMS, one: 'item', many: 'items' });
+            if (Array.isArray(itemsRaw)) {
+              const relinked = new Set<string>();
+              const rows: Prisma.ItemTemplateCreateManyInput[] = [];
+              for (const raw of itemsRaw) {
+                const item = prepareItem(raw, report);
+                if (!item) continue;
+                let baseItemId: string | null = null;
+                if (item.base) {
+                  const base = await tx.itemTemplate.findFirst({
+                    where: { campaignId: null, source: item.base.source, name: { equals: item.base.name, mode: 'insensitive' } },
+                    select: { id: true },
+                  });
+                  if (base && !relinked.has(base.id)) {
+                    baseItemId = base.id;
+                    relinked.add(base.id);
+                  } else {
+                    report.warn(`Item "${item.row.name}": this server has no "${item.base.name}" of ${item.base.source} for it to stand in for, so it is an item of its own.`);
+                  }
+                }
+                rows.push({ ...item.row, id: randomUUID(), createdById: importingUserId, campaignId: newCampaignId, baseItemId });
+              }
+              await inBatches(rows, (row) => row as Prisma.ItemTemplateCreateManyInput, (data) => tx.itemTemplate.createMany({ data }));
+            }
+          }
+
+          // The atmosphere's playlists, their tracks pointed at this import's
+          // copies of the files; a track whose file the archive lacks is left out.
+          const playlistIdMap = new Map<string, string>(); // archive id → new id, for the moods
+          for (const playlist of campaignSettings.playlists ?? []) {
+            const tracks = playlist.tracks.filter((t) => audioIdMap.has(t.assetId));
+            const missing = playlist.tracks.filter((t) => !audioIdMap.has(t.assetId)).map((t) => label(t.name, 'unnamed'));
+            if (missing.length > 0) {
+              report.warn(
+                `The archive holds no file for ${missing.length === 1 ? 'the track' : 'the tracks'} ${missing.join(', ')} of the playlist "${playlist.name}", so ${missing.length === 1 ? 'it was' : 'they were'} left out. ` +
+                  'Export with Include audio assets ticked to bring tracks across.'
+              );
+            }
+            const created = await tx.atmospherePlaylist.create({
+              data: {
+                campaignId: newCampaignId,
+                name: playlist.name,
+                shuffle: playlist.shuffle ?? false,
+                tracks: { create: tracks.map((t, position) => ({ assetId: audioIdMap.get(t.assetId)!, position, durationSeconds: t.durationSeconds ?? null })) },
+              },
+            });
+            if (playlist.id) playlistIdMap.set(playlist.id, created.id);
+          }
+
+          // The moods, each naming one of the playlists just made or none, so a
+          // copy never points at another campaign's. An archive with moods, even
+          // none, is the campaign's whole list: the starters are not added again.
+          if (campaignSettings.moods) {
+            const moods = campaignSettings.moods.flatMap((raw, i) => {
+              const mood = ImportMoodSchema.safeParse(raw);
+              if (!mood.success) {
+                report.warn(`Mood ${i + 1} of the archive could not be read, so it was left out.`);
+                return [];
+              }
+              const { name, hue, effect, playlistId } = mood.data;
+              return [{ campaignId: newCampaignId, name, hue, effect: effect ?? null, playlistId: (playlistId && playlistIdMap.get(playlistId)) || null, position: i }];
+            });
+            await tx.atmosphereMood.createMany({ data: moods });
           }
 
           return { mapCount, tokenCount, creatureCount, tokenTemplateCount };

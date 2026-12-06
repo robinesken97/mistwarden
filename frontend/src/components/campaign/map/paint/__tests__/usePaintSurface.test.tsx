@@ -11,7 +11,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { act, render } from '@testing-library/react';
 import { useEffect } from 'react';
-import { usePaintSurface, roomWallsNotAdded, type PaintSurface } from '../usePaintSurface';
+import { usePaintSurface, roomWallsNotAdded, paintPairRefusal, type PaintSurface, type PaintedPicture } from '../usePaintSurface';
 import { drawPaintPreview } from '../paintShapes';
 import { recordingContext, recordPaint } from '@/test/recordingCanvas';
 import type { MapControls, PointerAt } from '../../tools/types';
@@ -31,11 +31,11 @@ const map = { id: 'map-a', width: 20, height: 20, gridSize: 50, imageUrl: '' } a
 
 type Shown = { image: HTMLImageElement; url: string } | null;
 
-function Harness({ onPaint, seen, on = map, picture = null, make = makeCanvas }: { onPaint: (p: PaintSurface) => void; seen: Array<number | null>; on?: CampaignMap; picture?: Shown; make?: () => HTMLCanvasElement }) {
+function Harness({ onPaint, seen, on = map, picture = null, make = makeCanvas, painted = 'imageUrl', refuse = () => undefined }: { onPaint: (p: PaintSurface) => void; seen: Array<number | null>; on?: CampaignMap; picture?: Shown; make?: () => HTMLCanvasElement; painted?: PaintedPicture; refuse?: (message: string) => void }) {
   const paint = usePaintSurface({
     map: on, campaignId: 'campaign-1', onSaved: () => undefined, onMapRead: () => undefined, picture,
-    pictureKind: on.imageUrl ? 'drawn' : 'none', pictureFailed: false, isGM: true,
-    mapControls: controls, markDirty: () => undefined, refuse: () => undefined, make,
+    pictureKind: on.imageUrl ? 'drawn' : 'none', pictureFailed: false, painted, isGM: true,
+    mapControls: controls, markDirty: () => undefined, refuse, make,
   });
   onPaint(paint);
   // After the hook's own effects, in the same commit: the canvas the page draws with now.
@@ -91,6 +91,95 @@ describe('the picture Paint opens on', () => {
     act(() => { paint!.open(); });
     expect(paint!.source?.width).toBe(1000);
     expect(paint!.stranded).toBe(false);
+  });
+});
+
+describe('Paint and the night picture', () => {
+  const drawn = { ...map, imageUrl: '/api/assets/maps/day', nightImageUrl: '/api/assets/maps/night' } as CampaignMap;
+  const image = document.createElement('img');
+  const night = { image, url: '/api/assets/maps/night' };
+
+  it('opens on the night picture once it is drawn, while the time of day shows it', () => {
+    let paint: PaintSurface | null = null;
+    const onPaint = (p: PaintSurface) => { paint = p; };
+    const { rerender } = render(<Harness onPaint={onPaint} seen={[]} on={drawn} picture={{ image, url: drawn.imageUrl }} painted="nightImageUrl" />);
+    // The day picture still drawn while the night one loads: Paint waits for it.
+    expect(paint!.offered).toBe(false);
+    rerender(<Harness onPaint={onPaint} seen={[]} on={drawn} picture={night} painted="nightImageUrl" />);
+    expect(paint!.offered).toBe(true);
+    let opened = false;
+    act(() => { opened = paint!.open(); });
+    expect(opened).toBe(true);
+    expect(paint!.painted).toBe('nightImageUrl');
+  });
+
+  describe('does not open where Save would change the size of a scene\'s day and night pictures', () => {
+    const sized = (width: number, height: number) => {
+      const img = document.createElement('img');
+      Object.defineProperty(img, 'naturalWidth', { value: width });
+      Object.defineProperty(img, 'naturalHeight', { value: height });
+      return img;
+    };
+    const tryOpen = (on: CampaignMap, image: HTMLImageElement) => {
+      let paint: PaintSurface | null = null;
+      const refused: string[] = [];
+      render(<Harness onPaint={(p) => { paint = p; }} seen={[]} on={on} picture={{ image, url: on.nightImageUrl! }} painted="nightImageUrl" refuse={(m) => refused.push(m)} />);
+      let opened = true;
+      act(() => { opened = paint!.open(); });
+      return { opened, refused, source: paint!.source };
+    };
+
+    it('a scene too large to edit on a tablet, which Paint would save smaller', () => {
+      const big = { ...drawn, width: 100, height: 100, gridSize: 100 } as CampaignMap;
+      const { opened, refused, source } = tryOpen(big, sized(4000, 4000));
+      expect(opened).toBe(false);
+      expect(source).toBeNull();
+      expect(refused).toEqual([paintPairRefusal({ width: 4000, height: 4000, lowered: true }, null, { width: 100, height: 100 })]);
+      expect(refused[0]).toMatch(/too large to edit on a tablet.*Draw works at night and shows on both pictures\. To paint, use a scene without a night picture/);
+    });
+
+    it('a picture of another size than its squares times its grid size: a fresh drawn scene, or one whose grid size changed', () => {
+      const fresh = tryOpen(drawn, sized(20, 20));
+      expect(fresh.opened).toBe(false);
+      expect(fresh.refused[0]).toContain('at 1000 × 1000 pixels instead of its 20 × 20');
+      expect(fresh.refused[0]).toContain('paint each picture on a scene of its own');
+      const regridded = tryOpen(drawn, sized(800, 800));
+      expect(regridded.opened).toBe(false);
+      expect(regridded.refused[0]).toContain('set the grid size in Edit scene back');
+    });
+
+    it('leaves a scene without a night picture as it was: Paint opens on one too large for a tablet, at the smaller size', () => {
+      const { nightImageUrl: _none, ...unpaired } = { ...drawn, width: 100, height: 100, gridSize: 100 };
+      let paint: PaintSurface | null = null;
+      const refused: string[] = [];
+      render(<Harness onPaint={(p) => { paint = p; }} seen={[]} on={unpaired as CampaignMap} picture={{ image: sized(6000, 6000), url: unpaired.imageUrl }} refuse={(m) => refused.push(m)} />);
+      let opened = false;
+      act(() => { opened = paint!.open(); });
+      expect(opened).toBe(true);
+      expect(refused).toEqual([]);
+      expect(paint!.source?.width).toBe(4000);
+    });
+
+    it('opens where the picture is its squares times its grid size', () => {
+      const { opened, refused } = tryOpen(drawn, sized(1000, 1000));
+      expect(opened).toBe(true);
+      expect(refused).toEqual([]);
+    });
+  });
+
+  it('lets go of the canvas once the night picture is drawn after Paint closes', () => {
+    let paint: PaintSurface | null = null;
+    const onPaint = (p: PaintSurface) => { paint = p; };
+    const { rerender } = render(<Harness onPaint={onPaint} seen={[]} on={drawn} picture={{ image, url: drawn.imageUrl }} />);
+    act(() => { paint!.open(); });
+    // The page lets go of its picture while Paint holds the canvas.
+    rerender(<Harness onPaint={onPaint} seen={[]} on={drawn} picture={null} />);
+    act(() => { paint!.close(); });
+    // Nothing loaded yet: the canvas stays drawn in the picture's place.
+    expect(paint!.source).not.toBeNull();
+    // Night fell meanwhile: the night picture loads instead of the day one, and the canvas goes.
+    rerender(<Harness onPaint={onPaint} seen={[]} on={drawn} picture={night} painted="nightImageUrl" />);
+    expect(paint!.source).toBeNull();
   });
 });
 

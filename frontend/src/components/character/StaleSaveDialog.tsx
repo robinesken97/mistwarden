@@ -25,6 +25,7 @@ import {
   type Reapplied,
 } from '@/utils/reapplyEdits';
 import { isStaleCharacterSave } from '@/utils/staleCharacter';
+import { RADIO_MARK } from '@/components/ui/CheckChip';
 
 /** What was saved: a character, or a template's sheet. */
 export type StaleSaveSubject = 'character' | 'template';
@@ -94,7 +95,7 @@ export function StaleSaveDialog({
             <h3 id="stale-save-applied" className="font-semibold text-ink mb-1">
               Your changes
             </h3>
-            <ul className="max-h-48 overflow-y-auto space-y-1 rounded-cozy border border-ink/10 p-2">
+            <ul className="max-h-48 overflow-y-auto space-y-1 rounded-ui border border-ink/10 p-2">
               {applied.map((edit) => (
                 <li key={edit.path.join('.')}>
                   <span className="font-medium text-ink">{describePath(edit.path, merged)}:</span>{' '}
@@ -119,24 +120,28 @@ export function StaleSaveDialog({
             {conflicts.map((conflict, i) => {
               const key = conflict.path.join('.');
               return (
-                <fieldset key={key} className="rounded-cozy border border-ink/10 p-2">
+                <fieldset key={key} className="rounded-ui border border-ink/10 p-2">
                   <legend className="px-1 font-medium text-ink">{describePath(conflict.path, merged)}</legend>
-                  <label className="flex items-start gap-2">
+                  <label className="group/mark flex items-start gap-2">
                     <input
                       type="radio"
                       name={`stale-save-${key}`}
                       checked={choices[i] === true}
                       onChange={() => setChoices((prev) => prev.map((c, j) => (j === i ? true : c)))}
+                      className="sr-only"
                     />
+                    <span aria-hidden="true" className={`mt-0.5 ${RADIO_MARK}`} />
                     <span>Yours: {describeValue(conflict.mine)}</span>
                   </label>
-                  <label className="flex items-start gap-2">
+                  <label className="group/mark flex items-start gap-2">
                     <input
                       type="radio"
                       name={`stale-save-${key}`}
                       checked={choices[i] === false}
                       onChange={() => setChoices((prev) => prev.map((c, j) => (j === i ? false : c)))}
+                      className="sr-only"
                     />
+                    <span aria-hidden="true" className={`mt-0.5 ${RADIO_MARK}`} />
                     <span>Newest version: {describeValue(conflict.theirs)}</span>
                   </label>
                 </fieldset>

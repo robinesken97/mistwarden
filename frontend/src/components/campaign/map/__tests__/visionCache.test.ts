@@ -10,7 +10,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { createVisionCache, computeVisionState } from '../vision';
+import { createVisionCache, computeVisionState, sightTokens } from '../vision';
 import type { Viewport } from '../layers/types';
 import type { Token } from '@/types';
 import { TokenLayer, TokenType } from '@/types';
@@ -114,5 +114,20 @@ describe('createVisionCache', () => {
     const out = cache.compute([token('a', 1, 1)], [], [wall], viewport, { globalIllumination: true });
     expect(out.tokenVision[0].poly.points).toHaveLength(0);
     expect(out.tokenSight[0].poly.points.length).toBeGreaterThan(2);
+  });
+});
+
+// Mistwarden, 2026-12-05.
+describe('sightTokens', () => {
+  it('leaves out a token of the viewer\'s whose vision is off, and every token not theirs', () => {
+    const mine = (t: Token) => t.controlledBy === 'me';
+    const hero = { ...token('hero', 1, 1), controlledBy: 'me' };
+    const owl = { ...token('owl', 6, 6), controlledBy: 'me', visionEnabled: false };
+    const mule = { ...token('mule', 2, 2), controlledBy: 'me', visionEnabled: true };
+    const stranger = token('stranger', 3, 3);
+    const viewers = sightTokens([hero, owl, mule, stranger], mine);
+    expect(viewers.map((t) => t.id)).toEqual(['hero', 'mule']);
+    // So the owl is no vision source: one sight polygon per viewer, none from it.
+    expect(computeVisionState(viewers, [], [wall], viewport).tokenSight.map((s) => s.cx)).toEqual([75, 125]);
   });
 });

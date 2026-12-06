@@ -213,7 +213,6 @@ it('picks up the vibe, the atmosphere and the spirit layer', async () => {
   expect(latest!.currentVibe).toBe('Night');
   expect(latest!.activeVibeEffect).toEqual({ hue: '#112244', filter: 'brightness(0.5)' });
   expect(latest!.activeAtmosphereEffect).toBeNull();
-  expect(latest!.activeAtmosphereAudio).toBeNull();
   expect(latest!.campaign?.spiritLayerEnabled).toBe(true);
   expect(latest!.campaign?.spiritLayerStyle).toBe('shadow');
 });

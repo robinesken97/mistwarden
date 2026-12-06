@@ -57,6 +57,9 @@
   --color-warning-ink: rgb(var(--rgb-warning-ink));
   --color-info: rgb(var(--rgb-info));
   --color-info-ink: rgb(var(--rgb-info-ink));
+  /* The dice log's damage and check kinds. */
+  --color-damage-ink: rgb(var(--rgb-damage-ink));
+  --color-check-ink: rgb(var(--rgb-check-ink));
 
   /* ── Colour names the components use (the same channels as the theme tokens above) ── */
   --color-moss-green: rgb(var(--rgb-brand));
@@ -100,14 +103,28 @@
   --text-3xl--line-height: 2.25rem;
   --text-4xl--line-height: 2.5rem;
 
-  --radius-cozy: 12px;
-  --radius-cozy-lg: 20px;
+  --radius-ui: 12px;
+  --radius-ui-lg: 20px;
 
-  --backdrop-blur-cozy: 10px;
+  /* Mistwarden, 2026-12-04: the panel spacing scale, 4 / 8 / 12 / 16 / 24 px,
+     named for its pixels (p-u16, gap-u8, gap-x-u12). The only paddings and
+     gaps a panel and the components/ui primitives use; a value between them
+     is a sign the row is laid out by hand. In rem, so a 4K screen's larger
+     root font scales them with everything else. Not bare numbers, which
+     would redefine Tailwind's own p-4 and friends. */
+  --spacing-u4: 0.25rem;
+  --spacing-u8: 0.5rem;
+  --spacing-u12: 0.75rem;
+  --spacing-u16: 1rem;
+  --spacing-u24: 1.5rem;
+
+  --backdrop-blur-panel: 10px;
 
   --animate-fade-in: fadeIn 0.3s ease-in-out;
   --animate-slide-in: slideIn 0.4s ease-out;
   --animate-pulse-soft: pulseSoft 2s ease-in-out infinite;
+  /* The top bar's Atmosphere level while a track plays (DesktopTable); the bars' own heights are the still picture. */
+  --animate-level: level 1.2s ease-in-out infinite;
 
   @keyframes fadeIn {
     0% {
@@ -125,6 +142,15 @@
     100% {
       transform: translateY(0);
       opacity: 1;
+    }
+  }
+  @keyframes level {
+    0%,
+    100% {
+      transform: scaleY(1);
+    }
+    50% {
+      transform: scaleY(0.45);
     }
   }
   @keyframes pulseSoft {
@@ -212,7 +238,7 @@
 @utility glass-panel {
   /* Glassmorphism Panel. Mistwarden: the theme's surface, nearly opaque, so a
      card reads as the mockup's panel over the night scene. */
-  @apply bg-surface/90 backdrop-blur-cozy border border-ink/15 rounded-cozy shadow-lg;
+  @apply bg-surface/90 backdrop-blur-panel border border-ink/15 rounded-ui shadow-lg;
 }
 
 @utility btn-primary {
@@ -222,28 +248,28 @@
      classes and adds loading/icon/disabled handling). Direct use is only
      for link-as-button cases (<a>, <Link>, <label>) where a real <button>
      is semantically wrong. */
-  @apply bg-accent text-accent-text px-4 py-2 rounded-cozy font-medium
+  @apply bg-accent text-accent-text px-4 py-2 rounded-ui font-medium
            hover:bg-accent-hover transition-colors duration-200
-           focus:outline-hidden focus:ring-2 focus:ring-accent focus:ring-offset-2;
+           focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent;
 }
 
 @utility btn-secondary {
-  @apply bg-transparent border border-brand text-brand-ink px-4 py-2 rounded-cozy font-medium
+  @apply bg-transparent border border-brand text-brand-ink px-4 py-2 rounded-ui font-medium
            hover:bg-brand hover:text-brand-text transition-colors duration-200
-           focus:outline-hidden focus:ring-2 focus:ring-brand focus:ring-offset-2;
+           focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand;
 }
 
 @utility btn-danger {
   /* danger-fill is the theme's danger colour, darkened where white would not
      read on it (themes.ts, deriveReadableTokens). */
-  @apply bg-danger-fill text-white px-4 py-2 rounded-cozy font-medium
+  @apply bg-danger-fill text-white px-4 py-2 rounded-ui font-medium
            hover:brightness-90 transition-[color,background-color,filter] duration-200
-           focus:outline-hidden focus:ring-2 focus:ring-danger-fill focus:ring-offset-2;
+           focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-danger-fill;
 }
 
-@utility input-cozy {
+@utility input-field {
   /* Cozy Input */
-  @apply w-full px-4 py-2 border border-ink-muted/30 rounded-cozy
+  @apply w-full px-4 py-2 border border-ink-muted/30 rounded-ui
            bg-paper/80 backdrop-blur-xs text-ink placeholder:text-ink-muted
            focus:outline-hidden focus:ring-2 focus:ring-brand focus:border-transparent
            transition-all duration-200;
@@ -253,7 +279,7 @@
   }
 }
 
-@utility card-cozy {
+@utility card-panel {
   /* Card */
   @apply glass-panel p-6 hover:shadow-xl transition-shadow duration-300;
 }
@@ -270,19 +296,19 @@
 
      For a message that is only text (no panel), use text-danger-ink /
      text-success-ink / text-warning-ink / text-info-ink directly. */
-  @apply bg-danger/10 border border-danger/30 text-danger-ink rounded-cozy px-3 py-2 text-sm;
+  @apply bg-danger/10 border border-danger/30 text-danger-ink rounded-ui px-3 py-2 text-sm;
 }
 
 @utility alert-success {
-  @apply bg-success/10 border border-success/30 text-success-ink rounded-cozy px-3 py-2 text-sm;
+  @apply bg-success/10 border border-success/30 text-success-ink rounded-ui px-3 py-2 text-sm;
 }
 
 @utility alert-warning {
-  @apply bg-warning/10 border border-warning/30 text-warning-ink rounded-cozy px-3 py-2 text-sm;
+  @apply bg-warning/10 border border-warning/30 text-warning-ink rounded-ui px-3 py-2 text-sm;
 }
 
 @utility alert-info {
-  @apply bg-info/10 border border-info/30 text-info-ink rounded-cozy px-3 py-2 text-sm;
+  @apply bg-info/10 border border-info/30 text-info-ink rounded-ui px-3 py-2 text-sm;
 }
 
 @utility toast-danger {
@@ -367,7 +393,7 @@
   }
 }
 
-@utility input-cozy-number {
+@utility input-field-number {
   /* Compact number input — hides native spinner arrows so values aren't
      clipped by the browser-rendered up/down controls. Arrow keys still
      increment/decrement when focused. */
@@ -439,6 +465,8 @@
     --rgb-warning-ink: 236 174 66;
     --rgb-info: 37 99 190;
     --rgb-info-ink: 129 170 230;
+    --rgb-damage-ink: 224 148 192;
+    --rgb-check-ink: 41 201 215;
     --rgb-token-player: 59 130 246;
     --rgb-token-player-ink: 142 181 250;
     --rgb-token-hostile: 239 68 68;
@@ -537,7 +565,11 @@
       [class~='text-[8px]'],
       [class~='text-[9px]'],
       [class~='text-[10px]'],
+      [class~='text-[10.5px]'],
       [class~='text-[11px]'],
+      [class~='text-[12.5px]'],
+      [class~='text-[13px]'],
+      [class~='text-[13.5px]'],
       [class~='text-[0.8125rem]'],
       [class~='text-[0.9375rem]']
     ) {
@@ -783,3 +815,81 @@ select:not([multiple], [size]) {
   outline-offset: 2px;
   border-radius: 8px;
 }
+
+/* A Library row (components/campaign/LibraryRow.tsx), as the approved mockup
+   draws it: the 40 px circle | the name over line 2 | on Spells and Items
+   (.library-rows-typed) the type pill | the source pill. The name's line is
+   20 px, line 2's 18 px, 2 px apart, as tall as the circle; circle and pills
+   are centred on the two, and on a row of three lines or more. The pill
+   columns and line 2's are as wide as useLibraryColumns measures. The
+   campaign's own rows have no source pill: on Creatures and Tokens their
+   name and line 2 run on to the right edge. The text sizes are LibraryRow's
+   classes, which the touch rules can read (touchFormControls.test.ts). */
+.library-row {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  column-gap: 12px;
+  align-items: start;
+  width: 100%;
+  padding: 12px 14px 12px 16px;
+  text-align: left;
+  transition: background-color 150ms;
+}
+.library-rows-typed .library-row { grid-template-columns: 40px minmax(0, 1fr) var(--library-type, auto) var(--library-source, auto); }
+.library-row:hover { background-color: rgb(var(--rgb-brand) / 0.05); }
+.library-row:focus-visible { outline: 2px solid var(--color-brand); outline-offset: -2px; }
+.library-row-symbol { grid-column: 1; grid-row: 1 / 3; align-self: center; width: 40px; height: 40px; }
+.library-row-name { grid-column: 2; grid-row: 1; color: var(--color-ink); overflow-wrap: anywhere; }
+.library-row-type, .library-row-source {
+  grid-row: 1 / 3;
+  align-self: center;
+  border-radius: 9999px;
+  text-align: center;
+  white-space: nowrap;
+}
+.library-row-type {
+  grid-column: 3;
+  height: 18px;
+  padding: 0 6px;
+  color: var(--type);
+  border: 1px solid color-mix(in srgb, var(--type) 55%, transparent);
+  background: color-mix(in srgb, var(--type) 14%, transparent);
+}
+.library-row-source {
+  grid-column: 3;
+  padding: 0 8px;
+  border: 1px solid rgb(var(--rgb-brand) / 0.35);
+  color: var(--color-brand-ink);
+}
+.library-rows-typed .library-row-source { grid-column: 4; }
+/* Line 2: the columns useLibraryColumns measures, one row of cells until then. */
+.library-row-l2 {
+  grid-column: 2;
+  grid-row: 2;
+  margin-top: 2px;
+  display: grid;
+  grid-template-columns: var(--library-l2);
+  grid-auto-flow: column;
+  column-gap: 14px;
+  color: var(--color-ink-muted);
+}
+.library-row-own .library-row-name, .library-row-own .library-row-l2 { grid-column: 2 / 4; }
+.library-rows-typed .library-row-own .library-row-name, .library-rows-typed .library-row-own .library-row-l2 { grid-column: 2; }
+.library-row-l2 > b { font-weight: 700; color: var(--color-ink); white-space: nowrap; }
+.library-row-l2 > span:not(:last-child) { white-space: nowrap; }
+/* Items' price: right-aligned with figures of one width, so the coins stack. */
+.library-rows-priced .library-row-l2 > :nth-child(2) { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* A hairline between two cells with text, in the middle of the gap. */
+.library-row-l2 > :not(:empty) ~ :not(:empty) { position: relative; }
+.library-row-l2 > :not(:empty) ~ :not(:empty)::before {
+  content: '';
+  position: absolute;
+  left: -7.5px;
+  top: 4px;
+  width: 1px;
+  height: 10px;
+  background: rgb(var(--rgb-ink) / 0.18);
+}
+/* useLibraryColumns' hidden copy of the cells it measures. */
+.library-row-probe { position: absolute; visibility: hidden; pointer-events: none; display: flex; flex-direction: column; align-items: flex-start; }
+.library-row-probe > .library-row-l2 { display: flex; }

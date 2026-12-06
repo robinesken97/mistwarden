@@ -73,6 +73,11 @@ describe('a picture Paint may change', () => {
     expect(isDrawnPicture(asset, 'campaign-1')).toBe(true);
   });
 
+  // From a backup restored from before the rename, or a page open across the upgrade.
+  it('is one tagged with the tag\'s old name, cozyvtt-drawn-map', () => {
+    expect(isDrawnPicture({ ...asset, tags: ['cozyvtt-drawn-map'] }, 'campaign-1')).toBe(true);
+  });
+
   it.each([
     ['without the tag', { ...asset, tags: ['dungeon'] }, 'campaign-1'],
     ['tagged in another case', { ...asset, tags: [DRAWN_MAP_TAG.toUpperCase()] }, 'campaign-1'],

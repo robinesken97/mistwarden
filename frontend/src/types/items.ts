@@ -1,0 +1,62 @@
+// ============================================
+// The Item Library, as the server sends it (backend/src/routes/campaignItems.ts
+// and services/itemLinks.ts).
+// ============================================
+
+import type { GameSystem } from '@/types';
+
+/** An item as a campaign's list sends it: every field but the description. */
+export interface ItemSummary {
+  id: string;
+  name: string;
+  /** "custom:<tag>" for one imported from Markdown (and an override of one), "custom" for every other. */
+  source: string;
+  gameSystem: GameSystem | null;
+  /** Null for the server's item, the campaign's id for its own. */
+  campaignId: string | null;
+  /** weapon, armor, shield, gear, tool, mount, vehicle, trade, wondrous, potion, ring, rod, scroll, staff, wand */
+  kind: string;
+  subtype: string | null;
+  /** common … artifact, or varies; null for a mundane item. */
+  rarity: string | null;
+  requiresAttunement: boolean;
+  attunementNote: string | null;
+  /** In copper pieces; a 5E sheet's value is gp (costCp / 100). */
+  costCp: number | null;
+  weightLb: number | null;
+  damage: string | null;
+  properties: string[];
+  armorClass: string | null;
+  strengthReq: number | null;
+  stealthDisadvantage: boolean;
+  hidden: boolean;
+  /** The server item this campaign item overrides in the campaign. */
+  baseItemId: string | null;
+  updatedAt: string;
+}
+
+/** One item in full. */
+export interface ItemTemplate extends ItemSummary {
+  /** Null for an imported item read by anyone but the GM or an administrator. */
+  description: string | null;
+}
+
+/** What a campaign's GM writes in Library › Items; the server's validators/items.ts checks it. */
+export interface ItemInput {
+  name: string;
+  kind: string;
+  rarity: string | null;
+  requiresAttunement: boolean;
+  attunementNote: string | null;
+  costCp: number | null;
+  weightLb: number | null;
+  description: string;
+  hidden: boolean;
+}
+
+/** As the server's validators/items.ts lists them. */
+export const ITEM_KINDS = [
+  'weapon', 'armor', 'shield', 'gear', 'tool', 'mount', 'vehicle', 'trade',
+  'wondrous', 'potion', 'ring', 'rod', 'scroll', 'staff', 'wand',
+] as const;
+export const ITEM_RARITIES = ['common', 'uncommon', 'rare', 'very rare', 'legendary', 'artifact', 'varies'] as const;

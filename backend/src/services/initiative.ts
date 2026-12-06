@@ -29,7 +29,8 @@ import logger from '../utils/logger';
 import { readTokens, toJson } from '../utils/prisma-json';
 import { withMapsLocked } from '../utils/mapTokens';
 import { GRID_FRAME_SELECT } from '../validators/maps';
-import { filterTokensByRole, getSpiritVisibilityBatch, tokensSentTo, type MapTokenSight } from '../utils/spirit-layer';
+import { filterTokensByRole, getSpiritVisibilityBatch, TIME_OF_DAY_SELECT, tokensSentTo, type MapTokenSight } from '../utils/spirit-layer';
+import { effectiveGlobalIllumination } from '../utils/lightsDecide';
 import { canReadMap } from './permissions';
 import {
   getState as getCombatState,
@@ -136,13 +137,15 @@ export async function sendInitiativeState(io: Server, campaignId: string, only?:
       where: { id: { in: mapIds }, campaignId },
       select: { id: true, tokens: true, lightingEnabled: true, globalIllumination: true, wallSegments: true, lights: true, ...GRID_FRAME_SELECT },
     }),
-    prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } }),
+    prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true, ...TIME_OF_DAY_SELECT } }),
   ]);
   const tokens = maps.flatMap((m) => readTokens(m.tokens));
   // A player is sent the map the campaign is showing and no other, so the
   // order names for them only what stands on it. A combatant on a prepared
   // map, added there or moved there mid-fight, stays the GM's.
-  const shown = maps.find((m) => m.id === campaign?.currentMapId);
+  const onTable = maps.find((m) => m.id === campaign?.currentMapId);
+  // With its Global light as the time of day leaves it (utils/lightsDecide.ts).
+  const shown = onTable && { ...onTable, globalIllumination: effectiveGlobalIllumination(onTable.globalIllumination, campaign) };
   const playerIds = recipients.filter((r) => r.role !== 'GM' && r.userId).map((r) => r.userId as string);
   const spiritVisibility = await getSpiritVisibilityBatch(campaignId, playerIds);
   if (overtaken()) return;
@@ -544,7 +547,10 @@ export async function rollInitiative(
         result: rolledValue,
         breakdown: toJson(roll),
         characterName: publicName,
+        realName: publicName !== token.name && token.name ? token.name : null,
         purpose: `${publicName} Initiative`,
+        kind: 'initiative',
+        label: publicName,
         secret,
       },
     });
@@ -557,18 +563,22 @@ export async function rollInitiative(
       result: rolledValue,
       breakdown: roll,
       purpose: `${publicName} Initiative`,
+      kind: 'initiative',
+      label: publicName,
       timestamp: stored.rolledAt.toISOString(),
       secret,
     };
-    const named = { ...rollData, characterName: token.name, purpose: `${token.name} Initiative` };
+    const named = { ...rollData, characterName: token.name, purpose: `${token.name} Initiative`, label: token.name };
+    // A GM's copies also carry the name behind the placeholder; no one else's does.
+    const forRole = <T extends object>(copy: T, role: string | undefined) => (role === 'GM' ? { ...copy, realName: stored.realName } : copy);
     const recipients = await recipientsSentToken(io, campaignId, token, mapId);
     for (const r of recipients) {
       const isRoller = r.userId === actor.userId;
       if (secret && !isRoller && r.role !== 'GM') continue;
       if (secret && !isRoller) {
-        r.emit('dice.rolled.secret', { ...rollData, originalRoller: actor.userId, isAuditView: true });
+        r.emit('dice.rolled.secret', { ...forRole(rollData, 'GM'), originalRoller: actor.userId, isAuditView: true });
       } else {
-        r.emit('dice.rolled', isRoller ? named : rollData);
+        r.emit('dice.rolled', forRole(isRoller ? named : rollData, r.role));
       }
     }
   });

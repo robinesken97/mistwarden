@@ -204,7 +204,7 @@ beforeAll(async () => {
   const names = ['dm', 'p1', 'p2', 'p3', 'p4'];
   const created = await Promise.all(
     names.map((name) =>
-      prisma.user.create({ data: { email: `busy-${name}-${runId}@test.cozyvtt.local`, passwordHash: 'not-used-by-socket-auth', displayName: `Busy ${name}` } })
+      prisma.user.create({ data: { email: `busy-${name}-${runId}@test.mistwarden.local`, passwordHash: 'not-used-by-socket-auth', displayName: `Busy ${name}` } })
     )
   );
   userIds.push(...created.map((u) => u.id));

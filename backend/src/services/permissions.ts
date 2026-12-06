@@ -59,6 +59,22 @@ export async function canHoldTokens(campaignId: string, userId: string): Promise
 }
 
 /**
+ * Of `userIds`, each once and in order, those who are players of this
+ * campaign: who an obscured token may be revealed to. Anyone else is dropped
+ * rather than refused, so a copy of a token revealed to someone who has
+ * since left, or stopped playing, is still made.
+ */
+export async function playersAmong(campaignId: string, userIds: readonly string[]): Promise<string[]> {
+  if (userIds.length === 0) return [];
+  const players = await prisma.campaignMembership.findMany({
+    where: { campaignId, role: 'PLAYER', userId: { in: [...userIds] } },
+    select: { userId: true },
+  });
+  const isPlayer = new Set(players.map((p) => p.userId));
+  return [...new Set(userIds)].filter((id) => isPlayer.has(id));
+}
+
+/**
  * May this member move tokens right now. The GM always: setting the scene
  * between sessions is theirs. A player not while the session is paused or
  * has ended, which is what the client greys the drag out for and the guides
@@ -290,15 +306,15 @@ export async function canPlaceAssetAtScope(
 
 /** A map's picture addresses: all the map-picture rule reads of a map. */
 const MAP_PICTURES_SELECT = {
-  id: true, imageUrl: true, baseLayerUrl: true, spiritLayerUrl: true,
+  id: true, imageUrl: true, baseLayerUrl: true, spiritLayerUrl: true, nightImageUrl: true,
 } as const satisfies Prisma.MapSelect;
 type MapPictures = Prisma.MapGetPayload<{ select: typeof MAP_PICTURES_SELECT }>;
 
 /** What the map-picture rule knows of one campaign, for one member who is not its GM. */
 export interface CampaignMapPictures {
-  /** Every asset a map of the campaign names as its picture, base layer or spirit layer. */
+  /** Every asset a map of the campaign names as its picture, base layer, spirit layer or night picture. */
   named: ReadonlySet<string>;
-  /** Those the current map shows this member: its picture and base layer, and its spirit layer if they see that plane. */
+  /** Those the current map shows this member: its picture, base layer and night picture, and its spirit layer if they see that plane. */
   shown: ReadonlySet<string>;
   /** Pictures a document shared with the campaign embeds: the GM chose to show them to its members. */
   inSharedDocuments: ReadonlySet<string>;
@@ -309,20 +325,21 @@ export interface CampaignMapPictures {
   atOtherTables: ReadonlyMap<string, ReadonlySet<string>>;
 }
 
-/** The asset ids a map names as its picture, base layer and spirit layer. */
+/** The asset ids a map names as its picture, base layer, spirit layer and night picture. */
 function picturesNamedBy(map: MapPictures): string[] {
-  return [map.imageUrl, map.baseLayerUrl, map.spiritLayerUrl].flatMap((address) => extractAssetId(address) ?? []);
+  return [map.imageUrl, map.baseLayerUrl, map.spiritLayerUrl, map.nightImageUrl].flatMap((address) => extractAssetId(address) ?? []);
 }
 
 /**
  * The asset ids a map shows a member while a table they sit at is on it:
- * its picture and base layer, and its spirit layer if they see that plane.
+ * its picture, base layer and night picture (every member draws it at
+ * night), and its spirit layer if they see that plane.
  * What a table shows, written once for a member's own table
  * (campaignMapPictures) and their others (picturesOnTables), so a new
  * picture of a map cannot show at one and stay hidden at the other.
  */
 function picturesShownBy(map: MapPictures, seesSpiritPlane: boolean): string[] {
-  return [map.imageUrl, map.baseLayerUrl, seesSpiritPlane ? map.spiritLayerUrl : null].flatMap((address) => extractAssetId(address) ?? []);
+  return [map.imageUrl, map.baseLayerUrl, map.nightImageUrl, seesSpiritPlane ? map.spiritLayerUrl : null].flatMap((address) => extractAssetId(address) ?? []);
 }
 
 /**
@@ -440,6 +457,7 @@ async function tablesOf(userId: string, onlyAssetId?: string): Promise<Tables> {
       { imageUrl: { contains: onlyAssetId } },
       { baseLayerUrl: { contains: onlyAssetId } },
       { spiritLayerUrl: { contains: onlyAssetId } },
+      { nightImageUrl: { contains: onlyAssetId } },
     ],
   };
   const campaigns = await prisma.campaign.findMany({ where: { id: { in: campaignIds } }, select: { id: true, currentMapId: true } });
@@ -463,14 +481,15 @@ async function tablesOf(userId: string, onlyAssetId?: string): Promise<Tables> {
 async function mapsNamingOtherFiles(campaignIds: string[]): Promise<Array<MapPictures & { campaignId: string }>> {
   if (campaignIds.length === 0) return [];
   return prisma.$queryRaw<Array<MapPictures & { campaignId: string }>>`
-    SELECT DISTINCT m.id, m."imageUrl", m."baseLayerUrl", m."spiritLayerUrl", m."campaignId"
+    SELECT DISTINCT m.id, m."imageUrl", m."baseLayerUrl", m."spiritLayerUrl", m."nightImageUrl", m."campaignId"
     FROM "Map" m
     JOIN "Asset" a ON a."campaignId" = m."campaignId"
     WHERE m."campaignId" IN (${Prisma.join(campaignIds)})
       AND a.scope = 'CAMPAIGN' AND a.type <> 'MAP'
       AND (strpos(m."imageUrl", a.id) > 0
         OR strpos(coalesce(m."baseLayerUrl", ''), a.id) > 0
-        OR strpos(coalesce(m."spiritLayerUrl", ''), a.id) > 0)
+        OR strpos(coalesce(m."spiritLayerUrl", ''), a.id) > 0
+        OR strpos(coalesce(m."nightImageUrl", ''), a.id) > 0)
   `;
 }
 
@@ -564,6 +583,7 @@ async function mapPictureHiddenInCampaign(
         { imageUrl: { contains: asset.id } },
         { baseLayerUrl: { contains: asset.id } },
         { spiritLayerUrl: { contains: asset.id } },
+        { nightImageUrl: { contains: asset.id } },
       ],
     },
     select: MAP_PICTURES_SELECT,
@@ -672,11 +692,11 @@ async function assetUsedInUserCampaign(
 
   const mapLayers = await prisma.map.findMany({
     where: {
-      AND: [readableMaps, { OR: [{ imageUrl: { contains: assetId } }, { baseLayerUrl: { contains: assetId } }] }],
+      AND: [readableMaps, { OR: [{ imageUrl: { contains: assetId } }, { baseLayerUrl: { contains: assetId } }, { nightImageUrl: { contains: assetId } }] }],
     },
-    select: { imageUrl: true, baseLayerUrl: true },
+    select: { imageUrl: true, baseLayerUrl: true, nightImageUrl: true },
   });
-  if (mapLayers.some((m) => names(m.imageUrl) || names(m.baseLayerUrl))) return true;
+  if (mapLayers.some((m) => names(m.imageUrl) || names(m.baseLayerUrl) || names(m.nightImageUrl))) return true;
   const spiritLayers = await prisma.map.findMany({
     where: { AND: [readableMaps, { spiritLayerUrl: { contains: assetId } }] },
     select: { campaignId: true, spiritLayerUrl: true },
@@ -711,17 +731,10 @@ async function assetUsedInUserCampaign(
     return true;
   }
 
-  // The track a campaign is playing. The GM sets it and every player's browser
-  // fetches it, so it is used by the whole table for as long as it is set.
-  // Stored inside the campaign's vibeSettings JSON.
-  const ambience = await prisma.campaign.findFirst({
-    where: {
-      id: { in: campaignIds },
-      vibeSettings: { path: ['atmosphereAudio', 'assetId'], equals: assetId },
-    },
-    select: { id: true },
-  });
-  if (ambience) return true;
+  // The track a campaign is playing, or the one after it. The GM sets it and
+  // every player's browser fetches it, so it is used by the whole table for
+  // as long as it is set (audioQueuedIn).
+  if (await audioQueuedIn(campaignIds, assetId)) return true;
 
   // Tokens live as JSON on the map, so they cannot be matched by column, and
   // this runs only once everything cheaper has missed. The database narrows
@@ -736,6 +749,24 @@ async function assetUsedInUserCampaign(
   return mentioning.some((map) =>
     readTokens(map.tokens as Prisma.JsonValue).some((token) => names(token?.imageUrl))
   );
+}
+
+/**
+ * Whether one of these campaigns is playing this track or has it next, as
+ * its now-playing state (services/nowPlaying.ts) holds them in vibeSettings.
+ */
+async function audioQueuedIn(campaignIds: string[], assetId: string): Promise<boolean> {
+  const campaign = await prisma.campaign.findFirst({
+    where: {
+      id: { in: campaignIds },
+      OR: [
+        { vibeSettings: { path: ['atmosphereAudio', 'assetId'], equals: assetId } },
+        { vibeSettings: { path: ['atmosphereAudio', 'nextAssetId'], equals: assetId } },
+      ],
+    },
+    select: { id: true },
+  });
+  return campaign !== null;
 }
 
 /** The asset fields the read decision depends on. */
@@ -778,6 +809,9 @@ export async function canReadAsset(
       where: { userId_campaignId: { userId, campaignId: asset.campaignId } },
     });
     if (membership?.role === 'GM') return true;
+    // A player hears the campaign's sound only as it plays: the track on now
+    // and the next one, loaded ahead for the crossfade (Mistwarden).
+    if (membership && asset.type === 'AUDIO') return asset.uploadedById === userId || audioQueuedIn([asset.campaignId], asset.id);
     if (membership) return !(await mapPictureHiddenInCampaign(asset, asset.campaignId, userId));
     // Scoped to one campaign, but a map in another may point at it.
     if (await assetUsedInUserCampaign(asset.id, userId, asset.uploadedById)) return true;
@@ -990,10 +1024,10 @@ async function addressUsedInCampaign(address: string, campaignId: string): Promi
   if (templates + creatures + characters > 0) return true;
   const maps = await prisma.map.findMany({
     where: { campaignId },
-    select: { imageUrl: true, baseLayerUrl: true, spiritLayerUrl: true, tokens: true },
+    select: { imageUrl: true, baseLayerUrl: true, spiritLayerUrl: true, nightImageUrl: true, tokens: true },
   });
   return maps.some((m) =>
-    m.imageUrl === address || m.baseLayerUrl === address || m.spiritLayerUrl === address
+    m.imageUrl === address || m.baseLayerUrl === address || m.spiritLayerUrl === address || m.nightImageUrl === address
     || readTokens(m.tokens).some((t) => t.imageUrl === address)
   );
 }

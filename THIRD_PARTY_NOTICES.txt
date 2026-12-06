@@ -126,18 +126,18 @@ is at the end of this file and in frontend/src/assets/fonts/OFL.txt:
 SECTION 2: GAME CONTENT
 ================================================================================
 
-The open game rules CozyVTT draws on are not offered under its AGPL-3.0
-licence. Their full notices, and what CozyVTT takes from each, are in
-GAME_CONTENT_NOTICES.md; these are the credits the app shows in About CozyVTT,
-one to a line.
+The open game rules Mistwarden draws on are not offered under its AGPL-3.0
+licence. Their full notices, and what Mistwarden takes from each, are in
+GAME_CONTENT_NOTICES.md; these are the credits the app shows in About
+Mistwarden, one to a line.
 
-  CozyVTT is an independent product. It is not affiliated with, endorsed, sponsored or approved by any game publisher.
+  Mistwarden is an independent product. It is not affiliated with, endorsed, sponsored or approved by any game publisher.
 
 5E (SRD 5.1)
 
   This work includes material taken from the System Reference Document 5.1 (“SRD 5.1”) by Wizards of the Coast LLC and available at https://dnd.wizards.com/resources/systems-reference-document. The SRD 5.1 is licensed under the Creative Commons Attribution 4.0 International License available at https://creativecommons.org/licenses/by/4.0/legalcode.
-  CozyVTT has reformatted this material and, in places, reworded it.
-  The creatures and spells an administrator imports reach CozyVTT through Open5e (https://open5e.com), a community project that serves the SRD 5.1 in a structured form. Our thanks to the people who maintain it.
+  CozyVTT and Mistwarden have reformatted this material and, in places, reworded it.
+  The SRD 5.1 creatures and spells an administrator imports reach Mistwarden through Open5e (https://open5e.com), a community project that serves the SRD 5.1 in a structured form. Our thanks to the people who maintain it.
 
 Fantasy d20 (ORC)
 
@@ -151,14 +151,15 @@ Horror d100
   This product is licensed under the ORC License held in the Library of Congress at TX 9-307-067 and available online at various locations including www.chaosium.com/orclicense, www.azoralaw.com/orclicense, www.gencon.com/orclicense and others. All warranties are disclaimed as set forth therein.
   This product is based on the following Licensed Material:
   "Basic Roleplaying: Universal Game Engine," copyright © 2024 Chaosium Inc., by Jason Durall and Steve Perrin.
-  CozyVTT's Horror d100 sheet follows this document's rules for a character, in CozyVTT's own words.
+  Mistwarden's Horror d100 sheet follows this document's rules for a character, in its own words rather than the document's.
 
-CozyVTT's own material
+Mistwarden's own material
 
-  Reserved Material elements in this product include, but may not be limited to: CozyVTT's name, logo, mascot, artwork and visual themes, and all elements designated as Reserved Material under the ORC License.
+  Reserved Material elements in this product include, but may not be limited to: Mistwarden's name and logo, and all elements designated as Reserved Material under the ORC License.
   This product contains no Expressly Designated Licensed Material.
-  CozyVTT's code is under the AGPL-3.0. The rules it expresses in the files listed in docs/GAME_SYSTEMS.md are Adapted Licensed Material, which CozyVTT offers under the ORC License.
-  If you use our Licensed Material in your own published works, please credit us as follows: CozyVTT, © 2026 CozyVTT Development Team, https://github.com/CheekyChinchilla/CozyVTT.
+  Mistwarden's code is under the AGPL-3.0. The rules it expresses in the files listed in docs/GAME_SYSTEMS.md are Adapted Licensed Material, which Mistwarden offers under the ORC License.
+  Mistwarden's Adapted Licensed Material is based on CozyVTT's, which CozyVTT asks to be credited as follows: CozyVTT, © 2026 CozyVTT Development Team, https://github.com/CheekyChinchilla/CozyVTT.
+  If you use our Licensed Material in your own published works, please credit us as follows: Mistwarden, © 2026 Mistwarden contributors, https://github.com/robinesken97/mistwarden.
 
 
 ================================================================================
@@ -194,6 +195,18 @@ lucide-react 1.x
   https://github.com/lucide-icons/lucide
   Note: The icons Lucide derives from Feather are under the MIT License,
   Copyright (c) 2013-present Cole Bemis (https://github.com/feathericons/feather).
+
+pdfjs-dist 5.x
+  Copyright (c) Mozilla Foundation
+  License: Apache-2.0
+  https://github.com/mozilla/pdf.js
+  Note: Mistwarden serves its JPEG 2000 decoder, OpenJPEG, in its
+  JavaScript form (BSD-2-Clause, Copyright (c) 2002-2014, Universite
+  catholique de Louvain (UCL), Belgium, and others), with PDF.js's wrapper
+  (BSD-2-Clause, Mozilla Foundation). Both licence files are served beside
+  it, in the built app's assets/pdfjs-<version>/ (LICENSE_OPENJPEG,
+  LICENSE_PDFJS_OPENJPEG). Its optional dependency @napi-rs/canvas (MIT) is
+  for Node.js only and is not part of the app.
 
 react 19.x
   Copyright (c) Meta Platforms, Inc. and affiliates
@@ -423,7 +436,7 @@ The packages above depend on others in turn. Every package an instance runs,
 listed above or not, is under one of these licences, as the lockfiles record
 them:
 
-  Frontend: 0BSD, ISC, MIT
+  Frontend: 0BSD, Apache-2.0, ISC, MIT
   Backend:  0BSD, Apache-2.0, BSD-2-Clause, BSD-3-Clause, EPL-2.0, ISC,
             LGPL-3.0-or-later, MIT, MIT-0, Unlicense
 

@@ -36,8 +36,8 @@ type State = { combatants: Array<{ tokenId: string; hp: { current: number; max: 
 
 beforeAll(async () => {
   const stamp = Date.now();
-  const gmUser = await createTestUser({ email: `if-dm-${stamp}@test.cozyvtt.local`, displayName: 'GM' });
-  const playerUser = await createTestUser({ email: `if-player-${stamp}@test.cozyvtt.local`, displayName: 'Player' });
+  const gmUser = await createTestUser({ email: `if-dm-${stamp}@test.mistwarden.local`, displayName: 'GM' });
+  const playerUser = await createTestUser({ email: `if-player-${stamp}@test.mistwarden.local`, displayName: 'Player' });
   gmId = gmUser.id;
   playerId = playerUser.id;
   const campaign = await createTestCampaign(gmId, { name: `Initiative follows ${stamp}` });

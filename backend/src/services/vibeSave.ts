@@ -3,31 +3,32 @@
 // ============================================
 //
 // Every member's page shows the periods and the vibe's tint, so a save sends
-// each of them the periods as saved and the vibe they leave. The vibe owns the
-// soundtrack (see atmosphereAudio), so its track follows the period in force:
-// an edited period's new track plays, and a vibe that ends takes its track
-// with it. A track the GM put on over the vibe from the Atmosphere panel is
-// left playing.
+// each of them the periods as saved and the vibe they leave. The vibe (shown
+// as Time of Day) is visuals only: music comes from moods and the Atmosphere
+// panel, so neither a save nor a switch touches what is playing. A period's
+// stored `audio` is still read and checked (old campaigns and archives carry
+// it) but never played.
 
 import { Server } from 'socket.io';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import { findVibePeriod, normalizeVibeSettings } from '../utils/vibe-presets';
 import { vibePeriodAudioAssetId } from '../utils/vibeAudio';
-import { readJsonObject } from '../utils/prisma-json';
 import { getSocketInstance, sendSystemMessage } from '../websocket/utils';
+import { resendSightAfterChange } from '../websocket/shared';
+import { lightsDecidingPeriod, type TimeOfDay } from '../utils/lightsDecide';
+import { resendInitiative } from './initiative';
 import logger from '../utils/logger';
 import type { VibeSettingsInput } from '../validators/campaigns';
-import { lastAmbientVolume, setCampaignAmbientAudio } from './atmosphereAudio';
 import { canReadAsset } from './permissions';
 import { replaceVibeSettingsKeepingLive } from './vibeSettingsColumn';
 
 /**
  * Why a period's track cannot be saved, or null when each can be. A period's
- * audio names an asset the whole table fetches while that period is the vibe,
- * so the save asks the same question the ambient setter asks: may this GM
- * open this track to the room? Never as an admin, for the same reason the
- * setter refuses that.
+ * audio is no longer played, but older clients and archives still send it, so
+ * a save keeps asking the question the ambient setter asks: may this GM open
+ * this track to the room? Never as an admin, for the same reason the setter
+ * refuses that.
  */
 export async function vibeAudioRefusal(
   campaignId: string,
@@ -90,10 +91,10 @@ export async function saveVibeSettings(
   // The save is stored; a failure to tell the table is logged, and the
   // pages catch up when they next load the campaign.
   try {
-    await announceVibeSave(getSocketInstance(), campaignId, actingUserId, {
-      currentVibe: vibeBefore,
-      vibeSettings: before?.vibeSettings ?? null,
-    }, saved);
+    const io = getSocketInstance();
+    announceVibeSave(io, campaignId, actingUserId, saved);
+    // Ticking lights decide on the period in force, or deleting that period.
+    await resendSightIfLightsTurned(io, campaignId, before, saved);
   } catch (err) {
     logger.warn('Vibe save not broadcast', { err, campaignId });
   }
@@ -111,31 +112,17 @@ export function vibeAfterSave(saved: { periods: readonly { name: string }[] }, c
   return findVibePeriod(saved, currentVibe)?.name ?? null;
 }
 
-/** The track the table is playing, from a campaign's stored vibe settings. */
-function playingTrack(vibeSettings: Prisma.JsonValue): string | null {
-  const audio = readJsonObject(vibeSettings)?.atmosphereAudio;
-  if (!audio || typeof audio !== 'object' || Array.isArray(audio)) return null;
-  const assetId = (audio as Record<string, unknown>).assetId;
-  return typeof assetId === 'string' ? assetId : null;
-}
 
 /**
- * Tell the table about a save, and move the soundtrack with the vibe.
- *
- * `before` is the campaign as it was stored before the save, `saved` as it
- * is stored after it: its vibe and what is playing are read fresh, so a
- * switch that landed meanwhile, and the track that switch started, are left
- * as they are. Every period's track was checked before the save was stored,
- * so a refusal here is a track removed in between: the table is then
- * silenced, as a switch to that period would.
+ * Tell the table about a save: every member is sent the periods and the vibe
+ * as stored. What is playing is left alone.
  */
-export async function announceVibeSave(
+export function announceVibeSave(
   io: Server,
   campaignId: string,
   actingUserId: string,
-  before: { currentVibe: string | null; vibeSettings: Prisma.JsonValue },
   saved: { currentVibe: string | null; vibeSettings: Prisma.JsonValue },
-): Promise<void> {
+): void {
   io.to(campaignId).emit('vibe.settings.updated', {
     campaignId,
     vibeSettings: saved.vibeSettings,
@@ -143,32 +130,34 @@ export async function announceVibeSave(
     updatedBy: actingUserId,
     timestamp: new Date().toISOString(),
   });
-
-  if (!before.currentVibe) return;
-  const was = findVibePeriod(normalizeVibeSettings(before.vibeSettings), before.currentVibe);
-  const now = saved.currentVibe ? findVibePeriod(normalizeVibeSettings(saved.vibeSettings), saved.currentVibe) : null;
-  const oldTrack = was ? vibePeriodAudioAssetId(was.audio) : null;
-  const newTrack = now ? vibePeriodAudioAssetId(now.audio) : null;
-  const playing = playingTrack(saved.vibeSettings);
-  const vibeHasTheSoundtrack = playing === null || playing === oldTrack;
-  if (newTrack === oldTrack || !vibeHasTheSoundtrack || playing === newTrack) return;
-
-  const volume = await lastAmbientVolume(campaignId);
-  const result = await setCampaignAmbientAudio(io, campaignId, actingUserId, newTrack, { volume });
-  if (!result.ok) await setCampaignAmbientAudio(io, campaignId, actingUserId, null, { volume });
 }
 
-/** What a switch of the vibe answers: refused with the GM's message, or done with a notice when the period's track could not play. */
+/**
+ * When the time of day turns Global light off on every map (a period with
+ * lights decide comes into force) or back on (it goes, by a switch, by
+ * losing the flag, or by being deleted), players are sent the table's map
+ * and the initiative order again as they now see them, as a Global light
+ * change on the map itself sends them (PUT /maps/:id). The maps keep their
+ * stored setting. Nothing is sent between two periods that agree.
+ */
+async function resendSightIfLightsTurned(io: Server, campaignId: string, before: TimeOfDay | null, after: TimeOfDay): Promise<void> {
+  if ((lightsDecidingPeriod(before) === null) === (lightsDecidingPeriod(after) === null)) return;
+  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } });
+  // Players are sent the table's map only, and only a lit one goes by sight.
+  if (campaign?.currentMapId) resendSightAfterChange(io, campaignId, campaign.currentMapId);
+  await resendInitiative(campaignId);
+}
+
+/** What a switch of the vibe answers: refused with the GM's message, or done. */
 export type VibeSwitchOutcome =
-  | { ok: true; period: string; audioNotice?: string }
+  | { ok: true; period: string }
   | { ok: false; status: 400 | 404 | 409; error: string };
 
 /**
- * Switch the campaign's vibe to `period`, for the socket's vibe.update and
- * REST alike. Every member is sent `vibe.updated`, the period's track
- * becomes the table's ambient audio (none means silence), and the chat gets
- * a system message. A dead or forbidden track silences the table and is
- * answered as `audioNotice`, but never blocks the switch.
+ * Switch the campaign's vibe (Time of Day) to `period`, for the socket's
+ * vibe.update and REST alike. Every member is sent `vibe.updated` and the
+ * chat gets a system message. A mood in force stays, its tint drawn over the
+ * period's, and what is playing is left alone.
  */
 export async function switchVibe(io: Server, campaignId: string, actingUserId: string, period: unknown): Promise<VibeSwitchOutcome> {
   if (!period || typeof period !== 'string') {
@@ -184,20 +173,19 @@ export async function switchVibe(io: Server, campaignId: string, actingUserId: s
   // Normalize settings to handle old and new formats
   const vibeSettings = normalizeVibeSettings(campaign.vibeSettings);
   if (!vibeSettings.enabled) {
-    return { ok: false, status: 409, error: 'Vibe tracker is not enabled for this campaign' };
+    return { ok: false, status: 409, error: 'Time of Day is not enabled for this campaign' };
   }
 
   const vibePeriod = findVibePeriod(vibeSettings, period);
   if (!vibePeriod) {
     const availablePeriods = vibeSettings.periods.map((p: { name: string }) => p.name).join(', ');
-    return { ok: false, status: 400, error: `Unknown vibe period '${period}'. Available: ${availablePeriods}` };
+    return { ok: false, status: 400, error: `Unknown time of day '${period}'. Available: ${availablePeriods}` };
   }
 
   await prisma.campaign.update({
     where: { id: campaignId },
     data: { currentVibe: vibePeriod.name },
   });
-
   // To all campaign members, the sender included for confirmation.
   io.to(campaignId).emit('vibe.updated', {
     period: vibePeriod.name,
@@ -208,18 +196,6 @@ export async function switchVibe(io: Server, campaignId: string, actingUserId: s
     timestamp: new Date().toISOString(),
   });
 
-  // The vibe owns the soundtrack: a period with a track starts it for
-  // the table, one without silences it. Older settings carried free-text
-  // notes in this field; those count as no track.
-  let audioNotice: string | undefined;
-  const requestedAudio = vibePeriodAudioAssetId(vibePeriod.audio);
-  const volume = await lastAmbientVolume(campaignId);
-  const audioResult = await setCampaignAmbientAudio(io, campaignId, actingUserId, requestedAudio, { volume });
-  if (!audioResult.ok) {
-    await setCampaignAmbientAudio(io, campaignId, actingUserId, null, { volume });
-    audioNotice = `The "${vibePeriod.name}" period's audio track is unavailable, so the vibe changed without audio`;
-  }
-
   const periodDisplayName = vibePeriod.name.charAt(0).toUpperCase() + vibePeriod.name.slice(1);
   await sendSystemMessage(
     campaignId,
@@ -227,6 +203,12 @@ export async function switchVibe(io: Server, campaignId: string, actingUserId: s
     { userId: actingUserId, action: 'vibe.update', period: vibePeriod.name }
   );
 
+  try {
+    await resendSightIfLightsTurned(io, campaignId, campaign, { vibeSettings: campaign.vibeSettings, currentVibe: vibePeriod.name });
+  } catch (err) {
+    logger.warn('Players not sent their sight after a time of day switch; the switch stands', { err, campaignId });
+  }
+
   logger.info('vibe.update', { period: vibePeriod.name, userId: actingUserId, campaignId });
-  return { ok: true, period: vibePeriod.name, ...(audioNotice ? { audioNotice } : {}) };
+  return { ok: true, period: vibePeriod.name };
 }

@@ -5,6 +5,7 @@
 import { useCallback } from 'react';
 import { useToast } from '@/contexts/ToastContext';
 import { diceExpressionProblem } from '@/utils/diceExpression';
+import { rollKindLabel } from '@/utils/rollKinds';
 import type { DiceRollEvent } from '@/types';
 import type socketClient from '@/services/socket';
 
@@ -24,7 +25,11 @@ export function useTableRoll(
   socket: typeof socketClient | null | undefined
 ): (roll: DiceRollEvent, onMade?: (id: string) => void) => Promise<boolean> {
   const { showToast } = useToast();
-  return useCallback(async (roll: DiceRollEvent, onMade?: (id: string) => void) => {
+  return useCallback(async (given: DiceRollEvent, onMade?: (id: string) => void) => {
+    // shortcut: kind and label are read off the purpose the sheets and pickers
+    // build ("Longsword Attack (Advantage)"); pass them from the RollOption
+    // builders if a roll's purpose ever stops naming its kind.
+    const roll = given.kind || !given.purpose ? given : withKind(given, given.purpose);
     const problem = diceExpressionProblem(roll.expression);
     const answer = problem !== null
       ? { ok: false as const, error: problem }
@@ -33,4 +38,17 @@ export function useTableRoll(
     else onMade?.(answer.id);
     return answer.ok;
   }, [socket, showToast]);
+}
+
+function withKind(roll: DiceRollEvent, purpose: string): DiceRollEvent {
+  const { kind, label } = rollKindLabel({ purpose });
+  return { ...roll, kind: kind ?? 'custom', label: label || undefined };
+}
+
+/**
+ * The fields that name the token a roll is made for: both or neither, since
+ * the server takes a token only with its map (and refuses a null in either).
+ */
+export function tokenRollFields(tokenId: string | null | undefined, mapId: string | null | undefined): Pick<DiceRollEvent, 'tokenId' | 'mapId'> {
+  return tokenId && mapId ? { tokenId, mapId } : {};
 }

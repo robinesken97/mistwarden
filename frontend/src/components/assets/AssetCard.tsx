@@ -20,6 +20,7 @@ import ConfirmDialog from '@/components/common/ConfirmDialog';
 import { assetScopeLabel } from '@/utils/assetUrl';
 import { formatFileSize } from '@/utils/format';
 import { errorSummary } from '@/utils/errors';
+import FramedPicture from '@/components/assets/FramedPicture';
 
 interface AssetCardProps {
   asset: Asset;
@@ -141,8 +142,9 @@ function AssetCardInner({ asset, viewMode, onView, onDelete }: AssetCardProps) {
             {!showsPicture ? (
               getAssetIcon()
             ) : (
-              <img
+              <FramedPicture
                 src={getThumbnailUrl()}
+                framingOf={asset.type === AssetType.TOKEN ? asset.id : null}
                 alt={asset.name}
                 loading="lazy"
                 className="w-full h-full object-cover"
@@ -248,11 +250,14 @@ function AssetCardInner({ asset, viewMode, onView, onDelete }: AssetCardProps) {
             {getAssetIcon()}
           </div>
         ) : (
-          <img
+          <FramedPicture
             src={getThumbnailUrl()}
+            framingOf={asset.type === AssetType.TOKEN ? asset.id : null}
             alt={asset.name}
             loading="lazy"
             className="w-full h-full object-cover transition-transform group-hover:scale-110"
+            // The tile is wide: a framed token picture is a square in its middle, cut as everywhere else.
+            framedClassName="block h-full aspect-square mx-auto transition-transform group-hover:scale-110"
             onError={() => setPictureFailed(true)}
           />
         )}

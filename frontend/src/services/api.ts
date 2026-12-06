@@ -1,3 +1,4 @@
+// Modified for Mistwarden on 2026-12-04: campaign archives are exported as .mistwarden; .cozyvtt still imports.
 // Modified for Mistwarden on 2026-11-24: messages name Mistwarden.
 import axios, { AxiosInstance, AxiosError, InternalAxiosRequestConfig } from 'axios';
 import { handleUnauthorized } from '@/services/unsavedWork';
@@ -6,6 +7,7 @@ import { rememberSignInNotice } from '@/services/signInNotice';
 import { signInPath } from '@/utils/returnTo';
 import type { WallSegment, WallsAdded } from '@/types/walls';
 import type { SpellImportReport, SpellInput, SpellSeedStatus, SpellSummary, SpellTemplate } from '@/types/spells';
+import type { ItemInput, ItemSummary, ItemTemplate } from '@/types/items';
 import type {
   User,
   AdminListedUser,
@@ -698,6 +700,84 @@ class ApiClient {
   // ============================================
 
   // Gallery (Mistwarden, 2026-11-27)
+  // Mistwarden, 2026-12-05: the Atmosphere panel's playlists (GM only).
+  /** Mistwarden: read a pasted YouTube link for its video id and title (null when YouTube could not be asked). */
+  async lookupYouTube(campaignId: string, url: string): Promise<{ videoId: string; title: string | null }> {
+    const response = await this.client.post(`/api/campaigns/${campaignId}/youtube/lookup`, { url });
+    return response.data;
+  }
+
+  async listPlaylists(campaignId: string): Promise<{ playlists: import('@/types').AtmospherePlaylist[] }> {
+    const response = await this.client.get(`/api/campaigns/${campaignId}/playlists`);
+    return response.data;
+  }
+
+  async createPlaylist(
+    campaignId: string,
+    body: { name: string; shuffle?: boolean; tracks: Array<{ assetId: string; durationSeconds?: number | null }> }
+  ): Promise<{ playlist: import('@/types').AtmospherePlaylist }> {
+    const response = await this.client.post(`/api/campaigns/${campaignId}/playlists`, body);
+    return response.data;
+  }
+
+  async updatePlaylist(
+    campaignId: string,
+    playlistId: string,
+    body: { name?: string; shuffle?: boolean; tracks?: Array<{ assetId: string; durationSeconds?: number | null }> }
+  ): Promise<{ playlist: import('@/types').AtmospherePlaylist }> {
+    const response = await this.client.patch(`/api/campaigns/${campaignId}/playlists/${playlistId}`, body);
+    return response.data;
+  }
+
+  async deletePlaylist(campaignId: string, playlistId: string): Promise<void> {
+    await this.client.delete(`/api/campaigns/${campaignId}/playlists/${playlistId}`);
+  }
+
+  // Mistwarden: the user's own playlists, kept in the Dashboard and played in every campaign they run.
+  async listOwnPlaylists(): Promise<{ playlists: import('@/types').AtmospherePlaylist[] }> {
+    const response = await this.client.get('/api/playlists');
+    return response.data;
+  }
+
+  async createOwnPlaylist(
+    body: { name: string; shuffle?: boolean; tracks: Array<{ assetId: string; durationSeconds?: number | null }> }
+  ): Promise<{ playlist: import('@/types').AtmospherePlaylist }> {
+    const response = await this.client.post('/api/playlists', body);
+    return response.data;
+  }
+
+  async updateOwnPlaylist(
+    playlistId: string,
+    body: { name?: string; shuffle?: boolean; tracks?: Array<{ assetId: string; durationSeconds?: number | null }> }
+  ): Promise<{ playlist: import('@/types').AtmospherePlaylist }> {
+    const response = await this.client.patch(`/api/playlists/${playlistId}`, body);
+    return response.data;
+  }
+
+  async deleteOwnPlaylist(playlistId: string): Promise<void> {
+    await this.client.delete(`/api/playlists/${playlistId}`);
+  }
+
+  // Mistwarden, 2026-12-05: the Atmosphere panel's moods (GM only).
+  async listMoods(campaignId: string): Promise<{ moods: import('@/types').AtmosphereMood[] }> {
+    const response = await this.client.get(`/api/campaigns/${campaignId}/moods`);
+    return response.data;
+  }
+
+  async createMood(campaignId: string, body: Omit<import('@/types').AtmosphereMood, 'id'>): Promise<{ mood: import('@/types').AtmosphereMood }> {
+    const response = await this.client.post(`/api/campaigns/${campaignId}/moods`, body);
+    return response.data;
+  }
+
+  async updateMood(campaignId: string, moodId: string, body: Partial<Omit<import('@/types').AtmosphereMood, 'id'>>): Promise<{ mood: import('@/types').AtmosphereMood }> {
+    const response = await this.client.patch(`/api/campaigns/${campaignId}/moods/${moodId}`, body);
+    return response.data;
+  }
+
+  async deleteMood(campaignId: string, moodId: string): Promise<void> {
+    await this.client.delete(`/api/campaigns/${campaignId}/moods/${moodId}`);
+  }
+
   async listGallery(campaignId: string): Promise<{ pictures: import('@/types').GalleryPicture[] }> {
     const response = await this.client.get(`/api/campaigns/${campaignId}/gallery`);
     return response.data;
@@ -819,8 +899,15 @@ class ApiClient {
   }
 
   /** The caller's notes for a campaign, newest first. Titles only, no bodies. */
-  async listNotes(campaignId: string): Promise<{ notes: PersonalNoteSummary[] }> {
+  /** The caller's notes in order, and their folders in order. */
+  async listNotes(campaignId: string): Promise<{ notes: PersonalNoteSummary[]; folders: string[] }> {
     const response = await this.client.get(`/api/campaigns/${campaignId}/notes`);
+    return response.data;
+  }
+
+  /** The order of the caller's note folders; answers them in their new order. */
+  async orderNoteFolders(campaignId: string, folders: string[]): Promise<{ folders: string[] }> {
+    const response = await this.client.put(`/api/campaigns/${campaignId}/notes/folders`, { folders });
     return response.data;
   }
 
@@ -839,16 +926,17 @@ class ApiClient {
   async createNote(
     campaignId: string,
     title: string,
-    content = ''
+    content = '',
+    folder: string | null = null
   ): Promise<{ note: PersonalNote }> {
-    const response = await this.client.post(`/api/campaigns/${campaignId}/notes`, { title, content });
+    const response = await this.client.post(`/api/campaigns/${campaignId}/notes`, { title, content, folder });
     return response.data;
   }
 
   async updateNote(
     campaignId: string,
     noteId: string,
-    patch: { title?: string; content?: string }
+    patch: { title?: string; content?: string; folder?: string | null; position?: number }
   ): Promise<{ note: PersonalNote }> {
     const response = await this.client.put(`/api/campaigns/${campaignId}/notes/${noteId}`, patch);
     return response.data;
@@ -1090,6 +1178,18 @@ class ApiClient {
     return response.data;
   }
 
+  /** The framing of up to 100 token pictures, by id; one the caller may not read is left out. */
+  async getAssetFramings(ids: string[]): Promise<{ framings: Record<string, import('@/utils/framing').Framing> }> {
+    const response = await this.client.get('/api/assets/framing', { params: { ids: ids.join(',') } });
+    return response.data;
+  }
+
+  /** Set how a token picture sits in its circle (its owner, its campaign's GM or an admin). */
+  async setAssetFraming(id: string, framing: import('@/utils/framing').Framing): Promise<{ message: string; asset: Asset }> {
+    const response = await this.client.patch(`/api/assets/${id}/framing`, framing);
+    return response.data;
+  }
+
   async patchAssetScope(id: string, scope: string, campaignId?: string): Promise<{ message: string; asset: Asset }> {
     const response = await this.client.patch(`/api/assets/${id}/scope`, { scope, campaignId });
     return response.data;
@@ -1126,8 +1226,15 @@ class ApiClient {
   // Maps & Tokens
   // ============================================
 
-  async listMaps(campaignId: string): Promise<{ maps: CampaignMap[] }> {
-    const response = await this.client.get<{ maps: CampaignMap[] }>(`/api/campaigns/${campaignId}/maps`);
+  /** `folders`, the scenes' folders in order, is the GM's alone. */
+  async listMaps(campaignId: string): Promise<{ maps: CampaignMap[]; folders?: string[] }> {
+    const response = await this.client.get<{ maps: CampaignMap[]; folders?: string[] }>(`/api/campaigns/${campaignId}/maps`);
+    return response.data;
+  }
+
+  /** The order of the Scenes panel's folders (GM); answers them in their new order. */
+  async orderSceneFolders(campaignId: string, folders: string[]): Promise<{ folders: string[] }> {
+    const response = await this.client.put(`/api/campaigns/${campaignId}/maps/folders`, { folders });
     return response.data;
   }
 
@@ -1411,6 +1518,45 @@ class ApiClient {
     return response.data;
   }
 
+  /** Every item the reader is shown in a campaign, without descriptions. */
+  async listCampaignItems(campaignId: string): Promise<ItemSummary[]> {
+    const response = await this.client.get(`/api/campaigns/${campaignId}/items`);
+    return response.data.items;
+  }
+
+  /** One item in full; an instance item's id answers with the campaign's override of it. */
+  async getCampaignItem(campaignId: string, itemId: string): Promise<ItemTemplate> {
+    const response = await this.client.get(`/api/campaigns/${campaignId}/items/${itemId}`);
+    return response.data;
+  }
+
+  /** The campaign's own item, its GM's. */
+  async createCampaignItem(campaignId: string, data: ItemInput): Promise<ItemTemplate> {
+    const response = await this.client.post(`/api/campaigns/${campaignId}/items`, data);
+    return response.data;
+  }
+
+  async updateCampaignItem(campaignId: string, itemId: string, data: Partial<ItemInput>): Promise<ItemTemplate> {
+    const response = await this.client.put(`/api/campaigns/${campaignId}/items/${itemId}`, data);
+    return response.data;
+  }
+
+  /** Deletes a campaign item; an override deleted is the server's item again. */
+  async deleteCampaignItem(campaignId: string, itemId: string): Promise<void> {
+    await this.client.delete(`/api/campaigns/${campaignId}/items/${itemId}`);
+  }
+
+  /** Copies a server item into the campaign as its own version (409, with its itemId, if it has one). */
+  async overrideCampaignItem(campaignId: string, itemId: string, data?: { hidden?: boolean }): Promise<ItemTemplate> {
+    const response = await this.client.post(`/api/campaigns/${campaignId}/items/${itemId}/override`, data ?? {});
+    return response.data;
+  }
+
+  /** The GM gives a 5E character of the campaign `quantity` of an item. */
+  async giveItem(campaignId: string, characterId: string, data: { itemId: string; quantity: number }): Promise<void> {
+    await this.client.post(`/api/campaigns/${campaignId}/characters/${characterId}/inventory`, data);
+  }
+
   async createCampaignSpell(campaignId: string, data: SpellInput): Promise<SpellTemplate> {
     const response = await this.client.post(`/api/campaigns/${campaignId}/spells`, data);
     return response.data;
@@ -1556,7 +1702,7 @@ class ApiClient {
       try {
         target = await pick({
           suggestedName: fileName,
-          types: [{ description: 'Mistwarden campaign archive', accept: { 'application/zip': ['.cozyvtt'] } }],
+          types: [{ description: 'Mistwarden campaign archive', accept: { 'application/zip': ['.mistwarden'] } }],
         });
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') {

@@ -18,7 +18,7 @@ const SCRIPT = path.resolve(__dirname, '../../scripts/restore.sh');
 
 const describeOnPosix = process.platform === 'win32' ? describe.skip : describe;
 
-/** The shortest dump the script accepts as a CozyVTT backup. */
+/** The shortest dump the script accepts as a Mistwarden backup. */
 const DUMP = [
   '-- PostgreSQL database dump',
   'CREATE TABLE public."User" (',
@@ -65,6 +65,23 @@ describeOnPosix('restore.sh', () => {
         TMPDIR: root,
       },
     });
+
+  it('run without a file, lists the dumps under both names, the one from before the rename too', async () => {
+    const list = () => spawnSync('bash', [SCRIPT], { cwd: root, encoding: 'utf8', env: { PATH: process.env.PATH ?? '', BACKUP_DIR: root } });
+
+    const oldOnly = list();
+    expect(oldOnly.stdout).toContain('cozyvtt_20260927_120000.sql.gz');
+    expect(oldOnly.stdout).not.toContain('none found');
+
+    await fs.writeFile(path.join(root, 'mistwarden_20261204_120000.sql.gz'), gzipSync(DUMP));
+    const both = list().stdout;
+    expect(both).toContain('mistwarden_20261204_120000.sql.gz');
+    expect(both).toContain('cozyvtt_20260927_120000.sql.gz');
+
+    await fs.rm(backup);
+    await fs.rm(path.join(root, 'mistwarden_20261204_120000.sql.gz'));
+    expect(list().stdout).toContain('none found');
+  });
 
   it('loads a backup it could write out whole, ending with the session purge', async () => {
     const result = run();

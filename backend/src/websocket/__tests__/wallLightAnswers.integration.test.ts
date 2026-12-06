@@ -68,7 +68,7 @@ async function asked(page: ClientSocket, event: string, data: object): Promise<A
 beforeAll(async () => {
   const [gm, player] = await Promise.all(
     ['dm', 'player'].map((name) =>
-      prisma.user.create({ data: { email: `wallanswers-${name}-${runId}@test.cozyvtt.local`, passwordHash: 'not-used-by-socket-auth', displayName: `Answers ${name}` } })
+      prisma.user.create({ data: { email: `wallanswers-${name}-${runId}@test.mistwarden.local`, passwordHash: 'not-used-by-socket-auth', displayName: `Answers ${name}` } })
     )
   );
   gmId = gm.id;

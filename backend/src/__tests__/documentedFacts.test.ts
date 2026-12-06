@@ -1,3 +1,6 @@
+// Modified for Mistwarden on 2026-12-04: the game content notices are checked
+// in Mistwarden's wording, with CozyVTT's credit for its ORC material.
+
 /**
  * Facts the guides state about the code or the shipped files, checked against
  * them. A guide is read by someone following it step by step, so a sentence
@@ -308,7 +311,7 @@ describe('the game systems named in the guides', () => {
   // number of systems counted it. Every system the code has can be chosen.
   it('are counted in GAME_SYSTEMS.md as the ones that can be chosen', () => {
     expect(selectable).toEqual([...SUPPORTED_GAME_SYSTEMS]);
-    expect(read('docs/GAME_SYSTEMS.md')).toContain(`CozyVTT currently ships ${words[selectable.length]} systems you can choose`);
+    expect(read('docs/GAME_SYSTEMS.md')).toContain(`Mistwarden currently ships ${words[selectable.length]} systems you can choose`);
   });
 });
 
@@ -624,13 +627,13 @@ describe('backend/DATABASE_MIGRATIONS.md', () => {
 describe('what a reader is asked to send, and where', () => {
   const template = read('.github/ISSUE_TEMPLATE/bug_report.md').toLowerCase();
 
-  // CONTRIBUTING.md asks for the CozyVTT version and more; the template was
+  // CONTRIBUTING.md asks for the Mistwarden version and more; the template was
   // GitHub's stock one, which asks for the browser's version and nothing about
   // the install, and says nothing about secrets in a pasted .env or log.
   it('the bug report template asks for what CONTRIBUTING.md asks for', () => {
-    const asked = [...read('docs/CONTRIBUTING.md').matchAll(/^- (CozyVTT version|Browser and OS|Steps to reproduce|Expected vs actual behavior|Console output)/gm)].map((m) => m[1]);
+    const asked = [...read('docs/CONTRIBUTING.md').matchAll(/^- (Mistwarden version|Browser and OS|Steps to reproduce|Expected vs actual behavior|Console output)/gm)].map((m) => m[1]);
     expect(asked).toHaveLength(5);
-    for (const key of ['cozyvtt version', 'browser', 'steps to reproduce', 'expected', 'console']) expect(template).toContain(key);
+    for (const key of ['mistwarden version', 'browser', 'steps to reproduce', 'expected', 'console']) expect(template).toContain(key);
   });
 
   it('the bug report template asks how it is installed and warns against pasting secrets', () => {
@@ -960,13 +963,13 @@ describe('the game content notices', () => {
   const exists = (rel: string) => fs.existsSync(path.join(root, rel));
   // CC BY 4.0 asks a work to say whether it changed the material, apart from
   // the attribution, which the SRD asks be given as it writes it.
-  const SRD_MODIFIED = 'CozyVTT has reformatted this material and, in places, reworded it.';
+  const SRD_MODIFIED = 'CozyVTT and Mistwarden have reformatted this material and, in places, reworded it.';
   // The Reserved Material statement and the offer of the rules, as each copy
   // of the notices gives them.
   const RESERVED =
-    "Reserved Material elements in this product include, but may not be limited to: CozyVTT's name, logo, mascot, artwork and visual themes, and all elements designated as Reserved Material under the ORC License.";
+    "Reserved Material elements in this product include, but may not be limited to: Mistwarden's name and logo, and all elements designated as Reserved Material under the ORC License.";
   const ADAPTED =
-    "CozyVTT's code is under the AGPL-3.0. The rules it expresses in the files listed in docs/GAME_SYSTEMS.md are Adapted Licensed Material, which CozyVTT offers under the ORC License.";
+    "Mistwarden's code is under the AGPL-3.0. The rules it expresses in the files listed in docs/GAME_SYSTEMS.md are Adapted Licensed Material, which Mistwarden offers under the ORC License.";
   /** The three copies of the notice, each as its lines. */
   const copies = (): [string, string[]][] => [
     [NOTICES, read(NOTICES).split('\n')],
@@ -975,7 +978,7 @@ describe('the game content notices', () => {
   ];
 
   /**
-   * The lines the app shows, in About CozyVTT and the Creature Library. Read
+   * The lines the app shows, in About Mistwarden and the Creature Library. Read
    * as text, since Jest cannot import the frontend's modules: each is a
    * template literal on a line of its own.
    */
@@ -1042,7 +1045,7 @@ describe('the game content notices', () => {
     expect(pointing).toEqual([]);
   });
 
-  it('says beside the SRD 5.1 credit, on a line of its own, that CozyVTT changed the material', () => {
+  it('says beside the SRD 5.1 credit, on a line of its own, that CozyVTT and Mistwarden changed the material', () => {
     for (const [name, lines] of copies()) {
       const credit = lines.indexOf(SRD_SENTENCE);
       const next = lines.slice(credit + 1).find((line) => line.trim() !== '');
@@ -1050,26 +1053,31 @@ describe('the game content notices', () => {
     }
   });
 
-  it("reserves CozyVTT's name and art but not its code, and offers the rules its code expresses under the ORC License", () => {
+  it("reserves Mistwarden's name and logo but not its code, and offers the rules its code expresses under the ORC License", () => {
     for (const [name, lines] of copies()) {
       expect([name, lines.includes(RESERVED), lines.includes(ADAPTED)]).toEqual([name, true, true]);
       expect([name, lines.filter((line) => /Reserved Material elements/.test(line) && /software/.test(line))]).toEqual([name, []]);
     }
   });
 
-  // The credit CozyVTT asks for its own material reads the same in each copy.
-  it("gives the credit for CozyVTT's own material the same in each copy", () => {
+  // The credit Mistwarden asks for its own material, and the one it gives
+  // CozyVTT for the Adapted Licensed Material it takes (ORC III.b.i, III.b.ii),
+  // read the same in each copy.
+  it("gives the credit for Mistwarden's own material, and CozyVTT's credit, the same in each copy", () => {
     const CREDIT =
-      'If you use our Licensed Material in your own published works, please credit us as follows: CozyVTT, © 2026 CozyVTT Development Team, https://github.com/CheekyChinchilla/CozyVTT.';
+      'If you use our Licensed Material in your own published works, please credit us as follows: Mistwarden, © 2026 Mistwarden contributors, https://github.com/robinesken97/mistwarden.';
+    const UPSTREAM =
+      "Mistwarden's Adapted Licensed Material is based on CozyVTT's, which CozyVTT asks to be credited as follows: CozyVTT, © 2026 CozyVTT Development Team, https://github.com/CheekyChinchilla/CozyVTT.";
     for (const [name, lines] of copies()) {
       expect([name, lines.filter((line) => line.startsWith('If you use our Licensed Material'))]).toEqual([name, [CREDIT]]);
+      expect([name, lines.includes(UPSTREAM)]).toEqual([name, true]);
     }
   });
 
   // The Horror d100 sheet follows the open d100 rules since 1.7.0, and each
   // copy of the notice says so.
   it('says in each copy, beside the Horror d100 credit, that the sheet follows the open d100 rules', () => {
-    const FOLLOWS = "CozyVTT's Horror d100 sheet follows this document's rules for a character, in CozyVTT's own words.";
+    const FOLLOWS = "Mistwarden's Horror d100 sheet follows this document's rules for a character, in its own words rather than the document's.";
     // The Horror d100 notice is the one that says where the licence is held;
     // the credit is the second line after it.
     for (const [name, lines] of copies()) {
@@ -1138,7 +1146,7 @@ describe('the game content checklist for a new game system', () => {
   // The guide settles where a system's content comes from before any code.
   it.each([
     'An open licence',
-    'A CozyVTT name',
+    'A Mistwarden name',
     'Our own sentences',
     'GAME_CONTENT_NOTICES.md',
     'frontend/src/constants/gameContentNotices.ts',

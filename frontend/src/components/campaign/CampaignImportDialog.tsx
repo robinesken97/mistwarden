@@ -1,3 +1,5 @@
+// Modified for Mistwarden on 2026-12-06: Import tokens is a pill (CheckChip), not a sliding switch.
+// Modified for Mistwarden on 2026-12-04: campaign archives are exported as .mistwarden; .cozyvtt still imports.
 // Modified for Mistwarden on 2026-11-24: messages name Mistwarden.
 // ============================================
 // CampaignImportDialog
@@ -20,7 +22,9 @@ import {
 import api from '@/services/api';
 import type { CampaignImportPreview, CampaignImportResult, CampaignImportSkipped } from '@/types';
 import Button from '@/components/ui/Button';
-import Modal from '@/components/ui/Modal';
+import Modal, { DIALOG_ACTIONS } from '@/components/ui/Modal';
+import CheckChip from '@/components/ui/CheckChip';
+import { cn } from '@/utils/cn';
 import { apiErrorMessage, apiErrorStatus, errorMessage as thrownMessage } from '@/utils/errors';
 import { readArchiveManifest } from '@/utils/archiveManifest';
 import { formatFileSize } from '@/utils/format';
@@ -192,7 +196,7 @@ export default function CampaignImportDialog({
                 <>
                   <Upload className="w-10 h-10 text-brand-ink/50 mx-auto mb-3" />
                   <p className="text-sm font-medium text-stone-gray mb-1">
-                    Drop a <span className="font-mono text-brand-ink">.cozyvtt</span> file here
+                    Drop a <span className="font-mono text-brand-ink">.mistwarden</span> file here
                   </p>
                   <p className="text-xs text-warm-gray">or click to browse</p>
                 </>
@@ -201,7 +205,7 @@ export default function CampaignImportDialog({
             <input
               ref={fileInputRef}
               type="file"
-              accept=".cozyvtt,.zip"
+              accept=".mistwarden,.cozyvtt,.zip"
               className="hidden"
               onChange={(e) => {
                 const f = e.target.files?.[0];
@@ -244,7 +248,7 @@ export default function CampaignImportDialog({
                   value={campaignName}
                   onChange={(e) => setCampaignName(e.target.value)}
                   maxLength={200}
-                  className="input-cozy w-full"
+                  className="input-field w-full"
                   placeholder={preview.campaignName}
                 />
               </div>
@@ -254,36 +258,24 @@ export default function CampaignImportDialog({
                   <p className="text-sm font-semibold text-stone-gray">Import tokens</p>
                   <p className="text-xs text-warm-gray">Include tokens placed on maps</p>
                 </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={importTokens}
-                  onClick={() => setImportTokens((v) => !v)}
-                  className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-hidden focus:ring-2 focus:ring-moss-green/50 ${
-                    importTokens ? 'bg-moss-green' : 'bg-warm-gray/30'
-                  }`}
-                >
-                  <span
-                    className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
-                      importTokens ? 'translate-x-6' : 'translate-x-1'
-                    }`}
-                  />
-                </button>
+                <CheckChip className="min-w-18" checked={importTokens} onChange={(e) => setImportTokens(e.target.checked)} aria-label="Import tokens">
+                  {importTokens ? 'On' : 'Off'}
+                </CheckChip>
               </div>
             </div>
 
             {/* Actions */}
-            <div className="flex items-center gap-3 pt-2">
+            <div className={cn(DIALOG_ACTIONS, 'pt-2')}>
               <Button
                 onClick={handleClose}
-                variant="secondary" className="flex-1"
+                variant="secondary"
               >
                 Cancel
               </Button>
               <Button
                 onClick={handleImport}
                 disabled={!campaignName.trim()}
-                className="flex-1 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                className="flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <Upload className="w-4 h-4" />
                 Import Campaign
@@ -325,8 +317,8 @@ export default function CampaignImportDialog({
 
             <ImportReport skipped={result.skipped ?? []} warnings={result.warnings ?? []} />
 
-            <div className="flex items-center gap-3 pt-2">
-              <Button onClick={handleClose} variant="secondary" className="flex-1">
+            <div className={cn(DIALOG_ACTIONS, 'pt-2')}>
+              <Button onClick={handleClose} variant="secondary">
                 Close
               </Button>
               <Button
@@ -334,7 +326,6 @@ export default function CampaignImportDialog({
                 handleClose();
                 navigate(`/campaigns/${result.campaignId}`);
                 }}
-                className="flex-1"
               >
                 Open Campaign
               </Button>
@@ -350,11 +341,11 @@ export default function CampaignImportDialog({
               <p className="text-lg font-bold text-danger-ink mb-1">Import Failed</p>
               <p className="text-sm text-stone-gray">{errorMessage}</p>
             </div>
-            <div className="flex items-center gap-3 pt-2">
-              <Button onClick={handleClose} variant="secondary" className="flex-1">
+            <div className={cn(DIALOG_ACTIONS, 'pt-2')}>
+              <Button onClick={handleClose} variant="secondary">
                 Close
               </Button>
-              <Button onClick={resetState} className="flex-1">
+              <Button onClick={resetState}>
                 Try Again
               </Button>
             </div>

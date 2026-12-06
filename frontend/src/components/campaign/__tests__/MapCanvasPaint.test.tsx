@@ -428,6 +428,17 @@ describe('where Paint is offered', () => {
   });
 });
 
+describe('the map\'s own keys', () => {
+  it('leave V to the lighting preview only while Mapmaker is off, as Mapmaker holds the map\'s keys and draws no lighting', async () => {
+    await showMap(mapWith({ lightingEnabled: true }));
+    press('v');
+    expect(window.localStorage.getItem('mistwarden.gmLightingPreview')).toBe('on');
+    await paintOn();
+    press('v');
+    expect(window.localStorage.getItem('mistwarden.gmLightingPreview')).toBe('on');
+  });
+});
+
 describe('the brush', () => {
   it('draws the stroke on the overlay as it goes, and paints it into the picture on the lift', async () => {
     await showMap();
@@ -1744,7 +1755,7 @@ describe('a picture changed elsewhere', () => {
     expect(screen.getByRole('button', { name: 'Mapmaker' })).toHaveAttribute('aria-pressed', 'false');
     // The page loads the new picture, and draws it, not the paint.
     const fresh = pictures[pictures.length - 1];
-    expect(fresh.src).toBe('/api/assets/maps/uploaded-1');
+    expect(fresh.src).toBe('/api/assets/maps/uploaded-1?size=4096');
     fresh.load();
     take(terrain());
     await nextFrame();
@@ -2158,7 +2169,7 @@ describe('a new picture for the map on screen', () => {
     const before = pictures[0];
     const next = await savedOnTheTablet();
     const fresh = pictures[pictures.length - 1];
-    expect(fresh.src).toBe(next);
+    expect(fresh.src).toBe(`${next}?size=4096`);
     // The picture before is still drawn, and Paint is not offered on it.
     expect(paintButton()).toBeNull();
     // Paint asked for meanwhile, as Draw a map asks, waits for the new picture.
@@ -3054,7 +3065,7 @@ describe('paint not saved, asked about before it is left', () => {
     expect(hasUnsavedWork()).toBe(false);
     drag({ clientX: 100, clientY: 100 }, { clientX: 300, clientY: 200 });
     expect(hasUnsavedWork()).toBe(true);
-    expect((window.history.state as Record<string, unknown> | null)?.cozyvttSheet).toBe(true);
+    expect((window.history.state as Record<string, unknown> | null)?.mistwardenSheet).toBe(true);
     const reload = new Event('beforeunload', { cancelable: true });
     window.dispatchEvent(reload);
     expect(reload.defaultPrevented).toBe(true);
@@ -3094,6 +3105,157 @@ describe('Save', () => {
     drag({ clientX: 100, clientY: 100 }, { clientX: 300, clientY: 200 });
     await save();
     expect(screen.getByText('Saved. Players see it when you bring them here.')).toBeInTheDocument();
+  });
+});
+
+/**
+ * A map's night picture is drawn in its own picture's place while the time
+ * of day is a night period (utils/periodPicture.ts). Paint paints the
+ * picture on screen: at night the night picture, which Save writes and
+ * points the map's night picture at; the map's own picture is left as it is.
+ */
+describe('the night picture', () => {
+  const night = (period: 'Night' | 'Day') => {
+    act(() => {
+      Object.assign(h.campaign, { currentVibe: period, vibeSettings: { periods: [{ name: 'Day', picture: 'day' }, { name: 'Night', picture: 'night' }] } });
+      h.set({});
+    });
+  };
+  const nightMap = () => {
+    const map = mapWith();
+    return { ...map, nightImageUrl: map.imageUrl.replace('drawn-', 'night-') } as CampaignMap;
+  };
+  const question = () => screen.queryByRole('dialog', { name: 'This map\'s picture changed' });
+  beforeEach(() => {
+    night('Night');
+    h.updateMap.mockImplementation((_campaignId: string, mapId: string, data: Partial<CampaignMap>) =>
+      Promise.resolve({ ...(h.state.currentMap as object), id: mapId, ...data }));
+  });
+  afterEach(() => {
+    const campaign = h.campaign as { currentVibe?: unknown; vibeSettings?: unknown };
+    delete campaign.currentVibe;
+    delete campaign.vibeSettings;
+  });
+
+  it('turning lets go of the other picture as a scene switch does: it is not drawn while the new one loads', async () => {
+    night('Day');
+    await showMap(nightMap());
+    const day = pictures[0];
+    // Every draw since the map was shown: the day picture's first may land before this frame.
+    await nextFrame();
+    expect(take(terrain()).filter((c) => c.method === 'drawImage').map((c) => c.args[0])).toContain(day);
+    night('Night');
+    const nightPicture = pictures[pictures.length - 1];
+    expect(nightPicture).not.toBe(day);
+    await nextFrame();
+    expect(take(terrain()).filter((c) => c.method === 'drawImage').map((c) => c.args[0])).not.toContain(day);
+    nightPicture.load();
+    await act(async () => { await Promise.resolve(); });
+    await nextFrame();
+    expect(take(terrain()).filter((c) => c.method === 'drawImage').map((c) => c.args[0])).toContain(nightPicture);
+  });
+
+  it('is what Paint paints at night, and Save writes it and points the night picture at it', async () => {
+    const map = nightMap();
+    await showMap(map);
+    expect(pictures[0].src).toBe(`${map.nightImageUrl}?size=4096`);
+    expect(screen.getByRole('button', { name: 'Draw' })).toBeInTheDocument();
+    await paintOn();
+    drag({ clientX: 100, clientY: 100 }, { clientX: 300, clientY: 200 });
+    await pressSave();
+    await waitFor(() => expect(usePaintStore.getState().unsaved).toBe(false));
+    expect(h.replaceDrawnPicture).toHaveBeenCalledWith(`night-${mapCount}`, expect.any(FormData));
+    expect(h.updateMap).toHaveBeenCalledWith('campaign-1', 'map-a', { nightImageUrl: `/api/assets/maps/night-${mapCount}?v=1` });
+    expect(h.updateMap).not.toHaveBeenCalledWith('campaign-1', 'map-a', expect.objectContaining({ imageUrl: expect.anything() }));
+  });
+
+  it("names and points another map whose own picture is this map's night picture", async () => {
+    const map = nightMap();
+    h.campaign.maps = [{ id: 'map-a' }, { id: 'map-b', name: 'Map B', imageUrl: map.nightImageUrl! }];
+    await showMap(map);
+    await paintOn();
+    drag({ clientX: 100, clientY: 100 }, { clientX: 300, clientY: 200 });
+    await act(async () => { fireEvent.click(within(screen.getByRole('region', { name: 'Mapmaker' })).getByRole('button', { name: 'Save' })); });
+    const asked = screen.getByRole('dialog', { name: "Overwrite the map's picture?" });
+    expect(within(asked).getByText('Map B uses the same picture and will change too.')).toBeInTheDocument();
+    await act(async () => { fireEvent.click(within(asked).getByRole('button', { name: 'Save over it' })); });
+    await waitFor(() => expect(h.updateMap).toHaveBeenCalledWith('campaign-1', 'map-b', { imageUrl: `/api/assets/maps/night-${mapCount}?v=1` }));
+    expect(h.updateMap).toHaveBeenCalledWith('campaign-1', 'map-a', { nightImageUrl: `/api/assets/maps/night-${mapCount}?v=1` });
+  });
+
+  it("keeps a draft of each picture apart: the day picture's is not offered on the night picture, and stays for the day", async () => {
+    const map = nightMap();
+    const blank = qoiEncode(new Uint8ClampedArray(256 * 256 * 4));
+    const dayKey = draftKey('me', 'campaign-1', 'map-a', 'closed-tab');
+    drafts().headers.set(dayKey, { key: dayKey, userId: 'me', campaignId: 'campaign-1', mapId: 'map-a', tabId: 'closed-tab', baseUrl: map.imageUrl, width: 1000, height: 1000, savedAt: Date.now() });
+    drafts().kept.set(dayKey, new Map([['0,0', { tx: 0, ty: 0, packed: blank }]]));
+    const restoreQuestion = () => screen.queryByRole('dialog', { name: 'Restore your painting?' });
+    await showMap(map);
+    // At night Paint opens on the night picture at once, asking nothing.
+    await paintOn();
+    expect(restoreQuestion()).toBeNull();
+    drag({ clientX: 100, clientY: 100 }, { clientX: 300, clientY: 200 });
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+    act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+    await act(async () => { for (let i = 0; i < 5; i += 1) await Promise.resolve(); });
+    // The night painting's draft has a key of its own; the day draft is untouched.
+    const nightKey = draftKey('me', 'campaign-1', 'map-a#night', 'this-tab');
+    expect(drafts().headers.get(nightKey)).toMatchObject({ mapId: 'map-a', night: true, baseUrl: map.nightImageUrl });
+    expect(drafts().headers.get(dayKey)).toMatchObject({ baseUrl: map.imageUrl });
+    expect(drafts().headers.get(dayKey)?.night).toBeUndefined();
+  });
+
+  describe('a draft of the night picture, once the scene\'s night picture is', () => {
+    const keepNightDraft = (baseUrl: string) => {
+      const at = draftKey('me', 'campaign-1', 'map-a#night', 'closed-tab');
+      drafts().headers.set(at, { key: at, userId: 'me', campaignId: 'campaign-1', mapId: 'map-a', tabId: 'closed-tab', baseUrl, width: 1000, height: 1000, savedAt: Date.now(), night: true });
+      drafts().kept.set(at, new Map([['0,0', { tx: 0, ty: 0, packed: qoiEncode(new Uint8ClampedArray(256 * 256 * 4)) }]]));
+      return at;
+    };
+    const settle = () => act(async () => { for (let i = 0; i < 8; i += 1) await Promise.resolve(); });
+
+    it('replaced, is dropped, and never offered on the new one', async () => {
+      const at = keepNightDraft('/api/assets/maps/an-old-night-picture?v=3');
+      await showMap(nightMap());
+      await settle();
+      expect(drafts().headers.has(at)).toBe(false);
+      await paintOn();
+      expect(screen.queryByRole('dialog', { name: 'Restore your painting?' })).toBeNull();
+    });
+
+    it('is kept while the map as given does not say what its night picture is', async () => {
+      const map = nightMap();
+      const at = keepNightDraft(`${map.nightImageUrl}?v=2`);
+      const { nightImageUrl: _unsaid, ...partial } = map;
+      await showMap(partial as CampaignMap);
+      await settle();
+      expect(drafts().headers.has(at)).toBe(true);
+    });
+
+    it('removed, is dropped', async () => {
+      const map = nightMap();
+      const at = keepNightDraft(`${map.nightImageUrl}?v=2`);
+      await showMap(map);
+      await settle();
+      // The night picture's own draft stays while the scene has it.
+      expect(drafts().headers.has(at)).toBe(true);
+      act(() => { h.set({ currentMap: { ...map, nightImageUrl: null } as CampaignMap }); });
+      await settle();
+      expect(drafts().headers.has(at)).toBe(false);
+    });
+  });
+
+  it('turning to day with paint not saved asks, and Save my painting saves it to the night picture', async () => {
+    await showMap(nightMap());
+    await paintOn();
+    drag({ clientX: 100, clientY: 100 }, { clientX: 300, clientY: 200 });
+    night('Day');
+    await waitFor(() => expect(question()).toBeInTheDocument());
+    expect(within(question()!).getByText(/not saved on its night picture/)).toBeInTheDocument();
+    await act(async () => { fireEvent.click(within(question()!).getByRole('button', { name: 'Save my painting' })); });
+    await waitFor(() => expect(h.updateMap).toHaveBeenCalledWith('campaign-1', 'map-a', { nightImageUrl: `/api/assets/maps/night-${mapCount}?v=1` }));
+    expect(h.updateMap).not.toHaveBeenCalledWith('campaign-1', 'map-a', expect.objectContaining({ imageUrl: expect.anything() }));
   });
 });
 

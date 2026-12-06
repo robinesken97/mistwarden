@@ -9,7 +9,8 @@
 
 import { useState } from 'react';
 import { Square, Save, Clock, Hash } from 'lucide-react';
-import { Button, Modal } from '@/components/ui';
+import { Button, CheckChip, DIALOG_ACTIONS, Modal } from '@/components/ui';
+import { cn } from '@/utils/cn';
 import { formatDuration } from '@/utils/format';
 
 /** How long ago, in milliseconds, the session started. */
@@ -81,26 +82,20 @@ export default function EndSessionModal({
 
         <form onSubmit={handleSubmit} className="space-y-4">
           {/* Save State Toggle */}
-          <label className="flex items-start gap-3 cursor-pointer group">
-            <div className="mt-0.5">
-              <input
-                type="checkbox"
-                checked={saveState}
-                onChange={(e) => setSaveState(e.target.checked)}
-                disabled={isSubmitting}
-                className="w-4 h-4 rounded-sm border-moss-green/30 text-brand-ink focus:ring-moss-green/50 cursor-pointer"
-              />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <Save className="w-3.5 h-3.5 text-brand-ink" />
-                <span className="text-sm font-medium text-stone-gray">Save game state</span>
-              </div>
-              <p className="text-xs text-warm-gray mt-0.5">
-                Keeps a snapshot of the current map's tokens, the vibe and the spirit layer with this session's record. Play always continues from the live table.
-              </p>
-            </div>
-          </label>
+          <div>
+            <CheckChip
+              checked={saveState}
+              onChange={(e) => setSaveState(e.target.checked)}
+              disabled={isSubmitting}
+              aria-describedby="end-session-save-hint"
+            >
+              <Save className="w-3.5 h-3.5" aria-hidden="true" />
+              Save game state
+            </CheckChip>
+            <p id="end-session-save-hint" className="text-xs text-warm-gray mt-1">
+              Keeps a snapshot of the current map's tokens, the time of day and the spirit layer with this session's record. Play always continues from the live table.
+            </p>
+          </div>
 
           {/* Session Notes */}
           <div>
@@ -115,7 +110,7 @@ export default function EndSessionModal({
               rows={3}
               maxLength={2000}
               placeholder="What happened this session? Any notes for next time..."
-              className="input-cozy w-full resize-none text-sm"
+              className="input-field w-full resize-none text-sm"
             />
             <p className="text-xs text-warm-gray mt-1 text-right">{notes.length}/2000</p>
             <p className="text-xs text-warm-gray mt-1">
@@ -126,7 +121,7 @@ export default function EndSessionModal({
           </div>
 
           {/* Footer */}
-          <div className="flex items-center justify-end gap-3 pt-2">
+          <div className={cn(DIALOG_ACTIONS, 'pt-2')}>
             <Button
               type="button"
               onClick={onClose}

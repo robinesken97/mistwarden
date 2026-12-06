@@ -114,9 +114,9 @@ async function roundTrip(client: ClientSocket): Promise<void> {
 
 beforeAll(async () => {
   const stamp = randomUUID().slice(0, 8);
-  const gmUser = await createTestUser({ email: `tokenlock-dm-${stamp}@test.cozyvtt.local`, displayName: 'GM' });
-  const playerUser = await createTestUser({ email: `tokenlock-player-${stamp}@test.cozyvtt.local`, displayName: 'Player' });
-  const otherUser = await createTestUser({ email: `tokenlock-other-${stamp}@test.cozyvtt.local`, displayName: 'Other' });
+  const gmUser = await createTestUser({ email: `tokenlock-dm-${stamp}@test.mistwarden.local`, displayName: 'GM' });
+  const playerUser = await createTestUser({ email: `tokenlock-player-${stamp}@test.mistwarden.local`, displayName: 'Player' });
+  const otherUser = await createTestUser({ email: `tokenlock-other-${stamp}@test.mistwarden.local`, displayName: 'Other' });
   gmId = gmUser.id;
   playerId = playerUser.id;
   otherPlayerId = otherUser.id;

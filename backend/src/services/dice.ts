@@ -6,6 +6,12 @@
  * and, as an audit copy (`dice.rolled.secret`), to every other GM; never to
  * a player. Over the socket the roller's copy goes to the socket that rolled;
  * over REST, which has none, to the roller's sockets in this campaign.
+ *
+ * A roll made for a token (`tokenId` and `mapId`) is named by the token, not
+ * by the client: one whose name is kept from the table (tokenPublicName)
+ * goes under the placeholder, with the token's own name stored as
+ * `realName` and sent to GMs only. A roll for a hidden token (visible:
+ * false) is secret unless the request says otherwise.
  */
 
 import type { Server } from 'socket.io';
@@ -15,10 +21,15 @@ import { toJson } from '../utils/prisma-json';
 import { campaignSockets } from '../websocket/utils';
 import type { AuthenticatedSocket } from '../websocket/auth';
 import { DiceRollSchema } from '../validators/dice';
+import { readTokens } from '../utils/prisma-json';
+import { filterTokensByRole, getSpiritVisibility } from '../utils/spirit-layer';
+import { characterRollPublicName } from '../utils/tokenDisplayName';
+import { canReadMap } from './permissions';
 
 export interface DiceRoller {
   campaignId: string;
   userId: string;
+  role: string | undefined;
 }
 
 /** A roll as `dice.rolled` sends it. */
@@ -31,8 +42,12 @@ export interface RollSent {
   result: number;
   breakdown: RollResult;
   purpose: string | null;
+  kind: string | null;
+  label: string | null;
   timestamp: string;
   secret: boolean;
+  /** GMs' copies only: the token's own name, where `characterName` hides it. */
+  realName?: string | null;
 }
 
 export type DiceOutcome =
@@ -40,15 +55,36 @@ export type DiceOutcome =
   | { ok: false; status: 400 | 404; error: string };
 
 /**
+ * The token a roll is made for, as stored, or undefined when there is none
+ * this roller may name: a GM any token on a map of the campaign, anyone else
+ * only one they are sent. An id they are not sent is treated as no id, so the
+ * roll cannot tell them it exists or is hidden.
+ */
+async function rolledToken(roller: DiceRoller, tokenId: string | null | undefined, mapId: string | null | undefined) {
+  if (!tokenId || !mapId) return undefined;
+  const map = await prisma.map.findUnique({
+    where: { id: mapId },
+    select: { campaignId: true, tokens: true, campaign: { select: { currentMapId: true } } },
+  });
+  if (!map || map.campaignId !== roller.campaignId || !canReadMap(roller.role, mapId, map.campaign.currentMapId)) return undefined;
+  const token = readTokens(map.tokens).find((t) => t.id === tokenId);
+  if (!token || roller.role === 'GM') return token;
+  const spiritVisible = await getSpiritVisibility(roller.campaignId, roller.userId);
+  return filterTokensByRole([token], roller.role ?? 'PLAYER', spiritVisible, roller.userId).length > 0 ? token : undefined;
+}
+
+/**
  * Roll `data` (a DiceRollSchema payload) for `roller`, who the caller has
  * checked may roll (canRollDice). `rollerSocket` is the
  * socket that asked, which alone is sent the roller's copy of a secret roll.
+ * `random` sets the dice's results, for the practice campaign's sample rolls only.
  */
 export async function rollForMember(
   io: Server,
   roller: DiceRoller,
   data: unknown,
   rollerSocket?: { emit(event: string, data: unknown): unknown },
+  random?: () => number,
 ): Promise<DiceOutcome> {
   // The labels are stored with the roll and sent to every member, so
   // they are bounded here (validators/dice.ts).
@@ -56,7 +92,8 @@ export async function rollForMember(
   if (!parsed.success) {
     return { ok: false, status: 400, error: parsed.error.issues[0]?.message ?? 'Dice expression required' };
   }
-  const { expression, characterName, purpose, secret } = parsed.data;
+  const { expression, tokenId, mapId } = parsed.data;
+  const kind = parsed.data.kind ?? null;
 
   // Validate expression syntax (without rolling)
   try {
@@ -68,7 +105,22 @@ export async function rollForMember(
     throw error;
   }
 
-  const rollResult = rollDice(expression);
+  const token = await rolledToken(roller, tokenId, mapId);
+  // The placeholder where the table may not know the token, and the name
+  // itself, read off the token, for the GM. The client's label otherwise.
+  const masked = characterRollPublicName(token, roller.userId);
+  const characterName = masked ?? parsed.data.characterName ?? null;
+  const realName = masked && token?.name ? token.name : null;
+  // The purpose and label are sent to the table too: a client that put the
+  // kept name into them ("Goblin Initiative") gets the placeholder there.
+  const redact = (text: string | null | undefined) => (text && realName ? text.split(realName).join(masked) : text) || null;
+  const purpose = redact(parsed.data.purpose);
+  const label = redact(parsed.data.label);
+  // A hidden token's roll would tell the table something hidden acts: secret
+  // unless the roller said otherwise (Mistwarden, 2026-12-04).
+  const secret = parsed.data.secret ?? token?.visible === false;
+
+  const rollResult = rollDice(expression, random);
 
   const user = await prisma.user.findUnique({
     where: { id: roller.userId },
@@ -86,8 +138,11 @@ export async function rollForMember(
       result: rollResult.total,
       breakdown: toJson(rollResult), // Store full RollResult
       characterName: characterName || null,
+      realName,
       purpose: purpose || null,
-      secret: secret || false, // Mark as secret for visibility filtering
+      kind,
+      label,
+      secret, // Mark as secret for visibility filtering
     },
   });
 
@@ -118,13 +173,18 @@ export async function rollForMember(
     result: rollResult.total,
     breakdown: rollResult,
     purpose: purpose || null,
+    kind,
+    label,
     timestamp: diceRoll.rolledAt.toISOString(),
-    secret: secret || false,
+    secret,
   };
+  // Everyone else's copy goes without the key at all.
+  const gmData: RollSent = realName ? { ...rollData, realName } : rollData;
+  const copyFor = (role: string | undefined) => (role === 'GM' ? gmData : rollData);
 
   if (secret) {
     // Secret roll - send to roller (always)
-    rollerSocket?.emit('dice.rolled', rollData);
+    rollerSocket?.emit('dice.rolled', copyFor(roller.role));
 
     // SECURITY: Also send to GM(s) for audit/oversight
     // Follows Spirit Layer pattern: GMs see everything, players see filtered
@@ -132,19 +192,23 @@ export async function rollForMember(
       const authedSocket = s as unknown as AuthenticatedSocket;
       if (authedSocket.userId === roller.userId) {
         // Without a rolling socket (REST), the roller's own pages here.
-        if (!rollerSocket) s.emit('dice.rolled', rollData);
+        if (!rollerSocket) s.emit('dice.rolled', copyFor(authedSocket.role));
       } else if (authedSocket.role === 'GM') {
         // Send to GMs only (excluding the original roller if they're GM)
         s.emit('dice.rolled.secret', {
-          ...rollData,
+          ...gmData,
           originalRoller: roller.userId,
           isAuditView: true, // Flag so GM UI can style differently
         });
       }
     }
-  } else {
+  } else if (!realName) {
     // Normal roll - broadcast to all campaign members
     io.to(roller.campaignId).emit('dice.rolled', rollData);
+  } else {
+    for (const s of await campaignSockets(io, roller.campaignId)) {
+      s.emit('dice.rolled', copyFor((s as unknown as AuthenticatedSocket).role));
+    }
   }
-  return { ok: true, roll: rollData };
+  return { ok: true, roll: copyFor(roller.role) };
 }

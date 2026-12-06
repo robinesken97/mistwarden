@@ -12,7 +12,9 @@ import logger from '../utils/logger';
 import { acceptInvitationSchema } from '../validators/invitations';
 import { systemsCompatible } from '../utils/gameSystemCompatibility';
 import { clearGmNotes } from '../utils/gmNotes';
+import { dropLinksOnMove } from '../services/itemLinks';
 import { standingInvitation } from '../utils/invitationState';
+import { followTokensOnJoin } from './characters';
 
 const router = Router();
 
@@ -171,7 +173,10 @@ router.post('/:id/accept', authenticated, async (req: AuthenticatedRequest, res:
         // Assign characters to campaign. Each leaves any GM's Notes
         // behind: they belong to the GM of a campaign it was in before.
         if (characterIds.length > 0) {
-          for (const characterId of characterIds) await clearGmNotes(tx, characterId);
+          for (const characterId of characterIds) {
+            await clearGmNotes(tx, characterId);
+            await dropLinksOnMove(tx, characterId, invitation.campaignId, { userId, isGm: false });
+          }
           const assigned = await tx.character.updateMany({
             where: {
               id: { in: characterIds },
@@ -207,6 +212,8 @@ router.post('/:id/accept', authenticated, async (req: AuthenticatedRequest, res:
       logger.error('Failed to broadcast roster update', { err: error });
       // Don't fail the request if broadcast fails
     }
+
+    for (const characterId of characterIds) await followTokensOnJoin(invitation.campaignId, characterId);
 
     return res.json({
       message: 'Invitation accepted',

@@ -35,7 +35,7 @@ import { collectSheetFeatures, readFeatureEntriesForEditing } from '@/utils/feat
 import { useServerConfigQuery } from '@/hooks/queries';
 import { tokenPictureProblem, uploadTokenPicture } from '@/utils/tokenPicture';
 import NumberField from '../../ui/NumberField';
-import ListLimitNote, { ADD_BUTTON_OFF, listChangeAllowed, listIsFull } from '../ListLimitNote';
+import ListLimitNote, { ADD_BUTTON_OFF, listChangeAllowed, listFullMessage, listIsFull } from '../ListLimitNote';
 import PortraitNotes from '../PortraitNotes';
 import {
   passiveScore,
@@ -89,6 +89,10 @@ import Button from '@/components/ui/Button';
 import CheckChip from '@/components/ui/CheckChip';
 import { SheetTabs, sheetTabPanel, type SheetTab } from '../SheetTabs';
 import { SHEET_BOX, SHEET_BOX_HEADING, SHEET_BOX_TITLE, sheetAccentVariables } from './sheetStyle';
+import { ItemPicker, RefreshLibraryLists, SpellPicker } from './components/LibraryPicker';
+import { LinkedItem, LinkedSpell } from './components/LibraryLink';
+import { appliedItem, appliedSpell, withLibraryItem, withLibrarySpell } from '@/utils/libraryRows';
+import { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
 
 /**
  * The sheet as this editor holds it.
@@ -364,6 +368,9 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
   // Set when the last change to the cantrips box was turned away for adding one entry too many.
   const [cantripsTurnedAway, setCantripsTurnedAway] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  // The library picker open over the editor; the lists are the campaign's, so none without one.
+  const [picker, setPicker] = useState<'items' | 'spells' | null>(null);
+  const campaignId = character.campaignId ?? null;
   // Rows made by an add button and not edited since. Any edit replaces a row
   // with a copy, so a row still here has not been typed in, and one with no
   // name is left out of the save: the server refuses an attack, item or spell
@@ -2245,7 +2252,7 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
           Six levels, and each one carries every level below it. A long rest with food
           and drink removes one.
         </p>
-        <div className="flex flex-wrap gap-2 mb-3">
+        <div className={`grid grid-cols-[1.5fr_repeat(6,1fr)] mb-3 ${SEGMENT_TRACK}`}>
           {[0, 1, 2, 3, 4, 5, 6].map((level) => {
             const active = exhaustion === level;
             return (
@@ -2254,13 +2261,13 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
                 onClick={() => updateField('exhaustionLevel', level)}
                 aria-label={level === 0 ? 'No exhaustion' : `Exhaustion level ${level}`}
                 aria-pressed={active}
-                className={`touch-target px-3 py-1 rounded-cozy border text-sm transition-all ${
+                className={`touch-hit ${SEGMENT_BUTTON} ${
                   !active
-                    ? 'bg-paper text-ink-secondary border-ink/20 hover:bg-ink/10'
+                    ? SEGMENT_OFF
                     : level === 0
-                      ? 'bg-accent text-accent-text border-accent font-semibold'
+                      ? SEGMENT_ON
                       // A level of exhaustion in the danger colour, as the sheet shows it.
-                      : 'bg-danger/15 text-danger-ink border-danger font-semibold'
+                      : 'bg-danger/20 font-semibold text-danger-ink ring-1 ring-inset ring-danger/50 shadow-[0_1px_2px_rgb(0_0_0/0.25)]'
                 }`}
               >
                 {level === 0 ? 'None' : level}
@@ -2401,8 +2408,8 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
                         }
                         className={`px-2 py-0.5 text-xs rounded-full border capitalize transition-colors ${ADD_BUTTON_OFF} ${
                           on
-                            ? 'bg-accent border-accent text-accent-text'
-                            : 'bg-paper border-ink/20 text-ink-secondary hover:border-accent'
+                            ? 'border-brand bg-brand/15 text-brand-ink'
+                            : 'border-ink-muted/30 text-ink-secondary hover:bg-ink/5'
                         }`}
                       >
                         {property}
@@ -2740,26 +2747,34 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
       <div className={SHEET_BOX}>
         <div className="flex flex-wrap items-center justify-between gap-2 sm:flex-nowrap mb-2.5 border-b-2 border-(--sheet-accent) pb-1">
           <h3 className={SHEET_BOX_TITLE}>Spells</h3>
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={() => {
-              const newSpells = [
-                ...(formData.spellcasting?.spells || []),
-                newRow({ level: 1, name: '', prepared: false, ritual: false, concentration: false }),
-              ];
-              updateField('spellcasting.spells', newSpells);
-            }}
-            disabled={listIsFull(formData.spellcasting?.spells)}
-          >
-            + Add Spell
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            {campaignId && (
+              <Button variant="secondary" size="sm" onClick={() => setPicker('spells')} disabled={listIsFull(formData.spellcasting?.spells)}>
+                Add from library
+              </Button>
+            )}
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => {
+                const newSpells = [
+                  ...(formData.spellcasting?.spells || []),
+                  newRow({ level: 1, name: '', prepared: false, ritual: false, concentration: false }),
+                ];
+                updateField('spellcasting.spells', newSpells);
+              }}
+              disabled={listIsFull(formData.spellcasting?.spells)}
+            >
+              + Add Spell
+            </Button>
+          </div>
         </div>
         <ListLimitNote full={listIsFull(formData.spellcasting?.spells)} />
         <div className="space-y-2">
           {(formData.spellcasting?.spells || []).map((spell, index) => (
             <React.Fragment key={index}>
-            <div className="bg-paper border border-ink/20 rounded-lg p-3 flex flex-wrap items-center gap-3 sm:flex-nowrap">
+            <div className="bg-paper border border-ink/20 rounded-lg p-3 space-y-2">
+            <div className="flex flex-wrap items-center gap-3 sm:flex-nowrap">
               <NumberField
                 min={0}
                 max={9}
@@ -2816,6 +2831,10 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
                 ×
               </button>
             </div>
+            {campaignId && spell.librarySpellId && (
+              <LinkedSpell campaignId={campaignId} row={spell} onApply={(lib) => updateField(`spellcasting.spells.${index}`, appliedSpell(spell, lib))} />
+            )}
+            </div>
             {fieldError(`spellcasting.spells.${index}.name`)}
             </React.Fragment>
           ))}
@@ -2862,29 +2881,37 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
       <div className={SHEET_BOX}>
         <div className="flex flex-wrap items-center justify-between gap-2 sm:flex-nowrap mb-2.5 border-b-2 border-(--sheet-accent) pb-1">
           <h3 className={SHEET_BOX_TITLE}>Inventory</h3>
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={() => {
-              const newInventory = [
-                ...(formData.inventory || []),
-                newRow({
-                  name: '',
-                  quantity: 1,
-                  weight: 0,
-                  notes: '',
-                  equipped: false,
-                  requiresAttunement: false,
-                  attuned: false,
-                  value: 0,
-                }),
-              ];
-              updateField('inventory', newInventory);
-            }}
-            disabled={listIsFull(formData.inventory)}
-          >
-            + Add Item
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            {/* Not off while the list is full: an item already on it still takes one more. */}
+            {campaignId && (
+              <Button variant="secondary" size="sm" onClick={() => setPicker('items')}>
+                Add from library
+              </Button>
+            )}
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => {
+                const newInventory = [
+                  ...(formData.inventory || []),
+                  newRow({
+                    name: '',
+                    quantity: 1,
+                    weight: 0,
+                    notes: '',
+                    equipped: false,
+                    requiresAttunement: false,
+                    attuned: false,
+                    value: 0,
+                  }),
+                ];
+                updateField('inventory', newInventory);
+              }}
+              disabled={listIsFull(formData.inventory)}
+            >
+              + Add Item
+            </Button>
+          </div>
         </div>
         <ListLimitNote full={listIsFull(formData.inventory)} />
         <div className="space-y-3">
@@ -2990,6 +3017,9 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
                   </CheckChip>
                 )}
               </div>
+              {campaignId && item.libraryItemId && (
+                <LinkedItem campaignId={campaignId} row={item} onApply={(lib) => updateField(`inventory.${index}`, appliedItem(item, lib))} />
+              )}
             </div>
           ))}
           {(!formData.inventory || formData.inventory.length === 0) && (
@@ -3406,6 +3436,34 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
       </div>
       {errors.submit && (
         <div className="px-3 sm:px-6 pb-4 text-sm text-danger-ink">{errors.submit}</div>
+      )}
+      {campaignId && <RefreshLibraryLists campaignId={campaignId} />}
+      {campaignId && picker === 'items' && (
+        <ItemPicker
+          campaignId={campaignId}
+          onClose={() => setPicker(null)}
+          onPick={(item) => {
+            const inventory = formData.inventory ?? [];
+            const next = withLibraryItem(inventory, item);
+            if (!listChangeAllowed(next.length, inventory.length)) return listFullMessage(SHEET_LIST_MAX);
+            updateField('inventory', next);
+            return next.length > inventory.length ? `Added ${item.name}` : `One more ${item.name}`;
+          }}
+        />
+      )}
+      {campaignId && picker === 'spells' && (
+        <SpellPicker
+          campaignId={campaignId}
+          onClose={() => setPicker(null)}
+          onPick={(spell) => {
+            const spells = formData.spellcasting?.spells ?? [];
+            const next = withLibrarySpell(spells, spell);
+            if (next.length === spells.length) return `${spell.name} is on the sheet already`;
+            if (!listChangeAllowed(next.length, spells.length)) return listFullMessage(SHEET_LIST_MAX);
+            updateField('spellcasting.spells', next);
+            return `Added ${spell.name}`;
+          }}
+        />
       )}
     </div>
   );

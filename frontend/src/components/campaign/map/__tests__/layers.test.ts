@@ -18,8 +18,8 @@ import { drawWalls } from '../layers/drawWalls';
 import { drawFogSelection, type FogSelectionState } from '../layers/drawOverlays';
 import { drawPings, PING_DURATION_MS, type ActivePing, type PingDrawState } from '../layers/drawPings';
 import { drawSpiritLayer } from '../layers/drawBackground';
-import { drawDynamicLighting, drawLightIcons } from '../layers/drawLights';
-import { computeVisionState } from '../vision';
+import { drawDynamicLighting, drawLightIcons, GM_PREVIEW_DARKNESS_ALPHA } from '../layers/drawLights';
+import { computeVisionState, wholeMapSight } from '../vision';
 import { MAX_BACKING_PIXELS } from '../layerCanvas';
 import type { Viewport } from '../layers/types';
 import type { Token } from '@/types';
@@ -946,6 +946,7 @@ describe('drawWalls', () => {
       selectedWallIds: new Set<string>(),
       hoveredDoorId: null,
       showEndpoints: false,
+      showMarkers: true,
       dragEndpoint: null,
       selectedEndpoint: null,
       lightingEnabled: false,
@@ -981,6 +982,13 @@ describe('drawWalls', () => {
     // 2 segments + 3 unique endpoints (100,0 shared junction)
     expect(count(ctx, 'moveTo')).toBeGreaterThanOrEqual(2);
     expect(count(ctx, 'arc')).toBe(1 + 3); // door dot + 3 endpoint nodes
+  });
+
+  it('GM with markers hidden is drawn the doors alone, which they open by clicking', () => {
+    const ctx = makeMockCtx();
+    drawWalls(ctx, wallsState({ isGM: true, showMarkers: false }), viewport3x3);
+    expect(count(ctx, 'moveTo')).toBe(1); // the door, not the wall
+    expect(count(ctx, 'arc')).toBe(1); // its closed-door dot
   });
 });
 
@@ -1053,7 +1061,7 @@ describe('computeVisionState', () => {
  * which a refactor could otherwise drop in silence.
  */
 describe('drawDynamicLighting', () => {
-  interface OpCall { method: string; op: string; fillStyle: string; filter: string; src?: unknown; args: unknown[] }
+  interface OpCall { method: string; op: string; fillStyle: string; filter: string; alpha: number; src?: unknown; args: unknown[] }
 
   /**
    * A context that records the composite operation and fill style in force at
@@ -1071,7 +1079,7 @@ describe('drawDynamicLighting', () => {
     for (const m of ['save', 'restore', 'beginPath', 'closePath', 'moveTo', 'lineTo', 'rect',
       'arc', 'fill', 'clip', 'fillRect', 'clearRect', 'drawImage', 'setTransform', 'translate', 'scale']) {
       (ctx as unknown as Record<string, unknown>)[m] = (...args: unknown[]) =>
-        ops.push({ method: m, op: ctx.globalCompositeOperation, fillStyle: String(ctx.fillStyle), filter: String(ctx.filter), src: args[0], args });
+        ops.push({ method: m, op: ctx.globalCompositeOperation, fillStyle: String(ctx.fillStyle), filter: String(ctx.filter), alpha: Number(ctx.globalAlpha), src: args[0], args });
     }
     return { ctx, ops, gradients };
   }
@@ -1087,6 +1095,12 @@ describe('drawDynamicLighting', () => {
 
   function run(opts: {
     withLight: boolean; globalIllumination?: boolean; sightRadius?: number; noTokens?: boolean; withMemory?: boolean;
+    /** The GM's lighting preview: no viewer token, the whole map in sight. */
+    wholeMap?: boolean;
+    /** The whole map as the sight, without the GM's preview flag, as nothing a player draws sets it. */
+    wholeMapUnflagged?: boolean;
+    /** The viewer's token, but no sight polygon for it (none drawn yet). */
+    noSight?: boolean;
     /** The screen's pixel ratio, and the view; 1 and the plain view by default. */
     dpr?: number; view?: Pick<Viewport, 'zoom' | 'panOffset'>;
   }) {
@@ -1101,7 +1115,7 @@ describe('drawDynamicLighting', () => {
     const terrainCanvas = { width: W, height: H } as unknown as HTMLCanvasElement;
 
     const token = makeToken('a', { sightRadius: opts.sightRadius ?? 0 } as Partial<Token>);
-    const myTokens = opts.noTokens ? [] : [token];
+    const myTokens = opts.noTokens || opts.wholeMap || opts.wholeMapUnflagged ? [] : [token];
     const gi = opts.globalIllumination ?? false;
     const vision = computeVisionState(myTokens, opts.withLight ? [light] : [], [], at, { globalIllumination: gi });
 
@@ -1111,7 +1125,7 @@ describe('drawDynamicLighting', () => {
       myTokens,
       enabledLights: opts.withLight ? [light] : [],
       tokenVision: vision.tokenVision,
-      tokenSight: vision.tokenSight,
+      tokenSight: opts.wholeMap || opts.wholeMapUnflagged ? [wholeMapSight(W, H)] : opts.noSight ? [] : vision.tokenSight,
       lightVision: vision.lightVision,
       globalIllumination: gi,
       lightingCanvas: holderFor(lighting.ctx, W, H),
@@ -1123,6 +1137,7 @@ describe('drawDynamicLighting', () => {
       memoryCanvas: holderFor(memory.ctx, W, H),
       dpr: opts.dpr ?? 1,
       compositeCache: { current: null },
+      gmPreview: opts.wholeMap,
     }, at);
 
     return { main, lighting, lightOnly, coverage, memoryMask, memory, explored, lightCanvas: lightHolder.current, coverageCanvas: coverageHolder.current };
@@ -1278,6 +1293,52 @@ describe('drawDynamicLighting', () => {
     expect(main.ops.filter((c) => c.method === 'fillRect' && c.fillStyle === 'rgba(15, 12, 25, 1)')).toHaveLength(1);
     expect(main.ops.some((c) => c.method === 'drawImage')).toBe(false);
     expect(coverage.ops).toHaveLength(0);
+  });
+
+  // The GM's lighting preview looks through no token: the whole map is in
+  // sight, so the lights alone decide what is dark.
+  it('with the whole map in sight and no token, cuts the lights out of the darkness', () => {
+    const { main, lighting, lightOnly, coverage } = run({ withLight: true, wholeMap: true });
+    expect(main.ops.filter((c) => c.method === 'fillRect' && c.fillStyle === 'rgba(15, 12, 25, 1)')).toHaveLength(0);
+    expect(lighting.ops.some((c) => c.method === 'fillRect' && c.fillStyle === 'rgba(15, 12, 25, 1)')).toBe(true);
+    expect(lightOnly.gradients).toHaveLength(2); // the light's dim and bright zones
+    expect(coverage.ops.some((c) => c.method === 'drawImage')).toBe(true);
+    expect(fillsAt(coverage, '0.5')).toHaveLength(0); // no token's own square
+    expect(main.ops.some((c) => c.method === 'drawImage')).toBe(true);
+  });
+
+  it('with the whole map in sight under global illumination, lights all of it', () => {
+    const { coverage } = run({ withLight: false, wholeMap: true, globalIllumination: true });
+    expect(fillsAt(coverage, '1')).toHaveLength(1);
+  });
+
+  // Unlit rooms stay readable for the GM; a player's darkness stays whole.
+  it('draws the preview\'s darkness at GM_PREVIEW_DARKNESS_ALPHA, and a player\'s at full', () => {
+    const darkness = (r: { main: { ops: OpCall[] }; lighting: { ctx: CanvasRenderingContext2D } }) => r.main.ops
+      .filter((c) => c.method === 'drawImage' && (c.src as { getContext: () => unknown }).getContext() === r.lighting.ctx)
+      .map((c) => c.alpha);
+    expect(darkness(run({ withLight: true, wholeMap: true }))).toEqual([GM_PREVIEW_DARKNESS_ALPHA, GM_PREVIEW_DARKNESS_ALPHA]);
+    expect(GM_PREVIEW_DARKNESS_ALPHA).toBe(0.6);
+    expect(darkness(run({ withLight: true }))).toEqual([1, 1]);
+  });
+
+  // Only the GM's preview flag lets a frame with no viewer token through: the
+  // same frame drawn for a player, whatever sight it is passed, is dark.
+  it('with no viewer token and no preview flag, paints everything dark even with a whole-map sight', () => {
+    const { main, coverage } = run({ withLight: true, wholeMapUnflagged: true });
+    expect(main.ops.filter((c) => c.method === 'fillRect' && c.fillStyle === 'rgba(15, 12, 25, 1)')).toHaveLength(1);
+    expect(main.ops.some((c) => c.method === 'drawImage')).toBe(false);
+    expect(coverage.ops).toHaveLength(0);
+  });
+
+  // A viewer token with no sight polygon yet is not a viewer-less frame: its
+  // own square, the darkness and the remembered ground are drawn as always.
+  it('with a viewer token but no sight polygon, draws its square, the darkness and its memory', () => {
+    const { main, coverage, memory } = run({ withLight: true, withMemory: true, noSight: true });
+    expect(main.ops.filter((c) => c.method === 'fillRect' && c.fillStyle === 'rgba(15, 12, 25, 1)')).toHaveLength(0);
+    expect(fillsAt(coverage, '0.5')).toHaveLength(1); // the own-square disc
+    expect(memory.ops.some((c) => c.method === 'drawImage' && c.op === 'destination-in')).toBe(true);
+    expect(main.ops.filter((c) => c.method === 'drawImage')).toHaveLength(3); // memory, the darkness, its edges
   });
 
   it('intersects the light layer with the viewer line of sight', () => {
@@ -1661,9 +1722,9 @@ describe('drawPings', () => {
       now: NOW + PING_DURATION_MS * 0.5,
     }), viewport3x3);
 
-    // Rings come in casing/core pairs, plus one stroke outlining the centre dot
+    // Rings come in casing/core pairs, plus one stroke outlining the centre dot and one edging the name plate
     const strokes = count(ctx, 'stroke');
-    expect(strokes % 2).toBe(1);
+    expect(strokes % 2).toBe(0);
     expect(strokes).toBeGreaterThanOrEqual(3);
   });
 

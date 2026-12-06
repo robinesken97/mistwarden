@@ -118,6 +118,16 @@ describe('isTokenDowned', () => {
     const token = makeToken('a', { characterId: 'char-1', hp: alive });
     expect(isTokenDowned(token, { 'char-1': downed })).toBe(true);
   });
+
+  // A player not sent a creature's hit points is sent `down` in their place.
+  it('takes the server\'s word when it has no hit points to go by', () => {
+    expect(isTokenDowned(makeToken('a', { down: true }), {})).toBe(true);
+  });
+
+  it('goes by the hit points it has, over the flag', () => {
+    const token = makeToken('a', { characterId: 'char-1', down: true });
+    expect(isTokenDowned(token, { 'char-1': alive })).toBe(false);
+  });
 });
 
 describe('isTokenVisibleTo', () => {

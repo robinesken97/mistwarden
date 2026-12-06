@@ -1,6 +1,7 @@
 /**
- * A Creature Library row is a button that opens it, with the favourite star
- * beside it as a button of its own.
+ * A Creature Library row is a button that opens it; the favourite star is a
+ * button of its own among the open row's buttons (2026-12-05: the row has no
+ * room for it).
  *
  * The star sat inside the row's button. A button inside a button is not valid
  * HTML: React warned about it in the console, and a screen reader read the
@@ -62,15 +63,15 @@ it('says whether the row is open', async () => {
   expect(screen.getByRole('button', { name: /Duplicate/ })).toBeInTheDocument();
 });
 
-it('adds a favourite from the star without opening the row', async () => {
+it('adds a favourite from the star in the open row', async () => {
   render(<CreatureLibrary isOpen onClose={() => {}} />);
   await screen.findByText('Boss Bat');
+  await userEvent.click(row(false));
   await userEvent.click(screen.getByRole('button', { name: 'Add to favorites' }));
   await waitFor(() => expect(api.toggleCreatureFavorite).toHaveBeenCalledWith('campaign-1', 'c1'));
-  // It is now listed under Favorites as well; neither row is open.
-  const rows = await screen.findAllByRole('button', { name: /Boss Bat/ });
+  // It is now listed under Favorites as well, open there too.
+  const rows = await screen.findAllByRole('button', { name: /Boss Bat/, expanded: true });
   expect(rows).toHaveLength(2);
-  for (const each of rows) expect(each).toHaveAttribute('aria-expanded', 'false');
 });
 
 // The star failed silently: a refused favourite simply did not change.
@@ -78,6 +79,7 @@ it('says why a favourite could not be changed', async () => {
   api.toggleCreatureFavorite.mockRejectedValue({ response: { status: 429, data: { message: 'Too many requests, please slow down' } } });
   render(<CreatureLibrary isOpen onClose={() => {}} />);
   await screen.findByText('Boss Bat');
+  await userEvent.click(row(false));
   await userEvent.click(screen.getByRole('button', { name: 'Add to favorites' }));
   expect(await screen.findByText('Too many requests, please slow down')).toBeInTheDocument();
 });
@@ -85,6 +87,7 @@ it('says why a favourite could not be changed', async () => {
 it('names the star as its tooltip does', async () => {
   render(<CreatureLibrary isOpen onClose={() => {}} />);
   await screen.findByText('Boss Bat');
+  await userEvent.click(row(false));
   expect(screen.getByTitle('Add to favorites')).toHaveAttribute('aria-label', 'Add to favorites');
 });
 
