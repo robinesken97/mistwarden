@@ -9,6 +9,7 @@
 //
 // Modified for Mistwarden on 2026-11-24: Mistwarden theme, font and name as defaults.
 // Modified for Mistwarden on 2026-12-06: Create User's role choice is a segment row.
+// Modified for Mistwarden on 2026-12-06: tab header buttons one size, icons in buttons 16 px, two-line Signed in as on a phone.
 // ============================================
 
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
@@ -180,6 +181,13 @@ type Tab = 'dashboard' | 'users' | 'settings' | 'appearance' | 'activity' | 'bac
 // ============================================
 // AdminPage
 // ============================================
+
+/**
+ * A tab header's buttons (Refresh, Create Backup, Create User): one height,
+ * 44 px for a finger, padding and radius alike, the words on one line and the
+ * icon at the standard 16 px, never squeezed.
+ */
+const TOOLBAR_BUTTON = 'flex h-11 items-center justify-center gap-2 whitespace-nowrap px-4! py-0! text-sm';
 
 export default function AdminPage() {
   const { user } = useAuth();
@@ -1011,9 +1019,10 @@ export default function AdminPage() {
             </div>
             {/* A name of one long word breaks where it must, so on a phone
                 it never pushes the header past the screen's edge. */}
-            <span className="min-w-0 wrap-anywhere text-sm text-warm-gray">
-              Signed in as{' '}
-              <span className="font-medium text-brand-ink">{user?.displayName}</span>
+            {/* On a narrow screen two lines, as the title block beside it, its right edge aligned. */}
+            <span className="min-w-0 wrap-anywhere text-sm text-warm-gray max-sm:text-right">
+              Signed in as<span className="max-sm:hidden">{' '}</span>
+              <span className="font-medium text-brand-ink max-sm:block">{user?.displayName}</span>
             </span>
           </div>
 
@@ -1069,14 +1078,14 @@ export default function AdminPage() {
         {/* ===== DASHBOARD TAB ===== */}
         {activeTab === 'dashboard' && (
           <div role="tabpanel" id="tabpanel-dashboard" aria-labelledby="tab-dashboard">
-            <div className="flex items-center justify-between mb-6">
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
               <h2 className="text-xl font-semibold text-brand-ink">System Overview</h2>
               <Button
                 onClick={loadStats}
                 disabled={statsLoading}
-                variant="secondary" className="flex items-center gap-2 text-sm py-1.5 px-3"
+                variant="secondary" className={TOOLBAR_BUTTON}
               >
-                <RefreshCw className={`w-3.5 h-3.5 ${statsLoading ? 'animate-spin' : ''}`} />
+                <RefreshCw className={`size-4 shrink-0 ${statsLoading ? 'animate-spin' : ''}`} />
                 Refresh
               </Button>
             </div>
@@ -1226,34 +1235,34 @@ export default function AdminPage() {
         {/* ===== USERS TAB ===== */}
         {activeTab === 'users' && (
           <div role="tabpanel" id="tabpanel-users" aria-labelledby="tab-users">
-            <div className="flex items-center justify-between mb-6">
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
               <h2 className="text-xl font-semibold text-brand-ink">User Management</h2>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 {/* Only offered when email can actually be delivered — the
                     invitation link is the sole way into an invited account */}
                 {serverConfig?.smtp.configured && (
                   <Button
                     onClick={() => { setCreateUserMode('invite'); setCreateUserOpen(true); }}
-                    className="flex items-center gap-2 text-sm py-1.5 px-3"
+                    className={TOOLBAR_BUTTON}
                   >
-                    <Mail className="w-3.5 h-3.5" />
+                    <Mail className="size-4 shrink-0" />
                     Invite User
                   </Button>
                 )}
                 <Button
                   onClick={() => { setCreateUserMode('create'); setCreateUserOpen(true); }}
                   variant={serverConfig?.smtp.configured ? 'secondary' : 'primary'}
-                  className="flex items-center gap-2 text-sm py-1.5 px-3"
+                  className={TOOLBAR_BUTTON}
                 >
-                  <UserPlus className="w-3.5 h-3.5" />
+                  <UserPlus className="size-4 shrink-0" />
                   Create User
                 </Button>
                 <Button
                   onClick={loadUsers}
                   disabled={usersLoading}
-                  variant="secondary" className="flex items-center gap-2 text-sm py-1.5 px-3"
+                  variant="secondary" className={TOOLBAR_BUTTON}
                 >
-                  <RefreshCw className={`w-3.5 h-3.5 ${usersLoading ? 'animate-spin' : ''}`} />
+                  <RefreshCw className={`size-4 shrink-0 ${usersLoading ? 'animate-spin' : ''}`} />
                   Refresh
                 </Button>
               </div>
@@ -1355,7 +1364,7 @@ export default function AdminPage() {
                                           : 'bg-warm-gray/20 text-warm-gray hover:bg-warm-gray/30'
                                       } ${isSelf ? 'opacity-60 cursor-default' : 'cursor-pointer'}`}
                                     >
-                                      {isRoleChanging && <Loader2 className="w-3 h-3 animate-spin" />}
+                                      {isRoleChanging && <Loader2 className="size-4 shrink-0 animate-spin" />}
                                       {u.platformRole}
                                     </button>
                                     {/* Global Assets toggle — only for non-admin users */}
@@ -1371,8 +1380,8 @@ export default function AdminPage() {
                                         } ${isSelf ? 'opacity-60 cursor-default' : 'cursor-pointer'}`}
                                       >
                                         {togglingGlobalAssets === u.id
-                                          ? <Loader2 className="w-3 h-3 animate-spin" />
-                                          : <Globe className="w-3 h-3" />
+                                          ? <Loader2 className="size-4 shrink-0 animate-spin" />
+                                          : <Globe className="size-4 shrink-0" />
                                         }
                                         Global Assets
                                       </button>
@@ -1390,8 +1399,8 @@ export default function AdminPage() {
                                         } ${isSelf ? 'opacity-60 cursor-default' : 'cursor-pointer'}`}
                                       >
                                         {togglingTemplateEditor === u.id
-                                          ? <Loader2 className="w-3 h-3 animate-spin" />
-                                          : <FileText className="w-3 h-3" />
+                                          ? <Loader2 className="size-4 shrink-0 animate-spin" />
+                                          : <FileText className="size-4 shrink-0" />
                                         }
                                         Templates
                                       </button>
@@ -1428,8 +1437,8 @@ export default function AdminPage() {
                                         className="text-xs py-1 px-2 flex items-center gap-1 rounded-sm border border-moss-green/30 text-brand-ink hover:bg-moss-green/5 transition-colors disabled:opacity-50"
                                       >
                                         {resendingInviteId === u.id
-                                          ? <Loader2 className="w-3 h-3 animate-spin" />
-                                          : <Mail className="w-3 h-3" />}
+                                          ? <Loader2 className="size-4 shrink-0 animate-spin" />
+                                          : <Mail className="size-4 shrink-0" />}
                                         Invite
                                       </button>
                                     )}
@@ -1440,7 +1449,7 @@ export default function AdminPage() {
                                         title="Let this account sign in again at once (asks to confirm)"
                                         className="text-xs py-1 px-2 flex items-center gap-1 rounded-sm border border-danger/30 text-danger-ink hover:bg-danger/10 transition-colors whitespace-nowrap"
                                       >
-                                        <LockOpen className="w-3 h-3" />
+                                        <LockOpen className="size-4 shrink-0" />
                                         Clear lock
                                       </button>
                                     )}
@@ -1452,7 +1461,7 @@ export default function AdminPage() {
                                         title="Approve this account"
                                         className="text-xs py-1 px-2 flex items-center gap-1 rounded-sm border border-success/30 text-success-ink hover:bg-success/10 transition-colors disabled:opacity-50"
                                       >
-                                        {isApproving ? <Loader2 className="w-3 h-3 animate-spin" /> : <Check className="w-3 h-3" />}
+                                        {isApproving ? <Loader2 className="size-4 shrink-0 animate-spin" /> : <Check className="size-4 shrink-0" />}
                                         Approve
                                       </button>
                                     )}
@@ -1478,7 +1487,7 @@ export default function AdminPage() {
                                             : 'border-warning/30 text-warning-ink hover:bg-warning/10'
                                         }`}
                                       >
-                                        <Shield className="w-3 h-3" />
+                                        <Shield className="size-4 shrink-0" />
                                         MFA
                                       </button>
                                     )}
@@ -1499,7 +1508,7 @@ export default function AdminPage() {
                                       title={isSelf ? 'Cannot reset your own password here' : 'Reset password'}
                                       variant="secondary" className={`text-xs py-1 px-2 flex items-center gap-1 ${isSelf ? 'opacity-40 cursor-not-allowed' : ''}`}
                                     >
-                                      <RefreshCw className="w-3 h-3" />
+                                      <RefreshCw className="size-4 shrink-0" />
                                       Pwd
                                     </Button>
                                     {/* Delete */}
@@ -1520,8 +1529,8 @@ export default function AdminPage() {
                                       }`}
                                     >
                                       {loadingDeleteWarning === u.id
-                                        ? <Loader2 className="w-3 h-3 animate-spin" />
-                                        : <Trash2 className="w-3 h-3" />
+                                        ? <Loader2 className="size-4 shrink-0 animate-spin" />
+                                        : <Trash2 className="size-4 shrink-0" />
                                       }
                                     </button>
                                   </div>
@@ -1548,7 +1557,7 @@ export default function AdminPage() {
                                           disabled={isResettingMfa}
                                           className="flex items-center gap-2 px-4 py-1.5 rounded-lg text-sm font-medium bg-warning/15 border border-warning/30 text-warning-ink hover:bg-warning/25 disabled:opacity-50 transition-colors"
                                         >
-                                          {isResettingMfa && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                                          {isResettingMfa && <Loader2 className="size-4 shrink-0 animate-spin" />}
                                           Confirm Reset
                                         </button>
                                         <Button
@@ -1592,7 +1601,7 @@ export default function AdminPage() {
                                               onClick={() => handleCopyToClipboard(tempPassword, setCopied)}
                                               variant="secondary" className="flex items-center gap-1 text-xs py-2 px-3"
                                             >
-                                              {copied ? <Check className="w-3.5 h-3.5 text-success-ink" /> : <Copy className="w-3.5 h-3.5" />}
+                                              {copied ? <Check className="size-4 shrink-0 text-success-ink" /> : <Copy className="size-4 shrink-0" />}
                                               {copied ? 'Copied' : 'Copy'}
                                             </Button>
                                           </div>
@@ -1616,7 +1625,7 @@ export default function AdminPage() {
                                               disabled={isResetting || isSendingResetLink}
                                               className="flex items-center gap-2 text-sm py-1.5 px-4"
                                             >
-                                              {isResetting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                                              {isResetting && <Loader2 className="size-4 shrink-0 animate-spin" />}
                                               Generate Temporary Password
                                             </Button>
                                           </div>
@@ -1638,7 +1647,7 @@ export default function AdminPage() {
                                                   disabled={isSendingResetLink || isResetting}
                                                   variant="secondary" className="flex items-center gap-2 text-sm py-1.5 px-4"
                                                 >
-                                                  {isSendingResetLink ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Mail className="w-3.5 h-3.5" />}
+                                                  {isSendingResetLink ? <Loader2 className="size-4 shrink-0 animate-spin" /> : <Mail className="size-4 shrink-0" />}
                                                   Send Reset Link
                                                 </Button>
                                               </>
@@ -1698,7 +1707,7 @@ export default function AdminPage() {
                                           disabled={deleteEmail !== u.email || isDeleting}
                                           className="flex items-center gap-1 px-4 py-2 rounded-lg text-sm font-medium bg-danger-fill text-white hover:bg-danger-fill disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                                         >
-                                          {isDeleting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                                          {isDeleting && <Loader2 className="size-4 shrink-0 animate-spin" />}
                                           Delete
                                         </button>
                                         <Button
@@ -1732,14 +1741,14 @@ export default function AdminPage() {
         {/* ===== ASSETS TAB ===== */}
         {activeTab === 'assets' && (
           <div role="tabpanel" id="tabpanel-assets" aria-labelledby="tab-assets">
-            <div className="flex items-center justify-between mb-6">
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
               <h2 className="text-xl font-semibold text-brand-ink">Asset Management</h2>
               <Button
                 onClick={() => loadAdminAssets(adminAssetsPage, adminAssetsScope, adminAssetsType, debouncedAdminAssetsSearch, adminAssetsOwner)}
                 disabled={adminAssetsLoading}
-                variant="secondary" className="flex items-center gap-2 text-sm py-1.5 px-3"
+                variant="secondary" className={TOOLBAR_BUTTON}
               >
-                <RefreshCw className={`w-3.5 h-3.5 ${adminAssetsLoading ? 'animate-spin' : ''}`} />
+                <RefreshCw className={`size-4 shrink-0 ${adminAssetsLoading ? 'animate-spin' : ''}`} />
                 Refresh
               </Button>
             </div>
@@ -1761,7 +1770,7 @@ export default function AdminPage() {
                     onClick={() => setAdminAssetsSearch('')}
                     className="absolute right-3 top-1/2 -translate-y-1/2 text-warm-gray hover:text-stone-gray"
                   >
-                    <X className="w-3.5 h-3.5" />
+                    <X className="size-4 shrink-0" />
                   </button>
                 )}
               </div>
@@ -1953,8 +1962,8 @@ export default function AdminPage() {
                                     aria-label={`Delete asset ${asset.name}`}
                                   >
                                     {isDeleting
-                                      ? <Loader2 className="w-3 h-3 animate-spin" />
-                                      : <Trash2 className="w-3 h-3" />
+                                      ? <Loader2 className="size-4 shrink-0 animate-spin" />
+                                      : <Trash2 className="size-4 shrink-0" />
                                     }
                                   </button>
                                 </div>
@@ -1988,7 +1997,7 @@ export default function AdminPage() {
                                       disabled={!assetScopePicker?.campaignId || isChangingScope}
                                       className="text-xs py-1 px-3 flex items-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed"
                                     >
-                                      {isChangingScope && <Loader2 className="w-3 h-3 animate-spin" />}
+                                      {isChangingScope && <Loader2 className="size-4 shrink-0 animate-spin" />}
                                       Move
                                     </Button>
                                     <Button
@@ -2161,8 +2170,8 @@ export default function AdminPage() {
                         className="flex items-center gap-2 text-sm py-1.5 px-3 rounded-lg border border-moss-green/30 text-brand-ink hover:bg-moss-green/10 transition-colors disabled:opacity-50"
                       >
                         {smtpTesting
-                          ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          : <Mail className="w-3.5 h-3.5" />
+                          ? <Loader2 className="size-4 shrink-0 animate-spin" />
+                          : <Mail className="size-4 shrink-0" />
                         }
                         Send Test Email
                       </button>
@@ -2364,26 +2373,26 @@ export default function AdminPage() {
         {/* ===== BACKUPS TAB ===== */}
         {activeTab === 'backups' && (
           <div role="tabpanel" id="tabpanel-backups" aria-labelledby="tab-backups" className="max-w-3xl space-y-6">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="text-xl font-semibold text-brand-ink">Instance Backups</h2>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <Button
                   onClick={handleCreateBackup}
                   disabled={creatingBackup}
-                  className="flex items-center gap-2 text-sm py-1.5 px-3"
+                  className={TOOLBAR_BUTTON}
                 >
                   {creatingBackup
-                    ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    : <HardDrive className="w-3.5 h-3.5" />
+                    ? <Loader2 className="size-4 shrink-0 animate-spin" />
+                    : <HardDrive className="size-4 shrink-0" />
                   }
                   Create Backup
                 </Button>
                 <Button
                   onClick={loadBackups}
                   disabled={backupsLoading}
-                  variant="secondary" className="flex items-center gap-2 text-sm py-1.5 px-3"
+                  variant="secondary" className={TOOLBAR_BUTTON}
                 >
-                  <RefreshCw className={`w-3.5 h-3.5 ${backupsLoading ? 'animate-spin' : ''}`} />
+                  <RefreshCw className={`size-4 shrink-0 ${backupsLoading ? 'animate-spin' : ''}`} />
                   Refresh
                 </Button>
               </div>
@@ -2445,7 +2454,7 @@ export default function AdminPage() {
                                 download={b.filename}
                                 className="text-xs py-1 px-2 flex items-center gap-1 rounded-sm border border-moss-green/30 text-brand-ink hover:bg-moss-green/10 transition-colors"
                               >
-                                <Download className="w-3 h-3" />
+                                <Download className="size-4 shrink-0" />
                                 Download
                               </a>
                               <button
@@ -2456,8 +2465,8 @@ export default function AdminPage() {
                                 aria-label={`Delete backup ${b.filename}`}
                               >
                                 {deletingBackupFile === b.filename
-                                  ? <Loader2 className="w-3 h-3 animate-spin" />
-                                  : <Trash2 className="w-3 h-3" />
+                                  ? <Loader2 className="size-4 shrink-0 animate-spin" />
+                                  : <Trash2 className="size-4 shrink-0" />
                                 }
                               </button>
                             </div>
@@ -2518,9 +2527,9 @@ export default function AdminPage() {
                       />
                       <Button
                         onClick={() => restoreInputRef.current?.click()}
-                        variant="secondary" className="flex items-center gap-2 text-sm py-1.5 px-3"
+                        variant="secondary" className={TOOLBAR_BUTTON}
                       >
-                        <Upload className="w-3.5 h-3.5" />
+                        <Upload className="size-4 shrink-0" />
                         {restoreFile ? 'Change file' : 'Select backup file (.zip)'}
                       </Button>
                       {restoreFile && (
@@ -2544,8 +2553,8 @@ export default function AdminPage() {
                         className="flex items-center gap-2 text-sm py-1.5 px-4 rounded-lg bg-danger-fill text-white hover:bg-danger-fill disabled:opacity-50 transition-colors font-medium"
                       >
                         {restoring
-                          ? <><Loader2 className="w-3.5 h-3.5 animate-spin" /> Restoring…</>
-                          : <><RotateCcw className="w-3.5 h-3.5" /> Restore Instance</>
+                          ? <><Loader2 className="size-4 shrink-0 animate-spin" /> Restoring…</>
+                          : <><RotateCcw className="size-4 shrink-0" /> Restore Instance</>
                         }
                       </button>
                     )}
@@ -2559,14 +2568,14 @@ export default function AdminPage() {
         {/* ===== ACTIVITY TAB ===== */}
         {activeTab === 'activity' && (
           <div role="tabpanel" id="tabpanel-activity" aria-labelledby="tab-activity">
-            <div className="flex items-center justify-between mb-6">
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
               <h2 className="text-xl font-semibold text-brand-ink">Platform Activity</h2>
               <Button
                 onClick={loadActivity}
                 disabled={activityLoading}
-                variant="secondary" className="flex items-center gap-2 text-sm py-1.5 px-3"
+                variant="secondary" className={TOOLBAR_BUTTON}
               >
-                <RefreshCw className={`w-3.5 h-3.5 ${activityLoading ? 'animate-spin' : ''}`} />
+                <RefreshCw className={`size-4 shrink-0 ${activityLoading ? 'animate-spin' : ''}`} />
                 Refresh
               </Button>
             </div>
@@ -2826,7 +2835,7 @@ export default function AdminPage() {
                 onClick={() => handleCopyToClipboard(newUserPassword, setNewUserPasswordCopied)}
                 variant="secondary" className="flex items-center gap-1 text-xs py-2 px-3"
               >
-                {newUserPasswordCopied ? <Check className="w-3.5 h-3.5 text-success-ink" /> : <Copy className="w-3.5 h-3.5" />}
+                {newUserPasswordCopied ? <Check className="size-4 shrink-0 text-success-ink" /> : <Copy className="size-4 shrink-0" />}
                 {newUserPasswordCopied ? 'Copied' : 'Copy'}
               </Button>
             </div>
@@ -3100,7 +3109,7 @@ function SettingsLoadFailed({ message, onRetry }: { message: string; onRetry: ()
       </div>
       <p className="text-xs text-warm-gray">Nothing can be changed here until they load, so nothing is saved over them.</p>
       <Button onClick={onRetry} variant="secondary" className="flex items-center gap-2 text-sm">
-        <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+        <RefreshCw className="size-4 shrink-0" aria-hidden="true" />
         Retry
       </Button>
     </section>

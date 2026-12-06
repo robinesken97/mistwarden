@@ -29,12 +29,17 @@ it('shows a count of 0 and leaves it out when there is none', () => {
   expect(screen.queryByText('0')).toBeNull();
 });
 
-it('is the side column’s 52-px row, or the phone dock’s 44-px one', () => {
-  const { container, rerender } = render(<PanelHeader title="Dice" />);
+it('is the side column’s 52-px row', () => {
+  const { container } = render(<PanelHeader title="Dice" />);
   expect(classesOf(container.firstElementChild!)).toContain('h-13');
-  rerender(<PanelHeader title="Dice" size="dock" />);
-  expect(classesOf(container.firstElementChild!)).toContain('h-11');
-  expect(classesOf(container.firstElementChild!)).not.toContain('h-13');
+});
+
+it('is the tall header with an icon: the icon hidden from screen readers, the title the heading, the line under it', () => {
+  const Icon = (props: React.SVGProps<SVGSVGElement>) => <svg data-testid="icon" {...props} />;
+  render(<PanelHeader title="Gallery" icon={Icon as never} subtitle="Pictures to show the table" />);
+  expect(screen.getByRole('heading', { level: 2, name: 'Gallery' })).toBeInTheDocument();
+  expect(screen.getByText('Pictures to show the table')).toBeInTheDocument();
+  expect(screen.getByTestId('icon').closest('[aria-hidden="true"]')).not.toBeNull();
 });
 
 it('uses only the panel spacing scale for its gaps and insets', () => {

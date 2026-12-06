@@ -14,7 +14,8 @@
 //   kept per device (useWidePanel).
 // - tablet (an iPad upright) and phone (a phone upright): a dock at the
 //   foot, folded to its tab row by default. A tab opens its panel at 40 %
-//   of the screen over the map's foot, tapping it again folds it, and its
+//   of the screen over the map's foot (on a phone tall, as 40 % showed little
+//   under the header; 2026-12-06), tapping it again folds it, and its
 //   grip drags it between folded, 40 % and tall (60 % on a tablet, up to the
 //   top bar on a phone), kept per device (useDockPanel). The map keeps its
 //   size and view under an open dock; its controls move above it
@@ -53,7 +54,7 @@ import { DisplaySettings, DISPLAY_SETTINGS_LABEL } from '@/components/campaign/D
 import { startTour } from '@/components/campaign/tour/tourSteps';
 import { type SessionToolKey } from '@/components/campaign/SessionToolbar';
 import { partHoldingFocus, useTableSlot } from '@/components/campaign/tableHosts';
-import { LIBRARY_TABS, WIDE_TAB_GROUP, WIDE_TAB_LOOKS, isSessionTab, tabOfLibrary, unreadBadge, wideTabsFor, type WideTab } from '@/components/campaign/sessionTabs';
+import { LIBRARY_TABS, WIDE_TAB_GROUP, WIDE_TAB_LOOKS, isSessionTab, tabOfLibrary, unreadBadge, wideTabSubtitle, wideTabsFor, type WideTab } from '@/components/campaign/sessionTabs';
 import CampaignInfo from '@/components/campaign/CampaignInfo';
 import AiWriteCard from '@/components/campaign/AiWriteCard';
 import TopBarMenu, { BAR_BUTTON, BAR_BUTTON_ON, BAR_ICON, MenuRow, MenuSeparator } from '@/components/campaign/TopBarMenu';
@@ -231,7 +232,7 @@ export default function DesktopTable({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [docked]);
 
-  /** Show `tab`, or fold the panel when `tab` is the one open; a folded dock opens at 40 %. */
+  /** Show `tab`, or fold the panel when `tab` is the one open; a folded dock opens at 40 %, a phone's tall. */
   const selectTab = (tab: WideTab) => {
     // Scenes, Library and Documents show a Library panel: pressed again it closes and folds, as an open tab folds.
     if (LIBRARY_TABS.includes(tab)) {
@@ -247,7 +248,7 @@ export default function DesktopTable({
       return;
     }
     if (isSessionTab(tab)) setSessionTab(tab);
-    if (docked && !panel.open) dock.choose({ open: true, party: tab === 'party', size: 'mid' });
+    if (docked && !panel.open) dock.choose({ open: true, party: tab === 'party', size: layout === 'phone' ? 'tall' : 'mid' });
     else panel.choose({ open: true, party: tab === 'party' });
   };
 
@@ -447,17 +448,19 @@ export default function DesktopTable({
       onClick={() => panel.choose({ open: false, party: panel.party })}
       aria-label="Fold panel"
       title="Fold panel"
-      // 40 px drawn, as PanelHeader expects (its icon 16 px from the edge); a finger gets 44 (touch-hit).
-      className="touch-hit inline-flex size-10 shrink-0 items-center justify-center rounded-xl text-ink-muted hover:text-ink hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-brand"
+      // 40 px drawn and framed, as the Library header's close; a finger gets 44 (touch-hit).
+      className="touch-hit inline-flex size-10 shrink-0 items-center justify-center rounded-[12px] border border-ink/18 text-ink-secondary hover:bg-ink/5 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
     >
       {docked ? <ChevronDown className="w-4 h-4" aria-hidden="true" /> : <PanelLeftClose className="w-4 h-4" aria-hidden="true" />}
     </button>
   );
-  // The tab's name, what its panel puts in the header slot, and the fold button.
-  const panelHeader = (size: 'panel' | 'dock') => (
+  // The tab's icon, name and line, what its panel puts in the header slot, and the fold button: the Library's tall header.
+  const panelHeader = (
     <PanelHeader
-      size={size}
+      className="border-b border-ink/10"
+      icon={WIDE_TAB_LOOKS[activeTab].icon}
       title={WIDE_TAB_LOOKS[activeTab].label}
+      subtitle={wideTabSubtitle(activeTab, isGM)}
       actions={<>
         <div ref={setHeaderSlot} className="flex shrink-0 items-center gap-u4 text-[0.8125rem] text-ink-muted" />
         {foldButton}
@@ -480,7 +483,7 @@ export default function DesktopTable({
       {/* A Library panel over the tab's, which stays laid out under it. */}
       {library && <div ref={librarySlot.ref} className={cn('absolute inset-y-0 left-0 z-10 flex flex-col overflow-y-auto bg-inherit', panelWidth, layout !== 'wide' && 'finger-controls')} />}
       <div className={cn('flex h-full flex-col', panelWidth, library && 'invisible')} inert={library !== null || undefined}>
-        {panelHeader('panel')}
+        {panelHeader}
         {panelBody}
       </div>
     </section>
@@ -519,7 +522,7 @@ export default function DesktopTable({
       >
         <span className="h-1 w-9 rounded-full bg-ink/25" aria-hidden="true" />
       </div>
-      {panelHeader('dock')}
+      {panelHeader}
       {panelBody}
     </section>
   );

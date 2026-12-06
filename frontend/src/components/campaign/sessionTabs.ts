@@ -53,6 +53,30 @@ export const WIDE_TAB_LOOKS: Record<WideTab, { label: string; icon: LucideIcon }
   documents: { label: 'Documents', icon: BookOpen },
 };
 
+/**
+ * The line under each tab panel's title (PanelHeader's tall header): one for
+ * everyone, or the GM's and a player's where what they see differs.
+ */
+const WIDE_TAB_SUBTITLES: Record<WideTab, string | { gm: string; player: string }> = {
+  party: 'Players and their characters',
+  initiative: 'Turn order of the encounter',
+  dice: 'Rolls and the roll log',
+  chat: 'Messages at the table',
+  // PersonalNotes: private to their writer, the GM's included.
+  notes: 'Notes only you can read',
+  gallery: { gm: 'Pictures to show the table', player: 'Pictures the GM shows you' },
+  scenes: 'Maps of this campaign',
+  library: "Your campaign's collection",
+  documents: 'Documents shared with the table',
+  // The time of day for everyone, the session controls the GM's alone, the recaps everyone's.
+  session: { gm: 'Time of day, sessions and recaps', player: 'Time of day and session recaps' },
+};
+
+export function wideTabSubtitle(tab: WideTab, isGM: boolean): string {
+  const line = WIDE_TAB_SUBTITLES[tab];
+  return typeof line === 'string' ? line : isGM ? line.gm : line.player;
+}
+
 /** The tabs that show a Library panel rather than a session panel. */
 export const LIBRARY_TABS: readonly WideTab[] = ['scenes', 'library', 'documents'];
 

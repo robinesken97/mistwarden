@@ -106,6 +106,26 @@ it('lets a long name after Signed in as break, so it never widens the header', (
   expect(classes(name.parentElement as HTMLElement)).toEqual(expect.arrayContaining(['min-w-0', 'wrap-anywhere']));
 });
 
+it('puts the name under Signed in as on a phone, its right edge aligned, as the title block’s two lines', () => {
+  renderPage();
+  const name = screen.getByText('Root');
+  expect(classes(name)).toContain('max-sm:block');
+  expect(classes(name.parentElement as HTMLElement)).toContain('max-sm:text-right');
+});
+
+it('draws the Backups header buttons one size, 44 px, on one line, with 16 px icons that never shrink', async () => {
+  renderPage();
+  fireEvent.click(screen.getByRole('tab', { name: 'Backups' }));
+  const create = await screen.findByRole('button', { name: /Create Backup/ });
+  const refresh = screen.getByRole('button', { name: /Refresh/ });
+  for (const button of [create, refresh]) {
+    expect(classes(button)).toEqual(expect.arrayContaining(['h-11', 'whitespace-nowrap', 'px-4!']));
+    expect(button.querySelector('svg')).toHaveClass('size-4', 'shrink-0');
+  }
+  // Too narrow for the heading and both, the buttons wrap under it.
+  expect(classes(create.parentElement!.parentElement!)).toContain('flex-wrap');
+});
+
 it('fades and marks the edge of the row past which more tabs lie, and neither edge where all fit', () => {
   // On a Pixel 10 the row stopped with Assets whole and nothing of Settings,
   // so it read as three tabs. A fade says there are more, on that side only.
