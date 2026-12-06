@@ -15,9 +15,15 @@ describe("a Library row's line 2", () => {
     expect(creatureLine(creature('10', 'Huge undead (swarm of tiny wisps)'))).toEqual({ value: 'CR 10', facts: ['Huge undead'] });
   });
 
-  it('leaves the CR out for a system without ratings, and for a creature without one', () => {
+  it('leaves the CR out for a system without ratings', () => {
     expect(creatureLine(creature('3', 'Large beast'), false).value).toBe('');
-    expect(creatureLine(creature(null, null))).toEqual({ value: '', facts: [''] });
+    expect(creatureLine(creature(null, 'Medium humanoid'), false).value).toBe('');
+  });
+
+  it('shows an unknown CR as a dash, not as 0, so the CR column keeps its place', () => {
+    expect(creatureLine(creature(null, 'Medium humanoid'))).toEqual({ value: 'CR —', facts: ['Medium humanoid'] });
+    expect(creatureLine(creature('', null))).toEqual({ value: 'CR —', facts: [''] });
+    expect(CR_WORDS).toContain('CR —');
   });
 
   it("reads a spell's range in brief", () => {

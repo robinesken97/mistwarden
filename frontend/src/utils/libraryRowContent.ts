@@ -58,10 +58,13 @@ export function itemSource(i: Pick<ItemSummary, 'source' | 'campaignId' | 'baseI
 /** "Medium humanoid (goblinoid)" is "Medium humanoid". */
 export const withoutParenthesis = (text: string) => text.replace(/\s*\([^)]*\)/g, '').trim();
 
-/** CR (none for a system without ratings: `rated` false) | size and type. */
+/** A CR the creature does not have: unknown, which is not CR 0. */
+export const NO_CR = 'CR —';
+
+/** CR, NO_CR without one (none for a system without ratings: `rated` false) | size and type. */
 export function creatureLine(c: Pick<CreatureTemplate, 'challengeRating' | 'creatureType' | 'statBlock'>, rated = true): RowLine {
   const type = (c.statBlock as NpcStatBlock | null)?.creatureType ?? c.creatureType ?? '';
-  return { value: rated && c.challengeRating ? `CR ${c.challengeRating}` : '', facts: [withoutParenthesis(type)] };
+  return { value: !rated ? '' : c.challengeRating ? `CR ${c.challengeRating}` : NO_CR, facts: [withoutParenthesis(type)] };
 }
 
 /** A spell's range in brief: "Self (15-foot cone)" is Self, "150 feet" is 150 ft; anything else as written. */
@@ -134,7 +137,7 @@ export function itemSymbol(kind: string, rarity: string | null): { src: string; 
 
 // ── Every value a column may show, measured once for the tab (useLibraryColumns) ──
 
-export const CR_WORDS = CHALLENGE_RATINGS.map((cr) => `CR ${cr}`);
+export const CR_WORDS = [...CHALLENGE_RATINGS.map((cr) => `CR ${cr}`), NO_CR];
 export const LEVEL_WORDS = Array.from({ length: 10 }, (_, level) => levelInWords(level));
 export const KIND_WORDS = ITEM_KINDS.map(capital);
 export const TOKEN_PLANES = ['Material', 'Spirit'];
