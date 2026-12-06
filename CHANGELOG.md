@@ -8,6 +8,7 @@ Fixes from the first table test of 1.1.0.
 
 ### Changed (panel headers)
 - Every side-panel tab (Party, Initiative, Dice, Chat, Notes, Gallery, Table, Documents) has the tall header of Library and Scenes: the tab's icon in a tile, the title, and a line about the panel, worded for players where theirs differs; on the phone's bottom sheet, the tablet and the desktop panel.
+- On a phone, tapping a tab opens the bottom sheet fully instead of at 40 %; the grip still drags it down to 40 % or folds it, and another tab keeps the height chosen. The tablet still opens at 40 %.
 
 ### Added (stop the music)
 - **Stop and clear queue** on the GM's Now playing card in the Atmosphere panel, while something plays: one press, without asking, stops the music for everyone and empties **Up next**. The mood, the volume and **Players may add** stay as they are, and a player who joins or reloads afterwards hears nothing. New: `atmosphere.control` takes `action: 'stop'` (GM only).

@@ -14,7 +14,8 @@
 //   kept per device (useWidePanel).
 // - tablet (an iPad upright) and phone (a phone upright): a dock at the
 //   foot, folded to its tab row by default. A tab opens its panel at 40 %
-//   of the screen over the map's foot, tapping it again folds it, and its
+//   of the screen over the map's foot (on a phone tall, as 40 % showed little
+//   under the header; 2026-12-06), tapping it again folds it, and its
 //   grip drags it between folded, 40 % and tall (60 % on a tablet, up to the
 //   top bar on a phone), kept per device (useDockPanel). The map keeps its
 //   size and view under an open dock; its controls move above it
@@ -231,7 +232,7 @@ export default function DesktopTable({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [docked]);
 
-  /** Show `tab`, or fold the panel when `tab` is the one open; a folded dock opens at 40 %. */
+  /** Show `tab`, or fold the panel when `tab` is the one open; a folded dock opens at 40 %, a phone's tall. */
   const selectTab = (tab: WideTab) => {
     // Scenes, Library and Documents show a Library panel: pressed again it closes and folds, as an open tab folds.
     if (LIBRARY_TABS.includes(tab)) {
@@ -247,7 +248,7 @@ export default function DesktopTable({
       return;
     }
     if (isSessionTab(tab)) setSessionTab(tab);
-    if (docked && !panel.open) dock.choose({ open: true, party: tab === 'party', size: 'mid' });
+    if (docked && !panel.open) dock.choose({ open: true, party: tab === 'party', size: layout === 'phone' ? 'tall' : 'mid' });
     else panel.choose({ open: true, party: tab === 'party' });
   };
 

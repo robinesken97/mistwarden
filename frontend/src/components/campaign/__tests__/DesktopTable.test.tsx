@@ -51,7 +51,7 @@ function stubWidth(wide: boolean) {
   }));
 }
 
-function renderTable({ isOwner = false } = {}) {
+function renderTable({ isOwner = false, layout }: { isOwner?: boolean; layout?: 'phone' | 'tablet' } = {}) {
   const props = {
     onOpenTool: vi.fn(),
     onOpenShortcuts: vi.fn(),
@@ -59,7 +59,7 @@ function renderTable({ isOwner = false } = {}) {
   };
   render(
     <TableHosts parts={{ map: <div>Map part</div>, session: <div>Session part</div>, party: <div>Party part</div> }}>
-      <DesktopTable campaign={campaign} isOwner={isOwner} {...props} />
+      <DesktopTable layout={layout} campaign={campaign} isOwner={isOwner} {...props} />
     </TableHosts>,
   );
   return props;
@@ -177,6 +177,35 @@ describe('the tabs and their panel', () => {
     stubWidth(false);
     renderTable();
     expect(selectedTabs()).toEqual([tab('Notes')]);
+  });
+});
+
+describe('the dock', () => {
+  const dockSize = () => panel().dataset.dockSize;
+
+  it('opens tall on a phone when a tab is tapped, and folds on a second tap', () => {
+    renderTable({ layout: 'phone' });
+    expect(dockSize()).toBe('folded');
+    fireEvent.click(tab('Gallery'));
+    expect(dockSize()).toBe('tall');
+    fireEvent.click(tab('Gallery'));
+    expect(dockSize()).toBe('folded');
+  });
+
+  it('keeps the size dragged to when another tab is tapped on a phone', () => {
+    renderTable({ layout: 'phone' });
+    fireEvent.click(tab('Gallery'));
+    // The grip switches tall and 40 % (Enter, as a tap), as a drag down to 40 % does.
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Panel height' }), { key: 'Enter' });
+    expect(dockSize()).toBe('mid');
+    fireEvent.click(tab('Dice'));
+    expect(dockSize()).toBe('mid');
+  });
+
+  it('opens at 40 % on a tablet, as before', () => {
+    renderTable({ layout: 'tablet' });
+    fireEvent.click(tab('Gallery'));
+    expect(dockSize()).toBe('mid');
   });
 });
 
