@@ -62,3 +62,12 @@ CREATE INDEX "SubclassTemplate_createdById_idx" ON "SubclassTemplate"("createdBy
 
 -- AddForeignKey
 ALTER TABLE "ClassTemplate" ADD CONSTRAINT "ClassTemplate_campaignId_fkey" FOREIGN KEY ("campaignId") REFERENCES "Campaign"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+-- AddForeignKey
+ALTER TABLE "ClassTemplate" ADD CONSTRAINT "ClassTemplate_createdById_fkey" FOREIGN KEY ("createdById") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "SubclassTemplate" ADD CONSTRAINT "SubclassTemplate_campaignId_fkey" FOREIGN KEY ("campaignId") REFERENCES "Campaign"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "SubclassTemplate" ADD CONSTRAINT "SubclassTemplate_createdById_fkey" FOREIGN KEY ("createdById") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
