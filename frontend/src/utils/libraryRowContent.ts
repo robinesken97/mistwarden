@@ -55,7 +55,7 @@ export function itemSource(i: Pick<ItemSummary, 'source' | 'campaignId' | 'baseI
   return { label: i.source.startsWith(IMPORTED) ? tagOf(i.source) : 'Server', own: false };
 }
 
-/** A source filter's entry per import among `sources`: the source as stored ("custom:xgte") and its pill's tag (XGTE), by tag. */
+/** A source filter's entry per import among `sources`: the source as stored ("custom:tome") and its pill's tag (TOME), by tag. */
 export function importedSourceOptions(sources: Iterable<string>): Array<{ value: string; label: string }> {
   return [...new Set(sources)]
     .filter((source) => source.startsWith(IMPORTED))
