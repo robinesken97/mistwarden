@@ -51,12 +51,12 @@ test('creates a campaign and opens its table, with a live connection through the
   expect(socket.isClosed()).toBe(false);
 
   // Every layout has the Chat tab: on a phone in a dock at the foot, which
-  // opens the chat over the map's foot, and the page fits the screen with it
+  // opens the chat fully (a tab tap opens a phone's dock tall), and the page fits the screen with it
   // open; the session rail's hidden tab names once sat 200 pixels past the
   // edge, so a phone's page scrolled sideways.
   if (await onPhone(page)) {
     await page.getByRole('tab', { name: /^Chat/ }).click();
-    await expect(page.locator('#wide-panel')).toHaveAttribute('data-dock-size', 'mid');
+    await expect(page.locator('#wide-panel')).toHaveAttribute('data-dock-size', 'tall');
     await expect(page.getByRole('textbox', { name: 'Chat message' })).toBeVisible();
     expect(await sidewaysOverflow(page)).toBeLessThanOrEqual(0);
   } else {
