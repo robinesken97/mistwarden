@@ -10,7 +10,7 @@ import { ZoomIn, ZoomOut, Maximize2, Grid3x3, Ghost, Ruler, Zap, MapPin, Pencil,
 import { createPortal } from 'react-dom';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import { useAtmosphereStore } from '@/stores/atmosphereStore';
-import TopBarMenu, { MenuHeading, MenuRow, MenuSeparator } from './TopBarMenu';
+import TopBarMenu, { MenuChoice, MenuHeading, MenuRow, MenuSeparator } from './TopBarMenu';
 import { MapRail, RailCell, RailHint, RailPopover, RailZoom, useRailHint } from './map/MapRail';
 import { TokenActionBar, type BarAction } from './map/TokenActionBar';
 import { railTwoColumns, railWidth } from './map/railLayout';
@@ -166,7 +166,7 @@ import GmFogControls, { type FogToolMode } from '@/components/campaign/GmFogCont
 import type { FogShape } from '@/components/campaign/map/tools/useFogTool';
 import { fogMistMode, FOG_MIST_EVENT } from '@/components/campaign/DiceOverlay';
 import { heldLightSquares, lightsFollowDrag, LIGHTS_FOLLOW_EVENT } from './map/lightsFollow';
-import { gmLightingPreview, gmMarkersShown, GM_VIEW_EVENT, setGmLightingPreview, setGmMarkersShown } from './map/gmView';
+import { gmFogTint, gmHiddenTokensShown, gmLightingPreview, gmMarkersShown, GM_VIEW_EVENT, setGmFogTint, setGmHiddenTokensShown, setGmLightingPreview, setGmMarkersShown } from './map/gmView';
 import GmWallControls, { type WallToolMode } from '@/components/campaign/GmWallControls';
 import GmLightControls, { type LightToolMode } from '@/components/campaign/GmLightControls';
 import GmToolPanelContainer from '@/components/campaign/GmToolPanelContainer';
@@ -281,7 +281,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // Live token state comes from the game store, not the campaign context —
   // socket handlers write there directly (outside React), and this
   // subscription is what re-renders the canvas per token change.
-  const tokens = useTokenList();
+  const storeTokens = useTokenList();
   const heldAt = useGameStore((s) => s.heldAt);
   // Whose turn it is, for the active-combatant ring. Narrow selector: this
   // changes on turn advance only, not when a combatant's HP ticks.
@@ -305,6 +305,22 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const tableRoll = useTableRoll(socket);
   const { user } = useAuth();
   const isGM = userRole === 'GM';
+  /** GM "Preview player view" toggle — when true, GM sees lighting as players do. */
+  const [gmPreviewPlayerView, setGmPreviewPlayerView] = useState(false);
+  const [previewSelection, setPreviewSelection] = useState<PreviewSelection | null>(null);
+  // Mistwarden: the GM's own view's switches, on this device (map/gmView.ts).
+  const [gmFogTintOn, setGmFogTintOn] = useState(gmFogTint);
+  const [gmHiddenShown, setGmHiddenShown] = useState(gmHiddenTokensShown);
+  // Hidden tokens off, in the GM's own view: every token list below (drawn,
+  // picked, selected) is without them. A preview has its own rule.
+  const hideHiddenTokens = isGM && !gmHiddenShown && !(gmPreviewPlayerView && previewSelection !== null && !isPreparing);
+  const tokens = useMemo(() => (hideHiddenTokens ? storeTokens.filter((t) => t.visible) : storeTokens), [hideHiddenTokens, storeTokens]);
+  useEffect(() => {
+    if (!hideHiddenTokens) return;
+    const { selectedTokenIds: ids, selectTokens } = useGameStore.getState();
+    const kept = ids.filter((id) => storeTokens.find((t) => t.id === id)?.visible !== false);
+    if (kept.length !== ids.length) selectTokens(kept);
+  }, [hideHiddenTokens, storeTokens]);
   // A phone's arrangement, upright or on its side (`compact` here): the token
   // and door menus are action sheets, Draw and Mapmaker are strips at the
   // map's foot, and the rail has eight cells. Below 1,024 px (`narrow`, the
@@ -575,7 +591,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const [gmMarkers, setGmMarkers] = useState(gmMarkersShown);
   const [gmLightPreviewOn, setGmLightPreviewOn] = useState(gmLightingPreview);
   useEffect(() => {
-    const read = () => { setGmMarkers(gmMarkersShown()); setGmLightPreviewOn(gmLightingPreview()); };
+    const read = () => { setGmMarkers(gmMarkersShown()); setGmLightPreviewOn(gmLightingPreview()); setGmFogTintOn(gmFogTint()); setGmHiddenShown(gmHiddenTokensShown()); };
     window.addEventListener(GM_VIEW_EVENT, read);
     return () => window.removeEventListener(GM_VIEW_EVENT, read);
   }, []);
@@ -688,9 +704,6 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const { toast, showToast, hideToast } = useToast();
   // Why a wall or light tool drew nothing, or took back what the server refused.
   const refuseMapEdit = useCallback((message: string) => showToast(message, 'error'), [showToast]);
-  /** GM "Preview player view" toggle — when true, GM sees lighting as players do. */
-  const [gmPreviewPlayerView, setGmPreviewPlayerView] = useState(false);
-  const [previewSelection, setPreviewSelection] = useState<PreviewSelection | null>(null);
 
   // Player Preview: the GM's canvas drawn through chosen eyes, a player's, one
   // token's, the whole party's, or the selected token's (Follow my
@@ -2344,7 +2357,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       // 3. The GM's translucent fog, under the spirit layer and tokens so they
       //    stay visible through it. A player's fog is opaque and has to cover
       //    walls, doors and light glows too, so it is drawn on the overlay.
-      if (renderIsGM && !paint.on && !lightPreview) {
+      //    Mistwarden: shown by the View menu's Fog tint, over the lighting
+      //    preview too, and always while the fog tool is up.
+      if (renderIsGM && !paint.on && (gmFogTintOn || fogMode !== null)) {
         drawFog(ctx, {
           isGM: true,
           fogState: effectiveFogState,
@@ -2393,7 +2408,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         }, viewport);
       }
     });
-  }, [lightPreview, ruleFor, wholeMapSights, mist, currentMap, terrainSource, paint.on, mapControls.panOffset, mapControls.zoom, dpr, userRole, campaign?.spiritLayerEnabled, playerSpiritVisible, gmViewBothPlanes, showGrid, effectiveFogState, previewing, previewedPlane, spiritLayerImage, spiritLayerOpacity, isGM, revealOpacityRef, canvasSize.width, canvasSize.height, mapDrawings.drawings, drawingCache]);
+  }, [lightPreview, gmFogTintOn, fogMode, ruleFor, wholeMapSights, mist, currentMap, terrainSource, paint.on, mapControls.panOffset, mapControls.zoom, dpr, userRole, campaign?.spiritLayerEnabled, playerSpiritVisible, gmViewBothPlanes, showGrid, effectiveFogState, previewing, previewedPlane, spiritLayerImage, spiritLayerOpacity, isGM, revealOpacityRef, canvasSize.width, canvasSize.height, mapDrawings.drawings, drawingCache]);
 
   /**
    * Draw the TOKENS layer (middle canvas): every token + the drag ghost.
@@ -2790,7 +2805,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // Terrain-only content.
   useEffect(() => {
     markDirty('terrain');
-  }, [markDirty, lightPreview, showGrid, currentMap?.gridColor, currentMap?.gridOpacity, currentMap?.gridLineWidth, effectiveFogState, previewing, previewedPlane, spiritLayerImage, spiritLayerOpacity, mapDrawings.drawings]);
+  }, [markDirty, lightPreview, gmFogTintOn, fogMode, showGrid, currentMap?.gridColor, currentMap?.gridOpacity, currentMap?.gridLineWidth, effectiveFogState, previewing, previewedPlane, spiritLayerImage, spiritLayerOpacity, mapDrawings.drawings]);
 
   // Spirit flags affect the base/spirit images (terrain) and spirit-token
   // alpha (tokens).
@@ -5098,9 +5113,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
 
 
 
-  // The GM's Player Preview controls, offered while dynamic lighting or
-  // fog is on, and kept while a preview is on; not while Paint is on.
-  const previewOffered = userRole === 'GM' && !paint.on && (gmPreviewPlayerView || (currentMap?.lightingEnabled ?? false) || fogEnabled);
+  // The View menu (Player Preview and the GM's own view's switches), for the
+  // GM on every map; not while Paint is on.
+  const previewOffered = userRole === 'GM' && !paint.on;
   // The drawing tools, while Draw is open: the stack's panel, or on the
   // compact layout the strip at the map's foot.
   const drawPanel: DrawControlsProps | null = drawKind && {
@@ -5374,7 +5389,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         <Help>Walls and lights (W). Doors always show, and a wall or light tool shows its own.</Help>
         {currentMap?.lightingEnabled && (<>
           <Binary label="Lighting preview" value={gmLightPreviewOn} onChange={setGmLightingPreview} />
-          <Help>The map as its lights fall, without the fog tint (V).</Help>
+          <Help>The map as its lights fall (V).</Help>
         </>)}
       </>)}
       {placeFreelyOffered && (<>
@@ -5630,46 +5645,79 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       </RailCell>
     ),
   ];
-  // As player ▾ in the top bar, for the GM while lighting or fog is on.
+  // The View menu under the eye in the top bar, for the GM: whose eyes to
+  // look through, and how the GM's own view shows the map.
   const startPreview = (selection: PreviewSelection | null) => {
     setPreviewSelection(selection);
     setGmPreviewPlayerView(true);
   };
   const previewValue = gmPreviewPlayerView && previewSelection ? encodePreviewSelection(previewSelection) : null;
-  const asPlayerMenu = (
+  const lookingThrough = gmPreviewPlayerView && !isPreparing;
+  const lightingOn = currentMap?.lightingEnabled ?? false;
+  // The switches as they draw: looking through someone shows what that
+  // player is sent, so they read as that and cannot be changed meanwhile.
+  const shownFogTint = lookingThrough ? true : gmFogTintOn;
+  const shownLighting = lookingThrough ? lightingOn : gmLightPreviewOn;
+  const shownHidden = lookingThrough ? false : gmHiddenShown;
+  const shownMarkers = lookingThrough ? false : gmMarkers;
+  // A switch away from how it starts marks the eye, so a view with hidden
+  // tokens off after a reload is not taken for tokens lost.
+  const viewChanged = (fogEnabled && !gmFogTintOn) || (lightingOn && gmLightPreviewOn) || !gmHiddenShown || gmMarkers;
+  const partyValue = encodePreviewSelection({ kind: 'party' });
+  const followValue = encodePreviewSelection({ kind: 'selected' });
+  const lookChoice = (value: string, label: string, help?: string) => (
+    <MenuChoice key={value} label={label} help={help} checked={previewValue === value} disabled={isPreparing}
+      onSelect={() => startPreview(decodePreviewSelection(value))} />
+  );
+  const viewMenu = (
     <TopBarMenu
-      label="As player"
+      label="View"
       // From tablet width an eye in a frame, as the bar's other icon buttons (DesktopTable); a phone keeps its own.
       icon={compact ? ScanEye : Eye}
       framed={!compact}
       align="right"
+      pointer
       tour="as-player"
       // On a phone held upright it rises as a sheet above the tab bar, as ⋯ does.
       sheet={tableLayout === 'phone'}
-      listClassName={tableLayout === 'phone' ? 'bottom-[calc(57px+env(safe-area-inset-bottom))]' : undefined}
-      pressed={gmPreviewPlayerView && !isPreparing}
-      disabled={isPreparing}
-      title={isPreparing ? 'As player is off while you prepare a scene the table is not on' : gmPreviewPlayerView ? 'Viewing as a player' : 'View as a player'}
+      listClassName={tableLayout === 'phone' ? 'bottom-[calc(57px+env(safe-area-inset-bottom))]' : 'w-80'}
+      pressed={lookingThrough}
+      dot={viewChanged}
+      title={lookingThrough ? 'View: looking through a player' : viewChanged ? 'View: your view is changed' : 'View: look through someone, or change your own view'}
     >
-      <MenuRow label="Follow my selection" pressed={previewValue === encodePreviewSelection({ kind: 'selected' })} onSelect={() => startPreview({ kind: 'selected' })} />
-      {(['players', 'tokens'] as const).map((group) => {
-        const entries = previewChoices.filter((o) => o.group === group);
+      <MenuHeading>Look through</MenuHeading>
+      {isPreparing && <p className="px-4 pb-1 text-xs text-ink-muted">Off while you prepare a scene the table is not on.</p>}
+      <MenuChoice label="Nobody (GM view)" help="Your own view, as the switches below set it" checked={!lookingThrough} onSelect={() => setGmPreviewPlayerView(false)} />
+      {previewChoices.some((o) => o.value === partyValue) && lookChoice(partyValue, 'All player tokens', 'What the party sees together')}
+      {([['players', 'Players', 'Each as their own screen shows it'], ['tokens', 'Tokens', 'Through one token\'s eyes']] as const).map(([group, heading, help]) => {
+        const entries = previewChoices.filter((o) => o.group === group && o.value !== partyValue);
         if (entries.length === 0) return null;
         return (
           <div key={group}>
-            <MenuHeading>{group === 'players' ? 'Players' : 'Tokens'}</MenuHeading>
-            {entries.map((o) => (
-              <MenuRow key={o.value} label={o.label} pressed={previewValue === o.value} onSelect={() => startPreview(decodePreviewSelection(o.value))} />
-            ))}
+            <MenuHeading>{heading} <span className="font-normal">· {help}</span></MenuHeading>
+            {entries.map((o) => lookChoice(o.value, o.label))}
           </div>
         );
       })}
-      {gmPreviewPlayerView && (
-        <>
-          <MenuSeparator />
-          <MenuRow icon={Eye} label="Back to GM view" tone="brand" onSelect={() => setGmPreviewPlayerView(false)} />
-        </>
-      )}
+      {lookChoice(followValue, 'Follow my selection', 'Look through whichever token you select')}
+      <MenuSeparator />
+      {/* Switches: pressing one keeps the list open, and sends nothing to anyone. */}
+      <div data-keep-open="" className="flex flex-col gap-2 px-4 pt-2 pb-3">
+        <GroupHeading>Display</GroupHeading>
+        {lookingThrough && <Help>Looking through someone shows what that player sees; choose Nobody to change these.</Help>}
+        {fogEnabled && (<>
+          <Binary label="Fog tint" value={shownFogTint} onChange={setGmFogTint} disabled={lookingThrough} />
+          <Help>Fog as players see it, as a tint over what it hides.</Help>
+        </>)}
+        {lightingOn && (<>
+          <Binary label="Lighting preview" value={shownLighting} onChange={setGmLightingPreview} disabled={lookingThrough} />
+          <Help>The map as its lights fall (V).</Help>
+        </>)}
+        <Binary label="Hidden tokens" off="Hidden" on="Shown" value={shownHidden} onChange={setGmHiddenTokensShown} disabled={lookingThrough} />
+        <Help>Tokens hidden from players. Hidden here, they cannot be clicked either.</Help>
+        <Binary label="Markers" off="Hidden" on="Shown" value={shownMarkers} onChange={setGmMarkersShown} disabled={lookingThrough} />
+        <Help>Walls and lights (W). Doors always show.</Help>
+      </div>
     </TopBarMenu>
   );
 
@@ -5902,7 +5950,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           hint={railHint.shown && !railCard && !railPopover && !paint.on && !statCardsOpen
             ? <RailHint onDismiss={railHint.dismiss} /> : undefined}
         />}
-      {asPlayerSlot && previewOffered && createPortal(asPlayerMenu, asPlayerSlot)}
+      {asPlayerSlot && previewOffered && createPortal(viewMenu, asPlayerSlot)}
       {mapmakerSlot && paintOffered && createPortal(
         <MenuRow icon={Paintbrush} label="Mapmaker" pressed={paint.on} title="Mapmaker: draw on the map's picture, on your screen until it is saved" onSelect={togglePaint} />,
         mapmakerSlot,
@@ -6061,11 +6109,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         />
       )}
 
-      {/* GM Preview Player View — offered while dynamic lighting or fog is
-         on, and kept while a preview is on, so turning both off mid-preview
-         still leaves the way back to the GM's view. On the compact layout
-         it is in the dock at the foot of the map, over the details card. */}
-      {/* On the wide layout Player Preview is As player ▾ in the top bar (asPlayerMenu). */}
+      {/* Player Preview and the GM's own view's switches are the View menu under the eye in the top bar (viewMenu). */}
 
       {/* Why a lit map is dark for a player with no token on it, and the
           ruler's hint for one with no token, stacked up from the foot, above

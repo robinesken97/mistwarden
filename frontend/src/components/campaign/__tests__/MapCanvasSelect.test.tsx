@@ -279,6 +279,21 @@ describe('the Select tool', () => {
 });
 
 describe('a selection of several tokens', () => {
+  // The View menu's Hidden tokens off (map/gmView.ts): a hidden token is not there to click.
+  it('leaves out a hidden token while the GM has Hidden tokens off', () => {
+    window.localStorage.setItem('mistwarden.gmHiddenTokens', 'off');
+    try {
+      render(<MapCanvas />);
+      show(token('a', 0, 19), token('sneak', 1, 19, { visible: false }));
+      click(at(1, 19));
+      expect(selectedIds()).toEqual([]);
+      click(at(0, 19));
+      expect(selectedIds()).toEqual(['a']);
+    } finally {
+      window.localStorage.removeItem('mistwarden.gmHiddenTokens');
+    }
+  });
+
   it('is added to and taken from by Shift-click; a plain click selects one alone', () => {
     render(<MapCanvas />);
     show(token('a', 0, 19), token('b', 1, 19), token('c', 2, 19));

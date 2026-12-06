@@ -238,13 +238,13 @@ afterEach(() => {
 });
 
 /** Opens or closes As player's list in the top bar. */
-const asPlayer = () => fireEvent.click(screen.getByRole('button', { name: 'As player' }));
+const asPlayer = () => fireEvent.click(screen.getByRole('button', { name: 'View' }));
 /** Starts Player Preview as `who`, a row of As player's list. */
 async function previewAs(who: string) {
   asPlayer();
   fireEvent.click(screen.getByRole('button', { name: who }));
   // The list closes a moment after the row's click (TopBarMenu).
-  await waitFor(() => expect(screen.queryByRole('group', { name: 'As player' })).toBeNull());
+  await waitFor(() => expect(screen.queryByRole('group', { name: 'View' })).toBeNull());
 }
 
 describe('what a click selects', () => {
@@ -1463,7 +1463,7 @@ describe('Follow my selection', () => {
     expect(card('Lurker')).not.toBeInTheDocument();
     // Still previewing: As player offers the way back to the GM view.
     asPlayer();
-    expect(screen.getByRole('button', { name: 'Back to GM view' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Nobody (GM view)' })).toBeInTheDocument();
   });
 
   it("steps through a split party on a lit map, from nothing selected, and never to what is hidden", async () => {

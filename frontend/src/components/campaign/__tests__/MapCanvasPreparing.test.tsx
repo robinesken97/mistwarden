@@ -430,12 +430,16 @@ describe('on a map being prepared', () => {
     expect(Object.keys(useGameStore.getState().tokens)).toEqual(['tok-lich']);
   });
 
-  it('offers no Player Preview, and says why', () => {
+  // A preview records what the previewed player explores, of ground they were never sent.
+  it('offers no Player Preview, and says why, while the display switches still work', () => {
     render(<MapCanvas />);
-    const button = within(asPlayerSlot).getByRole('button', { name: 'As player' });
-    expect(button).toBeDisabled();
-    expect(button).toHaveAttribute('title', 'As player is off while you prepare a scene the table is not on');
-    expect(screen.queryByText('Off while you prepare a map')).toBeNull();
+    fireEvent.click(within(asPlayerSlot).getByRole('button', { name: 'View' }));
+    const list = screen.getByRole('group', { name: 'View' });
+    expect(within(list).getByText('Off while you prepare a scene the table is not on.')).toBeInTheDocument();
+    for (const row of within(list).getAllByRole('button').filter((b) => b.hasAttribute('data-menu-row') && b.getAttribute('aria-label') !== 'Nobody (GM view)')) {
+      expect(row).toBeDisabled();
+    }
+    expect(within(within(list).getByRole('radiogroup', { name: 'Hidden tokens' })).getByRole('radio', { name: 'Hidden' })).toBeEnabled();
   });
 
   it("rolls from a token's Roll... for the GM alone", async () => {
@@ -516,6 +520,6 @@ describe("on the table's map", () => {
 
   it('offers Player Preview', () => {
     render(<MapCanvas />);
-    expect(within(asPlayerSlot).getByRole('button', { name: 'As player' })).toBeEnabled();
+    expect(within(asPlayerSlot).getByRole('button', { name: 'View' })).toBeEnabled();
   });
 });

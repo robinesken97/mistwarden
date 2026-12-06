@@ -168,8 +168,8 @@ beforeAll(() => {
 let asPlayerSlot: HTMLElement;
 /** Open As player and press the row named `row`. */
 function asPlayer(row: string) {
-  fireEvent.click(within(asPlayerSlot).getByRole('button', { name: 'As player' }));
-  fireEvent.click(within(screen.getByRole('group', { name: 'As player' })).getByRole('button', { name: row }));
+  fireEvent.click(within(asPlayerSlot).getByRole('button', { name: 'View' }));
+  fireEvent.click(within(screen.getByRole('group', { name: 'View' })).getByRole('button', { name: row }));
 }
 /** Preview as the one player, Me, as the old Preview button started with. */
 const preview = () => asPlayer('Me');
@@ -316,8 +316,8 @@ describe("the GM's Player Preview", () => {
     preview();
     expect(screen.getByText(ON_THIS_MAP)).toBeInTheDocument();
     // The list closes a moment after a row's press (TopBarMenu).
-    await waitFor(() => expect(screen.queryByRole('group', { name: 'As player' })).toBeNull());
-    asPlayer('Back to GM view');
+    await waitFor(() => expect(screen.queryByRole('group', { name: 'View' })).toBeNull());
+    asPlayer('Nobody (GM view)');
     expect(hint()).toBeNull();
   });
 });

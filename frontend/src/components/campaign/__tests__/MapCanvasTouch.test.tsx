@@ -238,8 +238,8 @@ beforeAll(() => {
 let asPlayerSlot: HTMLElement;
 /** Open As player and preview as the choice named `row`. */
 function previewAs(row: string) {
-  fireEvent.click(within(asPlayerSlot).getByRole('button', { name: 'As player' }));
-  fireEvent.click(within(screen.getByRole('group', { name: 'As player' })).getByRole('button', { name: row }));
+  fireEvent.click(within(asPlayerSlot).getByRole('button', { name: 'View' }));
+  fireEvent.click(within(screen.getByRole('group', { name: 'View' })).getByRole('button', { name: row }));
 }
 afterEach(() => {
   useTableChrome.setState({ asPlayerSlot: null });
