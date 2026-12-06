@@ -1,6 +1,6 @@
 /**
  * The Scenes panel's copies: Duplicate… (always all three choices sent),
- * Save as template…, Use template and Create scene › From template, and the
+ * Save as template…, Use template, the search row's Create scene and Import UVTT, and the
  * Templates section. A copy of a scene and a scene from a template open to
  * prepare; a template's copy stays a template, never opened or made active.
  * The templates are a tab of their own beside the scenes.
@@ -195,26 +195,18 @@ describe('Templates', () => {
   });
 });
 
-describe('Create scene', () => {
-  it('offers Blank scene, From a map picture and From template, whose list makes a scene from the one chosen', async () => {
+describe('the search row', () => {
+  it('opens Create scene at once with +, asking how to make the map, and starts Import UVTT at once', async () => {
     render(<MapManager isOpen onClose={() => {}} />);
     await card('Crypt');
     fireEvent.click(screen.getByRole('button', { name: 'Create scene' }));
-    const menu = screen.getByRole('menu', { name: 'Create scene' });
-    expect(within(menu).getAllByRole('menuitem').map((r) => r.textContent)).toEqual(['Blank scene', 'From a map picture', 'From template']);
-    fireEvent.click(within(menu).getByRole('menuitem', { name: 'From template' }));
-    await act(async () => { fireEvent.click(within(screen.getByRole('menu', { name: 'From template' })).getByRole('menuitem', { name: 'Ambush' })); });
-    expect(bodies).toEqual([{ url: '/api/campaigns/campaign-1/maps/ambush/create-from-template', body: {} }]);
-    expect(h.openToPrepare).toHaveBeenCalledWith('copy-1');
-  });
+    expect(screen.queryByRole('menu')).toBeNull();
+    const dialog = await screen.findByRole('dialog', { name: 'Create scene' });
+    expect(within(dialog).getByRole('group', { name: 'How to make the map' })).toBeInTheDocument();
 
-  it('says No templates yet, disabled, when the campaign has none', async () => {
-    client.defaults.adapter = (config) => (config.method === 'get' && config.url === '/api/campaigns/campaign-1/maps'
-      ? Promise.resolve({ data: { maps: [map('village', 'Village')] }, status: 200, statusText: '', headers: {}, config } as AxiosResponse)
-      : network(config));
-    render(<MapManager isOpen onClose={() => {}} />);
-    await card('Village');
-    fireEvent.click(screen.getByRole('button', { name: 'Create scene' }));
-    expect(screen.getByRole('menuitem', { name: 'No templates yet' })).toBeDisabled();
+    const input = document.querySelector<HTMLInputElement>('input[type="file"][accept=".uvtt,.dd2vtt,.df2vtt"]')!;
+    const picked = vi.spyOn(input, 'click').mockImplementation(() => {});
+    fireEvent.click(screen.getByRole('button', { name: 'Import UVTT' }));
+    expect(picked).toHaveBeenCalledTimes(1);
   });
 });

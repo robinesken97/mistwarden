@@ -2,8 +2,8 @@
 // MapManager: the Scenes panel (the Scenes tab)
 //
 // A campaign's maps are its scenes. Shown in the page's panel slot, or a
-// sheet on a compact layout (InPanelContext). Import UVTT | Create scene at
-// the top, a card per scene, and below them the scene templates, a section
+// sheet on a compact layout (InPanelContext). The search with Create scene
+// (+) and Import UVTT beside it at the top (LibraryActions), a card per scene, and below them the scene templates, a section
 // that folds (kept per device). A scene's card: Set active | Open to
 // prepare, Set active | Back to the table on the scene being prepared, none
 // on the active scene; ⋯ holds Duplicate…, Save as template…, Edit…,
@@ -21,8 +21,7 @@
 // Mistwarden, 2026-12-05: the panel's head stays put and the list scrolls
 // under it: the Library's tall header (map tile, Scenes and its count, a
 // line about it, the back or fold button), Scenes | Templates as tiles like
-// the Library's, Import UVTT | Create scene, and the
-// search, which applies to the tab shown. On the
+// the Library's, and the search with + and Import beside it, which applies to the tab shown. On the
 // Scenes tab up to six pinned scenes come first as tiles, each with Show
 // (Set active) and its pin, which unpins it; the pins are stored on the
 // server (Map.pinnedAt, in pin order) and every GM page hears of a change
@@ -36,21 +35,17 @@ import { useState, useEffect, useCallback, useId, useRef, type KeyboardEvent, ty
 import { motion, AnimatePresence } from 'framer-motion';
 import { useMotionExit } from '@/utils/motion';
 import {
-  Plus,
   MapPin,
   Loader2,
   Pencil,
   Trash2,
   CheckCircle,
   AlertTriangle,
-  Upload,
   Download,
   Eye,
   Copy,
   BookmarkPlus,
   LayoutTemplate,
-  Square,
-  Images,
   Ellipsis,
   ChevronDown,
   ChevronRight,
@@ -77,7 +72,8 @@ import CreateMapModal from './CreateMapModal';
 import TokenTransferConfirmation from './TokenTransferConfirmation';
 import EditMapModal from './EditMapModal';
 import ScenesMenu from './ScenesMenu';
-import SceneCopyDialog, { SCENE_BUTTON_PRIMARY, SCENE_BUTTON_SECONDARY, type SceneCopyKind } from './SceneCopyDialog';
+import { LibraryActions } from './LibraryScroll';
+import SceneCopyDialog, { SCENE_BUTTON_SECONDARY, type SceneCopyKind } from './SceneCopyDialog';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import MoveToFolderDialog from './MoveToFolderDialog';
 import { Input } from '@/components/ui';
@@ -291,7 +287,8 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
   const [error, setError] = useState<string | null>(null);
 
   // Create scene: from a picture or blank (drawn), chosen in its menu.
-  const [createStart, setCreateStart] = useState<'picture' | 'drawing' | null>(null);
+  // 'either': the dialog asks for a picture or a drawing itself.
+  const [createStart, setCreateStart] = useState<'picture' | 'drawing' | 'either' | null>(null);
   const [editingMap, setEditingMap] = useState<CampaignMap | null>(null);
   // Duplicate…, Save as template…: the dialog and what it copies.
   const [copying, setCopying] = useState<{ kind: SceneCopyKind; map: CampaignMap } | null>(null);
@@ -691,17 +688,6 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
     { kind: 'separator', id: 'sep' },
     { kind: 'command', id: 'delete', label: 'Delete…', icon: Trash2, tone: 'danger', run: () => handleDeleteClick(map) },
   ];
-  const createMenu: MenuItem[] = [
-    { kind: 'command', id: 'blank', label: 'Blank scene', icon: Square, title: 'An empty scene to draw in Mapmaker', run: () => setCreateStart('drawing') },
-    { kind: 'command', id: 'picture', label: 'From a map picture', icon: Images, title: 'Pick or upload a map picture, then name it', run: () => setCreateStart('picture') },
-    templates.length > 0
-      ? {
-        kind: 'command', id: 'template', label: 'From template', icon: LayoutTemplate,
-        children: templates.map((t) => ({ id: t.id, label: t.name, run: () => { void handleUseTemplate(t); } })),
-      }
-      : { kind: 'command', id: 'template', label: 'From template', icon: LayoutTemplate, run: () => {}, busy: { active: true, label: 'No templates yet' } },
-  ];
-
   /** The token question, under the card or tile of the scene being switched to. */
   const switchQuestion = (map: CampaignMap) => tableSwitch.pending?.id === map.id && (
     <TokenTransferConfirmation
@@ -885,39 +871,32 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-2 px-3 pt-3 pb-2.5">
-            <button
-              type="button"
-              onClick={() => uvttInputRef.current?.click()}
-              disabled={isImportingUVTT}
-              className={SCENE_BUTTON_SECONDARY}
-              title="Import a .uvtt or .dd2vtt file (Dungeondraft, DunGen, Dungeon Alchemist, etc.)"
-            >
-              {isImportingUVTT ? spinner : <Upload className="w-4 h-4 shrink-0" aria-hidden="true" />}
-              Import UVTT
-            </button>
+          <div className="flex gap-2 px-3 pt-3">
+            <div className="relative flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 w-[18px] h-[18px] text-ink-muted" aria-hidden="true" />
+              <Input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder={tab === 'scenes' ? 'Search scenes' : 'Search templates'}
+                aria-label={tab === 'scenes' ? 'Search scenes' : 'Search templates'}
+                className="h-10 pl-10 text-sm"
+              />
+            </div>
+            <LibraryActions
+              add={{ label: 'Create scene', run: () => setCreateStart('either') }}
+              imports={[{
+                kind: 'command', id: 'uvtt', label: 'Import UVTT', run: () => uvttInputRef.current?.click(),
+                title: 'Import UVTT: a .uvtt or .dd2vtt file (Dungeondraft, DunGen, Dungeon Alchemist, etc.)',
+                busy: { active: isImportingUVTT, label: 'Importing UVTT...' },
+              }]}
+            />
             <input
               ref={uvttInputRef}
               type="file"
               accept=".uvtt,.dd2vtt,.df2vtt"
               onChange={handleUVTTImport}
               className="hidden"
-            />
-            <ScenesMenu label="Create scene" sheetTitle="Create scene" caption="Start from" subCaption="Templates" align="left" items={createMenu} buttonClassName={SCENE_BUTTON_PRIMARY}>
-              <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
-              Create scene
-            </ScenesMenu>
-          </div>
-
-          <div className="relative mx-3">
-            <Search className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 w-[18px] h-[18px] text-ink-muted" aria-hidden="true" />
-            <Input
-              type="search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder={tab === 'scenes' ? 'Search scenes' : 'Search templates'}
-              aria-label={tab === 'scenes' ? 'Search scenes' : 'Search templates'}
-              className="h-10 pl-10 text-sm"
             />
           </div>
 
@@ -985,7 +964,7 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
               <Loader2 className="w-8 h-8 text-brand-ink animate-spin" aria-label="Loading scenes" />
             </div>
           ) : scenes.length === 0 ? (
-            <p className="py-6 text-center text-sm text-ink-muted">No scenes yet. Create scene or Import UVTT makes the first.</p>
+            <p className="py-6 text-center text-sm text-ink-muted">No scenes yet. Create scene (+) or Import UVTT makes the first.</p>
           ) : (
             <>
               {pinsShown && (
@@ -1024,7 +1003,7 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
       {createStart && (
         <CreateMapModal
           isOpen
-          start={createStart}
+          start={createStart === 'either' ? undefined : createStart}
           campaignId={campaign.id}
           onClose={() => setCreateStart(null)}
           onCreated={handleCreated}

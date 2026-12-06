@@ -180,7 +180,7 @@ Once your map is in the asset library:
 
 1. Inside your campaign, open the **Scenes** tab (on a phone **⋯ › Scenes**)
 2. The **Scenes** panel opens. On a wide screen it sits in the left panel slot beside the tab column with the **Scenes** tab lit; **×** returns you to the tab that was open. On a phone it opens as a sheet
-3. Click **Create scene**, then **From a map picture**, pick your uploaded image (or click **Upload New** to add one, choosing where it goes as below) and check the grid settings. Or choose **Blank scene** to draw one in Mistwarden (see [Drawing a map](#drawing-a-map)), or **From template ›** to start from a [scene template](#scene-templates)
+3. Click **+** (**Create scene**) beside the scene search, choose **Use a picture**, pick your uploaded image (or click **Upload New** to add one, choosing where it goes as below) and check the grid settings. Or choose **Draw a map** to draw one in Mistwarden (see [Drawing a map](#drawing-a-map)), or use **Use template** on the **Templates** tab to start from a [scene template](#scene-templates)
 4. The scene is now available to switch to at any time
 
 **Where an Upload New picture goes.** The upload window offers two places for the map picture, and for the spirit layer picture, with a line under each saying what it means. **Personal** is selected at first.
@@ -246,8 +246,8 @@ No map ready for the scene? Draw one in Mistwarden: a room or a clearing sketche
 
 **Making one**
 
-1. Open the **Scenes** tab and click **Create scene**.
-2. Choose **Blank scene**.
+1. Open the **Scenes** tab and click **+** (**Create scene**) beside the search.
+2. Choose **Draw a map**.
 3. Fill in the map's name, its **Width** and **Height** in grid squares, its **Detail (pixels per square)** (70 at first), the **Grid Settings**, and a **Background colour**: parchment at first, one of the colours offered, or any colour with **Another colour**.
 4. Click **Create scene**. Mistwarden puts a blank picture of that colour in the campaign's Asset Library, and opens the new map on your screen only, as **Open to prepare** does (see [Preparing a map while the table plays](#preparing-a-map-while-the-table-plays)), with **Mapmaker** on (below). Your players stay where they are. When it is ready, click **Bring everyone here** on the banner, or **Set active** in the Scenes panel.
 
@@ -308,7 +308,7 @@ Undo keeps up to 50 changes. It keeps only the part of the picture each change t
 **To keep the picture as it was**, or to give another map a copy of its own before you paint, make the copy first:
 
 1. Download the picture: in the Asset Library, click **Download** on the map's **Drawn map** picture, or in Mapmaker, click **Download picture** before you paint anything. Your browser saves it as a PNG file.
-2. Upload it as a new picture: in the Asset Library, click **Upload Asset**, choose **Map** and **Campaign**, and pick the file. Or, to start a new map on it, use **Upload New** under **Create scene › From a map picture**. It shows in the Asset Library as an ordinary map picture.
+2. Upload it as a new picture: in the Asset Library, click **Upload Asset**, choose **Map** and **Campaign**, and pick the file. Or, to start a new map on it, use **Upload New** under **Create scene** (**+**) **› Use a picture**. It shows in the Asset Library as an ordinary map picture.
 3. If it is for another map, pick the uploaded picture for that map in **Edit scene**.
 
 An uploaded picture is never painted over, so the copy stays as it is. (Mapmaker is not offered on it; mark it up with **Draw**.)
@@ -402,7 +402,7 @@ To make one, open the **⋯** menu on the scene's card in the Scenes panel and c
 
 ### Scene templates
 
-A scene template is a map you keep to make scenes from: an inn, a crossroads, a cave you use again and again. In the Scenes panel, choose **Save as template…** in a scene's **⋯** menu (the dialog has the same shape as **Duplicate scene**, and the name starts as the scene's name) and a copy is kept as a template of this campaign. Templates are listed in the panel's **Templates (n)** tab, beside **Scenes**. A template's card has one button, **Use template**, which makes a fresh scene copy and opens it to prepare. You can also pick one under **Create scene › From template ›** (it reads **No templates yet** when there are none). A template's **⋯** menu has **Edit…**, **Duplicate…** (the copy stays a template) and **Delete…**. Through the API: save any map as a template (`POST /api/campaigns/:id/maps/:mapId/save-as-template`, or the MCP server's `save_scene_as_template`) and make a scene from it whenever you need one (`.../create-from-template`, or `create_scene_from_template`); both copy as duplicating does, and keep the name, adding "(copy)" only when it is taken. A template is never shown to your players: it cannot be made the active map (making it active is refused), and nothing of it reaches them. Your campaign export keeps your templates as templates.
+A scene template is a map you keep to make scenes from: an inn, a crossroads, a cave you use again and again. In the Scenes panel, choose **Save as template…** in a scene's **⋯** menu (the dialog has the same shape as **Duplicate scene**, and the name starts as the scene's name) and a copy is kept as a template of this campaign. Templates are listed in the panel's **Templates (n)** tab, beside **Scenes**. A template's card has one button, **Use template**, which makes a fresh scene copy and opens it to prepare. A template's **⋯** menu has **Edit…**, **Duplicate…** (the copy stays a template) and **Delete…**. Through the API: save any map as a template (`POST /api/campaigns/:id/maps/:mapId/save-as-template`, or the MCP server's `save_scene_as_template`) and make a scene from it whenever you need one (`.../create-from-template`, or `create_scene_from_template`); both copy as duplicating does, and keep the name, adding "(copy)" only when it is taken. A template is never shown to your players: it cannot be made the active map (making it active is refused), and nothing of it reaches them. Your campaign export keeps your templates as templates.
 
 ### Folders and search
 
@@ -1619,7 +1619,7 @@ edit, and players see the change straight away without reloading.
 
 ### Importing a Universal VTT file
 
-**Import UVTT** at the top of the Scenes panel takes a `.uvtt`, `.dd2vtt` or
+**Import UVTT**, the import button beside the search at the top of the Scenes panel, takes a `.uvtt`, `.dd2vtt` or
 `.df2vtt` file and makes a map from it: the picture, the walls, the doors and
 any lights, all placed for you. If the file brings lights, the map starts with
 dynamic lighting on; otherwise it starts off, like any new map.
