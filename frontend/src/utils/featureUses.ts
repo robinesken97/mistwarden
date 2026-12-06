@@ -1,0 +1,177 @@
+// Added for Mistwarden on 2026-12-06.
+/**
+ * A 5E feature's uses: the counts a known SRD feature starts with, ticking
+ * one off, and short and long rests. Pure functions over the sheet; the
+ * sheet saves what they return through the normal character update.
+ *
+ * Stage B (Portent's stored rolls) would hang its rolls on FeatureUses and
+ * clear them in `takeRest`'s long rest.
+ */
+
+import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
+import { collectSheetFeatures, readFeatureUses, type FeatureRecharge, type FeatureUses } from '@/utils/featureEntries';
+import { hitDiceMaximum } from '@/utils/hitDice';
+import { exhaustionLevel } from '@/utils/rules/fifthEdition';
+
+/** What a known feature's count is read from: the class gaining a level, its table row, the Charisma modifier. */
+export interface UsesContext {
+  className?: string;
+  classLevel?: number;
+  columns?: Record<string, string>;
+  charismaModifier?: number;
+}
+
+const count = (text: string | undefined) => (text !== undefined && /^\d+$/.test(text.trim()) ? Number(text) : undefined);
+const inClass = (ctx: UsesContext, name: string) => ctx.className?.trim().toLowerCase() === name;
+
+/**
+ * The SRD features with a fixed count, by name without its parenthesis. A
+ * count the context cannot give is left unset rather than guessed.
+ */
+const KNOWN: Record<string, { recharge: FeatureRecharge; max: (ctx: UsesContext) => number | undefined }> = {
+  'second wind': { recharge: 'short', max: () => 1 },
+  'action surge': { recharge: 'short', max: () => 1 },
+  'channel divinity': { recharge: 'short', max: () => 1 },
+  'relentless endurance': { recharge: 'long', max: () => 1 },
+  'bardic inspiration': { recharge: 'long', max: (ctx) => (ctx.charismaModifier === undefined ? undefined : Math.max(1, ctx.charismaModifier)) },
+  rage: { recharge: 'long', max: (ctx) => (inClass(ctx, 'barbarian') ? count(ctx.columns?.Rages) : undefined) },
+  ki: { recharge: 'short', max: (ctx) => (inClass(ctx, 'monk') ? ctx.classLevel : undefined) },
+};
+const WORDS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5 };
+
+/** "Channel Divinity (2/rest)" → "channel divinity". */
+export const baseFeatureName = (name: string) => name.replace(/\s*\([^)]*\)\s*$/, '').trim().toLowerCase();
+
+/** The count a name's parenthesis gives: "(2/rest)", "(two uses)". */
+function namedCount(name: string): number | undefined {
+  const inside = /\(([^)]*)\)\s*$/.exec(name)?.[1].trim().toLowerCase();
+  if (!inside) return undefined;
+  const m = /^(\d+)\s*\/\s*rest$/.exec(inside) ?? /^(\w+) uses?$/.exec(inside);
+  return m ? (Number(m[1]) || WORDS[m[1]]) : undefined;
+}
+
+/** The uses a known feature starts with, none spent; undefined for any other or a count the context lacks. */
+export function knownFeatureUses(name: string, ctx: UsesContext = {}): FeatureUses | undefined {
+  const rule = KNOWN[baseFeatureName(name)];
+  const max = rule && (namedCount(name) ?? rule.max(ctx));
+  return rule && max && max > 0 ? { max, used: 0, recharge: rule.recharge } : undefined;
+}
+
+type Entry = string | { name: string; description?: string; uses?: FeatureUses };
+
+/**
+ * The sheet's features with new ones added, the known ones counted. A new
+ * feature that supersedes one already counted ("Action Surge (two uses)")
+ * gets no second tracker: the first one's maximum follows it instead. A
+ * maximum still at what the rules gave before (`before`) follows the rules
+ * now (`after`): Rage and Ki as the class levels, Bardic Inspiration as
+ * Charisma rises. One changed by hand is left as it is.
+ */
+export function addFeaturesWithUses(
+  existing: Entry[], added: Array<{ name: string; description: string }>, before: UsesContext, after: UsesContext,
+): Entry[] {
+  const counted = new Map<string, number>();
+  const out: Entry[] = existing.map((entry, i) => {
+    const uses = typeof entry === 'object' ? readFeatureUses(entry.uses) : undefined;
+    if (typeof entry !== 'object' || !uses) return entry;
+    const base = baseFeatureName(entry.name);
+    if (!counted.has(base)) counted.set(base, i);
+    const was = knownFeatureUses(entry.name, before)?.max;
+    const superseding = added.filter((f) => baseFeatureName(f.name) === base).map((f) => knownFeatureUses(f.name, after)?.max).filter((n): n is number => !!n);
+    const now = superseding.length ? Math.max(...superseding) : knownFeatureUses(entry.name, after)?.max;
+    if (was === undefined || now === undefined || uses.max !== was || now === was) return entry;
+    return { ...entry, uses: { ...uses, max: now, used: Math.min(uses.used, now) } };
+  });
+  for (const feature of added) {
+    const base = baseFeatureName(feature.name);
+    const uses = counted.has(base) ? undefined : knownFeatureUses(feature.name, after);
+    if (uses) counted.set(base, out.length);
+    out.push(uses ? { ...feature, uses } : feature);
+  }
+  return out;
+}
+
+/**
+ * The sheet with feature `index` (as collectSheetFeatures lists them) at
+ * `used` spent. The list is written back as the editor saves it. Throws when
+ * that feature is no longer there by that name, so a tick never lands on
+ * another feature after the sheet changed meanwhile.
+ */
+export function setFeatureUsed(sheet: FifthEditionCharacterData, index: number, name: string, used: number): FifthEditionCharacterData {
+  const features = collectSheetFeatures(sheet);
+  const uses = features[index]?.uses;
+  if (!uses || features[index].name !== name) throw new Error('The features changed meanwhile. Open the sheet again.');
+  const out = { ...sheet, featuresAndTraits: features.map((f, i) => (i === index ? { ...f, uses: { ...uses, used: Math.min(uses.max, Math.max(0, used)) } } : f)) };
+  delete (out as Record<string, unknown>).features;
+  return out;
+}
+
+export type RestKind = 'short' | 'long';
+const RESETS: Record<RestKind, readonly FeatureRecharge[]> = { short: ['short'], long: ['short', 'long', 'dawn'] };
+const ORDINAL = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th'];
+
+/**
+ * A short or a long rest, and what it changed in words, for the confirmation.
+ * Both bring back the uses that recharge on them (a long rest also those
+ * that recharge at dawn). A long rest also restores hit points to the
+ * maximum, half the hit dice (rounded down, at least one, pool by pool in
+ * the sheet's order), every spell slot, and takes one level of exhaustion.
+ *
+ * shortcut: pact slots are stored with the others, so a short rest does not
+ * restore them; split them out of `slots` if warlocks need it.
+ */
+export function takeRest(sheet: FifthEditionCharacterData, kind: RestKind): { sheet: FifthEditionCharacterData; changes: string[] } {
+  const out: FifthEditionCharacterData = { ...sheet };
+  const changes: string[] = [];
+
+  const restored: string[] = [];
+  if (Array.isArray(sheet.featuresAndTraits)) {
+    out.featuresAndTraits = sheet.featuresAndTraits.map((entry) => {
+      const uses = typeof entry === 'object' && entry ? readFeatureUses(entry.uses) : undefined;
+      if (typeof entry !== 'object' || !uses || uses.used === 0 || !RESETS[kind].includes(uses.recharge)) return entry;
+      restored.push(`${entry.name} (${uses.used})`);
+      return { ...entry, uses: { ...uses, used: 0 } };
+    });
+  }
+  if (restored.length) changes.push(`Uses back: ${restored.join(', ')}`);
+  if (kind === 'short') return { sheet: out, changes };
+
+  if (sheet.hp && sheet.hp.current < sheet.hp.maximum) {
+    changes.push(`Hit points ${sheet.hp.current} → ${sheet.hp.maximum}`);
+    out.hp = { ...sheet.hp, current: sheet.hp.maximum };
+  }
+
+  const pools = sheet.hitDice ?? [];
+  const total = pools.reduce((sum, hd) => sum + (hitDiceMaximum(hd) ?? 0), 0);
+  let left = total > 0 ? Math.max(1, Math.floor(total / 2)) : 0;
+  let regained = 0;
+  out.hitDice = pools.map((hd) => {
+    const max = hitDiceMaximum(hd);
+    const back = max === null ? 0 : Math.min(left, max - (hd.remaining ?? 0));
+    if (back <= 0) return hd;
+    left -= back;
+    regained += back;
+    return { ...hd, remaining: (hd.remaining ?? 0) + back };
+  });
+  if (!sheet.hitDice) delete out.hitDice;
+  if (regained) changes.push(`Hit dice regained: ${regained}`);
+
+  const slots = sheet.spellcasting?.slots;
+  if (slots) {
+    const spent = (Object.entries(slots) as Array<[string, { total: number; expended: number }]>).filter(([, s]) => s && s.expended > 0);
+    if (spent.length) {
+      changes.push(`Spell slots back: ${spent.map(([level, s]) => `${ORDINAL[Number(level) - 1] ?? level} (${s.expended})`).join(', ')}`);
+      out.spellcasting = {
+        ...sheet.spellcasting,
+        slots: Object.fromEntries(Object.entries(slots).map(([level, s]) => [level, s ? { ...s, expended: 0 } : s])) as typeof slots,
+      };
+    }
+  }
+
+  const exhaustion = exhaustionLevel(sheet.exhaustionLevel);
+  if (exhaustion > 0) {
+    changes.push(`Exhaustion ${exhaustion} → ${exhaustion - 1}`);
+    out.exhaustionLevel = exhaustion - 1;
+  }
+  return { sheet: out, changes };
+}

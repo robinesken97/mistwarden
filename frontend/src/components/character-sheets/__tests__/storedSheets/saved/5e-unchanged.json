@@ -280,7 +280,12 @@
     },
     {
       "name": "name 3118",
-      "description": "description 3119"
+      "description": "description 3119",
+      "uses": {
+        "max": 3,
+        "used": 1,
+        "recharge": "long"
+      }
     }
   ],
   "spellcasting": {

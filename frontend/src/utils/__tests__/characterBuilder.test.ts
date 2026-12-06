@@ -122,6 +122,15 @@ describe("a background's skill choice", () => {
     expect(backgroundSkillPicks(state({ backgroundSkills: ['Arcana'] }), elf, ACOLYTE)).toEqual([]);
   });
 
+  it('counts the uses of a known species trait', () => {
+    const kin = { ...ELF, data: { ...ELF.data, traits: ['Darkvision', 'Relentless Endurance'] } };
+    const sheet = buildCharacter(STARTER, state({ species: { name: 'Elf', id: 'elf' } }), { species: kin });
+    expect(sheet.featuresAndTraits).toEqual([
+      { name: 'Darkvision', description: '' },
+      { name: 'Relentless Endurance', description: '', uses: { max: 1, used: 0, recharge: 'long' } },
+    ]);
+  });
+
   it('writes the picks to the sheet as proficient skills', () => {
     const sheet = buildCharacter(STARTER, state({ background: { name: 'Lamplighter', id: 'lamplighter' }, backgroundSkills: ['Investigation', 'Survival'] }), { background: LAMPLIGHTER });
     expect(sheet.skills).toMatchObject({ investigation: { proficient: true }, survival: { proficient: true }, arcana: { proficient: false } });

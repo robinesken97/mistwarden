@@ -19,6 +19,8 @@ import {
   Printer,
   TrendingUp,
   Undo2,
+  Hourglass,
+  Moon,
 } from 'lucide-react';
 import { hitDieExpression, hitDiceMaximum, spendRoll, canSpendHitDie } from '@/utils/hitDice';
 import { Character } from '../../../types';
@@ -30,6 +32,8 @@ import { SkillsList } from './components/SkillsList';
 import { AttacksList } from './components/AttacksList';
 import { InventoryList } from './components/InventoryList';
 import { SpellcastingBlock } from './components/SpellcastingBlock';
+import { FeatureUsesTracker } from './components/FeatureUses';
+import type { RestKind } from '@/utils/featureUses';
 import {
   passiveScore,
   hasSpellcasting,
@@ -68,6 +72,14 @@ interface FifthEditionCharacterViewProps {
   onLevelUp?: () => void;
   /** Takes back the last level-up; offered while the sheet keeps one. */
   onUndoLevelUp?: () => void;
+  /**
+   * Ticks a feature's uses: its position as collectSheetFeatures lists them,
+   * its name, and how many are now spent. For the owner and the GM; without
+   * it the uses are shown and not changed (Mistwarden, 2026-12-06).
+   */
+  onSetFeatureUses?: (index: number, name: string, used: number) => void;
+  /** Offers Short rest and Long rest, each confirmed before it changes anything. */
+  onRest?: (kind: RestKind) => void;
 }
 
 const HEADER_BUTTON = 'flex min-h-11 w-fit items-center gap-2 rounded-[10px] border-2 border-(--sheet-accent) px-3.5 font-semibold text-(--sheet-accent) transition-colors hover:bg-(--sheet-accent-bg) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)';
@@ -86,7 +98,7 @@ const TABS: SheetTab<TabId>[] = [
 /**
  * FifthEditionCharacterView - Read-only 5E character sheet
  */
-export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps> = ({ character, onEdit, onRoll, rollMode, onSpendHitDie, printable = false, onLevelUp, onUndoLevelUp }) => {
+export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps> = ({ character, onEdit, onRoll, rollMode, onSpendHitDie, printable = false, onLevelUp, onUndoLevelUp, onSetFeatureUses, onRest }) => {
   const [activeTab, setActiveTab] = useState<TabId>('overview');
   const sheetTabsId = useId();
   const data = character.data as FifthEditionCharacterData;
@@ -145,6 +157,11 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     if ((data.darkvisionFeet ?? 0) > 0) tiles.push({ label: 'Darkvision', value: `${data.darkvisionFeet} ft` });
     return tiles;
   };
+
+  // A feature's uses, ticked off where this reader may edit.
+  const renderUses = (name: string, uses: NonNullable<ReturnType<typeof collectSheetFeatures>[number]['uses']>, index: number) => (
+    <FeatureUsesTracker name={name} uses={uses} onSet={onSetFeatureUses ? (used) => onSetFeatureUses(index, name, used) : undefined} />
+  );
 
   // Render character header
   const renderHeader = () => {
@@ -207,7 +224,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
                 {meta.flatMap((item, index) => (index === 0 ? [item] : [<span key={`dot-${index}`} aria-hidden="true">·</span>, item]))}
               </div>
             )}
-            {(onLevelUp || (onUndoLevelUp && (data.levelUps?.length ?? 0) > 0)) && (
+            {(onLevelUp || onRest || (onUndoLevelUp && (data.levelUps?.length ?? 0) > 0)) && (
               <div className="mt-2.5 flex flex-wrap gap-2">
                 {onLevelUp && (
                   <button type="button" onClick={onLevelUp} className={HEADER_BUTTON}>
@@ -220,6 +237,19 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
                     <Undo2 className="w-4 h-4" aria-hidden="true" />
                     <span>Undo last level-up</span>
                   </button>
+                )}
+                {/* The two rests side by side, on a phone a row of their own in two equal halves. */}
+                {onRest && (
+                  <div className="grid grid-cols-2 gap-2 max-sm:w-full">
+                    <button type="button" onClick={() => onRest('short')} className={`${HEADER_BUTTON} justify-center max-sm:w-full`}>
+                      <Hourglass className="w-4 h-4" aria-hidden="true" />
+                      <span>Short rest</span>
+                    </button>
+                    <button type="button" onClick={() => onRest('long')} className={`${HEADER_BUTTON} justify-center max-sm:w-full`}>
+                      <Moon className="w-4 h-4" aria-hidden="true" />
+                      <span>Long rest</span>
+                    </button>
+                  </div>
                 )}
               </div>
             )}
@@ -377,12 +407,21 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
             <h3 className={SHEET_BOX_HEADING}>Features &amp; Traits</h3>
             {features.length > 0 ? (
               <div className="space-y-2">
-                {features.map((feature, idx) => (
+                {features.map((feature, idx) => (feature.uses ? (
+                  // A feature with uses: its name and pips on one line, the text below.
+                  <div key={idx}>
+                    <div className="flex flex-wrap items-center justify-between gap-x-3">
+                      <strong className={SHEET_LABEL}><em>{feature.name}</em></strong>
+                      {renderUses(feature.name, feature.uses, idx)}
+                    </div>
+                    {feature.description && <p className="text-ink whitespace-pre-wrap">{feature.description}</p>}
+                  </div>
+                ) : (
                   <p key={idx} className="text-ink whitespace-pre-wrap">
                     <strong className={SHEET_LABEL}><em>{feature.name}{feature.description ? '.' : ''}</em></strong>
                     {feature.description && <> {feature.description}</>}
                   </p>
-                ))}
+                )))}
               </div>
             ) : (
               <p className="text-ink-muted">None recorded</p>
@@ -711,11 +750,18 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
           <ul className="space-y-2">
             {features.map((feature, idx) => (
               <li key={idx} className="flex items-start space-x-2">
-                <span className="text-accent-ink mt-1">•</span>
-                <div className="text-ink-secondary">
+                <span className={feature.uses && onSetFeatureUses ? 'text-accent-ink flex h-11 items-center' : 'text-accent-ink mt-1'}>•</span>
+                <div className={feature.uses ? 'min-w-0 flex-1 text-ink-secondary' : 'text-ink-secondary'}>
+                  {feature.uses ? (
+                    <div className="flex flex-wrap items-center justify-between gap-x-3">
+                      <span className="font-semibold">{feature.name}</span>
+                      {renderUses(feature.name, feature.uses, idx)}
+                    </div>
+                  ) : (
                   <span className={feature.description ? 'font-semibold' : undefined}>
                     {feature.name}
                   </span>
+                  )}
                   {feature.description && (
                     <p className="text-sm text-ink-secondary whitespace-pre-wrap mt-0.5">
                       {feature.description}

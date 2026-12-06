@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-06.
 /** A background's skill choice: what the import route and the campaign archive accept. */
 
-import { BackgroundDataSchema, CreateBackgroundSchema } from '../characterOptions';
+import { BackgroundDataSchema, CreateBackgroundSchema, FeatDataSchema } from '../characterOptions';
 import { CHARACTER_OPTION_IMPORT_SCHEMAS } from '../campaignImport';
 
 describe('BackgroundDataSchema skillChoices', () => {
@@ -39,5 +39,18 @@ describe('an archive background', () => {
     const data = { skillChoices: { count: 2, from: ['Insight', 'Perception'] } };
     expect(CHARACTER_OPTION_IMPORT_SCHEMAS.background.parse({ ...row, data }).data.skillChoices).toEqual(data.skillChoices);
     expect(CreateBackgroundSchema.parse({ name: 'Lamplighter', data }).data.skillChoices).toEqual(data.skillChoices);
+  });
+});
+
+describe('FeatDataSchema uses', () => {
+  it('keeps a count and its recharge, and an older feat without them parses as before', () => {
+    expect(FeatDataSchema.parse({ uses: { max: 3, recharge: 'long' } }).uses).toEqual({ max: 3, recharge: 'long' });
+    expect(CHARACTER_OPTION_IMPORT_SCHEMAS.feat.parse({ name: 'Sturdy', data: { prerequisite: 'Constitution 13' } }).data).toEqual({ prerequisite: 'Constitution 13' });
+  });
+
+  it('refuses no uses, too many, and an unknown recharge', () => {
+    for (const uses of [{ max: 0, recharge: 'long' }, { max: 100, recharge: 'long' }, { max: 1, recharge: 'weekly' }]) {
+      expect(FeatDataSchema.safeParse({ uses }).success).toBe(false);
+    }
   });
 });

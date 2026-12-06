@@ -10,7 +10,7 @@ import {
   sheetShortTextSchema as shortText,
   sheetLongTextSchema as longText,
 } from './sheetText';
-import { featureEntrySchema } from './featureEntry.schema';
+import { fifthEditionFeatureEntrySchema } from './featureEntry.schema';
 import { isExactAssetAddress } from '../../utils/asset-urls';
 import { alliesAndOrganizationsSchema } from './alliesAndOrganizations.schema';
 import {
@@ -501,7 +501,7 @@ export const fifthEditionCharacterDataSchema = z.object({
   // them, and a string is exactly what a feature with no description is. They
   // are read as a name with an empty description — never split up to invent one.
   // See utils/featureEntries.
-  featuresAndTraits: sheetList(featureEntrySchema).optional(),
+  featuresAndTraits: sheetList(fifthEditionFeatureEntrySchema).optional(),
   spellcasting: spellcastingSchema.optional(),
   appearance: appearanceSchema.optional(),
   personality: personalitySchema.optional(),

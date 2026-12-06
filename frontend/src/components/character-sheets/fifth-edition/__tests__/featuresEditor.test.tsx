@@ -215,3 +215,26 @@ describe('saving', () => {
     ]);
   });
 });
+
+describe("a feature's uses (Mistwarden, 2026-12-06)", () => {
+  it('are set by hand with their recharge, kept on save, and cleared with 0', async () => {
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    render(<FifthEditionCharacterEditor character={characterWith({ featuresAndTraits: ['Second Wind', { name: 'Rage', description: '', uses: { max: 2, used: 1, recharge: 'long' } }] })} onSave={onSave} onCancel={vi.fn()} />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Features' }));
+
+    expect(screen.getByLabelText('Feature 2 uses')).toHaveValue(2);
+    expect(screen.getByLabelText('Feature 1 recharge')).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Feature 1 uses'), { target: { value: '1' } });
+    fireEvent.blur(screen.getByLabelText('Feature 1 uses'));
+    fireEvent.change(screen.getByLabelText('Feature 1 recharge'), { target: { value: 'short' } });
+    fireEvent.change(screen.getByLabelText('Feature 2 uses'), { target: { value: '0' } });
+    fireEvent.blur(screen.getByLabelText('Feature 2 uses'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(onSave).toHaveBeenCalled());
+    expect((onSave.mock.calls[0][0] as Record<string, unknown>).featuresAndTraits).toEqual([
+      { name: 'Second Wind', description: '', uses: { max: 1, used: 0, recharge: 'short' } },
+      { name: 'Rage', description: '' },
+    ]);
+  });
+});
