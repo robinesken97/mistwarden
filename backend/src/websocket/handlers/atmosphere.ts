@@ -126,6 +126,8 @@ export function registerAtmosphereHandlers(io: Server, socket: AuthenticatedSock
           ? await controlNowPlaying(io, socket.campaignId, socket.userId, action as ControlAction, data.value)
           : { ok: false as const, message: 'Unknown atmosphere action' };
       if (!outcome.ok) socket.emit('error', { message: outcome.message });
+      // Done, with something for the GM to know: sent the way refusals are, so the page shows it.
+      else if ('notice' in outcome && outcome.notice) socket.emit('error', { message: outcome.notice });
     } catch (error) {
       logger.error('atmosphere.control failed', { err: error });
       socket.emit('error', { message: 'Failed to control atmosphere audio' });

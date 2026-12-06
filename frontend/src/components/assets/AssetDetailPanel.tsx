@@ -327,7 +327,7 @@ export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }:
               </h3>
               <div className="p-4 bg-parchment/50 border border-moss-green/20 rounded-lg space-y-4">
                 {/* Scope selector buttons */}
-                <div className="flex flex-wrap gap-2">
+                <div role="group" aria-label="Move to" className="flex flex-wrap gap-2">
                   {availableMoveScopes.map((scope) => (
                     <button
                       key={scope}
@@ -337,10 +337,9 @@ export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }:
                         setMoveError(null);
                         setMoveSuccess(false);
                       }}
-                      className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-sm font-medium transition-colors ${
-                        moveScope === scope
-                          ? 'bg-moss-green text-brand-text border-moss-green'
-                          : 'bg-paper-white text-stone-gray border-moss-green/30 hover:border-moss-green/60 hover:bg-moss-green/5'
+                      aria-pressed={moveScope === scope}
+                      className={`touch-target inline-flex min-h-8 items-center gap-2 rounded-full border px-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand ${
+                        moveScope === scope ? 'border-brand bg-brand/15 text-brand-ink' : 'border-ink-muted/30 text-ink-secondary hover:bg-ink/5'
                       }`}
                     >
                       {scopeIcon(scope)}

@@ -177,4 +177,20 @@ describe('putting a mood in force', () => {
       await prisma.campaign.delete({ where: { id: elsewhere.id } });
     }
   });
+
+  it('gives a GM a mood naming someone else\'s own playlist without its music, and tells them why', async () => {
+    // A player's own playlist, as a mood keeps naming it after the GM role moved on.
+    const theirs = await prisma.atmospherePlaylist.create({ data: { ownerUserId: userIds[1], name: 'Theirs' } });
+    const mood = await prisma.atmosphereMood.create({ data: { campaignId, name: 'Borrowed', hue: '#445566', effect: 'snow', playlistId: theirs.id } });
+    try {
+      const told = waitForEvent<{ message: string }>(gm, 'error');
+      const { state, effect } = await activate(mood.id);
+      expect(state).toMatchObject({ mood: { id: mood.id, hue: '#445566' }, assetId: null });
+      expect(effect).toBe('snow');
+      expect((await told).message).toBe('Borrowed is in force without its music: its playlist is another GM\'s own.');
+    } finally {
+      await prisma.atmosphereMood.delete({ where: { id: mood.id } });
+      await prisma.atmospherePlaylist.delete({ where: { id: theirs.id } });
+    }
+  });
 });

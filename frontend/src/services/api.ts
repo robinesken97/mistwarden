@@ -733,6 +733,31 @@ class ApiClient {
     await this.client.delete(`/api/campaigns/${campaignId}/playlists/${playlistId}`);
   }
 
+  // Mistwarden: the user's own playlists, kept in the Dashboard and played in every campaign they run.
+  async listOwnPlaylists(): Promise<{ playlists: import('@/types').AtmospherePlaylist[] }> {
+    const response = await this.client.get('/api/playlists');
+    return response.data;
+  }
+
+  async createOwnPlaylist(
+    body: { name: string; shuffle?: boolean; tracks: Array<{ assetId: string; durationSeconds?: number | null }> }
+  ): Promise<{ playlist: import('@/types').AtmospherePlaylist }> {
+    const response = await this.client.post('/api/playlists', body);
+    return response.data;
+  }
+
+  async updateOwnPlaylist(
+    playlistId: string,
+    body: { name?: string; shuffle?: boolean; tracks?: Array<{ assetId: string; durationSeconds?: number | null }> }
+  ): Promise<{ playlist: import('@/types').AtmospherePlaylist }> {
+    const response = await this.client.patch(`/api/playlists/${playlistId}`, body);
+    return response.data;
+  }
+
+  async deleteOwnPlaylist(playlistId: string): Promise<void> {
+    await this.client.delete(`/api/playlists/${playlistId}`);
+  }
+
   // Mistwarden, 2026-12-05: the Atmosphere panel's moods (GM only).
   async listMoods(campaignId: string): Promise<{ moods: import('@/types').AtmosphereMood[] }> {
     const response = await this.client.get(`/api/campaigns/${campaignId}/moods`);

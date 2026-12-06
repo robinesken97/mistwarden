@@ -12,6 +12,7 @@ import { GAME_SYSTEM_OPTIONS, gameSystemName, playedGameSystem } from '@/constan
 import { SHEET_NAME_MAX } from '@/constants/sheetLimits';
 import api from '@/services/api';
 import Button from '@/components/ui/Button';
+import { RADIO_MARK } from '@/components/ui/CheckChip';
 import { apiErrorMessage, apiValidationIssues, errorMessage, errorSummary } from '@/utils/errors';
 
 /** Set when the character was made and publishing it as a template was not. */
@@ -400,7 +401,7 @@ export default function NewCharacterModal({
                       {getTemplateOptions().map((template) => (
                         <label
                           key={template.value}
-                          className={`flex items-start p-4 rounded-lg border-2 cursor-pointer transition-all ${
+                          className={`group/mark flex items-start p-4 rounded-lg border-2 cursor-pointer transition-all ${
                             selectedTemplate === template.value
                               ? 'border-moss-green bg-moss-green/5'
                               : 'border-ink/10 hover:border-moss-green/50'
@@ -413,8 +414,9 @@ export default function NewCharacterModal({
                             checked={selectedTemplate === template.value}
                             onChange={(e) => setSelectedTemplate(e.target.value)}
                             disabled={loading}
-                            className="mt-1 mr-3"
+                            className="sr-only"
                           />
+                          <span aria-hidden="true" className={`mt-1 mr-3 ${RADIO_MARK}`} />
                           <div className="flex-1">
                             <div className="flex items-center gap-2">
                               <span className="font-semibold text-ink">

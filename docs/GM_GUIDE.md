@@ -87,7 +87,7 @@ To invite a player to your campaign:
 
 *Screenshot pending — Invite player flow.*
 
-**About that checkbox.** It's off by default, and the invitation reaches them either way — the dashboard is what they actually accept from. Tick it only when a nudge in their inbox is genuinely useful; if they're sitting across the table from you, it isn't. If your instance has no mail server set up the option is greyed out and says so, rather than pretending to send something.
+**About that switch.** It's off by default, and the invitation reaches them either way — the dashboard is what they actually accept from. Tick it only when a nudge in their inbox is genuinely useful; if they're sitting across the table from you, it isn't. If your instance has no mail server set up the option is greyed out and says so, rather than pretending to send something.
 
 The email's subject line names your instance and nothing else ("You have a new campaign invitation on Mistwarden"); the campaign's name, its description and your display name are in the body. Each GM can have the instance send 20 invitation emails an hour. Past that, **Send Invitation** with the box ticked says so and how many minutes to wait; untick the box and the invitation goes through at once, without the email.
 
@@ -213,7 +213,7 @@ A map made before version 1.5.1 may be larger than this. It still opens, and Edi
 
 ### Hex grids and the grid offset
 
-Under **Grid Settings** in From a map picture and Edit scene, **Grid Type** picks **Squares**, **Hexes, point up** (rows of hexes, every other row moved half a hex right) or **Hexes, flat top** (columns of hexes, every other column moved half a hex down). On a hex map:
+Under **Grid Settings** in From a map picture and Edit scene, **Grid Type** picks **Squares**, **Pointy hex** (hexes point up: rows of hexes, every other row moved half a hex right) or **Flat hex** (hexes flat on top: columns of hexes, every other column moved half a hex down). On a hex map:
 
 - **Grid Size** is the distance between the centres of two neighbouring hexes, in map pixels. The map's size in pixels stays **Width** × **Grid Size** by **Height** × **Grid Size**, so the picture, walls, doors, lights, drawings and fog stay where they are when you switch.
 - A token stands on one hex, whatever its size; a large creature is drawn around that hex's centre. A hex counts as on the map when its centre lies inside the picture. When you switch the grid type, or change the grid size or offset, every token moves to the cell nearest where it stood on the picture, and a rider stays on its mount. A token can land up to about half a cell away, and switching to hexes and back can leave it one square off where it started. A token whose hex is no longer on the map after a change of width or height moves to the nearest one.
@@ -1882,6 +1882,8 @@ Upload audio files to your Asset Library (type: **Audio**; MP3, Ogg or WAV, an O
 
 **Playlists.** Under **Music**, **New playlist from your audio** opens a window: give the playlist a name, tick the tracks to put in, and order them with the arrows. The play button on a playlist's row starts it from its first track; the same button pauses and resumes it while it plays. **⋯** on the row edits or deletes it. Editing the playlist that is playing keeps its track playing and goes on in the new order; deleting it stops the music. A playlist plays round: after its last track it starts again from the first.
 
+**Your own playlists.** A playlist you make on the Dashboard under **Your Playlists** is yours, not a campaign's: it plays in every campaign where you are the GM, and edits reach all of them. In the Atmosphere panel it is listed under the campaign's playlists, under **Yours, in every campaign**, with the same play button and **⋯** (edit, or delete it from every campaign). It takes your own audio and the global library's, never a campaign's (that would play in no other campaign). Editing it on the Dashboard while it plays at one or more tables keeps their track playing in the new order; deleting it, or every track of it, stops the music there; deleting one of its files from the Library takes it out at every table playing it. It is never in a campaign export, and a mood naming it is exported without a playlist. Only you can play it: a GM you hand a campaign to gets a mood that names it without its music (see Moods).
+
 **Which tracks you can play.** The window lists your own audio, anything in the global library, and audio uploaded to this campaign. Audio belonging to a *different* campaign is not offered, even one you play in, because it belongs to that table. If your administrator imported the optional starter music pack ([DEPLOYMENT.md](DEPLOYMENT.md#optional-starter-music-pack)), its tracks are in the global library, tagged `starter-music` and the mood they belong to, each with its licence credit in its description; the import can also give a campaign one playlist per mood and set each on the mood of the same name, unless you picked a playlist for that mood yourself. Deleting an audio file from the Library also takes it out of every playlist that had it.
 
 **The table goes on without you.** The server keeps what is playing and moves to the next track when the current one ends on any player's screen, so you can close your tab, or your laptop can sleep, and the music goes on. A sound that does not loop ends in quiet.
@@ -1906,7 +1908,8 @@ A mood sets the map's tint, the weather and the music in one tap. Every campaign
 
 - **Tap a mood** to put it in force for the whole table. Its tile shows **Active**, the players' map takes its tint and weather, and its playlist starts from the first track. A mood without a playlist leaves the music as it is; a mood whose playlist is already playing lets it play on where it is.
 - **Tap the active mood again** to end its tint. The weather and the music stay until you change them.
-- **New mood** (the dashed tile) opens a window: a name, a tint (pick a colour or type it as `#RRGGBB`), the weather, and a playlist from those under **Music**, or none.
+- **New mood** (the dashed tile) opens a window: a name, a tint (pick a colour or type it as `#RRGGBB`), the weather, and a playlist from those under **Music** (the campaign's, and **Yours, in every campaign**), or none.
+- A mood naming another GM's own playlist (left from before the campaign was handed to you) puts its tint and weather in force without music, and says so; pick a playlist of your own or the campaign's to give it music.
 - **Edit** turns the tiles into doors: tap one to change it or delete it, then **Done**. Changing the tint of the mood in force changes the map at once; deleting it ends its tint. Deleting a playlist leaves the moods that used it without music.
 
 The small icons on a tile show its weather and, with a note, that it has a playlist. The **Now playing** card names the mood in force.

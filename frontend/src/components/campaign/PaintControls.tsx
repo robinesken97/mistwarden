@@ -130,6 +130,10 @@ const toolButton = (on: boolean) =>
 
 const DISABLED = 'disabled:opacity-40 disabled:cursor-not-allowed';
 
+/** A yes/no or one-of choice as a pill in the panel's colours: a label round a hidden box, the dot filled while on (as ui/CheckChip.tsx). */
+const CHECK_PILL = 'touch-target group inline-flex items-center gap-2 h-8 px-3 rounded-full border text-xs cursor-pointer select-none bg-stone-700/60 text-stone-300 border-stone-600/50 hover:bg-stone-700 has-[:checked]:bg-amber-400/30 has-[:checked]:text-amber-100 has-[:checked]:border-amber-400/70 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-1 has-[:focus-visible]:outline-amber-400';
+const PILL_DOT = <span aria-hidden="true" className="size-2 shrink-0 rounded-full border border-current group-has-[:checked]:bg-current" />;
+
 const actionButton = 'touch-target inline-flex items-center justify-center gap-1 px-2 h-8 rounded border text-xs bg-stone-700/60 text-stone-300 border-stone-600/50 hover:bg-stone-700 disabled:opacity-40 disabled:cursor-not-allowed';
 
 export default function PaintControls({ settings, onSettingsChange, canUndo, canRedo, onUndo, onRedo, unsaved, onSave, saving, onDownload, signedOut = false, onClose, selection }: PaintControlsProps) {
@@ -229,8 +233,9 @@ export default function PaintControls({ settings, onSettingsChange, canUndo, can
           <button type="button" onClick={() => onSettingsChange({ turn: nextTurn(settings.turn) })} className={actionButton}>
             {turnLabel(settings.turn)}
           </button>
-          <label className="touch-target flex items-center gap-2 text-xs cursor-pointer select-none">
-            <input type="checkbox" checked={settings.stampSnap} onChange={(e) => onSettingsChange({ stampSnap: e.target.checked })} className="accent-amber-400" />
+          <label className={CHECK_PILL}>
+            <input type="checkbox" checked={settings.stampSnap} onChange={(e) => onSettingsChange({ stampSnap: e.target.checked })} className="sr-only" />
+            {PILL_DOT}
             Snap to grid
           </label>
         </div>
@@ -341,32 +346,37 @@ export default function PaintControls({ settings, onSettingsChange, canUndo, can
       {(settings.tool === 'rect' || settings.tool === 'ellipse' || settings.tool === 'polygon') && (
         <fieldset className="flex flex-col gap-0.5">
           <legend className="text-xs text-stone-400 mb-0.5">Shape</legend>
-          {STYLES.map(({ style, label }) => (
-            <label key={style} className="touch-target flex items-center gap-2 text-xs cursor-pointer select-none">
-              <input
-                type="radio"
-                name="paint-shape-style"
-                checked={settings.style === style}
-                onChange={() => onSettingsChange({ style })}
-                className="accent-amber-400"
-              />
-              {label}
-            </label>
-          ))}
+          <div className="flex flex-wrap gap-1">
+            {STYLES.map(({ style, label }) => (
+              <label key={style} className={CHECK_PILL}>
+                <input
+                  type="radio"
+                  name="paint-shape-style"
+                  checked={settings.style === style}
+                  onChange={() => onSettingsChange({ style })}
+                  className="sr-only"
+                />
+                {PILL_DOT}
+                {label}
+              </label>
+            ))}
+          </div>
           <p className="text-xs text-stone-400">An outline is in the colour; Outline and fill fills with the second colour.</p>
         </fieldset>
       )}
 
       {(settings.tool === 'line' || settings.tool === 'rect' || settings.tool === 'ellipse' || settings.tool === 'polygon' || settings.tool === 'curve') && (
-        <div className="flex flex-col gap-0.5">
+        <div className="flex flex-wrap gap-1">
           {settings.tool === 'line' && (
-            <label className="touch-target flex items-center gap-2 text-xs cursor-pointer select-none">
-              <input type="checkbox" checked={settings.straight} onChange={(e) => onSettingsChange({ straight: e.target.checked })} className="accent-amber-400" />
+            <label className={CHECK_PILL}>
+              <input type="checkbox" checked={settings.straight} onChange={(e) => onSettingsChange({ straight: e.target.checked })} className="sr-only" />
+              {PILL_DOT}
               15 degree steps
             </label>
           )}
-          <label className="touch-target flex items-center gap-2 text-xs cursor-pointer select-none">
-            <input type="checkbox" checked={settings.snap} onChange={(e) => onSettingsChange({ snap: e.target.checked })} className="accent-amber-400" />
+          <label className={CHECK_PILL}>
+            <input type="checkbox" checked={settings.snap} onChange={(e) => onSettingsChange({ snap: e.target.checked })} className="sr-only" />
+            {PILL_DOT}
             Snap to grid
           </label>
         </div>

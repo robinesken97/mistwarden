@@ -35,8 +35,11 @@ export const squareButton = (on: boolean) => cn(
 /** A header's text button. */
 export const HEADER_BUTTON = 'inline-flex min-h-11 shrink-0 items-center justify-center rounded-ui px-3 text-sm font-semibold transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-40 disabled:cursor-not-allowed';
 
-/** A box that reads as a chip: the label 44 pixels tall, its box ticked inside it. */
-export const CHIP = 'inline-flex min-h-11 cursor-pointer select-none items-center gap-2 rounded-full border border-ink/15 bg-paper px-3.5 text-sm text-ink has-[:checked]:border-brand has-[:checked]:bg-brand/15 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand';
+/** A chip 44 pixels tall: a label around a hidden box or radio (CHIP_DOT shows it), or a button. */
+export const CHIP = 'group inline-flex min-h-11 cursor-pointer select-none items-center gap-2 rounded-full border border-ink/15 bg-paper px-3.5 text-sm text-ink has-[:checked]:border-brand has-[:checked]:bg-brand/15 has-[:checked]:text-brand-ink has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand';
+
+/** The dot in a CHIP label, filled while its hidden box is ticked (as ui/CheckChip.tsx). */
+export const CHIP_DOT = 'size-2 shrink-0 rounded-full border border-current group-has-[:checked]:bg-current';
 
 export interface ToolStripProps {
   /** The region's name. */

@@ -58,7 +58,7 @@ describe('Edit Map grid', () => {
   it('sends a hex grid, and has no diagonal rule or detected squares for it', async () => {
     render(<EditMapModal isOpen map={map} campaignId="c" onClose={vi.fn()} onUpdated={vi.fn()} />);
     expect(screen.getByText('Diagonal Movement')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Hexes, point up' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Pointy hex' }));
     expect(screen.queryByText('Diagonal Movement')).not.toBeInTheDocument();
     fireEvent.click(screen.getByText('Pick Map Image'));
     await waitFor(() => expect(screen.queryByText('Analysing…')).not.toBeInTheDocument());

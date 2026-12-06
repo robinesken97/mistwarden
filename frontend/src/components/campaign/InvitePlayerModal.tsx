@@ -15,7 +15,8 @@ import { api } from '@/services/api';
 import { useServerConfigQuery } from '@/hooks/queries';
 import { useToast } from '@/contexts/ToastContext';
 import type { InvitableUser } from '@/types';
-import { Button, Modal, Field, Input } from '@/components/ui';
+import { Button, CheckChip, Modal, Field, Input } from '@/components/ui';
+import { RADIO_MARK } from '@/components/ui/CheckChip';
 import { apiErrorMessage, errorSummary } from '@/utils/errors';
 import { INVITE_SEARCH_MIN_LENGTH, INVITE_SEARCH_MAX_RESULTS } from '@/constants/inviteSearchLimits';
 
@@ -195,7 +196,7 @@ export default function InvitePlayerModal({
             {users.map((user) => (
               <label
                 key={user.id}
-                className={`flex items-center gap-3 p-2 rounded-lg cursor-pointer border ${
+                className={`group/mark flex items-center gap-3 p-2 rounded-lg cursor-pointer border ${
                   selectedUserId === user.id
                     ? 'border-brand-ink/50 bg-moss-green/10'
                     : 'border-transparent hover:bg-moss-green/5'
@@ -209,8 +210,9 @@ export default function InvitePlayerModal({
                   checked={selectedUserId === user.id}
                   onChange={() => { setSelectedUserId(user.id); setError(''); }}
                   disabled={sending}
-                  className="w-4 h-4 text-brand-ink focus:ring-moss-green/50"
+                  className="sr-only"
                 />
+                <span aria-hidden="true" className={RADIO_MARK} />
                 {/* The picture is how two people with the same name are told apart. */}
                 {user.avatarUrl ? (
                   <img src={user.avatarUrl} alt="" className="w-8 h-8 rounded-full object-cover" />
@@ -248,29 +250,21 @@ export default function InvitePlayerModal({
             regardless, so most of the time telling them yourself is enough.
             Note the label cannot name their email address — the invitable-users
             endpoint withholds addresses so a GM cannot harvest them. */}
-        <label
-          className={`flex items-start gap-3 ${
-            emailAvailable ? 'cursor-pointer' : 'cursor-not-allowed opacity-70'
-          }`}
-        >
-          <div className="mt-0.5">
-            <input
-              type="checkbox"
-              checked={sendEmail && emailAvailable}
-              onChange={(e) => setSendEmail(e.target.checked)}
-              disabled={sending || !emailAvailable}
-              className="w-4 h-4 rounded-sm border-moss-green/30 text-brand-ink focus:ring-moss-green/50"
-            />
-          </div>
-          <div>
-            <span className="text-sm text-ink">Also email them an invitation</span>
-            <p className="text-xs text-warm-gray mt-0.5">
-              {emailAvailable
-                ? "They'll see the invitation on their dashboard either way."
-                : 'Email is not set up on this server, so only the dashboard invitation will appear.'}
-            </p>
-          </div>
-        </label>
+        <div>
+          <CheckChip
+            checked={sendEmail && emailAvailable}
+            onChange={(e) => setSendEmail(e.target.checked)}
+            disabled={sending || !emailAvailable}
+            aria-describedby="invite-email-hint"
+          >
+            Also email them an invitation
+          </CheckChip>
+          <p id="invite-email-hint" className="text-xs text-warm-gray mt-1">
+            {emailAvailable
+              ? "They'll see the invitation on their dashboard either way."
+              : 'Email is not set up on this server, so only the dashboard invitation will appear.'}
+          </p>
+        </div>
       </div>
     </Modal>
   );

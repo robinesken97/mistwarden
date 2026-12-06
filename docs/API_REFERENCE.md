@@ -648,6 +648,19 @@ What the web client sends over the socket, for a script or the MCP bridge that h
 | `POST /api/campaigns/:campaignId/initiative/roll` | `{ tokenId, mapId, expression? }` | the GM's `initiative.roll` | `200 { value, rolled, state }`; the server rolls from the sheet or stat block, `expression` only when neither applies; a token not in the order joins it |
 | `PUT /api/campaigns/:campaignId/initiative/order` | `{ tokenIds }` | `initiative.reorder` | `200 { state }`; combatants left out keep their places after those named |
 
+### Your own playlists
+
+A user's own playlists, kept in the Dashboard and played by reference in every campaign where that user is the GM (`atmosphere.control` `{ action: 'play', playlistId }`, or a mood naming one). Each is its owner's alone: anyone else gets `404`. Writes share the table-action limit.
+
+| Route | Body | Answers |
+|-------|------|---------|
+| `GET /api/playlists` | | `200 { playlists }`, the caller's own, each with its tracks in order |
+| `POST /api/playlists` | `{ name, shuffle?, tracks: [{ assetId, durationSeconds? }] }` | `201 { playlist }`; a track must be the caller's own upload or global audio (`400` for a campaign's or someone else's); at most 100 playlists and 200 tracks |
+| `PATCH /api/playlists/:playlistId` | any of `name`, `shuffle`, `tracks` | `200 { playlist }`; every campaign playing it keeps its track and takes the new order, and goes quiet when no track is left |
+| `DELETE /api/playlists/:playlistId` | | `204`; every campaign playing it goes quiet; a mood naming it keeps its tint and weather |
+
+The campaign routes (`/api/campaigns/:campaignId/playlists…`) list and change only the campaign's own; a mood (`POST`/`PATCH …/moods`) may name the GM's own. A campaign export leaves a user's playlists out and writes a mood's link to one as none.
+
 ---
 
 ## Token Template Endpoints

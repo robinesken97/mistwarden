@@ -92,6 +92,7 @@ import { SHEET_BOX, SHEET_BOX_HEADING, SHEET_BOX_TITLE, sheetAccentVariables } f
 import { ItemPicker, RefreshLibraryLists, SpellPicker } from './components/LibraryPicker';
 import { LinkedItem, LinkedSpell } from './components/LibraryLink';
 import { appliedItem, appliedSpell, withLibraryItem, withLibrarySpell } from '@/utils/libraryRows';
+import { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
 
 /**
  * The sheet as this editor holds it.
@@ -2251,7 +2252,7 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
           Six levels, and each one carries every level below it. A long rest with food
           and drink removes one.
         </p>
-        <div className="flex flex-wrap gap-2 mb-3">
+        <div className={`grid grid-cols-[1.5fr_repeat(6,1fr)] mb-3 ${SEGMENT_TRACK}`}>
           {[0, 1, 2, 3, 4, 5, 6].map((level) => {
             const active = exhaustion === level;
             return (
@@ -2260,13 +2261,13 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
                 onClick={() => updateField('exhaustionLevel', level)}
                 aria-label={level === 0 ? 'No exhaustion' : `Exhaustion level ${level}`}
                 aria-pressed={active}
-                className={`touch-target px-3 py-1 rounded-ui border text-sm transition-all ${
+                className={`touch-hit ${SEGMENT_BUTTON} ${
                   !active
-                    ? 'bg-paper text-ink-secondary border-ink/20 hover:bg-ink/10'
+                    ? SEGMENT_OFF
                     : level === 0
-                      ? 'bg-accent text-accent-text border-accent font-semibold'
+                      ? SEGMENT_ON
                       // A level of exhaustion in the danger colour, as the sheet shows it.
-                      : 'bg-danger/15 text-danger-ink border-danger font-semibold'
+                      : 'bg-danger/20 font-semibold text-danger-ink ring-1 ring-inset ring-danger/50 shadow-[0_1px_2px_rgb(0_0_0/0.25)]'
                 }`}
               >
                 {level === 0 ? 'None' : level}
@@ -2407,8 +2408,8 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
                         }
                         className={`px-2 py-0.5 text-xs rounded-full border capitalize transition-colors ${ADD_BUTTON_OFF} ${
                           on
-                            ? 'bg-accent border-accent text-accent-text'
-                            : 'bg-paper border-ink/20 text-ink-secondary hover:border-accent'
+                            ? 'border-brand bg-brand/15 text-brand-ink'
+                            : 'border-ink-muted/30 text-ink-secondary hover:bg-ink/5'
                         }`}
                       >
                         {property}
