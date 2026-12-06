@@ -157,13 +157,15 @@ export function Stepper({ label, value, min, max, onChange, note }: {
 function Stat({ label, icon: Icon, before, value, note, dim = false, className }: {
   label: string; icon?: LucideIcon; before?: React.ReactNode; value: React.ReactNode; note?: React.ReactNode; dim?: boolean; className?: string;
 }) {
+  // Three-digit pairs ("100 → 112") would overflow a phone tile at full size.
+  const long = `${typeof before === 'object' ? '' : before ?? ''}${typeof value === 'object' ? '' : value}`.length > 5;
   return (
-    <div className={cn(CARD, 'flex h-[6.875rem] min-w-0 flex-col justify-between px-u16 py-[0.875rem]', dim && 'opacity-55', className)}>
-      <div className={cn(CAP, 'flex min-w-0 items-center gap-1')}>{Icon && <Icon className={LABEL_ICON} aria-hidden="true" />}<span className="truncate">{label}</span></div>
-      <div className="whitespace-nowrap font-heading text-[1.875rem] font-bold leading-none text-ink">
+    <div className={cn(CARD, 'flex h-[6.875rem] min-w-0 flex-col items-center justify-between px-u16 py-[0.875rem] text-center', dim && 'opacity-55', className)}>
+      <div className={cn(CAP, 'flex min-w-0 max-w-full items-center justify-center gap-1')}>{Icon && <Icon className={LABEL_ICON} aria-hidden="true" />}<span className="truncate">{label}</span></div>
+      <div className={cn('whitespace-nowrap font-heading font-bold leading-none text-ink', long ? 'text-[1.625rem]' : 'text-[2.0625rem]')}>
         {before !== undefined && <>{before}<span className="mx-[0.375rem] font-normal text-ink-muted">→</span></>}{value}
       </div>
-      {note && <div className="truncate text-[0.8125rem] leading-[1.125rem] text-ink-muted">{note}</div>}
+      {note && <div className="max-w-full truncate text-[0.8125rem] leading-[1.125rem] text-ink-muted">{note}</div>}
     </div>
   );
 }
