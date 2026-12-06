@@ -150,6 +150,9 @@ model User {
   spellTemplates      SpellTemplate[]        @relation("SpellTemplateAuthor")
   classTemplates      ClassTemplate[]        @relation("ClassTemplateAuthor")
   subclassTemplates   SubclassTemplate[]     @relation("SubclassTemplateAuthor")
+  speciesTemplates    SpeciesTemplate[]      @relation("SpeciesTemplateAuthor")
+  backgroundTemplates BackgroundTemplate[]   @relation("BackgroundTemplateAuthor")
+  featTemplates       FeatTemplate[]         @relation("FeatTemplateAuthor")
   itemTemplates       ItemTemplate[]         @relation("ItemTemplateAuthor")
   personalNotes       PersonalNote[]
   diceMacros          DiceMacro[]
@@ -286,6 +289,9 @@ model Campaign {
   spellTemplates     SpellTemplate[]
   classTemplates     ClassTemplate[]
   subclassTemplates  SubclassTemplate[]
+  speciesTemplates   SpeciesTemplate[]
+  backgroundTemplates BackgroundTemplate[]
+  featTemplates      FeatTemplate[]
   itemTemplates      ItemTemplate[]
   tokenTemplates     TokenTemplate[]
   personalNotes      PersonalNote[]
@@ -1300,4 +1306,86 @@ model AtmosphereMood {
   @@index([campaignId])
   @@index([ownerUserId])
   @@index([playlistId])
+}
+
+// ============================================
+// CHARACTER OPTIONS (added for Mistwarden on 2026-12-06)
+// ============================================
+
+/// A species with its subspecies, for the character builder.
+/// Scoped as ClassTemplate (Mistwarden, 2026-12-06): numbers and names in
+/// `data` (validators/characterOptions.ts), texts in description and featureTexts.
+model SpeciesTemplate {
+  id           String      @id @default(uuid())
+  name         String
+  /// "srd" for the seeded ones, "custom:<tag>" for one imported from a book, "custom" for every other
+  source       String      @default("custom")
+  gameSystem   GameSystem?
+  campaignId   String?
+  campaign     Campaign?   @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  createdById  String?
+  createdBy    User?       @relation("SpeciesTemplateAuthor", fields: [createdById], references: [id], onDelete: SetNull)
+  data         Json
+  description  String      @default("")
+  /// Trait or feature name to its text
+  featureTexts Json        @default("{}")
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  @@index([campaignId])
+  @@index([source])
+  @@index([name])
+  @@index([createdById])
+}
+
+/// A background, for the character builder.
+/// Scoped as ClassTemplate (Mistwarden, 2026-12-06): numbers and names in
+/// `data` (validators/characterOptions.ts), texts in description and featureTexts.
+model BackgroundTemplate {
+  id           String      @id @default(uuid())
+  name         String
+  /// "srd" for the seeded ones, "custom:<tag>" for one imported from a book, "custom" for every other
+  source       String      @default("custom")
+  gameSystem   GameSystem?
+  campaignId   String?
+  campaign     Campaign?   @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  createdById  String?
+  createdBy    User?       @relation("BackgroundTemplateAuthor", fields: [createdById], references: [id], onDelete: SetNull)
+  data         Json
+  description  String      @default("")
+  /// Trait or feature name to its text
+  featureTexts Json        @default("{}")
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  @@index([campaignId])
+  @@index([source])
+  @@index([name])
+  @@index([createdById])
+}
+
+/// A feat, for the character builder and the level-up.
+/// Scoped as ClassTemplate (Mistwarden, 2026-12-06): numbers and names in
+/// `data` (validators/characterOptions.ts), texts in description and featureTexts.
+model FeatTemplate {
+  id           String      @id @default(uuid())
+  name         String
+  /// "srd" for the seeded ones, "custom:<tag>" for one imported from a book, "custom" for every other
+  source       String      @default("custom")
+  gameSystem   GameSystem?
+  campaignId   String?
+  campaign     Campaign?   @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  createdById  String?
+  createdBy    User?       @relation("FeatTemplateAuthor", fields: [createdById], references: [id], onDelete: SetNull)
+  data         Json
+  description  String      @default("")
+  /// Trait or feature name to its text
+  featureTexts Json        @default("{}")
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  @@index([campaignId])
+  @@index([source])
+  @@index([name])
+  @@index([createdById])
 }

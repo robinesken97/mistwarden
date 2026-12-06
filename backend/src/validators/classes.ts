@@ -31,6 +31,7 @@ const ability = z.enum(ABILITIES);
 const featureName = z.string().trim().min(1).max(CLASS_LIMITS.maxFeatureNameLength);
 const level = z.number().int().min(1).max(20);
 const count = z.number().int().min(0).max(30);
+const proficiencyText = z.string().trim().max(300);
 
 const classLevelSchema = z.object({
   /** As the class table names them; "Ability Score Improvement" marks an ASI level. */
@@ -54,6 +55,12 @@ export const ClassProgressionSchema = z.object({
   subclassLevel: level,
   /** Levels 1 to 20, in order. */
   levels: z.array(classLevelSchema).length(20),
+  /** For the character builder (stage 3): the skills a new character picks from; an empty list is any skill. */
+  skillChoices: z.object({ count: z.number().int().min(0).max(18), from: z.array(z.string().trim().min(1).max(40)).max(18) }).optional(),
+  /** As the class prints them: "Light armor, medium armor, shields". */
+  proficiencies: z.object({ armor: proficiencyText, weapons: proficiencyText, tools: proficiencyText }).partial().optional(),
+  /** Starting equipment, one entry per line: its options as written ("a greataxe", "any martial melee weapon"), one for a fixed line. */
+  startingEquipment: z.array(z.array(z.string().trim().min(1).max(200)).min(1).max(4)).max(12).optional(),
 });
 
 export const SubclassProgressionSchema = z.object({

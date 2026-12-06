@@ -1,0 +1,145 @@
+{
+ "_source": "Material from the System Reference Document 5.1 (SRD 5.1), licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/legalcode); GAME_CONTENT_NOTICES.md gives the attribution in full. As Open5e's v1 API served it on 2026-12-06 (https://api.open5e.com/v1/races|backgrounds|feats/?document__slug=wotc-srd), some texts cut short. \"Made-up Elf\" is made up, standing for the other publishers' subspecies Open5e lists under the SRD species.",
+ "races": [
+  {
+   "name": "Elf",
+   "desc": "## Elf Traits\nYour elf character has a variety of natural abilities, the result of thousands of years of elven refinement.",
+   "asi": [
+    {
+     "attributes": [
+      "Dexterity"
+     ],
+     "value": 2
+    }
+   ],
+   "age": "**_Age._** Although elves reach physical maturity at about t",
+   "alignment": "**_Alignment._** Elves love freedom, variety, and self- expr",
+   "size": "**_Size._** Elves range from under 5 to over 6 feet tall and have slender builds. Your size is Medium.",
+   "size_raw": "Medium",
+   "speed": {
+    "walk": 30
+   },
+   "languages": "**_Languages._** You can speak, read, and write Common and Elvish. Elvish is fluid, with subtle intonations and intricate grammar. Elven literature is rich and varied, and their songs and poems are famous among other races. Many bards learn their language so they can add Elvish ballads to their repertoires.",
+   "vision": "**_Darkvision._** Accustomed to twilit forests and the night sky, you have superior vision in dark and dim conditions. You can see in dim light within 60 feet of you as if it were bright light, and in darkness as if it were dim light. You can't discern color in darkness, only shades of gray.",
+   "traits": "**_Keen Senses._** You have proficiency in the Perception skill.\n\n**_Fey Ancestry._** You have advantage on saving throws against being charmed, and magic can't put you to sleep.\n\n**_Trance._** Elves don't need to sleep. Instead, they meditate deeply, remaining semiconscious, for 4 hours a day. (The Common word for such meditation is “trance.”) While meditating, you can dream after a fashion; such dreams are actually mental exercises that have become reflexive through years of practice.\nAfter resting in this way, you gain the same benefit that a human does from 8 hours of sleep.",
+   "subraces": [
+    {
+     "name": "High Elf",
+     "desc": "As a high elf, you have a keen mind and a mastery of at least the basics of magic. In many fantasy gaming worlds, there are two kinds of high elves. One type is haughty and reclusive, believing themselves to be superior to non-elves and even other elves. The other type is more common and more friendly, and often encountered among humans and other races.",
+     "traits": "**_Elf Weapon Training._** You have proficiency with the longsword, shortsword, shortbow, and longbow.\n\n**_Cantrip._** You know one cantrip of your choice from the wizard spell list. Intelligence is your spellcasting ability for it.\n\n**_Extra Language._** You can speak, read, and write one extra language of your choice.",
+     "asi": [
+      {
+       "attributes": [
+        "Intelligence"
+       ],
+       "value": 1
+      }
+     ],
+     "document__slug": "wotc-srd"
+    },
+    {
+     "name": "Made-up Elf",
+     "desc": "Stands for the other publishers' subspecies Open5e lists.",
+     "traits": "**_Made Up._** Not the SRD.",
+     "asi": [
+      {
+       "attributes": [
+        "Wisdom"
+       ],
+       "value": 1
+      }
+     ],
+     "document__slug": "other-publisher"
+    }
+   ]
+  },
+  {
+   "name": "Half-Elf",
+   "desc": "## Half-Elf Traits\nYour half-elf character has some qualities in common with elves and some that are unique to half-elves.",
+   "asi": [
+    {
+     "attributes": [
+      "Charisma"
+     ],
+     "value": 2
+    },
+    {
+     "attributes": [
+      "Other"
+     ],
+     "value": 1
+    },
+    {
+     "attributes": [
+      "Other"
+     ],
+     "value": 1
+    }
+   ],
+   "age": "**_Age._** Half-elves mature at the same rate humans do and ",
+   "alignment": "**_Alignment._** Half-elves share the chaotic bent of their ",
+   "size": "**_Size._** Half-elves are about the same size as humans, ranging from 5 to 6 feet tall. Your size is Medium.",
+   "size_raw": "Medium",
+   "speed": {
+    "walk": 30
+   },
+   "languages": "**_Languages._** You can speak, read, and write Common, Elvish, and one extra language of your choice.",
+   "vision": "**_Darkvision._** Thanks to your elf blood, you have superior vision in dark and dim conditions. You can see in dim light within 60 feet of you as if it were bright light, and in darkness as if it were dim light. You can't discern color in darkness, only shades of gray.",
+   "traits": "**_Fey Ancestry._** You have advantage on saving throws against being charmed, and magic can't put you to sleep.\n\n**_Skill Versatility._** You gain proficiency in two skills of your choice.",
+   "subraces": []
+  },
+  {
+   "name": "Dragonborn",
+   "desc": "## Dragonborn Traits\nYour draconic heritage manifests in a variety of traits you share with other dragonborn.",
+   "asi": [
+    {
+     "attributes": [
+      "Strength"
+     ],
+     "value": 2
+    },
+    {
+     "attributes": [
+      "Charisma"
+     ],
+     "value": 1
+    }
+   ],
+   "age": "**_Age._** Young dragonborn grow quickly. They walk hours af",
+   "alignment": "**_Alignment._** Dragonborn tend to extremes, making a consc",
+   "size": "**_Size._** Dragonborn are taller and heavier than humans, standing well over 6 feet tall and averaging almost 250 pounds. Your size is Medium.",
+   "size_raw": "Medium",
+   "speed": {
+    "walk": 30
+   },
+   "languages": "**_Languages._** You can speak, read, and write Common and Draconic. Draconic is thought to be one of the oldest languages and is often used in the study of magic. The language sounds harsh to most other creatures and includes numerous hard consonants and sibilants.",
+   "vision": "",
+   "traits": "**Draconic Ancestry** \n\n| Dragon       | Damage Type       | Breath Weapon                |\n|--------------|-------------------|------------------------------|\n| Black        | Acid              | 5 by 30 ft. line (Dex. save) |\n| Blue         | Lightning         | 5 by 30 ft. line (Dex. save) |\n| Brass        | Fire              | 5 by 30 ft. line (Dex. save) |\n| Bronze       | Lightning         | 5 by 30 ft. line (Dex. save) |\n| Copper       | Acid              | 5 by 30 ft. line (Dex. save) |\n| Gold         | Fire              | 15 ft. cone (Dex. save)      |\n| Green        | Poison            | 15 ft. cone (Con. save)      |\n| Red          | Fire              | 15 ft. cone (Dex. save)      |\n| Silver       | Cold              | 15 ft. cone (Con. save)      |\n| White        | Cold              | 15 ft. cone (Con. save)      |\n\n\n**_Draconic Ancestry._** You have draconic ancestry. Choose one type of dragon from the Draconic Ancestry table. Your breath weapon and damage resistance are determined by the dragon type, as shown in the table.\n\n**_Breath Weapon._** You can use your action to exhale destructive energy. Your draconic ancestry determines the size, shape, and damage type of the exhalation.\nWhen you use your breath weapon, each creature in the area of the exhalation must make a saving throw, the type of which is determined by your draconic ancestry. The DC for this saving throw equals 8 + your Constitution modifier + your proficiency bonus. A creature takes 2d6 damage on a failed save, and half as much damage on a successful one. The damage increases to 3d6 at 6th level, 4d6 at 11th level, and 5d6 at 16th level.\nAfter you use your breath weapon, you can't use it again until you complete a short or long rest.\n\n**_Damage Resistance._** You have resistance to the damage type associated with your draconic ancestry.",
+   "subraces": []
+  }
+ ],
+ "backgrounds": [
+  {
+   "name": "Acolyte",
+   "desc": "You have spent your life in the service of a temple to a specific god or pantheon of gods. You act as an intermediary be",
+   "skill_proficiencies": "Insight, Religion",
+   "tool_proficiencies": null,
+   "languages": "Two of your choice",
+   "equipment": "A holy symbol (a gift to you when you entered the priesthood), a prayer book or prayer wheel, 5 sticks of incense, vestments, a set of common clothes, and a pouch containing 15 gp",
+   "feature": "Shelter of the Faithful",
+   "feature_desc": "As an acolyte, you command the respect of those who share your faith, and you can perform the religious ceremonies of your deity. You and your adventu",
+   "suggested_characteristics": "Acolytes are shaped by their experience in temples or other religious communities. Their study of th"
+  }
+ ],
+ "feats": [
+  {
+   "name": "Grappler",
+   "desc": "You've developed the skills necessary to hold your own in close-quarters grappling. You gain the following benefits:",
+   "prerequisite": "Prerequisite: Strength 13 or higher",
+   "effects_desc": [
+    "You have advantage on attack rolls against a creature you are grappling.",
+    "You can use your action to try to pin a creature grappled by you. The creature makes a Strength or Dexterity saving throw against your maneuver DC. On a failure, you and the creature are both restrained until the grapple ends."
+   ]
+  }
+ ]
+}

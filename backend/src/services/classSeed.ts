@@ -18,6 +18,7 @@ import { fetchOpen5eList, OPEN5E_ORIGIN, type SeedOptions } from './creatureSeed
 import { CreateClassSchema, CreateSubclassSchema, type CreateClass, type CreateSubclass } from '../validators/classes';
 import { toJson } from '../utils/prisma-json';
 import { sameFields } from '../utils/sameFields';
+import { FIFTH_EDITION_SKILLS } from '../utils/rules/fifthEdition';
 import logger from '../utils/logger';
 
 /** The fields of an Open5e v1 class the seed reads. */
@@ -74,6 +75,37 @@ export function firstLevelNamed(text: string): number | null {
 }
 
 const abilityName = (s: string) => s.trim().toLowerCase();
+
+const COUNTS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5 };
+
+/** Skills named in the text, as the SRD writes them; "Animal, Handling" (Open5e's Fighter) still finds Animal Handling. */
+export function skillsNamed(text: string): string[] {
+  const flat = text.replace(/[,\s]+/g, ' ').toLowerCase();
+  return FIFTH_EDITION_SKILLS.map((s) => s.label).filter((label) => flat.includes(label.toLowerCase()));
+}
+
+/** "Choose two from Arcana, History, ..." as a count and the skills; "Choose any three" as three of any (an empty list). */
+export function skillChoicesFrom(text: string | undefined): { count: number; from: string[] } | undefined {
+  const m = /choose (any )?(\w+)/i.exec(text ?? '');
+  const count = m ? COUNTS[m[2].toLowerCase()] : undefined;
+  if (!count) return undefined;
+  return { count, from: m![1] ? [] : skillsNamed(text!.slice(m!.index + m![0].length)) };
+}
+
+/**
+ * A class's starting equipment as lines of options: "(*a*) a greataxe or
+ * (*b*) any martial melee weapon" is two options, a line without markers one.
+ * The intro sentence is not a line.
+ */
+export function startingEquipmentFrom(text: string | undefined): string[][] {
+  return (text ?? '').split('\n').map((l) => l.trim()).filter((l) => /^[*-]\s/.test(l)).map((line) => {
+    const plain = line.replace(/^[*-]\s+/, '').replace(/[*_]/g, '').trim();
+    const options = plain.split(/\(\s*[a-e]\s*\)/).map((o) => o.trim().replace(/(,?\s+or|,)$/, '').trim()).filter(Boolean);
+    return options.map((o) => o.replace(/^an? /i, '')).map((o) => o.charAt(0).toUpperCase() + o.slice(1));
+  }).filter((options) => options.length > 0);
+}
+
+const proficiency = (text: string | undefined) => (text && !/^none$/i.test(text.trim()) ? text.trim() : undefined);
 
 /** An Open5e class as the library stores it, checked as an import is. Throws when its table cannot be read. */
 export function transformClass(c: Open5eClass): CreateClass {
@@ -137,6 +169,9 @@ export function transformClass(c: Open5eClass): CreateClass {
       subclassTitle,
       subclassLevel,
       levels,
+      skillChoices: skillChoicesFrom(c.prof_skills),
+      proficiencies: { armor: proficiency(c.prof_armor), weapons: proficiency(c.prof_weapons), tools: proficiency(c.prof_tools) },
+      startingEquipment: startingEquipmentFrom(c.equipment),
     },
     // A heading may come twice (Warlock's Eldritch Invocations); the first is the feature.
     featureTexts: Object.fromEntries([...sections].reverse()),

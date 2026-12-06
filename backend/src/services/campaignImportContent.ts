@@ -27,6 +27,7 @@ import {
   SpellTemplateImportSchema,
   ItemTemplateImportSchema,
   ClassTemplateImportSchema,
+  CHARACTER_OPTION_IMPORT_SCHEMAS,
   SubclassTemplateImportSchema,
   type ImportToken,
 } from '../validators/campaignImport';
@@ -729,6 +730,30 @@ export function prepareClass(raw: unknown, report: ImportReport, kind: 'class' |
     ...row,
     gameSystem: importedGameSystem(gameSystem, `${whose}: its`, `${whose}: its game system is no longer supported, so it was imported with none.`, report),
   } as ClassRow | SubclassRow;
+}
+
+/** A species', background's or feat's row; their columns are the same. */
+type OptionRow = Omit<Prisma.FeatTemplateCreateManyInput, 'id' | 'createdById' | 'campaignId'>;
+
+/**
+ * A campaign's own species, background or feat from the archive, as
+ * prepareClass does a class: its source kept, or null, said among the
+ * warnings. Added for Mistwarden on 2026-12-06.
+ */
+export function prepareCharacterOption(raw: unknown, report: ImportReport, kind: keyof typeof CHARACTER_OPTION_IMPORT_SCHEMAS): OptionRow | null {
+  const rawName = raw !== null && typeof raw === 'object' ? (raw as Record<string, unknown>).name : undefined;
+  const fitted = fitToSchema<{ name: string; gameSystem?: unknown } & Record<string, unknown>>(CHARACTER_OPTION_IMPORT_SCHEMAS[kind], raw);
+  if (!fitted.ok) {
+    report.warn(`Left out ${kind} "${label(rawName, `Unnamed ${kind}`)}": ${describeIssue(fitted.issue)}`);
+    return null;
+  }
+  const { gameSystem, ...row } = fitted.value;
+  const whose = `${kind.charAt(0).toUpperCase()}${kind.slice(1)} "${label(row.name, `Unnamed ${kind}`)}"`;
+  sayCut(fitted.cut, (what) => report.warn(`${whose}: ${what}`));
+  return {
+    ...row,
+    gameSystem: importedGameSystem(gameSystem, `${whose}: its`, `${whose}: its game system is no longer supported, so it was imported with none.`, report),
+  } as OptionRow;
 }
 
 type ItemRow = Omit<Prisma.ItemTemplateCreateManyInput, 'id' | 'createdById' | 'campaignId' | 'baseItemId'>;

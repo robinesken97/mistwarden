@@ -131,6 +131,7 @@ const ANY_MEMBER = [
   'GET /api/campaigns/:campaignId/characters',
   'GET /api/campaigns/:campaignId/classes',
   'GET /api/campaigns/:campaignId/classes/:classId',
+  'GET /api/campaigns/:campaignId/character-options',
   'GET /api/campaigns/:campaignId/messages',
   'GET /api/campaigns/:campaignId/dice-rolls',
   'GET /api/campaigns/:campaignId/notes',

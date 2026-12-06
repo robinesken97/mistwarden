@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { CreateSpellSchema } from './spells';
 import { CreateItemSchema } from './items';
 import { CreateClassSchema, CreateSubclassSchema } from './classes';
+import { CreateBackgroundSchema, CreateFeatSchema, CreateSpeciesSchema } from './characterOptions';
 import { GameSystemSchema } from './gameSystem';
 import { normaliseGameSystem } from '../legacy/gameSystemAliases';
 import { ImportVibeSettingsSchema } from './campaigns';
@@ -423,5 +424,11 @@ const classSource = z.string().regex(/^custom(:[a-z0-9][a-z0-9-]{0,31})?$/)
   .default('custom');
 export const ClassTemplateImportSchema = CreateClassSchema.extend({ gameSystem: z.unknown().optional(), source: classSource }).strip();
 export const SubclassTemplateImportSchema = CreateSubclassSchema.extend({ gameSystem: z.unknown().optional(), source: classSource }).strip();
+/** A campaign's own species, background or feat, its source kept as a class's is (Mistwarden, 2026-12-06). */
+export const CHARACTER_OPTION_IMPORT_SCHEMAS = {
+  species: CreateSpeciesSchema.extend({ gameSystem: z.unknown().optional(), source: classSource }).strip(),
+  background: CreateBackgroundSchema.extend({ gameSystem: z.unknown().optional(), source: classSource }).strip(),
+  feat: CreateFeatSchema.extend({ gameSystem: z.unknown().optional(), source: classSource }).strip(),
+};
 export type TokenTemplateImportData = z.infer<typeof TokenTemplateImportSchema>;
 export type AssetManifestData = z.infer<typeof AssetManifestSchema>;

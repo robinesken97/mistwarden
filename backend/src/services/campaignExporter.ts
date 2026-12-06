@@ -60,6 +60,7 @@ function dataFileLabel(name: string): string {
   if (name.startsWith('spells/')) return 'spells';
   if (name.startsWith('items/')) return 'items';
   if (name.startsWith('classes/')) return 'classes';
+  if (name.startsWith('character-options/')) return 'character options';
   if (name.startsWith('assets/')) return 'picture and sound list';
   return 'settings';
 }
@@ -161,6 +162,10 @@ export async function prepareCampaignExport(
       // Likewise its own classes and subclasses (Mistwarden, 2026-12-06).
       classTemplates: { orderBy: [{ name: 'asc' }, { id: 'asc' }] },
       subclassTemplates: { orderBy: [{ name: 'asc' }, { id: 'asc' }] },
+      // And its own species, backgrounds and feats (Mistwarden, 2026-12-06, stage 3).
+      speciesTemplates: { orderBy: [{ name: 'asc' }, { id: 'asc' }] },
+      backgroundTemplates: { orderBy: [{ name: 'asc' }, { id: 'asc' }] },
+      featTemplates: { orderBy: [{ name: 'asc' }, { id: 'asc' }] },
       // The campaign's own items, hidden ones and overrides included; the instance's have no campaign.
       itemTemplates: { orderBy: [{ name: 'asc' }, { id: 'asc' }], include: { baseItem: { select: { source: true, name: true } } } },
       // The atmosphere's playlists, oldest first, each track with its name so an import without the files can say which.
@@ -341,6 +346,15 @@ export async function prepareCampaignExport(
     name: c.name, className: c.className, source: c.source, gameSystem: c.gameSystem, description: c.description, progression: c.progression, featureTexts: c.featureTexts,
   }));
 
+  // 5b''. Its own species, backgrounds and feats, likewise with their sources.
+  const optionRows = (rows: Array<{ name: string; source: string; gameSystem: unknown; description: string; data: unknown; featureTexts: unknown }>) =>
+    rows.map((o) => ({ name: o.name, source: o.source, gameSystem: o.gameSystem, description: o.description, data: o.data, featureTexts: o.featureTexts }));
+  const optionFiles = [
+    ['character-options/species.json', optionRows(campaign.speciesTemplates), 'species'],
+    ['character-options/backgrounds.json', optionRows(campaign.backgroundTemplates), 'backgrounds'],
+    ['character-options/feats.json', optionRows(campaign.featTemplates), 'feats'],
+  ] as const;
+
   // 5c. The campaign's own items, as the Item Library takes them. An override
   // names its instance item by source and name, which an import on another
   // server looks for; ids would mean nothing there.
@@ -461,6 +475,9 @@ export async function prepareCampaignExport(
   if (subclassesData.length > 0) {
     dataFiles.push({ name: 'classes/subclasses.json', content: JSON.stringify(subclassesData, null, 2) });
   }
+  for (const [name, rows] of optionFiles) {
+    if (rows.length > 0) dataFiles.push({ name, content: JSON.stringify(rows, null, 2) });
+  }
   if (itemsData.length > 0) {
     dataFiles.push({ name: 'items/items.json', content: JSON.stringify(itemsData, null, 2) });
   }
@@ -477,6 +494,7 @@ export async function prepareCampaignExport(
     [itemsData.length, IMPORT_LIMITS.MAX_ITEMS, 'items'],
     [classesData.length, IMPORT_LIMITS.MAX_CLASSES, 'classes'],
     [subclassesData.length, IMPORT_LIMITS.MAX_CLASSES, 'subclasses'],
+    ...optionFiles.map(([, rows, what]) => [rows.length, IMPORT_LIMITS.MAX_CLASSES, what] as const),
   ] as const) {
     if (count > max) {
       throw new ExportTooLargeError(

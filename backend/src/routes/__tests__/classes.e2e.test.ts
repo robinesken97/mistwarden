@@ -14,6 +14,7 @@ import request from 'supertest';
 import { createTestApp } from '../../__tests__/helpers/test-app';
 import { prisma, createTestUser, createTestCampaign, cleanupUsers, cleanupCampaigns, TEST_PASSWORD } from '../../__tests__/helpers/db';
 import fixture from '../../services/__tests__/fixtures/open5eSrdClasses.json';
+import options from '../../services/__tests__/fixtures/open5eSrdCharacterOptions.json';
 
 const app = createTestApp();
 const run = randomUUID().slice(0, 8);
@@ -40,6 +41,15 @@ const SRD_PAGE = () => new Response(JSON.stringify({
   ...fixture,
   results: fixture.results.map((c) => ({ ...c, name: `${c.name} ${run}` })),
 }), { status: 200 });
+
+/** Open5e's pages by address: the classes, and the species, backgrounds and feats (stage 3), each named for this run. */
+const open5e = () => jest.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+  const named = <T extends { name: string }>(list: T[]) => list.map((x) => ({ ...x, name: `${x.name} ${run}` }));
+  const list = String(url).includes('/races/') ? named(options.races)
+    : String(url).includes('/backgrounds/') ? named(options.backgrounds)
+      : String(url).includes('/feats/') ? named(options.feats) : null;
+  return list ? new Response(JSON.stringify({ count: list.length, next: null, results: list }), { status: 200 }) : SRD_PAGE();
+});
 
 const minimalProgression = {
   hitDie: 8, savingThrows: ['wisdom'], casterKind: 'none', subclassLevel: 3,
@@ -68,6 +78,9 @@ afterEach(() => jest.restoreAllMocks());
 afterAll(async () => {
   await prisma.classTemplate.deleteMany({ where: { name: { endsWith: run } } });
   await prisma.subclassTemplate.deleteMany({ where: { className: { endsWith: run } } });
+  for (const table of [prisma.speciesTemplate, prisma.backgroundTemplate, prisma.featTemplate] as unknown as Array<typeof prisma.featTemplate>) {
+    await table.deleteMany({ where: { name: { endsWith: run } } });
+  }
   await cleanupCampaigns(campaigns);
   await cleanupUsers(users);
   await prisma.$disconnect();
@@ -82,18 +95,22 @@ describe('POST /api/classes/seed', () => {
   });
 
   it('imports the SRD classes with their SRD subclass, and a second import writes nothing', async () => {
-    jest.spyOn(globalThis, 'fetch').mockResolvedValueOnce(SRD_PAGE()).mockResolvedValueOnce(SRD_PAGE());
+    open5e();
     const first = await admin.agent.post('/api/classes/seed');
     expect(first.status).toBe(200);
-    // Two classes, one SRD subclass each; the made-up publisher's are left out.
-    expect(first.body).toMatchObject({ fetched: 2, created: 4, updated: 0, rejected: 0 });
+    // Two classes, one SRD subclass each, the made-up publisher's left out; three species, a background, a feat.
+    expect(first.body).toMatchObject({ fetched: 7, created: 9, updated: 0, rejected: 0 });
+    const elf = await prisma.speciesTemplate.findFirstOrThrow({ where: { source: 'srd', name: `Elf ${run}` } });
+    expect(elf).toMatchObject({ campaignId: null, data: { speed: 30, subspecies: [expect.objectContaining({ name: 'High Elf' })] } });
+    expect(await prisma.backgroundTemplate.count({ where: { source: 'srd', name: `Acolyte ${run}` } })).toBe(1);
+    expect(await prisma.featTemplate.count({ where: { source: 'srd', name: `Grappler ${run}` } })).toBe(1);
     const wizard = await prisma.classTemplate.findFirstOrThrow({ where: { source: 'srd', name: `Wizard ${run}` } });
     expect(wizard).toMatchObject({ campaignId: null, createdById: null, progression: { casterKind: 'full', hitDie: 6 } });
     expect(await prisma.subclassTemplate.findMany({ where: { className: `Wizard ${run}` }, select: { name: true } }))
       .toEqual([{ name: 'School of Evocation' }]);
 
     const second = await admin.agent.post('/api/classes/seed');
-    expect(second.body).toMatchObject({ fetched: 2, created: 0, updated: 0, unchanged: 4 });
+    expect(second.body).toMatchObject({ fetched: 7, created: 0, updated: 0, unchanged: 9 });
     expect((await prisma.classTemplate.findUniqueOrThrow({ where: { id: wizard.id } })).updatedAt).toEqual(wizard.updatedAt);
   });
 
@@ -108,6 +125,7 @@ describe('POST /api/classes/seed', () => {
     expect(asGm.status).toBe(200);
     expect(asGm.body).toMatchObject({ seedInProgress: false, canSeed: false });
     expect(asGm.body.srdClasses).toBeGreaterThanOrEqual(2);
+    expect(asGm.body.srdSpecies).toBeGreaterThanOrEqual(3);
     expect((await request(app).get('/api/classes/seed/status')).status).toBe(401);
   });
 });
@@ -166,5 +184,37 @@ describe('GET /api/campaigns/:campaignId/classes', () => {
     const allowed = await player.agent.get(`/api/campaigns/${campaignId}/classes/${importedId}`);
     expect(allowed.body).toMatchObject({ description: 'Book intro', featureTexts: { Thing: 'Book text' } });
     expect(allowed.body.subclasses[0].description).toBe('Path intro');
+  });
+});
+
+describe('GET /api/campaigns/:campaignId/character-options', () => {
+  beforeAll(async () => {
+    const data = { skills: [], languages: [], proficiencies: [], traits: ['Gift'], abilityBonuses: [], subspecies: [] };
+    await prisma.speciesTemplate.create({ data: { name: `Imported Kin ${run}`, source: 'custom:book', data, description: 'Book kin', featureTexts: { Gift: 'Book gift' } } });
+    await prisma.speciesTemplate.create({ data: { name: `Other Kin ${run}`, campaignId: otherCampaignId, data } });
+    await prisma.backgroundTemplate.create({ data: { name: `Own Past ${run}`, campaignId, data: { skills: ['Arcana'] } } });
+  });
+
+  it("lists the SRD's, the instance's and the campaign's own options, never another campaign's", async () => {
+    const res = await player.agent.get(`/api/campaigns/${campaignId}/character-options`);
+    expect(res.status).toBe(200);
+    const names = res.body.species.map((s: { name: string }) => s.name);
+    expect(names).toEqual(expect.arrayContaining([`Elf ${run}`, `Imported Kin ${run}`]));
+    expect(names).not.toContain(`Other Kin ${run}`);
+    expect(res.body.backgrounds.map((b: { name: string }) => b.name)).toEqual(expect.arrayContaining([`Acolyte ${run}`, `Own Past ${run}`]));
+    expect(res.body.feats.map((f: { name: string }) => f.name)).toContain(`Grappler ${run}`);
+    const elf = res.body.species.find((s: { name: string }) => s.name === `Elf ${run}`);
+    expect(elf.featureTexts['Keen Senses']).toEqual(expect.any(String));
+    expect((await otherGm.agent.get(`/api/campaigns/${campaignId}/character-options`)).status).toBe(403);
+  });
+
+  it("keeps an imported option's texts from a player until the GM lets players read them; its numbers always", async () => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { playersReadImportedTexts: false } });
+    const kin = async (agent: request.Agent) => (await agent.get(`/api/campaigns/${campaignId}/character-options`)).body.species
+      .find((s: { name: string }) => s.name === `Imported Kin ${run}`);
+    expect(await kin(player.agent)).toMatchObject({ description: null, featureTexts: null, data: { traits: ['Gift'] } });
+    expect(await kin(gm.agent)).toMatchObject({ description: 'Book kin', featureTexts: { Gift: 'Book gift' } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { playersReadImportedTexts: true } });
+    expect(await kin(player.agent)).toMatchObject({ featureTexts: { Gift: 'Book gift' } });
   });
 });

@@ -5,7 +5,7 @@
  * rule for the Spell and the Item Library; loosening it is this file. A
  * campaign's GM may let its members read imported texts
  * (playersReadImportedTexts): it covers spells and, since 2026-12-06, class
- * and subclass texts (Mistwarden); later species, background and feat texts;
+ * and subclass texts (Mistwarden), and species, background and feat texts;
  * never creatures or items.
  */
 
