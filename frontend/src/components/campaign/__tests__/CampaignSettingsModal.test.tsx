@@ -307,6 +307,20 @@ describe('Creature size from stat block', () => {
   });
 });
 
+// Whether the players read imported spells' text: Off unless the GM turns it on, saved at once.
+describe('Players may read imported spell texts', () => {
+  const choice = (name: 'Off' | 'On') =>
+    within(screen.getByRole('radiogroup', { name: 'Players may read imported spell texts' })).getByRole('radio', { name });
+
+  it('is Off for a campaign that never set it, and is saved as soon as On is chosen', async () => {
+    current = campaign();
+    render(<CampaignSettingsModal isOpen onDeleted={() => undefined} onClose={() => undefined} />);
+    expect(choice('Off')).toBeChecked();
+    fireEvent.click(choice('On'));
+    await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { playersReadImportedTexts: true }));
+  });
+});
+
 // A GM the game was handed to was offered Remove beside the owner, who sits
 // at the table as a player, and the server then refused it.
 describe('Remove under Members', () => {

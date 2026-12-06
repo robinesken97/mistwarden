@@ -608,6 +608,8 @@ export interface Campaign {
   playersMayDraw: boolean;
   /** A token placed from a creature takes the stat block's size; off, it starts at 1x1. */
   useCreatureSize?: boolean;
+  /** Players read the text of a spell imported from Markdown; off, only the GM and an administrator do. */
+  playersReadImportedTexts?: boolean;
   /** The user's practice campaign, which its GM can reset; set by the server alone. */
   isPractice?: boolean;
   createdAt: string;
@@ -1359,6 +1361,7 @@ export interface UpdateCampaignRequest {
   playersMayDraw?: boolean;
   /** A token placed from a creature takes the stat block's size. */
   useCreatureSize?: boolean;
+  playersReadImportedTexts?: boolean;
 }
 
 // Character

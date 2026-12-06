@@ -2,14 +2,26 @@
  * Who reads the text of a library row imported from Markdown: the campaign's
  * GM and an administrator. An imported book's text is the GM's to read, not
  * the table's, so anyone else gets the row with its description null. One
- * rule for the Spell and the Item Library; loosening it is this file.
+ * rule for the Spell and the Item Library; loosening it is this file. A
+ * campaign's GM may let its members read imported texts
+ * (playersReadImportedTexts): today it covers spells only; later class,
+ * species, background and feat texts; never creatures or items.
  */
 
 import type { AuthenticatedRequest } from '../middleware/rbac';
+import { prisma } from '../config/database';
 import { IMPORT_SOURCE_PREFIX } from './creatureImport';
 
 export const readsLibraryText = (req: AuthenticatedRequest): boolean =>
   req.campaignMembership?.role === 'GM' || req.session.platformRole === 'ADMIN';
+
+/** As readsLibraryText, and for a member of a campaign whose GM lets players read imported spells: that campaign's flag alone, from the route's campaignId the member was checked against. */
+export async function readsSpellText(req: AuthenticatedRequest): Promise<boolean> {
+  if (readsLibraryText(req)) return true;
+  if (!req.campaignMembership) return false;
+  const campaign = await prisma.campaign.findUnique({ where: { id: req.params.campaignId }, select: { playersReadImportedTexts: true } });
+  return campaign?.playersReadImportedTexts === true;
+}
 
 /** The row as this reader may read it. */
 export function libraryRowForReader<T extends { source: string; description: string }>(
