@@ -18,6 +18,10 @@
 // search box over the list finds scenes and templates by name in every
 // folder, each hit with its folder.
 //
+// Mistwarden, 2026-12-06: All scenes beside the search (kept per device)
+// shows every scene once by name, without folders or moving; in the folder
+// view the scenes in no folder are headed No folder.
+//
 // Mistwarden, 2026-12-05: the panel's head stays put and the list scrolls
 // under it: the Library's tall header (map tile, Scenes and its count, a
 // line about it, the back or fold button), Scenes | Templates as tiles like
@@ -53,6 +57,7 @@ import {
   ArrowDown,
   Folder,
   FolderInput,
+  List,
   Search,
   Pin,
   PinOff,
@@ -73,6 +78,7 @@ import TokenTransferConfirmation from './TokenTransferConfirmation';
 import EditMapModal from './EditMapModal';
 import ScenesMenu from './ScenesMenu';
 import { LibraryActions } from './LibraryScroll';
+import IconButton from '@/components/ui/IconButton';
 import SceneCopyDialog, { SCENE_BUTTON_SECONDARY, type SceneCopyKind } from './SceneCopyDialog';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import MoveToFolderDialog from './MoveToFolderDialog';
@@ -109,6 +115,9 @@ export const MAX_PINNED_SCENES = 6;
 
 /** The Scenes panel's tall header, as the Library's (SlideOver's PanelTabsContext). */
 const SCENES_HEADER = { title: 'Scenes', subtitle: 'Maps of this campaign', icon: MapIcon, tabs: null };
+
+/** The Scenes tab's view, kept per device: 'all' is one list of every scene, else the folders. */
+export const SCENE_VIEW_KEY = 'mistwarden.sceneView';
 
 /** The scene folders folded in a campaign, kept per device. */
 const foldedFoldersKey = (campaignId: string) => `mistwarden.sceneFolders.${campaignId}`;
@@ -281,6 +290,12 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
   /** The scenes' folders in order, parents before their children. */
   const [folders, setFolders] = useState<string[]>([]);
   const [search, setSearch] = useState('');
+  /** One list of every scene by name, without folders (kept per device). */
+  const [flat, setFlat] = useState(() => optionalStorage.getItem(SCENE_VIEW_KEY) === 'all');
+  const toggleFlat = () => {
+    optionalStorage.setItem(SCENE_VIEW_KEY, flat ? 'folders' : 'all');
+    setFlat(!flat);
+  };
   const [moving, setMoving] = useState<CampaignMap | null>(null);
   const [folded, setFolded] = useState<Set<string>>(new Set());
   const [isLoading, setIsLoading] = useState(false);
@@ -644,6 +659,8 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
     { kind: 'command', id: 'move-down', label: 'Move down', icon: ArrowDown, run: () => down?.(), busy: { active: !down, label: 'Move down (already last)' } },
   ];
   const sceneMoves = (map: CampaignMap): MenuItem[] => {
+    // One list by name has no folders or order to move a scene in.
+    if (flat) return [];
     const at = (dir: -1 | 1) => {
       const position = positionAfterMove(scenes, map, dir);
       return position === null ? null : () => { void placeMap(map, { position }).then((refused) => refused && setError(refused)); };
@@ -669,8 +686,7 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
     return [...shown, pin, { kind: 'separator', id: 'sep-show' }, ...sceneRows(map, active)];
   };
   const sceneRows = (map: CampaignMap, active: boolean): MenuItem[] => [
-    ...sceneMoves(map),
-    { kind: 'separator', id: 'sep-move' },
+    ...(flat ? [] : [...sceneMoves(map), { kind: 'separator', id: 'sep-move' } as const]),
     { kind: 'command', id: 'duplicate', label: 'Duplicate…', icon: Copy, run: () => setCopying({ kind: 'duplicate', map }) },
     { kind: 'command', id: 'save-as-template', label: 'Save as template…', icon: BookmarkPlus, run: () => setCopying({ kind: 'saveAsTemplate', map }) },
     { kind: 'command', id: 'edit', label: 'Edit…', icon: Pencil, run: () => setEditingMap(map) },
@@ -703,6 +719,8 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
   const query = search.trim();
   // The pins head the Scenes tab while it is not searched; a pinned scene's token question is asked there.
   const pinsShown = tab === 'scenes' && !query && !isLoading && pins.length > 0;
+  /** The heading over the scenes in no folder, where pins or folders stand beside them. */
+  const noFolderShown = scenes.some((m) => !m.folder) && (pinsShown || scenes.some((m) => m.folder));
 
   /**
    * A scene's card and, under the card being switched to, the token question.
@@ -891,6 +909,17 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
                 busy: { active: isImportingUVTT, label: 'Importing UVTT...' },
               }]}
             />
+            {tab === 'scenes' && (
+              <IconButton
+                icon={flat ? List : Folder}
+                label="All scenes"
+                title={flat ? 'All scenes in one list: press for the folders' : 'Folders: press for all scenes in one list'}
+                aria-pressed={flat}
+                active={flat}
+                onClick={toggleFlat}
+                className="h-auto! w-[38px]! self-stretch pointer-coarse:w-11!"
+              />
+            )}
             <input
               ref={uvttInputRef}
               type="file"
@@ -987,13 +1016,26 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
                   </div>
                 </section>
               )}
-              {pinsShown && listLabel('All scenes')}
-              <div className={cn('flex shrink-0 flex-col gap-2', !pinsShown && 'pt-2.5')}>
-                <AnimatePresence>
-                  {scenes.filter((m) => !m.folder).map((map) => renderScene(map))}
-                  {folderTree(null)}
-                </AnimatePresence>
-              </div>
+              {flat ? (
+                <>
+                  {pinsShown && listLabel('All scenes')}
+                  <div className={cn('flex shrink-0 flex-col gap-2', !pinsShown && 'pt-2.5')}>
+                    <AnimatePresence>
+                      {[...scenes].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' })).map((map) => renderScene(map, true))}
+                    </AnimatePresence>
+                  </div>
+                </>
+              ) : (
+                <>
+                  {noFolderShown && listLabel('No folder')}
+                  <div className={cn('flex shrink-0 flex-col gap-2', !pinsShown && !noFolderShown && 'pt-2.5')}>
+                    <AnimatePresence>
+                      {scenes.filter((m) => !m.folder).map((map) => renderScene(map))}
+                      {folderTree(null)}
+                    </AnimatePresence>
+                  </div>
+                </>
+              )}
             </>
           )}
         </div>
