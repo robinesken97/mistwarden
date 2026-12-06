@@ -45,6 +45,8 @@ export const SpeciesDataSchema = z.object({
 
 export const BackgroundDataSchema = z.object({
   skills: z.array(shortName).max(18).default([]),
+  /** Skills the player picks, `count` of them from `from` (any skill without it). Mistwarden, 2026-12-06. */
+  skillChoices: z.object({ count: z.number().int().min(1).max(18), from: z.array(shortName).max(18).optional() }).optional(),
   tools: z.array(entry).max(12).default([]),
   languages: z.array(shortName).max(12).default([]),
   languageChoices: count(12),

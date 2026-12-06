@@ -114,7 +114,7 @@ it("carries the campaign's own species, backgrounds and feats with their sources
   const own = { campaignId: source.id, createdById: userId };
   await prisma.speciesTemplate.create({ data: { ...own, name: `Lampkin ${run}`, source: 'custom:homebrew', data: { speed: 25, traits: ['Glow'] }, featureTexts: { Glow: 'You shed dim light.' } } });
   await prisma.speciesTemplate.create({ data: { name: `Server Kin ${run}`, data: {} } });
-  await prisma.backgroundTemplate.create({ data: { ...own, name: `Wickmaker ${run}`, data: { skills: ['Arcana'], gold: 10 } } });
+  await prisma.backgroundTemplate.create({ data: { ...own, name: `Wickmaker ${run}`, data: { skills: ['Arcana'], skillChoices: { count: 2, from: ['History', 'Insight', 'Religion'] }, gold: 10 } } });
   await prisma.featTemplate.create({ data: { ...own, name: `Steady Flame ${run}`, data: { prerequisite: 'None' }, description: 'You keep it lit.' } });
 
   const file = path.join(SCRATCH, 'optionbook.mistwarden');
@@ -125,6 +125,6 @@ it("carries the campaign's own species, backgrounds and feats with their sources
   expect(await prisma.speciesTemplate.findMany({ where: { campaignId: result.campaignId } })).toEqual([expect.objectContaining({
     name: `Lampkin ${run}`, source: 'custom:homebrew', createdById: userId, featureTexts: { Glow: 'You shed dim light.' }, data: expect.objectContaining({ speed: 25 }),
   })]);
-  expect(await prisma.backgroundTemplate.findMany({ where: { campaignId: result.campaignId } })).toEqual([expect.objectContaining({ name: `Wickmaker ${run}`, data: expect.objectContaining({ gold: 10 }) })]);
+  expect(await prisma.backgroundTemplate.findMany({ where: { campaignId: result.campaignId } })).toEqual([expect.objectContaining({ name: `Wickmaker ${run}`, data: expect.objectContaining({ gold: 10, skillChoices: { count: 2, from: ['History', 'Insight', 'Religion'] } }) })]);
   expect(await prisma.featTemplate.findMany({ where: { campaignId: result.campaignId } })).toEqual([expect.objectContaining({ name: `Steady Flame ${run}`, description: 'You keep it lit.' })]);
 });

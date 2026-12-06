@@ -13,9 +13,9 @@ import Button from '@/components/ui/Button';
 import { cn } from '@/utils/cn';
 import { featureText, type Ability } from '@/utils/levelUp';
 import { proficiencyBonusForLevel } from '@/utils/rules/fifthEdition';
-import { XP_BY_LEVEL, speciesNumbers, type BuilderState } from '@/utils/characterBuilder';
+import { XP_BY_LEVEL, backgroundSkillOptions, backgroundSkillPicks, speciesNumbers, type BuilderState } from '@/utils/characterBuilder';
 import { PREREQUISITES } from '@/components/character-sheets/fifth-edition/levelUp/LevelUpWizard';
-import type { BackgroundRow, SpeciesRow } from '@/types/characterOptions';
+import type { BackgroundData, BackgroundRow, SpeciesNumbers, SpeciesRow } from '@/types/characterOptions';
 import type { ClassDetail, ClassListRow, SubclassListRow } from '@/types/classes';
 import { BigStepper, CARD, DotList, SECTION, SECTION_LABEL, Tile } from './ui';
 
@@ -343,18 +343,22 @@ export function ClassStep({ state, set, classes, subclasses, detail }: OriginSte
   );
 }
 
-export function BackgroundStep({ state, set, backgrounds }: OriginStepProps & { backgrounds: BackgroundRow[] }) {
+/** "2 skills of your choice", or nothing for a background without a choice. */
+const skillChoiceText = (d: BackgroundData) => (d.skillChoices ? `${d.skillChoices.count} skill${d.skillChoices.count === 1 ? '' : 's'} of your choice` : '');
+
+export function BackgroundStep({ state, set, backgrounds, numbers }: OriginStepProps & { backgrounds: BackgroundRow[]; numbers: SpeciesNumbers }) {
   const [search, setSearch] = useState('');
   const row = backgrounds.find((b) => b.id === state.background?.id);
   const d = row?.data;
+  const picks = backgroundSkillPicks(state, numbers, row);
   return (
     <div className="flex flex-1 flex-col gap-4 lg:min-h-0 lg:flex-row">
       <section className="flex min-w-0 flex-col gap-3 lg:min-h-0 lg:flex-1">
-        <SearchRow noun="backgrounds" search={search} onSearch={setSearch} onOwn={(name) => set({ background: { name } })} />
+        <SearchRow noun="backgrounds" search={search} onSearch={setSearch} onOwn={(name) => set({ background: { name }, backgroundSkills: [] })} />
         <div className="grid grid-cols-1 content-start gap-2 sm:grid-cols-2 lg:min-h-0 lg:overflow-y-auto">
           {backgrounds.filter((b) => contains(b.name, search)).map((b) => (
-            <OptionRow key={b.id} selected={b.id === row?.id} name={b.name} lead={rowRing(b.name, BACKGROUND_MARK)} onClick={() => set({ background: { name: b.name, id: b.id }, gold: null })}
-              line={[b.data.skills.join(', '), b.data.feature].filter(Boolean).join(' · ')} />
+            <OptionRow key={b.id} selected={b.id === row?.id} name={b.name} lead={rowRing(b.name, BACKGROUND_MARK)} onClick={() => set({ background: { name: b.name, id: b.id }, gold: null, backgroundSkills: [] })}
+              line={[b.data.skills.join(', '), skillChoiceText(b.data), b.data.feature].filter(Boolean).join(' · ')} />
           ))}
           {state.background && !row && <OptionRow selected name={state.background.name} line="Your own background" lead={rowRing(state.background.name)} onClick={() => undefined} />}
         </div>
@@ -366,14 +370,30 @@ export function BackgroundStep({ state, set, backgrounds }: OriginStepProps & { 
             {d && (
               <>
                 <div className="grid grid-cols-3 gap-1.5">
-                  <Tile label="Skills" icon={Star} value={d.skills.length} />
+                  <Tile label="Skills" icon={Star} value={d.skills.length + (d.skillChoices?.count ?? 0)} />
                   <Tile label="Languages" icon={Languages} value={d.languages.length + (d.languageChoices ?? 0)} />
                   <Tile label="Gold" icon={Coins} value={d.gold ? `${d.gold} gp` : '—'} />
                 </div>
                 <div className={cn(SECTION, 'text-[13.5px] leading-[1.45] text-ink-muted')}>
                   <div className={SECTION_LABEL}>Proficient with</div>
-                  {[d.skills.join(', '), d.tools.join(', '), d.languageChoices ? `${d.languageChoices} languages of your choice` : d.languages.join(', ')].filter(Boolean).join(' · ') || '—'}
+                  {[d.skills.join(', '), skillChoiceText(d), d.tools.join(', '), d.languageChoices ? `${d.languageChoices} languages of your choice` : d.languages.join(', ')].filter(Boolean).join(' · ') || '—'}
                 </div>
+                {d.skillChoices && (
+                  <div className={cn(SECTION, 'flex flex-col gap-2')}>
+                    <div className={SECTION_LABEL}>Choose {d.skillChoices.count === 1 ? 'a skill' : `${d.skillChoices.count} skills`}</div>
+                    {Array.from({ length: d.skillChoices.count }, (_, i) => {
+                      const value = picks.includes(state.backgroundSkills[i] ?? '') ? state.backgroundSkills[i] : '';
+                      return (
+                        <Select key={i} aria-label={`Background skill ${i + 1} of ${d.skillChoices!.count}`} value={value}
+                          onChange={(e) => { const next = [...state.backgroundSkills]; next[i] = e.target.value; set({ backgroundSkills: next }); }}
+                          className={cn('h-11 rounded-[10px] border-2 border-damage-ink/60', !value && 'border-dashed')}>
+                          <option value="">Choose a skill…</option>
+                          {backgroundSkillOptions(state, numbers, row, i).map((s) => <option key={s} value={s}>{s}</option>)}
+                        </Select>
+                      );
+                    })}
+                  </div>
+                )}
                 {d.feature && (
                   <div className={SECTION}>
                     <div className={SECTION_LABEL}>Feature</div>

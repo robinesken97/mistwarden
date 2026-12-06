@@ -222,7 +222,7 @@ export default function CharacterBuilder({ campaign, onClose, onCreated }: Chara
                 <div className={cn('flex flex-1 flex-col lg:min-h-0', step.id !== 'abilities' && step.id !== 'skills' ? '' : 'lg:overflow-y-auto')}>
                   {step.id === 'species' && <SpeciesStep state={state} set={set} species={optionsQuery.data?.species ?? []} />}
                   {step.id === 'class' && <ClassStep state={state} set={set} classes={classRows} subclasses={classesQuery.data?.subclasses ?? []} detail={detailQuery.data} />}
-                  {step.id === 'background' && <BackgroundStep state={state} set={set} backgrounds={optionsQuery.data?.backgrounds ?? []} />}
+                  {step.id === 'background' && <BackgroundStep state={state} set={set} backgrounds={optionsQuery.data?.backgrounds ?? []} numbers={numbers} />}
                   {step.id === 'abilities' && (
                     <AbilitiesStep state={state} set={set} numbers={numbers} speciesName={state.species?.name ?? ''}
                       speciesBase={speciesRow?.data.abilityBonuses.length ?? numbers.abilityBonuses.length} subspecies={state.species?.subspecies}

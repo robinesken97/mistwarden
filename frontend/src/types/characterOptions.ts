@@ -24,6 +24,8 @@ export interface SpeciesData extends SpeciesNumbers {
 
 export interface BackgroundData {
   skills: string[];
+  /** Skills the player picks: `count` of them from `from`, or from any skill without it. */
+  skillChoices?: { count: number; from?: string[] };
   tools: string[];
   languages: string[];
   languageChoices?: number;

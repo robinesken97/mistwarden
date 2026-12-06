@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import type { BackgroundRow, SpeciesRow } from '@/types/characterOptions';
 import {
-  POINT_BUY_BUDGET, abilityTotals, buildCharacter, emptyBuilderState, pointBuySpent, rollAbility, skillOrigins, speciesNumbers,
+  POINT_BUY_BUDGET, abilityTotals, backgroundSkillOptions, backgroundSkillPicks, buildCharacter, emptyBuilderState, pointBuySpent, rollAbility, skillOrigins, speciesNumbers,
   type BuilderState,
 } from '../characterBuilder';
 import { levelUp, type LibraryClass, type LibrarySubclass } from '../levelUp';
@@ -83,6 +83,48 @@ describe('ability scores', () => {
   it('keeps each skill with its first origin', () => {
     const origins = skillOrigins(state({ classSkills: ['Arcana', 'Insight'], extras: [{ name: 'Survival', kind: 'skill', source: 'Years outdoors' }] }), speciesNumbers(ELF, undefined), ACOLYTE);
     expect(Object.fromEntries(origins)).toEqual({ Insight: 'background', Religion: 'background', Perception: 'species', Arcana: 'class', Survival: 'extra' });
+  });
+});
+
+// A background of our own whose skills are a choice, as a book's can be.
+const LAMPLIGHTER: BackgroundRow = {
+  ...ACOLYTE, id: 'lamplighter', name: 'Lamplighter',
+  data: { skills: [], skillChoices: { count: 2, from: ['Arcana', 'Investigation', 'Perception', 'Survival'] }, tools: [], languages: [], equipment: [] },
+};
+
+describe("a background's skill choice", () => {
+  const elf = speciesNumbers(ELF, undefined);
+
+  it('offers its list, less what the character has and what the other select holds', () => {
+    const picked = state({ backgroundSkills: ['Arcana', ''] });
+    // The elf has Perception already; Arcana is in the first select.
+    expect(backgroundSkillOptions(picked, elf, LAMPLIGHTER, 1)).toEqual(['Investigation', 'Survival']);
+    expect(backgroundSkillOptions(picked, elf, LAMPLIGHTER, 0)).toEqual(['Arcana', 'Investigation', 'Survival']);
+  });
+
+  it('offers any skill without a list', () => {
+    const any = { ...LAMPLIGHTER, data: { ...LAMPLIGHTER.data, skillChoices: { count: 1 } } };
+    expect(backgroundSkillOptions(state({}), elf, any, 0)).toHaveLength(17);
+  });
+
+  it('marks the picks proficient with the background as their origin', () => {
+    const origins = skillOrigins(state({ backgroundSkills: ['Survival', 'Arcana'] }), elf, LAMPLIGHTER);
+    expect(Object.fromEntries(origins)).toEqual({ Survival: 'background', Arcana: 'background', Perception: 'species' });
+  });
+
+  it('never counts a pick twice, past its count, outside its list, or one the character has from elsewhere', () => {
+    const picks = (backgroundSkills: string[], over: Partial<BuilderState> = {}) => backgroundSkillPicks(state({ backgroundSkills, ...over }), elf, LAMPLIGHTER);
+    expect(picks(['Arcana', 'Arcana'])).toEqual(['Arcana']);
+    expect(picks(['Arcana', 'Survival', 'Investigation'])).toEqual(['Arcana', 'Survival']);
+    expect(picks(['Stealth', 'Perception'])).toEqual([]);
+    // A class pick made after jumping back wins; the background's select is free again.
+    expect(picks(['Arcana', 'Survival'], { classSkills: ['Arcana'] })).toEqual(['Survival']);
+    expect(backgroundSkillPicks(state({ backgroundSkills: ['Arcana'] }), elf, ACOLYTE)).toEqual([]);
+  });
+
+  it('writes the picks to the sheet as proficient skills', () => {
+    const sheet = buildCharacter(STARTER, state({ background: { name: 'Lamplighter', id: 'lamplighter' }, backgroundSkills: ['Investigation', 'Survival'] }), { background: LAMPLIGHTER });
+    expect(sheet.skills).toMatchObject({ investigation: { proficient: true }, survival: { proficient: true }, arcana: { proficient: false } });
   });
 });
 

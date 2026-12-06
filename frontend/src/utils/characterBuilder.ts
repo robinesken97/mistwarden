@@ -65,6 +65,8 @@ export interface BuilderState {
   /** Skills picked from the class's list, and for the species' free picks. */
   classSkills: string[];
   speciesSkills: string[];
+  /** The background's skill picks, one per select ('' for none yet). */
+  backgroundSkills: string[];
   extras: BuilderExtra[];
   /** Languages chosen for the species' and background's free picks. */
   languages: string[];
@@ -83,7 +85,7 @@ export const emptyBuilderState = (): BuilderState => ({
   method: 'standard',
   base: { strength: 15, dexterity: 14, constitution: 13, intelligence: 12, wisdom: 10, charisma: 8 },
   speciesChoices: [], customOrigin: null, abilityExtras: [],
-  classSkills: [], speciesSkills: [], extras: [], languages: [],
+  classSkills: [], speciesSkills: [], backgroundSkills: [], extras: [], languages: [],
   equipmentChoices: [], items: [], gold: null, spells: [],
   name: '',
 });
@@ -127,11 +129,48 @@ export function abilityTotals(state: BuilderState, numbers: SpeciesNumbers): Rec
     + state.abilityExtras.filter((e) => e.ability === a).reduce((s, e) => s + e.value, 0)])) as Record<Ability, number>;
 }
 
+/** Skills a background lets the player pick: its list, or every skill without one. */
+const choosable = (background: BackgroundRow | undefined, skill: string) => {
+  const from = background?.data.skillChoices?.from;
+  return !from?.length || from.includes(skill);
+};
+
+/** Skills the character has from anything but the background's picks. */
+function otherSkills(state: BuilderState, numbers: SpeciesNumbers, background: BackgroundRow | undefined): Set<string> {
+  return new Set([
+    ...(background?.data.skills ?? []), ...numbers.skills, ...state.speciesSkills, ...state.classSkills,
+    ...state.extras.filter((e) => e.kind === 'skill').map((e) => e.name),
+  ]);
+}
+
+/**
+ * The background's skill picks that count: within its count and list, each
+ * once, none the character already has from elsewhere. Steps are free to jump
+ * between, so a pick a later species or class gives anyway drops out here.
+ */
+export function backgroundSkillPicks(state: BuilderState, numbers: SpeciesNumbers, background: BackgroundRow | undefined): string[] {
+  const count = background?.data.skillChoices?.count ?? 0;
+  const others = otherSkills(state, numbers, background);
+  const out: string[] = [];
+  for (const skill of state.backgroundSkills.slice(0, count)) {
+    if (skill && choosable(background, skill) && !others.has(skill) && !out.includes(skill)) out.push(skill);
+  }
+  return out;
+}
+
+/** What the background's select number `index` offers: its list, less what the character has and the other selects hold. */
+export function backgroundSkillOptions(state: BuilderState, numbers: SpeciesNumbers, background: BackgroundRow | undefined, index: number): string[] {
+  const others = otherSkills(state, numbers, background);
+  const elsewhere = new Set(state.backgroundSkills.filter((s, i) => i !== index && s));
+  return FIFTH_EDITION_SKILLS.map((d) => d.label).filter((s) => choosable(background, s) && !others.has(s) && !elsewhere.has(s));
+}
+
 /** Where each skill the character is proficient in comes from, by its label. The first origin wins. */
 export function skillOrigins(state: BuilderState, numbers: SpeciesNumbers, background: BackgroundRow | undefined): Map<string, Origin> {
   const out = new Map<string, Origin>();
   const add = (names: string[], origin: Origin) => names.forEach((n) => { if (!out.has(n)) out.set(n, origin); });
   add(background?.data.skills ?? [], 'background');
+  add(backgroundSkillPicks(state, numbers, background), 'background');
   add(numbers.skills, 'species');
   add(state.speciesSkills, 'species');
   add(state.classSkills, 'class');
