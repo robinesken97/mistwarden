@@ -79,7 +79,7 @@ describe('the level-up wizard', () => {
     const onApplied = open(c);
     await screen.findByRole('heading', { name: 'Class' });
     await nextUntil('Summary');
-    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Advance to level 2' }));
 
     await waitFor(() => expect(onApplied).toHaveBeenCalledTimes(1));
     const [id, body] = api.updateCharacter.mock.calls[0] as [string, { data: FifthEditionCharacterData; updatedAt: string }];
@@ -97,11 +97,46 @@ describe('the level-up wizard', () => {
     const onApplied = open(c);
     await screen.findByRole('heading', { name: 'Class' });
     await nextUntil('Summary');
-    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Advance to level 2' }));
 
     expect(await screen.findByText(/changed while you applied/)).toBeInTheDocument();
     expect(onApplied).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: 'Apply' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Advance to level 2' })).toBeEnabled();
+  });
+
+  it('counts six steps for a sheet with its classes, the same on every step', async () => {
+    open(character({ classes: [{ name: 'Fighter', level: 1 }] }));
+    await screen.findByRole('heading', { name: 'Class' });
+    expect(screen.getByText('Step 1 of 6')).toBeInTheDocument();
+    await nextUntil('Spells');
+    expect(screen.getByText('Step 5 of 6')).toBeInTheDocument();
+  });
+
+  it('places the improvement with steppers: Next only once both points are placed', async () => {
+    const asiFighter = row('c-fighter', 'Fighter', 'srd', { 4: ['Ability Score Improvement'] });
+    api.listCampaignClasses.mockResolvedValue({ classes: [asiFighter], subclasses: [] });
+    api.getCampaignClass.mockResolvedValue(detail(asiFighter, {}));
+    open(character({ level: 3, classes: [{ name: 'Fighter', level: 3 }] }));
+    await screen.findByRole('heading', { name: 'Class' });
+    await nextUntil('Ability scores or feat');
+
+    const next = screen.getByRole('button', { name: /^Next/ });
+    expect(next).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Raise strength' }));
+    expect(screen.getByRole('button', { name: 'Raise strength' })).toBeDisabled();
+    expect(next).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Raise dexterity' }));
+    expect(screen.getByText('2 of 2 points placed. No score goes above 20.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Raise constitution' })).toBeDisabled();
+    expect(next).toBeEnabled();
+
+    // +2 to one score: the point goes to one score only.
+    fireEvent.click(screen.getByRole('radio', { name: '+2 to one score' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Raise wisdom' }));
+    expect(screen.getByRole('button', { name: 'Raise strength' })).toBeDisabled();
+    expect(next).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Raise wisdom' }));
+    expect(next).toBeEnabled();
   });
 
   it('names an imported feature by reference, without its text', async () => {

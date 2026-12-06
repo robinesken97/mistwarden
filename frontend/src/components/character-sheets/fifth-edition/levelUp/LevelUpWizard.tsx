@@ -2,27 +2,30 @@
 /**
  * The level-up assistant: a 5E character one level up, step by step, on the
  * engine in utils/levelUp.ts, which alone holds the rules. Each step shows
- * what the engine works out from the choices so far; Apply prepares the
+ * what the engine works out from the choices so far; "Advance" prepares the
  * level-up again from the character as stored now and saves it with the
  * version it was read at, so a change made meanwhile is never overwritten.
  *
  * Steps: the class split (only for a sheet that records none; never
  * guessed, the player confirms it), class, hit points, new features, ability
- * improvement or feat (at those levels), spell slots, new spells (for a
- * caster), proficiency bonus, summary. Optional steps can be skipped.
+ * improvement or feat (at those levels), spells (slots and new spells, for a
+ * caster), summary. Optional steps can be skipped. The look follows the
+ * "Level up" boards of the design canvas (Round 2, 2026-12-06): big choice
+ * cards, 110-px stat cards, 2-px borders whatever the state, rem sizes so the
+ * root font's growth from 2200 px scales them.
  */
 
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, ArrowRight, Check, Library, Minus, Plus, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Box, Check, Library, Loader2, Minus, PenLine, Plus, X } from 'lucide-react';
 import Modal from '@/components/ui/Modal';
-import Button from '@/components/ui/Button';
 import { Input, Select, Textarea } from '@/components/ui/Input';
 import api from '@/services/api';
 import { apiErrorMessage, apiErrorStatus } from '@/utils/errors';
 import { cn } from '@/utils/cn';
 import { levelInWords } from '@/utils/spells';
 import { abilityModifier } from '@/utils/rules/fifthEdition';
+import { hitDiceMaximum } from '@/utils/hitDice';
 import {
   ASI_FEATURE,
   ClassSplitError,
@@ -48,7 +51,8 @@ import '@/styles/note-markdown.css';
 const ABILITIES: Ability[] = ['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'];
 const SHORT: Record<Ability, string> = { strength: 'STR', dexterity: 'DEX', constitution: 'CON', intelligence: 'INT', wisdom: 'WIS', charisma: 'CHA' };
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-const signed = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
+const signed = (n: number) => (n >= 0 ? `+${n}` : `−${-n}`);
+const plusMinus = (n: number) => (n >= 0 ? `+ ${n}` : `− ${-n}`);
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /** SRD 5.1 "Multiclassing", Prerequisites: every ability listed, 13 or higher; Fighter either. Shown, not enforced. */
@@ -61,55 +65,107 @@ const PREREQUISITES: Record<string, { all?: Ability[]; any?: Ability[] }> = {
 
 const CASTER_WORDS: Record<string, string> = { full: 'Full', half: 'Half', third: 'Third', pact: 'Pact', none: 'None' };
 
-// Origin by colour, never a source pill: a class's (and subclass's) features blue, the player's own (feat) amber.
-const ORIGIN_DOT = { class: 'bg-info', extra: 'bg-warning' } as const;
+/** The SRD classes' marks, as the character creator draws them: an icon in a ring of the class's colour. A class of the library's own gets a plain ring. */
+const CLASS_MARKS: Record<string, { path: string; ring: string }> = {
+  barbarian: { path: 'M6 21 18 9M14 3c3 0 7 4 7 7l-4 1-4-4z', ring: '#e05a4f' },
+  bard: { path: 'M14 4l6 6M9 11a5 5 0 1 0 4 4l5-5-4-4z', ring: '#e07ab8' },
+  cleric: { path: 'M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM12 1v3M12 20v3M1 12h3M20 12h3', ring: '#e8c45a' },
+  druid: { path: 'M5 19c0-9 6-14 15-14 0 9-5 15-14 15M5 19l7-7', ring: '#5bbf7a' },
+  fighter: { path: 'M20 3v4L9 18l-3-3L17 4zM5 16l3 3M3 21l3-3', ring: '#9aa3b5' },
+  monk: { path: 'M7 11V6a2 2 0 0 1 4 0v4M11 9V5a2 2 0 0 1 4 0v5M15 10V7a2 2 0 0 1 4 0v6c0 4-3 8-7 8s-6-2-7-5l-1-3a2 2 0 0 1 3-2z', ring: '#4fc0b0' },
+  paladin: { path: 'M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5z', ring: '#f0d98a' },
+  ranger: { path: 'M5 3c8 2 14 8 16 16M5 3l14 14M5 3v6M5 3h6', ring: '#8fb85a' },
+  rogue: { path: 'M14 3l7 7-9 9-3-3zM9 16l-6 6', ring: '#8d8b96' },
+  sorcerer: { path: 'M12 2c1 4 6 6 6 12a6 6 0 0 1-12 0c0-3 2-5 3-6 0 2 1 3 2 3 0-3-1-6 1-9z', ring: '#e8774a' },
+  warlock: { path: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z', ring: '#a06ee0' },
+  wizard: { path: 'M12 2 6 20h12L12 2zM9 14h6', ring: '#5b9be0' },
+};
+const PLAIN_MARK = { path: 'M12 4v16M4 12h16', ring: 'rgb(var(--rgb-ink-muted))' };
 
-const CARD = 'rounded-ui-lg border border-ink/15 bg-surface';
-const TILE = 'rounded-ui bg-ink/5 px-u8 py-u8 text-center';
-const TILE_LABEL = 'text-[11px] leading-4 text-ink-muted';
-const TILE_VALUE = 'mt-0.5 text-sm font-bold text-ink';
+function ClassMark({ name, large = false }: { name: string; large?: boolean }) {
+  const mark = CLASS_MARKS[name.trim().toLowerCase()] ?? PLAIN_MARK;
+  return (
+    <span
+      className={cn('grid shrink-0 place-items-center rounded-full bg-[radial-gradient(circle_at_50%_40%,#3a3843,#17161b)]', large ? 'size-[3.25rem]' : 'size-10')}
+      style={{ boxShadow: `inset 0 0 0 ${large ? 3 : 2}px ${mark.ring}` }}
+      aria-hidden="true"
+    >
+      <svg className={large ? 'size-[1.625rem]' : 'size-5'} viewBox="0 0 24 24" fill="none" stroke="#f2f0f7" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={mark.path} /></svg>
+    </span>
+  );
+}
+
+// The boards' measures, in rem: controls 10 px round, cards 14, the dialog 16.
+const CAP = 'text-xs leading-4 font-bold tracking-[0.04em] uppercase text-brand-ink';
+const CARD = 'rounded-[0.875rem] border border-ink/12 bg-canvas';
+const PANEL = 'rounded-[0.875rem] border border-ink/12 bg-surface';
+/** A choice among siblings: 2 px whether chosen or not, so nothing moves; chosen by colour. */
+const OPTION = 'rounded-[0.875rem] border-2 text-left text-ink focus-visible:outline-2 focus-visible:outline-brand';
+const OPTION_ON = 'border-brand bg-brand/12';
+const OPTION_OFF = 'border-ink/12 bg-surface hover:border-ink/25';
+const TILE = 'rounded-[0.625rem] bg-surface-light p-u8 text-center';
+const TILE_LABEL = 'text-[0.6875rem] leading-[0.875rem] text-ink-muted';
+const TILE_VALUE = 'mt-0.5 whitespace-nowrap text-sm leading-5 font-bold text-ink';
 const SECTION = 'border-t-2 border-brand/50 pt-u8';
-const SECTION_LABEL = 'text-xs font-bold tracking-wide text-brand-ink uppercase';
-const PILL = 'inline-flex h-[26px] shrink-0 items-center rounded-full border px-[11px] text-[13px]';
+const PILL = 'inline-flex h-[1.625rem] shrink-0 items-center whitespace-nowrap rounded-full border px-[0.6875rem] text-[0.8125rem]';
+const CLASS_PILL = 'border-info-ink/60 bg-info-ink/15 text-info-ink';
+const BUTTON = 'inline-flex h-11 shrink-0 items-center justify-center gap-u8 whitespace-nowrap rounded-[0.625rem] border border-ink/12 px-u16 text-sm text-ink hover:bg-ink/5 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-brand';
+const ACCENT_BUTTON = 'inline-flex h-11 shrink-0 items-center justify-center gap-u8 whitespace-nowrap rounded-[0.625rem] border border-brand px-u16 text-sm text-brand-ink';
+const PRIMARY = 'inline-flex h-11 shrink-0 items-center justify-center gap-u8 whitespace-nowrap rounded-[0.625rem] bg-brand px-u16 text-sm sm:px-5 font-bold text-brand-text hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand';
+const STEP_BUTTON = 'grid size-11 shrink-0 place-items-center rounded-[0.625rem] border border-ink/12 bg-surface-light text-ink hover:bg-ink/10 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-brand';
 
-type StepId = 'split' | 'class' | 'hp' | 'features' | 'asi' | 'slots' | 'spells' | 'proficiency' | 'summary';
+type StepId = 'split' | 'class' | 'hp' | 'features' | 'asi' | 'spells' | 'summary';
 const STEP_TITLES: Record<StepId, string> = {
   split: 'Confirm the classes', class: 'Class', hp: 'Hit points', features: 'New features', asi: 'Ability scores or feat',
-  slots: 'Spell slots', spells: 'New spells', proficiency: 'Proficiency bonus', summary: 'Summary',
+  spells: 'Spells', summary: 'Summary',
 };
-const SKIPPABLE: ReadonlySet<StepId> = new Set(['features', 'asi', 'slots', 'spells', 'proficiency']);
+const SKIPPABLE: ReadonlySet<StepId> = new Set(['features', 'asi', 'spells']);
 
 /** − big number +, its label centred above. */
 export function Stepper({ label, value, min, max, onChange, note }: {
   label: string; value: number; min: number; max: number; onChange: (n: number) => void; note?: string;
 }) {
-  const button = 'grid size-11 shrink-0 place-items-center rounded-full border border-ink/20 bg-ink/5 text-xl text-ink hover:bg-ink/10 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-brand';
   return (
     <div className="flex flex-col items-center gap-u8">
-      <div className={SECTION_LABEL}>{label}</div>
+      <div className={CAP}>{label}</div>
       <div className="grid grid-cols-[2.75rem_minmax(4rem,auto)_2.75rem] items-center gap-u8">
-        <button type="button" className={button} aria-label={`Lower ${label.toLowerCase()}`} disabled={value <= min} onClick={() => onChange(Math.max(min, value - 1))}>
-          <Minus className="size-5" aria-hidden="true" />
+        <button type="button" className={STEP_BUTTON} aria-label={`Lower ${label.toLowerCase()}`} disabled={value <= min} onClick={() => onChange(Math.max(min, value - 1))}>
+          <Minus className="size-[1.125rem]" aria-hidden="true" />
         </button>
         <div className="text-center">
-          <div className="font-heading text-4xl font-bold leading-none text-ink" aria-live="polite">{value}</div>
+          <div className="font-heading text-[2.5rem] font-bold leading-[2.75rem] text-ink" aria-live="polite">{value}</div>
           {note && <div className="mt-0.5 whitespace-nowrap text-xs text-ink-muted">{note}</div>}
         </div>
-        <button type="button" className={button} aria-label={`Raise ${label.toLowerCase()}`} disabled={value >= max} onClick={() => onChange(Math.min(max, value + 1))}>
-          <Plus className="size-5" aria-hidden="true" />
+        <button type="button" className={STEP_BUTTON} aria-label={`Raise ${label.toLowerCase()}`} disabled={value >= max} onClick={() => onChange(Math.min(max, value + 1))}>
+          <Plus className="size-[1.125rem]" aria-hidden="true" />
         </button>
       </div>
     </div>
   );
 }
 
-/** A dot list: the dot in its own column, wrapped text never under it. */
+/** A 110-px stat card: its label, a big serif value (before → after when given), a note. */
+function Stat({ label, before, value, note, dim = false, className }: {
+  label: string; before?: React.ReactNode; value: React.ReactNode; note?: React.ReactNode; dim?: boolean; className?: string;
+}) {
+  return (
+    <div className={cn(CARD, 'flex h-[6.875rem] min-w-0 flex-col justify-between px-u16 py-[0.875rem]', dim && 'opacity-55', className)}>
+      <div className={cn(CAP, 'truncate')}>{label}</div>
+      <div className="whitespace-nowrap font-heading text-[1.875rem] font-bold leading-none text-ink">
+        {before !== undefined && <>{before}<span className="mx-[0.375rem] font-normal text-ink-muted">→</span></>}{value}
+      </div>
+      {note && <div className="truncate text-[0.8125rem] leading-[1.125rem] text-ink-muted">{note}</div>}
+    </div>
+  );
+}
+
+/** A dot list: the dot in its own column, wrapped text never under it. Class blue unless told. */
 function DotList({ items }: { items: Array<{ key: string; dot?: string; children: React.ReactNode }> }) {
   return (
-    <ul className="flex flex-col gap-1.5">
+    <ul className="mt-[0.375rem] flex flex-col gap-[0.375rem]">
       {items.map((item) => (
-        <li key={item.key} className="grid grid-cols-[0.75rem_minmax(0,1fr)] items-start gap-1.5 text-sm leading-5">
-          <span className={cn('mt-1.5 size-2 rounded-full', item.dot ?? 'bg-brand')} aria-hidden="true" />
+        <li key={item.key} className="grid grid-cols-[0.875rem_minmax(0,1fr)] gap-[0.375rem] text-[0.84375rem] leading-[1.1875rem] text-ink">
+          <span className={cn('mt-[0.34375rem] size-2 rounded-full', item.dot ?? 'bg-info-ink')} aria-hidden="true" />
           <span className="min-w-0">{item.children}</span>
         </li>
       ))}
@@ -144,10 +200,8 @@ export default function LevelUpWizard({ character, onClose, onApplied }: LevelUp
   const [subclassName, setSubclassName] = useState('');
   const [hpMode, setHpMode] = useState<'average' | 'roll'>('average');
   const [roll, setRoll] = useState(1);
-  const [improvement, setImprovement] = useState<'asi' | 'feat'>('asi');
-  const [asiMode, setAsiMode] = useState<'two' | 'one'>('two');
-  const [asiFirst, setAsiFirst] = useState<Ability>('strength');
-  const [asiSecond, setAsiSecond] = useState<Ability>('dexterity');
+  const [improvement, setImprovement] = useState<ImprovementMode>('two');
+  const [points, setPoints] = useState<Partial<Record<Ability, number>>>({});
   const [feat, setFeat] = useState({ name: '', description: '' });
   const [spells, setSpells] = useState<NonNullable<LevelUpChoices['spells']>>([]);
   const [skipped, setSkipped] = useState<ReadonlySet<StepId>>(new Set());
@@ -173,9 +227,11 @@ export default function LevelUpWizard({ character, onClose, onApplied }: LevelUp
   const subclassOptions = classRow ? subclassRows.filter((s) => sameName(s.className, classRow.name)) : [];
   const subclass = detailQuery.data?.subclasses.find((s) => s.name === subclassName);
 
-  const asi: LevelUpChoices['asi'] = preview?.asi && improvement === 'asi' && !skipped.has('asi')
-    ? (asiMode === 'one' ? { [asiFirst]: 2 } : asiFirst === asiSecond ? undefined : { [asiFirst]: 1, [asiSecond]: 1 })
-    : undefined;
+  // +1 to two scores or +2 to one: whole only once both points are placed.
+  const placed = Object.entries(points).filter(([, n]) => n) as Array<[Ability, number]>;
+  const pointsPlaced = placed.reduce((sum, [, n]) => sum + n, 0);
+  const asi: LevelUpChoices['asi'] = preview?.asi && improvement !== 'feat' && !skipped.has('asi') && pointsPlaced === 2
+    ? Object.fromEntries(placed) : undefined;
   const choices: LevelUpChoices | null = cls ? {
     cls,
     ...(subclass && preview?.subclassDue ? { subclass } : {}),
@@ -202,11 +258,11 @@ export default function LevelUpWizard({ character, onClose, onApplied }: LevelUp
   const steps: StepId[] = [
     ...(needsSplit ? ['split' as const] : []),
     // Always the same steps, so "Step N of M" never changes; a step the class does not need says so.
-    'class', 'hp', 'features', 'asi', 'slots', 'spells', 'proficiency', 'summary',
+    'class', 'hp', 'features', 'asi', 'spells', 'summary',
   ];
   const step = steps[Math.min(stepIndex, steps.length - 1)];
   const notNeeded = step === 'asi' && !preview?.asi ? 'No ability improvement or feat at this level.'
-    : (step === 'slots' || step === 'spells') && !caster ? `Not needed: ${classRow?.name ?? 'this class'} casts no spells at this level.`
+    : step === 'spells' && !caster ? `Not needed: ${classRow?.name ?? 'this class'} casts no spells at this level.`
       : null;
   const splitTotal = classes.reduce((sum, c) => sum + c.level, 0);
   const splitReady = classes.length > 0 && splitTotal === sheet.level && classes.every((c) => c.level > 0 && c.name.trim());
@@ -244,34 +300,65 @@ export default function LevelUpWizard({ character, onClose, onApplied }: LevelUp
     }
   };
 
+  const name = sheet.characterName || character.name;
   const nextLevel = sheet.level + 1;
+  const classLevel = (current?.level ?? 0) + 1;
   const pills = (
     <>
-      {/* A phone has room for two pills beside the title; the sheet behind names the character. */}
-      <span className={cn(PILL, 'border-ink/20 text-ink max-sm:hidden')}>{sheet.characterName || character.name}</span>
-      <span className={cn(PILL, 'border-ink/20 text-ink')}>Level {sheet.level} → {nextLevel}</span>
-      {classRow
-        ? <span className={cn(PILL, 'border-info-ink/50 text-info-ink')}>{classRow.name} {(current?.level ?? 0) + 1}</span>
-        : <span className={cn(PILL, 'border-dashed border-ink/30 text-ink-muted')}>Class</span>}
+      {/* A phone has room for one pill beside the title: the class, from its level to the next. */}
+      <span className={cn(PILL, 'border-ink/20 text-ink max-sm:hidden')}>{name}</span>
+      <span className={cn(PILL, 'border-ink/20 text-ink max-sm:hidden')}>Level {sheet.level} → {nextLevel}</span>
+      {classRow ? (
+        <span className={cn(PILL, CLASS_PILL)}>
+          <span className="max-sm:hidden">{classRow.name} {classLevel}</span>
+          <span className="sm:hidden">{classRow.name} {classLevel > 1 ? `${classLevel - 1} → ${classLevel}` : classLevel}</span>
+        </span>
+      ) : <span className={cn(PILL, 'border-dashed border-ink/30 text-ink-muted')}>Class</span>}
     </>
   );
 
+  const subtitle: Record<StepId, React.ReactNode> = {
+    split: null,
+    class: ownRow
+      ? <><span className="max-sm:hidden">Keep going as a {ownRow.name}, or take a first level in another class.</span><span className="sm:hidden">Keep going as a {ownRow.name}, or start another class.</span></>
+      : 'Choose the class that gains the level.',
+    hp: <><span className="max-sm:hidden">Roll your hit die or take the average; Constitution is added either way.</span><span className="sm:hidden">Roll or take the average; Constitution is added.</span></>,
+    features: `What level ${classLevel} brings. The texts go onto the sheet as shown here.`,
+    asi: <><span className="max-sm:hidden">{ASI_FEATURE}: place two points, or take a feat your GM allows.</span><span className="sm:hidden">Place two points, or take a feat.</span></>,
+    spells: 'Spell slots at the new level, and the spells you add.',
+    summary: classRow && classes.length === 1 && current
+      ? `${name} becomes a level ${nextLevel} ${classRow.name}.`
+      : `${name} becomes level ${nextLevel}${classRow ? `, ${classRow.name} ${classLevel}` : ''}.`,
+  };
+
   const blocked = !campaignId ? 'This character is in no campaign, and the class library is a campaign\'s. Add the character to a campaign to level up here, or change the sheet by hand.'
-    : sheet.level >= MAX_LEVEL ? `${sheet.characterName || character.name} is at level ${MAX_LEVEL}, the highest.`
+    : sheet.level >= MAX_LEVEL ? `${name} is at level ${MAX_LEVEL}, the highest.`
       : listQuery.isError ? apiErrorMessage(listQuery.error) ?? 'The class library could not be loaded.'
         : !listQuery.isLoading && library.length === 0 ? 'The campaign\'s class library is empty. An administrator can import the SRD classes from the Spell Library\'s import menu.'
           : null;
 
   return (
-    <Modal open onClose={onClose} title="Level up" titleAside={pills} size="xl" fitViewport phoneSheet closeDisabled={saving}>
+    <Modal
+      open
+      onClose={onClose}
+      title="Level up"
+      titleAside={pills}
+      fitContent
+      phoneSheet
+      closeDisabled={saving}
+      panelClassName="max-w-[58.75rem] border-ink/12 bg-surface px-u16 pb-u16 pt-u8 sm:px-5 sm:pt-u16 sm:rounded-2xl"
+    >
       {blocked ? (
         <p className="text-sm text-ink-muted">{blocked}</p>
       ) : listQuery.isLoading ? (
         <p className="text-sm text-ink-muted">Loading the class library...</p>
       ) : (
         <>
-          <h3 className="shrink-0 pb-u12 font-heading text-lg font-semibold text-ink">{STEP_TITLES[step]}</h3>
-          <div className="flex-1 min-h-0 overflow-y-auto pr-u4">
+          <div className="shrink-0 pb-u16">
+            <h3 className="font-heading text-xl font-bold leading-6 text-ink">{STEP_TITLES[step]}</h3>
+            {subtitle[step] && <p className="mt-[0.375rem] text-sm leading-5 text-ink-muted">{subtitle[step]}</p>}
+          </div>
+          <div className="flex min-h-0 flex-1 flex-col gap-u16 overflow-y-auto">
             {step === 'split' && (
               <SplitStep
                 sheet={sheet}
@@ -303,58 +390,58 @@ export default function LevelUpWizard({ character, onClose, onApplied }: LevelUp
             {step === 'features' && cls && preview && (
               <FeaturesStep cls={detailQuery.data ?? cls} subclass={subclass} preview={preview} existingSubclass={current?.subclass} feat={choices?.feat} loading={detailQuery.isLoading} />
             )}
-            {notNeeded && <p className="text-sm text-ink-secondary">{notNeeded}</p>}
+            {notNeeded && <p className="text-sm text-ink-muted">{notNeeded}</p>}
             {step === 'asi' && !notNeeded && (
               <AsiStep
                 sheet={sheet}
-                improvement={improvement}
-                onImprovement={setImprovement}
-                mode={asiMode}
-                onMode={setAsiMode}
-                first={asiFirst}
-                second={asiSecond}
-                onFirst={setAsiFirst}
-                onSecond={setAsiSecond}
+                mode={improvement}
+                onMode={(m) => { setImprovement(m); setPoints({}); }}
+                points={points}
+                onPoints={setPoints}
+                placed={pointsPlaced}
                 feat={feat}
                 onFeat={setFeat}
               />
             )}
-            {step === 'slots' && !notNeeded && <SlotsStep before={sheet} after={prepared?.after ?? null} preview={preview} />}
             {step === 'spells' && !notNeeded && (
-              <SpellsStep spells={spells} onChange={setSpells} onPick={() => setPicking(true)} maxLevel={highestSlot(prepared?.after ?? sheet)} />
+              <SpellsStep
+                before={sheet}
+                after={prepared?.after ?? null}
+                preview={preview}
+                spells={spells}
+                onChange={setSpells}
+                onPick={() => setPicking(true)}
+                maxLevel={highestSlot(prepared?.after ?? sheet)}
+              />
             )}
-            {step === 'proficiency' && <ProficiencyStep before={sheet} after={prepared?.after ?? null} />}
-            {step === 'summary' && <SummaryStep sheet={sheet} prepared={prepared} classRow={classRow} skipped={skipped} />}
+            {step === 'summary' && <SummaryStep sheet={sheet} prepared={prepared} skipped={skipped} />}
           </div>
 
           {(problem || (prepared?.error && step !== 'split')) && (
             <p role="alert" className="shrink-0 pt-u8 text-sm text-danger-ink">{problem ?? prepared?.error}</p>
           )}
 
-          <footer className="shrink-0 mt-u12 border-t border-ink/10 pt-u12">
-            {/* A phone: the step above, three equal buttons. Wider: Back | Step N of M, centred | Skip, Next. */}
-            <div className="grid grid-cols-3 gap-u8 sm:grid-cols-[1fr_auto_1fr] sm:items-center sm:gap-u12">
-              <div className="col-span-3 text-center text-sm text-ink-muted sm:col-span-1 sm:col-start-2 sm:row-start-1">
-                Step {Math.min(stepIndex, steps.length - 1) + 1} of {steps.length}
-              </div>
-              <Button type="button" variant="secondary" icon={ArrowLeft} onClick={() => go(-1)} disabled={stepIndex === 0 || saving} className="min-h-11 justify-center whitespace-nowrap sm:col-start-1 sm:row-start-1 sm:justify-self-start">
-                Back
-              </Button>
-              <div className="contents sm:col-start-3 sm:row-start-1 sm:flex sm:justify-self-end sm:gap-u12">
-                <Button type="button" variant="secondary" onClick={skip} disabled={!SKIPPABLE.has(step) || saving} className="min-h-11 justify-center whitespace-nowrap">
-                  Skip
-                </Button>
-                {step === 'summary' ? (
-                  <Button type="button" icon={Check} onClick={() => void apply()} loading={saving} disabled={!prepared?.entry} className="min-h-11 justify-center whitespace-nowrap">
-                    Apply
-                  </Button>
-                ) : (
-                  <Button type="button" onClick={next} disabled={!canNext} className="min-h-11 inline-flex items-center justify-center gap-2 whitespace-nowrap">
-                    Next <ArrowRight className="size-4" aria-hidden="true" />
-                  </Button>
-                )}
-              </div>
+          {/* Back | Step N of M | Skip, Next. A phone: the step on its own line above, the buttons sharing the row. */}
+          <footer className="mt-u16 flex shrink-0 flex-wrap items-center gap-[0.625rem] border-t border-ink/12 pt-u12 sm:pt-u16">
+            <div className="flex-1 text-center text-[0.8125rem] text-ink-muted max-sm:order-first max-sm:basis-full">
+              Step {Math.min(stepIndex, steps.length - 1) + 1} of {steps.length}
             </div>
+            <button type="button" className={cn(BUTTON, 'max-sm:flex-1 sm:order-first')} onClick={() => go(-1)} disabled={stepIndex === 0 || saving}>
+              <ArrowLeft className="size-4" aria-hidden="true" /> Back
+            </button>
+            {SKIPPABLE.has(step) && (
+              <button type="button" className={cn(BUTTON, 'max-sm:flex-1')} onClick={skip} disabled={saving}>Skip</button>
+            )}
+            {step === 'summary' ? (
+              <button type="button" className={cn(PRIMARY, 'max-sm:flex-1')} onClick={() => void apply()} disabled={!prepared?.entry || saving} aria-busy={saving || undefined}>
+                {saving ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <Check className="size-4" aria-hidden="true" />}
+                Advance to level {nextLevel}
+              </button>
+            ) : (
+              <button type="button" className={cn(PRIMARY, 'max-sm:flex-1')} onClick={next} disabled={!canNext}>
+                Next <ArrowRight className="size-4" aria-hidden="true" />
+              </button>
+            )}
           </footer>
 
           {picking && campaignId && (
@@ -381,6 +468,10 @@ function highestSlot(data: FifthEditionCharacterData): number {
   return (Object.entries(slots) as Array<[string, { total: number }]>).reduce((top, [level, s]) => (s.total > 0 ? Math.max(top, Number(level)) : top), 0);
 }
 
+function slotTotal(data: FifthEditionCharacterData | null, level: number): number {
+  return data?.spellcasting?.slots?.[String(level) as '1']?.total ?? 0;
+}
+
 function SplitStep({ sheet, library, subclasses, classes, unmatched, total, onChange }: {
   sheet: FifthEditionCharacterData;
   library: ClassListRow[];
@@ -393,13 +484,13 @@ function SplitStep({ sheet, library, subclasses, classes, unmatched, total, onCh
   const set = (i: number, patch: Partial<FifthEditionClassLevel>) => onChange(classes.map((c, j) => (j === i ? { ...c, ...patch } : c)));
   const free = [...new Set([...unmatched, ...classes.map((c) => c.name)].filter((n) => !library.some((l) => sameName(l.name, n))))];
   return (
-    <div className="flex flex-col gap-u12">
-      <p className="text-sm text-ink-secondary">
+    <>
+      <p className="text-sm leading-5 text-ink-muted">
         This sheet names its class as <strong className="text-ink">{sheet.class?.trim() || 'nothing yet'}</strong> but records no levels per class.
         Confirm how its {sheet.level} {sheet.level === 1 ? 'level is' : 'levels are'} split, once; the level-up builds on it.
         A name the library does not know stays an entry of your own.
       </p>
-      <div className={cn(CARD, 'divide-y divide-ink/10')}>
+      <div className={cn(PANEL, 'divide-y divide-ink/10')}>
         {classes.map((c, i) => {
           const known = library.find((l) => sameName(l.name, c.name));
           const own = subclasses.filter((s) => known && sameName(s.className, known.name));
@@ -418,7 +509,7 @@ function SplitStep({ sheet, library, subclasses, classes, unmatched, total, onCh
                 aria-label={`Remove ${c.name}`}
                 disabled={classes.length === 1}
                 onClick={() => onChange(classes.filter((_, j) => j !== i))}
-                className="grid size-11 shrink-0 place-items-center rounded-ui sm:order-last border border-ink/15 text-ink-muted hover:bg-ink/5 disabled:opacity-40"
+                className="grid size-11 shrink-0 place-items-center rounded-[0.625rem] border border-ink/12 text-ink-muted hover:bg-ink/5 disabled:opacity-40 sm:order-last"
               >
                 <X className="size-4" aria-hidden="true" />
               </button>
@@ -436,14 +527,14 @@ function SplitStep({ sheet, library, subclasses, classes, unmatched, total, onCh
         })}
       </div>
       <div className="flex flex-wrap items-center justify-between gap-u12">
-        <Button type="button" variant="secondary" icon={Plus} className="min-h-11" onClick={() => onChange([...classes, { name: library[0]?.name ?? 'Class', level: 0 }])}>
-          Add a class
-        </Button>
+        <button type="button" className={BUTTON} onClick={() => onChange([...classes, { name: library[0]?.name ?? 'Class', level: 0 }])}>
+          <Plus className="size-4" aria-hidden="true" /> Add a class
+        </button>
         <p role="status" className={cn('text-sm', total === sheet.level ? 'text-success-ink' : 'text-danger-ink')}>
           Levels: {total} of {sheet.level}
         </p>
       </div>
-    </div>
+    </>
   );
 }
 
@@ -467,7 +558,7 @@ function ClassStep({ sheet, library, classes, selected, detailTexts, preview, su
   const ownPrereqs = classes.map((c) => PREREQUISITES[c.name.toLowerCase()]).filter((p): p is NonNullable<typeof prereq> => !!p);
   return (
     <div className="flex flex-col gap-u16 lg:flex-row">
-      <div className="grid flex-1 min-w-0 grid-cols-1 content-start gap-u8 sm:grid-cols-2 xl:grid-cols-3">
+      <div className="grid min-w-0 flex-1 grid-cols-2 content-start gap-u8 sm:grid-cols-3">
         {library.map((c) => {
           const has = classes.find((x) => sameName(x.name, c.name));
           const on = selected?.id === c.id;
@@ -477,15 +568,12 @@ function ClassStep({ sheet, library, classes, selected, detailTexts, preview, su
               type="button"
               aria-pressed={on}
               onClick={() => onSelect(c.id)}
-              className={cn(
-                'flex h-16 items-center gap-u12 rounded-ui-lg px-u12 text-left focus-visible:outline-2 focus-visible:outline-brand',
-                on ? 'border-2 border-brand bg-brand/10' : 'border-2 border-ink/10 bg-surface hover:border-ink/25',
-              )}
+              className={cn(OPTION, on ? OPTION_ON : OPTION_OFF, 'flex h-16 items-center gap-[0.625rem] px-[0.625rem]')}
             >
-              <span className="size-2.5 shrink-0 rounded-full bg-info" aria-hidden="true" />
+              <ClassMark name={c.name} />
               <span className="flex min-w-0 flex-1 flex-col">
-                <span className="truncate text-sm font-semibold leading-5 text-ink">{c.name}</span>
-                <span className="mt-[6px] truncate text-xs text-ink-muted">
+                <span className="truncate text-sm font-semibold leading-5">{c.name}</span>
+                <span className="mt-[0.375rem] truncate text-[0.78125rem] leading-[1.125rem] text-ink-muted">
                   d{c.progression.hitDie} · {has ? `level ${has.level + 1}` : 'new class'}
                 </span>
               </span>
@@ -495,49 +583,48 @@ function ClassStep({ sheet, library, classes, selected, detailTexts, preview, su
       </div>
 
       {selected && preview && (
-        <aside aria-label="Selected class" className={cn(CARD, 'flex w-full shrink-0 flex-col gap-u12 p-u16 lg:w-80')}>
-          <div>
-            <div className="font-heading text-xl font-bold leading-tight text-ink">{selected.name} {preview.classLevel}</div>
-            <div className="mt-[6px] text-sm text-ink-muted">{multiclass ? 'A new class: multiclassing' : `Level ${preview.classLevel} of your ${selected.name.toLowerCase()}`}</div>
+        <aside aria-label="Selected class" className={cn(PANEL, 'flex w-full shrink-0 flex-col gap-u12 self-start p-u16 lg:w-[21.25rem]')}>
+          <div className="flex items-center gap-u12">
+            <ClassMark name={selected.name} large />
+            <div className="min-w-0">
+              <div className="font-heading text-[1.375rem] font-bold leading-tight text-ink">{selected.name} {preview.classLevel}</div>
+              <div className="mt-[0.375rem] text-[0.8125rem] text-ink-muted">{multiclass ? 'A new class: multiclassing' : 'Your class, one level on'}</div>
+            </div>
           </div>
-          <div className="grid grid-cols-3 gap-1.5">
+          <div className="grid grid-cols-3 gap-[0.375rem]">
             <div className={TILE}><div className={TILE_LABEL}>Hit die</div><div className={TILE_VALUE}>d{selected.progression.hitDie}</div></div>
             <div className={TILE}><div className={TILE_LABEL}>Saves</div><div className={TILE_VALUE}>{selected.progression.savingThrows.map((a) => SHORT[a]).join(' · ') || '–'}</div></div>
             <div className={TILE}><div className={TILE_LABEL}>Spellcasting</div><div className={TILE_VALUE}>{CASTER_WORDS[selected.progression.casterKind]}</div></div>
           </div>
           <div className={SECTION}>
-            <div className={SECTION_LABEL}>Level {preview.classLevel}</div>
-            <div className="mt-1.5">
-              <DotList items={[
-                ...preview.features.map((f) => ({ key: f, dot: ORIGIN_DOT.class, children: <span className="text-ink">{f}</span> })),
-                ...(preview.asi ? [{ key: 'asi', dot: ORIGIN_DOT.extra, children: <span className="text-ink">{ASI_FEATURE} or a feat</span> }] : []),
-                ...(preview.features.length === 0 && !preview.asi ? [{ key: 'none', children: <span className="text-ink-muted">No new class features; the subclass may add some.</span> }] : []),
-              ]} />
-            </div>
+            <div className={CAP}>Level {preview.classLevel}</div>
+            <DotList items={[
+              ...preview.features.map((f) => ({ key: f, children: f })),
+              ...(preview.asi ? [{ key: 'asi', children: `${ASI_FEATURE} or a feat` }] : []),
+              ...(preview.features.length === 0 && !preview.asi ? [{ key: 'none', dot: 'bg-ink-muted', children: <span className="text-ink-muted">No new class features; the subclass may add some.</span> }] : []),
+            ]} />
           </div>
           {multiclass && prereq && (
             <div className={SECTION}>
-              <div className={SECTION_LABEL}>Multiclass prerequisites</div>
-              <div className="mt-1.5">
-                <DotList items={[
-                  { key: 'new', dot: prereqMet(prereq) ? 'bg-success' : 'bg-danger', children: <>{selected.name}: {prereqText(prereq)}</> },
-                  ...ownPrereqs.map((p, i) => ({ key: `own-${i}`, dot: prereqMet(p) ? 'bg-success' : 'bg-danger', children: <>{classes[i]?.name}: {prereqText(p)}</> })),
-                ]} />
-              </div>
-              <p className="mt-1.5 text-xs text-ink-muted">SRD 5.1 asks for these; the GM decides.</p>
+              <div className={CAP}>Multiclass prerequisites</div>
+              <DotList items={[
+                { key: 'new', dot: prereqMet(prereq) ? 'bg-success' : 'bg-danger', children: <>{selected.name}: {prereqText(prereq)}</> },
+                ...ownPrereqs.map((p, i) => ({ key: `own-${i}`, dot: prereqMet(p) ? 'bg-success' : 'bg-danger', children: <>{classes[i]?.name}: {prereqText(p)}</> })),
+              ]} />
+              <p className="mt-[0.375rem] text-[0.8125rem] leading-[1.45] text-ink-muted">SRD 5.1 asks for these; the GM decides.</p>
             </div>
           )}
           {preview.subclassDue && (
             <div className={SECTION}>
-              <label className="flex flex-col gap-1.5">
-                <span className={SECTION_LABEL}>{selected.progression.subclassTitle ?? 'Subclass'}</span>
+              <label className="flex flex-col gap-[0.375rem]">
+                <span className={CAP}>{selected.progression.subclassTitle ?? 'Subclass'}</span>
                 {subclassOptions.length > 0 ? (
                   <Select value={subclassName} onChange={(e) => onSubclass(e.target.value)} className="min-h-11">
                     <option value="">Choose...</option>
                     {subclassOptions.map((s) => <option key={s.id} value={s.name}>{s.name}</option>)}
                   </Select>
                 ) : (
-                  <span className="text-sm text-ink-muted">The library has none for this class; write it on the sheet afterwards.</span>
+                  <span className="text-[0.8125rem] text-ink-muted">The library has none for this class; write it on the sheet afterwards.</span>
                 )}
               </label>
             </div>
@@ -549,27 +636,67 @@ function ClassStep({ sheet, library, classes, selected, detailTexts, preview, su
   );
 }
 
+/** One of the two hit-point choices: name, description and a 44-px control row beside a big value; a phone stacks name, value, control. */
+function HpChoice({ on, name, description, value, control, onClick }: {
+  on: boolean; name: string; description: string; value: React.ReactNode; control: React.ReactNode; onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      onClick={onClick}
+      className={cn(OPTION, on ? OPTION_ON : OPTION_OFF, 'grid items-center justify-items-center gap-u8 px-u12 py-[0.875rem] sm:grid-cols-[minmax(0,1fr)_5.25rem] sm:justify-items-start sm:gap-x-u12 sm:gap-y-0 sm:p-u16')}
+    >
+      <span className="font-heading text-base font-bold leading-6 sm:col-start-1 sm:row-start-1 sm:text-[1.1875rem]">{name}</span>
+      <span className="mt-[0.375rem] text-[0.84375rem] leading-[1.125rem] text-ink-muted max-sm:hidden sm:col-start-1 sm:row-start-2">{description}</span>
+      <span className={cn('font-heading text-[2.75rem] font-bold leading-[2.75rem] sm:col-start-2 sm:row-span-3 sm:row-start-1 sm:justify-self-center sm:text-[3.5rem] sm:leading-none', !on && 'text-ink-muted')}>{value}</span>
+      <span className="flex sm:col-start-1 sm:row-start-3 sm:mt-u12">{control}</span>
+    </button>
+  );
+}
+
 function HpStep({ sheet, cls, mode, roll, onMode, onRoll, gain, after }: {
   sheet: FifthEditionCharacterData; cls: LibraryClass; mode: 'average' | 'roll'; roll: number;
   onMode: (m: 'average' | 'roll') => void; onRoll: (n: number) => void; gain?: number; after?: number;
 }) {
   const die = cls.progression.hitDie;
   const con = sheet.stats?.constitution?.modifier ?? 0;
+  const average = averageHitDie(die);
+  const before = sheet.hp?.maximum;
+  const chosen = <span className="inline-flex h-11 items-center gap-u8 whitespace-nowrap rounded-full border border-brand/60 bg-brand/14 px-u16 text-sm font-semibold text-brand-ink"><Check className="size-4" aria-hidden="true" /> Chosen</span>;
+  const rollDie = () => { onRoll(1 + Math.floor(Math.random() * die)); onMode('roll'); };
   return (
-    <div className="flex flex-col gap-u16">
-      <label className="flex flex-col gap-1.5 text-sm text-ink-muted">Hit points for this level
-        <Select value={mode} onChange={(e) => onMode(e.target.value as 'average' | 'roll')} className="min-h-11">
-          <option value="average">Fixed value: {averageHitDie(die)} (d{die} average) {signed(con)} Constitution</option>
-          <option value="roll">Rolled d{die} {signed(con)} Constitution</option>
-        </Select>
-      </label>
-      {mode === 'roll' && <Stepper label={`d${die} rolled`} value={roll} min={1} max={die} onChange={onRoll} />}
-      <div className="grid grid-cols-3 gap-1.5">
-        <div className={TILE}><div className={TILE_LABEL}>Hit die</div><div className={TILE_VALUE}>d{die}</div></div>
-        <div className={TILE}><div className={TILE_LABEL}>Gained</div><div className={TILE_VALUE}>{gain === undefined ? '–' : signed(gain)}</div></div>
-        <div className={TILE}><div className={TILE_LABEL}>New maximum</div><div className={TILE_VALUE}>{after ?? '–'}</div></div>
+    <>
+      <div className="grid grid-cols-2 gap-[0.625rem] sm:gap-u12">
+        <HpChoice
+          on={mode === 'roll'}
+          name={`Roll d${die}`}
+          description="Roll at the table or here."
+          value={mode === 'roll' ? roll : '–'}
+          onClick={rollDie}
+          control={mode === 'roll' ? chosen : <span className={ACCENT_BUTTON}><Box className="size-[1.125rem]" aria-hidden="true" /> Roll</span>}
+        />
+        <HpChoice
+          on={mode === 'average'}
+          name="Take the average"
+          description={`The fixed value for a d${die}.`}
+          value={average}
+          onClick={() => onMode('average')}
+          control={mode === 'average' ? chosen : <span className={BUTTON}>Choose</span>}
+        />
       </div>
-    </div>
+      {mode === 'roll' && <Stepper label={`d${die} rolled at the table`} value={roll} min={1} max={die} onChange={onRoll} />}
+      <div className="grid grid-cols-2 gap-[0.625rem] sm:grid-cols-3 sm:gap-u12">
+        <Stat className="max-sm:hidden" label="Hit die" value={`d${die}`} note={cls.name} />
+        <Stat label="Gained" value={gain === undefined ? '–' : signed(gain)} note={`${mode === 'average' ? average : roll} ${plusMinus(con)} Constitution`} />
+        <Stat
+          label="New maximum"
+          before={before}
+          value={after ?? '–'}
+          note={gain === undefined ? undefined : <><span className="max-sm:hidden">Current hit points rise by {gain} too</span><span className="sm:hidden">Current HP too</span></>}
+        />
+      </div>
+    </>
   );
 }
 
@@ -583,118 +710,114 @@ function FeaturesStep({ cls, subclass, preview, existingSubclass, feat, loading 
 }) {
   const sub = subclass && 'features' in subclass.progression ? subclass as { name: string; source: string; progression: { features: Array<{ level: number; name: string }> }; featureTexts?: Record<string, string> | null } : undefined;
   const subFeatures = sub ? sub.progression.features.filter((f) => (existingSubclass ? f.level === preview.classLevel : f.level <= preview.classLevel)) : [];
+  // Origin by colour, never a source pill: the class's and subclass's features blue, a feat (the player's own) amber.
   const cards = [
-    ...preview.features.map((name) => ({ key: `c-${name}`, name, origin: cls.name, dot: ORIGIN_DOT.class, text: featureDescription(cls, name) })),
-    ...subFeatures.map((f) => ({ key: `s-${f.name}`, name: f.name, origin: sub!.name, dot: ORIGIN_DOT.class, text: featureDescription(sub!, f.name) })),
-    ...(feat ? [{ key: 'feat', name: feat.name, origin: 'Feat', dot: ORIGIN_DOT.extra, text: feat.description }] : []),
+    ...preview.features.map((name) => ({ key: `c-${name}`, name, border: 'border-info-ink/60', text: featureDescription(cls, name) })),
+    ...(preview.asi && !feat ? [{ key: 'asi', name: ASI_FEATURE, border: 'border-info-ink/60', text: 'Increase one ability score by 2, or two ability scores by 1 each. You can\'t increase an ability score above 20 this way. Your GM may allow a feat instead.', next: true }] : []),
+    ...subFeatures.map((f) => ({ key: `s-${f.name}`, name: f.name, border: 'border-info-ink/60', text: featureDescription(sub!, f.name) })),
+    ...(feat ? [{ key: 'feat', name: feat.name, border: 'border-warning-ink/60', text: feat.description }] : []),
   ];
   if (loading) return <p className="text-sm text-ink-muted">Loading the feature texts...</p>;
-  if (cards.length === 0) return <p className="text-sm text-ink-muted">No new features at this level{existingSubclass ? '' : ' from the class'}. Your subclass may add some; the sheet keeps what you write.</p>;
+  if (cards.length === 0) return <p className="text-sm leading-5 text-ink-muted">No new features at this level{existingSubclass ? '' : ' from the class'}. Your subclass may add some; the sheet keeps what you write.</p>;
   return (
-    <div className="grid grid-cols-1 gap-u8 md:grid-cols-2">
+    <div className="flex flex-col gap-[0.625rem]">
       {cards.map((c) => (
-        <article key={c.key} className={cn(CARD, 'flex flex-col p-u12')}>
-          <div className="grid grid-cols-[0.75rem_minmax(0,1fr)] items-center gap-1.5">
-            <span className={cn('size-2 rounded-full', c.dot)} aria-hidden="true" />
-            <h4 className="truncate text-sm font-semibold leading-5 text-ink">{c.name} <span className="font-normal text-ink-muted">· {c.origin}</span></h4>
-          </div>
+        <article key={c.key} className={cn('rounded-[0.875rem] border-2 bg-canvas p-u16', c.border)}>
+          <h4 className="font-heading text-[1.1875rem] font-bold leading-6 text-ink">{c.name}</h4>
           {/* Open5e texts are Markdown (bold, tables), shown as the notes show it. */}
-          <div className="prose-notes mt-[6px] pl-[1.125rem] text-sm leading-5 text-ink-secondary">
+          <div className="prose-notes mt-[0.375rem] text-sm leading-[1.3125rem]" style={{ color: 'rgb(var(--rgb-ink-muted))' }}>
             <Markdown>{c.text?.trim() || 'No text in the library; the sheet gets the name.'}</Markdown>
           </div>
+          {'next' in c && <div className="mt-[0.375rem] text-[0.8125rem] leading-[1.125rem] text-brand-ink">Chosen in the next step.</div>}
         </article>
       ))}
     </div>
   );
 }
 
-function AsiStep({ sheet, improvement, onImprovement, mode, onMode, first, second, onFirst, onSecond, feat, onFeat }: {
+type ImprovementMode = 'two' | 'one' | 'feat';
+
+function AsiStep({ sheet, mode, onMode, points, onPoints, placed, feat, onFeat }: {
   sheet: FifthEditionCharacterData;
-  improvement: 'asi' | 'feat'; onImprovement: (v: 'asi' | 'feat') => void;
-  mode: 'two' | 'one'; onMode: (v: 'two' | 'one') => void;
-  first: Ability; second: Ability; onFirst: (a: Ability) => void; onSecond: (a: Ability) => void;
+  mode: ImprovementMode; onMode: (m: ImprovementMode) => void;
+  points: Partial<Record<Ability, number>>; onPoints: (p: Partial<Record<Ability, number>>) => void; placed: number;
   feat: { name: string; description: string }; onFeat: (f: { name: string; description: string }) => void;
 }) {
   const score = (a: Ability) => sheet.stats?.[a]?.score ?? 10;
-  const option = (a: Ability, plus: number) => {
-    const to = Math.max(score(a), Math.min(20, score(a) + plus));
-    return <option key={a} value={a}>{capital(a)} {score(a)} → {to} ({signed(abilityModifier(to))})</option>;
-  };
+  const perScore = mode === 'one' ? 2 : 1;
+  const segments: Array<[ImprovementMode, string, string]> = [['two', '+1 to two scores', '+1 to two'], ['one', '+2 to one score', '+2 to one'], ['feat', 'A feat instead', 'A feat']];
   return (
-    <div className="flex flex-col gap-u16">
-      <label className="flex flex-col gap-1.5 text-sm text-ink-muted">At this level
-        <Select value={improvement} onChange={(e) => onImprovement(e.target.value as 'asi' | 'feat')} className="min-h-11">
-          <option value="asi">{ASI_FEATURE}</option>
-          <option value="feat">A feat instead</option>
-        </Select>
-      </label>
-      {improvement === 'asi' ? (
+    <>
+      <div role="radiogroup" aria-label="Improvement" className="grid grid-cols-3 gap-u4 rounded-xl border border-ink/12 bg-canvas p-u4">
+        {segments.map(([value, label, short]) => (
+          <button
+            key={value}
+            type="button"
+            role="radio"
+            aria-label={label}
+            aria-checked={mode === value}
+            onClick={() => onMode(value)}
+            className={cn('h-10 truncate rounded-[0.5625rem] px-u4 text-sm', mode === value ? 'bg-brand font-bold text-brand-text' : 'text-ink-muted hover:text-ink')}
+          >
+            <span className="max-sm:hidden">{label}</span><span className="sm:hidden">{short}</span>
+          </button>
+        ))}
+      </div>
+      {mode === 'feat' ? (
         <>
-          <label className="flex flex-col gap-1.5 text-sm text-ink-muted">Improvement
-            <Select value={mode} onChange={(e) => onMode(e.target.value as 'two' | 'one')} className="min-h-11">
-              <option value="two">+1 to two scores</option>
-              <option value="one">+2 to one score</option>
-            </Select>
-          </label>
-          <div className={cn('grid gap-u12', mode === 'two' && 'sm:grid-cols-2')}>
-            <label className="flex flex-col gap-1.5 text-sm text-ink-muted">{mode === 'two' ? 'First score' : 'Score'}
-              <Select value={first} onChange={(e) => onFirst(e.target.value as Ability)} className="min-h-11">{ABILITIES.map((a) => option(a, mode === 'one' ? 2 : 1))}</Select>
-            </label>
-            {mode === 'two' && (
-              <label className="flex flex-col gap-1.5 text-sm text-ink-muted">Second score
-                <Select value={second} onChange={(e) => onSecond(e.target.value as Ability)} className="min-h-11">{ABILITIES.map((a) => option(a, 1))}</Select>
-              </label>
-            )}
-          </div>
-          {mode === 'two' && first === second && <p className="text-sm text-danger-ink">Choose two different scores, or +2 to one.</p>}
-        </>
-      ) : (
-        <>
-          <label className="flex flex-col gap-1.5 text-sm text-ink-muted">Feat
+          <label className="flex flex-col gap-[0.375rem] text-sm text-ink-muted">Feat
             <Input value={feat.name} onChange={(e) => onFeat({ ...feat, name: e.target.value })} placeholder="The feat's name" className="min-h-11" />
           </label>
-          <label className="flex flex-col gap-1.5 text-sm text-ink-muted">What it does (optional)
+          <label className="flex flex-col gap-[0.375rem] text-sm text-ink-muted">What it does (optional)
             <Textarea value={feat.description} onChange={(e) => onFeat({ ...feat, description: e.target.value })} rows={4} />
           </label>
         </>
-      )}
-    </div>
-  );
-}
-
-function SlotsStep({ before, after, preview }: { before: FifthEditionCharacterData; after: FifthEditionCharacterData | null; preview: ReturnType<typeof levelPreview> | null }) {
-  const levels = Array.from({ length: 9 }, (_, i) => String(i + 1) as '1');
-  const rows = levels
-    .map((l) => ({ level: Number(l), was: before.spellcasting?.slots?.[l]?.total ?? 0, now: after?.spellcasting?.slots?.[l]?.total ?? 0 }))
-    .filter((r) => r.was > 0 || r.now > 0);
-  return (
-    <div className="flex flex-col gap-u16">
-      <div className="grid grid-cols-2 gap-1.5">
-        <div className={TILE}><div className={TILE_LABEL}>Cantrips known</div><div className={TILE_VALUE}>{preview?.cantripsKnown ?? '–'}</div></div>
-        <div className={TILE}><div className={TILE_LABEL}>Spells known</div><div className={TILE_VALUE}>{preview?.spellsKnown ?? 'Prepared from the list'}</div></div>
-      </div>
-      {rows.length === 0 ? (
-        <p className="text-sm text-ink-muted">No spell slots at this level.</p>
       ) : (
-        <div className={cn(CARD, 'divide-y divide-ink/10')}>
-          {rows.map((r) => (
-            <div key={r.level} className="grid h-11 grid-cols-[minmax(0,1fr)_auto] items-center px-u12 text-sm">
-              <span className="text-ink">{levelInWords(r.level)} slots</span>
-              <span className={cn('font-semibold tabular-nums', r.now !== r.was ? 'text-brand-ink' : 'text-ink-muted')}>{r.was} → {r.now}</span>
-            </div>
-          ))}
-        </div>
+        <>
+          <div className="grid grid-cols-2 gap-[0.625rem] sm:grid-cols-3">
+            {ABILITIES.map((a) => {
+              const add = points[a] ?? 0;
+              const was = score(a);
+              const total = Math.min(20, was + add);
+              // +2 to one score: once a score has a point, the others take none.
+              const canRaise = add < perScore && placed < 2 && was + add < 20 && (mode === 'two' || add > 0 || placed === 0);
+              const set = (n: number) => onPoints({ ...points, [a]: n });
+              return (
+                <div key={a} className={cn(OPTION, add ? OPTION_ON : OPTION_OFF, 'flex flex-col gap-u8 p-u8 sm:p-u12')}>
+                  <div className={cn(CAP, 'truncate text-center')}>{capital(a)} · {SHORT[a]}</div>
+                  <div className="grid grid-cols-[2.75rem_minmax(0,1fr)_2.75rem] items-center gap-u4 sm:gap-u8">
+                    <button type="button" className={STEP_BUTTON} aria-label={`Lower ${a}`} disabled={add === 0} onClick={() => set(add - 1)}>
+                      <Minus className="size-[1.125rem]" aria-hidden="true" />
+                    </button>
+                    <span className="text-center font-heading text-[2.125rem] font-bold leading-[2.75rem] sm:text-[2.5rem]" aria-live="polite">{total}</span>
+                    <button type="button" className={STEP_BUTTON} aria-label={`Raise ${a}`} disabled={!canRaise} onClick={() => set(add + 1)}>
+                      <Plus className="size-[1.125rem]" aria-hidden="true" />
+                    </button>
+                  </div>
+                  <div className="truncate text-center text-[0.8125rem] leading-[1.125rem] text-ink-muted">
+                    modifier <b className="text-brand-ink">{signed(abilityModifier(total))}</b> · was {was}{add ? <> · <b className="text-brand-ink">+{add}</b></> : null}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          <p role="status" className="text-[0.8125rem] leading-[1.125rem] text-ink-muted">{placed} of 2 points placed. No score goes above 20.</p>
+        </>
       )}
-    </div>
+    </>
   );
 }
 
-function SpellsStep({ spells, onChange, onPick, maxLevel }: {
+function SpellsStep({ before, after, preview, spells, onChange, onPick, maxLevel }: {
+  before: FifthEditionCharacterData;
+  after: FifthEditionCharacterData | null;
+  preview: ReturnType<typeof levelPreview> | null;
   spells: NonNullable<LevelUpChoices['spells']>;
   onChange: (s: NonNullable<LevelUpChoices['spells']>) => void;
   onPick: () => void;
   maxLevel: number;
 }) {
+  const [writing, setWriting] = useState(false);
   const [name, setName] = useState('');
   const [level, setLevel] = useState(0);
   const add = () => {
@@ -703,83 +826,116 @@ function SpellsStep({ spells, onChange, onPick, maxLevel }: {
     onChange([...spells, { name: trimmed, level }]);
     setName('');
   };
+  const slotLevels = Array.from({ length: 9 }, (_, i) => i + 1).filter((l) => slotTotal(before, l) > 0 || slotTotal(after, l) > 0);
+  const dc = (d: FifthEditionCharacterData | null) => d?.spellcasting?.spellSaveDC;
+  const tiles = [
+    ...slotLevels.map((l) => ({ key: `slot-${l}`, label: `${levelInWords(l)} slots`, was: slotTotal(before, l), now: slotTotal(after, l) })),
+    ...(typeof dc(before) === 'number' ? [{ key: 'dc', label: 'Spell save DC', was: dc(before)!, now: dc(after) ?? '–' }] : []),
+    // Known counts are sibling tiles in the same grid as the slots (board: Prepared as a tile).
+    ...(preview?.cantripsKnown !== undefined ? [{ key: 'cantrips', label: 'Cantrips known', was: undefined, now: preview.cantripsKnown }] : []),
+    ...(preview?.spellsKnown !== undefined ? [{ key: 'known', label: 'Spells known', was: undefined, now: preview.spellsKnown }] : []),
+  ];
   return (
-    <div className="flex flex-col gap-u16">
-      <Button type="button" variant="secondary" icon={Library} onClick={onPick} className="min-h-11 self-start">
-        Add from the Spell Library (up to {levelInWords(maxLevel).toLowerCase()})
-      </Button>
-      <div className="grid grid-cols-1 items-end gap-u8 sm:grid-cols-[minmax(0,1fr)_12rem_auto]">
-        <label className="flex flex-col gap-1.5 text-sm text-ink-muted">Or a spell of your own
-          <Input value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }} placeholder="Spell name" className="min-h-11" />
-        </label>
-        <label className="flex flex-col gap-1.5 text-sm text-ink-muted">Level
-          <Select value={level} onChange={(e) => setLevel(Number(e.target.value))} className="min-h-11">
-            {Array.from({ length: maxLevel + 1 }, (_, l) => <option key={l} value={l}>{levelInWords(l)}</option>)}
-          </Select>
-        </label>
-        <Button type="button" icon={Plus} onClick={add} disabled={!name.trim()} className="min-h-11">Add</Button>
+    <>
+      {tiles.length === 0 ? (
+        <p className="text-sm text-ink-muted">No spell slots at this level.</p>
+      ) : (
+        // As many equal columns as tiles, so no row ends in an empty gap; a phone two a row.
+        <div className={cn('grid grid-cols-2 gap-[0.625rem] sm:gap-u12', tiles.length <= 4 ? 'sm:flex' : 'sm:grid-cols-4')}>
+          {tiles.map((t) => <Stat key={t.key} className="sm:flex-1" label={t.label} before={t.was} value={t.now} dim={t.was !== undefined && t.was === t.now} />)}
+        </div>
+      )}
+      <div className="flex flex-wrap items-center justify-between gap-u12">
+        <div className={CAP}>New spells up to {levelInWords(maxLevel).toLowerCase()} · {spells.length} chosen</div>
+        <div className="flex gap-u8">
+          <button type="button" className={BUTTON} onClick={onPick}><Library className="size-4" aria-hidden="true" /> Spell Library</button>
+          <button type="button" className={BUTTON} aria-expanded={writing} onClick={() => setWriting((w) => !w)}><PenLine className="size-4" aria-hidden="true" /> Write one in</button>
+        </div>
       </div>
+      {writing && (
+        <div className="grid grid-cols-1 items-end gap-u8 sm:grid-cols-[minmax(0,1fr)_12rem_auto]">
+          <label className="flex flex-col gap-[0.375rem] text-sm text-ink-muted">A spell of your own
+            <Input value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }} placeholder="Spell name" className="min-h-11" />
+          </label>
+          <label className="flex flex-col gap-[0.375rem] text-sm text-ink-muted">Level
+            <Select value={level} onChange={(e) => setLevel(Number(e.target.value))} className="min-h-11">
+              {Array.from({ length: maxLevel + 1 }, (_, l) => <option key={l} value={l}>{levelInWords(l)}</option>)}
+            </Select>
+          </label>
+          <button type="button" className={PRIMARY} onClick={add} disabled={!name.trim()}><Plus className="size-4" aria-hidden="true" /> Add</button>
+        </div>
+      )}
       {spells.length === 0 ? (
         <p className="text-sm text-ink-muted">No new spells chosen.</p>
       ) : (
-        <ul className={cn(CARD, 'divide-y divide-ink/10')}>
+        // A chosen spell is a toggle pill, on; turning it off takes it out again.
+        <div className="grid grid-cols-1 gap-u8 sm:grid-cols-2">
           {spells.map((s) => (
-            <li key={s.name} className="grid h-11 grid-cols-[minmax(0,1fr)_auto_2.75rem] items-center gap-u8 pl-u12 text-sm">
-              <span className="truncate text-ink">{s.name}</span>
-              <span className="text-ink-muted">{levelInWords(s.level)}</span>
-              <button type="button" aria-label={`Remove ${s.name}`} onClick={() => onChange(spells.filter((x) => x !== s))} className="grid size-11 place-items-center text-ink-muted hover:text-ink">
-                <X className="size-4" aria-hidden="true" />
-              </button>
-            </li>
+            <button
+              key={s.name}
+              type="button"
+              aria-pressed="true"
+              aria-label={`${s.name}, chosen; remove`}
+              onClick={() => onChange(spells.filter((x) => x !== s))}
+              className="flex h-11 items-center justify-between gap-[0.625rem] rounded-full border-2 border-brand/60 bg-brand/14 px-u16 text-left font-semibold text-brand-ink focus-visible:outline-2 focus-visible:outline-brand"
+            >
+              <span className="truncate text-sm">{s.name}</span>
+              <span className="shrink-0 text-xs font-normal">{s.level === 0 ? 'Cantrip' : levelInWords(s.level)}</span>
+            </button>
           ))}
-        </ul>
+        </div>
       )}
-    </div>
+    </>
   );
 }
 
-function ProficiencyStep({ before, after }: { before: FifthEditionCharacterData; after: FifthEditionCharacterData | null }) {
-  const tiles = [
-    { label: 'Proficiency bonus', was: signed(before.proficiencyBonus), now: after ? signed(after.proficiencyBonus) : '–' },
-    ...(typeof before.spellcasting?.spellSaveDC === 'number' ? [{ label: 'Spell save DC', was: String(before.spellcasting.spellSaveDC), now: String(after?.spellcasting?.spellSaveDC ?? '–') }] : []),
-    ...(typeof before.spellcasting?.spellAttackBonus === 'number' ? [{ label: 'Spell attack', was: signed(before.spellcasting.spellAttackBonus), now: after?.spellcasting?.spellAttackBonus !== undefined ? signed(after.spellcasting.spellAttackBonus) : '–' }] : []),
-  ];
-  return (
-    <div className="flex flex-col gap-u12">
-      <div className={cn('grid gap-1.5', tiles.length === 1 ? 'grid-cols-1' : tiles.length === 2 ? 'grid-cols-2' : 'grid-cols-3')}>
-        {tiles.map((t) => (
-          <div key={t.label} className={TILE}><div className={TILE_LABEL}>{t.label}</div><div className={TILE_VALUE}>{t.was} → {t.now}</div></div>
-        ))}
-      </div>
-      <p className="text-sm text-ink-muted">Saving throws, skills and passive Perception the sheet stores move with it.</p>
-    </div>
-  );
-}
-
-function SummaryStep({ sheet, prepared, classRow, skipped }: {
+function SummaryStep({ sheet, prepared, skipped }: {
   sheet: FifthEditionCharacterData;
   prepared: { entry: ReturnType<typeof prepareLevelUp> | null; after: FifthEditionCharacterData | null; error: string | null } | null;
-  classRow: ClassListRow | undefined;
   skipped: ReadonlySet<StepId>;
 }) {
   if (!prepared?.entry || !prepared.after) return <p className="text-sm text-ink-muted">{prepared?.error ?? 'Choose a class first.'}</p>;
   const { entry, after } = prepared;
   const chosen = (entry.choices ?? {}) as { hp?: string; subclass?: string; asi?: Record<string, number>; feat?: string; spells?: string[] };
   const added = (after.featuresAndTraits ?? []).slice((sheet.featuresAndTraits ?? []).length).map((f) => (typeof f === 'string' ? f : f.name));
+  // Every pool together, so a new class's first die counts on top of the others.
+  const hitDice = (d: FifthEditionCharacterData) => (d.hitDice ?? []).reduce((sum, h) => sum + (hitDiceMaximum(h) ?? 0), 0);
+  const hdBefore = hitDice(sheet);
+  const hdAfter = after.hitDice?.length ? hitDice(after) : undefined;
+  const tiles: Array<{ key: string; label: string; was: React.ReactNode; now: React.ReactNode }> = [
+    { key: 'level', label: 'Level', was: sheet.level, now: after.level },
+    ...(sheet.hp && after.hp ? [{ key: 'hp', label: 'Hit points', was: sheet.hp.maximum, now: after.hp.maximum }] : []),
+    ...(hdAfter !== undefined ? [{ key: 'hd', label: 'Hit dice', was: hdBefore, now: hdAfter }] : []),
+    ...Object.keys(chosen.asi ?? {}).map((a) => ({ key: a, label: capital(a), was: sheet.stats[a as Ability].score, now: after.stats[a as Ability].score })),
+    ...(typeof sheet.spellcasting?.spellSaveDC === 'number' ? [{ key: 'dc', label: 'Spell save DC', was: sheet.spellcasting.spellSaveDC, now: after.spellcasting?.spellSaveDC ?? '–' }] : []),
+    { key: 'pb', label: 'Proficiency', was: signed(sheet.proficiencyBonus), now: signed(after.proficiencyBonus) },
+    ...Array.from({ length: 9 }, (_, i) => i + 1)
+      .filter((l) => slotTotal(sheet, l) !== slotTotal(after, l))
+      .map((l) => ({ key: `slot-${l}`, label: `${levelInWords(l)} slots`, was: slotTotal(sheet, l), now: slotTotal(after, l) })),
+  ];
   const lines = [
-    { key: 'level', children: <>Level <strong>{sheet.level} → {after.level}</strong>, {classRow?.name ?? entry.className} {entry.classLevel}{chosen.subclass ? `, ${chosen.subclass}` : ''}</> },
-    { key: 'hp', children: <>Hit points <strong>{signed(entry.hpGain)}</strong> ({chosen.hp === 'average' ? 'fixed value' : `rolled ${entry.hpRoll}`}), maximum {sheet.hp?.maximum ?? '–'} → {after.hp?.maximum ?? '–'}</> },
-    { key: 'pb', children: <>Proficiency bonus {signed(sheet.proficiencyBonus)} → {signed(after.proficiencyBonus)}</> },
-    ...(added.length ? [{ key: 'features', dot: ORIGIN_DOT.class, children: <>Features: {added.join(', ')}</> }] : []),
-    ...(chosen.asi ? [{ key: 'asi', dot: ORIGIN_DOT.extra, children: <>{Object.entries(chosen.asi).map(([a, n]) => `${capital(a)} +${n}`).join(', ')}</> }] : []),
-    ...(chosen.feat ? [{ key: 'feat', dot: ORIGIN_DOT.extra, children: <>Feat: {chosen.feat}</> }] : []),
+    ...(chosen.subclass ? [{ key: 'subclass', children: <>Subclass: {chosen.subclass}</> }] : []),
+    ...(added.length ? [{ key: 'features', children: <>{added.join(', ')}</> }] : []),
+    ...(chosen.asi ? [{ key: 'asi', children: <>{ASI_FEATURE}: {Object.entries(chosen.asi).map(([a, n]) => `${capital(a)} +${n}`).join(', ')}</> }] : []),
+    ...(chosen.feat ? [{ key: 'feat', dot: 'bg-warning-ink', children: <>Feat: {chosen.feat}</> }] : []),
     ...(chosen.spells?.length ? [{ key: 'spells', children: <>Spells: {chosen.spells.join(', ')}</> }] : []),
+    { key: 'hp', children: <>Hit points {chosen.hp === 'average' ? 'by average' : `rolled (${entry.hpRoll})`}, {signed(entry.hpGain)}</> },
     ...(skipped.size ? [{ key: 'skipped', dot: 'bg-ink-muted', children: <span className="text-ink-muted">Skipped: {[...skipped].map((s) => STEP_TITLES[s].toLowerCase()).join(', ')}</span> }] : []),
   ];
   return (
-    <div className="flex flex-col gap-u12">
-      <DotList items={lines} />
-      <p className="text-sm text-ink-muted">Everything stays editable on the sheet, and the level-up can be undone there while its fields are as it wrote them.</p>
-    </div>
+    <>
+      <div className="grid grid-cols-2 gap-[0.625rem] sm:grid-cols-4 sm:gap-u12">
+        {tiles.map((t) => <Stat key={t.key} label={t.label} before={t.was} value={t.now} dim={t.was === t.now} />)}
+      </div>
+      <div className={cn(PANEL, 'grid grid-cols-1 gap-u16 p-u16 sm:grid-cols-2')}>
+        <div>
+          <div className={CAP}>New on the sheet</div>
+          <DotList items={lines} />
+        </div>
+        <p className="text-[0.84375rem] leading-[1.45] text-ink-muted sm:border-l sm:border-ink/10 sm:pl-u16">
+          Everything stays editable on the sheet. Undo last level-up takes it back while the fields are as it wrote them.
+        </p>
+      </div>
+    </>
   );
 }

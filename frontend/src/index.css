@@ -570,7 +570,10 @@
       [class~='text-[12.5px]'],
       [class~='text-[13px]'],
       [class~='text-[13.5px]'],
+      [class~='text-[0.6875rem]'],
+      [class~='text-[0.78125rem]'],
       [class~='text-[0.8125rem]'],
+      [class~='text-[0.84375rem]'],
       [class~='text-[0.9375rem]']
     ) {
     font-size: 1rem;
