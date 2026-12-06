@@ -1,0 +1,50 @@
+/**
+ * Admin settings' Sheet form PDF: how many of the uploaded form's fields
+ * Mistwarden fills, and the server's reason when it refuses an upload. The
+ * form is a small one made here with pdf-lib.
+ */
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { PDFDocument } from 'pdf-lib';
+
+const api = vi.hoisted(() => ({ getSheetForm: vi.fn(), uploadSheetForm: vi.fn(), deleteSheetForm: vi.fn() }));
+vi.mock('@/services/api', () => ({ api, default: api }));
+
+import SheetFormPanel from '../SheetFormPanel';
+
+async function form(names: string[]): Promise<ArrayBuffer> {
+  const doc = await PDFDocument.create();
+  const page = doc.addPage([300, 300]);
+  names.forEach((name, i) => doc.getForm().createTextField(name).addToPage(page, { x: 10, y: 250 - i * 25, width: 200, height: 20 }));
+  return (await doc.save()).buffer as ArrayBuffer;
+}
+
+const show = () => render(<QueryClientProvider client={new QueryClient()}><SheetFormPanel /></QueryClientProvider>);
+
+beforeEach(() => vi.clearAllMocks());
+
+describe('Sheet form PDF', () => {
+  it('says when no form is uploaded', async () => {
+    api.getSheetForm.mockRejectedValue({ response: { status: 404 } });
+    show();
+    expect(await screen.findByText('No form uploaded.')).toBeInTheDocument();
+    expect(screen.getByText('Upload form…')).toBeInTheDocument();
+  });
+
+  it('counts the uploaded form’s fields it fills', async () => {
+    api.getSheetForm.mockResolvedValue(await form(['CharacterName', 'Race ', 'Something else']));
+    show();
+    expect(await screen.findByText('A form is uploaded: Mistwarden fills 2 of its 3 fields.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /remove/i })).toBeInTheDocument();
+  });
+
+  it('shows the server’s reason for refusing a file', async () => {
+    api.getSheetForm.mockRejectedValue({ response: { status: 404 } });
+    api.uploadSheetForm.mockRejectedValue({ isAxiosError: true, response: { status: 400, data: { message: 'The PDF has no form fields to fill.' } } });
+    show();
+    await screen.findByText('No form uploaded.');
+    fireEvent.change(screen.getByLabelText('Upload form…'), { target: { files: [new File(['%PDF-1.7'], 'plain.pdf', { type: 'application/pdf' })] } });
+    expect(await screen.findByRole('alert')).toHaveTextContent('The PDF has no form fields to fill.');
+  });
+});

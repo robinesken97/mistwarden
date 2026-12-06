@@ -1,0 +1,73 @@
+/**
+ * The spells a 5E sheet's spellbook prints, in the order it prints them.
+ *
+ * A sheet keeps a thin copy of each spell (name, level, prepared, ritual,
+ * concentration) and, when it was added from the Spell Library, the link
+ * `librarySpellId`; its stats and text are read from the library when shown.
+ * Cantrips may also sit in `cantrips`, a list of bare names typed by hand.
+ * Both kinds print: a row the player typed is as much the character's as one
+ * picked from the library.
+ */
+
+import type { FifthEditionCharacterData, FifthEditionSpell } from '@/types/game-systems';
+
+export interface PrintSpellRow {
+  name: string;
+  level: number;
+  prepared: boolean;
+  ritual: boolean;
+  concentration: boolean;
+  librarySpellId?: string;
+}
+
+const levelOf = (value: unknown) =>
+  (typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 9 ? value : 0);
+
+/** Every spell on the sheet, cantrips first, then by level; within a level, as the sheet lists them. */
+export function collectPrintSpells(data: FifthEditionCharacterData): PrintSpellRow[] {
+  const spellcasting = data.spellcasting;
+  const stored: FifthEditionSpell[] = Array.isArray(spellcasting?.spells) ? spellcasting.spells : [];
+  const rows: PrintSpellRow[] = stored
+    .filter((spell) => spell && typeof spell.name === 'string' && spell.name.trim() !== '')
+    .map((spell) => ({
+      name: spell.name.trim(),
+      level: levelOf(spell.level),
+      prepared: spell.prepared === true,
+      ritual: spell.ritual === true,
+      concentration: spell.concentration === true,
+      ...(spell.librarySpellId ? { librarySpellId: spell.librarySpellId } : {}),
+    }));
+  // A cantrip typed into the cantrip list and also added as a level-0 spell prints once.
+  const known = new Set(rows.filter((r) => r.level === 0).map((r) => r.name.toLowerCase()));
+  const cantrips: string[] = Array.isArray(spellcasting?.cantrips) ? spellcasting.cantrips : [];
+  for (const name of cantrips) {
+    if (typeof name !== 'string' || name.trim() === '' || known.has(name.trim().toLowerCase())) continue;
+    known.add(name.trim().toLowerCase());
+    rows.push({ name: name.trim(), level: 0, prepared: false, ritual: false, concentration: false });
+  }
+  // Array.prototype.sort is stable, so the sheet's own order holds within a level.
+  return rows.sort((a, b) => a.level - b.level);
+}
+
+/** Groups of `size` (a printed page of cards). */
+export function inPages<T>(items: readonly T[], size: number): T[][] {
+  const pages: T[][] = [];
+  for (let i = 0; i < items.length; i += size) pages.push(items.slice(i, i + size));
+  return pages;
+}
+
+/**
+ * A spell text cut to what fits on a card, at a word; `cut` says whether
+ * anything was left out.
+ *
+ * shortcut: a character budget, not a measurement; a card's text box holds
+ * about this many characters at its type size. Measure the box if cards in
+ * another size are ever wanted.
+ */
+export const CARD_TEXT_MAX = 340;
+export function cardText(text: string): { text: string; cut: boolean } {
+  if (text.length <= CARD_TEXT_MAX) return { text, cut: false };
+  const head = text.slice(0, CARD_TEXT_MAX);
+  const lastSpace = head.lastIndexOf(' ');
+  return { text: `${head.slice(0, lastSpace > CARD_TEXT_MAX / 2 ? lastSpace : CARD_TEXT_MAX).trimEnd()}…`, cut: true };
+}

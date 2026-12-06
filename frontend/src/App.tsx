@@ -31,6 +31,7 @@ const DashboardPage    = lazy(() => import('@/pages/DashboardPage'));
 const CampaignPage     = lazy(() => import('@/pages/CampaignPage'));
 const CharactersPage   = lazy(() => import('@/pages/CharactersPage'));
 const CharacterEditorPage = lazy(() => import('@/pages/CharacterEditorPage'));
+const CharacterPrintPage = lazy(() => import('@/pages/CharacterPrintPage'));
 const AssetLibraryPage = lazy(() => import('@/pages/AssetLibraryPage'));
 const DocumentsPage    = lazy(() => import('@/pages/DocumentsPage'));
 const CharacterTemplatesPage = lazy(() => import('@/pages/CharacterTemplatesPage'));
@@ -123,6 +124,14 @@ function App() {
             element={
               <ProtectedRoute>
                 <CharacterEditorPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/characters/:id/print"
+            element={
+              <ProtectedRoute>
+                <CharacterPrintPage />
               </ProtectedRoute>
             }
           />

@@ -432,6 +432,15 @@ paths:
                         description: >-
                           True when `SMTP_HOST`, `SMTP_USER` and `SMTP_PASS` are
                           all set. The mail server is not contacted to check.
+                  sheetForm:
+                    type: object
+                    description: >-
+                      (Mistwarden) Whether an administrator has uploaded a
+                      fillable 5E character sheet form (`/api/sheet-form`); a
+                      5E print view then offers Form PDF.
+                    properties:
+                      available:
+                        type: boolean
               example:
                 uploadLimits:
                   MAP: 52428800
@@ -443,6 +452,89 @@ paths:
                 mapPictureMaxSide: 4096
                 smtp:
                   configured: true
+                sheetForm:
+                  available: false
+
+  /api/sheet-form:
+    get:
+      tags:
+        - Health
+      summary: Get the instance's sheet form PDF
+      description: >-
+        (Mistwarden) The fillable 5E character sheet form an administrator
+        uploaded, as stored. Any signed-in user may read it: the browser fills
+        it with a character. 404 when none is uploaded.
+      operationId: getSheetForm
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: The form
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '401':
+          description: Not signed in
+        '404':
+          description: No form uploaded
+    put:
+      tags:
+        - Health
+      summary: Upload the instance's sheet form PDF
+      description: >-
+        (Mistwarden) Admin only. Replaces the instance's sheet form. The file
+        must be a PDF with form fields, at most 10 MB; anything else is refused
+        with 400 and the stored form is kept.
+      operationId: uploadSheetForm
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - file
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: Exactly one PDF, in a part named `file`.
+      responses:
+        '200':
+          description: Stored
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  fieldCount:
+                    type: integer
+                    description: How many form fields the PDF has
+        '400':
+          description: Not a PDF with form fields, empty, or too large
+        '401':
+          description: Not signed in
+        '403':
+          description: Not an administrator
+    delete:
+      tags:
+        - Health
+      summary: Remove the instance's sheet form PDF
+      description: (Mistwarden) Admin only. Removing a form that is not there is not an error.
+      operationId: deleteSheetForm
+      security:
+        - cookieAuth: []
+      responses:
+        '204':
+          description: Removed
+        '401':
+          description: Not signed in
+        '403':
+          description: Not an administrator
 
   # ============================================
   # SETUP

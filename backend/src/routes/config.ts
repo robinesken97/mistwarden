@@ -4,6 +4,7 @@ import { MAP_PICTURE_MAX_SIDE } from '../utils/mapPicture';
 import { isSmtpConfigured } from '../services/email';
 import { aiConfig } from '../services/aiWriter';
 import { youtubeEnabled } from '../services/youtube';
+import { sheetFormExists } from '../services/sheetForm';
 
 const router = Router();
 
@@ -28,7 +29,7 @@ const router = Router();
  * platform admin, so without this they could not tell whether the "also email
  * them" option on an invitation would do anything at all.
  */
-router.get('/', (_req: Request, res: Response) => {
+router.get('/', async (_req: Request, res: Response) => {
   res.json({
     uploadLimits: { ...UPLOAD_LIMITS },
     maxUploadBytes: MAX_UPLOAD_BYTES,
@@ -39,6 +40,8 @@ router.get('/', (_req: Request, res: Response) => {
     ai: { enabled: aiConfig() !== null },
     // Mistwarden, 2026-12-05: whether the GM may play YouTube videos (YOUTUBE_ENABLED).
     youtube: { enabled: youtubeEnabled() },
+    // Mistwarden, 2026-12-06: whether an admin uploaded a fillable sheet form PDF (/api/sheet-form).
+    sheetForm: { available: await sheetFormExists() },
   });
 });
 

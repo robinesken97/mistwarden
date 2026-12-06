@@ -223,7 +223,7 @@ export default function CharacterSheetViewerModal({
     }
     switch (character.gameSystem) {
       case 'FIFTH_EDITION':
-        return <FifthEditionCharacterView character={character} onEdit={canEdit ? handleEdit : undefined} onRoll={rollHandler} rollMode={rollMode} onSpendHitDie={spendHitDie} />;
+        return <FifthEditionCharacterView character={character} printable onEdit={canEdit ? handleEdit : undefined} onRoll={rollHandler} rollMode={rollMode} onSpendHitDie={spendHitDie} />;
       case 'FANTASY_D20':
         return <FantasyD20CharacterView character={character} onEdit={canEdit ? handleEdit : undefined} onRoll={rollHandler} rollMode={rollMode} />;
       case 'HORROR_D100':

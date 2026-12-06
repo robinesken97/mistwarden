@@ -98,6 +98,7 @@ import { cn } from '@/utils/cn';
 import { assetScopeLabel } from '@/utils/assetUrl';
 import DeletionBlockers from '@/components/admin/DeletionBlockers';
 import OrphanedFilesPanel from '@/components/admin/OrphanedFilesPanel';
+import SheetFormPanel from '@/components/admin/SheetFormPanel';
 import { LogActor, LogChanges } from '@/components/admin/AdminLogDetails';
 import { formatDuration, formatFileSize, formatRelativeTime, type FileSizeOptions } from '@/utils/format';
 import { tabKeyTarget } from '@/utils/tabKeys';
@@ -2285,6 +2286,8 @@ export default function AdminPage() {
                 <p className="text-xs text-warm-gray">Could not load session configuration.</p>
               )}
             </section>
+
+            <SheetFormPanel />
           </div>
         )}
 

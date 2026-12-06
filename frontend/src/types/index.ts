@@ -499,6 +499,8 @@ export interface ServerConfig {
   ai?: { enabled: boolean };
   /** Mistwarden: whether a GM may play YouTube videos as table music (YOUTUBE_ENABLED). */
   youtube?: { enabled: boolean };
+  /** Mistwarden: whether an admin uploaded a fillable sheet form PDF (GET /api/sheet-form). */
+  sheetForm?: { available: boolean };
 }
 
 // ============================================

@@ -196,6 +196,14 @@ lucide-react 1.x
   Note: The icons Lucide derives from Feather are under the MIT License,
   Copyright (c) 2013-present Cole Bemis (https://github.com/feathericons/feather).
 
+pdf-lib 1.x
+  Copyright (c) 2019 Andrew Dillon
+  License: MIT
+  https://github.com/Hopding/pdf-lib
+  Note: It brings @pdf-lib/standard-fonts and @pdf-lib/upng (MIT, Andrew
+  Dillon), pako (MIT AND Zlib, Vitaly Puzrin and Andrei Tuputcyn; Jean-loup
+  Gailly and Mark Adler) and tslib (0BSD, Microsoft Corporation).
+
 pdfjs-dist 5.x
   Copyright (c) Mozilla Foundation
   License: Apache-2.0
@@ -380,6 +388,14 @@ otplib 13.x
   https://github.com/yeojz/otplib
   With @noble/hashes and @scure/base, Copyright (c) 2022 Paul Miller (MIT)
 
+pdf-lib 1.x
+  Copyright (c) 2019 Andrew Dillon
+  License: MIT
+  https://github.com/Hopding/pdf-lib
+  Note: It brings @pdf-lib/standard-fonts and @pdf-lib/upng (MIT, Andrew
+  Dillon), pako (MIT AND Zlib, Vitaly Puzrin and Andrei Tuputcyn; Jean-loup
+  Gailly and Mark Adler) and tslib (0BSD, Microsoft Corporation).
+
 pg 8.x
   Copyright (c) Brian Carlson
   License: MIT
@@ -436,9 +452,9 @@ The packages above depend on others in turn. Every package an instance runs,
 listed above or not, is under one of these licences, as the lockfiles record
 them:
 
-  Frontend: 0BSD, Apache-2.0, ISC, MIT
+  Frontend: 0BSD, Apache-2.0, ISC, MIT, Zlib
   Backend:  0BSD, Apache-2.0, BSD-2-Clause, BSD-3-Clause, EPL-2.0, ISC,
-            LGPL-3.0-or-later, MIT, MIT-0, Unlicense
+            LGPL-3.0-or-later, MIT, MIT-0, Unlicense, Zlib
 
 LGPL-3.0-or-later is the licence of libvips, the image library inside the
 prebuilt binaries sharp loads at run time; it places no requirement on

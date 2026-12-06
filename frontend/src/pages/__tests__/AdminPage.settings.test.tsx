@@ -13,6 +13,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { AdminSystemSettings } from '@/types';
 import AdminPage from '../AdminPage';
 
@@ -54,9 +55,11 @@ beforeEach(() => {
 
 async function openSettings() {
   render(
-    <MemoryRouter>
-      <AdminPage />
-    </MemoryRouter>
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter>
+        <AdminPage />
+      </MemoryRouter>
+    </QueryClientProvider>
   );
   await userEvent.click(screen.getByRole('tab', { name: /Settings/ }));
   return (await screen.findByDisplayValue('Friday Night Table')) as HTMLInputElement;
@@ -89,9 +92,11 @@ describe('settings that could not be loaded', () => {
   it('show the error and Retry on the Settings tab, with nothing to save', async () => {
     adminService.getSettings.mockRejectedValueOnce(failure());
     render(
-      <MemoryRouter>
-        <AdminPage />
-      </MemoryRouter>
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter>
+          <AdminPage />
+        </MemoryRouter>
+      </QueryClientProvider>
     );
     await userEvent.click(screen.getByRole('tab', { name: /Settings/ }));
 
@@ -108,9 +113,11 @@ describe('settings that could not be loaded', () => {
   it('show the error and Retry on the Appearance tab, with nothing to save', async () => {
     adminService.getSettings.mockRejectedValueOnce(failure());
     render(
-      <MemoryRouter>
-        <AdminPage />
-      </MemoryRouter>
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter>
+          <AdminPage />
+        </MemoryRouter>
+      </QueryClientProvider>
     );
     await userEvent.click(screen.getByRole('tab', { name: /Appearance/ }));
 

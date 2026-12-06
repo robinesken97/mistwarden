@@ -250,6 +250,24 @@ class ApiClient {
     return response.data;
   }
 
+  /** Mistwarden: the instance's fillable sheet form PDF, as bytes. */
+  async getSheetForm(): Promise<ArrayBuffer> {
+    const response = await this.client.get<ArrayBuffer>('/api/sheet-form', { responseType: 'arraybuffer' });
+    return response.data;
+  }
+
+  /** Mistwarden, admin: uploads the sheet form PDF, replacing the one there; the server checks it is a fillable form. */
+  async uploadSheetForm(file: File): Promise<{ fieldCount: number }> {
+    const body = new FormData();
+    body.append('file', file);
+    const response = await this.client.put('/api/sheet-form', body, { headers: { 'Content-Type': 'multipart/form-data' } });
+    return response.data;
+  }
+
+  async deleteSheetForm(): Promise<void> {
+    await this.client.delete('/api/sheet-form');
+  }
+
   async forgotPassword(data: ForgotPasswordRequest): Promise<{ message: string }> {
     const response = await this.client.post('/api/auth/forgot-password', data);
     return response.data;

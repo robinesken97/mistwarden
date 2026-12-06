@@ -30,6 +30,31 @@
       ]
     },
     {
+      "method": "GET",
+      "path": "/api/sheet-form",
+      "handlers": [
+        "requireAuth",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/sheet-form",
+      "handlers": [
+        "requireAdmin",
+        "<anonymous>",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/sheet-form",
+      "handlers": [
+        "requireAdmin",
+        "<anonymous>"
+      ]
+    },
+    {
       "method": "POST",
       "path": "/api/auth/register",
       "handlers": [
@@ -2405,6 +2430,11 @@
     {
       "name": "router",
       "path": "/api/config",
+      "route": false
+    },
+    {
+      "name": "router",
+      "path": "/api/sheet-form",
       "route": false
     },
     {
