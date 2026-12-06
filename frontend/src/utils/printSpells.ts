@@ -64,7 +64,7 @@ export function inPages<T>(items: readonly T[], size: number): T[][] {
  * about this many characters at its type size. Measure the box if cards in
  * another size are ever wanted.
  */
-export const CARD_TEXT_MAX = 600;
+export const CARD_TEXT_MAX = 340;
 export function cardText(text: string): { text: string; cut: boolean } {
   if (text.length <= CARD_TEXT_MAX) return { text, cut: false };
   const head = text.slice(0, CARD_TEXT_MAX);

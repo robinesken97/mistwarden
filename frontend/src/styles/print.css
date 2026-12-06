@@ -8,7 +8,8 @@
  * Page breaks: a part starts a new page (.print-page), a box never splits
  * (.print-keep), a heading stays with what follows (.print-heading), and a
  * page of nine cards ends its page (.print-card-page). Sizes are in mm and fit
- * both A4 and Letter at the 10 mm margin.
+ * both A4 and Letter at the 10 mm margin, with room to spare: an iPad's Safari
+ * prints with margins and a header and footer of its own.
  */
 
 @page {
@@ -214,11 +215,11 @@
   color: var(--pp-muted);
 }
 
-/* Spellbook: cards, nine to a page, about 61 by 82 mm. */
+/* Spellbook: cards, nine to a page, about 61 by 66 mm (three rows fit an iPad's print). */
 .print-card-page {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  grid-auto-rows: 82mm;
+  grid-auto-rows: 66mm;
   gap: 3mm;
 }
 .pp-card {
