@@ -13058,6 +13058,167 @@ paths:
         '502':
           description: Open5e could not be read; nothing was written
 
+  /api/classes/import:
+    post:
+      tags: [Classes]
+      summary: Import classes, subclasses, species, backgrounds and feats from structured JSON
+      description: |
+        **Platform admins only.** Stores classes and subclasses in the class
+        library's own shape (`backend/src/validators/classes.ts`: name,
+        description, progression, featureTexts; a subclass also its
+        className), and species, backgrounds and feats in the character
+        options' (`backend/src/validators/characterOptions.ts`: name,
+        description, data, featureTexts), with no campaign, under the source `custom:<sourceTag>`.
+        A book's class chapters are converted to this shape outside the
+        server. Each entry is checked on its own: one that does not fit is an
+        `error` row and the others are stored. A class is matched by tag and
+        name, a subclass by tag, class name and name, case and punctuation
+        aside; importing again updates in place. A subclass whose class is in
+        neither the request nor the library is stored with a warning. With
+        `dryRun` nothing is written. Imported texts follow the rule on
+        imported texts: players read the numbers, the texts only where the GM
+        allows it. At most 100 entries of each kind per request, and the
+        request body's 1 MB. Where a book's row has an SRD row's name, the
+        campaign lists show the book's only.
+      operationId: importClasses
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sourceTag]
+              properties:
+                sourceTag:
+                  type: string
+                  description: 1 to 32 lower-case letters, digits and dashes
+                dryRun:
+                  type: boolean
+                classes:
+                  type: array
+                  items:
+                    type: object
+                subclasses:
+                  type: array
+                  items:
+                    type: object
+                species:
+                  type: array
+                  items:
+                    type: object
+                backgrounds:
+                  type: array
+                  items:
+                    type: object
+                feats:
+                  type: array
+                  items:
+                    type: object
+      responses:
+        '200':
+          description: One report row per entry
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  sourceTag:
+                    type: string
+                  dryRun:
+                    type: boolean
+                  counts:
+                    type: object
+                    properties:
+                      imported:
+                        type: integer
+                      updated:
+                        type: integer
+                      unchanged:
+                        type: integer
+                      skipped:
+                        type: integer
+                      errors:
+                        type: integer
+                  rows:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        kind:
+                          type: string
+                          enum: [class, subclass, species, background, feat]
+                        index:
+                          type: integer
+                        name:
+                          type: string
+                        className:
+                          type: string
+                        status:
+                          type: string
+                          enum: [imported, updated, unchanged, skipped, error]
+                        warnings:
+                          type: array
+                          items:
+                            type: string
+                        errors:
+                          type: array
+                          items:
+                            type: string
+                        reason:
+                          type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/classes/imported/{sourceTag}:
+    delete:
+      tags: [Classes]
+      summary: Delete the classes and character options imported under a source tag
+      description: '**Platform admins only.** Deletes every class, subclass, species, background and feat with no campaign whose source is `custom:<sourceTag>`.'
+      operationId: deleteImportedClasses
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: sourceTag
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  sourceTag:
+                    type: string
+                  deleted:
+                    type: object
+                    properties:
+                      classes:
+                        type: integer
+                      subclasses:
+                        type: integer
+                      species:
+                        type: integer
+                      backgrounds:
+                        type: integer
+                      feats:
+                        type: integer
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
   /api/campaigns/{campaignId}/classes:
     parameters:
       - $ref: '#/components/parameters/CampaignId'
