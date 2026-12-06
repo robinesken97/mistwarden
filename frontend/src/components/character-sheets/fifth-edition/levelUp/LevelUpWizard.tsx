@@ -42,6 +42,8 @@ import type { Character } from '@/types';
 import type { FifthEditionCharacterData, FifthEditionClassLevel } from '@/types/game-systems/fifthEdition';
 import type { ClassListRow, SubclassListRow } from '@/types/classes';
 import { SpellPicker } from '../components/LibraryPicker';
+import Markdown from '@/components/common/Markdown';
+import '@/styles/note-markdown.css';
 
 const ABILITIES: Ability[] = ['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'];
 const SHORT: Record<Ability, string> = { strength: 'STR', dexterity: 'DEX', constitution: 'CON', intelligence: 'INT', wisdom: 'WIS', charisma: 'CHA' };
@@ -590,7 +592,10 @@ function FeaturesStep({ cls, subclass, preview, existingSubclass, feat, loading 
             <span className={cn('size-2 rounded-full', c.dot)} aria-hidden="true" />
             <h4 className="truncate text-sm font-semibold leading-5 text-ink">{c.name} <span className="font-normal text-ink-muted">· {c.origin}</span></h4>
           </div>
-          <p className="mt-[6px] whitespace-pre-line pl-[1.125rem] text-sm leading-5 text-ink-secondary">{c.text?.trim() || 'No text in the library; the sheet gets the name.'}</p>
+          {/* Open5e texts are Markdown (bold, tables), shown as the notes show it. */}
+          <div className="prose-notes mt-[6px] pl-[1.125rem] text-sm leading-5 text-ink-secondary">
+            <Markdown>{c.text?.trim() || 'No text in the library; the sheet gets the name.'}</Markdown>
+          </div>
         </article>
       ))}
     </div>
