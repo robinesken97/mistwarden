@@ -11,7 +11,7 @@
 // Rules: SRD 5.1 ("Ability Scores", "Beyond 1st Level").
 // ============================================
 
-import type { FifthEditionCharacterData, FifthEditionInventoryItem } from '@/types/game-systems/fifthEdition';
+import type { FifthEditionAppearance, FifthEditionCharacterData, FifthEditionInventoryItem, FifthEditionPersonality } from '@/types/game-systems/fifthEdition';
 import type { BackgroundRow, SpeciesNumbers, SpeciesRow } from '@/types/characterOptions';
 import {
   ABILITY_LABELS,
@@ -79,6 +79,10 @@ export interface BuilderState {
   name: string;
   portraitUrl?: string;
   alignment?: string;
+  /** The sheet's own fields, as written on the details step. */
+  personality?: FifthEditionPersonality;
+  backstory?: string;
+  appearance?: FifthEditionAppearance;
 }
 
 export const emptyBuilderState = (): BuilderState => ({
@@ -90,6 +94,39 @@ export const emptyBuilderState = (): BuilderState => ({
   equipmentChoices: [], items: [], gold: null, spells: [],
   name: '',
 });
+
+const ownNumbers = (r: SpeciesRow) => !!(r.data.size || r.data.speed || r.data.abilityBonuses.length || r.data.abilityChoices || r.data.traits.length);
+
+/**
+ * One row per species name: a row that only adds subspecies (a book's extra
+ * subraces) joins the row with its own numbers (the SRD's first), which keeps
+ * its bonuses, speed and traits and gains the others' subspecies, each
+ * remembering its own row. The stored rows stay as they are.
+ */
+export function mergeSpecies(rows: SpeciesRow[]): SpeciesRow[] {
+  const groups = new Map<string, SpeciesRow[]>();
+  for (const r of rows) {
+    const key = r.name.trim().toLowerCase();
+    groups.set(key, [...(groups.get(key) ?? []), r]);
+  }
+  return [...groups.values()].map((group) => {
+    if (group.length === 1) return group[0];
+    const base = group.find((r) => r.source === 'srd' && ownNumbers(r)) ?? group.find(ownNumbers) ?? group[0];
+    const subspecies = [...base.data.subspecies];
+    let featureTexts = base.featureTexts;
+    for (const other of group.filter((r) => r !== base)) {
+      for (const sub of other.data.subspecies) {
+        if (!subspecies.some((s) => s.name.toLowerCase() === sub.name.toLowerCase())) subspecies.push({ ...sub, from: other });
+      }
+      if (other.featureTexts) featureTexts = { ...other.featureTexts, ...featureTexts };
+    }
+    return { ...base, featureTexts, data: { ...base.data, subspecies } };
+  });
+}
+
+/** A trait shown under its group's name without that name again: "Hill Dwarf: Ability Score Increase" under Hill Dwarf. */
+export const traitUnder = (group: string, trait: string) =>
+  trait.toLowerCase().startsWith(`${group.toLowerCase()}: `) ? trait.slice(group.length + 2) : trait;
 
 /** The species' numbers with the chosen subspecies' added. */
 export function speciesNumbers(row: SpeciesRow | undefined, subspecies: string | undefined): SpeciesNumbers & { size?: string; speed?: number } {
@@ -186,6 +223,47 @@ function textFor(row: { name: string; source: string; featureTexts: Record<strin
   return featureText(row.featureTexts, name) ?? '';
 }
 
+const COUNT_WORDS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5 };
+
+/**
+ * A class without the builder's fields (an older book import): its armor,
+ * weapons, tools, skill choice and starting equipment read from its own
+ * Proficiencies and Equipment sections, as the SRD import reads them.
+ */
+export function withClassFields<T extends LibraryClass & { description: string | null }>(cls: T): T {
+  const prog = cls.progression;
+  if ((prog.proficiencies && prog.skillChoices && prog.startingEquipment) || !cls.description) return cls;
+  const section = (title: RegExp) => {
+    const m = new RegExp(`^#{2,5} (?:${title.source})\\s*$`, 'im').exec(cls.description!);
+    const rest = m ? cls.description!.slice(m.index + m[0].length) : '';
+    const end = rest.search(/^#{1,6} /m);
+    return end < 0 ? rest : rest.slice(0, end);
+  };
+  const flat = section(/Proficiencies/).replace(/[*_]/g, '').replace(/\s+/g, ' ');
+  const field = (label: string) => new RegExp(`${label}:\\s*(.*?)\\s*-?\\s*(?=(?:Armor|Weapons|Tools|Saving Throws|Skills):|$)`).exec(flat)?.[1].trim();
+  const prof = (label: string) => { const v = field(label); return v && !/^none\.?$/i.test(v) ? v : undefined; };
+  const skills = /Skills:\s*(.*)/.exec(flat)?.[1] ?? '';
+  const m = /choose (any )?(\w+)/i.exec(skills);
+  const count = m ? COUNT_WORDS[m[2].toLowerCase()] : undefined;
+  const rest = m ? skills.slice(m.index + m[0].length).toLowerCase() : '';
+  const lines = section(/Equipment|Starting Equipment/).split('\n').filter((l) => /^\s*[*-]\s/.test(l)).map((l) => {
+    const plain = l.replace(/^\s*[*-]\s+/, '').replace(/[*_]/g, '').trim();
+    const choice = /^your choice of (.+?) or (.+)$/i.exec(plain);
+    return (choice ? [choice[1], choice[2]] : plain.split(/\(\s*[a-e]\s*\)/))
+      .map((o) => o.trim().replace(/(,?\s+or|,)$/, '').trim().replace(/^an? /i, '')).filter(Boolean)
+      .map((o) => o.charAt(0).toUpperCase() + o.slice(1));
+  }).filter((options) => options.length > 0);
+  return {
+    ...cls,
+    progression: {
+      ...prog,
+      proficiencies: prog.proficiencies ?? { armor: prof('Armor'), weapons: prof('Weapons'), tools: prof('Tools') },
+      skillChoices: prog.skillChoices ?? (count ? { count, from: m![1] ? [] : FIFTH_EDITION_SKILLS.map((d) => d.label).filter((l) => rest.includes(l.toLowerCase())) } : undefined),
+      startingEquipment: prog.startingEquipment ?? (lines.length ? lines : undefined),
+    },
+  };
+}
+
 /** "Light armor, medium armor, shields" as entries. */
 const entries = (text: string | undefined) => (text ?? '').split(/,\s*/).map((t) => t.trim()).filter(Boolean).map((t) => t.charAt(0).toUpperCase() + t.slice(1));
 
@@ -216,10 +294,13 @@ export function buildCharacter(starter: FifthEditionCharacterData, state: Builde
   const numbers = speciesNumbers(ctx.species, state.species?.subspecies);
   const totals = abilityTotals(state, numbers);
   const species = ctx.species;
+  // A merged-in subspecies' traits take their text from the row it came from.
+  const sub = species?.data.subspecies.find((x) => x.name === state.species?.subspecies);
+  const ownerOf = (trait: string) => (sub?.from && sub.traits.includes(trait) ? sub.from : species);
   const background = ctx.background;
 
   const features = [
-    ...numbers.traits.map((name) => ({ name, description: textFor(species, name, 'character options') })),
+    ...numbers.traits.map((name) => ({ name, description: textFor(ownerOf(name), name, 'character options') })),
     ...(background?.data.feature ? [{ name: background.data.feature, description: textFor(background, background.data.feature, 'character options') }] : []),
   ];
   const languages = [...new Set([
@@ -245,6 +326,9 @@ export function buildCharacter(starter: FifthEditionCharacterData, state: Builde
     race: state.species ? state.species.subspecies || state.species.name : '',
     ...(state.background ? { background: state.background.name } : {}),
     ...(state.alignment ? { alignment: state.alignment } : {}),
+    ...(state.personality ? { personality: { ...starter.personality, ...state.personality } } : {}),
+    ...(state.backstory?.trim() ? { backstory: state.backstory } : {}),
+    ...(state.appearance ? { appearance: { ...starter.appearance, ...state.appearance } } : {}),
     ...(state.portraitUrl ? { portraitUrl: state.portraitUrl } : {}),
     ...(numbers.speed ? { speed: numbers.speed } : {}),
     ...(numbers.darkvision ? { darkvisionFeet: numbers.darkvision } : {}),

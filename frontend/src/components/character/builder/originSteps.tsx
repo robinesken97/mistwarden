@@ -129,7 +129,7 @@ function OptionRow({ selected, name, line, onClick, lead }: { selected: boolean;
       {lead}
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-sm font-semibold leading-5 text-ink">{name}</span>
-        <span className="mt-1.5 flex min-w-0 items-center gap-1 overflow-hidden whitespace-nowrap text-[12.5px] leading-4 text-ink-muted">{line}</span>
+        <span className="mt-1.5 flex min-h-[18px] min-w-0 items-center gap-1 overflow-hidden whitespace-nowrap text-[12.5px] leading-4 text-ink-muted">{line}</span>
       </span>
       <ChevronRight className="size-4 shrink-0 text-ink-muted sm:hidden" aria-hidden="true" />
     </button>
@@ -173,8 +173,8 @@ function SpeciesLine({ s }: { s: SpeciesRow }) {
   return (
     <>
       {pills.map((p) => <span key={p} className={PILL}>{p}</span>)}
-      {s.data.speed ? <b className="ml-1 shrink-0 font-semibold text-ink">{s.data.speed} ft.</b> : null}
-      {s.data.subspecies.length > 0 && <span className="ml-1 truncate">{s.data.subspecies.map((x) => x.name).join(', ')}</span>}
+      {s.data.speed ? <b className="ml-1 shrink-0 font-semibold text-ink first:ml-0">{s.data.speed} ft.</b> : null}
+      {s.data.subspecies.length > 0 && <span className="ml-1 truncate first:ml-0">{s.data.subspecies.map((x) => x.name).join(', ')}</span>}
     </>
   );
 }
@@ -248,7 +248,7 @@ export function ClassStep({ state, set, classes, subclasses, detail }: OriginSte
   const [search, setSearch] = useState('');
   const row = classes.find((c) => c.id === state.cls?.id);
   const level = state.cls?.level ?? 1;
-  const prog = row?.progression;
+  const prog = (detail?.id === row?.id ? detail : row)?.progression;
   const own = subclasses.filter((s) => row && sameName(s.className, row.name));
   const choose = (c: ClassListRow) => set({ cls: { name: c.name, id: c.id, level, hitDie: c.progression.hitDie }, classSkills: [], equipmentChoices: [], spells: [] });
   const features = prog?.levels[0]?.features ?? [];

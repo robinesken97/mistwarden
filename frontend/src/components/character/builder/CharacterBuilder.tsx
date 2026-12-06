@@ -21,7 +21,7 @@ import api from '@/services/api';
 import { cn } from '@/utils/cn';
 import { apiErrorMessage } from '@/utils/errors';
 import { uploadTokenPicture } from '@/utils/tokenPicture';
-import { buildCharacter, emptyBuilderState, rollAbility, speciesNumbers, startingItems, type BuilderState } from '@/utils/characterBuilder';
+import { buildCharacter, emptyBuilderState, mergeSpecies, rollAbility, speciesNumbers, startingItems, traitUnder, withClassFields, type BuilderState } from '@/utils/characterBuilder';
 import { GameSystem, type Campaign, type Character } from '@/types';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { BackgroundStep, ClassStep, SpeciesStep } from './originSteps';
@@ -85,10 +85,12 @@ export default function CharacterBuilder({ campaign, onClose, onCreated }: Chara
     queryFn: () => api.getCampaignClass(campaignId, state.cls!.id!),
     enabled: !!state.cls?.id,
   });
-  const speciesRow = optionsQuery.data?.species.find((s) => s.id === state.species?.id);
+  const speciesRows = useMemo(() => mergeSpecies(optionsQuery.data?.species ?? []), [optionsQuery.data]);
+  const detail = useMemo(() => detailQuery.data && withClassFields(detailQuery.data), [detailQuery.data]);
+  const speciesRow = speciesRows.find((s) => s.id === state.species?.id);
   const backgroundRow = optionsQuery.data?.backgrounds.find((b) => b.id === state.background?.id);
   const classRow = classRows.find((c) => c.id === state.cls?.id);
-  const prog = (detailQuery.data ?? classRow)?.progression;
+  const prog = (detail ?? classRow)?.progression;
   const numbers = speciesNumbers(speciesRow, state.species?.subspecies);
 
   const picture = useMemo(() => (pictureFile ? URL.createObjectURL(pictureFile) : null), [pictureFile]);
@@ -122,9 +124,9 @@ export default function CharacterBuilder({ campaign, onClose, onCreated }: Chara
     try {
       const starter = (await api.getStarterSheet(GameSystem.FIFTH_EDITION, 'blank')).data as unknown as FifthEditionCharacterData;
       const portraitUrl = pictureFile ? await uploadTokenPicture(pictureFile, state.name || 'Character', campaignId) : undefined;
-      const subclass = detailQuery.data?.subclasses.find((s) => s.name === state.cls?.subclass);
+      const subclass = detail?.subclasses.find((s) => s.name === state.cls?.subclass);
       const data = buildCharacter(starter, { ...state, portraitUrl }, {
-        species: speciesRow, background: backgroundRow, cls: detailQuery.data, subclass, library: classRows,
+        species: speciesRow, background: backgroundRow, cls: detail, subclass, library: classRows,
       });
       const { character } = await api.createCharacter({ name: data.characterName, campaignId, gameSystem: GameSystem.FIFTH_EDITION, data: data as unknown as import('@/types').CharacterData });
       onCreated(character);
@@ -148,7 +150,7 @@ export default function CharacterBuilder({ campaign, onClose, onCreated }: Chara
   const loading = optionsQuery.isLoading || classesQuery.isLoading;
   const loadProblem = optionsQuery.isError || classesQuery.isError ? apiErrorMessage(optionsQuery.error ?? classesQuery.error) ?? 'The campaign\'s options could not be loaded.' : null;
   const summary = [
-    ...(state.species ? [{ key: 's', origin: 'species' as const, children: <>{state.species.subspecies || state.species.name}{numbers.traits.length ? `: ${numbers.traits.join(', ')}` : ''}</> }] : []),
+    ...(state.species ? [{ key: 's', origin: 'species' as const, children: <>{state.species.subspecies || state.species.name}{numbers.traits.length ? `: ${numbers.traits.map((t) => traitUnder(state.species!.subspecies || state.species!.name, t)).join(', ')}` : ''}</> }] : []),
     ...(state.cls ? [{ key: 'c', origin: 'class' as const, children: <>{state.cls.name} {state.cls.level}{state.cls.subclass ? ` (${state.cls.subclass})` : ''}, d{state.cls.hitDie}</> }] : []),
     ...(state.background ? [{ key: 'b', origin: 'background' as const, children: <>{state.background.name}{backgroundRow?.data.feature ? `: ${backgroundRow.data.feature}` : ''}</> }] : []),
     ...((startingItems(state, prog ? { name: '', source: '', progression: prog } : undefined, backgroundRow).length + state.items.length) > 0
@@ -220,8 +222,8 @@ export default function CharacterBuilder({ campaign, onClose, onCreated }: Chara
             : loading ? <p className="text-sm text-ink-muted">Loading the campaign&apos;s options…</p>
               : (
                 <div className={cn('flex flex-1 flex-col lg:min-h-0', step.id !== 'abilities' && step.id !== 'skills' ? '' : 'lg:overflow-y-auto')}>
-                  {step.id === 'species' && <SpeciesStep state={state} set={set} species={optionsQuery.data?.species ?? []} />}
-                  {step.id === 'class' && <ClassStep state={state} set={set} classes={classRows} subclasses={classesQuery.data?.subclasses ?? []} detail={detailQuery.data} />}
+                  {step.id === 'species' && <SpeciesStep state={state} set={set} species={speciesRows} />}
+                  {step.id === 'class' && <ClassStep state={state} set={set} classes={classRows} subclasses={classesQuery.data?.subclasses ?? []} detail={detail} />}
                   {step.id === 'background' && <BackgroundStep state={state} set={set} backgrounds={optionsQuery.data?.backgrounds ?? []} numbers={numbers} />}
                   {step.id === 'abilities' && (
                     <AbilitiesStep state={state} set={set} numbers={numbers} speciesName={state.species?.name ?? ''}
@@ -246,7 +248,7 @@ export default function CharacterBuilder({ campaign, onClose, onCreated }: Chara
           <div className="flex-1 text-center text-[13px] text-ink-muted max-lg:hidden">Step {index + 1} of {STEPS.length}</div>
           <button type="button" onClick={skip} disabled={saving} className={cn(FRAME_BUTTON, 'px-4 max-lg:h-12')}>Skip</button>
           <button type="button" onClick={next} disabled={saving} className={cn(PRIMARY, 'max-lg:h-12')}>
-            {last ? (<><Check className="size-4" aria-hidden="true" />{saving ? 'Creating…' : 'Create character'}</>) : (
+            {last ? (<><Check className="size-4" aria-hidden="true" />{saving ? 'Creating…' : <><span className="sm:hidden">Create</span><span className="max-sm:hidden">Create character</span></>}</>) : (
               <><span className="sm:hidden">Next ›</span><span className="max-sm:hidden lg:hidden">{nextStep.label} ›</span><span className="max-lg:hidden">{nextStep.label}</span><ArrowRight className="size-4 max-lg:hidden" aria-hidden="true" /></>
             )}
           </button>
