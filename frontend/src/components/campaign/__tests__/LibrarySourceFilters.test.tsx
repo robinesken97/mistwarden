@@ -39,7 +39,7 @@ const withQueries = (ui: React.ReactElement) =>
 const entries = (select: HTMLElement) =>
   within(select).getAllByRole('option').map((o) => (o.parentElement?.tagName === 'OPTGROUP' ? `${(o.parentElement as HTMLOptGroupElement).label}/` : '') + o.textContent);
 
-const SOURCE_ENTRIES = ['All sources', 'Campaign', 'Server', 'SRD 5.1', 'Imported/All imported', 'Imported/GRIMOIRE', 'Imported/XGTE'];
+const SOURCE_ENTRIES = ['All sources', 'Campaign', 'Server', 'SRD 5.1', 'Imported/All imported', 'Imported/GRIMOIRE', 'Imported/TOME'];
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -51,7 +51,7 @@ beforeEach(() => {
 
 describe('Library › Creatures filters', () => {
   it('shows CR and source side by side, not behind a Filters toggle, the source with every import the server names', async () => {
-    api.listCreatures.mockResolvedValue({ creatures: [], total: 0, importedSources: ['custom:xgte', 'custom:grimoire'] });
+    api.listCreatures.mockResolvedValue({ creatures: [], total: 0, importedSources: ['custom:tome', 'custom:grimoire'] });
     render(<CreatureLibrary isOpen onClose={() => {}} />);
 
     const source = await screen.findByRole('combobox', { name: 'Source' });
@@ -63,13 +63,13 @@ describe('Library › Creatures filters', () => {
   });
 
   it("asks the server for one import's creatures, and for every import's", async () => {
-    api.listCreatures.mockResolvedValue({ creatures: [], total: 0, importedSources: ['custom:xgte'] });
+    api.listCreatures.mockResolvedValue({ creatures: [], total: 0, importedSources: ['custom:tome'] });
     render(<CreatureLibrary isOpen onClose={() => {}} />);
     const source = await screen.findByRole('combobox', { name: 'Source' });
-    await waitFor(() => expect(entries(source)).toContain('Imported/XGTE'));
+    await waitFor(() => expect(entries(source)).toContain('Imported/TOME'));
 
-    await userEvent.selectOptions(source, 'custom:xgte');
-    await waitFor(() => expect(api.listCreatures).toHaveBeenLastCalledWith('campaign-1', expect.objectContaining({ source: 'custom:xgte' })));
+    await userEvent.selectOptions(source, 'custom:tome');
+    await waitFor(() => expect(api.listCreatures).toHaveBeenLastCalledWith('campaign-1', expect.objectContaining({ source: 'custom:tome' })));
     await userEvent.selectOptions(source, 'imported');
     await waitFor(() => expect(api.listCreatures).toHaveBeenLastCalledWith('campaign-1', expect.objectContaining({ source: 'imported' })));
   });
@@ -87,7 +87,7 @@ describe('Library › Spells filters', () => {
   it("lists each import's tag under Imported and shows only that import's spells", async () => {
     api.listCampaignSpells.mockResolvedValue([
       spell({}),
-      spell({ id: 's2', name: 'Thorn Lattice', source: 'custom:xgte', campaignId: null }),
+      spell({ id: 's2', name: 'Thorn Lattice', source: 'custom:tome', campaignId: null }),
       spell({ id: 's3', name: 'Hollow Echo', source: 'custom:grimoire', campaignId: null }),
     ]);
     withQueries(<SpellLibrary isOpen onClose={() => {}} />);
@@ -95,7 +95,7 @@ describe('Library › Spells filters', () => {
 
     const source = screen.getByRole('combobox', { name: 'Source' });
     expect(entries(source)).toEqual(SOURCE_ENTRIES);
-    await userEvent.selectOptions(source, 'custom:xgte');
+    await userEvent.selectOptions(source, 'custom:tome');
     expect(screen.getByText('Thorn Lattice')).toBeInTheDocument();
     expect(screen.queryByText('Hollow Echo')).not.toBeInTheDocument();
     expect(screen.queryByText('Ember Rain')).not.toBeInTheDocument();
@@ -131,7 +131,7 @@ describe('Library › Spells filters', () => {
   });
 
   it("shows a narrow row's short label for each choice, hidden from a screen reader, the select keeping its words", async () => {
-    api.listCampaignSpells.mockResolvedValue([spell({ range: 'Touch' }), spell({ id: 's2', name: 'Hollow Echo', source: 'custom:xgte' })]);
+    api.listCampaignSpells.mockResolvedValue([spell({ range: 'Touch' }), spell({ id: 's2', name: 'Hollow Echo', source: 'custom:tome' })]);
     withQueries(<SpellLibrary isOpen onClose={() => {}} />);
     expect(await screen.findByText('Hollow Echo')).toBeInTheDocument();
 
@@ -140,8 +140,8 @@ describe('Library › Spells filters', () => {
     expect(short('Level')).toHaveAttribute('aria-hidden', 'true');
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Level' }), '3');
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Range' }), 'touch');
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Source' }), 'custom:xgte');
-    expect(['Level', 'Range', 'Source'].map((name) => short(name).textContent)).toEqual(['Lv 3', 'Touch', 'XGTE']);
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Source' }), 'custom:tome');
+    expect(['Level', 'Range', 'Source'].map((name) => short(name).textContent)).toEqual(['Lv 3', 'Touch', 'TOME']);
     expect(screen.getByRole('combobox', { name: 'Level' })).toHaveDisplayValue('Level 3');
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Level' }), '0');
     expect(short('Level')).toHaveTextContent('Cantrip');

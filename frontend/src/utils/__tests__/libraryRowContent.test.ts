@@ -110,10 +110,10 @@ describe("a Library row's symbol", () => {
 
 describe("a Library tab's source filter", () => {
   it('lists each import once, by its tag as the source pill shows it, in order', () => {
-    expect(importedSourceOptions(['custom:xgte', 'srd', 'custom', 'custom:phb', 'custom:xgte', 'custom:grimoire-2'])).toEqual([
+    expect(importedSourceOptions(['custom:tome', 'srd', 'custom', 'custom:ledger', 'custom:tome', 'custom:grimoire-2'])).toEqual([
       { value: 'custom:grimoire-2', label: 'GRIMOIRE-2' },
-      { value: 'custom:phb', label: 'PHB' },
-      { value: 'custom:xgte', label: 'XGTE' },
+      { value: 'custom:ledger', label: 'LEDGER' },
+      { value: 'custom:tome', label: 'TOME' },
     ]);
   });
 
@@ -122,8 +122,8 @@ describe("a Library tab's source filter", () => {
   });
 
   it("names the choice in a narrow row's short word: Source for none, an import's tag, else the tab's word", () => {
-    expect(['', 'campaign', 'instance', 'srd', 'imported', 'custom:xgte'].map((v) => shortSourceFilter(v, SCOPE_WORDS))).toEqual([
-      'Source', 'Own', 'Server', 'SRD', 'Imports', 'XGTE',
+    expect(['', 'campaign', 'instance', 'srd', 'imported', 'custom:tome'].map((v) => shortSourceFilter(v, SCOPE_WORDS))).toEqual([
+      'Source', 'Own', 'Server', 'SRD', 'Imports', 'TOME',
     ]);
   });
 });
