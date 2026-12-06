@@ -23,6 +23,8 @@ const api = vi.hoisted(() => ({
   getCampaignSpell: vi.fn(),
   importSpellMarkdown: vi.fn(),
   deleteImportedSpells: vi.fn(),
+  getClassSeedStatus: vi.fn(),
+  seedSrdClasses: vi.fn(),
 }));
 vi.mock('@/services/api', () => ({ api, default: api }));
 
@@ -41,6 +43,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   role.current = 'PLAYER';
   api.listCampaignSpells.mockResolvedValue([imported]);
+  api.getClassSeedStatus.mockResolvedValue({ srdClasses: 0, srdSubclasses: 0, seedInProgress: false, canSeed: true });
 });
 
 describe('Import from Markdown', () => {
@@ -76,6 +79,30 @@ describe('Import from Markdown', () => {
     const table = screen.getByRole('table');
     expect(within(table).getByText('Spell Lists')).toBeInTheDocument();
     expect(within(table).getByText('No Casting Time: not a spell')).toBeInTheDocument();
+  });
+});
+
+describe('the SRD classes', () => {
+  it('are imported by an administrator from the same menu, and offered as an update once there', async () => {
+    api.getSpellSeedStatus.mockResolvedValue({ srdCount: 0, seedInProgress: false, canSeed: true });
+    api.seedSrdClasses.mockResolvedValue({ message: 'ok', fetched: 12, created: 24, updated: 0, unchanged: 0, rejected: 0 });
+    renderLibrary();
+    await userEvent.click(await screen.findByRole('button', { name: 'Import' }));
+    api.getClassSeedStatus.mockResolvedValue({ srdClasses: 12, srdSubclasses: 12, seedInProgress: false, canSeed: true });
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Import SRD classes' }));
+    expect(api.seedSrdClasses).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText('Imported the SRD classes and subclasses: 24 new, 0 brought up to date.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Import' }));
+    expect(await screen.findByRole('menuitem', { name: 'Update SRD classes' })).toBeInTheDocument();
+  });
+
+  it('are not offered to a GM who is not an administrator', async () => {
+    role.current = 'GM';
+    api.getSpellSeedStatus.mockResolvedValue({ srdCount: 0, seedInProgress: false, canSeed: false });
+    renderLibrary();
+    expect(await screen.findByText('Frost Bloom')).toBeInTheDocument();
+    expect(screen.queryByText('Import SRD classes')).not.toBeInTheDocument();
+    expect(api.getClassSeedStatus).not.toHaveBeenCalled();
   });
 });
 

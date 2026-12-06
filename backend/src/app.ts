@@ -42,6 +42,8 @@ import creatureRoutes from './routes/creatures';
 import spellRoutes from './routes/spells';
 import creatureImportRoutes from './routes/creatureImport';
 import campaignSpellRoutes from './routes/campaignSpells';
+import classRoutes from './routes/classes';
+import campaignClassRoutes from './routes/campaignClasses';
 import itemRoutes from './routes/items';
 import campaignItemRoutes from './routes/campaignItems';
 import campaignInventoryRoutes from './routes/campaignInventory';
@@ -286,6 +288,10 @@ export function createApp(options: AppOptions): express.Express {
   // Spell Library: the instance's spells and the SRD import, and each campaign's
   app.use('/api/spells', spellRoutes);
   app.use('/api/campaigns/:campaignId/spells', campaignSpellRoutes);
+
+  // Class library (Mistwarden, 2026-12-06): the SRD import, and each campaign's classes to read
+  app.use('/api/classes', classRoutes);
+  app.use('/api/campaigns/:campaignId/classes', campaignClassRoutes);
 
   // Item Library: the instance's items and the Markdown import, each campaign's, and giving one to a character
   app.use('/api/items', itemRoutes);

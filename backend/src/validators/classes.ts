@@ -1,0 +1,92 @@
+// Added for Mistwarden on 2026-12-06.
+/**
+ * What a class and a subclass of the class library may be: as the SRD seed
+ * stores one (services/classSeed.ts), and the shape a Markdown or file
+ * import of a book's classes will write. The progression holds numbers and
+ * feature names only; the texts sit apart (description, featureTexts), so
+ * the rule on imported texts (services/libraryText.ts) can leave them out
+ * without touching the numbers. Spell slots are not stored: the caster kind
+ * picks a row of one generic table (frontend utils/levelUp.ts), which also
+ * serves multiclassing. Only a pact caster's slots are its own, per level.
+ */
+
+import { z } from 'zod';
+import { GameSystemSchema } from './gameSystem';
+
+export const CLASS_LIMITS = {
+  maxNameLength: 100,
+  maxFeatureNameLength: 120,
+  maxFeaturesPerLevel: 20,
+  /** A class's intro, proficiencies and equipment. */
+  maxDescriptionLength: 20_000,
+  /** One feature's text; the SRD's longest (Spellcasting, Wild Shape) is under 6,000 characters. */
+  maxFeatureTextLength: 20_000,
+  maxFeatureTexts: 100,
+} as const;
+
+export const ABILITIES = ['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'] as const;
+export const CASTER_KINDS = ['full', 'half', 'third', 'pact', 'none'] as const;
+
+const ability = z.enum(ABILITIES);
+const featureName = z.string().trim().min(1).max(CLASS_LIMITS.maxFeatureNameLength);
+const level = z.number().int().min(1).max(20);
+const count = z.number().int().min(0).max(30);
+
+const classLevelSchema = z.object({
+  /** As the class table names them; "Ability Score Improvement" marks an ASI level. */
+  features: z.array(featureName).max(CLASS_LIMITS.maxFeaturesPerLevel).default([]),
+  cantripsKnown: count.optional(),
+  spellsKnown: count.optional(),
+  /** A pact caster's slots at this level: all of one level. */
+  pactSlots: z.object({ count: z.number().int().min(1).max(9), level: z.number().int().min(1).max(9) }).optional(),
+  /** The table's other columns as it prints them: "Rages": "3", "Sneak Attack": "2d6". */
+  columns: z.record(z.string().max(40), z.string().max(40)).optional(),
+});
+
+export const ClassProgressionSchema = z.object({
+  hitDie: z.number().int().min(4).max(20),
+  savingThrows: z.array(ability).max(6).default([]),
+  casterKind: z.enum(CASTER_KINDS).default('none'),
+  spellcastingAbility: ability.optional(),
+  /** What the class calls its subclass, as its table names the feature: "Sacred Oath". */
+  subclassTitle: z.string().trim().max(60).optional(),
+  /** The class level its subclass is chosen at. */
+  subclassLevel: level,
+  /** Levels 1 to 20, in order. */
+  levels: z.array(classLevelSchema).length(20),
+});
+
+export const SubclassProgressionSchema = z.object({
+  /** Each at the class level it is gained at. */
+  features: z.array(z.object({ level, name: featureName })).max(60).default([]),
+});
+
+const name = z.string().trim().min(1).max(CLASS_LIMITS.maxNameLength);
+const description = z.string().max(CLASS_LIMITS.maxDescriptionLength).default('');
+/** Feature name (as a heading names it) to its text. */
+const featureTexts = z.record(featureName, z.string().max(CLASS_LIMITS.maxFeatureTextLength))
+  .refine((texts) => Object.keys(texts).length <= CLASS_LIMITS.maxFeatureTexts, { message: `At most ${CLASS_LIMITS.maxFeatureTexts} feature texts` })
+  .default({});
+
+export const CreateClassSchema = z.object({
+  name,
+  gameSystem: GameSystemSchema.nullable().optional(),
+  description,
+  progression: ClassProgressionSchema,
+  featureTexts,
+});
+
+export const CreateSubclassSchema = z.object({
+  name,
+  /** The class it belongs to, by name: a book's subclass may extend the SRD's class. */
+  className: name,
+  gameSystem: GameSystemSchema.nullable().optional(),
+  description,
+  progression: SubclassProgressionSchema,
+  featureTexts,
+});
+
+export type ClassProgression = z.infer<typeof ClassProgressionSchema>;
+export type SubclassProgression = z.infer<typeof SubclassProgressionSchema>;
+export type CreateClass = z.infer<typeof CreateClassSchema>;
+export type CreateSubclass = z.infer<typeof CreateSubclassSchema>;

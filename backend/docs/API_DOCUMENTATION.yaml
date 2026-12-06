@@ -313,6 +313,8 @@ tags:
     description: Creature template library — SRD and custom creatures, favorites, seeding
   - name: Spells
     description: Spell Library — the SRD 5.1 spells an administrator imports, the server's own spells, and each campaign's own, with an area the AoE tool places (Mistwarden)
+  - name: Classes
+    description: Class library — the SRD 5.1 classes and subclasses an administrator imports, read by a campaign's members, for the level-up assistant (Mistwarden)
   - name: Items
     description: Item Library — the server's items (imported from Markdown or an administrator's) and each campaign's own, its overrides and hidden items, and giving an item to a character (Mistwarden)
   - name: Token Templates
@@ -12964,6 +12966,139 @@ paths:
       responses:
         '200':
           description: Deleted
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  # ============================================
+  # CLASS LIBRARY ENDPOINTS (Mistwarden)
+  # ============================================
+
+  /api/classes/seed/status:
+    get:
+      tags: [Classes]
+      summary: Check the SRD class import
+      description: How many SRD classes and subclasses the server holds, whether an import is running in this process, and whether the caller may run one. Any signed-in user.
+      operationId: getClassSeedStatus
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Import status
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  srdClasses:
+                    type: integer
+                  srdSubclasses:
+                    type: integer
+                  seedInProgress:
+                    type: boolean
+                  canSeed:
+                    type: boolean
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/classes/seed:
+    post:
+      tags: [Classes]
+      summary: Import the SRD classes
+      description: |
+        Fetch the twelve SRD 5.1 classes from Open5e (`/v1/classes/?document__slug=wotc-srd`)
+        and store each, with its SRD subclass, with no campaign, which every
+        campaign lists. **Platform admins only.** Pages come from
+        `https://api.open5e.com` only, as the spell import's do. A class's
+        numbers and feature names are read from its table, its texts from its
+        headings; subclasses Open5e lists from other documents are left out.
+        Running it again updates each SRD class and subclass by name and
+        leaves one already up to date untouched. 409 while an import runs in
+        this process; 502, having written nothing, when Open5e cannot be read.
+      operationId: seedClasses
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Import complete
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                  fetched:
+                    type: integer
+                  created:
+                    type: integer
+                  updated:
+                    type: integer
+                  unchanged:
+                    type: integer
+                  rejected:
+                    type: integer
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: An import is running already
+        '502':
+          description: Open5e could not be read; nothing was written
+
+  /api/campaigns/{campaignId}/classes:
+    parameters:
+      - $ref: '#/components/parameters/CampaignId'
+    get:
+      tags: [Classes]
+      summary: List the classes a campaign may use
+      description: >-
+        Any member. The SRD's classes and subclasses, the server's own and the
+        campaign's own, never another campaign's, by name. Each carries its
+        `progression` (hit die, saving throws, caster kind, subclass level and
+        per level its feature names, cantrips and spells known, pact slots and
+        the table's other columns) but no `description` or `featureTexts`. A
+        subclass names its class by `className`.
+      operationId: listCampaignClasses
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: '`{ classes, subclasses }`'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/campaigns/{campaignId}/classes/{classId}:
+    parameters:
+      - $ref: '#/components/parameters/CampaignId'
+      - name: classId
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      tags: [Classes]
+      summary: Read one class with its texts and subclasses
+      description: >-
+        Any member; a class of another campaign answers 404. With
+        `subclasses`, those the campaign may use whose `className` is this
+        class's name. A class or subclass imported from Markdown (`source`
+        `custom:<tag>`) comes with `description` and `featureTexts` null, its
+        `progression` kept, for anyone but the campaign's GM and a platform
+        admin, unless the GM lets players read imported texts
+        (`playersReadImportedTexts`).
+      operationId: getCampaignClass
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: The class
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':

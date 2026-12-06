@@ -24,6 +24,7 @@ import {
   FIFTH_EDITION_PROFICIENCY_BOX_MAX,
   FIFTH_EDITION_WEAPON_PROPERTIES_MAX,
   FIFTH_EDITION_WEAPON_PROPERTY_LENGTH_MAX,
+  SHEET_LIST_MAX,
   SPELL_SLOTS_MAX,
 } from './sheetLimits';
 import { sheetList } from './sheetLists';
@@ -364,6 +365,32 @@ const personalitySchema = z.object({
   flaws: longText.optional(),
 });
 
+/** One class and its level (Mistwarden, 2026-12-06). */
+const classLevelSchema = z.object({
+  name: shortText.min(1),
+  level: z.number().int().min(1).max(20),
+  subclass: shortText.optional(),
+});
+
+/** One field a level-up changed: the value it replaced, or the entries it appended to a list. */
+const levelUpChangeSchema = z.object({
+  path: z.string().max(200),
+  before: z.unknown().optional(),
+  after: z.unknown().optional(),
+  added: z.array(z.unknown()).max(SHEET_LIST_MAX).optional(),
+});
+
+const levelUpEntrySchema = z.object({
+  at: z.string().max(40),
+  className: shortText.min(1),
+  classLevel: z.number().int().min(1).max(20),
+  level: z.number().int().min(1).max(20),
+  hpRoll: z.number().int().min(1).max(20).optional(),
+  hpGain: z.number().int(),
+  choices: z.record(z.string().max(40), z.unknown()).optional(),
+  changes: z.array(levelUpChangeSchema).max(SHEET_LIST_MAX),
+});
+
 /**
  * Complete 5E character data schema
  * Most fields are optional to support partial saves and incremental character building.
@@ -482,6 +509,12 @@ export const fifthEditionCharacterDataSchema = z.object({
   alliesAndOrganizations: alliesAndOrganizationsSchema.optional(),
   treasure: longText.optional(),
   additionalFeaturesAndTraits: longText.optional(),
+  // Mistwarden (2026-12-06): levels per class, for multiclassing. `class`
+  // stays the text the sheet shows and `level` the total.
+  classes: sheetList(classLevelSchema, 20).optional(),
+  // What each level-up through the assistant changed, so the last can be
+  // undone where its fields still hold what it wrote (frontend utils/levelUp.ts).
+  levelUps: sheetList(levelUpEntrySchema, 20).optional(),
 });
 
 /**
