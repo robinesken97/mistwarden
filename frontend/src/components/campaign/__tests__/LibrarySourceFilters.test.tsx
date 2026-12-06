@@ -104,6 +104,29 @@ describe('Library › Spells filters', () => {
     expect(screen.getByText('Hollow Echo')).toBeInTheDocument();
     expect(screen.queryByText('Ember Rain')).not.toBeInTheDocument();
   });
+
+  it('filters by Touch or Ranged in the same row as level and source, a Self spell only under All ranges', async () => {
+    api.listCampaignSpells.mockResolvedValue([
+      spell({ range: 'Touch' }),
+      spell({ id: 's2', name: 'Thorn Lattice', range: '60 feet' }),
+      spell({ id: 's3', name: 'Hollow Echo', range: 'Self (15-foot cone)' }),
+    ]);
+    withQueries(<SpellLibrary isOpen onClose={() => {}} />);
+    expect(await screen.findByText('Hollow Echo')).toBeInTheDocument();
+
+    const range = screen.getByRole('combobox', { name: 'Range' });
+    expect(entries(range)).toEqual(['All ranges', 'Touch', 'Ranged']);
+    expect(range.parentElement).toBe(screen.getByRole('combobox', { name: 'Level' }).parentElement);
+    expect(range.parentElement).toBe(screen.getByRole('combobox', { name: 'Source' }).parentElement);
+    await userEvent.selectOptions(range, 'touch');
+    expect(screen.getByText('Ember Rain')).toBeInTheDocument();
+    expect(screen.queryByText('Thorn Lattice')).not.toBeInTheDocument();
+    expect(screen.queryByText('Hollow Echo')).not.toBeInTheDocument();
+    await userEvent.selectOptions(range, 'ranged');
+    expect(screen.getByText('Thorn Lattice')).toBeInTheDocument();
+    expect(screen.queryByText('Ember Rain')).not.toBeInTheDocument();
+    expect(screen.queryByText('Hollow Echo')).not.toBeInTheDocument();
+  });
 });
 
 function item(over: Partial<ItemSummary>): ItemSummary {

@@ -24,7 +24,7 @@ import { Input, Select } from '@/components/ui/Input';
 import CheckChip from '@/components/ui/CheckChip';
 import NoticeText from '@/components/common/NoticeText';
 import { SRD_ATTRIBUTION, SRD_MODIFIED } from '@/constants/gameContentNotices';
-import { FILTER_SCOPES, SPELL_SCOPE_LABELS, areaInWords, levelInWords, spellScope } from '@/utils/spells';
+import { FILTER_SCOPES, SPELL_SCOPE_LABELS, areaInWords, levelInWords, spellRangeKind, spellScope } from '@/utils/spells';
 import { LEVEL_WORDS, SCHOOL_WORDS, sortLibrary, spellLine, spellSource, spellSymbol, spellType } from '@/utils/libraryRowContent';
 import LibraryRow, { ImportedSourceOptions, LibrarySortButton, useLibraryColumns, useLibrarySort } from './LibraryRow';
 import { SymbolDisc } from './TokenSymbol';
@@ -102,6 +102,8 @@ function SpellLibraryContent() {
   const [level, setLevel] = useState('');
   /** A scope (SpellScopeName), an import's source as stored, or '' for all. */
   const [source, setSource] = useState('');
+  /** 'touch', 'ranged', or '' for all (Self spells show only there). */
+  const [range, setRange] = useState('');
   const [sort, nextSort] = useLibrarySort('spells');
   const [openId, setOpenId] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -126,8 +128,9 @@ function SpellLibraryContent() {
     return sortLibrary(spells.filter((s) =>
       (!wanted || s.name.toLowerCase().includes(wanted))
       && (level === '' || s.level === Number(level))
-      && (source === '' || spellScope(s) === source || s.source === source)), sort, (s) => s.level);
-  }, [spells, search, level, source, sort]);
+      && (source === '' || spellScope(s) === source || s.source === source)
+      && (range === '' || spellRangeKind(s.range) === range)), sort, (s) => s.level);
+  }, [spells, search, level, source, range, sort]);
   const mayListSrd = spells.some((s) => s.source === 'srd') || (status.data?.srdCount ?? 0) > 0;
 
   const mayEdit = (s: SpellSummary) => (spellScope(s) === 'campaign' ? isGM : spellScope(s) === 'instance' && isAdmin);
@@ -213,11 +216,16 @@ function SpellLibraryContent() {
               <LibrarySortButton sort={sort} onNext={nextSort} value="level" />
             </div>
             <div className="flex gap-2">
-              <Select aria-label="Level" value={level} onChange={(e) => setLevel(e.target.value)} className="text-sm flex-1">
+              <Select aria-label="Level" value={level} onChange={(e) => setLevel(e.target.value)} className="text-sm flex-1 min-w-0">
                 <option value="">All levels</option>
                 {LEVELS.map((l) => <option key={l} value={l}>{levelInWords(l)}</option>)}
               </Select>
-              <Select aria-label="Source" value={source} onChange={(e) => setSource(e.target.value)} className="text-sm flex-1">
+              <Select aria-label="Range" value={range} onChange={(e) => setRange(e.target.value)} className="text-sm flex-1 min-w-0">
+                <option value="">All ranges</option>
+                <option value="touch">Touch</option>
+                <option value="ranged">Ranged</option>
+              </Select>
+              <Select aria-label="Source" value={source} onChange={(e) => setSource(e.target.value)} className="text-sm flex-1 min-w-0">
                 <option value="">All sources</option>
                 {FILTER_SCOPES.map((k) => <option key={k} value={k}>{SPELL_SCOPE_LABELS[k]}</option>)}
                 <ImportedSourceOptions sources={spells.map((s) => s.source)} />

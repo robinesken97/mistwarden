@@ -81,6 +81,16 @@ export function areaInWords(area: SpellArea): string {
   return area.shape === 'line' ? `${area.sizeFt} × ${area.widthFt ?? 5} ft. line` : `${area.sizeFt} ft. ${shape}`;
 }
 
+/**
+ * The range filter's kind of a spell's range as stored ("Touch", "Self (15-foot cone)", "30 feet", "Sight"):
+ * touch, self, or ranged for any other. A spell with no range is none of them.
+ */
+export function spellRangeKind(range: string | null | undefined): 'touch' | 'self' | 'ranged' | null {
+  const r = range?.trim().toLowerCase();
+  if (!r) return null;
+  return r.startsWith('touch') ? 'touch' : r.startsWith('self') ? 'self' : 'ranged';
+}
+
 /** "Cantrip", "Level 3". */
 export const levelInWords = (level: number) => (level === 0 ? 'Cantrip' : `Level ${level}`);
 

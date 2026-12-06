@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { areaInWords, resolveSpellByName, spellAoE, withFallbackArea } from '../spells';
+import { areaInWords, resolveSpellByName, spellAoE, spellRangeKind, withFallbackArea } from '../spells';
 import type { SpellArea } from '@/types/spells';
 import type { AreaElement } from '@/constants/areaLimits';
 
@@ -61,5 +61,17 @@ describe('areaInWords', () => {
     expect(areaInWords({ shape: 'sphere', sizeFt: 20 })).toBe('20 ft. radius');
     expect(areaInWords({ shape: 'line', sizeFt: 100, widthFt: 5 })).toBe('100 × 5 ft. line');
     expect(areaInWords({ shape: 'cone', sizeFt: 15 })).toBe('15 ft. cone');
+  });
+});
+
+describe('spellRangeKind', () => {
+  it('reads Touch and Self by how the range starts, in any case, and any other range as ranged', () => {
+    expect(['Touch', ' touch ', 'Touch (see text)'].map(spellRangeKind)).toEqual(['touch', 'touch', 'touch']);
+    expect(['Self', 'Self (15-foot cone)', 'self (30-foot radius)'].map(spellRangeKind)).toEqual(['self', 'self', 'self']);
+    expect(['30 feet', 'Sight', 'Unlimited', 'Special', '1 mile'].map(spellRangeKind)).toEqual(['ranged', 'ranged', 'ranged', 'ranged', 'ranged']);
+  });
+
+  it('gives a spell with no range no kind', () => {
+    expect([null, undefined, '', '  '].map(spellRangeKind)).toEqual([null, null, null, null]);
   });
 });
