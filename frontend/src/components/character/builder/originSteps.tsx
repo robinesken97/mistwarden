@@ -107,7 +107,7 @@ function SearchRow({ noun, search, onSearch, onOwn, ownFields }: {
       {own !== null && (
         <form className="flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); if (own.trim()) { onOwn(own.trim(), hitDie); setOwn(null); } }}>
           <Input autoFocus value={own} onChange={(e) => setOwn(e.target.value)} maxLength={60} aria-label={`Name of your own ${noun.replace(/(e?s)$/, '')}`}
-            placeholder={`Your own ${noun.replace(/(e?s)$/, '')}`} className="h-11 flex-1 rounded-[10px]" />
+            placeholder={`Your own ${noun === 'species' ? noun : noun.replace(/(e?s)$/, '')}`} className="h-11 flex-1 rounded-[10px]" />
           {ownFields === 'hitDie' && (
             <Select aria-label="Hit die" value={hitDie} onChange={(e) => setHitDie(Number(e.target.value))} className="h-11 w-24 rounded-[10px]">
               {[6, 8, 10, 12].map((d) => <option key={d} value={d}>d{d}</option>)}
