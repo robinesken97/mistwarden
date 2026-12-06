@@ -164,7 +164,7 @@ export default function InvitationModal({
                 {characters.map((character) => (
                   <label
                     key={character.id}
-                    className="group flex items-center gap-3 p-3 rounded-lg border border-ink-muted/30 hover:bg-ink/5 cursor-pointer transition-colors has-[:checked]:border-brand has-[:checked]:bg-brand/15 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-1 has-[:focus-visible]:outline-brand"
+                    className="group flex items-center gap-3 p-3 rounded-lg border border-ink-muted/30 hover:bg-ink/5 cursor-pointer transition-colors has-[:checked]:border-brand has-[:checked]:bg-brand/15 has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-brand"
                   >
                     {/* The row is the pill (as CheckChip): the box hidden, a dot filled while chosen. */}
                     <input

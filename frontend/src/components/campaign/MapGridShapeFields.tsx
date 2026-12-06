@@ -10,10 +10,11 @@ import type { GridType } from '@/utils/tokenCentre';
 import { MAP_LIMITS } from '@/constants/mapLimits';
 import { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
 
-const CHOICES: ReadonlyArray<{ type: GridType; label: string }> = [
-  { type: 'square', label: 'Squares' },
-  { type: 'hexPointy', label: 'Hexes, point up' },
-  { type: 'hexFlat', label: 'Hexes, flat top' },
+// Short labels keep the three segments on one line; the title says it in full.
+const CHOICES: ReadonlyArray<{ type: GridType; label: string; title: string }> = [
+  { type: 'square', label: 'Squares', title: 'Squares' },
+  { type: 'hexPointy', label: 'Pointy hex', title: 'Hexes, point up: rows of hexes' },
+  { type: 'hexFlat', label: 'Flat hex', title: 'Hexes, flat top: columns of hexes' },
 ];
 
 /** An offset typed in its box, kept within the limits; anything unreadable is 0. */
@@ -78,10 +79,11 @@ export default function MapGridShapeFields({
       <div>
         <span className="block text-xs font-medium text-stone-gray mb-2">Grid Type</span>
         <div className={`grid grid-flow-col auto-cols-fr ${SEGMENT_TRACK}`}>
-          {CHOICES.map(({ type, label }) => (
+          {CHOICES.map(({ type, label, title }) => (
             <button
               key={type}
               type="button"
+              title={title}
               aria-pressed={gridType === type}
               onClick={() => onGridType(type)}
               className={`${SEGMENT_BUTTON} ${gridType === type ? SEGMENT_ON : SEGMENT_OFF}`}

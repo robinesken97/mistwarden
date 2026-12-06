@@ -213,7 +213,7 @@ A map made before version 1.5.1 may be larger than this. It still opens, and Edi
 
 ### Hex grids and the grid offset
 
-Under **Grid Settings** in From a map picture and Edit scene, **Grid Type** picks **Squares**, **Hexes, point up** (rows of hexes, every other row moved half a hex right) or **Hexes, flat top** (columns of hexes, every other column moved half a hex down). On a hex map:
+Under **Grid Settings** in From a map picture and Edit scene, **Grid Type** picks **Squares**, **Pointy hex** (hexes point up: rows of hexes, every other row moved half a hex right) or **Flat hex** (hexes flat on top: columns of hexes, every other column moved half a hex down). On a hex map:
 
 - **Grid Size** is the distance between the centres of two neighbouring hexes, in map pixels. The map's size in pixels stays **Width** × **Grid Size** by **Height** × **Grid Size**, so the picture, walls, doors, lights, drawings and fog stay where they are when you switch.
 - A token stands on one hex, whatever its size; a large creature is drawn around that hex's centre. A hex counts as on the map when its centre lies inside the picture. When you switch the grid type, or change the grid size or offset, every token moves to the cell nearest where it stood on the picture, and a rider stays on its mount. A token can land up to about half a cell away, and switching to hexes and back can leave it one square off where it started. A token whose hex is no longer on the map after a change of width or height moves to the nearest one.

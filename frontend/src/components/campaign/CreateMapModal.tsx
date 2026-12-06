@@ -27,6 +27,7 @@ import MapGridPreview from './MapGridPreview';
 import MapDimensionField from './MapDimensionField';
 import ChoiceSegments, { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
 import MapGridShapeFields from './MapGridShapeFields';
+import { RADIO_MARK } from '@/components/ui/CheckChip';
 import type { GridType } from '@/utils/tokenCentre';
 
 interface CreateMapModalProps {
@@ -524,15 +525,16 @@ export default function CreateMapModal({
                     <div>
                       <label className="block text-xs font-medium text-stone-gray mb-2">Diagonal Movement</label>
                       <div className="space-y-2">
-                        <label className="touch-target flex items-start gap-3 cursor-pointer group">
+                        <label className="touch-target flex items-start gap-3 cursor-pointer group group/mark">
                           <input
                             type="radio"
                             name="diagonalRule-create"
                             value="flat"
                             checked={diagonalRule === 'flat'}
                             onChange={() => setDiagonalRule('flat')}
-                            className="mt-0.5 accent-moss-green"
+                            className="sr-only"
                           />
+                          <span aria-hidden="true" className={`mt-0.5 ${RADIO_MARK}`} />
                           <div className="flex-1">
                             <span className="text-sm text-stone-gray group-hover:text-brand-ink transition-colors">
                               Flat — every square costs the same
@@ -540,15 +542,16 @@ export default function CreateMapModal({
                             <p className="text-xs text-stone-gray">{GAME_SYSTEM_SHORT_LABELS[GameSystem.FIFTH_EDITION]} default</p>
                           </div>
                         </label>
-                        <label className="touch-target flex items-start gap-3 cursor-pointer group">
+                        <label className="touch-target flex items-start gap-3 cursor-pointer group group/mark">
                           <input
                             type="radio"
                             name="diagonalRule-create"
                             value="alternating"
                             checked={diagonalRule === 'alternating'}
                             onChange={() => setDiagonalRule('alternating')}
-                            className="mt-0.5 accent-moss-green"
+                            className="sr-only"
                           />
+                          <span aria-hidden="true" className={`mt-0.5 ${RADIO_MARK}`} />
                           <div className="flex-1">
                             {/* At the Grid Scale chosen: 10/20/10/20 ft on 10 ft squares. */}
                             <span className="text-sm text-stone-gray group-hover:text-brand-ink transition-colors">

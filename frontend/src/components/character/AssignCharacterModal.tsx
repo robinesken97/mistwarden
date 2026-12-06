@@ -13,6 +13,7 @@ import { cn } from '@/utils/cn';
 import { apiErrorMessage } from '@/utils/errors';
 import { gameSystemName, playedGameSystem } from '@/constants/game-systems';
 import { systemsCompatible } from '@/utils/gameSystemCompatibility';
+import { RADIO_MARK } from '@/components/ui/CheckChip';
 
 interface AssignCharacterModalProps {
   isOpen: boolean;
@@ -176,7 +177,7 @@ export default function AssignCharacterModal({
                     <div className="space-y-2 max-h-64 overflow-y-auto">
                       {/* Unassign Option */}
                       <label
-                        className={`flex items-start p-4 rounded-lg border-2 cursor-pointer transition-all ${
+                        className={`group/mark flex items-start p-4 rounded-lg border-2 cursor-pointer transition-all ${
                           selectedCampaignId === null
                             ? 'border-moss-green bg-moss-green/5'
                             : 'border-ink/10 hover:border-moss-green/50'
@@ -189,8 +190,9 @@ export default function AssignCharacterModal({
                           checked={selectedCampaignId === null}
                           onChange={() => setSelectedCampaignId(null)}
                           disabled={loading}
-                          className="mt-1 mr-3"
+                          className="sr-only"
                         />
+                        <span aria-hidden="true" className={`mt-1 mr-3 ${RADIO_MARK}`} />
                         <div className="flex-1">
                           <div className="font-semibold text-ink">
                             Unassigned
@@ -205,7 +207,7 @@ export default function AssignCharacterModal({
                       {compatibleCampaigns.map((campaign) => (
                         <label
                           key={campaign.id}
-                          className={`flex items-start p-4 rounded-lg border-2 cursor-pointer transition-all ${
+                          className={`group/mark flex items-start p-4 rounded-lg border-2 cursor-pointer transition-all ${
                             selectedCampaignId === campaign.id
                               ? 'border-moss-green bg-moss-green/5'
                               : 'border-ink/10 hover:border-moss-green/50'
@@ -218,8 +220,9 @@ export default function AssignCharacterModal({
                             checked={selectedCampaignId === campaign.id}
                             onChange={() => setSelectedCampaignId(campaign.id)}
                             disabled={loading}
-                            className="mt-1 mr-3"
+                            className="sr-only"
                           />
+                          <span aria-hidden="true" className={`mt-1 mr-3 ${RADIO_MARK}`} />
                           <div className="flex-1 min-w-0">
                             <div className="flex items-center gap-2 mb-1">
                               <span className="font-semibold text-ink truncate">

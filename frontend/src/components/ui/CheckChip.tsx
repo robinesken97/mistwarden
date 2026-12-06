@@ -21,6 +21,15 @@ const ON: Record<CheckChipTone, string> = {
   spirit: 'has-[:checked]:border-spirit has-[:checked]:bg-spirit/15 has-[:checked]:text-spirit-ink',
 };
 
+/**
+ * The round mark of a choice in a list whose rows carry descriptions (radio
+ * cards): the row's label carries `group/mark`, its input is `sr-only`, and
+ * this span shows it, ringed in brand with a dot while chosen and outlined
+ * while the keyboard is on it.
+ */
+export const RADIO_MARK =
+  'size-4 shrink-0 rounded-full border-2 border-ink-muted/60 transition-colors group-has-[:checked]/mark:border-brand group-has-[:checked]/mark:bg-[radial-gradient(circle,var(--color-brand)_38%,transparent_44%)] group-has-[:focus-visible]/mark:outline-2 group-has-[:focus-visible]/mark:outline-offset-2 group-has-[:focus-visible]/mark:outline-brand';
+
 export interface CheckChipProps extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'type' | 'className' | 'children'> {
   children?: React.ReactNode;
   tone?: CheckChipTone;

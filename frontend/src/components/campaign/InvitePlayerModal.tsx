@@ -16,6 +16,7 @@ import { useServerConfigQuery } from '@/hooks/queries';
 import { useToast } from '@/contexts/ToastContext';
 import type { InvitableUser } from '@/types';
 import { Button, CheckChip, Modal, Field, Input } from '@/components/ui';
+import { RADIO_MARK } from '@/components/ui/CheckChip';
 import { apiErrorMessage, errorSummary } from '@/utils/errors';
 import { INVITE_SEARCH_MIN_LENGTH, INVITE_SEARCH_MAX_RESULTS } from '@/constants/inviteSearchLimits';
 
@@ -195,7 +196,7 @@ export default function InvitePlayerModal({
             {users.map((user) => (
               <label
                 key={user.id}
-                className={`flex items-center gap-3 p-2 rounded-lg cursor-pointer border ${
+                className={`group/mark flex items-center gap-3 p-2 rounded-lg cursor-pointer border ${
                   selectedUserId === user.id
                     ? 'border-brand-ink/50 bg-moss-green/10'
                     : 'border-transparent hover:bg-moss-green/5'
@@ -209,8 +210,9 @@ export default function InvitePlayerModal({
                   checked={selectedUserId === user.id}
                   onChange={() => { setSelectedUserId(user.id); setError(''); }}
                   disabled={sending}
-                  className="w-4 h-4 text-brand-ink focus:ring-moss-green/50"
+                  className="sr-only"
                 />
+                <span aria-hidden="true" className={RADIO_MARK} />
                 {/* The picture is how two people with the same name are told apart. */}
                 {user.avatarUrl ? (
                   <img src={user.avatarUrl} alt="" className="w-8 h-8 rounded-full object-cover" />

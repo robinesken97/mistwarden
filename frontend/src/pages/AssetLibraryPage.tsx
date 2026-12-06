@@ -311,12 +311,14 @@ export default function AssetLibraryPage() {
                     key={tag}
                     onClick={() => toggleTag(tag)}
                     aria-pressed={selectedTags.includes(tag)}
-                    className={`touch-target px-3 py-1 rounded-full text-xs font-medium border transition-colors ${
+                    className={`group touch-target inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold border transition-colors ${
                       selectedTags.includes(tag)
                         ? 'border-brand bg-brand/15 text-brand-ink'
                         : 'border-ink-muted/30 text-ink-secondary hover:bg-ink/5'
                     }`}
                   >
+                    {/* The dot is filled while the tag filters, as on every pill. */}
+                    <span aria-hidden="true" className="size-2 shrink-0 rounded-full border border-current group-aria-pressed:bg-current" />
                     {tag}
                   </button>
                 ))}
