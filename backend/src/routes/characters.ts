@@ -47,14 +47,28 @@ const router = Router();
  * or appends a new level-up entry. Used to enforce Campaign.requireLevelUpApproval
  * and clear Character.levelUpApproved once applied.
  */
-function isFifthEditionLevelUp(storedData: Prisma.JsonValue, nextData: unknown): boolean {
+function totalLevel(sheet: ReturnType<typeof readJsonObject>): number {
+  const level = typeof sheet?.level === 'number' ? sheet.level : 1;
+  const classes = Array.isArray(sheet?.classes) ? sheet.classes : [];
+  const sum = classes.reduce((n: number, c) => {
+    const l = (c as { level?: unknown } | null)?.level;
+    return n + (typeof l === 'number' ? l : 0);
+  }, 0);
+  return Math.max(level, sum);
+}
+
+/** How many levels the incoming sheet adds over the stored one (a new levelUps entry counts as 1). */
+function fifthEditionLevelsGained(storedData: Prisma.JsonValue, nextData: unknown): number {
   const prev = readJsonObject(storedData);
   const next = readJsonObject(nextData as Prisma.JsonValue);
-  const prevLevel = typeof prev?.level === 'number' ? prev.level : 1;
-  const nextLevel = typeof next?.level === 'number' ? next.level : 1;
   const prevUps = Array.isArray(prev?.levelUps) ? prev.levelUps.length : 0;
   const nextUps = Array.isArray(next?.levelUps) ? next.levelUps.length : 0;
-  return nextLevel > prevLevel || nextUps > prevUps;
+  const gained = totalLevel(next) - totalLevel(prev);
+  return gained > 0 ? gained : nextUps > prevUps ? 1 : 0;
+}
+
+function isFifthEditionLevelUp(storedData: Prisma.JsonValue, nextData: unknown): boolean {
+  return fifthEditionLevelsGained(storedData, nextData) > 0;
 }
 
 /**
@@ -736,6 +750,14 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
               message: 'Level-up requires GM approval for this character.',
             });
           }
+          // One approval buys one level.
+          if (fifthEditionLevelsGained(character.data, sheetData) > 1) {
+            return res.status(403).json({
+              error: 'Forbidden',
+              code: 'LEVEL_UP_ONE_LEVEL_ONLY',
+              message: 'An approval covers one level at a time.',
+            });
+          }
           requireApprovalOnWrite = true;
         }
       }
@@ -1221,6 +1243,23 @@ router.post('/:id/assign', authenticated, async (req: AuthenticatedRequest, res:
       }
     }
     const ownerId = character.userId;
+
+    // While its campaign requires level-up approval, only that campaign's GM
+    // may move a character out of it: otherwise a player could level it up
+    // outside and assign it back.
+    if (character.campaignId && (unassigning || campaignId !== character.campaignId)) {
+      const current = await prisma.campaign.findUnique({
+        where: { id: character.campaignId },
+        select: { requireLevelUpApproval: true },
+      });
+      if (current?.requireLevelUpApproval && !(await isGmOf(userId, character.campaignId))) {
+        return res.status(403).json({
+          error: 'Forbidden',
+          code: 'LEVEL_UP_APPROVAL_LOCKED',
+          message: 'Only the GM can take this character out of a campaign that requires level-up approval',
+        });
+      }
+    }
 
     // Handle unassignment (campaignId is null, empty string, or undefined)
     if (unassigning) {

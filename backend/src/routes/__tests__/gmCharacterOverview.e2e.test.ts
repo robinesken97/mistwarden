@@ -277,4 +277,63 @@ describe('GM character overview and level-up approval', () => {
       expect(secondAttempt.body.code).toBe('LEVEL_UP_APPROVAL_REQUIRED');
     });
   });
+
+  describe('one approval, one level; no leaving the campaign to dodge it', () => {
+    it('rejects a multi-level jump and a classes[] raise without approval', async () => {
+      const loaded = (await playerAgent.get(`/api/characters/${characterId}`)).body.character;
+      // Unapproved: raising only classes[].level is still a level-up.
+      const viaClasses = await playerAgent
+        .put(`/api/characters/${characterId}`)
+        .send({
+          data: { ...loaded.data, classes: [{ name: 'Fighter', level: loaded.data.level + 1 }] },
+          updatedAt: loaded.updatedAt,
+        });
+      expect(viaClasses.status).toBe(403);
+      expect(viaClasses.body.code).toBe('LEVEL_UP_APPROVAL_REQUIRED');
+
+      await gmAgent
+        .put(`/api/campaigns/${campaignId}/characters/${characterId}/level-up-approval`)
+        .send({ approved: true });
+      const jump = await playerAgent
+        .put(`/api/characters/${characterId}`)
+        .send({ data: { ...loaded.data, level: loaded.data.level + 2 }, updatedAt: loaded.updatedAt });
+      expect(jump.status).toBe(403);
+      expect(jump.body.code).toBe('LEVEL_UP_ONE_LEVEL_ONLY');
+      const classesJump = await playerAgent
+        .put(`/api/characters/${characterId}`)
+        .send({
+          data: { ...loaded.data, classes: [{ name: 'Fighter', level: loaded.data.level + 2 }] },
+          updatedAt: loaded.updatedAt,
+        });
+      expect(classesJump.status).toBe(403);
+      expect(classesJump.body.code).toBe('LEVEL_UP_ONE_LEVEL_ONLY');
+
+      // The GM is exempt from the one-level cap.
+      const gmJump = await gmAgent
+        .put(`/api/characters/${characterId}`)
+        .send({ data: { ...loaded.data, level: loaded.data.level + 2 }, updatedAt: loaded.updatedAt });
+      expect(gmJump.status).toBe(200);
+    });
+
+    it('lets only the GM take a character out of an approval-required campaign', async () => {
+      const byPlayer = await playerAgent
+        .post(`/api/characters/${characterId}/assign`)
+        .send({ campaignId: null });
+      expect(byPlayer.status).toBe(403);
+      expect(byPlayer.body.code).toBe('LEVEL_UP_APPROVAL_LOCKED');
+      const stillIn = await prisma.character.findUnique({ where: { id: characterId } });
+      expect(stillIn?.campaignId).toBe(campaignId);
+
+      // Assigning into the same campaign it is already in is not blocked.
+      const same = await playerAgent
+        .post(`/api/characters/${characterId}/assign`)
+        .send({ campaignId });
+      expect(same.status).toBe(200);
+
+      const byGm = await gmAgent
+        .post(`/api/characters/${characterId}/assign`)
+        .send({ campaignId: null });
+      expect(byGm.status).toBe(200);
+    });
+  });
 });
