@@ -16,12 +16,14 @@ The table shots show the built-in practice campaign, whose maps and pictures are
 
 | | |
 |---|---|
-| ![The Scenes panel with pinned scenes and scene folders](docs/screenshots/scenes.png) | ![The Library with its four tiles and the campaign's item rows](docs/screenshots/library.png) |
-| Scenes: pinned scenes, folders, templates | Library: tokens, creatures, spells, items |
-| ![A stat block card beside the map](docs/screenshots/stat-blocks.png) | ![The courtyard at night: the GM's view on the left, a player's on the right, where only a lantern lights the night picture](docs/screenshots/fog-lighting.png) |
-| Stat block card with roll buttons | Night picture with lights decide: GM (left), player (right) |
-| ![The Atmosphere panel: Now playing, Up next, moods, playlists and weather](docs/screenshots/atmosphere.png) | ![The GM tools panel for fog, walls and lights](docs/screenshots/gm-tools.png) |
-| Atmosphere: music, queue, moods, weather | GM tools: fog, walls, lights |
+| ![The Scenes panel with pinned scenes and scene folders](docs/screenshots/scenes.png) | ![The Library's Spells tab: search, sort, add, and the level, range and source filters](docs/screenshots/library.png) |
+| Scenes: search, add, import, Folders or All scenes | Library › Spells: search, sort, filters |
+| ![A stat block card beside the map](docs/screenshots/stat-blocks.png) | ![A crypt hall with walls, doors and braziers: the GM's view with fog partly revealed on the left, what a player sees by the light of one brazier on the right](docs/screenshots/fog-lighting.png) |
+| Stat block card with roll buttons | Walls, light and fog: GM (left), player (right) |
+| ![The Atmosphere panel: Now playing with its seek bar, Up next, moods, playlists and weather](docs/screenshots/atmosphere.png) | ![The GM tools panel for fog, walls and lights, with Undo and Redo for fog](docs/screenshots/gm-tools.png) |
+| Atmosphere: music, queue, moods, weather | GM tools: fog (with undo), walls, lights |
+| ![The View menu: look through a player or a token, fog tint, lighting preview, hidden tokens](docs/screenshots/gm-view-menu.png) | |
+| View menu: look through a player or token | |
 | ![The 5E character sheet, Overview tab](docs/screenshots/character-sheet-5e.png) | ![A tablet in landscape: tab column, Initiative panel and the map](docs/screenshots/tablet-layout.png) |
 | Character sheet | Tablet in landscape, by touch |
 
