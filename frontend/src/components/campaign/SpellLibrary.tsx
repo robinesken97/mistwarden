@@ -97,6 +97,8 @@ function SpellLibraryContent() {
   const status = useQuery({ queryKey: ['spell-seed-status'], queryFn: () => api.getSpellSeedStatus() });
   const isGM = userRole === 'GM';
   const isAdmin = status.data?.canSeed === true;
+  // The class library's SRD import sits beside the spells', for an administrator (Mistwarden, 2026-12-06).
+  const classStatus = useQuery({ queryKey: ['class-seed-status'], queryFn: () => api.getClassSeedStatus(), enabled: isAdmin });
 
   const [search, setSearch] = useState('');
   const [level, setLevel] = useState('');
@@ -139,6 +141,7 @@ function SpellLibraryContent() {
   // The search row's "+" and import: the GM's own spells, or an administrator's for the server; the imports an administrator's.
   const imports: MenuAction[] = isAdmin ? [
     { kind: 'command', id: 'srd', label: (status.data?.srdCount ?? 0) > 0 ? 'Update SRD spells' : 'Import SRD spells', icon: BookOpen, run: () => void seed(), busy: { active: busy, label: 'Importing...' } },
+    { kind: 'command', id: 'srd-classes', label: (classStatus.data?.srdClasses ?? 0) > 0 ? 'Update SRD classes' : 'Import SRD classes', icon: BookOpen, run: () => void seedClasses(), busy: { active: busy, label: 'Importing...' } },
     { kind: 'command', id: 'markdown', label: 'Import from Markdown', icon: FileText, run: () => { setShowImport(true); scrollRef.current?.scrollTo({ top: 0 }); } },
   ] : [];
 
@@ -162,6 +165,12 @@ function SpellLibraryContent() {
     const r = await api.seedSrdSpells();
     await queryClient.invalidateQueries({ queryKey: ['spell-seed-status'] });
     return `Imported the SRD spells: ${r.created} new, ${r.updated} brought up to date.`;
+  });
+
+  const seedClasses = () => run(async () => {
+    const r = await api.seedSrdClasses();
+    await queryClient.invalidateQueries({ queryKey: ['class-seed-status'] });
+    return `Imported the SRD classes and subclasses: ${r.created} new, ${r.updated} brought up to date.`;
   });
 
   const save = (e: FormEvent) => {

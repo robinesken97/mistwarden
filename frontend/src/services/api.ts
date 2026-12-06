@@ -1625,6 +1625,16 @@ class ApiClient {
     return response.data;
   }
 
+  async getClassSeedStatus(): Promise<{ srdClasses: number; srdSubclasses: number; seedInProgress: boolean; canSeed: boolean }> {
+    const response = await this.client.get('/api/classes/seed/status');
+    return response.data;
+  }
+
+  async seedSrdClasses(): Promise<{ message: string; fetched: number; created: number; updated: number; unchanged: number; rejected: number }> {
+    const response = await this.client.post('/api/classes/seed');
+    return response.data;
+  }
+
   async duplicateCreature(campaignId: string, creatureId: string): Promise<CreatureTemplate> {
     const response = await this.client.post(`/api/campaigns/${campaignId}/creatures/${creatureId}/duplicate`);
     return withKnownCreatureChoices(response.data);
