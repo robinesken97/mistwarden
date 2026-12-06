@@ -97,6 +97,7 @@ export default function CampaignSettingsModal({
   const [playersMayDrawShown, setPlayersMayDrawShown] = useState<boolean | null>(null);
   // The same for Creature size from stat block.
   const [creatureSizeShown, setCreatureSizeShown] = useState<boolean | null>(null);
+  const [spellTextShown, setSpellTextShown] = useState<boolean | null>(null);
 
   // ── Chat settings ────────────────────────────
   const [chatCooldownEnabled, setChatCooldownEnabled] = useState(false);
@@ -261,6 +262,19 @@ export default function CampaignSettingsModal({
       showToast(apiErrorMessage(err) ?? 'Could not change how creatures are sized', 'error');
     } finally {
       setCreatureSizeShown(null);
+    }
+  };
+
+  const handlePlayersReadImportedSpells = async (next: boolean) => {
+    setSpellTextShown(next);
+    try {
+      await campaignService.updateCampaign(campaign.id, { playersReadImportedSpells: next });
+      await refreshCampaign();
+      showToast(next ? 'Players can read imported spell texts now' : 'Only you can read imported spell texts now', 'success');
+    } catch (err) {
+      showToast(apiErrorMessage(err) ?? 'Could not change who reads imported spell texts', 'error');
+    } finally {
+      setSpellTextShown(null);
     }
   };
 
@@ -551,6 +565,20 @@ export default function CampaignSettingsModal({
                 />
                 <p id="cs-creature-size-help" className="text-xs text-warm-gray mt-1">
                   On, a token placed from a creature takes its stat block's size, such as 2 × 2 for a Large one. Off, it starts at one square. Saved at once.
+                </p>
+              </div>
+
+              {/* ── Imported spell texts ── */}
+              <div className="pt-4 mt-4 border-t border-moss-green/15">
+                <ChoiceSegments
+                  label="Players may read imported spell texts"
+                  value={(spellTextShown ?? campaign.playersReadImportedSpells ?? false) ? 'on' : 'off'}
+                  onChange={(v) => void handlePlayersReadImportedSpells(v === 'on')}
+                  options={[['off', 'Off'], ['on', 'On']]}
+                  describedBy="cs-spell-text-help"
+                />
+                <p id="cs-spell-text-help" className="text-xs text-warm-gray mt-1">
+                  On, this campaign's players read the description of a spell imported from Markdown in the Spell Library. Off, only you and an administrator do. Imported items and creatures stay yours. Saved at once.
                 </p>
               </div>
 
