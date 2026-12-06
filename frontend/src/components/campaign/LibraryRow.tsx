@@ -15,8 +15,11 @@
 // utils/libraryRowContent.ts.
 // ============================================
 
-import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react';
-import { importedSourceOptions, type RowLine, type RowSource, type RowType } from '@/utils/libraryRowContent';
+import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { ArrowDown01, ArrowDown10, ArrowDownAZ } from 'lucide-react';
+import { importedSourceOptions, LIBRARY_SORTS, type LibrarySort, type RowLine, type RowSource, type RowType } from '@/utils/libraryRowContent';
+import IconButton from '@/components/ui/IconButton';
+import { optionalStorage } from '@/utils/optionalStorage';
 import { cn } from '@/utils/cn';
 
 const LINE_2 = 'library-row-l2 text-[12.5px] leading-[18px]';
@@ -52,6 +55,41 @@ export default function LibraryRow({ symbol, name, source, type, line, expanded,
       </button>
       {children}
     </li>
+  );
+}
+
+/** Where a tab's sort is kept, per device. */
+export const librarySortKey = (tab: string) => `mistwarden.librarySort.${tab}`;
+
+/** A tab's sort, kept per device, and the next one in turn (name, then the value lowest first, then highest first). */
+export function useLibrarySort(tab: string): [LibrarySort, () => void] {
+  const [sort, setSort] = useState<LibrarySort>(() => {
+    const kept = optionalStorage.getItem(librarySortKey(tab));
+    return LIBRARY_SORTS.find((s) => s === kept) ?? 'name';
+  });
+  const next = () => {
+    const to = LIBRARY_SORTS[(LIBRARY_SORTS.indexOf(sort) + 1) % LIBRARY_SORTS.length];
+    optionalStorage.setItem(librarySortKey(tab), to);
+    setSort(to);
+  };
+  return [sort, next];
+}
+
+const SORT_ICONS = { name: ArrowDownAZ, up: ArrowDown01, down: ArrowDown10 };
+
+/** The sort button right of a tab's search field, as tall as the field (a 44 px target on a touch screen): its icon and name say the sort in force, a press goes to the next. */
+export function LibrarySortButton({ sort, onNext, value }: { sort: LibrarySort; onNext: () => void; value: string }) {
+  const label = sort === 'name' ? 'Sort: name, A to Z' : `Sort: ${value}, ${sort === 'up' ? 'lowest' : 'highest'} first`;
+  return (
+    <IconButton
+      icon={SORT_ICONS[sort]}
+      label={label}
+      title={label}
+      active={sort !== 'name'}
+      onClick={onNext}
+      // As tall as the search field beside it (its row stretches it), and as wide; IconButton's own size gives way.
+      className="h-auto! w-[38px]! self-stretch pointer-coarse:w-11!"
+    />
   );
 }
 

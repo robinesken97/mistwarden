@@ -14,6 +14,7 @@ import SpellLibrary from '../SpellLibrary';
 import ItemLibrary from '../ItemLibrary';
 import type { SpellSummary } from '@/types/spells';
 import type { ItemSummary } from '@/types/items';
+import { librarySortKey } from '../LibraryRow';
 
 vi.mock('@/contexts/CampaignContext', () => ({
   useCampaign: () => ({ campaign: { id: 'campaign-1', gameSystem: 'FIFTH_EDITION' }, userRole: 'GM', currentMap: null, viewedMap: null }),
@@ -42,6 +43,7 @@ const SOURCE_ENTRIES = ['All sources', 'Campaign', 'Server', 'SRD 5.1', 'Importe
 
 beforeEach(() => {
   vi.clearAllMocks();
+  localStorage.clear();
   api.getSeedStatus.mockResolvedValue({ srdCount: 0, customCount: 0, seedInProgress: false, canSeed: false });
   api.listCreatureFavorites.mockResolvedValue({ favoriteIds: [], creatures: [] });
   api.getSpellSeedStatus.mockResolvedValue({ srdCount: 0, seedInProgress: false, canSeed: false });
@@ -131,5 +133,44 @@ describe('Library › Items filters', () => {
     await userEvent.selectOptions(second, 'custom:vault');
     expect(screen.getAllByText('Moonwater Flask')).toHaveLength(2);
     expect(screen.queryByText('Tin Whistle')).not.toBeInTheDocument();
+  });
+});
+
+describe('Library sort', () => {
+  it('sorts Spells by name, then level lowest first, then highest first, kept on this device', async () => {
+    api.listCampaignSpells.mockResolvedValue([
+      spell({ id: 'a', name: 'Mind Knot', level: 2 }), spell({ id: 'b', name: 'Kindle Spark', level: 0 }), spell({ id: 'c', name: 'Ember Burst', level: 3 }),
+    ]);
+    const { unmount } = withQueries(<SpellLibrary isOpen onClose={() => {}} />);
+    await screen.findByText('Mind Knot');
+    const rows = () => Array.from(document.querySelectorAll('.library-row-name')).map((n) => n.textContent);
+    // On the search row, beside the field.
+    const button = screen.getByRole('button', { name: 'Sort: name, A to Z' });
+    expect(button.parentElement).toBe(screen.getByRole('searchbox', { name: 'Search spells' }).parentElement?.parentElement);
+    expect(rows()).toEqual(['Ember Burst', 'Kindle Spark', 'Mind Knot']);
+
+    await userEvent.click(button);
+    expect(screen.getByRole('button', { name: 'Sort: level, lowest first' })).toBeInTheDocument();
+    expect(rows()).toEqual(['Kindle Spark', 'Mind Knot', 'Ember Burst']);
+    await userEvent.click(screen.getByRole('button', { name: 'Sort: level, lowest first' }));
+    expect(rows()).toEqual(['Ember Burst', 'Mind Knot', 'Kindle Spark']);
+    expect(localStorage.getItem(librarySortKey('spells'))).toBe('down');
+
+    unmount();
+    withQueries(<SpellLibrary isOpen onClose={() => {}} />);
+    expect(await screen.findByRole('button', { name: 'Sort: level, highest first' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Sort: level, highest first' }));
+    expect(screen.getByRole('button', { name: 'Sort: name, A to Z' })).toBeInTheDocument();
+  });
+
+  it('asks the server for Creatures by CR, as the list comes a page at a time', async () => {
+    api.listCreatures.mockResolvedValue({ creatures: [], total: 0, importedSources: [] });
+    render(<CreatureLibrary isOpen onClose={() => {}} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Sort: name, A to Z' }));
+    await waitFor(() => expect(api.listCreatures).toHaveBeenLastCalledWith('campaign-1', expect.objectContaining({ sort: 'cr' })));
+    await userEvent.click(screen.getByRole('button', { name: 'Sort: CR, lowest first' }));
+    await waitFor(() => expect(api.listCreatures).toHaveBeenLastCalledWith('campaign-1', expect.objectContaining({ sort: '-cr' })));
+    await userEvent.click(screen.getByRole('button', { name: 'Sort: CR, highest first' }));
+    await waitFor(() => expect(api.listCreatures).toHaveBeenLastCalledWith('campaign-1', expect.objectContaining({ sort: undefined })));
   });
 });

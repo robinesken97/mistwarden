@@ -13,7 +13,7 @@ import { DISPOSITION_PICKED } from '@/utils/tokenColours';
 import { CHOICE_BTN, CHOICE_OFF, CHOICE_ROW } from './choiceRow';
 import { creatureTypeIcon, statBlockIcon } from '@/utils/tokenIcons';
 import TokenSymbol from './TokenSymbol';
-import LibraryRow, { ImportedSourceOptions, useLibraryColumns } from './LibraryRow';
+import LibraryRow, { ImportedSourceOptions, LibrarySortButton, useLibraryColumns, useLibrarySort } from './LibraryRow';
 import { creatureLine, creatureSource, CR_WORDS } from '@/utils/libraryRowContent';
 import { FILTER_SCOPES, SPELL_SCOPE_LABELS } from '@/utils/spells';
 import { useState, useEffect, useEffectEvent, useCallback, useRef, type RefObject } from 'react';
@@ -117,6 +117,8 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
   const [searchQuery, setSearchQuery] = useState('');
   const [sourceFilter, setSourceFilter] = useState('');
   const [crFilter, setCrFilter] = useState('');
+  // By CR the server sorts, as the list comes a page at a time.
+  const [sort, nextSort] = useLibrarySort('creatures');
   /** Every import's source this campaign may list, for the source filter (the list's own pages may not hold them all). */
   const [importedSources, setImportedSources] = useState<string[]>([]);
   // Every CR, so the next page or a search leaves line 2's columns where they are; none for a system without ratings.
@@ -192,6 +194,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
         search: searchQuery || undefined,
         source: sourceFilter || undefined,
         cr: crFilter || undefined,
+        sort: creatureModel(campaignSystem) === 'printed' || sort === 'name' ? undefined : sort === 'up' ? 'cr' : '-cr',
         // A campaign with no system set has nothing to match against, so it
         // always sees everything.
         gameSystem: matchGameSystem ? (campaignSystem ?? undefined) : undefined,
@@ -210,7 +213,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
     } finally {
       setIsLoading(false);
     }
-  }, [campaign, campaignSystem, searchQuery, sourceFilter, crFilter, matchGameSystem, offset]);
+  }, [campaign, campaignSystem, searchQuery, sourceFilter, crFilter, sort, matchGameSystem, offset]);
 
   // Fetch on open and when filters change
   useEffect(() => {
@@ -233,7 +236,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
     // between this campaign's system and all systems changed the dropdown but
     // never refetched the list.
   // eslint-disable-next-line react-hooks/exhaustive-deps -- fetches on opening and on a filter change; typing searches through the debounce below
-  }, [isOpen, campaign?.id, sourceFilter, crFilter, matchGameSystem]);
+  }, [isOpen, campaign?.id, sourceFilter, crFilter, sort, matchGameSystem]);
 
   // Debounced search
   useEffect(() => {
@@ -450,16 +453,20 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
       {/* ── Search & Filters ── */}
       <div className="px-4 py-3 border-b border-moss-green/10 space-y-2">
         {/* Search bar */}
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 w-[18px] h-[18px] text-stone-gray" aria-hidden="true" />
-          <Input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search creatures..."
-            aria-label="Search creatures"
-            className="pl-10 text-sm"
-          />
+        <div className="flex gap-2">
+          <div className="relative flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 w-[18px] h-[18px] text-stone-gray" aria-hidden="true" />
+            <Input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search creatures..."
+              aria-label="Search creatures"
+              className="pl-10 text-sm"
+            />
+          </div>
+          {/* No CR to sort by in a system without ratings. */}
+          {creatureModel(campaignSystem) !== 'printed' && <LibrarySortButton sort={sort} onNext={nextSort} value="CR" />}
         </div>
 
         {/* Filters: CR and source side by side, as on Spells; the game system under them. */}

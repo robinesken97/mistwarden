@@ -63,6 +63,24 @@ export function importedSourceOptions(sources: Iterable<string>): Array<{ value:
     .sort((a, b) => a.label.localeCompare(b.label));
 }
 
+/** A tab's sort: by name A–Z, or by its main value (a spell's level, a creature's CR) lowest or highest first. */
+export type LibrarySort = 'name' | 'up' | 'down';
+export const LIBRARY_SORTS: readonly LibrarySort[] = ['name', 'up', 'down'];
+
+/** `list` sorted as `sort` says, by `value` (null last either way), ties by name. */
+export function sortLibrary<T extends { name: string }>(list: readonly T[], sort: LibrarySort, value: (entry: T) => number | null): T[] {
+  const byName = (a: T, b: T) => a.name.localeCompare(b.name);
+  if (sort === 'name') return [...list].sort(byName);
+  const direction = sort === 'up' ? 1 : -1;
+  return [...list].sort((a, b) => {
+    const x = value(a), y = value(b);
+    if (x === y) return byName(a, b);
+    if (x === null) return 1;
+    if (y === null) return -1;
+    return (x - y) * direction;
+  });
+}
+
 /** "Medium humanoid (goblinoid)" is "Medium humanoid". */
 export const withoutParenthesis = (text: string) => text.replace(/\s*\([^)]*\)/g, '').trim();
 

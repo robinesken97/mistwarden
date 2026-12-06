@@ -1450,7 +1450,7 @@ class ApiClient {
 
   async listCreatures(
     campaignId: string,
-    params?: { search?: string; source?: string; cr?: string; gameSystem?: string; limit?: number; offset?: number }
+    params?: { search?: string; source?: string; cr?: string; sort?: 'cr' | '-cr'; gameSystem?: string; limit?: number; offset?: number }
   ): Promise<{ creatures: CreatureTemplate[]; total: number; limit: number; offset: number; importedSources?: string[] }> {
     const response = await this.client.get(`/api/campaigns/${campaignId}/creatures`, { params });
     return { ...response.data, creatures: response.data.creatures.map(withKnownCreatureChoices) };

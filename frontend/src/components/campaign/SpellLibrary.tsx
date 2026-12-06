@@ -25,8 +25,8 @@ import CheckChip from '@/components/ui/CheckChip';
 import NoticeText from '@/components/common/NoticeText';
 import { SRD_ATTRIBUTION, SRD_MODIFIED } from '@/constants/gameContentNotices';
 import { FILTER_SCOPES, SPELL_SCOPE_LABELS, areaInWords, levelInWords, spellScope } from '@/utils/spells';
-import { LEVEL_WORDS, SCHOOL_WORDS, spellLine, spellSource, spellSymbol, spellType } from '@/utils/libraryRowContent';
-import LibraryRow, { ImportedSourceOptions, useLibraryColumns } from './LibraryRow';
+import { LEVEL_WORDS, SCHOOL_WORDS, sortLibrary, spellLine, spellSource, spellSymbol, spellType } from '@/utils/libraryRowContent';
+import LibraryRow, { ImportedSourceOptions, LibrarySortButton, useLibraryColumns, useLibrarySort } from './LibraryRow';
 import { SymbolDisc } from './TokenSymbol';
 import SpellMarkdownImport from './SpellMarkdownImport';
 import type { SpellInput, SpellSummary } from '@/types/spells';
@@ -102,6 +102,7 @@ function SpellLibraryContent() {
   const [level, setLevel] = useState('');
   /** A scope (SpellScopeName), an import's source as stored, or '' for all. */
   const [source, setSource] = useState('');
+  const [sort, nextSort] = useLibrarySort('spells');
   const [openId, setOpenId] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [deleteArmed, setDeleteArmed] = useState<string | null>(null);
@@ -122,11 +123,11 @@ function SpellLibraryContent() {
   });
   const shown = useMemo(() => {
     const wanted = search.trim().toLowerCase();
-    return spells.filter((s) =>
+    return sortLibrary(spells.filter((s) =>
       (!wanted || s.name.toLowerCase().includes(wanted))
       && (level === '' || s.level === Number(level))
-      && (source === '' || spellScope(s) === source || s.source === source));
-  }, [spells, search, level, source]);
+      && (source === '' || spellScope(s) === source || s.source === source)), sort, (s) => s.level);
+  }, [spells, search, level, source, sort]);
   const mayListSrd = spells.some((s) => s.source === 'srd') || (status.data?.srdCount ?? 0) > 0;
 
   const mayEdit = (s: SpellSummary) => (spellScope(s) === 'campaign' ? isGM : spellScope(s) === 'instance' && isAdmin);
@@ -204,9 +205,12 @@ function SpellLibraryContent() {
       ) : (
         <>
           <div className="px-4 py-3 border-b border-moss-green/10 space-y-2">
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 w-[18px] h-[18px] text-stone-gray" aria-hidden="true" />
-              <Input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search spells..." aria-label="Search spells" className="pl-10 text-sm" />
+            <div className="flex gap-2">
+              <div className="relative flex-1">
+                <Search className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 w-[18px] h-[18px] text-stone-gray" aria-hidden="true" />
+                <Input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search spells..." aria-label="Search spells" className="pl-10 text-sm" />
+              </div>
+              <LibrarySortButton sort={sort} onNext={nextSort} value="level" />
             </div>
             <div className="flex gap-2">
               <Select aria-label="Level" value={level} onChange={(e) => setLevel(e.target.value)} className="text-sm flex-1">

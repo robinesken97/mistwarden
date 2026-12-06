@@ -416,6 +416,46 @@ describe('Creature template routes', () => {
     });
   });
 
+  describe('GET / — sort by CR', () => {
+    let ids: string[] = [];
+
+    beforeAll(async () => {
+      const made = await Promise.all(
+        [['Sort Test Ogre', '2'], ['Sort Test Imp', '1/8'], ['Sort Test Adept', '1/2'], ['Sort Test Bat', '1/2'],
+          ['Sort Test Rat', '0'], ['Sort Test Sidekick', null], ['Sort Test Drake', '10']]
+          .map(([name, challengeRating]) => prisma.creatureTemplate.create({ data: { name: name!, challengeRating, source: 'custom', campaignId, statBlock: commonerStatBlock } }))
+      );
+      ids = made.map((c) => c.id);
+    });
+
+    afterAll(async () => {
+      await prisma.creatureTemplate.deleteMany({ where: { id: { in: ids } } });
+    });
+
+    const names = async (query: Record<string, string | number>) => {
+      const res = await gmAgent.get(`/api/campaigns/${campaignId}/creatures`).query({ search: 'Sort Test ', ...query });
+      expect(res.status).toBe(200);
+      return res.body.creatures.map((c: { name: string }) => c.name.replace('Sort Test ', ''));
+    };
+
+    it('sorts fractions as numbers, ties by name, a creature without a CR last', async () => {
+      expect(await names({ sort: 'cr' })).toEqual(['Rat', 'Imp', 'Adept', 'Bat', 'Ogre', 'Drake', 'Sidekick']);
+      expect(await names({ sort: '-cr' })).toEqual(['Drake', 'Ogre', 'Adept', 'Bat', 'Imp', 'Rat', 'Sidekick']);
+      expect(await names({})).toEqual(['Adept', 'Bat', 'Drake', 'Imp', 'Ogre', 'Rat', 'Sidekick']);
+    });
+
+    it('pages the sorted list, with the total of all', async () => {
+      const res = await gmAgent.get(`/api/campaigns/${campaignId}/creatures`).query({ search: 'Sort Test ', sort: 'cr', limit: 2, offset: 2 });
+      expect(res.body.creatures.map((c: { name: string }) => c.name)).toEqual(['Sort Test Adept', 'Sort Test Bat']);
+      expect(res.body.total).toBe(7);
+    });
+
+    it('refuses a sort it does not know', async () => {
+      const res = await gmAgent.get(`/api/campaigns/${campaignId}/creatures?sort=size`);
+      expect(res.status).toBe(400);
+    });
+  });
+
   describe('SRD creatures stay read-only', () => {
     let srdId: string;
 
