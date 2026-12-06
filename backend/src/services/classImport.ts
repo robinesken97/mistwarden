@@ -1,7 +1,8 @@
 // Added for Mistwarden on 2026-12-06.
 /**
- * The instance's imported classes and subclasses: structured JSON in the
- * class library's own shape (validators/classes.ts), stored with no campaign
+ * The instance's imported classes and subclasses, and since the character
+ * builder species, backgrounds and feats: structured JSON in the libraries'
+ * own shapes (validators/classes.ts, validators/characterOptions.ts), stored with no campaign
  * under a source tag the administrator gives, as `custom:<tag>`, as the spell
  * and creature imports do. A book's class chapters are prose and tables, not
  * blocks a Markdown reader could take apart safely, so they are converted to
@@ -10,8 +11,9 @@
  *
  * Each entry is checked on its own, so one that does not fit is an error row
  * in the report and the others are still stored. A class is the same one
- * again where its tag and name, case and punctuation aside, are; a subclass
- * where its tag, class name and name are. Importing again updates in place.
+ * again where its tag and name, case and punctuation aside, are (so are a
+ * species, background and feat); a subclass where its tag, class name and
+ * name are. Importing again updates in place.
  */
 
 import type { Prisma } from '@prisma/client';
@@ -20,9 +22,11 @@ import { z } from 'zod';
 import { prisma } from '../config/database';
 import { issueMessages } from '../validators/issueMessages';
 import { CreateClassSchema, CreateSubclassSchema } from '../validators/classes';
+import { CreateBackgroundSchema, CreateFeatSchema, CreateSpeciesSchema } from '../validators/characterOptions';
 import { SourceTagSchema, importSource, type ImportOutcome } from './creatureImport';
 import { normaliseCreatureName as normaliseName } from './statblockMarkdown';
 import { CLASS_SEED_LOCK_KEY } from './classSeed';
+import { OPTION_SEED_LOCK_KEY } from './characterOptionSeed';
 import { toJson } from '../utils/prisma-json';
 import { sameFields } from '../utils/sameFields';
 
@@ -35,12 +39,24 @@ const ImportClassesSchema = z.object({
   dryRun: z.boolean().optional(),
   classes: z.array(z.unknown()).max(MAX_ENTRIES).default([]),
   subclasses: z.array(z.unknown()).max(MAX_ENTRIES).default([]),
+  species: z.array(z.unknown()).max(MAX_ENTRIES).default([]),
+  backgrounds: z.array(z.unknown()).max(MAX_ENTRIES).default([]),
+  feats: z.array(z.unknown()).max(MAX_ENTRIES).default([]),
 }).strict();
 
+/** A character option's table, as the three share one shape. */
+type OptionTable = 'speciesTemplate' | 'backgroundTemplate' | 'featTemplate';
+const OPTION_KINDS = [
+  { kind: 'species', field: 'species', table: 'speciesTemplate', schema: CreateSpeciesSchema },
+  { kind: 'background', field: 'backgrounds', table: 'backgroundTemplate', schema: CreateBackgroundSchema },
+  { kind: 'feat', field: 'feats', table: 'featTemplate', schema: CreateFeatSchema },
+] as const satisfies ReadonlyArray<{ kind: string; field: string; table: OptionTable; schema: unknown }>;
+
+type Kind = 'class' | 'subclass' | 'species' | 'background' | 'feat';
 type ReportRow =
-  | { kind: 'class' | 'subclass'; index: number; name: string; className?: string; status: 'imported' | 'updated' | 'unchanged'; warnings: string[] }
-  | { kind: 'class' | 'subclass'; index: number; name: string; className?: string; status: 'skipped'; reason: string }
-  | { kind: 'class' | 'subclass'; index: number; name: string; className?: string; status: 'error'; errors: string[] };
+  | { kind: Kind; index: number; name: string; className?: string; status: 'imported' | 'updated' | 'unchanged'; warnings: string[] }
+  | { kind: Kind; index: number; name: string; className?: string; status: 'skipped'; reason: string }
+  | { kind: Kind; index: number; name: string; className?: string; status: 'error'; errors: string[] };
 
 const refused = (message: string): ImportOutcome => ({ status: 400, body: { error: 'Validation Error', message } });
 const nameOf = (entry: unknown, key = 'name'): string =>
@@ -53,6 +69,7 @@ export async function importClasses(input: unknown): Promise<ImportOutcome> {
   const parsed = ImportClassesSchema.safeParse(input);
   if (!parsed.success) return refused(issueMessages(parsed.error));
   const { sourceTag, dryRun = false, classes, subclasses } = parsed.data;
+  const lists = parsed.data;
   const source = importSource(sourceTag);
 
   const run = async (db: Prisma.TransactionClient): Promise<ReportRow[]> => {
@@ -100,14 +117,41 @@ export async function importClasses(input: unknown): Promise<ImportOutcome> {
       else if (!dryRun) await db.subclassTemplate.create({ data: { ...data, id: randomUUID(), source, campaignId: null, createdById: null } });
       rows.push({ kind: 'subclass', index, name: d.name, className: d.className, status, warnings });
     }
+
+    for (const { kind, field, table, schema } of OPTION_KINDS) {
+      // The three tables share one shape; Prisma's delegates do not share one type.
+      const delegate = db[table] as unknown as {
+        findMany(args: object): Promise<Array<Record<string, unknown> & { id: string; name: string }>>;
+        update(args: object): Promise<unknown>;
+        create(args: object): Promise<unknown>;
+      };
+      const storedRows = new Map((await delegate.findMany({ where: { source, campaignId: null } })).map((e) => [normaliseName(e.name), e]));
+      const seenHere = new Set<string>();
+      for (const [index, entry] of lists[field].entries()) {
+        const check = schema.safeParse(entry);
+        if (!check.success) { rows.push({ kind, index, name: nameOf(entry), status: 'error', errors: issueMessages(check.error).split('; ') }); continue; }
+        const d = check.data;
+        const key = normaliseName(d.name);
+        if (seenHere.has(key)) { rows.push({ kind, index, name: d.name, status: 'skipped', reason: `Same name as a ${kind} earlier in the request` }); continue; }
+        seenHere.add(key);
+        const data = { name: d.name, gameSystem: d.gameSystem, description: d.description, data: stored(d.data), featureTexts: stored(d.featureTexts) };
+        const found = storedRows.get(key);
+        let status: 'imported' | 'updated' | 'unchanged' = 'imported';
+        if (found && sameFields(found, data)) status = 'unchanged';
+        else if (found) { status = 'updated'; if (!dryRun) await delegate.update({ where: { id: found.id }, data }); }
+        else if (!dryRun) await delegate.create({ data: { ...data, id: randomUUID(), source, campaignId: null, createdById: null } });
+        rows.push({ kind, index, name: d.name, status, warnings: [] });
+      }
+    }
     return rows;
   };
 
-  // One import or SRD seed at a time, in every process: two at once could both add a class.
+  // One import or SRD seed at a time, in every process: two at once could both add a row. Class lock first, as the seed route takes them.
   const rows = dryRun
     ? await run(prisma)
     : await prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(${CLASS_SEED_LOCK_KEY})`;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(${OPTION_SEED_LOCK_KEY})`;
       return run(tx);
     }, { timeout: IMPORT_WRITE_TIMEOUT_MS, maxWait: IMPORT_WRITE_TIMEOUT_MS });
 
@@ -123,14 +167,21 @@ export async function importClasses(input: unknown): Promise<ImportOutcome> {
   };
 }
 
-/** Delete every class and subclass imported under the tag. */
+/** Delete every class, subclass, species, background and feat imported under the tag. */
 export async function deleteImportedClasses(tag: unknown): Promise<ImportOutcome> {
   const parsed = SourceTagSchema.safeParse(tag);
   if (!parsed.success) return refused(issueMessages(parsed.error));
   const source = importSource(parsed.data);
-  const [subclasses, classes] = await prisma.$transaction([
-    prisma.subclassTemplate.deleteMany({ where: { source, campaignId: null } }),
-    prisma.classTemplate.deleteMany({ where: { source, campaignId: null } }),
+  const where = { where: { source, campaignId: null } };
+  const [subclasses, classes, species, backgrounds, feats] = await prisma.$transaction([
+    prisma.subclassTemplate.deleteMany(where),
+    prisma.classTemplate.deleteMany(where),
+    prisma.speciesTemplate.deleteMany(where),
+    prisma.backgroundTemplate.deleteMany(where),
+    prisma.featTemplate.deleteMany(where),
   ]);
-  return { status: 200, body: { sourceTag: parsed.data, deleted: { classes: classes.count, subclasses: subclasses.count } } };
+  return {
+    status: 200,
+    body: { sourceTag: parsed.data, deleted: { classes: classes.count, subclasses: subclasses.count, species: species.count, backgrounds: backgrounds.count, feats: feats.count } },
+  };
 }

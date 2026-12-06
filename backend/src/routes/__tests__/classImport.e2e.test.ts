@@ -5,7 +5,9 @@
  * administrator), that every entry is checked on its own (one that does not
  * fit is an error row, the others are stored), what a dry run writes
  * (nothing), what importing again does (updates in place), and that a player
- * reads an imported class's numbers but not its texts.
+ * reads an imported class's numbers but not its texts. Species, backgrounds
+ * and feats go the same way. Where a book's row has an SRD row's name, the
+ * campaign lists show the book's only, and subclasses attach to it.
  *
  * The classes are invented for these tests.
  *
@@ -64,8 +66,11 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await prisma.subclassTemplate.deleteMany({ where: { source: `custom:${tag}` } });
-  await prisma.classTemplate.deleteMany({ where: { source: `custom:${tag}` } });
+  await prisma.subclassTemplate.deleteMany({ where: { OR: [{ source: `custom:${tag}` }, { className: { endsWith: run } }] } });
+  await prisma.classTemplate.deleteMany({ where: { OR: [{ source: `custom:${tag}` }, { name: { endsWith: run } }] } });
+  await prisma.speciesTemplate.deleteMany({ where: { OR: [{ source: `custom:${tag}` }, { name: { endsWith: run } }] } });
+  await prisma.backgroundTemplate.deleteMany({ where: { source: `custom:${tag}` } });
+  await prisma.featTemplate.deleteMany({ where: { source: `custom:${tag}` } });
   await cleanupCampaigns(campaigns);
   await cleanupUsers(users);
   await prisma.$disconnect();
@@ -75,6 +80,15 @@ const count = () => Promise.all([
   prisma.classTemplate.count({ where: { source: `custom:${tag}` } }),
   prisma.subclassTemplate.count({ where: { source: `custom:${tag}` } }),
 ]);
+const optionCount = () => Promise.all([
+  prisma.speciesTemplate.count({ where: { source: `custom:${tag}` } }),
+  prisma.backgroundTemplate.count({ where: { source: `custom:${tag}` } }),
+  prisma.featTemplate.count({ where: { source: `custom:${tag}` } }),
+]);
+const kinName = `Mossfolk ${run}`;
+const kin = { name: kinName, description: 'Small and green.', data: { size: 'Small', speed: 25, traits: ['Damp'] }, featureTexts: { Damp: 'You are damp.' } };
+const lamplighter = { name: `Lamplighter ${run}`, data: { skills: ['Perception'], feature: 'Wick' }, featureTexts: { Wick: 'You know wicks.' } };
+const sturdy = { name: `Sturdy ${run}`, description: 'You are sturdy.', data: { prerequisite: 'None at all' } };
 
 describe('POST /api/classes/import', () => {
   it('refuses a user who is not an administrator', async () => {
@@ -130,13 +144,55 @@ describe('POST /api/classes/import', () => {
   });
 });
 
+describe('POST /api/classes/import: species, backgrounds and feats', () => {
+  it('reports each in a dry run and writes nothing, then stores them and finds them unchanged', async () => {
+    const broken = { name: `Broken kin ${run}`, data: { speed: -5 } };
+    const dry = await admin.agent.post('/api/classes/import')
+      .send({ sourceTag: tag, dryRun: true, species: [kin, broken], backgrounds: [lamplighter], feats: [sturdy] });
+    expect(dry.status).toBe(200);
+    expect(dry.body.counts).toEqual({ imported: 3, updated: 0, unchanged: 0, skipped: 0, errors: 1 });
+    expect(dry.body.rows.map((r: { kind: string; status: string }) => `${r.kind}:${r.status}`))
+      .toEqual(['species:imported', 'species:error', 'background:imported', 'feat:imported']);
+    expect(await optionCount()).toEqual([0, 0, 0]);
+
+    await admin.agent.post('/api/classes/import').send({ sourceTag: tag, species: [kin], backgrounds: [lamplighter], feats: [sturdy] });
+    expect(await optionCount()).toEqual([1, 1, 1]);
+    const again = await admin.agent.post('/api/classes/import').send({ sourceTag: tag, species: [kin], backgrounds: [lamplighter], feats: [sturdy] });
+    expect(again.body.counts).toMatchObject({ imported: 0, unchanged: 3 });
+  });
+});
+
+describe('a book row beside an SRD row of its name', () => {
+  it('lists the book row only, keeps the SRD row stored, and attaches subclasses to the class shown', async () => {
+    const srdClass = await prisma.classTemplate.create({ data: { name: className, source: 'srd', progression: invented.progression } });
+    await prisma.subclassTemplate.create({ data: { name: 'Order of the Ember', className, source: 'srd', progression: inventedSub.progression } });
+    await prisma.subclassTemplate.create({ data: { name: 'Order of Ash', className, source: 'srd', progression: inventedSub.progression } });
+    await prisma.speciesTemplate.create({ data: { name: kinName, source: 'srd', data: kin.data } });
+
+    const list = await player.agent.get(`/api/campaigns/${campaignId}/classes`);
+    const named = (list.body.classes as Array<{ name: string; source: string }>).filter((c) => c.name === className);
+    expect(named.map((c) => c.source)).toEqual([`custom:${tag}`]);
+    const subs = (list.body.subclasses as Array<{ name: string; className: string; source: string }>).filter((c) => c.className === className);
+    expect(subs.map((c) => `${c.name}:${c.source}`).sort()).toEqual(['Order of Ash:srd', `Order of the Ember:custom:${tag}`]);
+
+    const book = named[0] as unknown as { id: string };
+    const one = await player.agent.get(`/api/campaigns/${campaignId}/classes/${book.id}`);
+    expect(one.body.subclasses.map((c: { source: string }) => c.source).sort()).toEqual([`custom:${tag}`, 'srd']);
+
+    const options = await player.agent.get(`/api/campaigns/${campaignId}/character-options`);
+    expect((options.body.species as Array<{ name: string; source: string }>).filter((x) => x.name === kinName).map((x) => x.source)).toEqual([`custom:${tag}`]);
+    expect(await prisma.classTemplate.findUnique({ where: { id: srdClass.id } })).not.toBeNull();
+  });
+});
+
 describe('DELETE /api/classes/imported/:sourceTag', () => {
-  it('refuses a user who is not an administrator, then deletes every class and subclass of the tag', async () => {
+  it('refuses a user who is not an administrator, then deletes every row of the tag', async () => {
     expect((await player.agent.delete(`/api/classes/imported/${tag}`)).status).toBe(403);
     expect(await count()).toEqual([1, 1]);
     const res = await admin.agent.delete(`/api/classes/imported/${tag}`);
     expect(res.status).toBe(200);
-    expect(res.body.deleted).toEqual({ classes: 1, subclasses: 1 });
+    expect(res.body.deleted).toEqual({ classes: 1, subclasses: 1, species: 1, backgrounds: 1, feats: 1 });
     expect(await count()).toEqual([0, 0]);
+    expect(await optionCount()).toEqual([0, 0, 0]);
   });
 });

@@ -15,6 +15,7 @@ import { campaignMember } from '../middleware/compose';
 import { prisma } from '../config/database';
 import { classRowForReader, readsSpellText } from '../services/libraryText';
 import logger from '../utils/logger';
+import { preferBookRows } from '../utils/preferBookRows';
 
 const router = Router({ mergeParams: true });
 
@@ -31,7 +32,7 @@ router.get('/', campaignMember, async (req: AuthenticatedRequest, res: Response)
       prisma.classTemplate.findMany({ where, select: LIST_SELECT, orderBy: order }),
       prisma.subclassTemplate.findMany({ where, select: { ...LIST_SELECT, className: true }, orderBy: order }),
     ]);
-    return res.json({ classes, subclasses });
+    return res.json({ classes: preferBookRows(classes), subclasses: preferBookRows(subclasses) });
   } catch (error) {
     logger.error('Error listing classes:', error);
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to list classes' });
@@ -48,7 +49,7 @@ router.get('/:classId', campaignMember, async (req: AuthenticatedRequest, res: R
       orderBy: [{ name: 'asc' }, { source: 'asc' }, { id: 'asc' }],
     });
     const readsText = await readsSpellText(req);
-    return res.json({ ...classRowForReader(found, readsText), subclasses: subclasses.map((s) => classRowForReader(s, readsText)) });
+    return res.json({ ...classRowForReader(found, readsText), subclasses: preferBookRows(subclasses).map((s) => classRowForReader(s, readsText)) });
   } catch (error) {
     logger.error('Error reading a class:', error);
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to read the class' });

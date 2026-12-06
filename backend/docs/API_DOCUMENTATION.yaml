@@ -13061,12 +13061,14 @@ paths:
   /api/classes/import:
     post:
       tags: [Classes]
-      summary: Import classes and subclasses from structured JSON
+      summary: Import classes, subclasses, species, backgrounds and feats from structured JSON
       description: |
         **Platform admins only.** Stores classes and subclasses in the class
         library's own shape (`backend/src/validators/classes.ts`: name,
         description, progression, featureTexts; a subclass also its
-        className) with no campaign, under the source `custom:<sourceTag>`.
+        className), and species, backgrounds and feats in the character
+        options' (`backend/src/validators/characterOptions.ts`: name,
+        description, data, featureTexts), with no campaign, under the source `custom:<sourceTag>`.
         A book's class chapters are converted to this shape outside the
         server. Each entry is checked on its own: one that does not fit is an
         `error` row and the others are stored. A class is matched by tag and
@@ -13075,8 +13077,9 @@ paths:
         neither the request nor the library is stored with a warning. With
         `dryRun` nothing is written. Imported texts follow the rule on
         imported texts: players read the numbers, the texts only where the GM
-        allows it. At most 100 classes and 100 subclasses per request, and the
-        request body's 1 MB.
+        allows it. At most 100 entries of each kind per request, and the
+        request body's 1 MB. Where a book's row has an SRD row's name, the
+        campaign lists show the book's only.
       operationId: importClasses
       security:
         - cookieAuth: []
@@ -13098,6 +13101,18 @@ paths:
                   items:
                     type: object
                 subclasses:
+                  type: array
+                  items:
+                    type: object
+                species:
+                  type: array
+                  items:
+                    type: object
+                backgrounds:
+                  type: array
+                  items:
+                    type: object
+                feats:
                   type: array
                   items:
                     type: object
@@ -13133,7 +13148,7 @@ paths:
                       properties:
                         kind:
                           type: string
-                          enum: [class, subclass]
+                          enum: [class, subclass, species, background, feat]
                         index:
                           type: integer
                         name:
@@ -13163,8 +13178,8 @@ paths:
   /api/classes/imported/{sourceTag}:
     delete:
       tags: [Classes]
-      summary: Delete the classes and subclasses imported under a source tag
-      description: '**Platform admins only.** Deletes every class and subclass with no campaign whose source is `custom:<sourceTag>`.'
+      summary: Delete the classes and character options imported under a source tag
+      description: '**Platform admins only.** Deletes every class, subclass, species, background and feat with no campaign whose source is `custom:<sourceTag>`.'
       operationId: deleteImportedClasses
       security:
         - cookieAuth: []
@@ -13190,6 +13205,12 @@ paths:
                       classes:
                         type: integer
                       subclasses:
+                        type: integer
+                      species:
+                        type: integer
+                      backgrounds:
+                        type: integer
+                      feats:
                         type: integer
         '400':
           $ref: '#/components/responses/BadRequest'
