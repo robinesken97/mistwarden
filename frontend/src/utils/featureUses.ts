@@ -4,7 +4,7 @@
  * one off, and short and long rests. Pure functions over the sheet; the
  * sheet saves what they return through the normal character update.
  *
- * Stage B (Portent's stored rolls) would hang its rolls on FeatureUses and
+ * Stage B (a feature's stored rolls) would hang them on FeatureUses and
  * clear them in `takeRest`'s long rest.
  */
 

@@ -110,7 +110,7 @@ describe('takeRest', () => {
       'Unarmored Defense',
       { name: 'Ki', description: '', uses: { max: 5, used: 4, recharge: 'short' } },
       { name: 'Relentless Endurance', description: '', uses: { max: 1, used: 1, recharge: 'long' } },
-      { name: 'Moonblade', description: '', uses: { max: 1, used: 1, recharge: 'dawn' } },
+      { name: 'Dawnstone Charm', description: '', uses: { max: 1, used: 1, recharge: 'dawn' } },
       { name: 'Wish', description: '', uses: { max: 1, used: 1, recharge: 'none' } },
     ],
     spellcasting: { slots: { 1: { total: 4, expended: 3 }, 2: { total: 2, expended: 0 } } as never },
@@ -132,7 +132,7 @@ describe('takeRest', () => {
     expect(s.hitDice?.map((hd) => hd.remaining)).toEqual([4, 0]);
     expect(s.spellcasting?.slots).toEqual({ 1: { total: 4, expended: 0 }, 2: { total: 2, expended: 0 } });
     expect(s.exhaustionLevel).toBe(1);
-    expect(changes).toEqual(['Uses back: Ki (4), Relentless Endurance (1), Moonblade (1)', 'Hit points 12 → 30', 'Hit dice regained: 3', 'Spell slots back: 1st (3)', 'Exhaustion 2 → 1']);
+    expect(changes).toEqual(['Uses back: Ki (4), Relentless Endurance (1), Dawnstone Charm (1)', 'Hit points 12 → 30', 'Hit dice regained: 3', 'Spell slots back: 1st (3)', 'Exhaustion 2 → 1']);
   });
 
   it('gives back at least one hit die, and says nothing changed on a rested sheet', () => {
