@@ -19,11 +19,13 @@ import { api } from '@/services/api';
 import { GAME_SYSTEM_SHORT_LABELS, GAME_SYSTEM_TINTS, UNSUPPORTED_SYSTEM_LABEL, isGameSystem } from '@/constants/game-systems';
 import { apiErrorMessage, errorSummary } from '@/utils/errors';
 import { canRollAsCharacter, canEditCharacter, canRemoveCharacterFromCampaign } from '@/services/permissions';
-import { Users, Crown, Gamepad2, Eye, Edit, X, Dices, MapPin, GripVertical, ShieldPlus } from 'lucide-react';
+import { Users, Crown, Gamepad2, Eye, Edit, X, Dices, MapPin, GripVertical, ShieldPlus, LayoutGrid } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { CharacterHpInfo } from '@/utils/characterHp';
 import CharacterSheetViewerModal from '../character/CharacterSheetViewerModal';
 import CharacterSheetEditorModal from '../character/CharacterSheetEditorModal';
+import GmCharacterOverviewModal from './GmCharacterOverviewModal';
+import Button from '@/components/ui/Button';
 import HpStepper, { HpBar } from '@/components/ui/HpField';
 import CharacterContextMenu from './CharacterContextMenu';
 import CharacterRollPicker from './CharacterRollPicker';
@@ -57,6 +59,7 @@ export default function CampaignRoster() {
   const [loadFailed, setLoadFailed] = useState(false);
   const [selectedCharacter, setSelectedCharacter] = useState<Character | null>(null);
   const [editorCharacter, setEditorCharacter] = useState<Character | null>(null);
+  const [overviewOpen, setOverviewOpen] = useState(false);
   const [_viewerLoading, setViewerLoading] = useState(false);
   // `opening` counts the menus opened, so each is a menu of its own, placed
   // at its point: a long-press on another row brings no mousedown to close
@@ -343,9 +346,23 @@ export default function CampaignRoster() {
     <>
     <div data-tour="roster" className="glass-panel p-u16 space-y-u16">
       {/* Header */}
-      <div className="flex items-center gap-u8 pb-u8 border-b border-moss-green/20">
-        <Users className="w-5 h-5 text-brand-ink" />
-        <h3 className="text-lg font-semibold text-brand-ink">Campaign Roster</h3>
+      <div className="flex items-center justify-between gap-u8 pb-u8 border-b border-moss-green/20">
+        <div className="flex items-center gap-u8 min-w-0">
+          <Users className="w-5 h-5 shrink-0 text-brand-ink" aria-hidden="true" />
+          <h3 className="text-lg font-semibold text-brand-ink truncate">Campaign Roster</h3>
+        </div>
+        {userRole === 'GM' && campaign && (
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            icon={LayoutGrid}
+            onClick={() => setOverviewOpen(true)}
+            className="shrink-0 whitespace-nowrap"
+          >
+            Overview
+          </Button>
+        )}
       </div>
 
       {loading ? (
@@ -419,8 +436,23 @@ export default function CampaignRoster() {
         <CharacterSheetViewerModal
           character={selectedCharacter}
           campaignId={campaign.id}
+          campaign={campaign}
           membership={userMembership}
           onClose={handleCloseViewer}
+        />
+      )}
+
+      {/* GM Character Overview Modal */}
+      {userRole === 'GM' && campaign && (
+        <GmCharacterOverviewModal
+          open={overviewOpen}
+          campaignId={campaign.id}
+          requireLevelUpApproval={campaign.requireLevelUpApproval}
+          onClose={() => setOverviewOpen(false)}
+          onOpenCharacter={(characterId) => {
+            setOverviewOpen(false);
+            void handleCharacterClick(characterId);
+          }}
         />
       )}
 

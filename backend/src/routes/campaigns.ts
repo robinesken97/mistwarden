@@ -9,7 +9,8 @@ import { canDeleteCampaign, canTransferGM, canReadMap } from '../services/permis
 import { getSpiritVisibility, MAP_SELECT_SENT_TO_EVERYONE } from '../utils/spirit-layer';
 import { captureGameState, getNextSessionNumber, withSessionsHeld, openSession } from '../services/sessionState';
 import { resendInitiative } from '../websocket/handlers/initiative';
-import { sendSystemMessage, broadcastToUser, broadcastToCampaign, applyRoleToLiveSockets, clearDeletedCampaignFromLiveSockets, announceRosterChange, getSocketInstance, LEFT_MESSAGE } from '../websocket/utils';
+import { sendSystemMessage, broadcastToUser, broadcastToCampaign, applyRoleToLiveSockets, clearDeletedCampaignFromLiveSockets, announceRosterChange, getSocketInstance, LEFT_MESSAGE, emitCharacterUpdated } from '../websocket/utils';
+import { characterForReader } from '../utils/gmNotes';
 import { takeMemberOut, tellTableMemberLeft, type TakeOutRefusal } from '../services/campaignMembers';
 import { broadcastMapData } from '../websocket/shared';
 import { clearState as clearCombatState, getState as getCombatState } from '../websocket/initiativeState';
@@ -552,6 +553,156 @@ router.get('/:campaignId/characters', campaignMember, async (req: AuthenticatedR
 });
 
 /**
+ * GET /api/campaigns/:campaignId/characters/overview
+ * Full character overview for the GM — every character assigned to a campaign
+ * member, with its sheet data and level-up approval flag.
+ * Requires: Campaign GM role
+ */
+router.get('/:campaignId/characters/overview', campaignGM, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const { campaignId } = req.params;
+
+    const memberships = await prisma.campaignMembership.findMany({
+      where: { campaignId },
+      include: {
+        user: { select: MEMBER_USER_SELECT },
+      },
+    });
+
+    const ownerByCharacterId = new Map<
+      string,
+      { id: string; displayName: string; avatarUrl: string | null; role: CampaignRole }
+    >();
+    const allCharacterIds: string[] = [];
+    for (const membership of memberships) {
+      for (const characterId of membership.characterIds) {
+        allCharacterIds.push(characterId);
+        ownerByCharacterId.set(characterId, {
+          id: membership.user.id,
+          displayName: membership.user.displayName,
+          avatarUrl: membership.user.avatarUrl,
+          role: membership.role,
+        });
+      }
+    }
+
+    const characters = allCharacterIds.length === 0
+      ? []
+      : await prisma.character.findMany({
+          where: { id: { in: allCharacterIds } },
+          select: {
+            id: true,
+            name: true,
+            userId: true,
+            campaignId: true,
+            gameSystem: true,
+            tokenImageUrl: true,
+            data: true,
+            levelUpApproved: true,
+            createdAt: true,
+            updatedAt: true,
+          },
+        });
+
+    const roleOrder: Record<CampaignRole, number> = { PLAYER: 0, GM: 1, SPECTATOR: 2 };
+    const overview = characters
+      .map((char) => ({
+        ...char,
+        data: sheetAsRead(char.gameSystem, char.data),
+        owner: ownerByCharacterId.get(char.id) ?? null,
+      }))
+      .sort((a, b) => {
+        const ra = a.owner ? roleOrder[a.owner.role] : 3;
+        const rb = b.owner ? roleOrder[b.owner.role] : 3;
+        if (ra !== rb) return ra - rb;
+        return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+      });
+
+    return res.status(200).json({ characters: overview });
+  } catch (error) {
+    logger.error('Error fetching campaign character overview', { err: error });
+    return res.status(500).json({
+      error: 'Internal Server Error',
+      message: 'Failed to fetch campaign character overview',
+    });
+  }
+});
+
+const LevelUpApprovalSchema = z.object({
+  approved: z.boolean({ error: 'approved must be true or false' }),
+});
+
+/**
+ * PUT /api/campaigns/:campaignId/characters/:characterId/level-up-approval
+ * Grant or revoke level-up approval for a character in the campaign.
+ * Requires: Campaign GM role
+ */
+router.put('/:campaignId/characters/:characterId/level-up-approval', campaignGM, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const { campaignId, characterId } = req.params;
+    const userId = req.session.userId!;
+
+    const parsed = LevelUpApprovalSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({
+        error: 'Validation Error',
+        message: parsed.error.issues[0]?.message ?? 'Invalid approval payload',
+      });
+    }
+
+    const character = await prisma.character.findUnique({
+      where: { id: characterId },
+    });
+    if (!character || character.campaignId !== campaignId) {
+      return res.status(404).json({
+        error: 'Not Found',
+        message: 'Character not found in this campaign',
+      });
+    }
+
+    const ownerMembership = await prisma.campaignMembership.findUnique({
+      where: { userId_campaignId: { userId: character.userId, campaignId } },
+    });
+    if (!ownerMembership) {
+      return res.status(404).json({
+        error: 'Not Found',
+        message: 'Character not found in this campaign',
+      });
+    }
+
+    const updated = await prisma.character.update({
+      where: { id: characterId },
+      data: { levelUpApproved: parsed.data.approved },
+      include: {
+        campaign: {
+          select: { id: true, name: true, requireLevelUpApproval: true },
+        },
+      },
+    });
+
+    try {
+      await emitCharacterUpdated(campaignId, updated, {
+        characterId: updated.id,
+        userId,
+        tokensChanged: false,
+      });
+    } catch (error) {
+      logger.error('Failed to broadcast level-up approval update', { err: error });
+    }
+
+    return res.status(200).json({
+      character: characterForReader(updated, true),
+    });
+  } catch (error) {
+    logger.error('Error updating level-up approval', { err: error });
+    return res.status(500).json({
+      error: 'Internal Server Error',
+      message: 'Failed to update level-up approval',
+    });
+  }
+});
+
+/**
  * `campaign.settings.updated`: the Campaign Settings every member's page
  * shows, as stored, sent when the GM saves any of them. The frontend declares
  * the same fields (keepInStep.test.ts).
@@ -564,6 +715,7 @@ export interface CampaignSettingsUpdatedBroadcast {
   chatCooldownEnabled: boolean;
   chatCooldownSeconds: number;
   playersMayDraw: boolean;
+  requireLevelUpApproval: boolean;
 }
 
 /**
@@ -581,7 +733,7 @@ router.put('/:campaignId', campaignGM, async (req: AuthenticatedRequest, res: Re
         message: parsed.error.issues[0]?.message ?? 'Invalid campaign data',
       });
     }
-    const { name, description, status, vibeSettings, spiritLayerEnabled, spiritLayerStyle, gameSystem, chatCooldownEnabled, chatCooldownSeconds, playersMayDraw, useCreatureSize, playersReadImportedTexts } = parsed.data;
+    const { name, description, status, vibeSettings, spiritLayerEnabled, spiritLayerStyle, gameSystem, chatCooldownEnabled, chatCooldownSeconds, playersMayDraw, useCreatureSize, playersReadImportedTexts, requireLevelUpApproval } = parsed.data;
 
     const updateData: Prisma.CampaignUpdateInput = {};
     if (name !== undefined) updateData.name = name;
@@ -601,6 +753,7 @@ router.put('/:campaignId', campaignGM, async (req: AuthenticatedRequest, res: Re
     if (playersMayDraw !== undefined) updateData.playersMayDraw = playersMayDraw;
     if (useCreatureSize !== undefined) updateData.useCreatureSize = useCreatureSize;
     if (playersReadImportedTexts !== undefined) updateData.playersReadImportedTexts = playersReadImportedTexts;
+    if (requireLevelUpApproval !== undefined) updateData.requireLevelUpApproval = requireLevelUpApproval;
 
     // Handle gameSystem update
     if (gameSystem !== undefined) {
@@ -632,7 +785,7 @@ router.put('/:campaignId', campaignGM, async (req: AuthenticatedRequest, res: Re
     // without a reload: the chat box's cooldown, the campaign's name, whether
     // they may draw. The change is saved either way, so a failed broadcast is
     // only logged.
-    if ([name, description, gameSystem, chatCooldownEnabled, chatCooldownSeconds, playersMayDraw].some((value) => value !== undefined)) {
+    if ([name, description, gameSystem, chatCooldownEnabled, chatCooldownSeconds, playersMayDraw, requireLevelUpApproval].some((value) => value !== undefined)) {
       try {
         const settings: CampaignSettingsUpdatedBroadcast = {
           campaignId,
@@ -642,6 +795,7 @@ router.put('/:campaignId', campaignGM, async (req: AuthenticatedRequest, res: Re
           chatCooldownEnabled: campaign.chatCooldownEnabled,
           chatCooldownSeconds: campaign.chatCooldownSeconds,
           playersMayDraw: campaign.playersMayDraw,
+          requireLevelUpApproval: campaign.requireLevelUpApproval,
         };
         broadcastToCampaign(campaignId, 'campaign.settings.updated', settings);
       } catch (error) {

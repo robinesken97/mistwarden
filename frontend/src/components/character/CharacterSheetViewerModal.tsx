@@ -171,7 +171,10 @@ export default function CharacterSheetViewerModal({
   // every reader, as it sent the old sheet's, so this decides only what is
   // shown. The role is read as canEditCharacterIn reads it.
   const viewerRole = membership?.role ?? campaign?.userRole ?? campaign?.memberships?.find((m) => m.userId === user?.id)?.role;
-  const showOriginalValues = character.userId === user?.id || viewerRole === 'GM';
+  const isGmViewer = viewerRole === 'GM';
+  const showOriginalValues = character.userId === user?.id || isGmViewer;
+  const requireLevelUpApproval = campaign?.requireLevelUpApproval ?? character.campaign?.requireLevelUpApproval ?? false;
+  const levelUpWaitingForGm = !isGmViewer && requireLevelUpApproval && !character.levelUpApproved;
   const isGMEditingOtherCharacter =
     membership?.role === 'GM' && character.userId !== user?.id;
 
@@ -277,6 +280,8 @@ export default function CharacterSheetViewerModal({
             onSpendHitDie={spendHitDie}
             // The level-up assistant reads the campaign's class library: for the owner and the GM of a character in a campaign.
             onLevelUp={canEdit && character.campaignId ? () => setShowLevelUp(true) : undefined}
+            levelUpDisabled={levelUpWaitingForGm}
+            levelUpHint={levelUpWaitingForGm ? 'Waiting for your GM' : undefined}
             onUndoLevelUp={canEdit ? () => { setUndoProblem(null); setUndoOpen(true); } : undefined}
             onSetFeatureUses={canEdit ? setFeatureUses : undefined}
             onRest={canEdit ? (kind) => { setSheetProblem(null); setRest(kind); } : undefined}

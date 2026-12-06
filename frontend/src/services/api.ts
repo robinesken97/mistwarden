@@ -74,6 +74,7 @@ import type {
   UserPreferences,
   ServerConfig,
   RosterMember,
+  GmOverviewCharacter,
   CampaignMembership,
   AssignableCampaignRole,
   CreatureImportReport,
@@ -686,6 +687,23 @@ class ApiClient {
 
   async getCampaignCharacters(campaignId: string): Promise<{ roster: RosterMember[] }> {
     const response = await this.client.get(`/api/campaigns/${campaignId}/characters`);
+    return response.data;
+  }
+
+  async getCampaignCharacterOverview(campaignId: string): Promise<{ characters: GmOverviewCharacter[] }> {
+    const response = await this.client.get(`/api/campaigns/${campaignId}/characters/overview`);
+    return response.data;
+  }
+
+  async setCharacterLevelUpApproval(
+    campaignId: string,
+    characterId: string,
+    approved: boolean
+  ): Promise<{ character: Character }> {
+    const response = await this.client.put(
+      `/api/campaigns/${campaignId}/characters/${characterId}/level-up-approval`,
+      { approved }
+    );
     return response.data;
   }
 

@@ -23,6 +23,8 @@ import { requireGM, requireCampaignMember, requireGMOrPlayer } from '../../middl
 
 /** Routes only the campaign's GM may use. */
 const GM_ONLY = [
+  'GET /api/campaigns/:campaignId/characters/overview',
+  'PUT /api/campaigns/:campaignId/characters/:characterId/level-up-approval',
   'PUT /api/campaigns/:campaignId',
   'PUT /api/campaigns/:campaignId/vibe',
   'GET /api/campaigns/:campaignId/invitable-users',

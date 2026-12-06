@@ -501,6 +501,26 @@
       ]
     },
     {
+      "method": "GET",
+      "path": "/api/campaigns/:campaignId/characters/overview",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/campaigns/:campaignId/characters/:characterId/level-up-approval",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>"
+      ]
+    },
+    {
       "method": "PUT",
       "path": "/api/campaigns/:campaignId",
       "handlers": [

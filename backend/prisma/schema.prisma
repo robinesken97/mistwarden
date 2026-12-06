@@ -251,6 +251,10 @@ model Campaign {
   // and feat texts; never creatures or items.
   playersReadImportedTexts Boolean @default(false)
 
+  // Mistwarden, 2026-12-06: when on, players need GM approval per character
+  // before applying a level-up. The GM can always level up.
+  requireLevelUpApproval Boolean @default(false)
+
   // Dice Settings
   // When the GM clears roll history, this records when — rolls older than it
   // are hidden from the panel. A watermark rather than a delete, because every
@@ -534,6 +538,10 @@ model Character {
 
   // Flexible Schema (JSON)
   data Json // {notes, stats, inventory, etc.}
+
+  // Mistwarden, 2026-12-06: per-character GM approval flag for Campaign.requireLevelUpApproval.
+  // Cleared automatically when a level-up is applied.
+  levelUpApproved Boolean @default(false)
 
   // Metadata
   createdAt DateTime @default(now())
