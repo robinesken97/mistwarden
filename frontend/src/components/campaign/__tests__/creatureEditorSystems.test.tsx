@@ -160,8 +160,9 @@ describe('the Creature Library\'s list', () => {
     api.listCreatures.mockResolvedValue({ creatures: [row('cultist', 'Cultist', 'HORROR_D100', '1'), row('goblin', 'Goblin', 'FIFTH_EDITION', '1/4')], total: 2 });
     render(<CreatureLibrary isOpen onClose={() => {}} />);
     expect(await screen.findByText('Cultist')).toBeTruthy();
-    expect(screen.queryByText('CR 1')).toBeNull();
-    expect(screen.getByText('CR 1/4')).toBeTruthy();
+    // A row's bold value (the CR filter lists every CR too).
+    expect(screen.queryByText('CR 1', { selector: 'b' })).toBeNull();
+    expect(screen.getByText('CR 1/4', { selector: 'b' })).toBeTruthy();
   });
 });
 

@@ -55,6 +55,14 @@ export function itemSource(i: Pick<ItemSummary, 'source' | 'campaignId' | 'baseI
   return { label: i.source.startsWith(IMPORTED) ? tagOf(i.source) : 'Server', own: false };
 }
 
+/** A source filter's entry per import among `sources`: the source as stored ("custom:xgte") and its pill's tag (XGTE), by tag. */
+export function importedSourceOptions(sources: Iterable<string>): Array<{ value: string; label: string }> {
+  return [...new Set(sources)]
+    .filter((source) => source.startsWith(IMPORTED))
+    .map((value) => ({ value, label: tagOf(value) }))
+    .sort((a, b) => a.label.localeCompare(b.label));
+}
+
 /** "Medium humanoid (goblinoid)" is "Medium humanoid". */
 export const withoutParenthesis = (text: string) => text.replace(/\s*\([^)]*\)/g, '').trim();
 

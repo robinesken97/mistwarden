@@ -13,8 +13,9 @@ import { DISPOSITION_PICKED } from '@/utils/tokenColours';
 import { CHOICE_BTN, CHOICE_OFF, CHOICE_ROW } from './choiceRow';
 import { creatureTypeIcon, statBlockIcon } from '@/utils/tokenIcons';
 import TokenSymbol from './TokenSymbol';
-import LibraryRow, { useLibraryColumns } from './LibraryRow';
+import LibraryRow, { ImportedSourceOptions, useLibraryColumns } from './LibraryRow';
 import { creatureLine, creatureSource, CR_WORDS } from '@/utils/libraryRowContent';
+import { FILTER_SCOPES, SPELL_SCOPE_LABELS } from '@/utils/spells';
 import { useState, useEffect, useEffectEvent, useCallback, useRef, type RefObject } from 'react';
 import {
   X,
@@ -75,12 +76,6 @@ import FramedPicture from '@/components/assets/FramedPicture';
 // always one the proficiency-bonus table recognises.
 const CR_OPTIONS = CHALLENGE_RATINGS;
 
-const SOURCE_FILTERS = [
-  { value: '', label: 'All Sources' },
-  { value: 'srd', label: 'SRD 5.1' },
-  { value: 'custom', label: 'Custom / Homebrew' },
-];
-
 /** The game system the SRD import seeds, whatever the campaign's. */
 const SRD_SYSTEM_LABEL = GAME_SYSTEM_SHORT_LABELS[GameSystem.FIFTH_EDITION];
 
@@ -122,7 +117,8 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
   const [searchQuery, setSearchQuery] = useState('');
   const [sourceFilter, setSourceFilter] = useState('');
   const [crFilter, setCrFilter] = useState('');
-  const [showFilters, setShowFilters] = useState(false);
+  /** Every import's source this campaign may list, for the source filter (the list's own pages may not hold them all). */
+  const [importedSources, setImportedSources] = useState<string[]>([]);
   // Every CR, so the next page or a search leaves line 2's columns where they are; none for a system without ratings.
   const rowsRef = useLibraryColumns<HTMLDivElement>({ line2: [creatureModel(campaignSystem) === 'printed' ? [] : CR_WORDS] });
   /**
@@ -208,6 +204,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
         setCreatures((prev) => newOffset === 0 ? result.creatures : [...prev, ...result.creatures]);
       }
       setTotal(result.total);
+      setImportedSources(result.importedSources ?? []);
     } catch {
       setError('Failed to load creature library');
     } finally {
@@ -465,57 +462,33 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
           />
         </div>
 
-        {/* Filter toggle */}
-        <button
-          onClick={() => setShowFilters(!showFilters)}
-          className="touch-target flex items-center gap-1 text-xs text-brand-ink hover:underline transition-colors"
-        >
-          {showFilters ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
-          Filters
-        </button>
-
-        {/* Filter controls */}
-        {showFilters && (
-          <div className="space-y-2">
-            <div className="flex gap-2">
-              <Select
-                value={sourceFilter}
-                onChange={(e) => setSourceFilter(e.target.value)}
-                aria-label="Source"
-                className="text-xs flex-1"
-              >
-                {SOURCE_FILTERS.map((f) => (
-                  <option key={f.value} value={f.value}>{f.label}</option>
-                ))}
-              </Select>
-              <Select
-                value={crFilter}
-                onChange={(e) => setCrFilter(e.target.value)}
-                aria-label="Challenge rating"
-                // A basis, not a width: Select's w-full would win over w-28 (cn does not merge).
-                className="text-xs basis-28 shrink-0"
-              >
-                <option value="">All CR</option>
-                {CR_OPTIONS.map((cr) => (
-                  <option key={cr} value={cr}>CR {cr}</option>
-                ))}
-              </Select>
-            </div>
-            {/* Only meaningful when the campaign has a system to match. */}
-            {campaignSystem && (
-              <Select
-                aria-label="Game system filter"
-                value={matchGameSystem ? 'campaign' : 'all'}
-                onChange={(e) => setMatchGameSystem(e.target.value === 'campaign')}
-                className="text-xs"
-              >
-                <option value="campaign">
-                  {GAME_SYSTEM_SHORT_LABELS[campaignSystem]} only (this campaign)
-                </option>
-                <option value="all">All game systems</option>
-              </Select>
-            )}
-          </div>
+        {/* Filters: CR and source side by side, as on Spells; the game system under them. */}
+        <div className="flex gap-2">
+          <Select value={crFilter} onChange={(e) => setCrFilter(e.target.value)} aria-label="Challenge rating" className="text-sm flex-1">
+            <option value="">All CRs</option>
+            {CR_OPTIONS.map((cr) => (
+              <option key={cr} value={cr}>CR {cr}</option>
+            ))}
+          </Select>
+          <Select value={sourceFilter} onChange={(e) => setSourceFilter(e.target.value)} aria-label="Source" className="text-sm flex-1">
+            <option value="">All sources</option>
+            {FILTER_SCOPES.map((k) => <option key={k} value={k}>{SPELL_SCOPE_LABELS[k]}</option>)}
+            <ImportedSourceOptions sources={importedSources} />
+          </Select>
+        </div>
+        {/* Only meaningful when the campaign has a system to match. */}
+        {campaignSystem && (
+          <Select
+            aria-label="Game system filter"
+            value={matchGameSystem ? 'campaign' : 'all'}
+            onChange={(e) => setMatchGameSystem(e.target.value === 'campaign')}
+            className="text-sm"
+          >
+            <option value="campaign">
+              {GAME_SYSTEM_SHORT_LABELS[campaignSystem]} only (this campaign)
+            </option>
+            <option value="all">All game systems</option>
+          </Select>
         )}
 
         {/* Action buttons: equal columns across the panel, as the Markdown import under them is. */}
@@ -636,7 +609,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
                 Showing {GAME_SYSTEM_SHORT_LABELS[campaignSystem]} creatures only.{' '}
                 <button
                   type="button"
-                  onClick={() => { setMatchGameSystem(false); setShowFilters(true); }}
+                  onClick={() => setMatchGameSystem(false)}
                   className="underline hover:text-brand-ink"
                 >
                   Show all game systems

@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-05.
 import { describe, it, expect } from 'vitest';
 import {
-  creatureLine, creatureSource, CR_WORDS, itemLine, itemSource, itemSymbol, itemType, rangeInBrief, RARITY_WORDS, SCHOOL_WORDS, spellLine,
+  creatureLine, creatureSource, CR_WORDS, importedSourceOptions, itemLine, itemSource, itemSymbol, itemType, rangeInBrief, RARITY_WORDS, SCHOOL_WORDS, spellLine,
   spellSource, spellSymbol, spellType, tokenLine,
 } from '../libraryRowContent';
 import type { CreatureTemplate, NpcStatBlock } from '@/types';
@@ -104,5 +104,19 @@ describe("a Library row's symbol", () => {
     for (const src of [...spells, ...items]) expect(src).toBeTruthy();
     expect(itemSymbol('ring', 'rare').ring).toBe(itemType('rare').color);
     expect(spellSymbol('necromancy').ring).toBe(spellType('necromancy')?.color);
+  });
+});
+
+describe("a Library tab's source filter", () => {
+  it('lists each import once, by its tag as the source pill shows it, in order', () => {
+    expect(importedSourceOptions(['custom:xgte', 'srd', 'custom', 'custom:phb', 'custom:xgte', 'custom:grimoire-2'])).toEqual([
+      { value: 'custom:grimoire-2', label: 'GRIMOIRE-2' },
+      { value: 'custom:phb', label: 'PHB' },
+      { value: 'custom:xgte', label: 'XGTE' },
+    ]);
+  });
+
+  it('lists nothing without an import', () => {
+    expect(importedSourceOptions(['srd', 'custom'])).toEqual([]);
   });
 });

@@ -24,9 +24,9 @@ import { Input, Select } from '@/components/ui/Input';
 import CheckChip from '@/components/ui/CheckChip';
 import NoticeText from '@/components/common/NoticeText';
 import { SRD_ATTRIBUTION, SRD_MODIFIED } from '@/constants/gameContentNotices';
-import { SPELL_SCOPE_LABELS, areaInWords, levelInWords, spellScope, type SpellScopeName } from '@/utils/spells';
+import { FILTER_SCOPES, SPELL_SCOPE_LABELS, areaInWords, levelInWords, spellScope } from '@/utils/spells';
 import { LEVEL_WORDS, SCHOOL_WORDS, spellLine, spellSource, spellSymbol, spellType } from '@/utils/libraryRowContent';
-import LibraryRow, { useLibraryColumns } from './LibraryRow';
+import LibraryRow, { ImportedSourceOptions, useLibraryColumns } from './LibraryRow';
 import { SymbolDisc } from './TokenSymbol';
 import SpellMarkdownImport from './SpellMarkdownImport';
 import type { SpellInput, SpellSummary } from '@/types/spells';
@@ -100,7 +100,8 @@ function SpellLibraryContent() {
 
   const [search, setSearch] = useState('');
   const [level, setLevel] = useState('');
-  const [source, setSource] = useState<SpellScopeName | ''>('');
+  /** A scope (SpellScopeName), an import's source as stored, or '' for all. */
+  const [source, setSource] = useState('');
   const [openId, setOpenId] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [deleteArmed, setDeleteArmed] = useState<string | null>(null);
@@ -124,7 +125,7 @@ function SpellLibraryContent() {
     return spells.filter((s) =>
       (!wanted || s.name.toLowerCase().includes(wanted))
       && (level === '' || s.level === Number(level))
-      && (source === '' || spellScope(s) === source));
+      && (source === '' || spellScope(s) === source || s.source === source));
   }, [spells, search, level, source]);
   const mayListSrd = spells.some((s) => s.source === 'srd') || (status.data?.srdCount ?? 0) > 0;
 
@@ -212,9 +213,10 @@ function SpellLibraryContent() {
                 <option value="">All levels</option>
                 {LEVELS.map((l) => <option key={l} value={l}>{levelInWords(l)}</option>)}
               </Select>
-              <Select aria-label="Source" value={source} onChange={(e) => setSource(e.target.value as SpellScopeName | '')} className="text-sm flex-1">
+              <Select aria-label="Source" value={source} onChange={(e) => setSource(e.target.value)} className="text-sm flex-1">
                 <option value="">All sources</option>
-                {(Object.keys(SPELL_SCOPE_LABELS) as SpellScopeName[]).map((k) => <option key={k} value={k}>{SPELL_SCOPE_LABELS[k]}</option>)}
+                {FILTER_SCOPES.map((k) => <option key={k} value={k}>{SPELL_SCOPE_LABELS[k]}</option>)}
+                <ImportedSourceOptions sources={spells.map((s) => s.source)} />
               </Select>
             </div>
             <div className="grid grid-flow-col auto-cols-fr gap-2">

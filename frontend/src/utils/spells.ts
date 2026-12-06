@@ -30,6 +30,9 @@ export const SPELL_SCOPE_LABELS: Record<SpellScopeName, string> = {
   srd: 'SRD 5.1',
 };
 
+/** A Library source filter's scopes before its imports (LibraryRow's ImportedSourceOptions), on Spells and Creatures. */
+export const FILTER_SCOPES: SpellScopeName[] = ['campaign', 'instance', 'srd'];
+
 const PRECEDENCE: Record<SpellScopeName, number> = { campaign: 0, instance: 1, imported: 2, srd: 3 };
 
 type Resolvable = Pick<SpellSummary, 'name' | 'source' | 'campaignId'> & Partial<Pick<SpellSummary, 'area' | 'element'>>;

@@ -1,0 +1,135 @@
+/**
+ * The Library's filters, the same on every tab: the tab's own value (level,
+ * CR, rarity) and the source side by side, the source listing each import's
+ * tag under Imported. Creatures ask the server for the imports, as the list
+ * comes a page at a time; Spells and Items read them off the list.
+ */
+
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import CreatureLibrary from '../CreatureLibrary';
+import SpellLibrary from '../SpellLibrary';
+import ItemLibrary from '../ItemLibrary';
+import type { SpellSummary } from '@/types/spells';
+import type { ItemSummary } from '@/types/items';
+
+vi.mock('@/contexts/CampaignContext', () => ({
+  useCampaign: () => ({ campaign: { id: 'campaign-1', gameSystem: 'FIFTH_EDITION' }, userRole: 'GM', currentMap: null, viewedMap: null }),
+}));
+vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ socket: null }) }));
+vi.mock('@/components/assets/AssetPicker', () => ({ default: () => null }));
+
+const api = vi.hoisted(() => ({
+  listCreatures: vi.fn(),
+  getSeedStatus: vi.fn(),
+  listCreatureFavorites: vi.fn(),
+  listCampaignSpells: vi.fn(),
+  getSpellSeedStatus: vi.fn(),
+  listCampaignItems: vi.fn(),
+}));
+vi.mock('@/services/api', () => ({ api, default: api }));
+
+const withQueries = (ui: React.ReactElement) =>
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>);
+
+/** A select's entries as "group/label", in order. */
+const entries = (select: HTMLElement) =>
+  within(select).getAllByRole('option').map((o) => (o.parentElement?.tagName === 'OPTGROUP' ? `${(o.parentElement as HTMLOptGroupElement).label}/` : '') + o.textContent);
+
+const SOURCE_ENTRIES = ['All sources', 'Campaign', 'Server', 'SRD 5.1', 'Imported/All imported', 'Imported/GRIMOIRE', 'Imported/XGTE'];
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  api.getSeedStatus.mockResolvedValue({ srdCount: 0, customCount: 0, seedInProgress: false, canSeed: false });
+  api.listCreatureFavorites.mockResolvedValue({ favoriteIds: [], creatures: [] });
+  api.getSpellSeedStatus.mockResolvedValue({ srdCount: 0, seedInProgress: false, canSeed: false });
+});
+
+describe('Library › Creatures filters', () => {
+  it('shows CR and source side by side, not behind a Filters toggle, the source with every import the server names', async () => {
+    api.listCreatures.mockResolvedValue({ creatures: [], total: 0, importedSources: ['custom:xgte', 'custom:grimoire'] });
+    render(<CreatureLibrary isOpen onClose={() => {}} />);
+
+    const source = await screen.findByRole('combobox', { name: 'Source' });
+    await waitFor(() => expect(entries(source)).toEqual(SOURCE_ENTRIES));
+    const cr = screen.getByRole('combobox', { name: 'Challenge rating' });
+    expect(entries(cr).slice(0, 3)).toEqual(['All CRs', 'CR 0', 'CR 1/8']);
+    expect(cr.parentElement?.parentElement).toBe(source.parentElement?.parentElement);
+    expect(screen.queryByRole('button', { name: 'Filters' })).not.toBeInTheDocument();
+  });
+
+  it("asks the server for one import's creatures, and for every import's", async () => {
+    api.listCreatures.mockResolvedValue({ creatures: [], total: 0, importedSources: ['custom:xgte'] });
+    render(<CreatureLibrary isOpen onClose={() => {}} />);
+    const source = await screen.findByRole('combobox', { name: 'Source' });
+    await waitFor(() => expect(entries(source)).toContain('Imported/XGTE'));
+
+    await userEvent.selectOptions(source, 'custom:xgte');
+    await waitFor(() => expect(api.listCreatures).toHaveBeenLastCalledWith('campaign-1', expect.objectContaining({ source: 'custom:xgte' })));
+    await userEvent.selectOptions(source, 'imported');
+    await waitFor(() => expect(api.listCreatures).toHaveBeenLastCalledWith('campaign-1', expect.objectContaining({ source: 'imported' })));
+  });
+});
+
+function spell(over: Partial<SpellSummary>): SpellSummary {
+  return {
+    id: 's1', name: 'Ember Rain', source: 'custom', gameSystem: null, campaignId: 'campaign-1', level: 2, school: null,
+    castingTime: null, range: null, components: null, duration: null, concentration: false, ritual: false,
+    area: null, element: 'none', updatedAt: '2026-12-01T00:00:00.000Z', ...over,
+  };
+}
+
+describe('Library › Spells filters', () => {
+  it("lists each import's tag under Imported and shows only that import's spells", async () => {
+    api.listCampaignSpells.mockResolvedValue([
+      spell({}),
+      spell({ id: 's2', name: 'Thorn Lattice', source: 'custom:xgte', campaignId: null }),
+      spell({ id: 's3', name: 'Hollow Echo', source: 'custom:grimoire', campaignId: null }),
+    ]);
+    withQueries(<SpellLibrary isOpen onClose={() => {}} />);
+    expect(await screen.findByText('Hollow Echo')).toBeInTheDocument();
+
+    const source = screen.getByRole('combobox', { name: 'Source' });
+    expect(entries(source)).toEqual(SOURCE_ENTRIES);
+    await userEvent.selectOptions(source, 'custom:xgte');
+    expect(screen.getByText('Thorn Lattice')).toBeInTheDocument();
+    expect(screen.queryByText('Hollow Echo')).not.toBeInTheDocument();
+    expect(screen.queryByText('Ember Rain')).not.toBeInTheDocument();
+
+    await userEvent.selectOptions(source, 'imported');
+    expect(screen.getByText('Hollow Echo')).toBeInTheDocument();
+    expect(screen.queryByText('Ember Rain')).not.toBeInTheDocument();
+  });
+});
+
+function item(over: Partial<ItemSummary>): ItemSummary {
+  return {
+    id: 'i1', name: 'Tin Whistle', source: 'custom', gameSystem: null, campaignId: null, kind: 'gear', subtype: null,
+    rarity: null, requiresAttunement: false, attunementNote: null, costCp: 20, weightLb: 0.5, damage: null, properties: [],
+    armorClass: null, strengthReq: null, stealthDisadvantage: false, hidden: false, baseItemId: null,
+    updatedAt: '2026-12-01T00:00:00.000Z', ...over,
+  };
+}
+
+describe('Library › Items filters', () => {
+  it('puts rarity first and the source second, as Spells and Creatures do, the source keeping its own entries and listing each import', async () => {
+    api.listCampaignItems.mockResolvedValue([
+      item({}),
+      item({ id: 'i2', name: 'Moonwater Flask', source: 'custom:vault' }),
+      item({ id: 'o2', name: 'Moonwater Flask', source: 'custom:vault', campaignId: 'campaign-1', baseItemId: 'i2' }),
+    ]);
+    withQueries(<ItemLibrary isOpen onClose={() => {}} />);
+    expect(await screen.findByText('Tin Whistle')).toBeInTheDocument();
+
+    const [first, second] = screen.getAllByRole('combobox');
+    expect(first).toHaveAccessibleName('Rarity');
+    expect(second).toHaveAccessibleName('Source');
+    expect(entries(second)).toEqual(['All sources', 'Campaign’s own', 'Changed here', 'Server’s', 'Hidden', 'Imported/All imported', 'Imported/VAULT']);
+
+    await userEvent.selectOptions(second, 'custom:vault');
+    expect(screen.getAllByText('Moonwater Flask')).toHaveLength(2);
+    expect(screen.queryByText('Tin Whistle')).not.toBeInTheDocument();
+  });
+});

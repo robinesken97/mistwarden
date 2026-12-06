@@ -368,6 +368,54 @@ describe('Creature template routes', () => {
     });
   });
 
+  describe('GET / — source filter', () => {
+    // The Library's source filter: the campaign's own, the server's, every
+    // import or one import's tag, as each row's source pill names it.
+    let ids: string[] = [];
+    const tagA = `custom:srctest-a-${Date.now()}`;
+    const tagB = `custom:srctest-b-${Date.now()}`;
+
+    beforeAll(async () => {
+      const made = await Promise.all([
+        { name: 'Source Test Own', source: 'custom', campaignId },
+        { name: 'Source Test Server', source: 'custom', campaignId: null },
+        { name: 'Source Test Srd', source: 'srd', campaignId: null },
+        { name: 'Source Test Import A', source: tagA, campaignId: null },
+        { name: 'Source Test Import B', source: tagB, campaignId: null },
+      ].map((data) => prisma.creatureTemplate.create({ data: { ...data, statBlock: commonerStatBlock } })));
+      ids = made.map((c) => c.id);
+    });
+
+    afterAll(async () => {
+      await prisma.creatureTemplate.deleteMany({ where: { id: { in: ids } } });
+    });
+
+    async function list(source: string) {
+      const res = await gmAgent.get(`/api/campaigns/${campaignId}/creatures`).query({ limit: 100, search: 'Source Test ', source });
+      expect(res.status).toBe(200);
+      return res.body as { creatures: Array<{ name: string }>; importedSources: string[] };
+    }
+    const names = async (source: string) => (await list(source)).creatures.map((c) => c.name).sort();
+
+    it('lists the campaign\'s own, the server\'s, every import and one import', async () => {
+      expect(await names('campaign')).toEqual(['Source Test Own']);
+      expect(await names('instance')).toEqual(['Source Test Server']);
+      expect(await names('imported')).toEqual(['Source Test Import A', 'Source Test Import B']);
+      expect(await names(tagB)).toEqual(['Source Test Import B']);
+    });
+
+    it('keeps the stored values working, as the MCP tools send them', async () => {
+      expect(await names('srd')).toEqual(['Source Test Srd']);
+      expect(await names('custom')).toEqual(['Source Test Own', 'Source Test Server']);
+    });
+
+    it('names every import\'s source whatever the page, search or filter', async () => {
+      const { importedSources } = await list('campaign');
+      expect(importedSources).toEqual(expect.arrayContaining([tagA, tagB]));
+      expect(importedSources.every((s) => s.startsWith('custom:'))).toBe(true);
+    });
+  });
+
   describe('SRD creatures stay read-only', () => {
     let srdId: string;
 

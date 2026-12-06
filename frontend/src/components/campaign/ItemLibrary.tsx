@@ -28,7 +28,7 @@ import SlideOver, { SlideOverHeader } from '@/components/ui/SlideOver';
 import { Button, CheckChip, Field, Modal } from '@/components/ui';
 import { Input, Select, Textarea } from '@/components/ui/Input';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
-import LibraryRow, { useLibraryColumns } from './LibraryRow';
+import LibraryRow, { ImportedSourceOptions, useLibraryColumns } from './LibraryRow';
 import { SymbolDisc } from './TokenSymbol';
 import { itemLine, itemSource, itemSymbol, itemType, KIND_WORDS, RARITY_WORDS } from '@/utils/libraryRowContent';
 import { ITEM_KINDS, ITEM_RARITIES, type ItemInput, type ItemSummary } from '@/types/items';
@@ -98,7 +98,7 @@ function ItemLibraryContent() {
     const wanted = search.trim().toLowerCase();
     return items.filter((i) =>
       (!wanted || i.name.toLowerCase().includes(wanted))
-      && (origin === '' || (origin === 'hidden' ? i.hidden : itemOrigin(i) === origin))
+      && (origin === '' || (origin === 'hidden' ? i.hidden : origin === 'imported' ? i.source.startsWith('custom:') : itemOrigin(i) === origin || i.source === origin))
       && (rarity === '' || (rarity === MUNDANE ? i.rarity === null : i.rarity === rarity)));
   }, [items, search, origin, rarity]);
 
@@ -175,13 +175,15 @@ function ItemLibraryContent() {
           <Input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search items..." aria-label="Search items" className="pl-10 text-sm" />
         </div>
         <div className="flex gap-2">
-          <Select aria-label="Source" value={origin} onChange={(e) => setOrigin(e.target.value)} className="text-sm flex-1">
-            {ORIGIN_FILTERS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </Select>
           <Select aria-label="Rarity" value={rarity} onChange={(e) => setRarity(e.target.value)} className="text-sm flex-1">
             <option value="">All rarities</option>
             <option value={MUNDANE}>Mundane</option>
             {rarities.map((r) => <option key={r} value={r}>{capital(r)}</option>)}
+          </Select>
+          <Select aria-label="Source" value={origin} onChange={(e) => setOrigin(e.target.value)} className="text-sm flex-1">
+            {ORIGIN_FILTERS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            {/* An import's items: its server items and the campaign's changed versions of them. */}
+            <ImportedSourceOptions sources={items.map((i) => i.source)} />
           </Select>
         </div>
         <button type="button" className={PANEL_ACTION} onClick={() => void edit(null)}>

@@ -81,7 +81,8 @@ describe('an imported spell', () => {
     api.getSpellSeedStatus.mockResolvedValue({ srdCount: 0, seedInProgress: false, canSeed: true });
     api.getCampaignSpell.mockResolvedValue({ ...imported, description: 'Frost bursts.', createdById: null, createdAt: '', updatedAt: '' });
     renderLibrary();
-    expect(await screen.findByText('HOMEBREW')).toBeInTheDocument();
+    // The row's source pill (the source filter lists the tag too).
+    expect(await screen.findByText('HOMEBREW', { selector: '.library-row-source' })).toBeInTheDocument();
     await userEvent.click(screen.getByText('Frost Bloom'));
     expect(await screen.findByText('Frost bursts.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Edit/ })).not.toBeInTheDocument();

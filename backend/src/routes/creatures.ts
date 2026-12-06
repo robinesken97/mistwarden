@@ -12,6 +12,7 @@ import { requireAuth } from '../middleware/auth';
 import { prisma } from '../config/database';
 import type { Prisma } from '@prisma/client';
 import { seedSrdCreatures, getSrdSeedStatus, SeedSourceError } from '../services/creatureSeed';
+import { IMPORT_SOURCE_PREFIX } from '../services/creatureImport';
 import { normalizeAssetUrl } from '../utils/asset-urls';
 import { canReferenceAsset, isTokenPicture } from '../services/permissions';
 import { CreateCreatureSchema, UpdateCreatureSchema } from '../validators/creatures';
@@ -153,14 +154,24 @@ router.get('/', campaignGM, async (req: AuthenticatedRequest, res: Response) => 
       // Matched as typed: a % or _ in it is not a wildcard.
       where.name = { contains: escapeLikePattern(search), mode: 'insensitive' };
     }
-    if (source) {
+    // The Library's source filter, as its rows name the source (libraryRowContent.ts
+    // creatureSource): the campaign's own, the server's, every import; else one source as stored.
+    if (source === 'campaign') {
+      where.campaignId = campaignId;
+    } else if (source === 'instance') {
+      where.campaignId = null;
+      where.NOT = [{ source: 'srd' }, { source: { startsWith: IMPORT_SOURCE_PREFIX } }];
+    } else if (source === 'imported') {
+      where.campaignId = null;
+      where.source = { startsWith: IMPORT_SOURCE_PREFIX };
+    } else if (source) {
       where.source = source;
     }
     if (cr) {
       where.challengeRating = cr;
     }
 
-    const [templates, total] = await Promise.all([
+    const [templates, total, imported] = await Promise.all([
       prisma.creatureTemplate.findMany({
         where,
         // Same names together, the campaign's own first, then imported
@@ -171,11 +182,19 @@ router.get('/', campaignGM, async (req: AuthenticatedRequest, res: Response) => 
         skip,
       }),
       prisma.creatureTemplate.count({ where }),
+      // Every import's source this campaign may list, whatever the page, search or filter: the filter's entries.
+      prisma.creatureTemplate.findMany({
+        where: { AND: [...scopes, { campaignId: null, source: { startsWith: IMPORT_SOURCE_PREFIX } }] },
+        distinct: ['source'],
+        select: { source: true },
+        orderBy: { source: 'asc' },
+      }),
     ]);
 
     return res.json({
       creatures: templates,
       total,
+      importedSources: imported.map((c) => c.source),
       limit: take,
       offset: skip,
     });

@@ -16,7 +16,7 @@
 // ============================================
 
 import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react';
-import type { RowLine, RowSource, RowType } from '@/utils/libraryRowContent';
+import { importedSourceOptions, type RowLine, type RowSource, type RowType } from '@/utils/libraryRowContent';
 import { cn } from '@/utils/cn';
 
 const LINE_2 = 'library-row-l2 text-[12.5px] leading-[18px]';
@@ -52,6 +52,16 @@ export default function LibraryRow({ symbol, name, source, type, line, expanded,
       </button>
       {children}
     </li>
+  );
+}
+
+/** A tab's source filter, its imports: all of them (`imported`), then each import's tag. */
+export function ImportedSourceOptions({ sources }: { sources: Iterable<string> }) {
+  return (
+    <optgroup label="Imported">
+      <option value="imported">All imported</option>
+      {importedSourceOptions(sources).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+    </optgroup>
   );
 }
 

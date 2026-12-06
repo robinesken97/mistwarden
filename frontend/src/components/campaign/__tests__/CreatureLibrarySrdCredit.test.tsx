@@ -9,7 +9,6 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
 import CreatureLibrary from '../CreatureLibrary';
 import type { CreatureTemplate } from '@/types';
 import { SRD_ATTRIBUTION, SRD_MODIFIED } from '@/constants/gameContentNotices';
@@ -112,7 +111,6 @@ describe('the SRD credit in the Creature Library', () => {
     api.listCreatures.mockResolvedValue({ creatures: [], total: 0 });
     api.getSeedStatus.mockResolvedValue({ srdCount: 320, customCount: 0, seedInProgress: false, canSeed: false });
     render(<CreatureLibrary isOpen onClose={() => {}} />);
-    await userEvent.click(await screen.findByRole('button', { name: 'Filters' }));
 
     expect(await screen.findByRole('option', { name: 'SRD 5.1' })).toHaveValue('srd');
     expect(screen.queryByRole('option', { name: /Official/ })).not.toBeInTheDocument();
