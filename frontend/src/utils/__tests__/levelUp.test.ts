@@ -11,6 +11,7 @@ import {
   ASI_FEATURE, applyLevelUp, casterLevel, featureText, levelUp, prepareLevelUp, sheetChanges, spellSlotsFor, undoLastLevelUp,
   type CasterKind, type ClassProgression, type LevelUpChoices, type LibraryClass, type LibrarySubclass,
 } from '../levelUp';
+import { sheetFormValues } from '../sheetForm/sheetFormFields';
 
 function progression(hitDie: number, casterKind: CasterKind, subclassLevel: number, features: Record<number, string[]>, extra: Partial<ClassProgression> = {}): ClassProgression {
   return {
@@ -200,6 +201,8 @@ describe('levelUp', () => {
     // The new proficiency bonus reaches the stored totals: Intelligence save 3 + 3.
     expect(after.savingThrows?.intelligence.bonus).toBe(6);
     expect(after.spellcasting?.spellSaveDC).toBeUndefined();
+    // The form PDF prints the classes' own levels, not the total after them.
+    expect(sheetFormValues(after).text.ClassLevel).toBe('Fighter 4 / Wizard 1');
   });
 
   it('reads a class text that names no library class as the class levelled, never as a second class', () => {
