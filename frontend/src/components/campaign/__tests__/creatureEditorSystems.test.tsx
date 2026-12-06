@@ -112,7 +112,7 @@ describe('the Creature Library\'s form', () => {
   it('offers a Horror d100 creature its characteristics and typed skills, and no rating', async () => {
     campaign.gameSystem = 'HORROR_D100';
     render(<CreatureLibrary isOpen onClose={() => {}} />);
-    await userEvent.click(await screen.findByRole('button', { name: /Create Custom/ }));
+    await userEvent.click(await screen.findByRole('button', { name: 'New creature' }));
 
     expect(screen.queryByLabelText('CR')).toBeNull();
     expect(screen.getByText('POW')).toBeTruthy();
@@ -121,7 +121,7 @@ describe('the Creature Library\'s form', () => {
 
   it('still offers 5E its Challenge Rating', async () => {
     render(<CreatureLibrary isOpen onClose={() => {}} />);
-    await userEvent.click(await screen.findByRole('button', { name: /Create Custom/ }));
+    await userEvent.click(await screen.findByRole('button', { name: 'New creature' }));
     expect(screen.getByLabelText('CR')).toBeTruthy();
   });
 });
@@ -143,7 +143,7 @@ describe('the score boxes', () => {
   it('leave room for four digits in the Creature Library\'s form', async () => {
     campaign.gameSystem = 'HORROR_D100';
     render(<CreatureLibrary isOpen onClose={() => {}} />);
-    await userEvent.click(await screen.findByRole('button', { name: /Create Custom/ }));
+    await userEvent.click(await screen.findByRole('button', { name: 'New creature' }));
     for (const name of scores) roomForFourDigits(screen.getByRole('spinbutton', { name }));
   });
 });
@@ -173,7 +173,7 @@ describe('Horror d100 numbers', () => {
   it('lets the Creature Library\'s form save STR 60 and a skill of 55', async () => {
     campaign.gameSystem = 'HORROR_D100';
     render(<CreatureLibrary isOpen onClose={() => {}} />);
-    await userEvent.click(await screen.findByRole('button', { name: /Create Custom/ }));
+    await userEvent.click(await screen.findByRole('button', { name: 'New creature' }));
     await userEvent.type(screen.getByPlaceholderText('e.g. Hobgoblin'), 'Mire Lurker');
     fireEvent.change(screen.getByRole('spinbutton', { name: 'STR' }), { target: { value: '60' } });
     await userEvent.type(screen.getByRole('textbox', { name: 'New skill' }), 'Lurk in Mud{Enter}');
@@ -190,7 +190,7 @@ describe('Horror d100 numbers', () => {
   it('offers the score boxes the bounds the server keeps, in each system', async () => {
     campaign.gameSystem = 'HORROR_D100';
     const { unmount } = render(<CreatureLibrary isOpen onClose={() => {}} />);
-    await userEvent.click(await screen.findByRole('button', { name: /Create Custom/ }));
+    await userEvent.click(await screen.findByRole('button', { name: 'New creature' }));
     expect(screen.getByRole('spinbutton', { name: 'POW' }).getAttribute('max')).toBe(String(STAT_BLOCK_LIMITS.maxHorrorD100Characteristic));
     // The highest rating a character's sheet takes too.
     expect(STAT_BLOCK_LIMITS.maxHorrorD100Characteristic).toBe(999);
@@ -198,7 +198,7 @@ describe('Horror d100 numbers', () => {
 
     campaign.gameSystem = 'FIFTH_EDITION';
     render(<CreatureLibrary isOpen onClose={() => {}} />);
-    await userEvent.click(await screen.findByRole('button', { name: /Create Custom/ }));
+    await userEvent.click(await screen.findByRole('button', { name: 'New creature' }));
     expect(screen.getByRole('spinbutton', { name: 'WIS' }).getAttribute('max')).toBe('30');
   });
 
@@ -276,7 +276,7 @@ describe('a typed score', () => {
   async function openForm(system: string) {
     campaign.gameSystem = system;
     render(<CreatureLibrary isOpen onClose={() => {}} />);
-    await userEvent.click(await screen.findByRole('button', { name: /Create Custom/ }));
+    await userEvent.click(await screen.findByRole('button', { name: 'New creature' }));
     await userEvent.type(screen.getByPlaceholderText('e.g. Hobgoblin'), 'Mire Lurker');
   }
 

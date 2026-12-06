@@ -22,6 +22,7 @@ import {
   Search,
   Loader2,
   BookOpen,
+  FileText,
   Skull,
   Plus,
   Copy,
@@ -55,6 +56,8 @@ import { ABILITY_KEYS, CHALLENGE_RATINGS, type AbilityKey } from '@/utils/rules/
 import { GAME_SYSTEM_SHORT_LABELS, isGameSystem, playedGameSystem } from '@/constants/game-systems';
 import Button from '@/components/ui/Button';
 import SlideOver, { SlideOverHeader } from '@/components/ui/SlideOver';
+import { LibraryActions, LibraryScroll } from './LibraryScroll';
+import type { MenuAction } from '@/components/ui/menu';
 import { Input, Select } from '@/components/ui/Input';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import NoticeText from '@/components/common/NoticeText';
@@ -164,6 +167,10 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
   // Kept apart from `error`, which every list load clears, so a failed
   // import's reason stays up when the list loads again.
   const [seedError, setSeedError] = useState<string | null>(null);
+
+  /** The Markdown import, opened from the "+" at the top of the list. */
+  const [showImport, setShowImport] = useState(false);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
 
   const searchTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   // The search the list last loaded with. Opening the library loads the list
@@ -410,6 +417,13 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
 
   const hasMore = creatures.length < total;
 
+  // The search row's import: an administrator's. The SRD import's label
+  // names the system it seeds, whatever the campaign's.
+  const imports: MenuAction[] = [
+    ...(srdCount === 0 && canSeed ? [{ kind: 'command' as const, id: 'srd', label: `Import ${SRD_SYSTEM_LABEL} SRD`, icon: BookOpen, run: () => void handleSeedSrd(), busy: { active: isSeeding, label: 'Seeding...' } }] : []),
+    ...(canSeed ? [{ kind: 'command' as const, id: 'markdown', label: 'Import from Markdown', icon: FileText, run: () => { setShowImport(true); scrollRef.current?.scrollTo({ top: 0 }); } }] : []),
+  ];
+
   // The SRD 5.1 is credited wherever its material may be shown: an SRD
   // creature in the list or under Favorites, or a custom one on an instance
   // that holds SRD creatures, as a copy of one is custom and nothing on it
@@ -452,7 +466,16 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
           </div>
           {/* No CR to sort by in a system without ratings. */}
           {creatureModel(campaignSystem) !== 'printed' && <LibrarySortButton sort={sort} onNext={nextSort} value="CR" />}
+          {/* An empty form, in place of a creature's edit form that a wide screen may show under the list. */}
+          <LibraryActions
+            add={{ label: 'New creature', buttonRef: formCreateButtonRef, run: (button) => { setEditingCreature(null); setShowCreateForm(true); formOpened(button); } }}
+            imports={imports}
+          />
         </div>
+      </div>
+
+      <LibraryScroll ref={scrollRef}>
+      <div className="px-4 py-3 space-y-2">
 
         {/* Filters: CR and source side by side, as on Spells. Every game system's creatures, unfiltered. */}
         <div className="flex gap-2">
@@ -469,41 +492,13 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
           </Select>
         </div>
 
-        {/* Action buttons: equal columns across the panel, as the Markdown import under them is. */}
-        <div className="grid grid-flow-col auto-cols-fr gap-2">
-          {/* An empty form, in place of a creature's edit form that a wide
-              screen may show under the list, as New Template does. */}
-          <button
-            ref={formCreateButtonRef}
-            onClick={(e) => { setEditingCreature(null); setShowCreateForm(true); formOpened(e.currentTarget); }}
-            className="touch-target flex min-h-10 pointer-coarse:min-h-11 items-center justify-center gap-1 rounded-ui border border-moss-green/20 px-2 text-xs text-brand-ink hover:bg-moss-green/10 transition-colors"
-          >
-            <Plus className="w-3 h-3" /> Create Custom
-          </button>
-          {/* The label names the system it imports: this seeds the 5E
-              bestiary whatever the campaign's system, which was not
-              obvious from a bare "Import SRD Creatures". */}
-          {srdCount === 0 && canSeed && (
-            <button
-              onClick={handleSeedSrd}
-              disabled={isSeeding}
-              className="touch-target flex min-h-10 pointer-coarse:min-h-11 items-center justify-center gap-1 rounded-ui border border-moss-green/20 px-2 text-xs text-info-ink hover:bg-moss-green/10 transition-colors"
-            >
-              {isSeeding ? (
-                <><Loader2 className="w-3 h-3 animate-spin" /> Seeding...</>
-              ) : (
-                <><BookOpen className="w-3 h-3" /> Import {SRD_SYSTEM_LABEL} SRD</>
-              )}
-            </button>
-          )}
-        </div>
         {seedResult && (
           <div className="text-xs text-success-ink bg-success/10 rounded-sm px-2 py-1">
             {seedResult}
           </div>
         )}
         {/* An administrator's, as the SRD import is. */}
-        {canSeed && <CreatureMarkdownImport onChanged={() => fetchCreatures(true)} />}
+        {canSeed && showImport && <CreatureMarkdownImport open onChanged={() => fetchCreatures(true)} />}
       </div>
 
       {/* ── Error ── */}
@@ -567,7 +562,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
       )}
 
       {/* ── Creature List ── */}
-      <div className="flex-1 overflow-y-auto">
+      <div className="border-t border-moss-green/10">
         {isLoading && creatures.length === 0 ? (
           <div className="flex items-center justify-center py-12 text-stone-gray">
             <Loader2 className="w-5 h-5 animate-spin mr-2" />
@@ -654,6 +649,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
       {mayListSrdCreature && (
         <SrdCredit className="px-4 py-2 border-t border-moss-green/10" />
       )}
+      </LibraryScroll>
       </div>{/* the list */}
 
       {formAsStep && <BackToList onClick={closeForm} />}

@@ -18,7 +18,7 @@
 
 import { useEffect, useId, useMemo, useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { EyeOff, Eye, Gift, Pencil, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
+import { EyeOff, Eye, Gift, Pencil, RotateCcw, Search, Trash2 } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import api from '@/services/api';
 import { queryKeys, useCampaignItemsQuery } from '@/hooks/queries';
@@ -30,6 +30,7 @@ import { Input, Select, Textarea } from '@/components/ui/Input';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import LibraryRow, { ImportedSourceOptions, useLibraryColumns } from './LibraryRow';
 import { SymbolDisc } from './TokenSymbol';
+import { LibraryActions, LibraryScroll } from './LibraryScroll';
 import { itemLine, itemSource, itemSymbol, itemType, KIND_WORDS, RARITY_WORDS } from '@/utils/libraryRowContent';
 import { ITEM_KINDS, ITEM_RARITIES, type ItemInput, type ItemSummary } from '@/types/items';
 import { cn } from '@/utils/cn';
@@ -38,7 +39,6 @@ import { cn } from '@/utils/cn';
 const SHOWN_MAX = 200;
 const MUNDANE = 'mundane';
 const SMALL_ACTION = 'touch-target inline-flex items-center gap-1 text-xs text-brand-ink hover:underline transition-colors disabled:opacity-50';
-const PANEL_ACTION = 'touch-target flex min-h-10 pointer-coarse:min-h-11 w-full items-center justify-center gap-1 rounded-ui border border-moss-green/20 px-2 text-xs text-brand-ink hover:bg-moss-green/10 transition-colors';
 
 /** Where a listed item comes from: the server's, the campaign's version of one of them, or the campaign's own. */
 export type ItemOrigin = 'server' | 'changed' | 'campaign';
@@ -169,12 +169,22 @@ function ItemLibraryContent() {
     <>
       <SlideOverHeader title="Item Library" count={shown.length} countLabel={`${shown.length} item${shown.length === 1 ? '' : 's'}`} />
 
-      <div className="px-4 py-3 border-b border-moss-green/10 space-y-2">
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 w-[18px] h-[18px] text-stone-gray" aria-hidden="true" />
-          <Input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search items..." aria-label="Search items" className="pl-10 text-sm" />
-        </div>
+      <div className="px-4 py-3 border-b border-moss-green/10">
         <div className="flex gap-2">
+          <div className="relative flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 w-[18px] h-[18px] text-stone-gray" aria-hidden="true" />
+            <Input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search items..." aria-label="Search items" className="pl-10 text-sm" />
+          </div>
+          <LibraryActions add={{ label: 'New item', run: () => void edit(null) }} />
+        </div>
+      </div>
+
+      {message && (
+        <p role="status" className={cn('mx-4 mt-2 text-xs rounded-sm px-2 py-1', message.ok ? 'text-success-ink bg-success/10' : 'text-danger-ink bg-danger/10')}>{message.text}</p>
+      )}
+
+      <LibraryScroll>
+        <div className="flex gap-2 px-4 py-3">
           <Select aria-label="Rarity" value={rarity} onChange={(e) => setRarity(e.target.value)} className="text-sm flex-1">
             <option value="">All rarities</option>
             <option value={MUNDANE}>Mundane</option>
@@ -186,20 +196,12 @@ function ItemLibraryContent() {
             <ImportedSourceOptions sources={items.map((i) => i.source)} />
           </Select>
         </div>
-        <button type="button" className={PANEL_ACTION} onClick={() => void edit(null)}>
-          <Plus className="w-3 h-3" aria-hidden="true" /> New item
-        </button>
-      </div>
 
-      {message && (
-        <p role="status" className={cn('mx-4 mt-2 text-xs rounded-sm px-2 py-1', message.ok ? 'text-success-ink bg-success/10' : 'text-danger-ink bg-danger/10')}>{message.text}</p>
-      )}
-
-      <div ref={rowsRef} className="library-rows-typed library-rows-priced flex-1 overflow-y-auto">
+      <div ref={rowsRef} className="library-rows-typed library-rows-priced border-t border-moss-green/10">
         {itemsQuery.isLoading && <p className="px-4 py-6 text-sm text-stone-gray">Loading items...</p>}
         {itemsQuery.isError && <p className="px-4 py-6 text-sm text-danger-ink">{apiErrorMessage(itemsQuery.error) ?? 'Could not load the items.'}</p>}
         {itemsQuery.isSuccess && shown.length === 0 && (
-          <p className="px-4 py-6 text-sm text-stone-gray">{items.length === 0 ? 'No items yet. Add one of your own with New item.' : 'No items match.'}</p>
+          <p className="px-4 py-6 text-sm text-stone-gray">{items.length === 0 ? 'No items yet. Add one of your own with + (New item).' : 'No items match.'}</p>
         )}
         <ul>
           {shown.slice(0, SHOWN_MAX).map((i) => {
@@ -248,6 +250,7 @@ function ItemLibraryContent() {
           <p className="px-4 py-2 text-xs text-ink-muted">Showing {SHOWN_MAX} of {shown.length}. Search to narrow the list.</p>
         )}
       </div>
+      </LibraryScroll>
 
       {editing && <ItemForm editing={editing} onSave={save} onClose={() => setEditing(null)} />}
       {giving && campaignId && (

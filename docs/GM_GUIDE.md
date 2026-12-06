@@ -642,7 +642,7 @@ Choose **Library › Creatures** (on a phone **⋯ › Creatures**) to open the 
 
 ### SRD Creature Seeding
 
-The first time you open the Creature Library on a new server, it may be empty. An administrator clicks **Import 5E SRD** to fetch the full 5E SRD bestiary from Open5e. This is a one-time operation that populates the library with hundreds of ready-to-use creatures, for every campaign on the server.
+The first time you open the Creature Library on a new server, it may be empty. An administrator clicks the import button beside the search (**Import 5E SRD**) to fetch the full 5E SRD bestiary from Open5e. This is a one-time operation that populates the library with hundreds of ready-to-use creatures, for every campaign on the server.
 
 **Only an administrator can run the import**, because every campaign on the server shares what it adds. If you are a GM but not an administrator, the empty library says so instead of offering the button: ask your server's administrator to open the Creature Library in any campaign of theirs and import the creatures, and they appear in yours too.
 
@@ -654,7 +654,7 @@ The first time you open the Creature Library on a new server, it may be empty. A
 
 ### Importing Stat Blocks from Markdown
 
-An administrator can add creatures to every campaign's library from Markdown files of 5e-style stat blocks, such as your own homebrew notes. Open the Creature Library in any campaign and expand **Import from Markdown**:
+An administrator can add creatures to every campaign's library from Markdown files of 5e-style stat blocks, such as your own homebrew notes. Open the Creature Library in any campaign and choose **Import from Markdown** with the import button beside the search:
 
 1. Pick one or more `.md` files, give a **Source tag** (lower-case letters, digits and dashes, such as `homebrew`) and, if only part of a file holds checked stat blocks, the heading they are under in **Only under heading** (for example `## Checked Blocks`).
 2. Click **Dry run**. Nothing is stored; the report lists every block with its line: **Imported**, **Updated** (one of that tag and name is stored already), **Skipped** with the reason, or **Refused** with each reason, and the warnings for what a stat block has no place for. It also counts the file's **Armor Class** lines, one for each creature imported, updated or refused.
@@ -700,7 +700,7 @@ Click any creature in the library to expand its details, then click **Place on M
 
 ### Creating Custom Creatures
 
-Click **Create Custom** at the top of the Creature Library to create a custom creature template. On a screen narrower than 1,024 pixels, such as a phone or most tablets held upright, the form opens in place of the list, and **Back to the list** at its top, **Cancel** or saving takes you back to the list; on a wider screen it opens under the list. **Edit** on a custom creature opens the same form. Fill in:
+Click **+** (**New creature**) beside the search at the top of the Creature Library to create a custom creature template. On a screen narrower than 1,024 pixels, such as a phone or most tablets held upright, the form opens in place of the list, and **Back to the list** at its top, **Cancel** or saving takes you back to the list; on a wider screen it opens under the list. **Edit** on a custom creature opens the same form. Fill in:
 
 - **Name** — Required
 - **Stat Block** — The creature's combat stats (AC, speed, ability scores, attacks, etc.)
@@ -834,14 +834,14 @@ The Spell Library lists the spells a campaign can use, each with its level, scho
 
 Each row shows the spell's level (or **Cantrip**) and range (**Touch**, **Self** or so many ft), its school as a coloured pill, with a symbol for it; the rest shows when you open it. It holds four kinds of spell, each marked in the list by a source pill on the right, except the campaign's own:
 
-- **SRD 5.1** (pill **SRD**): the spells of the System Reference Document 5.1, which an administrator imports with **Import SRD spells**, once, for every campaign on the server. The server fetches them from Open5e and reads each spell's area from its own text (a "20-foot-radius sphere", a "line 100 feet long and 5 feet wide"). A spell whose text names no area clearly, such as one that only makes light, gets none; give a campaign spell of the same name an area if you want one. Running the import again adds no spell twice and brings the stored ones up to date. They cannot be edited.
+- **SRD 5.1** (pill **SRD**): the spells of the System Reference Document 5.1, which an administrator imports with **Import SRD spells** (the import button beside the search), once, for every campaign on the server. The server fetches them from Open5e and reads each spell's area from its own text (a "20-foot-radius sphere", a "line 100 feet long and 5 feet wide"). A spell whose text names no area clearly, such as one that only makes light, gets none; give a campaign spell of the same name an area if you want one. Running the import again adds no spell twice and brings the stored ones up to date. They cannot be edited.
 - **Server**: spells an administrator adds for every campaign on the server.
 - **Imported**, marked with its source tag in capitals: spells an administrator imports from Markdown files for every campaign on the server (see below). Players see everything of one but its description, which they are told is available to the GM, unless you turn on **Players may read imported spell texts** in **Campaign Settings** (off by default; it lets this campaign's players read it, and is kept in a campaign export); you and an administrator read it in full. They cannot be edited, only imported again, and no campaign export carries them.
-- **Campaign** (no pill): spells you add with **New spell**, for this campaign only. Open one in the list to **Edit** or **Delete** it. No other campaign sees them, and a campaign export carries them (the SRD's and the server's stay on the server).
+- **Campaign** (no pill): spells you add with **+** (**New spell**) beside the search, for this campaign only. Open one in the list to **Edit** or **Delete** it. No other campaign sees them, and a campaign export carries them (the SRD's and the server's stay on the server).
 
 Two spells may share a name. Where they do, the campaign's is the one a character sheet uses, then the server's, then an imported one, then the SRD's, so a campaign's own Fireball replaces the SRD's at your table. Where the one used has no area but one of the same name further down the list has (an imported spell whose text names none, beside the SRD's), **Place area** and **From spell…** place that one's area, and its look if the spell used has none.
 
-**Importing spells from Markdown.** An administrator can add spells to every campaign's library from Markdown files of 5e-style spells, such as your own homebrew notes. Open the Spell Library in any campaign and expand **Import from Markdown**:
+**Importing spells from Markdown.** An administrator can add spells to every campaign's library from Markdown files of 5e-style spells, such as your own homebrew notes. Open the Spell Library in any campaign and choose **Import from Markdown** with the import button beside the search:
 
 1. Pick one or more `.md` files and give a **Source tag** (lower-case letters, digits and dashes, such as `homebrew`).
 2. Click **Dry run**. Nothing is stored; the report lists every heading with its line: **Imported**, **Updated** (one of that tag and name is stored already), **Skipped** with the reason, or **Refused** with each reason, and warnings for what was not read. It also counts the file's **Casting Time** lines, one for each spell imported, updated or refused.
@@ -863,7 +863,7 @@ The Item Library holds the items of your campaign: the server's items (which an 
 Each item's row shows its kind and price (in its largest whole coin: **1,500 gp**, **15 sp**), its rarity as a coloured pill (**Mundane** for an ordinary item), and a symbol for its kind ringed in the rarity's colour; a server item carries a source pill after it, **Server** or the import's source tag in capitals, and your own items none. Open an item for its exact cost (in gp, sp and cp), weight and the rest, and *Changed here* for a server item you changed for this campaign or *Hidden from players* for one the players cannot see. Search by name, and filter by source or rarity. Open an item to read its description and act on it:
 
 - **Change for this campaign** (a server item): change its price, or anything else in the form, for this campaign alone; the server's item stays as it is. The item then shows *Changed here* when open, and **Reset to server's** drops your changes again. Saving without a change keeps nothing.
-- **Edit** and **Delete** (your own items), and **New item** above the list: name, type, rarity, value, weight, whether it needs attunement (and by whom), whether it is hidden, and a description.
+- **Edit** and **Delete** (your own items), and **+** (**New item**) beside the search: name, type, rarity, value, weight, whether it needs attunement (and by whom), whether it is hidden, and a description.
 - **Hide from players** and **Show to players**: a hidden item is shown only to you and to a player whose character holds it. Hiding a server item keeps a hidden version of it for this campaign.
 - **Give to character…**: pick a 5E character of the campaign and a quantity; the item is added to its inventory, or the row that already holds it gets more.
 
@@ -881,7 +881,7 @@ Choose **Library › Tokens › Templates** (on a phone **⋯ › Tokens › Tem
 
 There are two ways to create a template:
 
-1. **From the library** — Click **New Template** and fill in the form: name, image, type (NPC/player/object), disposition, display mode, size, HP, notes, and optional stat block. On a screen less than 1,024 pixels wide the form, and the one **Edit template** opens, take the list's place, as in the Creature Library: **Back to the list**, **Cancel** or saving takes you back.
+1. **From the library** — Click **+** (**New Template**) beside the search and fill in the form: name, image, type (NPC/player/object), disposition, display mode, size, HP, notes, and optional stat block. On a screen less than 1,024 pixels wide the form, and the one **Edit template** opens, take the list's place, as in the Creature Library: **Back to the list**, **Cancel** or saving takes you back.
 2. **From the map** — Right-click any token on the map and select **Save as Template**. This captures the token's current image, type, disposition, display mode, size, HP, notes, and stat block.
 
 **Max HP** is the template's hit points. **Show HP Bar** only decides whether players see them, so a monster can have hit points with its bar hidden. Leave Max HP empty for something that has no hit points, such as a chest.

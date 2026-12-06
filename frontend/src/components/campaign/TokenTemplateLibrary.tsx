@@ -12,7 +12,6 @@ import {
   Search,
   Loader2,
   Stamp,
-  Plus,
   Pencil,
   Trash2,
   MapPin,
@@ -33,6 +32,7 @@ import type { TokenDisplayMode } from '@/types';
 import StatBlockEditor from './npc-stat-blocks/StatBlockEditor';
 import Button from '@/components/ui/Button';
 import SlideOver, { SlideOverHeader } from '@/components/ui/SlideOver';
+import { LibraryActions, LibraryScroll } from './LibraryScroll';
 import { Input, Select } from '@/components/ui/Input';
 import CheckChip from '@/components/ui/CheckChip';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
@@ -264,20 +264,25 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
           `contents`, and by the attribute, for assistive technology */}
       <div hidden={formAsStep} className={formAsStep ? 'hidden' : 'contents'}>
       {/* Search & Filters */}
-      <div className="px-4 py-3 border-b border-moss-green/10 space-y-2">
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 z-10 -translate-y-1/2 w-4 h-4 text-stone-gray" aria-hidden="true" />
-          <Input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search templates..."
-            aria-label="Search templates"
-            className="pl-8 text-sm"
-          />
+      <div className="px-4 py-3 border-b border-moss-green/10">
+        <div className="flex gap-2">
+          <div className="relative flex-1">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 z-10 -translate-y-1/2 w-4 h-4 text-stone-gray" aria-hidden="true" />
+            <Input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search templates..."
+              aria-label="Search templates"
+              className="pl-8 text-sm"
+            />
+          </div>
+          <LibraryActions add={{ label: 'New Template', buttonRef: formCreateButtonRef, run: (button) => { setEditingTemplate(null); setShowForm(true); formOpened(button); } }} />
         </div>
+      </div>
 
-        <div className="flex gap-2 items-center">
+      <LibraryScroll>
+        <div className="px-4 py-3">
           <Select
             value={typeFilter}
             onChange={(e) => setTypeFilter(e.target.value)}
@@ -289,15 +294,7 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
             <option value="npc">NPCs</option>
             <option value="player">Players</option>
           </Select>
-          <button
-            ref={formCreateButtonRef}
-            onClick={(e) => { setEditingTemplate(null); setShowForm(true); formOpened(e.currentTarget); }}
-            className="touch-target flex items-center gap-1 text-xs text-brand-ink hover:underline transition-colors"
-          >
-            <Plus className="w-3 h-3" /> New Template
-          </button>
         </div>
-      </div>
 
       {/* Error */}
       {error && (
@@ -312,7 +309,7 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
       )}
 
       {/* Template List */}
-      <div className="flex-1 overflow-y-auto">
+      <div className="border-t border-moss-green/10">
         {isLoading && templates.length === 0 ? (
           <div className="flex items-center justify-center py-12 text-stone-gray">
             <Loader2 className="w-5 h-5 animate-spin mr-2" />
@@ -350,6 +347,7 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
           </div>
         )}
       </div>
+      </LibraryScroll>
       </div>{/* the list */}
 
       {formAsStep && <BackToList onClick={closeForm} />}

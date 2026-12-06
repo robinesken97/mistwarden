@@ -28,6 +28,7 @@ import { gmTokenControls } from '@/utils/gmTokenMenu';
 import { apiErrorMessage } from '@/utils/errors';
 import Button from '@/components/ui/Button';
 import SlideOver, { SlideOverHeader } from '@/components/ui/SlideOver';
+import { LibraryScroll } from './LibraryScroll';
 import { IconButton, SectionHeader, Select } from '@/components/ui';
 import AssetGrid from '@/components/assets/AssetGrid';
 import { ASSET_TILE_CHECK, ASSET_TILE_PICKED, assetTileClass } from '@/components/assets/assetTile';
@@ -390,7 +391,7 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
       <SlideOverHeader title="Token Manager" />
 
       {/* Body; its scroll padding keeps a focused field's ring in view at the edges. */}
-      <div className="min-h-0 flex-1 overflow-y-auto scroll-py-u8 p-u16 space-y-u24">
+      <LibraryScroll className="scroll-py-u8 p-u16 space-y-u24">
         {/* Error */}
         {error && (
           <div className="px-u16 py-u12 bg-danger/10 border border-danger/20 text-danger-ink text-sm rounded-ui">
@@ -945,7 +946,7 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
             </ul>
           )}
         </section>
-      </div>
+      </LibraryScroll>
     </SlideOver>
     <RemoveTokenDialog
       token={tokenToRemove}
