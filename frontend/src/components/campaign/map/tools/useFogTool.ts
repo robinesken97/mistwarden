@@ -9,6 +9,7 @@ import type { FogState } from '@/types/walls';
 import type { FogToolMode } from '@/components/campaign/GmFogControls';
 import { fogRectFromDrag, fogCellsInRect, fogCellsAlongStroke, fogCellsInPolygon, type FogRect } from '../fogSelection';
 import { fogOperationsForBox, cellsInParts, CELL_LIST_BYTES } from '../fogSends';
+import { fogChanges } from '../fogHistory';
 
 /** Mistwarden, 2026-11-27: what a fog drag makes, a box, a brush stroke or a lassoed shape. */
 export type FogShape = 'box' | 'brush' | 'lasso';
@@ -30,9 +31,11 @@ interface UseFogToolArgs {
   /** True while the right button pans the map under a GM tool (MapCanvas starts it). */
   rightPanActiveRef: RefObject<boolean>;
   markDirty: (...layers: MapLayer[]) => void;
+  /** Mistwarden: one gesture's squares it changed on this screen, for the fog undo (map/fogHistory.ts). */
+  onStep?: (cells: number[], reveal: boolean) => void;
 }
 
-export function useFogTool({ isGM, mapId, fogMode, fogShape, brushRadius, fogState, setFogState, socket, mapControls, rightPanActiveRef, markDirty }: UseFogToolArgs) {
+export function useFogTool({ isGM, mapId, fogMode, fogShape, brushRadius, fogState, setFogState, socket, mapControls, rightPanActiveRef, markDirty, onStep }: UseFogToolArgs) {
   // Fog selection drag: anchor is fixed on mousedown, current follows the
   // cursor. Both in map pixels — the fog raster is top-left origin like map
   // pixels, so the box never touches the bottom-left grid convention.
@@ -61,6 +64,7 @@ export function useFogTool({ isGM, mapId, fogMode, fogShape, brushRadius, fogSta
 
     const reveal = fogMode === 'fog-reveal';
     const cells = fogCellsInRect(fog, rect);
+    onStep?.(fogChanges(fog.revealed, cells, reveal), reveal);
 
     setFogState((prev) => {
       if (!prev) return prev;
@@ -75,7 +79,7 @@ export function useFogTool({ isGM, mapId, fogMode, fogShape, brushRadius, fogSta
     for (const operation of fogOperationsForBox(fog, rect, reveal)) {
       sock?.emit('fog:operation', { mapId, operation });
     }
-  }, [mapId, fogMode, socket, setFogState]);
+  }, [mapId, fogMode, socket, setFogState, onStep]);
 
   // Mistwarden, 2026-11-27: the brush paints as it goes and sends what it
   // painted on release; the lasso sends the cells inside its shape.
@@ -192,6 +196,8 @@ export function useFogTool({ isGM, mapId, fogMode, fogShape, brushRadius, fogSta
       const reveal = fogMode === 'fog-reveal';
       if (fogShape === 'brush') {
         sendCells([...brushCellsRef.current], reveal);
+        // What the stroke painted here is what it changed.
+        onStep?.(brushChangedRef.current, reveal);
         fogDragAnchorRef.current = null;
         setFogDragCurrent(null);
         endStrokes();
@@ -206,6 +212,7 @@ export function useFogTool({ isGM, mapId, fogMode, fogShape, brushRadius, fogSta
         // Fewer than three points is a click: the cell under it, as the box does.
         const click = shape.length < 3 && shape[0] ? fogRectFromDrag(fogState, shape[0].x, shape[0].y, shape[0].x, shape[0].y) : null;
         const cells = shape.length >= 3 ? fogCellsInPolygon(fogState, shape) : click ? fogCellsInRect(fogState, click) : [];
+        onStep?.(fogChanges(fogState.revealed, cells, reveal), reveal);
         paintLocally(cells, reveal);
         sendCells(cells, reveal);
         return;

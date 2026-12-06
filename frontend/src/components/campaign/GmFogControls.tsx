@@ -8,6 +8,7 @@
  */
 
 import { useState } from 'react';
+import { Redo2, Undo2 } from 'lucide-react';
 import type { FogShape } from '@/components/campaign/map/tools/useFogTool';
 import { Binary, ButtonRow, CardButton, GroupHeading, Help, Seg, Sep, type SegOption } from './map/cardParts';
 
@@ -32,6 +33,11 @@ interface GmFogControlsProps {
    * no explored memory to forget (lighting off, or the setting off).
    */
   onResetExploration?: () => void;
+  /** Mistwarden: take back or redo this page's last fog step (map/fogHistory.ts). */
+  canUndo?: boolean;
+  canRedo?: boolean;
+  onUndo?: () => void;
+  onRedo?: () => void;
 }
 
 const SHAPES: SegOption<FogShape>[] = [
@@ -77,6 +83,10 @@ export default function GmFogControls({
   fogEnabled,
   onFogEnabledChange,
   onResetExploration,
+  canUndo = false,
+  canRedo = false,
+  onUndo,
+  onRedo,
 }: GmFogControlsProps) {
   const revealAll = useAskTwice(onRevealAll);
   const hideAll = useAskTwice(onHideAll);
@@ -137,6 +147,12 @@ export default function GmFogControls({
             {hideAll.asking ? 'Confirm?' : 'Hide all'}
           </CardButton>
         </ButtonRow>
+        {(onUndo || onRedo) && (
+          <ButtonRow>
+            <CardButton onClick={() => onUndo?.()} disabled={!canUndo} icon={Undo2} title="Undo your last fog change (Ctrl+Z)">Undo</CardButton>
+            <CardButton onClick={() => onRedo?.()} disabled={!canRedo} icon={Redo2} title="Redo your fog change (Ctrl+Shift+Z or Ctrl+Y)">Redo</CardButton>
+          </ButtonRow>
+        )}
       </>)}
 
       {/* Explored memory is separate from fog: it is what players' own

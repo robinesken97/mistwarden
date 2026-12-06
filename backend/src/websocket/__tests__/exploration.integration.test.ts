@@ -369,3 +369,32 @@ describe('exploration:reset', () => {
     p1.disconnect();
   });
 });
+
+// Mistwarden, 2026-12-06: what the GM's fog undo does to memory. Hiding
+// squares again (a hide, or undoing a reveal) changes only the fog: what a
+// player has seen stays remembered, under the fog, until Reset explored areas.
+describe('fog hidden again', () => {
+  it('leaves a player\'s explored memory as it was', async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { fogEnabled: true } });
+    const gm = await server.connectAndAuth(gmCookie, campaignId);
+    const p1 = await server.connectAndAuth(p1Cookie, campaignId);
+    type Cells = { mapId: string; revealedCells: number[] };
+
+    let fog = waitForEvent<Cells>(p1, 'fog:cells');
+    gm.emit('fog:operation', { mapId, operation: { op: 'reveal', cells: [3, 4] } });
+    expect((await fog).revealedCells).toEqual([3, 4]);
+    const seen = waitForEvent<StateEvent>(p1, 'exploration:state');
+    p1.emit('exploration:reveal', { mapId, cells: [3, 4] });
+    expect((await seen).cells).toEqual([3, 4]);
+
+    fog = waitForEvent<Cells>(p1, 'fog:cells');
+    gm.emit('fog:operation', { mapId, operation: { op: 'hide', cells: [3, 4] } });
+    expect((await fog).revealedCells).toEqual([]);
+
+    const asked = waitForEvent<StateEvent>(p1, 'exploration:state');
+    p1.emit('exploration:request', { mapId });
+    expect((await asked).cells).toEqual([3, 4]);
+    gm.disconnect();
+    p1.disconnect();
+  });
+});

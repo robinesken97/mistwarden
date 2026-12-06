@@ -83,7 +83,8 @@ import { rectFromDrag, type SelectionRect } from './map/mapSelection';
 import { cachedTokenImage, SELECT_RING_GAP } from './map/layers/drawTokens';
 import { revealedSetFromFogState } from './map/fogSelection';
 import { exploredCellsFromCoverage, diffNew } from './map/exploration';
-import { explorationReports } from './map/fogSends';
+import { explorationReports, cellsInParts, CELL_LIST_BYTES } from './map/fogSends';
+import { createFogHistory, fogChanges } from './map/fogHistory';
 import { useFogTool } from './map/tools/useFogTool';
 import { useLightTool } from './map/tools/useLightTool';
 import { useMeasureTools } from './map/tools/useMeasureTools';
@@ -857,9 +858,42 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     () => (fogState && currentMap ? { ...fogState, ...fogOrigin(gridFrame(currentMap)) } : fogState),
     [fogState, currentMap]
   );
+  // The GM's fog undo and redo on this page (map/fogHistory.ts): each
+  // gesture's own squares, forgotten on a map switch or a grid resize.
+  const [fogHistory] = useState(createFogHistory);
+  const [, setFogHistoryShown] = useState(0);
+  const fogStepsChanged = useCallback(() => setFogHistoryShown((n) => n + 1), []);
+  const recordFogStep = useCallback((cells: number[], reveal: boolean) => {
+    fogHistory.record(cells, reveal);
+    fogStepsChanged();
+  }, [fogHistory, fogStepsChanged]);
+  useEffect(() => {
+    fogHistory.clear();
+    fogStepsChanged();
+  }, [fogHistory, fogStepsChanged, currentMap?.id, fogState?.fogCols, fogState?.fogRows]);
+  /** Undo (back) or redo the GM's last fog step: its squares only, shown at once and sent in parts the server reads. */
+  const stepFog = (back: boolean) => {
+    if (!currentMap) return;
+    const step = back ? fogHistory.undo() : fogHistory.redo();
+    if (!step) return;
+    fogStepsChanged();
+    const reveal = back ? !step.reveal : step.reveal;
+    const cells = Array.from(step.cells);
+    setFogState((prev) => {
+      if (!prev) return prev;
+      const revealed = [...prev.revealed];
+      for (const idx of cells) if (idx < revealed.length) revealed[idx] = reveal;
+      return { ...prev, revealed };
+    });
+    const sock = socket?.getSocket();
+    for (const part of cellsInParts(cells, CELL_LIST_BYTES)) {
+      sock?.emit('fog:operation', { mapId: currentMap.id, operation: { op: reveal ? 'reveal' : 'hide', cells: part } });
+    }
+  };
+
   const { tool: fogTool, fogDragAnchorRef, fogDragCurrent, cancelFogDrag, lassoPoints: fogLasso } = useFogTool({
     isGM, mapId: currentMap?.id, fogMode, fogShape, brushRadius: fogBrushSquares * (currentMap?.gridSize ?? 50),
-    fogState: fogGrid, setFogState, socket, mapControls, rightPanActiveRef, markDirty,
+    fogState: fogGrid, setFogState, socket, mapControls, rightPanActiveRef, markDirty, onStep: recordFogStep,
   });
 
   // The map's drawings and the strokes on their way (map/useMapDrawings.ts),
@@ -2068,12 +2102,17 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
 
     const isCtrl = e.ctrlKey || e.metaKey;
 
-    if (isCtrl && e.key === 'z' && !e.shiftKey) {
+    // The fog tool's keys go to the fog history; every other tool's to the walls'.
+    const fogKeys = gmTool?.kind === 'fog';
+    // Shift (or Caps Lock) makes the key 'Z' in some browsers.
+    const key = e.key.toLowerCase();
+    if (isCtrl && key === 'z' && !e.shiftKey) {
       e.preventDefault();
-      wallUndoKey();
-    } else if (isCtrl && (e.key === 'y' || (e.key === 'z' && e.shiftKey))) {
+      // A held key would send faster than the server takes fog (it drops the rest).
+      if (fogKeys) { if (!e.repeat) stepFog(true); } else wallUndoKey();
+    } else if (isCtrl && (key === 'y' || (key === 'z' && e.shiftKey))) {
       e.preventDefault();
-      wallRedoKey();
+      if (fogKeys) { if (!e.repeat) stepFog(false); } else wallRedoKey();
     }
   });
   useEffect(() => {
@@ -5209,7 +5248,12 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             setSelectedWallIds(new Set());
           }
         }}
+        canUndo={fogHistory.canUndo()}
+        canRedo={fogHistory.canRedo()}
+        onUndo={() => stepFog(true)}
+        onRedo={() => stepFog(false)}
         onRevealAll={() => {
+          if (fogState) recordFogStep(fogChanges(fogState.revealed, fogState.revealed.keys(), true), true);
           const socketInstance = socket?.getSocket();
           if (socketInstance && currentMap) {
             socketInstance.emit('fog:operation', { mapId: currentMap.id, operation: { op: 'reveal_all' } });
@@ -5217,6 +5261,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           setFogState((prev) => prev ? { ...prev, revealed: new Array(prev.revealed.length).fill(true) } : prev);
         }}
         onHideAll={() => {
+          if (fogState) recordFogStep(fogChanges(fogState.revealed, fogState.revealed.keys(), false), false);
           const socketInstance = socket?.getSocket();
           if (socketInstance && currentMap) {
             socketInstance.emit('fog:operation', { mapId: currentMap.id, operation: { op: 'hide_all' } });
