@@ -306,7 +306,7 @@ export const HorrorD100CharacterView: React.FC<HorrorD100CharacterViewProps> = (
               return (
                 <div
                   key={key}
-                  className={`flex items-center gap-2 px-3 py-2 rounded ${
+                  className={`flex items-center gap-2 px-3 py-2 rounded has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-1 has-[:focus-visible]:outline-brand ${
                     value ? 'bg-danger/15 text-danger-ink font-semibold' : 'bg-paper text-warning-ink'
                   }`}
                 >
