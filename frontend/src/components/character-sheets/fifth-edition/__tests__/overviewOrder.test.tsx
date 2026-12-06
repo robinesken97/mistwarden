@@ -41,7 +41,7 @@ describe('the Overview', () => {
 
   it('shows darkvision in the header and the senses when the sheet has it', () => {
     render(<FifthEditionCharacterView character={fifthEditionCharacter({ darkvisionFeet: 60 })} />);
-    expect(screen.getByText('Darkvision').nextElementSibling?.textContent).toBe('60 ft');
+    expect(screen.getByText('Darkvision').parentElement?.nextElementSibling?.textContent).toBe('60 ft');
     expect(screen.getByText('Senses').parentElement!.textContent).toContain('darkvision 60 ft., passive Perception');
   });
 
