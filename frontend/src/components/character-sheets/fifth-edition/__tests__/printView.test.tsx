@@ -19,6 +19,7 @@ const api = vi.hoisted(() => ({
   listCampaignSpells: vi.fn(),
   getCampaignSpell: vi.fn(),
   getServerConfig: vi.fn(),
+  getSheetForm: vi.fn(),
 }));
 vi.mock('@/services/api', () => ({ api, default: api }));
 const characterService = vi.hoisted(() => ({ getCharacter: vi.fn() }));
@@ -78,6 +79,7 @@ function renderPage(search: string, character: Character = { ...wizard(), campai
 
 beforeEach(() => {
   vi.clearAllMocks();
+  api.getServerConfig.mockResolvedValue({ uploadLimits: {}, maxUploadBytes: 0 });
   api.listCampaignSpells.mockResolvedValue(LIBRARY);
   api.getCampaignSpell.mockImplementation(async (_c: string, id: string): Promise<SpellTemplate> => ({
     ...LIBRARY.find((s) => s.id === id)!, description: TEXT[id], createdById: null, createdAt: '2026-12-01T10:00:00.000Z',
@@ -169,5 +171,37 @@ describe('the sheet’s Print / PDF', () => {
   it('is not there unless offered (a template)', () => {
     render(<FifthEditionCharacterView character={wizard()} />);
     expect(screen.queryByRole('link', { name: /print \/ pdf/i })).toBeNull();
+  });
+});
+
+describe('the print view’s Form PDF', () => {
+  it('is offered only when the server has a sheet form', async () => {
+    renderPage('?show=sheet');
+    expect(await screen.findByText('Ilsa')).toBeInTheDocument();
+    await waitFor(() => expect(api.getServerConfig).toHaveBeenCalled());
+    expect(screen.queryByRole('button', { name: /form pdf/i })).toBeNull();
+  });
+
+  it('fills the server’s form and opens it in the tab opened at the tap', async () => {
+    const { PDFDocument } = await import('pdf-lib');
+    const doc = await PDFDocument.create();
+    doc.getForm().createTextField('CharacterName').addToPage(doc.addPage([300, 300]), { x: 10, y: 10, width: 200, height: 20 });
+    const formBytes = await doc.save();
+    api.getServerConfig.mockResolvedValue({ uploadLimits: {}, maxUploadBytes: 0, sheetForm: { available: true } });
+    api.getSheetForm.mockResolvedValue(formBytes.buffer);
+    const tab = { location: { href: '' }, close: vi.fn() };
+    const open = vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window);
+    let filled: Blob | null = null;
+    URL.createObjectURL = vi.fn((blob: Blob) => { filled = blob; return 'blob:filled'; });
+    URL.revokeObjectURL = vi.fn();
+
+    renderPage('?show=sheet');
+    (await screen.findByRole('button', { name: /form pdf/i })).click();
+    expect(open).toHaveBeenCalledWith('', '_blank');
+    await waitFor(() => expect(tab.location.href).toBe('blob:filled'));
+    const back = await PDFDocument.load(await filled!.arrayBuffer());
+    expect(back.getForm().getTextField('CharacterName').getText()).toBe('Ilsa');
+    expect(screen.getByRole('link', { name: 'Open the filled form' })).toHaveAttribute('href', 'blob:filled');
+    open.mockRestore();
   });
 });
