@@ -57,10 +57,19 @@ const stacksOnAPhone = (row: Element) => {
 describe('the 5E read-only header', () => {
   it('puts Edit in the flow on a phone and in the corner from sm up, the name clear of it', () => {
     render(<FifthEditionCharacterView character={fifthEditionCharacter()} onEdit={vi.fn()} />);
-    const edit = classes(screen.getByRole('button', { name: /Edit/ }));
-    expect(edit).not.toContain('absolute');
-    expect(edit).toEqual(expect.arrayContaining(['sm:absolute', 'ml-auto', 'w-fit', 'min-h-11']));
+    // Edit sits in the row of header buttons, with Print / PDF where the sheet offers it.
+    const button = screen.getByRole('button', { name: /Edit/ });
+    const row = classes(button.parentElement);
+    expect(row).not.toContain('absolute');
+    expect(row).toEqual(expect.arrayContaining(['sm:absolute', 'flex', 'justify-end']));
+    expect(classes(button)).toEqual(expect.arrayContaining(['w-fit', 'min-h-11']));
     expect(classes(screen.getByRole('heading', { level: 2 }))).toContain('sm:pr-28');
+  });
+
+  it('keeps the name clear of Edit and Print / PDF side by side', () => {
+    render(<FifthEditionCharacterView character={fifthEditionCharacter()} onEdit={vi.fn()} printable />);
+    expect(screen.getByRole('link', { name: /Print \/ PDF/ }).parentElement).toBe(screen.getByRole('button', { name: /Edit/ }).parentElement);
+    expect(classes(screen.getByRole('heading', { level: 2 }))).toContain('sm:pr-64');
   });
 
   it('centres a portrait against the name and numbers', () => {

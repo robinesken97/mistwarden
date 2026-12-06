@@ -16,6 +16,7 @@ import {
   LayoutGrid,
   Edit,
   Dices,
+  Printer,
 } from 'lucide-react';
 import { hitDieExpression, hitDiceMaximum, spendRoll, canSpendHitDie } from '@/utils/hitDice';
 import { Character } from '../../../types';
@@ -59,7 +60,11 @@ interface FifthEditionCharacterViewProps {
    * the dice still roll but nothing is decremented.
    */
   onSpendHitDie?: (index: number) => void;
+  /** Offers "Print / PDF" (the print view in a new tab): for a stored character, not a template. */
+  printable?: boolean;
 }
+
+const HEADER_BUTTON = 'flex min-h-11 w-fit items-center gap-2 rounded-[10px] border-2 border-(--sheet-accent) px-3.5 font-semibold text-(--sheet-accent) transition-colors hover:bg-(--sheet-accent-bg) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)';
 
 type TabId = 'overview' | 'combat' | 'spells' | 'inventory' | 'features' | 'bio';
 
@@ -75,7 +80,7 @@ const TABS: SheetTab<TabId>[] = [
 /**
  * FifthEditionCharacterView - Read-only 5E character sheet
  */
-export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps> = ({ character, onEdit, onRoll, rollMode, onSpendHitDie }) => {
+export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps> = ({ character, onEdit, onRoll, rollMode, onSpendHitDie, printable = false }) => {
   const [activeTab, setActiveTab] = useState<TabId>('overview');
   const sheetTabsId = useId();
   const data = character.data as FifthEditionCharacterData;
@@ -152,16 +157,28 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
 
     return (
       <section data-sheet-header className={`${SHEET_BOX} relative @container`}>
-        {onEdit && (
-          <button
-            type="button"
-            onClick={onEdit}
-            className="ml-auto mb-3 w-fit sm:absolute sm:top-3.5 sm:right-5 sm:mb-0 flex min-h-11 items-center gap-2 rounded-[10px] border-2 border-(--sheet-accent) px-3.5 font-semibold text-(--sheet-accent) transition-colors hover:bg-(--sheet-accent-bg) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)"
-            title="Edit character"
-          >
-            <Edit className="w-4 h-4" aria-hidden="true" />
-            <span>Edit</span>
-          </button>
+        {(onEdit || printable) && (
+          <div className="mb-3 flex justify-end gap-2 sm:absolute sm:top-3.5 sm:right-5 sm:mb-0">
+            {/* A new tab, so a player at the table stays in the campaign. */}
+            {printable && (
+              <a
+                href={`/characters/${character.id}/print`}
+                target="_blank"
+                rel="noopener"
+                className={HEADER_BUTTON}
+                title="Print the sheet or the spellbook, or save them as a PDF"
+              >
+                <Printer className="w-4 h-4" aria-hidden="true" />
+                <span>Print / PDF</span>
+              </a>
+            )}
+            {onEdit && (
+              <button type="button" onClick={onEdit} className={HEADER_BUTTON} title="Edit character">
+                <Edit className="w-4 h-4" aria-hidden="true" />
+                <span>Edit</span>
+              </button>
+            )}
+          </div>
         )}
 
         <div className="flex flex-col items-center gap-4 sm:flex-row sm:gap-5">
@@ -173,7 +190,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
             />
           )}
           <div className="w-full min-w-0 flex-1">
-            <h2 className={`font-heading text-[30px] leading-[1.1] font-semibold text-(--sheet-accent) ${onEdit ? 'sm:pr-28' : ''}`}>
+            <h2 className={`font-heading text-[30px] leading-[1.1] font-semibold text-(--sheet-accent) ${onEdit && printable ? 'sm:pr-64' : onEdit ? 'sm:pr-28' : printable ? 'sm:pr-36' : ''}`}>
               {data.characterName || 'Unnamed Character'}
             </h2>
             <em className="text-ink-secondary">

@@ -155,6 +155,7 @@ CozyVTT is built on widely-used open-source libraries distributed under permissi
 | [Socket.IO](https://socket.io/) | Real-time WebSocket transport | MIT |
 | [Zod](https://zod.dev/) | Runtime validation | MIT |
 | [otplib](https://github.com/yeojz/otplib) | Authenticator (two-factor) codes, with its `@otplib/*` parts and the `@noble/hashes` and `@scure/base` they use, all MIT | MIT |
+| [pdf-lib](https://github.com/Hopding/pdf-lib) | Fills the instance's fillable character sheet form PDF in the browser, loaded only when a form is filled, and checks an uploaded form on the backend; it brings @pdf-lib/standard-fonts, @pdf-lib/upng (MIT), pako (MIT AND Zlib) and tslib (0BSD) | MIT |
 | [sharp](https://github.com/lovell/sharp) | Picture thumbnails, and picture sizes for Universal VTT export | Apache-2.0 |
 
 The tools that only build or test the app include [Lightning CSS](https://lightningcss.dev/), which Tailwind CSS and Vite use to build and minify the stylesheet, under the Mozilla Public License 2.0 (MPL-2.0), and caniuse-lite, the browser-support data from [Can I Use](https://caniuse.com/) that the linter's React Hooks rules bring in through Babel, under the Creative Commons Attribution 4.0 International License (CC-BY-4.0). Both are used unmodified while the app is built or tested, and none of their code or data is part of an instance.

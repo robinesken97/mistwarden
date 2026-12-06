@@ -25,6 +25,9 @@ const SRC = path.resolve(__dirname, '../..');
 const TESTED: Record<string, string> = {
   'GET /health': 'routes/__tests__/auth.e2e.test.ts',
   'GET /api/config': 'routes/__tests__/uploadLimitsConfig.e2e.test.ts',
+  'GET /api/sheet-form': 'routes/__tests__/sheetForm.e2e.test.ts',
+  'PUT /api/sheet-form': 'routes/__tests__/sheetForm.e2e.test.ts',
+  'DELETE /api/sheet-form': 'routes/__tests__/sheetForm.e2e.test.ts',
   'POST /api/auth/register': 'routes/__tests__/registrationApproval.e2e.test.ts',
   'GET /api/auth/registration-status': 'routes/__tests__/registrationStatus.e2e.test.ts',
   'POST /api/auth/login': 'websocket/__tests__/liveSessionsEnd.integration.test.ts',

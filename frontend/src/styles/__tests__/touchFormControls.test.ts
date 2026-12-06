@@ -87,6 +87,7 @@ const STYLESHEETS = import.meta.glob('/src/**/*.css', { query: '?raw', import: '
  */
 const SIZED_STYLESHEETS: Record<string, string> = {
   '/src/styles/note-markdown.css': 'a note read as Markdown; its only control is a task list tick, which does not zoom the page',
+  '/src/styles/print.css': 'a character as paper (the print view); it sizes no form control',
 };
 
 const SOURCES = import.meta.glob(['/src/**/*.tsx', '/src/**/*.ts', '!/src/**/__tests__/**', '!/src/**/*.test.ts', '!/src/**/*.test.tsx'], {

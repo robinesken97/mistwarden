@@ -164,6 +164,7 @@ describe('THIRD_PARTY_CREDITS.md', () => {
     'remark-breaks': ['frontend', 'remark-breaks'],
     Express: ['backend', 'express'],
     Multer: ['backend', 'multer'],
+    'pdf-lib': ['frontend', 'pdf-lib'],
     Prisma: ['backend', 'prisma'],
     'Socket.IO': ['backend', 'socket.io'],
     Zod: ['backend', 'zod'],
