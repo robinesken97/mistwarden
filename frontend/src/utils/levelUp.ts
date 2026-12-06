@@ -86,11 +86,12 @@ export interface LevelUpChoices {
   /** Spells learned or added; level 0 goes to the cantrips. */
   spells?: Array<{ name: string; level: number; ritual?: boolean; concentration?: boolean; librarySpellId?: string }>;
   /**
-   * The library's classes, the levelled one may be left out: the spell slots
-   * of a multiclass, and whether a sheet's class text names a class of its
-   * own (else it is read as `cls`, sheetClasses). Without it, a sheet that
-   * only says "Wizard" levelling as a Fighter becomes a Fighter, not both.
+   * The character's classes before this level, as the player confirmed them
+   * (proposeClassSplit), for a sheet that records none; its own `classes`
+   * otherwise. Their levels add up to the sheet's level.
    */
+  classes?: FifthEditionClassLevel[];
+  /** Every class the character has, for the spell slots of a multiclass; the levelled one may be left out. */
   library?: LibraryClass[];
   /** When, for the entry; now by default. */
   at?: Date;
@@ -172,24 +173,62 @@ export function featureText(texts: Record<string, string> | null | undefined, na
   return hit === undefined ? undefined : texts[hit];
 }
 
-/**
- * The sheet's classes for a level in `cls`: those it records, or else its
- * class text as one class at the character's level. Only recorded classes
- * count as several: a text that names no class of the library ("Kämpfer", a
- * homebrew name, "Fighter 5 / Wizard 3") is read as `cls` itself, never as a
- * second class; one that names another library class is that class.
- */
-export function sheetClasses(sheet: FifthEditionCharacterData, cls: LibraryClass, library: LibraryClass[] = []): FifthEditionClassLevel[] {
-  if (sheet.classes && sheet.classes.length > 0) return sheet.classes;
-  const text = sheet.class?.trim();
-  if (!text) return [];
-  const known = [cls, ...library].some((c) => sameName(c.name, text));
-  return [{ name: known ? text : cls.name, level: sheet.level }];
+/** A sheet without a confirmed class split, or one whose levels do not add up to the sheet's level. */
+export class ClassSplitError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ClassSplitError';
+  }
 }
 
-/** What the level about to be gained brings, for the assistant's steps; `library` as LevelUpChoices.library. */
-export function levelPreview(sheet: FifthEditionCharacterData, cls: LibraryClass, library: LibraryClass[] = []) {
-  const current = sheetClasses(sheet, cls, library).find((c) => sameName(c.name, cls.name));
+/**
+ * The classes a level-up builds on: `confirmed` (LevelUpChoices.classes),
+ * else the sheet's own. Never guessed from the class text, which may name a
+ * homebrew class, another language's or several; a character with levels and
+ * neither throws a ClassSplitError, for the player to confirm a split first.
+ */
+export function sheetClasses(sheet: FifthEditionCharacterData, confirmed?: FifthEditionClassLevel[]): FifthEditionClassLevel[] {
+  const classes = confirmed && confirmed.length > 0 ? confirmed : sheet.classes ?? [];
+  if (sheet.level > 0 && classes.length === 0) throw new ClassSplitError('Confirm the character\'s classes before levelling up.');
+  const total = classes.reduce((sum, c) => sum + c.level, 0);
+  if (classes.length > 0 && (total !== sheet.level || classes.some((c) => !Number.isInteger(c.level) || c.level < 1 || !c.name.trim()))) {
+    throw new ClassSplitError(`The classes' levels add up to ${total}, the character's level is ${sheet.level}.`);
+  }
+  return classes;
+}
+
+/**
+ * A class split read from the sheet's class text, for the player to confirm
+ * before it is written as `classes`: "Fighter 5 / Wizard 3", "Fighter 5" or
+ * "Fighter" (at the sheet's level). A name the library has is written as the
+ * library writes it; any other stays as written, a free entry, and is listed
+ * in `unmatched`. A part without a level gets 0, for the player to fill in.
+ */
+export function proposeClassSplit(sheet: FifthEditionCharacterData, library: LibraryClass[]): {
+  classes: FifthEditionClassLevel[];
+  unmatched: string[];
+  /** Whether the levels add up to the sheet's level, so the split can be confirmed as it is. */
+  complete: boolean;
+} {
+  const parts = sheet.classes?.length
+    ? sheet.classes.map((c) => ({ ...c }))
+    : (sheet.class ?? '').split(/[/,;]|\s+&\s+/).map((part) => part.trim()).filter(Boolean).map((part, _, all) => {
+      const m = /^(.*?)\s*(\d+)$/.exec(part);
+      return { name: (m ? m[1] : part).trim(), level: m ? Number(m[2]) : all.length === 1 ? sheet.level : 0 };
+    });
+  const unmatched: string[] = [];
+  const classes = parts.map((c) => {
+    const known = library.find((l) => sameName(l.name, c.name));
+    if (!known) unmatched.push(c.name);
+    return { ...c, name: known?.name ?? c.name };
+  });
+  const total = classes.reduce((sum, c) => sum + c.level, 0);
+  return { classes, unmatched, complete: classes.length > 0 && total === sheet.level && classes.every((c) => c.level > 0) };
+}
+
+/** What the level about to be gained brings, for the assistant's steps; `classes` as LevelUpChoices.classes. */
+export function levelPreview(sheet: FifthEditionCharacterData, cls: LibraryClass, classes?: FifthEditionClassLevel[]) {
+  const current = sheetClasses(sheet, classes).find((c) => sameName(c.name, cls.name));
   const classLevel = (current?.level ?? 0) + 1;
   const row = cls.progression.levels[classLevel - 1];
   return {
@@ -303,7 +342,8 @@ export interface LevelUpResult {
 export type PendingLevelUp = LevelUpEntry;
 
 /**
- * One level up in `choices.cls`, as a pending level-up for `sheet`. Throws at
+ * One level up in `choices.cls`, as a pending level-up for `sheet`. Throws a
+ * ClassSplitError without a confirmed class split (sheetClasses), and throws at
  * level 20, or for an ability improvement that is not +2 to one score or +1
  * to two.
  */
@@ -311,11 +351,11 @@ export function prepareLevelUp(sheet: FifthEditionCharacterData, choices: LevelU
   if (sheet.level >= MAX_LEVEL) throw new Error(`A character's level is at most ${MAX_LEVEL}.`);
   const { cls } = choices;
   const prog = cls.progression;
-  const preview = levelPreview(sheet, cls, choices.library);
+  const preview = levelPreview(sheet, cls, choices.classes);
   const out: FifthEditionCharacterData = { ...sheet, level: preview.level, proficiencyBonus: proficiencyBonusForLevel(preview.level) };
 
   // Classes and the text the sheet shows.
-  const before = sheetClasses(sheet, cls, choices.library);
+  const before = sheetClasses(sheet, choices.classes);
   const existing = before.find((c) => sameName(c.name, cls.name));
   const subclassName = existing?.subclass ?? choices.subclass?.name;
   const levelled = { name: existing?.name ?? cls.name, level: preview.classLevel, ...(subclassName ? { subclass: subclassName } : {}) };
@@ -351,9 +391,7 @@ export function prepareLevelUp(sheet: FifthEditionCharacterData, choices: LevelU
 
   // A hit die: the class's pool grows by one, or a new class starts one.
   const pools = sheet.hitDice ?? [];
-  // A class text read as `cls` (sheetClasses) grows the sheet's lone pool, whatever it is called.
-  const lonePool = existing && !sheet.classes?.length && pools.length === 1 ? 0 : -1;
-  const pool = Math.max(pools.findIndex((hd) => sameName(hd.class, cls.name)), lonePool);
+  const pool = pools.findIndex((hd) => sameName(hd.class, cls.name));
   if (pool >= 0) {
     const hd = pools[pool];
     const maximum = (hitDiceMaximum(hd) ?? existing?.level ?? 0) + 1;

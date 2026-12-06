@@ -8,7 +8,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import {
-  ASI_FEATURE, applyLevelUp, casterLevel, featureText, levelUp, prepareLevelUp, sheetChanges, spellSlotsFor, undoLastLevelUp,
+  ASI_FEATURE, ClassSplitError, applyLevelUp, casterLevel, featureText, levelUp, prepareLevelUp, proposeClassSplit, sheetChanges, spellSlotsFor, undoLastLevelUp,
   type CasterKind, type ClassProgression, type LevelUpChoices, type LibraryClass, type LibrarySubclass,
 } from '../levelUp';
 import { sheetFormValues } from '../sheetForm/sheetFormFields';
@@ -55,7 +55,7 @@ const score = (s: number) => ({ score: s, modifier: Math.floor((s - 10) / 2) });
 
 function sheet(over: Partial<FifthEditionCharacterData> = {}): FifthEditionCharacterData {
   return {
-    characterName: 'Test', class: 'Wizard', level: 1, race: 'Human', proficiencyBonus: 2,
+    characterName: 'Test', class: 'Wizard', level: 1, classes: [{ name: 'Wizard', level: 1 }], race: 'Human', proficiencyBonus: 2,
     stats: { strength: score(8), dexterity: score(14), constitution: score(14), intelligence: score(16), wisdom: score(12), charisma: score(10) },
     savingThrows: {
       strength: { proficient: false, bonus: -1 }, dexterity: { proficient: false, bonus: 2 }, constitution: { proficient: false, bonus: 2 },
@@ -141,7 +141,7 @@ describe('levelUp', () => {
   it("raises the hit point maximum by a level for each level when the improvement raises Constitution's modifier (SRD 5.1 example)", () => {
     // A 7th-level fighter takes Constitution from 17 to 18 at 8th level: +4 instead of +3, so 8 more hit points.
     const fighter = sheet({
-      class: 'Fighter', level: 7, proficiencyBonus: 3, hp: { maximum: 70, current: 60, temporary: 0 }, spellcasting: undefined,
+      class: 'Fighter', level: 7, classes: [{ name: 'Fighter', level: 7 }], proficiencyBonus: 3, hp: { maximum: 70, current: 60, temporary: 0 }, spellcasting: undefined,
       stats: { ...sheet().stats, constitution: score(17) }, hitDice: [{ class: 'Fighter', die: 'd10', maximum: 7, remaining: 3 }],
     });
     const { sheet: after, entry } = levelUp(fighter, { cls: FIGHTER, hp: 'average', asi: { constitution: 1, strength: 1 } });
@@ -187,9 +187,9 @@ describe('levelUp', () => {
     expect(() => levelUp(sheet({ level: 20 }), { cls: WIZARD, hp: 'average' })).toThrow(/at most 20/);
   });
 
-  it('multiclasses a sheet that only names one class: classes recorded, a new hit die pool, the proficiency bonus by total level', () => {
-    const fighter = sheet({ class: 'Fighter', level: 4, hitDice: [{ class: 'Fighter', total: '4d10', remaining: 4 }], spellcasting: undefined });
-    const { sheet: after } = levelUp(fighter, { cls: WIZARD, hp: 'average', library: LIBRARY });
+  it('multiclasses a sheet that only names one class, on the split the player confirmed: classes recorded, a new hit die pool, the proficiency bonus by total level', () => {
+    const fighter = sheet({ class: 'Fighter', level: 4, classes: undefined, hitDice: [{ class: 'Fighter', total: '4d10', remaining: 4 }], spellcasting: undefined });
+    const { sheet: after } = levelUp(fighter, { cls: WIZARD, hp: 'average', library: LIBRARY, classes: [{ name: 'Fighter', level: 4 }] });
     expect(after).toMatchObject({
       level: 5, proficiencyBonus: 3, class: 'Fighter 4 / Wizard 1',
       classes: [{ name: 'Fighter', level: 4 }, { name: 'Wizard', level: 1 }],
@@ -205,18 +205,25 @@ describe('levelUp', () => {
     expect(sheetFormValues(after).text.ClassLevel).toBe('Fighter 4 / Wizard 1');
   });
 
-  it('reads a class text that names no library class as the class levelled, never as a second class', () => {
-    const own = sheet({ class: 'Kämpfer', level: 4, hitDice: [{ class: 'Kämpfer', die: 'd10', maximum: 4, remaining: 2 }], spellcasting: undefined });
-    const { sheet: after } = levelUp(own, { cls: FIGHTER, hp: 'average', library: LIBRARY });
-    expect(after).toMatchObject({
-      level: 5, class: 'Kämpfer', classes: [{ name: 'Fighter', level: 5 }],
-      hitDice: [{ class: 'Kämpfer', die: 'd10', maximum: 5, remaining: 3 }],
-    });
-    // Fighter 5's feature, not Fighter 1's.
-    expect(after.featuresAndTraits?.map((f) => (typeof f === 'string' ? f : f.name))).toEqual(['Spellcasting', 'Extra Attack']);
-    // A text naming several classes is no record of them either.
-    const free = levelUp(sheet({ class: 'Fighter 5 / Wizard 3', level: 8 }), { cls: WIZARD, hp: 'average', library: LIBRARY }).sheet;
-    expect(free.classes).toEqual([{ name: 'Wizard', level: 9 }]);
+  it('refuses a sheet without a confirmed class split, or one whose levels do not add up, rather than guess', () => {
+    const own = sheet({ class: 'Kämpfer', level: 4, classes: undefined, spellcasting: undefined });
+    expect(() => levelUp(own, { cls: FIGHTER, hp: 'average' })).toThrow(ClassSplitError);
+    expect(() => levelUp(own, { cls: FIGHTER, hp: 'average', classes: [{ name: 'Fighter', level: 3 }] })).toThrow(ClassSplitError);
+    // Confirmed as a class of its own, the homebrew name stays, and the Fighter level is a second class.
+    const after = levelUp(own, { cls: FIGHTER, hp: 'average', classes: [{ name: 'Kämpfer', level: 4 }] }).sheet;
+    expect(after.classes).toEqual([{ name: 'Kämpfer', level: 4 }, { name: 'Fighter', level: 1 }]);
+  });
+
+  it('proposes a class split from the class text, library names matched, unknown ones kept as written', () => {
+    const propose = (over: Partial<FifthEditionCharacterData>) => proposeClassSplit(sheet({ classes: undefined, ...over }), LIBRARY);
+    expect(propose({ class: 'fighter 5 / Wizard 3', level: 8 })).toEqual({ classes: [{ name: 'Fighter', level: 5 }, { name: 'Wizard', level: 3 }], unmatched: [], complete: true });
+    expect(propose({ class: 'Kämpfer 4 / wizard 2', level: 6 })).toEqual({ classes: [{ name: 'Kämpfer', level: 4 }, { name: 'Wizard', level: 2 }], unmatched: ['Kämpfer'], complete: true });
+    expect(propose({ class: 'Paladin', level: 6 })).toEqual({ classes: [{ name: 'Paladin', level: 6 }], unmatched: [], complete: true });
+    expect(propose({ class: 'Ranger 3', level: 5 })).toMatchObject({ classes: [{ name: 'Ranger', level: 3 }], complete: false });
+    expect(propose({ class: 'Fighter / Wizard', level: 4 })).toMatchObject({ classes: [{ name: 'Fighter', level: 0 }, { name: 'Wizard', level: 0 }], complete: false });
+    expect(propose({ class: '', level: 3 })).toEqual({ classes: [], unmatched: [], complete: false });
+    // Recorded classes are the proposal.
+    expect(proposeClassSplit(sheet(), LIBRARY).classes).toEqual([{ name: 'Wizard', level: 1 }]);
   });
 
   it("keeps a warlock's spent slots within the new totals, so the sheet still saves", () => {
@@ -267,7 +274,7 @@ describe('undoLastLevelUp', () => {
     expect(kept.sort()).toEqual(['hp.current', 'hp.maximum']);
     expect(undone.hp).toEqual({ maximum: 15, current: 3, temporary: 0 });
     expect(undone.level).toBe(1);
-    expect(undone.classes).toBeUndefined();
+    expect(undone.classes).toEqual([{ name: 'Wizard', level: 1 }]);
     expect(undone.featuresAndTraits).toEqual([{ name: 'Spellcasting', description: '' }, { name: 'Lucky find', description: '' }]);
     expect(undone.levelUps).toBeUndefined();
   });
@@ -292,7 +299,7 @@ describe('sheetChanges and featureText', () => {
   it("writes an imported book's feature as its name and a pointer to the library, never its text; the SRD's with its text", () => {
     const book: LibraryClass = { ...WIZARD, name: 'Lamplighter', source: 'custom:homebrew', featureTexts: { 'Arcane Tradition': 'Made-up imported text.' } };
     const bookOrder: LibrarySubclass = { ...EVOCATION, name: 'Wick Order', source: 'custom:homebrew' };
-    const { sheet: after } = levelUp(sheet({ class: 'Lamplighter', hitDice: [] }), { cls: book, subclass: bookOrder, hp: 'average' });
+    const { sheet: after } = levelUp(sheet({ class: 'Lamplighter', classes: [{ name: 'Lamplighter', level: 1 }], hitDice: [] }), { cls: book, subclass: bookOrder, hp: 'average' });
     expect(after.featuresAndTraits).toEqual([
       { name: 'Spellcasting', description: '' },
       { name: 'Arcane Tradition', description: 'See Lamplighter in the class library.' },

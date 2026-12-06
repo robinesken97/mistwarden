@@ -49,7 +49,7 @@ async function savedByEditor(sheet: FifthEditionCharacterData): Promise<FifthEdi
 describe('a level-up saved by the 5E editor', () => {
   it('is undone whole: the editor kept every field as the level-up wrote it', async () => {
     const start = await savedByEditor(minimal as unknown as FifthEditionCharacterData);
-    const once = levelUp(start, { cls: FIGHTER, hp: { roll: 7 } }).sheet;
+    const once = levelUp(start, { cls: FIGHTER, hp: { roll: 7 }, classes: [{ name: 'Fighter', level: start.level }] }).sheet;
     const twice = levelUp(once, { cls: WIZARD, hp: 'average', library: [FIGHTER, WIZARD], spells: [{ name: 'Fire Bolt', level: 0 }, { name: 'Shield', level: 1 }] }).sheet;
 
     const stored = await savedByEditor(twice);
