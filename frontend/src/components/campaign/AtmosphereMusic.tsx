@@ -23,7 +23,7 @@ import { ownPlaylistAudio, settableAudioAssets } from '@/utils/audioAssets';
 import { formatTime, positionSeconds } from '@/utils/nowPlaying';
 import { cn } from '@/utils/cn';
 import { showRowWhileDraggedByGrip } from '@/utils/rowDrag';
-import { Button, CheckChip, Field, IconButton, Input, Modal, DIALOG_ACTIONS } from '@/components/ui';
+import { Button, CheckChip, Field, IconButton, Input, Modal } from '@/components/ui';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import ScenesMenu from './ScenesMenu';
 import type { MenuItem } from '@/components/ui/menu';
@@ -418,9 +418,10 @@ function QueueAudioDialog({ campaignId, userId, isGM, onClose }: { campaignId: s
       title="Add to the queue"
       icon={ListPlus}
       fitViewport
-      footer={<div className={DIALOG_ACTIONS}><Button variant="secondary" onClick={onClose}>Done</Button></div>}
+      footer={<Button variant="secondary" onClick={onClose}>Done</Button>}
     >
-      <div className="min-h-0">
+      {/* The body scrolls, so a long list never runs under the footer. */}
+      <div className="min-h-0 flex-1 overflow-y-auto">
         {audio === null && !error && <p className="text-sm text-ink-secondary">Loading…</p>}
         {audio?.length === 0 && <p className="text-sm text-ink-secondary">No audio yet. Upload tracks in the Library, as Audio.</p>}
         {audio && audio.length > 0 && (
@@ -874,13 +875,13 @@ function PlaylistDialog({ campaignId, userId, playlist, onClose, onSaved }: {
       closeDisabled={saving}
       fitViewport
       footer={
-        <div className={DIALOG_ACTIONS}>
+        <>
           <Button variant="secondary" onClick={onClose} disabled={saving}>Cancel</Button>
           <Button onClick={save} loading={saving}>{playlist ? 'Save' : 'Create'}</Button>
-        </div>
+        </>
       }
     >
-      <div className="flex min-h-0 flex-1 flex-col gap-u16">
+      <div className="flex min-h-0 flex-1 flex-col gap-u16 overflow-y-auto">
         <Field label="Name" required>
           {(props) => <Input {...props} value={name} maxLength={80} onChange={(e) => setName(e.target.value)} placeholder="Crypt" />}
         </Field>
