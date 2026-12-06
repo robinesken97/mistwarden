@@ -1,0 +1,272 @@
+// Added for Mistwarden on 2026-12-06.
+// ============================================
+// The character builder's engine: the player's choices in, a plain 5E sheet
+// out. Pure: no React, no requests. Free entry wins, as for the level-up
+// (utils/levelUp.ts): the result is plain values, nothing is recomputed
+// later, and every choice may be a name of the player's own. The class's
+// levels go through the level-up engine from level 0, so `classes`, hit
+// dice, features, slots and spells are written as a level-up writes them,
+// and the next level-up builds on them.
+//
+// Rules: SRD 5.1 ("Ability Scores", "Beyond 1st Level").
+// ============================================
+
+import type { FifthEditionCharacterData, FifthEditionInventoryItem } from '@/types/game-systems/fifthEdition';
+import type { BackgroundRow, SpeciesNumbers, SpeciesRow } from '@/types/characterOptions';
+import {
+  ABILITY_LABELS,
+  FIFTH_EDITION_SKILLS,
+  abilityModifier,
+  derivedBonus,
+  proficiencyBonusForLevel,
+} from '@/utils/rules/fifthEdition';
+import { fifthEditionInitiativeModifier } from '@/utils/rules/initiative';
+import { IMPORTED_SPELL_PREFIX } from '@/utils/spells';
+import { averageHitDie, featureText, levelUp, type Ability, type LevelUpChoices, type LibraryClass, type LibrarySubclass } from '@/utils/levelUp';
+
+export const ABILITIES: Ability[] = ['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'];
+export const STANDARD_ARRAY = [15, 14, 13, 12, 10, 8] as const;
+/** SRD 5.1 "Variant: Customizing Ability Scores": 27 points, scores 8 to 15. */
+export const POINT_BUY_BUDGET = 27;
+export const POINT_BUY_COST: Readonly<Record<number, number>> = { 8: 0, 9: 1, 10: 2, 11: 3, 12: 4, 13: 5, 14: 7, 15: 9 };
+
+/** SRD 5.1 "Character Advancement": the experience points each level starts at. */
+export const XP_BY_LEVEL = [0, 300, 900, 2700, 6500, 14000, 23000, 34000, 48000, 64000, 85000, 100000, 120000, 140000, 165000, 195000, 225000, 265000, 305000, 355000] as const;
+
+export type AbilityMethod = 'standard' | 'pointBuy' | 'roll' | 'manual';
+export type Origin = 'species' | 'class' | 'background' | 'extra';
+
+/** Points a set of scores costs; Infinity for one outside 8–15. */
+export const pointBuySpent = (base: Record<Ability, number>) =>
+  ABILITIES.reduce((sum, a) => sum + (POINT_BUY_COST[base[a]] ?? Infinity), 0);
+
+/** 4d6, the lowest dropped. */
+export function rollAbility(random: () => number = Math.random): number {
+  const dice = Array.from({ length: 4 }, () => 1 + Math.floor(random() * 6)).sort((a, b) => a - b);
+  return dice[1] + dice[2] + dice[3];
+}
+
+export interface BuilderSpell { name: string; level: number; ritual?: boolean; concentration?: boolean; librarySpellId?: string }
+export interface BuilderItem { name: string; quantity: number; libraryItemId?: string }
+export interface BuilderExtra { name: string; kind: 'skill' | 'tool' | 'language'; source: string }
+
+export interface BuilderState {
+  /** Null when skipped; a name without a row is the player's own. */
+  species: { name: string; id?: string; subspecies?: string } | null;
+  cls: { name: string; id?: string; level: number; subclass?: string; hitDie: number } | null;
+  background: { name: string; id?: string } | null;
+  method: AbilityMethod;
+  base: Record<Ability, number>;
+  /** The abilities the species' free +1s go to. */
+  speciesChoices: Ability[];
+  /** "Custom origin": the species' bonuses placed freely, in place of its own. */
+  customOrigin: Partial<Record<Ability, number>> | null;
+  abilityExtras: Array<{ ability: Ability; value: number; source: string }>;
+  /** Skills picked from the class's list, and for the species' free picks. */
+  classSkills: string[];
+  speciesSkills: string[];
+  extras: BuilderExtra[];
+  /** Languages chosen for the species' and background's free picks. */
+  languages: string[];
+  /** Per starting-equipment line, the option taken; a missing entry is the first. */
+  equipmentChoices: number[];
+  items: BuilderItem[];
+  gold: number | null;
+  spells: BuilderSpell[];
+  name: string;
+  portraitUrl?: string;
+  alignment?: string;
+}
+
+export const emptyBuilderState = (): BuilderState => ({
+  species: null, cls: null, background: null,
+  method: 'standard',
+  base: { strength: 15, dexterity: 14, constitution: 13, intelligence: 12, wisdom: 10, charisma: 8 },
+  speciesChoices: [], customOrigin: null, abilityExtras: [],
+  classSkills: [], speciesSkills: [], extras: [], languages: [],
+  equipmentChoices: [], items: [], gold: null, spells: [],
+  name: '',
+});
+
+/** The species' numbers with the chosen subspecies' added. */
+export function speciesNumbers(row: SpeciesRow | undefined, subspecies: string | undefined): SpeciesNumbers & { size?: string; speed?: number } {
+  const own = row?.data;
+  const sub = own?.subspecies.find((s) => s.name === subspecies);
+  const join = <T>(a: T[] | undefined, b: T[] | undefined) => [...(a ?? []), ...(b ?? [])];
+  return {
+    size: own?.size,
+    speed: own?.speed,
+    darkvision: sub?.darkvision ?? own?.darkvision,
+    abilityBonuses: join(own?.abilityBonuses, sub?.abilityBonuses),
+    abilityChoices: (own?.abilityChoices ?? 0) + (sub?.abilityChoices ?? 0) || undefined,
+    skills: join(own?.skills, sub?.skills),
+    skillChoices: (own?.skillChoices ?? 0) + (sub?.skillChoices ?? 0) || undefined,
+    languages: join(own?.languages, sub?.languages),
+    languageChoices: (own?.languageChoices ?? 0) + (sub?.languageChoices ?? 0) || undefined,
+    proficiencies: join(own?.proficiencies, sub?.proficiencies),
+    traits: join(own?.traits, sub?.traits),
+  };
+}
+
+/** Each ability's species bonus: its own (custom origin in place of the species' when set) plus the chosen +1s. */
+export function speciesBonus(state: BuilderState, numbers: SpeciesNumbers): Record<Ability, number> {
+  const out = Object.fromEntries(ABILITIES.map((a) => [a, 0])) as Record<Ability, number>;
+  if (state.customOrigin) {
+    for (const a of ABILITIES) out[a] += state.customOrigin[a] ?? 0;
+    return out;
+  }
+  for (const b of numbers.abilityBonuses) out[b.ability] += b.value;
+  for (const a of state.speciesChoices.slice(0, numbers.abilityChoices ?? 0)) out[a] += 1;
+  return out;
+}
+
+/** Final scores: base, species and extras. */
+export function abilityTotals(state: BuilderState, numbers: SpeciesNumbers): Record<Ability, number> {
+  const species = speciesBonus(state, numbers);
+  return Object.fromEntries(ABILITIES.map((a) => [a, state.base[a] + species[a]
+    + state.abilityExtras.filter((e) => e.ability === a).reduce((s, e) => s + e.value, 0)])) as Record<Ability, number>;
+}
+
+/** Where each skill the character is proficient in comes from, by its label. The first origin wins. */
+export function skillOrigins(state: BuilderState, numbers: SpeciesNumbers, background: BackgroundRow | undefined): Map<string, Origin> {
+  const out = new Map<string, Origin>();
+  const add = (names: string[], origin: Origin) => names.forEach((n) => { if (!out.has(n)) out.set(n, origin); });
+  add(background?.data.skills ?? [], 'background');
+  add(numbers.skills, 'species');
+  add(state.speciesSkills, 'species');
+  add(state.classSkills, 'class');
+  add(state.extras.filter((e) => e.kind === 'skill').map((e) => e.name), 'extra');
+  return out;
+}
+
+/** A row's text for the sheet: its own, or for an imported book's a pointer, so the sheet never hands a book's text to players. */
+function textFor(row: { name: string; source: string; featureTexts: Record<string, string> | null } | undefined, name: string, library: string): string {
+  if (!row) return '';
+  if (row.source.startsWith(IMPORTED_SPELL_PREFIX)) return `See ${row.name} in the ${library}.`;
+  return featureText(row.featureTexts, name) ?? '';
+}
+
+/** "Light armor, medium armor, shields" as entries. */
+const entries = (text: string | undefined) => (text ?? '').split(/,\s*/).map((t) => t.trim()).filter(Boolean).map((t) => t.charAt(0).toUpperCase() + t.slice(1));
+
+export interface BuildContext {
+  species?: SpeciesRow;
+  background?: BackgroundRow;
+  /** The class read whole, with its texts as this reader may read them. */
+  cls?: LibraryClass;
+  subclass?: LibrarySubclass;
+  library?: LibraryClass[];
+}
+
+/** The chosen starting equipment as item names. */
+export function startingItems(state: BuilderState, cls: LibraryClass | undefined, background: BackgroundRow | undefined): string[] {
+  const lines = cls?.progression.startingEquipment ?? [];
+  return [
+    ...lines.map((options, i) => options[Math.min(state.equipmentChoices[i] ?? 0, options.length - 1)]),
+    ...(background?.data.equipment ?? []),
+  ];
+}
+
+/**
+ * The finished sheet: `starter` (the server's blank 5E sheet) with every
+ * choice written as plain values.
+ */
+export function buildCharacter(starter: FifthEditionCharacterData, state: BuilderState, ctx: BuildContext): FifthEditionCharacterData {
+  const numbers = speciesNumbers(ctx.species, state.species?.subspecies);
+  const totals = abilityTotals(state, numbers);
+  const species = ctx.species;
+  const background = ctx.background;
+
+  const features = [
+    ...numbers.traits.map((name) => ({ name, description: textFor(species, name, 'character options') })),
+    ...(background?.data.feature ? [{ name: background.data.feature, description: textFor(background, background.data.feature, 'character options') }] : []),
+  ];
+  const languages = [...new Set([
+    ...numbers.languages, ...(background?.data.languages ?? []), ...state.languages,
+    ...state.extras.filter((e) => e.kind === 'language').map((e) => e.name),
+  ])];
+  const prog = ctx.cls?.progression;
+  const proficiencies = [...new Set([
+    ...entries(prog?.proficiencies?.armor), ...entries(prog?.proficiencies?.weapons), ...(prog?.proficiencies?.tools ? [prog.proficiencies.tools] : []),
+    ...numbers.proficiencies, ...(background?.data.tools ?? []),
+    ...state.extras.filter((e) => e.kind === 'tool').map((e) => e.name),
+    ...languages,
+  ])];
+  const inventory: FifthEditionInventoryItem[] = [
+    ...startingItems(state, ctx.cls, background).map((name) => ({ name, quantity: 1 })),
+    ...state.items.map((i) => ({ name: i.name, quantity: i.quantity, ...(i.libraryItemId ? { libraryItemId: i.libraryItemId } : {}) })),
+  ];
+  const gold = state.gold ?? background?.data.gold ?? starter.currency?.gp ?? 0;
+
+  let sheet: FifthEditionCharacterData = {
+    ...starter,
+    characterName: state.name.trim() || 'New character',
+    race: state.species ? state.species.subspecies || state.species.name : '',
+    ...(state.background ? { background: state.background.name } : {}),
+    ...(state.alignment ? { alignment: state.alignment } : {}),
+    ...(state.portraitUrl ? { portraitUrl: state.portraitUrl } : {}),
+    ...(numbers.speed ? { speed: numbers.speed } : {}),
+    ...(numbers.darkvision ? { darkvisionFeet: numbers.darkvision } : {}),
+    stats: Object.fromEntries(ABILITIES.map((a) => [a, { score: totals[a], modifier: abilityModifier(totals[a]) }])) as unknown as FifthEditionCharacterData['stats'],
+    level: 0,
+    class: '',
+    classes: [],
+    hitDice: [],
+    hp: { maximum: 0, current: 0, temporary: 0 },
+    featuresAndTraits: [...(starter.featuresAndTraits ?? []), ...features],
+    proficienciesAndLanguages: proficiencies,
+    inventory: [...(starter.inventory ?? []), ...inventory],
+    currency: { cp: 0, sp: 0, ep: 0, pp: 0, ...starter.currency, gp: gold },
+  };
+
+  // The class: each level through the level-up engine, the first at the die's maximum, the rest at its average.
+  const level = Math.max(1, Math.min(20, state.cls?.level ?? 1));
+  if (ctx.cls && state.cls) {
+    for (let i = 1; i <= level; i++) {
+      const choices: LevelUpChoices = {
+        cls: ctx.cls,
+        hp: i === 1 ? { roll: ctx.cls.progression.hitDie } : 'average',
+        ...(ctx.subclass && i >= ctx.cls.progression.subclassLevel ? { subclass: ctx.subclass } : {}),
+        ...(i === level && state.spells.length ? { spells: state.spells } : {}),
+        library: ctx.library,
+      };
+      sheet = levelUp(sheet, choices).sheet;
+    }
+    // A built character has no level-up to undo.
+    delete sheet.levelUps;
+  } else if (state.cls) {
+    // A class of the player's own: its levels and hit points from the die they gave.
+    const con = abilityModifier(totals.constitution);
+    const hp = Math.max(1, state.cls.hitDie + con + (level - 1) * (averageHitDie(state.cls.hitDie) + con));
+    sheet = {
+      ...sheet,
+      level, class: state.cls.name,
+      classes: [{ name: state.cls.name, level, ...(state.cls.subclass ? { subclass: state.cls.subclass } : {}) }],
+      hitDice: [{ class: state.cls.name, die: `d${state.cls.hitDie}`, maximum: level, remaining: level }],
+      hp: { maximum: hp, current: hp, temporary: 0 },
+    };
+  } else {
+    sheet = { ...sheet, level: 1, classes: undefined };
+  }
+
+  // Proficiencies and every total that follows from them, written once.
+  const pb = proficiencyBonusForLevel(sheet.level);
+  const saves = new Set(prog?.savingThrows ?? []);
+  const origins = skillOrigins(state, numbers, background);
+  const mod = (a: Ability) => abilityModifier(totals[a]);
+  sheet.proficiencyBonus = pb;
+  sheet.experiencePoints = XP_BY_LEVEL[sheet.level - 1];
+  sheet.savingThrows = Object.fromEntries(ABILITIES.map((a) => {
+    const proficient = saves.has(a);
+    const otherBonus = starter.savingThrows?.[a]?.otherBonus;
+    return [a, { proficient, bonus: derivedBonus(mod(a), pb, proficient ? 'proficient' : 'none') + (otherBonus ?? 0), ...(otherBonus ? { otherBonus } : {}) }];
+  })) as unknown as FifthEditionCharacterData['savingThrows'];
+  sheet.skills = Object.fromEntries(FIFTH_EDITION_SKILLS.map((def) => {
+    const proficient = origins.has(def.label);
+    const ability = ABILITY_LABELS[def.ability].toLowerCase() as Ability;
+    return [def.key, { proficient, expertise: false, bonus: derivedBonus(mod(ability), pb, proficient ? 'proficient' : 'none') }];
+  })) as unknown as FifthEditionCharacterData['skills'];
+  sheet.passivePerception = 10 + (sheet.skills as unknown as Record<string, { bonus: number }>).perception.bonus;
+  sheet.initiative = fifthEditionInitiativeModifier(sheet);
+  return sheet;
+}
