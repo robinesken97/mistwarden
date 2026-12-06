@@ -291,11 +291,18 @@ export interface LevelUpResult {
 }
 
 /**
- * The sheet one level up in `choices.cls`, with the entry recording what
- * changed, appended to `levelUps`. Throws at level 20, or for an ability
- * improvement that is not +2 to one score or +1 to two.
+ * A level-up worked out but not applied: the history entry, holding the
+ * choices made and every field's change. Plain JSON, so it can wait (for a
+ * GM's approval, say) and be applied later as it is, by applyLevelUp.
  */
-export function levelUp(sheet: FifthEditionCharacterData, choices: LevelUpChoices): LevelUpResult {
+export type PendingLevelUp = LevelUpEntry;
+
+/**
+ * One level up in `choices.cls`, as a pending level-up for `sheet`. Throws at
+ * level 20, or for an ability improvement that is not +2 to one score or +1
+ * to two.
+ */
+export function prepareLevelUp(sheet: FifthEditionCharacterData, choices: LevelUpChoices): PendingLevelUp {
   if (sheet.level >= MAX_LEVEL) throw new Error(`A character's level is at most ${MAX_LEVEL}.`);
   const { cls } = choices;
   const prog = cls.progression;
@@ -409,7 +416,40 @@ export function levelUp(sheet: FifthEditionCharacterData, choices: LevelUpChoice
     },
     changes: sheetChanges(sheet, result),
   };
-  return { sheet: { ...result, levelUps: [...(sheet.levelUps ?? []), entry].slice(-MAX_LEVEL_UPS) }, entry };
+  return entry;
+}
+
+/**
+ * The sheet with a pending level-up applied and appended to `levelUps`.
+ * Throws when the sheet moved on since it was prepared: another level gained,
+ * or a field it changes no longer holding what it held then (damage taken
+ * since, a score changed by hand), which it would otherwise overwrite.
+ * Prepare it again then.
+ */
+export function applyLevelUp(sheet: FifthEditionCharacterData, pending: PendingLevelUp): FifthEditionCharacterData {
+  const stale = (path: string) => new Error(`The sheet changed since this level-up was prepared (${path}). Prepare it again.`);
+  if (sheet.level !== pending.level - 1) throw stale('level');
+  let out: FifthEditionCharacterData = sheet;
+  for (const change of pending.changes) {
+    const current = getPath(out, change.path);
+    let next: FifthEditionCharacterData | null;
+    if (change.added) {
+      if (!Array.isArray(current)) throw stale(change.path);
+      next = setPath(out, change.path, [...current, ...change.added]);
+    } else {
+      if (!equal(current, change.before)) throw stale(change.path);
+      next = setPath(out, change.path, change.after);
+    }
+    if (!next) throw stale(change.path);
+    out = next;
+  }
+  return { ...out, levelUps: [...(sheet.levelUps ?? []), pending].slice(-MAX_LEVEL_UPS) };
+}
+
+/** prepareLevelUp and applyLevelUp at once, for a level-up that needs no approval. */
+export function levelUp(sheet: FifthEditionCharacterData, choices: LevelUpChoices): LevelUpResult {
+  const entry = prepareLevelUp(sheet, choices);
+  return { sheet: applyLevelUp(sheet, entry), entry };
 }
 
 /**

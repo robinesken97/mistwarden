@@ -8,8 +8,8 @@
 import { describe, expect, it } from 'vitest';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import {
-  ASI_FEATURE, casterLevel, featureText, levelUp, sheetChanges, spellSlotsFor, undoLastLevelUp,
-  type CasterKind, type ClassProgression, type LibraryClass, type LibrarySubclass,
+  ASI_FEATURE, applyLevelUp, casterLevel, featureText, levelUp, prepareLevelUp, sheetChanges, spellSlotsFor, undoLastLevelUp,
+  type CasterKind, type ClassProgression, type LevelUpChoices, type LibraryClass, type LibrarySubclass,
 } from '../levelUp';
 
 function progression(hitDie: number, casterKind: CasterKind, subclassLevel: number, features: Record<number, string[]>, extra: Partial<ClassProgression> = {}): ClassProgression {
@@ -303,6 +303,22 @@ describe('sheetChanges and featureText', () => {
       { name: 'Arcane Tradition', description: 'When you reach 2nd level, you choose an arcane tradition.' },
       { name: 'Evocation Savant', description: 'See Wick Order in the class library.' },
     ]);
+  });
+
+  it('prepares a level-up as plain JSON that applies later, unchanged, to the same sheet', () => {
+    const before = sheet();
+    const choices: LevelUpChoices = { cls: WIZARD, subclass: EVOCATION, hp: { roll: 5 }, spells: [{ name: 'Shield', level: 1 }], at: AT };
+    const pending = JSON.parse(JSON.stringify(prepareLevelUp(before, choices)));
+    expect(applyLevelUp(before, pending)).toEqual(levelUp(before, choices).sheet);
+    expect(before.level).toBe(1);
+  });
+
+  it('refuses a pending level-up once the sheet moved on, rather than overwrite what changed since', () => {
+    const before = sheet();
+    const pending = prepareLevelUp(before, { cls: WIZARD, subclass: EVOCATION, hp: 'average' });
+    expect(() => applyLevelUp({ ...before, hp: { ...before.hp!, current: 3 } }, pending)).toThrow(/hp\.current/);
+    const levelled = applyLevelUp(before, pending);
+    expect(() => applyLevelUp(levelled, pending)).toThrow(/level/);
   });
 
   it("finds a feature's text by the table's name for it", () => {
