@@ -88,7 +88,7 @@ describe('filling a sheet form', () => {
     expect(text('Spells 1014')).toBe('Fire Bolt');
     expect(text('Spells 1015')).toBe('Magic Missile');
     expect(text('SlotsTotal 19')).toBe('4');
-    expect(text('SlotsRemaining 19')).toBe('3');
+    expect(text('SlotsRemaining 19')).toBe('1'); // the form prints this box as slots expended
     expect(text('SpellSaveDC  2')).toBe('13');
     expect(text('Features and Traits')).toContain('Arcane Recovery');
     expect(checked('Check Box 20')).toBe(true); // Intelligence save

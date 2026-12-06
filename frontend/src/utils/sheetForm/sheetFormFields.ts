@@ -276,7 +276,8 @@ export function sheetFormValues(data: FifthEditionCharacterData): SheetFormValue
       const slot = data.spellcasting?.slots?.[String(level) as keyof NonNullable<NonNullable<typeof data.spellcasting>['slots']>];
       if (!slot || !(slot.total > 0)) continue;
       put(`SlotsTotal ${18 + level}`, slot.total);
-      put(`SlotsRemaining ${18 + level}`, Math.max(0, slot.total - (slot.expended ?? 0)));
+      // The field's name says remaining, but the common form prints it as "slots expended".
+      put(`SlotsRemaining ${18 + level}`, slot.expended ?? 0);
     }
     const spells = collectPrintSpells(data);
     const extra: string[] = [];
