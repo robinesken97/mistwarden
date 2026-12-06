@@ -115,7 +115,7 @@ it("carries the campaign's own species, backgrounds and feats with their sources
   await prisma.speciesTemplate.create({ data: { ...own, name: `Lampkin ${run}`, source: 'custom:homebrew', data: { speed: 25, traits: ['Glow'] }, featureTexts: { Glow: 'You shed dim light.' } } });
   await prisma.speciesTemplate.create({ data: { name: `Server Kin ${run}`, data: {} } });
   await prisma.backgroundTemplate.create({ data: { ...own, name: `Wickmaker ${run}`, data: { skills: ['Arcana'], skillChoices: { count: 2, from: ['History', 'Insight', 'Religion'] }, gold: 10 } } });
-  await prisma.featTemplate.create({ data: { ...own, name: `Steady Flame ${run}`, data: { prerequisite: 'None' }, description: 'You keep it lit.' } });
+  await prisma.featTemplate.create({ data: { ...own, name: `Steady Flame ${run}`, data: { prerequisite: 'None', uses: { max: 2, recharge: 'short' } }, description: 'You keep it lit.' } });
 
   const file = path.join(SCRATCH, 'optionbook.mistwarden');
   const prepared = await prepareCampaignExport(source.id, { userId, isAdmin: false });
@@ -126,5 +126,5 @@ it("carries the campaign's own species, backgrounds and feats with their sources
     name: `Lampkin ${run}`, source: 'custom:homebrew', createdById: userId, featureTexts: { Glow: 'You shed dim light.' }, data: expect.objectContaining({ speed: 25 }),
   })]);
   expect(await prisma.backgroundTemplate.findMany({ where: { campaignId: result.campaignId } })).toEqual([expect.objectContaining({ name: `Wickmaker ${run}`, data: expect.objectContaining({ gold: 10, skillChoices: { count: 2, from: ['History', 'Insight', 'Religion'] } }) })]);
-  expect(await prisma.featTemplate.findMany({ where: { campaignId: result.campaignId } })).toEqual([expect.objectContaining({ name: `Steady Flame ${run}`, description: 'You keep it lit.' })]);
+  expect(await prisma.featTemplate.findMany({ where: { campaignId: result.campaignId } })).toEqual([expect.objectContaining({ name: `Steady Flame ${run}`, description: 'You keep it lit.', data: expect.objectContaining({ uses: { max: 2, recharge: 'short' } }) })]);
 });
