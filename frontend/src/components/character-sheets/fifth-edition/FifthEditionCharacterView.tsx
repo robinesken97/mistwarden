@@ -21,7 +21,16 @@ import {
   Undo2,
   Hourglass,
   Moon,
+  Heart,
+  Footprints,
+  Zap,
+  Award,
+  type LucideIcon,
 } from 'lucide-react';
+import { ABILITY_ICONS } from './levelUp/LevelUpWizard';
+
+/** A label's decorative symbol, as in the builder and level-up: 14 px, muted. */
+const LABEL_ICON = 'size-3.5 shrink-0 text-ink-muted';
 import { hitDieExpression, hitDiceMaximum, spendRoll, canSpendHitDie } from '@/utils/hitDice';
 import { Character } from '../../../types';
 import type {
@@ -130,17 +139,18 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
 
   // The six numbers under the name. Darkvision only when the character has it,
   // as most have none.
-  const coreNumbers = (): Array<{ label: string; value: React.ReactNode; note?: React.ReactNode }> => {
-    const tiles: Array<{ label: string; value: React.ReactNode; note?: React.ReactNode }> = [];
-    if (data.armorClass !== undefined) tiles.push({ label: 'Armor Class', value: data.armorClass });
+  const coreNumbers = (): Array<{ label: string; icon?: LucideIcon; value: React.ReactNode; note?: React.ReactNode }> => {
+    const tiles: Array<{ label: string; icon?: LucideIcon; value: React.ReactNode; note?: React.ReactNode }> = [];
+    if (data.armorClass !== undefined) tiles.push({ label: 'Armor Class', icon: Shield, value: data.armorClass });
     if (data.hp) {
       tiles.push({
         label: 'Hit Points',
+        icon: Heart,
         value: <>{data.hp.current}<span className="text-(--sheet-accent)">/{data.hp.maximum}</span></>,
         note: data.hp.temporary > 0 ? <span className="text-info-ink">+{data.hp.temporary} temp</span> : undefined,
       });
     }
-    if (data.speed !== undefined) tiles.push({ label: 'Speed', value: `${data.speed} ft` });
+    if (data.speed !== undefined) tiles.push({ label: 'Speed', icon: Footprints, value: `${data.speed} ft` });
     if (data.stats?.dexterity !== undefined) {
       // Derived from Dexterity and the sheet's other-bonus field rather than
       // read from the stored total, so this matches the editor and what is
@@ -149,12 +159,13 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
       const advantage = fifthEditionInitiativeAdvantage(data);
       tiles.push({
         label: 'Initiative',
+        icon: Zap,
         value: formatModifier(fifthEditionInitiativeModifier(data)),
         note: advantage === 'advantage' ? 'With advantage' : advantage === 'cancelled' ? 'Advantage cancelled' : undefined,
       });
     }
-    tiles.push({ label: 'Proficiency', value: formatModifier(data.proficiencyBonus) });
-    if ((data.darkvisionFeet ?? 0) > 0) tiles.push({ label: 'Darkvision', value: `${data.darkvisionFeet} ft` });
+    tiles.push({ label: 'Proficiency', icon: Award, value: formatModifier(data.proficiencyBonus) });
+    if ((data.darkvisionFeet ?? 0) > 0) tiles.push({ label: 'Darkvision', icon: Moon, value: `${data.darkvisionFeet} ft` });
     return tiles;
   };
 
@@ -256,7 +267,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
             <div className={`mt-3.5 grid grid-cols-6 gap-2.5 ${portrait ? '' : `@min-[37rem]:[&>*]:col-span-1 ${ROW_OF[tiles.length]}`}`}>
               {tiles.map((tile, index) => (
                 <div key={tile.label} className={`${tileSpan(index)} min-h-16 rounded-[10px] bg-soft-cream px-1 py-1.5 text-center`}>
-                  <div className="text-xs uppercase tracking-[.06em] text-ink-secondary">{tile.label}</div>
+                  <div className="flex items-center justify-center gap-1 text-xs uppercase tracking-[.06em] text-ink-secondary">{tile.icon && <tile.icon className={LABEL_ICON} aria-hidden="true" />}<span className="truncate">{tile.label}</span></div>
                   <div className="font-heading text-[22px] leading-[1.2] font-semibold text-ink">{tile.value}</div>
                   {tile.note && <div className="text-xs text-ink-secondary">{tile.note}</div>}
                 </div>
@@ -280,7 +291,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
                     onClick={onRoll ? () => rollTest(expr, purpose) : undefined}
                     {...(onRoll ? rollTarget(expr, purpose, character.gameSystem) : undefined)}
                   >
-                    <b className="block text-xs tracking-[.08em] text-(--sheet-accent)" title={fullName}>{label}</b>
+                    <b className="flex items-center justify-center gap-1 text-xs tracking-[.08em] text-(--sheet-accent)" title={fullName}>{React.createElement(ABILITY_ICONS[key], { className: LABEL_ICON, "aria-hidden": true })}{label}</b>
                     <span className="font-heading text-xl font-semibold text-ink">{stat.score}</span>{' '}
                     <span className="text-ink-secondary">({formatModifier(stat.modifier)})</span>
                     {onRoll && <span className="ml-1 inline-block align-middle">{diceMark}</span>}
@@ -330,7 +341,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
                       }`;
                       const content = (
                         <>
-                          <abbr title={name} className="no-underline">{name.slice(0, 3)}</abbr> {formatModifier(bonus)}
+                          {React.createElement(ABILITY_ICONS[key], { className: LABEL_ICON, "aria-hidden": true })}<abbr title={name} className="no-underline">{name.slice(0, 3)}</abbr> {formatModifier(bonus)}
                           {save.proficient && <span className="sr-only"> (proficient)</span>}
                         </>
                       );

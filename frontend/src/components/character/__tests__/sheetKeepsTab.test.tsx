@@ -62,7 +62,7 @@ function openOnCombat() {
 }
 
 /** The hit points the sheet's header shows, as "current/maximum". */
-const hitPoints = () => screen.getByText('Hit Points').nextElementSibling?.textContent;
+const hitPoints = () => screen.getByText('Hit Points').parentElement?.nextElementSibling?.textContent;
 
 describe('the open sheet tab', () => {
   beforeEach(() => {
