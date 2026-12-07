@@ -99,6 +99,7 @@ export default function CampaignSettingsModal({
   const [creatureSizeShown, setCreatureSizeShown] = useState<boolean | null>(null);
   const [spellTextShown, setSpellTextShown] = useState<boolean | null>(null);
   const [levelUpApprovalShown, setLevelUpApprovalShown] = useState<boolean | null>(null);
+  const [inspirationPointsShown, setInspirationPointsShown] = useState<boolean | null>(null);
 
   // ── Chat settings ────────────────────────────
   const [chatCooldownEnabled, setChatCooldownEnabled] = useState(false);
@@ -292,6 +293,19 @@ export default function CampaignSettingsModal({
       showToast(apiErrorMessage(err) ?? 'Could not change level-up approval', 'error');
     } finally {
       setLevelUpApprovalShown(null);
+    }
+  };
+
+  const handleInspirationAsPoints = async (next: boolean) => {
+    setInspirationPointsShown(next);
+    try {
+      await campaignService.updateCampaign(campaign.id, { inspirationAsPoints: next });
+      await refreshCampaign();
+      showToast(next ? 'Inspiration is counted in points now' : 'Inspiration is yes or no now', 'success');
+    } catch (err) {
+      showToast(apiErrorMessage(err) ?? 'Could not change inspiration', 'error');
+    } finally {
+      setInspirationPointsShown(null);
     }
   };
 
@@ -610,6 +624,20 @@ export default function CampaignSettingsModal({
                 />
                 <p id="cs-level-up-approval-help" className="text-xs text-warm-gray mt-1">
                   On, players wait until you approve their character in the Party overview before applying a level-up. You can always level up any character. Saved at once.
+                </p>
+              </div>
+
+              {/* ── Inspiration as points ── */}
+              <div className="pt-4 mt-4 border-t border-moss-green/15">
+                <ChoiceSegments
+                  label="Inspiration as points"
+                  value={(inspirationPointsShown ?? campaign.inspirationAsPoints ?? false) ? 'on' : 'off'}
+                  onChange={(v) => void handleInspirationAsPoints(v === 'on')}
+                  options={[['off', 'Off'], ['on', 'On']]}
+                  describedBy="cs-inspiration-points-help"
+                />
+                <p id="cs-inspiration-points-help" className="text-xs text-warm-gray mt-1">
+                  On, you give inspiration as points (up to 99) and players spend them one at a time. Off, a character has inspiration or not, the rules default. Saved at once.
                 </p>
               </div>
 

@@ -7,6 +7,8 @@
 
 import React, { useState, useId } from 'react';
 import {
+  Minus,
+  Plus,
   Shield,
   Swords,
   Package,
@@ -31,6 +33,9 @@ import { ABILITY_ICONS } from './levelUp/LevelUpWizard';
 
 /** A label's decorative symbol, as in the builder and level-up: 14 px, muted. */
 const LABEL_ICON = 'size-3.5 shrink-0 text-ink-muted';
+// A save tile's icon is left out six to a row until the tiles have room for
+// it and 8 px either side (measured with "Str +13" in bold).
+const SAVE_ICON = 'hidden @min-[19.5rem]:block @min-[32rem]:hidden @min-[39rem]:block';
 import { hitDieExpression, hitDiceMaximum, spendRoll, canSpendHitDie } from '@/utils/hitDice';
 import { Character } from '../../../types';
 import type {
@@ -62,6 +67,7 @@ import { diceExpressionProblem } from '@/utils/diceExpression';
 import { attackPurpose, damagePurpose } from '@/utils/rollPurposes';
 import { SHEET_BAR, SHEET_BOX, SHEET_BOX_HEADING, SHEET_GAP, SHEET_LABEL, sheetAccentVariables } from './sheetStyle';
 import type { RollMode } from '@/utils/rollModes';
+import { inspirationCount, INSPIRATION_MAX } from '@/utils/inspiration';
 
 interface FifthEditionCharacterViewProps {
   character: Character;
@@ -93,9 +99,17 @@ interface FifthEditionCharacterViewProps {
   onSetFeatureUses?: (index: number, name: string, used: number) => void;
   /** Offers Short rest and Long rest, each confirmed before it changes anything. */
   onRest?: (kind: RestKind) => void;
+  /** The campaign counts inspiration in points; off (or no campaign), it is shown as Yes/No. */
+  inspirationAsPoints?: boolean;
+  /** Spends one inspiration: for the owner (Mistwarden, 2026-12-07). */
+  onUseInspiration?: () => void;
+  /** Gives (+1) or takes (-1) one inspiration: for the GM. */
+  onAdjustInspiration?: (delta: number) => void;
 }
 
 const HEADER_BUTTON = 'flex min-h-11 w-fit items-center gap-2 rounded-[10px] border-2 border-(--sheet-accent) px-3.5 font-semibold text-(--sheet-accent) transition-colors hover:bg-(--sheet-accent-bg) disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)';
+
+const INSPIRATION_BUTTON = 'inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg border-2 border-(--sheet-accent) px-2 text-sm font-semibold text-(--sheet-accent) hover:bg-(--sheet-accent-bg) disabled:cursor-not-allowed disabled:opacity-40 pointer-coarse:min-h-11 pointer-coarse:min-w-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)';
 
 type TabId = 'overview' | 'combat' | 'spells' | 'inventory' | 'features' | 'bio';
 
@@ -111,7 +125,7 @@ const TABS: SheetTab<TabId>[] = [
 /**
  * FifthEditionCharacterView - Read-only 5E character sheet
  */
-export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps> = ({ character, onEdit, onRoll, rollMode, onSpendHitDie, printable = false, onLevelUp, levelUpDisabled = false, levelUpHint, onUndoLevelUp, onSetFeatureUses, onRest }) => {
+export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps> = ({ character, onEdit, onRoll, rollMode, onSpendHitDie, printable = false, onLevelUp, levelUpDisabled = false, levelUpHint, onUndoLevelUp, onSetFeatureUses, onRest, inspirationAsPoints = false, onUseInspiration, onAdjustInspiration }) => {
   const [activeTab, setActiveTab] = useState<TabId>('overview');
   const sheetTabsId = useId();
   const data = character.data as FifthEditionCharacterData;
@@ -331,6 +345,8 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     const darkvision = data.darkvisionFeet ?? 0;
     const exhaustion = exhaustionLevel(data.exhaustionLevel);
     const conditions = data.conditions ?? [];
+    // Shown as Yes while points are off, even if a count is kept from when they were on.
+    const inspiration = inspirationAsPoints ? inspirationCount(data.inspiration) : Math.min(1, inspirationCount(data.inspiration));
     const COLUMN = `flex min-w-0 flex-col ${SHEET_GAP} [&>*:last-child]:flex-1`;
 
     return (
@@ -340,11 +356,12 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
             <h3 className={SHEET_BOX_HEADING}>Saves &amp; Senses</h3>
             <div className="space-y-1.5">
               {data.savingThrows && (
-                // Six to a row once the box has room for six, else three.
+                // Six to a row once the box has room for six (32rem: "Str +13" in bold
+                // keeps 8 px inside each tile), else three.
                 <div className="@container">
                   <strong className={SHEET_LABEL}>Saving Throws</strong>
                   {/* Six tiles in the order of the abilities, whatever order the sheet stores them in. */}
-                  <div className="mt-1 mb-1 grid grid-cols-3 gap-1.5 @min-[27rem]:grid-cols-6">
+                  <div className="mt-1 mb-1 grid grid-cols-3 gap-1.5 @min-[32rem]:grid-cols-6">
                     {ABILITIES.filter(([, , key]) => data.savingThrows?.[key]).map(([, , key]) => {
                       const save = data.savingThrows![key] as FifthEditionSavingThrow;
                       // Worked out from the scores plus the other bonus, as the
@@ -358,7 +375,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
                       }`;
                       const content = (
                         <>
-                          {React.createElement(ABILITY_ICONS[key], { className: LABEL_ICON, "aria-hidden": true })}<abbr title={name} className="no-underline">{name.slice(0, 3)}</abbr> {formatModifier(bonus)}
+                          {React.createElement(ABILITY_ICONS[key], { className: `${LABEL_ICON} ${SAVE_ICON}`, "aria-hidden": true })}<abbr title={name} className="no-underline">{name.slice(0, 3)}</abbr> {formatModifier(bonus)}
                           {save.proficient && <span className="sr-only"> (proficient)</span>}
                         </>
                       );
@@ -391,8 +408,23 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
                 <strong className={SHEET_LABEL}>Conditions</strong>{' '}
                 {conditions.length > 0 ? <span className="capitalize">{conditions.join(', ')}</span> : 'none'}
                 {' · '}<strong className={SHEET_LABEL}>Exhaustion</strong> {exhaustion}
-                {data.inspiration !== undefined && (
-                  <>{' · '}<strong className={SHEET_LABEL}>Inspiration</strong> {data.inspiration ? 'Yes' : 'No'}</>
+              </p>
+              <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <span>
+                  <strong className={SHEET_LABEL}>Inspiration</strong>{' '}
+                  {inspirationAsPoints ? inspiration : inspiration > 0 ? 'Yes' : 'No'}
+                </span>
+                {onAdjustInspiration ? (
+                  <>
+                    <button type="button" className={INSPIRATION_BUTTON} disabled={inspiration === 0} onClick={() => onAdjustInspiration(-1)} aria-label="Take one inspiration">
+                      <Minus className="size-4" aria-hidden="true" />
+                    </button>
+                    <button type="button" className={INSPIRATION_BUTTON} disabled={inspiration >= (inspirationAsPoints ? INSPIRATION_MAX : 1)} onClick={() => onAdjustInspiration(1)} aria-label="Give one inspiration">
+                      <Plus className="size-4" aria-hidden="true" />
+                    </button>
+                  </>
+                ) : onUseInspiration && inspiration > 0 && (
+                  <button type="button" className={INSPIRATION_BUTTON} onClick={onUseInspiration}>Use</button>
                 )}
               </p>
             </div>

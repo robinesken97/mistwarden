@@ -448,6 +448,7 @@ export default function CampaignRoster() {
           open={overviewOpen}
           campaignId={campaign.id}
           requireLevelUpApproval={campaign.requireLevelUpApproval}
+          inspirationAsPoints={campaign.inspirationAsPoints}
           onClose={() => setOverviewOpen(false)}
           onOpenCharacter={(characterId) => {
             setOverviewOpen(false);

@@ -5,7 +5,8 @@
  * Side-by-side overview of all characters in the campaign for the GM:
  * name, class + level, HP (+ temp), AC, passive Perception, hit dice,
  * conditions and exhaustion, spell slots (only levels that exist),
- * inspiration toggle (saved via the existing character update path), and
+ * inspiration (a toggle, or Give/− with Campaign.inspirationAsPoints; saved via
+ * the existing character update path), and
  * per-character level-up approval when Campaign.requireLevelUpApproval is on.
  *
  * Stays in sync via the same WebSocket events as the character sheet and
@@ -21,6 +22,7 @@ import {
   Eye,
   Heart,
   Loader2,
+  Minus,
   Shield,
   Sparkles,
   Star,
@@ -42,6 +44,7 @@ import {
   passiveScore,
 } from '@/utils/rules/fifthEdition';
 import { hitDiceMaximum } from '@/utils/hitDice';
+import { adjustInspiration, inspirationCount, INSPIRATION_MAX } from '@/utils/inspiration';
 import { GAME_SYSTEM_SHORT_LABELS, isGameSystem } from '@/constants/game-systems';
 import type { Character, GmOverviewCharacter } from '@/types';
 import type {
@@ -53,6 +56,8 @@ export interface GmCharacterOverviewModalProps {
   open: boolean;
   campaignId: string;
   requireLevelUpApproval?: boolean;
+  /** Inspiration is a count the GM gives one at a time; off, a yes/no toggle. */
+  inspirationAsPoints?: boolean;
   onClose: () => void;
   /** Optional click handler to inspect a character's full sheet. */
   onOpenCharacter?: (characterId: string) => void;
@@ -166,6 +171,7 @@ export default function GmCharacterOverviewModal({
   open,
   campaignId,
   requireLevelUpApproval = false,
+  inspirationAsPoints = false,
   onClose,
   onOpenCharacter,
 }: GmCharacterOverviewModalProps) {
@@ -242,15 +248,16 @@ export default function GmCharacterOverviewModal({
     };
   }, [open, socket, campaignId, fetchOverview]);
 
-  const handleToggleInspiration = async (character: GmOverviewCharacter) => {
+  /** Gives (+1) or takes (-1) one inspiration. */
+  const handleAdjustInspiration = async (character: GmOverviewCharacter, delta: number) => {
     if (character.gameSystem !== 'FIFTH_EDITION') return;
     const sheet = character.data as FifthEditionCharacterData;
-    const nextInspired = !sheet.inspiration;
+    const next = adjustInspiration(sheet.inspiration, delta, inspirationAsPoints);
 
     setBusyInspiration((prev) => ({ ...prev, [character.id]: true }));
     try {
       const { character: saved } = await api.updateCharacter(character.id, {
-        data: { ...sheet, inspiration: nextInspired },
+        data: { ...sheet, inspiration: next },
         updatedAt: character.updatedAt,
       });
       setCharacters((prev) =>
@@ -314,6 +321,8 @@ export default function GmCharacterOverviewModal({
       title="Party overview"
       titleAside={titleAside}
       phoneSheet
+      // Opened from the Party sheet on a phone, whose handle stays the only one.
+      phoneSheetHandle={false}
       fitContent
       panelClassName="max-w-6xl p-u16 sm:p-u24 border-brand/20 bg-surface-light/95 backdrop-blur-panel"
     >
@@ -377,7 +386,8 @@ export default function GmCharacterOverviewModal({
               const exhaustion = sheet ? exhaustionLevel(sheet.exhaustionLevel) : 0;
 
               const spellSlots = sheet ? readSpellSlots(sheet) : [];
-              const inspired = Boolean(sheet?.inspiration);
+              const inspiration = inspirationCount(sheet?.inspiration);
+              const inspired = inspiration > 0;
               const approved = Boolean(character.levelUpApproved);
               const savingInspiration = Boolean(busyInspiration[character.id]);
               const savingApproval = Boolean(busyApproval[character.id]);
@@ -427,6 +437,7 @@ export default function GmCharacterOverviewModal({
                       </p>
                     </div>
                     <span
+                      aria-label={`Inspiration: ${inspirationAsPoints ? inspiration : inspired ? 'yes' : 'no'}`}
                       className={cn(
                         PILL,
                         'text-xs gap-1',
@@ -439,7 +450,7 @@ export default function GmCharacterOverviewModal({
                         className={cn('size-3 shrink-0', inspired && 'fill-current')}
                         aria-hidden="true"
                       />
-                      <span>{inspired ? 'Yes' : 'No'}</span>
+                      <span aria-hidden="true">{inspirationAsPoints ? inspiration : inspired ? 'Yes' : 'No'}</span>
                     </span>
                   </div>
 
@@ -514,33 +525,62 @@ export default function GmCharacterOverviewModal({
 
                   {/* Row 5: GM actions (Inspiration + optional Level-up approval) */}
                   <div className="flex items-center gap-u8 border-t border-ink/10 pt-u12">
-                    <button
-                      type="button"
-                      disabled={!is5e || savingInspiration}
-                      aria-pressed={inspired}
-                      aria-label={
-                        inspired
-                          ? `Remove inspiration from ${displayName}`
-                          : `Give inspiration to ${displayName}`
-                      }
-                      onClick={() => void handleToggleInspiration(character)}
-                      className={cn(
-                        ACTION_BUTTON,
-                        inspired
-                          ? 'border-brand bg-brand/15 text-brand-ink hover:bg-brand/20'
-                          : 'border-ink/15 bg-canvas text-ink hover:bg-ink/5',
-                      )}
-                    >
-                      {savingInspiration ? (
-                        <Loader2 className="size-4 shrink-0 animate-spin" aria-hidden="true" />
-                      ) : (
-                        <Star
-                          className={cn('size-4 shrink-0', inspired && 'fill-current')}
-                          aria-hidden="true"
-                        />
-                      )}
-                      <span>{inspired ? 'Inspired' : 'Inspiration'}</span>
-                    </button>
+                    {inspirationAsPoints ? (
+                      // Give and − share the toggle's slot, so Approve level keeps its width.
+                      <div className="flex min-w-0 flex-1 gap-u8">
+                        <button
+                          type="button"
+                          disabled={!is5e || savingInspiration || inspiration >= INSPIRATION_MAX}
+                          aria-label={`Give inspiration to ${displayName}`}
+                          onClick={() => void handleAdjustInspiration(character, 1)}
+                          className={cn(ACTION_BUTTON, 'border-ink/15 bg-canvas text-ink hover:bg-ink/5')}
+                        >
+                          {savingInspiration ? (
+                            <Loader2 className="size-4 shrink-0 animate-spin" aria-hidden="true" />
+                          ) : (
+                            <Star className="size-4 shrink-0" aria-hidden="true" />
+                          )}
+                          <span>Give inspiration</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={!is5e || savingInspiration || inspiration === 0}
+                          aria-label={`Take one inspiration from ${displayName}`}
+                          onClick={() => void handleAdjustInspiration(character, -1)}
+                          className={cn(ACTION_BUTTON, 'w-11 flex-none px-0 border-ink/15 bg-canvas text-ink hover:bg-ink/5')}
+                        >
+                          <Minus className="size-4 shrink-0" aria-hidden="true" />
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={!is5e || savingInspiration}
+                        aria-pressed={inspired}
+                        aria-label={
+                          inspired
+                            ? `Remove inspiration from ${displayName}`
+                            : `Give inspiration to ${displayName}`
+                        }
+                        onClick={() => void handleAdjustInspiration(character, inspired ? -1 : 1)}
+                        className={cn(
+                          ACTION_BUTTON,
+                          inspired
+                            ? 'border-brand bg-brand/15 text-brand-ink hover:bg-brand/20'
+                            : 'border-ink/15 bg-canvas text-ink hover:bg-ink/5',
+                        )}
+                      >
+                        {savingInspiration ? (
+                          <Loader2 className="size-4 shrink-0 animate-spin" aria-hidden="true" />
+                        ) : (
+                          <Star
+                            className={cn('size-4 shrink-0', inspired && 'fill-current')}
+                            aria-hidden="true"
+                          />
+                        )}
+                        <span>{inspired ? 'Inspired' : 'Inspiration'}</span>
+                      </button>
+                    )}
 
                     {requireLevelUpApproval && (
                       <button

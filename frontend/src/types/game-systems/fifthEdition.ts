@@ -310,7 +310,8 @@ export interface FifthEditionCharacterData extends SheetChrome {
   background?: string;
   alignment?: string;
   experiencePoints?: number;
-  inspiration?: boolean;
+  /** A count since 2026-12-07; older sheets hold `true`/`false`. Read it with inspirationCount. */
+  inspiration?: number | boolean;
   savingThrows?: FifthEditionSavingThrows;
   skills?: FifthEditionSkills;
   /**

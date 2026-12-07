@@ -31,6 +31,7 @@ import { collectSheetFeatures } from '@/utils/featureEntries';
 import { readProficiencyGroups } from '@/utils/proficiencies';
 import { hitDiceMaximum } from '@/utils/hitDice';
 import { collectPrintSpells } from '@/utils/printSpells';
+import { inspirationCount } from '@/utils/inspiration';
 
 export interface SheetFormValues {
   /** Form field name (as the form spells it, trimmed) → text. */
@@ -190,7 +191,8 @@ export function sheetFormValues(data: FifthEditionCharacterData): SheetFormValue
   put('Race', data.race);
   put('Alignment', data.alignment);
   put('XP', data.experiencePoints);
-  if (data.inspiration) put('Inspiration', 'X');
+  // The form's box is text: the count, empty for none.
+  if (inspirationCount(data.inspiration) > 0) put('Inspiration', inspirationCount(data.inspiration));
 
   for (const [key, score, mod, save, saveBox] of ABILITIES) {
     const stat = data.stats?.[key];

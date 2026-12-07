@@ -152,6 +152,8 @@ export const CampaignSettingsSchema = z.object({
   playersReadImportedTexts: z.boolean().optional().catch(undefined),
   // Absent before the setting existed: off, the default.
   requireLevelUpApproval: z.boolean().optional().catch(undefined),
+  // Absent before the setting existed: off, the default.
+  inspirationAsPoints: z.boolean().optional().catch(undefined),
   // Absent before scene folders, or not a list of folder paths: none, every folder in natural order.
   sceneFolderOrder: FolderOrderSchema.shape.folders.optional().catch(undefined),
   // Absent before playlists (Mistwarden, 2026-12-05), or unreadable: none.

@@ -614,6 +614,8 @@ export interface Campaign {
   playersReadImportedTexts?: boolean;
   /** When on, players need GM approval per character before applying a level-up. */
   requireLevelUpApproval?: boolean;
+  /** Inspiration is a count (0-99) the GM awards; off, at most one, the rules default. */
+  inspirationAsPoints?: boolean;
   /** The user's practice campaign, which its GM can reset; set by the server alone. */
   isPractice?: boolean;
   createdAt: string;
@@ -886,7 +888,7 @@ export interface Character {
   /** Per-character GM approval flag for Campaign.requireLevelUpApproval. */
   levelUpApproved?: boolean;
   /** Included by GET / PUT /api/characters/:id when assigned to a campaign. */
-  campaign?: { id: string; name: string; requireLevelUpApproval?: boolean } | null;
+  campaign?: { id: string; name: string; requireLevelUpApproval?: boolean; inspirationAsPoints?: boolean } | null;
 }
 
 /** A character returned by GET /api/campaigns/:campaignId/characters/overview (GM only). */
@@ -1376,6 +1378,7 @@ export interface UpdateCampaignRequest {
   useCreatureSize?: boolean;
   playersReadImportedTexts?: boolean;
   requireLevelUpApproval?: boolean;
+  inspirationAsPoints?: boolean;
 }
 
 // Character
@@ -1727,6 +1730,7 @@ export interface CampaignSettingsUpdatedBroadcast {
   chatCooldownSeconds: number;
   playersMayDraw: boolean;
   requireLevelUpApproval: boolean;
+  inspirationAsPoints: boolean;
 }
 
 // Atmosphere Events

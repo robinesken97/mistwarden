@@ -401,6 +401,13 @@ const levelUpEntrySchema = z.object({
  * OPTIONAL fields (everything else):
  * - All other fields can be omitted and added progressively
  */
+/** Inspiration as a count: legacy `true` is 1, `false` or missing 0, numbers clamped to 0-99. */
+export function inspirationCount(value: unknown): number {
+  if (value === true) return 1;
+  if (typeof value !== 'number' || !Number.isFinite(value)) return 0;
+  return Math.min(99, Math.max(0, Math.trunc(value)));
+}
+
 export const fifthEditionCharacterDataSchema = z.object({
   themeColor: themeColorSchema,
   // Required: Core identity
@@ -418,7 +425,8 @@ export const fifthEditionCharacterDataSchema = z.object({
   background: shortText.optional(),
   alignment: shortText.optional(),
   experiencePoints: z.number().int().min(0).optional(),
-  inspiration: z.boolean().optional(),
+  // A count since 2026-12-07; `true`/`false` from older sheets still read (as 1/0).
+  inspiration: z.union([z.boolean(), z.number().int().min(0).max(99)]).optional(),
   savingThrows: savingThrowsSchema.optional(),
   skills: skillsSchema.optional(),
   customSkills: z.array(customSkillSchema).max(FIFTH_EDITION_CUSTOM_SKILLS_MAX).optional(),
