@@ -195,7 +195,7 @@ export function SpeciesStep({ state, set, species }: OriginStepProps & { species
     <div className="flex flex-1 flex-col gap-4 lg:min-h-0 lg:flex-row">
       <section className="flex min-w-0 flex-col gap-3 lg:min-h-0 lg:flex-1">
         <SearchRow noun="species" search={search} onSearch={setSearch} onOwn={(name) => set({ species: { name }, speciesChoices: [], speciesSkills: [] })} />
-        <div className="grid grid-cols-1 auto-rows-fr content-start gap-2 sm:grid-cols-2 lg:min-h-0 lg:overflow-y-auto">
+        <div className="grid grid-cols-1 auto-rows-[minmax(4.5rem,auto)] content-start gap-2 sm:grid-cols-2 lg:min-h-0 lg:overflow-y-auto">
           {species.filter((s) => contains(s.name, search)).map((s) => (
             <OptionRow key={s.id} selected={s.id === row?.id} name={s.name} onClick={() => choose(s)}
               lead={rowRing(s.name, SPECIES_FALLBACK)}
