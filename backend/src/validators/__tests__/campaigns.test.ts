@@ -129,3 +129,17 @@ describe('a spirit layer style', () => {
     expect(test).toHaveBeenCalled();
   });
 });
+
+describe('the inspiration effect', () => {
+  it.each(['advantage', 'reroll', 'both'])('accepts %j', (inspirationEffect) => {
+    expect(UpdateCampaignSchema.parse({ inspirationEffect }).inspirationEffect).toBe(inspirationEffect);
+  });
+
+  it.each(['', 'Advantage', 'none', 1, null])('refuses %j', (inspirationEffect) => {
+    expect(UpdateCampaignSchema.safeParse({ inspirationEffect }).success).toBe(false);
+  });
+
+  it('reads as absent from an archive when unknown', () => {
+    expect(CampaignSettingsSchema.parse({ name: 'Imported', inspirationEffect: 'never' }).inspirationEffect).toBeUndefined();
+  });
+});

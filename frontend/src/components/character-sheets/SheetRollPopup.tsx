@@ -33,6 +33,8 @@ export interface SheetRollPopupProps {
   purpose: string;
   gameSystem: string | null;
   onRoll: (expression: string, purpose: string) => void;
+  /** Offers "Advantage (use Inspiration)": rolls with advantage, given the roll to make (Mistwarden, 2026-12-07). */
+  onInspiredAdvantage?: (expression: string, purpose: string) => void;
   onClose: () => void;
 }
 
@@ -53,7 +55,7 @@ export function placeRollPopup(at: RollPoint, size: Size, screen: Size): { left:
   return { left: along(at.clientX, size.width, screen.width), top: along(at.clientY, size.height, screen.height) };
 }
 
-export function SheetRollPopup({ at, expression, purpose, gameSystem, onRoll, onClose }: SheetRollPopupProps) {
+export function SheetRollPopup({ at, expression, purpose, gameSystem, onRoll, onInspiredAdvantage, onClose }: SheetRollPopupProps) {
   const ref = useFocusTrap(true, onClose);
   const [place, setPlace] = useState<{ left: number; top: number } | null>(null);
   const labels = getModeLabels(gameSystem);
@@ -105,21 +107,21 @@ export function SheetRollPopup({ at, expression, purpose, gameSystem, onRoll, on
         <div aria-hidden="true" className="px-3 py-2 bg-accent text-accent-text text-xs font-semibold truncate">
           {purpose}
         </div>
-        {ROLL_MODES.map((mode) => {
-          const roll = applyRollMode(expression, purpose, mode, gameSystem);
+        {[...ROLL_MODES, ...(onInspiredAdvantage ? ['inspired' as const] : [])].map((mode) => {
+          const roll = applyRollMode(expression, purpose, mode === 'inspired' ? 'advantage' : mode, gameSystem);
           return (
             <button
               key={mode}
               type="button"
               role="menuitem"
               onClick={() => {
-                onRoll(roll.expression, roll.purpose);
+                (mode === 'inspired' ? onInspiredAdvantage! : onRoll)(roll.expression, roll.purpose);
                 onClose();
               }}
               className="w-full flex items-center gap-2 px-3 py-2 pointer-coarse:min-h-11 text-sm text-ink-secondary hover:bg-accent/10 focus-visible:bg-accent/10 transition-colors text-left"
             >
               <Dices className="w-3.5 h-3.5 text-accent-ink shrink-0" aria-hidden="true" />
-              {labels[mode]}
+              {mode === 'inspired' ? `${labels.advantage} (use Inspiration)` : labels[mode]}
             </button>
           );
         })}

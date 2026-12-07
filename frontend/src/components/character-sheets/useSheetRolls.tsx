@@ -91,7 +91,9 @@ export interface SheetRolls {
 export function useSheetRolls(
   onRoll: SheetRollHandler | undefined,
   gameSystem: string | null,
-  rollMode: RollMode = 'normal'
+  rollMode: RollMode = 'normal',
+  /** Spends one inspiration; given, the menu offers "Advantage (use Inspiration)", which rolls first and spends only if the roll was made. */
+  spendInspiration?: () => void
 ): SheetRolls {
   const [open, setOpen] = useState<OpenMenu | null>(null);
 
@@ -137,6 +139,9 @@ export function useSheetRolls(
       purpose={open.purpose}
       gameSystem={gameSystem}
       onRoll={(expression, purpose) => { void roll(expression, purpose); }}
+      onInspiredAdvantage={spendInspiration ? (expression, purpose) => {
+        void Promise.resolve(roll(expression, purpose)).then((made) => { if (made !== false) spendInspiration(); });
+      } : undefined}
       onClose={() => setOpen(null)}
     />
   ) : null;

@@ -32,11 +32,16 @@ import ConfirmDialog from '@/components/common/ConfirmDialog';
 import { CampaignRole } from '@/types';
 import type { AccessRevoked, AssignableCampaignRole, CampaignMembership, CampaignInvitationSummary } from '@/types';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
+import { Select } from '@/components/ui';
 import Button from '@/components/ui/Button';
 import SlideOver, { SlideOverClose, SlideOverTitle } from '@/components/ui/SlideOver';
 import { apiErrorMessage } from '@/utils/errors';
 import { CAMPAIGN_ROLE_LABEL, isCampaignOwner } from '@/utils/campaignRoles';
 import { CAMPAIGN_LIMITS } from '@/constants/campaignLimits';
+import { RULES_PRESETS, rulesPreset } from '@/utils/inspiration';
+import type { InspirationEffect } from '@/types';
+
+type RulesPatch = { inspirationEffect?: InspirationEffect; inspirationAsPoints?: boolean };
 
 interface CampaignSettingsModalProps {
   isOpen: boolean;
@@ -99,7 +104,8 @@ export default function CampaignSettingsModal({
   const [creatureSizeShown, setCreatureSizeShown] = useState<boolean | null>(null);
   const [spellTextShown, setSpellTextShown] = useState<boolean | null>(null);
   const [levelUpApprovalShown, setLevelUpApprovalShown] = useState<boolean | null>(null);
-  const [inspirationPointsShown, setInspirationPointsShown] = useState<boolean | null>(null);
+  // The Rules parameters, as the preset or a parameter just chose them.
+  const [rulesShown, setRulesShown] = useState<RulesPatch | null>(null);
 
   // ── Chat settings ────────────────────────────
   const [chatCooldownEnabled, setChatCooldownEnabled] = useState(false);
@@ -296,18 +302,21 @@ export default function CampaignSettingsModal({
     }
   };
 
-  const handleInspirationAsPoints = async (next: boolean) => {
-    setInspirationPointsShown(next);
+  // A preset sets both parameters in one save, so the table sees one change.
+  const handleRules = async (next: RulesPatch) => {
+    setRulesShown(next);
     try {
-      await campaignService.updateCampaign(campaign.id, { inspirationAsPoints: next });
+      await campaignService.updateCampaign(campaign.id, next);
       await refreshCampaign();
-      showToast(next ? 'Inspiration is counted in points now' : 'Inspiration is yes or no now', 'success');
+      showToast('Rules saved', 'success');
     } catch (err) {
-      showToast(apiErrorMessage(err) ?? 'Could not change inspiration', 'error');
+      showToast(apiErrorMessage(err) ?? 'Could not change the rules', 'error');
     } finally {
-      setInspirationPointsShown(null);
+      setRulesShown(null);
     }
   };
+  const inspirationEffect = rulesShown?.inspirationEffect ?? campaign.inspirationEffect ?? 'reroll';
+  const inspirationAsPoints = rulesShown?.inspirationAsPoints ?? campaign.inspirationAsPoints ?? false;
 
   const handleSaveChat = async () => {
     setSavingChat(true);
@@ -627,18 +636,53 @@ export default function CampaignSettingsModal({
                 </p>
               </div>
 
-              {/* ── Inspiration as points ── */}
-              <div className="pt-4 mt-4 border-t border-moss-green/15">
-                <ChoiceSegments
-                  label="Inspiration as points"
-                  value={(inspirationPointsShown ?? campaign.inspirationAsPoints ?? false) ? 'on' : 'off'}
-                  onChange={(v) => void handleInspirationAsPoints(v === 'on')}
-                  options={[['off', 'Off'], ['on', 'On']]}
-                  describedBy="cs-inspiration-points-help"
-                />
-                <p id="cs-inspiration-points-help" className="text-xs text-warm-gray mt-1">
-                  On, you give inspiration as points (up to 99) and players spend them one at a time. Off, a character has inspiration or not, the rules default. Saved at once.
-                </p>
+              {/* ── Rules: a preset, derived from the parameters below it ── */}
+              <div className="pt-4 mt-4 border-t border-moss-green/15 space-y-3">
+                <div className="text-sm font-semibold text-stone-gray">Rules</div>
+                <div>
+                  <label htmlFor="cs-rules-preset" className="block text-sm font-semibold text-stone-gray mb-1.5">Preset</label>
+                  <Select
+                    id="cs-rules-preset"
+                    value={rulesPreset(inspirationEffect, inspirationAsPoints)}
+                    onChange={(e) => {
+                      const preset = RULES_PRESETS[e.target.value as keyof typeof RULES_PRESETS];
+                      if (preset) void handleRules({ ...preset });
+                    }}
+                    aria-describedby="cs-rules-preset-help"
+                  >
+                    <option value="2014">2014 rules</option>
+                    <option value="2024">2024 rules</option>
+                    {/* Shown when the parameters match neither; picked by changing them. */}
+                    <option value="custom" disabled>Custom</option>
+                  </Select>
+                  <p id="cs-rules-preset-help" className="text-xs text-warm-gray mt-1">
+                    Sets the parameters below; changing one makes it Custom. Saved at once.
+                  </p>
+                </div>
+                <div>
+                  <ChoiceSegments
+                    label="Inspiration effect"
+                    value={inspirationEffect}
+                    onChange={(v) => void handleRules({ inspirationEffect: v })}
+                    options={[['advantage', 'Advantage'], ['reroll', 'Reroll'], ['both', 'Both']]}
+                    describedBy="cs-inspiration-effect-help"
+                  />
+                  <p id="cs-inspiration-effect-help" className="text-xs text-warm-gray mt-1">
+                    Advantage: spending inspiration rolls a d20 test with advantage, from the sheet's roll menu. Reroll: it rolls your last d20 roll again, from the Dice log. Both offers both.
+                  </p>
+                </div>
+                <div>
+                  <ChoiceSegments
+                    label="Inspiration as points"
+                    value={inspirationAsPoints ? 'on' : 'off'}
+                    onChange={(v) => void handleRules({ inspirationAsPoints: v === 'on' })}
+                    options={[['off', 'Off'], ['on', 'On']]}
+                    describedBy="cs-inspiration-points-help"
+                  />
+                  <p id="cs-inspiration-points-help" className="text-xs text-warm-gray mt-1">
+                    On, you give inspiration as points (up to 99) and players spend them one at a time. Off, a character has inspiration or not, the rules default. Saved at once.
+                  </p>
+                </div>
               </div>
 
               {/* ── Export ── */}

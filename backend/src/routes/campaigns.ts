@@ -32,7 +32,7 @@ import { prepareCampaignExport, ExportTooLargeError, type PreparedExport } from 
 import { CAMPAIGN_ARCHIVE_MAX_BYTES, megabytes } from '../utils/campaignArchiveSize';
 import { previewCampaignImport, importCampaign, importTempDirectory, IMPORT_FAILED_MESSAGE } from '../services/campaignImporter';
 import { ArchiveRefusedError } from '../utils/archive';
-import { CreateCampaignSchema, UpdateCampaignSchema, TransferGMSchema, CampaignInviteSchema, VibeSettingsSchema } from '../validators/campaigns';
+import { CreateCampaignSchema, UpdateCampaignSchema, TransferGMSchema, CampaignInviteSchema, VibeSettingsSchema, type InspirationEffect } from '../validators/campaigns';
 import { CreatePersonalNoteSchema, UpdatePersonalNoteSchema, MAX_NOTES_PER_CAMPAIGN } from '../validators/personalNotes';
 import { FolderOrderSchema } from '../validators/folders';
 import { inFolderOrder, noteSiblings, orderedFolders, placement } from '../utils/folders';
@@ -675,7 +675,7 @@ router.put('/:campaignId/characters/:characterId/level-up-approval', campaignGM,
       data: { levelUpApproved: parsed.data.approved },
       include: {
         campaign: {
-          select: { id: true, name: true, requireLevelUpApproval: true, inspirationAsPoints: true },
+          select: { id: true, name: true, requireLevelUpApproval: true, inspirationAsPoints: true, inspirationEffect: true },
         },
       },
     });
@@ -717,6 +717,7 @@ export interface CampaignSettingsUpdatedBroadcast {
   playersMayDraw: boolean;
   requireLevelUpApproval: boolean;
   inspirationAsPoints: boolean;
+  inspirationEffect: InspirationEffect;
 }
 
 /**
@@ -734,7 +735,7 @@ router.put('/:campaignId', campaignGM, async (req: AuthenticatedRequest, res: Re
         message: parsed.error.issues[0]?.message ?? 'Invalid campaign data',
       });
     }
-    const { name, description, status, vibeSettings, spiritLayerEnabled, spiritLayerStyle, gameSystem, chatCooldownEnabled, chatCooldownSeconds, playersMayDraw, useCreatureSize, playersReadImportedTexts, requireLevelUpApproval, inspirationAsPoints } = parsed.data;
+    const { name, description, status, vibeSettings, spiritLayerEnabled, spiritLayerStyle, gameSystem, chatCooldownEnabled, chatCooldownSeconds, playersMayDraw, useCreatureSize, playersReadImportedTexts, requireLevelUpApproval, inspirationAsPoints, inspirationEffect } = parsed.data;
 
     const updateData: Prisma.CampaignUpdateInput = {};
     if (name !== undefined) updateData.name = name;
@@ -756,6 +757,7 @@ router.put('/:campaignId', campaignGM, async (req: AuthenticatedRequest, res: Re
     if (playersReadImportedTexts !== undefined) updateData.playersReadImportedTexts = playersReadImportedTexts;
     if (requireLevelUpApproval !== undefined) updateData.requireLevelUpApproval = requireLevelUpApproval;
     if (inspirationAsPoints !== undefined) updateData.inspirationAsPoints = inspirationAsPoints;
+    if (inspirationEffect !== undefined) updateData.inspirationEffect = inspirationEffect;
 
     // Handle gameSystem update
     if (gameSystem !== undefined) {
@@ -787,7 +789,7 @@ router.put('/:campaignId', campaignGM, async (req: AuthenticatedRequest, res: Re
     // without a reload: the chat box's cooldown, the campaign's name, whether
     // they may draw. The change is saved either way, so a failed broadcast is
     // only logged.
-    if ([name, description, gameSystem, chatCooldownEnabled, chatCooldownSeconds, playersMayDraw, requireLevelUpApproval, inspirationAsPoints].some((value) => value !== undefined)) {
+    if ([name, description, gameSystem, chatCooldownEnabled, chatCooldownSeconds, playersMayDraw, requireLevelUpApproval, inspirationAsPoints, inspirationEffect].some((value) => value !== undefined)) {
       try {
         const settings: CampaignSettingsUpdatedBroadcast = {
           campaignId,
@@ -799,6 +801,7 @@ router.put('/:campaignId', campaignGM, async (req: AuthenticatedRequest, res: Re
           playersMayDraw: campaign.playersMayDraw,
           requireLevelUpApproval: campaign.requireLevelUpApproval,
           inspirationAsPoints: campaign.inspirationAsPoints,
+          inspirationEffect: campaign.inspirationEffect as InspirationEffect,
         };
         broadcastToCampaign(campaignId, 'campaign.settings.updated', settings);
       } catch (error) {

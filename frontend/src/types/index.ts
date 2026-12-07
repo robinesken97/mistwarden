@@ -590,6 +590,8 @@ export interface MFALoginResponse {
 
 // ============================================
 // Campaign
+/** What spending inspiration does: advantage (2014 rules), reroll (2024 rules) or both. */
+export type InspirationEffect = 'advantage' | 'reroll' | 'both';
 // ============================================
 
 export interface Campaign {
@@ -616,6 +618,8 @@ export interface Campaign {
   requireLevelUpApproval?: boolean;
   /** Inspiration is a count (0-99) the GM awards; off, at most one, the rules default. */
   inspirationAsPoints?: boolean;
+  /** What spending inspiration does; absent, reroll. */
+  inspirationEffect?: InspirationEffect;
   /** The user's practice campaign, which its GM can reset; set by the server alone. */
   isPractice?: boolean;
   createdAt: string;
@@ -888,7 +892,7 @@ export interface Character {
   /** Per-character GM approval flag for Campaign.requireLevelUpApproval. */
   levelUpApproved?: boolean;
   /** Included by GET / PUT /api/characters/:id when assigned to a campaign. */
-  campaign?: { id: string; name: string; requireLevelUpApproval?: boolean; inspirationAsPoints?: boolean } | null;
+  campaign?: { id: string; name: string; requireLevelUpApproval?: boolean; inspirationAsPoints?: boolean; inspirationEffect?: InspirationEffect } | null;
 }
 
 /** A character returned by GET /api/campaigns/:campaignId/characters/overview (GM only). */
@@ -1379,6 +1383,7 @@ export interface UpdateCampaignRequest {
   playersReadImportedTexts?: boolean;
   requireLevelUpApproval?: boolean;
   inspirationAsPoints?: boolean;
+  inspirationEffect?: InspirationEffect;
 }
 
 // Character
@@ -1731,6 +1736,7 @@ export interface CampaignSettingsUpdatedBroadcast {
   playersMayDraw: boolean;
   requireLevelUpApproval: boolean;
   inspirationAsPoints: boolean;
+  inspirationEffect: InspirationEffect;
 }
 
 // Atmosphere Events

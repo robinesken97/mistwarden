@@ -37,7 +37,7 @@ const LABEL_ICON = 'size-3.5 shrink-0 text-ink-muted';
 // it and 8 px either side (measured with "Str +13" in bold).
 const SAVE_ICON = 'hidden @min-[19.5rem]:block @min-[32rem]:hidden @min-[39rem]:block';
 import { hitDieExpression, hitDiceMaximum, spendRoll, canSpendHitDie } from '@/utils/hitDice';
-import { Character } from '../../../types';
+import { Character, type InspirationEffect } from '../../../types';
 import type {
   FifthEditionCharacterData,
   FifthEditionSavingThrow,
@@ -101,6 +101,8 @@ interface FifthEditionCharacterViewProps {
   onRest?: (kind: RestKind) => void;
   /** The campaign counts inspiration in points; off (or no campaign), it is shown as Yes/No. */
   inspirationAsPoints?: boolean;
+  /** What spending inspiration does; with advantage, the roll menu offers "Advantage (use Inspiration)" to whoever may Use it. */
+  inspirationEffect?: InspirationEffect;
   /** Spends one inspiration: for the owner (Mistwarden, 2026-12-07). */
   onUseInspiration?: () => void;
   /** Gives (+1) or takes (-1) one inspiration: for the GM. */
@@ -125,11 +127,12 @@ const TABS: SheetTab<TabId>[] = [
 /**
  * FifthEditionCharacterView - Read-only 5E character sheet
  */
-export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps> = ({ character, onEdit, onRoll, rollMode, onSpendHitDie, printable = false, onLevelUp, levelUpDisabled = false, levelUpHint, onUndoLevelUp, onSetFeatureUses, onRest, inspirationAsPoints = false, onUseInspiration, onAdjustInspiration }) => {
+export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps> = ({ character, onEdit, onRoll, rollMode, onSpendHitDie, printable = false, onLevelUp, levelUpDisabled = false, levelUpHint, onUndoLevelUp, onSetFeatureUses, onRest, inspirationAsPoints = false, inspirationEffect = 'reroll', onUseInspiration, onAdjustInspiration }) => {
   const [activeTab, setActiveTab] = useState<TabId>('overview');
   const sheetTabsId = useId();
   const data = character.data as FifthEditionCharacterData;
-  const { roll: handleRoll, rollTest, rootProps: rollRoot, menu: rollMenu } = useSheetRolls(onRoll, character.gameSystem, rollMode);
+  const spendForAdvantage = inspirationEffect !== 'reroll' && inspirationCount(data.inspiration) > 0 ? onUseInspiration : undefined;
+  const { roll: handleRoll, rollTest, rootProps: rollRoot, menu: rollMenu } = useSheetRolls(onRoll, character.gameSystem, rollMode, spendForAdvantage);
 
   // A hit die is spent once its roll is made: a roll refused (too many rolls,
   // no connection) used to take the die anyway.
