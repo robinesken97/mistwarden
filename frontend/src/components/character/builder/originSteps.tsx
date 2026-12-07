@@ -156,17 +156,17 @@ function SearchRow({ noun, search, onSearch, onOwn, ownFields }: {
 function OptionRow({ selected, name, line, more, onClick, lead }: { selected: boolean; name: string; line: React.ReactNode; more?: string; onClick: () => void; lead?: React.ReactNode }) {
   return (
     <button type="button" aria-pressed={selected} onClick={onClick}
-      className={cn('@container flex min-h-[60px] w-full items-center gap-2.5 rounded-xl border-2 px-2.5 py-2 text-left focus-visible:outline-2 focus-visible:outline-brand',
+      className={cn('flex min-h-[60px] w-full items-center gap-2.5 rounded-xl border-2 px-2.5 py-2 text-left focus-visible:outline-2 focus-visible:outline-brand',
         selected ? 'border-brand bg-brand/12' : 'border-ink/12 bg-surface hover:bg-ink/5')}>
       {lead}
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-sm font-semibold leading-5 text-ink">{name}</span>
         <span className="mt-1.5 flex min-h-[18px] min-w-0 items-center gap-1 overflow-hidden whitespace-nowrap text-[12.5px] leading-4 text-ink-muted">{line}</span>
-        {more !== undefined && <span className="mt-1 min-h-[18px] text-[12.5px] leading-[18px] text-ink-muted @md:hidden">{more}</span>}
+        {more !== undefined && <span className="mt-1 min-h-[18px] text-[12.5px] leading-[18px] text-ink-muted min-[1400px]:hidden">{more}</span>}
       </span>
       {more !== undefined && (
-        // A divider only beside subspecies; the column keeps its width either way, so names and pills line up.
-        <span className={cn('flex shrink-0 basis-1/2 items-center self-stretch pl-2.5 text-[12.5px] leading-[18px] text-ink-muted @max-md:hidden', more && 'border-l border-ink/12')}>{more}</span>
+        // From 1400 px the cards are wide enough for a subspecies column (a container query let the grid size rows before the text wrapped). A divider only beside subspecies; the column keeps its width either way, so names and pills line up.
+        <span className={cn('flex shrink-0 basis-1/2 items-center self-stretch pl-2.5 text-[12.5px] leading-[18px] text-ink-muted max-[1399px]:hidden', more && 'border-l border-ink/12')}>{more}</span>
       )}
       <ChevronRight className="size-4 shrink-0 text-ink-muted sm:hidden" aria-hidden="true" />
     </button>
