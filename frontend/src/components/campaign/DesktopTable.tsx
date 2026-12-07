@@ -352,7 +352,8 @@ export default function DesktopTable({
   const dockStyle = (): React.CSSProperties => {
     if (dragHeight !== null) return { bottom: tabRows, height: dragHeight };
     // A phone's tall panel covers the header too, up to the screen's top (Robin, 2026-12-07); see phoneFull below.
-    if (dock.size === 'tall' && layout === 'phone') return { bottom: tabRows, top: 'env(safe-area-inset-top)' };
+    // On a phone a panel is always full height, up to the screen's top over the header; no grip, its X closes it (Robin, 2026-12-07).
+    if (layout === 'phone') return { bottom: tabRows, top: 'env(safe-area-inset-top)' };
     return { bottom: tabRows, height: `calc(${dock.size === 'tall' ? 60 : 40}dvh - ${tabRows})` };
   };
 
@@ -500,13 +501,13 @@ export default function DesktopTable({
       className={cn(
         // As wide as a sheet is drawn (SHEET_WIDTH): on a tablet held upright a full-width panel stretched every button to 800 px.
         `inset-x-0 ${SHEET_WIDTH} flex flex-col overflow-hidden rounded-t-2xl border-t border-brand/20 bg-surface shadow-[0_-8px_24px_rgb(0_0_0/0.25)]`,
-        dock.size === 'tall' && layout === 'phone' && dragHeight === null ? 'fixed z-50' : 'absolute z-40',
+        layout === 'phone' ? 'fixed z-50' : 'absolute z-40',
         'pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]',
         !panel.open && dragHeight === null && 'invisible',
       )}
     >
-      {/* The grip: drag between folded, 40 % and tall; a tap switches 40 % and tall. 44 px tall for a finger. */}
-      <div
+      {/* The grip: drag between folded, 40 % and tall; a tap switches 40 % and tall. 44 px tall for a finger. Not on a phone. */}
+      {layout !== 'phone' && <div
         role="button"
         tabIndex={0}
         aria-label="Panel height"
@@ -523,7 +524,7 @@ export default function DesktopTable({
         className="flex h-5 pointer-coarse:h-11 shrink-0 cursor-grab touch-none items-center justify-center focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
       >
         <span className="h-1 w-9 rounded-full bg-ink/25" aria-hidden="true" />
-      </div>
+      </div>}
       {panelHeader}
       {panelBody}
     </section>
@@ -545,9 +546,6 @@ export default function DesktopTable({
         style={{ bottom: tabRows }}
         className={`fixed inset-x-0 top-[env(safe-area-inset-top)] ${SHEET_WIDTH} z-50 flex flex-col overflow-hidden rounded-t-2xl border-t border-brand/20 bg-surface shadow-[0_-8px_24px_rgb(0_0_0/0.25)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]`}
       >
-        <div aria-hidden="true" className="flex h-5 shrink-0 items-center justify-center">
-          <span className="h-1 w-9 rounded-full bg-ink/25" />
-        </div>
         <div ref={librarySlot.ref} className="finger-controls flex min-h-0 flex-1 flex-col overflow-y-auto" />
       </div>
     </>

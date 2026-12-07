@@ -192,14 +192,11 @@ describe('the dock', () => {
     expect(dockSize()).toBe('folded');
   });
 
-  it('keeps the size dragged to when another tab is tapped on a phone', () => {
+  it('has no grip on a phone: the panel is full height and its X closes it', () => {
     renderTable({ layout: 'phone' });
     fireEvent.click(tab('Gallery'));
-    // The grip switches tall and 40 % (Enter, as a tap), as a drag down to 40 % does.
-    fireEvent.keyDown(screen.getByRole('button', { name: 'Panel height' }), { key: 'Enter' });
-    expect(dockSize()).toBe('mid');
-    fireEvent.click(tab('Dice'));
-    expect(dockSize()).toBe('mid');
+    expect(screen.queryByRole('button', { name: 'Panel height' })).toBeNull();
+    expect(panel()).toHaveClass('fixed');
   });
 
   it('opens at 40 % on a tablet, as before', () => {
