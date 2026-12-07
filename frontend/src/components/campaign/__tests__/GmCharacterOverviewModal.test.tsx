@@ -255,8 +255,9 @@ describe('GmCharacterOverviewModal', () => {
     render(<GmCharacterOverviewModal open campaignId="camp-1" inspirationAsPoints onClose={() => undefined} />);
 
     const card = await screen.findByTestId('overview-card-char-1');
-    expect(within(screen.getByTestId('overview-card-char-2')).getByLabelText('Inspiration: 1')).toBeInTheDocument();
-    expect(within(card).getByLabelText('Inspiration: 0')).toBeInTheDocument();
+    const pill = (c: HTMLElement) => within(c).getByTestId('inspiration-pill');
+    expect(pill(screen.getByTestId('overview-card-char-2'))).toHaveTextContent('Inspiration: 1');
+    expect(pill(card)).toHaveTextContent('Inspiration: 0');
     const take = within(card).getByRole('button', { name: /take one inspiration from bram/i });
     expect(take).toBeDisabled();
 
@@ -265,7 +266,7 @@ describe('GmCharacterOverviewModal', () => {
       data: expect.objectContaining({ inspiration: 1 }),
       updatedAt: bram.updatedAt,
     }));
-    await waitFor(() => expect(within(card).getByLabelText('Inspiration: 1')).toBeInTheDocument());
+    await waitFor(() => expect(pill(card)).toHaveTextContent('Inspiration: 1'));
     expect(take).toBeEnabled();
 
     await user.click(take);

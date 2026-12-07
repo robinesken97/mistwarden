@@ -73,6 +73,10 @@ const PILL =
 const ACTION_BUTTON =
   'inline-flex h-11 min-w-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-[0.625rem] border px-3 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand';
 
+// ACTION_BUTTON at a fixed 44 px square: cn does not merge, so flex-1 and px-3 are left out rather than overridden.
+const TAKE_BUTTON =
+  'inline-flex size-11 shrink-0 items-center justify-center rounded-[0.625rem] border transition-colors disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand';
+
 const SPELL_SLOT_LEVELS = ['1', '2', '3', '4', '5', '6', '7', '8', '9'] as const;
 
 interface SpellSlotSummary {
@@ -437,7 +441,7 @@ export default function GmCharacterOverviewModal({
                       </p>
                     </div>
                     <span
-                      aria-label={`Inspiration: ${inspirationAsPoints ? inspiration : inspired ? 'yes' : 'no'}`}
+                      data-testid="inspiration-pill"
                       className={cn(
                         PILL,
                         'text-xs gap-1',
@@ -450,7 +454,8 @@ export default function GmCharacterOverviewModal({
                         className={cn('size-3 shrink-0', inspired && 'fill-current')}
                         aria-hidden="true"
                       />
-                      <span aria-hidden="true">{inspirationAsPoints ? inspiration : inspired ? 'Yes' : 'No'}</span>
+                      <span className="sr-only">Inspiration: </span>
+                      <span>{inspirationAsPoints ? inspiration : inspired ? 'Yes' : 'No'}</span>
                     </span>
                   </div>
 
@@ -540,14 +545,15 @@ export default function GmCharacterOverviewModal({
                           ) : (
                             <Star className="size-4 shrink-0" aria-hidden="true" />
                           )}
-                          <span>Give inspiration</span>
+                          {/* Beside Approve level the slot is about 100 px: the short label. */}
+                          <span>{requireLevelUpApproval ? 'Give' : 'Give inspiration'}</span>
                         </button>
                         <button
                           type="button"
                           disabled={!is5e || savingInspiration || inspiration === 0}
                           aria-label={`Take one inspiration from ${displayName}`}
                           onClick={() => void handleAdjustInspiration(character, -1)}
-                          className={cn(ACTION_BUTTON, 'w-11 flex-none px-0 border-ink/15 bg-canvas text-ink hover:bg-ink/5')}
+                          className={cn(TAKE_BUTTON, 'border-ink/15 bg-canvas text-ink hover:bg-ink/5')}
                         >
                           <Minus className="size-4 shrink-0" aria-hidden="true" />
                         </button>

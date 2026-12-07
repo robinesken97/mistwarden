@@ -147,7 +147,8 @@ const CHARACTER_SUMMARY_SELECT = {
   tokenImageUrl: true,
   createdAt: true,
   updatedAt: true,
-  campaign: { select: { id: true, name: true } },
+  // The sheet viewer opened from the gallery reads the campaign's inspiration rule here.
+  campaign: { select: { id: true, name: true, inspirationAsPoints: true } },
 } as const;
 
 
