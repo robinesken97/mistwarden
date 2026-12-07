@@ -533,14 +533,15 @@ export default function DesktopTable({
   const librarySheetRef = useSheet(docked && library !== null, true, closeLibrary);
   const librarySheet = docked && library && (
     <>
-      <div aria-hidden="true" onClick={closeLibrary} style={{ bottom: tabRows }} className="absolute inset-x-0 top-0 z-40 bg-black/40" />
+      {/* Fixed, so the sheet covers the header too: a phone needs every line for the panel (Robin, 2026-12-07). */}
+      <div aria-hidden="true" onClick={closeLibrary} style={{ bottom: tabRows }} className="fixed inset-x-0 top-0 z-50 bg-black/40" />
       <div
         ref={librarySheetRef}
         role="dialog"
         aria-modal="true"
         aria-label={WIDE_TAB_LOOKS[libraryTab ?? activeTab].label}
         style={{ bottom: tabRows }}
-        className={`absolute inset-x-0 top-2 ${SHEET_WIDTH} z-40 flex flex-col overflow-hidden rounded-t-2xl border-t border-brand/20 bg-surface shadow-[0_-8px_24px_rgb(0_0_0/0.25)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]`}
+        className={`fixed inset-x-0 top-[calc(env(safe-area-inset-top)+0.5rem)] ${SHEET_WIDTH} z-50 flex flex-col overflow-hidden rounded-t-2xl border-t border-brand/20 bg-surface shadow-[0_-8px_24px_rgb(0_0_0/0.25)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]`}
       >
         <div aria-hidden="true" className="flex h-5 shrink-0 items-center justify-center">
           <span className="h-1 w-9 rounded-full bg-ink/25" />
