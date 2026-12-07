@@ -308,10 +308,21 @@ export default function DesktopTable({
     const share = (f: number) => Math.min(room - tabs, Math.round(window.innerHeight * f) - tabs);
     return { mid: share(0.4), tall: layout === 'phone' ? room - tabs : share(0.6) };
   };
+  // ── A Library panel on the dock: a sheet over a backdrop; Back, Escape, the
+  // backdrop and its × close it, and a tab shows its own panel in its place.
+  const libraryShown = docked && library !== null;
+  const librarySheetRef = useSheet(libraryShown, true, closeLibrary);
+  /** On a tablet the grip resizes the Library sheet while it shows, else the dock; both share the dock's size. */
+  const gripTarget = () => (libraryShown ? librarySheetRef.current : dockPanel.current);
+  const dockDrag = libraryShown ? null : dragHeight;
+  /** Sets the size; over the Library the dock stays folded or open as it was. */
+  const setDockSize = (size: 'mid' | 'tall') => dock.choose({ open: libraryShown ? dock.open : true, party: dock.party, size });
+  const toggleDockSize = () => setDockSize(dock.size === 'mid' ? 'tall' : 'mid');
   const onGripDown = (e: ReactPointerEvent<HTMLElement>) => {
-    if (!dockPanel.current) return;
+    const el = gripTarget();
+    if (!el) return;
     e.currentTarget.setPointerCapture(e.pointerId);
-    drag.current = { y: e.clientY, height: dockPanel.current.offsetHeight, moved: false };
+    drag.current = { y: e.clientY, height: el.offsetHeight, moved: false };
   };
   const onGripMove = (e: ReactPointerEvent<HTMLElement>) => {
     const d = drag.current;
@@ -325,12 +336,13 @@ export default function DesktopTable({
     if (!d) return;
     setDragHeight(null);
     // A tap switches between 40 % and tall.
-    if (!d.moved) { dock.choose({ open: true, party: dock.party, size: dock.size === 'mid' ? 'tall' : 'mid' }); return; }
+    if (!d.moved) { toggleDockSize(); return; }
     const height = Math.max(0, d.height + d.y - e.clientY);
     const { mid, tall } = snapHeights();
     const snap = nearestDockSnap(height, mid, tall);
-    if (snap === 'folded') dock.choose({ open: false, party: dock.party });
-    else dock.choose({ open: true, party: dock.party, size: snap });
+    if (snap !== 'folded') setDockSize(snap);
+    else if (libraryShown) closeLibrary();
+    else dock.choose({ open: false, party: dock.party });
   };
   useLayoutEffect(() => {
     const el = dockPanel.current;
@@ -349,8 +361,8 @@ export default function DesktopTable({
       useTableChrome.setState({ mapCover: 0 });
     };
   }, [docked, dock.open, dock.size, dragHeight]);
-  const dockStyle = (): React.CSSProperties => {
-    if (dragHeight !== null) return { bottom: tabRows, height: dragHeight };
+  const dockStyle = (dragged = dockDrag): React.CSSProperties => {
+    if (dragged !== null) return { bottom: tabRows, height: dragged };
     // A phone's tall panel covers the header too, up to the screen's top (Robin, 2026-12-07); see phoneFull below.
     // On a phone a panel is always full height, up to the screen's top over the header; no grip, its X closes it (Robin, 2026-12-07).
     if (layout === 'phone') return { bottom: tabRows, top: 'env(safe-area-inset-top)' };
@@ -490,6 +502,28 @@ export default function DesktopTable({
       </div>
     </section>
   );
+  /** The grip: drag between folded, 40 % and tall; a tap switches 40 % and tall. 44 px tall for a finger. Not on a phone. */
+  const grip = layout !== 'phone' && (
+    <div
+      role="button"
+      tabIndex={0}
+      aria-label="Panel height"
+      title="Drag to resize; tap to switch heights"
+      onPointerDown={onGripDown}
+      onPointerMove={onGripMove}
+      onPointerUp={onGripUp}
+      onPointerCancel={() => { drag.current = null; setDragHeight(null); }}
+      onKeyDown={(e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        e.preventDefault();
+        toggleDockSize();
+      }}
+      className="flex h-5 pointer-coarse:h-11 shrink-0 cursor-grab touch-none items-center justify-center focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
+    >
+      <span className="h-1 w-9 rounded-full bg-ink/25" aria-hidden="true" />
+    </div>
+  );
+
   const dockSection = (
     <section
       ref={dockPanel}
@@ -503,49 +537,33 @@ export default function DesktopTable({
         `inset-x-0 ${SHEET_WIDTH} flex flex-col overflow-hidden rounded-t-2xl border-t border-brand/20 bg-surface shadow-[0_-8px_24px_rgb(0_0_0/0.25)]`,
         layout === 'phone' ? 'fixed z-50' : 'absolute z-40',
         'pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]',
-        !panel.open && dragHeight === null && 'invisible',
+        !panel.open && dockDrag === null && 'invisible',
       )}
     >
-      {/* The grip: drag between folded, 40 % and tall; a tap switches 40 % and tall. 44 px tall for a finger. Not on a phone. */}
-      {layout !== 'phone' && <div
-        role="button"
-        tabIndex={0}
-        aria-label="Panel height"
-        title="Drag to resize; tap to switch heights"
-        onPointerDown={onGripDown}
-        onPointerMove={onGripMove}
-        onPointerUp={onGripUp}
-        onPointerCancel={() => { drag.current = null; setDragHeight(null); }}
-        onKeyDown={(e) => {
-          if (e.key !== 'Enter' && e.key !== ' ') return;
-          e.preventDefault();
-          dock.choose({ open: true, party: dock.party, size: dock.size === 'mid' ? 'tall' : 'mid' });
-        }}
-        className="flex h-5 pointer-coarse:h-11 shrink-0 cursor-grab touch-none items-center justify-center focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
-      >
-        <span className="h-1 w-9 rounded-full bg-ink/25" aria-hidden="true" />
-      </div>}
+      {grip}
       {panelHeader}
       {panelBody}
     </section>
   );
 
-  // ── A Library panel on the dock: a sheet from 8 px under the bar to the
-  // tab row, over a backdrop; Back, Escape, the backdrop and its × close it,
-  // and a tab shows its own panel in its place.
-  const librarySheetRef = useSheet(docked && library !== null, true, closeLibrary);
-  const librarySheet = docked && library && (
+  const librarySheet = libraryShown && (
     <>
-      {/* Fixed, so the sheet covers the header too: a phone needs every line for the panel (Robin, 2026-12-07). */}
-      <div aria-hidden="true" onClick={closeLibrary} style={{ bottom: tabRows }} className="fixed inset-x-0 top-0 z-50 bg-black/40" />
+      {/* Fixed, so it covers the header too; on a tablet under the sheet, which sits in the map's area like the dock. */}
+      <div aria-hidden="true" onClick={closeLibrary} style={{ bottom: tabRows }} className={cn('fixed inset-x-0 top-0 bg-black/40', layout === 'phone' ? 'z-50' : 'z-40')} />
       <div
         ref={librarySheetRef}
         role="dialog"
         aria-modal="true"
         aria-label={WIDE_TAB_LOOKS[libraryTab ?? activeTab].label}
-        style={{ bottom: tabRows }}
-        className={`fixed inset-x-0 top-[env(safe-area-inset-top)] ${SHEET_WIDTH} z-50 flex flex-col overflow-hidden rounded-t-2xl border-t border-brand/20 bg-surface shadow-[0_-8px_24px_rgb(0_0_0/0.25)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]`}
+        data-dock-size={layout === 'phone' ? undefined : dock.size}
+        // On a phone full height up to the screen's top (Robin, 2026-12-07); on a tablet the dock's size and grip.
+        style={layout === 'phone' ? { bottom: tabRows } : dockStyle(dragHeight)}
+        className={cn(
+          `inset-x-0 ${SHEET_WIDTH} flex flex-col overflow-hidden rounded-t-2xl border-t border-brand/20 bg-surface shadow-[0_-8px_24px_rgb(0_0_0/0.25)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]`,
+          layout === 'phone' ? 'fixed top-[env(safe-area-inset-top)] z-50' : 'absolute z-40',
+        )}
       >
+        {grip}
         <div ref={librarySlot.ref} className="finger-controls flex min-h-0 flex-1 flex-col overflow-y-auto" />
       </div>
     </>
