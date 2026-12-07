@@ -11,7 +11,7 @@ import DesktopTable from '../DesktopTable';
 import { TableHosts } from '../tableHosts';
 import { WIDE_PANEL_OPEN_QUERY } from '@/constants/layout';
 import { useGameStore } from '@/stores/gameStore';
-import { LIBRARY_KEY, storedLibrary, useTableChrome } from '@/stores/tableChromeStore';
+import { LIBRARY_KEY, openLibrary, storedLibrary, useTableChrome } from '@/stores/tableChromeStore';
 import type { Campaign, NowPlaying } from '@/types';
 import { useAtmosphereStore } from '@/stores/atmosphereStore';
 
@@ -192,20 +192,30 @@ describe('the dock', () => {
     expect(dockSize()).toBe('folded');
   });
 
-  it('keeps the size dragged to when another tab is tapped on a phone', () => {
+  it('has no grip on a phone: the panel is full height and its X closes it', () => {
     renderTable({ layout: 'phone' });
     fireEvent.click(tab('Gallery'));
-    // The grip switches tall and 40 % (Enter, as a tap), as a drag down to 40 % does.
-    fireEvent.keyDown(screen.getByRole('button', { name: 'Panel height' }), { key: 'Enter' });
-    expect(dockSize()).toBe('mid');
-    fireEvent.click(tab('Dice'));
-    expect(dockSize()).toBe('mid');
+    expect(screen.queryByRole('button', { name: 'Panel height' })).toBeNull();
+    expect(panel()).toHaveClass('fixed');
   });
 
   it('opens at 40 % on a tablet, as before', () => {
     renderTable({ layout: 'tablet' });
     fireEvent.click(tab('Gallery'));
     expect(dockSize()).toBe('mid');
+  });
+
+  it("gives a tablet's Library sheet the dock's grip and size, and a phone's none", () => {
+    renderTable({ layout: 'tablet' });
+    fireEvent.click(tab('Documents'));
+    const sheet = screen.getByRole('dialog', { name: 'Documents' });
+    expect(sheet.dataset.dockSize).toBe('mid');
+    fireEvent.keyDown(within(sheet).getByRole('button', { name: 'Panel height' }), { key: 'Enter' });
+    expect(sheet.dataset.dockSize).toBe('tall');
+    cleanup();
+    renderTable({ layout: 'phone' });
+    act(() => openLibrary('documents'));
+    expect(within(screen.getByRole('dialog')).queryByRole('button', { name: 'Panel height' })).toBeNull();
   });
 });
 
