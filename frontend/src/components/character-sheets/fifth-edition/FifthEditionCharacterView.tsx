@@ -5,6 +5,8 @@
  * Organized in tabs for easy navigation.
  */
 
+import Markdown from '@/components/common/Markdown';
+import '@/styles/note-markdown.css';
 import React, { useState, useId } from 'react';
 import {
   Minus,
@@ -477,7 +479,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
                       <strong className={SHEET_LABEL}><em>{feature.name}</em></strong>
                       {renderUses(feature.name, feature.uses, idx)}
                     </div>
-                    {feature.description && <p className="text-ink whitespace-pre-wrap">{feature.description}</p>}
+                    {feature.description && <div className="prose-notes text-ink"><Markdown>{feature.description}</Markdown></div>}
                   </div>
                 ) : (
                   <p key={idx} className="text-ink whitespace-pre-wrap">

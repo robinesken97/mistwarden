@@ -16,6 +16,8 @@
 // each time the tab opens and after each change made here.
 // ============================================
 
+import Markdown from '@/components/common/Markdown';
+import '@/styles/note-markdown.css';
 import { useEffect, useId, useMemo, useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { EyeOff, Eye, Gift, Pencil, RotateCcw, Search, Trash2 } from 'lucide-react';
@@ -321,7 +323,7 @@ export function ItemDescription({ campaignId, item }: { campaignId: string; item
     <div className="space-y-1 text-xs">
       {extra && <p className="text-ink-muted">{extra}</p>}
       {full.isLoading && <p className="text-stone-gray">Loading description...</p>}
-      {full.data?.description && <p className="text-ink whitespace-pre-line">{full.data.description}</p>}
+      {full.data?.description && <div className="prose-notes text-ink"><Markdown>{full.data.description}</Markdown></div>}
       {full.data && !full.data.description && <p className="text-stone-gray italic">No description.</p>}
     </div>
   );

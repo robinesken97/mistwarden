@@ -4,6 +4,8 @@
  * adapted to fit CozyVTT's warm aesthetic.
  */
 
+import Markdown from '@/components/common/Markdown';
+import '@/styles/note-markdown.css';
 import { Dices } from 'lucide-react';
 import type { NpcStatBlock } from '@/types';
 import type { RollOption } from '@/utils/characterRolls';
@@ -190,7 +192,7 @@ function ActionSection({ title, items, kind, onRoll }: {
         {items.map((item, i) => (
           <div key={i} className="leading-snug">
             <span className="font-semibold italic text-ink">{item.name}.</span>{' '}
-            <span className="text-ink-secondary whitespace-pre-line">{item.description}</span>
+            <span className="prose-notes text-ink-secondary [&_p]:inline"><Markdown>{item.description}</Markdown></span>
             {onRoll && kind && item.name && <RollButtons rolls={rollsOf(item)} onRoll={onRoll} />}
           </div>
         ))}

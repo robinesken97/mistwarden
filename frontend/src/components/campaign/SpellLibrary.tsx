@@ -10,6 +10,8 @@
  * sheet's Place area uses (utils/spells.ts resolveSpellByName).
  */
 
+import Markdown from '@/components/common/Markdown';
+import '@/styles/note-markdown.css';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { BookOpen, FileText, Pencil, Search, Trash2 } from 'lucide-react';
@@ -327,7 +329,7 @@ export function SpellDetails({ campaignId, spell, children }: { campaignId: stri
         )}
       </dl>
       {full.isLoading && <p className="text-xs text-stone-gray">Loading description...</p>}
-      {full.data?.description && <p className="text-xs text-ink whitespace-pre-line">{full.data.description}</p>}
+      {full.data?.description && <div className="prose-notes text-xs text-ink"><Markdown>{full.data.description}</Markdown></div>}
       {full.data && full.data.description === null && <p className="text-xs text-stone-gray italic">Description available to the GM</p>}
       {children}
     </div>
