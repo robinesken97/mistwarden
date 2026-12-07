@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { inspirationRerollFields, inspirationRerollPick } from '../inspiration';
 
-const roll = (id: string | undefined, userId: string, characterName: string | null) => ({ id, userId, characterName });
+const roll = (id: string | undefined, userId: string, characterName: string | null, sides = 20) => ({ id, userId, characterName, breakdown: { rolls: [{ type: 'dice', sides }] } });
 const chars = [{ id: 'c1', name: 'Mira' }, { id: 'c2', name: 'Tobin' }];
 
 describe('inspirationRerollPick', () => {
@@ -17,6 +17,10 @@ describe('inspirationRerollPick', () => {
     expect(inspirationRerollPick([roll('r1', 'me', 'Goblin')], 'me', chars)).toBeNull();
     expect(inspirationRerollPick([roll('r1', 'me', 'Mira')], 'me', [...chars, { id: 'c3', name: 'Mira' }])).toBeNull();
     expect(inspirationRerollPick([roll('r1', 'other', 'Mira')], 'me', chars)).toBeNull();
+  });
+
+  it('offers nothing for a roll without a d20, such as damage', () => {
+    expect(inspirationRerollPick([roll('r1', 'me', 'Mira', 8)], 'me', chars)).toBeNull();
   });
 });
 

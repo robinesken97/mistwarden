@@ -28,12 +28,14 @@ export function adjustInspiration(value: unknown, delta: number, asPoints: boole
  * name matches exactly one of `characters` (those the user may edit).
  */
 export function inspirationRerollPick<
-  R extends { id?: string; userId: string | null; characterName: string | null },
+  R extends { id?: string; userId: string | null; characterName: string | null; breakdown?: { rolls: readonly { type: string; sides?: number }[] } },
   C extends { id: string; name: string },
 >(rolls: readonly R[], userId: string, characters: readonly C[]): { roll: R; character: C } | null {
   const roll = rolls.find((r) => r.userId === userId);
   const name = roll?.characterName?.trim();
   if (!roll?.id || !name) return null;
+  // Inspiration rerolls a d20 test only, never damage or other dice.
+  if (!roll.breakdown?.rolls.some((d) => d.type === 'dice' && d.sides === 20)) return null;
   const matches = characters.filter((c) => c.name.trim() === name);
   return matches.length === 1 ? { roll, character: matches[0] } : null;
 }
