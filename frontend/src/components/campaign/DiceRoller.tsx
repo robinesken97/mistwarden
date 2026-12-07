@@ -492,9 +492,10 @@ export default function DiceRoller() {
   const shownRolls = visibleRolls(rolls, user?.id, userRole === 'GM', showSecretRolls);
 
   // "Reroll (Inspiration)" under my newest roll, for a 5E character of mine
-  // (or, for the GM, any) that holds inspiration. The list carries no sheets,
-  // so that character's inspiration is loaded and kept current here.
-  const rerollPick = user && !isPaused && !isSpectator
+  // (or, for the GM, any) that holds inspiration, when the campaign's
+  // inspiration effect rerolls. The list carries no sheets, so that
+  // character's inspiration is loaded and kept current here.
+  const rerollPick = user && !isPaused && !isSpectator && (campaign?.inspirationEffect ?? 'reroll') !== 'advantage'
     ? inspirationRerollPick(rolls, user.id, (campaign?.characters ?? []).filter((c) => c.gameSystem === 'FIFTH_EDITION' && canEditCharacterIn(user, c, campaign)))
     : null;
   const rerollCharacterId = rerollPick?.character.id;

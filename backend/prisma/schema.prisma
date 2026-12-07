@@ -259,6 +259,10 @@ model Campaign {
   // awards; off, the rules default of at most one.
   inspirationAsPoints Boolean @default(false)
 
+  // Mistwarden, 2026-12-07: what spending inspiration does: advantage
+  // (2014 rules), reroll (2024 rules) or both.
+  inspirationEffect String @default("reroll")
+
   // Dice Settings
   // When the GM clears roll history, this records when — rolls older than it
   // are hidden from the panel. A watermark rather than a delete, because every

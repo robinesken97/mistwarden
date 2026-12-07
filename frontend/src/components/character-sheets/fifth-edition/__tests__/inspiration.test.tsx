@@ -4,10 +4,10 @@
  * with them, the owner spends one with Use and the GM gives and takes.
  */
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { FifthEditionCharacterView } from '../FifthEditionCharacterView';
 import { fifthEditionCharacter } from './fifthEditionFixture';
-import { adjustInspiration, inspirationCount } from '@/utils/inspiration';
+import { adjustInspiration, inspirationCount, rulesPreset } from '@/utils/inspiration';
 import type { Character } from '@/types';
 
 vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: undefined }) }));
@@ -56,5 +56,46 @@ describe('inspiration on the sheet', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Give one inspiration' }));
     fireEvent.click(screen.getByRole('button', { name: 'Take one inspiration' }));
     expect(onAdjust.mock.calls).toEqual([[1], [-1]]);
+  });
+});
+
+describe('rulesPreset', () => {
+  it('names the preset the parameters match, else custom', () => {
+    expect(rulesPreset('advantage', false)).toBe('2014');
+    expect(rulesPreset('reroll', false)).toBe('2024');
+    expect(rulesPreset('both', false)).toBe('custom');
+    expect(rulesPreset('reroll', true)).toBe('custom');
+  });
+});
+
+describe('Advantage (use Inspiration) in the roll menu', () => {
+  const OPTION = 'Advantage (use Inspiration)';
+  const openMenu = () => fireEvent.contextMenu(screen.getByText('Stealth'), { clientX: 40, clientY: 40 });
+
+  it.each([
+    ['advantage', 1, true, true],
+    ['both', 1, true, true],
+    ['reroll', 1, true, false],
+    ['advantage', 0, true, false],
+    ['advantage', 1, false, false],
+  ] as const)('effect %s, inspiration %i, may use %s: offered %s', (effect, count, mayUse, offered) => {
+    render(<FifthEditionCharacterView character={withInspiration(count)} onRoll={vi.fn()} inspirationEffect={effect} onUseInspiration={mayUse ? vi.fn() : undefined} />);
+    openMenu();
+    expect(!!screen.queryByRole('menuitem', { name: OPTION })).toBe(offered);
+  });
+
+  it('rolls with advantage, then spends one; nothing spent when the roll is refused', async () => {
+    const order: string[] = [];
+    const onRoll = vi.fn(async (expression: string) => { order.push(`roll ${expression}`); return order.length === 1; });
+    const onUse = vi.fn(() => order.push('use'));
+    render(<FifthEditionCharacterView character={withInspiration(2)} onRoll={onRoll} inspirationEffect="advantage" onUseInspiration={onUse} />);
+    openMenu();
+    fireEvent.click(screen.getByRole('menuitem', { name: OPTION }));
+    await waitFor(() => expect(order).toEqual(['roll 2d20kh1+0', 'use']));
+    openMenu();
+    fireEvent.click(screen.getByRole('menuitem', { name: OPTION }));
+    await waitFor(() => expect(onRoll).toHaveBeenCalledTimes(2));
+    await Promise.resolve();
+    expect(onUse).toHaveBeenCalledTimes(1);
   });
 });

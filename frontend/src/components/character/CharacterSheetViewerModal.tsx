@@ -300,6 +300,7 @@ export default function CharacterSheetViewerModal({
             onSetFeatureUses={canEdit ? setFeatureUses : undefined}
             onRest={canEdit ? (kind) => { setSheetProblem(null); setRest(kind); } : undefined}
             inspirationAsPoints={inspirationAsPoints}
+            inspirationEffect={campaign?.inspirationEffect ?? character.campaign?.inspirationEffect}
             onUseInspiration={canEdit ? () => adjustInspirationBy(-1) : undefined}
             onAdjustInspiration={canEdit && isGmViewer ? adjustInspirationBy : undefined}
           />

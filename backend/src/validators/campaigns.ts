@@ -112,6 +112,10 @@ const COOLDOWN_MESSAGE = 'chatCooldownSeconds must be an integer between 1 and 3
  * INACTIVE say where a session is, so only the session routes set them: one
  * set here put the campaign page out of step with its sessions.
  */
+/** What spending inspiration does: advantage (2014 rules), reroll (2024 rules) or both. */
+export const INSPIRATION_EFFECTS = ['advantage', 'reroll', 'both'] as const;
+export type InspirationEffect = (typeof INSPIRATION_EFFECTS)[number];
+
 const SETTABLE_STATUSES = [CampaignStatus.PREPARATION, CampaignStatus.COMPLETED, CampaignStatus.ARCHIVED] as const;
 
 /** PUT /api/campaigns/:campaignId. Every field optional; each is checked when present. */
@@ -134,6 +138,7 @@ export const UpdateCampaignSchema = z.object({
   playersReadImportedTexts: z.boolean({ error: 'playersReadImportedTexts must be true or false' }).optional(),
   requireLevelUpApproval: z.boolean({ error: 'requireLevelUpApproval must be true or false' }).optional(),
   inspirationAsPoints: z.boolean({ error: 'inspirationAsPoints must be true or false' }).optional(),
+  inspirationEffect: z.enum(INSPIRATION_EFFECTS, { error: 'inspirationEffect must be advantage, reroll or both' }).optional(),
 });
 
 export type UpdateCampaignInput = z.infer<typeof UpdateCampaignSchema>;

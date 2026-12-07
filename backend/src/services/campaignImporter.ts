@@ -882,6 +882,7 @@ export async function importCampaign(
               playersReadImportedTexts: campaignSettings.playersReadImportedTexts ?? false,
               requireLevelUpApproval: campaignSettings.requireLevelUpApproval ?? false,
               inspirationAsPoints: campaignSettings.inspirationAsPoints ?? false,
+              inspirationEffect: campaignSettings.inspirationEffect ?? 'reroll',
               sceneFolderOrder: campaignSettings.sceneFolderOrder ?? [],
               // An archive with moods brings them (below); one without gets the starters when opened.
               moodsSeeded: campaignSettings.moods !== undefined,
