@@ -134,4 +134,12 @@ describe('Modal title icon', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Close dialog' }));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+
+  it("draws a phone sheet's grab handle unless it is stacked over another sheet", () => {
+    const handle = () => screen.getByRole('dialog').querySelector('span.rounded-full.w-10');
+    const { rerender } = render(<Modal open onClose={vi.fn()} title="Sheet" phoneSheet><p>Body</p></Modal>);
+    expect(handle()).not.toBeNull();
+    rerender(<Modal open onClose={vi.fn()} title="Sheet" phoneSheet phoneSheetHandle={false}><p>Body</p></Modal>);
+    expect(handle()).toBeNull();
+  });
 });

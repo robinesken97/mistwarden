@@ -207,7 +207,7 @@ describe('GmCharacterOverviewModal', () => {
       character: {
         ...bram,
         updatedAt: '2026-12-06T12:01:00.000Z',
-        data: { ...(bram.data as Record<string, unknown>), inspiration: true },
+        data: { ...(bram.data as Record<string, unknown>), inspiration: 1 },
       },
     });
 
@@ -228,7 +228,7 @@ describe('GmCharacterOverviewModal', () => {
 
     await waitFor(() => expect(updateCharacter).toHaveBeenCalledTimes(1));
     expect(updateCharacter).toHaveBeenCalledWith('char-1', {
-      data: expect.objectContaining({ inspiration: true }),
+      data: expect.objectContaining({ inspiration: 1 }),
       updatedAt: bram.updatedAt,
     });
 
@@ -239,6 +239,42 @@ describe('GmCharacterOverviewModal', () => {
       );
     });
     expect(within(card).getByText('Yes')).toBeInTheDocument();
+  });
+
+  it('with inspiration as points: shows the count, gives one and takes one back', async () => {
+    const user = userEvent.setup();
+    const bram = makeCharacter();
+    const mira = makeWizard(); // legacy `inspiration: true` reads as 1
+    getCampaignCharacterOverview.mockResolvedValue({ characters: [bram, mira] });
+    const withCount = (count: number, updatedAt: string) => ({
+      character: { ...bram, updatedAt, data: { ...(bram.data as Record<string, unknown>), inspiration: count } },
+    });
+    updateCharacter.mockResolvedValueOnce(withCount(1, '2026-12-06T12:01:00.000Z'));
+    updateCharacter.mockResolvedValueOnce(withCount(0, '2026-12-06T12:02:00.000Z'));
+
+    render(<GmCharacterOverviewModal open campaignId="camp-1" inspirationAsPoints onClose={() => undefined} />);
+
+    const card = await screen.findByTestId('overview-card-char-1');
+    const pill = (c: HTMLElement) => within(c).getByTestId('inspiration-pill');
+    expect(pill(screen.getByTestId('overview-card-char-2'))).toHaveTextContent('Inspiration: 1');
+    expect(pill(card)).toHaveTextContent('Inspiration: 0');
+    const take = within(card).getByRole('button', { name: /take one inspiration from bram/i });
+    expect(take).toBeDisabled();
+
+    await user.click(within(card).getByRole('button', { name: /give inspiration to bram/i }));
+    await waitFor(() => expect(updateCharacter).toHaveBeenCalledWith('char-1', {
+      data: expect.objectContaining({ inspiration: 1 }),
+      updatedAt: bram.updatedAt,
+    }));
+    await waitFor(() => expect(pill(card)).toHaveTextContent('Inspiration: 1'));
+    expect(take).toBeEnabled();
+
+    await user.click(take);
+    await waitFor(() => expect(updateCharacter).toHaveBeenLastCalledWith('char-1', {
+      data: expect.objectContaining({ inspiration: 0 }),
+      updatedAt: '2026-12-06T12:01:00.000Z',
+    }));
+    await waitFor(() => expect(take).toBeDisabled());
   });
 
   it('approves level-up when requireLevelUpApproval is on and reflects live socket updates', async () => {

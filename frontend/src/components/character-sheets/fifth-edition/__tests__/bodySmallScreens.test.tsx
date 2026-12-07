@@ -240,7 +240,7 @@ describe('the 5E sheet on a phone', () => {
     await viewOn();
     const tile = screen.getAllByTitle('Strength').find((e) => e.tagName === 'ABBR')!.parentElement!;
     expect(classes(tile.parentElement)).toEqual(expect.arrayContaining(['grid', 'grid-cols-3']));
-    followsItsContainer(tile.parentElement!, '@min-[27rem]:grid-cols-6');
+    followsItsContainer(tile.parentElement!, '@min-[32rem]:grid-cols-6');
     expect(classes(tile)).toContain('pointer-coarse:min-h-11');
   });
 

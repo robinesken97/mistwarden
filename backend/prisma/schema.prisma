@@ -255,6 +255,10 @@ model Campaign {
   // before applying a level-up. The GM can always level up.
   requireLevelUpApproval Boolean @default(false)
 
+  // Mistwarden, 2026-12-07: when on, inspiration is a count (0-99) the GM
+  // awards; off, the rules default of at most one.
+  inspirationAsPoints Boolean @default(false)
+
   // Dice Settings
   // When the GM clears roll history, this records when — rolls older than it
   // are hidden from the panel. A watermark rather than a delete, because every

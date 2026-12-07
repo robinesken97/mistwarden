@@ -25,6 +25,7 @@ import { fifthEditionInitiativeModifier } from '@/utils/rules/initiative';
 import { collectSheetFeatures } from '@/utils/featureEntries';
 import { readProficiencyGroups } from '@/utils/proficiencies';
 import { hitDiceMaximum } from '@/utils/hitDice';
+import { inspirationCount } from '@/utils/inspiration';
 
 const ABILITIES = [
   ['STR', 'strength'],
@@ -161,7 +162,7 @@ export function PrintSheet({ character }: { character: Character }) {
               <p>
                 <strong>Conditions </strong>{(data.conditions ?? []).length > 0 ? data.conditions!.join(', ') : 'none'}
                 {' · '}<strong>Exhaustion </strong>{exhaustionLevel(data.exhaustionLevel)}
-                {data.inspiration !== undefined && <>{' · '}<strong>Inspiration </strong>{data.inspiration ? 'yes' : 'no'}</>}
+                {data.inspiration !== undefined && <>{' · '}<strong>Inspiration </strong>{inspirationCount(data.inspiration)}</>}
               </p>
             </div>
             <h2 className="pp-h print-heading">Attacks</h2>

@@ -19,7 +19,7 @@ export const fifthEditionBlankTemplate: CharacterTemplate = {
     level: 1,
     race: 'Human',
     experiencePoints: 0,
-    inspiration: false,
+    inspiration: 0,
     proficiencyBonus: 2,
     stats: {
       strength: { score: 10, modifier: 0 },
@@ -139,7 +139,7 @@ export const fifthEditionFighterTemplate: CharacterTemplate = {
     race: 'Human',
     alignment: 'Lawful Good',
     experiencePoints: 0,
-    inspiration: false,
+    inspiration: 0,
     proficiencyBonus: 2,
     stats: {
       strength: { score: 16, modifier: 3 },

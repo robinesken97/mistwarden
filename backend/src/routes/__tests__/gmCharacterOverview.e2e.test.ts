@@ -11,6 +11,13 @@
  * Requires PostgreSQL at DATABASE_URL.
  */
 
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+
+const SCRATCH = fs.mkdtempSync(path.join(os.tmpdir(), 'cozyvtt-gm-overview-'));
+process.env.UPLOAD_DIR = path.join(SCRATCH, 'uploads');
+
 import request from 'supertest';
 import { createTestApp } from '../../__tests__/helpers/test-app';
 import {
@@ -21,6 +28,8 @@ import {
   cleanupCampaigns,
   TEST_PASSWORD,
 } from '../../__tests__/helpers/db';
+import { prepareCampaignExport } from '../../services/campaignExporter';
+import { importCampaign } from '../../services/campaignImporter';
 
 const app = createTestApp();
 
@@ -87,6 +96,7 @@ describe('GM character overview and level-up approval', () => {
   let playerAgent: request.Agent;
   let spectatorAgent: request.Agent;
   let otherGmAgent: request.Agent;
+  let gmId: string;
 
   beforeAll(async () => {
     const gm = await createTestUser({ displayName: 'Overview GM' });
@@ -94,6 +104,7 @@ describe('GM character overview and level-up approval', () => {
     const spectator = await createTestUser({ displayName: 'Overview Spectator' });
     const otherGm = await createTestUser({ displayName: 'Other Campaign GM' });
     users.push(gm.id, player.id, spectator.id, otherGm.id);
+    gmId = gm.id;
 
     const campaign = await createTestCampaign(gm.id, { gameSystem: 'FIFTH_EDITION' });
     const otherCampaign = await createTestCampaign(otherGm.id, { gameSystem: 'FIFTH_EDITION' });
@@ -142,6 +153,7 @@ describe('GM character overview and level-up approval', () => {
     await cleanupCampaigns(campaigns);
     await cleanupUsers(users);
     await prisma.$disconnect();
+    fs.rmSync(SCRATCH, { recursive: true, force: true });
   });
 
   describe('GM-only route guards', () => {
@@ -192,6 +204,50 @@ describe('GM character overview and level-up approval', () => {
         .put(`/api/campaigns/${campaignId}/characters/${otherCharacterId}/level-up-approval`)
         .send({ approved: true });
       expect(wrongCampaign.status).toBe(404);
+    });
+  });
+
+  describe('inspiration as a count (Mistwarden, 2026-12-07)', () => {
+    const save = async (agent: request.Agent, inspiration: unknown) => {
+      const current = (await agent.get(`/api/characters/${characterId}`)).body.character;
+      return agent.put(`/api/characters/${characterId}`).send({ data: { ...current.data, inspiration }, updatedAt: current.updatedAt });
+    };
+
+    it('setting off (default): stores a number, clamps any write to 1, GM included', async () => {
+      const campaignRes = await gmAgent.get(`/api/campaigns/${campaignId}`);
+      expect(campaignRes.body.campaign.inspirationAsPoints).toBe(false);
+      expect((await save(playerAgent, true)).body.character.data.inspiration).toBe(1);
+      expect((await save(playerAgent, 5)).body.character.data.inspiration).toBe(1);
+      expect((await save(gmAgent, 3)).body.character.data.inspiration).toBe(1);
+      expect((await save(gmAgent, false)).body.character.data.inspiration).toBe(0);
+      expect((await save(gmAgent, 100)).status).toBe(400);
+      expect((await save(gmAgent, -1)).status).toBe(400);
+    });
+
+    it('setting on: keeps counts 0-99; turned off again, the next write clamps', async () => {
+      const on = await gmAgent.put(`/api/campaigns/${campaignId}`).send({ inspirationAsPoints: true });
+      expect(on.body.campaign.inspirationAsPoints).toBe(true);
+      expect((await save(gmAgent, 3)).body.character.data.inspiration).toBe(3);
+      expect((await save(playerAgent, 2)).body.character.data.inspiration).toBe(2);
+      expect((await save(gmAgent, true)).body.character.data.inspiration).toBe(1);
+      expect((await save(gmAgent, 99)).body.character.data.inspiration).toBe(99);
+
+      await gmAgent.put(`/api/campaigns/${campaignId}`).send({ inspirationAsPoints: false });
+      // Stored as it was until the next write.
+      expect((await playerAgent.get(`/api/characters/${characterId}`)).body.character.data.inspiration).toBe(99);
+      expect((await save(playerAgent, 99)).body.character.data.inspiration).toBe(1);
+      await save(gmAgent, 0);
+    });
+
+    it('goes with the campaign through export and import', async () => {
+      await prisma.campaign.update({ where: { id: campaignId }, data: { inspirationAsPoints: true } });
+      const file = path.join(SCRATCH, 'archive.cozyvtt');
+      const prepared = await prepareCampaignExport(campaignId, { userId: gmId, isAdmin: false });
+      await prepared.writeTo(fs.createWriteStream(file));
+      const result = await importCampaign(file, gmId);
+      campaigns.push(result.campaignId);
+      expect((await prisma.campaign.findUnique({ where: { id: result.campaignId } }))?.inspirationAsPoints).toBe(true);
+      await prisma.campaign.update({ where: { id: campaignId }, data: { inspirationAsPoints: false } });
     });
   });
 

@@ -56,6 +56,8 @@ export interface ModalProps {
   titleAside?: React.ReactNode;
   /** Below 640 px, a sheet from the bottom edge, full width, with a grab handle, instead of a window. */
   phoneSheet?: boolean;
+  /** Off for a phone sheet opened over another sheet (the Party dock), which already shows its grab handle. */
+  phoneSheetHandle?: boolean;
   /**
    * Like fitViewport, header and footer stay in view and only the body
    * scrolls, but the dialog is as tall as its content, up to 90 % of the
@@ -103,6 +105,7 @@ export default function Modal({
   fitViewport = false,
   titleAside,
   phoneSheet = false,
+  phoneSheetHandle = true,
   fitContent = false,
   panelClassName,
 }: ModalProps) {
@@ -160,7 +163,7 @@ export default function Modal({
               )}
               onClick={(e) => e.stopPropagation()}
             >
-              {phoneSheet && <span className="mx-auto mb-u8 block h-[0.3125rem] w-10 shrink-0 rounded-full bg-ink/25 sm:hidden" aria-hidden="true" />}
+              {phoneSheet && phoneSheetHandle && <span className="mx-auto mb-u8 block h-[0.3125rem] w-10 shrink-0 rounded-full bg-ink/25 sm:hidden" aria-hidden="true" />}
               {/* Header */}
               {/* Top-aligned, so a title that wraps keeps the X level with
                   its first line: a line is 32 px, the icon chip 40, and the

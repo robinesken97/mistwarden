@@ -93,6 +93,7 @@ import { ItemPicker, RefreshLibraryLists, SpellPicker } from './components/Libra
 import { LinkedItem, LinkedSpell } from './components/LibraryLink';
 import { appliedItem, appliedSpell, withLibraryItem, withLibrarySpell } from '@/utils/libraryRows';
 import { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
+import { inspirationCount } from '@/utils/inspiration';
 
 /**
  * The sheet as this editor holds it.
@@ -1583,7 +1584,7 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
           )}
         </div>
         <div className="pt-6">
-          <CheckChip id="inspiration" checked={formData.inspiration || false} onChange={(e) => updateField('inspiration', e.target.checked)}>
+          <CheckChip id="inspiration" checked={inspirationCount(formData.inspiration) > 0} onChange={(e) => updateField('inspiration', e.target.checked ? Math.max(1, inspirationCount(formData.inspiration)) : 0)}>
             Inspiration
           </CheckChip>
         </div>

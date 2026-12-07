@@ -17,6 +17,7 @@ import {
   applyIdentityToSheet,
   sheetNameFor,
 } from '../validators/game-systems';
+import { inspirationCount } from '../validators/game-systems/fifthEdition.schema';
 import { CreateCharacterSchema, UpdateCharacterSchema } from '../validators/characters';
 import { dropLinksOnMove, dropUnknownLinks, refuseUnknownLinks, withoutHiddenLinks } from '../services/itemLinks';
 import { TOKEN_IMAGE_NOT_A_TOKEN_PICTURE_MESSAGE, TokenSightRadiusSchema } from '../validators/tokens';
@@ -146,7 +147,8 @@ const CHARACTER_SUMMARY_SELECT = {
   tokenImageUrl: true,
   createdAt: true,
   updatedAt: true,
-  campaign: { select: { id: true, name: true } },
+  // The sheet viewer opened from the gallery reads the campaign's inspiration rule here.
+  campaign: { select: { id: true, name: true, inspirationAsPoints: true } },
 } as const;
 
 
@@ -458,6 +460,7 @@ router.get('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
             id: true,
             name: true,
             requireLevelUpApproval: true,
+            inspirationAsPoints: true,
           },
         },
         user: {
@@ -765,6 +768,20 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
         updateData.levelUpApproved = false;
       }
     }
+    // Inspiration is stored as a count (Mistwarden, 2026-12-07). Without the
+    // campaign's "Inspiration as points" (or outside a campaign) every write,
+    // the GM's too, is clamped to one, the rules default.
+    if (sheetSystem === 'FIFTH_EDITION' && data !== undefined) {
+      const sheet = sheetData as { inspiration?: boolean | number };
+      if (sheet.inspiration !== undefined) {
+        const count = inspirationCount(sheet.inspiration);
+        const asPoints = character.campaignId !== null && (await prisma.campaign.findUnique({
+          where: { id: character.campaignId },
+          select: { inspirationAsPoints: true },
+        }))?.inspirationAsPoints === true;
+        sheet.inspiration = asPoints ? count : Math.min(count, 1);
+      }
+    }
     if (name !== undefined) updateData.name = name;
     // A save by anyone but the GM keeps the GM's Notes as stored,
     // whatever it sent for them.
@@ -825,7 +842,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       if (linkRefusal) return res.status(400).json({ error: 'Validation Error', message: linkRefusal });
     }
 
-    const withCampaign = { campaign: { select: { id: true, name: true, requireLevelUpApproval: true } } } as const;
+    const withCampaign = { campaign: { select: { id: true, name: true, requireLevelUpApproval: true, inspirationAsPoints: true } } } as const;
     let updatedCharacter;
     if (loadedAt !== undefined) {
       // Saved only if the character is still the version the caller loaded.

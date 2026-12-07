@@ -13,6 +13,7 @@
  */
 
 import { validateCharacterData } from '../index';
+import { inspirationCount } from '../fifthEdition.schema';
 import { GameSystem, type SupportedGameSystem } from '../../../game-systems';
 import { getBlankTemplate } from '../../../utils/character-templates';
 
@@ -43,6 +44,21 @@ function expectKeptWhole(system: SupportedGameSystem, sheet: Sheet): void {
 const blank = (system: SupportedGameSystem): Sheet => getBlankTemplate(system).data as Sheet;
 const slots = (ranks: number) =>
   Object.fromEntries(Array.from({ length: ranks }, (_, i) => [String(i + 1), { total: 1, expended: 1 }]));
+
+describe('5E inspiration', () => {
+  it('accepts the legacy boolean and a count 0-99, and nothing else', () => {
+    const sheet = blank(GameSystem.FIFTH_EDITION);
+    for (const inspiration of [true, false, 0, 3, 99]) {
+      expect(validateCharacterData(GameSystem.FIFTH_EDITION, { ...sheet, inspiration }).success).toBe(true);
+    }
+    for (const inspiration of [-1, 100, 1.5, 'yes']) {
+      expect(validateCharacterData(GameSystem.FIFTH_EDITION, { ...sheet, inspiration }).success).toBe(false);
+    }
+  });
+  it('reads legacy values as a count', () => {
+    expect([true, false, undefined, 2, 150, -3].map(inspirationCount)).toEqual([1, 0, 0, 2, 99, 0]);
+  });
+});
 
 describe('what the 5E editor writes', () => {
   it('is kept whole', () => {

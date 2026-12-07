@@ -881,6 +881,7 @@ export async function importCampaign(
               useCreatureSize: campaignSettings.useCreatureSize ?? false,
               playersReadImportedTexts: campaignSettings.playersReadImportedTexts ?? false,
               requireLevelUpApproval: campaignSettings.requireLevelUpApproval ?? false,
+              inspirationAsPoints: campaignSettings.inspirationAsPoints ?? false,
               sceneFolderOrder: campaignSettings.sceneFolderOrder ?? [],
               // An archive with moods brings them (below); one without gets the starters when opened.
               moodsSeeded: campaignSettings.moods !== undefined,

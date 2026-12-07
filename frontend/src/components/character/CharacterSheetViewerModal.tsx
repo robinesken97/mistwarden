@@ -35,6 +35,7 @@ import LevelUpWizard from '../character-sheets/fifth-edition/levelUp/LevelUpWiza
 import { undoLastLevelUp } from '@/utils/levelUp';
 import { setFeatureUsed, takeRest, type RestKind } from '@/utils/featureUses';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
+import { adjustInspiration } from '@/utils/inspiration';
 
 interface CharacterSheetViewerModalProps {
   character: Character;
@@ -207,6 +208,19 @@ export default function CharacterSheetViewerModal({
     });
   };
 
+  // Inspiration given, taken or used: applied to the sheet as stored now, so a
+  // GM's give and a player's use at the same time both count.
+  const inspirationAsPoints = campaign?.inspirationAsPoints ?? character.campaign?.inspirationAsPoints ?? false;
+  const adjustInspirationBy = (delta: number) => {
+    setSheetProblem(null);
+    const change = (sheet: FifthEditionCharacterData) => ({ ...sheet, inspiration: adjustInspiration(sheet.inspiration, delta, inspirationAsPoints) });
+    setCharacter((previous) => ({ ...previous, data: change(previous.data as FifthEditionCharacterData) as unknown as Character['data'] }));
+    void saveSheet(change).catch((error: unknown) => {
+      setSheetProblem(saveProblem(error, 'The inspiration could not be saved.'));
+      void api.getCharacter(character.id).then(({ character: fresh }) => setCharacter((previous) => ({ ...fresh, user: fresh.user ?? previous.user }))).catch(() => undefined);
+    });
+  };
+
   // Handle edit - open editor modal
   const handleEdit = () => {
     setShowEditor(true);
@@ -285,6 +299,9 @@ export default function CharacterSheetViewerModal({
             onUndoLevelUp={canEdit ? () => { setUndoProblem(null); setUndoOpen(true); } : undefined}
             onSetFeatureUses={canEdit ? setFeatureUses : undefined}
             onRest={canEdit ? (kind) => { setSheetProblem(null); setRest(kind); } : undefined}
+            inspirationAsPoints={inspirationAsPoints}
+            onUseInspiration={canEdit ? () => adjustInspirationBy(-1) : undefined}
+            onAdjustInspiration={canEdit && isGmViewer ? adjustInspirationBy : undefined}
           />
         );
       case 'FANTASY_D20':
