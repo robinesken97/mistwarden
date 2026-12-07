@@ -351,7 +351,8 @@ export default function DesktopTable({
   }, [docked, dock.open, dock.size, dragHeight]);
   const dockStyle = (): React.CSSProperties => {
     if (dragHeight !== null) return { bottom: tabRows, height: dragHeight };
-    if (dock.size === 'tall' && layout === 'phone') return { bottom: tabRows, top: 0 };
+    // A phone's tall panel covers the header too, up to the screen's top (Robin, 2026-12-07); see phoneFull below.
+    if (dock.size === 'tall' && layout === 'phone') return { bottom: tabRows, top: 'env(safe-area-inset-top)' };
     return { bottom: tabRows, height: `calc(${dock.size === 'tall' ? 60 : 40}dvh - ${tabRows})` };
   };
 
@@ -498,7 +499,8 @@ export default function DesktopTable({
       style={dockStyle()}
       className={cn(
         // As wide as a sheet is drawn (SHEET_WIDTH): on a tablet held upright a full-width panel stretched every button to 800 px.
-        `absolute inset-x-0 ${SHEET_WIDTH} z-40 flex flex-col overflow-hidden rounded-t-2xl border-t border-brand/20 bg-surface shadow-[0_-8px_24px_rgb(0_0_0/0.25)]`,
+        `inset-x-0 ${SHEET_WIDTH} flex flex-col overflow-hidden rounded-t-2xl border-t border-brand/20 bg-surface shadow-[0_-8px_24px_rgb(0_0_0/0.25)]`,
+        dock.size === 'tall' && layout === 'phone' && dragHeight === null ? 'fixed z-50' : 'absolute z-40',
         'pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]',
         !panel.open && dragHeight === null && 'invisible',
       )}
@@ -541,7 +543,7 @@ export default function DesktopTable({
         aria-modal="true"
         aria-label={WIDE_TAB_LOOKS[libraryTab ?? activeTab].label}
         style={{ bottom: tabRows }}
-        className={`fixed inset-x-0 top-[calc(env(safe-area-inset-top)+0.5rem)] ${SHEET_WIDTH} z-50 flex flex-col overflow-hidden rounded-t-2xl border-t border-brand/20 bg-surface shadow-[0_-8px_24px_rgb(0_0_0/0.25)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]`}
+        className={`fixed inset-x-0 top-[env(safe-area-inset-top)] ${SHEET_WIDTH} z-50 flex flex-col overflow-hidden rounded-t-2xl border-t border-brand/20 bg-surface shadow-[0_-8px_24px_rgb(0_0_0/0.25)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]`}
       >
         <div aria-hidden="true" className="flex h-5 shrink-0 items-center justify-center">
           <span className="h-1 w-9 rounded-full bg-ink/25" />
