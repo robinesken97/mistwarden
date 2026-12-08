@@ -85,7 +85,7 @@ export function AddedItem({ campaignId, item, onQuantity, onRemove }: {
         className="flex w-full items-center gap-3 p-3 pb-2 text-left hover:bg-brand/5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand">
         <SymbolDisc {...(row ? itemSymbol(row.kind, row.rarity) : itemSymbol('', null))} className="size-10 shrink-0" />
         <span className="min-w-0 flex-1">
-          <span className="block text-[15px] leading-5 font-semibold wrap-anywhere text-ink">{item.name}</span>
+          <span className="block text-[0.9375rem] leading-5 font-semibold wrap-anywhere text-ink">{item.name}</span>
           {line && (
             <span className="mt-0.5 flex items-center gap-2 text-[12.5px] leading-[18px] text-ink-muted">
               <span className="min-w-0 flex-1"><b className="text-ink">{line.value}</b>{line.facts.filter(Boolean).map((f, i) => <span key={i}> · {f}</span>)}</span>
