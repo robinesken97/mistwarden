@@ -21,7 +21,7 @@ import api from '@/services/api';
 import { cn } from '@/utils/cn';
 import { apiErrorMessage } from '@/utils/errors';
 import { uploadTokenPicture } from '@/utils/tokenPicture';
-import { buildCharacter, emptyBuilderState, mergeSpecies, rollAbility, speciesNumbers, startingItems, traitUnder, withClassFields, type BuilderState } from '@/utils/characterBuilder';
+import { buildCharacter, chosenExtraFeats, chosenImprovements, emptyBuilderState, mergeSpecies, rollAbility, speciesNumbers, startingItems, traitUnder, withClassFields, type BuilderState } from '@/utils/characterBuilder';
 import { GameSystem, type Campaign, type Character } from '@/types';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { BackgroundStep, ClassStep, SpeciesStep } from './originSteps';
@@ -126,7 +126,7 @@ export default function CharacterBuilder({ campaign, onClose, onCreated }: Chara
       const portraitUrl = pictureFile ? await uploadTokenPicture(pictureFile, state.name || 'Character', campaignId) : undefined;
       const subclass = detail?.subclasses.find((s) => s.name === state.cls?.subclass);
       const data = buildCharacter(starter, { ...state, portraitUrl }, {
-        species: speciesRow, background: backgroundRow, cls: detail, subclass, library: classRows,
+        species: speciesRow, background: backgroundRow, cls: detail, subclass, library: classRows, feats: optionsQuery.data?.feats,
       });
       const { character } = await api.createCharacter({ name: data.characterName, campaignId, gameSystem: GameSystem.FIFTH_EDITION, data: data as unknown as import('@/types').CharacterData });
       onCreated(character);
@@ -152,6 +152,11 @@ export default function CharacterBuilder({ campaign, onClose, onCreated }: Chara
   const summary = [
     ...(state.species ? [{ key: 's', origin: 'species' as const, children: <>{state.species.subspecies || state.species.name}{numbers.traits.length ? `: ${numbers.traits.map((t) => traitUnder(state.species!.subspecies || state.species!.name, t)).join(', ')}` : ''}</> }] : []),
     ...(state.cls ? [{ key: 'c', origin: 'class' as const, children: <>{state.cls.name} {state.cls.level}{state.cls.subclass ? ` (${state.cls.subclass})` : ''}, d{state.cls.hitDie}</> }] : []),
+    ...chosenImprovements(state, prog).map(({ level, asi, feat }) => ({
+      key: `asi${level}`, origin: 'class' as const,
+      children: <>Level {level}: {feat ? feat.name : Object.entries(asi!).map(([a, n]) => `+${n} ${a.charAt(0).toUpperCase()}${a.slice(1)}`).join(', ')}</>,
+    })),
+    ...chosenExtraFeats(state).map((f, i) => ({ key: `f${i}`, origin: 'extra' as const, children: <>Feat: {f.name}</> })),
     ...(state.background ? [{ key: 'b', origin: 'background' as const, children: <>{state.background.name}{backgroundRow?.data.feature ? `: ${backgroundRow.data.feature}` : ''}</> }] : []),
     ...((startingItems(state, prog ? { name: '', source: '', progression: prog } : undefined, backgroundRow).length + state.items.length) > 0
       ? [{ key: 'i', origin: 'extra' as const, children: <>{startingItems(state, prog ? { name: '', source: '', progression: prog } : undefined, backgroundRow).length + state.items.length} items</> }] : []),
@@ -228,7 +233,7 @@ export default function CharacterBuilder({ campaign, onClose, onCreated }: Chara
                   {step.id === 'abilities' && (
                     <AbilitiesStep state={state} set={set} numbers={numbers} speciesName={state.species?.name ?? ''}
                       speciesBase={speciesRow?.data.abilityBonuses.length ?? numbers.abilityBonuses.length} subspecies={state.species?.subspecies}
-                      className={state.cls?.name} rolls={rolls} onRoll={roll} />
+                      className={state.cls?.name} prog={prog} feats={optionsQuery.data?.feats ?? []} rolls={rolls} onRoll={roll} />
                   )}
                   {step.id === 'skills' && <SkillsStep state={state} set={set} numbers={numbers} speciesName="" background={backgroundRow} prog={prog} />}
                   {step.id === 'equipment' && <EquipmentStep state={state} set={set} campaignId={campaignId} prog={prog} className={state.cls?.name ?? ''} background={backgroundRow} />}

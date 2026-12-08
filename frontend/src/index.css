@@ -885,6 +885,8 @@ select:not([multiple], [size]) {
 }
 .library-row-own .library-row-name, .library-row-own .library-row-l2 { grid-column: 2 / 4; }
 .library-rows-typed .library-row-own .library-row-name, .library-rows-typed .library-row-own .library-row-l2 { grid-column: 2; }
+/* No line 2: the name centred on the symbol. */
+.library-row:has(> .library-row-l2 > b:only-child:empty) > .library-row-name { grid-row: 1 / 3; align-self: center; }
 .library-row-l2 > b { font-weight: 700; color: var(--color-ink); white-space: nowrap; }
 .library-row-l2 > span:not(:last-child) { white-space: nowrap; }
 /* Items' price: right-aligned with figures of one width, so the coins stack. */

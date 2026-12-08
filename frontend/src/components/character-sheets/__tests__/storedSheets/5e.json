@@ -337,6 +337,7 @@
         "prepared": true,
         "ritual": false,
         "concentration": true,
+        "description": "Stored spell description.",
         "librarySpellId": "0a1b2c3d-0000-4000-8000-000000003172",
         "libraryAppliedId": "0a1b2c3d-0000-4000-8000-000000003173",
         "librarySyncedAt": "2026-12-05T11:00:00.000Z"

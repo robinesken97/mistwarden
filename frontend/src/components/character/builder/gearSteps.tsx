@@ -8,12 +8,12 @@ import Button from '@/components/ui/Button';
 import { cn } from '@/utils/cn';
 import { levelInWords } from '@/utils/spells';
 import { spellSlotsFor, type ClassProgression } from '@/utils/levelUp';
-import type { BuilderState } from '@/utils/characterBuilder';
+import { spellsByLevel, type BuilderState } from '@/utils/characterBuilder';
 import type { BackgroundRow } from '@/types/characterOptions';
 import { ItemPicker, SpellPicker } from '@/components/character-sheets/fifth-edition/components/LibraryPicker';
-import { CARD, CARD_TITLE, Dot, DotList, RemoveButton } from './ui';
+import { CARD, CARD_TITLE, DotList } from './ui';
 import { Aside } from './originSteps';
-import { EntryList, ItemEntry, SpellEntry } from './libraryEntries';
+import { AddedItem, EntryList, ItemEntry, SpellEntry } from './libraryEntries';
 
 interface StepProps {
   state: BuilderState;
@@ -28,7 +28,7 @@ function OwnEntry({ label, onAdd, extra }: { label: string; onAdd: (name: string
     <form className="flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); if (name.trim()) { onAdd(name.trim()); setName(''); } }}>
       <Input aria-label={label} placeholder={label} maxLength={120} value={name} onChange={(e) => setName(e.target.value)} className="h-11 min-w-40 flex-1 rounded-[10px]" />
       {extra}
-      <Button type="submit" disabled={!name.trim()} className="h-11 rounded-[10px]">Add</Button>
+      <Button type="submit" disabled={!name.trim()} className={cn('h-11 rounded-[10px]', !!extra && 'w-full justify-center')}>Add</Button>
     </form>
   );
 }
@@ -77,17 +77,19 @@ export function EquipmentStep({ state, set, campaignId, prog, className, backgro
       <Aside label="More equipment">
         <div className={CARD_TITLE}>More equipment</div>
         {state.items.length === 0 && <p className="text-[13px] text-ink-muted">Nothing added yet.</p>}
-        {state.items.map((item, i) => (
-          <div key={i} className="flex min-h-11 items-center gap-2">
-            <Dot origin="extra" />
-            <span className="min-w-0 flex-1 truncate text-sm text-ink">{item.name}</span>
-            <Input type="number" min={1} max={999} aria-label={`Quantity of ${item.name}`} value={item.quantity}
-              onChange={(e) => set({ items: state.items.map((x, j) => (j === i ? { ...x, quantity: Math.max(1, Number(e.target.value) || 1) } : x)) })}
-              className="h-11 w-16 rounded-[10px] text-center" />
-            <RemoveButton label={`Remove ${item.name}`} onClick={() => set({ items: state.items.filter((_, j) => j !== i) })} />
+        {state.items.length > 0 && (
+          // Never shrunk by the aside's column: the aside scrolls instead.
+          <div className="shrink-0">
+            <EntryList campaignId={campaignId} kind="items">
+              {state.items.map((item, i) => (
+                <AddedItem key={i} campaignId={campaignId} item={item}
+                  onQuantity={(quantity) => set({ items: state.items.map((x, j) => (j === i ? { ...x, quantity } : x)) })}
+                  onRemove={() => set({ items: state.items.filter((_, j) => j !== i) })} />
+              ))}
+            </EntryList>
           </div>
-        ))}
-        <Button type="button" variant="secondary" icon={Library} onClick={() => setPicking(true)} className="h-11 justify-center rounded-[10px]">Add from the Item Library</Button>
+        )}
+        <Button type="button" variant="secondary" icon={Library} onClick={() => setPicking(true)} className="h-11 shrink-0 justify-center rounded-[10px]">Add from the Item Library</Button>
         <OwnEntry label="Item of your own" onAdd={(name) => set({ items: [...state.items, { name, quantity: 1 }] })} />
         <label className="flex flex-col gap-1.5 border-t-2 border-brand/50 pt-2 text-xs font-bold tracking-[.04em] text-brand-ink uppercase">Gold pieces
           <Input type="number" min={0} max={100000} value={gold} onChange={(e) => set({ gold: Math.max(0, Number(e.target.value) || 0) })} className="h-11 rounded-[10px] text-base font-normal normal-case tracking-normal" />
@@ -106,6 +108,7 @@ export function EquipmentStep({ state, set, campaignId, prog, className, backgro
 export function SpellsStep({ state, set, campaignId, prog, className }: StepProps & { prog: ClassProgression | undefined; className: string }) {
   const [picking, setPicking] = useState(false);
   const [level, setLevel] = useState(0);
+  const [description, setDescription] = useState('');
   const classLevel = state.cls?.level ?? 1;
   const slots = prog && state.cls ? spellSlotsFor([{ name: state.cls.name, level: classLevel }], () => prog) : [];
   const highest = slots.reduce((top, n, i) => (n > 0 ? i + 1 : top), 0);
@@ -118,7 +121,7 @@ export function SpellsStep({ state, set, campaignId, prog, className }: StepProp
   };
   return (
     <div className="flex flex-1 flex-col gap-4 lg:min-h-0 lg:flex-row">
-      <section className="flex min-w-0 flex-1 flex-col gap-3">
+      <section className="flex min-w-0 flex-1 flex-col gap-3 lg:min-h-0 lg:overflow-y-auto">
         <div className={cn(CARD, 'flex flex-col gap-2 p-3.5')}>
           <div className={CARD_TITLE}>Spells{className ? ` · ${className} ${classLevel}` : ''}</div>
           {!caster && <p className="text-[13px] text-ink-muted">{className ? `Not needed: ${className} casts no spells at level ${classLevel}. Spells from elsewhere can still be added.` : 'No class chosen. Spells can still be added.'}</p>}
@@ -128,25 +131,29 @@ export function SpellsStep({ state, set, campaignId, prog, className }: StepProp
             </p>
           )}
           {state.spells.length === 0 && <p className="text-[13px] text-ink-muted">None chosen yet.</p>}
-          {state.spells.length > 0 && (
-            <EntryList campaignId={campaignId} kind="spells">
-              {state.spells.map((s, i) => (
-                <SpellEntry key={s.name} campaignId={campaignId} spell={s} origin={s.librarySpellId ? 'class' : 'extra'}
-                  onRemove={() => set({ spells: state.spells.filter((_, j) => j !== i) })} />
-              ))}
-            </EntryList>
-          )}
+          {spellsByLevel(state.spells).map((group) => (
+            <div key={group.level} className="flex flex-col gap-1.5">
+              <h3 className="font-sans text-[13px] font-bold text-ink">{group.level === 0 ? 'Cantrips' : levelInWords(group.level)} <span className="font-normal text-ink-muted">· {group.spells.length}</span></h3>
+              <EntryList campaignId={campaignId} kind="spells">
+                {group.spells.map((s) => (
+                  <SpellEntry key={s.name} campaignId={campaignId} spell={s} origin={s.librarySpellId ? 'class' : 'extra'}
+                    onRemove={() => set({ spells: state.spells.filter((x) => x !== s) })} />
+                ))}
+              </EntryList>
+            </div>
+          ))}
         </div>
       </section>
       <Aside label="Add spells">
         <div className={CARD_TITLE}>Add spells</div>
         <Button type="button" variant="secondary" icon={Library} onClick={() => setPicking(true)} className="h-11 justify-center rounded-[10px]">From the Spell Library</Button>
-        <OwnEntry label="Spell of your own" onAdd={(name) => add({ name, level })}
-          extra={(
-            <Select aria-label="Spell level" value={level} onChange={(e) => setLevel(Number(e.target.value))} className="h-11 w-28 rounded-[10px]">
+        <OwnEntry label="Spell of your own" onAdd={(name) => { if (add({ name, level, ...(description.trim() ? { description: description.trim() } : {}) }).startsWith('Added')) setDescription(''); }}
+          extra={(<>
+            <Select aria-label="Spell level" value={level} onChange={(e) => setLevel(Number(e.target.value))} className="h-11! w-28! rounded-[10px]">
               {Array.from({ length: 10 }, (_, l) => <option key={l} value={l}>{l === 0 ? 'Cantrip' : `Level ${l}`}</option>)}
             </Select>
-          )} />
+            <Textarea aria-label="Description (optional)" placeholder="Description (optional)" rows={3} maxLength={5000} value={description} onChange={(e) => setDescription(e.target.value)} className="rounded-[10px]" />
+          </>)} />
       </Aside>
       {picking && (
         <SpellPicker campaignId={campaignId} maxLevel={Math.max(highest, 0)} onClose={() => setPicking(false)}

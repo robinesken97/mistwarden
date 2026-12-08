@@ -7,9 +7,9 @@
 
 import { describe, expect, it } from 'vitest';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
-import type { BackgroundRow, SpeciesRow } from '@/types/characterOptions';
+import type { BackgroundRow, FeatRow, SpeciesRow } from '@/types/characterOptions';
 import {
-  POINT_BUY_BUDGET, abilityTotals, backgroundSkillOptions, backgroundSkillPicks, buildCharacter, emptyBuilderState, mergeSpecies, pointBuySpent, rollAbility, skillOrigins, speciesNumbers,
+  POINT_BUY_BUDGET, abilityTotals, asiLevels, backgroundSkillOptions, backgroundSkillPicks, buildCharacter, chosenImprovements, emptyBuilderState, finalScores, mergeSpecies, pointBuySpent, rollAbility, skillOrigins, speciesNumbers, spellsByLevel,
   traitUnder, withClassFields,
   type BuilderState,
 } from '../characterBuilder';
@@ -258,5 +258,81 @@ describe('a class without the builder fields', () => {
     expect(cls.progression.proficiencies).toEqual({ armor: 'Light armor', weapons: 'Simple weapons, hand crossbows', tools: "Thieves' tools" });
     expect(cls.progression.skillChoices).toEqual({ count: 4, from: ['Acrobatics', 'Athletics', 'Deception', 'Sleight of Hand'] });
     expect(cls.progression.startingEquipment).toEqual([['Rapier', 'Shortsword'], ['Leather armor', 'Padded armor'], ['Two daggers']]);
+  });
+});
+
+describe('improvements and feats', () => {
+  const ASI = ['Ability Score Improvement'];
+  const FIGHTER: LibraryClass = {
+    name: 'Fighter', source: 'srd', featureTexts: {},
+    progression: { hitDie: 10, savingThrows: ['strength', 'constitution'], casterKind: 'none', subclassLevel: 3, levels: levels({ 4: ASI, 6: ASI, 8: ASI, 12: ASI }) },
+  };
+  const GRAPPLER: FeatRow = { id: 'grappler', name: 'Grappler', source: 'srd', gameSystem: 'FIFTH_EDITION', campaignId: null, data: { prerequisite: 'Strength 13' }, description: 'You hold on.', featureTexts: {} };
+  const LAMPS: FeatRow = { ...GRAPPLER, id: 'lamps', name: 'Lamp Keeper', source: 'custom:book', data: { uses: { max: 3, recharge: 'long' } }, description: 'A text of a book.' };
+  const feats = [GRAPPLER, LAMPS];
+  const fighter = (level: number, over: Partial<BuilderState> = {}) => state({ cls: { name: 'Fighter', id: 'f', level, hitDie: 10 }, ...over });
+  const two = { mode: 'one' as const, abilities: ['constitution' as const], feat: null };
+  const numbers = speciesNumbers(undefined, undefined);
+
+  it('takes the slots from the class\'s progression, up to the level', () => {
+    expect(asiLevels(FIGHTER.progression, 3)).toEqual([]);
+    expect(asiLevels(FIGHTER.progression, 8)).toEqual([4, 6, 8]);
+    expect(asiLevels(undefined, 8)).toEqual([]);
+  });
+
+  it('counts a filled slot only, and none the class and level do not have', () => {
+    const s = fighter(8, { improvements: { 4: two, 6: { mode: 'two', abilities: ['strength', ''], feat: null }, 8: { mode: 'feat', abilities: [], feat: { name: ' ' } } } });
+    expect(chosenImprovements(s, FIGHTER.progression)).toEqual([{ level: 4, asi: { constitution: 2 } }]);
+    expect(buildCharacter(STARTER, s, { cls: FIGHTER }).stats.constitution.score).toBe(15);
+    expect(chosenImprovements({ ...s, cls: { ...s.cls!, level: 3 } }, FIGHTER.progression)).toEqual([]);
+    expect(buildCharacter(STARTER, { ...s, cls: { ...s.cls!, level: 3 } }, { cls: FIGHTER }).stats.constitution.score).toBe(13);
+    expect(chosenImprovements(s, WIZARD.progression)).toEqual([]);
+  });
+
+  it('carries an improvement into hit points, saves, skills and initiative, capped at 20', () => {
+    const s = fighter(8, {
+      base: { strength: 15, dexterity: 13, constitution: 14, intelligence: 12, wisdom: 11, charisma: 19 },
+      improvements: { 4: two, 6: { mode: 'two', abilities: ['dexterity', 'wisdom'], feat: null }, 8: { mode: 'one', abilities: ['charisma'], feat: null } },
+    });
+    const sheet = buildCharacter(STARTER, s, { cls: FIGHTER });
+    // 10 + 3, then seven levels of 6 + 3: the Constitution of level 4 counts for every level.
+    expect(sheet.hp).toMatchObject({ maximum: 76, current: 76 });
+    expect(sheet.savingThrows!.constitution.bonus).toBe(3 + 3);
+    expect((sheet.skills as unknown as Record<string, { bonus: number }>).stealth.bonus).toBe(2);
+    expect(sheet.initiative).toBe(2);
+    expect(sheet.passivePerception).toBe(11);
+    expect(sheet.stats.charisma).toEqual({ score: 20, modifier: 5 });
+    expect(finalScores(s, numbers, FIGHTER.progression)).toEqual(Object.fromEntries(Object.entries(sheet.stats).map(([a, v]) => [a, v.score])));
+  });
+
+  it('writes feats with their uses, an imported one\'s text as a pointer', () => {
+    const s = fighter(4, {
+      improvements: { 4: { mode: 'feat', abilities: [], feat: { id: 'lamps', name: 'Lamp Keeper' } } },
+      extraFeats: [{ id: 'grappler', name: 'Grappler' }, null, { name: 'Candle Friend', description: 'Moths like you.' }],
+    });
+    const { featuresAndTraits } = buildCharacter(STARTER, s, { cls: FIGHTER, feats });
+    expect(featuresAndTraits).toEqual([
+      { name: 'Grappler', description: 'You hold on.' },
+      { name: 'Candle Friend', description: 'Moths like you.' },
+      { name: 'Lamp Keeper', description: 'See Lamp Keeper in the character options.', uses: { max: 3, used: 0, recharge: 'long' } },
+    ]);
+    // A class of the player's own has no slots, the extra feats stay.
+    expect(buildCharacter(STARTER, { ...s, cls: { name: 'Tinker', level: 4, hitDie: 8 } }, { feats }).featuresAndTraits).toHaveLength(2);
+  });
+});
+
+describe('spells', () => {
+  const spells = [{ name: 'Sleep', level: 1 }, { name: 'Light', level: 0 }, { name: 'Web', level: 2 }, { name: 'Alarm', level: 1 }];
+
+  it('groups by level, alphabetical inside', () => {
+    expect(spellsByLevel(spells).map((g) => [g.level, g.spells.map((s) => s.name)])).toEqual([[0, ['Light']], [1, ['Alarm', 'Sleep']], [2, ['Web']]]);
+  });
+
+  it('keeps a description of the player\'s own, with and without a library class', () => {
+    const s = state({ cls: { name: 'Wizard', id: 'w', level: 1, hitDie: 6 }, spells: [{ name: 'Light', level: 0 }, { name: 'Glimmer', level: 0, description: 'Faint.' }, { name: 'Kettle', level: 1, description: 'Boils.' }] });
+    for (const sheet of [buildCharacter(STARTER, s, { cls: WIZARD }), buildCharacter(STARTER, s, {})]) {
+      expect(sheet.spellcasting!.cantrips).toEqual(['Light']);
+      expect(sheet.spellcasting!.spells).toEqual([expect.objectContaining({ name: 'Glimmer', level: 0, description: 'Faint.' }), expect.objectContaining({ name: 'Kettle', level: 1, description: 'Boils.' })]);
+    }
   });
 });

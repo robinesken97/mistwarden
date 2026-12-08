@@ -18,6 +18,7 @@ export interface PrintSpellRow {
   ritual: boolean;
   concentration: boolean;
   librarySpellId?: string;
+  description?: string;
 }
 
 const levelOf = (value: unknown) =>
@@ -35,6 +36,7 @@ export function collectPrintSpells(data: FifthEditionCharacterData): PrintSpellR
       prepared: spell.prepared === true,
       ritual: spell.ritual === true,
       concentration: spell.concentration === true,
+      ...(spell.description ? { description: spell.description } : {}),
       ...(spell.librarySpellId ? { librarySpellId: spell.librarySpellId } : {}),
     }));
   // A cantrip typed into the cantrip list and also added as a level-0 spell prints once.

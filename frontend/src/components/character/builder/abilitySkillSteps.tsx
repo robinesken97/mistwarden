@@ -8,14 +8,15 @@ import Button from '@/components/ui/Button';
 import { cn } from '@/utils/cn';
 import { FIFTH_EDITION_SKILLS, ABILITY_LABELS, abilityModifier } from '@/utils/rules/fifthEdition';
 import {
-  ABILITIES, POINT_BUY_BUDGET, POINT_BUY_COST, STANDARD_ARRAY, abilityTotals, pointBuySpent, skillOrigins, speciesBonus,
+  ABILITIES, POINT_BUY_BUDGET, POINT_BUY_COST, STANDARD_ARRAY, finalScores, pointBuySpent, skillOrigins,
   type AbilityMethod, type BuilderExtra, type BuilderState, type Origin,
 } from '@/utils/characterBuilder';
 import type { Ability, ClassProgression } from '@/utils/levelUp';
-import type { BackgroundRow, SpeciesNumbers } from '@/types/characterOptions';
+import type { BackgroundRow, FeatRow, SpeciesNumbers } from '@/types/characterOptions';
 import { ABILITY_ICONS, PREREQUISITES } from '@/components/character-sheets/fifth-edition/levelUp/LevelUpWizard';
 import { AddButton, CARD, CARD_TITLE, Dot, DotList, LABEL_ICON, ORIGIN_TINT, PICKABLE, RemoveButton, Segmented } from './ui';
 import { SHORT } from './originSteps';
+import { ImprovementsCard } from './improvements';
 
 const signed = (n: number) => (n >= 0 ? `+${n}` : `−${Math.abs(n)}`);
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -31,12 +32,11 @@ const METHODS: Array<{ value: AbilityMethod; label: string }> = [
   { value: 'standard', label: 'Standard' }, { value: 'pointBuy', label: 'Point Buy' }, { value: 'roll', label: 'Roll' }, { value: 'manual', label: 'Manual' },
 ];
 
-export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, subspecies, className: clsName, rolls, onRoll }: StepProps & {
+export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, subspecies, className: clsName, prog, feats, rolls, onRoll }: StepProps & {
   /** How many of the bonuses are the species' own; the rest are its subspecies'. */
-  speciesBase: number; subspecies?: string; className?: string; rolls: number[]; onRoll: () => void;
+  speciesBase: number; subspecies?: string; className?: string; prog: ClassProgression | undefined; feats: FeatRow[]; rolls: number[]; onRoll: () => void;
 }) {
-  const totals = abilityTotals(state, numbers);
-  const species = speciesBonus(state, numbers);
+  const totals = finalScores(state, numbers, prog);
   const spent = pointBuySpent(state.base);
   const main = new Set<Ability>(clsName ? [...(PREREQUISITES[clsName.toLowerCase()]?.all ?? []), ...(PREREQUISITES[clsName.toLowerCase()]?.any ?? [])] : []);
   const [adding, setAdding] = useState<{ ability: Ability; value: number; source: string } | null>(null);
@@ -85,8 +85,7 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
 
       <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
         {ABILITIES.map((a) => {
-          const extra = state.abilityExtras.filter((e) => e.ability === a).reduce((s, e) => s + e.value, 0);
-          const bonus = species[a] + extra;
+          const bonus = totals[a] - state.base[a];
           const Icon = ABILITY_ICONS[a];
           return (
             <div key={a} className={cn('relative flex flex-col gap-2 rounded-[14px] border-2 bg-surface p-3 pt-4', main.has(a) ? 'border-info-ink/70' : 'border-ink/12')}>
@@ -120,6 +119,8 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
         })}
       </div>
 
+      <ImprovementsCard state={state} set={set} numbers={numbers} prog={prog} feats={feats} />
+
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
         <div className={cn(CARD, 'flex flex-col gap-2.5 p-3.5')}>
           <div className={CARD_TITLE}>Species bonus{speciesName ? ` · ${speciesName}` : ''}</div>
@@ -128,7 +129,7 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
               <span key={i} className="inline-flex h-8 items-center rounded-full border border-brand/60 bg-brand/14 px-3 text-[13px] font-semibold text-brand-ink">{signed(b.value)} {SHORT[b.ability]}{subspecies && i >= speciesBase ? ` · ${subspecies}` : ''}</span>
             ))}
             {Array.from({ length: freeChoices }, (_, i) => (
-              <Select key={i} aria-label={`Free +1, number ${i + 1}`} value={state.speciesChoices[i] ?? ''} className="h-11 w-36 rounded-[10px]"
+              <Select key={i} aria-label={`Free +1, number ${i + 1}`} value={state.speciesChoices[i] ?? ''} className="h-11! w-36! rounded-[10px]"
                 onChange={(e) => { const next = [...state.speciesChoices]; next[i] = e.target.value as Ability; set({ speciesChoices: next }); }}>
                 <option value="">+1 to…</option>
                 {ABILITIES.map((a) => <option key={a} value={a}>+1 {SHORT[a]}</option>)}
@@ -138,7 +139,7 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
               const value = v === '+2' ? 2 : 1;
               const current = (Object.entries(state.customOrigin!) as Array<[Ability, number]>).find(([, n]) => n === value)?.[0] ?? '';
               return (
-                <Select key={v} aria-label={`Custom origin ${v}`} value={current} className="h-11 w-36 rounded-[10px]"
+                <Select key={v} aria-label={`Custom origin ${v}`} value={current} className="h-11! w-36! rounded-[10px]"
                   onChange={(e) => {
                     const rest = Object.fromEntries(Object.entries(state.customOrigin!).filter(([, n]) => n !== value));
                     set({ customOrigin: e.target.value ? { ...rest, [e.target.value]: value } : rest });
@@ -166,10 +167,10 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
           ))}
           {adding ? (
             <form className="flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); set({ abilityExtras: [...state.abilityExtras, adding] }); setAdding(null); }}>
-              <Select aria-label="Bonus" value={adding.value} onChange={(e) => setAdding({ ...adding, value: Number(e.target.value) })} className="h-11 w-20 rounded-[10px]">
+              <Select aria-label="Bonus" value={adding.value} onChange={(e) => setAdding({ ...adding, value: Number(e.target.value) })} className="h-11! w-20! rounded-[10px]">
                 {[1, 2, -1, -2].map((v) => <option key={v} value={v}>{signed(v)}</option>)}
               </Select>
-              <Select aria-label="Ability" value={adding.ability} onChange={(e) => setAdding({ ...adding, ability: e.target.value as Ability })} className="h-11 w-24 rounded-[10px]">
+              <Select aria-label="Ability" value={adding.ability} onChange={(e) => setAdding({ ...adding, ability: e.target.value as Ability })} className="h-11! w-24! rounded-[10px]">
                 {ABILITIES.map((a) => <option key={a} value={a}>{SHORT[a]}</option>)}
               </Select>
               <Input aria-label="Source" placeholder="Source" maxLength={80} value={adding.source} onChange={(e) => setAdding({ ...adding, source: e.target.value })} className="h-11 min-w-0 flex-1 rounded-[10px]" />
@@ -264,7 +265,7 @@ export function SkillsStep({ state, set, numbers, background, prog }: StepProps 
             ))}
             {adding ? (
               <form className="col-span-full flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); if (adding.name.trim()) { set({ extras: [...state.extras, { ...adding, name: adding.name.trim() }] }); setAdding(null); } }}>
-                <Select aria-label="Kind" value={adding.kind} onChange={(e) => setAdding({ ...adding, kind: e.target.value as BuilderExtra['kind'] })} className="h-11 w-32 rounded-[10px]">
+                <Select aria-label="Kind" value={adding.kind} onChange={(e) => setAdding({ ...adding, kind: e.target.value as BuilderExtra['kind'] })} className="h-11! w-32! rounded-[10px]">
                   <option value="skill">Skill</option><option value="tool">Tool</option><option value="language">Language</option>
                 </Select>
                 <Input aria-label="Name" placeholder="Name" maxLength={60} value={adding.name} onChange={(e) => setAdding({ ...adding, name: e.target.value })} className="h-11 min-w-0 flex-1 rounded-[10px]" />

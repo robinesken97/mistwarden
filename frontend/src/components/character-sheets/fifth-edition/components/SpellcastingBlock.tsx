@@ -97,6 +97,7 @@ const SpellRow: React.FC<{ spell: Spell; campaignId?: string | null }> = ({ spel
       </div>
       <PlaceSpellArea name={spell.name} spellId={spell.librarySpellId} />
     </div>
+    {spell.description && <p className="whitespace-pre-wrap pl-6 text-xs text-ink-secondary">{spell.description}</p>}
     {campaignId && spell.librarySpellId && <LinkedSpell campaignId={campaignId} row={spell} />}
     </div>
   );
