@@ -23,7 +23,7 @@
     "framer-motion": "^14.14.0",
     "lucide-react": "^1.84.0",
     "pdf-lib": "1.17.1",
-    "pdfjs-dist": "5.5.207",
+    "pdfjs-dist": "6.5.438",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-markdown": "^10.1.0",
