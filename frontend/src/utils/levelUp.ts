@@ -17,6 +17,7 @@
 import type {
   FifthEditionCharacterData,
   FifthEditionClassLevel,
+  FifthEditionSpellcasting,
   LevelUpChange,
   LevelUpEntry,
 } from '@/types/game-systems/fifthEdition';
@@ -32,6 +33,7 @@ import { fifthEditionInitiativeModifier } from '@/utils/rules/initiative';
 import { hitDiceMaximum } from '@/utils/hitDice';
 import { IMPORTED_SPELL_PREFIX } from '@/utils/spells';
 import { addFeaturesWithUses } from '@/utils/featureUses';
+import type { FeatureUses } from '@/utils/featureEntries';
 
 export type Ability = 'strength' | 'dexterity' | 'constitution' | 'intelligence' | 'wisdom' | 'charisma';
 export type CasterKind = 'full' | 'half' | 'third' | 'pact' | 'none';
@@ -87,9 +89,9 @@ export interface LevelUpChoices {
   /** An ability score improvement: +2 to one or +1 to two. */
   asi?: Partial<Record<Ability, number>>;
   /** A feat in place of the improvement, as a feature. */
-  feat?: { name: string; description?: string };
-  /** Spells learned or added; level 0 goes to the cantrips. */
-  spells?: Array<{ name: string; level: number; ritual?: boolean; concentration?: boolean; librarySpellId?: string }>;
+  feat?: { name: string; description?: string; uses?: FeatureUses };
+  /** Spells learned or added; level 0 goes to the cantrips (addSpells). */
+  spells?: Array<{ name: string; level: number; ritual?: boolean; concentration?: boolean; librarySpellId?: string; description?: string }>;
   /**
    * The character's classes before this level, as the player confirmed them
    * (proposeClassSplit), for a sheet that records none; its own `classes`
@@ -336,6 +338,21 @@ function withDerivedTotals(before: FifthEditionCharacterData, after: FifthEditio
   return out;
 }
 
+/** The spellcasting with spells added: a cantrip to the list of names, any other (and a cantrip with a description, which a name cannot carry) to the spells. */
+export function addSpells(spellcasting: FifthEditionSpellcasting | undefined, spells: NonNullable<LevelUpChoices['spells']>): FifthEditionSpellcasting {
+  const out = { ...spellcasting };
+  const nameOnly = (s: { level: number; description?: string }) => s.level === 0 && !s.description?.trim();
+  const cantrips = spells.filter(nameOnly).map((s) => s.name.trim());
+  if (cantrips.length > 0) out.cantrips = [...(out.cantrips ?? []), ...cantrips];
+  const rows = spells.filter((s) => !nameOnly(s)).map((s) => ({
+    level: s.level, name: s.name, prepared: false, ritual: s.ritual ?? false, concentration: s.concentration ?? false,
+    ...(s.description?.trim() ? { description: s.description.trim() } : {}),
+    ...(s.librarySpellId ? { librarySpellId: s.librarySpellId } : {}),
+  }));
+  if (rows.length > 0) out.spells = [...(out.spells ?? []), ...rows];
+  return out;
+}
+
 export interface LevelUpResult {
   sheet: FifthEditionCharacterData;
   entry: LevelUpEntry;
@@ -418,7 +435,7 @@ export function prepareLevelUp(sheet: FifthEditionCharacterData, choices: LevelU
   const newFeatures = [
     ...preview.features.map((name) => feature(name, featureDescription(cls, name))),
     ...subclassFeatures.map((f) => feature(f.name, featureDescription(choices.subclass!, f.name))),
-    ...(choices.feat ? [feature(choices.feat.name, choices.feat.description)] : []),
+    ...(choices.feat ? [{ ...feature(choices.feat.name, choices.feat.description), uses: choices.feat.uses }] : []),
   ];
   // Known features counted (utils/featureUses.ts), and the counts of those already there following the level.
   const usesAt = (classLevel: number, charismaModifier: number) => ({ className: cls.name, classLevel, columns: prog.levels[classLevel - 1]?.columns, charismaModifier });
@@ -433,7 +450,7 @@ export function prepareLevelUp(sheet: FifthEditionCharacterData, choices: LevelU
   const slots = out.classes.every((c) => progressionOf(c.name)) ? spellSlotsFor(out.classes, progressionOf) : [];
   const spells = choices.spells ?? [];
   if (slots.some((n) => n > 0) || spells.length > 0) {
-    const spellcasting = { ...(sheet.spellcasting ?? {}) };
+    const spellcasting = addSpells(sheet.spellcasting, spells);
     if (slots.some((n) => n > 0)) {
       spellcasting.slots = Object.fromEntries(slots.map((total, i) => {
         const key = String(i + 1) as keyof NonNullable<typeof spellcasting.slots>;
@@ -445,13 +462,6 @@ export function prepareLevelUp(sheet: FifthEditionCharacterData, choices: LevelU
       spellcasting.class = cls.name;
       spellcasting.ability = prog.spellcastingAbility[0].toUpperCase() + prog.spellcastingAbility.slice(1);
     }
-    const cantrips = spells.filter((s) => s.level === 0).map((s) => s.name.trim());
-    if (cantrips.length > 0) spellcasting.cantrips = [...(spellcasting.cantrips ?? []), ...cantrips];
-    const newSpells = spells.filter((s) => s.level > 0).map((s) => ({
-      level: s.level, name: s.name, prepared: false, ritual: s.ritual ?? false, concentration: s.concentration ?? false,
-      ...(s.librarySpellId ? { librarySpellId: s.librarySpellId } : {}),
-    }));
-    if (newSpells.length > 0) spellcasting.spells = [...(spellcasting.spells ?? []), ...newSpells];
     out.spellcasting = spellcasting;
   }
 

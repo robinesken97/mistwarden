@@ -12,7 +12,7 @@
 // ============================================
 
 import type { FifthEditionAppearance, FifthEditionCharacterData, FifthEditionInventoryItem, FifthEditionPersonality } from '@/types/game-systems/fifthEdition';
-import type { BackgroundRow, SpeciesNumbers, SpeciesRow } from '@/types/characterOptions';
+import type { BackgroundRow, FeatRow, SpeciesNumbers, SpeciesRow } from '@/types/characterOptions';
 import {
   ABILITY_LABELS,
   FIFTH_EDITION_SKILLS,
@@ -23,7 +23,7 @@ import {
 import { fifthEditionInitiativeModifier } from '@/utils/rules/initiative';
 import { IMPORTED_SPELL_PREFIX } from '@/utils/spells';
 import { addFeaturesWithUses } from '@/utils/featureUses';
-import { averageHitDie, featureText, levelUp, type Ability, type LevelUpChoices, type LibraryClass, type LibrarySubclass } from '@/utils/levelUp';
+import { ASI_FEATURE, addSpells, averageHitDie, featureText, levelUp, type Ability, type ClassProgression, type LevelUpChoices, type LibraryClass, type LibrarySubclass } from '@/utils/levelUp';
 
 export const ABILITIES: Ability[] = ['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'];
 export const STANDARD_ARRAY = [15, 14, 13, 12, 10, 8] as const;
@@ -47,9 +47,14 @@ export function rollAbility(random: () => number = Math.random): number {
   return dice[1] + dice[2] + dice[3];
 }
 
-export interface BuilderSpell { name: string; level: number; ritual?: boolean; concentration?: boolean; librarySpellId?: string }
+export interface BuilderSpell { name: string; level: number; ritual?: boolean; concentration?: boolean; librarySpellId?: string; description?: string }
 export interface BuilderItem { name: string; quantity: number; libraryItemId?: string }
 export interface BuilderExtra { name: string; kind: 'skill' | 'tool' | 'language'; source: string }
+
+/** A feat of the campaign's options (`id`), or the player's own. */
+export interface BuilderFeat { id?: string; name: string; description?: string }
+/** What an Ability Score Improvement goes to: +2 to one score, +1 to two, or a feat. */
+export interface Improvement { mode: 'one' | 'two' | 'feat'; abilities: Array<Ability | ''>; feat: BuilderFeat | null }
 
 export interface BuilderState {
   /** Null when skipped; a name without a row is the player's own. */
@@ -63,6 +68,10 @@ export interface BuilderState {
   /** "Custom origin": the species' bonuses placed freely, in place of its own. */
   customOrigin: Partial<Record<Ability, number>> | null;
   abilityExtras: Array<{ ability: Ability; value: number; source: string }>;
+  /** By class level; one the class and level do not have is kept but does not count (chosenImprovements). */
+  improvements: Record<number, Improvement>;
+  /** Feats beside the class's; null while none is picked yet. */
+  extraFeats: Array<BuilderFeat | null>;
   /** Skills picked from the class's list, and for the species' free picks. */
   classSkills: string[];
   speciesSkills: string[];
@@ -89,7 +98,7 @@ export const emptyBuilderState = (): BuilderState => ({
   species: null, cls: null, background: null,
   method: 'standard',
   base: { strength: 15, dexterity: 14, constitution: 13, intelligence: 12, wisdom: 10, charisma: 8 },
-  speciesChoices: [], customOrigin: null, abilityExtras: [],
+  speciesChoices: [], customOrigin: null, abilityExtras: [], improvements: {}, extraFeats: [],
   classSkills: [], speciesSkills: [], backgroundSkills: [], extras: [], languages: [],
   equipmentChoices: [], items: [], gold: null, spells: [],
   name: '',
@@ -160,11 +169,45 @@ export function speciesBonus(state: BuilderState, numbers: SpeciesNumbers): Reco
   return out;
 }
 
-/** Final scores: base, species and extras. */
+/** Scores at level 1: base, species and extras. */
 export function abilityTotals(state: BuilderState, numbers: SpeciesNumbers): Record<Ability, number> {
   const species = speciesBonus(state, numbers);
   return Object.fromEntries(ABILITIES.map((a) => [a, state.base[a] + species[a]
     + state.abilityExtras.filter((e) => e.ability === a).reduce((s, e) => s + e.value, 0)])) as Record<Ability, number>;
+}
+
+/** The class levels up to `level` that bring an Ability Score Improvement. */
+export const asiLevels = (prog: ClassProgression | undefined, level: number): number[] =>
+  (prog?.levels ?? []).slice(0, level).flatMap((row, i) => (row.features.includes(ASI_FEATURE) ? [i + 1] : []));
+
+/** The improvements that count, in level order: those the class has at the chosen level, each filled in whole. */
+export function chosenImprovements(state: BuilderState, prog: ClassProgression | undefined): Array<{ level: number; asi?: Partial<Record<Ability, number>>; feat?: BuilderFeat }> {
+  return asiLevels(prog, state.cls?.level ?? 0).flatMap((level): ReturnType<typeof chosenImprovements> => {
+    const chosen = state.improvements[level];
+    if (!chosen) return [];
+    const [a, b] = chosen.abilities;
+    if (chosen.mode === 'feat') return chosen.feat?.name.trim() ? [{ level, feat: chosen.feat }] : [];
+    if (chosen.mode === 'one') return a ? [{ level, asi: { [a]: 2 } }] : [];
+    return a && b && a !== b ? [{ level, asi: { [a]: 1, [b]: 1 } }] : [];
+  });
+}
+
+/** The extra feats with a name. */
+export const chosenExtraFeats = (state: BuilderState) => state.extraFeats.filter((f): f is BuilderFeat => !!f?.name.trim());
+
+/** Scores as the sheet gets them: abilityTotals and the improvements, capped at 20 as the level-up caps them. */
+export function finalScores(state: BuilderState, numbers: SpeciesNumbers, prog: ClassProgression | undefined): Record<Ability, number> {
+  const out = abilityTotals(state, numbers);
+  for (const { asi } of chosenImprovements(state, prog)) {
+    for (const [a, n] of Object.entries(asi ?? {}) as Array<[Ability, number]>) out[a] = Math.max(out[a], Math.min(20, out[a] + n));
+  }
+  return out;
+}
+
+/** The chosen spells by level, cantrips first, alphabetical inside. */
+export function spellsByLevel(spells: BuilderSpell[]): Array<{ level: number; spells: BuilderSpell[] }> {
+  return [...new Set(spells.map((s) => s.level))].sort((a, b) => a - b)
+    .map((level) => ({ level, spells: spells.filter((s) => s.level === level).sort((a, b) => a.name.localeCompare(b.name)) }));
 }
 
 /** Skills a background lets the player pick: its list, or every skill without one. */
@@ -223,6 +266,17 @@ function textFor(row: { name: string; source: string; featureTexts: Record<strin
   return featureText(row.featureTexts, name) ?? '';
 }
 
+/** A feat as the sheet's feature: a library feat's text (by textFor's rule) and uses, or the player's own text. */
+function feat(chosen: BuilderFeat, rows: FeatRow[] | undefined) {
+  const row = chosen.id ? rows?.find((f) => f.id === chosen.id) : undefined;
+  return {
+    name: chosen.name.trim(),
+    // A feat's text is its description.
+    description: row ? textFor({ ...row, featureTexts: { [row.name]: row.description ?? '' } }, row.name, 'character options') : chosen.description?.trim() ?? '',
+    ...(row?.data.uses ? { uses: { max: row.data.uses.max, used: 0, recharge: row.data.uses.recharge } } : {}),
+  };
+}
+
 const COUNT_WORDS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5 };
 
 /**
@@ -274,6 +328,7 @@ export interface BuildContext {
   cls?: LibraryClass;
   subclass?: LibrarySubclass;
   library?: LibraryClass[];
+  feats?: FeatRow[];
 }
 
 /** The chosen starting equipment as item names. */
@@ -302,6 +357,7 @@ export function buildCharacter(starter: FifthEditionCharacterData, state: Builde
   const features = [
     ...numbers.traits.map((name) => ({ name, description: textFor(ownerOf(name), name, 'character options') })),
     ...(background?.data.feature ? [{ name: background.data.feature, description: textFor(background, background.data.feature, 'character options') }] : []),
+    ...chosenExtraFeats(state).map((f) => feat(f, ctx.feats)),
   ];
   const languages = [...new Set([
     ...numbers.languages, ...(background?.data.languages ?? []), ...state.languages,
@@ -348,11 +404,15 @@ export function buildCharacter(starter: FifthEditionCharacterData, state: Builde
   // The class: each level through the level-up engine, the first at the die's maximum, the rest at its average.
   const level = Math.max(1, Math.min(20, state.cls?.level ?? 1));
   if (ctx.cls && state.cls) {
+    const improvements = chosenImprovements(state, ctx.cls.progression);
     for (let i = 1; i <= level; i++) {
+      const improvement = improvements.find((x) => x.level === i);
       const choices: LevelUpChoices = {
         cls: ctx.cls,
         hp: i === 1 ? { roll: ctx.cls.progression.hitDie } : 'average',
         ...(ctx.subclass && i >= ctx.cls.progression.subclassLevel ? { subclass: ctx.subclass } : {}),
+        ...(improvement?.asi ? { asi: improvement.asi } : {}),
+        ...(improvement?.feat ? { feat: feat(improvement.feat, ctx.feats) } : {}),
         ...(i === level && state.spells.length ? { spells: state.spells } : {}),
         library: ctx.library,
       };
@@ -375,11 +435,15 @@ export function buildCharacter(starter: FifthEditionCharacterData, state: Builde
     sheet = { ...sheet, level: 1, classes: undefined };
   }
 
+  // Without a library class no level-up has written the spells.
+  if (!(ctx.cls && state.cls) && state.spells.length) sheet.spellcasting = addSpells(sheet.spellcasting, state.spells);
+
   // Proficiencies and every total that follows from them, written once.
   const pb = proficiencyBonusForLevel(sheet.level);
   const saves = new Set(prog?.savingThrows ?? []);
   const origins = skillOrigins(state, numbers, background);
-  const mod = (a: Ability) => abilityModifier(totals[a]);
+  // The sheet's scores: the levels' improvements are in them.
+  const mod = (a: Ability) => abilityModifier(sheet.stats[a].score);
   sheet.proficiencyBonus = pb;
   sheet.experiencePoints = XP_BY_LEVEL[sheet.level - 1];
   sheet.savingThrows = Object.fromEntries(ABILITIES.map((a) => {

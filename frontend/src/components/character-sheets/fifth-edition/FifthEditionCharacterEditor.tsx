@@ -81,6 +81,7 @@ import {
   FIFTH_EDITION_WEAPON_PROPERTY_LENGTH_MAX,
   SHEET_LIST_MAX,
   SHEET_NAME_MAX,
+  SHEET_LONG_TEXT_MAX,
   SHEET_SHORT_TEXT_MAX,
   SPELL_SLOTS_MAX,
 } from '@/constants/sheetLimits';
@@ -2832,6 +2833,16 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
                 ×
               </button>
             </div>
+            {spell.description !== undefined && (
+              <textarea
+                value={spell.description}
+                onChange={(e) => updateField(`spellcasting.spells.${index}.description`, e.target.value)}
+                aria-label={`Description of spell ${index + 1}`}
+                maxLength={SHEET_LONG_TEXT_MAX}
+                rows={2}
+                className="w-full px-2 py-1 border border-ink/20 rounded-sm text-sm focus:outline-hidden focus:ring-2 focus:ring-brand"
+              />
+            )}
             {campaignId && spell.librarySpellId && (
               <LinkedSpell campaignId={campaignId} row={spell} onApply={(lib) => updateField(`spellcasting.spells.${index}`, appliedSpell(spell, lib))} />
             )}

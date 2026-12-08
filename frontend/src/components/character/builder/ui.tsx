@@ -6,7 +6,7 @@
  * pink, class blue, species green, extra amber, pickable dashed blue).
  */
 
-import { Minus, Plus, type LucideIcon } from 'lucide-react';
+import { Minus, Plus, X, type LucideIcon } from 'lucide-react';
 import { cn } from '@/utils/cn';
 import type { Origin } from '@/utils/characterBuilder';
 
@@ -139,8 +139,8 @@ export function AddButton({ children, onClick, className }: { children: React.Re
 export function RemoveButton({ label, onClick }: { label: string; onClick: () => void }) {
   return (
     <button type="button" aria-label={label} onClick={onClick}
-      className="grid size-11 shrink-0 place-items-center rounded-[10px] border border-ink/12 text-ink-muted hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-brand">
-      ×
+      className="grid size-11 shrink-0 place-items-center rounded-[10px] border border-ink/12 text-ink hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-brand">
+      <X className="size-[18px]" aria-hidden="true" />
     </button>
   );
 }

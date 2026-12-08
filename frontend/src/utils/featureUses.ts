@@ -65,10 +65,11 @@ type Entry = string | { name: string; description?: string; uses?: FeatureUses }
  * gets no second tracker: the first one's maximum follows it instead. A
  * maximum still at what the rules gave before (`before`) follows the rules
  * now (`after`): Rage and Ki as the class levels, Bardic Inspiration as
- * Charisma rises. One changed by hand is left as it is.
+ * Charisma rises. One changed by hand is left as it is. A new feature that
+ * brings its own `uses` (a library feat's) is counted by them.
  */
 export function addFeaturesWithUses(
-  existing: Entry[], added: Array<{ name: string; description: string }>, before: UsesContext, after: UsesContext,
+  existing: Entry[], added: Array<{ name: string; description: string; uses?: FeatureUses }>, before: UsesContext, after: UsesContext,
 ): Entry[] {
   const counted = new Map<string, number>();
   const out: Entry[] = existing.map((entry, i) => {
@@ -82,9 +83,9 @@ export function addFeaturesWithUses(
     if (was === undefined || now === undefined || uses.max !== was || now === was) return entry;
     return { ...entry, uses: { ...uses, max: now, used: Math.min(uses.used, now) } };
   });
-  for (const feature of added) {
+  for (const { uses: own, ...feature } of added) {
     const base = baseFeatureName(feature.name);
-    const uses = counted.has(base) ? undefined : knownFeatureUses(feature.name, after);
+    const uses = counted.has(base) ? undefined : own ?? knownFeatureUses(feature.name, after);
     if (uses) counted.set(base, out.length);
     out.push(uses ? { ...feature, uses } : feature);
   }

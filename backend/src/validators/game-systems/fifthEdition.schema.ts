@@ -312,6 +312,8 @@ const spellSchema = z.object({
   prepared: z.boolean(),
   ritual: z.boolean(),
   concentration: z.boolean(),
+  // A spell of the player's own: what it does (Mistwarden, 2026-12-08).
+  description: longText.optional(),
   librarySpellId: libraryId.optional(),
   ...libraryLink,
 });

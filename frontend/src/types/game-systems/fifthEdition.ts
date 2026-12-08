@@ -231,6 +231,8 @@ export interface FifthEditionSpell {
   prepared: boolean;
   ritual: boolean;
   concentration: boolean;
+  /** What a spell of the player's own does; a library spell's text is read from the library. */
+  description?: string;
   /** The Spell Library row it was added from. */
   librarySpellId?: string;
   /** The row whose fields were last applied. */

@@ -18,6 +18,8 @@ const api = vi.hoisted(() => ({
   getCampaignClass: vi.fn(),
   getStarterSheet: vi.fn(),
   createCharacter: vi.fn(),
+  listCampaignItems: vi.fn().mockResolvedValue({ items: [] }),
+  listCampaignSpells: vi.fn().mockResolvedValue({ spells: [] }),
 }));
 vi.mock('@/services/api', () => ({ default: api }));
 // The library pickers are tested beside them.
@@ -92,5 +94,35 @@ describe('New character', () => {
     expect(within(first).getAllByRole('option').map((o) => o.textContent)).toEqual(['Choose a skill…', 'Arcana', 'Survival']);
     await userEvent.selectOptions(first, 'Arcana');
     expect(within(second).getAllByRole('option').map((o) => o.textContent)).toEqual(['Choose a skill…', 'Survival']);
+  });
+
+  it('shows an added item\'s name, and an own spell\'s description and the right one removed', async () => {
+    api.listCampaignCharacterOptions.mockResolvedValue({ species: [], backgrounds: [], feats: [] });
+    api.listCampaignClasses.mockResolvedValue({ classes: [], subclasses: [] });
+    wrap(<CharacterBuilder campaign={CAMPAIGN} onClose={() => {}} onCreated={() => {}} />);
+    const dialog = screen.getByRole('dialog', { name: 'New character' });
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Equipment' }));
+    await userEvent.type(await within(dialog).findByLabelText('Item of your own'), 'Brass lantern{Enter}');
+    expect(within(dialog).getByText('Brass lantern')).toBeVisible();
+    expect(within(dialog).getByRole('button', { name: 'Fewer Brass lantern' })).toBeDisabled();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'More Brass lantern' }));
+    expect(within(dialog).getByLabelText('Quantity of Brass lantern')).toHaveValue(2);
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Spells' }));
+    const add = async (name: string, level: string, text: string) => {
+      await userEvent.type(within(dialog).getByLabelText('Spell of your own'), name);
+      await userEvent.selectOptions(within(dialog).getByLabelText('Spell level'), level);
+      await userEvent.type(within(dialog).getByLabelText('Description (optional)'), text);
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Add' }));
+    };
+    await add('Kettle', '1', 'Boils water.');
+    await add('Glimmer', '0', 'A faint light.');
+    expect(within(dialog).getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Cantrips · 1', 'Level 1 · 1']);
+    await userEvent.click(within(dialog).getByRole('button', { name: /^Glimmer/ }));
+    expect(within(dialog).getByText('A faint light.')).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Remove Glimmer' }));
+    expect(within(dialog).queryByText('Glimmer')).toBeNull();
+    expect(within(dialog).getByText('Kettle')).toBeInTheDocument();
   });
 });

@@ -54,7 +54,7 @@ export function usePrintSpells(character: Character): { spells: PrintSpell[]; re
     return {
       row,
       library: library ?? null,
-      text: full?.description ?? null,
+      text: full?.description ?? row.description ?? null,
       withheld: !!full && full.description === null,
     };
   });
