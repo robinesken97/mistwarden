@@ -302,7 +302,7 @@ describe('improvements and feats', () => {
     expect(sheet.initiative).toBe(2);
     expect(sheet.passivePerception).toBe(11);
     expect(sheet.stats.charisma).toEqual({ score: 20, modifier: 5 });
-    expect(finalScores(s, numbers, FIGHTER.progression)).toEqual(Object.fromEntries(Object.entries(sheet.stats).map(([a, v]) => [a, v.score])));
+    expect(finalScores(s, numbers, FIGHTER.progression, feats)).toEqual(Object.fromEntries(Object.entries(sheet.stats).map(([a, v]) => [a, v.score])));
   });
 
   it('writes feats with their uses, an imported one\'s text as a pointer', () => {
@@ -318,6 +318,65 @@ describe('improvements and feats', () => {
     ]);
     // A class of the player's own has no slots, the extra feats stay.
     expect(buildCharacter(STARTER, { ...s, cls: { name: 'Tinker', level: 4, hitDie: 8 } }, { feats }).featuresAndTraits).toHaveLength(2);
+  });
+
+  describe('that raise a score', () => {
+    const HEARTY: FeatRow = { ...GRAPPLER, id: 'hearty', name: 'Hearty Supper', data: { abilityBonus: { value: 1, from: ['constitution'] } } };
+    const WHISTLER: FeatRow = { ...GRAPPLER, id: 'whistler', name: 'Whistler', data: { abilityBonus: { value: 1, from: ['dexterity', 'charisma'] } } };
+    const rows = [HEARTY, WHISTLER];
+    const hearty = { id: 'hearty', name: 'Hearty Supper' };
+    const whistler = (ability?: 'dexterity' | 'charisma' | 'wisdom') => ({ id: 'whistler', name: 'Whistler', ability });
+    const at = (level: number, feat: BuilderState['extraFeats'][number]): BuilderState['improvements'] => ({ [level]: { mode: 'feat', abilities: [], feat } });
+    const VARIANT: SpeciesRow = {
+      ...ELF, id: 'folk', name: 'Folk',
+      data: {
+        ...HALF_ELF.data, abilityChoices: undefined, skillChoices: undefined, abilityBonuses: [{ ability: 'strength', value: 1 }, { ability: 'charisma', value: 1 }],
+        subspecies: [{ name: 'Odd Folk', replacesAbilityBonuses: true, abilityBonuses: [], abilityChoices: 2, skills: [], skillChoices: 1, languages: [], proficiencies: [], traits: [], featChoices: 1 }],
+      },
+    };
+    /** The sheet, whose scores must be those the ability cards show. */
+    const built = (s: BuilderState, species?: SpeciesRow) => {
+      const sheet = buildCharacter(STARTER, s, { cls: FIGHTER, feats: rows, species });
+      expect(finalScores(s, speciesNumbers(species, s.species?.subspecies), FIGHTER.progression, rows)).toEqual(Object.fromEntries(Object.entries(sheet.stats).map(([a, v]) => [a, v.score])));
+      return sheet;
+    };
+
+    it('count the pick, and none unpicked, outside the feat\'s abilities or of a feat gone', () => {
+      expect(built(fighter(4, { improvements: at(4, whistler('dexterity')) })).stats.dexterity.score).toBe(15);
+      expect(built(fighter(1, { extraFeats: [whistler('charisma')] })).stats.charisma.score).toBe(9);
+      for (const stale of [whistler(), whistler('wisdom'), { ...whistler('dexterity'), id: 'gone' }]) {
+        expect(built(fighter(4, { improvements: at(4, stale), extraFeats: [stale] })).stats).toMatchObject({ dexterity: { score: 14 }, wisdom: { score: 10 }, charisma: { score: 8 } });
+      }
+    });
+
+    it('stop at 20 and never lower a higher score', () => {
+      const base = { ...emptyBuilderState().base, dexterity: 19, constitution: 22 };
+      const s = built(fighter(8, { base, extraFeats: [hearty, whistler('dexterity')], improvements: { ...at(4, whistler('dexterity')), ...at(8, hearty) } })).stats;
+      expect(s).toMatchObject({ dexterity: { score: 20, modifier: 5 }, constitution: { score: 22 } });
+    });
+
+    it('give hit points for every level with Constitution, and the save', () => {
+      // 13 → 14 at level 4, or from the start: 10 + 2, then seven levels of 6 + 2.
+      for (const over of [{ improvements: at(4, hearty) }, { extraFeats: [hearty] }]) {
+        const sheet = built(fighter(8, over));
+        expect(sheet.hp).toMatchObject({ maximum: 68, current: 68 });
+        expect(sheet.savingThrows!.constitution.bonus).toBe(2 + 3);
+      }
+      // An own class's hit points too.
+      expect(buildCharacter(STARTER, state({ cls: { name: 'Tinker', level: 1, hitDie: 8 }, extraFeats: [hearty] }), { feats: rows }).hp!.maximum).toBe(10);
+    });
+
+    it('come from a species too, whose subspecies may replace its ability bonuses; another species drops them', () => {
+      expect(speciesNumbers(VARIANT, undefined)).toMatchObject({ abilityBonuses: VARIANT.data.abilityBonuses, abilityChoices: undefined, featChoices: undefined });
+      expect(speciesNumbers(VARIANT, 'Odd Folk')).toMatchObject({ abilityBonuses: [], abilityChoices: 2, skillChoices: 1, featChoices: 1 });
+      const s = fighter(1, { species: { name: 'Folk', subspecies: 'Odd Folk' }, speciesChoices: ['strength', 'wisdom'], speciesFeats: [hearty, whistler('dexterity')] });
+      const sheet = built(s, VARIANT);
+      expect(sheet.stats).toMatchObject({ strength: { score: 16 }, dexterity: { score: 14 }, constitution: { score: 14 }, wisdom: { score: 11 }, charisma: { score: 8 } });
+      expect(sheet.featuresAndTraits).toContainEqual({ name: 'Hearty Supper', description: 'You hold on.' });
+      const elf = built({ ...s, species: { name: 'Elf' } }, ELF);
+      expect(elf.stats.constitution.score).toBe(13);
+      expect(elf.featuresAndTraits!.map((f) => (f as { name: string }).name)).not.toContain('Hearty Supper');
+    });
   });
 });
 

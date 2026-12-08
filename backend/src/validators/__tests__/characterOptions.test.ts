@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-06.
 /** A background's skill choice: what the import route and the campaign archive accept. */
 
-import { BackgroundDataSchema, CreateBackgroundSchema, FeatDataSchema } from '../characterOptions';
+import { BackgroundDataSchema, CreateBackgroundSchema, FeatDataSchema, SpeciesDataSchema } from '../characterOptions';
 import { CHARACTER_OPTION_IMPORT_SCHEMAS } from '../campaignImport';
 
 describe('BackgroundDataSchema skillChoices', () => {
@@ -52,5 +52,27 @@ describe('FeatDataSchema uses', () => {
     for (const uses of [{ max: 0, recharge: 'long' }, { max: 100, recharge: 'long' }, { max: 1, recharge: 'weekly' }]) {
       expect(FeatDataSchema.safeParse({ uses }).success).toBe(false);
     }
+  });
+});
+
+describe('FeatDataSchema abilityBonus', () => {
+  it('keeps the abilities it may raise, through the archive too', () => {
+    const abilityBonus = { value: 1, from: ['dexterity', 'charisma'] };
+    expect(FeatDataSchema.parse({ abilityBonus })).toEqual({ abilityBonus });
+    expect(CHARACTER_OPTION_IMPORT_SCHEMAS.feat.parse({ name: 'Whistler', data: { abilityBonus } }).data).toEqual({ abilityBonus });
+  });
+
+  it('refuses no ability, an unknown one, and no value', () => {
+    for (const abilityBonus of [{ value: 1, from: [] }, { value: 1, from: ['luck'] }, { value: 0, from: ['wisdom'] }]) {
+      expect(FeatDataSchema.safeParse({ abilityBonus }).success).toBe(false);
+    }
+  });
+});
+
+describe('SpeciesDataSchema feats', () => {
+  it('keeps a subspecies\' feats and that it replaces the ability bonuses', () => {
+    const data = SpeciesDataSchema.parse({ subspecies: [{ name: 'Odd Folk', featChoices: 1, replacesAbilityBonuses: true }] });
+    expect(data.subspecies[0]).toMatchObject({ featChoices: 1, replacesAbilityBonuses: true });
+    expect(SpeciesDataSchema.safeParse({ featChoices: 1.5 }).success).toBe(false);
   });
 });

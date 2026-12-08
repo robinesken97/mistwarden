@@ -125,4 +125,31 @@ describe('New character', () => {
     expect(within(dialog).queryByText('Glimmer')).toBeNull();
     expect(within(dialog).getByText('Kettle')).toBeInTheDocument();
   });
+
+  it('gives a species feat its row, and an ability select where the feat raises one of several', async () => {
+    const feat = (id: string, name: string, from: string[]) => ({ id, name, source: 'custom', gameSystem: 'FIFTH_EDITION', campaignId: 'c1', description: null, featureTexts: null, data: { abilityBonus: { value: 1, from } } });
+    api.listCampaignCharacterOptions.mockResolvedValue({
+      species: [{ ...ELF, data: { ...ELF.data, featChoices: 1 } }], backgrounds: [],
+      feats: [feat('w', 'Whistler', ['dexterity', 'charisma']), feat('h', 'Hearty Supper', ['constitution'])],
+    });
+    api.listCampaignClasses.mockResolvedValue({ classes: [], subclasses: [] });
+    wrap(<CharacterBuilder campaign={CAMPAIGN} onClose={() => {}} onCreated={() => {}} />);
+    const dialog = screen.getByRole('dialog', { name: 'New character' });
+    await userEvent.click(await within(dialog).findByText('Elf'));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Abilities' }));
+
+    const row = within(dialog).getByRole('group', { name: 'Species feat 1' });
+    expect(within(row).queryByRole('button', { name: /^Remove/ })).toBeNull();
+    await userEvent.selectOptions(within(row).getByLabelText('Feat'), 'Whistler');
+    const ability = within(row).getByLabelText('Ability the feat raises');
+    expect(within(ability).getAllByRole('option').map((o) => o.textContent)).toEqual(['+1 to…', '+1 Dexterity', '+1 Charisma']);
+    await userEvent.selectOptions(ability, 'charisma');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Details' }));
+    expect(within(dialog).getByText(/Species feat: Whistler, \+1 Charisma/)).toBeInTheDocument();
+
+    await userEvent.click(within(dialog).getByRole('button', { name: /^Abilities/ }));
+    await userEvent.selectOptions(within(dialog).getByLabelText('Feat'), 'Hearty Supper');
+    expect(within(dialog).queryByLabelText('Ability the feat raises')).toBeNull();
+    expect(within(dialog).getByText('+1 Constitution')).toBeInTheDocument();
+  });
 });

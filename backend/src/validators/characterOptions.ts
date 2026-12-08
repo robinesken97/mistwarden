@@ -34,14 +34,16 @@ const speciesNumbers = {
   /** Trait names in order; their texts are in featureTexts. */
   traits: z.array(featureName).max(30).default([]),
   darkvision: z.number().int().min(0).max(300).optional(),
+  /** Feats the player picks (Mistwarden, 2026-12-08). */
+  featChoices: count(4),
 };
 
 export const SpeciesDataSchema = z.object({
   size: z.string().trim().max(20).optional(),
   speed: z.number().int().min(0).max(200).optional(),
   ...speciesNumbers,
-  /** Its subspecies, each added to the species; a subspecies' own text is featureTexts[name]. */
-  subspecies: z.array(z.object({ name: shortName, ...speciesNumbers })).max(20).default([]),
+  /** Its subspecies, each added to the species, or with its ability bonuses in place of the species'; a subspecies' own text is featureTexts[name]. */
+  subspecies: z.array(z.object({ name: shortName, replacesAbilityBonuses: z.boolean().optional(), ...speciesNumbers })).max(20).default([]),
 });
 
 export const BackgroundDataSchema = z.object({
@@ -66,6 +68,8 @@ export const FeatDataSchema = z.object({
     max: z.number().int().min(1).max(FEATURE_USES_MAX),
     recharge: z.enum(FEATURE_RECHARGES as [FeatureRecharge, ...FeatureRecharge[]]),
   }).optional(),
+  /** A score it raises: the one in `from`, or the player's pick of several (Mistwarden, 2026-12-08). */
+  abilityBonus: z.object({ value: z.number().int().min(1).max(2), from: z.array(ability).min(1).max(6) }).optional(),
 });
 
 const name = z.string().trim().min(1).max(CLASS_LIMITS.maxNameLength);

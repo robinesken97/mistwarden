@@ -88,8 +88,8 @@ export interface LevelUpChoices {
   hp: { roll: number } | 'average';
   /** An ability score improvement: +2 to one or +1 to two. */
   asi?: Partial<Record<Ability, number>>;
-  /** A feat in place of the improvement, as a feature. */
-  feat?: { name: string; description?: string; uses?: FeatureUses };
+  /** A feat in place of the improvement, as a feature, and the score it raises. */
+  feat?: { name: string; description?: string; uses?: FeatureUses; asi?: Partial<Record<Ability, number>> };
   /** Spells learned or added; level 0 goes to the cantrips (addSpells). */
   spells?: Array<{ name: string; level: number; ritual?: boolean; concentration?: boolean; librarySpellId?: string; description?: string }>;
   /**
@@ -105,6 +105,8 @@ export interface LevelUpChoices {
 }
 
 export const ASI_FEATURE = 'Ability Score Improvement';
+/** A score raised by `n`: capped at 20, never lowering one already above it. */
+export const raisedScore = (was: number, n: number) => Math.max(was, Math.min(20, was + n));
 export const MAX_LEVEL = 20;
 /** The most level-ups the sheet keeps, one per level. */
 export const MAX_LEVEL_UPS = 20;
@@ -392,12 +394,11 @@ export function prepareLevelUp(sheet: FifthEditionCharacterData, choices: LevelU
   if (asi.length > 0 && (points !== 2 || asi.length > 2 || asi.some(([, n]) => !Number.isInteger(n) || n! < 1))) {
     throw new Error('An ability score improvement is +2 to one score or +1 to two.');
   }
-  if (asi.length > 0) {
+  const raises = [...asi, ...Object.entries(choices.feat?.asi ?? {})];
+  if (raises.length > 0) {
     out.stats = { ...sheet.stats };
-    for (const [ability, n] of asi) {
-      const was = sheet.stats[ability as Ability].score;
-      // Capped at 20, never lowering a score already above it.
-      const score = Math.max(was, Math.min(20, was + n!));
+    for (const [ability, n] of raises) {
+      const score = raisedScore(out.stats[ability as Ability].score, n!);
       out.stats[ability as Ability] = { score, modifier: abilityModifier(score) };
     }
   }

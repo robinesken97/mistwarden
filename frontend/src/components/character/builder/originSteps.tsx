@@ -219,11 +219,11 @@ export function SpeciesStep({ state, set, species }: OriginStepProps & { species
   const [search, setSearch] = useState('');
   const row = species.find((s) => s.id === state.species?.id);
   const numbers = speciesNumbers(row, state.species?.subspecies);
-  const choose = (s: SpeciesRow) => set({ species: { name: s.name, id: s.id, subspecies: s.data.subspecies[0]?.name }, speciesChoices: [], speciesSkills: [], customOrigin: null });
+  const choose = (s: SpeciesRow) => set({ species: { name: s.name, id: s.id, subspecies: s.data.subspecies.find((x) => !x.replacesAbilityBonuses)?.name }, speciesChoices: [], speciesSkills: [], speciesFeats: [], customOrigin: null });
   return (
     <div className="flex flex-1 flex-col gap-4 lg:min-h-0 lg:flex-row">
       <section className="flex min-w-0 flex-col gap-3 lg:min-h-0 lg:flex-1">
-        <SearchRow noun="species" search={search} onSearch={setSearch} onOwn={(name) => set({ species: { name }, speciesChoices: [], speciesSkills: [] })} />
+        <SearchRow noun="species" search={search} onSearch={setSearch} onOwn={(name) => set({ species: { name }, speciesChoices: [], speciesSkills: [], speciesFeats: [] })} />
         {/* The scroll box wraps the grid, so the grid itself has no fixed height and its rows size to their cards. */}
         <div className="lg:min-h-0 lg:overflow-y-auto">
         <div className="grid grid-cols-1 auto-rows-[minmax(4.5rem,auto)] content-start gap-2 sm:grid-cols-2">
@@ -249,7 +249,7 @@ export function SpeciesStep({ state, set, species }: OriginStepProps & { species
                 </div>
                 {row.data.subspecies.length > 0 && (
                   <label className="flex flex-col gap-1.5 text-[13px] text-ink-muted">Subspecies
-                    <Select value={state.species.subspecies ?? ''} onChange={(e) => set({ species: { ...state.species!, subspecies: e.target.value || undefined } })} className="h-11 rounded-[10px]">
+                    <Select value={state.species.subspecies ?? ''} onChange={(e) => set({ species: { ...state.species!, subspecies: e.target.value || undefined }, speciesChoices: [], speciesSkills: [], speciesFeats: [] })} className="h-11 rounded-[10px]">
                       <option value="">None</option>
                       {row.data.subspecies.map((s) => <option key={s.name} value={s.name}>{s.name}</option>)}
                     </Select>
