@@ -1,5 +1,5 @@
 // Added for Mistwarden on 2026-12-08.
-/** The abilities step's improvements and feats: one slot per Ability Score Improvement of the class up to the chosen level, and extra feats. */
+/** The abilities step's improvements and feats: one slot per Ability Score Improvement of the class up to the chosen level, the species' feats and extra feats. */
 
 import Markdown from '@/components/common/Markdown';
 import '@/styles/note-markdown.css';
@@ -12,31 +12,40 @@ import { AddButton, CARD, CARD_TITLE, RemoveButton, Segmented } from './ui';
 
 const MODES: Array<{ value: Improvement['mode']; label: string }> = [{ value: 'one', label: '+2 to one' }, { value: 'two', label: '+1 to two' }, { value: 'feat', label: 'Feat' }];
 // A phone: a card per slot, stacked. Wider: rows of one list, label | controls | remove; from 1024 px the controls are two columns, the same in every row.
-const ROW = 'grid grid-cols-[minmax(0,1fr)_44px] gap-x-3 gap-y-2 border-l-[3px] p-3 max-sm:rounded-[10px] max-sm:border max-sm:border-l-[3px] max-sm:border-y-ink/12 max-sm:border-r-ink/12 sm:grid-cols-[84px_minmax(0,1fr)_44px] lg:grid-cols-[112px_340px_minmax(0,1fr)_44px]';
+const ROW = 'grid grid-cols-[minmax(0,1fr)_44px] gap-x-3 gap-y-2 border-l-[3px] p-3 max-sm:rounded-[10px] max-sm:border max-sm:border-l-[3px] max-sm:border-y-ink/12 max-sm:border-r-ink/12 sm:grid-cols-[96px_minmax(0,1fr)_44px] lg:grid-cols-[112px_340px_minmax(0,1fr)_44px]';
 const LABEL = 'col-start-1 row-start-1 flex h-11 items-center text-[0.9375rem] font-bold text-ink';
 const COL_A = 'max-sm:col-span-2 sm:col-start-2 lg:col-start-2';
 const COL_B = 'max-sm:col-span-2 sm:col-start-2 lg:col-start-3';
 const COL_AB = 'max-sm:col-span-2 sm:col-start-2 lg:col-[2/4]';
+// A feat row without the mode buttons: its ability select as wide as column B's second one.
+const FEAT_AB = `${COL_AB} sm:row-start-1 lg:[&>select+select]:w-[calc(50%-180px)] lg:[&>select+select]:flex-none`;
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-/** The campaign's feats, or one of the player's own; `className` places it in the row. */
+/** The campaign's feats, or one of the player's own, and beside it the ability where the feat raises one of several; `className` places both in the row. */
 function FeatSelect({ feat, feats, onChange, className }: { feat: BuilderFeat | null; feats: FeatRow[]; onChange: (f: BuilderFeat | null) => void; className: string }) {
   const pick = (value: string) => {
     const picked = feats.find((f) => f.id === value);
     onChange(picked ? { id: picked.id, name: picked.name } : value === 'own' ? { name: '' } : null);
   };
+  const bonus = feats.find((f) => f.id === feat?.id)?.data.abilityBonus;
   return (
-    <div className={className}>
-      <Select aria-label="Feat" value={feat ? feat.id ?? 'own' : ''} onChange={(e) => pick(e.target.value)} className="h-11! rounded-[10px]">
+    <div className={cn(className, 'flex gap-2 max-sm:flex-col')}>
+      <Select aria-label="Feat" value={feat ? feat.id ?? 'own' : ''} onChange={(e) => pick(e.target.value)} className="h-11! min-w-0 sm:flex-1 rounded-[10px]">
         <option value="">Choose a feat…</option>
         {[...feats].sort((a, b) => a.name.localeCompare(b.name)).map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
         <option value="own">A feat of your own…</option>
       </Select>
+      {feat && bonus && bonus.from.length > 1 && (
+        <Select aria-label="Ability the feat raises" value={feat.ability ?? ''} onChange={(e) => onChange({ ...feat, ability: (e.target.value || undefined) as Ability | undefined })} className="h-11! min-w-0 sm:flex-1 rounded-[10px]">
+          <option value="">+{bonus.value} to…</option>
+          {bonus.from.map((a) => <option key={a} value={a}>+{bonus.value} {capital(a)}</option>)}
+        </Select>
+      )}
     </div>
   );
 }
 
-/** A row's second line: the library feat's prerequisite and text, or the fields of the player's own. */
+/** A row's second line: the library feat's prerequisite, fixed bonus and text, or the fields of the player's own. */
 function FeatDetails({ feat, feats, onChange }: { feat: BuilderFeat | null; feats: FeatRow[]; onChange: (f: BuilderFeat) => void }) {
   if (feat && !feat.id) {
     return (
@@ -47,10 +56,12 @@ function FeatDetails({ feat, feats, onChange }: { feat: BuilderFeat | null; feat
     );
   }
   const row = feats.find((f) => f.id === feat?.id);
-  if (!row?.data.prerequisite && !row?.description) return null;
+  const bonus = row?.data.abilityBonus?.from.length === 1 ? row.data.abilityBonus : undefined;
+  if (!row || !(row.data.prerequisite || bonus || row.description)) return null;
   return (
     <div className={cn(COL_AB, 'flex max-w-[75ch] flex-col gap-1 text-[13.5px] leading-5 text-ink-muted')}>
       {row.data.prerequisite && <p><b className="text-ink">Prerequisite:</b> {row.data.prerequisite}</p>}
+      {bonus && <p><b className="text-ink">+{bonus.value} {capital(bonus.from[0])}</b></p>}
       {row.description && <div className="prose-notes text-[13.5px]" style={{ color: 'rgb(var(--rgb-ink-muted))' }}><Markdown>{row.description}</Markdown></div>}
     </div>
   );
@@ -63,12 +74,14 @@ export function ImprovementsCard({ state, set, numbers, prog, feats }: {
   const first = asiLevels(prog, 20)[0];
   const setExtra = (i: number, f: BuilderFeat | null) => set({ extraFeats: state.extraFeats.map((x, j) => (j === i ? f : x)) });
 
+  const setSpecies = (i: number, f: BuilderFeat | null) => { const next = [...state.speciesFeats]; next[i] = f; set({ speciesFeats: next }); };
+
   const slot = (level: number) => {
     const chosen: Improvement = state.improvements[level] ?? { mode: 'one', abilities: [], feat: null };
     const change = (patch: Partial<Improvement>) => set({ improvements: { ...state.improvements, [level]: { ...chosen, ...patch } } });
     // The scores without this slot: one at 20 takes no more.
     const { [level]: _own, ...others } = state.improvements;
-    const scores = finalScores({ ...state, improvements: others }, numbers, prog);
+    const scores = finalScores({ ...state, improvements: others }, numbers, prog, feats);
     const abilitySelect = (i: 0 | 1, bonus: string, label: string) => (
       <Select aria-label={`Level ${level}: ${label}`} value={chosen.abilities[i] ?? ''} className="h-11! min-w-0 flex-1 rounded-[10px]"
         onChange={(e) => { const next: Improvement['abilities'] = chosen.mode === 'one' ? [] : [chosen.abilities[0] ?? '', chosen.abilities[1] ?? '']; next[i] = e.target.value as Ability | ''; change({ abilities: next }); }}>
@@ -108,8 +121,18 @@ export function ImprovementsCard({ state, set, numbers, prog, feats }: {
               : `${state.cls.name} lists no ability score improvements here. Use an extra feat or a bonus with a custom source.`}
         </p>
       )}
-      {numbers.traits.some((t) => /(^|: )feat$/i.test(t)) && <p className="text-[13px] text-ink-muted">Your species gives a feat: add it as an extra feat.</p>}
+      {!numbers.featChoices && numbers.traits.some((t) => /(^|: )feat$/i.test(t)) && <p className="text-[13px] text-ink-muted">Your species gives a feat: add it as an extra feat.</p>}
       <div className="flex flex-col max-sm:gap-2.5 sm:divide-y sm:divide-ink/12 sm:overflow-hidden sm:rounded-[10px] sm:border sm:border-ink/12">
+        {Array.from({ length: numbers.featChoices ?? 0 }, (_, i) => {
+          const feat = state.speciesFeats[i] ?? null;
+          return (
+            <div key={`s${i}`} role="group" aria-label={`Species feat ${i + 1}`} className={cn(ROW, 'border-l-success-ink')}>
+              <div className={LABEL}>Species feat</div>
+              <FeatSelect feat={feat} feats={feats} onChange={(f) => setSpecies(i, f)} className={FEAT_AB} />
+              <FeatDetails feat={feat} feats={feats} onChange={(f) => setSpecies(i, f)} />
+            </div>
+          );
+        })}
         {levels.map(slot)}
         {state.extraFeats.map((feat, i) => (
           <div key={i} role="group" aria-label={`Extra feat ${i + 1}`} className={cn(ROW, 'border-l-warning-ink')}>
@@ -117,7 +140,7 @@ export function ImprovementsCard({ state, set, numbers, prog, feats }: {
             <div className="col-start-2 row-start-1 sm:col-start-3 lg:col-start-4">
               <RemoveButton label={`Remove extra feat ${feat?.name ?? ''}`.trim()} onClick={() => set({ extraFeats: state.extraFeats.filter((_, j) => j !== i) })} />
             </div>
-            <FeatSelect feat={feat} feats={feats} onChange={(f) => setExtra(i, f)} className={cn(COL_AB, 'sm:row-start-1')} />
+            <FeatSelect feat={feat} feats={feats} onChange={(f) => setExtra(i, f)} className={FEAT_AB} />
             <FeatDetails feat={feat} feats={feats} onChange={(f) => setExtra(i, f)} />
           </div>
         ))}

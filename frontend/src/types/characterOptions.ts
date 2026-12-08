@@ -15,13 +15,18 @@ export interface SpeciesNumbers {
   proficiencies: string[];
   traits: string[];
   darkvision?: number;
+  /** Feats the player picks. */
+  featChoices?: number;
 }
 
 export interface SpeciesData extends SpeciesNumbers {
   size?: string;
   speed?: number;
-  /** `from`: set by the builder on a subspecies merged in from another row of the same name (its texts and source). */
-  subspecies: Array<SpeciesNumbers & { name: string; from?: CharacterOptionRow<SpeciesData> }>;
+  /**
+   * `replacesAbilityBonuses`: its ability bonuses stand in place of the species', not beside them.
+   * `from`: set by the builder on a subspecies merged in from another row of the same name (its texts and source).
+   */
+  subspecies: Array<SpeciesNumbers & { name: string; replacesAbilityBonuses?: boolean; from?: CharacterOptionRow<SpeciesData> }>;
 }
 
 export interface BackgroundData {
@@ -40,6 +45,8 @@ export interface FeatData {
   prerequisite?: string;
   /** Uses it gives a sheet to tick off. */
   uses?: { max: number; recharge: FeatureRecharge };
+  /** A score it raises, up to 20: the one in `from`, or the player's pick of several. */
+  abilityBonus?: { value: number; from: Ability[] };
 }
 
 export interface CharacterOptionRow<T> {

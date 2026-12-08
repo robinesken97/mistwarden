@@ -36,7 +36,7 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
   /** How many of the bonuses are the species' own; the rest are its subspecies'. */
   speciesBase: number; subspecies?: string; className?: string; prog: ClassProgression | undefined; feats: FeatRow[]; rolls: number[]; onRoll: () => void;
 }) {
-  const totals = finalScores(state, numbers, prog);
+  const totals = finalScores(state, numbers, prog, feats);
   const spent = pointBuySpent(state.base);
   const main = new Set<Ability>(clsName ? [...(PREREQUISITES[clsName.toLowerCase()]?.all ?? []), ...(PREREQUISITES[clsName.toLowerCase()]?.any ?? [])] : []);
   const [adding, setAdding] = useState<{ ability: Ability; value: number; source: string } | null>(null);
