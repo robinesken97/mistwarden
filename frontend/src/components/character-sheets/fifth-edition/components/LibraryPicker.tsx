@@ -32,7 +32,7 @@ interface Row {
   name: string;
   meta: string;
   /** The Library's symbol for it (kind or school, ringed in rarity or school colour). */
-  symbol: { src: string; ring: string };
+  symbol?: { src: string; ring: string };
   /** Shown under the row behind a chevron toggle; the toggle does not add the row. */
   details?: React.ReactNode;
 }
@@ -135,10 +135,11 @@ export function SpellPicker({ campaignId, onClose, onPick, maxLevel = 9 }: Picke
   );
 }
 
-function PickerDialog({ campaignId, title, what, search, onSearch, filters, query, total, rows, onPick, onClose }: {
-  campaignId: string;
+export function PickerDialog({ campaignId, title, what, search, onSearch, filters, query, total, rows, onPick, onClose }: {
+  /** Left out for a list that is not the item or spell library (feats): nothing to read again. */
+  campaignId?: string;
   title: string;
-  what: 'items' | 'spells';
+  what: string;
   search: string;
   onSearch: (value: string) => void;
   filters: React.ReactNode;
@@ -161,7 +162,7 @@ function PickerDialog({ campaignId, title, what, search, onSearch, filters, quer
       fitViewport
       footer={<Button type="button" onClick={onClose}>Done</Button>}
     >
-      <RefreshLibraryLists campaignId={campaignId} />
+      {campaignId && <RefreshLibraryLists campaignId={campaignId} />}
       <div className="space-y-2 shrink-0 pb-2">
         <div className="relative">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 z-10 -translate-y-1/2 w-4 h-4 text-ink-muted" aria-hidden="true" />
@@ -180,7 +181,7 @@ function PickerDialog({ campaignId, title, what, search, onSearch, filters, quer
             <li key={r.id}>
               <div className="flex items-center">
                 <button type="button" className={cn(ROW, 'flex-1 min-w-0')} onClick={() => setSaid(onPick(r.id))} aria-label={`Add ${r.name}`}>
-                  <SymbolDisc {...r.symbol} className="size-10 shrink-0" />
+                  {r.symbol && <SymbolDisc {...r.symbol} className="size-10 shrink-0" />}
                   <span className="flex-1 min-w-0">
                     <span className="block text-sm font-medium text-ink break-words">{r.name}</span>
                     {r.meta && <span className="block text-xs text-ink-muted">{r.meta}</span>}
