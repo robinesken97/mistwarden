@@ -26,10 +26,12 @@ export interface ChoiceSegmentsProps<T extends string> {
   disabled?: boolean;
   /** Described by, such as a help line under the control. */
   describedBy?: string;
+  /** Names the group for screen readers only, when the segments say it themselves. */
+  hideLabel?: boolean;
   className?: string;
 }
 
-export default function ChoiceSegments<T extends string>({ label, value, options, onChange, disabled, describedBy, className }: ChoiceSegmentsProps<T>) {
+export default function ChoiceSegments<T extends string>({ label, value, options, onChange, disabled, describedBy, hideLabel, className }: ChoiceSegmentsProps<T>) {
   const labelId = useId();
   const group = useRef<HTMLDivElement>(null);
 
@@ -45,7 +47,7 @@ export default function ChoiceSegments<T extends string>({ label, value, options
 
   return (
     <div className={className}>
-      <div id={labelId} className="mb-1 text-xs font-medium text-ink-muted">{label}</div>
+      <div id={labelId} className={hideLabel ? 'sr-only' : 'mb-1 text-xs font-medium text-ink-muted'}>{label}</div>
       <div
         ref={group}
         role="radiogroup"

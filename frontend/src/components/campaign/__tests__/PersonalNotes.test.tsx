@@ -15,15 +15,16 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
-import PersonalNotes from '../PersonalNotes';
+import PersonalNotes, { sessionTitle, SESSION_TEMPLATE } from '../PersonalNotes';
 import AiWriteCard from '../AiWriteCard';
 import { LayoutProvider } from '@/contexts/LayoutContext';
 import type { PersonalNote, PersonalNoteSummary } from '@/types';
 
 const campaign = { id: 'camp-1' };
+const me = vi.hoisted(() => ({ role: null as string | null }));
 
 vi.mock('@/contexts/CampaignContext', () => ({
-  useCampaign: () => ({ campaign }),
+  useCampaign: () => ({ campaign, userRole: me.role }),
 }));
 
 vi.mock('@/services/api', () => {
@@ -75,6 +76,8 @@ async function openNote(id: string) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  me.role = null;
+  window.localStorage.clear();
   // `shouldAdvanceTime` lets testing-library's waitFor keep polling; without it
   // the fake clock never moves and every wait deadlocks.
   vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -295,7 +298,7 @@ describe('AI writing help', () => {
     </LayoutProvider>,
   );
   const generate = async (kind: string, request: string) => {
-    fireEvent.click(screen.getByRole('radio', { name: kind }));
+    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'What to write' })).getByRole('radio', { name: kind }));
     fireEvent.change(screen.getByRole('textbox', { name: 'What the text is about' }), { target: { value: request } });
     fireEvent.click(screen.getByRole('button', { name: 'Generate' }));
     await screen.findByRole('region', { name: 'Preview' });
@@ -381,6 +384,138 @@ describe('PersonalNotes folders', () => {
     render(<PersonalNotes />);
     fireEvent.change(await screen.findByLabelText('Folder'), { target: { value: 'Act I' } });
     fireEvent.click(screen.getByRole('button', { name: 'New note' }));
-    await waitFor(() => expect(createNote).toHaveBeenCalledWith('camp-1', 'Untitled note', '', 'Act I'));
+    await waitFor(() => expect(createNote).toHaveBeenCalledWith('camp-1', 'Untitled note', '', 'Act I', 'note'));
+  });
+});
+
+// Mistwarden, 2026-12-11: Notes, Lore and Sessions.
+describe('PersonalNotes kinds', () => {
+  const of = (id: string, title: string, kind: 'note' | 'lore' | 'session', extra: Partial<PersonalNoteSummary> = {}): PersonalNoteSummary =>
+    ({ ...summary(id, title), kind, folder: null, sortIndex: null, ...extra });
+  const createNote = api.createNote as ReturnType<typeof vi.fn>;
+  const titles = () => Array.from(screen.getByLabelText<HTMLSelectElement>('Choose a note').options).slice(1).map((o) => o.textContent);
+  const tab = (name: string) => fireEvent.click(screen.getByRole('radio', { name }));
+
+  beforeEach(() => {
+    listNotes.mockResolvedValue({
+      notes: [of('n1', 'A note', 'note'), of('l1', 'The Mist', 'lore'), of('s1', 'Session 1 — 4 Dec 2026', 'session'), of('s2', 'Session 2 — 11 Dec 2026', 'session')],
+      folders: [],
+    });
+    getNote.mockImplementation((_c: string, id: string) => Promise.resolve({ note: { ...full(id, id, `body of ${id}`), kind: 'lore' } }));
+  });
+
+  it('shows only the notes of the chosen kind, and remembers the choice per campaign', async () => {
+    const { unmount } = render(<PersonalNotes />);
+    await waitFor(() => expect(titles()).toEqual(['A note']));
+    expect(screen.getAllByRole('radio').map((r) => r.textContent)).toEqual(['Notes', 'Lore', 'Sessions']);
+    tab('Lore');
+    expect(titles()).toEqual(['The Mist']);
+    tab('Sessions');
+    expect(titles()).toEqual(['Session 1 — 4 Dec 2026', 'Session 2 — 11 Dec 2026']);
+    expect(window.localStorage.getItem('mistwarden.notes.kind.camp-1')).toBe('session');
+
+    unmount();
+    render(<PersonalNotes />);
+    await waitFor(() => expect(titles()).toHaveLength(2));
+    expect(screen.getByRole('radio', { name: 'Sessions' })).toBeChecked();
+  });
+
+  it('treats a note with no kind as a note', async () => {
+    listNotes.mockResolvedValue({ notes: [summary('n1', 'Old answer')], folders: [] });
+    render(<PersonalNotes />);
+    await waitFor(() => expect(titles()).toEqual(['Old answer']));
+  });
+
+  it('numbers a new session note and starts it from the template', async () => {
+    createNote.mockResolvedValue({ note: { ...full('s3', 'x', ''), kind: 'session' } });
+    render(<PersonalNotes />);
+    await waitFor(() => expect(titles()).toHaveLength(1));
+    tab('Sessions');
+    fireEvent.click(screen.getByRole('button', { name: 'New note' }));
+    await waitFor(() => expect(createNote).toHaveBeenCalled());
+    const [, title, content, folder, kind] = createNote.mock.calls[0];
+    expect(title).toMatch(/^Session 3 — \d{1,2} [A-Z][a-z]{2} \d{4}$/);
+    expect(content).toBe(SESSION_TEMPLATE);
+    expect([folder, kind]).toEqual([null, 'session']);
+    expect(await screen.findByLabelText('Note content')).toHaveValue('## Recap\n\n## Happened\n\n## Loose ends\n');
+  });
+
+  it('writes the date as the local day', () => {
+    expect(sessionTitle(0, new Date(2026, 11, 11))).toBe('Session 1 — 11 Dec 2026');
+    expect(sessionTitle(9, new Date(2026, 8, 3))).toBe('Session 10 — 3 Sep 2026');
+  });
+
+  it('starts a lore note as "Untitled lore", empty', async () => {
+    createNote.mockResolvedValue({ note: { ...full('l2', 'Untitled lore', ''), kind: 'lore' } });
+    render(<PersonalNotes />);
+    await waitFor(() => expect(titles()).toHaveLength(1));
+    tab('Lore');
+    fireEvent.click(screen.getByRole('button', { name: 'New note' }));
+    await waitFor(() => expect(createNote).toHaveBeenCalledWith('camp-1', 'Untitled lore', '', null, 'lore'));
+  });
+
+  it('moves a note to another kind from its menu', async () => {
+    updateNote.mockResolvedValue({ note: full('n1', 'A note', '') });
+    render(<PersonalNotes />);
+    await openNote('n1');
+    fireEvent.click(screen.getByRole('button', { name: 'More for n1' }));
+    const menu = screen.getByRole('menu', { name: 'More for n1' });
+    expect(within(menu).getAllByRole('menuitem').map((i) => i.textContent)).toEqual(
+      expect.arrayContaining(['Move to Lore', 'Move to Sessions']),
+    );
+    expect(within(menu).queryByRole('menuitem', { name: 'Move to Notes' })).toBeNull();
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Move to Lore' }));
+    await waitFor(() => expect(updateNote).toHaveBeenCalledWith('camp-1', 'n1', { kind: 'lore' }));
+  });
+
+  it('lists only the folders its notes are in', async () => {
+    listNotes.mockResolvedValue({
+      notes: [of('n1', 'A note', 'note'), of('l1', 'The Mist', 'lore', { folder: 'Places/Mist' })],
+      folders: ['Places', 'Places/Mist'],
+    });
+    render(<PersonalNotes />);
+    await waitFor(() => expect(titles()).toEqual(['A note']));
+    expect(screen.queryByLabelText('Folder')).toBeNull();
+    tab('Lore');
+    expect(Array.from(screen.getByLabelText<HTMLSelectElement>('Folder').options).map((o) => o.value)).toEqual(['', 'Places', 'Places/Mist']);
+  });
+
+  it('gives the GM a "Shared with players" pill on own lore', async () => {
+    me.role = 'GM';
+    listNotes.mockResolvedValue({ notes: [of('l1', 'The Mist', 'lore', { shared: false })], folders: [] });
+    updateNote.mockResolvedValue({ note: full('l1', 'The Mist', '') });
+    render(<PersonalNotes />);
+    tab('Lore');
+    await openNote('l1');
+    const pill = screen.getByRole('checkbox', { name: 'Shared with players' });
+    expect(pill).not.toBeChecked();
+    fireEvent.click(pill);
+    await waitFor(() => expect(updateNote).toHaveBeenCalledWith('camp-1', 'l1', { shared: true }));
+    await waitFor(() => expect(pill).toBeChecked());
+  });
+
+  it('shows a player no sharing pill, and the GM\'s lore read-only, marked from the GM', async () => {
+    listNotes.mockResolvedValue({
+      notes: [of('l1', 'My own lore', 'lore'), of('g1', 'Mist history', 'lore', { shared: true, fromGm: true })],
+      folders: [],
+    });
+    getNote.mockImplementation((_c: string, id: string) =>
+      Promise.resolve({ note: { ...full(id, id === 'g1' ? 'Mist history' : 'My own lore', 'text of ' + id), kind: 'lore', fromGm: id === 'g1' } }));
+    render(<PersonalNotes />);
+    tab('Lore');
+    await waitFor(() => expect(titles()).toEqual(['My own lore', 'Mist history']));
+    expect(screen.getByRole('group', { name: 'From the GM' })).toHaveTextContent('Mist history');
+    await openNote('l1');
+    expect(screen.queryByRole('checkbox', { name: 'Shared with players' })).toBeNull();
+
+    await openNote('g1');
+    expect(screen.getByText('from the GM')).toBeInTheDocument();
+    expect(screen.getByText('text of g1')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Note content')).toBeNull();
+    expect(screen.queryByLabelText('Note title')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Delete note' })).toBeNull();
+    // Nothing of it is ever written back.
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+    expect(updateNote).not.toHaveBeenCalled();
   });
 });

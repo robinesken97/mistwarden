@@ -29,10 +29,17 @@ export const MAX_NOTE_CONTENT_LENGTH = 100_000;
 /** Per user, per campaign. Guards the list query, not the writer's ambition. */
 export const MAX_NOTES_PER_CAMPAIGN = 200;
 
+/** The Notes panel's tabs; stored as text so a later tab needs no migration. */
+export const NOTE_KINDS = ['note', 'lore', 'session'] as const;
+export const NoteKindSchema = z.enum(NOTE_KINDS);
+
 export const CreatePersonalNoteSchema = z.object({
   title: z.string().trim().min(1, 'A note needs a title').max(MAX_NOTE_TITLE_LENGTH),
   // A note is usually created empty and written into afterwards.
   content: z.string().max(MAX_NOTE_CONTENT_LENGTH).optional(),
+  kind: NoteKindSchema.optional(),
+  // A lore note the campaign's players may read; the GM's alone to set (routes/campaigns.ts).
+  shared: z.boolean().optional(),
   // Mistwarden, 2026-12-05: its folder and place there (validators/folders.ts).
   ...FolderPlaceSchema.shape,
 });
@@ -46,12 +53,14 @@ export const UpdatePersonalNoteSchema = z
   .object({
     title: z.string().trim().min(1, 'A note needs a title').max(MAX_NOTE_TITLE_LENGTH).optional(),
     content: z.string().max(MAX_NOTE_CONTENT_LENGTH).optional(),
+    kind: NoteKindSchema.optional(),
+    shared: z.boolean().optional(),
     // Mistwarden, 2026-12-05: moves it to a folder, or to a place in its folder, or both.
     ...FolderPlaceSchema.shape,
   })
   .refine(
-    (body) => body.title !== undefined || body.content !== undefined || body.folder !== undefined || body.position !== undefined,
-    { message: 'Nothing to update: send a title, content, folder or position' }
+    (body) => body.title !== undefined || body.content !== undefined || body.folder !== undefined || body.position !== undefined || body.kind !== undefined || body.shared !== undefined,
+    { message: 'Nothing to update: send a title, content, kind, shared, folder or position' }
   );
 
 export type CreatePersonalNoteInput = z.infer<typeof CreatePersonalNoteSchema>;
