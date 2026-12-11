@@ -332,7 +332,7 @@ to check it before the session.
   by default, `mapPictureMaxSide` in `/api/config`) on a side are shrunk by the
   server when stored; the map keeps the grid of the original. 1 to 500 squares a side,
   10 to 500 pixels a square, 5,000 walls, 200 lights and 1,000 tokens a map,
-  200 notes a campaign.
+  1000 notes a campaign.
 - **Uploaded token pictures** are campaign pictures, like those uploaded in
   Mistwarden itself.
 - A JPEG's EXIF rotation is not read: a picture stored sideways is measured as

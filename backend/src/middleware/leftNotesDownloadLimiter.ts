@@ -2,7 +2,7 @@
  * How many times one user may ask for all the notes of a campaign they have
  * left (GET /api/campaigns/left/:campaignId/notes).
  *
- * One answer can carry 200 notes of 100,000 characters, tens of megabytes read
+ * One answer can carry 1,000 notes of 100,000 characters, tens of megabytes read
  * from the database, and any signed-in user can fill their notes to that. The
  * download button makes one request a campaign, so 60 an hour is many times
  * what a person with a shelf of old campaigns needs, and well below what a

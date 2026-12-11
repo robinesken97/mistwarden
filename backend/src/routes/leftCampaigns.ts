@@ -19,7 +19,7 @@
 // Note text goes out one note at a time when a note is read, as it does for a
 // member, and never with the lists. The download wants every note, so
 // /left/:campaignId/notes answers them all in one request; a campaign can hold
-// 200 notes of 100,000 characters each, so that answer is written out a few
+// 1,000 notes of 100,000 characters each, so that answer is written out a few
 // notes at a time instead of built whole, and has a limit of its own
 // (middleware/leftNotesDownloadLimiter).
 // ============================================
@@ -183,7 +183,7 @@ function writeChunk(res: Response, chunk: string): Promise<void> {
  * request a note. 404, with the message of the campaign's own answer, for a
  * campaign they are a member of or have nothing in.
  *
- * Written a batch of notes at a time, so a campaign of 200 full-length notes
+ * Written a batch of notes at a time, so a campaign of 1,000 full-length notes
  * is never held in memory whole. A failure after the first batch is out cuts
  * the connection off, which the client reports as a failed request.
  */

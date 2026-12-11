@@ -752,7 +752,7 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
 
   // ---- Notes ----
 
-  tool('create_note', 'Create a private note (only this account sees it) in Markdown: GM notes, NPC descriptions, read-aloud texts. Up to 120 characters of title, 100000 of content, 200 notes per campaign. kind is the Notes panel tab: note (default), lore or session; shared=true makes a lore note readable by the players (read-only), the server refuses it on any other kind. Refuses a title already used by one of your notes unless allowDuplicate is true.', {
+  tool('create_note', 'Create a private note (only this account sees it) in Markdown: GM notes, NPC descriptions, read-aloud texts. Up to 120 characters of title, 100000 of content, 1000 notes per campaign. kind is the Notes panel tab: note (default), lore or session; shared=true makes a lore note readable by the players (read-only), the server refuses it on any other kind. Refuses a title already used by one of your notes unless allowDuplicate is true.', {
     campaignId: campaignIdArg, title: z.string().min(1).max(120), markdown: z.string().max(100_000), allowDuplicate: z.boolean().optional(), kind: noteKindArg, shared: noteSharedArg, ...folderArgs,
   }, async ({ campaignId, title, markdown, allowDuplicate, kind, shared, folder, position }) => {
     const { manifest } = await campaignAsGm(ctx, campaignId);
