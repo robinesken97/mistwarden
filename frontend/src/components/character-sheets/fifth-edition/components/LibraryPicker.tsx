@@ -8,14 +8,15 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Plus, Search } from 'lucide-react';
+import { ChevronDown, Plus, Search } from 'lucide-react';
 import Modal from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
 import { Input, Select } from '@/components/ui/Input';
 import { queryKeys, useCampaignItemsQuery, useCampaignSpellsQuery } from '@/hooks/queries';
+import { cn } from '@/utils/cn';
 import { apiErrorMessage } from '@/utils/errors';
 import { levelInWords } from '@/utils/spells';
-import { ROW } from '@/components/campaign/SpellLibrary';
+import { ROW, SpellDetails } from '@/components/campaign/SpellLibrary';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { itemSymbol, rangeInBrief, spellSymbol } from '@/utils/libraryRowContent';
 import type { ItemSummary } from '@/types/items';
@@ -32,6 +33,8 @@ interface Row {
   meta: string;
   /** The Library's symbol for it (kind or school, ringed in rarity or school colour). */
   symbol: { src: string; ring: string };
+  /** Shown under the row behind a chevron toggle; the toggle does not add the row. */
+  details?: React.ReactNode;
 }
 
 interface PickerProps<T> {
@@ -125,7 +128,7 @@ export function SpellPicker({ campaignId, onClose, onPick, maxLevel = 9 }: Picke
       }
       query={query}
       total={spells.length}
-      rows={shown.map((s) => ({ id: s.id, name: s.name, meta: [levelInWords(s.level), s.school, s.castingTime, s.range && rangeInBrief(s.range)].filter(Boolean).join(' · '), symbol: spellSymbol(s.school) }))}
+      rows={shown.map((s) => ({ id: s.id, name: s.name, meta: [levelInWords(s.level), s.school, s.castingTime, s.range && rangeInBrief(s.range)].filter(Boolean).join(' · '), symbol: spellSymbol(s.school), details: <SpellDetails campaignId={campaignId} spell={s} /> }))}
       onPick={(id) => onPick(spells.find((s) => s.id === id)!)}
       onClose={onClose}
     />
@@ -146,6 +149,8 @@ function PickerDialog({ campaignId, title, what, search, onSearch, filters, quer
   onClose: () => void;
 }) {
   const [said, setSaid] = useState('');
+  const [open, setOpen] = useState<Set<string>>(new Set());
+  const toggle = (id: string) => setOpen((o) => { const n = new Set(o); if (!n.delete(id)) n.add(id); return n; });
   return (
     // Over the editor, which may itself be a dialog; Escape closes this one only.
     <Modal
@@ -173,14 +178,23 @@ function PickerDialog({ campaignId, title, what, search, onSearch, filters, quer
         <ul className="divide-y divide-ink/10">
           {rows.slice(0, SHOWN_MAX).map((r) => (
             <li key={r.id}>
-              <button type="button" className={ROW} onClick={() => setSaid(onPick(r.id))} aria-label={`Add ${r.name}`}>
-                <SymbolDisc {...r.symbol} className="size-10 shrink-0" />
-                <span className="flex-1 min-w-0">
-                  <span className="block text-sm font-medium text-ink break-words">{r.name}</span>
-                  {r.meta && <span className="block text-xs text-ink-muted">{r.meta}</span>}
-                </span>
-                <Plus className="w-4 h-4 shrink-0 text-brand-ink" aria-hidden="true" />
-              </button>
+              <div className="flex items-center">
+                <button type="button" className={cn(ROW, 'flex-1 min-w-0')} onClick={() => setSaid(onPick(r.id))} aria-label={`Add ${r.name}`}>
+                  <SymbolDisc {...r.symbol} className="size-10 shrink-0" />
+                  <span className="flex-1 min-w-0">
+                    <span className="block text-sm font-medium text-ink break-words">{r.name}</span>
+                    {r.meta && <span className="block text-xs text-ink-muted">{r.meta}</span>}
+                  </span>
+                  <Plus className="w-4 h-4 shrink-0 text-brand-ink" aria-hidden="true" />
+                </button>
+                {r.details && (
+                  <button type="button" aria-label={`Show description of ${r.name}`} aria-expanded={open.has(r.id)} aria-controls={`pick-details-${r.id}`} onClick={() => toggle(r.id)}
+                    className="touch-target grid size-11 shrink-0 place-items-center text-ink-muted hover:bg-moss-green/5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand">
+                    <ChevronDown className={cn('size-4 transition-transform', open.has(r.id) && 'rotate-180')} aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+              {r.details && open.has(r.id) && <div id={`pick-details-${r.id}`}>{r.details}</div>}
             </li>
           ))}
         </ul>
