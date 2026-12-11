@@ -335,6 +335,10 @@ export async function prepareCampaignExport(
     description: spell.description,
     area: spell.area,
     element: spell.element,
+    damage: spell.damage,
+    saveAbility: spell.saveAbility,
+    attackType: spell.attackType,
+    higherLevel: spell.higherLevel,
   }));
 
   // 5b'. The campaign's own classes and subclasses, as the class library takes

@@ -10,10 +10,11 @@ import {
   sheetShortTextSchema as shortText,
   sheetLongTextSchema as longText,
 } from './sheetText';
-import { fifthEditionFeatureEntrySchema } from './featureEntry.schema';
+import { fifthEditionFeatureEntrySchema, featureUsesFields, notOverspent } from './featureEntry.schema';
 import { isExactAssetAddress } from '../../utils/asset-urls';
 import { alliesAndOrganizationsSchema } from './alliesAndOrganizations.schema';
 import {
+  FIFTH_EDITION_ACTIVE_EFFECTS_MAX,
   FIFTH_EDITION_ATTACK_DAMAGE_ROLLS_MAX,
   FIFTH_EDITION_CUSTOM_SKILL_NAME_MAX,
   FIFTH_EDITION_CUSTOM_SKILLS_MAX,
@@ -24,6 +25,7 @@ import {
   FIFTH_EDITION_PROFICIENCY_BOX_MAX,
   FIFTH_EDITION_WEAPON_PROPERTIES_MAX,
   FIFTH_EDITION_WEAPON_PROPERTY_LENGTH_MAX,
+  SHEET_ID_MAX,
   SHEET_LIST_MAX,
   SPELL_SLOTS_MAX,
 } from './sheetLimits';
@@ -270,6 +272,13 @@ const inventoryItemSchema = z.object({
   value: z.number().min(0).optional(),
   libraryItemId: libraryId.optional(),
   ...libraryLink,
+  // Mistwarden (2026-12-11): charges as a feature's uses count them, plus the
+  // roll some items regain them by ("1d6+1"); what using one rolls (a
+  // potion's "2d4+2"); and whether using it uses it up.
+  charges: z.object({ ...featureUsesFields, rechargeRoll: z.string().max(FIFTH_EDITION_DAMAGE_ROLL_TEXT_MAX).optional() })
+    .refine(...notOverspent).optional(),
+  useRoll: z.string().max(FIFTH_EDITION_DAMAGE_ROLL_TEXT_MAX).optional(),
+  consumable: z.boolean().optional(),
 });
 
 /**
@@ -314,6 +323,11 @@ const spellSchema = z.object({
   concentration: z.boolean(),
   // A spell of the player's own: what it does (Mistwarden, 2026-12-08).
   description: longText.optional(),
+  // A spell of the player's own: what the library would otherwise say (Mistwarden, 2026-12-11).
+  castingTime: shortText.optional(),
+  range: shortText.optional(),
+  duration: shortText.optional(),
+  school: shortText.optional(),
   librarySpellId: libraryId.optional(),
   ...libraryLink,
 });
@@ -365,6 +379,28 @@ const personalitySchema = z.object({
   ideals: longText.optional(),
   bonds: longText.optional(),
   flaws: longText.optional(),
+});
+
+/** The spell the character concentrates on (Mistwarden, 2026-12-11); null or absent for none. */
+const concentrationSchema = z.object({
+  spell: shortText.min(1),
+  librarySpellId: libraryId.optional(),
+  startedAt: z.string().max(40).refine((s) => !Number.isNaN(Date.parse(s)), 'startedAt is a date and time').optional(),
+  duration: shortText.optional(),
+});
+
+/**
+ * Something on the character for a while (Mistwarden, 2026-12-11): a spell,
+ * a potion, a feature. `until` is what ends it: a rest, the concentration it
+ * hangs on, or only the player.
+ */
+const activeEffectSchema = z.object({
+  id: z.string().min(1).max(SHEET_ID_MAX),
+  name: shortText.min(1),
+  source: shortText.optional(),
+  until: z.enum(['short', 'long', 'dawn', 'manual', 'concentration']).optional(),
+  note: longText.optional(),
+  acBonus: manualBonusSchema.optional(),
 });
 
 /** One class and its level (Mistwarden, 2026-12-06). */
@@ -525,6 +561,8 @@ export const fifthEditionCharacterDataSchema = z.object({
   // What each level-up through the assistant changed, so the last can be
   // undone where its fields still hold what it wrote (frontend utils/levelUp.ts).
   levelUps: sheetList(levelUpEntrySchema, 20).optional(),
+  concentration: concentrationSchema.nullable().optional(),
+  activeEffects: sheetList(activeEffectSchema, FIFTH_EDITION_ACTIVE_EFFECTS_MAX).optional(),
 });
 
 /**

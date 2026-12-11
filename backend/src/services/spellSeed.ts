@@ -18,6 +18,7 @@ import { toJson } from '../utils/prisma-json';
 import logger from '../utils/logger';
 import { sameFields } from '../utils/sameFields';
 import { recordLibrarySource } from './librarySources';
+import { withSpellMechanics } from './spellMechanics';
 
 /** The fields of an Open5e v1 spell the seed reads. */
 interface Open5eSpell {
@@ -127,7 +128,7 @@ export async function seedSrdSpells(prisma: PrismaClient, options: SeedOptions =
     let unchanged = 0;
     const toCreate: Prisma.SpellTemplateCreateManyInput[] = [];
     for (const data of ready.values()) {
-      const row = { ...data, area: spellAreaJson(data.area) };
+      const row = { ...withSpellMechanics(data), area: spellAreaJson(data.area) };
       const stored = byName.get(data.name);
       if (stored && sameFields(stored, row)) {
         unchanged++;

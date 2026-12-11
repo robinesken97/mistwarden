@@ -18090,6 +18090,24 @@ components:
         element:
           type: string
           enum: [fire, cold, water, lightning, acid, poison, necrotic, radiant, thunder, force, psychic, none]
+        damage:
+          type: string
+          nullable: true
+          description: Read from the description when left out, e.g. "8d6 fire"; several joined by "; ".
+        saveAbility:
+          type: string
+          nullable: true
+          enum: [strength, dexterity, constitution, intelligence, wisdom, charisma]
+          description: Read from the description when left out.
+        attackType:
+          type: string
+          nullable: true
+          enum: [melee, ranged]
+          description: Read from the description when left out.
+        higherLevel:
+          type: string
+          nullable: true
+          description: 'Dice added per slot level above the base ("1d6"), per two ("1d8/2"), or a cantrip''s step ("cantrip:1d10"); read from the description when left out.'
     SpellSummary:
       type: object
       properties:
@@ -18135,6 +18153,23 @@ components:
           nullable: true
         element:
           type: string
+        damage:
+          type: string
+          nullable: true
+        saveAbility:
+          type: string
+          nullable: true
+        attackType:
+          type: string
+          nullable: true
+        higherLevel:
+          type: string
+          nullable: true
+        castingTimeKind:
+          type: string
+          nullable: true
+          enum: [action, bonus, reaction, other]
+          description: What casting it costs on a turn, from `castingTime`; not taken from a client.
         updatedAt:
           type: string
           format: date-time

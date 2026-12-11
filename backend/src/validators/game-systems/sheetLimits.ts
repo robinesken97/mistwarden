@@ -126,6 +126,12 @@ export const FIFTH_EDITION_HIT_DIE_MAX = 50;
 /** 5E: a further damage line's label ("Two-handed") and its dice. */
 export const FIFTH_EDITION_DAMAGE_ROLL_TEXT_MAX = 60;
 
+/**
+ * 5E: effects on the character at once (Mistwarden, 2026-12-11): a spell, a
+ * potion, a feature's boon. A table rarely tracks more than a handful.
+ */
+export const FIFTH_EDITION_ACTIVE_EFFECTS_MAX = 50;
+
 /** 5E: a further damage line's damage type. */
 export const FIFTH_EDITION_DAMAGE_TYPE_MAX = 40;
 

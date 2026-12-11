@@ -880,3 +880,19 @@ export function carryingCapacity(strengthScore: number): { carry: number; pushDr
   const carry = score * CARRY_PER_STRENGTH;
   return { carry, pushDragLift: carry * 2 };
 }
+
+/** What casting a spell costs on a turn, read from its casting time. */
+export type SpellCostKind = 'action' | 'bonus' | 'reaction' | 'other';
+
+/**
+ * "1 bonus action" → bonus, "1 reaction, which you take when …" → reaction,
+ * "1 action" → action; a minute, an hour, or none at all → other. Bonus and
+ * reaction are read first, since both name an action too.
+ */
+export function spellCostKind(castingTime: string | null | undefined): SpellCostKind {
+  const text = (castingTime ?? '').toLowerCase();
+  if (/\bbonus action\b/.test(text)) return 'bonus';
+  if (/\breaction\b/.test(text)) return 'reaction';
+  if (/^\s*(?:1|one)\s+action\b/.test(text)) return 'action';
+  return 'other';
+}
