@@ -349,16 +349,16 @@ assert.ok((await cogm.call('update_token', { campaignId, mapId, tokenId: foreign
 assert.ok((await cogm.call('delete_token', { campaignId, mapId, tokenId: foreign.id })).isError, 'deleted a token it did not create');
 
 step('instance import: a dry run by default, then a creature searched for and placed');
-const dry = await cogm.ok('import_creatures_markdown', { path: 'bestiary.md', sourceTag: tag });
+const dry = await cogm.ok('import_creatures_markdown', { path: 'bestiary.md', sourceTag: tag, edition: '2014' });
 assert.deepEqual([dry.dryRun, dry.counts.imported], [true, 1]);
 assert.equal((await cogm.ok('search_creatures', { campaignId, query: 'Thrumwing', source: `custom:${tag}` })).total, 0, 'the dry run wrote');
-assert.equal((await cogm.ok('import_creatures_markdown', { path: 'bestiary.md', sourceTag: tag, dryRun: false })).counts.imported, 1);
+assert.equal((await cogm.ok('import_creatures_markdown', { path: 'bestiary.md', sourceTag: tag, edition: '2014', dryRun: false })).counts.imported, 1);
 const creatures = await cogm.ok('search_creatures', { campaignId, query: 'Thrumwing', source: `custom:${tag}` });
 assert.equal(creatures.total, 1);
 assert.equal((await cogm.ok('get_creature', { campaignId, creatureId: creatures.creatures[0].id })).name, 'Thrumwing Drake');
 const drake = await cogm.ok('place_creature', { campaignId, mapId, creatureId: creatures.creatures[0].id, x: 6, y: 6 });
 assert.deepEqual([drake.hp, drake.visible, drake.creatureTemplateId], [{ current: 52, max: 52, temp: 0 }, false, creatures.creatures[0].id]);
-await cogm.ok('match_token_pictures', { sourceTag: tag });
+await cogm.ok('match_token_pictures', { sourceTag: tag, edition: '2014' });
 const batch = await cogm.ok('update_tokens', { campaignId, mapId, changes: [{ tokenId: drake.id, rotation: 90 }, { tokenId: foreign.id, conditions: [] }] });
 assert.deepEqual(batch.changed.map((t: { rotation: number; conditions: string[] }) => [t.rotation, t.conditions.length]), [[90, 0], [0, 0]]);
 assert.equal((await cogm.ok('list_tokens', { campaignId, mapId, name: 'thrumwing' }))[0].hp.max, 52);
@@ -398,7 +398,7 @@ assert.equal((await cogm.ok('update_campaign', { campaignId, description: 'Fog a
 assert.ok((await cogm.ok('list_characters', { campaignId })).some((m: { userId: string }) => m.userId === created.user.id));
 
 step('a spell area from the stored spell, then removed; exploration reset');
-assert.equal((await cogm.ok('import_spells_markdown', { path: 'spells.md', sourceTag: tag, dryRun: false })).counts.imported, 1);
+assert.equal((await cogm.ok('import_spells_markdown', { path: 'spells.md', sourceTag: tag, edition: '2014', dryRun: false })).counts.imported, 1);
 const area = await cogm.ok('place_spell_area', { campaignId, mapId, spellName: 'Cinder Fan', anchorX: 300, anchorY: 300, towardX: 600, towardY: 300 });
 assert.deepEqual([area.shape, area.sizeFt, area.angle, area.element], ['cone', 30, 0, 'fire']);
 assert.ok((await cogm.ok('list_areas', { campaignId, mapId })).some((a: { id: string }) => a.id === area.areaId));

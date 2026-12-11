@@ -503,16 +503,16 @@
     -moz-osx-font-smoothing: grayscale;
   }
 
-  /* A very wide screen at 100 % (a 4K monitor) scales the page up: from
-     2200 px the root font grows 1 px per 180 px of width, 112.5 % at 2560,
-     and stops at 150 % (3640 px and up, 3840 included). Every rem size
+  /* A large monitor at 100 % (1920 px wide and up) scales the page up: 125 %
+     from 1920 px, then 1 px more per 180 px of width past 2200 px (137.5 % at
+     2560), stopping at 150 % (3640 px and up, 3840 included). Every rem size
      follows; the media queries do not, being in the browser's own rem, so
      the layouts switch at the same widths. A % of the browser's text size,
-     so a reader's larger default stays the floor. Below 2200 nothing
+     so a reader's larger default stays the floor. Below 1920 nothing
      changes. __tests__/wideScreenScale.test.ts holds the numbers. */
-  @media (min-width: 2200px) {
+  @media (min-width: 1920px) {
     html {
-      font-size: clamp(100%, calc(100% + (100vw - 2200px) / 180), 150%);
+      font-size: clamp(125%, calc(125% + (100vw - 2200px) / 180), 150%);
     }
   }
 
@@ -581,24 +581,76 @@
   }
 }
 
-/* On a very wide screen the sizes the components write in pixels
-   (text-[10px] and the like, about 190 places, and a sheet's 22 and 30 px
-   name and tiles) grow with the root font as the rem sizes do (the
-   wide-screen rule in the base layer), so the sheet keeps its hierarchy;
-   below 2200 px they stay as written. Outside any layer, so it wins over the class it names; the
-   coarse-pointer rule above for a form control is more specific and keeps
-   its 16 px. */
-@media (min-width: 2200px) {
-  [class~='text-[7px]'] { font-size: 0.4375rem; }
-  [class~='text-[8px]'] { font-size: 0.5rem; }
-  [class~='text-[9px]'] { font-size: 0.5625rem; }
-  [class~='text-[10px]'] { font-size: 0.625rem; }
-  [class~='text-[11px]'] { font-size: 0.6875rem; }
-  [class~='text-[17px]'] { font-size: 1.0625rem; }
-  [class~='text-[19px]'] { font-size: 1.1875rem; }
-  [class~='text-[22px]'] { font-size: 1.375rem; }
-  [class~='text-[30px]'] { font-size: 1.875rem; }
-  [class~='text-[34px]'] { font-size: 2.125rem; }
+/* On a large monitor the sizes the components write in pixels (text-[10px],
+   size-[18px], w-[340px] and the like) grow with the root font as the rem
+   sizes do (the wide-screen rule in the base layer), so the page scales as
+   one and the sheet keeps its hierarchy; below 1920 px they stay as written.
+   One rule per size, with and without a variant in front (lg:w-[560px]);
+   __tests__/wideScreenScale.test.ts fails when a size has none. Outside any
+   layer, so it wins over the class it names; the coarse-pointer rule above
+   for a form control is more specific and keeps its 16 px. */
+@media (min-width: 1920px) {
+  :is([class~='w-[2.5px]'], [class*=':w-[2.5px]']) { width: 0.15625rem; }
+  :is([class~='h-[3px]'], [class*=':h-[3px]']) { height: 0.1875rem; }
+  :is([class~='text-[7px]'], [class*=':text-[7px]']) { font-size: 0.4375rem; }
+  :is([class~='text-[9px]'], [class*=':text-[9px]']) { font-size: 0.5625rem; }
+  :is([class~='text-[10px]'], [class*=':text-[10px]']) { font-size: 0.625rem; }
+  :is([class~='text-[10.5px]'], [class*=':text-[10.5px]']) { font-size: 0.65625rem; }
+  :is([class~='text-[11px]'], [class*=':text-[11px]']) { font-size: 0.6875rem; }
+  :is([class~='text-[12.5px]'], [class*=':text-[12.5px]']) { font-size: 0.78125rem; }
+  :is([class~='h-[13px]'], [class*=':h-[13px]']) { height: 0.8125rem; }
+  :is([class~='text-[13px]'], [class*=':text-[13px]']) { font-size: 0.8125rem; }
+  :is([class~='w-[13px]'], [class*=':w-[13px]']) { width: 0.8125rem; }
+  :is([class~='text-[13.5px]'], [class*=':text-[13.5px]']) { font-size: 0.84375rem; }
+  :is([class~='size-[15px]'], [class*=':size-[15px]']) { width: 0.9375rem; height: 0.9375rem; }
+  :is([class~='text-[17px]'], [class*=':text-[17px]']) { font-size: 1.0625rem; }
+  :is([class~='h-[18px]'], [class*=':h-[18px]']) { height: 1.125rem; }
+  :is([class~='min-h-[18px]'], [class*=':min-h-[18px]']) { min-height: 1.125rem; }
+  :is([class~='size-[18px]'], [class*=':size-[18px]']) { width: 1.125rem; height: 1.125rem; }
+  :is([class~='w-[18px]'], [class*=':w-[18px]']) { width: 1.125rem; }
+  :is([class~='text-[19px]'], [class*=':text-[19px]']) { font-size: 1.1875rem; }
+  :is([class~='text-[21px]'], [class*=':text-[21px]']) { font-size: 1.3125rem; }
+  :is([class~='h-[22px]'], [class*=':h-[22px]']) { height: 1.375rem; }
+  :is([class~='size-[22px]'], [class*=':size-[22px]']) { width: 1.375rem; height: 1.375rem; }
+  :is([class~='text-[22px]'], [class*=':text-[22px]']) { font-size: 1.375rem; }
+  :is([class~='h-[26px]'], [class*=':h-[26px]']) { height: 1.625rem; }
+  :is([class~='h-[30px]'], [class*=':h-[30px]']) { height: 1.875rem; }
+  :is([class~='text-[30px]'], [class*=':text-[30px]']) { font-size: 1.875rem; }
+  :is([class~='w-[30px]'], [class*=':w-[30px]']) { width: 1.875rem; }
+  :is([class~='size-[34px]'], [class*=':size-[34px]']) { width: 2.125rem; height: 2.125rem; }
+  :is([class~='text-[34px]'], [class*=':text-[34px]']) { font-size: 2.125rem; }
+  :is([class~='h-[38px]'], [class*=':h-[38px]']) { height: 2.375rem; }
+  :is([class~='size-[38px]'], [class*=':size-[38px]']) { width: 2.375rem; height: 2.375rem; }
+  :is([class~='text-[40px]'], [class*=':text-[40px]']) { font-size: 2.5rem; }
+  :is([class~='size-[52px]'], [class*=':size-[52px]']) { width: 3.25rem; height: 3.25rem; }
+  :is([class~='h-[54px]'], [class*=':h-[54px]']) { height: 3.375rem; }
+  :is([class~='min-h-[60px]'], [class*=':min-h-[60px]']) { min-height: 3.75rem; }
+  :is([class~='h-[62px]'], [class*=':h-[62px]']) { height: 3.875rem; }
+  :is([class~='h-[70px]'], [class*=':h-[70px]']) { height: 4.375rem; }
+  :is([class~='h-[72px]'], [class*=':h-[72px]']) { height: 4.5rem; }
+  :is([class~='h-[76px]'], [class*=':h-[76px]']) { height: 4.75rem; }
+  :is([class~='w-[84px]'], [class*=':w-[84px]']) { width: 5.25rem; }
+  :is([class~='min-h-[88px]'], [class*=':min-h-[88px]']) { min-height: 5.5rem; }
+  :is([class~='w-[110px]'], [class*=':w-[110px]']) { width: 6.875rem; }
+  :is([class~='size-[120px]'], [class*=':size-[120px]']) { width: 7.5rem; height: 7.5rem; }
+  :is([class~='w-[132px]'], [class*=':w-[132px]']) { width: 8.25rem; }
+  :is([class~='min-h-[150px]'], [class*=':min-h-[150px]']) { min-height: 9.375rem; }
+  :is([class~='min-w-[160px]'], [class*=':min-w-[160px]']) { min-width: 10rem; }
+  :is([class~='h-[164px]'], [class*=':h-[164px]']) { height: 10.25rem; }
+  :is([class~='min-h-[168px]'], [class*=':min-h-[168px]']) { min-height: 10.5rem; }
+  :is([class~='max-w-[180px]'], [class*=':max-w-[180px]']) { max-width: 11.25rem; }
+  :is([class~='min-w-[180px]'], [class*=':min-w-[180px]']) { min-width: 11.25rem; }
+  :is([class~='min-w-[200px]'], [class*=':min-w-[200px]']) { min-width: 12.5rem; }
+  :is([class~='size-[200px]'], [class*=':size-[200px]']) { width: 12.5rem; height: 12.5rem; }
+  :is([class~='w-[216px]'], [class*=':w-[216px]']) { width: 13.5rem; }
+  :is([class~='max-w-[220px]'], [class*=':max-w-[220px]']) { max-width: 13.75rem; }
+  :is([class~='min-w-[280px]'], [class*=':min-w-[280px]']) { min-width: 17.5rem; }
+  :is([class~='w-[296px]'], [class*=':w-[296px]']) { width: 18.5rem; }
+  :is([class~='w-[340px]'], [class*=':w-[340px]']) { width: 21.25rem; }
+  :is([class~='w-[380px]'], [class*=':w-[380px]']) { width: 23.75rem; }
+  :is([class~='w-[560px]'], [class*=':w-[560px]']) { width: 35rem; }
+  :is([class~='max-w-[840px]'], [class*=':max-w-[840px]']) { max-width: 52.5rem; }
+  :is([class~='max-w-[1040px]'], [class*=':max-w-[1040px]']) { max-width: 65rem; }
 }
 
 /* The app's one select: drawn by us rather than the browser, 40 px with a
