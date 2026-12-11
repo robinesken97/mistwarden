@@ -83,7 +83,7 @@ function Tiles({ counts }: { counts: LibrarySourceCounts }) {
       {LIBRARY_KINDS.map((k) => (
         <span key={k} className={TILE}>
           <b className={cn('text-[0.9375rem] font-semibold tabular-nums', counts[k] === 0 ? 'text-ink-muted opacity-50' : 'text-ink')}>{counts[k] === 0 ? '–' : counts[k]}</b>
-          <span className="order-first whitespace-nowrap text-sm text-ink-muted min-[480px]:order-none min-[480px]:text-[12.5px]">{KIND_LABELS[k]}</span>
+          <span className="order-first whitespace-nowrap text-[12.5px] text-ink-muted min-[480px]:order-none">{KIND_LABELS[k]}</span>
         </span>
       ))}
     </div>
