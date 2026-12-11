@@ -37,12 +37,12 @@ const row = (over: Record<string, unknown>) => ({
 const OPTIONS = {
   species: [
     row({ id: 's1', name: 'Dwarf', data: { size: 'Medium', speed: 25, abilityBonuses: [], skills: [], languages: [], proficiencies: [], traits: [], subspecies: [] }, description: 'Stout and hardy.' }),
-    row({ id: 's2', name: 'Moss Folk', source: 'custom:vault', data: { size: 'Small', speed: 30, subspecies: [] }, description: null }),
+    row({ id: 's2', name: 'Moss Folk', source: 'custom:xyz', data: { size: 'Small', speed: 30, subspecies: [] }, description: null }),
   ],
   backgrounds: [row({ id: 'b1', name: 'Acolyte', data: { skills: ['Insight', 'Religion'], tools: [], languages: [], equipment: [] }, description: 'You served a temple.' })],
   feats: [
     row({ id: 'f1', name: 'Grappler', data: { prerequisite: 'Strength 13 or higher' }, description: 'You can hold a foe.' }),
-    row({ id: 'f2', name: 'Keen Mind', source: 'custom:tome', data: { abilityBonus: { value: 1, from: ['int'] } }, description: 'Your recall sharpens.' }),
+    row({ id: 'f2', name: 'Homebrew Feat', source: 'custom:abc', data: { abilityBonus: { value: 1, from: ['int'] } }, description: 'Your recall sharpens.' }),
     row({ id: 'f3', name: 'Lantern Lore', source: 'custom', campaignId: 'campaign-1', data: {}, description: 'Our own feat.' }),
   ],
 } as unknown as CharacterOptions;
@@ -100,9 +100,9 @@ describe('Library › Options', () => {
     expect(within(grappler).getByText('Feat')).toBeInTheDocument();
     expect(within(grappler).getByText('SRD')).toBeInTheDocument();
     expect(within(grappler).getByText('Strength 13 or higher')).toBeInTheDocument();
-    const keen = screen.getByRole('button', { name: /^Keen Mind/ });
+    const keen = screen.getByRole('button', { name: /^Homebrew Feat/ });
     expect(within(keen).getByText('Half-feat')).toBeInTheDocument();
-    expect(within(keen).getByText('TOME')).toBeInTheDocument();
+    expect(within(keen).getByText('ABC')).toBeInTheDocument();
     const own = screen.getByRole('button', { name: /^Lantern Lore/ });
     expect(within(own).getByText('Feat')).toBeInTheDocument();
     expect(within(own).getByText('Campaign')).toHaveClass('sr-only');
@@ -163,11 +163,11 @@ describe('Library › Options', () => {
   it('shows only the book’s row of a name an SRD row shares, until the Source filter says SRD', async () => {
     api.listCampaignCharacterOptions.mockResolvedValue({
       ...OPTIONS,
-      species: [row({ id: 'a', name: 'Dwarf' }), row({ id: 'b', name: 'Dwarf', source: 'custom:vault' }), row({ id: 'c', name: 'Elf' })],
+      species: [row({ id: 'a', name: 'Dwarf' }), row({ id: 'b', name: 'Dwarf', source: 'custom:xyz' }), row({ id: 'c', name: 'Elf' })],
     });
     renderLibrary();
     expect(await screen.findAllByRole('button', { name: /^Dwarf/ })).toHaveLength(1);
-    expect(screen.getByRole('button', { name: /^Dwarf.*VAULT/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Dwarf.*XYZ/ })).toBeInTheDocument();
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Source' }), 'srd');
     expect(screen.getAllByRole('button', { name: /^(Dwarf|Elf)/ })).toHaveLength(2);
     expect(api.listCampaignCharacterOptions).toHaveBeenCalledWith('campaign-1', true);
@@ -188,14 +188,14 @@ describe('Library › Options', () => {
     await screen.findByRole('button', { name: /^Grappler/ });
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Type' }), 'half');
     expect(screen.queryByRole('button', { name: /^Grappler/ })).toBeNull();
-    expect(screen.getByRole('button', { name: /^Keen Mind/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Homebrew Feat/ })).toBeInTheDocument();
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Type' }), '');
 
     const source = screen.getByRole('combobox', { name: 'Source' });
-    expect(entries(source)).toEqual(['All sources', 'Campaign', 'SRD 5.1', 'Imported/All imported', 'Imported/TOME']);
+    expect(entries(source)).toEqual(['All sources', 'Campaign', 'SRD 5.1', 'Imported/All imported', 'Imported/ABC']);
     await userEvent.selectOptions(source, 'srd');
     expect(screen.getByRole('button', { name: /^Grappler/ })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^Keen Mind/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Homebrew Feat/ })).toBeNull();
     await userEvent.selectOptions(source, '');
 
     await userEvent.type(screen.getByRole('searchbox', { name: 'Search feats' }), 'lantern');

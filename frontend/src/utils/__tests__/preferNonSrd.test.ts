@@ -4,7 +4,7 @@ import { preferNonSrd } from '../preferNonSrd';
 
 const rows = [
   { id: 1, name: 'Alpha', source: 'srd' },
-  { id: 2, name: 'alpha', source: 'custom:tome' },
+  { id: 2, name: 'alpha', source: 'custom:abc' },
   { id: 3, name: 'Beta', source: 'srd' },
   { id: 4, name: 'Gamma', source: 'custom' },
 ];
@@ -19,5 +19,22 @@ describe('preferNonSrd', () => {
   it('keeps two non-SRD rows of one name', () => {
     const two = [{ name: 'X', source: 'custom:a' }, { name: 'X', source: 'custom:b' }];
     expect(preferNonSrd(two, '')).toEqual(two);
+  });
+  it('shows the SRD row instead of a non-SRD row this reader may not read', () => {
+    const locked = [
+      { id: 1, name: 'Alpha', source: 'srd' },
+      { id: 2, name: 'Alpha', source: 'custom:abc', unreadable: true },
+      { id: 3, name: 'Delta', source: 'custom:abc', unreadable: true },
+    ];
+    expect(preferNonSrd(locked, '').map((r) => r.id)).toEqual([1, 3]);
+    expect(preferNonSrd(locked, 'custom:abc')).toEqual(locked);
+  });
+  it('keeps the readable non-SRD row when an unreadable one of the name sits beside it', () => {
+    const mixed = [
+      { id: 1, name: 'Alpha', source: 'srd' },
+      { id: 2, name: 'Alpha', source: 'custom:a', unreadable: true },
+      { id: 3, name: 'Alpha', source: 'custom' },
+    ];
+    expect(preferNonSrd(mixed, '').map((r) => r.id)).toEqual([3]);
   });
 });

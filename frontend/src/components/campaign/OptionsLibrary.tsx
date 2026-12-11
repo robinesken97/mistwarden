@@ -75,6 +75,8 @@ export interface OptionEntry {
   type: RowType | null;
   symbol: { src: string; ring: string };
   halfFeat?: boolean;
+  /** False where this reader may not read the row's text (an imported book's); it then yields to a readable SRD row of its name. */
+  readable: boolean;
   text: () => ReactNode;
 }
 
@@ -82,12 +84,12 @@ const list = (items: string[] | undefined) => (items ?? []).join(', ');
 const isHalfFeat = (f: FeatRow) => !!f.data.abilityBonus;
 
 /** Rows for a segment from what the routes sent. */
-export function optionEntries(segment: OptionSegment, options: CharacterOptions | undefined, classes: ClassListRow[] | undefined, campaignId: string): OptionEntry[] {
+export function optionEntries(segment: OptionSegment, options: CharacterOptions | undefined, classes: ClassListRow[] | undefined, campaignId: string, readsImported = true): OptionEntry[] {
   const kind = NOUNS[segment].kind;
   switch (segment) {
     case 'species':
       return (options?.species ?? []).map((r) => ({
-        id: r.id, name: r.name, from: r, type: null, symbol: optionSymbol(kind),
+        id: r.id, name: r.name, from: r, type: null, symbol: optionSymbol(kind), readable: r.description !== null,
         line: partsLine(r.data.size, r.data.speed ? `${r.data.speed} ft` : ''),
         text: () => <OptionText description={r.description} featureTexts={r.featureTexts} />,
       }));
@@ -96,7 +98,7 @@ export function optionEntries(segment: OptionSegment, options: CharacterOptions 
         const choices = r.data.skillChoices;
         const skills = list(r.data.skills) || (choices ? `${choices.count} ${choices.count === 1 ? 'skill' : 'skills'}` : '');
         return {
-          id: r.id, name: r.name, from: r, type: null, symbol: optionSymbol(kind), line: partsLine(skills),
+          id: r.id, name: r.name, from: r, type: null, symbol: optionSymbol(kind), readable: r.description !== null, line: partsLine(skills),
           text: () => <OptionText description={r.description} featureTexts={r.featureTexts} />,
         };
       });
@@ -104,19 +106,19 @@ export function optionEntries(segment: OptionSegment, options: CharacterOptions 
       return (options?.feats ?? []).map((r) => {
         const half = isHalfFeat(r);
         return {
-          id: r.id, name: r.name, from: r, type: featType(half), halfFeat: half, symbol: optionSymbol(kind, half), line: partsLine(r.data.prerequisite),
+          id: r.id, name: r.name, from: r, type: featType(half), halfFeat: half, readable: r.description !== null, symbol: optionSymbol(kind, half), line: partsLine(r.data.prerequisite),
           text: () => <OptionText description={r.description} featureTexts={r.featureTexts} />,
         };
       });
     case 'classes':
       return (classes ?? []).map((r) => ({
-        id: r.id, name: r.name, from: r, type: null, symbol: classSymbol(r),
+        id: r.id, name: r.name, from: r, type: null, symbol: classSymbol(r), readable: readsImported || !r.source.startsWith('custom:'),
         line: partsLine(`d${r.progression.hitDie} hit die`, r.progression.savingThrows.map((a) => a.charAt(0).toUpperCase() + a.slice(1, 3).toLowerCase()).join(' · '), CASTERS[r.progression.casterKind]),
         text: () => <ClassText campaignId={campaignId} row={r} />,
       }));
     case 'conditions':
       return FIFTH_EDITION_CONDITIONS.map((name) => ({
-        id: name, name, from: { source: 'srd', campaignId: null }, type: null, symbol: optionSymbol(kind),
+        id: name, name, from: { source: 'srd', campaignId: null }, type: null, symbol: optionSymbol(kind), readable: true,
         line: partsLine(CONDITION_TEXTS[name]?.summary),
         text: () => <Markdown>{CONDITION_TEXTS[name]?.text ?? ''}</Markdown>,
       }));
@@ -133,8 +135,11 @@ export default function OptionsLibrary({ isOpen, onClose }: { isOpen: boolean; o
 
 /** The library while it is open: only then does it ask the server for anything. */
 function OptionsLibraryContent() {
-  const { campaign } = useCampaign();
+  const { campaign, userRole } = useCampaign();
+  const { user } = useAuth();
   const campaignId = campaign?.id ?? null;
+  // As the server decides it: the GM, an administrator, or anyone where the GM lets players read imported texts.
+  const readsImported = userRole === 'GM' || user?.platformRole === 'ADMIN' || !!campaign?.playersReadImportedTexts;
   const id = useId();
   const [segment, setSegment] = useState<OptionSegment>('species');
   const [search, setSearch] = useState('');
@@ -159,12 +164,12 @@ function OptionsLibraryContent() {
   useEffect(() => { setSource(''); setTypeFilter(''); setOpenId(null); }, [segment]);
 
   const entries = useMemo(
-    () => optionEntries(segment, optionsQuery.data, classesQuery.data?.classes, campaignId ?? ''),
-    [segment, optionsQuery.data, classesQuery.data, campaignId],
+    () => optionEntries(segment, optionsQuery.data, classesQuery.data?.classes, campaignId ?? '', readsImported),
+    [segment, optionsQuery.data, classesQuery.data, campaignId, readsImported],
   );
   const shown = useMemo(() => {
     const wanted = search.trim().toLowerCase();
-    const keep = new Set(preferNonSrd(entries.map((e) => ({ id: e.id, name: e.name, source: e.from.source })), source).map((e) => e.id));
+    const keep = new Set(preferNonSrd(entries.map((e) => ({ id: e.id, name: e.name, source: e.from.source, unreadable: !e.readable })), source).map((e) => e.id));
     return entries.filter((e) =>
       keep.has(e.id) &&
       (!wanted || e.name.toLowerCase().includes(wanted))

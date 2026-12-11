@@ -161,12 +161,12 @@ describe('classSymbol', () => {
     });
   });
   it('keeps the generic symbol for an unknown name', () => {
-    for (const name of ['Artificer', 'Blood Hunter', '']) expect(classSymbol({ name }).src).toBe(generic);
+    for (const name of ['Homebrew Smith', 'Homebrew Tinker', '']) expect(classSymbol({ name }).src).toBe(generic);
   });
   it("prefers the row's own icon when it is a known key, and ignores an unknown one", () => {
     expect(classSymbol({ name: 'Wizard', icon: 'axe' }).src).toBe(classSymbol({ name: 'Barbarian' }).src);
-    expect(classSymbol({ name: 'Artificer', icon: 'gear' }).src).not.toBe(generic);
-    expect(classSymbol({ name: 'Artificer', icon: 'nope' }).src).toBe(generic);
+    expect(classSymbol({ name: 'Homebrew Smith', icon: 'gear' }).src).not.toBe(generic);
+    expect(classSymbol({ name: 'Homebrew Smith', icon: 'nope' }).src).toBe(generic);
     expect(classSymbol({ name: 'Wizard', icon: 'nope' }).src).toBe(classSymbol({ name: 'Wizard' }).src);
   });
 });
