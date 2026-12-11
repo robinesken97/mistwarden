@@ -56,7 +56,7 @@ const NOISE = /^\s*(?:<!--.*-->|-{3,}|\*{3,}|_{3,})\s*$/;
 const FIELD = /^\s*(?:[-*+]\s+)?\*\*([^*]+?)(?::\*\*|\*\*:)\s*(.*)$/;
 /** `**Name.** text`, `***Name.*** text`, `**_Name._** text`, `- **Name:** text`. */
 const TRAIT = /^\s*(?:[-*+]\s+)?\*{2,3}_?([^*_\n]+?)[.:]_?\*{2,3}[ \t]*(.*)$/;
-/** A scan's unbolded trait, a paragraph of its own: `Darkvision. text`, `Mask of the Wild. text`. */
+/** A scan's unbolded trait, a paragraph of its own: `Darkvision. text`, `Warm Hands. text`. */
 const PLAIN_TRAIT = /^([A-Z][A-Za-z'’-]*(?: (?:[A-Z][A-Za-z'’-]*|of|the|and|from|to|a|an|in|on|or|for|with|at|by)){0,5}(?: \([^)]{1,60}\))?)\.\s+(\S.*)$/;
 /** `- **Name:** text`, `- **Name** *(Prerequisite: …)*: text`, `- **Name.** text`. */
 const LIST_FEAT = /^\s*[-*+]\s+\*\*([^*]+?)[.:]?\*\*\s*(?:\*\(?Prerequisites?:\s*(.+?)\)?\*)?\s*:?\s*(.*)$/i;
@@ -218,7 +218,7 @@ const readSpecies: Reader = (lines, headings, end, ownEnd) => {
   for (const [i, h] of headings.entries()) {
     if (entries.some((e) => h.at < e.stop)) continue;
     // "Dwarf Traits" below "Dwarf", or after it at its level ("### Goblin", lore, "### Goblin Traits"), before
-    // the section above it ends; the traits heading names the species ("Racial Traits" below "Choosing a Race" does not).
+    // the section above it ends; the traits heading names the species ("Common Traits" below "Choosing a People" does not).
     const names = (o: Heading) => {
       const [a, b] = [o.text.replace(/\s+Traits$/i, '').toLowerCase(), h.text.toLowerCase()];
       return /\sTraits$/i.test(o.text) && (a.includes(b) || b.includes(a));
