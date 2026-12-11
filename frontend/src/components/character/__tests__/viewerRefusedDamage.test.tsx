@@ -41,7 +41,6 @@ beforeEach(() => {
 
 it("says why a 5E attack's damage does not roll, and sends nothing", async () => {
   open(fifthEditionCharacter({ attacks: [{ name: 'Longsword', attackBonus: 5, damageRoll: '1d8 slashing', damageType: '', range: 5, properties: [], notes: '' }] }));
-  fireEvent.click(screen.getByRole('tab', { name: 'Combat' }));
   fireEvent.click(screen.getByText('1d8 slashing'));
 
   await vi.waitFor(() => expect(showToast).toHaveBeenCalledWith(

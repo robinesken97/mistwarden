@@ -67,7 +67,7 @@ async function editorOn(tab?: string) {
 
 async function viewOn(tab?: string) {
   const view = render(<FifthEditionCharacterView character={sheet()} />);
-  if (tab) await userEvent.click(screen.getByRole('tab', { name: tab }));
+  if (tab) await userEvent.click(screen.getByRole('tab', { name: new RegExp(`^${tab}`) }));
   return view;
 }
 
@@ -231,34 +231,46 @@ describe('the 5E sheet on a phone', () => {
   // follow the width of the sheet or their box, not the screen's.
   it('puts the overview in one column, two once the sheet is 56 rem wide', async () => {
     await viewOn();
-    const grid = above(screen.getByRole('heading', { name: 'Saves & Senses' }), ['grid']);
+    const grid = above(screen.getByRole('heading', { name: 'All Skills' }), ['grid']);
     followsItsContainer(grid, '@min-[56rem]:grid-cols-2');
     expect(classes(grid)).not.toContain('grid-cols-2');
   });
 
-  it('lays the saving throws out as tiles, three to a row and six once their box has room', async () => {
+  it('puts each save under its ability, three abilities to a row and six once their box has room', async () => {
     await viewOn();
-    const tile = screen.getAllByTitle('Strength').find((e) => e.tagName === 'ABBR')!.parentElement!;
-    expect(classes(tile.parentElement)).toEqual(expect.arrayContaining(['grid', 'grid-cols-3']));
-    followsItsContainer(tile.parentElement!, '@min-[32rem]:grid-cols-6');
-    expect(classes(tile)).toContain('pointer-coarse:min-h-11');
+    const column = screen.getByText('STR').closest('.flex-col.gap-2\\.5')!;
+    const save = screen.getByRole('group', { name: /^Strength Save/ });
+    expect(column).toContainElement(save);
+    expect(classes(column.parentElement)).toEqual(expect.arrayContaining(['grid', 'grid-cols-3']));
+    followsItsContainer(column.parentElement!, '@min-[34rem]:grid-cols-6');
+    expect(classes(save)).toContain('pointer-coarse:min-h-11');
   });
 
-  it('keeps the attack table\'s columns apart: the weapon wraps, the rest are fixed', async () => {
-    await viewOn();
-    const weapon = screen.getByText('Spear').closest('td')!;
-    expect(classes(weapon)).toContain('wrap-break-word');
-    const cols = [...weapon.closest('table')!.querySelectorAll('col')];
-    expect(cols).toHaveLength(5);
-    for (const col of cols.slice(1)) followsItsContainer(col, classes(col).find((c) => c.startsWith('@md:w-'))!);
+  it('writes the attacks as prose, which wraps, its rolls as chips that wrap under it', async () => {
+    render(<FifthEditionCharacterView character={sheet()} onRoll={vi.fn()} />);
+    const chips = screen.getByRole('button', { name: 'To hit +4' }).parentElement!;
+    expect(classes(chips)).toEqual(expect.arrayContaining(['flex', 'flex-wrap']));
+    expect(classes(screen.getByRole('button', { name: 'To hit +4' }))).toContain('pointer-coarse:min-h-11');
   });
 
-  it('puts the numbers under the name three to a row, all in one once the header box has room', async () => {
+  it('puts Hit Points on a row of its own, the other tiles three and two to a row, all in one once the sheet has room', async () => {
     await viewOn();
-    const tiles = above(screen.getByText('Armor Class'), ['grid']);
+    const hp = screen.getByText('Hit Points').parentElement!;
+    const tiles = hp.parentElement!;
     expect(classes(tiles)).toContain('grid-cols-6');
-    followsItsContainer(tiles, '@min-[37rem]:[&>*]:col-span-1');
-    expect(classes(tiles).some((c) => /^@min-\[37rem\]:grid-cols-[1-6]$/.test(c))).toBe(true);
+    followsItsContainer(tiles, '@min-[45rem]:grid-cols-7');
+    expect(classes(hp)).toEqual(expect.arrayContaining(['order-first', 'col-span-6', '@min-[45rem]:col-span-2']));
+    const spans = ['Armor Class', 'Speed', 'Initiative', 'Proficiency', 'Hit Dice'].map((label) => classes(screen.getByText(label).closest('div.min-h-24, button.min-h-24')).find((c) => /^col-span-\d$/.test(c)));
+    expect(spans).toEqual(['col-span-2', 'col-span-2', 'col-span-2', 'col-span-3', 'col-span-3']);
+  });
+
+  it('puts the death saves label on a line of its own on a phone, the two counts side by side under it, one centred row once there is room', async () => {
+    await viewOn();
+    const label = screen.getByRole('heading', { name: 'Death Saves' });
+    const row = label.parentElement!;
+    expect(classes(row)).toEqual(expect.arrayContaining(['grid', 'grid-cols-2', 'min-h-11', 'justify-items-center']));
+    expect(classes(label)).toContain('col-span-2');
+    followsItsContainer(row, '@min-[34rem]:flex');
   });
 
   it('keeps every container query off the root, which holds the fixed roll menu', async () => {
@@ -266,34 +278,39 @@ describe('the 5E sheet on a phone', () => {
     expect(classes(container.querySelector('[data-sheet-root]'))).not.toContain('@container');
   });
 
-  it('gives a skill row 44 px on a touch screen', async () => {
+  it('lists the skills in one column, two once their box has room, a row 44 px on a touch screen', async () => {
     await viewOn();
     const row = screen.getByText('Acrobatics').parentElement!;
-    expect(classes(row)).toEqual(expect.arrayContaining(['py-0.5', 'pointer-coarse:min-h-11']));
+    expect(classes(row)).toContain('pointer-coarse:min-h-11');
+    followsItsContainer(row.parentElement!, '@min-[28rem]:columns-2');
+    expect(classes(row.parentElement)).toContain('columns-1');
   });
 
-  it('shows the ability scores three to a row, six from sm up', async () => {
-    await viewOn();
-    expect(classes(above(screen.getByText('STR'), ['grid']))).toEqual(expect.arrayContaining(['grid-cols-3', 'sm:grid-cols-6']));
-  });
-
-  it('stacks the spellcasting ability, save DC and attack, side by side from sm up', async () => {
+  it('puts the spell save DC and attack side by side, and a spell row\'s cost and tags in its opened part on a phone', async () => {
     await viewOn('Spells');
-    columns(above(screen.getByText('Spellcasting Ability'), ['grid']), 'grid-cols-1', 'sm:grid-cols-3');
+    const tiles = above(screen.getByText('Spell Save DC'), ['grid']);
+    expect(classes(tiles)).toContain('grid-cols-2');
+    // Two tiles fill the row at every width: no four-column grid that would leave half of it empty.
+    expect(classes(tiles).some((c) => c.includes('grid-cols-4'))).toBe(false);
+    expect(tiles.children).toHaveLength(2);
+    const row = screen.getByText('Shield').closest('li')!.firstElementChild!;
+    expect(classes(row)).toContain('grid-cols-[2.5rem_minmax(0,1fr)_var(--chev)]');
+    expect(classes(row).some((c) => c.startsWith('@min-[40rem]:grid-cols-['))).toBe(true);
   });
 
-  it('wraps a level\'s slot marks', async () => {
+  it("wraps a level's slot marks", async () => {
     const { container } = await viewOn('Spells');
     const marks = container.querySelector('[data-slot]')!.parentElement;
-    expect(classes(marks)).toEqual(expect.arrayContaining(['flex', 'flex-wrap', 'gap-1']));
-    expect(classes(marks)).not.toContain('space-x-1');
-    // At every width: up to 20 marks ran out of their column on a desktop too.
-    expect(classes(marks)).not.toContain('sm:flex-nowrap');
+    expect(classes(marks)).toEqual(expect.arrayContaining(['flex-wrap']));
   });
 
-  it('lists the coins three to a row, five from sm up, and wraps the total weight under the heading', async () => {
-    await viewOn('Inventory');
-    columns(above(screen.getByText('PP'), ['grid']), 'grid-cols-3', 'sm:grid-cols-5');
-    expect(classes(screen.getByRole('heading', { name: 'Equipment & Items' }).parentElement)).toEqual(expect.arrayContaining(['flex', 'flex-wrap', 'sm:flex-nowrap']));
+  it('lists the coins five to a row, and an item row with its count as a second line on a phone', async () => {
+    await viewOn();
+    expect(classes(above(screen.getByText('PP'), ['grid']))).toContain('grid-cols-5');
+    const count = screen.getByText(/^×1/);
+    // A grey line under the name at every width, no column of its own.
+    expect(classes(count)).toEqual(expect.arrayContaining(['block', 'text-ink-secondary']));
+    expect(classes(count).some((c) => c.startsWith('@min-[30rem]:col-start'))).toBe(false);
+    followsItsContainer(count.parentElement!.parentElement!, '@min-[30rem]:grid-cols-[2.5rem_minmax(0,1fr)_1px_9.5rem_var(--chev)]');
   });
 });

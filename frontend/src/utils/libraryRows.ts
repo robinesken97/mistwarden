@@ -81,7 +81,7 @@ export function withLibrarySpell(spells: readonly FifthEditionSpell[], spell: Sp
 /** The row with the library's fields copied again; prepared stays the player's. */
 export const appliedSpell = (row: FifthEditionSpell, spell: SpellSummary): FifthEditionSpell => ({ ...row, ...spellFields(spell) });
 
-export const linkedSpell = (spells: readonly SpellSummary[], row: FifthEditionSpell): SpellSummary | null =>
+export const linkedSpell = (spells: readonly SpellSummary[], row: Pick<FifthEditionSpell, 'librarySpellId'>): SpellSummary | null =>
   (row.librarySpellId ? spells.find((s) => s.id === row.librarySpellId) ?? null : null);
 
 /**

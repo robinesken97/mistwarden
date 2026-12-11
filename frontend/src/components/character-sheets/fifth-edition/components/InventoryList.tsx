@@ -1,17 +1,25 @@
 /**
  * InventoryList Component
  *
- * Displays character inventory items and currency.
- * Updated: Added attunement slots tracker and better attunement display
+ * The sheet's Inventory section: attunement and weight against what the
+ * character can carry, the five coins, then the items, Equipped first and
+ * the Backpack after, drawn as the Library draws its rows (symbol, bold name,
+ * grey line below). An item linked to the Item Library takes its symbol and
+ * line from there; one typed by hand shows its notes. Each row opens below
+ * itself: value, notes, and what the library says of it.
  */
 
-import React from 'react';
-import { Package, Coins, Star } from 'lucide-react';
-
+import React, { useState } from 'react';
+import { ChevronDown } from 'lucide-react';
 import type { FifthEditionInventoryItem as InventoryItem, FifthEditionCurrency as Currency } from '@/types/game-systems';
+import type { ItemSummary } from '@/types/items';
 import { carryingCapacity } from '@/utils/rules/fifthEdition';
-import { SHEET_BOX, SHEET_BOX_HEADING, SHEET_BOX_TITLE } from '../sheetStyle';
-import { LinkedItem } from './LibraryLink';
+import { itemSummary, libraryChanged } from '@/utils/libraryRows';
+import { itemSymbol } from '@/utils/libraryRowContent';
+import { SymbolDisc } from '@/components/campaign/TokenSymbol';
+import { cn } from '@/utils/cn';
+import { ItemDetails, LibraryChangedNotice, useLinkedItems } from './LibraryLink';
+import { ROW_EXPAND, ROW_META, ROW_NAME, ROW_PILL, SECTION_HEADING, SECTION_NOTE, CAP } from '../sheetStyle';
 
 interface InventoryListProps {
   inventory?: InventoryItem[];
@@ -22,168 +30,147 @@ interface InventoryListProps {
   campaignId?: string | null;
 }
 
-/**
- * CurrencyDisplay - Shows character's money
- */
-const CurrencyDisplay: React.FC<{ currency: Currency }> = ({ currency }) => {
-  const coins = [
-    { label: 'PP', value: currency.pp },
-    { label: 'GP', value: currency.gp },
-    { label: 'EP', value: currency.ep },
-    { label: 'SP', value: currency.sp },
-    { label: 'CP', value: currency.cp },
-  ];
+const MAX_ATTUNEMENT = 3;
 
-  return (
-    <div className={SHEET_BOX}>
-      <h4 className={SHEET_BOX_HEADING}>
-        <span className="flex items-center gap-2"><Coins className="w-5 h-5" aria-hidden="true" />Currency</span>
-      </h4>
-      <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
-        {coins.map(({ label, value }) => (
-          <div key={label} className="text-center">
-            <div className="text-xs text-ink-muted mb-1">{label}</div>
-            <div className="text-lg font-bold text-ink">{value}</div>
-          </div>
-        ))}
+const COINS: Array<{ key: keyof Currency; label: string; name: string; disc: string; tile?: string }> = [
+  { key: 'pp', label: 'PP', name: 'platinum', disc: 'bg-[#e3e1ea]' },
+  { key: 'gp', label: 'GP', name: 'gold', disc: 'bg-[#e0b469]', tile: 'border-[#e0b469]/55' },
+  { key: 'ep', label: 'EP', name: 'electrum', disc: 'bg-[#9fc3d8]' },
+  { key: 'sp', label: 'SP', name: 'silver', disc: 'bg-[#c9c9d1]' },
+  { key: 'cp', label: 'CP', name: 'copper', disc: 'bg-[#c98a5a]' },
+];
+
+/** Pounds as written on a sheet: "4", "2.5". */
+const pounds = (lb: number) => `${Math.round(lb * 10) / 10}`;
+
+const Coins: React.FC<{ currency: Currency }> = ({ currency }) => (
+  <div className="mb-1.5 grid grid-cols-5 gap-2">
+    {COINS.map(({ key, label, name, disc, tile }) => (
+      <div key={key} className={cn('flex h-18 min-w-0 flex-col items-center justify-center gap-[3px] rounded-xl border border-ink/8 bg-ink/5 px-1 py-1.5', tile)}>
+        <span aria-hidden="true" className={cn('grid size-6 place-items-center rounded-full text-[9.5px] font-bold text-[#1c1c20] shadow-[inset_0_-2px_0_rgb(0_0_0/0.25)]', disc)}>{label}</span>
+        <b className="text-[17px] leading-none text-ink tabular-nums">{currency[key] ?? 0}</b>
+        <span className="text-[11.5px] leading-[1.15] text-ink-secondary">{name}</span>
       </div>
-    </div>
-  );
-};
+    ))}
+  </div>
+);
 
 /**
- * InventoryItem Row
+ * One item: symbol | name over its grey lines (the library's line, then
+ * "×qty · weight") | the status and action slots | open. Under 30 rem the two
+ * slots stack in one 96 px column, the status above the action. Every column
+ * has the same width in every row, so the short separators line up.
  */
-const InventoryItemRow: React.FC<{ item: InventoryItem; campaignId?: string | null }> = ({ item, campaignId }) => {
-  return (
-    <div className="flex items-center justify-between p-2 hover:bg-ink/5 rounded-sm border-b border-ink/10 last:border-0">
-      <div className="flex-1">
-        <div className="flex items-center space-x-2">
-          <Package className="w-4 h-4 text-ink-muted" />
-          <div>
-            <div className="flex items-center flex-wrap gap-2">
-              <span className="font-medium text-ink">{item.name}</span>
-              {item.equipped && (
-                <span className="px-1.5 py-0.5 text-xs bg-success/15 text-success-ink rounded-sm border border-success/30">
-                  Equipped
-                </span>
-              )}
-              {item.attuned && (
-                <span className="px-1.5 py-0.5 text-xs bg-spirit/15 text-spirit-ink rounded-sm border border-spirit/30 flex items-center gap-1">
-                  <Star className="w-3 h-3" />
-                  Attuned
-                </span>
-              )}
-              {item.requiresAttunement && !item.attuned && (
-                <span className="px-1.5 py-0.5 text-xs bg-warning/15 text-warning-ink rounded-sm border border-warning/30">
-                  Requires Attunement
-                </span>
-              )}
-            </div>
-            {item.notes && (
-              <div className="text-xs text-ink-muted mt-1">{item.notes}</div>
-            )}
-            {campaignId && item.libraryItemId && <LinkedItem campaignId={campaignId} row={item} />}
-          </div>
-        </div>
-      </div>
-      <div className="flex items-center space-x-4 text-sm text-ink-secondary">
-        <div className="text-right">
-          <div className="text-xs text-ink-muted">Qty</div>
-          <div>{item.quantity ?? '—'}</div>
-        </div>
-        <div className="text-right">
-          <div className="text-xs text-ink-muted">Wt</div>
-          <div>{item.weight != null ? `${item.weight} lb` : '—'}</div>
-        </div>
-        <div className="text-right">
-          <div className="text-xs text-ink-muted">Value</div>
-          <div>{item.value != null ? `${item.value} gp` : '—'}</div>
-        </div>
-      </div>
-    </div>
-  );
-};
-
-/**
- * InventoryList - Displays inventory and currency
- */
-export const InventoryList: React.FC<InventoryListProps> = ({ inventory, currency, strengthScore, campaignId }) => {
-  // The schema lets an item go without either: one with no weight weighs
-  // nothing, and one with no quantity is one item.
-  const totalWeight = inventory?.reduce((sum, item) => sum + (item.weight ?? 0) * (item.quantity ?? 1), 0) ?? 0;
-
-  // Calculate attunement slots (5E max: 3 attuned items)
-  const attunedItems = inventory?.filter(item => item.attuned) || [];
-  const attunedCount = attunedItems.length;
-  const maxAttunement = 3;
+const ItemRow: React.FC<{ item: InventoryItem; linked: ItemSummary | null; campaignId?: string | null }> = ({ item, linked, campaignId }) => {
+  const [open, setOpen] = useState(false);
+  const symbol = linked ? itemSymbol(linked.kind, linked.rarity) : itemSymbol('', null);
+  const line = (linked && itemSummary(linked)) || item.notes;
+  const quantity = item.quantity ?? 1;
+  const weight = item.weight != null ? `${pounds(item.weight * quantity)} lb` : null;
+  const details = [
+    item.value != null ? `Value ${item.value} gp` : null,
+    item.requiresAttunement && !item.attuned ? 'Requires attunement' : null,
+    linked && item.notes ? item.notes : null,
+  ].filter(Boolean);
+  const changed = !!linked && libraryChanged(item, linked);
+  const opens = details.length > 0 || !!linked;
+  const status = item.attuned ? 'Attuned' : item.equipped ? 'Equipped' : null;
 
   return (
-    <div className="space-y-4">
-      {/* Currency */}
-      {currency && <CurrencyDisplay currency={currency} />}
-
-      {/* Attunement Slots Tracker */}
-      {inventory && inventory.some(item => item.requiresAttunement || item.attuned) && (
-        <div className={SHEET_BOX}>
-          <div className={SHEET_BOX_HEADING}>
-            <h4 className="flex items-center gap-2">
-              <Star className="w-5 h-5" aria-hidden="true" />
-              Attunement Slots
-            </h4>
-            <span className={`text-lg font-bold ${attunedCount >= maxAttunement ? 'text-danger-ink' : 'text-spirit-ink'}`}>
-              {attunedCount} / {maxAttunement}
-            </span>
-          </div>
-          <div className="flex space-x-2">
-            {Array.from({ length: maxAttunement }).map((_, idx) => (
-              <div
-                key={idx}
-                className={`flex-1 h-2 rounded-full ${
-                  idx < attunedCount
-                    ? 'bg-spirit'
-                    : 'bg-ink/15'
-                }`}
-              />
-            ))}
-          </div>
-          {attunedItems.length > 0 && (
-            <div className="mt-3 text-xs text-spirit-ink">
-              <span className="font-medium">Attuned to:</span>{' '}
-              {attunedItems.map(item => item.name).join(', ')}
-            </div>
-          )}
+    <li className="border-t border-ink/8">
+      {/* --chev: the open button's column, 32 px with a mouse, 44 px on a touch screen. */}
+      <div className="grid min-h-16 grid-cols-[2.5rem_minmax(0,1fr)_1px_6rem_var(--chev)] items-center gap-x-3 py-2 [--chev:2rem] pointer-coarse:[--chev:2.75rem] @min-[30rem]:grid-cols-[2.5rem_minmax(0,1fr)_1px_9.5rem_var(--chev)]">
+        <SymbolDisc {...symbol} className="size-10" />
+        <span className="min-w-0">
+          <span className={cn(ROW_NAME, 'block', linked?.rarity && 'italic')}>{item.name}</span>
+          {line && <span className={cn(ROW_META, 'block')}>{line}</span>}
+          <span className={cn(ROW_META, 'block', line && 'mt-1')}>×{quantity}{weight ? ` · ${weight}` : ''}</span>
+        </span>
+        <span aria-hidden="true" className="h-7 w-px justify-self-center bg-ink/15" />
+        {/* Two fixed slots, so statuses line up in one column and actions in the next: the status (84 px), the
+            item's action (62 px). On a phone one 96 px column, the status above the action, an empty slot dropped. */}
+        <span data-item-slots className="grid grid-cols-1 gap-1.5 @min-[30rem]:grid-cols-[5.25rem_3.875rem]">
+          {/* One state: an attuned item is worn. */}
+          {status ? <span className={cn(ROW_PILL, 'w-full')}><span className={CAP}>{status}</span></span> : <span aria-hidden="true" className="hidden @min-[30rem]:block" />}
+          {/* shortcut: no item actions in slice 1, so the slot stays empty; slice 2a puts its 62 × 28 px button here. */}
+          <span aria-hidden="true" className="hidden @min-[30rem]:block" />
+        </span>
+        {opens && (
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-label={`Details of ${item.name}`}
+            onClick={() => setOpen(!open)}
+            className={cn(ROW_EXPAND, open && 'bg-ink/10')}
+          >
+            <ChevronDown className={cn('size-4 transition-transform', open && 'rotate-180')} aria-hidden="true" />
+          </button>
+        )}
+      </div>
+      {open && (
+        <div className="mb-3 space-y-1.5 rounded-xl border border-(--sheet-accent)/40 bg-(--sheet-accent-bg) px-3.5 py-3 text-sm text-ink">
+          {details.length > 0 && <p className="text-ink-secondary">{details.join(' · ')}</p>}
+          {changed && <LibraryChangedNotice name={item.name} />}
+          {linked && <ItemDetails campaignId={campaignId ?? null} item={linked} />}
         </div>
       )}
-
-      {/* Inventory Items */}
-      <div className={SHEET_BOX}>
-        <div className="mb-2.5 border-b-2 border-(--sheet-accent) pb-1">
-          <div className="flex flex-wrap items-center justify-between gap-x-4 sm:flex-nowrap">
-            <h4 className={SHEET_BOX_TITLE}>Equipment & Items</h4>
-            <span className="font-body text-sm text-ink-secondary">
-              Total Weight: <span className="font-semibold">{totalWeight.toFixed(1)} lb</span>
-            </span>
-          </div>
-          {strengthScore != null && (
-            <div className="mt-1 text-right text-xs text-ink-secondary">
-              Carrying capacity: {carryingCapacity(strengthScore).carry} lb (push, drag or lift{' '}
-              {carryingCapacity(strengthScore).pushDragLift} lb)
-            </div>
-          )}
-        </div>
-        <div className="divide-y divide-ink/10">
-          {inventory && inventory.length > 0 ? (
-            inventory.map((item, index) => (
-              <InventoryItemRow key={index} item={item} campaignId={campaignId} />
-            ))
-          ) : (
-            <div className="p-8 text-center text-ink-muted">
-              No items in inventory
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
+    </li>
   );
+};
+
+const GROUP_LABEL = 'font-body pt-3 pb-1.5 text-xs tracking-[.08em] text-ink-secondary uppercase';
+
+const InventoryBody: React.FC<InventoryListProps & { rows: InventoryItem[]; linked: (ItemSummary | null)[] }> = ({ rows, linked, currency, strengthScore, campaignId }) => {
+  // The schema lets an item go without either: one with no weight weighs
+  // nothing, and one with no quantity is one item.
+  const totalWeight = rows.reduce((sum, item) => sum + (item.weight ?? 0) * (item.quantity ?? 1), 0);
+  const attuned = rows.filter((item) => item.attuned).length;
+  const capacity = strengthScore != null ? carryingCapacity(strengthScore) : null;
+  const shown = rows.map((item, index) => ({ item, linked: linked[index] }));
+  const groups = [
+    { label: 'Equipped', entries: shown.filter(({ item }) => item.equipped) },
+    { label: 'Backpack', entries: shown.filter(({ item }) => !item.equipped) },
+  ].filter((group) => group.entries.length > 0);
+
+  return (
+    <section>
+      <h3 className={SECTION_HEADING}>
+        <span>Inventory</span>
+        <span className={SECTION_NOTE} title={capacity ? `Push, drag or lift ${capacity.pushDragLift} lb` : undefined}>
+          attuned {attuned} / {MAX_ATTUNEMENT} · {pounds(totalWeight)}{capacity ? ` / ${capacity.carry}` : ''} lb
+        </span>
+      </h3>
+      {currency && <Coins currency={currency} />}
+      {groups.length === 0 ? (
+        <p className="py-4 text-center text-ink-muted">No items</p>
+      ) : (
+        // The rows' columns follow the section's width, not the screen's.
+        <div className="@container">
+          {groups.map((group) => (
+            <div key={group.label}>
+              <h4 className={GROUP_LABEL}>{group.label}</h4>
+              <ul>
+                {group.entries.map(({ item, linked: link }, index) => (
+                  <ItemRow key={index} item={item} linked={link} campaignId={campaignId} />
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+};
+
+/** Reads the links only where there are some, so a sheet without a campaign never asks the server. */
+const LinkedInventory: React.FC<InventoryListProps & { campaignId: string; rows: InventoryItem[] }> = (props) => {
+  const { linked } = useLinkedItems(props.campaignId, props.rows);
+  return <InventoryBody {...props} linked={linked} />;
+};
+
+export const InventoryList: React.FC<InventoryListProps> = (props) => {
+  const rows = props.inventory ?? [];
+  return props.campaignId && rows.some((row) => row.libraryItemId || row.libraryAppliedId)
+    ? <LinkedInventory {...props} campaignId={props.campaignId} rows={rows} />
+    : <InventoryBody {...props} rows={rows} linked={rows.map(() => null)} />;
 };

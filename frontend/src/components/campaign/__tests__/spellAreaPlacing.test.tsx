@@ -105,6 +105,16 @@ describe('Place area on a sheet', () => {
     expect((placed.mock.calls[0][0] as CustomEvent<SpellAoE>).detail).toMatchObject({ spellId: 'srd-ball', config: { shape: 'sphere', sizeFt: 20 } });
   });
 
+  it('places a linked spell the list leaves out, from the spell the sheet read by its id', async () => {
+    const placed = vi.fn();
+    window.addEventListener(PLACE_SPELL_AREA_EVENT, placed);
+    const outOfBook = spell({ id: 'filtered', name: 'Hail Ring', area: { shape: 'sphere', sizeFt: 15 }, element: 'cold' });
+    wrap(<PlaceSpellArea name="Hail Ring" spellId="filtered" resolved={outOfBook} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Place area of Hail Ring' }));
+    window.removeEventListener(PLACE_SPELL_AREA_EVENT, placed);
+    expect((placed.mock.calls[0][0] as CustomEvent<SpellAoE>).detail).toMatchObject({ spellId: 'filtered', config: { shape: 'sphere', sizeFt: 15 } });
+  });
+
   it('is not shown for a spell without an area, nor one the library does not know', async () => {
     // Fireball's button says the list has arrived.
     wrap(<><PlaceSpellArea name="Magic Missile" /><PlaceSpellArea name="Eldritch Whisper" /><PlaceSpellArea name="Fireball" /></>);

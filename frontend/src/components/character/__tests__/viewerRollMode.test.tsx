@@ -65,11 +65,10 @@ describe('Roll mode on a 5E sheet', () => {
     open(mine(fifthEditionCharacter({ attacks: [spear] })));
 
     choose('Advantage');
-    fireEvent.click(screen.getByText('Dex'));
+    fireEvent.click(screen.getByRole('button', { name: /^Dexterity Save/ }));
     fireEvent.click(screen.getByText('Stealth'));
     fireEvent.click(screen.getByText('STR'));
-    fireEvent.click(screen.getByRole('tab', { name: 'Combat' }));
-    fireEvent.click(screen.getByText('Spear'));
+    fireEvent.click(screen.getByRole('button', { name: 'To hit +4' }));
 
     expect(rolled()).toEqual([
       ['2d20kh1+0', 'Dexterity Save (Advantage)'],
@@ -83,10 +82,10 @@ describe('Roll mode on a 5E sheet', () => {
     open(mine(fifthEditionCharacter()));
 
     choose('Disadvantage');
-    fireEvent.click(screen.getByText('Dex'));
-    fireEvent.click(screen.getByText('Dex'));
+    fireEvent.click(screen.getByRole('button', { name: /^Dexterity Save/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Dexterity Save/ }));
     choose('Normal');
-    fireEvent.click(screen.getByText('Dex'));
+    fireEvent.click(screen.getByRole('button', { name: /^Dexterity Save/ }));
 
     expect(rolled()).toEqual([
       ['2d20kl1+0', 'Dexterity Save (Disadvantage)'],
@@ -99,7 +98,6 @@ describe('Roll mode on a 5E sheet', () => {
     open(mine(fifthEditionCharacter({ attacks: [spear] })));
 
     choose('Advantage');
-    fireEvent.click(screen.getByRole('tab', { name: 'Combat' }));
     fireEvent.click(screen.getByTitle('Click to roll damage: 1d6+2'));
     fireEvent.click(screen.getByTitle(/^Spend one hit die/));
 
@@ -125,7 +123,7 @@ describe('Roll mode on a 5E sheet', () => {
     open(mine(fifthEditionCharacter()));
 
     choose('Advantage');
-    fireEvent.contextMenu(screen.getByText('Dex'), { clientX: 40, clientY: 40 });
+    fireEvent.contextMenu(screen.getByRole('button', { name: /^Dexterity Save/ }), { clientX: 40, clientY: 40 });
     fireEvent.click(screen.getByRole('menuitem', { name: 'Normal' }));
 
     expect(rolled()).toEqual([['1d20+0', 'Dexterity Save']]);
@@ -163,17 +161,17 @@ describe('where Roll mode sits in the header', () => {
   });
 
   // The 5E sheet names itself, so its dialog has no title bar: the close
-  // button is in the dialog's corner and the bar holds Roll mode alone, clear of it.
-  it('on a 5E sheet shares the strip above the sheet with the close button, before it', () => {
+  // button sits in a slim strip above the sheet, and Roll mode is in the
+  // sheet's own header, under its buttons, where the rolls are.
+  it("on a 5E sheet sits in the sheet's header, under its buttons, the close button alone above", () => {
     open(mine(fifthEditionCharacter()));
 
     const close = screen.getByRole('button', { name: 'Close dialog' });
     const group = rollMode()!;
-    const strip = close.closest('[data-sheet-shell="header"]')!;
-    // In the strip, not laid over the scrolling sheet.
-    expect(strip).toContainElement(group);
+    expect(close.closest('[data-sheet-shell="header"]')).not.toContainElement(group);
+    expect(group.closest('[data-sheet-header]')).not.toBeNull();
+    expect(screen.getByRole('button', { name: 'Long rest' }).compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(close.className.split(/\s+/)).not.toContain('absolute');
-    expect(group.compareDocumentPosition(close) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Close' })).toBeNull();
   });
 });
@@ -229,5 +227,30 @@ describe('where Roll mode is not offered', () => {
 
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     expect(rollMode()).toBeNull();
+  });
+});
+
+describe('the dialog around a sheet', () => {
+  // The 5E sheet's own 1100 px window; every other system keeps the frame's max-w-6xl.
+  it('is 1100 px wide for the 5E sheet alone', () => {
+    const fifth = open(mine(fifthEditionCharacter()));
+    expect(screen.getByRole('dialog').className).toContain('max-w-[1100px]');
+    expect(screen.getByRole('dialog').className).not.toContain('max-w-6xl');
+    fifth.unmount();
+    for (const other of [fantasyD20Character(), horrorD100Character()]) {
+      const view = open(mine(other));
+      expect(screen.getByRole('dialog').className).toContain('max-w-6xl');
+      expect(screen.getByRole('dialog').className).not.toContain('1100');
+      view.unmount();
+    }
+  });
+
+  // The 5E dialog has no title bar; its screen-reader title still names it.
+  it('names itself for a screen reader through a visually hidden title for the 5E sheet', () => {
+    open(mine(fifthEditionCharacter()));
+    const dialog = screen.getByRole('dialog');
+    const title = document.getElementById(dialog.getAttribute('aria-labelledby')!)!;
+    expect(title.closest('.sr-only')).not.toBeNull();
+    expect(dialog).toHaveAccessibleName(title.textContent!);
   });
 });

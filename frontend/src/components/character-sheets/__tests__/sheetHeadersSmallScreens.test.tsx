@@ -55,26 +55,22 @@ const stacksOnAPhone = (row: Element) => {
 };
 
 describe('the 5E read-only header', () => {
-  it('puts Edit in the flow on a phone and in the corner from sm up, the name clear of it', () => {
-    render(<FifthEditionCharacterView character={fifthEditionCharacter()} onEdit={vi.fn()} />);
-    // Edit sits in the row of header buttons, with Print / PDF where the sheet offers it.
-    const button = screen.getByRole('button', { name: /Edit/ });
-    const row = classes(button.parentElement);
-    expect(row).not.toContain('absolute');
-    expect(row).toEqual(expect.arrayContaining(['sm:absolute', 'flex', 'justify-end']));
-    expect(classes(button)).toEqual(expect.arrayContaining(['w-fit', 'min-h-11']));
-    expect(classes(screen.getByRole('heading', { level: 2 }))).toContain('sm:pr-28');
-  });
-
-  it('keeps the name clear of Edit and Print / PDF side by side', () => {
+  it('puts its buttons under the name on a phone and beside it once the header has room, never over it', () => {
     render(<FifthEditionCharacterView character={fifthEditionCharacter()} onEdit={vi.fn()} printable />);
-    expect(screen.getByRole('link', { name: /Print \/ PDF/ }).parentElement).toBe(screen.getByRole('button', { name: /Edit/ }).parentElement);
-    expect(classes(screen.getByRole('heading', { level: 2 }))).toContain('sm:pr-64');
+    const edit = screen.getByRole('button', { name: /Edit/ });
+    // Edit and Print / PDF share a grid of three, in the flow.
+    const grid = edit.parentElement!;
+    expect(screen.getByRole('link', { name: /Print \/ PDF/ }).parentElement).toBe(grid);
+    expect(classes(grid)).toEqual(expect.arrayContaining(['grid', 'grid-cols-3']));
+    expect(classes(grid).some((c) => c.includes('absolute'))).toBe(false);
+    expect(classes(edit)).toContain('pointer-coarse:min-h-11');
+    stacksOnAPhone(around(screen.getByRole('heading', { level: 2 }), edit));
+    expect(classes(screen.getByRole('heading', { level: 2 }))).toContain('wrap-break-word');
   });
 
   it('centres a portrait against the name and numbers', () => {
-    render(<FifthEditionCharacterView character={fifthEditionCharacter({ portraitUrl: '/api/assets/tokens/p' })} />);
-    const row = around(screen.getByRole('img'), screen.getByRole('heading', { level: 2 }));
+    const { container } = render(<FifthEditionCharacterView character={fifthEditionCharacter({ portraitUrl: '/api/assets/tokens/p' })} />);
+    const row = around(container.querySelector('img[src="/api/assets/tokens/p"]')!, screen.getByRole('heading', { level: 2 }));
     expect(classes(row)).toEqual(expect.arrayContaining(['flex', 'items-center']));
   });
 });
@@ -100,9 +96,11 @@ describe.each([
 });
 
 describe('the read-only headers\' lines of details', () => {
-  it('wrap on the 5E sheet', () => {
+  it('wrap on the 5E sheet, as one run of text', () => {
     render(<FifthEditionCharacterView character={fifthEditionCharacter({ alignment: 'Lawful Good', background: 'Acolyte' })} />);
-    expect(classes(screen.getByText('Acolyte').parentElement?.parentElement ?? null)).toContain('flex-wrap');
+    const line = screen.getByText('Acolyte').parentElement!;
+    expect(line.tagName).toBe('P');
+    expect(classes(line).some((c) => /nowrap|truncate/.test(c))).toBe(false);
   });
 
   it('wrap on the Horror d100 sheet', () => {

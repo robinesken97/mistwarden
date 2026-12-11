@@ -61,7 +61,6 @@ describe('on the 5E sheet', () => {
     const onSpendHitDie = vi.fn();
     const onRoll = vi.fn().mockResolvedValue(made);
     render(<FifthEditionCharacterView character={corvel} onRoll={onRoll} onSpendHitDie={onSpendHitDie} />);
-    fireEvent.click(screen.getByRole('tab', { name: /Combat/ }));
     fireEvent.click(screen.getByTitle('Spend one hit die: roll 1d10+2'));
     expect(onRoll).toHaveBeenCalledWith('1d10+2', 'Spend a Hit Die (Fighter)');
     await new Promise((resolve) => setTimeout(resolve, 20));

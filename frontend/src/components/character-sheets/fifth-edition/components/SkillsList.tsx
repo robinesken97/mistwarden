@@ -1,13 +1,16 @@
 /**
  * SkillsList Component
  *
- * Displays all 5E skills with proficiency/expertise indicators and bonuses.
- * Passive Perception is shown with the senses (FifthEditionCharacterView).
+ * The eighteen 5E skills, alphabetical down one column and then the next
+ * (one column where the section is narrow), each with its proficiency pip,
+ * dice mark and bonus; then the player's own. A row rolls its check where the
+ * sheet rolls. Passive scores are with the senses (FifthEditionCharacterView).
  */
 
 import React from 'react';
-import { Dices } from 'lucide-react';
+import { Box } from 'lucide-react';
 import { rollTarget } from '../../useSheetRolls';
+import { PIP, PIP_ON, CAP } from '../sheetStyle';
 
 interface Skill {
   proficient: boolean;
@@ -18,26 +21,7 @@ interface Skill {
 }
 
 interface SkillsListProps {
-  skills: {
-    acrobatics: Skill;
-    animalHandling: Skill;
-    arcana: Skill;
-    athletics: Skill;
-    deception: Skill;
-    history: Skill;
-    insight: Skill;
-    intimidation: Skill;
-    investigation: Skill;
-    medicine: Skill;
-    nature: Skill;
-    perception: Skill;
-    performance: Skill;
-    persuasion: Skill;
-    religion: Skill;
-    sleightOfHand: Skill;
-    stealth: Skill;
-    survival: Skill;
-  };
+  skills: Record<string, Skill>;
   /**
    * Checks the eighteen skills do not cover — tool proficiencies and homebrew.
    * Already carries a derived bonus, so this row draws exactly like the rest.
@@ -50,8 +34,8 @@ interface SkillsListProps {
   onRoll?: (expression: string, purpose: string) => void;
 }
 
-// Skill display names (camelCase to Title Case)
-const SKILL_NAMES: Record<string, string> = {
+/** Skill display names (camelCase to Title Case), alphabetical. */
+export const SKILL_NAMES: Record<string, string> = {
   acrobatics: 'Acrobatics',
   animalHandling: 'Animal Handling',
   arcana: 'Arcana',
@@ -72,94 +56,73 @@ const SKILL_NAMES: Record<string, string> = {
   survival: 'Survival',
 };
 
+const formatBonus = (bonus: number): string => (bonus >= 0 ? `+${bonus}` : `${bonus}`);
+
 /**
- * The mark before a skill: a filled dot for proficiency, a ringed one for
- * expertise, a hollow grey one for neither. Named for a screen reader.
+ * The mark before a skill: a filled pip for proficiency, a ringed one for
+ * expertise, a hollow one for neither. The row names it for a screen reader.
  */
 export const ProficiencyDot: React.FC<{ proficient: boolean; expertise: boolean }> = ({ proficient, expertise }) => (
-  <span className="flex items-center justify-center" aria-hidden="true">
-    {expertise ? (
-      <span data-mark="expertise" className="size-2.5 rounded-full bg-(--sheet-accent) outline-1 outline-offset-1 outline-(--sheet-accent)" />
-    ) : proficient ? (
-      <span data-mark="proficient" className="size-2 rounded-full bg-(--sheet-accent)" />
-    ) : (
-      <span data-mark="none" className="size-2 rounded-full border border-ink-muted" />
-    )}
+  <span aria-hidden="true" className="flex items-center justify-center">
+    <span
+      data-mark={expertise ? 'expertise' : proficient ? 'proficient' : 'none'}
+      className={`${PIP} ${proficient || expertise ? PIP_ON : ''} ${expertise ? 'outline-[1.5px] outline-offset-[1.5px] outline-(--sheet-accent)' : ''}`}
+    />
   </span>
 );
 
-/**
- * SkillRow - Single skill display with proficiency indicator
- */
-const SkillRow: React.FC<{
-  name: string;
-  skill: Skill;
-  onRoll?: (expression: string, purpose: string) => void;
-}> = ({ name, skill, onRoll }) => {
-  const formatBonus = (bonus: number): string => {
-    return bonus >= 0 ? `+${bonus}` : `${bonus}`;
-  };
+const ROW = 'grid w-full min-h-7.5 grid-cols-[0.875rem_minmax(0,1fr)_1rem_2.25rem] items-center gap-x-2 break-inside-avoid rounded-lg border-b border-dotted border-ink/10 px-1.5 py-1 text-left text-sm pointer-coarse:min-h-11';
 
+const SkillRow: React.FC<{ name: string; skill: Skill; onRoll?: (expression: string, purpose: string) => void }> = ({ name, skill, onRoll }) => {
   const expression = `1d20${formatBonus(skill.bonus)}`;
   const purpose = `${name} Check`;
-  const isClickable = !!onRoll;
-
-  return (
-    <div
-      className={`grid grid-cols-[16px_1fr_auto] items-center gap-x-1 break-inside-avoid border-b border-dotted border-ink/10 px-1 py-0.5 pointer-coarse:min-h-11 rounded-sm group ${
-        isClickable ? 'cursor-pointer hover:bg-accent/10 select-none [-webkit-touch-callout:none]' : ''
-      }`}
-      onClick={isClickable ? () => onRoll(expression, purpose) : undefined}
-      {...(isClickable ? rollTarget(expression, purpose, 'FIFTH_EDITION', skill.breakdown) : undefined)}
-    >
+  const marked = skill.proficient || skill.expertise;
+  const content = (
+    <>
       <ProficiencyDot proficient={skill.proficient} expertise={skill.expertise} />
-      <span className="text-ink">
+      <span className={`wrap-break-word ${CAP} text-ink`}>
         {name}
-        {(skill.expertise || skill.proficient) && <span className="sr-only">{skill.expertise ? ' (expertise)' : ' (proficient)'}</span>}
+        {marked && <span className="sr-only">{skill.expertise ? ' (expertise)' : ' (proficient)'}</span>}
       </span>
-      <span className="flex items-center gap-1">
-        {isClickable && (
-          <Dices aria-hidden="true" className="w-3 h-3 text-accent-ink opacity-0 group-hover:opacity-60 [@media(hover:none)]:opacity-60 transition-opacity" />
-        )}
-        <span className="font-semibold text-ink tabular-nums">{formatBonus(skill.bonus)}</span>
-      </span>
-    </div>
+      <Box aria-hidden="true" className={`size-[13px] opacity-55 ${onRoll ? '' : 'invisible'}`} />
+      <b className={`text-right font-semibold text-ink tabular-nums ${CAP}`}>{formatBonus(skill.bonus)}</b>
+    </>
+  );
+  // A button where it rolls, so Enter and Space roll it too.
+  return onRoll ? (
+    <button
+      type="button"
+      data-skill-row
+      className={`${ROW} cursor-pointer select-none [-webkit-touch-callout:none] hover:bg-(--sheet-accent-bg) focus-visible:outline-2 focus-visible:outline-(--sheet-accent)`}
+      onClick={() => onRoll(expression, purpose)}
+      {...rollTarget(expression, purpose, 'FIFTH_EDITION', skill.breakdown)}
+    >
+      {content}
+    </button>
+  ) : (
+    <div data-skill-row className={ROW}>{content}</div>
   );
 };
 
-/**
- * SkillsList - The eighteen skills in two columns, then the player's own.
- */
-export const SkillsList: React.FC<SkillsListProps> = ({ skills, customSkills, onRoll }) => {
-  return (
-    <div className="text-sm">
-      <div className="columns-1 gap-x-5 min-[760px]:columns-2">
-        {/* Alphabetical, whatever order the sheet stores them in, down the
-            first column and then the second. */}
-        {Object.keys(SKILL_NAMES).filter((key) => skills[key as keyof typeof skills]).map((key) => (
-          <SkillRow key={key} name={SKILL_NAMES[key]} skill={skills[key as keyof typeof skills]} onRoll={onRoll} />
-        ))}
-      </div>
-
-      {/* The player's own — separated so it is obvious which are the standard
-          eighteen and which this character added. */}
-      {customSkills && customSkills.length > 0 && (
-        <div className="mt-2 pt-2 border-t border-ink/10">
-          <div className="text-xs font-semibold text-(--sheet-accent) uppercase tracking-wide px-1 mb-1">
-            Your Own Skills
-          </div>
-          <div className="columns-1 gap-x-5 min-[760px]:columns-2">
-            {customSkills.map((custom, index) => (
-              <SkillRow
-                key={`${custom.name}-${index}`}
-                name={custom.name}
-                skill={custom}
-                onRoll={onRoll}
-              />
-            ))}
-          </div>
+export const SkillsList: React.FC<SkillsListProps> = ({ skills, customSkills, onRoll }) => (
+  // The list is the container: two columns where it has room for them.
+  <div className="@container">
+    <div className="columns-1 gap-x-6 @min-[28rem]:columns-2">
+      {/* Alphabetical, whatever order the sheet stores them in. */}
+      {Object.keys(SKILL_NAMES).filter((key) => skills[key]).map((key) => (
+        <SkillRow key={key} name={SKILL_NAMES[key]} skill={skills[key]} onRoll={onRoll} />
+      ))}
+    </div>
+    {/* The player's own, apart from the standard eighteen. */}
+    {customSkills && customSkills.length > 0 && (
+      <>
+        <h4 className="mt-3 mb-1 px-1.5 font-body text-xs font-semibold tracking-[.08em] text-ink-secondary uppercase">Your own skills</h4>
+        <div className="columns-1 gap-x-6 @min-[28rem]:columns-2">
+          {customSkills.map((custom, index) => (
+            <SkillRow key={`${custom.name}-${index}`} name={custom.name} skill={custom} onRoll={onRoll} />
+          ))}
         </div>
-      )}
-    </div>
-  );
-};
+      </>
+    )}
+  </div>
+);

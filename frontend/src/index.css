@@ -564,12 +564,15 @@
       [class~='text-[7px]'],
       [class~='text-[8px]'],
       [class~='text-[9px]'],
+      [class~='text-[9.5px]'],
       [class~='text-[10px]'],
       [class~='text-[10.5px]'],
       [class~='text-[11px]'],
+      [class~='text-[11.5px]'],
       [class~='text-[12.5px]'],
       [class~='text-[13px]'],
       [class~='text-[13.5px]'],
+      [class~='text-[14.5px]'],
       [class~='text-[15px]'],
       [class~='text-[0.6875rem]'],
       [class~='text-[0.78125rem]'],
@@ -593,6 +596,11 @@
   :is([class~='w-[2.5px]'], [class*=':w-[2.5px]']) { width: 0.15625rem; }
   :is([class~='h-[3px]'], [class*=':h-[3px]']) { height: 0.1875rem; }
   :is([class~='text-[7px]'], [class*=':text-[7px]']) { font-size: 0.4375rem; }
+  :is([class~='text-[9.5px]'], [class*=':text-[9.5px]']) { font-size: 0.59375rem; }
+  :is([class~='text-[11.5px]'], [class*=':text-[11.5px]']) { font-size: 0.71875rem; }
+  :is([class~='size-[13px]'], [class*=':size-[13px]']) { width: 0.8125rem; height: 0.8125rem; }
+  :is([class~='text-[14.5px]'], [class*=':text-[14.5px]']) { font-size: 0.90625rem; }
+  :is([class~='text-[26px]'], [class*=':text-[26px]']) { font-size: 1.625rem; }
   :is([class~='text-[9px]'], [class*=':text-[9px]']) { font-size: 0.5625rem; }
   :is([class~='text-[10px]'], [class*=':text-[10px]']) { font-size: 0.625rem; }
   :is([class~='text-[10.5px]'], [class*=':text-[10.5px]']) { font-size: 0.65625rem; }
@@ -656,7 +664,7 @@
   :is([class~='w-[380px]'], [class*=':w-[380px]']) { width: 23.75rem; }
   :is([class~='w-[560px]'], [class*=':w-[560px]']) { width: 35rem; }
   :is([class~='max-w-[840px]'], [class*=':max-w-[840px]']) { max-width: 52.5rem; }
-  :is([class~='max-w-[1040px]'], [class*=':max-w-[1040px]']) { max-width: 65rem; }
+  :is([class~='max-w-[1100px]'], [class*=':max-w-[1100px]']) { max-width: 68.75rem; }
 }
 
 /* The app's one select: drawn by us rather than the browser, 40 px with a

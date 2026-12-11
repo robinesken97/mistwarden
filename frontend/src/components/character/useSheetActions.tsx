@@ -1,0 +1,247 @@
+/**
+ * What a 5E sheet does at the table besides rolling: rests, inspiration, a
+ * feature's uses, spending a hit die, level up and undoing it, and the Roll
+ * mode. Lifted out of the sheet viewer so another page that shows a sheet can
+ * offer the same with the same rules; it renders `dialogs` (the rest and
+ * undo confirmations, the level-up assistant) and spreads `sheetProps` on
+ * FifthEditionCharacterView.
+ *
+ * Every change is applied to the character as stored now and saved with the
+ * version it was read at, one at a time, so two quick taps do not refuse each
+ * other. Who may do what is decided by the caller (`canEdit`, `isGm`,
+ * `canSpendHitDice`); the server checks it again.
+ */
+
+import { useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import { api } from '@/services/api';
+import type { Campaign, Character, InspirationEffect } from '@/types';
+import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
+import type { RollMode } from '@/utils/rollModes';
+import { apiErrorMessage, apiErrorStatus } from '@/utils/errors';
+import ConfirmDialog from '@/components/common/ConfirmDialog';
+import LevelUpWizard from '../character-sheets/fifth-edition/levelUp/LevelUpWizard';
+import { undoLastLevelUp } from '@/utils/levelUp';
+import { setFeatureUsed, takeRest, type RestKind } from '@/utils/featureUses';
+import { adjustInspiration } from '@/utils/inspiration';
+
+export interface SheetActionsOptions {
+  character: Character;
+  setCharacter: Dispatch<SetStateAction<Character>>;
+  /** The campaign the sheet is read in, for its inspiration and level-up rules; the character's own otherwise. */
+  campaign?: Campaign | null;
+  /** Owner or GM: rests, uses, inspiration Use, level up and undo. */
+  canEdit: boolean;
+  /** The campaign's GM: gives and takes inspiration, and levels up without approval. */
+  isGm: boolean;
+  /** Spends a hit die at the table (the server's `hitDice.spend`); omitted where the sheet cannot roll. */
+  spendHitDie?: (index: number) => void;
+  /** Told of each version of the character a change saved. */
+  onCharacterChanged?: (character: Character) => void;
+}
+
+/** The view props these actions fill. */
+export interface SheetActionProps {
+  rollMode: RollMode;
+  onRollModeChange: (mode: RollMode) => void;
+  onSpendHitDie?: (index: number) => void;
+  onLevelUp?: () => void;
+  levelUpDisabled: boolean;
+  levelUpHint?: string;
+  onUndoLevelUp?: () => void;
+  onSetFeatureUses?: (index: number, name: string, used: number) => void;
+  onRest?: (kind: RestKind) => void;
+  inspirationAsPoints: boolean;
+  inspirationEffect?: InspirationEffect;
+  onUseInspiration?: () => void;
+  onAdjustInspiration?: (delta: number) => void;
+}
+
+export interface SheetActions {
+  /** For FifthEditionCharacterView. */
+  sheetProps: SheetActionProps;
+  rollMode: RollMode;
+  setRollMode: (mode: RollMode) => void;
+  /** The last change that could not be saved, said where the sheet shows it. */
+  sheetProblem: string | null;
+  /** A confirmation or the assistant is open: the page's own Escape leaves it to them. */
+  dialogOpen: boolean;
+  /** Render once, outside the sheet. */
+  dialogs: React.ReactNode;
+}
+
+const saveProblem = (error: unknown, fallback: string) =>
+  apiErrorStatus(error) === 409 ? 'The character was changed meanwhile. Try again.'
+    : apiErrorMessage(error) ?? (error instanceof Error ? error.message : fallback);
+
+export function useSheetActions({ character, setCharacter, campaign, canEdit, isGm, spendHitDie, onCharacterChanged }: SheetActionsOptions): SheetActions {
+  // Mistwarden, 2026-12-06: the level-up assistant and undoing the last level-up.
+  const [showLevelUp, setShowLevelUp] = useState(false);
+  const [undoOpen, setUndoOpen] = useState(false);
+  const [undoing, setUndoing] = useState(false);
+  const [undoProblem, setUndoProblem] = useState<string | null>(null);
+  // Mistwarden, 2026-12-06: a feature's uses and the two rests.
+  const [rest, setRest] = useState<RestKind | null>(null);
+  const [resting, setResting] = useState(false);
+  const [sheetProblem, setSheetProblem] = useState<string | null>(null);
+  const saves = useRef<Promise<unknown>>(Promise.resolve());
+  // Roll mode, for every test a click or a tap rolls on this sheet: held
+  // while it is open, Normal each time it opens, and never stored.
+  const [rollMode, setRollMode] = useState<RollMode>('normal');
+
+  const inspirationAsPoints = campaign?.inspirationAsPoints ?? character.campaign?.inspirationAsPoints ?? false;
+  const inspirationEffect = campaign?.inspirationEffect ?? character.campaign?.inspirationEffect;
+  const requireLevelUpApproval = campaign?.requireLevelUpApproval ?? character.campaign?.requireLevelUpApproval ?? false;
+  const levelUpWaitingForGm = !isGm && requireLevelUpApproval && !character.levelUpApproved;
+
+  const keepOwner = (saved: Character) => setCharacter((previous) => ({ ...saved, user: saved.user ?? previous.user }));
+  const reload = () => { void api.getCharacter(character.id).then(({ character: fresh }) => keepOwner(fresh)).catch(() => undefined); };
+
+  // A change to the sheet as stored now, saved with the version it was read
+  // at through the normal character update (the server checks owner or GM).
+  const saveSheet = (change: (sheet: FifthEditionCharacterData) => FifthEditionCharacterData) => {
+    const run = saves.current.then(async () => {
+      const { character: fresh } = await api.getCharacter(character.id);
+      const { character: saved } = await api.updateCharacter(character.id, { data: change(fresh.data as FifthEditionCharacterData), updatedAt: fresh.updatedAt });
+      keepOwner(saved);
+      onCharacterChanged?.(saved);
+    });
+    saves.current = run.catch(() => undefined);
+    return run;
+  };
+
+  const setFeatureUses = (index: number, name: string, used: number) => {
+    setSheetProblem(null);
+    // Shown at once; the stored sheet follows, or is loaded again if the save is refused.
+    setCharacter((previous) => {
+      try { return { ...previous, data: setFeatureUsed(previous.data as FifthEditionCharacterData, index, name, used) as unknown as Character['data'] }; } catch { return previous; }
+    });
+    void saveSheet((sheet) => setFeatureUsed(sheet, index, name, used)).catch((error: unknown) => {
+      setSheetProblem(saveProblem(error, 'The uses could not be saved.'));
+      reload();
+    });
+  };
+
+  // Inspiration given, taken or used: applied to the sheet as stored now, so a
+  // GM's give and a player's use at the same time both count.
+  const adjustInspirationBy = (delta: number) => {
+    setSheetProblem(null);
+    const change = (sheet: FifthEditionCharacterData) => ({ ...sheet, inspiration: adjustInspiration(sheet.inspiration, delta, inspirationAsPoints) });
+    setCharacter((previous) => ({ ...previous, data: change(previous.data as FifthEditionCharacterData) as unknown as Character['data'] }));
+    void saveSheet(change).catch((error: unknown) => {
+      setSheetProblem(saveProblem(error, 'The inspiration could not be saved.'));
+      reload();
+    });
+  };
+
+  const sheetProps: SheetActionProps = {
+    rollMode,
+    onRollModeChange: setRollMode,
+    onSpendHitDie: spendHitDie,
+    // The level-up assistant reads the campaign's class library: for the owner and the GM of a character in a campaign.
+    onLevelUp: canEdit && character.campaignId ? () => setShowLevelUp(true) : undefined,
+    levelUpDisabled: levelUpWaitingForGm,
+    levelUpHint: levelUpWaitingForGm ? 'Waiting for your GM' : undefined,
+    onUndoLevelUp: canEdit ? () => { setUndoProblem(null); setUndoOpen(true); } : undefined,
+    onSetFeatureUses: canEdit ? setFeatureUses : undefined,
+    onRest: canEdit ? (kind) => { setSheetProblem(null); setRest(kind); } : undefined,
+    inspirationAsPoints,
+    inspirationEffect,
+    onUseInspiration: canEdit ? () => adjustInspirationBy(-1) : undefined,
+    onAdjustInspiration: canEdit && isGm ? adjustInspirationBy : undefined,
+  };
+
+  const dialogs = (
+    <>
+      {showLevelUp && (
+        <LevelUpWizard
+          character={character}
+          onClose={() => setShowLevelUp(false)}
+          onApplied={(saved) => {
+            setShowLevelUp(false);
+            keepOwner(saved);
+            onCharacterChanged?.(saved);
+          }}
+        />
+      )}
+
+      {undoOpen && (
+        <ConfirmDialog
+          isOpen
+          title="Undo level-up?"
+          message={undoMessage(character)}
+          confirmLabel="Undo level-up"
+          variant="warning"
+          isLoading={undoing}
+          onCancel={() => setUndoOpen(false)}
+          onConfirm={() => {
+            setUndoing(true);
+            setUndoProblem(null);
+            // Taken back from the character as stored now, saved with the version it was read at.
+            void api.getCharacter(character.id)
+              .then(async ({ character: fresh }) => {
+                const undone = undoLastLevelUp(fresh.data as FifthEditionCharacterData);
+                if (!undone) throw new Error('This character has no level-up to undo.');
+                const { character: saved } = await api.updateCharacter(character.id, { data: undone.sheet, updatedAt: fresh.updatedAt });
+                keepOwner(saved);
+                onCharacterChanged?.(saved);
+                setUndoOpen(false);
+              })
+              .catch((error: unknown) => setUndoProblem(saveProblem(error, 'The level-up could not be undone.')))
+              .finally(() => setUndoing(false));
+          }}
+        >
+          {undoProblem && <p role="alert" className="mt-2 text-sm text-danger-ink">{undoProblem}</p>}
+        </ConfirmDialog>
+      )}
+
+      {rest && (
+        <ConfirmDialog
+          isOpen
+          title={rest === 'short' ? 'Take a short rest?' : 'Take a long rest?'}
+          message={restChanges(character, rest).length ? 'This changes:' : 'Nothing on the sheet changes.'}
+          confirmLabel={rest === 'short' ? 'Short rest' : 'Long rest'}
+          variant="info"
+          isLoading={resting}
+          onCancel={() => setRest(null)}
+          onConfirm={() => {
+            setResting(true);
+            setSheetProblem(null);
+            void saveSheet((sheet) => takeRest(sheet, rest).sheet)
+              .then(() => setRest(null))
+              .catch((error: unknown) => setSheetProblem(saveProblem(error, 'The rest could not be saved.')))
+              .finally(() => setResting(false));
+          }}
+        >
+          {restChanges(character, rest).length > 0 && (
+            <ul className="mt-2 flex flex-col gap-1.5 text-sm text-ink">
+              {restChanges(character, rest).map((line) => (
+                <li key={line} className="grid grid-cols-[0.875rem_minmax(0,1fr)] gap-1.5">
+                  <span className="mt-[0.4375rem] size-2 rounded-full bg-brand" aria-hidden="true" />
+                  <span className="min-w-0">{line}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {sheetProblem && <p role="alert" className="mt-2 text-sm text-danger-ink">{sheetProblem}</p>}
+        </ConfirmDialog>
+      )}
+    </>
+  );
+
+  return { sheetProps, rollMode, setRollMode, sheetProblem, dialogOpen: showLevelUp || undoOpen || rest !== null, dialogs };
+}
+
+/** What undoing the last level-up will do, said before it is done: fields changed by hand since stay. */
+function undoMessage(character: Character): string {
+  const data = character.data as FifthEditionCharacterData;
+  const last = data.levelUps?.[data.levelUps.length - 1];
+  const undone = undoLastLevelUp(data);
+  if (!last || !undone) return 'This character has no level-up to undo.';
+  const kept = undone.kept.length ? ` These fields were changed since and stay as they are: ${undone.kept.join(', ')}.` : '';
+  return `This takes back level ${last.level} (${last.className} ${last.classLevel}): every field it wrote goes back to what it held before.${kept}`;
+}
+
+/** What a rest will change on the sheet as shown, said before it is taken. */
+function restChanges(character: Character, kind: RestKind): string[] {
+  return takeRest(character.data as FifthEditionCharacterData, kind).changes;
+}

@@ -30,29 +30,29 @@ function slots(level1: { total: number; expended: number }) {
 describe('the Spells tab', () => {
   it('draws a spellcasting block with an ability and nothing else', () => {
     render(<SpellcastingBlock spellcasting={block({ ability: 'Wisdom', cantrips: [] })} />);
-    expect(screen.getByText('Spell Slots')).toBeInTheDocument();
-    expect(screen.getByText('Spell List')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /^Spellcasting/ })).toHaveTextContent('Wisdom · 0 prepared');
+    expect(screen.getByText('No spells recorded')).toBeInTheDocument();
   });
 
   it('writes a slot total too large to draw as a count', () => {
     const { container } = render(
       <SpellcastingBlock spellcasting={block({ ability: 'Wisdom', slots: slots({ total: 1000, expended: 1 }), spells: [] })} />
     );
-    expect(screen.getByText('999/1000')).toBeInTheDocument();
-    expect(container.querySelectorAll('svg').length).toBeLessThan(50);
+    expect(screen.getByText('999 of 1000 left')).toBeInTheDocument();
+    expect(container.querySelectorAll('[data-slot]').length).toBe(0);
   });
 
   it('draws one mark per slot for a real total', () => {
     const { container } = render(
       <SpellcastingBlock spellcasting={block({ ability: 'Wisdom', slots: slots({ total: 4, expended: 1 }), spells: [] })} />
     );
-    expect(screen.getByText('3/4')).toBeInTheDocument();
+    expect(screen.getByText('3 of 4 left')).toBeInTheDocument();
     expect(container.querySelectorAll('[data-slot]').length).toBe(4);
   });
 
   it('never shows fewer than none left', () => {
     render(<SpellcastingBlock spellcasting={block({ ability: 'Wisdom', slots: slots({ total: 2, expended: 3 }), spells: [] })} />);
-    expect(screen.getByText('0/2')).toBeInTheDocument();
+    expect(screen.getByText('0 of 2 left')).toBeInTheDocument();
   });
 });
 

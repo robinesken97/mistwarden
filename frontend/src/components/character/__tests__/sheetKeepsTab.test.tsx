@@ -3,8 +3,8 @@
  *
  * Hit points changed at the table, a hit die spent and a save each bring a new
  * version of the character into the open sheet. The sheet shows the new
- * numbers and stays where it was, so a GM watching a player's Combat tab is
- * not sent back to Stats & Skills on every hit.
+ * numbers and stays where it was, so a GM watching a player's Spells tab is
+ * not sent back to the Overview on every hit.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
@@ -44,11 +44,14 @@ const membership = { userId: 'dm', campaignId: 'camp-1', role: 'GM', characterId
 
 /** The fixture character in the campaign, with these hit points, at this version. */
 function aldra(current: number, updatedAt: string): Character {
-  const character = fifthEditionCharacter({ hp: { maximum: 12, current, temporary: 0 } });
+  const character = fifthEditionCharacter({
+    hp: { maximum: 12, current, temporary: 0 },
+    spellcasting: { ability: 'Wisdom', cantrips: ['Guidance'] },
+  });
   return { ...character, userId: 'owner', campaignId: 'camp-1', updatedAt } as Character;
 }
 
-function openOnCombat() {
+function openOnSpells() {
   render(
     <CharacterSheetViewerModal
       character={aldra(12, '2026-01-01T00:00:00.000Z')}
@@ -57,12 +60,12 @@ function openOnCombat() {
       onClose={() => {}}
     />
   );
-  fireEvent.click(screen.getByRole('tab', { name: 'Combat' }));
-  expect(screen.getByRole('heading', { name: 'Death Saves' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('tab', { name: /^Spells/ }));
+  expect(screen.getByRole('heading', { name: /^Spellcasting/ })).toBeInTheDocument();
 }
 
-/** The hit points the sheet's header shows, as "current/maximum". */
-const hitPoints = () => screen.getByText('Hit Points').parentElement?.nextElementSibling?.textContent;
+/** The hit points the sheet's tile shows, as "current / maximum". */
+const hitPoints = () => document.querySelector('[data-hit-points]')?.textContent;
 
 describe('the open sheet tab', () => {
   beforeEach(() => {
@@ -72,25 +75,25 @@ describe('the open sheet tab', () => {
 
   it('stays open when hit points change at the table', async () => {
     getCharacter.mockResolvedValue({ character: aldra(4, '2026-01-01T00:00:05.000Z') });
-    openOnCombat();
+    openOnSpells();
 
     await act(async () => {
       handlers.get('character.hp.updated')?.({ characterId: 'char-1', hp: { current: 4, max: 12, temp: 0 } });
     });
 
     expect(getCharacter).toHaveBeenCalledWith('char-1');
-    expect(screen.getByRole('heading', { name: 'Death Saves' })).toBeInTheDocument();
-    expect(hitPoints()).toBe('4/12');
+    expect(screen.getByRole('heading', { name: /^Spellcasting/ })).toBeInTheDocument();
+    expect(hitPoints()).toBe('4 / 12');
   });
 
   it('stays open when the character is saved', () => {
-    openOnCombat();
+    openOnSpells();
 
     act(() => {
       handlers.get('character.updated')?.({ characterId: 'char-1', character: aldra(7, '2026-01-01T00:00:09.000Z') });
     });
 
-    expect(screen.getByRole('heading', { name: 'Death Saves' })).toBeInTheDocument();
-    expect(hitPoints()).toBe('7/12');
+    expect(screen.getByRole('heading', { name: /^Spellcasting/ })).toBeInTheDocument();
+    expect(hitPoints()).toBe('7 / 12');
   });
 });

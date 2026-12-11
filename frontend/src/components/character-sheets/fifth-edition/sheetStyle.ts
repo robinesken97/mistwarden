@@ -63,3 +63,60 @@ export function sheetAccentVariables(themeColor: string | undefined): CSSPropert
     '--sheet-on-fill': onFill,
   } as CSSProperties;
 }
+
+// ── The sheet as it is read (FifthEditionCharacterView and its parts) ──
+// Flat sections under a small uppercase heading, tiles for the numbers, and
+// lists drawn as the Library draws its rows. Sizes in rem, so the wide-screen
+// scale (index.css) grows them with the rest.
+
+/** A section's heading: small capitals in the accent over a thin accent rule. */
+export const SECTION_HEADING = 'mb-2 flex font-body items-baseline justify-between gap-3 border-b border-(--sheet-accent)/45 pb-1 text-[13px] leading-[1.2] font-semibold tracking-[.08em] text-(--sheet-accent) uppercase';
+/** What a heading says on its right, in plain text: "attuned 1 / 3 · 38 / 120 lb". */
+export const SECTION_NOTE = 'text-[12.5px] font-normal tracking-normal text-ink-secondary normal-case';
+/** A sheet button: 34 px with a mouse, 44 px on a touch screen. */
+export const SHEET_CHIP = 'inline-flex min-h-8.5 items-center justify-center gap-1.5 rounded-[9px] border border-ink/20 bg-ink/[.03] px-3 text-[13.5px] font-medium text-ink transition-colors hover:bg-(--sheet-accent-bg) pointer-coarse:min-h-11 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)';
+/**
+ * A number tile: at least 96 px, as tall as the others in its row, its label,
+ * value and note pinned to the top so the labels of a row share one line.
+ */
+export const SHEET_TILE = 'flex min-h-24 min-w-0 flex-col items-center justify-start gap-0.5 rounded-xl bg-ink/5 px-1.5 pt-3.5 pb-2.5 text-center';
+/** One line, whatever the tile's width: tracked tighter where tiles are narrow. */
+export const TILE_LABEL = 'text-[11.5px] leading-[1.15] tracking-[.08em] whitespace-nowrap text-ink-secondary uppercase @max-[21rem]:tracking-[.04em] @min-[45rem]:tracking-[.04em] @min-[60rem]:tracking-[.08em]';
+/** Lining figures, so every tile's number sits on one baseline (the heading face's old-style figures did not). */
+export const TILE_VALUE = 'font-heading text-[26px] leading-[1.38] font-semibold text-ink lining-nums tabular-nums';
+export const TILE_NOTE = 'text-xs text-ink-secondary';
+/** One line of prose in a section. */
+export const SHEET_LINE = 'text-[14.5px] leading-[1.55] text-ink';
+/** The name that opens a prose entry: bold italic. */
+export const ENTRY_NAME = 'font-bold text-ink italic';
+/** A label before its value in prose: "Languages Common, Elvish". */
+export const LINE_LABEL = 'font-semibold text-(--sheet-accent)';
+/** A pip: 12 px ring in the accent, filled when `on`. */
+export const PIP = 'inline-block size-3 shrink-0 rounded-full border-[1.5px] border-(--sheet-accent)';
+export const PIP_ON = 'bg-(--sheet-accent)';
+/** A display pill on a list row (Attuned, Equipped, Action). */
+export const ROW_PILL = 'inline-flex min-h-7 items-center justify-center rounded-full border border-(--sheet-accent) bg-(--sheet-accent-bg) px-2.5 text-xs font-semibold text-ink whitespace-nowrap';
+/** A list row's short separator: 28 px, centred in its 1 px column. */
+export const ROW_SEPARATOR = 'hidden h-7 w-px justify-self-center bg-ink/15';
+/** A list row's expand button: 32 px with a mouse, 44 px on a touch screen (the row's `--chev` column is as wide). */
+export const ROW_EXPAND = 'grid size-8 pointer-coarse:size-11 place-items-center rounded-[10px] text-ink-secondary hover:bg-ink/10 focus-visible:outline-2 focus-visible:outline-(--sheet-accent)';
+/** A list row's name over its grey meta line, 6 px apart. */
+export const ROW_NAME = 'text-[14.5px] leading-[1.2] font-semibold text-ink wrap-break-word';
+export const ROW_META = 'mt-1.5 text-[12.5px] leading-[1.3] text-ink-secondary wrap-break-word';
+
+/**
+ * Text set beside an icon, dot or pip, or a button's label: trimmed to its cap
+ * height (text-box), so flex centring centres the capitals whatever the font's
+ * ascent. Safari 17 has no text-box and centres the line box, a pixel off at most.
+ */
+export const CAP = '[text-box:trim-both_cap_alphabetic]';
+
+/** Words or figures beside round pips or gems: trimmed to the x-height band, whose middle the pips share. */
+export const EX = '[text-box:trim-both_ex_alphabetic]';
+
+/**
+ * EX for words beside pips where Safari 17 (no text-box) sits them about 2 px
+ * low: lifted 2 px there. Measured on the iPad 6's engine class with
+ * text-box off (death-save labels 2 px, feature notes 2.5 to 3.5 px low).
+ */
+export const EX_LIFTED = `${EX} not-supports-[text-box:trim-both_ex_alphabetic]:relative not-supports-[text-box:trim-both_ex_alphabetic]:-top-0.5`;

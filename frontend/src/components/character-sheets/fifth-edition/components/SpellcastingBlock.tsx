@@ -1,23 +1,34 @@
 /**
  * SpellcastingBlock Component
  *
- * Displays spellcasting ability, spell slots, cantrips, and spell lists by level.
+ * The sheet's Spells tab: the save DC and attack bonus as tiles, a filter,
+ * then the cantrips and each spell level with its slots, the spells drawn as
+ * the Library draws its rows. A spell linked to the Spell Library takes its
+ * school's symbol, its range, area and duration and its casting cost from
+ * there; one typed by hand shows its name and tags. Each row opens below
+ * itself: the text, the library's details, Place area. Where the tab is
+ * narrow, the cost and the tags move into the opened part.
  */
 
-import React from 'react';
-import { Sparkles, Circle, CircleDot, BookOpen, Zap } from 'lucide-react';
-import { fifthEditionSpellSaveDC, fifthEditionSpellAttackBonus, fifthEditionSpellSaveDCBreakdown, fifthEditionSpellAttackBreakdown } from '@/utils/rules/fifthEdition';
-import { breakdownText } from '@/utils/breakdownText';
+import React, { useState } from 'react';
+import { ChevronDown } from 'lucide-react';
+import { fifthEditionSpellSaveDCBreakdown, fifthEditionSpellAttackBreakdown, fifthEditionSpellSaveDC, fifthEditionSpellAttackBonus, type Breakdown } from '@/utils/rules/fifthEdition';
 import { SPELL_SLOTS_MAX } from '@/constants/sheetLimits';
+import { libraryChanged } from '@/utils/libraryRows';
+import { rangeInBrief, spellSymbol } from '@/utils/libraryRowContent';
+import { areaInWords } from '@/utils/spells';
+import { SymbolDisc } from '@/components/campaign/TokenSymbol';
+import { SpellDetails } from '@/components/campaign/SpellLibrary';
+import { cn } from '@/utils/cn';
 import { PlaceSpellArea } from './PlaceSpellArea';
-import { LinkedSpell } from './LibraryLink';
-
-import { SHEET_BOX, SHEET_BOX_HEADING } from '../sheetStyle';
+import { LibraryChangedNotice, useLinkedSpells } from './LibraryLink';
+import { CAP, EX, ROW_EXPAND, ROW_META, ROW_NAME, ROW_PILL, SECTION_HEADING, SECTION_NOTE, SHEET_TILE, TILE_LABEL, TILE_NOTE, TILE_VALUE } from '../sheetStyle';
 import type {
   FifthEditionSpellcasting as Spellcasting,
   FifthEditionSpell as Spell,
   FifthEditionSpellSlot as SpellSlot,
 } from '@/types/game-systems';
+import type { SpellSummary } from '@/types/spells';
 
 interface SpellcastingBlockProps {
   spellcasting: Spellcasting;
@@ -31,36 +42,6 @@ interface SpellcastingBlockProps {
   campaignId?: string | null;
 }
 
-/**
- * SpellSlotIndicator - Visual representation of spell slots
- *
- * One mark per slot, up to the most slots a sheet can now save. A total above
- * that, stored before the limit, is written as a count alone: drawing a mark
- * for each of millions froze the browser.
- */
-const SpellSlotIndicator: React.FC<{ slot: SpellSlot }> = ({ slot }) => {
-  const total = Math.max(0, slot.total);
-  const remaining = Math.min(total, Math.max(0, total - slot.expended));
-
-  return (
-    <div className="flex flex-wrap items-center gap-1">
-      {total <= SPELL_SLOTS_MAX &&
-        Array.from({ length: total }).map((_, idx) => (
-          <div key={idx} data-slot>
-            {idx < remaining ? (
-              <CircleDot className="w-3 h-3 text-info-ink" />
-            ) : (
-              <Circle className="w-3 h-3 text-ink-muted" />
-            )}
-          </div>
-        ))}
-      <span className="text-xs text-ink-secondary">
-        {remaining}/{total}
-      </span>
-    </div>
-  );
-};
-
 /** A stored slot, or null when it is not one with a usable count. */
 function readSlot(value: unknown): SpellSlot | null {
   if (typeof value !== 'object' || value === null) return null;
@@ -69,179 +50,284 @@ function readSlot(value: unknown): SpellSlot | null {
   return { total, expended: typeof expended === 'number' && Number.isFinite(expended) ? expended : 0 };
 }
 
-/**
- * SpellRow - Single spell display
- */
-const SpellRow: React.FC<{ spell: Spell; campaignId?: string | null }> = ({ spell, campaignId }) => {
-  return (
-    <div className="py-1 px-2 hover:bg-ink/5 rounded-sm">
-    <div className="flex items-center justify-between">
-      <div className="flex items-center space-x-2">
-        {spell.prepared ? (
-          <BookOpen className="w-4 h-4 text-info-ink" />
-        ) : (
-          <BookOpen className="w-4 h-4 text-ink-muted" />
-        )}
-        <span className={`text-sm ${spell.prepared ? 'text-ink font-medium' : 'text-ink-muted'}`}>
-          {spell.name}
-        </span>
-        {spell.ritual && (
-          <span className="px-1.5 py-0.5 text-xs bg-spirit/15 text-spirit-ink rounded-sm">
-            R
-          </span>
-        )}
-        {spell.concentration && (
-          <span className="px-1.5 py-0.5 text-xs bg-warning/15 text-warning-ink rounded-sm">
-            C
-          </span>
-        )}
-      </div>
-      <PlaceSpellArea name={spell.name} spellId={spell.librarySpellId} />
-    </div>
-    {spell.description && <p className="whitespace-pre-wrap pl-6 text-xs text-ink-secondary">{spell.description}</p>}
-    {campaignId && spell.librarySpellId && <LinkedSpell campaignId={campaignId} row={spell} />}
-    </div>
-  );
-};
+/** A slot's total and what is left of it, never fewer than none. */
+function slotCount(slot: SpellSlot) {
+  const total = Math.max(0, slot.total);
+  return { total, left: Math.min(total, Math.max(0, total - slot.expended)) };
+}
 
-/**
- * SpellcastingBlock - Complete spellcasting display
- */
-export const SpellcastingBlock: React.FC<SpellcastingBlockProps> = ({
-  spellcasting,
-  character,
-  campaignId,
-}) => {
-  const formatBonus = (bonus: number): string => {
-    return bonus >= 0 ? `+${bonus}` : `${bonus}`;
-  };
+/** Every list is optional on the stored sheet; reading a missing one threw. */
+const spellRows = (spellcasting: Spellcasting): Spell[] => (Array.isArray(spellcasting.spells) ? spellcasting.spells : []);
+const typedCantrips = (spellcasting: Spellcasting): string[] => (Array.isArray(spellcasting.cantrips) ? spellcasting.cantrips : []);
 
-  // Derived where the whole sheet is available, so the numbers cannot drift
-  // from the proficiency bonus and ability that define them. Falls back to the
-  // stored copy for the few callers that pass only the spellcasting block.
-  const saveDC = character ? fifthEditionSpellSaveDC(character) : spellcasting.spellSaveDC;
-  const attackBonus = character
-    ? fifthEditionSpellAttackBonus(character)
-    : (spellcasting.spellAttackBonus ?? 0);
-
-  // Every list is optional on the stored sheet: a block can name an ability
-  // and hold nothing else, and reading the missing lists threw.
-  const spells: Spell[] = Array.isArray(spellcasting.spells) ? spellcasting.spells : [];
-  const cantrips: string[] = Array.isArray(spellcasting.cantrips) ? spellcasting.cantrips : [];
-  const slots = Object.entries(spellcasting.slots ?? {}).flatMap(([level, stored]) => {
+/** For the tab's label: how many spells, and the slots left of all slots. */
+export function spellCounts(spellcasting: Spellcasting | undefined): { spells: number; left: number; total: number } {
+  if (!spellcasting) return { spells: 0, left: 0, total: 0 };
+  const slots = Object.values(spellcasting.slots ?? {}).flatMap((stored) => {
     const slot = readSlot(stored);
-    return slot && slot.total > 0 ? [[level, slot] as const] : [];
+    return slot ? [slotCount(slot)] : [];
   });
+  return {
+    spells: spellRows(spellcasting).length + typedCantrips(spellcasting).length,
+    left: slots.reduce((sum, slot) => sum + slot.left, 0),
+    total: slots.reduce((sum, slot) => sum + slot.total, 0),
+  };
+}
 
-  // Group spells by level
-  const spellsByLevel = spells.reduce((acc, spell) => {
-    if (!acc[spell.level]) {
-      acc[spell.level] = [];
-    }
-    acc[spell.level].push(spell);
-    return acc;
-  }, {} as Record<number, Spell[]>);
+type Cost = 'action' | 'bonus' | 'reaction';
+const COST_LABEL: Record<Cost, string> = { action: 'Action', bonus: 'Bonus', reaction: 'Reaction' };
 
+/** "1 bonus action" → bonus; a longer casting time ("1 minute") has no cost of the three, and keeps its words. */
+export function spellCost(castingTime: string | null | undefined): { cost: Cost | null; label: string } | null {
+  const text = (castingTime ?? '').trim();
+  if (!text) return null;
+  const lower = text.toLowerCase();
+  if (/^1 bonus action/.test(lower)) return { cost: 'bonus', label: COST_LABEL.bonus };
+  if (/^1 reaction/.test(lower)) return { cost: 'reaction', label: COST_LABEL.reaction };
+  if (/^1 action/.test(lower)) return { cost: 'action', label: COST_LABEL.action };
+  return { cost: null, label: text.split(',')[0] };
+}
+
+type Filter = 'all' | Cost | 'ritual' | 'concentration';
+
+/** One row of the tab: a sheet spell, or a cantrip typed by name alone. */
+interface Row { spell: Spell; linked: SpellSummary | null }
+
+const ordinal = (level: number) => `${level}${['th', 'st', 'nd', 'rd'][level] ?? 'th'} level`;
+
+/** "8 + prof 3 + Int 4": a breakdown's terms as the tile's note. */
+function termsInBrief(value: Breakdown): string {
+  return value.terms.map((term) => (term.label === 'Base' ? `${term.amount}`
+    : `${term.label === 'Proficiency' ? 'prof' : term.label === 'Other' ? 'other' : term.label.slice(0, 3)} ${term.amount}`)).join(' + ');
+}
+
+const TAG = 'grid size-5 place-items-center rounded-full border border-ink/25 text-[11px] font-bold text-ink-secondary';
+
+function Tags({ spell }: { spell: Spell }) {
   return (
-    <div className="space-y-4">
-      {/* Spellcasting Header */}
-      <div className={SHEET_BOX}>
-        <div className={SHEET_BOX_HEADING}>
-          <h4 className="flex items-center gap-2">
-            <Sparkles className="w-5 h-5" aria-hidden="true" />
-            {/* Without a class recorded this used to render " Spellcasting"
-                with a leading gap — or, from the templates, "Wizard" on a sheet
-                belonging to anything but a wizard. */}
-            {spellcasting.class ? `${spellcasting.class} Spellcasting` : 'Spellcasting'}
-          </h4>
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-center">
-          <div>
-            <div className="text-xs text-ink-muted">Spellcasting Ability</div>
-            <div className="text-lg font-bold text-info-ink">{spellcasting.ability}</div>
-          </div>
-          <div>
-            <div className="text-xs text-ink-muted">Spell Save DC</div>
-            <div className="text-lg font-bold text-info-ink" title={character ? breakdownText(fifthEditionSpellSaveDCBreakdown(character), 'score') : undefined}>{saveDC}</div>
-          </div>
-          <div>
-            <div className="text-xs text-ink-muted">Spell Attack</div>
-            <div className="text-lg font-bold text-info-ink" title={character ? breakdownText(fifthEditionSpellAttackBreakdown(character)) : undefined}>
-              {formatBonus(attackBonus)}
-            </div>
-          </div>
-        </div>
-      </div>
+    <>
+      {spell.concentration && <span className={TAG} title="Concentration"><span aria-hidden="true" className={CAP}>C</span><span className="sr-only">Concentration</span></span>}
+      {spell.ritual && <span className={TAG} title="Ritual"><span aria-hidden="true" className={CAP}>R</span><span className="sr-only">Ritual</span></span>}
+    </>
+  );
+}
 
-      {/* Cantrips */}
-      {cantrips.length > 0 && (
-        <div className={SHEET_BOX}>
-          <h5 className={SHEET_BOX_HEADING}>
-            <span className="flex items-center gap-2"><Zap className="w-4 h-4" aria-hidden="true" />Cantrips</span>
-          </h5>
-          <div className="flex flex-wrap gap-2">
-            {cantrips.map((cantrip, idx) => (
-              <span
-                key={idx}
-                className="px-2 py-1 text-sm bg-warning/15 text-warning-ink rounded-sm border border-warning/30"
-              >
-                {cantrip}
-              </span>
-            ))}
-          </div>
+function CostPill({ linked }: { linked: SpellSummary | null }) {
+  const cost = spellCost(linked?.castingTime);
+  if (!cost) return null;
+  return <span className={cn(ROW_PILL, 'w-19 bg-transparent px-1 text-(--sheet-accent)', cost.cost === 'reaction' && 'border-success-ink text-success-ink', cost.cost === 'bonus' && 'border-warning-ink text-warning-ink')}><span className={CAP}>{cost.label}</span></span>;
+}
+
+const SpellRow: React.FC<Row & { campaignId?: string | null }> = ({ spell, linked, campaignId }) => {
+  const [open, setOpen] = useState(false);
+  const meta = [
+    linked?.range ? rangeInBrief(linked.range) : null,
+    linked?.area ? areaInWords(linked.area) : null,
+    linked?.duration ? linked.duration.toLowerCase() : null,
+    spell.level > 0 && !spell.prepared ? 'not prepared' : null,
+  ].filter(Boolean).join(' · ');
+  const hasTags = spell.ritual || spell.concentration;
+  return (
+    <li className="border-t border-ink/8">
+      <div className="grid min-h-16 grid-cols-[2.5rem_minmax(0,1fr)_var(--chev)] items-center gap-x-3 py-2 [--chev:2rem] pointer-coarse:[--chev:2.75rem] @min-[40rem]:grid-cols-[2.5rem_minmax(0,1fr)_1px_5.25rem_3.25rem_var(--chev)]">
+        <SymbolDisc {...spellSymbol(linked?.school)} className="size-10" />
+        <span className="min-w-0">
+          <span className={cn(ROW_NAME, 'block italic', spell.level > 0 && !spell.prepared && 'text-ink-secondary')}>{spell.name}</span>
+          {meta && <span className={cn(ROW_META, 'block')}>{meta}</span>}
+        </span>
+        <span aria-hidden="true" className="hidden h-7 w-px justify-self-center bg-ink/15 @min-[40rem]:block" />
+        <span className="hidden justify-center @min-[40rem]:flex"><CostPill linked={linked} /></span>
+        <span className="hidden justify-center gap-1 @min-[40rem]:flex"><Tags spell={spell} /></span>
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-label={`Details of ${spell.name}`}
+          onClick={() => setOpen(!open)}
+          className={cn(ROW_EXPAND, open && 'bg-ink/10')}
+        >
+          <ChevronDown className={cn('size-4 transition-transform', open && 'rotate-180')} aria-hidden="true" />
+        </button>
+      </div>
+      {open && (
+        <div className="mb-3 space-y-2 rounded-xl border border-(--sheet-accent)/40 bg-(--sheet-accent-bg) px-3.5 py-3 text-sm text-ink">
+          {(spellCost(linked?.castingTime) || hasTags) && (
+            <div className="flex items-center gap-2 @min-[40rem]:hidden"><CostPill linked={linked} /><Tags spell={spell} /></div>
+          )}
+          {spell.description && <p className="whitespace-pre-wrap">{spell.description}</p>}
+          {linked && libraryChanged(spell, linked) && <LibraryChangedNotice name={spell.name} />}
+          {linked && <div className="-mx-3.5 -mb-3"><SpellDetails campaignId={campaignId ?? null} spell={linked} /></div>}
+          {!spell.description && !linked && <p className="text-ink-muted">No description.</p>}
+          <PlaceSpellArea name={spell.name} spellId={spell.librarySpellId} resolved={linked} />
         </div>
       )}
+    </li>
+  );
+};
 
-      {/* Spell Slots */}
-      <div className={SHEET_BOX}>
-        <h5 className={SHEET_BOX_HEADING}>Spell Slots</h5>
-        <div className="grid grid-cols-3 md:grid-cols-5 gap-3">
-          {slots.map(([level, slot]) => (
-            <div key={level} className="text-center">
-              <div className="text-xs text-ink-muted mb-1">Level {level}</div>
-              <SpellSlotIndicator slot={slot} />
-            </div>
-          ))}
-        </div>
-      </div>
+/** A slot: the mockup's gem, filled in the accent with its facets while it is left, an outline once used. */
+const GEM_PATH = 'M7 1 13 5.5 7 15 1 5.5Z';
+const GEM_EDGE = 'stroke-[color-mix(in_srgb,var(--sheet-accent),white_35%)]';
+export function SlotGem({ left, slotMark = false }: { left: boolean; slotMark?: boolean }) {
+  return (
+    <svg viewBox="0 0 14 16" aria-hidden="true" data-slot={slotMark ? (left ? 'left' : 'used') : undefined} className="h-4.5 w-4 shrink-0">
+      <path d={GEM_PATH} strokeLinejoin="round"
+        className={left ? `fill-(--sheet-accent) ${GEM_EDGE}` : 'fill-none stroke-(--sheet-accent)/50'} strokeWidth={left ? 1 : 1.3} />
+      {left && <path d="M1 5.5H13M4.3 5.5 7 1 9.7 5.5 7 15 4.3 5.5Z" className="fill-none stroke-[#1c1c20]/35" strokeWidth="1" />}
+    </svg>
+  );
+}
 
-      {/* Spells by Level */}
-      <div className={SHEET_BOX}>
-        <h5 className={SHEET_BOX_HEADING}>Spell List</h5>
-        <div className="divide-y divide-ink/10">
-          {Object.keys(spellsByLevel)
-            .map(Number)
-            .sort((a, b) => a - b)
-            .map((level) => (
-              <div key={level} className="py-2">
-                <h6 className="text-sm font-bold text-(--sheet-accent) mb-2">
-                  {level === 0 ? 'Cantrips' : `Level ${level}`}
-                </h6>
-                <div className="space-y-1">
-                  {spellsByLevel[level].map((spell, idx) => (
-                    <SpellRow key={idx} spell={spell} campaignId={campaignId} />
-                  ))}
-                </div>
-              </div>
-            ))}
-        </div>
-      </div>
+/** One gem per slot up to the most a sheet saves; a total above that, stored before the limit, as a count alone. */
+const gems = (total: number, left: number, slotMark = false) =>
+  total <= SPELL_SLOTS_MAX ? Array.from({ length: total }, (_, i) => <SlotGem key={i} left={i < left} slotMark={slotMark} />) : null;
 
-      {/* Legend */}
-      <div className="text-xs text-ink-secondary space-y-1 px-2">
-        <div className="flex items-center space-x-2">
-          <BookOpen className="w-3 h-3 text-info-ink" />
-          <span>Prepared spell</span>
-        </div>
-        <div className="flex items-center space-x-2">
-          <span className="px-1.5 py-0.5 bg-spirit/15 text-spirit-ink rounded-sm">R</span>
-          <span>Ritual</span>
-        </div>
-        <div className="flex items-center space-x-2">
-          <span className="px-1.5 py-0.5 bg-warning/15 text-warning-ink rounded-sm">C</span>
-          <span>Concentration</span>
-        </div>
+function Slots({ slot }: { slot: SpellSlot }) {
+  const { total, left } = slotCount(slot);
+  return (
+    <span className="inline-flex flex-wrap items-center justify-end gap-1">
+      {gems(total, left, true)}
+      {/* Not x-height trimmed: the gem's mass is in its upper half, and the line box puts the words where the mockup does, on the gem's. */}
+      <span className="ml-1.5 text-[12.5px] leading-[1.2] font-normal tracking-normal text-ink-secondary normal-case tabular-nums">{left} of {total} left</span>
+    </span>
+  );
+}
+
+/** The slot levels a sheet holds, lowest first, each with its count. */
+function slotLevels(spellcasting: Spellcasting) {
+  return Object.entries(spellcasting.slots ?? {}).flatMap(([level, stored]) => {
+    const slot = readSlot(stored);
+    return slot && slot.total > 0 ? [{ level: Number(level), ...slotCount(slot) }] : [];
+  }).sort((a, b) => a.level - b.level);
+}
+
+/** A slot level's gem: its digit in a diamond, filled in the accent while a slot of it is left, an outline once none is. */
+function LevelGem({ level, left }: { level: number; left: boolean }) {
+  return (
+    <svg viewBox="0 0 14 16" aria-hidden="true" className="h-5.5 w-4.75 shrink-0">
+      <path d="M7 .8 13.2 5.4 7 15.2.8 5.4Z" strokeWidth=".9" strokeLinejoin="round"
+        className={left ? `fill-(--sheet-accent) ${GEM_EDGE}` : 'fill-none stroke-ink/40'} />
+      <text x="7" y="8" textAnchor="middle" dominantBaseline="central" fontSize="7.5" fontWeight="700"
+        className={left ? 'fill-(--sheet-on-fill)' : 'fill-ink-secondary'}>{level}</text>
+    </svg>
+  );
+}
+
+/**
+ * The slots left at a glance, on either tab: per level its gem and
+ * "left/total", on one line at every width for all nine levels. Beside the
+ * tabs from 46 rem (the label too from 62.5 rem); on a phone a row of its own
+ * under them, each level's count under its gem. Display only.
+ */
+export function SpellSlotStrip({ spellcasting }: { spellcasting: Spellcasting }) {
+  const levels = slotLevels(spellcasting);
+  if (levels.length === 0) return null;
+  return (
+    <div data-slot-strip className="py-2.5 @min-[46rem]:flex @min-[46rem]:items-center @min-[46rem]:border-b @min-[46rem]:border-ink/10 @min-[46rem]:py-0 @min-[46rem]:pl-4">
+      <div className="flex flex-nowrap items-center justify-between gap-1 @min-[46rem]:justify-end @min-[46rem]:gap-2.5">
+        <span className={cn(TILE_LABEL, CAP, 'mr-1.5 hidden @min-[62.5rem]:block')}>Spell slots</span>
+        {levels.map((slot) => (
+          <span key={slot.level} role="img" aria-label={`Level ${slot.level} slots: ${slot.left} of ${slot.total} left`}
+            className="flex flex-col items-center gap-1 @min-[46rem]:flex-row">
+            <LevelGem level={slot.level} left={slot.left > 0} />
+            <span className={cn(EX, 'text-[13px] whitespace-nowrap tabular-nums')}>
+              <b className="font-semibold text-ink">{slot.left}</b><span className="text-ink-secondary">/{slot.total}</span>
+            </span>
+          </span>
+        ))}
       </div>
     </div>
   );
+}
+
+const LEVEL_HEADING = 'mt-3 flex font-body min-h-10 flex-wrap items-center justify-between gap-x-3 border-b border-(--sheet-accent)/45 text-[13px] leading-[1.2] font-semibold tracking-[.06em] text-(--sheet-accent) uppercase';
+
+const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | null)[] }> = ({ spellcasting, character, campaignId, linked }) => {
+  const [filter, setFilter] = useState<Filter>('all');
+  const saveDC = character ? fifthEditionSpellSaveDC(character) : spellcasting.spellSaveDC;
+  const attackBonus = character ? fifthEditionSpellAttackBonus(character) : (spellcasting.spellAttackBonus ?? 0);
+  const spells = spellRows(spellcasting);
+  const rows: Row[] = [
+    ...spells.map((spell, i) => ({ spell, linked: linked[i] ?? null })),
+    ...typedCantrips(spellcasting).map((name) => ({ spell: { name, level: 0, prepared: true, ritual: false, concentration: false }, linked: null })),
+  ];
+  const slots = new Map(Object.entries(spellcasting.slots ?? {}).flatMap(([level, stored]) => {
+    const slot = readSlot(stored);
+    return slot && slot.total > 0 ? [[Number(level), slot] as const] : [];
+  }));
+  const levels = [...new Set([...rows.map((row) => row.spell.level), ...slots.keys()])].sort((a, b) => a - b);
+  const costs = rows.some((row) => spellCost(row.linked?.castingTime));
+  const filters: Array<[Filter, string]> = [
+    ['all', 'All'],
+    ...(costs ? [['action', 'Action'], ['bonus', 'Bonus action'], ['reaction', 'Reaction']] as Array<[Filter, string]> : []),
+    ['ritual', 'Ritual'],
+    ['concentration', 'Concentration'],
+  ];
+  const shows = (row: Row) => filter === 'all'
+    || (filter === 'ritual' ? row.spell.ritual : filter === 'concentration' ? row.spell.concentration : spellCost(row.linked?.castingTime)?.cost === filter);
+  const prepared = spells.filter((spell) => spell.level > 0 && spell.prepared).length;
+  const tiles: Array<{ key: string; label: string; value: React.ReactNode; note: string | null }> = [
+    { key: 'dc', label: 'Spell Save DC', value: saveDC, note: character ? termsInBrief(fifthEditionSpellSaveDCBreakdown(character)) : null },
+    { key: 'attack', label: 'Spell Attack', value: attackBonus >= 0 ? `+${attackBonus}` : attackBonus, note: character ? termsInBrief(fifthEditionSpellAttackBreakdown(character)) : null },
+  ];
+
+  return (
+    <section>
+      <h3 className={SECTION_HEADING}>
+        <span>Spellcasting</span>
+        <span className={SECTION_NOTE}>{[spellcasting.ability, `${prepared} prepared`].filter(Boolean).join(' · ')}</span>
+      </h3>
+      {/* The tiles share the row: two equal columns while there are two; from three, four columns where there is room (more tiles later). */}
+      <div className={cn('mt-2.5 mb-3.5 grid grid-cols-2 gap-2', tiles.length > 2 && '@min-[40rem]:grid-cols-4')}>
+        {tiles.map(({ key, label, value, note }) => (
+          <div key={key} className={SHEET_TILE}>
+            <div data-tile-label className={TILE_LABEL}>{label}</div>
+            <div data-tile-value className={TILE_VALUE}>{value}</div>
+            {note ? <div className={TILE_NOTE}>{note}</div> : null}
+          </div>
+        ))}
+      </div>
+      <div role="group" aria-label="Filter spells" className={cn('grid grid-cols-3 gap-y-2 rounded-[10px] border border-ink/8 bg-ink/5 p-[3px]', filters.length > 3 ? '@min-[40rem]:grid-cols-6' : '')}>
+        {filters.map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            aria-pressed={filter === value}
+            onClick={() => setFilter(value)}
+            className={cn('inline-flex min-h-8.5 items-center justify-center rounded-[7px] px-1 text-[13px] pointer-coarse:min-h-11 focus-visible:outline-2 focus-visible:outline-(--sheet-accent)',
+              filter === value ? 'bg-(--sheet-fill) font-semibold text-(--sheet-on-fill)' : 'font-medium text-ink-secondary hover:bg-ink/10')}
+          >
+            <span className={CAP}>{label}</span>
+          </button>
+        ))}
+      </div>
+      {levels.map((level) => {
+        const shown = rows.filter((row) => row.spell.level === level && shows(row));
+        const slot = slots.get(level);
+        if (shown.length === 0 && (filter !== 'all' || !slot)) return null;
+        return (
+          <div key={level}>
+            <h4 className={LEVEL_HEADING}>
+              <span>{level === 0 ? 'Cantrips' : ordinal(level)}</span>
+              {level === 0 ? <span className="text-[12.5px] font-normal tracking-normal text-ink-secondary normal-case">at will</span> : slot && <Slots slot={slot} />}
+            </h4>
+            <ul>
+              {shown.map((row, index) => <SpellRow key={index} {...row} campaignId={campaignId} />)}
+            </ul>
+          </div>
+        );
+      })}
+      {rows.length === 0 && <p className="py-4 text-center text-ink-muted">No spells recorded</p>}
+    </section>
+  );
 };
+
+/** Reads the links only where there are some, so a sheet without a campaign never asks the server. */
+const LinkedSpells: React.FC<SpellcastingBlockProps & { campaignId: string }> = (props) => {
+  const { linked } = useLinkedSpells(props.campaignId, spellRows(props.spellcasting));
+  return <SpellsBody {...props} linked={linked} />;
+};
+
+export const SpellcastingBlock: React.FC<SpellcastingBlockProps> = (props) =>
+  props.campaignId && spellRows(props.spellcasting).some((spell) => spell.librarySpellId)
+    ? <LinkedSpells {...props} campaignId={props.campaignId} />
+    : <SpellsBody {...props} linked={[]} />;

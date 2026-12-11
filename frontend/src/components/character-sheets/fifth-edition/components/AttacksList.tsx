@@ -1,217 +1,129 @@
 /**
  * AttacksList Component
  *
- * Displays character attacks and weapons with damage, range, and properties.
+ * The sheet's Actions and Reactions, written as a stat block writes them:
+ * a line of prose per attack ("Longsword. Melee Weapon Attack: +5 to hit,
+ * reach 5 ft. Hit: 1d8+3 slashing damage."), and under it, where the sheet
+ * rolls, chips that roll the attack, its damage and each further damage line.
+ * Then the actions every creature has, and Opportunity Attack with the melee
+ * attacks the character has to hand.
  */
 
 import React from 'react';
-import { Sword, Zap, Dices } from 'lucide-react';
-import type { FifthEditionAttack } from '@/types/game-systems/fifthEdition';
+import type { FifthEditionAttack, FifthEditionInventoryItem } from '@/types/game-systems/fifthEdition';
 import { diceExpressionProblem } from '@/utils/diceExpression';
 import { attackPurpose, damagePurpose } from '@/utils/rollPurposes';
+import { cn } from '@/utils/cn';
 import { notARoll, rollTarget, sheetRoll } from '../../useSheetRolls';
+import { ENTRY_NAME, SECTION_HEADING, SHEET_CHIP, SHEET_LINE, CAP } from '../sheetStyle';
 
-/**
- * The attack shape was declared again here, a copy of `FifthEditionAttack` that had to
- * be kept in step by hand. It is imported now, so a field added to the sheet
- * cannot go missing from the list that displays it.
- */
 type Attack = FifthEditionAttack;
 
 interface AttacksListProps {
   attacks: Attack[];
+  /** For Opportunity Attack: a melee attack named as an item counts while that item is equipped. */
+  inventory?: FifthEditionInventoryItem[];
   /**
-   * Left-click an attack row to roll the attack, a d20 test the sheet's Roll
-   * mode applies to. Omit outside campaign context.
+   * Rolls the attack, a d20 test the sheet's Roll mode applies to. Omit
+   * outside campaign context; the chips are then left out.
    */
   onRollAttack?: (expression: string, purpose: string) => void;
-  /** Click a damage roll to roll it as written. */
+  /** Rolls a damage line as written. */
   onRollDamage?: (expression: string, purpose: string) => void;
 }
 
-/**
- * AttackRow - Single attack display
- */
-const AttackRow: React.FC<{
-  attack: Attack;
-  onRollAttack?: (expression: string, purpose: string) => void;
-  onRollDamage?: (expression: string, purpose: string) => void;
-}> = ({ attack, onRollAttack, onRollDamage }) => {
-  const formatBonus = (bonus: number): string => {
-    return bonus >= 0 ? `+${bonus}` : `${bonus}`;
-  };
+const formatBonus = (bonus: number): string => (bonus >= 0 ? `+${bonus}` : `${bonus}`);
 
-  // Determine if this is a spell attack (cantrip/spell) or weapon attack
-  const isSpell = attack.name.toLowerCase().includes('cantrip') ||
-                  attack.name.toLowerCase().includes('spell');
+/** Up to 10 ft (a reach weapon) or no range given: melee. */
+const isMelee = (attack: Attack) => attack.range == null || attack.range <= 10;
 
-  const attackExpr = `1d20${formatBonus(attack.attackBonus)}`;
-  const attackRollPurpose = attackPurpose(attack.name);
-  const isClickable = !!onRollAttack;
+function attackKind(attack: Attack): string {
+  if (attack.range == null) return 'Weapon Attack:';
+  return isMelee(attack) ? 'Melee Weapon Attack:' : 'Ranged Weapon Attack:';
+}
 
-  const handleAttackClick = () => {
-    if (onRollAttack) onRollAttack(attackExpr, attackRollPurpose);
-  };
-
+const DamageChip: React.FC<{ label: string; roll: string; purpose: string; onRoll: (expression: string, purpose: string) => void }> = ({ label, roll, purpose, onRoll }) => {
   // Damage the dice cannot roll ("1d8 slashing") is shown and not offered as
-  // a roll: its title gives the parser's reason, and a click on it never
-  // falls through to the attack. The click is handed to the table, which
-  // says why it cannot roll it and sends nothing (useTableRoll).
-  const damageProblem = onRollDamage && attack.damageRoll ? diceExpressionProblem(attack.damageRoll) : null;
-  const rollsDamage = !!onRollDamage && !!attack.damageRoll && damageProblem === null;
+  // a roll: its title gives the parser's reason. The click is handed to the
+  // table, which says why it cannot roll it and sends nothing (useTableRoll).
+  const problem = diceExpressionProblem(roll);
+  return problem === null ? (
+    <button type="button" className={SHEET_CHIP} onClick={() => onRoll(roll, purpose)} title={label === 'Damage' ? `Click to roll damage: ${roll}` : `Click to roll ${label}: ${roll}`} {...sheetRoll}>
+      <span className={CAP}>{label} <span className="tabular-nums">{roll}</span></span>
+    </button>
+  ) : (
+    <span className={cn(SHEET_CHIP.replace('hover:bg-(--sheet-accent-bg) ', ''), 'cursor-default')} onClick={() => onRoll(roll, purpose)} {...notARoll(problem)}>
+      <span className={CAP}>{label} <span>{roll}</span></span>
+    </span>
+  );
+};
 
-  const handleDamageClick = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (onRollDamage && attack.damageRoll) onRollDamage(attack.damageRoll, damagePurpose(attack.name));
-  };
-
+const AttackEntry: React.FC<{ attack: Attack; fromItem: boolean; onRollAttack?: AttacksListProps['onRollAttack']; onRollDamage?: AttacksListProps['onRollDamage'] }> = ({ attack, fromItem, onRollAttack, onRollDamage }) => {
+  const expression = `1d20${formatBonus(attack.attackBonus)}`;
+  const purpose = attackPurpose(attack.name);
+  const extras = (attack.additionalDamage ?? []).filter((entry) => entry.damageRoll?.trim());
+  const reach = attack.range == null ? '' : isMelee(attack) ? `, reach ${attack.range} ft.` : `, range ${attack.range} ft.`;
+  const properties = attack.properties?.filter(Boolean) ?? [];
   return (
-    <div
-      className={`p-3 bg-ink/5 border border-ink/10 rounded-lg transition-colors group ${
-        isClickable ? 'cursor-pointer hover:not-has-[[data-not-a-roll]:hover]:bg-accent/10 hover:not-has-[[data-not-a-roll]:hover]:border-accent/30 select-none [-webkit-touch-callout:none]' : 'hover:bg-ink/10'
-      }`}
-      onClick={isClickable ? handleAttackClick : undefined}
-      {...(isClickable ? rollTarget(attackExpr, attackRollPurpose, 'FIFTH_EDITION') : undefined)}
-    >
-      {/* Attack Name & Icon */}
-      <div className="flex items-center justify-between mb-2">
-        <div className="flex items-center space-x-2">
-          {isSpell ? (
-            <Zap className="w-5 h-5 text-accent-ink" />
-          ) : (
-            <Sword className="w-5 h-5 text-ink-secondary" />
+    <div className="mb-2.5">
+      <p className={SHEET_LINE}>
+        <span className={ENTRY_NAME}>{attack.name}{fromItem && <span className="text-xs font-medium text-ink-secondary not-italic"> (equipped item)</span>}.</span>{' '}
+        <i>{attackKind(attack)}</i> {formatBonus(attack.attackBonus)} to hit{reach}
+        {attack.damageRoll && <> <i>Hit:</i> {attack.damageRoll}{attack.damageType ? ` ${attack.damageType}` : ''} damage.</>}
+        {properties.length > 0 && <> <span className="text-ink-secondary">{properties.join(', ')}.</span></>}
+        {attack.notes && <> <span className="text-ink-secondary">{attack.notes}</span></>}
+      </p>
+      {(onRollAttack || onRollDamage) && (
+        <div className="mt-1.5 flex flex-wrap gap-2">
+          {onRollAttack && (
+            <button
+              type="button"
+              className={cn(SHEET_CHIP, 'select-none [-webkit-touch-callout:none]')}
+              onClick={() => onRollAttack(expression, purpose)}
+              {...rollTarget(expression, purpose, 'FIFTH_EDITION')}
+            >
+              <span className={CAP}>To hit <span className="tabular-nums">{formatBonus(attack.attackBonus)}</span></span>
+            </button>
           )}
-          <span className="font-semibold text-ink">{attack.name}</span>
-        </div>
-        {isClickable && (
-          <Dices className="w-4 h-4 text-accent-ink opacity-0 group-hover:not-group-has-[[data-not-a-roll]:hover]:opacity-60 [@media(hover:none)]:opacity-60 transition-opacity" />
-        )}
-      </div>
-
-      {/* Attack Stats */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-2 text-sm">
-        {/* Attack Bonus */}
-        <div>
-          <span className="text-xs text-ink-muted">Attack</span>
-          <div className="font-semibold text-accent-ink">
-            {formatBonus(attack.attackBonus)}
-          </div>
-        </div>
-
-        {/* Damage — click separately to roll damage only */}
-        <div
-          className={rollsDamage ? 'cursor-pointer hover:text-danger-ink' : damageProblem ? 'cursor-default' : ''}
-          onClick={onRollDamage && attack.damageRoll ? handleDamageClick : undefined}
-          title={rollsDamage ? `Click to roll damage: ${attack.damageRoll}` : undefined}
-          {...(rollsDamage ? sheetRoll : undefined)}
-          {...(damageProblem ? notARoll(damageProblem) : undefined)}
-        >
-          <span className="text-xs text-ink-muted">Damage</span>
-          <div className="font-semibold text-ink-secondary">
-            {attack.damageRoll}
-          </div>
-        </div>
-
-        {/* Damage Type */}
-        <div>
-          <span className="text-xs text-ink-muted">Type</span>
-          <div className="font-semibold text-ink-secondary capitalize">
-            {attack.damageType}
-          </div>
-        </div>
-
-        {/* Range */}
-        <div>
-          <span className="text-xs text-ink-muted">Range</span>
-          <div className="font-semibold text-ink-secondary">
-            {attack.range != null ? `${attack.range} ft` : '—'}
-          </div>
-        </div>
-      </div>
-
-      {/* Further damage lines — a versatile weapon's two-handed die, a spell's
-          higher-level damage. Each rolls on its own, like the primary one. */}
-      {(attack.additionalDamage ?? []).some((entry) => entry.damageRoll?.trim()) && (
-        <div className="mt-2 space-y-1">
-          {(attack.additionalDamage ?? [])
-            .filter((entry) => entry.damageRoll?.trim())
-            .map((entry, idx) => {
-              const roll = (entry.damageRoll ?? '').trim();
-              const label = entry.label?.trim() || 'Alternate';
-              const problem = onRollDamage ? diceExpressionProblem(roll) : null;
-              const rollable = !!onRollDamage && problem === null;
-              return (
-                <div
-                  key={idx}
-                  className={`flex items-baseline gap-2 text-sm ${
-                    rollable ? 'cursor-pointer hover:text-danger-ink' : problem ? 'cursor-default' : ''
-                  }`}
-                  onClick={
-                    onRollDamage
-                      ? (e) => {
-                          e.stopPropagation();
-                          onRollDamage(roll, damagePurpose(attack.name, label));
-                        }
-                      : undefined
-                  }
-                  title={rollable ? `Click to roll ${label}: ${roll}` : undefined}
-                  {...(problem ? notARoll(problem) : undefined)}
-                  {...(rollable ? sheetRoll : undefined)}
-                >
-                  <span className="text-xs text-ink-muted">{label}</span>
-                  <span className="font-semibold text-ink-secondary">{roll}</span>
-                  {entry.damageType && (
-                    <span className="text-xs text-ink-muted capitalize">{entry.damageType}</span>
-                  )}
-                </div>
-              );
-            })}
-        </div>
-      )}
-
-      {/* Properties */}
-      {attack.properties && attack.properties.length > 0 && (
-        <div className="mt-2">
-          <div className="flex flex-wrap gap-1">
-            {attack.properties.map((prop, idx) => (
-              <span
-                key={idx}
-                className="px-2 py-0.5 text-xs bg-ink/15 text-ink-secondary rounded-full capitalize"
-              >
-                {prop}
-              </span>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Notes */}
-      {attack.notes && (
-        <div className="mt-2 text-xs text-ink-secondary italic">
-          {attack.notes}
+          {onRollDamage && attack.damageRoll && <DamageChip label="Damage" roll={attack.damageRoll} purpose={damagePurpose(attack.name)} onRoll={onRollDamage} />}
+          {onRollDamage && extras.map((entry, index) => {
+            const label = entry.label?.trim() || 'Alternate';
+            return <DamageChip key={index} label={label} roll={entry.damageRoll!.trim()} purpose={damagePurpose(attack.name, label)} onRoll={onRollDamage} />;
+          })}
         </div>
       )}
     </div>
   );
 };
 
-/**
- * AttacksList - Displays all attacks
- */
-export const AttacksList: React.FC<AttacksListProps> = ({ attacks, onRollAttack, onRollDamage }) => {
-  if (!attacks || attacks.length === 0) {
-    return (
-      <div className="text-center py-8 text-ink-muted">
-        No attacks configured
-      </div>
-    );
-  }
+/** The melee attacks to hand: an attack named as an inventory item counts while it is equipped; one named as none (a fist, a bite) always. */
+export function opportunityAttacks(attacks: readonly Attack[], inventory: readonly FifthEditionInventoryItem[] = []): string[] {
+  const named = (attack: Attack) => inventory.filter((item) => item.name.trim().toLowerCase() === attack.name.trim().toLowerCase());
+  return attacks.filter((attack) => isMelee(attack) && (named(attack).length === 0 || named(attack).some((item) => item.equipped))).map((attack) => attack.name);
+}
 
+export const AttacksList: React.FC<AttacksListProps> = ({ attacks, inventory, onRollAttack, onRollDamage }) => {
+  const list = attacks ?? [];
+  const reactions = opportunityAttacks(list, inventory);
   return (
-    <div className="space-y-3">
-      {attacks.map((attack, index) => (
-        <AttackRow key={index} attack={attack} onRollAttack={onRollAttack} onRollDamage={onRollDamage} />
-      ))}
-    </div>
+    <>
+      <section>
+        <h3 className={SECTION_HEADING}>Actions</h3>
+        {list.length === 0 && <p className="mb-2.5 text-ink-muted">No attacks recorded</p>}
+        {list.map((attack, index) => (
+          <AttackEntry key={index} attack={attack} fromItem={(inventory ?? []).some((item) => item.equipped && item.name.trim().toLowerCase() === attack.name.trim().toLowerCase())} onRollAttack={onRollAttack} onRollDamage={onRollDamage} />
+        ))}
+        <p className={SHEET_LINE}><span className={ENTRY_NAME}>Dash, Disengage, Dodge, Help, Hide, Ready, Search, Use an Object.</span></p>
+      </section>
+      {reactions.length > 0 && (
+        <section>
+          <h3 className={SECTION_HEADING}>Reactions</h3>
+          <p className={SHEET_LINE}>
+            <span className={ENTRY_NAME}>Opportunity Attack.</span> {reactions.join(', ')}, when a creature you can see leaves your reach.
+          </p>
+          <p className={cn(SHEET_LINE, 'mt-1.5 text-ink-secondary')}>Spells with their cost (action, bonus, reaction) are on the Spells tab.</p>
+        </section>
+      )}
+    </>
   );
 };
