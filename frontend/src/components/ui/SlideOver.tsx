@@ -13,7 +13,7 @@
 // one must dim and block it.
 // ============================================
 
-import { createContext, useContext, useId, useMemo, useState, type HTMLAttributes, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useId, useMemo, useState, type HTMLAttributes, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence, useIsPresent } from 'framer-motion';
 import { ArrowLeft, PanelLeftClose, X, type LucideIcon } from 'lucide-react';
@@ -118,6 +118,8 @@ export default function SlideOver({
   const inPanel = useContext(InPanelContext);
   const [collapsed, setCollapsed] = useState(false);
   const collapse = useMemo(() => ({ collapsed, setCollapsed }), [collapsed]);
+  // A closed panel keeps no folded header for its next opening (its list's own cleanup does this too).
+  useEffect(() => { if (!open) setCollapsed(false); }, [open]);
 
   if (inPanel) {
     return open ? (
