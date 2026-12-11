@@ -61,7 +61,7 @@ function Strip({ label, tabs, current, sub = false }: { label: string; tabs: rea
       role="tablist"
       aria-label={label}
       onKeyDown={onKeyDown}
-      className={sub ? 'flex gap-5 px-u16' : 'mx-3 grid grid-cols-4 gap-2'}
+      className={sub ? 'flex gap-5 px-u16' : 'mx-4 grid grid-cols-4 gap-2'}
     >
       {tabs.map((tab) => {
         const on = tab.panel === current;
@@ -101,7 +101,7 @@ export default function LibraryTabs({ isGM }: { isGM: boolean }) {
   return (
     <div className="shrink-0 pb-1.5">
       <Strip label="Library" tabs={MAIN} current={main} />
-      <div className="mt-3.5 border-b border-ink/10">
+      <div className="mt-3.5 border-b border-moss-green/10">
         {main === 'tokens' && <Strip label="Tokens" tabs={TOKENS} current={library} sub />}
       </div>
     </div>

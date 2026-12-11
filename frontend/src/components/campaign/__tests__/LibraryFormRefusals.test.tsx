@@ -157,7 +157,7 @@ describe('the Token Templates', () => {
     api.createTokenTemplate.mockRejectedValue(refusal(TOO_LARGE));
     render(<TokenTemplateLibrary isOpen onClose={() => {}} />);
     await waitForDialogFocus();
-    await userEvent.click(await screen.findByRole('button', { name: /New Template/ }));
+    await userEvent.click(await screen.findByRole('button', { name: /New template/ }));
     await userEvent.type(screen.getByPlaceholderText('e.g. Treasure Chest'), 'Chest');
     await userEvent.click(screen.getByRole('button', { name: 'Create Template' }));
     expect(await screen.findByText(TOO_LARGE)).toBeTruthy();

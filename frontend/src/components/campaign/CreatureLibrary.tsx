@@ -19,7 +19,6 @@ import { FILTER_SCOPES, SPELL_SCOPE_LABELS } from '@/utils/spells';
 import { useState, useEffect, useEffectEvent, useCallback, useRef, type RefObject } from 'react';
 import {
   X,
-  Search,
   Loader2,
   BookOpen,
   FileText,
@@ -56,9 +55,9 @@ import { ABILITY_KEYS, CHALLENGE_RATINGS, type AbilityKey } from '@/utils/rules/
 import { GAME_SYSTEM_SHORT_LABELS, isGameSystem, playedGameSystem } from '@/constants/game-systems';
 import Button from '@/components/ui/Button';
 import SlideOver, { SlideOverHeader } from '@/components/ui/SlideOver';
-import { LibraryActions, LibraryScroll } from './LibraryScroll';
+import { LibraryScroll } from './LibraryScroll';
+import { LibraryEmpty, LibraryFilterRow, LibrarySearchRow } from './LibraryControls';
 import type { MenuAction } from '@/components/ui/menu';
-import { Input } from '@/components/ui/Input';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import NoticeText from '@/components/common/NoticeText';
 import { SRD_ATTRIBUTION, SRD_MODIFIED } from '@/constants/gameContentNotices';
@@ -453,35 +452,20 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
           `contents`, and by the attribute, for assistive technology ── */}
       <div ref={rowsRef} hidden={formAsStep} className={formAsStep ? 'hidden' : 'contents'}>
       {/* ── Search & Filters ── */}
-      <div className="px-4 py-3 border-b border-moss-green/10 space-y-2">
-        {/* Search bar */}
-        <div className="flex gap-2">
-          <div className="relative flex-1">
-            <Search className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 w-[18px] h-[18px] text-stone-gray" aria-hidden="true" />
-            <Input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search creatures..."
-              aria-label="Search creatures"
-              className="pl-10 text-sm"
-            />
-          </div>
-          {/* No CR to sort by in a system without ratings. */}
-          {creatureModel(campaignSystem) !== 'printed' && <LibrarySortButton sort={sort} onNext={nextSort} value="CR" />}
-          {/* An empty form, in place of a creature's edit form that a wide screen may show under the list. */}
-          <LibraryActions
-            add={{ label: 'New creature', buttonRef: formCreateButtonRef, run: (button) => { setEditingCreature(null); setShowCreateForm(true); formOpened(button); } }}
-            imports={imports}
-          />
-        </div>
-      </div>
+      <LibrarySearchRow
+        noun="creatures"
+        value={searchQuery}
+        onChange={setSearchQuery}
+        // No CR to sort by in a system without ratings.
+        lead={creatureModel(campaignSystem) !== 'printed' ? <LibrarySortButton sort={sort} onNext={nextSort} value="CR" /> : undefined}
+        // An empty form, in place of a creature's edit form that a wide screen may show under the list.
+        add={{ label: 'New creature', buttonRef: formCreateButtonRef, run: (button) => { setEditingCreature(null); setShowCreateForm(true); formOpened(button); } }}
+        imports={imports}
+      />
 
       <LibraryScroll ref={scrollRef}>
-      <div className="px-4 py-3 space-y-2">
-
-        {/* Filters: CR and source side by side, as on Spells. The campaign's game system alone, with no choice of another. */}
-        <div className="@container flex gap-2">
+      {/* Filters: CR and source side by side, as on Spells. The campaign's game system alone, with no choice of another. */}
+      <LibraryFilterRow>
           <FilterSelect short={crFilter ? `CR ${crFilter}` : 'CR'} value={crFilter} onChange={(e) => setCrFilter(e.target.value)} aria-label="Challenge rating">
             <option value="">All CRs</option>
             {CR_OPTIONS.map((cr) => (
@@ -493,8 +477,8 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
             {FILTER_SCOPES.map((k) => <option key={k} value={k}>{SPELL_SCOPE_LABELS[k]}</option>)}
             <ImportedSourceOptions sources={importedSources} />
           </FilterSelect>
-        </div>
-
+      </LibraryFilterRow>
+      <div className="space-y-2 px-4 pb-3 empty:hidden">
         {seedResult && (
           <div className="text-xs text-success-ink bg-success/10 rounded-sm px-2 py-1">
             {seedResult}
@@ -572,11 +556,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
             Loading creatures...
           </div>
         ) : creatures.length === 0 ? (
-          <div className="text-center py-12 px-6">
-            <Skull className="w-8 h-8 text-brand-ink/30 mx-auto mb-2" />
-            <p className="text-sm text-stone-gray">
-              {searchQuery ? 'No creatures match your search.' : 'No creatures in the library yet.'}
-            </p>
+          <LibraryEmpty icon={Skull} title={searchQuery ? 'No creatures match your search.' : 'No creatures in the library yet.'}>
             {!searchQuery && srdCount === 0 && !canSeed && (
               <p className="mt-4 text-xs text-stone-gray">
                 The ~320 {SRD_SYSTEM_LABEL} SRD creatures have not been imported on this server.
@@ -607,7 +587,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
                 Try adjusting your filters, or create a custom creature.
               </p>
             )}
-          </div>
+          </LibraryEmpty>
         ) : (
           <div>
             <ul>{creatures.map((creature) => (

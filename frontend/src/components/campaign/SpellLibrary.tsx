@@ -14,7 +14,7 @@ import Markdown from '@/components/common/Markdown';
 import '@/styles/note-markdown.css';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { BookOpen, FileText, Pencil, Search, Trash2 } from 'lucide-react';
+import { BookOpen, FileText, Pencil, Sparkles, Trash2 } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import api from '@/services/api';
 import { queryKeys, useCampaignSpellsQuery } from '@/hooks/queries';
@@ -22,7 +22,6 @@ import { apiErrorMessage } from '@/utils/errors';
 import { AREA_ELEMENTS, AREA_LIMITS, AREA_SHAPES, type AreaElement, type AreaShape } from '@/constants/areaLimits';
 import { AREA_ELEMENT_STYLES } from './map/layers/drawAreas';
 import SlideOver, { SlideOverHeader } from '@/components/ui/SlideOver';
-import { Input } from '@/components/ui/Input';
 import CheckChip from '@/components/ui/CheckChip';
 import NoticeText from '@/components/common/NoticeText';
 import { SRD_ATTRIBUTION, SRD_MODIFIED } from '@/constants/gameContentNotices';
@@ -31,7 +30,8 @@ import { LEVEL_WORDS, SCHOOL_WORDS, SCOPE_WORDS, shortSourceFilter, sortLibrary,
 import LibraryRow, { FilterSelect, ImportedSourceOptions, LibrarySortButton, useLibraryColumns, useLibrarySort } from './LibraryRow';
 import { SymbolDisc } from './TokenSymbol';
 import SpellMarkdownImport from './SpellMarkdownImport';
-import { LibraryActions, LibraryScroll } from './LibraryScroll';
+import { LibraryScroll } from './LibraryScroll';
+import { LibraryEmpty, LibraryFilterRow, LibrarySearchRow } from './LibraryControls';
 import type { MenuAction } from '@/components/ui/menu';
 import type { SpellInput, SpellSummary } from '@/types/spells';
 import { cn } from '@/utils/cn';
@@ -227,37 +227,32 @@ function SpellLibraryContent() {
         <SpellForm draft={draft} setDraft={setDraft} onSubmit={save} busy={busy} isAdmin={isAdmin} isGM={isGM} />
       ) : (
         <>
-          <div className="px-4 py-3 border-b border-moss-green/10 space-y-2">
-            <div className="flex gap-2">
-              <div className="relative flex-1">
-                <Search className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 w-[18px] h-[18px] text-stone-gray" aria-hidden="true" />
-                <Input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search spells..." aria-label="Search spells" className="pl-10 text-sm" />
-              </div>
-              <LibrarySortButton sort={sort} onNext={nextSort} value="level" />
-              <LibraryActions
-                add={isGM || isAdmin ? { label: 'New spell', run: () => setDraft({ ...EMPTY_DRAFT, scope: isGM ? 'campaign' : 'instance' }) } : undefined}
-                imports={imports}
-              />
-            </div>
-          </div>
+          <LibrarySearchRow
+            noun="spells"
+            value={search}
+            onChange={setSearch}
+            lead={<LibrarySortButton sort={sort} onNext={nextSort} value="level" />}
+            add={isGM || isAdmin ? { label: 'New spell', run: () => setDraft({ ...EMPTY_DRAFT, scope: isGM ? 'campaign' : 'instance' }) } : undefined}
+            imports={imports}
+          />
 
           <LibraryScroll ref={scrollRef}>
-            <div className="@container flex gap-2 px-4 py-3">
-              <FilterSelect shortBelow="md" aria-label="Level" short={level === '' ? 'Level' : level === '0' ? 'Cantrip' : `Lv ${level}`} value={level} onChange={(e) => setLevel(e.target.value)}>
+            <LibraryFilterRow>
+              <FilterSelect aria-label="Level" short={level === '' ? 'Level' : level === '0' ? 'Cantrip' : `Lv ${level}`} value={level} onChange={(e) => setLevel(e.target.value)}>
                 <option value="">All levels</option>
                 {LEVELS.map((l) => <option key={l} value={l}>{levelInWords(l)}</option>)}
               </FilterSelect>
-              <FilterSelect shortBelow="md" aria-label="Range" short={range === '' ? 'Range' : range === 'touch' ? 'Touch' : 'Ranged'} value={range} onChange={(e) => setRange(e.target.value)}>
+              <FilterSelect aria-label="Range" short={range === '' ? 'Range' : range === 'touch' ? 'Touch' : 'Ranged'} value={range} onChange={(e) => setRange(e.target.value)}>
                 <option value="">All ranges</option>
                 <option value="touch">Touch</option>
                 <option value="ranged">Ranged</option>
               </FilterSelect>
-              <FilterSelect shortBelow="md" aria-label="Source" short={shortSourceFilter(source, SCOPE_WORDS)} value={source} onChange={(e) => setSource(e.target.value)}>
+              <FilterSelect aria-label="Source" short={shortSourceFilter(source, SCOPE_WORDS)} value={source} onChange={(e) => setSource(e.target.value)}>
                 <option value="">All sources</option>
                 {FILTER_SCOPES.map((k) => <option key={k} value={k}>{SPELL_SCOPE_LABELS[k]}</option>)}
                 <ImportedSourceOptions sources={spells.map((s) => s.source)} />
               </FilterSelect>
-            </div>
+            </LibraryFilterRow>
             {isAdmin && showImport && <div className="px-4 pb-2"><SpellMarkdownImport open onChanged={() => void refresh()} /></div>}
 
 
@@ -265,10 +260,9 @@ function SpellLibraryContent() {
             {spellsQuery.isLoading && <p className="px-4 py-6 text-sm text-stone-gray">Loading spells...</p>}
             {spellsQuery.isError && <p className="px-4 py-6 text-sm text-danger-ink">{apiErrorMessage(spellsQuery.error) ?? 'Could not load the spells.'}</p>}
             {spellsQuery.isSuccess && spells.length === 0 && (
-              <p className="px-4 py-6 text-sm text-stone-gray">
-                {isAdmin ? 'No spells yet. Import the SRD spells or add one of your own.' : 'No spells yet. An administrator can import the SRD spells.'}
-              </p>
+              <LibraryEmpty icon={Sparkles} title={isAdmin ? 'No spells yet. Import the SRD spells or add one of your own.' : 'No spells yet. An administrator can import the SRD spells.'} />
             )}
+            {spellsQuery.isSuccess && spells.length > 0 && shown.length === 0 && <LibraryEmpty icon={Sparkles} title="No spells match." />}
             <ul>
               {shown.map((s) => (
                 <LibraryRow

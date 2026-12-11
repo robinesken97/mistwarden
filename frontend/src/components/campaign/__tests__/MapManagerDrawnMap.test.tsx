@@ -68,7 +68,7 @@ beforeEach(() => {
 
 async function make(onClose = vi.fn()) {
   render(<MapManager isOpen onClose={onClose} />);
-  fireEvent.click(await screen.findByRole('button', { name: 'Create scene' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'New scene' }));
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Made' })); });
   return onClose;
 }

@@ -10,17 +10,28 @@
 // button never covers it. Only the area scrolls: a sheet moves by its handle
 // alone (compact/BottomSheet.tsx, DesktopTable's grip).
 //
-// LibraryActions are the search row's "+" and import buttons, on every
-// Library tab and on Scenes: "+" makes one directly; the import starts a
-// tab's one import, or opens a menu of several (ScenesMenu, the house
-// popover). Each is left out where the reader may do none of it.
+// On a compact layout (a phone's or a tablet's sheet, where height is short)
+// scrolling the list down also slides the panel's header (title line and tab
+// tiles, SlideOver's PanelCollapseContext) up out of sight, so the search row
+// is the top; the first scroll up brings it back. On the wide layout the
+// header stays: the side panel has the height, and 384 or 448 px wide is not
+// narrow enough to call for it. The scroll handler is passive and runs once
+// per frame.
+//
+// LibraryActions are the search row's "+" and import buttons (LibrarySearchRow,
+// LibraryControls.tsx, lays the row out), on every Library tab and on Scenes:
+// "+" makes one directly; the import starts a tab's one import, or opens a
+// menu of several (ScenesMenu, the house popover). Each is left out where the
+// reader may do none of it.
 // ============================================
 
-import { forwardRef, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react';
+import { forwardRef, useContext, useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react';
 import { ArrowUp, Plus, Upload } from 'lucide-react';
 import IconButton from '@/components/ui/IconButton';
 import ScenesMenu from './ScenesMenu';
 import type { MenuAction } from '@/components/ui/menu';
+import { PanelCollapseContext } from '@/components/ui/SlideOver';
+import { useCompactLayout } from '@/contexts/LayoutContext';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { cn } from '@/utils/cn';
 
@@ -28,6 +39,57 @@ import { cn } from '@/utils/cn';
 const BACK_TO_TOP =
   'touch-target absolute right-3 bottom-3 z-10 inline-flex size-11 items-center justify-center rounded-full border border-ink/20 ' +
   'bg-surface text-ink shadow-md hover:bg-brand/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand';
+
+/** How far the list moves, in one direction, before the header follows (px); a finger's wobble stays under it. */
+export const HEADER_SLACK = 8;
+/** The header stays while the list is this close to its top (px). */
+const HEADER_TOP = 48;
+/** The header folds only if the list is longer than the screen by more than the header gives back, or it would fit, clamp to the top and open again. */
+const HEADER_ROOM = 240;
+
+/**
+ * Folds the panel's header while `area` is scrolled down and opens it on the
+ * first scroll up, on a compact layout. Once per frame; passive.
+ */
+function useHeaderCollapse(area: { current: HTMLDivElement | null }) {
+  const panel = useContext(PanelCollapseContext);
+  const compact = useCompactLayout();
+  const setCollapsed = panel?.setCollapsed;
+  const collapsed = panel?.collapsed ?? false;
+  useEffect(() => {
+    const el = area.current;
+    if (!el || !setCollapsed || !compact) return undefined;
+    let last = el.scrollTop;
+    let run = 0;
+    let frame = 0;
+    const step = () => {
+      frame = 0;
+      const top = el.scrollTop;
+      const moved = top - last;
+      last = top;
+      if (moved === 0) return;
+      run = moved * run > 0 ? run + moved : moved;
+      const room = el.scrollHeight - el.clientHeight;
+      if (top <= 4) setCollapsed(false);
+      else if (run > HEADER_SLACK && top > HEADER_TOP && room > HEADER_ROOM) setCollapsed(true);
+      // Not at the end: a header that folds gives the list more height, which can pull the end of it up by itself.
+      else if (run < -HEADER_SLACK && room - top > 2) setCollapsed(false);
+    };
+    const onScroll = () => { if (!frame) frame = requestAnimationFrame(step); };
+    el.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      el.removeEventListener('scroll', onScroll);
+      cancelAnimationFrame(frame);
+      // A list that goes (a form takes its place) leaves the header as it was.
+      setCollapsed(false);
+    };
+  }, [area, compact, setCollapsed]);
+  // A search that leaves too few rows to scroll must not leave the header folded.
+  useEffect(() => {
+    const el = area.current;
+    if (collapsed && el && el.scrollHeight <= el.clientHeight + 2) setCollapsed?.(false);
+  });
+}
 
 export const LibraryScroll = forwardRef<HTMLDivElement | null, { children: ReactNode; className?: string }>(function LibraryScroll(
   { children, className },
@@ -37,6 +99,7 @@ export const LibraryScroll = forwardRef<HTMLDivElement | null, { children: React
   useImperativeHandle(ref, () => area.current as HTMLDivElement);
   const [away, setAway] = useState(false);
   const reduced = useReducedMotion();
+  useHeaderCollapse(area);
   return (
     <div className="relative min-h-0 flex-1">
       <div
@@ -64,10 +127,10 @@ export const LibraryScroll = forwardRef<HTMLDivElement | null, { children: React
 
 /** The import button when it opens a menu: drawn as IconButton is, as tall as the search field beside it. */
 const IMPORT_MENU_BUTTON =
-  'touch-hit inline-flex shrink-0 items-center justify-center self-stretch w-[38px] pointer-coarse:w-11 rounded-[10px] border ' +
+  'touch-hit inline-flex size-10 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-[10px] border ' +
   'border-ink/20 text-warm-gray hover:bg-warm-amber/10 hover:text-accent-ink aria-expanded:border-brand aria-expanded:bg-brand/15 aria-expanded:text-brand-ink';
-/** As tall as the search field beside it (its row stretches it), as the sort button is. */
-const STRETCH = 'h-auto! w-[38px]! self-stretch pointer-coarse:w-11!';
+/** The search row's square buttons: 40 px (44 on a touch screen), as the search field beside them is; IconButton's own size gives way. */
+export const LIBRARY_SQUARE = 'size-10! pointer-coarse:size-11!';
 
 /** What the "+" makes; `run` gets the button, for a form that hands focus back to it. */
 export interface LibraryAdd {
@@ -85,7 +148,7 @@ export function LibraryActions({ add, imports = [] }: { add?: LibraryAdd; import
   const [one] = imports;
   return (
     <>
-      {add && <IconButton ref={add.buttonRef} icon={Plus} label={add.label} title={add.label} onClick={(e) => add.run(e.currentTarget)} className={STRETCH} />}
+      {add && <IconButton ref={add.buttonRef} icon={Plus} label={add.label} title={add.label} onClick={(e) => add.run(e.currentTarget)} className={LIBRARY_SQUARE} />}
       {imports.length === 1 && (
         <IconButton
           icon={Upload}
@@ -93,7 +156,7 @@ export function LibraryActions({ add, imports = [] }: { add?: LibraryAdd; import
           title={one.title ?? one.label}
           disabled={one.busy?.active}
           onClick={one.run}
-          className={STRETCH}
+          className={LIBRARY_SQUARE}
         />
       )}
       {imports.length > 1 && (

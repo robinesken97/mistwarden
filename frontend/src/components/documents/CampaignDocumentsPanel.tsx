@@ -14,10 +14,12 @@
  * rulebook the whole table is meant to read.
  */
 
-import { useCallback, useEffect, useState } from 'react';
-import { BookOpen, ExternalLink, FilePlus, Link2, Loader2, Trash2, Unlink, Upload } from 'lucide-react';
-import { Button, IconButton, SectionHeader } from '@/components/ui';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { BookOpen, ExternalLink, Link2, Loader2, Trash2, Unlink } from 'lucide-react';
+import { Button, IconButton } from '@/components/ui';
 import SlideOver, { SlideOverHeader } from '@/components/ui/SlideOver';
+import { LibraryScroll } from '@/components/campaign/LibraryScroll';
+import { LibraryEmpty, LibrarySearchRow } from '@/components/campaign/LibraryControls';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import DocumentReader, { documentFormat, FORMAT_LABEL } from './DocumentReader';
 import NewDocumentDialog from './NewDocumentDialog';
@@ -52,6 +54,7 @@ export default function CampaignDocumentsPanel({ isOpen, onClose, campaignId, is
   const [pickerOpen, setPickerOpen] = useState(false);
   const [showUpload, setShowUpload] = useState(false);
   const [showNew, setShowNew] = useState(false);
+  const [search, setSearch] = useState('');
 
   const { user } = useAuth();
 
@@ -84,6 +87,8 @@ export default function CampaignDocumentsPanel({ isOpen, onClose, campaignId, is
   const ownOrGlobal = mine.filter(
     (a) => a.scope === AssetScope.GLOBAL || a.uploadedById === user?.id
   );
+  const wanted = search.trim().toLowerCase();
+  const shown = useMemo(() => shared.filter((d) => !wanted || d.name.toLowerCase().includes(wanted)), [shared, wanted]);
   const sharedIds = new Set(shared.map((d) => d.id));
   const shareable = ownOrGlobal.filter((a) => !sharedIds.has(a.id));
 
@@ -144,8 +149,16 @@ export default function CampaignDocumentsPanel({ isOpen, onClose, campaignId, is
     <>
       <SlideOver open={isOpen} onClose={onClose} side="left" backdropClassName="bg-black/40" className="max-w-md bg-paper-white shadow-2xl flex flex-col">
         <SlideOverHeader title="Documents" count={loading ? undefined : shared.length} countLabel={`${shared.length} document${shared.length === 1 ? '' : 's'}`} />
-        <div className="min-h-0 flex-1 overflow-y-auto scroll-py-u8 p-u16 space-y-u16">
-          <p className="text-xs text-ink-secondary">
+        {/* The GM's: write one or upload one, as every Library tab's "+" and import. */}
+        <LibrarySearchRow
+          noun="documents"
+          value={search}
+          onChange={setSearch}
+          add={isGM ? { label: 'New document', run: () => setShowNew(true) } : undefined}
+          imports={isGM ? [{ kind: 'command', id: 'upload', label: 'Import document', title: 'Upload a file for this campaign', run: () => setShowUpload(true) }] : []}
+        />
+        <LibraryScroll className="scroll-py-u8 p-u16 space-y-u16">
+          <p className="text-xs text-stone-gray">
             {isGM
               ? 'Everyone in the campaign can read what is shared here. Share from your own documents or any global one.'
               : 'Rulebooks and handouts your GM has shared with this campaign.'}
@@ -158,17 +171,17 @@ export default function CampaignDocumentsPanel({ isOpen, onClose, campaignId, is
           )}
 
           {loading ? (
-            <div className="flex items-center gap-2 text-xs text-ink-secondary">
+            <div className="flex items-center gap-2 text-xs text-stone-gray">
               <Loader2 className="w-4 h-4 animate-spin" />
               Loading…
             </div>
           ) : shared.length === 0 ? (
-            <p className="text-xs text-ink-secondary italic">
-              {isGM ? 'Nothing shared yet.' : 'Nothing has been shared with this campaign yet.'}
-            </p>
+            <LibraryEmpty icon={BookOpen} title={isGM ? 'Nothing shared yet.' : 'Nothing has been shared with this campaign yet.'} />
+          ) : shown.length === 0 ? (
+            <LibraryEmpty icon={BookOpen} title="No documents match." />
           ) : (
             <ul className="space-y-u8">
-              {shared.map((doc) => (
+              {shown.map((doc) => (
                 <li
                   key={doc.id}
                   className="flex items-start gap-u8 rounded-lg border border-moss-green/20 bg-surface/40 py-u8 pl-u12 pr-u8"
@@ -182,7 +195,7 @@ export default function CampaignDocumentsPanel({ isOpen, onClose, campaignId, is
                     >
                       {doc.name}
                     </button>
-                    <p className="text-xs text-ink-secondary break-words">
+                    <p className="text-xs text-stone-gray break-words">
                       {FORMAT_LABEL[documentFormat(doc.filename)]} · shared by {doc.linkedBy?.displayName ?? 'a deleted account'}
                     </p>
                   </div>
@@ -224,44 +237,20 @@ export default function CampaignDocumentsPanel({ isOpen, onClose, campaignId, is
           )}
 
           {isGM && (
-            <div className="pt-u16 border-t border-moss-green/20 space-y-u8">
-              <SectionHeader title="Add to this campaign" />
-              {/* Two equal columns, Share existing under both: flush at both edges at any panel width. */}
-              <div className="grid grid-cols-2 gap-u8">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  onClick={() => setShowNew(true)}
-                  className="flex items-center justify-center gap-1.5"
-                  title="Write a text or Markdown document for this campaign"
-                >
-                  <FilePlus className="w-4 h-4" aria-hidden="true" />
-                  Write
-                </Button>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  onClick={() => setShowUpload(true)}
-                  className="flex items-center justify-center gap-1.5"
-                  title="Upload a file for this campaign"
-                >
-                  <Upload className="w-4 h-4" aria-hidden="true" />
-                  Upload
-                </Button>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  onClick={() => setPickerOpen((v) => !v)}
-                  className="col-span-2 flex items-center justify-center gap-1.5"
-                  title="Share one of your existing documents"
-                >
-                  <Link2 className="w-4 h-4" aria-hidden="true" />
-                  {pickerOpen ? 'Hide' : 'Share existing'}
-                </Button>
-              </div>
+            <div className="pt-u16 border-t border-moss-green/10 space-y-u8">
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => setPickerOpen((v) => !v)}
+                className="flex w-full items-center justify-center gap-1.5"
+                title="Share one of your existing documents"
+              >
+                <Link2 className="w-4 h-4" aria-hidden="true" />
+                {pickerOpen ? 'Hide' : 'Share existing'}
+              </Button>
               {pickerOpen &&
                 (shareable.length === 0 ? (
-                  <p className="text-xs text-ink-secondary italic">
+                  <p className="text-xs text-stone-gray italic">
                     {ownOrGlobal.length === 0
                       ? 'You have no documents yet. Upload one from Documents on your dashboard.'
                       : 'Everything you can share is already shared.'}
@@ -274,7 +263,7 @@ export default function CampaignDocumentsPanel({ isOpen, onClose, campaignId, is
                         className="flex items-center gap-u8 py-u8 pl-u12 pr-u8 rounded-lg border border-dashed border-moss-green/30"
                       >
                         <span className="flex-1 min-w-0 break-words text-sm text-ink">{asset.name}</span>
-                        <span className="text-xs text-ink-secondary shrink-0">
+                        <span className="text-xs text-stone-gray shrink-0">
                           {FORMAT_LABEL[documentFormat(asset.filename)]}
                         </span>
                         <Button
@@ -292,7 +281,7 @@ export default function CampaignDocumentsPanel({ isOpen, onClose, campaignId, is
                 ))}
             </div>
           )}
-        </div>
+        </LibraryScroll>
       </SlideOver>
 
       <DocumentReader

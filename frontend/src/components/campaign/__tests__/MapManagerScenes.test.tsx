@@ -196,10 +196,19 @@ describe('Templates', () => {
 });
 
 describe('the search row', () => {
-  it('opens Create scene at once with +, asking how to make the map, and starts Import UVTT at once', async () => {
+  it('has the folder toggle where Sort sits elsewhere, then New and Import', async () => {
     render(<MapManager isOpen onClose={() => {}} />);
     await card('Crypt');
-    fireEvent.click(screen.getByRole('button', { name: 'Create scene' }));
+    const field = screen.getByRole('searchbox', { name: 'Search scenes' });
+    expect(field).toHaveClass('h-10');
+    const row = field.closest('.flex')!;
+    expect([...row.querySelectorAll('button')].map((b) => b.getAttribute('aria-label'))).toEqual(['All scenes', 'New scene', 'Import UVTT']);
+  });
+
+  it('opens New scene at once with +, asking how to make the map, and starts Import UVTT at once', async () => {
+    render(<MapManager isOpen onClose={() => {}} />);
+    await card('Crypt');
+    fireEvent.click(screen.getByRole('button', { name: 'New scene' }));
     expect(screen.queryByRole('menu')).toBeNull();
     const dialog = await screen.findByRole('dialog', { name: 'Create scene' });
     expect(within(dialog).getByRole('group', { name: 'How to make the map' })).toBeInTheDocument();

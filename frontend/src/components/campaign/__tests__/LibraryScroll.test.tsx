@@ -4,9 +4,12 @@
  * "+" and import buttons.
  */
 
-import { describe, it, expect, vi } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { Library } from 'lucide-react';
 import { LibraryActions, LibraryScroll } from '../LibraryScroll';
+import SlideOver, { InPanelContext, PanelTabsContext, SlideOverHeader } from '@/components/ui/SlideOver';
+import { LayoutProvider } from '@/contexts/LayoutContext';
 import type { MenuAction } from '@/components/ui/menu';
 
 function scrolled(area: HTMLElement, top: number, height = 400) {
@@ -73,5 +76,111 @@ describe('LibraryActions', () => {
   it('draws nothing for a reader who may do neither', () => {
     const { container } = render(<LibraryActions />);
     expect(container).toBeEmptyDOMElement();
+  });
+});
+
+describe('the panel header on a scrolling list', () => {
+  let frames: FrameRequestCallback[] = [];
+  const flush = () => act(() => { const queued = frames; frames = []; queued.forEach((f) => f(0)); });
+
+  beforeEach(() => {
+    frames = [];
+    vi.stubGlobal('requestAnimationFrame', (f: FrameRequestCallback) => frames.push(f));
+    vi.stubGlobal('cancelAnimationFrame', () => {});
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  function panel(compact: boolean) {
+    const { container } = render(
+      <LayoutProvider compact={compact}>
+        <InPanelContext.Provider value>
+          <SlideOver open onClose={() => {}}>
+            <PanelTabsContext.Provider value={{ title: 'Library', subtitle: 'Yours', icon: Library, tabs: <p>Tiles</p> }}>
+              <SlideOverHeader title="Library" />
+            </PanelTabsContext.Provider>
+            <LibraryScroll><p>Rows</p></LibraryScroll>
+          </SlideOver>
+        </InPanelContext.Provider>
+      </LayoutProvider>,
+    );
+    const area = screen.getByText('Rows').parentElement!;
+    const header = container.querySelector('[data-panel-header]') as HTMLElement;
+    return { area, header };
+  }
+  /** One scroll event, then the frame it is handled in; the list is 2,000 px long in a 400 px window. */
+  function scrollTo(area: HTMLElement, top: number, height = 2000) {
+    Object.defineProperty(area, 'clientHeight', { configurable: true, value: 400 });
+    Object.defineProperty(area, 'scrollHeight', { configurable: true, value: height });
+    area.scrollTop = top;
+    fireEvent.scroll(area);
+    flush();
+  }
+
+  it('slides up while the list is scrolled down on a compact layout, and returns on the first scroll up', () => {
+    const { area, header } = panel(true);
+    expect(header).not.toHaveAttribute('data-collapsed');
+    expect(header).toHaveClass('grid-rows-[1fr]');
+
+    scrollTo(area, 100);
+    scrollTo(area, 300);
+    expect(header).toHaveAttribute('data-collapsed');
+    expect(header).toHaveClass('grid-rows-[0fr]', 'opacity-0');
+    expect(header).toHaveAttribute('inert');
+
+    // A finger's wobble is not a scroll up.
+    scrollTo(area, 296);
+    expect(header).toHaveAttribute('data-collapsed');
+    scrollTo(area, 400);
+    scrollTo(area, 380);
+    expect(header).not.toHaveAttribute('data-collapsed');
+    expect(header).not.toHaveAttribute('inert');
+  });
+
+  it('returns at the top of the list', () => {
+    const { area, header } = panel(true);
+    scrollTo(area, 300);
+    expect(header).toHaveAttribute('data-collapsed');
+    scrollTo(area, 0);
+    expect(header).not.toHaveAttribute('data-collapsed');
+  });
+
+  it('stays where the list is near its top, or too short to be worth it', () => {
+    const { area, header } = panel(true);
+    scrollTo(area, 30);
+    expect(header).not.toHaveAttribute('data-collapsed');
+    scrollTo(area, 300, 600);
+    expect(header).not.toHaveAttribute('data-collapsed');
+  });
+
+  it('does not slide away on the wide layout, whose panel has the height', () => {
+    const { area, header } = panel(false);
+    scrollTo(area, 300);
+    scrollTo(area, 600);
+    expect(header).not.toHaveAttribute('data-collapsed');
+  });
+
+  it('handles a burst of scroll events once per frame', () => {
+    const { area } = panel(true);
+    fireEvent.scroll(area);
+    fireEvent.scroll(area);
+    fireEvent.scroll(area);
+    expect(frames).toHaveLength(1);
+  });
+
+  it('is shown and hidden at once, with no transition, where motion is reduced', () => {
+    const matchMedia = window.matchMedia;
+    window.matchMedia = ((query: string) => ({ matches: query.includes('reduce'), media: query, addEventListener: () => {}, removeEventListener: () => {} })) as unknown as typeof window.matchMedia;
+    try {
+      const { area, header } = panel(true);
+      expect(header.className).not.toMatch(/transition/);
+      scrollTo(area, 300);
+      expect(header).toHaveAttribute('data-collapsed');
+      expect(header.className).not.toMatch(/transition/);
+    } finally {
+      window.matchMedia = matchMedia;
+    }
+    cleanup();
+    const { header } = panel(true);
+    expect(header.className).toMatch(/transition-\[grid-template-rows,opacity\]/);
   });
 });

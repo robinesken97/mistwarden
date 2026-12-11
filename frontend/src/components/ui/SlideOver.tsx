@@ -13,13 +13,14 @@
 // one must dim and block it.
 // ============================================
 
-import { createContext, useContext, useId, type HTMLAttributes, type ReactNode } from 'react';
+import { createContext, useContext, useId, useMemo, useState, type HTMLAttributes, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence, useIsPresent } from 'framer-motion';
 import { ArrowLeft, PanelLeftClose, X, type LucideIcon } from 'lucide-react';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { useCompactLayout } from '@/contexts/LayoutContext';
 import { useMotionExit } from '@/utils/motion';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { cn } from '@/utils/cn';
 import { PanelHeader } from './PanelHeader';
 
@@ -56,6 +57,14 @@ export const InPanelContext = createContext(false);
  * drawn under it (LibraryTabs).
  */
 export const PanelTabsContext = createContext<{ title: string; subtitle: string; icon: LucideIcon; tabs: ReactNode } | null>(null);
+
+/**
+ * A Library panel's header (title line and tab tiles) may slide up out of
+ * sight: its list (LibraryScroll) sets `collapsed` while it is scrolled down on
+ * a compact layout, and clears it on the first scroll up. Null outside an
+ * in-panel SlideOver, where the header never moves.
+ */
+export const PanelCollapseContext = createContext<{ collapsed: boolean; setCollapsed: (collapsed: boolean) => void } | null>(null);
 
 /**
  * On the campaign page's wide layout, what a Library panel's close does: back
@@ -107,10 +116,13 @@ export default function SlideOver({
   const titleId = useId();
   const compact = useCompactLayout();
   const inPanel = useContext(InPanelContext);
+  const [collapsed, setCollapsed] = useState(false);
+  const collapse = useMemo(() => ({ collapsed, setCollapsed }), [collapsed]);
 
   if (inPanel) {
     return open ? (
       <SlideOverContext.Provider value={{ titleId, close: onClose }}>
+        <PanelCollapseContext.Provider value={collapse}>
         <section
           aria-labelledby={titleId}
           className={cn(inPanelClasses(className), 'relative h-full w-full')}
@@ -124,6 +136,7 @@ export default function SlideOver({
         >
           {children}
         </section>
+        </PanelCollapseContext.Provider>
       </SlideOverContext.Provider>
     ) : null;
   }
@@ -245,6 +258,30 @@ export function SlideOverClose({ className, iconClassName = 'w-5 h-5', title }: 
 }
 
 /**
+ * The Library header's title line and tab tiles, which fold up (rows 1fr to 0fr,
+ * a height transition) and fade while the list is scrolled down on a compact
+ * layout (PanelCollapseContext). Folded, it is inert, and focus reaching it
+ * (a screen reader, a hardware keyboard) opens it again. Reduced motion: no
+ * transition, it is shown or hidden at once.
+ */
+function CollapsibleHeader({ children }: { children: ReactNode }) {
+  const panel = useContext(PanelCollapseContext);
+  const reduced = useReducedMotion();
+  const away = panel?.collapsed === true;
+  return (
+    <div
+      data-panel-header=""
+      data-collapsed={away || undefined}
+      inert={away}
+      onFocusCapture={() => { if (away) panel.setCollapsed(false); }}
+      className={cn('grid shrink-0', !reduced && 'transition-[grid-template-rows,opacity] duration-200 ease-out', away ? 'grid-rows-[0fr] opacity-0' : 'grid-rows-[1fr]')}
+    >
+      <div className="min-h-0 overflow-hidden">{children}</div>
+    </div>
+  );
+}
+
+/**
  * A Library panel's header (Mistwarden, 2026-12-04): the tab panels'
  * PanelHeader, its heading naming the panel, the count beside it and the X
  * last, drawn 40 px with its icon 16 px from the edge (a finger gets 44,
@@ -259,7 +296,7 @@ export function SlideOverHeader({ title, count, countLabel }: { title: string; c
   const tabbed = useContext(PanelTabsContext);
   if (tabbed) {
     return (
-      <>
+      <CollapsibleHeader>
         <PanelHeader
           title={tabbed.title}
           titleId={titleId}
@@ -275,7 +312,7 @@ export function SlideOverHeader({ title, count, countLabel }: { title: string; c
           }
         />
         {tabbed.tabs}
-      </>
+      </CollapsibleHeader>
     );
   }
   return (

@@ -130,12 +130,26 @@ describe('editing a token template', () => {
   });
 });
 
+describe('the search row and filter of the token templates', () => {
+  it('has New alone beside the search, and the same Type filter as the other tabs', async () => {
+    listReturns(template({}));
+    render(<TokenTemplateLibrary isOpen onClose={() => {}} />);
+    await screen.findByText('Goblin');
+    expect(screen.getByRole('searchbox', { name: 'Search templates' })).toBeInTheDocument();
+    expect(screen.getAllByRole('button').map((b) => b.getAttribute('aria-label')).filter((n) => n && /^(Sort|New|Import)/.test(n))).toEqual(['New template']);
+    const type = screen.getByRole('combobox', { name: 'Token type' });
+    expect((type.nextElementSibling as HTMLElement).textContent).toBe('Type');
+    await userEvent.selectOptions(type, 'npc');
+    expect((type.nextElementSibling as HTMLElement).textContent).toBe('NPCs');
+  });
+});
+
 describe('creating a token template', () => {
   it('records hit points with the HP bar hidden from players', async () => {
     listReturns(template({}));
     render(<TokenTemplateLibrary isOpen onClose={() => {}} />);
     await waitForDialogFocus();
-    await userEvent.click(await screen.findByRole('button', { name: /New Template/ }));
+    await userEvent.click(await screen.findByRole('button', { name: /New template/ }));
 
     await userEvent.type(screen.getByPlaceholderText('e.g. Treasure Chest'), 'Orc');
     await userEvent.type(screen.getByLabelText('Max HP'), '15');

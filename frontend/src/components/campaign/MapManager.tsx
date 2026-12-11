@@ -58,7 +58,6 @@ import {
   Folder,
   FolderInput,
   List,
-  Search,
   Pin,
   PinOff,
   Map as MapIcon,
@@ -77,12 +76,12 @@ import CreateMapModal from './CreateMapModal';
 import TokenTransferConfirmation from './TokenTransferConfirmation';
 import EditMapModal from './EditMapModal';
 import ScenesMenu from './ScenesMenu';
-import { LibraryActions } from './LibraryScroll';
+import { LIBRARY_SQUARE, LibraryScroll } from './LibraryScroll';
+import { LibraryEmpty, LibrarySearchRow } from './LibraryControls';
 import IconButton from '@/components/ui/IconButton';
 import SceneCopyDialog, { SCENE_BUTTON_SECONDARY, type SceneCopyKind } from './SceneCopyDialog';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import MoveToFolderDialog from './MoveToFolderDialog';
-import { Input } from '@/components/ui';
 import { folderName, folderOrderAfterMove, matchesSearch, positionAfterMove } from '@/utils/folders';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import SlideOver, { PanelTabsContext, SlideOverHeader } from '@/components/ui/SlideOver';
@@ -191,11 +190,11 @@ function SceneCard({ map, state, menu, tap, busy, children, showFolder }: SceneC
             <h3 id={headingId} className="min-w-0 font-body text-sm leading-5 font-medium text-ink [overflow-wrap:anywhere]">{map.name}</h3>
             {state === 'active' && <StatusPill tone="accent">Active</StatusPill>}
             {state === 'preparing' && <StatusPill tone="info">Preparing</StatusPill>}
-            {busy && <Loader2 className="w-4 h-4 animate-spin text-ink-muted" aria-label="Opening" />}
+            {busy && <Loader2 className="w-4 h-4 animate-spin text-stone-gray" aria-label="Opening" />}
           </div>
-          <p className="whitespace-nowrap text-xs text-ink-muted">{sceneGridInfo(map)}</p>
+          <p className="whitespace-nowrap text-xs text-stone-gray">{sceneGridInfo(map)}</p>
           {showFolder && map.folder && (
-            <p className="flex max-w-full items-center gap-1 text-xs text-ink-muted">
+            <p className="flex max-w-full items-center gap-1 text-xs text-stone-gray">
               <Folder className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span className="sr-only">In folder</span>
               <span className="[overflow-wrap:anywhere]">{map.folder}</span>
@@ -219,7 +218,7 @@ function SceneCard({ map, state, menu, tap, busy, children, showFolder }: SceneC
           title={`More for ${map.name}`}
           items={menu}
           buttonClassName={cn(
-            'relative -mr-1 inline-flex size-10 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-xl text-ink-muted hover:bg-ink/5 hover:text-ink',
+            'relative -mr-1 inline-flex size-10 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-xl text-stone-gray hover:bg-ink/5 hover:text-ink',
             'focus-visible:outline-2 focus-visible:outline-brand aria-expanded:bg-brand/20 aria-expanded:text-brand-ink aria-expanded:shadow-[inset_0_0_0_1px_var(--color-brand)]',
           )}
         >
@@ -774,7 +773,7 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
           // The chevron 4 px in from the cards' edge at the top level, as the section labels.
           className="flex min-h-10 pointer-coarse:min-h-11 min-w-0 flex-1 items-center gap-2 rounded-xl border border-transparent px-1 text-left text-sm font-medium text-ink hover:bg-ink/5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
         >
-          {open ? <ChevronDown className="w-4 h-4 shrink-0 text-ink-muted" aria-hidden="true" /> : <ChevronRight className="w-4 h-4 shrink-0 text-ink-muted" aria-hidden="true" />}
+          {open ? <ChevronDown className="w-4 h-4 shrink-0 text-stone-gray" aria-hidden="true" /> : <ChevronRight className="w-4 h-4 shrink-0 text-stone-gray" aria-hidden="true" />}
           <Folder className="w-[18px] h-[18px] shrink-0 text-brand-ink" strokeWidth={1.8} aria-hidden="true" />
           <span className="min-w-0 [overflow-wrap:anywhere]">{name}</span>
           <span className="shrink-0 rounded-full bg-ink/10 px-u8 py-0.5 text-xs font-medium tabular-nums text-warm-gray">{count}</span>
@@ -785,7 +784,7 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
           title={`More for folder ${name}`}
           items={folderMenu(path)}
           buttonClassName={cn(
-            'inline-flex size-10 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-xl border border-transparent text-ink-muted hover:bg-ink/5 hover:text-ink',
+            'inline-flex size-10 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-xl border border-transparent text-stone-gray hover:bg-ink/5 hover:text-ink',
             'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand aria-expanded:bg-brand/20 aria-expanded:text-brand-ink aria-expanded:border-brand',
           )}
         >
@@ -843,7 +842,42 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
   };
   /** A group's label in the list: 16 px in, as the folder rows' chevrons. */
   const listLabel = (title: string, icon?: ReactNode) => (
-    <h3 className="flex items-center gap-1.5 px-1 font-body pt-2.5 pb-1.5 text-xs font-medium text-ink-muted">{icon}{title}</h3>
+    <h3 className="flex items-center gap-1.5 px-1 font-body pt-2.5 pb-1.5 text-xs font-medium text-stone-gray">{icon}{title}</h3>
+  );
+
+  /** As the Library's Tokens · Creatures · Spells · Items tiles (LibraryTabs), the line 14 px under them. */
+  const sceneTabs = (
+    <div className="pb-1.5">
+    <div className="border-b border-moss-green/10 pb-3.5">
+      <div role="tablist" aria-label="Scenes or templates" onKeyDown={tabKey} className="mx-4 grid grid-cols-2 gap-2">
+        {tabs.map((t) => {
+          const on = t.id === tab;
+          return (
+            <button
+              key={t.id}
+              id={`${tabsId}-${t.id}`}
+              type="button"
+              role="tab"
+              aria-selected={on}
+              aria-controls={`${tabsId}-panel`}
+              tabIndex={on ? 0 : -1}
+              onClick={() => setTab(t.id)}
+              className={cn(
+                'flex h-[62px] min-w-0 flex-col items-center justify-center gap-[5px] whitespace-nowrap rounded-[14px] border text-[12.5px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
+                on ? 'border-brand bg-brand/18 font-semibold text-brand-ink' : 'border-ink/14 bg-ink/4 font-medium text-ink-secondary hover:bg-ink/8 hover:text-ink',
+              )}
+            >
+              <t.icon className="w-5 h-5 shrink-0" aria-hidden="true" />
+              <span className="flex items-center">
+                {t.label}
+                {'count' in t && <span className="ml-1.5 rounded-full bg-ink/10 px-1.5 text-[11px] font-medium leading-4 tabular-nums text-warm-gray">{t.count}</span>}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+    </div>
   );
 
   return (
@@ -853,87 +887,44 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
         onClose={onClose}
         className="flex h-full max-w-xl flex-col overflow-hidden bg-paper-white shadow-2xl"
       >
-        {/* The head stays put, the list scrolling under its shadow. */}
-        <div className="relative z-10 shrink-0 pb-2.5 shadow-[0_6px_10px_-6px_rgb(0_0_0/0.6)]">
-          <PanelTabsContext.Provider value={SCENES_HEADER}>
-            <SlideOverHeader title="Scenes" count={scenes.length} countLabel={`${scenes.length} scenes`} />
-          </PanelTabsContext.Provider>
+        {/* The header and the tiles fold away together on a compact layout (SlideOver's PanelCollapseContext); the search row stays. */}
+        <PanelTabsContext.Provider value={{ ...SCENES_HEADER, tabs: sceneTabs }}>
+          <SlideOverHeader title="Scenes" count={scenes.length} countLabel={`${scenes.length} scenes`} />
+        </PanelTabsContext.Provider>
 
-          {/* As the Library's Tokens · Creatures · Spells · Items tiles (LibraryTabs), the line 14 px under them. */}
-          <div className="border-b border-ink/10 pb-3.5">
-            <div role="tablist" aria-label="Scenes or templates" onKeyDown={tabKey} className="mx-3 grid grid-cols-2 gap-2">
-              {tabs.map((t) => {
-                const on = t.id === tab;
-                return (
-                  <button
-                    key={t.id}
-                    id={`${tabsId}-${t.id}`}
-                    type="button"
-                    role="tab"
-                    aria-selected={on}
-                    aria-controls={`${tabsId}-panel`}
-                    tabIndex={on ? 0 : -1}
-                    onClick={() => setTab(t.id)}
-                    className={cn(
-                      'flex h-[62px] min-w-0 flex-col items-center justify-center gap-[5px] whitespace-nowrap rounded-[14px] border text-[12.5px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
-                      on ? 'border-brand bg-brand/18 font-semibold text-brand-ink' : 'border-ink/14 bg-ink/4 font-medium text-ink-secondary hover:bg-ink/8 hover:text-ink',
-                    )}
-                  >
-                    <t.icon className="w-5 h-5 shrink-0" aria-hidden="true" />
-                    <span className="flex items-center">
-                      {t.label}
-                      {'count' in t && <span className="ml-1.5 rounded-full bg-ink/10 px-1.5 text-[11px] font-medium leading-4 tabular-nums text-warm-gray">{t.count}</span>}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="flex gap-2 px-3 pt-3">
-            <div className="relative flex-1">
-              <Search className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 w-[18px] h-[18px] text-ink-muted" aria-hidden="true" />
-              <Input
-                type="search"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder={tab === 'scenes' ? 'Search scenes' : 'Search templates'}
-                aria-label={tab === 'scenes' ? 'Search scenes' : 'Search templates'}
-                className="h-10 pl-10 text-sm"
-              />
-            </div>
-            <LibraryActions
-              add={{ label: 'Create scene', run: () => setCreateStart('either') }}
-              imports={[{
-                kind: 'command', id: 'uvtt', label: 'Import UVTT', run: () => uvttInputRef.current?.click(),
-                title: 'Import UVTT: a .uvtt or .dd2vtt file (Dungeondraft, DunGen, Dungeon Alchemist, etc.)',
-                busy: { active: isImportingUVTT, label: 'Importing UVTT...' },
-              }]}
+        <LibrarySearchRow
+          noun={tab === 'scenes' ? 'scenes' : 'templates'}
+          value={search}
+          onChange={setSearch}
+          lead={tab === 'scenes' ? (
+            <IconButton
+              icon={flat ? List : Folder}
+              label="All scenes"
+              title={flat ? 'All scenes in one list: press for the folders' : 'Folders: press for all scenes in one list'}
+              aria-pressed={flat}
+              active={flat}
+              onClick={toggleFlat}
+              className={LIBRARY_SQUARE}
             />
-            {tab === 'scenes' && (
-              <IconButton
-                icon={flat ? List : Folder}
-                label="All scenes"
-                title={flat ? 'All scenes in one list: press for the folders' : 'Folders: press for all scenes in one list'}
-                aria-pressed={flat}
-                active={flat}
-                onClick={toggleFlat}
-                className="h-auto! w-[38px]! self-stretch pointer-coarse:w-11!"
-              />
-            )}
-            <input
-              ref={uvttInputRef}
-              type="file"
-              accept=".uvtt,.dd2vtt,.df2vtt"
-              onChange={handleUVTTImport}
-              className="hidden"
-            />
-          </div>
-
-        </div>
+          ) : undefined}
+          add={{ label: 'New scene', run: () => setCreateStart('either') }}
+          imports={[{
+            kind: 'command', id: 'uvtt', label: 'Import UVTT', run: () => uvttInputRef.current?.click(),
+            title: 'Import UVTT: a .uvtt or .dd2vtt file (Dungeondraft, DunGen, Dungeon Alchemist, etc.)',
+            busy: { active: isImportingUVTT, label: 'Importing UVTT...' },
+          }]}
+        >
+          <input
+            ref={uvttInputRef}
+            type="file"
+            accept=".uvtt,.dd2vtt,.df2vtt"
+            onChange={handleUVTTImport}
+            className="hidden"
+          />
+        </LibrarySearchRow>
 
         {(error ?? tableSwitch.error ?? notice ?? importSuccess) && (
-          <div className="shrink-0 space-y-2 px-3 pt-3">
+          <div className="shrink-0 space-y-2 px-4 pt-3">
             {(error ?? tableSwitch.error) && (
               <div className="p-3 bg-danger/10 border border-danger/20 rounded-lg text-danger-ink text-sm flex items-start gap-2">
                 <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
@@ -955,16 +946,12 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
           </div>
         )}
 
-        <div
-          id={`${tabsId}-panel`}
-          role="tabpanel"
-          aria-label={tab === 'scenes' ? 'Scenes' : 'Templates'}
-          className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain scroll-py-u8 px-3 pb-4"
-        >
+        <LibraryScroll className="scroll-py-u8 px-4">
+        <div id={`${tabsId}-panel`} role="tabpanel" aria-label={tab === 'scenes' ? 'Scenes' : 'Templates'} className="flex flex-col">
           {query ? (
             <section aria-label="Search results" className="flex shrink-0 flex-col gap-2 pt-2.5">
               <SectionHeader title="Results" count={hits.length} className="px-1" />
-              {hits.length === 0 && <p className="py-6 text-center text-sm text-ink-muted">{tab === 'scenes' ? 'No scene is named like that.' : 'No template is named like that.'}</p>}
+              {hits.length === 0 && <LibraryEmpty icon={MapIcon} title={tab === 'scenes' ? 'No scene is named like that.' : 'No template is named like that.'} />}
               <AnimatePresence>
                 {hits.map((map) => (map.isTemplate
                   ? (
@@ -978,7 +965,7 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
           ) : tab === 'templates' ? (
             <div className="flex shrink-0 flex-col gap-2 pt-2.5">
               {templates.length === 0 && (
-                <p className="px-1 text-[0.8125rem] leading-[18px] text-ink-muted">No templates yet. Save as template… in a scene’s ⋯ keeps one for this campaign.</p>
+                <LibraryEmpty icon={LayoutTemplate} title="No templates yet. Save as template… in a scene’s ⋯ keeps one for this campaign." />
               )}
               <AnimatePresence>
                 {templates.map((map) => (
@@ -987,14 +974,14 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
                   </SceneCard>
                 ))}
               </AnimatePresence>
-              <p className="px-1 text-[0.8125rem] leading-[18px] text-ink-muted">Templates are never active and never reach players.</p>
+              <p className="px-1 text-[0.8125rem] leading-[18px] text-stone-gray">Templates are never active and never reach players.</p>
             </div>
           ) : isLoading ? (
             <div className="flex items-center justify-center py-12">
               <Loader2 className="w-8 h-8 text-brand-ink animate-spin" aria-label="Loading scenes" />
             </div>
           ) : scenes.length === 0 ? (
-            <p className="py-6 text-center text-sm text-ink-muted">No scenes yet. Create scene (+) or Import UVTT makes the first.</p>
+            <LibraryEmpty icon={MapIcon} title="No scenes yet. New scene (+) or Import UVTT makes the first." />
           ) : (
             <>
               {pinsShown && (
@@ -1040,6 +1027,7 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
             </>
           )}
         </div>
+        </LibraryScroll>
       </SlideOver>
 
       {/* Create scene: blank or from a picture */}

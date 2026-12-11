@@ -9,7 +9,6 @@ import TokenSymbol from './TokenSymbol';
 import { useState, useEffect, useCallback, useRef, type RefObject } from 'react';
 import {
   X,
-  Search,
   Loader2,
   Stamp,
   Pencil,
@@ -32,8 +31,9 @@ import type { TokenDisplayMode } from '@/types';
 import StatBlockEditor from './npc-stat-blocks/StatBlockEditor';
 import Button from '@/components/ui/Button';
 import SlideOver, { SlideOverHeader } from '@/components/ui/SlideOver';
-import { LibraryActions, LibraryScroll } from './LibraryScroll';
-import { Input, Select } from '@/components/ui/Input';
+import { LibraryScroll } from './LibraryScroll';
+import { LibraryEmpty, LibraryFilterRow, LibrarySearchRow } from './LibraryControls';
+import { FilterSelect } from './LibraryRow';
 import CheckChip from '@/components/ui/CheckChip';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import { useServerConfigQuery } from '@/hooks/queries';
@@ -264,37 +264,27 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
           `contents`, and by the attribute, for assistive technology */}
       <div hidden={formAsStep} className={formAsStep ? 'hidden' : 'contents'}>
       {/* Search & Filters */}
-      <div className="px-4 py-3 border-b border-moss-green/10">
-        <div className="flex gap-2">
-          <div className="relative flex-1">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 z-10 -translate-y-1/2 w-4 h-4 text-stone-gray" aria-hidden="true" />
-            <Input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search templates..."
-              aria-label="Search templates"
-              className="pl-8 text-sm"
-            />
-          </div>
-          <LibraryActions add={{ label: 'New Template', buttonRef: formCreateButtonRef, run: (button) => { setEditingTemplate(null); setShowForm(true); formOpened(button); } }} />
-        </div>
-      </div>
+      <LibrarySearchRow
+        noun="templates"
+        value={searchQuery}
+        onChange={setSearchQuery}
+        add={{ label: 'New template', buttonRef: formCreateButtonRef, run: (button) => { setEditingTemplate(null); setShowForm(true); formOpened(button); } }}
+      />
 
       <LibraryScroll>
-        <div className="px-4 py-3">
-          <Select
+        <LibraryFilterRow>
+          <FilterSelect
+            short={typeFilter === '' ? 'Type' : typeFilter === 'npc' ? 'NPCs' : `${typeFilter.charAt(0).toUpperCase()}${typeFilter.slice(1)}s`}
             value={typeFilter}
             onChange={(e) => setTypeFilter(e.target.value)}
             aria-label="Token type"
-            className="text-xs flex-1"
           >
-            <option value="">All Types</option>
+            <option value="">All types</option>
             <option value="object">Objects</option>
             <option value="npc">NPCs</option>
             <option value="player">Players</option>
-          </Select>
-        </div>
+          </FilterSelect>
+        </LibraryFilterRow>
 
       {/* Error */}
       {error && (
@@ -316,15 +306,11 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
             Loading templates...
           </div>
         ) : templates.length === 0 ? (
-          <div className="text-center py-12 px-6">
-            <Stamp className="w-8 h-8 text-brand-ink/30 mx-auto mb-2" />
-            <p className="text-sm text-stone-gray">
-              {searchQuery ? 'No templates match your search.' : 'No saved token templates yet.'}
-            </p>
+          <LibraryEmpty icon={Stamp} title={searchQuery ? 'No templates match your search.' : 'No saved token templates yet.'}>
             <p className="text-xs text-stone-gray mt-1">
               Save tokens from the map or create a new template to get started.
             </p>
-          </div>
+          </LibraryEmpty>
         ) : (
           <div className="divide-y divide-moss-green/10">
             {templates.map((template) => (
