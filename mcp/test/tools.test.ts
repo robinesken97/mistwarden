@@ -502,6 +502,18 @@ describe('folders', () => {
     expect(h.sent(`PUT /api/campaigns/${C}/notes/${NOTE}`).map((c) => c.body)).toEqual([{ folder: null }, { content: 'more' }]);
   });
 
+  it('filters list_notes by kind', async () => {
+    const h = harness({}, {
+      [`GET /api/campaigns/${C}/notes`]: () => ({ notes: [
+        { id: NOTE, title: 'A', updatedAt: 'x', kind: 'lore', shared: false },
+        { id: OTHER, title: 'B', updatedAt: 'x' },
+      ] }),
+    });
+    const only = JSON.parse((await h.call('list_notes', { campaignId: C, kind: 'lore' })).text);
+    expect(only.map((x: { id: string }) => x.id)).toEqual([NOTE]);
+    expect(JSON.parse((await h.call('list_notes', { campaignId: C, kind: 'note' })).text).map((x: { id: string }) => x.id)).toEqual([OTHER]);
+  });
+
   it('sends kind and shared on create and update, returns them, and lists them', async () => {
     const h = harness({}, {
       [`GET /api/campaigns/${C}/notes`]: () => ({ notes: [{ id: NOTE, title: 'The Mist', updatedAt: 'x', folder: null, sortIndex: null, kind: 'lore', shared: true, fromGm: false }] }),

@@ -657,6 +657,7 @@
   :is([class~='size-[200px]'], [class*=':size-[200px]']) { width: 12.5rem; height: 12.5rem; }
   :is([class~='w-[216px]'], [class*=':w-[216px]']) { width: 13.5rem; }
   :is([class~='max-w-[220px]'], [class*=':max-w-[220px]']) { max-width: 13.75rem; }
+  :is([class~='w-[240px]'], [class*=':w-[240px]']) { width: 15rem; }
   :is([class~='min-w-[280px]'], [class*=':min-w-[280px]']) { min-width: 17.5rem; }
   :is([class~='w-[296px]'], [class*=':w-[296px]']) { width: 18.5rem; }
   :is([class~='w-[336px]'], [class*=':w-[336px]']) { width: 21rem; }

@@ -12,11 +12,40 @@ import { HEX_COLOR_PATTERN, SPIRIT_STYLE_PATTERN, isSafeVibeFilter } from '../ut
 import { CAMPAIGN_LIMITS } from './campaignLimits';
 import { EditionSchema } from './librarySources';
 
+/**
+ * The rule parameters of a campaign's ruleset (Campaign.rules). A parameter
+ * left out has its 2014 value (RULE_DEFAULTS). Stored and shown only so far.
+ */
+export const RulesSchema = z.object({
+  exhaustion: z.enum(['2014-levels', '2024-stacking'], { error: 'exhaustion must be 2014-levels or 2024-stacking' }).optional(),
+  surprise: z.enum(['2014-skip-turn', '2024-disadvantage-initiative'], { error: 'surprise must be 2014-skip-turn or 2024-disadvantage-initiative' }).optional(),
+  grapple: z.enum(['2014-contest', '2024-save'], { error: 'grapple must be 2014-contest or 2024-save' }).optional(),
+  oneSlotPerTurn: z.boolean({ error: 'oneSlotPerTurn must be true or false' }).optional(),
+  heroicInspiration: z.boolean({ error: 'heroicInspiration must be true or false' }).optional(),
+  bloodied: z.boolean({ error: 'bloodied must be true or false' }).optional(),
+}, { error: 'rules must be an object' }).strict();
+export type CampaignRules = z.infer<typeof RulesSchema>;
+
+export const RULE_DEFAULTS: Required<CampaignRules> = {
+  exhaustion: '2014-levels', surprise: '2014-skip-turn', grapple: '2014-contest', oneSlotPerTurn: false, heroicInspiration: false, bloodied: false,
+};
+
+/** Which books' content a campaign lists (Campaign.contentPolicy); services/librarySources.ts applies it. */
+export const CONTENT_POLICIES = ['2014-only', '2024-strict', '2024-legacy-fallback'] as const;
+export type ContentPolicy = (typeof CONTENT_POLICIES)[number];
+export const ContentPolicySchema = z.enum(CONTENT_POLICIES, { error: 'contentPolicy must be 2014-only, 2024-strict or 2024-legacy-fallback' });
+/** What an edition lists when no policy is given with it. A 2024 campaign falls back to 2014 books, so it lists content before any 2024 book exists. */
+export const defaultContentPolicy = (edition: string): ContentPolicy => (edition === '2024' ? '2024-legacy-fallback' : '2014-only');
+
 /** POST /api/campaigns */
 export const CreateCampaignSchema = z.object({
   name: z.string().trim().min(1, 'Campaign name is required').max(CAMPAIGN_LIMITS.maxNameLength, `Campaign name must be ${CAMPAIGN_LIMITS.maxNameLength} characters or fewer`),
   description: z.string().max(CAMPAIGN_LIMITS.maxDescriptionLength).optional(),
   gameSystem: GameSystemSchema.nullish(),
+  // The ruleset picker's choice; left out, a 2014 campaign (2014 values, 2014-only content).
+  edition: EditionSchema.optional(),
+  rules: RulesSchema.optional(),
+  contentPolicy: ContentPolicySchema.optional(),
 });
 
 export type CreateCampaignInput = z.infer<typeof CreateCampaignSchema>;
@@ -166,6 +195,10 @@ export const UpdateCampaignSchema = z.object({
   automation: AutomationSchema.optional(),
   abilityMethods: AbilityMethodsSchema.optional(),
   advancement: AdvancementSchema.optional(),
+  /** Merged into the stored map: the parameters sent change, the rest stay. */
+  rules: RulesSchema.optional(),
+  /** Left out with an `edition`, the edition's default (defaultContentPolicy). */
+  contentPolicy: ContentPolicySchema.optional(),
 });
 
 export type UpdateCampaignInput = z.infer<typeof UpdateCampaignSchema>;

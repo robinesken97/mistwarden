@@ -34,6 +34,7 @@ export interface CampaignLibrarySource extends LibrarySource {
 
 export interface CampaignLibrarySources {
   edition: LibraryEdition;
+  contentPolicy?: ContentPolicy;
   sources: CampaignLibrarySource[];
 }
 
@@ -72,3 +73,16 @@ export type AutomationMode = 'auto' | 'suggest' | 'manual';
 export type Advancement = 'milestone' | 'xp';
 /** Campaign.automation: a rule left out has no setting. Spell slots on cast is read by the sheet. */
 export type CampaignAutomation = Partial<Record<AutomationRule, AutomationMode>>;
+
+/** Which books' content a campaign lists (Campaign.contentPolicy); newest print wins where two sources define one name. */
+export type ContentPolicy = '2014-only' | '2024-strict' | '2024-legacy-fallback';
+
+/** The rule parameters of a campaign's ruleset (Campaign.rules); a parameter left out has its 2014 value. Stored and shown only so far. */
+export interface RuleParams {
+  exhaustion: '2014-levels' | '2024-stacking';
+  surprise: '2014-skip-turn' | '2024-disadvantage-initiative';
+  grapple: '2014-contest' | '2024-save';
+  oneSlotPerTurn: boolean;
+  heroicInspiration: boolean;
+  bloodied: boolean;
+}
