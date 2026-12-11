@@ -30,8 +30,8 @@ vi.mock('@/contexts/CampaignContext', () => ({ useCampaign: () => ({ campaign: c
 const showToast = vi.hoisted(() => vi.fn());
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast }) }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: viewer.user }) }));
-const navigate = vi.hoisted(() => vi.fn());
-vi.mock('react-router', () => ({ useNavigate: () => navigate }));
+vi.mock('react-router', () => ({ useNavigate: () => vi.fn() }));
+const onClose = vi.hoisted(() => vi.fn());
 const deleteCampaign = vi.hoisted(() => vi.fn());
 vi.mock('@/services/campaign.service', () => ({ default: { updateCampaign, deleteCampaign } }));
 // Invite Player asks whether the server can send email.
@@ -46,7 +46,7 @@ beforeEach(() => {
   invitationsApi.removeCampaignMember.mockReset().mockResolvedValue({ message: 'Member removed' });
   invitationsApi.changeCampaignMemberRole.mockReset().mockResolvedValue({ message: 'Member role updated successfully' });
   invitationsApi.getCampaignSources.mockReset().mockResolvedValue({ edition: '2014', sources: [] });
-  navigate.mockReset();
+  onClose.mockReset();
   refreshCampaign.mockReset().mockResolvedValue(undefined);
   showToast.mockReset();
 });
@@ -68,13 +68,13 @@ const campaign = (): Campaign => ({
 describe('CampaignSettings', () => {
   it('keeps an unsaved description when the campaign is fetched again', () => {
     current = campaign();
-    const { rerender } = render(<CampaignSettings onDeleted={() => undefined} />);
+    const { rerender } = render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
     const field = screen.getByPlaceholderText('Describe your campaign…') as HTMLTextAreaElement;
     fireEvent.change(field, { target: { value: 'Half-written notes' } });
 
     // A roster change elsewhere: the same campaign, fetched again.
     current = campaign();
-    rerender(<CampaignSettings onDeleted={() => undefined} />);
+    rerender(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
 
     expect((screen.getByPlaceholderText('Describe your campaign…') as HTMLTextAreaElement).value).toBe('Half-written notes');
   });
@@ -83,7 +83,7 @@ describe('CampaignSettings', () => {
   // stayed while the panel said the settings were saved.
   it('clears the description when the box is emptied', async () => {
     current = campaign();
-    render(<CampaignSettings onDeleted={() => undefined} />);
+    render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
     fireEvent.change(screen.getByPlaceholderText('Describe your campaign…'), { target: { value: '   ' } });
     fireEvent.click(screen.getByRole('button', { name: /Save/ }));
     await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { name: 'The Keep', description: null }));
@@ -98,7 +98,7 @@ describe('the Danger Zone', () => {
 
   it('is not offered to a GM who is neither the owner nor an administrator', () => {
     current = { ...campaign(), ownerId: 'someone-else' } as Campaign;
-    render(<CampaignSettings onDeleted={() => undefined} />);
+    render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
     expect(tabs()).toBeNull();
   });
 
@@ -110,7 +110,7 @@ describe('the Danger Zone', () => {
     viewer.role = role;
     viewer.user = { id: 'dm', platformRole };
     current = { ...campaign(), ownerId } as Campaign;
-    render(<CampaignSettings onDeleted={() => undefined} />);
+    render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
     expect(tabs()).not.toBeNull();
   });
 });
@@ -123,11 +123,11 @@ describe('resetting a practice campaign', () => {
 
   it('is offered to the GM of a practice campaign only', () => {
     current = campaign();
-    const { unmount } = render(<CampaignSettings onDeleted={() => undefined} />);
+    const { unmount } = render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
     expect(resetButton()).toBeNull();
     unmount();
     current = { ...campaign(), isPractice: true } as Campaign;
-    render(<CampaignSettings onDeleted={() => undefined} />);
+    render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
     expect(resetButton()).not.toBeNull();
   });
 
@@ -138,7 +138,7 @@ describe('resetting a practice campaign', () => {
     try {
       invitationsApi.resetPracticeCampaign.mockReset().mockResolvedValue({ message: 'Practice campaign reset', mapId: 'm2' });
       current = { ...campaign(), isPractice: true } as Campaign;
-      render(<CampaignSettings onDeleted={() => undefined} />);
+      render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
       fireEvent.click(resetButton()!);
       expect(invitationsApi.resetPracticeCampaign).not.toHaveBeenCalled();
       fireEvent.click(await screen.findByRole('button', { name: 'Reset' }));
@@ -155,7 +155,7 @@ describe('deleting the campaign', () => {
     current = campaign();
     deleteCampaign.mockReset().mockResolvedValue({});
     const onDeleted = vi.fn();
-    render(<CampaignSettings onDeleted={onDeleted} />);
+    render(<CampaignSettings onClose={onClose} onDeleted={onDeleted} />);
     fireEvent.click(screen.getByRole('button', { name: 'Danger zone' }));
     fireEvent.change(screen.getByLabelText(/to confirm/), { target: { value: 'The Keep' } });
     fireEvent.click(screen.getByRole('button', { name: 'Delete Campaign' }));
@@ -173,7 +173,7 @@ describe('pending invitations', () => {
       invitations: [{ id: 'inv-1', userId: 'u-gwen', createdAt: '2026-10-18T00:00:00.000Z', expiresAt: '2026-11-01T00:00:00.000Z', user: { displayName: 'Gwen' } }],
     });
     current = campaign();
-    render(<CampaignSettings onDeleted={() => undefined} />);
+    render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
     fireEvent.click(screen.getByRole('button', { name: 'Members' }));
 
     expect(await screen.findByText('Gwen')).toBeTruthy();
@@ -187,7 +187,7 @@ describe('pending invitations', () => {
 // and 5,000.
 it('stops the name and description at the server\'s limits', () => {
   current = campaign();
-  render(<CampaignSettings onDeleted={() => undefined} />);
+  render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
   expect((screen.getByPlaceholderText('My Campaign') as HTMLInputElement).maxLength).toBe(CAMPAIGN_LIMITS.maxNameLength);
   expect((screen.getByPlaceholderText('Describe your campaign…') as HTMLTextAreaElement).maxLength).toBe(CAMPAIGN_LIMITS.maxDescriptionLength);
   expect(screen.getByText(`11/${CAMPAIGN_LIMITS.maxDescriptionLength}`)).toBeTruthy();
@@ -198,16 +198,16 @@ it('stops the name and description at the server\'s limits', () => {
 describe('the Campaign settings page', () => {
   it('names the campaign and goes back to the table', () => {
     current = campaign();
-    render(<CampaignSettings onDeleted={() => undefined} />);
+    render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
     expect(screen.getByText('The Keep')).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1, name: 'General' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Back/ }));
-    expect(navigate).toHaveBeenCalledWith('/campaigns/c1');
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it('closes only Invite Player on Escape', async () => {
     current = campaign();
-    render(<CampaignSettings onDeleted={() => undefined} />);
+    render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
     fireEvent.click(screen.getByRole('button', { name: 'Members' }));
     fireEvent.click(screen.getByRole('button', { name: /Invite Player/ }));
     const invite = await screen.findByRole('dialog', { name: 'Invite Player' });
@@ -223,7 +223,7 @@ describe('the Campaign settings page', () => {
       ...campaign(),
       memberships: [{ userId: 'pia', role: 'PLAYER', user: { displayName: 'Pia' } }],
     } as unknown as Campaign;
-    render(<CampaignSettings onDeleted={() => undefined} />);
+    render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
     fireEvent.click(screen.getByRole('button', { name: 'Members' }));
     fireEvent.click(screen.getByRole('button', { name: 'Remove Pia from campaign' }));
     const confirm = await screen.findByRole('dialog', { name: 'Remove Player' });
@@ -244,20 +244,20 @@ const pill = (name: string) => screen.getByRole('checkbox', { name });
 describe('Players may draw', () => {
   it('shows the campaign’s setting, on unless the GM turned it off', () => {
     current = { ...campaign(), playersMayDraw: true } as Campaign;
-    const { unmount } = render(<CampaignSettings onDeleted={() => undefined} />);
+    const { unmount } = render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
     openRules();
     expect(pill('Players may draw')).toBeChecked();
     unmount();
 
     current = { ...campaign(), playersMayDraw: false } as Campaign;
-    render(<CampaignSettings onDeleted={() => undefined} />);
+    render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
     openRules();
     expect(pill('Players may draw')).not.toBeChecked();
   });
 
   it('is saved as soon as it is switched, alone', async () => {
     current = { ...campaign(), playersMayDraw: true } as Campaign;
-    render(<CampaignSettings onDeleted={() => undefined} />);
+    render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
     openRules();
 
     fireEvent.click(pill('Players may draw'));
@@ -270,7 +270,7 @@ describe('Players may draw', () => {
   it('goes back as it was, saying why, when the save fails', async () => {
     current = { ...campaign(), playersMayDraw: true } as Campaign;
     updateCampaign.mockRejectedValueOnce(Object.assign(new Error('nope'), { response: { data: { message: 'The server is busy' } } }));
-    render(<CampaignSettings onDeleted={() => undefined} />);
+    render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
     openRules();
 
     fireEvent.click(pill('Players may draw'));
@@ -285,20 +285,20 @@ describe('Players may draw', () => {
 describe('Creature size from stat block', () => {
   it('is Off for a campaign that never set it, and shows On when set', () => {
     current = campaign();
-    const { unmount } = render(<CampaignSettings onDeleted={() => undefined} />);
+    const { unmount } = render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
     openRules();
     expect(pill('Creature size from stat block')).not.toBeChecked();
     unmount();
 
     current = { ...campaign(), useCreatureSize: true } as Campaign;
-    render(<CampaignSettings onDeleted={() => undefined} />);
+    render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
     openRules();
     expect(pill('Creature size from stat block')).toBeChecked();
   });
 
   it('is saved as soon as it is chosen, alone', async () => {
     current = campaign();
-    render(<CampaignSettings onDeleted={() => undefined} />);
+    render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
     openRules();
     fireEvent.click(pill('Creature size from stat block'));
     expect(pill('Creature size from stat block')).toBeChecked();
@@ -309,7 +309,7 @@ describe('Creature size from stat block', () => {
   it('goes back as it was, saying why, when the save fails', async () => {
     current = campaign();
     updateCampaign.mockRejectedValueOnce(Object.assign(new Error('nope'), { response: { data: { message: 'The server is busy' } } }));
-    render(<CampaignSettings onDeleted={() => undefined} />);
+    render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
     openRules();
     fireEvent.click(pill('Creature size from stat block'));
     await waitFor(() => expect(pill('Creature size from stat block')).not.toBeChecked());
@@ -321,7 +321,7 @@ describe('Creature size from stat block', () => {
 describe('Players read book texts', () => {
   it('is Off for a campaign that never set it, and is saved as soon as it is turned on', async () => {
     current = campaign();
-    render(<CampaignSettings onDeleted={() => undefined} />);
+    render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
     openRules();
     expect(pill('Players read book texts')).not.toBeChecked();
     fireEvent.click(pill('Players read book texts'));
@@ -342,7 +342,7 @@ describe('Remove under Members', () => {
         { userId: 'player-1', role: 'PLAYER', user: { displayName: 'Pip' } },
       ],
     } as unknown as Campaign;
-    render(<CampaignSettings onDeleted={() => undefined} />);
+    render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
     fireEvent.click(screen.getByRole('button', { name: 'Members' }));
 
     expect(screen.getByRole('button', { name: 'Remove Pip from campaign' })).toBeTruthy();
@@ -366,7 +366,7 @@ describe("Members' role badges", () => {
         { userId: 'sam', role: 'SPECTATOR', user: { displayName: 'Sam' } },
       ],
     } as unknown as Campaign;
-    render(<CampaignSettings onDeleted={() => undefined} />);
+    render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
     fireEvent.click(screen.getByRole('button', { name: 'Members' }));
 
     /** The member's row, from the line that names them. */
@@ -401,7 +401,7 @@ describe("Remove's question and its toast", () => {
 
   it('name a spectator a spectator', async () => {
     current = members();
-    render(<CampaignSettings onDeleted={() => undefined} />);
+    render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
     fireEvent.click(screen.getByRole('button', { name: 'Members' }));
 
     await remove('Sam', 'Remove Spectator');
@@ -412,7 +412,7 @@ describe("Remove's question and its toast", () => {
 
   it('name a player a player, as before', async () => {
     current = members();
-    render(<CampaignSettings onDeleted={() => undefined} />);
+    render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
     fireEvent.click(screen.getByRole('button', { name: 'Members' }));
 
     await remove('Pia', 'Remove Player');
@@ -437,7 +437,7 @@ describe('the Role picker under Members', () => {
   const picker = (name: string) => screen.getByRole<HTMLSelectElement>('combobox', { name: `Role of ${name}` });
 
   function openMembers() {
-    render(<CampaignSettings onDeleted={() => undefined} />);
+    render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
     fireEvent.click(screen.getByRole('button', { name: 'Members' }));
   }
 
@@ -636,7 +636,7 @@ describe('the tabs by role', () => {
 
   it('offers the GM every tab, Rules among them', () => {
     current = campaign();
-    render(<CampaignSettings onDeleted={() => undefined} />);
+    render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
     expect(tabNames()).toEqual(['General', 'Rules', 'Chat', 'Members', 'Export', 'Danger zone']);
   });
 
@@ -647,7 +647,7 @@ describe('the tabs by role', () => {
       ...campaign(),
       memberships: [{ userId: 'dm', role: 'GM', user: { displayName: 'Dana' } }, { userId: 'pia', role: 'PLAYER', user: { displayName: 'Pia' } }, { userId: 'rok', role: 'PLAYER', user: { displayName: 'Rok' } }],
     } as unknown as Campaign;
-    render(<CampaignSettings onDeleted={() => undefined} />);
+    render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
     expect(tabNames()).toEqual(['Members']);
     expect(screen.getByRole('heading', { level: 1, name: 'Members' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /the GM$/ })).toBeNull();

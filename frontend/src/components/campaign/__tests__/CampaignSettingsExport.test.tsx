@@ -44,7 +44,7 @@ describe('Export Campaign', () => {
     downloadCampaignExport.mockRejectedValue(
       Object.assign(new Error('Request failed with status code 422'), { response: { status: 422, data: { message: reason } } })
     );
-    render(<CampaignSettings onDeleted={() => undefined} />);
+    render(<CampaignSettings onClose={() => undefined} onDeleted={() => undefined} />);
 
     fireEvent.click(exportButton());
 
@@ -53,7 +53,7 @@ describe('Export Campaign', () => {
 
   it('asks for the archive under the campaign name, with the audio choice', async () => {
     downloadCampaignExport.mockResolvedValue('saved');
-    render(<CampaignSettings onDeleted={() => undefined} />);
+    render(<CampaignSettings onClose={() => undefined} onDeleted={() => undefined} />);
     fireEvent.click(screen.getByRole('button', { name: 'Export' }));
 
     fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Include audio assets' })).getByRole('radio', { name: 'On' }));
@@ -65,7 +65,7 @@ describe('Export Campaign', () => {
 
   it('says nothing when the GM cancels the save dialog', async () => {
     downloadCampaignExport.mockResolvedValue('cancelled');
-    render(<CampaignSettings onDeleted={() => undefined} />);
+    render(<CampaignSettings onClose={() => undefined} onDeleted={() => undefined} />);
 
     fireEvent.click(exportButton());
 

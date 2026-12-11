@@ -24,7 +24,6 @@ import {
   Download,
   RotateCcw,
 } from 'lucide-react';
-import { useNavigate } from 'react-router';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useToast } from '@/contexts/ToastContext';
 import { useAuth } from '@/contexts/AuthContext';
@@ -43,6 +42,8 @@ import { cn } from '@/utils/cn';
 import RulesSettings from './RulesSettings';
 
 interface CampaignSettingsProps {
+  /** Back to the table. */
+  onClose: () => void;
   /**
    * Told once the campaign is deleted, with the notice every tab of the
    * campaign is sent too (useAccessRevoked says it once, whichever comes
@@ -63,9 +64,8 @@ const ROLE_CHOICES = [CampaignRole.PLAYER, CampaignRole.SPECTATOR] as const sati
 /** The picker's value as a role it offers. */
 const roleChoice = (value: string): AssignableCampaignRole | undefined => ROLE_CHOICES.find((role) => role === value);
 
-export default function CampaignSettings({ onDeleted }: CampaignSettingsProps) {
+export default function CampaignSettings({ onClose, onDeleted }: CampaignSettingsProps) {
   const { campaign, refreshCampaign, userRole } = useCampaign();
-  const navigate = useNavigate();
 
   /**
    * The table opens the page to the GM and to the campaign's owner, who are
@@ -398,7 +398,7 @@ export default function CampaignSettings({ onDeleted }: CampaignSettingsProps) {
           <span className="flex-1" />
           <button
             type="button"
-            onClick={() => navigate(`/campaigns/${campaign.id}`)}
+            onClick={onClose}
             className="inline-flex h-11 shrink-0 items-center rounded-[10px] border border-ink/15 bg-surface-light px-4 text-[15px] font-medium text-ink hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-brand"
           >
             <span className="md:hidden">Back</span>

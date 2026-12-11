@@ -66,6 +66,7 @@ import type { Token } from '@/types';
 import Button from '@/components/ui/Button';
 import { useOnRejoin } from '@/hooks/useOnRejoin';
 import { useAccessRevoked } from '@/hooks/useAccessRevoked';
+import CampaignSettingsLayer from '@/components/campaign/CampaignSettingsLayer';
 
 // ============================================
 // Campaign Page Content (inside provider)
@@ -155,8 +156,8 @@ function CampaignPageContent() {
     // The Spirit Layer is a card beside the map's rail (MapCanvas).
     spirit: () => undefined,
     atmosphere: () => setIsAtmospherePanelOpen(true),
-    // A page of its own, without the table.
-    settings: () => navigate(`/campaigns/${campaign?.id}/settings`),
+    // A full-screen layer over the table, which stays as it is (CampaignSettingsLayer).
+    settings: () => navigate(`/campaigns/${campaign?.id}/settings`, { state: { fromTable: true } }),
   };
 
   // ============================================
@@ -355,6 +356,8 @@ function CampaignPageContent() {
           }}
         />
       )}
+
+      <CampaignSettingsLayer onDeleted={endTable} />
 
       <ShortcutsPanel open={isShortcutsOpen} onClose={() => setIsShortcutsOpen(false)} role={userRole} />
 

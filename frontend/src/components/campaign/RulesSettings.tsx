@@ -54,7 +54,7 @@ type CampaignPatch = UpdateCampaignRequest;
 
 function OnOff({ label, checked, onChange, disabled }: { label: string; checked: boolean; onChange: (next: boolean) => void; disabled?: boolean }) {
   return (
-    <CheckChip aria-label={label} checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} className="w-20 justify-start!">
+    <CheckChip aria-label={label} checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} className="w-20">
       {checked ? 'On' : 'Off'}
     </CheckChip>
   );
@@ -289,7 +289,7 @@ export default function RulesSettings() {
               </span>
               <div className="grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-[repeat(4,148px)]">
                 {ABILITY_METHODS.map(([m, label]) => (
-                  <CheckChip key={m} checked={methods.includes(m)} onChange={(e) => toggleMethod(m, e.target.checked)} className="w-full justify-start!">{label}</CheckChip>
+                  <CheckChip key={m} checked={methods.includes(m)} onChange={(e) => toggleMethod(m, e.target.checked)} className="w-full">{label}</CheckChip>
                 ))}
               </div>
             </div>
