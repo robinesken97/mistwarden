@@ -89,7 +89,7 @@ export default function NewCharacterChooser({ campaigns, onClose, onChoose }: Ne
 
         {way === 'guided' && (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-[300px_minmax(0,1fr)]">
-            <label className="flex flex-col gap-1.5 text-[13px] text-ink-muted">Campaign
+            <label className="flex flex-col gap-1.5 text-[13px] text-ink-muted">Books from
               <Select value={campaignId} onChange={(e) => setCampaignId(e.target.value)} className="h-11 rounded-[10px] bg-canvas text-base text-ink">
                 <option value="">Instance library (no campaign)</option>
                 {fifth.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
