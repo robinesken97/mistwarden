@@ -16,6 +16,7 @@ import { Select } from '@/components/ui/Input';
 import api from '@/services/api';
 import { cn } from '@/utils/cn';
 import { GameSystem, type Campaign } from '@/types';
+import { CheckChip } from '@/components/ui';
 
 export type StartWay = 'guided' | 'blank' | 'import';
 
@@ -31,7 +32,8 @@ export const sourceName = (source: string) => (source === 'srd' ? 'SRD 5.1' : so
 export interface NewCharacterChooserProps {
   campaigns: Campaign[];
   onClose: () => void;
-  onChoose: (way: StartWay, campaign: Campaign | null) => void;
+  /** join: whether the built character belongs to the campaign, or only takes its books. */
+  onChoose: (way: StartWay, campaign: Campaign | null, join: boolean) => void;
 }
 
 export default function NewCharacterChooser({ campaigns, onClose, onChoose }: NewCharacterChooserProps) {
@@ -39,6 +41,7 @@ export default function NewCharacterChooser({ campaigns, onClose, onChoose }: Ne
   const [way, setWay] = useState<StartWay>('guided');
   const [campaignId, setCampaignId] = useState(fifth[0]?.id ?? '');
   const campaign = campaigns.find((c) => c.id === campaignId) ?? null;
+  const [join, setJoin] = useState(true);
   const ref = useFocusTrap(true, onClose);
 
   const sources = useQuery({
@@ -71,7 +74,7 @@ export default function NewCharacterChooser({ campaigns, onClose, onChoose }: Ne
           {WAYS.map((w) => {
             const on = w.id === way;
             return (
-              <button key={w.id} type="button" role="radio" aria-checked={on} onClick={() => setWay(w.id)} onDoubleClick={() => onChoose(w.id, campaign)}
+              <button key={w.id} type="button" role="radio" aria-checked={on} onClick={() => setWay(w.id)} onDoubleClick={() => onChoose(w.id, campaign, join)}
                 className={cn('flex flex-col gap-2.5 rounded-[14px] border-2 p-4 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand sm:min-h-[168px]',
                   on ? 'border-brand bg-brand/12' : 'border-ink/12 bg-surface-light hover:bg-ink/5')}>
                 <span className={cn('grid size-11 place-items-center rounded-full', on ? 'bg-brand/22 shadow-[inset_0_0_0_2px_rgb(var(--rgb-brand))]' : 'bg-canvas shadow-[inset_0_0_0_2px_rgb(var(--rgb-ink-muted)/.5)]')}>
@@ -101,13 +104,19 @@ export default function NewCharacterChooser({ campaigns, onClose, onChoose }: Ne
                 {sources.data?.length === 0 && <span>None yet: an administrator imports the SRD from the Spell Library&apos;s import menu.</span>}
               </div>
             </div>
+            {campaign && (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 sm:col-span-2">
+                <CheckChip checked={join} onChange={(e) => setJoin(e.target.checked)}>Add to this campaign</CheckChip>
+                <span className="text-[13px] text-ink-muted">{join ? 'The character joins the campaign.' : 'Only its books are used; the character stays your own.'}</span>
+              </div>
+            )}
           </div>
         )}
         {guidedBlocked && <p className="text-[13px] text-ink-muted">{guidedBlocked}</p>}
 
         <div className="flex justify-end gap-2.5 border-t border-ink/12 pt-4 max-sm:grid max-sm:grid-cols-2">
           <button type="button" onClick={onClose} className="h-11 whitespace-nowrap rounded-[10px] border border-ink/12 px-[18px] hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-brand">Cancel</button>
-          <button type="button" disabled={!!guidedBlocked} onClick={() => onChoose(way, campaign)}
+          <button type="button" disabled={!!guidedBlocked} onClick={() => onChoose(way, campaign, join)}
             className="inline-flex h-11 items-center justify-center gap-2 whitespace-nowrap rounded-[10px] bg-brand px-[22px] font-bold text-brand-text hover:bg-brand-hover disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">
             Let&apos;s go <ArrowRight className="size-4" aria-hidden="true" />
           </button>
