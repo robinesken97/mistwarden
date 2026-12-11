@@ -7,8 +7,8 @@
  * box at the server's limits, from one file both sides share.
  */
 
-import { it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { CAMPAIGN_LIMITS } from '@/constants/campaignLimits';
 
 const createCampaign = vi.hoisted(() => vi.fn());
@@ -45,4 +45,36 @@ it('tells its creator they become the game master (GM)', () => {
     'You will be automatically assigned as the game master (GM) for this campaign.'
   );
   expect(document.body.textContent).not.toMatch(/dungeon\s+master/i);
+});
+
+describe('the ruleset picker', () => {
+  const create = async () => {
+    fireEvent.change(screen.getByPlaceholderText('The Lantern Road'), { target: { value: 'The Keep' } });
+    fireEvent.click(screen.getByRole('button', { name: /Create Campaign/ }));
+    await waitFor(() => expect(createCampaign).toHaveBeenCalledTimes(1));
+    return createCampaign.mock.calls[0][0];
+  };
+  const picker = () => screen.getByRole('radiogroup', { name: 'Ruleset' });
+
+  it('starts at 2014 and sends its edition, parameters and content policy', async () => {
+    open();
+    expect(within(picker()).getByRole('radio', { name: '2014 rules' })).toBeChecked();
+    expect(await create()).toMatchObject({ edition: '2014', contentPolicy: '2014-only', rules: { exhaustion: '2014-levels', bloodied: false } });
+  });
+
+  it('sends the 2024 values when 2024 is picked', async () => {
+    open();
+    fireEvent.click(within(picker()).getByRole('radio', { name: '2024 rules' }));
+    expect(await create()).toMatchObject({ edition: '2024', contentPolicy: '2024-legacy-fallback', rules: { exhaustion: '2024-stacking', grapple: '2024-save', bloodied: true } });
+  });
+
+  it('opens the rows under Custom, and changing one keeps it Custom', async () => {
+    open();
+    expect(screen.queryByRole('radiogroup', { name: 'Grapple' })).toBeNull();
+    fireEvent.click(within(picker()).getByRole('radio', { name: 'Custom' }));
+    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Grapple' })).getByRole('radio', { name: 'Save' }));
+    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Content policy' })).getByRole('radio', { name: '2024 only' }));
+    expect(within(picker()).getByRole('radio', { name: 'Custom' })).toBeChecked();
+    expect(await create()).toMatchObject({ edition: '2014', contentPolicy: '2024-strict', rules: { grapple: '2024-save', exhaustion: '2014-levels' } });
+  });
 });

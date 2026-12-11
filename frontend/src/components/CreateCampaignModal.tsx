@@ -7,6 +7,10 @@ import { useState, useCallback, FormEvent } from 'react';
 import { Plus } from 'lucide-react';
 import campaignService from '@/services/campaign.service';
 import type { Campaign, GameSystem } from '@/types';
+import type { ContentPolicy, LibraryEdition, RuleParams } from '@/types/librarySources';
+import { CONTENT_POLICY_NOTES, CONTENT_POLICY_OPTIONS, RULESET_PRESETS, derivePreset, type Ruleset } from '@/constants/ruleset';
+import { RuleParameterRows, RulesetSegments } from '@/components/campaign/RulesetControls';
+import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { GAME_SYSTEM_OPTIONS } from '@/constants/game-systems';
 import { Button, DIALOG_ACTIONS, Modal, Field, Input, Textarea, Select } from '@/components/ui';
 import { cn } from '@/utils/cn';
@@ -27,14 +31,21 @@ export default function CreateCampaignModal({
   const [name, setName] = useState('');
   const [gameSystem, setGameSystem] = useState<GameSystem | null>(null);
   const [description, setDescription] = useState('');
+  // The ruleset picker's values: a preset fills them, Custom lets the rows change them.
+  const [ruleValues, setRuleValues] = useState<{ edition: LibraryEdition; rules: RuleParams; contentPolicy: ContentPolicy }>(RULESET_PRESETS['2014']);
+  const [customOpen, setCustomOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+
+  const ruleset: Ruleset = customOpen ? 'custom' : derivePreset(ruleValues.edition, ruleValues.rules);
 
   const handleClose = useCallback(() => {
     if (!loading) {
       setName('');
       setGameSystem(null);
       setDescription('');
+      setRuleValues(RULESET_PRESETS['2014']);
+      setCustomOpen(false);
       setError('');
       onClose();
     }
@@ -57,12 +68,15 @@ export default function CreateCampaignModal({
         name: name.trim(),
         gameSystem: gameSystem || undefined,
         description: description.trim() || undefined,
+        ...ruleValues,
       });
 
       // Reset form
       setName('');
       setGameSystem(null);
       setDescription('');
+      setRuleValues(RULESET_PRESETS['2014']);
+      setCustomOpen(false);
 
       // Notify parent
       onSuccess(campaign);
@@ -123,6 +137,38 @@ export default function CreateCampaignModal({
             </Select>
           )}
         </Field>
+
+        <div role="group" aria-labelledby="create-ruleset" className="space-y-2">
+          <div>
+            <div id="create-ruleset" className="text-sm font-medium text-ink">Ruleset</div>
+            <p className="mt-1 text-sm text-ink-muted">Sets the rule parameters and the books the Library lists. Custom lets you change each one.</p>
+          </div>
+          <RulesetSegments
+            className="bg-canvas! ring-1 ring-inset ring-ink/10"
+            value={ruleset}
+            onPick={(v) => {
+              if (v === 'custom') setCustomOpen(true);
+              else { setRuleValues(RULESET_PRESETS[v]); setCustomOpen(false); }
+            }}
+          />
+          {ruleset === 'custom' && (
+            <div>
+              <RuleParameterRows stacked rules={ruleValues.rules} disabled={loading} onChange={(patch) => setRuleValues((v) => ({ ...v, rules: { ...v.rules, ...patch } }))} />
+              <div className="flex flex-col gap-2.5 border-t border-ink/10 py-3 text-[15px] text-ink">
+                <span className="flex flex-col gap-1">Content policy<span className="text-[13px] text-ink-muted">{CONTENT_POLICY_NOTES[ruleValues.contentPolicy]}</span></span>
+                <ChoiceSegments
+                  label="Content policy"
+                  hideLabel
+                  value={ruleValues.contentPolicy}
+                  onChange={(contentPolicy) => setRuleValues((v) => ({ ...v, contentPolicy }))}
+                  options={CONTENT_POLICY_OPTIONS}
+                  disabled={loading}
+                  className="w-full [&_[role=radiogroup]]:bg-canvas [&_[role=radiogroup]]:ring-1 [&_[role=radiogroup]]:ring-inset [&_[role=radiogroup]]:ring-ink/10"
+                />
+              </div>
+            </div>
+          )}
+        </div>
 
         <Field label="Description" hint="Brief overview of your campaign's story and setting">
           {(field) => (

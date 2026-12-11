@@ -32,7 +32,7 @@ import { prepareCampaignExport, ExportTooLargeError, type PreparedExport } from 
 import { CAMPAIGN_ARCHIVE_MAX_BYTES, megabytes } from '../utils/campaignArchiveSize';
 import { previewCampaignImport, importCampaign, importTempDirectory, IMPORT_FAILED_MESSAGE } from '../services/campaignImporter';
 import { ArchiveRefusedError } from '../utils/archive';
-import { CreateCampaignSchema, UpdateCampaignSchema, TransferGMSchema, CampaignInviteSchema, VibeSettingsSchema, type InspirationEffect } from '../validators/campaigns';
+import { CreateCampaignSchema, UpdateCampaignSchema, TransferGMSchema, CampaignInviteSchema, VibeSettingsSchema, defaultContentPolicy, type InspirationEffect } from '../validators/campaigns';
 import { CreatePersonalNoteSchema, UpdatePersonalNoteSchema, MAX_NOTES_PER_CAMPAIGN } from '../validators/personalNotes';
 import { FolderOrderSchema } from '../validators/folders';
 import { inFolderOrder, noteSiblings, orderedFolders, placement } from '../utils/folders';
@@ -246,7 +246,7 @@ router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response)
         message: parsed.error.issues[0]?.message ?? 'Invalid campaign data',
       });
     }
-    const { name, description, gameSystem } = parsed.data;
+    const { name, description, gameSystem, edition, rules, contentPolicy } = parsed.data;
 
     // Create campaign with default vibe settings and optional gameSystem
     const campaign = await prisma.campaign.create({
@@ -256,6 +256,9 @@ router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response)
         ownerId: userId,
         vibeSettings: toJson(DEFAULT_VIBE_SETTINGS),
         gameSystem: gameSystem || null,
+        edition: edition ?? '2014',
+        contentPolicy: contentPolicy ?? defaultContentPolicy(edition ?? '2014'),
+        ...(rules ? { rules } : {}),
       },
     });
 
@@ -737,7 +740,7 @@ router.put('/:campaignId', campaignGM, async (req: AuthenticatedRequest, res: Re
         message: parsed.error.issues[0]?.message ?? 'Invalid campaign data',
       });
     }
-    const { name, description, status, vibeSettings, spiritLayerEnabled, spiritLayerStyle, gameSystem, chatCooldownEnabled, chatCooldownSeconds, playersMayDraw, useCreatureSize, playersReadImportedTexts, requireLevelUpApproval, inspirationAsPoints, inspirationEffect, edition, automation, abilityMethods, advancement } = parsed.data;
+    const { name, description, status, vibeSettings, spiritLayerEnabled, spiritLayerStyle, gameSystem, chatCooldownEnabled, chatCooldownSeconds, playersMayDraw, useCreatureSize, playersReadImportedTexts, requireLevelUpApproval, inspirationAsPoints, inspirationEffect, edition, automation, abilityMethods, advancement, rules, contentPolicy } = parsed.data;
 
     const updateData: Prisma.CampaignUpdateInput = {};
     if (name !== undefined) updateData.name = name;
@@ -761,6 +764,14 @@ router.put('/:campaignId', campaignGM, async (req: AuthenticatedRequest, res: Re
     if (inspirationAsPoints !== undefined) updateData.inspirationAsPoints = inspirationAsPoints;
     if (inspirationEffect !== undefined) updateData.inspirationEffect = inspirationEffect;
     if (edition !== undefined) updateData.edition = edition;
+    // A new edition brings its own content policy unless the request names one.
+    if (contentPolicy !== undefined) updateData.contentPolicy = contentPolicy;
+    else if (edition !== undefined) updateData.contentPolicy = defaultContentPolicy(edition);
+    // Only the parameters sent change; the rest keep their stored values.
+    if (rules !== undefined) {
+      const stored = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { rules: true } });
+      updateData.rules = { ...(stored?.rules as object | null), ...rules };
+    }
     if (automation !== undefined) updateData.automation = automation;
     if (abilityMethods !== undefined) updateData.abilityMethods = abilityMethods;
     if (advancement !== undefined) updateData.advancement = advancement;

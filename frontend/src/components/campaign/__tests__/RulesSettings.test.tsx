@@ -5,10 +5,10 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within, cleanup } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Campaign } from '@/types';
-import type { CampaignLibrarySource } from '@/types/librarySources';
+import type { CampaignLibrarySource, RuleParams } from '@/types/librarySources';
 
 let current: Campaign;
 const api = vi.hoisted(() => ({ getCampaignSources: vi.fn(), setCampaignSource: vi.fn() }));
@@ -45,9 +45,18 @@ beforeEach(() => {
   showToast.mockReset();
 });
 
-const ruleset = (name: '2014 rules' | '2024 rules') => within(screen.getByRole('radiogroup', { name: 'Ruleset' })).getByRole('radio', { name });
+const ruleset = (name: '2014 rules' | '2024 rules' | 'Custom') => within(screen.getByRole('radiogroup', { name: 'Ruleset' })).getByRole('radio', { name });
 
 describe('the ruleset', () => {
+  const R24: RuleParams = { exhaustion: '2024-stacking', surprise: '2024-disadvantage-initiative', grapple: '2024-save', oneSlotPerTurn: true, heroicInspiration: true, bloodied: true };
+
+  it('reads 2014 for a campaign that never set the parameters, and Custom is only what the rows make', async () => {
+    show([SRD]);
+    await screen.findByText('SRD 5.1');
+    expect(ruleset('2014 rules')).toBeChecked();
+    expect(ruleset('Custom')).toBeDisabled();
+  });
+
   it('keeps 2024 rules off while the server has no 2024 book, and says why', async () => {
     show([SRD]);
     await screen.findByText('SRD 5.1');
@@ -55,21 +64,64 @@ describe('the ruleset', () => {
     expect(screen.getByText('2024 rules arrive with the 2024 build')).toBeInTheDocument();
   });
 
-  it('asks before switching, and saves only the edition once confirmed', async () => {
+  it('derives the preset from the values: all 2024 values read 2024, any other mix reads Custom', async () => {
+    show([SRD], { edition: '2024', rules: R24 });
+    await screen.findByText('SRD 5.1');
+    expect(ruleset('2024 rules')).toBeChecked();
+    cleanup();
+    show([SRD], { edition: '2024', rules: { ...R24, bloodied: false } });
+    await screen.findByText('SRD 5.1');
+    expect(ruleset('Custom')).toBeChecked();
+    expect(ruleset('Custom')).toBeEnabled();
+  });
+
+  it('asks before switching, and saves the edition, the rule parameters and the content policy once confirmed', async () => {
     show([SRD, source('custom:abc', 'Abc Book', { edition: '2024', allowed: false })]);
     await waitFor(() => expect(ruleset('2024 rules')).toBeEnabled());
     expect(screen.queryByText('2024 rules arrive with the 2024 build')).toBeNull();
 
     fireEvent.click(ruleset('2024 rules'));
     const dialog = await screen.findByRole('dialog', { name: 'Switch to 2024 rules?' });
-    expect(dialog).toHaveTextContent('All 2024 books become allowed and 2014 books are turned off.');
+    expect(dialog).toHaveTextContent('All 2024 books become allowed and 2014 books stay as the fallback');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(updateCampaign).not.toHaveBeenCalled();
 
     fireEvent.click(ruleset('2024 rules'));
     fireEvent.click(within(await screen.findByRole('dialog', { name: 'Switch to 2024 rules?' })).getByRole('button', { name: 'Switch to 2024' }));
-    await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { edition: '2024' }));
+    await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { edition: '2024', rules: R24, contentPolicy: '2024-legacy-fallback' }));
     expect(api.getCampaignSources).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('the rule parameters', () => {
+  const row = (name: string) => screen.getByRole('radiogroup', { name });
+
+  it('shows the badge on every parameter, the 2014 values, and saves the whole map with one parameter changed', async () => {
+    show([SRD]);
+    expect(within(screen.getByRole('region', { name: 'Rule parameters' })).getAllByText('With the rules build')).toHaveLength(6);
+    expect(within(row('Exhaustion')).getByRole('radio', { name: 'Levels' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Bloodied marker' })).not.toBeChecked();
+    fireEvent.click(within(row('Grapple')).getByRole('radio', { name: 'Save' }));
+    await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { rules: {
+      exhaustion: '2014-levels', surprise: '2014-skip-turn', grapple: '2024-save', oneSlotPerTurn: false, heroicInspiration: false, bloodied: false,
+    } }));
+  });
+
+  it('turns a parameter on with a pill', async () => {
+    show([SRD], { rules: { bloodied: true } });
+    expect(screen.getByRole('checkbox', { name: 'Bloodied marker' })).toBeChecked();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Heroic inspiration' }));
+    await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { rules: expect.objectContaining({ bloodied: true, heroicInspiration: true }) }));
+  });
+});
+
+describe('the content policy', () => {
+  it('follows the edition for a campaign that never set it, and saves a choice', async () => {
+    show([SRD], { edition: '2024' });
+    await screen.findByText('SRD 5.1');
+    expect(within(screen.getByRole('radiogroup', { name: 'Content policy' })).getByRole('radio', { name: '2024 + 2014' })).toBeChecked();
+    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Content policy' })).getByRole('radio', { name: '2024 only' }));
+    await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { contentPolicy: '2024-strict' }));
   });
 });
 
@@ -151,9 +203,9 @@ describe('the books', () => {
     await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Allow Abc Book' })).not.toBeChecked());
   });
 
-  it('shows 2024 books in a 2014 campaign, but not to allow', async () => {
+  it('shows 2024 books under 2014 only, but not to allow', async () => {
     show([SRD, source('custom:new', 'New Book', { edition: '2024', allowed: false })]);
     expect(await screen.findByRole('checkbox', { name: 'Allow New Book' })).toBeDisabled();
-    expect(screen.getByText('Not in 2014 campaigns')).toBeInTheDocument();
+    expect(screen.getByText('Not with 2014 only')).toBeInTheDocument();
   });
 });

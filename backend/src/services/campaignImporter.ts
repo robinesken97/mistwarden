@@ -34,6 +34,7 @@ import path from 'path';
 import { shortenFileName, MAX_ORIGINAL_NAME_LENGTH } from '../validators/assets';
 import { ASSET_LIMITS } from '../validators/assetLimits';
 import { MAX_PINNED_SCENES } from '../validators/maps';
+import { defaultContentPolicy } from '../validators/campaigns';
 import { cutText } from '../utils/cutText';
 import { removeNulCharacters } from '../validators/nulCharacter';
 import fs from 'fs';
@@ -884,6 +885,9 @@ export async function importCampaign(
               inspirationAsPoints: campaignSettings.inspirationAsPoints ?? false,
               inspirationEffect: campaignSettings.inspirationEffect ?? 'reroll',
               advancement: campaignSettings.advancement ?? 'milestone',
+              edition: campaignSettings.edition ?? '2014',
+              rules: campaignSettings.rules ?? {},
+              contentPolicy: campaignSettings.contentPolicy ?? defaultContentPolicy(campaignSettings.edition ?? '2014'),
               sceneFolderOrder: campaignSettings.sceneFolderOrder ?? [],
               // An archive with moods brings them (below); one without gets the starters when opened.
               moodsSeeded: campaignSettings.moods !== undefined,

@@ -8,13 +8,16 @@
  * or 2024. Homebrew ("custom") and a campaign's own rows have no source row
  * and are always listed.
  *
- * A campaign lists a source when its edition is the campaign's; a 2024
- * campaign may also allow a 2014 source, and a GM may turn off a source of
- * the campaign's edition. A 2024 source is never listed in a 2014 campaign.
- * Only a choice that differs from that default is stored (CampaignSource),
- * so a newly imported book is listed wherever its edition matches. The rule
- * is worked out when a list is read, so a campaign that changes its edition
- * is never left with a choice the rule refuses.
+ * What a campaign lists follows its content policy (Campaign.contentPolicy):
+ * "2014-only" lists 2014 sources and never a 2024 one; "2024-strict" lists
+ * 2024 sources, and a 2014 one only where its GM allows it; "2024-legacy-
+ * fallback" lists both, and where two sources define one name the 2024 row
+ * wins (newest print wins, preferBookRows) and the 2014 row serves only
+ * where there is none. A GM may turn any listed source off. Only a choice
+ * that differs from the policy's default is stored (CampaignSource), so a
+ * newly imported book is listed wherever the policy says. The rule is worked
+ * out when a list is read, so a campaign that changes its policy is never
+ * left with a choice the rule refuses.
  *
  * The filter applies to lists and searches only: a row read by its id
  * answers whatever its source, so sheets and tokens that use it keep working.
@@ -26,9 +29,13 @@ import { prisma } from '../config/database';
 import { issueMessages } from '../validators/issueMessages';
 import { preferBookRows } from '../utils/preferBookRows';
 import { EditionSchema, SourceNameSchema, type Edition } from '../validators/librarySources';
+import { CONTENT_POLICIES, type ContentPolicy } from '../validators/campaigns';
 
 
 const asEdition = (value: string): Edition => (value === '2024' ? '2024' : '2014');
+const asPolicy = (value: string): ContentPolicy => (CONTENT_POLICIES as readonly string[]).includes(value) ? (value as ContentPolicy) : '2014-only';
+/** The edition whose rows a policy prefers where two sources define one name. */
+const preferredEdition = (policy: ContentPolicy): Edition => (policy === '2014-only' ? '2014' : '2024');
 
 export interface Outcome {
   status: number;
@@ -57,34 +64,38 @@ export async function recordLibrarySource(
 }
 
 /** Whether a campaign lists a source: see the file's comment. `override` is the campaign's stored choice, if any. */
-export function sourceAllowed(source: Edition, campaign: Edition, override?: boolean): boolean {
-  if (source === '2024' && campaign === '2014') return false;
-  return override ?? source === campaign;
+export function sourceAllowed(source: Edition, policy: ContentPolicy, override?: boolean): boolean {
+  if (source === '2024' && policy === '2014-only') return false;
+  return override ?? (source === '2014' ? policy !== '2024-strict' : true);
 }
 
 export interface CampaignLibrary {
   edition: Edition;
+  policy: ContentPolicy;
   /** AND this into a library list's `where`: it leaves out the instance's rows of a source the campaign does not list. */
   hidden: { NOT: { campaignId: null; source: { in: string[] } } };
-  /** A row preferBookRows keeps over a same-named one of the other edition: the campaign's own, homebrew, or a source of the campaign's edition. */
+  /** A row preferBookRows keeps over a same-named one of the other edition: the campaign's own, or one of the policy's preferred edition (newest print wins). */
   prefers: (row: { source: string; campaignId?: string | null }) => boolean;
 }
 
 /** What a campaign's library lists, for its list and search routes. */
 export async function campaignLibrary(campaignId: string): Promise<CampaignLibrary> {
   const [campaign, sources, overrides] = await Promise.all([
-    prisma.campaign.findUnique({ where: { id: campaignId }, select: { edition: true } }),
+    prisma.campaign.findUnique({ where: { id: campaignId }, select: { edition: true, contentPolicy: true } }),
     prisma.librarySource.findMany({ select: { tag: true, edition: true } }),
     prisma.campaignSource.findMany({ where: { campaignId }, select: { tag: true, allowed: true } }),
   ]);
   const edition = asEdition(campaign?.edition ?? '2014');
+  const policy = asPolicy(campaign?.contentPolicy ?? '2014-only');
+  const preferred = preferredEdition(policy);
   const chosen = new Map(overrides.map((o) => [o.tag, o.allowed]));
   const editionOf = new Map(sources.map((s) => [s.tag, asEdition(s.edition)]));
-  const disallowed = sources.filter((s) => !sourceAllowed(asEdition(s.edition), edition, chosen.get(s.tag))).map((s) => s.tag);
+  const disallowed = sources.filter((s) => !sourceAllowed(asEdition(s.edition), policy, chosen.get(s.tag))).map((s) => s.tag);
   return {
     edition,
+    policy,
     hidden: { NOT: { campaignId: null, source: { in: disallowed } } },
-    prefers: (row) => !!row.campaignId || (editionOf.get(row.source) ?? edition) === edition,
+    prefers: (row) => !!row.campaignId || (editionOf.get(row.source) ?? preferred) === preferred,
   };
 }
 
@@ -169,17 +180,19 @@ async function sourcesWithCounts() {
 /** GET /api/campaigns/:campaignId/sources: every source, whether the campaign lists it, and whether that is the default. */
 export async function listCampaignSources(campaignId: string) {
   const [campaign, sources, overrides] = await Promise.all([
-    prisma.campaign.findUnique({ where: { id: campaignId }, select: { edition: true } }),
+    prisma.campaign.findUnique({ where: { id: campaignId }, select: { edition: true, contentPolicy: true } }),
     sourcesWithCounts(),
     prisma.campaignSource.findMany({ where: { campaignId }, select: { tag: true, allowed: true } }),
   ]);
   const edition = asEdition(campaign?.edition ?? '2014');
+  const policy = asPolicy(campaign?.contentPolicy ?? '2014-only');
   const chosen = new Map(overrides.map((o) => [o.tag, o.allowed]));
   return {
     edition,
+    contentPolicy: policy,
     sources: sources.map((s) => {
-      const allowed = sourceAllowed(s.edition, edition, chosen.get(s.tag));
-      return { ...s, allowed, isDefault: allowed === sourceAllowed(s.edition, edition) };
+      const allowed = sourceAllowed(s.edition, policy, chosen.get(s.tag));
+      return { ...s, allowed, isDefault: allowed === sourceAllowed(s.edition, policy) };
     }),
   };
 }
@@ -192,16 +205,16 @@ export async function setCampaignSource(campaignId: string, tag: string, input: 
   if (!parsed.success) return refused(issueMessages(parsed.error));
   const { allowed } = parsed.data;
   const [campaign, source] = await Promise.all([
-    prisma.campaign.findUnique({ where: { id: campaignId }, select: { edition: true } }),
+    prisma.campaign.findUnique({ where: { id: campaignId }, select: { contentPolicy: true } }),
     prisma.librarySource.findUnique({ where: { tag } }),
   ]);
   if (!campaign || !source) return SOURCE_NOT_FOUND;
-  const edition = asEdition(campaign.edition);
+  const policy = asPolicy(campaign.contentPolicy);
   const sourceEdition = asEdition(source.edition);
-  if (allowed && sourceEdition === '2024' && edition === '2014') {
+  if (allowed && sourceEdition === '2024' && policy === '2014-only') {
     return refused('A 2024 source cannot be allowed in a 2014 campaign');
   }
-  const isDefault = allowed === sourceAllowed(sourceEdition, edition);
+  const isDefault = allowed === sourceAllowed(sourceEdition, policy);
   if (isDefault) {
     await prisma.campaignSource.deleteMany({ where: { campaignId, tag } });
   } else {
