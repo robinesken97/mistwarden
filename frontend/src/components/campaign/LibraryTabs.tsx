@@ -84,7 +84,7 @@ function Strip({ label, tabs, current, sub = false }: { label: string; tabs: rea
               sub
                 ? cn('touch-hit -mb-px border-b-2 pb-[9px] text-[13.5px] focus-visible:outline-offset-2', on ? 'border-brand font-semibold text-ink' : 'border-transparent font-medium text-ink-secondary hover:text-ink')
                 : cn(
-                    'h-[62px] min-w-0 flex-col justify-center gap-[5px] rounded-[14px] border text-[11px] @min-[360px]:text-xs focus-visible:outline-offset-2',
+                    'h-[62px] min-w-0 flex-col justify-center gap-[5px] rounded-[14px] border text-[12.5px] focus-visible:outline-offset-2',
                     on ? 'border-brand bg-brand/18 font-semibold text-brand-ink' : 'border-ink/14 bg-ink/4 font-medium text-ink-secondary hover:bg-ink/8 hover:text-ink',
                   ),
             )}
@@ -103,7 +103,7 @@ export default function LibraryTabs({ isGM }: { isGM: boolean }) {
   const main = library === 'templates' ? 'tokens' : library;
   const tabs = isGM ? MAIN : MAIN.filter((t) => PLAYER_PANELS.includes(t.panel));
   return (
-    <div className="@container shrink-0 pb-1.5">
+    <div className="shrink-0 pb-1.5">
       <Strip label="Library" tabs={tabs} current={main} />
       <div className="mt-3.5 border-b border-moss-green/10">
         {main === 'tokens' && <Strip label="Tokens" tabs={TOKENS} current={library} sub />}

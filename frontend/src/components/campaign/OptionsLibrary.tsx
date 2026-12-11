@@ -227,7 +227,7 @@ function OptionsLibraryContent() {
                 onToggle={() => setOpenId(openId === e.id ? null : e.id)}
                 symbol={<SymbolDisc {...e.symbol} className="size-10" />}
               >
-                {openId === e.id && <div className="space-y-2 px-4 pb-3 text-sm"><div className="prose-notes text-xs text-ink">{e.text()}</div></div>}
+                {openId === e.id && <div className="space-y-2 pb-3 pl-[68px] pr-4 text-sm"><div className="prose-notes text-xs text-ink">{e.text()}</div></div>}
               </LibraryRow>
             ))}
           </ul>
