@@ -14,7 +14,7 @@ import type { GridType } from '@/utils/tokenCentre';
 // ============================================
 
 import { GameSystem } from './gameSystem';
-import type { Advancement, CampaignAutomation, LibraryEdition } from './librarySources';
+import type { Advancement, CampaignAutomation, ContentPolicy, LibraryEdition, RuleParams } from './librarySources';
 
 /** An ability score method of the character builder (components/character/builder/abilitySkillSteps.tsx). */
 export type AbilityMethod = 'standard' | 'pointBuy' | 'roll' | 'manual';
@@ -632,6 +632,10 @@ export interface Campaign {
   automation?: CampaignAutomation;
   /** How characters level: at the GM's word (milestone, the default) or by experience points. */
   advancement?: Advancement;
+  /** The rule parameters; a parameter left out has its 2014 value. */
+  rules?: Partial<RuleParams>;
+  /** Which books' content the campaign lists. */
+  contentPolicy?: ContentPolicy;
   /** The ability score methods the character builder offers; absent, all four. */
   abilityMethods?: AbilityMethod[];
   /** The user's practice campaign, which its GM can reset; set by the server alone. */
@@ -1387,6 +1391,10 @@ export interface CreateCampaignRequest {
   name: string;
   gameSystem?: GameSystem;
   description?: string;
+  /** The ruleset picker's choice; left out, a 2014 campaign. */
+  edition?: LibraryEdition;
+  rules?: Partial<RuleParams>;
+  contentPolicy?: ContentPolicy;
 }
 
 export interface UpdateCampaignRequest {
@@ -1410,6 +1418,10 @@ export interface UpdateCampaignRequest {
   edition?: LibraryEdition;
   automation?: CampaignAutomation;
   advancement?: Advancement;
+  /** Replaces the stored map. */
+  rules?: Partial<RuleParams>;
+  /** Left out with an `edition`, the server gives the edition's default. */
+  contentPolicy?: ContentPolicy;
   /** A non-empty subset of the four methods. */
   abilityMethods?: AbilityMethod[];
 }

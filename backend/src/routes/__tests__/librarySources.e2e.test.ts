@@ -6,7 +6,8 @@
  * campaign), that every campaign list and search leaves the others out while
  * a row read by id still answers, that a newly imported book is listed where
  * its edition matches, that an import needs its edition, the administrator's
- * library routes, and a campaign's edition, automation and ability methods.
+ * library routes, and a campaign's edition, automation, ability methods,
+ * rule parameters and content policy.
  *
  * The books, their rows and their names are invented for these tests.
  *
@@ -55,7 +56,7 @@ beforeAll(async () => {
   for (const edition of ['2014', '2024']) {
     const campaign = await createTestCampaign(gm.id, { name: `Library ${edition} ${run}`, gameSystem: 'FIFTH_EDITION' });
     campaigns.push(campaign.id);
-    await prisma.campaign.update({ where: { id: campaign.id }, data: { edition } });
+    await prisma.campaign.update({ where: { id: campaign.id }, data: { edition, contentPolicy: edition === '2024' ? '2024-strict' : '2014-only' } });
     await prisma.campaignMembership.create({ data: { userId: gm.id, campaignId: campaign.id, role: 'GM', characterIds: [] } });
     await prisma.campaignMembership.create({ data: { userId: player.id, campaignId: campaign.id, role: 'PLAYER', characterIds: [] } });
   }
@@ -213,7 +214,7 @@ describe('the 2014 and 2024 rule', () => {
     const sources = await gm.agent.get(`/api/campaigns/${c24}/sources`);
     expect(sourceOf(sources.body, NEW)).toMatchObject({ allowed: false, isDefault: true });
     await prisma.campaignSource.deleteMany({ where: { campaignId: c24 } });
-    expect((await gm.agent.put(`/api/campaigns/${c24}`).send({ edition: '2024' })).status).toBe(200);
+    expect((await gm.agent.put(`/api/campaigns/${c24}`).send({ edition: '2024', contentPolicy: '2024-strict' })).status).toBe(200);
   });
 });
 
@@ -316,6 +317,90 @@ describe('campaign edition, automation and ability methods', () => {
     expect(created.status).toBe(201);
     campaigns.push(created.body.campaign.id);
     expect(created.body.campaign).toMatchObject({ edition: '2014', automation: {}, abilityMethods: ['standard', 'pointBuy', 'roll', 'manual'] });
+  });
+});
+
+describe('rule parameters and content policy', () => {
+  const picked = {
+    edition: '2024', contentPolicy: '2024-legacy-fallback',
+    rules: { exhaustion: '2024-stacking', surprise: '2024-disadvantage-initiative', grapple: '2024-save', oneSlotPerTurn: true, heroicInspiration: true, bloodied: true },
+  };
+
+  /** This block's own spells: an import test earlier in the file leaves one more in the 2024 campaign. */
+  const spellsOf = (r: { spells: string[] }) => r.spells.filter((n) => n.startsWith('Spell of'));
+
+  it('starts a campaign with the 2014 values, and one created from the picker with its own', async () => {
+    const plain = await gm.agent.post('/api/campaigns').send({ name: `Plain ${run}` });
+    campaigns.push(plain.body.campaign.id);
+    expect(plain.body.campaign).toMatchObject({ edition: '2014', rules: {}, contentPolicy: '2014-only' });
+    const created = await gm.agent.post('/api/campaigns').send({ name: `Picked ${run}`, ...picked });
+    expect(created.status).toBe(201);
+    campaigns.push(created.body.campaign.id);
+    expect(created.body.campaign).toMatchObject(picked);
+    const bad = await gm.agent.post('/api/campaigns').send({ name: `Bad ${run}`, rules: { grapple: 'shove' } });
+    expect(bad.status).toBe(400);
+  });
+
+  it('is set by the GM, checked, and shown to every member', async () => {
+    expect((await gm.agent.put(`/api/campaigns/${c14}`).send({ rules: picked.rules, contentPolicy: '2014-only' })).status).toBe(200);
+    expect((await player.agent.get(`/api/campaigns/${c14}`)).body.campaign).toMatchObject({ rules: picked.rules, contentPolicy: '2014-only' });
+    const bad = [
+      { rules: { exhaustion: '2014-stacking' } }, { rules: { bloodied: 'yes' } }, { rules: { flanking: true } }, { rules: 'all' }, { contentPolicy: '2024' },
+    ];
+    for (const body of bad) expect((await gm.agent.put(`/api/campaigns/${c14}`).send(body)).status).toBe(400);
+    expect((await prisma.campaign.findUnique({ where: { id: c14 } }))).toMatchObject({ rules: picked.rules, contentPolicy: '2014-only' });
+    await prisma.campaign.update({ where: { id: c14 }, data: { rules: {} } });
+  });
+
+  it('changes only the parameters sent, and keeps the rest', async () => {
+    expect((await gm.agent.put(`/api/campaigns/${c14}`).send({ rules: picked.rules })).status).toBe(200);
+    expect((await gm.agent.put(`/api/campaigns/${c14}`).send({ rules: { bloodied: false } })).status).toBe(200);
+    expect((await prisma.campaign.findUnique({ where: { id: c14 } }))?.rules).toEqual({ ...picked.rules, bloodied: false });
+    // From nothing stored, the one sent is all there is.
+    await prisma.campaign.update({ where: { id: c14 }, data: { rules: {} } });
+    await gm.agent.put(`/api/campaigns/${c14}`).send({ rules: { bloodied: true } });
+    expect((await prisma.campaign.findUnique({ where: { id: c14 } }))?.rules).toEqual({ bloodied: true });
+    await prisma.campaign.update({ where: { id: c14 }, data: { rules: {} } });
+  });
+
+  it('is the GM\'s alone: a player is refused and nothing changes', async () => {
+    for (const body of [{ rules: { bloodied: true } }, { contentPolicy: '2024-strict' }, { edition: '2024' }]) {
+      expect((await player.agent.put(`/api/campaigns/${c14}`).send(body)).status).toBe(403);
+    }
+    expect(await prisma.campaign.findUnique({ where: { id: c14 }, select: { rules: true, contentPolicy: true, edition: true } })).toEqual({ rules: {}, contentPolicy: '2014-only', edition: '2014' });
+  });
+
+  it('gives a new edition its default policy, unless the request names one', async () => {
+    expect((await gm.agent.put(`/api/campaigns/${c24}`).send({ edition: '2014' })).status).toBe(200);
+    expect((await prisma.campaign.findUnique({ where: { id: c24 } }))?.contentPolicy).toBe('2014-only');
+    expect((await gm.agent.put(`/api/campaigns/${c24}`).send({ edition: '2024', contentPolicy: '2024-legacy-fallback' })).status).toBe(200);
+    expect((await prisma.campaign.findUnique({ where: { id: c24 } }))?.contentPolicy).toBe('2024-legacy-fallback');
+    expect((await gm.agent.put(`/api/campaigns/${c24}`).send({ edition: '2024' })).status).toBe(200);
+    expect((await prisma.campaign.findUnique({ where: { id: c24 } }))?.contentPolicy).toBe('2024-legacy-fallback');
+  });
+
+  it('lists both editions under 2024-legacy-fallback, the newest print winning a shared name', async () => {
+    expect((await gm.agent.put(`/api/campaigns/${c24}`).send({ contentPolicy: '2024-legacy-fallback' })).status).toBe(200);
+    const both = await listed(c24);
+    expect(spellsOf(both)).toEqual([name(OLD, 'Spell'), name(NEW, 'Spell')].sort());
+    expect(both.feats).toEqual([NEW]);
+    const sources = await gm.agent.get(`/api/campaigns/${c24}/sources`);
+    expect(sources.body.contentPolicy).toBe('2024-legacy-fallback');
+    expect(sourceOf(sources.body, OLD)).toMatchObject({ allowed: true, isDefault: true });
+    // A GM can still turn a fallback book off.
+    expect((await gm.agent.put(`/api/campaigns/${c24}/sources/${encodeURIComponent(OLD)}`).send({ allowed: false })).body).toMatchObject({ allowed: false, isDefault: false });
+    expect(spellsOf(await listed(c24))).toEqual([name(NEW, 'Spell')]);
+    await prisma.campaignSource.deleteMany({ where: { campaignId: c24 } });
+  });
+
+  it('lists only 2014 books under 2014-only whatever the edition says, and 2024-strict hides 2014 books', async () => {
+    expect((await gm.agent.put(`/api/campaigns/${c24}`).send({ contentPolicy: '2014-only' })).status).toBe(200);
+    expect(spellsOf(await listed(c24))).toEqual([name(OLD, 'Spell')]);
+    expect((await gm.agent.put(`/api/campaigns/${c24}/sources/${encodeURIComponent(NEW)}`).send({ allowed: true })).status).toBe(400);
+    expect((await gm.agent.put(`/api/campaigns/${c24}`).send({ contentPolicy: '2024-strict' })).status).toBe(200);
+    const strict = await listed(c24);
+    expect(spellsOf(strict)).toEqual([name(NEW, 'Spell')]);
+    expect(strict.feats).toEqual([NEW]);
   });
 });
 

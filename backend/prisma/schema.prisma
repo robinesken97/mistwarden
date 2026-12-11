@@ -285,6 +285,18 @@ model Campaign {
   // shows the XP against the next level and the GM awards XP.
   advancement String @default("milestone")
 
+  // Mistwarden, 2026-12-11: the rule parameters of the ruleset, a map of
+  // exhaustion, surprise, grapple, oneSlotPerTurn, heroicInspiration, bloodied
+  // (validators/campaigns.ts). A parameter left out has its 2014 value.
+  // Stored and shown only so far; no table mechanic reads them yet.
+  rules Json @default("{}")
+
+  // Mistwarden, 2026-12-11: which books' content the campaign lists:
+  // "2014-only", "2024-strict" or "2024-legacy-fallback" (a String, as
+  // `edition` is; a 2024 campaign starts at the last). Newest print wins
+  // where two sources define one name (services/librarySources.ts).
+  contentPolicy String @default("2014-only")
+
   // Dice Settings
   // When the GM clears roll history, this records when — rolls older than it
   // are hidden from the panel. A watermark rather than a delete, because every
