@@ -25,7 +25,7 @@ import type { Campaign, CampaignMembership } from '@/types';
  * invitations (CampaignCard, DashboardPage), beside a whisper's recipient
  * whose name another member shares (utils/chatWhisper.ts) and as the chat's
  * group for the GM (ChatPanel), on the Members tab's badges and Role
- * pickers, Remove's question and its toast (CampaignSettingsModal), as the
+ * pickers, Remove's question and its toast (CampaignSettings), as the
  * roster's heading (CampaignRoster), in the invitation window
  * (InvitationModal), and for who runs the game and "Your role" in Campaign
  * Info (CampaignInfo).
