@@ -120,7 +120,6 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   const concentrationRule = concentrationMode(campaign?.automation ?? character.campaign?.automation);
   const [concentrationCheck, setConcentrationCheck] = useState<ConcentrationCheck | null>(null);
   const [pendingHeal, setPendingHeal] = useState<PendingHeal | null>(null);
-  const attackDamageRule = (campaign?.automation ?? character.campaign?.automation)?.attackDamage ?? 'suggest';
   /** The damage this sheet's own panel is applying (0 for none), so its drop in hit points is not read as someone else's, and an overkill counts in full. */
   const ownDamage = useRef(0);
   const levelUpWaitingForGm = !isGm && requireLevelUpApproval && !character.levelUpApproved;
@@ -277,12 +276,15 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
       if (!done || !row) return;
       const expression = row.useRoll ?? null;
       const total = expression ? await rolled(expression, name) : null;
-      // A healing item adds its roll to the hit points: at once when the campaign's attack and damage rule is automatic, else on Heal.
-      if (row.heals && total !== null) {
-        if (attackDamageRule === 'auto') await move((sheet) => changeHitPoints(sheet, 'heal', total), 'The healing could not be saved.');
-        else setPendingHeal({ item: name, amount: total });
-      }
-      await say(lineText(verb, name, charges !== null ? `${charges} of ${row.charges!.max} charges left` : null, expression ? rollText(expression, total) : null));
+      // An item marked as healing is the player's own consent: its roll goes straight onto the hit points, capped at the maximum. A potion not marked
+      // offers the roll as Heal n (or Dismiss) for the player to decide; a wand's or another item's roll is no healing and offers nothing.
+      let healed: number | null = null;
+      if (total !== null && sheetNow.hp && row.heals) {
+        const room = Math.max(0, sheetNow.hp.maximum - (sheetNow.hp.current ?? sheetNow.hp.maximum));
+        healed = Math.min(total, room);
+        await move((sheet) => changeHitPoints(sheet, 'heal', total), 'The healing could not be saved.');
+      } else if (total !== null && verb === 'drinks' && !row.heals) setPendingHeal({ item: name, amount: total });
+      await say(lineText(verb, name, healed !== null ? `healed ${healed}` : charges !== null ? `${charges} of ${row.charges!.max} charges left` : null, expression ? rollText(expression, total) : null));
     });
   };
 

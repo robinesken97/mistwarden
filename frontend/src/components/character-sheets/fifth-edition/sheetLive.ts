@@ -50,7 +50,7 @@ export interface SheetLive {
   concentrationMode: SlotAutomation;
   /** Concentrates on a spell without casting it, by hand (any rule mode). */
   concentrate: (spell: FifthEditionConcentration) => void;
-  /** A healing item was used and rolled: the hit points it would give, waiting for Heal or Dismiss. */
+  /** A potion not marked as healing was drunk and rolled: the hit points it might give, waiting for Heal or Dismiss. */
   pendingHeal: PendingHeal | null;
   applyHeal: () => void;
   dismissHeal: () => void;

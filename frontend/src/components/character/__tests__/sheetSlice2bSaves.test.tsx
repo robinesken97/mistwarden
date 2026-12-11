@@ -262,12 +262,31 @@ describe('by hand and healing items', () => {
       expect(srv.data().concentration?.startedAt).toBeTruthy();
     }
   });
-  const hurt = () => sheet({ hp: { maximum: 20, current: 15, temporary: 0 }, inventory: [{ name: 'Elixir', quantity: 1, consumable: true, useRoll: '2d4+2', heals: true }, { name: 'Potion', quantity: 1, consumable: true, useRoll: '2d4+2' }] });
-  it('asks before healing: the roll waits for Heal, which adds it capped at the maximum', async () => {
-    const { hook, srv } = setup({ data: hurt(), total: 8 });
+  const hurt = () => sheet({ hp: { maximum: 20, current: 15, temporary: 0 }, inventory: [
+    { name: 'Elixir', quantity: 1, consumable: true, useRoll: '2d4+2', heals: true },
+    { name: 'Potion', quantity: 1, consumable: true, useRoll: '2d4+2' },
+    { name: 'Wand', charges: { max: 3, used: 0, recharge: 'dawn' }, useRoll: '1d4+1' },
+  ] });
+  it('heals at once for an item marked as healing, whatever the campaign rules, and says how much', async () => {
+    const { hook, srv, logLine } = setup({ data: hurt(), total: 3 });
     act(() => hook.result.current.sheetProps.live!.drinkItem(0, 'Elixir'));
     await flush();
-    expect(hook.result.current.sheetProps.live!.pendingHeal).toEqual({ item: 'Elixir', amount: 8 });
+    expect(srv.data().hp?.current).toBe(18);
+    expect(hook.result.current.sheetProps.live!.pendingHeal).toBeNull();
+    expect(logLine).toHaveBeenCalledWith('drinks Elixir (healed 3) · 2d4+2 = 3');
+  });
+  it('caps the healing at the maximum, and the line says what was healed', async () => {
+    const { hook, srv, logLine } = setup({ data: hurt(), total: 8, campaign: { automation: { attackDamage: 'manual' } } });
+    act(() => hook.result.current.sheetProps.live!.drinkItem(0, 'Elixir'));
+    await flush();
+    expect(srv.data().hp?.current).toBe(20);
+    expect(logLine).toHaveBeenCalledWith('drinks Elixir (healed 5) · 2d4+2 = 8');
+  });
+  it('offers an unmarked potion roll as Heal n: nothing healed until it is taken, capped at the maximum', async () => {
+    const { hook, srv } = setup({ data: hurt(), total: 8 });
+    act(() => hook.result.current.sheetProps.live!.drinkItem(1, 'Potion'));
+    await flush();
+    expect(hook.result.current.sheetProps.live!.pendingHeal).toEqual({ item: 'Potion', amount: 8 });
     expect(srv.data().hp?.current).toBe(15);
     act(() => hook.result.current.sheetProps.live!.applyHeal());
     await flush();
@@ -276,31 +295,26 @@ describe('by hand and healing items', () => {
   });
   it('Dismiss leaves the hit points as they are', async () => {
     const { hook, srv } = setup({ data: hurt(), total: 3 });
-    act(() => hook.result.current.sheetProps.live!.drinkItem(0, 'Elixir'));
+    act(() => hook.result.current.sheetProps.live!.drinkItem(1, 'Potion'));
     await flush();
     act(() => hook.result.current.sheetProps.live!.dismissHeal());
     await flush();
     expect(hook.result.current.sheetProps.live!.pendingHeal).toBeNull();
     expect(srv.data().hp?.current).toBe(15);
   });
-  it('heals at once when the campaign rule is automatic', async () => {
-    const { hook, srv } = setup({ data: hurt(), total: 3, campaign: { automation: { attackDamage: 'auto' } } });
-    act(() => hook.result.current.sheetProps.live!.drinkItem(0, 'Elixir'));
-    await flush();
-    expect(srv.data().hp?.current).toBe(18);
-    expect(hook.result.current.sheetProps.live!.pendingHeal).toBeNull();
-  });
-  it('heals nothing for an item not marked as healing, by name or kind', async () => {
-    const { hook, srv } = setup({ data: hurt(), total: 5, campaign: { automation: { attackDamage: 'auto' } } });
-    act(() => hook.result.current.sheetProps.live!.drinkItem(1, 'Potion'));
+  it('offers nothing for a charged item that is used rather than drunk (a wand is no healing)', async () => {
+    const { hook, srv } = setup({ data: hurt(), total: 4 });
+    act(() => hook.result.current.sheetProps.live!.useItem(2, 'Wand'));
     await flush();
     expect(hook.result.current.sheetProps.live!.pendingHeal).toBeNull();
     expect(srv.data().hp?.current).toBe(15);
   });
-  it('offers nothing when the total is not known (a secret roll)', async () => {
-    const { hook } = setup({ data: hurt(), total: null });
+  it('heals and offers nothing when the total is not known (a secret roll)', async () => {
+    const { hook, srv } = setup({ data: hurt(), total: null });
     act(() => hook.result.current.sheetProps.live!.drinkItem(0, 'Elixir'));
+    act(() => hook.result.current.sheetProps.live!.drinkItem(1, 'Potion'));
     await flush();
     expect(hook.result.current.sheetProps.live!.pendingHeal).toBeNull();
+    expect(srv.data().hp?.current).toBe(15);
   });
 });
