@@ -7,16 +7,14 @@
  * administrator, unless the GM lets the players read imported texts
  * (services/libraryText.ts), as for classes. Mounted at
  * /api/campaigns/:campaignId/character-options; the instance's alone, for
- * the builder without a campaign, at /api/character-options (instanceRouter,
- * Mistwarden 2026-12-11), with texts as services/libraryText.ts says outside a
- * campaign.
+ * the builder without a campaign, in routes/instanceCharacterOptions.ts.
  */
 
 import { Router, Response } from 'express';
 import { AuthenticatedRequest } from '../middleware/rbac';
-import { authenticated, campaignMember } from '../middleware/compose';
+import { campaignMember } from '../middleware/compose';
 import { prisma } from '../config/database';
-import { classRowForReader, readsInstanceText, readsSpellText } from '../services/libraryText';
+import { classRowForReader, readsSpellText } from '../services/libraryText';
 import logger from '../utils/logger';
 import { preferBookRows } from '../utils/preferBookRows';
 
@@ -42,17 +40,6 @@ router.get('/', campaignMember, async (req: AuthenticatedRequest, res: Response)
     return res.json(await characterOptions(req.params.campaignId, await readsSpellText(req)));
   } catch (error) {
     logger.error('Error listing character options:', error);
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to list character options' });
-  }
-});
-
-export const instanceRouter = Router();
-
-instanceRouter.get('/', authenticated, async (req: AuthenticatedRequest, res: Response) => {
-  try {
-    return res.json(await characterOptions(null, await readsInstanceText(req)));
-  } catch (error) {
-    logger.error('Error listing the instance character options:', error);
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to list character options' });
   }
 });
