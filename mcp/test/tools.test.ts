@@ -199,6 +199,13 @@ describe('instance imports', () => {
     await h.call('delete_imported_feats', { sourceTag: 'mcp-test', confirm: true });
     expect(h.sent('DELETE /api/character-options/feats/imported/mcp-test')).toHaveLength(1);
   });
+
+  it('deletes a whole library source by its tag', async () => {
+    const h = harness({}, { 'DELETE /api/admin/library/custom%3Amcp-test': () => ({ tag: 'custom:mcp-test', deleted: { spells: 2 } }) });
+    const r = await h.call('delete_library_source', { tag: 'custom:mcp-test', confirm: true });
+    expect(JSON.parse(r.text)).toEqual({ tag: 'custom:mcp-test', deleted: { spells: 2 } });
+    expect(h.sent('DELETE /api/admin/library/custom%3Amcp-test')).toHaveLength(1);
+  });
 });
 
 describe('items', () => {

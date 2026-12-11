@@ -151,6 +151,7 @@ const TESTED: Record<string, string> = {
   'PUT /api/campaigns/:campaignId/sources/:tag': 'routes/__tests__/librarySources.e2e.test.ts',
   'GET /api/admin/library': 'routes/__tests__/librarySources.e2e.test.ts',
   'PATCH /api/admin/library/:tag': 'routes/__tests__/librarySources.e2e.test.ts',
+  'DELETE /api/admin/library/:tag': 'routes/__tests__/librarySources.e2e.test.ts',
   'GET /api/campaigns/:campaignId/classes': 'routes/__tests__/classes.e2e.test.ts',
   'GET /api/campaigns/:campaignId/classes/:classId': 'routes/__tests__/classes.e2e.test.ts',
   'GET /api/campaigns/:campaignId/character-options': 'routes/__tests__/classes.e2e.test.ts',

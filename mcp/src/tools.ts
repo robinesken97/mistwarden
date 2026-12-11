@@ -1334,6 +1334,11 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     }, async (a) => ctx.api.json('DELETE', `${route}${a.sourceTag}`));
   }
 
+  tool('delete_library_source', `Delete an imported book (a library source such as custom:abc) with every row it brought: its creatures, spells, items, classes, subclasses, species, backgrounds and feats, and the campaigns' choices for it. Not the SRD. Cannot be undone; needs confirm: true. ${INSTANCE}`, {
+    tag: z.string().regex(/^custom:[a-z0-9][a-z0-9-]{0,31}$/).describe('The source as stored, custom:<sourceTag>.'),
+    confirm: z.literal(true).describe('Must be true.'),
+  }, async (a) => ctx.api.json('DELETE', `/api/admin/library/${encodeURIComponent(a.tag)}`));
+
   tool('match_token_pictures', `Give imported creatures without a picture the server's token picture of their name (all imports, or one sourceTag). ${INSTANCE}`, {
     sourceTag: sourceTag.optional(),
   }, async ({ sourceTag: tag }) => ctx.api.json('POST', '/api/creatures/match-token-pictures', { json: { sourceTag: tag } }));

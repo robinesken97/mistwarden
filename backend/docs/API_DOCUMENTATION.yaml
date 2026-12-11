@@ -16350,7 +16350,7 @@ paths:
       summary: Set a library source's title and edition
       description: >-
         **Platform admins only** (Mistwarden). A source's display `name`
-        (null clears it) and `edition`. Deleting a source is not offered.
+        (null clears it) and `edition`.
       operationId: updateAdminLibrarySource
       security:
         - cookieAuth: []
@@ -16372,6 +16372,34 @@ paths:
       responses:
         '200':
           description: The source as stored
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+    delete:
+      tags: [Admin]
+      summary: Delete a library source and every row it brought
+      description: >-
+        **Platform admins only** (Mistwarden). Deletes, in one transaction,
+        every server row (no campaign's) of the source across creatures,
+        spells, items, classes, subclasses, species, backgrounds and feats,
+        the source itself and the campaigns' choices for it. As the per-kind
+        `…/imported/{sourceTag}` deletes do: a sheet or token keeps what it
+        copied, its link to a deleted row finds nothing, and a campaign's
+        override of a deleted item stays as an item of its own. A built-in
+        source (`srd`) and `custom` (homebrew) answer 400. The per-kind
+        deletes also remove a source once none of its rows are left.
+      operationId: deleteAdminLibrarySource
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: '`{ tag, deleted: { creatures, spells, items, classes, subclasses, species, backgrounds, feats } }`'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':

@@ -117,6 +117,43 @@ async function sourceCounts(): Promise<Map<string, SourceCounts>> {
   return counts;
 }
 
+/** The 8 template tables' delegates, in KINDS order, for what every one of them takes. */
+type Rows = { count(args: object): Promise<number>; deleteMany(args: object): Promise<{ count: number }> };
+const tables = (db: Prisma.TransactionClient): Rows[] => [
+  db.creatureTemplate, db.spellTemplate, db.itemTemplate, db.classTemplate,
+  db.subclassTemplate, db.speciesTemplate, db.backgroundTemplate, db.featTemplate,
+] as unknown as Rows[];
+
+/**
+ * After a per-kind delete of imported rows: the source's row goes too once no
+ * instance row of any kind carries its tag. A built-in source stays.
+ */
+export async function forgetEmptySource(tag: string): Promise<void> {
+  const counts = await Promise.all(tables(prisma).map((t) => t.count({ where: { source: tag, campaignId: null } })));
+  if (counts.every((n) => n === 0)) await prisma.librarySource.deleteMany({ where: { tag, builtIn: false } });
+}
+
+/**
+ * DELETE /api/admin/library/:tag: every instance row of the source, of every
+ * kind, and the source with its campaigns' choices, in one transaction. As
+ * the per-kind deletes do, rows are simply deleted: a sheet or token keeps
+ * what it copied and its link to the row, which then finds nothing; a
+ * campaign's override of a deleted item stays as an item of its own.
+ */
+export async function deleteLibrarySource(tag: string): Promise<Outcome> {
+  if (tag === 'custom') return refused('Homebrew ("custom") is not a library source and cannot be deleted here');
+  const source = await prisma.librarySource.findUnique({ where: { tag } });
+  if (!source) return SOURCE_NOT_FOUND;
+  if (source.builtIn) return refused('A built-in source cannot be deleted');
+  const counts = await prisma.$transaction(async (tx) => {
+    const deleted: number[] = [];
+    for (const table of tables(tx)) deleted.push((await table.deleteMany({ where: { source: tag, campaignId: null } })).count);
+    await tx.librarySource.delete({ where: { tag } });
+    return deleted;
+  });
+  return { status: 200, body: { tag, deleted: Object.fromEntries(KINDS.map((k, i) => [k, counts[i]])) } };
+}
+
 /** Every source as the admin page and a campaign's page list it, oldest import first. */
 async function sourcesWithCounts() {
   const [sources, counts] = await Promise.all([

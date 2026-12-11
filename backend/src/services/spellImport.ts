@@ -18,7 +18,7 @@ import { randomUUID } from 'crypto';
 import { prisma } from '../config/database';
 import { issueMessages } from '../validators/issueMessages';
 import { ImportMarkdownSchema, SourceTagSchema, importSource, storedUnder, type ImportOutcome } from './creatureImport';
-import { recordLibrarySource } from './librarySources';
+import { recordLibrarySource, forgetEmptySource } from './librarySources';
 import { normaliseCreatureName as normaliseName } from './statblockMarkdown';
 import { readSpellMarkdown, type SpellBlockRow } from './spellMarkdown';
 import { SPELL_SEED_LOCK_KEY, spellAreaJson } from './spellSeed';
@@ -111,5 +111,6 @@ export async function deleteImportedSpells(tag: unknown): Promise<ImportOutcome>
   const parsed = SourceTagSchema.safeParse(tag);
   if (!parsed.success) return refused(issueMessages(parsed.error));
   const { count } = await prisma.spellTemplate.deleteMany({ where: { source: importSource(parsed.data), campaignId: null } });
+  await forgetEmptySource(importSource(parsed.data));
   return { status: 200, body: { sourceTag: parsed.data, deleted: count } };
 }

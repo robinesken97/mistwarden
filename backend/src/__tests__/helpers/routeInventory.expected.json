@@ -354,6 +354,13 @@
       ]
     },
     {
+      "method": "DELETE",
+      "path": "/api/admin/library/:tag",
+      "handlers": [
+        "<anonymous>"
+      ]
+    },
+    {
       "method": "GET",
       "path": "/api/admin/activity",
       "handlers": [

@@ -57,7 +57,7 @@ import { clearAllState as clearAllCombatState } from '../websocket/initiativeSta
 import { forgetSetupComplete } from '../middleware/setup';
 import { backupsInProgress } from '../services/backupsInProgress';
 import { uploadsDiskUsage } from '../services/uploadsDisk';
-import { adminLibrary, updateLibrarySource } from '../services/librarySources';
+import { adminLibrary, deleteLibrarySource, updateLibrarySource } from '../services/librarySources';
 import logger from '../utils/logger';
 
 const execFileAsync = promisify(execFile);
@@ -729,7 +729,7 @@ router.get('/library', async (_req, res) => {
 
 // ============================================
 // PATCH /api/admin/library/:tag
-// Body: { name?: string | null, edition?: '2014' | '2024' }. Deleting a source is not offered.
+// Body: { name?: string | null, edition?: '2014' | '2024' }.
 // ============================================
 router.patch('/library/:tag', async (req, res) => {
   try {
@@ -741,6 +741,24 @@ router.patch('/library/:tag', async (req, res) => {
   } catch (error) {
     logger.error('Error updating a library source', { err: error });
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to update the library source' });
+  }
+});
+
+// ============================================
+// DELETE /api/admin/library/:tag
+// Every instance row of an imported source, of every kind, and the source
+// (services/librarySources.ts deleteLibrarySource). Not the SRD, not homebrew.
+// ============================================
+router.delete('/library/:tag', async (req, res) => {
+  try {
+    const outcome = await deleteLibrarySource(req.params.tag);
+    if (outcome.status === 200) {
+      await writeAdminLog(req.session.userId!, `Deleted library source ${req.params.tag}`, 'WARNING', { deleted: toJson((outcome.body as { deleted: unknown }).deleted) });
+    }
+    return res.status(outcome.status).json(outcome.body);
+  } catch (error) {
+    logger.error('Error deleting a library source', { err: error });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to delete the library source' });
   }
 });
 

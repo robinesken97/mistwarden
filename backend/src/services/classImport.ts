@@ -24,7 +24,7 @@ import { issueMessages } from '../validators/issueMessages';
 import { CreateClassSchema, CreateSubclassSchema } from '../validators/classes';
 import { CreateBackgroundSchema, CreateFeatSchema, CreateSpeciesSchema } from '../validators/characterOptions';
 import { ImportSourceFields, SourceTagSchema, importSource, storedUnder, type ImportOutcome } from './creatureImport';
-import { recordLibrarySource } from './librarySources';
+import { recordLibrarySource, forgetEmptySource } from './librarySources';
 import { normaliseCreatureName as normaliseName } from './statblockMarkdown';
 import { CLASS_SEED_LOCK_KEY } from './classSeed';
 import { OPTION_SEED_LOCK_KEY } from './characterOptionSeed';
@@ -184,6 +184,7 @@ export async function deleteImportedClasses(tag: unknown): Promise<ImportOutcome
     prisma.backgroundTemplate.deleteMany(where),
     prisma.featTemplate.deleteMany(where),
   ]);
+  await forgetEmptySource(source);
   return {
     status: 200,
     body: { sourceTag: parsed.data, deleted: { classes: classes.count, subclasses: subclasses.count, species: species.count, backgrounds: backgrounds.count, feats: feats.count } },

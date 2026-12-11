@@ -15,6 +15,7 @@ import { ImportMarkdownSchema, SourceTagSchema, importSource, type ImportOutcome
 import { HeadingNotFoundError } from './statblockMarkdown';
 import { importClasses } from './classImport';
 import { readOptionMarkdown, type OptionKind } from './optionMarkdown';
+import { forgetEmptySource } from './librarySources';
 
 const ImportOptionMarkdownSchema = ImportMarkdownSchema.strict();
 const FIELD: Record<OptionKind, 'species' | 'backgrounds' | 'feats'> = { species: 'species', background: 'backgrounds', feat: 'feats' };
@@ -66,5 +67,6 @@ export async function deleteImportedOptions(kind: OptionKind, tag: unknown): Pro
   if (!parsed.success) return refused(issueMessages(parsed.error));
   const where = { where: { source: importSource(parsed.data), campaignId: null } };
   const { count } = await (prisma[TABLE[kind]] as unknown as { deleteMany(args: object): Promise<{ count: number }> }).deleteMany(where);
+  await forgetEmptySource(importSource(parsed.data));
   return { status: 200, body: { sourceTag: parsed.data, deleted: count } };
 }

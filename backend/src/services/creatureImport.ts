@@ -20,7 +20,7 @@ import { prisma } from '../config/database';
 import { toJson } from '../utils/prisma-json';
 import { normalizeAssetUrl } from '../utils/asset-urls';
 import { issueMessages } from '../validators/issueMessages';
-import { recordLibrarySource } from './librarySources';
+import { recordLibrarySource, forgetEmptySource } from './librarySources';
 import { EditionSchema, SourceNameSchema } from '../validators/librarySources';
 import { readStatBlockMarkdown, normaliseCreatureName, HeadingNotFoundError, type MarkdownBlockRow } from './statblockMarkdown';
 
@@ -164,6 +164,7 @@ export async function deleteImportedCreatures(tag: unknown): Promise<ImportOutco
   const parsed = SourceTagSchema.safeParse(tag);
   if (!parsed.success) return refused(issueMessages(parsed.error));
   const { count } = await prisma.creatureTemplate.deleteMany({ where: { source: importSource(parsed.data), campaignId: null } });
+  await forgetEmptySource(importSource(parsed.data));
   return { status: 200, body: { sourceTag: parsed.data, deleted: count } };
 }
 

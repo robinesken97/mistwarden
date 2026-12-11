@@ -318,3 +318,55 @@ describe('campaign edition, automation and ability methods', () => {
     expect(created.body.campaign).toMatchObject({ edition: '2014', automation: {}, abilityMethods: ['standard', 'pointBuy', 'roll', 'manual'] });
   });
 });
+
+describe('DELETE /api/admin/library/:tag', () => {
+  const GONE = `custom:del${run}`;
+  const BUILT_IN = `custom:bi${run}`;
+
+  afterAll(async () => {
+    await prisma.spellTemplate.deleteMany({ where: { source: { in: [GONE, BUILT_IN] } } });
+    await prisma.librarySource.deleteMany({ where: { tag: { in: [GONE, BUILT_IN] } } });
+  });
+
+  it('deletes every instance row of the source, the source and the campaigns\' choices, and says how many', async () => {
+    await prisma.librarySource.create({ data: { tag: GONE, edition: '2014' } });
+    await prisma.spellTemplate.createMany({ data: [1, 2].map((n) => ({ name: `Gone Spell ${n} ${run}`, source: GONE })) });
+    await prisma.featTemplate.create({ data: { name: `Gone Feat ${run}`, source: GONE, data: {} } });
+    // A campaign's own row with that source is the campaign's, and stays.
+    const own = await prisma.spellTemplate.create({ data: { name: `Kept Spell ${run}`, source: GONE, campaignId: c14 } });
+    await prisma.campaignSource.create({ data: { campaignId: c14, tag: GONE, allowed: false } });
+    const url = `/api/admin/library/${encodeURIComponent(GONE)}`;
+    expect((await request(app).delete(url)).status).toBe(401);
+    expect((await gm.agent.delete(url)).status).toBe(403);
+
+    const res = await admin.agent.delete(url);
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ tag: GONE, deleted: { creatures: 0, spells: 2, items: 0, classes: 0, subclasses: 0, species: 0, backgrounds: 0, feats: 1 } });
+    expect(await prisma.spellTemplate.findMany({ where: { source: GONE }, select: { id: true } })).toEqual([{ id: own.id }]);
+    expect(await prisma.featTemplate.count({ where: { source: GONE } })).toBe(0);
+    expect(await prisma.librarySource.count({ where: { tag: GONE } })).toBe(0);
+    expect(await prisma.campaignSource.count({ where: { tag: GONE } })).toBe(0);
+    expect((await admin.agent.delete(url)).status).toBe(404);
+  });
+
+  it('refuses a built-in source and homebrew', async () => {
+    await prisma.librarySource.create({ data: { tag: BUILT_IN, edition: '2014', builtIn: true } });
+    await prisma.spellTemplate.create({ data: { name: `Built-in Spell ${run}`, source: BUILT_IN } });
+    expect((await admin.agent.delete(`/api/admin/library/${encodeURIComponent(BUILT_IN)}`)).status).toBe(400);
+    expect((await admin.agent.delete('/api/admin/library/custom')).status).toBe(400);
+    expect(await prisma.spellTemplate.count({ where: { source: BUILT_IN } })).toBe(1);
+    expect(await prisma.librarySource.count({ where: { tag: BUILT_IN } })).toBe(1);
+  });
+
+  it('is also what a per-kind delete does once a source has no rows left', async () => {
+    const tag = `pk${run}`;
+    const spell = `### Last Spark ${run}\n*1st-level evocation*\n**Casting Time:** 1 action\n**Range:** 30 feet\n**Components:** V\n**Duration:** Instantaneous\n\nA spark.\n`;
+    expect((await admin.agent.post('/api/spells/import-markdown').send({ markdown: spell, sourceTag: tag, edition: '2014' })).status).toBe(200);
+    expect((await admin.agent.post('/api/character-options/feats/import-markdown').send({ markdown: `### Last Ward ${run}\n\nA ward.\n`, sourceTag: tag, edition: '2014' })).status).toBe(200);
+    expect((await admin.agent.delete(`/api/spells/imported/${tag}`)).body.deleted).toBe(1);
+    // The feat is still there: so is the source.
+    expect(await prisma.librarySource.count({ where: { tag: `custom:${tag}` } })).toBe(1);
+    expect((await admin.agent.delete(`/api/character-options/feats/imported/${tag}`)).body.deleted).toBe(1);
+    expect(await prisma.librarySource.count({ where: { tag: `custom:${tag}` } })).toBe(0);
+  });
+});

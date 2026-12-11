@@ -175,7 +175,7 @@ Every delete also needs a recent backup (below), whatever the switches.
   not cover them: the way back is `delete_imported_creatures` /
   `delete_imported_spells` / `delete_imported_items` / `delete_imported_species` /
   `delete_imported_backgrounds` / `delete_imported_feats` for the same source tag,
-  which need `confirm: true`. Deleting imported items leaves a campaign's
+  or `delete_library_source` for a whole book, which need `confirm: true`. Deleting imported items leaves a campaign's
   override of one in place, as an item of its own.
 - **Bounded calls.** One tool call makes at most 100 requests to Mistwarden
   (`update_tokens` takes up to 90 changes, `delete_walls` up to 95 ids), and
@@ -290,7 +290,7 @@ Instance library (platform admins): `import_creatures_markdown`,
 `import_spells_markdown`, `import_items_markdown`, `import_species_markdown`,
 `import_backgrounds_markdown`, `import_feats_markdown`, `delete_imported_creatures`,
 `delete_imported_spells`, `delete_imported_items`, `delete_imported_species`,
-`delete_imported_backgrounds`, `delete_imported_feats`, `match_token_pictures`.
+`delete_imported_backgrounds`, `delete_imported_feats`, `delete_library_source`, `match_token_pictures`.
 Backup: `create_backup`.
 Table, with co-GM or player-visible: `send_chat`, `send_whisper`,
 `start_combat`, `next_turn`, `end_combat`, `add_to_initiative`,
