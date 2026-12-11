@@ -466,7 +466,7 @@ When the GM plays a YouTube video, a small card with YouTube's player shows at t
 
 ## Your Own Notes
 
-The **Notes** tab is yours alone. Keep up to 200 notes for a campaign — a plan for next session, what you've worked out about the villain, who owes whom money.
+The **Notes** tab is yours alone. Keep up to 1,000 notes for a campaign — a plan for next session, what you've worked out about the villain, who owes whom money.
 
 **Nobody else can read them.** Not the other players, and not your GM. That's enforced by the server, not just hidden from view.
 
