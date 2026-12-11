@@ -197,6 +197,9 @@ function CastPicker({ spell, spellcasting, live, held, build, cantrip, onClose }
   );
 }
 
+/** A chip that only shows (the save DC, or a roll the sheet cannot make): the button chip's shape, without its hover. */
+const STATIC_CHIP = 'inline-flex min-h-8.5 items-center justify-center rounded-[9px] border border-ink/20 px-3 text-[13.5px] font-medium text-ink-secondary';
+
 /**
  * The dice a spell offers in its detail: the spell attack to roll, the save DC it sets (nothing to roll, so
  * not a button), and each damage entry to roll, a cantrip's grown for the character's level. Each chip
@@ -213,13 +216,13 @@ function SpellChips({ spell, linked, attackBonus, saveDC, characterLevel, onRoll
     <div data-spell-chips className="flex flex-wrap items-center gap-2">
       {linked?.attackType && (onRollAttack
         ? <button type="button" className={cn(SHEET_CHIP, chip)} aria-label={`Roll spell attack for ${spell.name}, ${bonus}`} onClick={() => void onRollAttack(`1d20${bonus}`, attackPurpose(spell.name))} {...sheetRoll}><span className={CAP}>Attack {bonus}</span></button>
-        : <span className={cn(ROW_PILL, 'bg-transparent')}><span className={CAP}>Attack {bonus}</span></span>)}
-      {linked?.saveAbility && saveDC !== undefined && <span className={cn(ROW_PILL, 'bg-transparent')}><span className={CAP}>DC {saveDC} {linked.saveAbility.slice(0, 3).toUpperCase()}</span></span>}
+        : <span className={STATIC_CHIP}><span className={CAP}>Attack {bonus}</span></span>)}
+      {linked?.saveAbility && saveDC !== undefined && <span className={STATIC_CHIP}><span className={CAP}>DC {saveDC} {linked.saveAbility.slice(0, 3).toUpperCase()}</span></span>}
       {damage.map((part) => {
         const text = `Damage ${part.expression}${part.type ? ` ${part.type}` : ''}`;
         return onRollDamage
           ? <button key={part.expression + part.type} type="button" className={cn(SHEET_CHIP, chip)} aria-label={`Roll ${text} for ${spell.name}`} onClick={() => void onRollDamage(part.expression, damagePurpose(spell.name))} {...sheetRoll}><span className={CAP}>{text}</span></button>
-          : <span key={part.expression + part.type} className={cn(ROW_PILL, 'bg-transparent')}><span className={CAP}>{text}</span></span>;
+          : <span key={part.expression + part.type} className={STATIC_CHIP}><span className={CAP}>{text}</span></span>;
       })}
     </div>
   );
@@ -481,6 +484,7 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
   const shows = (row: Row) => filter === 'all'
     || (filter === 'ritual' ? row.spell.ritual : filter === 'concentration' ? row.spell.concentration : spellCost(castingTimeOf(row))?.cost === filter);
   const prepared = spells.filter((spell) => spell.level > 0 && spell.prepared).length;
+  // The note line with a button: 26 px high (44 on a touch screen). The value's line box is 31 px (the mockup's), which puts the note at 62 px.
   const noteLine = 'flex min-h-6.5 items-center justify-center gap-2 pointer-coarse:min-h-11';
   const tiles: Array<{ key: string; label: string; value: React.ReactNode; note: React.ReactNode }> = [
     { key: 'dc', label: 'Spell Save DC', value: saveDC, note: character ? termsInBrief(fifthEditionSpellSaveDCBreakdown(character)) : null },
@@ -511,9 +515,9 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
       {/* The tiles share the row: one column each from 40 rem; narrower, two to a line (an odd last one takes the whole line). */}
       <div className={cn('mt-2.5 grid grid-cols-2 gap-2', recovering && recovery && live ? 'mb-2' : 'mb-3.5', tiles.length === 3 && '@min-[40rem]:grid-cols-3 @max-[39.99rem]:[&>:last-child]:col-span-2', tiles.length === 4 && '@min-[40rem]:grid-cols-4')}>
         {tiles.map(({ key, label, value, note }) => (
-          <div key={key} data-spell-tile={key} className={SHEET_TILE}>
+          <div key={key} data-spell-tile={key} className={SHEET_TILE.replace('pb-2.5', 'pb-2')}>
             <div data-tile-label className={TILE_LABEL}>{label}</div>
-            <div data-tile-value className={TILE_VALUE}>{value}</div>
+            <div data-tile-value className={TILE_VALUE.replace('leading-[1.38]', 'leading-[31px]')}>{value}</div>
             {React.isValidElement(note) ? note : note ? <div className={TILE_NOTE}>{note}</div> : null}
           </div>
         ))}

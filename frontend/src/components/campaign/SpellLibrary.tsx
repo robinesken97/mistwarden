@@ -12,7 +12,7 @@
 
 import Markdown from '@/components/common/Markdown';
 import '@/styles/note-markdown.css';
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { BookOpen, Pencil, Sparkles, Trash2 } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
@@ -311,10 +311,10 @@ export function SpellDetails({ campaignId, spell, children }: { campaignId: stri
     <div className="px-4 pb-3 space-y-2 text-sm">
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs">
         {facts.filter(([, v]) => v).map(([k, v]) => (
-          <div key={k} className="contents"><dt className="text-ink-muted">{k}</dt><dd className="text-ink">{v}</dd></div>
+          <Fragment key={k}><dt className="text-ink-muted">{k}</dt><dd className="text-ink">{v}</dd></Fragment>
         ))}
         {(spell.concentration || spell.ritual) && (
-          <div className="contents"><dt className="text-ink-muted">Also</dt><dd className="text-ink">{[spell.concentration && 'Concentration', spell.ritual && 'Ritual'].filter(Boolean).join(', ')}</dd></div>
+          <><dt className="text-ink-muted">Also</dt><dd className="text-ink">{[spell.concentration && 'Concentration', spell.ritual && 'Ritual'].filter(Boolean).join(', ')}</dd></>
         )}
       </dl>
       {full.isLoading && <p className="text-xs text-stone-gray">Loading description...</p>}
