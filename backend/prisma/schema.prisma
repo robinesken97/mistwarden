@@ -272,13 +272,18 @@ model Campaign {
   // Mistwarden, 2026-12-11: how far the table automates each rule, a map of
   // attackDamage, conditionsOnRolls, concentration, deathSaves, slotsOnCast,
   // ammoCharges to "auto", "suggest" or "manual" (validators/campaigns.ts).
-  // Stored only; nothing reads it yet.
+  // Only slotsOnCast is read so far (by the 5E sheet, utils/sheetMechanics.ts).
   automation Json @default("{}")
 
   // Mistwarden, 2026-12-11: the ability score methods the character builder
   // offers in this campaign, a non-empty subset of standard, pointBuy, roll
   // and manual (validators/campaigns.ts). The builder enforces it.
   abilityMethods String[] @default(["standard", "pointBuy", "roll", "manual"])
+
+  // Mistwarden, 2026-12-11: how characters level, "milestone" or "xp" (a String,
+  // as `edition` is; validators/campaigns.ts checks it). With "xp" the sheet
+  // shows the XP against the next level and the GM awards XP.
+  advancement String @default("milestone")
 
   // Dice Settings
   // When the GM clears roll history, this records when — rolls older than it

@@ -20,6 +20,8 @@ import type { FifthEditionCharacterData } from '../../../types/game-systems';
 import { SkillsList, SKILL_NAMES } from './components/SkillsList';
 import { AttacksList } from './components/AttacksList';
 import { InventoryList } from './components/InventoryList';
+import { HitPointPanel, ConditionsEditor, XpAward } from './components/LivePanels';
+import type { SheetLive } from './sheetLive';
 import { SpellcastingBlock, SpellSlotStrip, spellCounts } from './components/SpellcastingBlock';
 import { FeatureUsesTracker } from './components/FeatureUses';
 import type { RestKind } from '@/utils/featureUses';
@@ -38,7 +40,8 @@ import { fifthEditionInitiativeAdvantage, fifthEditionInitiativeBreakdown } from
 import { breakdownText } from '@/utils/breakdownText';
 import { collectSheetFeatures } from '../../../utils/featureEntries';
 import { readProficiencyGroups } from '../../../utils/proficiencies';
-import { XP_BY_LEVEL } from '@/utils/characterBuilder';
+import { nextLevelXp } from '@/utils/sheetMechanics';
+import type { Advancement } from '@/types/librarySources';
 import { SheetTabs, sheetTabPanel, type SheetTab } from '../SheetTabs';
 import { rollTarget, sheetRoll, useSheetRolls, type SheetRollHandler } from '../useSheetRolls';
 import { RollModeControl } from '../RollModeControl';
@@ -102,6 +105,10 @@ interface FifthEditionCharacterViewProps {
   onUseInspiration?: () => void;
   /** Gives (+1) or takes (-1) one inspiration: for the GM. */
   onAdjustInspiration?: (delta: number) => void;
+  /** Hit points, death saves, slots, casting, items, coins, conditions and XP by tap: for the owner and the GM (slice 2a). */
+  live?: SheetLive;
+  /** How the campaign levels. Milestone hides the XP line; XP shows it, with the GM's award; absent (no campaign) shows it as before. */
+  advancement?: Advancement;
 }
 
 type TabId = 'overview' | 'spells';
@@ -127,9 +134,6 @@ function classLine(data: FifthEditionCharacterData): string {
   return classes.map((c) => `${c.name} ${c.level}${c.subclass ? ` (${c.subclass})` : ''}`).join(' / ');
 }
 
-/** The XP a level needs (SRD 5.1, Character Advancement); null at 20 and for a level out of range. */
-const nextLevelXp = (level: number): number | null => (Number.isInteger(level) && level >= 1 && level < XP_BY_LEVEL.length ? XP_BY_LEVEL[level] : null);
-
 /**
  * A row of tiles where the screen is narrow: three to a line in a grid of
  * six (each two wide), the last line's tiles sharing its width.
@@ -143,7 +147,10 @@ function phoneSpan(index: number, count: number): string {
 /**
  * FifthEditionCharacterView - Read-only 5E character sheet
  */
-export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps> = ({ character, onEdit, onRoll, rollMode = 'normal', onRollModeChange, onSpendHitDie, printable = false, onLevelUp, levelUpDisabled = false, levelUpHint, onUndoLevelUp, onSetFeatureUses, onRest, inspirationAsPoints = false, inspirationEffect = 'reroll', onUseInspiration, onAdjustInspiration }) => {
+export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps> = ({ character, onEdit, onRoll, rollMode = 'normal', onRollModeChange, onSpendHitDie, printable = false, onLevelUp, levelUpDisabled = false, levelUpHint, onUndoLevelUp, onSetFeatureUses, onRest, inspirationAsPoints = false, inspirationEffect = 'reroll', onUseInspiration, onAdjustInspiration, live, advancement }) => {
+  const [hpOpen, setHpOpen] = useState(false);
+  const [conditionsOpen, setConditionsOpen] = useState(false);
+  const [xpOpen, setXpOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<TabId>('overview');
   const [notesOpen, setNotesOpen] = useState(false);
   const [poolsOpen, setPoolsOpen] = useState(false);
@@ -164,11 +171,14 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
   // ── Header ──
   const renderHeader = () => {
     const portrait = data.portraitUrl || character.tokenImageUrl;
-    const next = data.experiencePoints !== undefined ? nextLevelXp(data.level) : null;
+    // Milestone leveling has no XP line; XP leveling always has one; a sheet without a campaign shows the XP it holds.
+    const showXp = advancement === 'xp' || (advancement === undefined && data.experiencePoints !== undefined);
+    const xp = data.experiencePoints ?? 0;
+    const next = showXp ? nextLevelXp(data.level) : null;
     const meta = [
       data.background,
       data.playerName ? `Player: ${data.playerName}` : null,
-      data.experiencePoints !== undefined ? `XP ${data.experiencePoints.toLocaleString('en-US')}${next !== null ? ` / ${next.toLocaleString('en-US')}` : ''}` : null,
+      showXp ? `XP ${xp.toLocaleString('en-US')}${next !== null ? ` / ${next.toLocaleString('en-US')}` : ''}` : null,
     ].filter(Boolean);
     const identity = [data.race, classLine(data), data.alignment].filter((part) => part && `${part}`.trim()).join(', ');
     // Shown as Yes while points are off, even if a count is kept from when they were on.
@@ -227,6 +237,9 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
                 ) : onUseInspiration && inspiration > 0 && (
                   <button type="button" className={SMALL_BUTTON} onClick={onUseInspiration}><span className={CAP}>Use</span></button>
                 )}
+                {live?.awardXp && advancement === 'xp' && (xpOpen
+                  ? <XpAward live={live} onClose={() => setXpOpen(false)} />
+                  : <button type="button" className={SMALL_BUTTON} onClick={() => setXpOpen(true)} aria-label="Award XP"><span className={CAP}>+ XP</span></button>)}
                 {undoable && (
                   <button type="button" onClick={onUndoLevelUp} className="touch-target ml-1 text-[13px] text-ink-secondary underline-offset-2 hover:text-ink hover:underline">
                     Undo last level-up
@@ -339,6 +352,13 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
                 </button>
               );
             }
+            if (t.key === 'hp' && live) {
+              return (
+                <button key={t.key} type="button" className={cn(cls, 'h-full w-full', ROLLABLE)} aria-expanded={hpOpen} title="Change hit points" onClick={() => setHpOpen(!hpOpen)}>
+                  {t.node}
+                </button>
+              );
+            }
             if (t.key === 'hd' && singlePool?.spendable) {
               return (
                 <button key={t.key} type="button" className={cn(cls, ROLLABLE)} title={`Spend one hit die: roll ${singlePool.expr}`}
@@ -371,24 +391,42 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
             }
             return <div key={t.key} className={cls}>{t.node}</div>;
           })}
+          {/* Under the HP tile on a phone, under the whole row from 45 rem: pushes the sheet down, covers nothing. */}
+          {hpOpen && live && (
+            <div className="order-first col-span-6 @min-[45rem]:order-last @min-[45rem]:col-span-full">
+              <HitPointPanel max={data.hp?.maximum ?? 1} live={live} onClose={() => setHpOpen(false)} />
+            </div>
+          )}
         </div>
       </div>
     );
   };
 
   // ── Abilities, each with its save under it ──
-  // ── Death saves: a row of their own under the abilities, on both tabs (display only) ──
+  // ── Death saves: a row of their own under the abilities, on both tabs (pips are buttons where `live`) ──
   const renderDeathSaves = () => data.deathSaves && (
     <div className="@container">
       {/* A phone puts the label on a line of its own and the two counts side by side under it. */}
       <section className="grid min-h-11 grid-cols-2 items-center justify-items-center gap-x-6 gap-y-3.5 rounded-xl bg-ink/5 px-4 py-4 @min-[34rem]:flex @min-[34rem]:justify-center">
         <h3 className={cn(TILE_LABEL, CAP, 'col-span-2 font-body font-normal')}>Death Saves</h3>
         {([['Successes', data.deathSaves.successes, 'border-success bg-success'], ['Failures', data.deathSaves.failures, 'border-danger bg-danger']] as const).map(([label, count, on]) => (
-          <span key={label} className="flex items-center gap-1.5 text-[14.5px]">
+          <span key={label} className={cn('flex items-center gap-1.5 text-[14.5px]', live && '@max-[33.99rem]:grid @max-[33.99rem]:justify-items-center @max-[33.99rem]:gap-0')}>
             <span className={cn(LINE_LABEL, EX_LIFTED, 'mr-1')}>{label}</span>
-            <span role="img" aria-label={`${count} of 3`} className="flex items-center gap-1.5">
-              {[1, 2, 3].map((i) => <span key={i} data-death-save={i <= count ? 'marked' : 'empty'} className={cn(PIP, i <= count && on)} />)}
-            </span>
+            {live ? (
+              // Each pip a 44 px target; the first one's ring lines up with the label's column.
+              <span role="group" aria-label={label} className="flex items-center">
+                {[1, 2, 3].map((i) => (
+                  <button key={i} type="button" aria-pressed={i <= count} aria-label={`${label}: ${i} of 3`} onClick={() => live.toggleDeathSave(label === 'Successes' ? 'successes' : 'failures', i - 1)}
+                    className="grid size-11 place-items-center rounded-[10px] hover:bg-(--sheet-accent-bg) focus-visible:outline-2 focus-visible:outline-(--sheet-accent)">
+                    <span data-death-save={i <= count ? 'marked' : 'empty'} className={cn(PIP, i <= count && on)} />
+                  </button>
+                ))}
+              </span>
+            ) : (
+              <span role="img" aria-label={`${count} of 3`} className="flex items-center gap-1.5">
+                {[1, 2, 3].map((i) => <span key={i} data-death-save={i <= count ? 'marked' : 'empty'} className={cn(PIP, i <= count && on)} />)}
+              </span>
+            )}
           </span>
         ))}
       </section>
@@ -493,7 +531,8 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
               <SkillsList skills={skills} customSkills={customSkills} onRoll={onRoll ? rollTest : undefined} />
             </section>
           )}
-          <InventoryList inventory={data.inventory} currency={data.currency} strengthScore={data.stats?.strength?.score} campaignId={character.campaignId ?? null} />
+          <InventoryList inventory={data.inventory} currency={data.currency} strengthScore={data.stats?.strength?.score} campaignId={character.campaignId ?? null}
+            attacks={data.attacks} onRollAttack={onRoll ? rollTest : undefined} live={live} />
         </div>
 
         <div className={COLUMN}>
@@ -544,11 +583,19 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
               </p>
             )}
             {proficiencies.tools.trim() && line('Tools', proficiencies.tools)}
-            <p className={SHEET_LINE}>
-              <span className={LINE_LABEL}>Conditions</span>{' '}
-              {conditions.length > 0 ? <span className="capitalize">{conditions.join(', ')}</span> : 'none'}
-              {' · '}<span className={LINE_LABEL}>Exhaustion</span> {exhaustion}
-            </p>
+            <div className="flex items-start justify-between gap-3">
+              <p className={SHEET_LINE}>
+                <span className={LINE_LABEL}>Conditions</span>{' '}
+                {conditions.length > 0 ? <span className="capitalize">{conditions.join(', ')}</span> : 'none'}
+                {' · '}<span className={LINE_LABEL}>Exhaustion</span> {exhaustion}
+              </p>
+              {live && (
+                <button type="button" className={cn(SHEET_CHIP, 'shrink-0', conditionsOpen && 'border-(--sheet-accent) bg-(--sheet-accent-bg)')} aria-expanded={conditionsOpen} onClick={() => setConditionsOpen(!conditionsOpen)}>
+                  <span className={CAP}>{conditionsOpen ? 'Done' : 'Edit'}</span>
+                </button>
+              )}
+            </div>
+            {live && conditionsOpen && <ConditionsEditor conditions={conditions} exhaustion={exhaustion} live={live} />}
             {/* Six cumulative levels (SRD 5.1, "Exhaustion"): every level up to this one applies. */}
             {exhaustion > 0 && (
               <ol className="mt-1 list-decimal space-y-0.5 pl-6 text-sm text-danger-ink marker:text-ink-secondary">
@@ -567,7 +614,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     // what decides is whether the character actually casts: an ability named,
     // or any cantrip, slot or spell recorded.
     hasSpellcasting(data) ? (
-      <SpellcastingBlock spellcasting={data.spellcasting!} character={data} campaignId={character.campaignId ?? null} />
+      <SpellcastingBlock spellcasting={data.spellcasting!} character={data} campaignId={character.campaignId ?? null} live={live} />
     ) : (
       <p className="py-8 text-center text-ink-muted">This character is not a spellcaster</p>
     )
@@ -627,7 +674,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
       <div className="@container">
         <div className="@min-[46rem]:grid @min-[46rem]:grid-cols-[minmax(0,1fr)_auto]">
           <SheetTabs id={sheetTabsId} tabs={tabs} active={shownTab} onSelect={setActiveTab} variant="sheet" />
-          {hasSpellcasting(data) && data.spellcasting && <SpellSlotStrip spellcasting={data.spellcasting} />}
+          {hasSpellcasting(data) && data.spellcasting && <SpellSlotStrip spellcasting={data.spellcasting} live={live} />}
         </div>
       </div>
       {/* The container the open tab lays out against (`@min-[…]:`). Not the

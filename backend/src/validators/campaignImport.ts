@@ -11,7 +11,7 @@ import { CreateClassSchema, CreateSubclassSchema } from './classes';
 import { CreateBackgroundSchema, CreateFeatSchema, CreateSpeciesSchema } from './characterOptions';
 import { GameSystemSchema } from './gameSystem';
 import { normaliseGameSystem } from '../legacy/gameSystemAliases';
-import { ImportVibeSettingsSchema, INSPIRATION_EFFECTS } from './campaigns';
+import { ImportVibeSettingsSchema, INSPIRATION_EFFECTS, ADVANCEMENT_MODES } from './campaigns';
 import { SPIRIT_STYLE_PATTERN } from '../utils/styleAllowlists';
 import { NpcStatBlockSchema } from './statBlock';
 import { TokenHpSchema, TokenSightRadiusSchema, TokenSizeSchema, TOKEN_TYPES, TOKEN_DISPOSITIONS, TOKEN_DISPLAY_MODES } from './tokens';
@@ -156,6 +156,8 @@ export const CampaignSettingsSchema = z.object({
   inspirationAsPoints: z.boolean().optional().catch(undefined),
   // Absent before the setting existed, or unknown: reroll, the default.
   inspirationEffect: z.enum(INSPIRATION_EFFECTS).optional().catch(undefined),
+  // Absent before the setting existed, or unknown: milestone, the default.
+  advancement: z.enum(ADVANCEMENT_MODES).optional().catch(undefined),
   // Absent before scene folders, or not a list of folder paths: none, every folder in natural order.
   sceneFolderOrder: FolderOrderSchema.shape.folders.optional().catch(undefined),
   // Absent before playlists (Mistwarden, 2026-12-05), or unreadable: none.

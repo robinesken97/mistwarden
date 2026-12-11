@@ -120,3 +120,12 @@ export const EX = '[text-box:trim-both_ex_alphabetic]';
  * text-box off (death-save labels 2 px, feature notes 2.5 to 3.5 px low).
  */
 export const EX_LIFTED = `${EX} not-supports-[text-box:trim-both_ex_alphabetic]:relative not-supports-[text-box:trim-both_ex_alphabetic]:-top-0.5`;
+
+/** A number field on the sheet: 16 px text, so iOS does not zoom into it, 36 px high with a mouse and 44 px on a touch screen. */
+export const SHEET_FIELD = 'h-9 w-24 rounded-[9px] border border-ink/20 bg-surface-light px-3 text-base text-ink tabular-nums pointer-coarse:h-11 focus-visible:outline-2 focus-visible:outline-(--sheet-accent)';
+/** A toggle pill: on has the accent border and tint, off a grey border and muted text. */
+export const SHEET_PILL = 'inline-flex min-h-8.5 items-center justify-center rounded-full border px-3 text-[13.5px] pointer-coarse:min-h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)';
+export const SHEET_PILL_ON = 'border-(--sheet-accent) bg-(--sheet-accent-bg) font-semibold text-ink';
+export const SHEET_PILL_OFF = 'border-ink/20 font-medium text-ink-secondary hover:bg-ink/5';
+/** A list row's action button (Attack, Drink): fills its 62 px slot, 28 px high with a mouse and 44 px on a touch screen. */
+export const ROW_ACTION = 'inline-flex min-h-7 w-full items-center justify-center rounded-full border border-ink/25 px-1 text-xs font-semibold text-ink whitespace-nowrap hover:bg-(--sheet-accent-bg) pointer-coarse:min-h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)';

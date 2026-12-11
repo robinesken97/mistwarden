@@ -100,6 +100,8 @@ const KEEP_ON_A_PHONE: Record<string, string> = {
     "The five coins, PP to CP. Each tile holds a two-letter disc, a number and a word up to 'electrum' (about 50 px at 12 px), which fits the 64 px a 360 px phone leaves each.",
   '/src/components/character-sheets/fifth-edition/components/InventoryList.tsx grid-cols-[2.5rem_minmax(0,1fr)_1px_6rem_var(--chev)]':
     "An inventory row on a phone: symbol, name and its two grey lines, a short separator, the pill, and the open button's column (--chev: 44 px on a touch screen). The fixed tracks and gaps take about 230 px, leaving the name about 100 px on a 360 px phone, where it wraps.",
+  '/src/components/character-sheets/fifth-edition/components/SpellcastingBlock.tsx grid-cols-[2.5rem_minmax(0,1fr)_1px_6rem_var(--chev)]':
+    "A spell row on a phone for whoever may cast: symbol, name and its grey line, a short separator, the 96 px Cast button and the open button's column (--chev: 44 px on a touch screen). The fixed tracks and gaps take about 230 px, leaving the name about 100 px on a 360 px phone, where it wraps.",
   '/src/components/character-sheets/fifth-edition/components/SkillsList.tsx grid-cols-[0.875rem_minmax(0,1fr)_1rem_2.25rem]':
     "A skill row: pip, name, dice mark and bonus, one column of skills on a phone. The fixed tracks take about 80 px, leaving the name well over 200 px.",
 };

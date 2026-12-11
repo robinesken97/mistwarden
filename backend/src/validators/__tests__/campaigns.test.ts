@@ -143,3 +143,18 @@ describe('the inspiration effect', () => {
     expect(CampaignSettingsSchema.parse({ name: 'Imported', inspirationEffect: 'never' }).inspirationEffect).toBeUndefined();
   });
 });
+
+describe('how characters level', () => {
+  it.each(['milestone', 'xp'])('accepts %j', (advancement) => {
+    expect(UpdateCampaignSchema.parse({ advancement }).advancement).toBe(advancement);
+  });
+
+  it.each(['', 'XP', 'levels', 1, null])('refuses %j', (advancement) => {
+    expect(UpdateCampaignSchema.safeParse({ advancement }).success).toBe(false);
+  });
+
+  it('reads as absent from an archive when unknown, so the import falls back to milestone', () => {
+    expect(CampaignSettingsSchema.parse({ name: 'Imported', advancement: 'never' }).advancement).toBeUndefined();
+    expect(CampaignSettingsSchema.parse({ name: 'Imported', advancement: 'xp' }).advancement).toBe('xp');
+  });
+});

@@ -148,7 +148,7 @@ const CHARACTER_SUMMARY_SELECT = {
   createdAt: true,
   updatedAt: true,
   // The sheet viewer opened from the gallery reads the campaign's inspiration rule here.
-  campaign: { select: { id: true, name: true, inspirationAsPoints: true, inspirationEffect: true } },
+  campaign: { select: { id: true, name: true, inspirationAsPoints: true, inspirationEffect: true, advancement: true, automation: true } },
 } as const;
 
 
@@ -462,6 +462,8 @@ router.get('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
             requireLevelUpApproval: true,
             inspirationAsPoints: true,
             inspirationEffect: true,
+            advancement: true,
+            automation: true,
           },
         },
         user: {
@@ -843,7 +845,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       if (linkRefusal) return res.status(400).json({ error: 'Validation Error', message: linkRefusal });
     }
 
-    const withCampaign = { campaign: { select: { id: true, name: true, requireLevelUpApproval: true, inspirationAsPoints: true, inspirationEffect: true } } } as const;
+    const withCampaign = { campaign: { select: { id: true, name: true, requireLevelUpApproval: true, inspirationAsPoints: true, inspirationEffect: true, advancement: true, automation: true } } } as const;
     let updatedCharacter;
     if (loadedAt !== undefined) {
       // Saved only if the character is still the version the caller loaded.

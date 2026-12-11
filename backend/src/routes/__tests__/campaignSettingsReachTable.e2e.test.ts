@@ -82,6 +82,21 @@ it('sends the name and description as stored', async () => {
   expect(await saved).toMatchObject({ campaignId, name: 'The Drowned Bell', description: '' });
 });
 
+it('sends the leveling mode and the automation, which the sheet reads', async () => {
+  const saved = waitForEvent<SettingsSaved & { advancement: string; automation: unknown }>(player, 'campaign.settings.updated');
+  expect((await gmRest.put(`/api/campaigns/${campaignId}`).send({ advancement: 'xp', automation: { slotsOnCast: 'suggest' } })).status).toBe(200);
+  expect(await saved).toMatchObject({ campaignId, advancement: 'xp', automation: { slotsOnCast: 'suggest' } });
+  expect((await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId } })).advancement).toBe('xp');
+});
+
+it('refuses a leveling mode that is neither, and a player setting one', async () => {
+  expect((await gmRest.put(`/api/campaigns/${campaignId}`).send({ advancement: 'levels' })).status).toBe(400);
+  const playerRest = request.agent(app);
+  const user = await prisma.user.findUniqueOrThrow({ where: { id: playerId } });
+  expect((await playerRest.post('/api/auth/login').send({ email: user.email, password: TEST_PASSWORD })).status).toBe(200);
+  expect((await playerRest.put(`/api/campaigns/${campaignId}`).send({ advancement: 'xp' })).status).toBe(403);
+});
+
 it('sends nothing for a refused save', async () => {
   const none = expectNoEvent(player, 'campaign.settings.updated', 500);
   expect((await gmRest.put(`/api/campaigns/${campaignId}`).send({ chatCooldownSeconds: 0 })).status).toBe(400);

@@ -117,7 +117,7 @@ const COOLDOWN_MESSAGE = 'chatCooldownSeconds must be an integer between 1 and 3
 export const INSPIRATION_EFFECTS = ['advantage', 'reroll', 'both'] as const;
 export type InspirationEffect = (typeof INSPIRATION_EFFECTS)[number];
 
-/** The rules each automation setting covers (Campaign.automation), and how far the table automates it. Stored only so far. */
+/** The rules each automation setting covers (Campaign.automation), and how far the table automates it. Only slotsOnCast is read so far, by the 5E sheet. */
 export const AUTOMATION_RULES = ['attackDamage', 'conditionsOnRolls', 'concentration', 'deathSaves', 'slotsOnCast', 'ammoCharges'] as const;
 export const AUTOMATION_MODES = ['auto', 'suggest', 'manual'] as const;
 const automationMode = z.enum(AUTOMATION_MODES, { error: 'An automation setting must be auto, suggest or manual' });
@@ -125,6 +125,10 @@ export const AutomationSchema = z.object(
   Object.fromEntries(AUTOMATION_RULES.map((rule) => [rule, automationMode.optional()])) as Record<(typeof AUTOMATION_RULES)[number], z.ZodOptional<typeof automationMode>>,
   { error: 'automation must be an object' },
 ).strict();
+
+/** How a campaign's characters level (Campaign.advancement): at the GM's word, or by experience points. */
+export const ADVANCEMENT_MODES = ['milestone', 'xp'] as const;
+export const AdvancementSchema = z.enum(ADVANCEMENT_MODES, { error: 'advancement must be milestone or xp' });
 
 /** The ability score methods a campaign's character builder may offer (Campaign.abilityMethods). */
 export const ABILITY_METHODS = ['standard', 'pointBuy', 'roll', 'manual'] as const;
@@ -161,6 +165,7 @@ export const UpdateCampaignSchema = z.object({
   /** Replaces the stored map; a rule left out has no setting. */
   automation: AutomationSchema.optional(),
   abilityMethods: AbilityMethodsSchema.optional(),
+  advancement: AdvancementSchema.optional(),
 });
 
 export type UpdateCampaignInput = z.infer<typeof UpdateCampaignSchema>;

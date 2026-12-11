@@ -189,6 +189,7 @@ export default function CharacterSheetViewerModal({
     canEdit,
     isGm: isGmViewer,
     spendHitDie: canRoll && socket ? (index: number) => socket.emitHitDiceSpend({ characterId: character.id, index }) : undefined,
+    logLine: canRoll && socket ? (text: string) => handleRoll('0', text) : undefined,
     onCharacterChanged,
   });
   const { rollMode, setRollMode, sheetProblem } = actions;

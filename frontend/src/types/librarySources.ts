@@ -68,5 +68,7 @@ export interface AdminLibrary {
 
 export type AutomationRule = 'attackDamage' | 'conditionsOnRolls' | 'concentration' | 'deathSaves' | 'slotsOnCast' | 'ammoCharges';
 export type AutomationMode = 'auto' | 'suggest' | 'manual';
-/** Campaign.automation: a rule left out has no setting. Stored only so far. */
+/** How a campaign's characters level (Campaign.advancement). */
+export type Advancement = 'milestone' | 'xp';
+/** Campaign.automation: a rule left out has no setting. Spell slots on cast is read by the sheet. */
 export type CampaignAutomation = Partial<Record<AutomationRule, AutomationMode>>;
