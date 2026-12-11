@@ -13356,6 +13356,44 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
 
+  /api/classes/{classId}/icon:
+    patch:
+      tags: [Classes]
+      summary: Set a class's symbol
+      description: '**Platform admins only.** Picks the symbol a class row wears in the Library, one of the known keys (axe, book, bow, dagger, fist, flame, gear, harp, hat, leaf, shield, sigil, swords, tentacles); `null` clears the pick and the name''s own symbol applies.'
+      operationId: setClassIcon
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: classId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [icon]
+              additionalProperties: false
+              properties:
+                icon:
+                  type: string
+                  nullable: true
+      responses:
+        '200':
+          description: '`{ id, icon }`'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
   /api/campaigns/{campaignId}/classes:
     parameters:
       - $ref: '#/components/parameters/CampaignId'
@@ -13372,6 +13410,13 @@ paths:
       operationId: listCampaignClasses
       security:
         - cookieAuth: []
+      parameters:
+        - name: all
+          in: query
+          required: false
+          description: '`1` keeps both rows when a book row and an SRD row share a name (the Options tab''s Source filter).'
+          schema:
+            type: string
       responses:
         '200':
           description: '`{ classes, subclasses }`'
@@ -13429,6 +13474,13 @@ paths:
       operationId: listCampaignCharacterOptions
       security:
         - cookieAuth: []
+      parameters:
+        - name: all
+          in: query
+          required: false
+          description: '`1` keeps both rows when a book row and an SRD row share a name (the Options tab''s Source filter).'
+          schema:
+            type: string
       responses:
         '200':
           description: '`{ species, backgrounds, feats }`'
@@ -13446,6 +13498,13 @@ paths:
       operationId: listInstanceCharacterOptions
       security:
         - cookieAuth: []
+      parameters:
+        - name: all
+          in: query
+          required: false
+          description: '`1` keeps both rows when a book row and an SRD row share a name.'
+          schema:
+            type: string
       responses:
         '200':
           description: OK
@@ -13461,6 +13520,13 @@ paths:
       operationId: listInstanceClasses
       security:
         - cookieAuth: []
+      parameters:
+        - name: all
+          in: query
+          required: false
+          description: '`1` keeps both rows when a book row and an SRD row share a name.'
+          schema:
+            type: string
       responses:
         '200':
           description: OK

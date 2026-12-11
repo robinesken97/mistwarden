@@ -431,6 +431,53 @@ describe('Creature template routes', () => {
     });
   });
 
+  describe('GET / — type filter', () => {
+    let ids: string[] = [];
+
+    beforeAll(async () => {
+      const made = await Promise.all([
+        ['Type Test Wolf', 'Medium beast'], ['Type Test Bat', 'Tiny beast'], ['Type Test Goblin', 'Small humanoid (goblinoid)'],
+        ['Type Test Bandit', 'Medium humanoid (any race)'], ['Type Test Lich', 'Medium undead'],
+      ].map(([name, creatureType]) => prisma.creatureTemplate.create({ data: { name, creatureType, source: 'custom', campaignId, statBlock: commonerStatBlock } })));
+      // The stat block's type line is the one the rows show: it wins over the column.
+      made.push(await prisma.creatureTemplate.create({ data: { name: 'Type Test Mimic', creatureType: 'Medium humanoid', source: 'custom', campaignId, statBlock: { ...commonerStatBlock, creatureType: 'Large monstrosity' } } }));
+      ids = made.map((c) => c.id);
+    });
+
+    afterAll(async () => {
+      await prisma.creatureTemplate.deleteMany({ where: { id: { in: ids } } });
+    });
+
+    const list = async (query: Record<string, unknown>) => {
+      const res = await gmAgent.get(`/api/campaigns/${campaignId}/creatures`).query({ search: 'Type Test ', ...query });
+      expect(res.status).toBe(200);
+      return res.body as { creatures: Array<{ name: string }>; total: number; creatureKinds: string[] };
+    };
+
+    it('names the types without size or tags', async () => {
+      expect((await list({})).creatureKinds).toEqual(expect.arrayContaining(['Beast', 'Humanoid', 'Undead']));
+      expect((await list({})).creatureKinds.some((k) => /medium|small|\(/i.test(k))).toBe(false);
+    });
+
+    it('filters on the server, whatever the size and tags, across pages', async () => {
+      const humanoids = await list({ type: 'Humanoid' });
+      expect(humanoids.creatures.map((c) => c.name).sort()).toEqual(['Type Test Bandit', 'Type Test Goblin']); // not Mimic: its stat block says monstrosity
+      // One per page: the total still counts every match, and the second page holds the other.
+      const first = await list({ type: 'Humanoid', limit: 1 });
+      const second = await list({ type: 'Humanoid', limit: 1, offset: 1 });
+      expect(first.total).toBe(2);
+      expect([...first.creatures, ...second.creatures].map((c) => c.name).sort()).toEqual(['Type Test Bandit', 'Type Test Goblin']);
+    });
+
+    it('matches nothing for a type no creature has, and combines with the other filters', async () => {
+      expect((await list({ type: 'Dragon' })).total).toBe(0);
+      // Read from the stat block's type line, not the column behind it.
+      expect((await list({ type: 'Monstrosity' })).creatures.map((c) => c.name)).toEqual(['Type Test Mimic']);
+      expect((await list({ type: 'Beast', source: 'srd' })).total).toBe(0);
+      expect((await list({ type: 'Beast', source: 'campaign' })).creatures.map((c) => c.name).sort()).toEqual(['Type Test Bat', 'Type Test Wolf']);
+    });
+  });
+
   describe('GET / — sort by CR', () => {
     let ids: string[] = [];
 

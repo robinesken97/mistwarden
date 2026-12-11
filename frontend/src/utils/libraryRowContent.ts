@@ -43,6 +43,9 @@ export function creatureSource(c: Pick<CreatureTemplate, 'source' | 'campaignId'
   return { label: c.source?.startsWith(IMPORTED) ? tagOf(c.source) : 'Server', own: false };
 }
 
+/** A species, class, background or feat: the same sources as a creature's. */
+export const optionSource = creatureSource;
+
 export function spellSource(s: Pick<SpellSummary, 'source' | 'campaignId'>): RowSource {
   const scope = spellScope(s);
   if (scope === 'campaign') return { label: 'Campaign', own: true };
@@ -100,6 +103,13 @@ export const NO_CR = 'CR —';
 export function creatureLine(c: Pick<CreatureTemplate, 'challengeRating' | 'creatureType' | 'statBlock'>, rated = true): RowLine {
   const type = (c.statBlock as NpcStatBlock | null)?.creatureType ?? c.creatureType ?? '';
   return { value: !rated ? '' : c.challengeRating ? `CR ${c.challengeRating}` : NO_CR, facts: [withoutParenthesis(type)] };
+}
+
+/** A creature's type without its size or tags: "Medium humanoid (goblinoid)" is "Humanoid", "" when it has none. */
+export function creatureKind(c: Pick<CreatureTemplate, 'creatureType' | 'statBlock'>): string {
+  const type = (c.statBlock as NpcStatBlock | null)?.creatureType ?? c.creatureType ?? '';
+  const plain = withoutParenthesis(type).replace(/\b(?:tiny|small|medium|large|huge|gargantuan)\b(?:\s+or\s+)?/gi, '').replace(/\s+/g, ' ').trim();
+  return capital(plain);
 }
 
 /** A spell's range in brief: "Self (15-foot cone)" is Self, "150 feet" is 150 ft; anything else as written. */
@@ -168,6 +178,47 @@ export function spellSymbol(school: string | null | undefined): { src: string; r
 /** An item's symbol by its kind (a bag for any other), ringed in its rarity's colour. */
 export function itemSymbol(kind: string, rarity: string | null): { src: string; ring: string } {
   return { src: ICON_URLS[`item-${kind}`] ?? ICON_URLS.item, ring: itemType(rarity).color };
+}
+
+// ── Options: what the character builder offers, browsed in the Library ──
+
+export type OptionKind = 'species' | 'class' | 'background' | 'feat' | 'condition';
+
+const OPTION_RINGS: Record<OptionKind, string> = {
+  species: '#7fbf5b', class: '#5b9be0', background: '#c79a62', feat: '#e0c04f', condition: '#e0604f',
+};
+
+/** A feat's type pill: one that raises an ability score by 1 is a half-feat (the +1 is its `abilityBonus`). */
+export function featType(halfFeat: boolean): RowType {
+  return halfFeat ? { label: 'Half-feat', color: '#e8a23a' } : { label: 'Feat', color: GREY };
+}
+
+/** The class symbols (assets/library-icons/class-<key>.svg), named for the picture; the keys an administrator may pick (backend validators/classes.ts). */
+export const CLASS_ICON_KEYS = ['axe', 'book', 'bow', 'dagger', 'fist', 'flame', 'gear', 'harp', 'hat', 'leaf', 'shield', 'sigil', 'swords', 'tentacles'] as const;
+export type ClassIconKey = (typeof CLASS_ICON_KEYS)[number];
+
+/** The twelve SRD classes' symbols, by name. */
+const SRD_CLASS_ICONS: Record<string, ClassIconKey> = {
+  barbarian: 'axe', bard: 'harp', cleric: 'sigil', druid: 'leaf', fighter: 'swords', monk: 'fist',
+  paladin: 'shield', ranger: 'bow', rogue: 'dagger', sorcerer: 'flame', warlock: 'tentacles', wizard: 'hat',
+};
+
+/** A class row's symbol: the icon its row names if it is a known one, else its SRD name's own, else the generic class symbol. */
+export function classSymbol(row: { name: string; icon?: string | null }): { src: string; ring: string } {
+  const generic = optionSymbol('class');
+  const key = row.icon && (CLASS_ICON_KEYS as readonly string[]).includes(row.icon) ? row.icon : SRD_CLASS_ICONS[row.name.trim().toLowerCase()];
+  return { ...generic, src: (key && ICON_URLS[`class-${key}`]) || generic.src };
+}
+
+/** An option's symbol, ringed in its kind's colour (a feat's in its type's). */
+export function optionSymbol(kind: OptionKind, halfFeat = false): { src: string; ring: string } {
+  return { src: ICON_URLS[`option-${kind}`] ?? ICON_URLS.item, ring: kind === 'feat' ? featType(halfFeat).color : OPTION_RINGS[kind] };
+}
+
+/** Line 2 from the parts that exist: the first bold, the rest as facts; no part leaves the name centred on the symbol. */
+export function partsLine(...parts: Array<string | false | null | undefined>): RowLine {
+  const [value = '', ...facts] = parts.filter((part): part is string => !!part);
+  return { value, facts };
 }
 
 // ── Every value a column may show, measured once for the tab (useLibraryColumns) ──

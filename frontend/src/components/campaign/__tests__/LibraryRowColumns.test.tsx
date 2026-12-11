@@ -2,7 +2,7 @@
  * A tab's line 2 columns (useLibraryColumns) are set on the list each time it
  * is drawn. The Creature Library and the Token Manager stay mounted while
  * their panel closes, and the panel draws the list again as a new element on
- * the next open: that element too must get `--library-l2`, or every row's
+ * the next open: that element too must get `--library-l2-0` and the rest, or every row's
  * cells share out its width by their own text and no column lines up.
  */
 
@@ -10,9 +10,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from '@testing-library/react';
 import { useLibraryColumns } from '../LibraryRow';
 import { CR_WORDS } from '@/utils/libraryRowContent';
+import css from '../../../index.css?raw';
 
-/** The CR column's width, the rest for the facts; jsdom may write the 0 as 0px. */
-const COLUMNS = /^40px minmax\(0(px)?, ?1fr\)$/;
+/** The CR column fixed at its width, the cell after it the rest (at least 6em). */
+const FIXED = '0 0 40px';
+const REST = '1 1 6em';
 
 function List({ open }: { open: boolean }) {
   const ref = useLibraryColumns<HTMLDivElement>({ line2: [CR_WORDS] });
@@ -28,7 +30,22 @@ describe('useLibraryColumns', () => {
 
   it('gives the list its fixed CR column and the rest to the facts', () => {
     const { getByTestId } = render(<List open />);
-    expect(getByTestId('rows').style.getPropertyValue('--library-l2')).toMatch(COLUMNS);
+    const rows = getByTestId('rows');
+    expect(rows.style.getPropertyValue('--library-l2-0')).toBe(FIXED);
+    expect(rows.style.getPropertyValue('--library-l2-1')).toBe(REST);
+    expect(rows.style.getPropertyValue('--library-l2-2')).toBe('');
+  });
+
+  it('carries the gap of a later fixed column as padding in its basis', () => {
+    function Two() {
+      const ref = useLibraryColumns<HTMLDivElement>({ line2: [['a'], ['b']] });
+      return <div ref={ref} data-testid="two" />;
+    }
+    const { getByTestId } = render(<Two />);
+    const two = getByTestId('two');
+    expect(two.style.getPropertyValue('--library-l2-0')).toBe('0 0 40px');
+    expect(two.style.getPropertyValue('--library-l2-1')).toBe('0 0 54px');
+    expect(two.style.getPropertyValue('--library-l2-2')).toBe(REST);
   });
 
   it('gives the columns again to a list drawn anew after its panel closed', () => {
@@ -38,6 +55,27 @@ describe('useLibraryColumns', () => {
     rerender(<List open />);
     const second = getByTestId('rows');
     expect(second).not.toBe(first);
-    expect(second.style.getPropertyValue('--library-l2')).toMatch(COLUMNS);
+    expect(second.style.getPropertyValue('--library-l2-0')).toBe(FIXED);
+  });
+});
+
+/**
+ * Line 2 never runs under the pills: a cell that does not fit wraps onto a second line the row
+ * clips, so trailing columns drop whole, and a cell alone on the line truncates. jsdom lays
+ * nothing out, so this pins the rules that do it (checked in the browser at 390 px).
+ */
+describe('line 2 of a Library row (index.css)', () => {
+  const rule = (selector: string) => css.slice(css.indexOf(selector), css.indexOf('}', css.indexOf(selector)));
+
+  it('wraps its cells and clips the second line, so trailing columns drop', () => {
+    expect(rule('.library-row > .library-row-l2 {')).toContain('flex-wrap: wrap');
+    expect(rule('.library-row > .library-row-l2:not(:has(> b:only-child))')).toMatch(/max-height: 18px;\s*overflow: hidden/);
+  });
+
+  it('truncates a cell that fills the line with an ellipsis, and never lets it overflow', () => {
+    const cells = rule('.library-row > .library-row-l2 > * {');
+    expect(cells).toContain('text-overflow: ellipsis');
+    expect(cells).toContain('max-width: 100%');
+    expect(cells).toContain('white-space: nowrap');
   });
 });

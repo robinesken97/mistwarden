@@ -1,6 +1,6 @@
 // Added for Mistwarden on 2026-12-05.
 import { describe, it, expect, beforeEach } from 'vitest';
-import { LIBRARY_KEY, closeLibrary, fitLibraryToRole, openLibrary, storedLibrary, useTableChrome } from '@/stores/tableChromeStore';
+import { LIBRARY_KEY, closeLibrary, fitLibraryToRole, libraryTabPanel, openLibrary, storedLibrary, useTableChrome } from '@/stores/tableChromeStore';
 
 const reload = () => useTableChrome.setState(storedLibrary());
 
@@ -56,5 +56,17 @@ describe('the remembered Library panel', () => {
     openLibrary('documents');
     fitLibraryToRole(false);
     expect(useTableChrome.getState().library).toBe('documents');
+  });
+});
+
+describe("a player's Options", () => {
+  it('stay for a player, on a device a GM used before, while the GM-only panels give way to the Spells', () => {
+    openLibrary('options');
+    reload();
+    fitLibraryToRole(false);
+    expect(useTableChrome.getState()).toMatchObject({ library: 'options', libraryTab: 'options' });
+    expect(libraryTabPanel(false)).toBe('options');
+    openLibrary('spells');
+    expect(libraryTabPanel(false)).toBe('spells');
   });
 });

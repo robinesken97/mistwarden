@@ -1492,8 +1492,8 @@ class ApiClient {
 
   async listCreatures(
     campaignId: string,
-    params?: { search?: string; source?: string; cr?: string; sort?: 'cr' | '-cr'; gameSystem?: string; limit?: number; offset?: number }
-  ): Promise<{ creatures: CreatureTemplate[]; total: number; limit: number; offset: number; importedSources?: string[] }> {
+    params?: { search?: string; source?: string; cr?: string; type?: string; sort?: 'cr' | '-cr'; gameSystem?: string; limit?: number; offset?: number }
+  ): Promise<{ creatures: CreatureTemplate[]; total: number; limit: number; offset: number; importedSources?: string[]; creatureKinds?: string[] }> {
     const response = await this.client.get(`/api/campaigns/${campaignId}/creatures`, { params });
     return { ...response.data, creatures: response.data.creatures.map(withKnownCreatureChoices) };
   }
@@ -1650,8 +1650,9 @@ class ApiClient {
   }
 
   /** A campaign's class library: numbers and feature names, no texts (backend routes/campaignClasses.ts). */
-  async listCampaignClasses(campaignId: string | null): Promise<{ classes: ClassListRow[]; subclasses: SubclassListRow[] }> {
-    const response = await (campaignId ? this.client.get(`/api/campaigns/${campaignId}/classes`) : this.client.get(`/api/classes`));
+  async listCampaignClasses(campaignId: string | null, all = false): Promise<{ classes: ClassListRow[]; subclasses: SubclassListRow[] }> {
+    const params = all ? { params: { all: 1 } } : undefined;
+    const response = await (campaignId ? this.client.get(`/api/campaigns/${campaignId}/classes`, params) : this.client.get(`/api/classes`, params));
     return response.data;
   }
 
@@ -1662,8 +1663,10 @@ class ApiClient {
   }
 
   /** A campaign's species, backgrounds and feats, with the texts this reader may read (Mistwarden, character builder). */
-  async listCampaignCharacterOptions(campaignId: string | null): Promise<CharacterOptions> {
-    const response = await (campaignId ? this.client.get(`/api/campaigns/${campaignId}/character-options`) : this.client.get(`/api/character-options`));
+  /** With `all`, a name that is both an SRD row and a book's keeps both (the Options tab's Source filter). */
+  async listCampaignCharacterOptions(campaignId: string | null, all = false): Promise<CharacterOptions> {
+    const params = all ? { params: { all: 1 } } : undefined;
+    const response = await (campaignId ? this.client.get(`/api/campaigns/${campaignId}/character-options`, params) : this.client.get(`/api/character-options`, params));
     return response.data;
   }
 

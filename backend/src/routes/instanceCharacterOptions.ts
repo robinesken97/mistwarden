@@ -16,7 +16,7 @@ const router = Router();
 
 router.get('/', authenticated, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    return res.json(await characterOptions(null, await readsInstanceText(req)));
+    return res.json(await characterOptions(null, await readsInstanceText(req), req.query.all === '1'));
   } catch (error) {
     logger.error('Error listing the instance character options:', error);
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to list character options' });
