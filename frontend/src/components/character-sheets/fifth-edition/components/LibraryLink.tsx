@@ -13,7 +13,7 @@
 
 import Markdown from '@/components/common/Markdown';
 import '@/styles/note-markdown.css';
-import { useState } from 'react';
+import { createContext, useContext, useState } from 'react';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import Button from '@/components/ui/Button';
@@ -28,12 +28,26 @@ import type { SpellSummary } from '@/types/spells';
 
 const READ_AGAIN_AFTER = 5 * 60_000;
 
+/**
+ * Set by a page that shows a sheet without a campaign and may read the
+ * instance's library for it (the play page, GET /api/spells and /api/items,
+ * open to any signed-in user). Off, a sheet without a campaign asks nothing.
+ */
+export const InstanceLibraryContext = createContext(false);
+
+/** Whether a sheet's library links can be read: in its campaign, or from the instance where the page says so. */
+export function useLibraryReadable(campaignId: string | null): boolean {
+  const instance = useContext(InstanceLibraryContext);
+  return campaignId !== null || instance;
+}
+
 /** What a sheet's links resolve to, one per row (null for a row typed by hand, a link gone, or one still read); `loading` until every read settled. */
 export interface LinkedRows<T> { linked: (T | null)[]; loading: boolean }
 
 /** The library spell each row links to, as this reader may read it. */
 export function useLinkedSpells(campaignId: string | null, rows: readonly Pick<FifthEditionSpell, 'librarySpellId'>[]): LinkedRows<SpellSummary> {
-  const list = useCampaignSpellsQuery(campaignId && rows.some((row) => row.librarySpellId) ? campaignId : null);
+  const readable = useLibraryReadable(campaignId);
+  const list = useCampaignSpellsQuery(campaignId, readable && rows.some((row) => row.librarySpellId));
   const fromList = rows.map((row) => (list.data ? linkedSpell(list.data, row) : null));
   const missing = list.data ? [...new Set(rows.flatMap((row, i) => (row.librarySpellId && !fromList[i] ? [row.librarySpellId] : [])))] : [];
   // The library's own detail view reads the same key, so a spell read there is reused.
@@ -55,7 +69,8 @@ export function useLinkedSpells(campaignId: string | null, rows: readonly Pick<F
 /** The library item each row links to: by its root (the campaign's override where there is one), else the row applied. */
 export function useLinkedItems(campaignId: string | null, rows: readonly FifthEditionInventoryItem[]): LinkedRows<ItemSummary> {
   const linked = (row: FifthEditionInventoryItem) => !!(row.libraryItemId || row.libraryAppliedId);
-  const list = useCampaignItemsQuery(campaignId && rows.some(linked) ? campaignId : null);
+  const readable = useLibraryReadable(campaignId);
+  const list = useCampaignItemsQuery(campaignId, readable && rows.some(linked));
   const fromList = rows.map((row) => (list.data ? linkedItem(list.data, row) : null));
   const ids = (row: FifthEditionInventoryItem) => [...new Set([row.libraryItemId, row.libraryAppliedId].filter((id): id is string => !!id))];
   const missing = list.data ? [...new Map(rows.flatMap((row, i) => (linked(row) && !fromList[i] ? [[ids(row).join(' '), ids(row)] as const] : []))).values()] : [];

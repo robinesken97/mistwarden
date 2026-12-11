@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { FifthEditionCharacterData, FifthEditionSpellSlots } from '@/types/game-systems/fifthEdition';
 import { takeRest } from '../featureUses';
 import {
-  consumeItem, remainingSlots, restoreSlots, spellCostKind, spendSlot, startConcentration, toggleAttune, toggleEquip, useItemCharge,
+  consumeItem, remainingSlots, restoreSlots, spellCostKind, spendHitDie, spendSlot, startConcentration, toggleAttune, toggleEquip, useItemCharge,
 } from '../sheetMechanics';
 
 const score = { score: 10, modifier: 0 };
@@ -130,5 +130,20 @@ describe('takeRest with charges, effects and concentration', () => {
       'Effects ended: Short Boon, Long Ward',
       'Concentration on Shield of Faith ended',
     ]);
+  });
+});
+
+describe('spending a hit die', () => {
+  const pools = sheet({ hitDice: [{ class: 'Wizard', die: 'd6', maximum: 3, remaining: 2 }, { class: 'Fighter', die: 'd10', maximum: 1, remaining: 0 }] });
+
+  it('takes one die from the pool and leaves the others', () => {
+    const after = spendHitDie(pools, 0);
+    expect(after.hitDice?.map((p) => p.remaining)).toEqual([1, 0]);
+    expect(pools.hitDice?.[0].remaining).toBe(2);
+  });
+
+  it('refuses an empty pool and a pool that is not there', () => {
+    expect(() => spendHitDie(pools, 1)).toThrow('No hit dice remaining');
+    expect(() => spendHitDie(pools, 5)).toThrow('No hit dice pool');
   });
 });

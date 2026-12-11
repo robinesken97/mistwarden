@@ -106,6 +106,10 @@ export default function CharactersPage() {
     navigate(`/characters/${character.id}/edit`);
   };
 
+  const handlePlay = (character: CharacterSummary) => {
+    navigate(`/characters/${character.id}/play`);
+  };
+
   const handleCopy = async (character: CharacterSummary) => {
     try {
       const copiedCharacter = await characterService.copyCharacter(character.id);
@@ -329,6 +333,7 @@ export default function CharactersPage() {
                     campaign={getCharacterCampaign(character)}
                     onView={handleView}
                     onEdit={handleEdit}
+                    onPlay={handlePlay}
                     canEdit={user ? canEditCharacterIn(user, character, getCharacterCampaign(character)) : false}
                     onCopy={handleCopy}
                     onDelete={handleDeleteClick}
@@ -376,6 +381,7 @@ export default function CharactersPage() {
         <CharacterSheetViewerModal
           character={viewingCharacter}
           campaign={getCharacterCampaign(viewingCharacter)}
+          onPlay={() => handlePlay(viewingCharacter)}
           onClose={() => setViewingCharacter(null)}
           onCharacterChanged={(stored) =>
             setCharactersData((prev) => prev.map((c) => (c.id === stored.id ? toCharacterSummary(stored) : c)))

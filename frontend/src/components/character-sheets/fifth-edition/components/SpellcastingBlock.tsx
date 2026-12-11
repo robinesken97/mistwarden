@@ -22,7 +22,7 @@ import { castLevels, levelName, spendsOnCast } from '@/utils/sheetMechanics';
 import { SpellDetails } from '@/components/campaign/SpellLibrary';
 import { cn } from '@/utils/cn';
 import { PlaceSpellArea } from './PlaceSpellArea';
-import { LibraryChangedNotice, useLinkedSpells } from './LibraryLink';
+import { LibraryChangedNotice, useLibraryReadable, useLinkedSpells } from './LibraryLink';
 import { CAP, EX, LINE_LABEL, ROW_META, ROW_NAME, ROW_PILL, SECTION_HEADING, SECTION_NOTE, SHEET_CHIP, SHEET_PILL, SHEET_PILL_OFF, SHEET_PILL_ON, SHEET_TILE, TILE_LABEL, TILE_NOTE, TILE_VALUE } from '../sheetStyle';
 import type { SheetLive } from '../sheetLive';
 import type {
@@ -406,12 +406,12 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
 };
 
 /** Reads the links only where there are some, so a sheet without a campaign never asks the server. */
-const LinkedSpells: React.FC<SpellcastingBlockProps & { campaignId: string }> = (props) => {
-  const { linked } = useLinkedSpells(props.campaignId, spellRows(props.spellcasting));
+const LinkedSpells: React.FC<SpellcastingBlockProps> = (props) => {
+  const { linked } = useLinkedSpells(props.campaignId ?? null, spellRows(props.spellcasting));
   return <SpellsBody {...props} linked={linked} />;
 };
 
 export const SpellcastingBlock: React.FC<SpellcastingBlockProps> = (props) =>
-  props.campaignId && spellRows(props.spellcasting).some((spell) => spell.librarySpellId)
-    ? <LinkedSpells {...props} campaignId={props.campaignId} />
+  useLibraryReadable(props.campaignId ?? null) && spellRows(props.spellcasting).some((spell) => spell.librarySpellId)
+    ? <LinkedSpells {...props} />
     : <SpellsBody {...props} linked={[]} />;

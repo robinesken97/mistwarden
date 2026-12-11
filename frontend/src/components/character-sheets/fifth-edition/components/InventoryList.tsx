@@ -21,7 +21,7 @@ import { itemSummary, libraryChanged } from '@/utils/libraryRows';
 import { itemSymbol } from '@/utils/libraryRowContent';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { cn } from '@/utils/cn';
-import { ItemDetails, LibraryChangedNotice, useLinkedItems } from './LibraryLink';
+import { ItemDetails, LibraryChangedNotice, useLibraryReadable, useLinkedItems } from './LibraryLink';
 import { ROW_ACTION, ROW_EXPAND, ROW_META, ROW_NAME, ROW_PILL, ROW_PILL_OFF, SECTION_HEADING, SECTION_NOTE, SHEET_CHIP, SHEET_FIELD, CAP } from '../sheetStyle';
 import { wholeNumber } from './LivePanels';
 import type { SheetLive } from '../sheetLive';
@@ -242,14 +242,14 @@ const InventoryBody: React.FC<InventoryListProps & { rows: InventoryItem[]; link
 };
 
 /** Reads the links only where there are some, so a sheet without a campaign never asks the server. */
-const LinkedInventory: React.FC<InventoryListProps & { campaignId: string; rows: InventoryItem[] }> = (props) => {
-  const { linked } = useLinkedItems(props.campaignId, props.rows);
+const LinkedInventory: React.FC<InventoryListProps & { rows: InventoryItem[] }> = (props) => {
+  const { linked } = useLinkedItems(props.campaignId ?? null, props.rows);
   return <InventoryBody {...props} linked={linked} />;
 };
 
 export const InventoryList: React.FC<InventoryListProps> = (props) => {
   const rows = props.inventory ?? [];
-  return props.campaignId && rows.some((row) => row.libraryItemId || row.libraryAppliedId)
-    ? <LinkedInventory {...props} campaignId={props.campaignId} rows={rows} />
+  return useLibraryReadable(props.campaignId ?? null) && rows.some((row) => row.libraryItemId || row.libraryAppliedId)
+    ? <LinkedInventory {...props} rows={rows} />
     : <InventoryBody {...props} rows={rows} linked={rows.map(() => null)} />;
 };

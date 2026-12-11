@@ -1,0 +1,149 @@
+/**
+ * The play page's rolls and its roll log.
+ *
+ * Rolls go to the campaign's table when the character has one, the page is
+ * joined to it and the session is not paused (the server's dice, shown to the
+ * table); otherwise they are worked out here with the same parser the server
+ * rolls by (utils/dice-parser.ts, byte for byte). The log lists what the table
+ * rolled while the page is joined, plus the page's own lines (a cast). Without a
+ * campaign the last entries are kept in this browser (localStorage), a
+ * campaign's are kept by the server.
+ */
+
+import { useEffect, useRef, useState } from 'react';
+import { useToast } from '@/contexts/ToastContext';
+import { useTableRoll } from '@/hooks/useTableRoll';
+import { useRollFeedback } from '@/hooks/useRollFeedback';
+import api from '@/services/api';
+import { rollDice as rollExpression } from '@/utils/dice-parser';
+import { diceExpressionProblem } from '@/utils/diceExpression';
+import { rollKindLabel } from '@/utils/rollKinds';
+import { mayDisplayRoll } from '@/utils/secretRolls';
+import { errorSummary } from '@/utils/errors';
+import type { SheetRollHandler } from '@/components/character-sheets/useSheetRolls';
+import type { DiceRolledEvent } from '@/types';
+import type socketClient from '@/services/socket';
+
+export type PlayLogEntry =
+  | { key: string; kind: 'roll'; roll: DiceRolledEvent }
+  | { key: string; kind: 'line'; text: string; timestamp: string };
+
+/** Entries kept on the page; the oldest go first. */
+export const PLAY_LOG_LIMIT = 50;
+/** How many rolls of the table's history are read when the page joins. */
+const HISTORY_ROLLS = 30;
+
+const storageKey = (characterId: string) => `mistwarden.play-log.${characterId}`;
+
+function stored(characterId: string): PlayLogEntry[] {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(storageKey(characterId)) ?? '[]');
+    return Array.isArray(parsed) ? (parsed as PlayLogEntry[]).filter((e) => e && typeof e.key === 'string').slice(-PLAY_LOG_LIMIT) : [];
+  } catch {
+    return [];
+  }
+}
+
+const rollKey = (roll: DiceRolledEvent) => roll.id ?? `${roll.userId}-${roll.timestamp}`;
+
+/** `entries` plus `incoming`, each roll once (by its id), oldest first, the newest PLAY_LOG_LIMIT. */
+function merged(entries: PlayLogEntry[], incoming: PlayLogEntry[]): PlayLogEntry[] {
+  const seen = new Set(entries.map((e) => e.key));
+  const fresh = incoming.filter((e) => !seen.has(e.key));
+  if (fresh.length === 0) return entries;
+  const at = (e: PlayLogEntry) => (e.kind === 'roll' ? e.roll.timestamp : e.timestamp);
+  return [...entries, ...fresh].sort((a, b) => at(a).localeCompare(at(b))).slice(-PLAY_LOG_LIMIT);
+}
+
+export interface PlayRollsOptions {
+  character: { id: string; name: string };
+  user: { id: string; displayName: string };
+  /** The campaign's id, when the character has one. */
+  campaignId: string | null;
+  /** The page's connection to the campaign; absent without one. */
+  socket?: typeof socketClient;
+  /** Joined to the campaign (the socket's status is connected). */
+  joined: boolean;
+  /** Joins again (a number that changes each time the page joins), to read the history then. */
+  joinedEpoch?: number;
+  /** The campaign's session is paused and this user is not its GM: the table is not rolled at. */
+  paused: boolean;
+}
+
+export interface PlayRolls {
+  entries: PlayLogEntry[];
+  /** For the sheet's `onRoll`. */
+  roll: SheetRollHandler;
+  /** A line of the page's own, such as a cast. */
+  addLine: (text: string) => void;
+  clear: () => void;
+  /** Rolls reach the table (the campaign's dice); false: they are worked out here. */
+  atTable: boolean;
+  /** For the sheet's container, so the stat pressed pulses. */
+  onClickCapture: ReturnType<typeof useRollFeedback>['onClickCapture'];
+}
+
+export function usePlayRolls({ character, user, campaignId, socket, joined, joinedEpoch = 0, paused }: PlayRollsOptions): PlayRolls {
+  const { showToast } = useToast();
+  const [entries, setEntries] = useState<PlayLogEntry[]>(() => (campaignId ? [] : stored(character.id)));
+  const counter = useRef(0);
+  const atTable = !!campaignId && !!socket && joined && !paused;
+  const tableRoll = useTableRoll(socket);
+  const feedback = useRollFeedback(socket);
+
+  // Without a campaign the log survives a reload; a campaign's comes from the server.
+  useEffect(() => {
+    if (campaignId) return;
+    try { localStorage.setItem(storageKey(character.id), JSON.stringify(entries)); } catch { /* storage full or off: the log stays on the page */ }
+  }, [entries, campaignId, character.id]);
+
+  // What the table has rolled: the history on joining, then each roll as it comes.
+  useEffect(() => {
+    if (!campaignId || !socket || !joined) return;
+    let cancelled = false;
+    const add = (roll: DiceRolledEvent) => {
+      if (!mayDisplayRoll(roll, user.id, false)) return;
+      setEntries((prev) => merged(prev, [{ key: rollKey(roll), kind: 'roll', roll }]));
+    };
+    socket.on('dice.rolled', add);
+    api.getDiceRolls(campaignId, { limit: HISTORY_ROLLS })
+      .then(({ rolls }) => { if (!cancelled) setEntries((prev) => merged(prev, rolls.filter((r) => mayDisplayRoll(r, user.id, false)).map((roll) => ({ key: rollKey(roll), kind: 'roll' as const, roll })))); })
+      .catch((error: unknown) => console.error('Could not read the roll history:', errorSummary(error)));
+    return () => { cancelled = true; socket.off('dice.rolled', add); };
+  }, [campaignId, socket, joined, joinedEpoch, user.id]);
+
+  const roll: SheetRollHandler = async (expression, purpose) => {
+    feedback.sent();
+    if (atTable) return tableRoll({ expression, purpose, characterName: character.name });
+    const problem = diceExpressionProblem(expression);
+    if (problem !== null) {
+      showToast(`Roll not made: ${problem}`, 'error');
+      return false;
+    }
+    const { kind, label } = rollKindLabel({ purpose });
+    const timestamp = new Date().toISOString();
+    const breakdown = rollExpression(expression);
+    const rolled: DiceRolledEvent = {
+      userId: user.id,
+      userName: user.displayName,
+      characterName: character.name,
+      expression,
+      result: breakdown.total,
+      breakdown,
+      purpose: purpose.trim() || null,
+      kind: kind ?? 'custom',
+      label: label || undefined,
+      timestamp,
+      secret: false,
+    };
+    setEntries((prev) => merged(prev, [{ key: `local-${timestamp}-${counter.current++}`, kind: 'roll', roll: rolled }]));
+    return true;
+  };
+
+  const addLine = (text: string) => {
+    const timestamp = new Date().toISOString();
+    setEntries((prev) => merged(prev, [{ key: `line-${timestamp}-${counter.current++}`, kind: 'line', text, timestamp }]));
+  };
+
+  return { entries, roll, addLine, clear: () => setEntries([]), atTable, onClickCapture: feedback.onClickCapture };
+}

@@ -5,7 +5,7 @@
 
 import { memo, useState } from 'react';
 import type { CharacterSummary, Campaign } from '@/types';
-import { User, Calendar, Link2, MoreVertical, Edit, Copy, Trash2, FileDown, Link as LinkIcon } from 'lucide-react';
+import { User, Calendar, Link2, MoreVertical, Edit, Play, Copy, Trash2, FileDown, Link as LinkIcon } from 'lucide-react';
 import GameSystemBadge from '@/components/common/GameSystemBadge';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useMotionExit } from '@/utils/motion';
@@ -17,6 +17,8 @@ interface CharacterCardProps {
   /** Clicking the card body — opens the sheet to read. */
   onView: (character: CharacterSummary) => void;
   onEdit: (character: CharacterSummary) => void;
+  /** Offers Play on a 5E character: its play page. */
+  onPlay?: (character: CharacterSummary) => void;
   /** False hides Edit, for an owner who is a spectator in the character's campaign. */
   canEdit?: boolean;
   onCopy: (character: CharacterSummary) => void;
@@ -30,6 +32,7 @@ function CharacterCardInner({
   campaign,
   onView,
   onEdit,
+  onPlay,
   canEdit = true,
   onCopy,
   onDelete,
@@ -140,6 +143,17 @@ function CharacterCardInner({
                     >
                       <Edit className="w-4 h-4" />
                       Edit Character
+                    </button>
+                  )}
+
+                  {onPlay && character.gameSystem === 'FIFTH_EDITION' && (
+                    <button
+                      onClick={(e) => handleMenuItemClick(e, () => onPlay(character))}
+                      className="w-full px-4 py-2 text-left text-sm text-stone-gray hover:bg-moss-green/10
+                               flex items-center gap-2 transition-colors"
+                    >
+                      <Play className="w-4 h-4" />
+                      Play Character
                     </button>
                   )}
 

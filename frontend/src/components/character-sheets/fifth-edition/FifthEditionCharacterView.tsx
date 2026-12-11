@@ -79,6 +79,8 @@ interface FifthEditionCharacterViewProps {
    * the dice still roll but nothing is decremented.
    */
   onSpendHitDie?: (index: number) => void;
+  /** Offers Play (the play page): given where the sheet is opened from the Characters list. */
+  onPlay?: () => void;
   /** Offers Print (the print view in a new tab): for a stored character, not a template. */
   printable?: boolean;
   /** Opens the level-up assistant: for the owner and the GM (Mistwarden, 2026-12-06). */
@@ -147,7 +149,7 @@ function phoneSpan(index: number, count: number): string {
 /**
  * FifthEditionCharacterView - Read-only 5E character sheet
  */
-export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps> = ({ character, onEdit, onRoll, rollMode = 'normal', onRollModeChange, onSpendHitDie, printable = false, onLevelUp, levelUpDisabled = false, levelUpHint, onUndoLevelUp, onSetFeatureUses, onRest, inspirationAsPoints = false, inspirationEffect = 'reroll', onUseInspiration, onAdjustInspiration, live, advancement }) => {
+export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps> = ({ character, onEdit, onRoll, rollMode = 'normal', onRollModeChange, onSpendHitDie, onPlay, printable = false, onLevelUp, levelUpDisabled = false, levelUpHint, onUndoLevelUp, onSetFeatureUses, onRest, inspirationAsPoints = false, inspirationEffect = 'reroll', onUseInspiration, onAdjustInspiration, live, advancement }) => {
   const [hpOpen, setHpOpen] = useState(false);
   const [conditionsOpen, setConditionsOpen] = useState(false);
   const [xpOpen, setXpOpen] = useState(false);
@@ -191,6 +193,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
       ),
       onRest && <button key="short" type="button" onClick={() => onRest('short')} className={SHEET_CHIP}><span className={CAP}>Short rest</span></button>,
       onRest && <button key="long" type="button" onClick={() => onRest('long')} className={SHEET_CHIP}><span className={CAP}>Long rest</span></button>,
+      onPlay && <button key="play" type="button" onClick={onPlay} className={SHEET_CHIP} title="Play this character on a page of its own"><span className={CAP}>Play</span></button>,
       // A new tab, so a player at the table stays in the campaign.
       printable && (
         <a key="print" href={`/characters/${character.id}/print`} target="_blank" rel="noopener" className={SHEET_CHIP}

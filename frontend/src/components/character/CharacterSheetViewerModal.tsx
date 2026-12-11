@@ -67,6 +67,8 @@ interface CharacterSheetViewerModalProps {
    * updates to follow, such as the character gallery.
    */
   onCharacterChanged?: (character: Character) => void;
+  /** Offers Play on a 5E sheet: the character's play page. For the character gallery. */
+  onPlay?: () => void;
 }
 
 export default function CharacterSheetViewerModal({
@@ -79,6 +81,7 @@ export default function CharacterSheetViewerModal({
   rollToken,
   onClose,
   onCharacterChanged,
+  onPlay,
 }: CharacterSheetViewerModalProps) {
   const { user } = useAuth();
   // Optional: this modal opens both from the campaign roster, where there is a
@@ -241,6 +244,7 @@ export default function CharacterSheetViewerModal({
           <FifthEditionCharacterView
             character={character}
             printable
+            onPlay={onPlay}
             onEdit={canEdit ? handleEdit : undefined}
             onRoll={rollHandler}
             {...actions.sheetProps}

@@ -1,0 +1,184 @@
+// Added for Mistwarden on 2026-12-11.
+// ============================================
+// Character Play Page (/characters/:id/play)
+// A 5E character's sheet as a play surface of its own, for a player at a table
+// without the VTT: rolls, hit points, rests, slots, items, all saved as the
+// sheet's other taps are. A character in a campaign rolls at its table and
+// says its casts in the chat; one without a campaign rolls here and keeps a
+// roll log in this browser.
+// ============================================
+
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router';
+import { ArrowLeft, Loader2 } from 'lucide-react';
+import { useAuth } from '@/contexts/AuthContext';
+import { useOptionalWebSocket, WebSocketProvider } from '@/contexts/WebSocketContext';
+import characterService from '@/services/character.service';
+import campaignService from '@/services/campaign.service';
+import { canEditCharacterIn, canRollAsCharacter, characterEditRefusal } from '@/services/permissions';
+import { api } from '@/services/api';
+import { MessageType, GameSystem, CampaignStatus, type Campaign, type CampaignMembership, type Character } from '@/types';
+import { errorMessage, errorSummary } from '@/utils/errors';
+import { systemSupportsAdvantage } from '@/utils/rollModes';
+import { FifthEditionCharacterView } from '@/components/character-sheets/fifth-edition/FifthEditionCharacterView';
+import { CAP } from '@/components/character-sheets/fifth-edition/sheetStyle';
+import { InstanceLibraryContext } from '@/components/character-sheets/fifth-edition/components/LibraryLink';
+import { CharacterSheetErrorBoundary } from '@/components/character-sheets/ErrorBoundary';
+import { useSheetActions } from '@/components/character/useSheetActions';
+import { usePlayRolls } from '@/components/character/play/usePlayRolls';
+import { PlayRollLog } from '@/components/character/play/PlayRollLog';
+import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
+
+export default function CharacterPlayPage() {
+  const { id } = useParams<{ id: string }>();
+  const { user } = useAuth();
+  const [loaded, setLoaded] = useState<{ character: Character; campaign: Campaign | null } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!id) return;
+    let cancelled = false;
+    setLoaded(null);
+    setError(null);
+    (async () => {
+      const character = await characterService.getCharacter(id);
+      // The campaign says who the user is there (a spectator may not play) and how it levels; without it the owner alone decides.
+      const campaign = character.campaignId
+        ? await campaignService.getCampaign(character.campaignId).catch((err: unknown) => { console.warn('Failed to fetch campaign:', errorSummary(err)); return null; })
+        : null;
+      if (!cancelled) setLoaded({ character, campaign });
+    })().catch((err: unknown) => { if (!cancelled) setError(errorMessage(err) || 'Failed to load character'); });
+    return () => { cancelled = true; };
+  }, [id, user?.id]);
+
+  if (error) return <Notice>{error}</Notice>;
+  if (!loaded || !user) {
+    return <Notice><Loader2 className="size-6 animate-spin" aria-hidden="true" /> <span>Loading character...</span></Notice>;
+  }
+  if (loaded.character.gameSystem !== GameSystem.FIFTH_EDITION) return <Notice>The play page is available for 5E characters.</Notice>;
+  const view = <PlayView initial={loaded.character} campaign={loaded.campaign} />;
+  // The page joins the campaign's table to roll at it and to hear the GM's changes; the provider reads the campaign from the route otherwise.
+  return loaded.character.campaignId ? <WebSocketProvider campaignId={loaded.character.campaignId}>{view}</WebSocketProvider> : view;
+}
+
+function Notice({ children }: { children: React.ReactNode }) {
+  return (
+    <main id="main-content" className="min-h-page flex flex-col items-center justify-center gap-4 p-6 text-ink">
+      <p className="flex items-center gap-2">{children}</p>
+      <BackLink />
+    </main>
+  );
+}
+
+function BackLink({ className = '' }: { className?: string }) {
+  return (
+    <Link to="/characters" className={`touch-target ${className} inline-flex min-h-11 items-center gap-2 rounded-lg px-3 text-brand-ink hover:bg-ink/10 focus-visible:outline-2 focus-visible:outline-brand`}>
+      <ArrowLeft className="size-4 translate-y-0.5" aria-hidden="true" />
+      <span className={CAP}>Characters</span>
+    </Link>
+  );
+}
+
+function PlayView({ initial, campaign }: { initial: Character; campaign: Campaign | null }) {
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  const ws = useOptionalWebSocket();
+  const socket = ws?.socket;
+  const [character, setCharacter] = useState(initial);
+  const me = user!;
+
+  const campaignId = character.campaignId ?? null;
+  const role = campaign ? (campaign.userRole ?? campaign.memberships?.find((m) => m.userId === me.id)?.role) : undefined;
+  const canEdit = canEditCharacterIn(me, character, campaign);
+  const canRoll = canRollAsCharacter(me, character, role ? ({ role } as CampaignMembership) : undefined);
+  // Without a campaign the owner is their own GM: they give themselves inspiration and XP, which the server accepts from the owner.
+  const isGm = role === 'GM' || (!campaignId && character.userId === me.id);
+  const paused = campaign?.status === CampaignStatus.PAUSED && role !== 'GM';
+  const joined = ws?.status === 'connected';
+
+  const rolls = usePlayRolls({ character, user: me, campaignId, socket, joined, joinedEpoch: ws?.joinedEpoch, paused });
+
+  // What the GM or a second tab changed meanwhile: read again when the page is shown again and when the campaign says so. A version not newer than the one held is ignored.
+  const refresh = useCallback(() => {
+    api.getCharacter(character.id)
+      .then(({ character: fresh }) => setCharacter((previous) => (fresh.updatedAt > previous.updatedAt ? { ...fresh, user: fresh.user ?? previous.user } : previous)))
+      .catch((error: unknown) => console.error('Error refreshing the character:', errorSummary(error)));
+  }, [character.id]);
+  useEffect(() => {
+    const shown = () => { if (document.visibilityState === 'visible') refresh(); };
+    document.addEventListener('visibilitychange', shown);
+    window.addEventListener('focus', shown);
+    return () => { document.removeEventListener('visibilitychange', shown); window.removeEventListener('focus', shown); };
+  }, [refresh]);
+  useEffect(() => {
+    if (!socket) return;
+    const changed = (data: { characterId: string }) => { if (data.characterId === character.id) refresh(); };
+    socket.on('character.updated', changed);
+    socket.on('character.hp.updated', changed);
+    return () => { socket.off('character.updated', changed); socket.off('character.hp.updated', changed); };
+  }, [socket, character.id, refresh]);
+
+  useEffect(() => {
+    const before = document.title;
+    document.title = `${character.name} – Play`;
+    return () => { document.title = before; };
+  }, [character.name]);
+
+  const actions = useSheetActions({
+    character,
+    setCharacter,
+    campaign,
+    canEdit,
+    isGm,
+    hitDiceBySave: true,
+    // A cast is a line in the roll log, and at a campaign's table in its chat as well (never a roll).
+    logLine: async (text) => {
+      rolls.addLine(`${character.name} ${text}`);
+      if (!campaignId) return true;
+      if (!socket || !joined) return false;
+      return (await socket.sendChatMessage({
+        content: `${character.name} ${text}`,
+        type: MessageType.PLAYER,
+        clientId: `cast-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
+      })).ok;
+    },
+  });
+  const { sheetProps } = actions;
+  const data = character.data as FifthEditionCharacterData;
+  const gmUserIds = useMemo(() => new Set((campaign?.memberships ?? []).filter((m) => m.role === 'GM').map((m) => m.userId)), [campaign?.memberships]);
+  const where = campaignId
+    ? rolls.atTable ? `Rolls go to the table of ${campaign?.name ?? 'the campaign'}.`
+      : paused ? 'The session is paused. Rolls stay on this page.'
+        : 'Not joined to the table. Rolls stay on this page.'
+    : 'No campaign. Rolls stay on this page and in this browser.';
+
+  return (
+    <main id="main-content" className="min-h-page pb-4 sm:px-4 sm:pt-4" onClickCapture={rolls.onClickCapture}>
+      <div className="mx-auto flex w-full max-w-[1100px] flex-col items-start gap-1 px-3 pb-2 pt-3 sm:px-0 sm:pt-0">
+        <BackLink className="-ml-3" />
+        <h1 className="font-heading text-xl text-brand-ink break-words">{character.name}</h1>
+        {actions.sheetProblem && <p role="alert" className="text-sm text-danger-ink">{actions.sheetProblem}</p>}
+        {!canEdit && <p className="text-sm text-ink-secondary">{characterEditRefusal(me, character)} The sheet is read only here.</p>}
+      </div>
+      <PlayRollLog entries={rolls.entries} userId={me.id} gmUserIds={gmUserIds} where={where} onClear={campaignId ? undefined : rolls.clear} />
+      {/* The sheet's breakpoints are container queries on its own width: the dialog's width and padding, so it lays out as it does there. */}
+      <div data-play-sheet className="mx-auto w-full max-w-[1100px] border-moss-green/30 bg-soft-cream p-3 sm:rounded-xl sm:border-2 sm:p-6">
+        <InstanceLibraryContext.Provider value={!campaignId}>
+          <CharacterSheetErrorBoundary key={character.id} resetKey={character.updatedAt}>
+            <FifthEditionCharacterView
+              character={character}
+              printable
+              onEdit={canEdit ? () => navigate(`/characters/${character.id}/edit`) : undefined}
+              onRoll={canRoll ? rolls.roll : undefined}
+              {...sheetProps}
+              onRollModeChange={canRoll && systemSupportsAdvantage(character.gameSystem) ? actions.setRollMode : undefined}
+              // A sheet without a campaign tracks XP when it holds some; its owner may add to it.
+              advancement={campaignId ? sheetProps.advancement : data.experiencePoints !== undefined ? 'xp' : undefined}
+            />
+          </CharacterSheetErrorBoundary>
+        </InstanceLibraryContext.Provider>
+      </div>
+      {actions.dialogs}
+    </main>
+  );
+}
