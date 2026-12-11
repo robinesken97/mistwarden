@@ -97,3 +97,7 @@ export type ClassProgression = z.infer<typeof ClassProgressionSchema>;
 export type SubclassProgression = z.infer<typeof SubclassProgressionSchema>;
 export type CreateClass = z.infer<typeof CreateClassSchema>;
 export type CreateSubclass = z.infer<typeof CreateSubclassSchema>;
+
+/** The class symbols an administrator may pick (frontend assets/library-icons/class-<key>.svg); null clears the pick. */
+export const CLASS_ICONS = ['axe', 'book', 'bow', 'dagger', 'fist', 'flame', 'gear', 'harp', 'hat', 'leaf', 'shield', 'sigil', 'swords', 'tentacles'] as const;
+export const ClassIconSchema = z.object({ icon: z.enum(CLASS_ICONS).nullable() }).strict();

@@ -20,9 +20,13 @@
 import Markdown from '@/components/common/Markdown';
 import '@/styles/note-markdown.css';
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { BookOpen } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
+import { useAuth } from '@/contexts/AuthContext';
+import { cn } from '@/utils/cn';
+import { SEGMENT_OFF, SEGMENT_ON } from '@/components/ui/ChoiceSegments';
+import { preferNonSrd } from '@/utils/preferNonSrd';
 import api from '@/services/api';
 import { apiErrorMessage } from '@/utils/errors';
 import SlideOver, { SlideOverHeader } from '@/components/ui/SlideOver';
@@ -32,7 +36,7 @@ import { CONDITION_TEXTS } from '@/constants/conditionTexts';
 import { FIFTH_EDITION_CONDITIONS } from '@/utils/conditions';
 import { FILTER_SCOPES, SPELL_SCOPE_LABELS, spellScope } from '@/utils/spells';
 import {
-  SCOPE_WORDS, featType, optionSource, optionSymbol, partsLine, shortSourceFilter,
+  CLASS_ICON_KEYS, SCOPE_WORDS, classSymbol, featType, optionSource, optionSymbol, partsLine, shortSourceFilter,
   type OptionKind, type RowLine, type RowSource, type RowType,
 } from '@/utils/libraryRowContent';
 import type { CharacterOptions, FeatRow } from '@/types/characterOptions';
@@ -106,9 +110,9 @@ export function optionEntries(segment: OptionSegment, options: CharacterOptions 
       });
     case 'classes':
       return (classes ?? []).map((r) => ({
-        id: r.id, name: r.name, from: r, type: null, symbol: optionSymbol(kind),
+        id: r.id, name: r.name, from: r, type: null, symbol: classSymbol(r),
         line: partsLine(`d${r.progression.hitDie} hit die`, r.progression.savingThrows.map((a) => a.charAt(0).toUpperCase() + a.slice(1, 3).toLowerCase()).join(' · '), CASTERS[r.progression.casterKind]),
-        text: () => <ClassText campaignId={campaignId} id={r.id} />,
+        text: () => <ClassText campaignId={campaignId} row={r} />,
       }));
     case 'conditions':
       return FIFTH_EDITION_CONDITIONS.map((name) => ({
@@ -138,15 +142,15 @@ function OptionsLibraryContent() {
   const [typeFilter, setTypeFilter] = useState('');
   const [openId, setOpenId] = useState<string | null>(null);
 
-  // The builder's own queries and keys, so the two share what they read.
+  // The builder's own queries, asking for every row (an SRD row beside a book's of one name too): the Source filter decides which shows. Keys extend the builder's, so one invalidation reaches both.
   const optionsQuery = useQuery({
-    queryKey: ['character-options', campaignId],
-    queryFn: () => api.listCampaignCharacterOptions(campaignId!),
+    queryKey: ['character-options', campaignId, 'all'],
+    queryFn: () => api.listCampaignCharacterOptions(campaignId!, true),
     enabled: !!campaignId && segment !== 'classes' && segment !== 'conditions',
   });
   const classesQuery = useQuery({
-    queryKey: ['campaign-classes', campaignId],
-    queryFn: () => api.listCampaignClasses(campaignId!),
+    queryKey: ['campaign-classes', campaignId, 'all'],
+    queryFn: () => api.listCampaignClasses(campaignId!, true),
     enabled: !!campaignId && segment === 'classes',
   });
   const query = segment === 'classes' ? classesQuery : segment === 'conditions' ? null : optionsQuery;
@@ -160,7 +164,9 @@ function OptionsLibraryContent() {
   );
   const shown = useMemo(() => {
     const wanted = search.trim().toLowerCase();
+    const keep = new Set(preferNonSrd(entries.map((e) => ({ id: e.id, name: e.name, source: e.from.source })), source).map((e) => e.id));
     return entries.filter((e) =>
+      keep.has(e.id) &&
       (!wanted || e.name.toLowerCase().includes(wanted))
       && (source === '' || spellScope(e.from) === source || e.from.source === source)
       && (typeFilter === '' || (typeFilter === 'half') === !!e.halfFeat));
@@ -261,7 +267,8 @@ function OptionText({ description, featureTexts }: { description: string | null;
 }
 
 /** A class's text, read when its row opens: the list holds numbers and feature names only. */
-function ClassText({ campaignId, id }: { campaignId: string; id: string }) {
+function ClassText({ campaignId, row }: { campaignId: string; row: ClassListRow }) {
+  const { id } = row;
   const full = useQuery({ queryKey: ['campaign-class', campaignId, id], queryFn: () => api.getCampaignClass(campaignId, id) });
   if (full.isLoading) return <p className="text-stone-gray">Loading description...</p>;
   if (full.isError || !full.data) return <p className="text-danger-ink">{apiErrorMessage(full.error) ?? 'Could not load the class.'}</p>;
@@ -270,6 +277,40 @@ function ClassText({ campaignId, id }: { campaignId: string; id: string }) {
     <>
       <OptionText description={full.data.description} featureTexts={full.data.featureTexts ?? null} />
       {subclasses.length > 0 && <p className="text-ink-muted">Subclasses: {subclasses.map((s) => s.name).join(', ')}</p>}
+      <ClassIconPicker campaignId={campaignId} row={row} />
     </>
+  );
+}
+
+/** An administrator's pick of a class's symbol: "Auto" (the name's own), or one of the class symbols; saved at once. */
+function ClassIconPicker({ campaignId, row }: { campaignId: string; row: ClassListRow }) {
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
+  const [error, setError] = useState<string | null>(null);
+  const save = useMutation({
+    mutationFn: (icon: string | null) => api.setClassIcon(row.id, icon),
+    onSuccess: () => Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['campaign-classes', campaignId] }),
+      queryClient.invalidateQueries({ queryKey: ['campaign-class', campaignId, row.id] }),
+    ]),
+    onError: (e) => setError(apiErrorMessage(e) ?? 'Could not save the icon.'),
+  });
+  if (user?.platformRole !== 'ADMIN') return null;
+  const current = row.icon && (CLASS_ICON_KEYS as readonly string[]).includes(row.icon) ? row.icon : null;
+  const pill = 'flex size-8 pointer-coarse:size-11 items-center justify-center rounded-lg text-xs transition-[color,background-color,box-shadow] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand disabled:opacity-60';
+  const choose = (icon: string | null) => { setError(null); save.mutate(icon); };
+  return (
+    <div className="pt-2">
+      <div id={`icon-${row.id}`} className="mb-1 text-xs font-medium text-ink-muted">Icon</div>
+      <div role="radiogroup" aria-labelledby={`icon-${row.id}`} className="flex flex-wrap gap-1">
+        <button type="button" role="radio" aria-checked={current === null} disabled={save.isPending} onClick={() => choose(null)} className={cn(pill, current === null ? SEGMENT_ON : SEGMENT_OFF)}>Auto</button>
+        {CLASS_ICON_KEYS.map((key) => (
+          <button key={key} type="button" role="radio" aria-checked={current === key} aria-label={key} disabled={save.isPending} onClick={() => choose(key)} className={cn(pill, current === key ? SEGMENT_ON : SEGMENT_OFF)}>
+            <SymbolDisc {...classSymbol({ name: '', icon: key })} className="size-6" />
+          </button>
+        ))}
+      </div>
+      {error && <p role="alert" className="mt-1 text-danger-ink">{error}</p>}
+    </div>
   );
 }

@@ -14,6 +14,7 @@ import { prisma } from '../config/database';
 import { seedSrdClasses, getClassSeedStatus } from '../services/classSeed';
 import { seedSrdCharacterOptions, getCharacterOptionSeedStatus } from '../services/characterOptionSeed';
 import { SeedSourceError } from '../services/creatureSeed';
+import { ClassIconSchema } from '../validators/classes';
 import logger from '../utils/logger';
 import { importClasses, deleteImportedClasses } from '../services/classImport';
 import type { ImportOutcome } from '../services/creatureImport';
@@ -79,5 +80,19 @@ router.post('/import', adminOnly, (req: AuthenticatedRequest, res: Response) =>
 
 router.delete('/imported/:sourceTag', adminOnly, (req: AuthenticatedRequest, res: Response) =>
   send(res, () => deleteImportedClasses(req.params.sourceTag), 'Failed to delete the imported classes'));
+
+// The symbol a class row wears in the Library: one of the known keys, or null for the name's own.
+router.patch('/:classId/icon', adminOnly, async (req: AuthenticatedRequest, res: Response) => {
+  const parsed = ClassIconSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Bad Request', message: 'Unknown class icon' });
+  try {
+    const updated = await prisma.classTemplate.updateMany({ where: { id: req.params.classId }, data: { icon: parsed.data.icon } });
+    if (updated.count === 0) return res.status(404).json({ error: 'Not Found', message: 'Class not found' });
+    return res.json({ id: req.params.classId, icon: parsed.data.icon });
+  } catch (error) {
+    logger.error('Error setting a class icon:', error);
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to set the class icon' });
+  }
+});
 
 export default router;

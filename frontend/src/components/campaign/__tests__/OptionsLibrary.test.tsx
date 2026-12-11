@@ -19,7 +19,11 @@ vi.mock('@/contexts/CampaignContext', () => ({
   useCampaign: () => ({ campaign: { id: 'campaign-1', gameSystem: 'FIFTH_EDITION' }, userRole: campaign.role }),
 }));
 
+const auth = vi.hoisted(() => ({ role: 'USER' }));
+vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'me', platformRole: auth.role } }) }));
+
 const api = vi.hoisted(() => ({
+  setClassIcon: vi.fn(),
   listCampaignCharacterOptions: vi.fn(),
   listCampaignClasses: vi.fn(),
   getCampaignClass: vi.fn(),
@@ -62,6 +66,8 @@ const go = (name: string) => userEvent.click(screen.getByRole('tab', { name }));
 beforeEach(() => {
   vi.clearAllMocks();
   campaign.role = 'PLAYER';
+  auth.role = 'USER';
+  api.setClassIcon.mockResolvedValue(undefined);
   api.listCampaignCharacterOptions.mockResolvedValue(OPTIONS);
   api.listCampaignClasses.mockResolvedValue(CLASSES);
   api.getCampaignClass.mockResolvedValue({ ...CLASSES.classes[0], description: 'A master of arms.', featureTexts: { 'Second Wind': 'You regain hit points.' }, subclasses: [{ name: 'Champion' }] });
@@ -132,6 +138,39 @@ describe('Library › Options', () => {
     expect(await screen.findByText('A master of arms.')).toBeInTheDocument();
     expect(screen.getByText(/You regain hit points/)).toBeInTheDocument();
     expect(screen.getByText('Subclasses: Champion')).toBeInTheDocument();
+  });
+
+  it('shows the icon picker to an administrator only, and saves a pick', async () => {
+    renderLibrary();
+    await go('Classes');
+    await userEvent.click(await screen.findByRole('button', { name: /^Fighter/ }));
+    await screen.findByText('A master of arms.');
+    expect(screen.queryByRole('radiogroup', { name: 'Icon' })).toBeNull();
+  });
+
+  it('saves an administrator’s icon pick for the open class', async () => {
+    auth.role = 'ADMIN';
+    renderLibrary();
+    await go('Classes');
+    await userEvent.click(await screen.findByRole('button', { name: /^Fighter/ }));
+    const group = await screen.findByRole('radiogroup', { name: 'Icon' });
+    expect(within(group).getAllByRole('radio')).toHaveLength(15);
+    expect(within(group).getByRole('radio', { name: 'Auto' })).toBeChecked();
+    await userEvent.click(within(group).getByRole('radio', { name: 'gear' }));
+    expect(api.setClassIcon).toHaveBeenCalledWith('k1', 'gear');
+  });
+
+  it('shows only the book’s row of a name an SRD row shares, until the Source filter says SRD', async () => {
+    api.listCampaignCharacterOptions.mockResolvedValue({
+      ...OPTIONS,
+      species: [row({ id: 'a', name: 'Dwarf' }), row({ id: 'b', name: 'Dwarf', source: 'custom:vault' }), row({ id: 'c', name: 'Elf' })],
+    });
+    renderLibrary();
+    expect(await screen.findAllByRole('button', { name: /^Dwarf/ })).toHaveLength(1);
+    expect(screen.getByRole('button', { name: /^Dwarf.*VAULT/ })).toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Source' }), 'srd');
+    expect(screen.getAllByRole('button', { name: /^(Dwarf|Elf)/ })).toHaveLength(2);
+    expect(api.listCampaignCharacterOptions).toHaveBeenCalledWith('campaign-1', true);
   });
 
   it('lists every 5E condition with its rules text, without asking the server', async () => {

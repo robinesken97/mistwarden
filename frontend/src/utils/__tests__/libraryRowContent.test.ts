@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   creatureLine, creatureSource, CR_WORDS, importedSourceOptions, itemLine, sortLibrary, itemSource, itemSymbol, itemType, rangeInBrief, RARITY_WORDS, SCHOOL_WORDS, SCOPE_WORDS, shortSourceFilter, spellLine,
-  spellSource, spellSymbol, spellType, tokenLine,
+  classSymbol, optionSymbol, spellSource, spellSymbol, spellType, tokenLine,
 } from '../libraryRowContent';
 import type { CreatureTemplate, NpcStatBlock } from '@/types';
 import { parseChallengeRating } from '@/utils/rules/fifthEdition';
@@ -146,5 +146,27 @@ describe("a Library tab's sort", () => {
     const cr = (c: { cr: string | null }) => parseChallengeRating(c.cr);
     expect(names(sortLibrary(creatures, 'up', cr))).toEqual(['Rat', 'Bat', 'Wolf', 'Imp', 'Ogre', 'Sidekick']);
     expect(names(sortLibrary(creatures, 'down', cr))).toEqual(['Ogre', 'Imp', 'Wolf', 'Bat', 'Rat', 'Sidekick']);
+  });
+});
+
+describe('classSymbol', () => {
+  const generic = optionSymbol('class').src;
+  const SRD = ['Barbarian', 'Bard', 'Cleric', 'Druid', 'Fighter', 'Monk', 'Paladin', 'Ranger', 'Rogue', 'Sorcerer', 'Warlock', 'Wizard'];
+  it('gives each SRD class a symbol of its own by name, in any case', () => {
+    const srcs = SRD.map((name) => classSymbol({ name }).src);
+    expect(new Set(srcs).size).toBe(12);
+    SRD.forEach((name, i) => {
+      expect(classSymbol({ name: name.toUpperCase() }).src).toBe(srcs[i]);
+      expect(classSymbol({ name: ` ${name.toLowerCase()} `, icon: null }).src).toBe(srcs[i]);
+    });
+  });
+  it('keeps the generic symbol for an unknown name', () => {
+    for (const name of ['Artificer', 'Blood Hunter', '']) expect(classSymbol({ name }).src).toBe(generic);
+  });
+  it("prefers the row's own icon when it is a known key, and ignores an unknown one", () => {
+    expect(classSymbol({ name: 'Wizard', icon: 'axe' }).src).toBe(classSymbol({ name: 'Barbarian' }).src);
+    expect(classSymbol({ name: 'Artificer', icon: 'gear' }).src).not.toBe(generic);
+    expect(classSymbol({ name: 'Artificer', icon: 'nope' }).src).toBe(generic);
+    expect(classSymbol({ name: 'Wizard', icon: 'nope' }).src).toBe(classSymbol({ name: 'Wizard' }).src);
   });
 });

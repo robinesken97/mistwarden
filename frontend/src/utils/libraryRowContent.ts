@@ -193,6 +193,23 @@ export function featType(halfFeat: boolean): RowType {
   return halfFeat ? { label: 'Half-feat', color: '#e8a23a' } : { label: 'Feat', color: GREY };
 }
 
+/** The class symbols (assets/library-icons/class-<key>.svg), named for the picture; the keys an administrator may pick (backend validators/classes.ts). */
+export const CLASS_ICON_KEYS = ['axe', 'book', 'bow', 'dagger', 'fist', 'flame', 'gear', 'harp', 'hat', 'leaf', 'shield', 'sigil', 'swords', 'tentacles'] as const;
+export type ClassIconKey = (typeof CLASS_ICON_KEYS)[number];
+
+/** The twelve SRD classes' symbols, by name. */
+const SRD_CLASS_ICONS: Record<string, ClassIconKey> = {
+  barbarian: 'axe', bard: 'harp', cleric: 'sigil', druid: 'leaf', fighter: 'swords', monk: 'fist',
+  paladin: 'shield', ranger: 'bow', rogue: 'dagger', sorcerer: 'flame', warlock: 'tentacles', wizard: 'hat',
+};
+
+/** A class row's symbol: the icon its row names if it is a known one, else its SRD name's own, else the generic class symbol. */
+export function classSymbol(row: { name: string; icon?: string | null }): { src: string; ring: string } {
+  const generic = optionSymbol('class');
+  const key = row.icon && (CLASS_ICON_KEYS as readonly string[]).includes(row.icon) ? row.icon : SRD_CLASS_ICONS[row.name.trim().toLowerCase()];
+  return { ...generic, src: (key && ICON_URLS[`class-${key}`]) || generic.src };
+}
+
 /** An option's symbol, ringed in its kind's colour (a feat's in its type's). */
 export function optionSymbol(kind: OptionKind, halfFeat = false): { src: string; ring: string } {
   return { src: ICON_URLS[`option-${kind}`] ?? ICON_URLS.item, ring: kind === 'feat' ? featType(halfFeat).color : OPTION_RINGS[kind] };

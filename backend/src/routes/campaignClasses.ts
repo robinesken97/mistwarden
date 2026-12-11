@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-06.
 /**
  * A campaign's class library, read-only: the SRD's classes and subclasses,
- * the instance's own and the campaign's own, never another campaign's. The
+ * the instance's own and the campaign's own, never another campaign's (a book's class of an SRD class's name hides the SRD's, unless ?all=1 asks for both). The
  * list carries numbers and feature names only; one class is read with its
  * texts and its subclasses'. An imported row's texts reach the GM and an
  * administrator only, unless the GM lets the players read imported texts
@@ -29,10 +29,10 @@ router.get('/', campaignMember, async (req: AuthenticatedRequest, res: Response)
     const where = visibleFrom(req.params.campaignId);
     const order = [{ name: 'asc' as const }, { source: 'asc' as const }, { id: 'asc' as const }];
     const [classes, subclasses] = await Promise.all([
-      prisma.classTemplate.findMany({ where, select: LIST_SELECT, orderBy: order }),
+      prisma.classTemplate.findMany({ where, select: { ...LIST_SELECT, icon: true }, orderBy: order }),
       prisma.subclassTemplate.findMany({ where, select: { ...LIST_SELECT, className: true }, orderBy: order }),
     ]);
-    return res.json({ classes: preferBookRows(classes), subclasses: preferBookRows(subclasses) });
+    return res.json({ classes: req.query.all === '1' ? classes : preferBookRows(classes), subclasses: preferBookRows(subclasses) });
   } catch (error) {
     logger.error('Error listing classes:', error);
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to list classes' });

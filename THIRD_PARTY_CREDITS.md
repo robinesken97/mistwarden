@@ -94,10 +94,24 @@ A token with no picture is drawn as a symbol for its creature type or class. The
 
 ### Library symbols
 
-In the Library, a spell is drawn with a symbol for its school and an item with one for its kind (`spell.svg` and `item.svg` for any other), and an option of the Options tab (species, class, background, feat, condition) with its own, on the same disc as a token's symbol. They are from [game-icons.net](https://game-icons.net/) under the same licence (CC BY 3.0), downloaded and changed as the token symbols above (2026-12-05).
+In the Library, a spell is drawn with a symbol for its school and an item with one for its kind (`spell.svg` and `item.svg` for any other), and an option of the Options tab (species, class, background, feat, condition) with its own (a class has one of the `class-` symbols, named for the picture; `class-swords.svg` is `option-class.svg` again), on the same disc as a token's symbol. They are from [game-icons.net](https://game-icons.net/) under the same licence (CC BY 3.0), downloaded and changed as the token symbols above (2026-12-05).
 
 | File | Icon | Credit |
 |------|------|--------|
+| `frontend/src/assets/library-icons/class-axe.svg` | battle-axe | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/class-book.svg` | open-book | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/class-bow.svg` | bow-arrow | Icons by Delapouite from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/class-dagger.svg` | daggers | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/class-fist.svg` | fist | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/class-flame.svg` | fire-silhouette | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/class-gear.svg` | cog | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/class-hat.svg` | pointy-hat | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/class-leaf.svg` | oak-leaf | Icons by Delapouite from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/class-harp.svg` | harp | Icons by Delapouite from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/class-shield.svg` | templar-shield | Icons by Delapouite from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/class-sigil.svg` | holy-symbol | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/class-swords.svg` | crossed-swords | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/class-tentacles.svg` | tentacles-skull | Icons by Lorc from game-icons.net, CC BY 3.0 |
 | `frontend/src/assets/library-icons/spell-abjuration.svg` | magic-shield | Icons by Lorc from game-icons.net, CC BY 3.0 |
 | `frontend/src/assets/library-icons/spell-conjuration.svg` | magic-portal | Icons by Lorc from game-icons.net, CC BY 3.0 |
 | `frontend/src/assets/library-icons/spell-divination.svg` | crystal-ball | Icons by Lorc from game-icons.net, CC BY 3.0 |

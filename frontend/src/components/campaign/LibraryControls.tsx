@@ -110,7 +110,7 @@ export function LibrarySegments<T extends string>({ label, id, value, options, o
               aria-controls={libraryPanelId(id)}
               tabIndex={on ? 0 : -1}
               onClick={() => onChange(v)}
-              className={cn(SEGMENT_BUTTON, 'min-w-max flex-auto whitespace-nowrap px-1.5! text-[0.8125rem]!', on ? SEGMENT_ON : SEGMENT_OFF)}
+              className={cn(SEGMENT_BUTTON, 'min-w-max! shrink-0 flex-auto whitespace-nowrap px-1.5! text-[0.8125rem]!', on ? SEGMENT_ON : SEGMENT_OFF)}
             >
               {text}
             </button>

@@ -2218,6 +2218,15 @@
       ]
     },
     {
+      "method": "PATCH",
+      "path": "/api/classes/:classId/icon",
+      "handlers": [
+        "requireAuth",
+        "requireAdmin",
+        "<anonymous>"
+      ]
+    },
+    {
       "method": "DELETE",
       "path": "/api/classes/imported/:sourceTag",
       "handlers": [

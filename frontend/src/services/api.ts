@@ -1646,8 +1646,8 @@ class ApiClient {
   }
 
   /** A campaign's class library: numbers and feature names, no texts (backend routes/campaignClasses.ts). */
-  async listCampaignClasses(campaignId: string): Promise<{ classes: ClassListRow[]; subclasses: SubclassListRow[] }> {
-    const response = await this.client.get(`/api/campaigns/${campaignId}/classes`);
+  async listCampaignClasses(campaignId: string, all = false): Promise<{ classes: ClassListRow[]; subclasses: SubclassListRow[] }> {
+    const response = await this.client.get(`/api/campaigns/${campaignId}/classes`, all ? { params: { all: 1 } } : undefined);
     return response.data;
   }
 
@@ -1658,9 +1658,15 @@ class ApiClient {
   }
 
   /** A campaign's species, backgrounds and feats, with the texts this reader may read (Mistwarden, character builder). */
-  async listCampaignCharacterOptions(campaignId: string): Promise<CharacterOptions> {
-    const response = await this.client.get(`/api/campaigns/${campaignId}/character-options`);
+  /** With `all`, a name that is both an SRD row and a book's keeps both (the Options tab's Source filter). */
+  async listCampaignCharacterOptions(campaignId: string, all = false): Promise<CharacterOptions> {
+    const response = await this.client.get(`/api/campaigns/${campaignId}/character-options`, all ? { params: { all: 1 } } : undefined);
     return response.data;
+  }
+
+  /** An administrator's pick of a class's symbol; null clears it. */
+  async setClassIcon(classId: string, icon: string | null): Promise<void> {
+    await this.client.patch(`/api/classes/${classId}/icon`, { icon });
   }
 
   async getClassSeedStatus(): Promise<{ srdClasses: number; srdSubclasses: number; seedInProgress: boolean; canSeed: boolean }> {

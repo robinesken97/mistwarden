@@ -7,11 +7,10 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
 import { render } from '@testing-library/react';
 import { useLibraryColumns } from '../LibraryRow';
 import { CR_WORDS } from '@/utils/libraryRowContent';
+import css from '../../../index.css?raw';
 
 /** The CR column fixed at its width, the cell after it the rest (at least 6em). */
 const FIXED = '0 0 40px';
@@ -66,7 +65,6 @@ describe('useLibraryColumns', () => {
  * nothing out, so this pins the rules that do it (checked in the browser at 390 px).
  */
 describe('line 2 of a Library row (index.css)', () => {
-  const css = readFileSync(path.resolve(__dirname, '../../../index.css'), 'utf8');
   const rule = (selector: string) => css.slice(css.indexOf(selector), css.indexOf('}', css.indexOf(selector)));
 
   it('wraps its cells and clips the second line, so trailing columns drop', () => {

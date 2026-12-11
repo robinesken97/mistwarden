@@ -130,6 +130,45 @@ describe('POST /api/classes/seed', () => {
   });
 });
 
+describe('PATCH /api/classes/:classId/icon', () => {
+  let classId: string;
+  beforeAll(async () => {
+    classId = (await prisma.classTemplate.create({ data: { name: `Iconic ${run}`, progression: minimalProgression } })).id;
+  });
+
+  it('lets an administrator set and clear the icon, and members read it in the list and the detail', async () => {
+    const set = await admin.agent.patch(`/api/classes/${classId}/icon`).send({ icon: 'gear' });
+    expect(set.status).toBe(200);
+    const list = await player.agent.get(`/api/campaigns/${campaignId}/classes`);
+    expect(list.body.classes.find((c: { id: string }) => c.id === classId).icon).toBe('gear');
+    expect((await player.agent.get(`/api/campaigns/${campaignId}/classes/${classId}`)).body.icon).toBe('gear');
+    expect((await admin.agent.patch(`/api/classes/${classId}/icon`).send({ icon: null })).status).toBe(200);
+    expect((await prisma.classTemplate.findUniqueOrThrow({ where: { id: classId } })).icon).toBeNull();
+  });
+
+  it('refuses a user who is not an administrator, and an unknown key', async () => {
+    expect((await gm.agent.patch(`/api/classes/${classId}/icon`).send({ icon: 'axe' })).status).toBe(403);
+    expect((await request(app).patch(`/api/classes/${classId}/icon`).send({ icon: 'axe' })).status).toBe(401);
+    expect((await admin.agent.patch(`/api/classes/${classId}/icon`).send({ icon: 'not-an-icon' })).status).toBe(400);
+    expect((await admin.agent.patch(`/api/classes/${classId}/icon`).send({})).status).toBe(400);
+    expect((await prisma.classTemplate.findUniqueOrThrow({ where: { id: classId } })).icon).toBeNull();
+    expect((await admin.agent.patch(`/api/classes/${randomUUID()}/icon`).send({ icon: 'axe' })).status).toBe(404);
+  });
+});
+
+describe('a name stored as an SRD row and as a book’s', () => {
+  it('lists the book’s row alone, unless ?all=1 asks for both', async () => {
+    const [srd, book] = await Promise.all([
+      prisma.classTemplate.create({ data: { name: `Twin ${run}`, source: 'srd', progression: minimalProgression } }),
+      prisma.classTemplate.create({ data: { name: `Twin ${run}`, source: 'custom:book', progression: minimalProgression } }),
+    ]);
+    const ids = async (query: string) => (await player.agent.get(`/api/campaigns/${campaignId}/classes${query}`)).body.classes
+      .filter((c: { name: string }) => c.name === `Twin ${run}`).map((c: { id: string }) => c.id).sort();
+    expect(await ids('')).toEqual([book.id]);
+    expect(await ids('?all=1')).toEqual([srd.id, book.id].sort());
+  });
+});
+
 describe('GET /api/campaigns/:campaignId/classes', () => {
   let importedId: string;
   let otherCampaignClassId: string;

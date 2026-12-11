@@ -30,7 +30,7 @@ router.get('/', campaignMember, async (req: AuthenticatedRequest, res: Response)
       prisma.featTemplate.findMany(query),
       readsSpellText(req),
     ]);
-    const forReader = <T extends { name: string; source: string; description: string; featureTexts: unknown }>(rows: T[]) => preferBookRows(rows).map((r) => classRowForReader(r, readsText));
+    const forReader = <T extends { name: string; source: string; description: string; featureTexts: unknown }>(rows: T[]) => (req.query.all === '1' ? rows : preferBookRows(rows)).map((r) => classRowForReader(r, readsText));
     return res.json({ species: forReader(species), backgrounds: forReader(backgrounds), feats: forReader(feats) });
   } catch (error) {
     logger.error('Error listing character options:', error);
