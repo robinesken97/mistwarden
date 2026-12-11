@@ -1,6 +1,7 @@
 // Added for Mistwarden on 2026-12-11.
 /** Slice 2b through useSheetActions: concentration in its three modes, a cast's damage in the log line, a CON save after damage, charges, potions, Arcane Recovery. */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { useState } from 'react';
 import { act, renderHook } from '@testing-library/react';
 import type { Character } from '@/types';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
@@ -17,7 +18,7 @@ const sheet = (over: Partial<FifthEditionCharacterData> = {}): FifthEditionChara
   spellcasting: { slots: { '1': { total: 4, expended: 3 }, '2': { total: 3, expended: 2 }, '3': { total: 3, expended: 0 } } as never },
   classes: [{ name: 'Wizard', level: 3 }],
   featuresAndTraits: [{ name: 'Arcane Recovery', uses: { max: 1, used: 0, recharge: 'long' } }],
-  inventory: [{ name: 'Wand of Fire', charges: { max: 7, used: 2, recharge: 'dawn' }, useRoll: '1d4+1' }, { name: 'Potion of Healing', quantity: 2, consumable: true, useRoll: '2d4+2' }],
+  inventory: [{ name: 'Wand of Fire', charges: { max: 7, used: 2, recharge: 'dawn' }, useRoll: '1d4+1' }, { name: 'Potion of Healing', quantity: 2, consumable: true, useRoll: '2d4+2' }, { name: 'Elixir', quantity: 1, consumable: true, useRoll: '2d4+2', heals: true }],
   ...over,
 });
 const character = (data: FifthEditionCharacterData, extra: Partial<Character> = {}) => ({ id: 'c1', userId: 'u', campaignId: 'camp', updatedAt: 'v1', data, ...extra }) as unknown as Character;
@@ -40,11 +41,14 @@ function setup(opts: { data?: FifthEditionCharacterData; isGm?: boolean; campaig
   const logLine = vi.fn().mockResolvedValue(true);
   const rollTotal = vi.fn().mockResolvedValue(opts.total === undefined ? 12 : opts.total);
   const srv = server(opts.data ?? sheet());
-  const setCharacter = vi.fn();
-  const hook = renderHook(() => useSheetActions({
-    character: character(srv.data()), setCharacter, canEdit: true, isGm: opts.isGm ?? false, logLine, rollTotal, hitDiceBySave: opts.hitDiceBySave,
+  // The sheet's own state, as the page keeps it: a tap shows at once, so the hit points fall on this sheet before the save is back.
+  const hook = renderHook(() => {
+    const [held, setCharacter] = useState(() => character(srv.data()));
+    return Object.assign(useSheetActions({
+    character: held, setCharacter, canEdit: true, isGm: opts.isGm ?? false, logLine, rollTotal, hitDiceBySave: opts.hitDiceBySave,
     campaign: { id: 'camp', ...opts.campaign } as never,
-  }));
+  }), { set: setCharacter });
+  });
   return { hook, srv, logLine, rollTotal };
 }
 const flush = () => act(async () => { await new Promise((r) => setTimeout(r, 20)); });
@@ -205,5 +209,98 @@ describe('Arcane Recovery and effects', () => {
     act(() => hook.result.current.sheetProps.live!.endEffect(added[0].id));
     await flush();
     expect(srv.data().activeEffects).toEqual([]);
+  });
+});
+
+describe('hit points that fall while concentrating, from anywhere', () => {
+  const held = () => sheet({ concentration: fly, hp: { maximum: 20, current: 20, temporary: 0 } });
+  /** Another client's change arrives: the page reads the character again and sets it, as on `character.hp.updated`. */
+  const remote = (hook: ReturnType<typeof setup>['hook'], srv: ReturnType<typeof setup>['srv'], hp: NonNullable<FifthEditionCharacterData['hp']>) => {
+    act(() => hook.result.current.set((previous) => ({ ...previous, data: { ...srv.data(), hp } as never })));
+  };
+  it('shows the hint for the GM roster, with the damage dealt, and does not roll by itself even in auto', async () => {
+    const { hook, srv, rollTotal } = setup({ data: held(), campaign: { automation: { concentration: 'auto' } } });
+    remote(hook, srv, { maximum: 20, current: 6, temporary: 0 });
+    expect(hook.result.current.sheetProps.live!.concentrationCheck).toEqual({ dc: 10, damage: 14, spell: 'Fly' });
+    expect(rollTotal).not.toHaveBeenCalled();
+  });
+  it('counts temporary hit points that absorbed it, so the DC follows the damage dealt', () => {
+    const { hook, srv } = setup({ data: sheet({ concentration: fly, hp: { maximum: 40, current: 30, temporary: 10 } }) });
+    remote(hook, srv, { maximum: 40, current: 30, temporary: 0 });
+    expect(hook.result.current.sheetProps.live!.concentrationCheck?.damage).toBe(10);
+    remote(hook, srv, { maximum: 40, current: 4, temporary: 0 });
+    expect(hook.result.current.sheetProps.live!.concentrationCheck).toEqual({ dc: 13, damage: 26, spell: 'Fly' });
+  });
+  it('shows nothing for healing, a lowered maximum, no concentration, or manual', () => {
+    const a = setup({ data: held() });
+    remote(a.hook, a.srv, { maximum: 20, current: 20, temporary: 5 });
+    remote(a.hook, a.srv, { maximum: 12, current: 12, temporary: 5 });
+    expect(a.hook.result.current.sheetProps.live!.concentrationCheck).toBeNull();
+    const b = setup();
+    remote(b.hook, b.srv, { maximum: 20, current: 1, temporary: 0 });
+    expect(b.hook.result.current.sheetProps.live!.concentrationCheck).toBeNull();
+    const c = setup({ data: held(), campaign: { automation: { concentration: 'manual' } } });
+    remote(c.hook, c.srv, { maximum: 20, current: 1, temporary: 0 });
+    expect(c.hook.result.current.sheetProps.live!.concentrationCheck).toBeNull();
+  });
+  it('shows one hint for its own damage, which auto then rolls for itself', async () => {
+    const { hook, rollTotal } = setup({ data: held(), total: 17, campaign: { automation: { concentration: 'auto' } } });
+    act(() => hook.result.current.sheetProps.live!.hitPoints('damage', 8));
+    await flush();
+    expect(rollTotal).toHaveBeenCalledTimes(1);
+    expect(hook.result.current.sheetProps.live!.concentrationCheck).toEqual({ dc: 10, damage: 8, spell: 'Fly', result: { total: 17, passed: true } });
+  });
+});
+
+describe('by hand and healing items', () => {
+  it('concentrates by hand in any mode, replacing what was held', async () => {
+    for (const mode of ['auto', 'suggest', 'manual']) {
+      const { hook, srv } = setup({ data: sheet({ concentration: fly }), campaign: { automation: { concentration: mode } } });
+      act(() => hook.result.current.sheetProps.live!.concentrate({ spell: 'Haste' }));
+      await flush();
+      expect(srv.data().concentration?.spell).toBe('Haste');
+      expect(srv.data().concentration?.startedAt).toBeTruthy();
+    }
+  });
+  const hurt = () => sheet({ hp: { maximum: 20, current: 15, temporary: 0 }, inventory: [{ name: 'Elixir', quantity: 1, consumable: true, useRoll: '2d4+2', heals: true }, { name: 'Potion', quantity: 1, consumable: true, useRoll: '2d4+2' }] });
+  it('asks before healing: the roll waits for Heal, which adds it capped at the maximum', async () => {
+    const { hook, srv } = setup({ data: hurt(), total: 8 });
+    act(() => hook.result.current.sheetProps.live!.drinkItem(0, 'Elixir'));
+    await flush();
+    expect(hook.result.current.sheetProps.live!.pendingHeal).toEqual({ item: 'Elixir', amount: 8 });
+    expect(srv.data().hp?.current).toBe(15);
+    act(() => hook.result.current.sheetProps.live!.applyHeal());
+    await flush();
+    expect(srv.data().hp?.current).toBe(20);
+    expect(hook.result.current.sheetProps.live!.pendingHeal).toBeNull();
+  });
+  it('Dismiss leaves the hit points as they are', async () => {
+    const { hook, srv } = setup({ data: hurt(), total: 3 });
+    act(() => hook.result.current.sheetProps.live!.drinkItem(0, 'Elixir'));
+    await flush();
+    act(() => hook.result.current.sheetProps.live!.dismissHeal());
+    await flush();
+    expect(hook.result.current.sheetProps.live!.pendingHeal).toBeNull();
+    expect(srv.data().hp?.current).toBe(15);
+  });
+  it('heals at once when the campaign rule is automatic', async () => {
+    const { hook, srv } = setup({ data: hurt(), total: 3, campaign: { automation: { attackDamage: 'auto' } } });
+    act(() => hook.result.current.sheetProps.live!.drinkItem(0, 'Elixir'));
+    await flush();
+    expect(srv.data().hp?.current).toBe(18);
+    expect(hook.result.current.sheetProps.live!.pendingHeal).toBeNull();
+  });
+  it('heals nothing for an item not marked as healing, by name or kind', async () => {
+    const { hook, srv } = setup({ data: hurt(), total: 5, campaign: { automation: { attackDamage: 'auto' } } });
+    act(() => hook.result.current.sheetProps.live!.drinkItem(1, 'Potion'));
+    await flush();
+    expect(hook.result.current.sheetProps.live!.pendingHeal).toBeNull();
+    expect(srv.data().hp?.current).toBe(15);
+  });
+  it('offers nothing when the total is not known (a secret roll)', async () => {
+    const { hook } = setup({ data: hurt(), total: null });
+    act(() => hook.result.current.sheetProps.live!.drinkItem(0, 'Elixir'));
+    await flush();
+    expect(hook.result.current.sheetProps.live!.pendingHeal).toBeNull();
   });
 });

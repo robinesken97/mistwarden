@@ -3028,6 +3028,9 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
                     Attuned
                   </CheckChip>
                 )}
+                <CheckChip checked={item.heals || false} onChange={(e) => updateField(`inventory.${index}.heals`, e.target.checked)}>
+                  Heals when used
+                </CheckChip>
               </div>
               {campaignId && item.libraryItemId && (
                 <LinkedItem campaignId={campaignId} row={item} onApply={(lib) => updateField(`inventory.${index}`, appliedItem(item, lib))} />

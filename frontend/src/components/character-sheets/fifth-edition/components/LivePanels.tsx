@@ -11,7 +11,7 @@ import { Minus, Plus } from 'lucide-react';
 import { FIFTH_EDITION_CONDITIONS } from '@/utils/conditions';
 import { cn } from '@/utils/cn';
 import { CAP, SHEET_CHIP, SHEET_FIELD, SHEET_PILL, SHEET_PILL_OFF, SHEET_PILL_ON, TILE_LABEL } from '../sheetStyle';
-import type { ConcentrationCheck, SheetLive } from '../sheetLive';
+import type { ConcentrationCheck, PendingHeal, SheetLive } from '../sheetLive';
 
 /** A whole number typed into a field, or null for anything else. */
 export const wholeNumber = (text: string): number | null => (/^\s*\d{1,6}\s*$/.test(text) ? Number(text) : null);
@@ -125,6 +125,19 @@ export function ConcentrationHint({ check, live, holding }: { check: Concentrati
         {!result && live.rollConSave && <button type="button" className={cn(SHEET_CHIP, 'border-(--sheet-accent) bg-(--sheet-accent-bg) font-semibold')} onClick={live.rollConSave}><span className={CAP}>Roll CON save</span></button>}
         {result && !result.passed && holding && live.concentrationMode !== 'auto' && <button type="button" className={SHEET_CHIP} onClick={live.endConcentration}><span className={CAP}>End concentration</span></button>}
         <button type="button" className={SHEET_CHIP} onClick={live.dismissConcentrationCheck}><span className={CAP}>Dismiss</span></button>
+      </span>
+    </div>
+  );
+}
+
+/** A healing item's roll waiting to be added to the hit points: "Heal 8" adds it (never above the maximum), Dismiss leaves it. */
+export function HealHint({ heal, live }: { heal: PendingHeal; live: SheetLive }) {
+  return (
+    <div role="status" data-heal-hint className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-(--sheet-accent)/40 bg-(--sheet-accent-bg) px-3.5 py-3 text-sm text-ink">
+      <p className="min-w-0 flex-1 basis-60"><b className="font-semibold">{heal.item}</b> rolled <b className="font-semibold tabular-nums">{heal.amount}</b>.</p>
+      <span className="inline-grid grid-flow-col gap-2">
+        <button type="button" className={cn(SHEET_CHIP, 'border-(--sheet-accent) bg-(--sheet-accent-bg) font-semibold')} onClick={live.applyHeal}><span className={CAP}>Heal {heal.amount}</span></button>
+        <button type="button" className={SHEET_CHIP} onClick={live.dismissHeal}><span className={CAP}>Dismiss</span></button>
       </span>
     </div>
   );

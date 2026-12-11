@@ -203,6 +203,8 @@ export interface FifthEditionInventoryItem {
   useRoll?: string;
   /** Using it uses one up (utils/sheetMechanics.ts consumeItem). */
   consumable?: boolean;
+  /** What its `useRoll` rolls is healing: the sheet offers to add it to the hit points (the campaign's attack and damage rule decides whether it asks). */
+  heals?: boolean;
 }
 
 /** An item's charges: a feature's uses, plus the roll some items regain them by ("1d6+1"). */

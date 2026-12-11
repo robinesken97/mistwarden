@@ -42,3 +42,12 @@ describe('an item that requires attunement', () => {
     expect(await save()).toMatchObject({ attuned: false });
   });
 });
+
+describe('an item that heals', () => {
+  it('is marked with Heals when used, and the mark is saved with the roll it keeps', async () => {
+    const save = await openInventory({ name: 'Elixir', quantity: 1, weight: 0, useRoll: '2d4+2', consumable: true });
+    fireEvent.click(screen.getByLabelText('Heals when used'));
+
+    expect(await save()).toMatchObject({ heals: true, useRoll: '2d4+2', consumable: true });
+  });
+});

@@ -317,6 +317,12 @@ const SpellRow: React.FC<Row & RowContext> = ({ spell, linked, campaignId, live,
             <div className="flex items-center gap-2 @min-[40rem]:hidden"><CostPill castingTime={castingTime} /><Tags spell={spell} /></div>
           )}
           <SpellChips spell={spell} linked={linked} attackBonus={attackBonus} saveDC={saveDC} characterLevel={characterLevel} onRollAttack={onRollAttack} onRollDamage={onRollDamage} />
+          {/* By hand, in every rule mode: concentrate on the spell without casting it (a spell cast at another table, or the rule left to the player). */}
+          {live && spell.concentration && (
+            held?.spell === spell.name
+              ? <p className="text-ink-secondary">Concentrating on this spell.</p>
+              : <button type="button" className={SHEET_CHIP} aria-label={`Concentrate on ${spell.name}`} onClick={() => live.concentrate({ spell: spell.name, ...(spell.librarySpellId ? { librarySpellId: spell.librarySpellId } : {}), ...(duration ? { duration } : {}) })}><span className={CAP}>Concentrate</span></button>
+          )}
           {higher && <p className="text-ink-secondary">{higher}</p>}
           {spell.description && <p className="whitespace-pre-wrap">{spell.description}</p>}
           {linked && libraryChanged(spell, linked) && <LibraryChangedNotice name={spell.name} />}

@@ -21,7 +21,7 @@ import { SkillsList, SKILL_NAMES } from './components/SkillsList';
 import { AttacksList } from './components/AttacksList';
 import { InventoryList } from './components/InventoryList';
 import { ActiveEffects } from './components/ActiveEffects';
-import { HitPointPanel, ConditionsEditor, XpAward, ConcentrationHint } from './components/LivePanels';
+import { HitPointPanel, ConditionsEditor, XpAward, ConcentrationHint, HealHint } from './components/LivePanels';
 import type { SheetLive } from './sheetLive';
 import { SpellcastingBlock, SpellSlotStrip, spellCounts } from './components/SpellcastingBlock';
 import { FeatureUsesTracker } from './components/FeatureUses';
@@ -673,6 +673,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
       {renderTiles()}
       {renderAbilities()}
       {renderDeathSaves()}
+      {live?.pendingHeal && <div className="@container"><HealHint heal={live.pendingHeal} live={live} /></div>}
       {live?.concentrationCheck && <div className="@container"><ConcentrationHint check={live.concentrationCheck} live={live} holding={!!data.concentration} /></div>}
       {/* The slots strip sits beside the tabs from 46 rem, under them on a phone. */}
       <div className="@container">

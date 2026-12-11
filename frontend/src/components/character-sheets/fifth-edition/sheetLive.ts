@@ -25,6 +25,12 @@ export interface CastRequest {
   keepConcentration?: boolean;
 }
 
+/** The result of a healing item, before it is added to the hit points. */
+export interface PendingHeal {
+  item: string;
+  amount: number;
+}
+
 /** After damage while concentrating: the save that keeps it, and how it went once rolled. */
 export interface ConcentrationCheck {
   dc: number;
@@ -42,6 +48,12 @@ export interface SheetLive {
   slotsOnCast: SlotAutomation;
   /** The campaign's concentration rule: auto, suggest (the default) or manual. */
   concentrationMode: SlotAutomation;
+  /** Concentrates on a spell without casting it, by hand (any rule mode). */
+  concentrate: (spell: FifthEditionConcentration) => void;
+  /** A healing item was used and rolled: the hit points it would give, waiting for Heal or Dismiss. */
+  pendingHeal: PendingHeal | null;
+  applyHeal: () => void;
+  dismissHeal: () => void;
   /** Ends the concentration held. */
   endConcentration: () => void;
   /** Damage came in while concentrating: the save to make. Null when there is none to show. */

@@ -9,7 +9,7 @@ import { fifthEditionCharacter } from './fifthEditionFixture';
 
 const live = (over: Partial<SheetLive> = {}): SheetLive => ({
   hitPoints: vi.fn(), setMaxHitPoints: vi.fn(), toggleDeathSave: vi.fn(), markSlot: vi.fn(), cast: vi.fn(), slotsOnCast: 'auto',
-  concentrationMode: 'suggest', endConcentration: vi.fn(), concentrationCheck: null, dismissConcentrationCheck: vi.fn(), useItem: vi.fn(), addEffect: vi.fn(), endEffect: vi.fn(), recoverSlots: vi.fn(),
+  concentrationMode: 'suggest', concentrate: vi.fn(), pendingHeal: null, applyHeal: vi.fn(), dismissHeal: vi.fn(), endConcentration: vi.fn(), concentrationCheck: null, dismissConcentrationCheck: vi.fn(), useItem: vi.fn(), addEffect: vi.fn(), endEffect: vi.fn(), recoverSlots: vi.fn(),
   toggleItemStatus: vi.fn(), drinkItem: vi.fn(), changeCoins: vi.fn(), toggleCondition: vi.fn(), changeExhaustion: vi.fn(), ...over,
 });
 const slots = { '1': { total: 4, expended: 3 }, '2': { total: 3, expended: 2 }, '3': { total: 3, expended: 0 } };
@@ -192,5 +192,44 @@ describe('active effects', () => {
     unmount();
     render(<FifthEditionCharacterView character={wizard()} />);
     expect(document.querySelector('[data-active-effects]')).toBeNull();
+  });
+});
+
+describe('by hand', () => {
+  it('Concentrate in the detail sets concentration without a cast, in every mode', async () => {
+    for (const mode of ['auto', 'suggest', 'manual'] as const) {
+      const l = live({ concentrationMode: mode });
+      const { unmount } = render(<FifthEditionCharacterView character={wizard()} live={l} />);
+      await spellsTab();
+      await userEvent.click(screen.getByRole('button', { name: 'Details of Fly' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Concentrate on Fly' }));
+      expect(l.concentrate).toHaveBeenCalledWith({ spell: 'Fly' });
+      expect(l.cast).not.toHaveBeenCalled();
+      unmount();
+    }
+  });
+  it('says so instead when already concentrating on it, and offers nothing for a spell without concentration or to a reader', async () => {
+    const { unmount } = render(<FifthEditionCharacterView character={wizard({ concentration: { spell: 'Fly' } })} live={live()} />);
+    await spellsTab();
+    await userEvent.click(screen.getByRole('button', { name: 'Details of Fly' }));
+    expect(screen.queryByRole('button', { name: 'Concentrate on Fly' })).toBeNull();
+    expect(screen.getByText('Concentrating on this spell.')).toBeInTheDocument();
+    unmount();
+    render(<FifthEditionCharacterView character={wizard()} />);
+    await spellsTab();
+    await userEvent.click(screen.getByRole('button', { name: 'Details of Fly' }));
+    expect(screen.queryByRole('button', { name: /^Concentrate on/ })).toBeNull();
+  });
+});
+
+describe('healing item result', () => {
+  it('shows the roll with Heal n and Dismiss', async () => {
+    const l = live({ pendingHeal: { item: 'Potion of Healing', amount: 8 } });
+    render(<FifthEditionCharacterView character={wizard()} live={l} />);
+    expect(document.querySelector('[data-heal-hint]')).toHaveTextContent('Potion of Healing rolled 8');
+    await userEvent.click(screen.getByRole('button', { name: 'Heal 8' }));
+    expect(l.applyHeal).toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    expect(l.dismissHeal).toHaveBeenCalled();
   });
 });

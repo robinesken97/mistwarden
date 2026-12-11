@@ -12,7 +12,7 @@
  * `canSpendHitDice`); the server checks it again.
  */
 
-import { useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { api } from '@/services/api';
 import type { Campaign, Character, InspirationEffect } from '@/types';
 import type { Advancement } from '@/types/librarySources';
@@ -33,7 +33,7 @@ import {
   levelName, markSlot, nextLevelXp, recoverSlots, setMaxHitPoints, sheetAfterCast, slotsOnCastMode, spendHitDie as spendHitDieOnSheet, spendNamedItemCharge, startConcentration,
   toggleCondition, toggleDeathSave, toggleItemStatus, xpReachesNextLevel, type HandEffectUntil,
 } from '@/utils/sheetMechanics';
-import type { CastRequest, ConcentrationCheck, SheetLive } from '../character-sheets/fifth-edition/sheetLive';
+import type { CastRequest, ConcentrationCheck, PendingHeal, SheetLive } from '../character-sheets/fifth-edition/sheetLive';
 
 export interface SheetActionsOptions {
   character: Character;
@@ -119,11 +119,29 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   const slotsOnCast = slotsOnCastMode(campaign?.automation ?? character.campaign?.automation);
   const concentrationRule = concentrationMode(campaign?.automation ?? character.campaign?.automation);
   const [concentrationCheck, setConcentrationCheck] = useState<ConcentrationCheck | null>(null);
+  const [pendingHeal, setPendingHeal] = useState<PendingHeal | null>(null);
+  const attackDamageRule = (campaign?.automation ?? character.campaign?.automation)?.attackDamage ?? 'suggest';
+  /** The damage this sheet's own panel is applying (0 for none), so its drop in hit points is not read as someone else's, and an overkill counts in full. */
+  const ownDamage = useRef(0);
   const levelUpWaitingForGm = !isGm && requireLevelUpApproval && !character.levelUpApproved;
   // Leveling by XP: the owner may level up once the XP reach the next level; the GM at any time.
   const sheetNow = character.data as FifthEditionCharacterData;
   const levelUpWaitingForXp = advancement === 'xp' && !isGm && !xpReachesNextLevel(sheetNow);
   const nextXp = nextLevelXp(sheetNow.level);
+
+  // Hit points that fall while concentrating, whoever dealt the damage (this sheet's panel, the GM's roster, a second tab): the hint
+  // is worked out from the change, as the damage dealt (temporary hit points included). A lowered maximum is no damage.
+  const hpNow = sheetNow.hp;
+  const lastHp = useRef(hpNow);
+  useEffect(() => {
+    const before = lastHp.current;
+    lastHp.current = hpNow;
+    if (!canEdit || !before || !hpNow || before.maximum !== hpNow.maximum) return;
+    const total = (hp: typeof hpNow) => (hp.current ?? hp.maximum) + Math.max(0, hp.temporary ?? 0);
+    const lost = total(before) - total(hpNow);
+    if (lost > 0) damaged(ownDamage.current > 0 ? Math.max(lost, ownDamage.current) : lost, ownDamage.current > 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reads only the hit points
+  }, [hpNow?.current, hpNow?.temporary, hpNow?.maximum]);
 
   const keepOwner = (saved: Character) => setCharacter((previous) => ({ ...saved, user: saved.user ?? previous.user }));
   const reload = () => { void api.getCharacter(character.id).then(({ character: fresh }) => keepOwner(fresh)).catch(() => undefined); };
@@ -242,12 +260,13 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     if (!passed && concentrationRule === 'auto') await stopConcentrating();
     setConcentrationCheck({ ...check, result: { total, passed } });
   };
-  const damaged = (amount: number) => {
+  const damaged = (amount: number, own: boolean) => {
     const held = sheetNow.concentration;
     if (!held || concentrationRule === 'manual') return;
     const check: ConcentrationCheck = { dc: concentrationSaveDc(amount), damage: amount, spell: held.spell };
     setConcentrationCheck(check);
-    if (concentrationRule === 'auto' && rollTotal) void concentrationSave(check);
+    // Only the client that dealt the damage rolls it for itself: two open sheets of one character do not both roll.
+    if (concentrationRule === 'auto' && rollTotal && own) void concentrationSave(check);
   };
 
   // An item used: its charge spent (or the item used up), then its roll if it has one, then the line.
@@ -258,6 +277,11 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
       if (!done || !row) return;
       const expression = row.useRoll ?? null;
       const total = expression ? await rolled(expression, name) : null;
+      // A healing item adds its roll to the hit points: at once when the campaign's attack and damage rule is automatic, else on Heal.
+      if (row.heals && total !== null) {
+        if (attackDamageRule === 'auto') await move((sheet) => changeHitPoints(sheet, 'heal', total), 'The healing could not be saved.');
+        else setPendingHeal({ item: name, amount: total });
+      }
       await say(lineText(verb, name, charges !== null ? `${charges} of ${row.charges!.max} charges left` : null, expression ? rollText(expression, total) : null));
     });
   };
@@ -272,7 +296,10 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   });
 
   const live: SheetLive | undefined = canEdit ? {
-    hitPoints: (kind, amount) => void move((sheet) => changeHitPoints(sheet, kind, amount), 'The hit points could not be saved.').then((done) => { if (done && kind === 'damage') damaged(amount); }),
+    hitPoints: (kind, amount) => {
+      ownDamage.current = kind === 'damage' ? amount : 0;
+      void move((sheet) => changeHitPoints(sheet, kind, amount), 'The hit points could not be saved.').then(() => { ownDamage.current = 0; });
+    },
     setMaxHitPoints: (maximum) => void move((sheet) => setMaxHitPoints(sheet, maximum), 'The maximum could not be saved.'),
     toggleDeathSave: (kind, index) => void move((sheet) => toggleDeathSave(sheet, kind, index), 'The death save could not be saved.'),
     markSlot: (level, use) => void move((sheet) => markSlot(sheet, level, use), 'The spell slot could not be saved.'),
@@ -281,6 +308,13 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     concentrationMode: concentrationRule,
     endConcentration: () => void stopConcentrating(),
     concentrationCheck,
+    concentrate: (spell) => {
+      const at = new Date().toISOString();
+      void move((sheet) => startConcentration(sheet, { ...spell, startedAt: at }).sheet, 'The concentration could not be saved.').then((done) => { if (done) setConcentrationCheck(null); });
+    },
+    pendingHeal,
+    applyHeal: () => { const heal = pendingHeal; setPendingHeal(null); if (heal) void move((sheet) => changeHitPoints(sheet, 'heal', heal.amount), 'The healing could not be saved.'); },
+    dismissHeal: () => setPendingHeal(null),
     rollConSave: rollTotal && concentrationCheck ? () => void concentrationSave(concentrationCheck) : undefined,
     dismissConcentrationCheck: () => setConcentrationCheck(null),
     useItem: (index, name) => itemUsed(index, name, (sheet) => spendNamedItemCharge(sheet, index, name), 'uses'),
