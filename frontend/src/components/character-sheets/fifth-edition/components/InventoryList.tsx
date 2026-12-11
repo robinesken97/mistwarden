@@ -46,10 +46,10 @@ const pounds = (lb: number) => `${Math.round(lb * 10) / 10}`;
 const Coins: React.FC<{ currency: Currency }> = ({ currency }) => (
   <div className="mb-1.5 grid grid-cols-5 gap-2">
     {COINS.map(({ key, label, name, disc, tile }) => (
-      <div key={key} className={cn('flex min-h-18 min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl border border-ink/8 bg-ink/5 px-1 py-1.5', tile)}>
-        <span aria-hidden="true" className={cn('grid size-6 place-items-center rounded-full text-[10px] font-bold text-[#1c1c20] shadow-[inset_0_-2px_0_rgb(0_0_0/0.25)]', disc)}>{label}</span>
+      <div key={key} className={cn('flex h-18 min-w-0 flex-col items-center justify-center gap-[3px] rounded-xl border border-ink/8 bg-ink/5 px-1 py-1.5', tile)}>
+        <span aria-hidden="true" className={cn('grid size-6 place-items-center rounded-full text-[9.5px] font-bold text-[#1c1c20] shadow-[inset_0_-2px_0_rgb(0_0_0/0.25)]', disc)}>{label}</span>
         <b className="text-[17px] leading-none text-ink tabular-nums">{currency[key] ?? 0}</b>
-        <span className="text-xs text-ink-secondary">{name}</span>
+        <span className="text-[11.5px] leading-[1.15] text-ink-secondary">{name}</span>
       </div>
     ))}
   </div>

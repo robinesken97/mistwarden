@@ -15,7 +15,7 @@ import { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/compon
 const WARNING_ON = 'bg-warning/20 font-semibold text-warning-ink ring-1 ring-inset ring-warning/50 shadow-[0_1px_2px_rgb(0_0_0/0.25)]';
 
 /** A segment in the sheet's header: the house segment at the mockup's 12.5 px. */
-const SHEET_SEGMENT = SEGMENT_BUTTON.replace('text-sm', 'text-[12.5px]').replace('rounded-lg', 'rounded-[7px]');
+const SHEET_SEGMENT = SEGMENT_BUTTON.replace('text-sm', 'text-[12.5px]').replace('rounded-lg', 'rounded-[7px]').replace('min-h-8', 'min-h-7.5');
 
 interface RollModeControlProps {
   mode: RollMode;
@@ -36,7 +36,7 @@ export function RollModeControl({ mode, onChange, gameSystem, className = '', sh
   return (
     <div role="group" aria-labelledby={sheet ? undefined : labelId} aria-label={sheet ? 'Roll mode' : undefined} className={`flex flex-wrap items-center gap-x-2 gap-y-1 ${className}`}>
       {!sheet && <span id={labelId} className="text-xs text-warm-gray">Roll mode</span>}
-      <div className={sheet ? 'grid w-full grid-cols-3 gap-0.5 rounded-[10px] border border-ink/8 bg-ink/5 p-[3px]' : `inline-grid grid-flow-col auto-cols-fr ${SEGMENT_TRACK}`}>
+      <div className={sheet ? 'grid w-full grid-cols-3 rounded-[10px] border border-ink/8 bg-ink/5 p-[3px]' : `inline-grid grid-flow-col auto-cols-fr ${SEGMENT_TRACK}`}>
         {ROLL_MODES.map((option) => {
           const pressed = option === mode;
           const look = !pressed ? SEGMENT_OFF : option === 'normal' ? (sheet ? 'bg-(--sheet-fill) font-semibold text-(--sheet-on-fill)' : SEGMENT_ON) : WARNING_ON;

@@ -70,7 +70,7 @@ export function sheetAccentVariables(themeColor: string | undefined): CSSPropert
 // scale (index.css) grows them with the rest.
 
 /** A section's heading: small capitals in the accent over a thin accent rule. */
-export const SECTION_HEADING = 'mb-2 flex font-body items-baseline justify-between gap-3 border-b border-(--sheet-accent)/45 pb-1 text-[13px] font-semibold tracking-[.08em] text-(--sheet-accent) uppercase';
+export const SECTION_HEADING = 'mb-2 flex font-body items-baseline justify-between gap-3 border-b border-(--sheet-accent)/45 pb-1 text-[13px] leading-[1.2] font-semibold tracking-[.08em] text-(--sheet-accent) uppercase';
 /** What a heading says on its right, in plain text: "attuned 1 / 3 · 38 / 120 lb". */
 export const SECTION_NOTE = 'text-[12.5px] font-normal tracking-normal text-ink-secondary normal-case';
 /** A sheet button: 34 px with a mouse, 44 px on a touch screen. */
@@ -79,14 +79,14 @@ export const SHEET_CHIP = 'inline-flex min-h-8.5 items-center justify-center gap
  * A number tile: at least 96 px, as tall as the others in its row, its label,
  * value and note pinned to the top so the labels of a row share one line.
  */
-export const SHEET_TILE = 'flex min-h-24 min-w-0 flex-col items-center justify-start gap-0.5 rounded-xl bg-ink/5 px-1 pt-3 pb-2.5 text-center';
+export const SHEET_TILE = 'flex min-h-24 min-w-0 flex-col items-center justify-start gap-0.5 rounded-xl bg-ink/5 px-1.5 pt-3.5 pb-2.5 text-center';
 /** One line, whatever the tile's width: tracked tighter where tiles are narrow. */
-export const TILE_LABEL = 'text-xs leading-4 tracking-[.04em] whitespace-nowrap text-ink-secondary uppercase @min-[60rem]:tracking-[.08em]';
+export const TILE_LABEL = 'text-[11.5px] leading-[1.15] tracking-[.08em] whitespace-nowrap text-ink-secondary uppercase @max-[21rem]:tracking-[.04em] @min-[45rem]:tracking-[.04em] @min-[60rem]:tracking-[.08em]';
 /** Lining figures, so every tile's number sits on one baseline (the heading face's old-style figures did not). */
-export const TILE_VALUE = 'font-heading text-2xl leading-tight font-semibold text-ink lining-nums tabular-nums';
+export const TILE_VALUE = 'font-heading text-[26px] leading-[1.38] font-semibold text-ink lining-nums tabular-nums';
 export const TILE_NOTE = 'text-xs text-ink-secondary';
 /** One line of prose in a section. */
-export const SHEET_LINE = 'text-[15px] leading-normal text-ink';
+export const SHEET_LINE = 'text-[14.5px] leading-[1.55] text-ink';
 /** The name that opens a prose entry: bold italic. */
 export const ENTRY_NAME = 'font-bold text-ink italic';
 /** A label before its value in prose: "Languages Common, Elvish". */
@@ -101,8 +101,8 @@ export const ROW_SEPARATOR = 'hidden h-7 w-px justify-self-center bg-ink/15';
 /** A list row's expand button: 32 px with a mouse, 44 px on a touch screen (the row's `--chev` column is as wide). */
 export const ROW_EXPAND = 'grid size-8 pointer-coarse:size-11 place-items-center rounded-[10px] text-ink-secondary hover:bg-ink/10 focus-visible:outline-2 focus-visible:outline-(--sheet-accent)';
 /** A list row's name over its grey meta line, 6 px apart. */
-export const ROW_NAME = 'text-[15px] leading-tight font-semibold text-ink wrap-break-word';
-export const ROW_META = 'mt-1.5 text-[12.5px] leading-snug text-ink-secondary wrap-break-word';
+export const ROW_NAME = 'text-[14.5px] leading-[1.2] font-semibold text-ink wrap-break-word';
+export const ROW_META = 'mt-1.5 text-[12.5px] leading-[1.3] text-ink-secondary wrap-break-word';
 
 /**
  * Text set beside an icon, dot or pip, or a button's label: trimmed to its cap

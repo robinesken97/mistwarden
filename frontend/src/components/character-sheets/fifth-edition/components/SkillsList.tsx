@@ -8,7 +8,7 @@
  */
 
 import React from 'react';
-import { Dices } from 'lucide-react';
+import { Box } from 'lucide-react';
 import { rollTarget } from '../../useSheetRolls';
 import { PIP, PIP_ON, CAP } from '../sheetStyle';
 
@@ -80,11 +80,11 @@ const SkillRow: React.FC<{ name: string; skill: Skill; onRoll?: (expression: str
   const content = (
     <>
       <ProficiencyDot proficient={skill.proficient} expertise={skill.expertise} />
-      <span className={`wrap-break-word ${CAP} ${marked ? 'text-ink' : 'text-ink-secondary'}`}>
+      <span className={`wrap-break-word ${CAP} text-ink/90`}>
         {name}
         {marked && <span className="sr-only">{skill.expertise ? ' (expertise)' : ' (proficient)'}</span>}
       </span>
-      <Dices aria-hidden="true" className={`size-3.5 text-ink-muted ${onRoll ? '' : 'invisible'}`} />
+      <Box aria-hidden="true" className={`size-[13px] opacity-55 ${onRoll ? '' : 'invisible'}`} />
       <b className={`text-right font-semibold text-ink tabular-nums ${CAP}`}>{formatBonus(skill.bonus)}</b>
     </>
   );

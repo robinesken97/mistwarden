@@ -164,12 +164,15 @@ const SpellRow: React.FC<Row & { campaignId?: string | null }> = ({ spell, linke
   );
 };
 
-/** A slot: a diamond, filled in the accent while it is left, an outline once used. */
+/** A slot: the mockup's gem, filled in the accent with its facets while it is left, an outline once used. */
+const GEM_PATH = 'M7 1 13 5.5 7 15 1 5.5Z';
+const GEM_EDGE = 'stroke-[color-mix(in_srgb,var(--sheet-accent),white_35%)]';
 export function SlotGem({ left, slotMark = false }: { left: boolean; slotMark?: boolean }) {
   return (
-    <svg viewBox="0 0 14 16" aria-hidden="true" data-slot={slotMark ? (left ? 'left' : 'used') : undefined}
-      className={cn('h-4 w-3.5 shrink-0', left ? 'fill-(--sheet-accent) stroke-(--sheet-accent)' : 'fill-none stroke-ink/40')}>
-      <path d="M7 1.5 12.5 8 7 14.5 1.5 8Z" strokeWidth="1.5" strokeLinejoin="round" />
+    <svg viewBox="0 0 14 16" aria-hidden="true" data-slot={slotMark ? (left ? 'left' : 'used') : undefined} className="h-4.5 w-4 shrink-0">
+      <path d={GEM_PATH} strokeLinejoin="round"
+        className={left ? `fill-(--sheet-accent) ${GEM_EDGE}` : 'fill-none stroke-(--sheet-accent)/50'} strokeWidth={left ? 1 : 1.3} />
+      {left && <path d="M1 5.5H13M4.3 5.5 7 1 9.7 5.5 7 15 4.3 5.5Z" className="fill-none stroke-[#1c1c20]/35" strokeWidth="1" />}
     </svg>
   );
 }
@@ -183,7 +186,8 @@ function Slots({ slot }: { slot: SpellSlot }) {
   return (
     <span className="inline-flex flex-wrap items-center justify-end gap-1">
       {gems(total, left, true)}
-      <span className={cn(EX, 'ml-1.5 text-[12.5px] font-normal tracking-normal text-ink-secondary normal-case tabular-nums')}>{left} of {total} left</span>
+      {/* Not x-height trimmed: the gem's mass is in its upper half, and the line box puts the words where the mockup does, on the gem's. */}
+      <span className="ml-1.5 text-[12.5px] leading-[1.2] font-normal tracking-normal text-ink-secondary normal-case tabular-nums">{left} of {total} left</span>
     </span>
   );
 }
@@ -199,10 +203,10 @@ function slotLevels(spellcasting: Spellcasting) {
 /** A slot level's gem: its digit in a diamond, filled in the accent while a slot of it is left, an outline once none is. */
 function LevelGem({ level, left }: { level: number; left: boolean }) {
   return (
-    <svg viewBox="0 0 19 22" aria-hidden="true" className="h-5.5 w-4.75 shrink-0">
-      <path d="M9.5 1.5 17.5 11 9.5 20.5 1.5 11Z" strokeWidth="1.5" strokeLinejoin="round"
-        className={left ? 'fill-(--sheet-accent) stroke-(--sheet-accent)' : 'fill-none stroke-ink/40'} />
-      <text x="9.5" y="11" textAnchor="middle" dominantBaseline="central" fontSize="10" fontWeight="700"
+    <svg viewBox="0 0 14 16" aria-hidden="true" className="h-5.5 w-4.75 shrink-0">
+      <path d="M7 .8 13.2 5.4 7 15.2.8 5.4Z" strokeWidth=".9" strokeLinejoin="round"
+        className={left ? `fill-(--sheet-accent) ${GEM_EDGE}` : 'fill-none stroke-ink/40'} />
+      <text x="7" y="8" textAnchor="middle" dominantBaseline="central" fontSize="7.5" fontWeight="700"
         className={left ? 'fill-(--sheet-on-fill)' : 'fill-ink-secondary'}>{level}</text>
     </svg>
   );
@@ -235,7 +239,7 @@ export function SpellSlotStrip({ spellcasting }: { spellcasting: Spellcasting })
   );
 }
 
-const LEVEL_HEADING = 'mt-3 flex font-body min-h-10 flex-wrap items-center justify-between gap-x-3 border-b border-(--sheet-accent)/45 text-[13px] font-semibold tracking-[.06em] text-(--sheet-accent) uppercase';
+const LEVEL_HEADING = 'mt-3 flex font-body min-h-10 flex-wrap items-center justify-between gap-x-3 border-b border-(--sheet-accent)/45 text-[13px] leading-[1.2] font-semibold tracking-[.06em] text-(--sheet-accent) uppercase';
 
 const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | null)[] }> = ({ spellcasting, character, campaignId, linked }) => {
   const [filter, setFilter] = useState<Filter>('all');
@@ -282,7 +286,7 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
           </div>
         ))}
       </div>
-      <div role="group" aria-label="Filter spells" className={cn('grid grid-cols-3 gap-1 rounded-[10px] border border-ink/8 bg-ink/5 p-[3px]', filters.length > 3 ? '@min-[40rem]:grid-cols-6' : '')}>
+      <div role="group" aria-label="Filter spells" className={cn('grid grid-cols-3 gap-y-2 rounded-[10px] border border-ink/8 bg-ink/5 p-[3px]', filters.length > 3 ? '@min-[40rem]:grid-cols-6' : '')}>
         {filters.map(([value, label]) => (
           <button
             key={value}

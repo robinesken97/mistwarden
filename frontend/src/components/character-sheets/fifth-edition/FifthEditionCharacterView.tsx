@@ -13,7 +13,7 @@
 import Markdown from '@/components/common/Markdown';
 import '@/styles/note-markdown.css';
 import React, { useId, useState } from 'react';
-import { Dices, Minus, Plus } from 'lucide-react';
+import { Box, Minus, Plus } from 'lucide-react';
 import { hitDieExpression, hitDiceMaximum, spendRoll, canSpendHitDie } from '@/utils/hitDice';
 import { Character, type InspirationEffect } from '../../../types';
 import type { FifthEditionCharacterData } from '../../../types/game-systems';
@@ -116,6 +116,8 @@ const ABILITIES: Array<[string, string, keyof FifthEditionCharacterData['stats']
 ];
 
 const ROLLABLE = 'cursor-pointer select-none [-webkit-touch-callout:none] hover:bg-(--sheet-accent-bg) focus-visible:outline-2 focus-visible:outline-(--sheet-accent)';
+/** The portrait's place: 72 by 90 px on a phone, 96 by 120 from 40 rem. */
+const PORTRAIT = 'h-22.5 w-18 shrink-0 rounded-xl border border-(--sheet-accent)/50 @min-[40rem]:h-30 @min-[40rem]:w-24';
 const SMALL_BUTTON = 'inline-flex min-h-7 min-w-7 items-center justify-center rounded-lg border border-ink/20 px-2.5 text-[13px] font-medium text-ink hover:bg-(--sheet-accent-bg) disabled:cursor-not-allowed disabled:opacity-40 pointer-coarse:min-h-11 pointer-coarse:min-w-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)';
 
 /** "Wizard 6 (Evocation) / Fighter 1", from the class levels where the sheet keeps them, else its class line. */
@@ -192,9 +194,14 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
       <section data-sheet-header className="@container">
         <div className="flex flex-col gap-4 @min-[40rem]:flex-row @min-[40rem]:items-center @min-[40rem]:gap-5">
           <div className="flex min-w-0 flex-1 items-center gap-4 @min-[40rem]:gap-5">
-            {portrait && (
+            {/* The picture's place is kept without one: the initials on a plain tile, as in the mockup. */}
+            {portrait ? (
               <img src={portrait} alt={data.characterName || 'Character'}
-                className="h-30 w-24 shrink-0 rounded-xl border border-(--sheet-accent)/50 object-cover" />
+                className={cn(PORTRAIT, 'object-cover')} />
+            ) : (
+              <div aria-hidden="true" data-portrait-placeholder className={cn(PORTRAIT, 'grid place-items-center bg-ink/8 font-heading text-2xl text-ink-secondary')}>
+                {(data.characterName ?? '').split(/\s+/).filter(Boolean).slice(0, 2).map((word) => [...word][0].toUpperCase()).join('')}
+              </div>
             )}
             <div className="min-w-0 flex-1">
               <h2 className="font-heading text-[34px] leading-tight font-semibold wrap-break-word text-ink">
@@ -374,10 +381,10 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
   const renderDeathSaves = () => data.deathSaves && (
     <div className="@container">
       {/* A phone puts the label on a line of its own and the two counts side by side under it. */}
-      <section className="grid min-h-11 grid-cols-2 items-center justify-items-center gap-x-6 gap-y-3 rounded-xl bg-ink/5 px-4 py-3 @min-[34rem]:flex @min-[34rem]:justify-center">
+      <section className="grid min-h-11 grid-cols-2 items-center justify-items-center gap-x-6 gap-y-3.5 rounded-xl bg-ink/5 px-4 py-4 @min-[34rem]:flex @min-[34rem]:justify-center">
         <h3 className={cn(TILE_LABEL, CAP, 'col-span-2 font-body font-normal')}>Death Saves</h3>
         {([['Successes', data.deathSaves.successes, 'border-success bg-success'], ['Failures', data.deathSaves.failures, 'border-danger bg-danger']] as const).map(([label, count, on]) => (
-          <span key={label} className="flex items-center gap-1.5 text-[15px]">
+          <span key={label} className="flex items-center gap-1.5 text-[14.5px]">
             <span className={cn(LINE_LABEL, EX_LIFTED, 'mr-1')}>{label}</span>
             <span role="img" aria-label={`${count} of 3`} className="flex items-center gap-1.5">
               {[1, 2, 3].map((i) => <span key={i} data-death-save={i <= count ? 'marked' : 'empty'} className={cn(PIP, i <= count && on)} />)}
@@ -405,16 +412,17 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
             const saveName = worked ? `${fullName} Save ${formatModifier(worked.total)}${save?.proficient ? ' (proficient)' : ''}` : '';
             const ability = (
               <>
-                <b className="text-[13px] font-semibold tracking-[.08em] text-(--sheet-accent)" title={fullName}>{label}</b>
-                <span className="text-lg text-ink lining-nums tabular-nums">{stat.score} <span className="text-ink-secondary">({formatModifier(stat.modifier)})</span></span>
+                <b className="text-[13px] leading-[1.2] font-semibold tracking-[.08em] text-(--sheet-accent)" title={fullName}>{label}</b>
+                <span className="text-lg leading-[1.2] text-ink lining-nums tabular-nums">{stat.score} <span className="text-ink-secondary">({formatModifier(stat.modifier)})</span></span>
               </>
             );
-            const pill = cn('flex min-h-9 w-full items-center justify-center gap-1 rounded-[9px] border px-1 text-[13px] whitespace-nowrap tabular-nums pointer-coarse:min-h-11 @min-[34rem]:gap-1.5 @min-[34rem]:text-sm',
-              save?.proficient ? 'border-(--sheet-accent) font-semibold text-ink' : 'border-ink/15 text-ink-secondary');
+            const pill = cn('flex min-h-9 w-full items-center justify-center gap-1.5 rounded-[9px] border px-1 text-sm whitespace-nowrap tabular-nums pointer-coarse:min-h-11',
+              save?.proficient ? 'border-(--sheet-accent) font-semibold text-ink' : 'border-ink/15 text-ink/85');
             const saveContent = worked && (
               <>
                 <span aria-hidden="true" className={cn(PIP, save?.proficient && 'bg-(--sheet-accent)')} />
-                {onRoll && <Dices aria-hidden="true" className="size-3 shrink-0 opacity-70 @min-[34rem]:size-3.5" />}
+                {/* A cube, not the dice mark: its ink is centred on the glyph box, so it sits on the pip's and the words' line. The phone leaves it out. */}
+                {onRoll && <Box aria-hidden="true" className="hidden size-[13px] shrink-0 opacity-55 @min-[34rem]:block" />}
                 <span className={EX}>Save {formatModifier(worked.total)}</span>
               </>
             );
@@ -441,7 +449,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
         </div>
       </div>
       {onRoll && (
-        <p className="mt-2.5 text-center text-[12.5px] text-ink-secondary">Click to roll · right-click or long-press: advantage, disadvantage</p>
+        <p className="mt-2.5 text-center text-[12.5px] text-ink-secondary">Click to roll · right-click or long-press: advantage, disadvantage, breakdown</p>
       )}
     </div>
   );
@@ -498,7 +506,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
                   // A feature with uses: its text, then its pips.
                   <div key={idx}>
                     {/* The text's first paragraph runs on from the name, as in a stat block. */}
-                    <div className={cn(SHEET_LINE, 'prose-notes [&>p:first-of-type]:inline')}>
+                    <div className={cn(SHEET_LINE, 'prose-notes text-[14.5px]! [&>p:first-of-type]:inline')}>
                       <span className={ENTRY_NAME}>{feature.name}{feature.description ? '. ' : ''}</span>
                       {feature.description && <Markdown>{feature.description}</Markdown>}
                     </div>

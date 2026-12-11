@@ -58,7 +58,7 @@ const DamageChip: React.FC<{ label: string; roll: string; purpose: string; onRol
   );
 };
 
-const AttackEntry: React.FC<{ attack: Attack; onRollAttack?: AttacksListProps['onRollAttack']; onRollDamage?: AttacksListProps['onRollDamage'] }> = ({ attack, onRollAttack, onRollDamage }) => {
+const AttackEntry: React.FC<{ attack: Attack; fromItem: boolean; onRollAttack?: AttacksListProps['onRollAttack']; onRollDamage?: AttacksListProps['onRollDamage'] }> = ({ attack, fromItem, onRollAttack, onRollDamage }) => {
   const expression = `1d20${formatBonus(attack.attackBonus)}`;
   const purpose = attackPurpose(attack.name);
   const extras = (attack.additionalDamage ?? []).filter((entry) => entry.damageRoll?.trim());
@@ -67,7 +67,7 @@ const AttackEntry: React.FC<{ attack: Attack; onRollAttack?: AttacksListProps['o
   return (
     <div className="mb-2.5">
       <p className={SHEET_LINE}>
-        <span className={ENTRY_NAME}>{attack.name}.</span>{' '}
+        <span className={ENTRY_NAME}>{attack.name}{fromItem && <span className="text-xs font-medium text-ink-secondary not-italic"> (equipped item)</span>}.</span>{' '}
         <i>{attackKind(attack)}</i> {formatBonus(attack.attackBonus)} to hit{reach}
         {attack.damageRoll && <> <i>Hit:</i> {attack.damageRoll}{attack.damageType ? ` ${attack.damageType}` : ''} damage.</>}
         {properties.length > 0 && <> <span className="text-ink-secondary">{properties.join(', ')}.</span></>}
@@ -111,7 +111,7 @@ export const AttacksList: React.FC<AttacksListProps> = ({ attacks, inventory, on
         <h3 className={SECTION_HEADING}>Actions</h3>
         {list.length === 0 && <p className="mb-2.5 text-ink-muted">No attacks recorded</p>}
         {list.map((attack, index) => (
-          <AttackEntry key={index} attack={attack} onRollAttack={onRollAttack} onRollDamage={onRollDamage} />
+          <AttackEntry key={index} attack={attack} fromItem={(inventory ?? []).some((item) => item.equipped && item.name.trim().toLowerCase() === attack.name.trim().toLowerCase())} onRollAttack={onRollAttack} onRollDamage={onRollDamage} />
         ))}
         <p className={SHEET_LINE}><span className={ENTRY_NAME}>Dash, Disengage, Dodge, Help, Hide, Ready, Search, Use an Object.</span></p>
       </section>
