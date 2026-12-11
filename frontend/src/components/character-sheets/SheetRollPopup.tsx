@@ -17,7 +17,7 @@
  *   hold it and no panel divider can take a press on it.
  */
 
-import { useEffect, useLayoutEffect, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useLayoutEffect, useState, type KeyboardEvent } from 'react';
 import { Dices } from 'lucide-react';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import FloatingLayer from '@/components/ui/FloatingLayer';
@@ -31,6 +31,8 @@ export interface SheetRollPopupProps {
   /** The test as a Normal roll, `1d20+5`. */
   expression: string;
   purpose: string;
+  /** How the bonus is made up, shown under the heading. */
+  breakdown?: string;
   gameSystem: string | null;
   onRoll: (expression: string, purpose: string) => void;
   /** Offers "Advantage (use Inspiration)": rolls with advantage, given the roll to make (Mistwarden, 2026-12-07). */
@@ -55,8 +57,9 @@ export function placeRollPopup(at: RollPoint, size: Size, screen: Size): { left:
   return { left: along(at.clientX, size.width, screen.width), top: along(at.clientY, size.height, screen.height) };
 }
 
-export function SheetRollPopup({ at, expression, purpose, gameSystem, onRoll, onInspiredAdvantage, onClose }: SheetRollPopupProps) {
+export function SheetRollPopup({ at, expression, purpose, breakdown, gameSystem, onRoll, onInspiredAdvantage, onClose }: SheetRollPopupProps) {
   const ref = useFocusTrap(true, onClose);
+  const breakdownId = useId();
   const [place, setPlace] = useState<{ left: number; top: number } | null>(null);
   const labels = getModeLabels(gameSystem);
 
@@ -100,6 +103,7 @@ export function SheetRollPopup({ at, expression, purpose, gameSystem, onRoll, on
         ref={ref}
         role="menu"
         aria-label={purpose}
+        aria-describedby={breakdown ? breakdownId : undefined}
         onKeyDown={moveFocus}
         className="fixed z-60 min-w-45 max-w-[calc(100vw-1rem)] bg-paper border border-ink/10 rounded-lg shadow-xl overflow-hidden"
         style={{ left: place?.left ?? at.clientX, top: place?.top ?? at.clientY, visibility: place ? 'visible' : 'hidden' }}
@@ -107,6 +111,11 @@ export function SheetRollPopup({ at, expression, purpose, gameSystem, onRoll, on
         <div aria-hidden="true" className="px-3 py-2 bg-accent text-accent-text text-xs font-semibold truncate">
           {purpose}
         </div>
+        {breakdown && (
+          <div id={breakdownId} className="px-3 py-1.5 border-b border-ink/10 text-sm text-ink tabular-nums">
+            {breakdown}
+          </div>
+        )}
         {[...ROLL_MODES, ...(onInspiredAdvantage ? ['inspired' as const] : [])].map((mode) => {
           const roll = applyRollMode(expression, purpose, mode === 'inspired' ? 'advantage' : mode, gameSystem);
           return (

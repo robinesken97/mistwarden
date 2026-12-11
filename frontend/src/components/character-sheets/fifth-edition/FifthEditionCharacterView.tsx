@@ -51,16 +51,17 @@ import { SpellcastingBlock } from './components/SpellcastingBlock';
 import { FeatureUsesTracker } from './components/FeatureUses';
 import type { RestKind } from '@/utils/featureUses';
 import {
-  passiveScore,
+  passiveBreakdown,
   hasSpellcasting,
   exhaustionLevel,
   exhaustionEffects,
   readCustomSkills,
   fifthEditionCustomSkillBonus,
-  fifthEditionSkillBonus,
-  fifthEditionSaveBonus,
+  fifthEditionSaveBreakdown,
+  fifthEditionSkillBreakdown,
 } from '../../../utils/rules/fifthEdition';
-import { fifthEditionInitiativeAdvantage, fifthEditionInitiativeModifier } from '../../../utils/rules/initiative';
+import { fifthEditionInitiativeAdvantage, fifthEditionInitiativeBreakdown } from '../../../utils/rules/initiative';
+import { breakdownText } from '@/utils/breakdownText';
 import { collectSheetFeatures } from '../../../utils/featureEntries';
 import { readProficiencyGroups } from '../../../utils/proficiencies';
 import { SheetTabs, sheetTabPanel, type SheetTab } from '../SheetTabs';
@@ -162,8 +163,8 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
 
   // The six numbers under the name. Darkvision only when the character has it,
   // as most have none.
-  const coreNumbers = (): Array<{ label: string; icon?: LucideIcon; value: React.ReactNode; note?: React.ReactNode }> => {
-    const tiles: Array<{ label: string; icon?: LucideIcon; value: React.ReactNode; note?: React.ReactNode }> = [];
+  const coreNumbers = (): Array<{ label: string; icon?: LucideIcon; value: React.ReactNode; note?: React.ReactNode; breakdown?: string }> => {
+    const tiles: Array<{ label: string; icon?: LucideIcon; value: React.ReactNode; note?: React.ReactNode; breakdown?: string }> = [];
     if (data.armorClass !== undefined) tiles.push({ label: 'Armor Class', icon: Shield, value: data.armorClass });
     if (data.hp) {
       tiles.push({
@@ -180,10 +181,12 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
       // rolled; the advantage note follows the rule the roll uses, so a level
       // of exhaustion or the poisoned condition that cancels it shows.
       const advantage = fifthEditionInitiativeAdvantage(data);
+      const initiative = fifthEditionInitiativeBreakdown(data);
       tiles.push({
         label: 'Initiative',
         icon: Zap,
-        value: formatModifier(fifthEditionInitiativeModifier(data)),
+        value: formatModifier(initiative.total),
+        breakdown: breakdownText(initiative),
         note: advantage === 'advantage' ? 'With advantage' : advantage === 'cancelled' ? 'Advantage cancelled' : undefined,
       });
     }
@@ -302,7 +305,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
             )}
             <div className={`mt-3.5 grid grid-cols-6 gap-2.5 ${portrait ? '' : `@min-[37rem]:[&>*]:col-span-1 ${ROW_OF[tiles.length]}`}`}>
               {tiles.map((tile, index) => (
-                <div key={tile.label} className={`${tileSpan(index)} min-h-16 rounded-[10px] bg-soft-cream px-1 py-1.5 text-center`}>
+                <div key={tile.label} title={tile.breakdown} className={`${tileSpan(index)} min-h-16 rounded-[10px] bg-soft-cream px-1 py-1.5 text-center`}>
                   <div className="flex items-center justify-center gap-1 text-xs uppercase tracking-[.06em] text-ink-secondary">{tile.icon && <tile.icon className={LABEL_ICON} aria-hidden="true" />}<span className="truncate">{tile.label}</span></div>
                   <div className="font-heading text-[22px] leading-[1.2] font-semibold text-ink">{tile.value}</div>
                   {tile.note && <div className="text-xs text-ink-secondary">{tile.note}</div>}
@@ -346,7 +349,8 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
   const renderOverviewTab = () => {
     const proficiencies = readProficiencyGroups(data);
     const features = collectSheetFeatures(data);
-    const passive = passiveScore(fifthEditionSkillBonus(data, 'perception') + (data.passivePerceptionBonus ?? 0));
+    const passiveWorked = passiveBreakdown(fifthEditionSkillBreakdown(data, 'perception'), data.passivePerceptionBonus ?? 0);
+    const passive = passiveWorked.total;
     const darkvision = data.darkvisionFeet ?? 0;
     const exhaustion = exhaustionLevel(data.exhaustionLevel);
     const conditions = data.conditions ?? [];
@@ -371,7 +375,8 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
                       const save = data.savingThrows![key] as FifthEditionSavingThrow;
                       // Worked out from the scores plus the other bonus, as the
                       // dice roll it, so a stored total gone stale is not shown.
-                      const bonus = fifthEditionSaveBonus(data, key);
+                      const worked = fifthEditionSaveBreakdown(data, key);
+                      const bonus = worked.total;
                       const expr = bonus >= 0 ? `1d20+${bonus}` : `1d20${bonus}`;
                       const name = key.charAt(0).toUpperCase() + key.slice(1);
                       const purpose = `${name} Save`;
@@ -391,7 +396,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
                           type="button"
                           className={`${tile} ${ROLLABLE}`}
                           onClick={() => rollTest(expr, purpose)}
-                          {...rollTarget(expr, purpose, character.gameSystem)}
+                          {...rollTarget(expr, purpose, character.gameSystem, breakdownText(worked))}
                         >
                           {content}
                         </button>
@@ -404,7 +409,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
               )}
               <p>
                 <strong className={SHEET_LABEL}>Senses</strong>{' '}
-                {darkvision > 0 && `darkvision ${darkvision} ft., `}passive Perception {passive}
+                {darkvision > 0 && `darkvision ${darkvision} ft., `}<span title={breakdownText(passiveWorked, 'score')}>passive Perception {passive}</span>
               </p>
               {proficiencies.languages.trim() && (
                 <p><strong className={SHEET_LABEL}>Languages</strong> {proficiencies.languages}</p>
@@ -447,7 +452,10 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
                 // Each total worked out as the dice roll it: from the scores,
                 // plus the skill's other bonus.
                 skills={Object.fromEntries(
-                  Object.entries(data.skills).map(([key, skill]) => [key, { ...skill, bonus: fifthEditionSkillBonus(data, key) }])
+                  Object.entries(data.skills).map(([key, skill]) => {
+                    const worked = fifthEditionSkillBreakdown(data, key);
+                    return [key, { ...skill, bonus: worked.total, breakdown: breakdownText(worked) }];
+                  })
                 ) as typeof data.skills}
                 // Derived here too: the bonus follows the character's ability
                 // scores and level rather than being stored and going stale.

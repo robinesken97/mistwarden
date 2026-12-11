@@ -30,7 +30,7 @@
  *                 There is NO initiative roll. See the note on HORROR_D100.
  */
 
-import { abilityModifier, exhaustionLevel, formatModifier } from './fifthEdition';
+import { abilityModifier, breakdown, exhaustionLevel, formatModifier, type Breakdown } from './fifthEdition';
 import { fantasyD20PerceptionTotal, fantasyD20SkillTotal } from './fantasyD20';
 import { normaliseGameSystem } from '../../legacy/gameSystemAliases';
 
@@ -107,7 +107,15 @@ function d20With(modifier: number, advantage = false): InitiativeResolution {
  * cannot skew the roll.
  */
 export function fifthEditionInitiativeModifier(data: unknown): number {
-  return fifthEditionDexModifier(data) + fifthEditionEffectiveInitiativeBonus(data);
+  return fifthEditionInitiativeBreakdown(data).total;
+}
+
+/** The initiative modifier with its terms: Dexterity and the other bonus. */
+export function fifthEditionInitiativeBreakdown(data: unknown): Breakdown {
+  return breakdown([
+    { label: 'Dexterity', amount: fifthEditionDexModifier(data) },
+    { label: 'Other', amount: fifthEditionEffectiveInitiativeBonus(data) },
+  ]);
 }
 
 /**

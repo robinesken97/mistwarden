@@ -47,6 +47,14 @@ describe('on a 5E sheet', () => {
     expect(menu()).toBeNull();
   });
 
+  it('shows how the bonus is made up under the heading, as the menu\'s description', () => {
+    render(<FifthEditionCharacterView character={fifthEditionCharacter()} onRoll={vi.fn()} />);
+    fireEvent.contextMenu(screen.getByText('Stealth'), at(40, 40));
+
+    const roll = screen.getByRole('menu', { name: 'Stealth Check' });
+    expect(roll).toHaveAccessibleDescription(/^Dexterity [+-]\d+.* = [+-]\d+$/);
+  });
+
   it('rolls Normal as the stat is, with nothing added to its purpose', () => {
     const onRoll = vi.fn();
     render(<FifthEditionCharacterView character={fifthEditionCharacter()} onRoll={onRoll} />);

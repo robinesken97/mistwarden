@@ -329,6 +329,58 @@ export function passiveScore(totalBonus: number): number {
   return PASSIVE_BASE + totalBonus;
 }
 
+/** A passive score from a check's breakdown: 10 plus its terms, plus any extra (a passive-only bonus). */
+export function passiveBreakdown(check: Breakdown, extra = 0): Breakdown {
+  return breakdown([{ label: 'Base', amount: PASSIVE_BASE }, ...check.terms, { label: 'Other', amount: Number.isFinite(extra) ? extra : 0 }]);
+}
+
+// ---------------------------------------------------------------------------
+// Breakdowns
+// ---------------------------------------------------------------------------
+
+/** One part of a computed value: where it comes from and what it adds. */
+export interface BreakdownTerm {
+  label: string;
+  amount: number;
+}
+
+/**
+ * A computed value with the terms that make it up, so the sheet can show how
+ * a number was reached. The total is always the sum of the terms.
+ */
+export interface Breakdown {
+  total: number;
+  terms: BreakdownTerm[];
+}
+
+/** Sum of terms; non-finite amounts count as 0. */
+function sum(terms: readonly BreakdownTerm[]): number {
+  return terms.reduce((total, term) => total + (Number.isFinite(term.amount) ? term.amount : 0), 0);
+}
+
+/**
+ * A breakdown of the given terms. "Other" terms of 0 are dropped, since they
+ * only say that nothing was added; every other term stays, a 0 included.
+ * Same-label "Other" terms are merged.
+ */
+export function breakdown(terms: readonly BreakdownTerm[]): Breakdown {
+  const kept: BreakdownTerm[] = [];
+  for (const term of terms) {
+    const amount = Number.isFinite(term.amount) ? term.amount : 0;
+    const same = term.label === 'Other' ? kept.find((k) => k.label === 'Other') : undefined;
+    if (same) same.amount += amount;
+    else kept.push({ label: term.label, amount });
+  }
+  const shown = kept.filter((term) => !(term.label === 'Other' && term.amount === 0));
+  return { total: sum(kept), terms: shown };
+}
+
+/** "dexterity" or "dex" → "Dexterity"; anything else as it is. */
+function abilityName(ability: string): string {
+  const key = ability.slice(0, 3).toLowerCase();
+  return (ABILITY_LABELS as Record<string, string>)[key] ?? ability;
+}
+
 // ---------------------------------------------------------------------------
 // Bounds
 // ---------------------------------------------------------------------------
@@ -418,12 +470,16 @@ function otherBonus(data: unknown, field: string): number {
  * Perception.
  */
 export function fifthEditionSpellSaveDC(data: unknown): number {
-  return (
-    SPELL_SAVE_DC_BASE +
-    sheetProficiencyBonus(data) +
-    spellcastingAbilityModifier(data) +
-    otherBonus(data, 'spellSaveDCOtherBonus')
-  );
+  return fifthEditionSpellSaveDCBreakdown(data).total;
+}
+
+/** The spell save DC with its terms. */
+export function fifthEditionSpellSaveDCBreakdown(data: unknown): Breakdown {
+  return breakdown([
+    { label: 'Base', amount: SPELL_SAVE_DC_BASE },
+    ...spellcastingTerms(data),
+    { label: 'Other', amount: otherBonus(data, 'spellSaveDCOtherBonus') },
+  ]);
 }
 
 /**
@@ -434,11 +490,22 @@ export function fifthEditionSpellSaveDC(data: unknown): number {
  * and not the other — a Wand of the War Mage adds to attack rolls alone.
  */
 export function fifthEditionSpellAttackBonus(data: unknown): number {
-  return (
-    sheetProficiencyBonus(data) +
-    spellcastingAbilityModifier(data) +
-    otherBonus(data, 'spellAttackOtherBonus')
-  );
+  return fifthEditionSpellAttackBreakdown(data).total;
+}
+
+/** The spell attack bonus with its terms. */
+export function fifthEditionSpellAttackBreakdown(data: unknown): Breakdown {
+  return breakdown([...spellcastingTerms(data), { label: 'Other', amount: otherBonus(data, 'spellAttackOtherBonus') }]);
+}
+
+/** Proficiency and the spellcasting ability, named after the ability the sheet gives. */
+function spellcastingTerms(data: unknown): BreakdownTerm[] {
+  const spellcasting = (data as Record<string, unknown> | null | undefined)?.spellcasting as Record<string, unknown> | undefined;
+  const key = spellcastingAbilityKey(spellcasting?.ability);
+  return [
+    { label: 'Proficiency', amount: sheetProficiencyBonus(data) },
+    { label: key ? abilityName(key) : 'Spellcasting ability', amount: spellcastingAbilityModifier(data) },
+  ];
 }
 
 /** The 8 every spell save DC starts from. */
@@ -702,11 +769,17 @@ function wholeNumber(value: unknown): number | null {
  * Rules, the rogue's Expertise: "your proficiency bonus is doubled").
  */
 export function fifthEditionDerivedSkillBonus(data: unknown, skillKey: string): number {
+  return sum(derivedSkillTerms(data, skillKey));
+}
+
+function derivedSkillTerms(data: unknown, skillKey: string): BreakdownTerm[] {
   const ability = fifthEditionSkillAbility(skillKey);
-  const abilityMod = ability ? sheetAbilityModifier(data, ability) : 0;
   const entry = sheetEntry(data, 'skills', skillKey);
   const level = entry?.expertise === true ? 'expertise' : entry?.proficient === true ? 'proficient' : 'none';
-  return derivedBonus(abilityMod, sheetProficiencyBonus(data), level);
+  return [
+    { label: ability ? abilityName(ability) : 'Ability', amount: ability ? sheetAbilityModifier(data, ability) : 0 },
+    ...proficiencyTerms(data, level),
+  ];
 }
 
 /**
@@ -715,9 +788,19 @@ export function fifthEditionDerivedSkillBonus(data: unknown, skillKey: string): 
  * don't multiply your proficiency bonus for attack rolls or saving throws").
  */
 export function fifthEditionDerivedSaveBonus(data: unknown, ability: string): number {
-  const entry = sheetEntry(data, 'savingThrows', ability);
-  const proficient = entry?.proficient === true;
-  return derivedBonus(sheetAbilityModifier(data, ability), sheetProficiencyBonus(data), proficient ? 'proficient' : 'none');
+  return sum(derivedSaveTerms(data, ability));
+}
+
+function derivedSaveTerms(data: unknown, ability: string): BreakdownTerm[] {
+  const proficient = sheetEntry(data, 'savingThrows', ability)?.proficient === true;
+  return [{ label: abilityName(ability), amount: sheetAbilityModifier(data, ability) }, ...proficiencyTerms(data, proficient ? 'proficient' : 'none')];
+}
+
+/** The proficiency term: none, the bonus once, or twice as expertise. */
+function proficiencyTerms(data: unknown, level: Exclude<ProficiencyLevel, 'custom'>): BreakdownTerm[] {
+  if (level === 'none') return [];
+  const bonus = sheetProficiencyBonus(data) * PROFICIENCY_MULTIPLIER[level];
+  return [{ label: level === 'expertise' ? 'Expertise' : 'Proficiency', amount: bonus }];
 }
 
 /**
@@ -729,18 +812,31 @@ export function fifthEditionDerivedSaveBonus(data: unknown, ability: string): nu
  * other bonus. The same arrangement as initiative.
  */
 export function fifthEditionSkillBonus(data: unknown, skillKey: string): number {
-  return otherOrStoredTotal(sheetEntry(data, 'skills', skillKey), fifthEditionDerivedSkillBonus(data, skillKey));
+  return fifthEditionSkillBreakdown(data, skillKey).total;
+}
+
+/** A skill's total with its terms. */
+export function fifthEditionSkillBreakdown(data: unknown, skillKey: string): Breakdown {
+  return otherOrStoredTotal(sheetEntry(data, 'skills', skillKey), derivedSkillTerms(data, skillKey));
 }
 
 /** A saving throw's total, read the same way as a skill's. */
 export function fifthEditionSaveBonus(data: unknown, ability: string): number {
-  return otherOrStoredTotal(sheetEntry(data, 'savingThrows', ability), fifthEditionDerivedSaveBonus(data, ability));
+  return fifthEditionSaveBreakdown(data, ability).total;
 }
 
-function otherOrStoredTotal(entry: Record<string, unknown> | undefined, derived: number): number {
+/** A saving throw's total with its terms. */
+export function fifthEditionSaveBreakdown(data: unknown, ability: string): Breakdown {
+  return otherOrStoredTotal(sheetEntry(data, 'savingThrows', ability), derivedSaveTerms(data, ability));
+}
+
+/** The derived terms plus the other bonus; a stored total from an older sheet shows as the difference. */
+function otherOrStoredTotal(entry: Record<string, unknown> | undefined, terms: BreakdownTerm[]): Breakdown {
+  const derived = sum(terms);
   const other = wholeNumber(entry?.otherBonus);
-  if (other !== null) return derived + other;
-  return wholeNumber(entry?.bonus) ?? derived;
+  if (other !== null) return breakdown([...terms, { label: 'Other', amount: other }]);
+  const stored = wholeNumber(entry?.bonus);
+  return breakdown(stored === null ? terms : [...terms, { label: 'Other', amount: stored - derived }]);
 }
 
 /**
