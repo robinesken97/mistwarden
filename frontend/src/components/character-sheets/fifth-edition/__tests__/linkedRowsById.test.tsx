@@ -11,7 +11,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import type { ItemSummary } from '@/types/items';
 import type { SpellSummary } from '@/types/spells';
-import { useLinkedItems, useLinkedSpells } from '../components/LibraryLink';
+import { InstanceLibraryContext, useLinkedItems, useLinkedSpells } from '../components/LibraryLink';
 
 const api = vi.hoisted(() => ({
   listCampaignItems: vi.fn(),
@@ -71,5 +71,32 @@ describe('linked rows missing from the campaign list', () => {
     render(<Spells />, { wrapper: wrap });
     await waitFor(() => expect(screen.getByText('Frost Needle, none')).toBeInTheDocument());
     expect(api.getCampaignSpell).not.toHaveBeenCalled();
+  });
+});
+
+describe('a sheet without a campaign', () => {
+  function Instance({ on }: { on: boolean }) {
+    const spells = useLinkedSpells(null, [{ librarySpellId: 'frost' }, { librarySpellId: 'gone' }]).linked;
+    const items = useLinkedItems(null, [{ name: 'Lamp', libraryItemId: 'lamp' }]).linked;
+    return <p>{`${on ? 'instance' : 'plain'}: ${spells.map((x) => x?.name ?? 'none').join(', ')} / ${items.map((x) => x?.name ?? 'none').join(', ')}`}</p>;
+  }
+
+  it('asks nothing of the library unless its page reads the instance library', async () => {
+    render(<Instance on={false} />, { wrapper: wrap });
+    await waitFor(() => expect(screen.getByText('plain: none, none / none')).toBeInTheDocument());
+    expect(api.listCampaignSpells).not.toHaveBeenCalled();
+    expect(api.listCampaignItems).not.toHaveBeenCalled();
+  });
+
+  it('reads the instance lists and rows by id where its page says so, and gives none for a row that is gone', async () => {
+    api.listCampaignSpells.mockResolvedValue([spell]);
+    api.listCampaignItems.mockResolvedValue([]);
+    api.getCampaignItem.mockResolvedValue({ id: 'lamp', name: 'Moth Lamp' });
+    api.getCampaignSpell.mockRejectedValue(notFound);
+    render(<InstanceLibraryContext.Provider value><Instance on /></InstanceLibraryContext.Provider>, { wrapper: wrap });
+    await waitFor(() => expect(screen.getByText('instance: Frost Needle, none / Moth Lamp')).toBeInTheDocument());
+    expect(api.listCampaignSpells).toHaveBeenCalledWith(null);
+    expect(api.getCampaignItem).toHaveBeenCalledWith(null, 'lamp');
+    expect(api.getCampaignSpell).toHaveBeenCalledWith(null, 'gone');
   });
 });

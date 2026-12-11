@@ -33,12 +33,12 @@ function server(initial: FifthEditionCharacterData) {
   return { data: () => stored.data as FifthEditionCharacterData, bump: (data: FifthEditionCharacterData) => { stored = { ...stored, data }; version += 1; } };
 }
 
-function setup(opts: { data?: FifthEditionCharacterData; isGm?: boolean; campaign?: Record<string, unknown> } = {}) {
+function setup(opts: { data?: FifthEditionCharacterData; isGm?: boolean; campaign?: Record<string, unknown>; hitDiceBySave?: boolean } = {}) {
   const logLine = vi.fn().mockResolvedValue(true);
   const srv = server(opts.data ?? sheet());
   const setCharacter = vi.fn();
   const hook = renderHook(() => useSheetActions({
-    character: character(srv.data()), setCharacter, canEdit: true, isGm: opts.isGm ?? false, logLine,
+    character: character(srv.data()), setCharacter, canEdit: true, isGm: opts.isGm ?? false, logLine, hitDiceBySave: opts.hitDiceBySave,
     campaign: { id: 'camp', ...opts.campaign } as never,
   }));
   return { hook, srv, logLine };
@@ -158,5 +158,27 @@ describe('leveling by XP', () => {
   it('gives only the GM the XP award', () => {
     expect(setup({ isGm: true }).hook.result.current.sheetProps.live!.awardXp).toBeTypeOf('function');
     expect(setup({ isGm: false }).hook.result.current.sheetProps.live!.awardXp).toBeUndefined();
+  });
+});
+
+describe('spending a hit die by a saved change (the play page)', () => {
+  const pools = () => sheet({ hitDice: [{ class: 'Wizard', die: 'd6', maximum: 3, remaining: 1 }] });
+
+  it('takes one die from the sheet as stored now, and refuses when none is left', async () => {
+    const { hook, srv } = setup({ data: pools(), hitDiceBySave: true });
+    act(() => hook.result.current.sheetProps.onSpendHitDie!(0));
+    await flush();
+    expect(srv.data().hitDice?.[0].remaining).toBe(0);
+    act(() => hook.result.current.sheetProps.onSpendHitDie!(0));
+    await flush();
+    expect(srv.data().hitDice?.[0].remaining).toBe(0);
+    expect(mocks.updateCharacter).toHaveBeenCalledTimes(1);
+  });
+
+  it('is the table\'s socket emit otherwise', () => {
+    const spend = vi.fn();
+    const hook = renderHook(() => useSheetActions({ character: character(pools()), setCharacter: vi.fn(), canEdit: true, isGm: false, spendHitDie: spend }));
+    hook.result.current.sheetProps.onSpendHitDie!(0);
+    expect(spend).toHaveBeenCalledWith(0);
   });
 });

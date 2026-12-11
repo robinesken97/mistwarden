@@ -75,10 +75,13 @@ const WebSocketContext = createContext<WebSocketContextState | undefined>(
 
 interface WebSocketProviderProps {
   children: ReactNode;
+  /** The campaign to join, for a page whose own route id is not one (the play page); the route's id otherwise. */
+  campaignId?: string;
 }
 
-export function WebSocketProvider({ children }: WebSocketProviderProps) {
-  const { id: campaignId } = useParams<{ id: string }>();
+export function WebSocketProvider({ children, campaignId: given }: WebSocketProviderProps) {
+  const { id: routeId } = useParams<{ id: string }>();
+  const campaignId = given ?? routeId;
 
   const [status, setStatus] = useState<ConnectionStatus>('disconnected');
   const [error, setError] = useState<string | null>(null);

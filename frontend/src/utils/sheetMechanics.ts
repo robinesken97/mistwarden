@@ -254,3 +254,11 @@ export function awardXp(sheet: Sheet, amount: number): Sheet {
   if (!Number.isInteger(amount) || amount < 1) throw new Error('Award a whole number of XP, 1 or more.');
   return { ...sheet, experiencePoints: (sheet.experiencePoints ?? 0) + amount };
 }
+
+/** One hit die of the pool at `index` spent; throws when there is none left, as the server's `character.hitdice.spend` refuses it. */
+export function spendHitDie(sheet: Sheet, index: number): Sheet {
+  const pool = sheet.hitDice?.[index];
+  if (!pool) throw new Error('No hit dice pool at that position.');
+  if (!(typeof pool.remaining === 'number' && pool.remaining > 0)) throw new Error('No hit dice remaining to spend.');
+  return { ...sheet, hitDice: sheet.hitDice!.map((entry, at) => (at === index ? { ...entry, remaining: pool.remaining - 1 } : entry)) };
+}

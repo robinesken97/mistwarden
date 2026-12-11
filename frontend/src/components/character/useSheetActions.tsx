@@ -26,7 +26,7 @@ import { setFeatureUsed, takeRest, type RestKind } from '@/utils/featureUses';
 import { adjustInspiration } from '@/utils/inspiration';
 import {
   awardXp, castText, changeCoins, changeExhaustion, changeHitPoints, consumeNamedItem, markSlot, nextLevelXp, setMaxHitPoints,
-  sheetAfterCast, slotsOnCastMode, toggleCondition, toggleDeathSave, toggleItemStatus, xpReachesNextLevel,
+  sheetAfterCast, slotsOnCastMode, spendHitDie as spendHitDieOnSheet, toggleCondition, toggleDeathSave, toggleItemStatus, xpReachesNextLevel,
 } from '@/utils/sheetMechanics';
 import type { CastRequest, SheetLive } from '../character-sheets/fifth-edition/sheetLive';
 
@@ -41,6 +41,8 @@ export interface SheetActionsOptions {
   isGm: boolean;
   /** Spends a hit die at the table (the server's `hitDice.spend`); omitted where the sheet cannot roll. */
   spendHitDie?: (index: number) => void;
+  /** Spends a hit die as a saved change to the sheet instead (the play page); wins over `spendHitDie`. */
+  hitDiceBySave?: boolean;
   /** Says a line in the table chat, never as a roll (a cast); true when it was posted. Omitted where the sheet cannot say it. */
   logLine?: (text: string) => Promise<boolean>;
   /** Told of each version of the character a change saved. */
@@ -88,7 +90,7 @@ const saveProblem = (error: unknown, fallback: string) =>
   apiErrorStatus(error) === 409 ? 'The character kept changing meanwhile, so this change was not saved. Try again.'
     : apiErrorMessage(error) ?? (error instanceof Error ? error.message : fallback);
 
-export function useSheetActions({ character, setCharacter, campaign, canEdit, isGm, spendHitDie, logLine, onCharacterChanged }: SheetActionsOptions): SheetActions {
+export function useSheetActions({ character, setCharacter, campaign, canEdit, isGm, spendHitDie, hitDiceBySave, logLine, onCharacterChanged }: SheetActionsOptions): SheetActions {
   // Mistwarden, 2026-12-06: the level-up assistant and undoing the last level-up.
   const [showLevelUp, setShowLevelUp] = useState(false);
   const [undoOpen, setUndoOpen] = useState(false);
@@ -211,7 +213,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   const sheetProps: SheetActionProps = {
     rollMode,
     onRollModeChange: setRollMode,
-    onSpendHitDie: spendHitDie,
+    onSpendHitDie: hitDiceBySave && canEdit ? (index) => void move((sheet) => spendHitDieOnSheet(sheet, index), 'The hit die could not be saved.') : spendHitDie,
     // The level-up assistant reads the campaign's class library: for the owner and the GM of a character in a campaign.
     onLevelUp: canEdit && character.campaignId ? () => setShowLevelUp(true) : undefined,
     levelUpDisabled: levelUpWaitingForGm || levelUpWaitingForXp,

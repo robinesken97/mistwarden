@@ -7,7 +7,7 @@ import { cn } from '@/utils/cn';
 import { rollKindLabel, rollMode, displayExpression, critText, KIND_WORD, type RollKind } from '@/utils/rollKinds';
 
 // Whole class names, so Tailwind finds them. Initiative, hit die and custom keep the neutral edge.
-const KIND_INK: Partial<Record<RollKind, { edge: string; text: string }>> = {
+export const KIND_INK: Partial<Record<RollKind, { edge: string; text: string }>> = {
   attack: { edge: 'border-l-warning-ink', text: 'text-warning-ink' },
   save: { edge: 'border-l-info-ink', text: 'text-info-ink' },
   damage: { edge: 'border-l-damage-ink', text: 'text-damage-ink' },

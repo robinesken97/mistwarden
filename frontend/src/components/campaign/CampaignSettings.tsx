@@ -64,6 +64,14 @@ const ROLE_CHOICES = [CampaignRole.PLAYER, CampaignRole.SPECTATOR] as const sati
 /** The picker's value as a role it offers. */
 const roleChoice = (value: string): AssignableCampaignRole | undefined => ROLE_CHOICES.find((role) => role === value);
 
+/** On a phone the tabs fill equal columns of a six-column grid, every row flush: 1 to 3 in one row, 4 as 2 and 2, 5 as 3 and 2. */
+function tabSpan(count: number, index: number): string {
+  if (count === 1) return 'col-span-6 md:col-span-1';
+  if (count === 2) return 'col-span-3 md:col-span-1';
+  if (count === 4 || (count === 5 && index >= 3)) return 'col-span-3 md:col-span-1';
+  return 'col-span-2 md:col-span-1';
+}
+
 export default function CampaignSettings({ onClose, onDeleted }: CampaignSettingsProps) {
   const { campaign, refreshCampaign, userRole } = useCampaign();
 
@@ -406,15 +414,16 @@ export default function CampaignSettings({ onClose, onDeleted }: CampaignSetting
           </button>
         </header>
 
-        <nav aria-label="Settings sections" className={cn('flex flex-wrap gap-1.5 border-b border-ink/10 py-2.5 xl:py-3', pagePad)}>
-          {tabs.map((t) => (
+        <nav aria-label="Settings sections" className={cn('grid grid-cols-6 gap-1.5 border-b border-ink/10 py-2.5 md:flex md:flex-wrap xl:py-3', pagePad)}>
+          {tabs.map((t, i) => (
             <button
               key={t.id}
               type="button"
               aria-pressed={tab === t.id}
               onClick={() => setActiveTab(t.id)}
               className={cn(
-                'inline-flex h-11 shrink-0 items-center rounded-[10px] px-3.5 text-[15px] md:px-4 focus-visible:outline-2 focus-visible:outline-brand',
+                'inline-flex h-11 shrink-0 items-center justify-center whitespace-nowrap rounded-[10px] px-2 text-[15px] md:justify-start md:px-4 focus-visible:outline-2 focus-visible:outline-brand',
+                tabSpan(tabs.length, i),
                 tab === t.id ? 'bg-brand/16 font-semibold text-ink ring-1 ring-inset ring-brand/55' : 'text-ink-secondary hover:bg-ink/5',
               )}
             >
