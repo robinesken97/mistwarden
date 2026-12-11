@@ -209,7 +209,7 @@ export default function ImportBookDialog({ open, onClose, onImported }: { open: 
                         aria-label={`Import ${KIND_LABELS[t.kind].toLowerCase()}`}
                         className="w-20 justify-start!"
                       >
-                        <span className="flex-1 text-center">{off.includes(t.kind) ? 'Off' : 'On'}</span>
+                        {off.includes(t.kind) ? 'Off' : 'On'}
                       </CheckChip>
                     )}
                   </li>

@@ -265,7 +265,7 @@ export default function AdminLibraryTab() {
           <div className="mt-3">
             <div className={ROW44}>
               <span>Administrators</span>
-              <CheckChip checked disabled readOnly className={PILL}><span className="flex-1 text-center">Always</span></CheckChip>
+              <CheckChip checked disabled readOnly className={PILL}>Always</CheckChip>
             </div>
             <div className={ROW44}>
               <span>Other accounts</span>
@@ -275,12 +275,12 @@ export default function AdminLibraryTab() {
                 onChange={(e) => void setTexts(e.target.checked)}
                 className={PILL}
               >
-                <span className="flex-1 text-center">May read</span>
+                May read
               </CheckChip>
             </div>
             <div className={ROW44}>
               <span>Players in a campaign</span>
-              <CheckChip checked={false} disabled readOnly className={PILL}><span className="flex-1 text-center">Per campaign</span></CheckChip>
+              <CheckChip checked={false} disabled readOnly className={PILL}>Per campaign</CheckChip>
             </div>
           </div>
         </section>
