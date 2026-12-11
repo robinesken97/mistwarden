@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { rollForTotal } from '../useTableRoll';
 import type { DiceRolledEvent } from '@/types';
 
@@ -25,6 +25,26 @@ describe('rollForTotal', () => {
   it('returns null when the roll was not made', async () => {
     const socket = fakeSocket();
     expect(await rollForTotal(socket as never, (async () => false) as never, { expression: '1d4' })).toBeNull();
+    expect(socket.handlers.size).toBe(0);
+  });
+
+  afterEach(() => vi.useRealTimers());
+
+  it('gives up with null after the wait when the result never comes, and lets the listener go', async () => {
+    vi.useFakeTimers();
+    const socket = fakeSocket();
+    const answer = vi.fn(async (_: unknown, onMade?: (id: string) => void) => { onMade?.('r-lost'); return true; });
+    const total = rollForTotal(socket as never, answer as never, { expression: '9d6' });
+    await vi.advanceTimersByTimeAsync(2999);
+    expect(socket.handlers.size).toBe(1);
+    await vi.advanceTimersByTimeAsync(2);
+    expect(await total).toBeNull();
+    expect(socket.handlers.size).toBe(0);
+  });
+  it('returns null and lets the listener go when the roll itself throws', async () => {
+    const socket = fakeSocket();
+    const answer = vi.fn(async () => { throw new Error('Not connected'); });
+    expect(await rollForTotal(socket as never, answer as never, { expression: '1d4' })).toBeNull();
     expect(socket.handlers.size).toBe(0);
   });
 });

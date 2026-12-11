@@ -111,7 +111,7 @@ export function XpAward({ live, onClose }: { live: SheetLive; onClose: () => voi
 export function ConcentrationHint({ check, live, holding }: { check: ConcentrationCheck; live: SheetLive; /** The sheet still concentrates (a failed save has not ended it). */ holding: boolean }) {
   const { result } = check;
   return (
-    <div role="status" data-concentration-hint className="@container flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-(--sheet-accent)/40 bg-(--sheet-accent-bg) px-3.5 py-3 text-sm text-ink">
+    <div role="status" data-concentration-hint className="@container flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-(--sheet-accent)/40 bg-surface-light px-3.5 py-3 text-sm text-ink shadow-lg">
       <p className="min-w-0 flex-1 basis-60">
         <b className="font-semibold">{check.damage} damage</b> while concentrating on <b className="font-semibold italic">{check.spell}</b>.{' '}
         {result
@@ -133,7 +133,7 @@ export function ConcentrationHint({ check, live, holding }: { check: Concentrati
 /** A healing item's roll waiting to be added to the hit points: "Heal 8" adds it (never above the maximum), Dismiss leaves it. */
 export function HealHint({ heal, live }: { heal: PendingHeal; live: SheetLive }) {
   return (
-    <div role="status" data-heal-hint className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-(--sheet-accent)/40 bg-(--sheet-accent-bg) px-3.5 py-3 text-sm text-ink">
+    <div role="status" data-heal-hint className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-(--sheet-accent)/40 bg-surface-light px-3.5 py-3 text-sm text-ink shadow-lg">
       <p className="min-w-0 flex-1 basis-60"><b className="font-semibold">{heal.item}</b> rolled <b className="font-semibold tabular-nums">{heal.amount}</b>.</p>
       <span className="inline-grid grid-flow-col gap-2">
         <button type="button" className={cn(SHEET_CHIP, 'border-(--sheet-accent) bg-(--sheet-accent-bg) font-semibold')} onClick={live.applyHeal}><span className={CAP}>Heal {heal.amount}</span></button>

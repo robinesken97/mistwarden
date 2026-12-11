@@ -61,6 +61,8 @@ export interface SheetLive {
   /** Rolls the Constitution save of the check; absent where the sheet cannot roll. */
   rollConSave?: () => void;
   dismissConcentrationCheck: () => void;
+  /** An item's charges set by hand to `used` spent, no roll and no line: a mistaken Use undone, or one counted that was not tapped. */
+  setCharges: (index: number, name: string, used: number) => void;
   /** Spends one of an item's charges and rolls its `useRoll`, if it has one. */
   useItem: (index: number, name: string) => void;
   /** Effects by hand: added with a name and what ends it, ended by id. */

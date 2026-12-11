@@ -273,6 +273,15 @@ export function chargesLine(row: Pick<FifthEditionInventoryItem, 'charges'>): st
   return uses ? `${uses.max - uses.used} / ${uses.max} charges` : null;
 }
 
+/** The item's charges set to `used` spent (0 to its maximum), by hand; the row checked as `toggleItemStatus` checks it. Throws for an item without charges. */
+export function setItemCharges(sheet: Sheet, index: number, name: string, used: number): Sheet {
+  const row = itemNamed(sheet, index, name);
+  const uses = readFeatureUses(row.charges);
+  if (!uses || !row.charges) throw new Error(`${row.name} has no charges.`);
+  if (!Number.isInteger(used)) throw new Error('Charges spent is a whole number.');
+  return withItem(sheet, index, { ...row, charges: { ...row.charges, used: Math.min(uses.max, Math.max(0, used)) } });
+}
+
 /** One charge of the item at `index` spent, the row checked as `toggleItemStatus` checks it. */
 export function spendNamedItemCharge(sheet: Sheet, index: number, name: string): Sheet {
   itemNamed(sheet, index, name);

@@ -30,7 +30,7 @@ import { randomId } from '@/utils/uuid';
 import { lineText, rollText } from '@/utils/logLine';
 import {
   addEffect, awardXp, castText, changeCoins, changeExhaustion, changeHitPoints, concentrationMode, concentrationSaveDc, consumeNamedItem, endConcentration, endEffect,
-  levelName, markSlot, nextLevelXp, recoverSlots, setMaxHitPoints, sheetAfterCast, slotsOnCastMode, spendHitDie as spendHitDieOnSheet, spendNamedItemCharge, startConcentration,
+  levelName, markSlot, nextLevelXp, recoverSlots, setMaxHitPoints, sheetAfterCast, slotsOnCastMode, spendHitDie as spendHitDieOnSheet, setItemCharges, spendNamedItemCharge, startConcentration,
   toggleCondition, toggleDeathSave, toggleItemStatus, xpReachesNextLevel, type HandEffectUntil,
 } from '@/utils/sheetMechanics';
 import type { CastRequest, ConcentrationCheck, PendingHeal, SheetLive } from '../character-sheets/fifth-edition/sheetLive';
@@ -52,6 +52,8 @@ export interface SheetActionsOptions {
   logLine?: (text: string) => Promise<boolean>;
   /** Rolls at the table (or the page's own log) and gives the total; null when it was not made or not heard. Omitted where the sheet cannot roll. */
   rollTotal?: (expression: string, purpose: string) => Promise<number | null>;
+  /** This client is the character's owner's: the one that rolls a concentration save by itself in auto mode (a GM who can roll for the character leaves it to the owner). */
+  ownsCharacter?: boolean;
   /** Told of each version of the character a change saved. */
   onCharacterChanged?: (character: Character) => void;
 }
@@ -97,7 +99,7 @@ const saveProblem = (error: unknown, fallback: string) =>
   apiErrorStatus(error) === 409 ? 'The character kept changing meanwhile, so this change was not saved. Try again.'
     : apiErrorMessage(error) ?? (error instanceof Error ? error.message : fallback);
 
-export function useSheetActions({ character, setCharacter, campaign, canEdit, isGm, spendHitDie, hitDiceBySave, logLine, rollTotal, onCharacterChanged }: SheetActionsOptions): SheetActions {
+export function useSheetActions({ character, setCharacter, campaign, canEdit, isGm, spendHitDie, hitDiceBySave, logLine, rollTotal, ownsCharacter = false, onCharacterChanged }: SheetActionsOptions): SheetActions {
   // Mistwarden, 2026-12-06: the level-up assistant and undoing the last level-up.
   const [showLevelUp, setShowLevelUp] = useState(false);
   const [undoOpen, setUndoOpen] = useState(false);
@@ -107,6 +109,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   const [rest, setRest] = useState<RestKind | null>(null);
   const [resting, setResting] = useState(false);
   const [sheetProblem, setSheetProblem] = useState<string | null>(null);
+
   const saves = useRef<Promise<unknown>>(Promise.resolve());
   // Roll mode, for every test a click or a tap rolls on this sheet: held
   // while it is open, Normal each time it opens, and never stored.
@@ -138,7 +141,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     if (!canEdit || !before || !hpNow || before.maximum !== hpNow.maximum) return;
     const total = (hp: typeof hpNow) => (hp.current ?? hp.maximum) + Math.max(0, hp.temporary ?? 0);
     const lost = total(before) - total(hpNow);
-    if (lost > 0) damaged(ownDamage.current > 0 ? Math.max(lost, ownDamage.current) : lost, ownDamage.current > 0);
+    if (lost > 0) damaged(Math.max(lost, ownDamage.current));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reads only the hit points
   }, [hpNow?.current, hpNow?.temporary, hpNow?.maximum]);
 
@@ -216,7 +219,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     if (logLine && !(await logLine(text).catch(() => false))) setSheetProblem(failed);
   };
   /** The total of a roll the log names, or null where nothing can be rolled. */
-  const rolled = (expression: string, purpose: string) => (rollTotal ? rollTotal(expression, purpose) : Promise.resolve(null));
+  const rolled = (expression: string, purpose: string) => (rollTotal ? rollTotal(expression, purpose).catch(() => null) : Promise.resolve(null));
 
   const cast = (request: CastRequest) => {
     const held = sheetNow.concentration ?? null;
@@ -259,13 +262,14 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     if (!passed && concentrationRule === 'auto') await stopConcentrating();
     setConcentrationCheck({ ...check, result: { total, passed } });
   };
-  const damaged = (amount: number, own: boolean) => {
+  const damaged = (amount: number) => {
     const held = sheetNow.concentration;
     if (!held || concentrationRule === 'manual') return;
     const check: ConcentrationCheck = { dc: concentrationSaveDc(amount), damage: amount, spell: held.spell };
     setConcentrationCheck(check);
-    // Only the client that dealt the damage rolls it for itself: two open sheets of one character do not both roll.
-    if (concentrationRule === 'auto' && rollTotal && own) void concentrationSave(check);
+    // Auto rolls on the owner's client alone: the GM's roster or token, the GM's sheet and a second player's sheet change the hit points, and the
+    // owner's open sheet rolls once (the GM may roll for the character too, but leaves this to the owner). With no owner sheet open nothing rolls.
+    if (concentrationRule === 'auto' && rollTotal && ownsCharacter) void concentrationSave(check);
   };
 
   // An item used: its charge spent (or the item used up), then its roll if it has one, then the line.
@@ -323,6 +327,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     addEffect: addEffectByHand,
     endEffect: (id) => void move((sheet) => endEffect(sheet, id), 'The effect could not be saved.'),
     recoverSlots: recover,
+    setCharges: (index, name, used) => void move((sheet) => setItemCharges(sheet, index, name, used), 'The charges could not be saved.'),
     toggleItemStatus: (index, name, kind) => void move((sheet) => toggleItemStatus(sheet, index, name, kind), 'The item could not be saved.'),
     drinkItem: (index, name) => itemUsed(index, name, (sheet) => consumeNamedItem(sheet, index, name), 'drinks'),
     changeCoins: (coin, delta) => void move((sheet) => changeCoins(sheet, coin, delta), 'The coins could not be saved.'),

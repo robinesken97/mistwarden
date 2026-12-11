@@ -9,7 +9,7 @@ import { fifthEditionCharacter } from './fifthEditionFixture';
 
 const live = (over: Partial<SheetLive> = {}): SheetLive => ({
   hitPoints: vi.fn(), setMaxHitPoints: vi.fn(), toggleDeathSave: vi.fn(), markSlot: vi.fn(), cast: vi.fn(), slotsOnCast: 'auto',
-  concentrationMode: 'suggest', concentrate: vi.fn(), pendingHeal: null, applyHeal: vi.fn(), dismissHeal: vi.fn(), endConcentration: vi.fn(), concentrationCheck: null, dismissConcentrationCheck: vi.fn(), useItem: vi.fn(), addEffect: vi.fn(), endEffect: vi.fn(), recoverSlots: vi.fn(),
+  concentrationMode: 'suggest', concentrate: vi.fn(), pendingHeal: null, applyHeal: vi.fn(), dismissHeal: vi.fn(), endConcentration: vi.fn(), concentrationCheck: null, dismissConcentrationCheck: vi.fn(), useItem: vi.fn(), setCharges: vi.fn(), addEffect: vi.fn(), endEffect: vi.fn(), recoverSlots: vi.fn(),
   toggleItemStatus: vi.fn(), drinkItem: vi.fn(), changeCoins: vi.fn(), toggleCondition: vi.fn(), changeExhaustion: vi.fn(), ...over,
 });
 const slots = { '1': { total: 4, expended: 3 }, '2': { total: 3, expended: 2 }, '3': { total: 3, expended: 0 } };
@@ -231,5 +231,46 @@ describe('healing item result', () => {
     expect(l.applyHeal).toHaveBeenCalled();
     await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
     expect(l.dismissHeal).toHaveBeenCalled();
+  });
+});
+
+describe('charges by hand', () => {
+  it('the count opens a spend and get-back stepper', async () => {
+    const l = live();
+    render(<FifthEditionCharacterView character={wizard()} live={l} />);
+    await userEvent.click(screen.getByRole('button', { name: /^Change charges of Wand of Fire, 5 \/ 7 charges/ }));
+    const editor = document.querySelector('[data-charges-editor]') as HTMLElement;
+    expect(editor).toHaveTextContent('5 / 7');
+    await userEvent.click(within(editor).getByRole('button', { name: 'Spend one charge of Wand of Fire' }));
+    expect(l.setCharges).toHaveBeenLastCalledWith(0, 'Wand of Fire', 3);
+    await userEvent.click(within(editor).getByRole('button', { name: 'Get one charge of Wand of Fire back' }));
+    expect(l.setCharges).toHaveBeenLastCalledWith(0, 'Wand of Fire', 1);
+    await userEvent.click(within(editor).getByRole('button', { name: 'Done' }));
+    expect(document.querySelector('[data-charges-editor]')).toBeNull();
+  });
+  it('disables each way at its end, and is plain text for a reader', async () => {
+    const l = live();
+    const { unmount } = render(<FifthEditionCharacterView character={wizard()} live={l} />);
+    await userEvent.click(screen.getByRole('button', { name: /^Change charges of Empty Rod/ }));
+    const editor = document.querySelector('[data-charges-editor]') as HTMLElement;
+    expect(within(editor).getByRole('button', { name: 'Spend one charge of Empty Rod' })).toBeDisabled();
+    unmount();
+    render(<FifthEditionCharacterView character={wizard()} />);
+    expect(screen.queryByRole('button', { name: /^Change charges/ })).toBeNull();
+  });
+});
+
+describe('cast picker with a spent level', () => {
+  it('reads as disabled: the count 0 and "no slot", a dashed edge, and cannot be chosen', async () => {
+    const l = live();
+    render(<FifthEditionCharacterView character={wizard({ spellcasting: { ability: 'intelligence', slots: { '3': { total: 3, expended: 3 }, '4': { total: 2, expended: 0 } }, spells: [{ name: 'Fly', level: 3, prepared: true, ritual: false, concentration: true }] } })} live={l} />);
+    await spellsTab();
+    await userEvent.click(screen.getByRole('button', { name: 'Cast Fly' }));
+    const spent = screen.getByRole('button', { name: 'Cast at 3rd level, no slot left' });
+    expect(spent).toBeDisabled();
+    expect(spent).toHaveTextContent('0no slot');
+    expect(spent.className).toContain('disabled:border-dashed');
+    expect(spent.className).not.toMatch(/opacity/);
+    expect(screen.getByRole('button', { name: 'Cast at 4th level, 2 left' })).toBeEnabled();
   });
 });

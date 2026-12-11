@@ -168,9 +168,11 @@ function CastPicker({ spell, spellcasting, live, held, build, cantrip, onClose }
               return (
                 <button key={level} type="button" disabled={blocked} onClick={() => choose(level)}
                   aria-label={`Cast at ${levelName(level)}${mode === 'leave' ? '' : left === 0 ? ', no slot left' : `, ${left} left`}${dice ? `, rolls ${dice} damage` : ''}`}
-                  className="flex min-h-11 min-w-0 flex-col items-center justify-center gap-1 rounded-lg border py-1 enabled:border-(--sheet-accent)/40 enabled:hover:bg-(--sheet-accent-bg) disabled:cursor-not-allowed disabled:border-ink/15 @min-[34rem]:flex-row @min-[34rem]:gap-1.5 focus-visible:outline-2 focus-visible:outline-(--sheet-accent)">
+                  className="flex min-h-11 min-w-0 flex-col items-center justify-center gap-1 rounded-lg border py-1 enabled:border-(--sheet-accent)/40 enabled:hover:bg-(--sheet-accent-bg) disabled:cursor-not-allowed disabled:border-dashed disabled:border-ink/25 disabled:bg-ink/[.04] @min-[34rem]:flex-row @min-[34rem]:gap-1.5 focus-visible:outline-2 focus-visible:outline-(--sheet-accent)">
                   <LevelGem level={level} left={mode === 'leave' || left > 0} />
+                  {/* A level with no slot left: muted gem and words (colours, not opacity, so the contrast stays) and "no slot" where there is room. */}
                   {mode !== 'leave' && <span className={cn(EX, 'text-[13px] whitespace-nowrap tabular-nums')}><b className={cn('font-semibold', blocked ? 'text-ink-muted' : 'text-ink')}>{left}</b></span>}
+                  {blocked && <span className="text-[11px] leading-none whitespace-nowrap text-ink-muted">no slot</span>}
                 </button>
               );
             })}

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import {
   addEffect, arcaneRecovery, arcaneRecoveryBudget, chargesLine, concentrationMode, concentrationOnCast, concentrationSaveDc, effectUntil, endEffect,
-  recoverSlots, spendNamedItemCharge, startConcentration, wizardLevel,
+  recoverSlots, setItemCharges, spendNamedItemCharge, startConcentration, wizardLevel,
 } from '../sheetMechanics';
 import { takeRest } from '../featureUses';
 
@@ -44,6 +44,22 @@ describe('item charges', () => {
     expect(long.sheet.inventory![0].charges!.used).toBe(5);
     expect(long.changes.join(' ')).toContain('Roll for charges regained: Wand of Magic Missiles (1d6+1)');
     expect(takeRest(rod, 'short').sheet.inventory![1].charges!.used).toBe(1);
+  });
+});
+
+describe('charges by hand', () => {
+  it('sets the spent count both ways within 0 and the maximum', () => {
+    const spent = setItemCharges(wizard(), 0, 'Wand of Magic Missiles', 6);
+    expect(spent.inventory![0].charges!.used).toBe(6);
+    expect(setItemCharges(spent, 0, 'Wand of Magic Missiles', 5).inventory![0].charges!.used).toBe(5);
+    expect(setItemCharges(wizard(), 0, 'Wand of Magic Missiles', 99).inventory![0].charges!.used).toBe(7);
+    expect(setItemCharges(wizard(), 0, 'Wand of Magic Missiles', -3).inventory![0].charges!.used).toBe(0);
+    expect(wizard().inventory![0].charges!.used).toBe(5);
+  });
+  it('refuses an item without charges, a row that moved, and a fraction', () => {
+    expect(() => setItemCharges(wizard({ inventory: [{ name: 'Rope' }] as never }), 0, 'Rope', 1)).toThrow(/no charges/);
+    expect(() => setItemCharges(wizard(), 0, 'Another', 1)).toThrow(/changed meanwhile/);
+    expect(() => setItemCharges(wizard(), 0, 'Wand of Magic Missiles', 1.5)).toThrow(/whole number/);
   });
 });
 

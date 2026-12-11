@@ -673,8 +673,6 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
       {renderTiles()}
       {renderAbilities()}
       {renderDeathSaves()}
-      {live?.pendingHeal && <div className="@container"><HealHint heal={live.pendingHeal} live={live} /></div>}
-      {live?.concentrationCheck && <div className="@container"><ConcentrationHint check={live.concentrationCheck} live={live} holding={!!data.concentration} /></div>}
       {/* The slots strip sits beside the tabs from 46 rem, under them on a phone. */}
       <div className="@container">
         <div className="@min-[46rem]:grid @min-[46rem]:grid-cols-[minmax(0,1fr)_auto]">
@@ -688,6 +686,14 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
       <div data-sheet-body className="@container" {...sheetTabPanel(sheetTabsId, shownTab)}>
         {shownTab === 'spells' ? renderSpellsTab() : renderOverviewTab()}
       </div>
+
+      {/* What the last tap asks next (Heal n, the CON save): at the bottom of the screen wherever the sheet is scrolled to, not at the top out of sight. */}
+      {(live?.pendingHeal || live?.concentrationCheck) && (
+        <div data-sheet-notices className="@container sticky bottom-[max(0.5rem,env(safe-area-inset-bottom))] z-30 grid gap-2">
+          {live.pendingHeal && <HealHint heal={live.pendingHeal} live={live} />}
+          {live.concentrationCheck && <ConcentrationHint check={live.concentrationCheck} live={live} holding={!!data.concentration} />}
+        </div>
+      )}
 
       {/* Advantage / Disadvantage, on a right-click or a press and hold of any d20 test */}
       {rollMenu}

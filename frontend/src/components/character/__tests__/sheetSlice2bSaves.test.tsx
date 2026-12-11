@@ -37,15 +37,15 @@ function server(initial: FifthEditionCharacterData) {
   return { data: () => stored.data as FifthEditionCharacterData, bump: (data: FifthEditionCharacterData) => { stored = { ...stored, data }; version += 1; } };
 }
 
-function setup(opts: { data?: FifthEditionCharacterData; isGm?: boolean; campaign?: Record<string, unknown>; hitDiceBySave?: boolean; total?: number | null } = {}) {
+function setup(opts: { data?: FifthEditionCharacterData; isGm?: boolean; campaign?: Record<string, unknown>; hitDiceBySave?: boolean; total?: number | null; noRoll?: boolean; rollFails?: boolean; notOwner?: boolean } = {}) {
   const logLine = vi.fn().mockResolvedValue(true);
-  const rollTotal = vi.fn().mockResolvedValue(opts.total === undefined ? 12 : opts.total);
+  const rollTotal = vi.fn(opts.rollFails ? () => Promise.reject(new Error('Not connected')) : () => Promise.resolve(opts.total === undefined ? 12 : opts.total));
   const srv = server(opts.data ?? sheet());
   // The sheet's own state, as the page keeps it: a tap shows at once, so the hit points fall on this sheet before the save is back.
   const hook = renderHook(() => {
     const [held, setCharacter] = useState(() => character(srv.data()));
     return Object.assign(useSheetActions({
-    character: held, setCharacter, canEdit: true, isGm: opts.isGm ?? false, logLine, rollTotal, hitDiceBySave: opts.hitDiceBySave,
+    character: held, setCharacter, canEdit: true, isGm: opts.isGm ?? false, logLine, rollTotal: opts.noRoll ? undefined : rollTotal, ownsCharacter: !opts.notOwner, hitDiceBySave: opts.hitDiceBySave,
     campaign: { id: 'camp', ...opts.campaign } as never,
   }), { set: setCharacter });
   });
@@ -218,11 +218,48 @@ describe('hit points that fall while concentrating, from anywhere', () => {
   const remote = (hook: ReturnType<typeof setup>['hook'], srv: ReturnType<typeof setup>['srv'], hp: NonNullable<FifthEditionCharacterData['hp']>) => {
     act(() => hook.result.current.set((previous) => ({ ...previous, data: { ...srv.data(), hp } as never })));
   };
-  it('shows the hint for the GM roster, with the damage dealt, and does not roll by itself even in auto', async () => {
-    const { hook, srv, rollTotal } = setup({ data: held(), campaign: { automation: { concentration: 'auto' } } });
+  it('suggest shows the hint for the GM roster, with the damage dealt, and rolls nothing by itself', async () => {
+    const { hook, srv, rollTotal } = setup({ data: held() });
     remote(hook, srv, { maximum: 20, current: 6, temporary: 0 });
     expect(hook.result.current.sheetProps.live!.concentrationCheck).toEqual({ dc: 10, damage: 14, spell: 'Fly' });
+    await flush();
     expect(rollTotal).not.toHaveBeenCalled();
+  });
+  it('auto rolls once on the client that can roll for the character, the owner\'s, and ends the concentration on a failure', async () => {
+    const { hook, srv, rollTotal } = setup({ data: held(), total: 4, campaign: { automation: { concentration: 'auto' } } });
+    remote(hook, srv, { maximum: 20, current: 6, temporary: 0 });
+    await flush();
+    expect(rollTotal).toHaveBeenCalledTimes(1);
+    expect(rollTotal).toHaveBeenCalledWith('1d20+0', 'Constitution Save (Concentration)');
+    expect(srv.data().concentration).toBeNull();
+    expect(hook.result.current.sheetProps.live!.concentrationCheck?.result).toEqual({ total: 4, passed: false });
+  });
+  it('auto leaves the roll to the owner: a GM who can roll for the character rolls nothing, the hint shows', async () => {
+    const { hook, srv, rollTotal } = setup({ data: held(), notOwner: true, campaign: { automation: { concentration: 'auto' } } });
+    remote(hook, srv, { maximum: 20, current: 6, temporary: 0 });
+    await flush();
+    expect(rollTotal).not.toHaveBeenCalled();
+    expect(hook.result.current.sheetProps.live!.concentrationCheck).toEqual({ dc: 10, damage: 14, spell: 'Fly' });
+    expect(hook.result.current.sheetProps.live!.rollConSave).toBeDefined();
+    expect(srv.data().concentration?.spell).toBe('Fly');
+  });
+  it('auto rolls nothing on a client that cannot roll for the character (the GM\'s sheet): the hint shows, the owner\'s client rolls', async () => {
+    const { hook, srv } = setup({ data: held(), noRoll: true, campaign: { automation: { concentration: 'auto' } } });
+    remote(hook, srv, { maximum: 20, current: 6, temporary: 0 });
+    await flush();
+    expect(hook.result.current.sheetProps.live!.concentrationCheck).toEqual({ dc: 10, damage: 14, spell: 'Fly' });
+    expect(hook.result.current.sheetProps.live!.rollConSave).toBeUndefined();
+    expect(srv.data().concentration?.spell).toBe('Fly');
+  });
+  it('a lost roll does not stop the save or the cast: the hint stays and the line says the dice alone', async () => {
+    const lost = setup({ data: held(), rollFails: true, campaign: { automation: { concentration: 'auto' } } });
+    remote(lost.hook, lost.srv, { maximum: 20, current: 6, temporary: 0 });
+    await flush();
+    expect(lost.hook.result.current.sheetProps.live!.concentrationCheck?.result).toBeUndefined();
+    const cast = setup({ rollFails: true });
+    act(() => cast.hook.result.current.sheetProps.live!.cast({ name: 'Fireball', spellLevel: 3, slotLevel: 3, ritual: false, spend: true, damage: { expression: '9d6', purpose: 'x' } }));
+    await flush();
+    expect(cast.logLine).toHaveBeenCalledWith('casts Fireball (3rd level) · 9d6');
   });
   it('counts temporary hit points that absorbed it, so the DC follows the damage dealt', () => {
     const { hook, srv } = setup({ data: sheet({ concentration: fly, hp: { maximum: 40, current: 30, temporary: 10 } }) });
@@ -316,5 +353,16 @@ describe('by hand and healing items', () => {
     await flush();
     expect(hook.result.current.sheetProps.live!.pendingHeal).toBeNull();
     expect(srv.data().hp?.current).toBe(15);
+  });
+});
+
+describe('charges by hand', () => {
+  it('sets the spent charges to what the player taps, with no roll and no line', async () => {
+    const { hook, srv, rollTotal, logLine } = setup();
+    act(() => hook.result.current.sheetProps.live!.setCharges(0, 'Wand of Fire', 1));
+    await flush();
+    expect(srv.data().inventory?.[0].charges?.used).toBe(1);
+    expect(rollTotal).not.toHaveBeenCalled();
+    expect(logLine).not.toHaveBeenCalled();
   });
 });
