@@ -82,7 +82,7 @@ export const LIBRARY_TABS: readonly WideTab[] = ['scenes', 'library', 'documents
 
 /**
  * The tabs `layout` shows: Scenes only for the GM; a player's Library holds
- * the Spells alone. On a phone the Library tabs stay in ⋯.
+ * the Spells and Options. On a phone the Library tabs stay in ⋯.
  */
 export function wideTabsFor(isGM: boolean, phone: boolean): readonly WideTab[] {
   return WIDE_TABS.filter((tab) => (phone ? !LIBRARY_TABS.includes(tab) : isGM || tab !== 'scenes'));

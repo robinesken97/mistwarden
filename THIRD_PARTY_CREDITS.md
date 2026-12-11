@@ -94,7 +94,7 @@ A token with no picture is drawn as a symbol for its creature type or class. The
 
 ### Library symbols
 
-In the Library, a spell is drawn with a symbol for its school and an item with one for its kind (`spell.svg` and `item.svg` for any other), on the same disc as a token's symbol. They are from [game-icons.net](https://game-icons.net/) under the same licence (CC BY 3.0), downloaded and changed as the token symbols above (2026-12-05).
+In the Library, a spell is drawn with a symbol for its school and an item with one for its kind (`spell.svg` and `item.svg` for any other), and an option of the Options tab (species, class, background, feat, condition) with its own, on the same disc as a token's symbol. They are from [game-icons.net](https://game-icons.net/) under the same licence (CC BY 3.0), downloaded and changed as the token symbols above (2026-12-05).
 
 | File | Icon | Credit |
 |------|------|--------|
@@ -123,6 +123,11 @@ In the Library, a spell is drawn with a symbol for its school and an item with o
 | `frontend/src/assets/library-icons/item-weapon.svg` | broadsword | Icons by Lorc from game-icons.net, CC BY 3.0 |
 | `frontend/src/assets/library-icons/item-wondrous.svg` | magic-lamp | Icons by Lorc from game-icons.net, CC BY 3.0 |
 | `frontend/src/assets/library-icons/item.svg` | swap-bag | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/option-background.svg` | scroll-unfurled | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/option-class.svg` | crossed-swords | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/option-condition.svg` | heart-beats | Icons by Delapouite from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/option-feat.svg` | laurel-crown | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/option-species.svg` | woman-elf-face | Icons by Delapouite from game-icons.net, CC BY 3.0 |
 
 ## Campaign Export/Import Libraries
 

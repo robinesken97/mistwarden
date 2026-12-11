@@ -888,6 +888,8 @@ select:not([multiple], [size]) {
 /* No line 2: the name centred on the symbol. */
 .library-row:has(> .library-row-l2 > b:only-child:empty) > .library-row-name { grid-row: 1 / 3; align-self: center; }
 .library-row-l2 > b { font-weight: 700; color: var(--color-ink); white-space: nowrap; }
+/* Options: one line of free text (a prerequisite, skills) may wrap rather than run past the pills. */
+.library-rows-wrap .library-row-l2 > b:only-child { white-space: normal; }
 .library-row-l2 > span:not(:last-child) { white-space: nowrap; }
 /* Items' price: right-aligned with figures of one width, so the coins stack. */
 .library-rows-priced .library-row-l2 > :nth-child(2) { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }

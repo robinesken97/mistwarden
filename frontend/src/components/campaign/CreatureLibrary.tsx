@@ -14,9 +14,9 @@ import { CHOICE_BTN, CHOICE_OFF, CHOICE_ROW } from './choiceRow';
 import { creatureTypeIcon, statBlockIcon } from '@/utils/tokenIcons';
 import TokenSymbol from './TokenSymbol';
 import LibraryRow, { FilterSelect, ImportedSourceOptions, LibrarySortButton, useLibraryColumns, useLibrarySort } from './LibraryRow';
-import { creatureLine, creatureSource, CR_WORDS, SCOPE_WORDS, shortSourceFilter } from '@/utils/libraryRowContent';
+import { creatureKind, creatureLine, creatureSource, CR_WORDS, SCOPE_WORDS, shortSourceFilter } from '@/utils/libraryRowContent';
 import { FILTER_SCOPES, SPELL_SCOPE_LABELS } from '@/utils/spells';
-import { useState, useEffect, useEffectEvent, useCallback, useRef, type RefObject } from 'react';
+import { useState, useEffect, useEffectEvent, useCallback, useRef, useMemo, type RefObject } from 'react';
 import {
   X,
   Loader2,
@@ -119,6 +119,8 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
   const [searchQuery, setSearchQuery] = useState('');
   const [sourceFilter, setSourceFilter] = useState('');
   const [crFilter, setCrFilter] = useState('');
+  // Client-side, over the creatures loaded so far: the server has no creature-type filter.
+  const [typeFilter, setTypeFilter] = useState('');
   // By CR the server sorts, as the list comes a page at a time.
   const [sort, nextSort] = useLibrarySort('creatures');
   /** Every import's source this campaign may list, for the source filter (the list's own pages may not hold them all). */
@@ -418,6 +420,9 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
   }, [offset]);
 
   const hasMore = creatures.length < total;
+  const kinds = useMemo(() => [...new Set([...creatures, ...favoriteCreatures].map(creatureKind).filter(Boolean))].sort((a, b) => a.localeCompare(b)), [creatures, favoriteCreatures]);
+  const ofType = (list: CreatureTemplate[]) => (typeFilter === '' ? list : list.filter((c) => creatureKind(c) === typeFilter));
+  const shownCreatures = ofType(creatures);
 
   // The search row's import: an administrator's. The SRD import's label
   // names the system it seeds, whatever the campaign's.
@@ -472,6 +477,11 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
               <option key={cr} value={cr}>CR {cr}</option>
             ))}
           </FilterSelect>
+          <FilterSelect short={typeFilter || 'Type'} value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} aria-label="Creature type">
+            <option value="">All types</option>
+            {/* A type chosen earlier that the loaded creatures no longer hold stays in the list, so the select keeps showing it. */}
+            {(kinds.includes(typeFilter) || typeFilter === '' ? kinds : [...kinds, typeFilter]).map((k) => <option key={k} value={k}>{k}</option>)}
+          </FilterSelect>
           <FilterSelect short={shortSourceFilter(sourceFilter, SCOPE_WORDS)} value={sourceFilter} onChange={(e) => setSourceFilter(e.target.value)} aria-label="Source">
             <option value="">All sources</option>
             {FILTER_SCOPES.map((k) => <option key={k} value={k}>{SPELL_SCOPE_LABELS[k]}</option>)}
@@ -496,7 +506,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
       ))}
 
       {/* ── Favorites Section ── */}
-      {favoriteCreatures.length > 0 && (
+      {ofType(favoriteCreatures).length > 0 && (
         <div className="border-b border-moss-green/20">
           <button
             onClick={() => setShowFavorites(!showFavorites)}
@@ -507,7 +517,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
               <span className="text-xs font-semibold text-stone-gray uppercase tracking-wide">
                 Favorites
               </span>
-              <span className="text-xs text-stone-gray">({favoriteCreatures.length})</span>
+              <span className="text-xs text-stone-gray">({ofType(favoriteCreatures).length})</span>
             </div>
             {showFavorites ? (
               <ChevronDown className="w-3.5 h-3.5 text-stone-gray" />
@@ -523,7 +533,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
                   Loading favorites...
                 </div>
               ) : (
-                <ul>{favoriteCreatures.map((creature) => (
+                <ul>{ofType(favoriteCreatures).map((creature) => (
                   <CreatureRow
                     key={`fav-${creature.id}`}
                     creature={creature}
@@ -590,7 +600,8 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
           </LibraryEmpty>
         ) : (
           <div>
-            <ul>{creatures.map((creature) => (
+            {shownCreatures.length === 0 && <LibraryEmpty icon={Skull} title="No loaded creature has this type." >{hasMore && <p className="mt-1 text-xs text-stone-gray">Load more to look further.</p>}</LibraryEmpty>}
+            <ul>{shownCreatures.map((creature) => (
               <CreatureRow
                 key={creature.id}
                 creature={creature}

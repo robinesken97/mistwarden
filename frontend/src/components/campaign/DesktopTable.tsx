@@ -38,7 +38,7 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import {
   ArrowLeft, BookOpen, ChevronDown, ChevronLeft, Cloud, Ellipsis, Info, Keyboard, Map as MapIcon, MonitorCog, Music,
-  Package, PanelLeftClose, PauseCircle, Settings, Signpost, Skull, Sparkles, Sun, Swords, Wand, type LucideIcon,
+  Package, PanelLeftClose, PauseCircle, ScrollText, Settings, Signpost, Skull, Sparkles, Sun, Swords, Wand, type LucideIcon,
 } from 'lucide-react';
 import { useLeavePage } from '@/hooks/useLeaveGuard';
 import { nearestDockSnap, useDockPanel, useWidePanel } from '@/hooks/useWidePanel';
@@ -583,6 +583,7 @@ export default function DesktopTable({
         )}
         <LibraryTile icon={Sparkles} label="Spells" tour="spells" onSelect={() => openLibrary('spells')} />
         {isGM && <LibraryTile icon={Package} label="Items" tour="items" onSelect={() => openLibrary('items')} />}
+        <LibraryTile icon={ScrollText} label="Options" tour="options" onSelect={() => openLibrary('options')} />
         <LibraryTile icon={BookOpen} label="Documents" tour="documents" onSelect={() => openLibrary('documents')} />
       </div>
     </div>

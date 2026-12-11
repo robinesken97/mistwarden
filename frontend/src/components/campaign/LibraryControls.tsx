@@ -13,12 +13,20 @@
 // (LibraryScroll), one flush row of equal-width selects (FilterSelect, in
 // LibraryRow.tsx), 8 px apart.
 //
+// A tab's segment switch (Options) is the first thing in its scrolling list:
+// the house's segmented track, each segment as wide as its label (not equal
+// columns), 16 px in from the panel's edges; on a panel too narrow for all of them (320 px) the track scrolls sideways. Tabs of a tablist; the list
+// under it is their tabpanel (`libraryPanelId`).
+//
 // The empty state is a centred icon with one line (and what to do about it).
 // ============================================
 
-import type { ReactNode } from 'react';
+import { useId, type KeyboardEvent, type ReactNode } from 'react';
 import { Search, type LucideIcon } from 'lucide-react';
 import { Input } from '@/components/ui/Input';
+import { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
+import { cn } from '@/utils/cn';
+import { tabKeyTarget } from '@/utils/tabKeys';
 import type { MenuAction } from '@/components/ui/menu';
 import { LibraryActions, type LibraryAdd } from './LibraryScroll';
 
@@ -63,6 +71,52 @@ export function LibraryEmpty({ icon: Icon, title, children }: { icon: LucideIcon
       <Icon className="mb-2 size-8 text-brand-ink/30" aria-hidden="true" />
       <p className="text-sm text-stone-gray">{title}</p>
       {children}
+    </div>
+  );
+}
+
+/** The id of the tabpanel `LibrarySegments` controls, for the list under it. */
+export const libraryPanelId = (switchId: string) => `${switchId}-panel`;
+
+/** A tab's segment switch: tabs sized to their labels in the house's track; the arrows, Home and End move along and choose. */
+export function LibrarySegments<T extends string>({ label, id, value, options, onChange }: {
+  label: string;
+  id: string;
+  value: T;
+  options: ReadonlyArray<readonly [T, string]>;
+  onChange: (value: T) => void;
+}) {
+  const base = useId();
+  const tabId = (v: string) => `${base}-${v}`;
+  const onKeyDown = (e: KeyboardEvent) => {
+    const next = tabKeyTarget(e.key, options.findIndex(([v]) => v === value), options.length);
+    if (next === null) return;
+    e.preventDefault();
+    onChange(options[next][0]);
+    requestAnimationFrame(() => document.getElementById(tabId(options[next][0]))?.focus());
+  };
+  return (
+    <div className="px-4 pt-3">
+      <div role="tablist" aria-label={label} onKeyDown={onKeyDown} className={cn('flex overflow-x-auto', SEGMENT_TRACK, 'gap-0.5!')}>
+        {options.map(([v, text]) => {
+          const on = v === value;
+          return (
+            <button
+              key={v}
+              id={tabId(v)}
+              type="button"
+              role="tab"
+              aria-selected={on}
+              aria-controls={libraryPanelId(id)}
+              tabIndex={on ? 0 : -1}
+              onClick={() => onChange(v)}
+              className={cn(SEGMENT_BUTTON, 'min-w-max flex-auto whitespace-nowrap px-1.5! text-[0.8125rem]!', on ? SEGMENT_ON : SEGMENT_OFF)}
+            >
+              {text}
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }
