@@ -15,12 +15,14 @@ import api from '@/services/api';
 import campaignService from '@/services/campaign.service';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import CheckChip from '@/components/ui/CheckChip';
-import ChoiceSegments, { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
+import ChoiceSegments from '@/components/ui/ChoiceSegments';
+import { RuleParameterRows, RulesetSegments } from '@/components/campaign/RulesetControls';
+import { CONTENT_POLICY_NOTES, CONTENT_POLICY_OPTIONS, RULESET_PRESETS, derivePreset, withDefaults } from '@/constants/ruleset';
 import { sourceName } from '@/components/character/builder/NewCharacterChooser';
 import { apiErrorMessage } from '@/utils/errors';
 import { cn } from '@/utils/cn';
 import type { AbilityMethod, UpdateCampaignRequest } from '@/types';
-import type { AutomationMode, AutomationRule, CampaignLibrarySource, CampaignLibrarySources, LibraryEdition } from '@/types/librarySources';
+import type { AutomationMode, AutomationRule, CampaignLibrarySource, CampaignLibrarySources, ContentPolicy, LibraryEdition } from '@/types/librarySources';
 
 const ABILITY_METHODS: ReadonlyArray<readonly [AbilityMethod, string]> = [
   ['standard', 'Standard array'], ['pointBuy', 'Point buy'], ['roll', 'Roll'], ['manual', 'Manual'],
@@ -168,13 +170,14 @@ export default function RulesSettings() {
 
   const edition: LibraryEdition = shown.edition ?? campaign.edition ?? '2014';
   const sources = sourcesQuery.data?.sources ?? [];
-  const has2024 = sources.some((s) => s.edition === '2024');
   const inspirationEffect = shown.inspirationEffect ?? campaign.inspirationEffect ?? 'reroll';
   const inspirationAsPoints = shown.inspirationAsPoints ?? campaign.inspirationAsPoints ?? false;
   const playersMayDraw = shown.playersMayDraw ?? campaign.playersMayDraw ?? true;
   const useCreatureSize = shown.useCreatureSize ?? campaign.useCreatureSize ?? false;
   const playersReadImportedTexts = shown.playersReadImportedTexts ?? campaign.playersReadImportedTexts ?? false;
   const requireLevelUpApproval = shown.requireLevelUpApproval ?? campaign.requireLevelUpApproval ?? false;
+  const rules = withDefaults({ ...campaign.rules, ...shown.rules });
+  const policy: ContentPolicy = shown.contentPolicy ?? campaign.contentPolicy ?? (edition === '2024' ? '2024-strict' : '2014-only');
   const advancement = shown.advancement ?? campaign.advancement ?? 'milestone';
   const methods = shown.abilityMethods ?? campaign.abilityMethods ?? ABILITY_METHODS.map(([m]) => m);
   const automation = { ...AUTOMATION_DEFAULTS, ...campaign.automation, ...shown.automation };
@@ -188,9 +191,14 @@ export default function RulesSettings() {
     void save({ abilityMethods: next }, 'Could not change the ability score methods');
   };
 
+  // A preset saves its edition, its rule parameters and its content policy together.
   const switchEdition = async (next: LibraryEdition) => {
     setConfirm((c) => ({ ...c, open: false }));
-    await save({ edition: next }, 'Could not switch the rules');
+    await save(RULESET_PRESETS[next], 'Could not switch the rules');
+    refreshBooks();
+  };
+  const changePolicy = async (next: ContentPolicy) => {
+    await save({ contentPolicy: next }, 'Could not change the content policy');
     refreshBooks();
   };
 
@@ -201,46 +209,19 @@ export default function RulesSettings() {
   const allowedNote = (list: CampaignLibrarySource[]) => `${list.length} · ${list.filter((s) => s.allowed).length} allowed`;
   const onSource = (tag: string, allowed: boolean) => toggleSource.mutate({ tag, allowed });
 
-  const editionOptions = [['2014', '2014 rules'], ['2024', '2024 rules']] as const;
-  const editionDisabled = (v: LibraryEdition) => v === '2024' && !has2024 && edition !== '2024';
-  const pickEdition = (v: LibraryEdition) => { if (v !== edition && !editionDisabled(v)) setConfirm({ to: v, open: true }); };
+  const ruleset = derivePreset(edition, rules);
+  // Custom is what the rows make, not a choice; a preset asks first.
+  const pickRuleset = (v: LibraryEdition | 'custom') => { if (v !== 'custom' && v !== ruleset) setConfirm({ to: v, open: true }); };
 
   return (
     <>
       <div className="grid gap-4 xl:grid-cols-2 xl:gap-5">
         <section className={CARD} aria-labelledby="rules-ruleset">
           <h2 id="rules-ruleset" className={CARD_TITLE}>Ruleset</h2>
-          <p className={CARD_SUB}>Which edition the builder, sheets and Library follow. Switching asks first, because it changes the allowed books.</p>
+          <p id="rules-ruleset-note" className={CARD_SUB}>Which edition the builder, sheets and Library follow. A ruleset sets the rule parameters below too. Change any of them and it reads Custom. Switching asks first.</p>
           <div className="mt-3">
             <div className="border-t border-ink/10 py-3">
-              <div
-                role="radiogroup"
-                aria-label="Ruleset"
-                className={cn('grid grid-cols-2', SEGMENT_TRACK, TRACK)}
-                onKeyDown={(e) => {
-                  if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) {
-                    e.preventDefault();
-                    pickEdition(edition === '2014' ? '2024' : '2014');
-                  }
-                }}
-              >
-                {editionOptions.map(([v, text]) => (
-                  <button
-                    key={v}
-                    type="button"
-                    role="radio"
-                    aria-checked={v === edition}
-                    tabIndex={v === edition ? 0 : -1}
-                    disabled={editionDisabled(v)}
-                    aria-describedby={editionDisabled(v) ? 'rules-2024-hint' : undefined}
-                    onClick={() => pickEdition(v)}
-                    className={cn(SEGMENT_BUTTON, 'min-h-10 text-[15px]', v === edition ? SEGMENT_ON : SEGMENT_OFF)}
-                  >
-                    {text}
-                  </button>
-                ))}
-              </div>
-              {editionDisabled('2024') && <p id="rules-2024-hint" className="mt-2 text-[13px] text-warning-ink">2024 rules arrive with the 2024 build</p>}
+              <RulesetSegments value={ruleset} onPick={pickRuleset} customLocked className={TRACK} describedBy="rules-ruleset-note" />
             </div>
             <div className={SEG_ROW}>
               <span>Inspiration effect</span>
@@ -279,6 +260,14 @@ export default function RulesSettings() {
               <OnOff label="Players read book texts" checked={playersReadImportedTexts} onChange={(v) => void save({ playersReadImportedTexts: v }, 'Could not change who reads book texts',
                 v ? 'Players can read book texts now' : 'Only you can read book texts now')} />
             </div>
+          </div>
+        </section>
+
+        <section className={cn(CARD, 'xl:col-span-2')} aria-labelledby="rules-params">
+          <h2 id="rules-params" className={CARD_TITLE}>Rule parameters</h2>
+          <p className={CARD_SUB}>Where the two editions differ. Stored for the sheet. The table does not apply them yet.</p>
+          <div className="mt-3">
+            <RuleParameterRows columns rules={rules} onChange={(patch) => void save({ rules: { ...rules, ...patch } }, 'Could not change the rule parameters')} />
           </div>
         </section>
 
@@ -344,13 +333,17 @@ export default function RulesSettings() {
 
         <section className={cn(CARD, 'xl:col-span-2')} aria-labelledby="rules-books">
           <h2 id="rules-books" className={CARD_TITLE}>Books in this campaign</h2>
-          <p className={CARD_SUB}>Only allowed books appear in this campaign&apos;s Library and builder. A new book is allowed automatically when its edition matches.</p>
+          <p className={CARD_SUB}>Only allowed books appear in this campaign&apos;s Library and builder. A new book is allowed automatically when the content policy lists its edition.</p>
           <div className="mt-3">
+            <div className={SEG_ROW}>
+              <span className="flex flex-col gap-1">Content policy<span className={SUB_LINE}>{CONTENT_POLICY_NOTES[policy]}</span></span>
+              <ChoiceSegments label="Content policy" hideLabel value={policy} onChange={(v) => void changePolicy(v)} options={CONTENT_POLICY_OPTIONS} className={SEG} />
+            </div>
             {sourcesQuery.isError && <p className="border-t border-ink/10 py-3 text-sm text-danger-ink">{apiErrorMessage(sourcesQuery.error) ?? 'The books could not be loaded.'}</p>}
             {sourcesQuery.isPending && <p className="border-t border-ink/10 py-3 text-sm text-ink-muted">Loading the books…</p>}
             {books2014.length > 0 && <BookGroup title="2014 books" note={allowedNote(books2014)} sources={books2014} disabled={false} onToggle={onSource} />}
             {books2024.length > 0 && (
-              <BookGroup title="2024 books" note={edition === '2014' ? 'Not in 2014 campaigns' : allowedNote(books2024)} sources={books2024} disabled={edition === '2014'} onToggle={onSource} />
+              <BookGroup title="2024 books" note={policy === '2014-only' ? 'Not with 2014 only' : allowedNote(books2024)} sources={books2024} disabled={policy === '2014-only'} onToggle={onSource} />
             )}
           </div>
         </section>
@@ -360,8 +353,8 @@ export default function RulesSettings() {
         isOpen={confirm.open}
         title={`Switch to ${confirm.to} rules?`}
         message={confirm.to === '2024'
-          ? 'The builder, sheets and Library then follow the 2024 rules. All 2024 books become allowed and 2014 books are turned off. You can allow single 2014 books again. Existing characters keep their choices.'
-          : 'The builder, sheets and Library then follow the 2014 rules. 2014 books become allowed and 2024 books are turned off. Existing characters keep their choices.'}
+          ? 'The builder, sheets and Library then follow the 2024 rules, and the rule parameters take their 2024 values. All 2024 books become allowed, and 2014 books stay as the fallback where no 2024 book has the name. Existing characters keep their choices.'
+          : 'The builder, sheets and Library then follow the 2014 rules, and the rule parameters take their 2014 values. 2014 books become allowed and 2024 books are turned off. Existing characters keep their choices.'}
         confirmLabel={`Switch to ${confirm.to}`}
         variant="info"
         onConfirm={() => void switchEdition(confirm.to)}

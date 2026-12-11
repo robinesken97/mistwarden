@@ -278,6 +278,12 @@ about; the list is not exhaustive.
   `Campaign.abilityMethods`. Inserts one 2014 source for each distinct
   `source` of the instance's template rows other than `custom` (`srd` built
   in, no titles); it runs by itself with the other migrations
+- `20261211190000_campaign_ruleset` - Adds `Campaign.rules` (the rule
+  parameters, `{}` meaning the 2014 values) and `Campaign.contentPolicy`
+  (`2014-only`, `2024-strict` or `2024-legacy-fallback`). Sets `2024-strict` on
+  each campaign whose edition is 2024, which lists what it listed before; it
+  runs by itself with the other migrations. An earlier release ignores both
+  columns.
 
 ## Data migrations (one-off scripts)
 
