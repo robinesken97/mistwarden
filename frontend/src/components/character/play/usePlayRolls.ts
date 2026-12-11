@@ -26,7 +26,7 @@ import type socketClient from '@/services/socket';
 
 export type PlayLogEntry =
   | { key: string; kind: 'roll'; roll: DiceRolledEvent }
-  | { key: string; kind: 'line'; text: string; timestamp: string };
+  | { key: string; kind: 'line'; text: string; timestamp: string; /** The name the line starts with, so it can be drawn in parts. */ who?: string };
 
 /** Entries kept on the page; the oldest go first. */
 export const PLAY_LOG_LIMIT = 50;
@@ -75,7 +75,7 @@ export interface PlayRolls {
   /** For the sheet's `onRoll`. */
   roll: SheetRollHandler;
   /** A line of the page's own, such as a cast. */
-  addLine: (text: string) => void;
+  addLine: (text: string, who?: string) => void;
   clear: () => void;
   /** Rolls reach the table (the campaign's dice); false: they are worked out here. */
   atTable: boolean;
@@ -140,9 +140,9 @@ export function usePlayRolls({ character, user, campaignId, socket, joined, join
     return true;
   };
 
-  const addLine = (text: string) => {
+  const addLine = (text: string, who?: string) => {
     const timestamp = new Date().toISOString();
-    setEntries((prev) => merged(prev, [{ key: `line-${timestamp}-${counter.current++}`, kind: 'line', text, timestamp }]));
+    setEntries((prev) => merged(prev, [{ key: `line-${timestamp}-${counter.current++}`, kind: 'line', text, timestamp, who }]));
   };
 
   return { entries, roll, addLine, clear: () => setEntries([]), atTable, onClickCapture: feedback.onClickCapture };

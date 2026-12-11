@@ -126,7 +126,12 @@ describe('a character without a campaign', () => {
     await user.click(await screen.findByRole('tab', { name: /^Spells/ }));
     await user.click(screen.getByRole('button', { name: 'Cast Fire Bolt' }));
     await user.click(screen.getByRole('button', { name: /^Roll log/ }));
-    expect(within(await screen.findByRole('log', { name: 'Rolls and casts' })).getByText('Aldra casts Fire Bolt')).toBeInTheDocument();
+    const castRow = (await screen.findByRole('log', { name: 'Rolls and casts' })).querySelector('li')!;
+    expect(castRow.textContent).toBe('Aldra casts Fire Bolt');
+    // Who in the accent, the spell in ink and bold, the filler muted.
+    expect(within(castRow).getByText('Aldra')).toHaveClass('text-brand-ink', 'font-semibold');
+    expect(within(castRow).getByText('Fire Bolt')).toHaveClass('text-ink', 'font-bold');
+    expect(within(castRow).getByText('casts')).toHaveClass('text-ink-muted');
     expect(screen.queryByText(/could not be posted/)).not.toBeInTheDocument();
     expect(stored().spellcasting.slots['1'].expended).toBe(0);
   });
@@ -138,6 +143,33 @@ describe('a character without a campaign', () => {
     expect(screen.getByRole('button', { name: 'Give one inspiration' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Award XP' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Level up' })).not.toBeInTheDocument();
+  });
+
+  it('shows the roll log closed as one line with the total, and a roll does not open it', async () => {
+    server(sheet());
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText('Hit Dice');
+    const bar = screen.getByRole('button', { name: /^Roll log/ });
+    expect(bar).toHaveTextContent('No rolls yet');
+    await user.click(screen.getByRole('button', { name: /Intelligence Save/ }));
+    expect(bar).toHaveAttribute('aria-expanded', 'false');
+    expect(bar.textContent).toMatch(/^Roll logSave Intelligence\d+$/);
+    expect(screen.queryByRole('log', { name: 'Rolls and casts' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { level: 1 })).not.toBeInTheDocument();
+  });
+
+  it('is its own GM for inspiration and XP only: no GM banner, secret rolls, level-up or approval', async () => {
+    server(sheet({ experiencePoints: 100, inspiration: 0 }));
+    renderPage();
+    await screen.findByText('Hit Dice');
+    expect(screen.getByRole('button', { name: 'Give one inspiration' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Award XP' })).toBeInTheDocument();
+    expect(screen.queryByText(/as GM/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/secret/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Waiting for your GM/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Level up' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Play$/ })).not.toBeInTheDocument();
   });
 
   it('reads a linked spell from the instance library, and shows the stored name where the link is dead', async () => {
@@ -172,6 +204,34 @@ describe('a character in a campaign', () => {
     await user.click(screen.getByRole('button', { name: 'Cast Fire Bolt' }));
     await waitFor(() => expect(mocks.sendChatMessage).toHaveBeenCalledWith(expect.objectContaining({ content: 'Aldra casts Fire Bolt' })));
     expect(mocks.getDiceRolls).toHaveBeenCalledWith('camp-1', { limit: 30 });
+  });
+
+  it('spends a hit die only on its own roll\'s answer, whatever other players roll, and says a failed save', async () => {
+    const stored = server(inCampaign());
+    mocks.getCampaign.mockResolvedValue({ id: 'camp-1', name: 'The Fen', status: 'ACTIVE', userRole: 'PLAYER' });
+    const handlers: Record<string, (roll: unknown) => void> = {};
+    const sock = { ...socket(), on: vi.fn((event: string, fn: (roll: unknown) => void) => { handlers[event] = fn; }) };
+    mocks.ws.current = { socket: sock, status: 'connected', joinedEpoch: 1 };
+    let answer!: (a: { ok: boolean; id?: string; error?: string }) => void;
+    mocks.rollDice.mockImplementation(() => new Promise((resolve) => { answer = resolve; }));
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText('Hit Dice');
+    await user.click(screen.getByText(/d6 · spend/));
+    // Another player's roll arrives first: no die is spent for it.
+    handlers['dice.rolled']?.({ id: 'other', userId: 'user-2', userName: 'Wenna', characterName: 'Wenna', expression: '1d6', result: 4, breakdown: { expression: '1d6', rolls: [], total: 4, formula: '' }, purpose: 'Spend a Hit Die', timestamp: '2026-12-11T20:00:00.000Z' });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(stored().hitDice[0].remaining).toBe(3);
+    // Its own answer is a refusal: still none spent.
+    answer({ ok: false, error: 'Too many rolls' });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(stored().hitDice[0].remaining).toBe(3);
+    // Its own answer is ok, but the save is refused: the roll stands, the page says the die was not saved.
+    mocks.updateCharacter.mockRejectedValueOnce(Object.assign(new Error('Server error'), { response: { status: 500, data: { error: 'Server error' } } }));
+    await user.click(screen.getByText(/d6 · spend/));
+    answer({ ok: true, id: 'mine' });
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Server error|could not be saved/);
+    expect(stored().hitDice[0].remaining).toBe(3);
   });
 
   it('rolls on the page while the session is paused, and says so', async () => {

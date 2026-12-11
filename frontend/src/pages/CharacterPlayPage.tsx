@@ -133,7 +133,7 @@ function PlayView({ initial, campaign }: { initial: Character; campaign: Campaig
     hitDiceBySave: true,
     // A cast is a line in the roll log, and at a campaign's table in its chat as well (never a roll).
     logLine: async (text) => {
-      rolls.addLine(`${character.name} ${text}`);
+      rolls.addLine(`${character.name} ${text}`, character.name);
       if (!campaignId) return true;
       if (!socket || !joined) return false;
       return (await socket.sendChatMessage({
@@ -156,11 +156,9 @@ function PlayView({ initial, campaign }: { initial: Character; campaign: Campaig
     <main id="main-content" className="min-h-page pb-4 sm:px-4 sm:pt-4" onClickCapture={rolls.onClickCapture}>
       <div className="mx-auto flex w-full max-w-[1100px] flex-col items-start gap-1 px-3 pb-2 pt-3 sm:px-0 sm:pt-0">
         <BackLink className="-ml-3" />
-        <h1 className="font-heading text-xl text-brand-ink break-words">{character.name}</h1>
-        {actions.sheetProblem && <p role="alert" className="text-sm text-danger-ink">{actions.sheetProblem}</p>}
         {!canEdit && <p className="text-sm text-ink-secondary">{characterEditRefusal(me, character)} The sheet is read only here.</p>}
       </div>
-      <PlayRollLog entries={rolls.entries} userId={me.id} gmUserIds={gmUserIds} where={where} onClear={campaignId ? undefined : rolls.clear} />
+      <PlayRollLog entries={rolls.entries} userId={me.id} gmUserIds={gmUserIds} where={where} problem={actions.sheetProblem} onClear={campaignId ? undefined : rolls.clear} />
       {/* The sheet's breakpoints are container queries on its own width: the dialog's width and padding, so it lays out as it does there. */}
       <div data-play-sheet className="mx-auto w-full max-w-[1100px] border-moss-green/30 bg-soft-cream p-3 sm:rounded-xl sm:border-2 sm:p-6">
         <InstanceLibraryContext.Provider value={!campaignId}>

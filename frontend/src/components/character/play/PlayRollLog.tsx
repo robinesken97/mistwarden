@@ -1,15 +1,19 @@
 /**
- * The play page's roll log: one bar under the page's heading, kept at the top of
- * the screen while the sheet scrolls, that shows the latest roll or cast and opens to the list (entries drawn by the table's
- * own DiceResult). Oldest at the top, newest at the bottom, as the table's log.
- * Added for Mistwarden on 2026-12-11.
+ * The play page's roll log: one bar at the top of the screen, kept there while
+ * the sheet scrolls. Closed it is a single line, the newest roll or cast with
+ * its total at the right; it opens to the list, oldest at the top and newest at
+ * the bottom as the table's log, in rows of one compact line pair each (the
+ * table's DiceResult card is four lines, too heavy for a page). A roll never
+ * opens it. Added for Mistwarden on 2026-12-11.
  */
 
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, Trash2 } from 'lucide-react';
 import { CAP } from '@/components/character-sheets/fifth-edition/sheetStyle';
-import DiceResult from '@/components/campaign/DiceResult';
-import { KIND_WORD, rollKindLabel } from '@/utils/rollKinds';
+import { KIND_INK } from '@/components/campaign/DiceResult';
+import { cn } from '@/utils/cn';
+import { KIND_WORD, rollKindLabel, rollMode } from '@/utils/rollKinds';
+import type { DiceRolledEvent } from '@/types';
 import type { PlayLogEntry } from './usePlayRolls';
 
 interface PlayRollLogProps {
@@ -19,25 +23,66 @@ interface PlayRollLogProps {
   gmUserIds?: ReadonlySet<string>;
   /** Says where the rolls go: the campaign's table, or this page alone. */
   where: string;
+  /** The last change that could not be saved: said here, since the bar stays in view while the sheet scrolls. */
+  problem?: string | null;
   /** Empties the log; absent for a campaign's, which the server keeps. */
   onClear?: () => void;
 }
 
-/** The newest entry in a few words, for the closed bar. */
-function latest(entry: PlayLogEntry | undefined): string {
-  if (!entry) return 'No rolls yet';
-  if (entry.kind === 'line') return entry.text;
-  const { label, kind } = rollKindLabel(entry.roll);
-  const name = [label, kind ? KIND_WORD[kind] : ''].filter(Boolean).join(' ') || entry.roll.expression;
-  return `${name}: ${entry.roll.result}`;
+/** What a roll is for in a few words: its kind, then its label ("Save Intelligence"); the expression when it names neither. */
+function rollName(roll: DiceRolledEvent): string {
+  const { kind, label } = rollKindLabel(roll);
+  return [kind && kind !== 'custom' ? KIND_WORD[kind] : '', label].filter(Boolean).join(' ') || roll.expression;
 }
 
-export function PlayRollLog({ entries, userId, gmUserIds, where, onClear }: PlayRollLogProps) {
+/** A cast line in parts: who in the accent, the spell in ink and bold, the filler ("casts", "(2nd level)") muted. Older or foreign text shows plain. */
+function LineText({ text, who, short = false }: { text: string; who?: string; /** Without the name, for the one-line bar. */ short?: boolean }) {
+  const rest = who && text.startsWith(who) ? text.slice(who.length).trim() : null;
+  const cast = rest?.match(/^(casts)\s+(.+?)(\s+\([^()]*\))?$/);
+  if (!who || !cast) return <>{text}</>;
+  return (
+    <>
+      {!short && <span className="font-semibold text-brand-ink">{who}</span>}
+      <span className="text-ink-muted">{short ? `${cast[1]} ` : ` ${cast[1]} `}</span>
+      <span className="font-bold text-ink">{cast[2]}</span>
+      {cast[3] && <span className="text-ink-muted">{cast[3]}</span>}
+    </>
+  );
+}
+
+/** One entry as a row: who and what at the left, the total at the right. */
+function LogRow({ entry, userId, gmUserIds }: { entry: PlayLogEntry; userId: string; gmUserIds?: ReadonlySet<string> }) {
+  const row = 'grid min-h-11 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-md border border-l-4 border-ink/15 bg-surface-light px-3 py-1.5';
+  if (entry.kind === 'line') return <li className={cn(row, 'border-l-ink-muted/40 text-sm text-ink [overflow-wrap:anywhere]')}><span><LineText text={entry.text} who={entry.who} /></span></li>;
+  const { roll } = entry;
+  const { kind } = rollKindLabel(roll);
+  const ink = kind ? KIND_INK[kind] : null;
+  const mode = rollMode(roll.breakdown);
+  const who = roll.characterName || roll.userName || 'A deleted account';
+  const by = roll.userId === userId ? null : roll.userId !== null && gmUserIds?.has(roll.userId) ? 'GM' : roll.userName;
+  return (
+    <li className={cn(row, ink ? ink.edge : 'border-l-ink-muted/40')}>
+      <span className="min-w-0 [overflow-wrap:anywhere]">
+        <span className="block text-sm leading-5">
+          <span className="font-semibold text-brand-ink">{who}</span>
+          {by && by !== who && <span className="text-ink-muted">{` · ${by}`}</span>}
+        </span>
+        <span className="block text-sm leading-5">
+          <span className="font-bold text-ink">{rollName(roll)}</span>
+          {mode && <span className="text-ink-muted">{mode === 'advantage' ? ' · Advantage' : ' · Disadvantage'}</span>}
+        </span>
+      </span>
+      <span className={cn('text-xl font-bold leading-none text-ink [font-variant-numeric:lining-nums_tabular-nums]', CAP)}>{roll.result}</span>
+    </li>
+  );
+}
+
+export function PlayRollLog({ entries, userId, gmUserIds, where, problem, onClear }: PlayRollLogProps) {
   const [open, setOpen] = useState(false);
   const list = useRef<HTMLDivElement>(null);
   const newest = entries[entries.length - 1];
 
-  // The newest entry is in view when the list opens and as each one arrives.
+  // The newest entry is in view when the list opens and as each one arrives (a longer list than the room scrolls; a short one does not).
   useEffect(() => {
     if (open && list.current) list.current.scrollTop = list.current.scrollHeight;
   }, [open, newest?.key]);
@@ -55,12 +100,22 @@ export function PlayRollLog({ entries, userId, gmUserIds, where, onClear }: Play
         className="touch-target flex min-h-11 w-full items-center gap-3 rounded-t-[inherit] px-3 text-left text-ink sm:px-6 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand"
       >
         <span className={`shrink-0 text-sm font-semibold ${CAP}`}>Roll log</span>
-        <span className={`min-w-0 flex-1 text-sm text-ink-secondary ${CAP}`}>{latest(newest)}</span>
+        {!newest ? (
+          <span className={`min-w-0 flex-1 text-sm text-ink-secondary ${CAP}`}>No rolls yet</span>
+        ) : newest.kind === 'line' ? (
+          <span className={`min-w-0 flex-1 text-sm ${CAP}`}><LineText text={newest.text} who={newest.who} short /></span>
+        ) : (
+          <>
+            <span className={`min-w-0 flex-1 text-sm font-bold ${CAP}`}>{rollName(newest.roll)}</span>
+            <span className={`shrink-0 text-base font-bold [font-variant-numeric:lining-nums_tabular-nums] ${CAP}`}>{newest.roll.result}</span>
+          </>
+        )}
         <ChevronDown className={`size-5 shrink-0 text-ink-secondary transition-transform ${open ? 'rotate-180' : 'translate-y-px'}`} aria-hidden="true" />
       </button>
+      {problem && <p role="alert" className="border-t border-ink/10 px-3 py-2 text-sm text-danger-ink sm:px-6">{problem}</p>}
       {open && (
-        <div className="absolute inset-x-0 top-full z-20 -mx-0.5 border-2 border-t-0 border-moss-green/30 bg-soft-cream shadow-xl max-sm:mx-0 max-sm:border-x-0 sm:rounded-b-xl">
-          <div className="flex min-h-11 items-center justify-between gap-3 px-3 sm:px-6">
+        <div className="absolute inset-x-0 top-full z-20 -mx-0.5 flex max-h-[50dvh] flex-col border-2 border-t-0 border-moss-green/30 bg-soft-cream shadow-xl max-sm:mx-0 max-sm:border-x-0 sm:rounded-b-xl">
+          <div className="flex min-h-11 shrink-0 items-center justify-between gap-3 px-3 sm:px-6">
             <p className="min-w-0 text-xs text-ink-secondary">{where}</p>
             {onClear && (
               <button
@@ -74,20 +129,12 @@ export function PlayRollLog({ entries, userId, gmUserIds, where, onClear }: Play
               </button>
             )}
           </div>
-          <div ref={list} role="log" aria-live="polite" aria-label="Rolls and casts" className="max-h-[55vh] overflow-y-auto overscroll-contain px-3 pb-3 sm:px-6">
+          <div ref={list} role="log" aria-live="polite" aria-label="Rolls and casts" className="min-h-0 overflow-y-auto overscroll-contain px-3 pb-3 pt-1 sm:px-6">
             {entries.length === 0 ? (
               <p className="py-3 text-sm text-ink-muted">Nothing rolled yet. Tap a stat on the sheet to roll it.</p>
             ) : (
               <ul className="flex flex-col gap-2">
-                {entries.map((entry) => (
-                  <li key={entry.key}>
-                    {entry.kind === 'roll' ? (
-                      <DiceResult roll={entry.roll} isCurrentUser={entry.roll.userId === userId} rollerIsGM={entry.roll.userId !== null && !!gmUserIds?.has(entry.roll.userId)} dense />
-                    ) : (
-                      <p className="rounded-lg border border-ink/15 bg-paper px-3 py-2 text-sm text-ink">{entry.text}</p>
-                    )}
-                  </li>
-                ))}
+                {entries.map((entry) => <LogRow key={entry.key} entry={entry} userId={userId} gmUserIds={gmUserIds} />)}
               </ul>
             )}
           </div>

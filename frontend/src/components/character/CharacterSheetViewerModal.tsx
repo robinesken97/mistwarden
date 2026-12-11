@@ -4,7 +4,7 @@
 
 import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { X, Shield, User as UserIcon } from 'lucide-react';
+import { X, Shield, Play, User as UserIcon } from 'lucide-react';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { useAuth } from '@/contexts/AuthContext';
 import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
@@ -244,7 +244,6 @@ export default function CharacterSheetViewerModal({
           <FifthEditionCharacterView
             character={character}
             printable
-            onPlay={onPlay}
             onEdit={canEdit ? handleEdit : undefined}
             onRoll={rollHandler}
             {...actions.sheetProps}
@@ -301,6 +300,14 @@ export default function CharacterSheetViewerModal({
               </div>
             )}
             {sheetProblem && <p role="alert" className="mr-auto text-sm text-danger-ink">{sheetProblem}</p>}
+            {/* Beside Close, not among the header's chips, so their 2 x 3 grid stays as it is. */}
+            {onPlay && (
+              <button type="button" onClick={onPlay} title="Play this character on a page of its own"
+                className="touch-target inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 text-sm text-brand-ink transition-colors hover:bg-stone-gray/10 focus-visible:outline-2 focus-visible:outline-brand">
+                <Play className="size-4" aria-hidden="true" />
+                <span className="[text-box:trim-both_cap_alphabetic]">Play</span>
+              </button>
+            )}
             <button
               onClick={onClose}
               aria-label="Close dialog"

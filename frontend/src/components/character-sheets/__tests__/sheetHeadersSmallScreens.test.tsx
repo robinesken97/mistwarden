@@ -68,16 +68,6 @@ describe('the 5E read-only header', () => {
     expect(classes(screen.getByRole('heading', { level: 2 }))).toContain('wrap-break-word');
   });
 
-  it('gives a last line of one chip the whole width, so seven chips (with Play) stay flush', () => {
-    render(<FifthEditionCharacterView character={fifthEditionCharacter()} onEdit={vi.fn()} onLevelUp={vi.fn()} onRest={vi.fn()} onPlay={vi.fn()} printable />);
-    const grid = screen.getByRole('button', { name: /Edit/ }).parentElement!;
-    const chips = [...grid.children];
-    expect(chips).toHaveLength(7);
-    expect(classes(chips[6])).toContain('col-span-3');
-    expect(chips.slice(0, 6).every((c) => !classes(c).includes('col-span-3'))).toBe(true);
-    expect(chips[3].textContent).toBe('Play');
-  });
-
   it('centres a portrait against the name and numbers', () => {
     const { container } = render(<FifthEditionCharacterView character={fifthEditionCharacter({ portraitUrl: '/api/assets/tokens/p' })} />);
     const row = around(container.querySelector('img[src="/api/assets/tokens/p"]')!, screen.getByRole('heading', { level: 2 }));
