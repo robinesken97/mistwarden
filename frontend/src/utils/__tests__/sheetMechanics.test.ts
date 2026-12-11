@@ -1,0 +1,134 @@
+// Added for Mistwarden on 2026-12-11.
+/** Moves during play on a 5E sheet, and what a rest does to item charges, effects and concentration. */
+
+import { describe, expect, it } from 'vitest';
+import type { FifthEditionCharacterData, FifthEditionSpellSlots } from '@/types/game-systems/fifthEdition';
+import { takeRest } from '../featureUses';
+import {
+  consumeItem, remainingSlots, restoreSlots, spellCostKind, spendSlot, startConcentration, toggleAttune, toggleEquip, useItemCharge,
+} from '../sheetMechanics';
+
+const score = { score: 10, modifier: 0 };
+const slots = (over: Partial<Record<string, { total: number; expended: number }>> = {}) => Object.fromEntries(
+  ['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((l) => [l, over[l] ?? { total: 0, expended: 0 }]),
+) as unknown as FifthEditionSpellSlots;
+
+function sheet(over: Partial<FifthEditionCharacterData> = {}): FifthEditionCharacterData {
+  return {
+    characterName: 'Test', class: 'Wizard', level: 3, race: 'Human', proficiencyBonus: 2,
+    stats: { strength: score, dexterity: score, constitution: score, intelligence: score, wisdom: score, charisma: score },
+    ...over,
+  };
+}
+
+describe('spell slots', () => {
+  const caster = sheet({ spellcasting: { slots: slots({ 1: { total: 4, expended: 3 }, 2: { total: 2, expended: 2 } }) } });
+
+  it('counts what is left of a level, and none of a level the sheet lacks', () => {
+    expect(remainingSlots(caster, 1)).toBe(1);
+    expect(remainingSlots(caster, 2)).toBe(0);
+    expect(remainingSlots(sheet(), 1)).toBe(0);
+  });
+
+  it('spends one, and refuses when none is left', () => {
+    expect(spendSlot(caster, 1).spellcasting?.slots?.['1']).toEqual({ total: 4, expended: 4 });
+    expect(() => spendSlot(caster, 2)).toThrow('No level 2 spell slot left.');
+    expect(() => spendSlot(sheet(), 1)).toThrow();
+  });
+
+  it('restores one per level listed, never past the maximum', () => {
+    const back = restoreSlots(caster, [1, 1, 1, 1, 2]);
+    expect(back.spellcasting?.slots?.['1']).toEqual({ total: 4, expended: 0 });
+    expect(back.spellcasting?.slots?.['2']).toEqual({ total: 2, expended: 1 });
+    expect(restoreSlots(caster, [3])).toBe(caster);
+  });
+});
+
+describe('concentration', () => {
+  it('replaces the spell held, returns it, and ends the effects hanging on it', () => {
+    const held = sheet({
+      concentration: { spell: 'Bless' },
+      activeEffects: [{ id: 'a', name: 'Blessed', until: 'concentration' }, { id: 'b', name: 'Mage Armor', until: 'long' }],
+    });
+    const { sheet: s, dropped } = startConcentration(held, { spell: 'Haste', duration: '1 minute' });
+    expect(dropped).toEqual({ spell: 'Bless' });
+    expect(s.concentration).toEqual({ spell: 'Haste', duration: '1 minute' });
+    expect(s.activeEffects?.map((e) => e.id)).toEqual(['b']);
+    expect(startConcentration(sheet(), { spell: 'Bless' }).dropped).toBeNull();
+  });
+
+  it('re-exports the casting cost reader', () => {
+    expect(spellCostKind('1 bonus action')).toBe('bonus');
+  });
+});
+
+describe('items', () => {
+  const wand = { name: 'Wand', charges: { max: 7, used: 5, recharge: 'dawn' as const, rechargeRoll: '1d6+1' } };
+  const potion = { name: 'Potion of Healing', quantity: 2, consumable: true, useRoll: '2d4+2' };
+
+  it('spends charges, and refuses more than are left or an item without them', () => {
+    const s = sheet({ inventory: [wand, potion] });
+    expect(useItemCharge(s, 0, 2).inventory?.[0].charges).toEqual({ ...wand.charges, used: 7 });
+    expect(() => useItemCharge(s, 0, 3)).toThrow('Wand has 2 charge(s) left.');
+    expect(() => useItemCharge(s, 1)).toThrow('has no charges');
+    expect(() => useItemCharge(s, 5)).toThrow('changed meanwhile');
+  });
+
+  it('uses one up, and removes the row at none', () => {
+    const s = consumeItem(sheet({ inventory: [potion, wand] }), 0);
+    expect(s.inventory?.[0].quantity).toBe(1);
+    expect(consumeItem(s, 0).inventory?.map((i) => i.name)).toEqual(['Wand']);
+    expect(consumeItem(sheet({ inventory: [{ name: 'Torch' }] }), 0).inventory).toEqual([]);
+  });
+
+  it('equips and attunes, refusing a fourth attunement', () => {
+    const s = sheet({ inventory: [{ name: 'A', attuned: true }, { name: 'B', attuned: true }, { name: 'C', attuned: true }, { name: 'D' }] });
+    expect(toggleEquip(s, 3).inventory?.[3].equipped).toBe(true);
+    expect(() => toggleAttune(s, 3)).toThrow('at most 3');
+    const freed = toggleAttune(s, 0);
+    expect(freed.inventory?.[0].attuned).toBe(false);
+    expect(toggleAttune(freed, 3).inventory?.[3].attuned).toBe(true);
+  });
+});
+
+describe('takeRest with charges, effects and concentration', () => {
+  const tired = sheet({
+    inventory: [
+      { name: 'Short Ring', charges: { max: 2, used: 2, recharge: 'short' } },
+      { name: 'Long Cloak', charges: { max: 3, used: 1, recharge: 'long' } },
+      { name: 'Dawn Staff', charges: { max: 5, used: 4, recharge: 'dawn' } },
+      { name: 'Wand', charges: { max: 7, used: 5, recharge: 'dawn', rechargeRoll: '1d6+1' } },
+      { name: 'Hand Gem', charges: { max: 1, used: 1, recharge: 'none' } },
+    ],
+    activeEffects: [
+      { id: '1', name: 'Short Boon', until: 'short' },
+      { id: '2', name: 'Long Ward', until: 'long' },
+      { id: '3', name: 'Held', until: 'manual' },
+      { id: '4', name: 'Shield of Faith', until: 'concentration', acBonus: 2 },
+    ],
+    concentration: { spell: 'Shield of Faith' },
+  });
+  const used = (s: FifthEditionCharacterData) => s.inventory?.map((i) => i.charges?.used);
+
+  it('a short rest brings back short charges and ends short effects only', () => {
+    const { sheet: s, changes } = takeRest(tired, 'short');
+    expect(used(s)).toEqual([0, 1, 4, 5, 1]);
+    expect(s.activeEffects?.map((e) => e.id)).toEqual(['2', '3', '4']);
+    expect(s.concentration).toEqual({ spell: 'Shield of Faith' });
+    expect(changes).toEqual(['Charges back: Short Ring (2)', 'Effects ended: Short Boon']);
+  });
+
+  it('a long rest brings back short, long and dawn charges, names the rolls, and ends concentration', () => {
+    const { sheet: s, changes } = takeRest(tired, 'long');
+    expect(used(s)).toEqual([0, 0, 0, 5, 1]);
+    expect(s.inventory?.[3].charges?.rechargeRoll).toBe('1d6+1');
+    expect(s.activeEffects?.map((e) => e.id)).toEqual(['3']);
+    expect(s.concentration).toBeNull();
+    expect(changes).toEqual([
+      'Charges back: Short Ring (2), Long Cloak (1), Dawn Staff (4)',
+      'Roll for charges regained: Wand (1d6+1)',
+      'Effects ended: Short Boon, Long Ward',
+      'Concentration on Shield of Faith ended',
+    ]);
+  });
+});

@@ -8,7 +8,7 @@
  */
 
 import type { SheetChrome } from './sheetChrome';
-import type { FeatureEntry } from '@/utils/featureEntries';
+import type { FeatureEntry, FeatureUses } from '@/utils/featureEntries';
 import type { FifthEditionCustomSkill } from '@/utils/rules/fifthEdition';
 
 /**
@@ -197,6 +197,17 @@ export interface FifthEditionInventoryItem {
   libraryAppliedId?: string;
   /** That row's updatedAt when applied (ISO). */
   librarySyncedAt?: string;
+  /** Charges, counted as a feature's uses; absent on an item without them (Mistwarden, 2026-12-11). */
+  charges?: FifthEditionItemCharges;
+  /** What using it rolls: a potion's "2d4+2". */
+  useRoll?: string;
+  /** Using it uses one up (utils/sheetMechanics.ts consumeItem). */
+  consumable?: boolean;
+}
+
+/** An item's charges: a feature's uses, plus the roll some items regain them by ("1d6+1"). */
+export interface FifthEditionItemCharges extends FeatureUses {
+  rechargeRoll?: string;
 }
 
 /**
@@ -233,6 +244,11 @@ export interface FifthEditionSpell {
   concentration: boolean;
   /** What a spell of the player's own does; a library spell's text is read from the library. */
   description?: string;
+  /** A spell of the player's own: what the library would otherwise say (Mistwarden, 2026-12-11). */
+  castingTime?: string;
+  range?: string;
+  duration?: string;
+  school?: string;
   /** The Spell Library row it was added from. */
   librarySpellId?: string;
   /** The row whose fields were last applied. */
@@ -395,6 +411,31 @@ export interface FifthEditionCharacterData extends SheetChrome {
   classes?: FifthEditionClassLevel[];
   /** What each level-up through the assistant changed, oldest first (utils/levelUp.ts). */
   levelUps?: LevelUpEntry[];
+  /** The spell concentrated on; null or absent for none (Mistwarden, 2026-12-11). */
+  concentration?: FifthEditionConcentration | null;
+  /** Effects on the character for a while: a spell, a potion, a feature. */
+  activeEffects?: FifthEditionActiveEffect[];
+}
+
+export interface FifthEditionConcentration {
+  spell: string;
+  librarySpellId?: string;
+  /** ISO date and time. */
+  startedAt?: string;
+  duration?: string;
+}
+
+/** What ends an effect: a rest (dawn comes with a long one), the concentration it hangs on, or only the player. */
+export type FifthEditionEffectUntil = 'short' | 'long' | 'dawn' | 'manual' | 'concentration';
+
+export interface FifthEditionActiveEffect {
+  id: string;
+  name: string;
+  source?: string;
+  until?: FifthEditionEffectUntil;
+  note?: string;
+  /** Added to armour class while it lasts. */
+  acBonus?: number;
 }
 
 export interface FifthEditionClassLevel {

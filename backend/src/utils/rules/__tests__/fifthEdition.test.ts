@@ -21,6 +21,7 @@ import {
   fifthEditionSaveBonus,
   fifthEditionBackfilledSkillOtherBonus,
   fifthEditionBackfilledSaveOtherBonus,
+  spellCostKind,
 } from '../fifthEdition';
 
 describe('abilityModifier', () => {
@@ -378,5 +379,21 @@ describe('skill and saving throw totals on a character sheet', () => {
     const data = sheet({ skills: { stealth: { proficient: false, expertise: false, bonus: 2.5 } } });
     expect(fifthEditionBackfilledSkillOtherBonus(data, 'stealth')).toBeNull();
     expect(fifthEditionSkillBonus(data, 'stealth')).toBe(3);
+  });
+});
+
+describe('spellCostKind', () => {
+  it.each([
+    ['1 action', 'action'],
+    ['1 bonus action', 'bonus'],
+    ['1 reaction, which you take when you are hit by an attack', 'reaction'],
+    ['1 minute', 'other'],
+    ['10 minutes', 'other'],
+    ['1 hour', 'other'],
+    ['', 'other'],
+    [null, 'other'],
+    [undefined, 'other'],
+  ])('reads %p as %p', (castingTime, kind) => {
+    expect(spellCostKind(castingTime)).toBe(kind);
   });
 });

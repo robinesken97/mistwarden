@@ -35,16 +35,23 @@ const entryObject = z.object({
 export const featureEntrySchema = z.union([fromString, entryObject]);
 
 /**
+ * A count of uses and when they come back: a 5E feature's, and a 5E item's
+ * charges (Mistwarden, 2026-12-11), which add a recharge roll.
+ */
+export const featureUsesFields = {
+  max: z.number().int().min(1).max(FEATURE_USES_MAX),
+  used: z.number().int().min(0).max(FEATURE_USES_MAX),
+  recharge: z.enum(FEATURE_RECHARGES as [FeatureRecharge, ...FeatureRecharge[]]),
+};
+export const notOverspent = [(uses: { used: number; max: number }) => uses.used <= uses.max, { message: 'More uses spent than the feature has' }] as const;
+
+/**
  * A 5E feature, which may also count uses ticked off on the sheet and say when
  * they come back (Mistwarden, 2026-12-06). Fantasy d20 keeps the plain entry.
  */
 export const fifthEditionFeatureEntrySchema = z.union([
   fromString,
   entryObject.extend({
-    uses: z.object({
-      max: z.number().int().min(1).max(FEATURE_USES_MAX),
-      used: z.number().int().min(0).max(FEATURE_USES_MAX),
-      recharge: z.enum(FEATURE_RECHARGES as [FeatureRecharge, ...FeatureRecharge[]]),
-    }).refine((uses) => uses.used <= uses.max, { message: 'More uses spent than the feature has' }).optional(),
+    uses: z.object(featureUsesFields).refine(...notOverspent).optional(),
   }),
 ]);

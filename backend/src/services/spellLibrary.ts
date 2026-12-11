@@ -16,6 +16,8 @@ import { CreateSpellSchema, UpdateSpellSchema } from '../validators/spells';
 import { issueMessages } from '../validators/issueMessages';
 import { spellAreaJson } from './spellSeed';
 import { libraryRowForReader } from './libraryText';
+import { withSpellMechanics } from './spellMechanics';
+import { spellCostKind } from '../utils/rules/fifthEdition';
 
 /** A campaign's id, or null for the instance's own spells. */
 export type SpellScope = string | null;
@@ -34,7 +36,7 @@ export const SPELL_NOT_FOUND = 'Spell not found';
 export const SPELL_LIST_SELECT = {
   id: true, name: true, source: true, gameSystem: true, campaignId: true, level: true, school: true,
   castingTime: true, range: true, components: true, duration: true, concentration: true, ritual: true,
-  area: true, element: true, updatedAt: true,
+  area: true, element: true, damage: true, saveAbility: true, attackType: true, higherLevel: true, castingTimeKind: true, updatedAt: true,
 } as const satisfies Prisma.SpellTemplateSelect;
 
 /** What a campaign's members are shown: the SRD's and the instance's spells, and the campaign's own; with campaignId null the instance's alone. */
@@ -89,7 +91,7 @@ export async function createSpell(scope: SpellScope, userId: string, input: unkn
     return refused(`${scope ? 'A campaign' : 'This server'} can hold ${MAX_SPELLS_PER_SCOPE.toLocaleString('en-US')} spells of its own. Delete one it no longer uses first.`);
   }
   const spell = await prisma.spellTemplate.create({
-    data: { ...data, area: spellAreaJson(data.area), id: randomUUID(), source: 'custom', campaignId: scope, createdById: userId },
+    data: { ...withSpellMechanics(data), area: spellAreaJson(data.area), id: randomUUID(), source: 'custom', campaignId: scope, createdById: userId },
   });
   return { status: 201, body: spell };
 }
@@ -99,8 +101,13 @@ export async function updateSpell(scope: SpellScope, spellId: string, input: unk
   if (!parsed.success) return refused(issueMessages(parsed.error));
   const existing = await ownSpell(scope, spellId);
   if (!existing) return notFound();
-  const { area, ...data } = parsed.data;
-  if (data.name !== undefined && await nameTaken(scope, data.name, spellId)) return nameTakenOutcome(scope);
+  const { area, ...given } = parsed.data;
+  if (given.name !== undefined && await nameTaken(scope, given.name, spellId)) return nameTakenOutcome(scope);
+  // A new description is read again for the mechanics this edit leaves out; castingTimeKind always follows castingTime.
+  const castingTime = given.castingTime !== undefined ? given.castingTime : existing.castingTime;
+  const data = given.description !== undefined
+    ? withSpellMechanics({ ...given, castingTime })
+    : { ...given, castingTimeKind: castingTime ? spellCostKind(castingTime) : null };
   const spell = await prisma.spellTemplate.update({
     where: { id: spellId },
     data: { ...data, ...(area !== undefined && { area: spellAreaJson(area) }) },

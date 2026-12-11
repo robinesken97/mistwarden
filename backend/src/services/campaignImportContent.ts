@@ -40,6 +40,7 @@ import { isHexGrid, type GridFrame } from '../utils/tokenCentre';
 import { cutText } from '../utils/cutText';
 import { RETIRED_GAME_SYSTEM } from '../legacy/retiredGameSystem';
 import { spellAreaJson } from './spellSeed';
+import { withSpellMechanics } from './spellMechanics';
 
 // ── The report ──────────────────────────────────────────────────────────────
 
@@ -697,7 +698,7 @@ export function prepareSpell(raw: unknown, report: ImportReport): SpellRow | nul
   const whose = `Spell "${label(spell.name, fallback)}"`;
   sayCut(fitted.cut, (what) => report.warn(`${whose}: ${what}`));
   return {
-    ...spell,
+    ...withSpellMechanics(spell),
     gameSystem: importedGameSystem(gameSystem, `${whose}: its`, `${whose}: its game system is no longer supported, so it was imported with none.`, report),
     source: 'custom',
     area: spellAreaJson(area),

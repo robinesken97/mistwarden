@@ -22,6 +22,7 @@ import { recordLibrarySource, forgetEmptySource } from './librarySources';
 import { normaliseCreatureName as normaliseName } from './statblockMarkdown';
 import { readSpellMarkdown, type SpellBlockRow } from './spellMarkdown';
 import { SPELL_SEED_LOCK_KEY, spellAreaJson } from './spellSeed';
+import { withSpellMechanics } from './spellMechanics';
 import { sameFields } from '../utils/sameFields';
 
 const ImportSpellMarkdownSchema = ImportMarkdownSchema.omit({ onlyUnderHeading: true }).strict();
@@ -94,7 +95,7 @@ async function place(
   if (seen.has(key)) return { line: row.line, name: row.name, status: 'skipped', reason: 'Same name as a spell earlier in the file: not read twice' };
   seen.add(key);
 
-  const fields = { ...row.spell, area: spellAreaJson(row.spell.area) };
+  const fields = { ...withSpellMechanics(row.spell), area: spellAreaJson(row.spell.area) };
   const stored = byName.get(key);
   if (stored) {
     // Left alone when nothing changed, so its updatedAt says when the library last did.

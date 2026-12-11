@@ -1027,33 +1027,44 @@ model CreatureTemplate {
 /// and the frontend's resolveSpellByName). Placing one on a map copies its
 /// area into a MapArea, which keeps only the id as a reference.
 model SpellTemplate {
-  id            String      @id @default(uuid())
-  name          String
+  id              String      @id @default(uuid())
+  name            String
   /// "srd" for the seeded spells, "custom:<tag>" for one imported from Markdown, "custom" for every other
-  source        String      @default("custom")
-  gameSystem    GameSystem?
+  source          String      @default("custom")
+  gameSystem      GameSystem?
   /// Null for an SRD or instance spell, set for a campaign's own
-  campaignId    String?
-  campaign      Campaign?   @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  campaignId      String?
+  campaign        Campaign?   @relation(fields: [campaignId], references: [id], onDelete: Cascade)
   /// Null for the SRD spells, and once the author's account is deleted
-  createdById   String?
-  createdBy     User?       @relation("SpellTemplateAuthor", fields: [createdById], references: [id], onDelete: SetNull)
+  createdById     String?
+  createdBy       User?       @relation("SpellTemplateAuthor", fields: [createdById], references: [id], onDelete: SetNull)
   /// 0 for a cantrip
-  level         Int         @default(0)
-  school        String?
-  castingTime   String?
-  range         String?
-  components    String?
-  duration      String?
-  concentration Boolean     @default(false)
-  ritual        Boolean     @default(false)
-  description   String      @default("")
+  level           Int         @default(0)
+  school          String?
+  castingTime     String?
+  range           String?
+  components      String?
+  duration        String?
+  concentration   Boolean     @default(false)
+  ritual          Boolean     @default(false)
+  description     String      @default("")
   /// { shape, sizeFt, widthFt? } as a MapArea takes it, or null for none
-  area          Json?
+  area            Json?
   /// How a placed area looks (validators/areaLimits.ts AREA_ELEMENTS)
-  element       String      @default("none")
-  createdAt     DateTime    @default(now())
-  updatedAt     DateTime    @updatedAt
+  element         String      @default("none")
+  /// Mechanics read from the description (services/spellMechanics.ts), or given:
+  /// "8d6 fire", several joined by "; "
+  damage          String?
+  /// "dexterity" and the like: the saving throw it asks for
+  saveAbility     String?
+  /// "melee" or "ranged" spell attack
+  attackType      String?
+  /// Dice added per slot level above the base ("1d6"), per two ("1d8/2"), or a cantrip's step ("cantrip:1d10")
+  higherLevel     String?
+  /// action, bonus, reaction or other, from castingTime (utils/rules/fifthEdition.ts spellCostKind)
+  castingTimeKind String?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
 
   @@index([campaignId])
   @@index([source])
