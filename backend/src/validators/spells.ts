@@ -31,6 +31,10 @@ export const SpellAreaSchema = z
   }, { error: "A spell's area is a shape and a size in feet, or none" })
   .refine((a) => a.shape === 'line' || a.widthFt === undefined, { error: AREA_WIDTH_ON_SHAPE_REFUSAL });
 
+/** The saving throws and spell attacks a spell's mechanics name (services/spellMechanics.ts). */
+export const SAVE_ABILITIES = ['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'] as const;
+export const ATTACK_TYPES = ['melee', 'ranged'] as const;
+
 const short = (what: string, max: number = SPELL_LIMITS.maxShortLength) =>
   z.string({ error: `A spell's ${what} is text` }).trim()
     .max(max, { error: `A spell's ${what} is at most ${max} characters` })
@@ -51,6 +55,12 @@ const spellFields = {
   }).optional(),
   area: SpellAreaSchema.nullable().optional(),
   element: z.enum(AREA_ELEMENTS, { error: AREA_ELEMENT_REFUSAL }).optional(),
+  // Mistwarden (2026-12-11): mechanics read from the description when left out
+  // (services/spellMechanics.ts). castingTimeKind is not taken: it follows castingTime.
+  damage: short('damage'),
+  saveAbility: z.enum(SAVE_ABILITIES, { error: `A spell's saving throw is one of ${SAVE_ABILITIES.join(', ')}` }).nullable().optional(),
+  attackType: z.enum(ATTACK_TYPES, { error: "A spell's attack is melee or ranged" }).nullable().optional(),
+  higherLevel: short('higher-level dice'),
 };
 
 const name = z.string({ error: 'A spell needs a name' }).trim()

@@ -258,7 +258,15 @@
       "value": 108,
       "libraryItemId": "0a1b2c3d-0000-4000-8000-000000003170",
       "libraryAppliedId": "0a1b2c3d-0000-4000-8000-000000003171",
-      "librarySyncedAt": "2026-12-05T10:00:00.000Z"
+      "librarySyncedAt": "2026-12-05T10:00:00.000Z",
+      "charges": {
+        "max": 7,
+        "used": 2,
+        "recharge": "dawn",
+        "rechargeRoll": "1d6+1"
+      },
+      "useRoll": "2d4+2",
+      "consumable": false
     }
   ],
   "proficiencies": {
@@ -346,7 +354,11 @@
         "description": "Stored spell description.",
         "librarySpellId": "0a1b2c3d-0000-4000-8000-000000003172",
         "libraryAppliedId": "0a1b2c3d-0000-4000-8000-000000003173",
-        "librarySyncedAt": "2026-12-05T11:00:00.000Z"
+        "librarySyncedAt": "2026-12-05T11:00:00.000Z",
+        "castingTime": "casting time 3196",
+        "range": "range 3197",
+        "duration": "duration 3198",
+        "school": "school 3199"
       }
     ]
   },
@@ -399,6 +411,22 @@
           ]
         }
       ]
+    }
+  ],
+  "concentration": {
+    "spell": "name 3193",
+    "librarySpellId": "0a1b2c3d-0000-4000-8000-000000003194",
+    "startedAt": "2026-12-11T12:00:00.000Z",
+    "duration": "duration 3195"
+  },
+  "activeEffects": [
+    {
+      "id": "effect-1",
+      "name": "name 3190",
+      "source": "source 3191",
+      "until": "concentration",
+      "note": "note 3192",
+      "acBonus": 2
     }
   ]
 }

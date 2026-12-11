@@ -65,6 +65,7 @@ import { CreateItemSchema } from '../validators/items';
 import { CreateSpellSchema } from '../validators/spells';
 import { inventoryRowFrom } from './itemGive';
 import { spellAreaJson } from './spellSeed';
+import { withSpellMechanics } from './spellMechanics';
 import { ImportReport, prepareMap } from './campaignImportContent';
 import { ATMOSPHERE_EFFECTS } from './atmosphereAudio';
 import { DEFAULT_VIBE_SETTINGS, findVibePeriod, normalizeVibeSettings, preserveAtmosphereAudio } from '../utils/vibe-presets';
@@ -653,7 +654,7 @@ async function writeLibrary(tx: Prisma.TransactionClient, campaignId: string, gm
     }
   }
   const data = CreateSpellSchema.parse(PRACTICE_SPELL);
-  const spell = await tx.spellTemplate.create({ data: { ...data, area: spellAreaJson(data.area), id: randomUUID(), source: 'custom', campaignId, createdById: gmId } });
+  const spell = await tx.spellTemplate.create({ data: { ...withSpellMechanics(data), area: spellAreaJson(data.area), id: randomUUID(), source: 'custom', campaignId, createdById: gmId } });
   const spells = [{
     name: spell.name, level: spell.level, ritual: spell.ritual, concentration: spell.concentration, prepared: true,
     librarySpellId: spell.id, libraryAppliedId: spell.id, librarySyncedAt: spell.updatedAt.toISOString(),

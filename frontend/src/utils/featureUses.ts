@@ -12,6 +12,7 @@ import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEditio
 import { collectSheetFeatures, readFeatureUses, type FeatureRecharge, type FeatureUses } from '@/utils/featureEntries';
 import { hitDiceMaximum } from '@/utils/hitDice';
 import { exhaustionLevel } from '@/utils/rules/fifthEdition';
+import { endConcentration } from '@/utils/sheetMechanics';
 
 /** What a known feature's count is read from: the class gaining a level, its table row, the Charisma modifier. */
 export interface UsesContext {
@@ -113,8 +114,11 @@ const ORDINAL = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th'];
 
 /**
  * A short or a long rest, and what it changed in words, for the confirmation.
- * Both bring back the uses that recharge on them (a long rest also those
- * that recharge at dawn). A long rest also restores hit points to the
+ * Both bring back the uses and item charges that recharge on them (a long
+ * rest also those that recharge at dawn), and end the effects that last
+ * until them. An item that regains its charges by a roll ("1d6+1 at dawn")
+ * is not refilled: the changes name the roll to make. A long rest also
+ * ends concentration, and restores hit points to the
  * maximum, half the hit dice (rounded down, at least one, pool by pool in
  * the sheet's order), every spell slot, and takes one level of exhaustion.
  *
@@ -135,7 +139,37 @@ export function takeRest(sheet: FifthEditionCharacterData, kind: RestKind): { sh
     });
   }
   if (restored.length) changes.push(`Uses back: ${restored.join(', ')}`);
+
+  const charged: string[] = [];
+  const toRoll: string[] = [];
+  if (Array.isArray(sheet.inventory)) {
+    out.inventory = sheet.inventory.map((item) => {
+      const uses = readFeatureUses(item.charges);
+      if (!item.charges || !uses || uses.used === 0 || !RESETS[kind].includes(uses.recharge)) return item;
+      if (item.charges.rechargeRoll) {
+        toRoll.push(`${item.name} (${item.charges.rechargeRoll})`);
+        return item;
+      }
+      charged.push(`${item.name} (${uses.used})`);
+      return { ...item, charges: { ...item.charges, used: 0 } };
+    });
+  }
+  if (charged.length) changes.push(`Charges back: ${charged.join(', ')}`);
+  if (toRoll.length) changes.push(`Roll for charges regained: ${toRoll.join(', ')}`);
+
+  const ending = (until: string | undefined) => (RESETS[kind] as readonly string[]).includes(until ?? '');
+  const ended = (sheet.activeEffects ?? []).filter((e) => ending(e.until));
+  if (ended.length) {
+    changes.push(`Effects ended: ${ended.map((e) => e.name).join(', ')}`);
+    out.activeEffects = sheet.activeEffects!.filter((e) => !ending(e.until));
+  }
   if (kind === 'short') return { sheet: out, changes };
+
+  const concentration = endConcentration(out);
+  if (concentration.dropped) {
+    changes.push(`Concentration on ${concentration.dropped.spell} ended`);
+    Object.assign(out, concentration.sheet);
+  }
 
   if (sheet.hp && sheet.hp.current < sheet.hp.maximum) {
     changes.push(`Hit points ${sheet.hp.current} → ${sheet.hp.maximum}`);

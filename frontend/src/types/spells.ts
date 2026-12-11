@@ -5,6 +5,7 @@
 
 import type { AreaElement, AreaShape } from '@/constants/areaLimits';
 import type { GameSystem } from '@/types';
+import type { SpellCostKind } from '@/utils/rules/fifthEdition';
 
 /** A spell's area as a MapArea takes it: a sphere's or cylinder's radius, a cone's or line's length, a cube's side. */
 export interface SpellArea {
@@ -33,6 +34,19 @@ export interface SpellSummary {
   ritual: boolean;
   area: SpellArea | null;
   element: AreaElement;
+  /**
+   * Mechanics read from the description where not given (backend
+   * services/spellMechanics.ts; Mistwarden, 2026-12-11). The server always
+   * sends them; optional so a summary built by hand needs none.
+   */
+  /** "8d6 fire"; several joined by "; ". */
+  damage?: string | null;
+  saveAbility?: 'strength' | 'dexterity' | 'constitution' | 'intelligence' | 'wisdom' | 'charisma' | null;
+  attackType?: 'melee' | 'ranged' | null;
+  /** Dice per slot level above the base ("1d6"), per two ("1d8/2"), or a cantrip's step ("cantrip:1d10"). */
+  higherLevel?: string | null;
+  /** What casting it costs on a turn, from castingTime (utils/rules/fifthEdition.ts spellCostKind). */
+  castingTimeKind?: SpellCostKind | null;
   /** When it last changed: a sheet's linked row compares it with its librarySyncedAt. */
   updatedAt: string;
 }
@@ -59,6 +73,10 @@ export interface SpellInput {
   description?: string;
   area?: SpellArea | null;
   element?: AreaElement;
+  damage?: string | null;
+  saveAbility?: SpellSummary['saveAbility'];
+  attackType?: SpellSummary['attackType'];
+  higherLevel?: string | null;
 }
 
 /** What a Markdown spell import reports, per heading (backend services/spellImport.ts). */

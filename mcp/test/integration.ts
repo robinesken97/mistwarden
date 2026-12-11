@@ -407,6 +407,7 @@ assert.ok(playerAreas.areas.some((a) => a.id === area.areaId), 'the player does 
 await cogm.ok('remove_area', { campaignId, mapId, areaId: area.areaId });
 assert.equal((await cogm.ok('list_areas', { campaignId, mapId })).length, 0);
 const spells = await cogm.ok('list_spells', { campaignId, query: 'cinder fan' });
+assert.deepEqual([spells.spells[0].damage, spells.spells[0].castingTimeKind], ['3d6 fire', 'action'], 'the import did not read the spell\'s mechanics');
 assert.match((await cogm.ok('get_spell', { campaignId, spellId: spells.spells[0].id })).description, /Embers/);
 await cogm.ok('place_area', { campaignId, mapId, shape: 'sphere', sizeFt: 20, anchorX: 500, anchorY: 500, audience: 'GM' });
 await cogm.ok('clear_areas', { campaignId, mapId });
