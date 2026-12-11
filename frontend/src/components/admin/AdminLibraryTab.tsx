@@ -45,7 +45,8 @@ const SEP = <span aria-hidden="true" className="h-7 w-px justify-self-center bg-
 /** The Books grid from 1024 px: icon, name, rule, eight counts, rule, actions. */
 const BOOK_GRID = 'grid grid-cols-[40px_260px_1px_repeat(8,minmax(0,1fr))_1px_44px] items-center gap-x-3.5';
 const ROW = 'min-h-[60px] py-2 border-t border-ink/10';
-const TILE = 'flex h-14 flex-col items-center justify-center gap-1 rounded-[10px] border border-ink/10 bg-canvas';
+/** A count: below 480 px a 44-px row, label left and number right; from 480 px a 56-px tile, number over label. */
+const TILE = 'flex h-11 min-w-0 items-center justify-between gap-2 rounded-[10px] border border-ink/10 bg-canvas px-3 min-[480px]:h-14 min-[480px]:flex-col min-[480px]:justify-center min-[480px]:gap-1 min-[480px]:px-1';
 /** The boards' plain button: grey outline on the raised surface, 36 px. */
 const SMALL_BUTTON = 'inline-flex h-9 w-full items-center justify-center rounded-[10px] border border-ink/15 bg-surface-light px-3 text-sm font-medium text-ink hover:bg-ink/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50';
 /** The text-access pills: 136 px, the dot fixed at the left so the dots line up, the label centred in the rest. */
@@ -67,7 +68,7 @@ function NameCell({ name, meta }: { name: string; meta: string }) {
   return (
     <span className="flex min-w-0 flex-col gap-1.5">
       <b className="text-[0.9375rem] font-semibold leading-tight text-ink">{name}</b>
-      <span className="whitespace-nowrap text-[13.5px] leading-tight text-ink-muted">{meta}</span>
+      <span className="text-[13.5px] leading-tight text-ink-muted lg:whitespace-nowrap">{meta}</span>
     </span>
   );
 }
@@ -78,11 +79,11 @@ const Count = ({ n }: { n: number }) => (
 
 function Tiles({ counts }: { counts: LibrarySourceCounts }) {
   return (
-    <div className="grid grid-cols-4 gap-2">
+    <div className="grid grid-cols-2 gap-2 min-[480px]:grid-cols-4">
       {LIBRARY_KINDS.map((k) => (
         <span key={k} className={TILE}>
           <b className={cn('text-[0.9375rem] font-semibold tabular-nums', counts[k] === 0 ? 'text-ink-muted opacity-50' : 'text-ink')}>{counts[k] === 0 ? '–' : counts[k]}</b>
-          <span className="text-[12.5px] text-ink-muted">{KIND_LABELS[k]}</span>
+          <span className="order-first whitespace-nowrap text-sm text-ink-muted min-[480px]:order-none min-[480px]:text-[12.5px]">{KIND_LABELS[k]}</span>
         </span>
       ))}
     </div>
