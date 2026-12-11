@@ -32,20 +32,27 @@ const METHODS: Array<{ value: AbilityMethod; label: string }> = [
   { value: 'standard', label: 'Standard' }, { value: 'pointBuy', label: 'Point Buy' }, { value: 'roll', label: 'Roll' }, { value: 'manual', label: 'Manual' },
 ];
 
-export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, subspecies, className: clsName, prog, feats, rolls, onRoll }: StepProps & {
+/** What choosing a method sets: Standard array and Point buy start the scores over. */
+export const methodPatch = (m: AbilityMethod): Partial<BuilderState> =>
+  m === 'standard' ? { method: m, base: { strength: 15, dexterity: 14, constitution: 13, intelligence: 12, wisdom: 10, charisma: 8 } }
+    : m === 'pointBuy' ? { method: m, base: { strength: 8, dexterity: 8, constitution: 8, intelligence: 8, wisdom: 8, charisma: 8 } }
+      : { method: m };
+
+export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, subspecies, className: clsName, prog, feats, rolls, onRoll, methods }: StepProps & {
   /** How many of the bonuses are the species' own; the rest are its subspecies'. */
   speciesBase: number; subspecies?: string; className?: string; prog: ClassProgression | undefined; feats: FeatRow[]; rolls: number[]; onRoll: () => void;
+  /** The ways the campaign allows (Campaign settings, Rules); all four without a campaign. */
+  methods?: readonly AbilityMethod[];
 }) {
   const totals = finalScores(state, numbers, prog, feats);
   const spent = pointBuySpent(state.base);
   const main = new Set<Ability>(clsName ? [...(PREREQUISITES[clsName.toLowerCase()]?.all ?? []), ...(PREREQUISITES[clsName.toLowerCase()]?.any ?? [])] : []);
   const [adding, setAdding] = useState<{ ability: Ability; value: number; source: string } | null>(null);
 
+  const offered = methods?.length ? METHODS.filter((m) => methods.includes(m.value)) : METHODS;
   const method = (m: AbilityMethod) => {
-    if (m === 'standard') set({ method: m, base: { strength: 15, dexterity: 14, constitution: 13, intelligence: 12, wisdom: 10, charisma: 8 } });
-    else if (m === 'pointBuy') set({ method: m, base: { strength: 8, dexterity: 8, constitution: 8, intelligence: 8, wisdom: 8, charisma: 8 } });
-    else if (m === 'roll') { set({ method: m }); if (rolls.length === 0) onRoll(); }
-    else set({ method: m });
+    set(methodPatch(m));
+    if (m === 'roll' && rolls.length === 0) onRoll();
   };
   // A value from a set (array or rolls) is swapped with the ability that held it.
   const assign = (a: Ability, value: number) => {
@@ -64,7 +71,7 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:gap-4">
-        <Segmented label="Method" options={METHODS} value={state.method} onChange={method} className="w-full lg:w-[560px] lg:shrink-0" />
+        <Segmented label="Method" options={offered} value={state.method} onChange={method} className="w-full lg:w-[560px] lg:shrink-0" />
         <div className="flex min-h-11 flex-1 flex-col justify-center gap-1.5">
           {state.method === 'pointBuy' && (
             <>

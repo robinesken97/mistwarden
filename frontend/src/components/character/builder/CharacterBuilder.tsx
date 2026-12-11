@@ -26,7 +26,7 @@ import { buildCharacter, chosenExtraFeats, chosenImprovements, chosenSpeciesFeat
 import { GameSystem, type Campaign, type Character } from '@/types';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { BackgroundStep, ClassStep, SpeciesStep } from './originSteps';
-import { AbilitiesStep, SkillsStep } from './abilitySkillSteps';
+import { AbilitiesStep, SkillsStep, methodPatch } from './abilitySkillSteps';
 import { DetailsStep, EquipmentStep, SpellsStep } from './gearSteps';
 import { Pill } from './ui';
 
@@ -71,7 +71,12 @@ export interface CharacterBuilderProps {
 export default function CharacterBuilder({ campaign, join = true, onClose, onCreated }: CharacterBuilderProps) {
   const campaignId = campaign?.id ?? null;
   const joins = join && campaignId !== null;
-  const [state, setState] = useState<BuilderState>(emptyBuilderState);
+  const [state, setState] = useState<BuilderState>(() => {
+    const start = emptyBuilderState();
+    const allowed = campaign?.abilityMethods;
+    // A campaign that does not allow Standard array starts on the first way it allows.
+    return allowed?.length && !allowed.includes(start.method) ? { ...start, ...methodPatch(allowed[0]) } : start;
+  });
   const set = (patch: Partial<BuilderState>) => setState((s) => ({ ...s, ...patch }));
   const [index, setIndex] = useState(0);
   const [skipped, setSkipped] = useState<ReadonlySet<StepId>>(new Set());
@@ -241,7 +246,7 @@ export default function CharacterBuilder({ campaign, join = true, onClose, onCre
                   {step.id === 'abilities' && (
                     <AbilitiesStep state={state} set={set} numbers={numbers} speciesName={state.species?.name ?? ''}
                       speciesBase={numbers.abilityBonuses.length - (speciesRow?.data.subspecies.find((s) => s.name === state.species?.subspecies)?.abilityBonuses.length ?? 0)} subspecies={state.species?.subspecies}
-                      className={state.cls?.name} prog={prog} feats={optionsQuery.data?.feats ?? []} rolls={rolls} onRoll={roll} />
+                      className={state.cls?.name} prog={prog} feats={optionsQuery.data?.feats ?? []} rolls={rolls} onRoll={roll} methods={campaign?.abilityMethods} />
                   )}
                   {step.id === 'skills' && <SkillsStep state={state} set={set} numbers={numbers} speciesName="" background={backgroundRow} prog={prog} />}
                   {step.id === 'equipment' && <EquipmentStep state={state} set={set} campaignId={campaignId} prog={prog} className={state.cls?.name ?? ''} background={backgroundRow} />}

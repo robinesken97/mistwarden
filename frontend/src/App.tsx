@@ -29,6 +29,7 @@ const MFASetupPage     = lazy(() => import('@/pages/MFASetupPage'));
 const SetupWizardPage  = lazy(() => import('@/pages/SetupWizardPage'));
 const DashboardPage    = lazy(() => import('@/pages/DashboardPage'));
 const CampaignPage     = lazy(() => import('@/pages/CampaignPage'));
+const CampaignSettingsPage = lazy(() => import('@/pages/CampaignSettingsPage'));
 const CharactersPage   = lazy(() => import('@/pages/CharactersPage'));
 const CharacterEditorPage = lazy(() => import('@/pages/CharacterEditorPage'));
 const CharacterPrintPage = lazy(() => import('@/pages/CharacterPrintPage'));
@@ -108,6 +109,14 @@ function App() {
             element={
               <ProtectedRoute>
                 <CampaignPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/campaigns/:id/settings"
+            element={
+              <ProtectedRoute>
+                <CampaignSettingsPage />
               </ProtectedRoute>
             }
           />

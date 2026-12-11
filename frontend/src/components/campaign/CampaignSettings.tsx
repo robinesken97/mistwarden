@@ -1,14 +1,16 @@
 // Modified for Mistwarden on 2026-12-04: campaign archives are exported as .mistwarden; .cozyvtt still imports.
+// Modified for Mistwarden on 2026-12-11: a page with tabs (boards Campaign, CampaignTablet, CampaignPhone)
+// instead of a slide-over; the table's switches moved to the Rules tab, Export got its own tab.
 // ============================================
-// CampaignSettingsModal
-// GM-only slide-over panel for campaign settings
-// General info, member management, danger zone
+// CampaignSettings
+// The campaign settings page's body: General, Rules, Chat, Members, Export
+// and Danger zone. A member who is not the GM sees Members (and Danger zone
+// when they may delete the campaign).
 // ============================================
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 import {
   X,
-  Settings,
   Save,
   Loader2,
   Users,
@@ -22,6 +24,7 @@ import {
   Download,
   RotateCcw,
 } from 'lucide-react';
+import { useNavigate } from 'react-router';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useToast } from '@/contexts/ToastContext';
 import { useAuth } from '@/contexts/AuthContext';
@@ -32,20 +35,14 @@ import ConfirmDialog from '@/components/common/ConfirmDialog';
 import { CampaignRole } from '@/types';
 import type { AccessRevoked, AssignableCampaignRole, CampaignMembership, CampaignInvitationSummary } from '@/types';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
-import { Select } from '@/components/ui';
 import Button from '@/components/ui/Button';
-import SlideOver, { SlideOverClose, SlideOverTitle } from '@/components/ui/SlideOver';
 import { apiErrorMessage } from '@/utils/errors';
 import { CAMPAIGN_ROLE_LABEL, isCampaignOwner } from '@/utils/campaignRoles';
 import { CAMPAIGN_LIMITS } from '@/constants/campaignLimits';
-import { RULES_PRESETS, rulesPreset } from '@/utils/inspiration';
-import type { InspirationEffect } from '@/types';
+import { cn } from '@/utils/cn';
+import RulesSettings from './RulesSettings';
 
-type RulesPatch = { inspirationEffect?: InspirationEffect; inspirationAsPoints?: boolean };
-
-interface CampaignSettingsModalProps {
-  isOpen: boolean;
-  onClose: () => void;
+interface CampaignSettingsProps {
   /**
    * Told once the campaign is deleted, with the notice every tab of the
    * campaign is sent too (useAccessRevoked says it once, whichever comes
@@ -58,7 +55,7 @@ interface CampaignSettingsModalProps {
 // Tab type
 // ============================================
 
-type SettingsTab = 'general' | 'chat' | 'members' | 'danger';
+type SettingsTab = 'general' | 'rules' | 'chat' | 'members' | 'export' | 'danger';
 
 /** What the Role picker beside a member offers, in its order. */
 const ROLE_CHOICES = [CampaignRole.PLAYER, CampaignRole.SPECTATOR] as const satisfies readonly AssignableCampaignRole[];
@@ -66,16 +63,14 @@ const ROLE_CHOICES = [CampaignRole.PLAYER, CampaignRole.SPECTATOR] as const sati
 /** The picker's value as a role it offers. */
 const roleChoice = (value: string): AssignableCampaignRole | undefined => ROLE_CHOICES.find((role) => role === value);
 
-export default function CampaignSettingsModal({
-  isOpen,
-  onClose,
-  onDeleted,
-}: CampaignSettingsModalProps) {
+export default function CampaignSettings({ onDeleted }: CampaignSettingsProps) {
   const { campaign, refreshCampaign, userRole } = useCampaign();
+  const navigate = useNavigate();
 
   /**
-   * The panel is open to the GM and to the campaign's owner, who are not always
-   * the same person once the game has been handed over.
+   * The table opens the page to the GM and to the campaign's owner, who are
+   * not always the same person once the game has been handed over; any other
+   * member reaching its address sees Members only.
    *
    * An owner who is no longer the GM keeps exactly two powers, and the server
    * agrees with this list: they can delete the campaign, and they can take the
@@ -86,7 +81,8 @@ export default function CampaignSettingsModal({
   const isGmViewer = userRole === 'GM';
   const { showToast } = useToast();
   const { user } = useAuth();
-  const mayDelete = isCampaignOwner(campaign, user?.id) || user?.platformRole === 'ADMIN';
+  const isOwner = isCampaignOwner(campaign, user?.id);
+  const mayDelete = isOwner || user?.platformRole === 'ADMIN';
 
   // ── Tab ─────────────────────────────────────
   const [activeTab, setActiveTab] = useState<SettingsTab>('general');
@@ -95,17 +91,6 @@ export default function CampaignSettingsModal({
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [savingGeneral, setSavingGeneral] = useState(false);
-
-  // ── Players may draw ─────────────────────────
-  // What the switch shows while its save is on its way; the campaign's own
-  // value otherwise, which the settings broadcast keeps current.
-  const [playersMayDrawShown, setPlayersMayDrawShown] = useState<boolean | null>(null);
-  // The same for Creature size from stat block.
-  const [creatureSizeShown, setCreatureSizeShown] = useState<boolean | null>(null);
-  const [spellTextShown, setSpellTextShown] = useState<boolean | null>(null);
-  const [levelUpApprovalShown, setLevelUpApprovalShown] = useState<boolean | null>(null);
-  // The Rules parameters, as the preset or a parameter just chose them.
-  const [rulesShown, setRulesShown] = useState<RulesPatch | null>(null);
 
   // ── Chat settings ────────────────────────────
   const [chatCooldownEnabled, setChatCooldownEnabled] = useState(false);
@@ -146,12 +131,12 @@ export default function CampaignSettingsModal({
   const [deletingCampaign, setDeletingCampaign] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
-  // Seed the form when the dialog opens, or for another campaign. Not on
+  // Seed the form for the campaign shown. Not on
   // every campaign object: the page fetches the same campaign again when
   // someone joins or leaves and after a reconnect, and re-seeding then threw
   // away what the GM was typing and jumped back to the first tab.
   useEffect(() => {
-    if (isOpen && campaign) {
+    if (campaign) {
       setName(campaign.name);
       setDescription(campaign.description ?? '');
       setChatCooldownEnabled(campaign.chatCooldownEnabled);
@@ -159,8 +144,8 @@ export default function CampaignSettingsModal({
       setDeleteConfirmName('');
       setActiveTab(isGmViewer ? 'general' : 'members');
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- seeds the form on opening and for another campaign; a refetch of the same one must keep what the GM typed
-  }, [isOpen, campaign?.id]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- seeds the form for another campaign; a refetch of the same one must keep what the GM typed
+  }, [campaign?.id]);
 
   const loadInvitations = useCallback(async () => {
     if (!campaign?.id) return;
@@ -172,8 +157,8 @@ export default function CampaignSettingsModal({
   }, [campaign?.id, showToast]);
 
   useEffect(() => {
-    if (isOpen && isGmViewer && activeTab === 'members') void loadInvitations();
-  }, [isOpen, isGmViewer, activeTab, loadInvitations]);
+    if (isGmViewer && activeTab === 'members') void loadInvitations();
+  }, [isGmViewer, activeTab, loadInvitations]);
 
   // Remove is disabled while the member is removed, so the confirmation
   // cannot hand the focus back to it. Once the removal has finished the focus
@@ -245,78 +230,6 @@ export default function CampaignSettingsModal({
       setSavingGeneral(false);
     }
   };
-
-  /** Players may draw: saved as soon as it is switched, so it reaches a table in play at once. */
-  const handlePlayersMayDraw = async (next: boolean) => {
-    setPlayersMayDrawShown(next);
-    try {
-      await campaignService.updateCampaign(campaign.id, { playersMayDraw: next });
-      await refreshCampaign();
-      showToast(next ? 'Players may draw on the map now' : 'Only you can draw on the map now', 'success');
-    } catch (err) {
-      showToast(apiErrorMessage(err) ?? 'Could not change who may draw on the map', 'error');
-    } finally {
-      setPlayersMayDrawShown(null);
-    }
-  };
-
-  const handleUseCreatureSize = async (next: boolean) => {
-    setCreatureSizeShown(next);
-    try {
-      await campaignService.updateCampaign(campaign.id, { useCreatureSize: next });
-      await refreshCampaign();
-      showToast(next ? 'Creatures are placed at their stat block size now' : 'Creatures are placed at one square now', 'success');
-    } catch (err) {
-      showToast(apiErrorMessage(err) ?? 'Could not change how creatures are sized', 'error');
-    } finally {
-      setCreatureSizeShown(null);
-    }
-  };
-
-  const handlePlayersReadImportedTexts = async (next: boolean) => {
-    setSpellTextShown(next);
-    try {
-      await campaignService.updateCampaign(campaign.id, { playersReadImportedTexts: next });
-      await refreshCampaign();
-      showToast(next ? 'Players can read imported spell texts now' : 'Only you can read imported spell texts now', 'success');
-    } catch (err) {
-      showToast(apiErrorMessage(err) ?? 'Could not change who reads imported spell texts', 'error');
-    } finally {
-      setSpellTextShown(null);
-    }
-  };
-
-  const handleRequireLevelUpApproval = async (next: boolean) => {
-    setLevelUpApprovalShown(next);
-    try {
-      await campaignService.updateCampaign(campaign.id, { requireLevelUpApproval: next });
-      await refreshCampaign();
-      showToast(
-        next ? 'Players now need your approval before levelling up' : 'Players can level up freely now',
-        'success'
-      );
-    } catch (err) {
-      showToast(apiErrorMessage(err) ?? 'Could not change level-up approval', 'error');
-    } finally {
-      setLevelUpApprovalShown(null);
-    }
-  };
-
-  // A preset sets both parameters in one save, so the table sees one change.
-  const handleRules = async (next: RulesPatch) => {
-    setRulesShown(next);
-    try {
-      await campaignService.updateCampaign(campaign.id, next);
-      await refreshCampaign();
-      showToast('Rules saved', 'success');
-    } catch (err) {
-      showToast(apiErrorMessage(err) ?? 'Could not change the rules', 'error');
-    } finally {
-      setRulesShown(null);
-    }
-  };
-  const inspirationEffect = rulesShown?.inspirationEffect ?? campaign.inspirationEffect ?? 'reroll';
-  const inspirationAsPoints = rulesShown?.inspirationAsPoints ?? campaign.inspirationAsPoints ?? false;
 
   const handleSaveChat = async () => {
     setSavingChat(true);
@@ -396,8 +309,7 @@ export default function CampaignSettingsModal({
       await api.transferGM(campaign.id, promoted.userId);
       await refreshCampaign();
       showToast(`${promoted.user?.displayName ?? 'They'} is now the GM`, 'success');
-      // This panel is GM-only, and the caller has just stopped being the GM.
-      onClose();
+      // The caller is no longer the GM: the page falls back to Members.
     } catch (err) {
       showToast(apiErrorMessage(err) ?? 'Failed to transfer the GM role', 'error');
     } finally {
@@ -458,67 +370,71 @@ export default function CampaignSettingsModal({
 
   // ── Render ───────────────────────────────────
 
+  const tabs: { id: SettingsTab; label: string }[] = [
+    ...(isGmViewer
+      ? [
+          { id: 'general', label: 'General' },
+          { id: 'rules', label: 'Rules' },
+          { id: 'chat', label: 'Chat' },
+        ] as const
+      : []),
+    { id: 'members', label: 'Members' },
+    ...(isGmViewer ? [{ id: 'export', label: 'Export' }] as const : []),
+    // Only Delete Campaign is here, which the server leaves
+    // to the owner or an administrator, whatever their role.
+    ...(mayDelete ? [{ id: 'danger', label: 'Danger zone' }] as const : []),
+  ];
+  // A tab the viewer lost (the GM seat handed over) falls back to Members.
+  const tab = tabs.some((t) => t.id === activeTab) ? activeTab : 'members';
+  const pagePad = 'px-4 md:px-6 xl:px-[max(24px,calc((100%-1360px)/2))]';
+
   return (
     <>
-      <SlideOver
-        open={isOpen}
-        onClose={onClose}
-        className="max-w-xl bg-paper-white shadow-2xl flex flex-col"
-      >
-        {/* ── Header ── */}
-        <div className="sticky top-0 z-10 bg-moss-green/10 backdrop-blur-xs border-b border-moss-green/20 px-6 py-4 shrink-0">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <Settings className="w-6 h-6 text-brand-ink" />
-              <div>
-                <SlideOverTitle className="text-xl font-bold text-brand-ink">Campaign Settings</SlideOverTitle>
-                <p className="text-xs text-stone-gray truncate max-w-[220px]">{campaign.name}</p>
-              </div>
-            </div>
-            <SlideOverClose
-              className="p-2 hover:bg-moss-green/10 rounded-lg transition-colors"
-              iconClassName="w-5 h-5 text-stone-gray"
-            />
+      <div className="min-h-page bg-canvas text-ink">
+        <header className={cn('flex h-14 items-center gap-3 border-b border-ink/10 xl:h-16 xl:gap-3.5', pagePad)}>
+          <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-[10px] bg-brand/18 font-bold text-brand-ink">M</span>
+          <span className="min-w-0 truncate font-heading text-lg font-semibold xl:shrink-0 xl:text-xl">{campaign.name}</span>
+          <span className="hidden text-[15px] text-ink-muted xl:inline">Campaign settings</span>
+          <span className="flex-1" />
+          <button
+            type="button"
+            onClick={() => navigate(`/campaigns/${campaign.id}`)}
+            className="inline-flex h-11 shrink-0 items-center rounded-[10px] border border-ink/15 bg-surface-light px-4 text-[15px] font-medium text-ink hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-brand"
+          >
+            <span className="md:hidden">Back</span>
+            <span className="hidden md:inline">Back to the table</span>
+          </button>
+        </header>
+
+        <nav aria-label="Settings sections" className={cn('flex gap-1.5 overflow-x-auto border-b border-ink/10 py-2.5 [scrollbar-width:none] xl:flex-wrap xl:py-3', pagePad)}>
+          {tabs.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              aria-pressed={tab === t.id}
+              onClick={() => setActiveTab(t.id)}
+              className={cn(
+                'inline-flex h-11 shrink-0 items-center rounded-[10px] px-3.5 text-[15px] md:px-4 focus-visible:outline-2 focus-visible:outline-brand',
+                tab === t.id ? 'bg-brand/16 font-semibold text-ink ring-1 ring-inset ring-brand/55' : 'text-ink-secondary hover:bg-ink/5',
+              )}
+            >
+              {t.label}
+            </button>
+          ))}
+        </nav>
+
+        <main className={cn('flex flex-col gap-4 pt-5 pb-8 xl:gap-5 xl:pt-6', pagePad)}>
+          <div>
+            <h1 className="font-heading text-2xl font-semibold xl:text-[28px]">{tabs.find((t) => t.id === tab)?.label}</h1>
+            {tab === 'rules' && <p className="mt-1 text-sm text-ink-muted">Changes apply at once for everyone in the campaign. Saved automatically.</p>}
           </div>
 
-          {/* ── Tabs ── */}
-          <div className="flex flex-wrap gap-1 mt-4">
-            {(
-              [
-                ...(isGmViewer
-                  ? [
-                      { id: 'general', label: 'General' },
-                      { id: 'chat', label: 'Chat' },
-                    ]
-                  : []),
-                { id: 'members', label: 'Members' },
-                // Only Delete Campaign is here, which the server leaves
-                // to the owner or an administrator, whatever their role.
-                ...(mayDelete ? [{ id: 'danger', label: 'Danger Zone' }] : []),
-              ] as { id: SettingsTab; label: string }[]
-            ).map((tab) => (
-              <button
-                key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
-                className={`touch-target whitespace-nowrap px-3 py-1.5 text-sm font-medium rounded-lg transition-colors ${
-                  activeTab === tab.id
-                    ? tab.id === 'danger'
-                      ? 'bg-danger/10 text-danger-ink border border-danger/20'
-                      : 'bg-moss-green/15 text-brand-ink border border-moss-green/20'
-                    : 'text-stone-gray hover:bg-warm-gray/10'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
-        </div>
+          {tab === 'rules' && <RulesSettings />}
 
-        {/* ── Content ── */}
-        <div className="flex-1 overflow-y-auto p-6 space-y-6">
+        <div className={cn('max-w-2xl space-y-6', tab === 'rules' && 'hidden')}>
 
           {/* ════ GENERAL TAB ════ */}
-          {activeTab === 'general' && (
+          {tab === 'general' && (
             <div className="space-y-5">
               <div>
                 <label
@@ -580,153 +496,6 @@ export default function CampaignSettingsModal({
                 </Button>
               </div>
 
-              {/* ── Players may draw ── */}
-              <div className="pt-4 mt-4 border-t border-moss-green/15">
-                <ChoiceSegments
-                  label="Players may draw"
-                  value={(playersMayDrawShown ?? campaign.playersMayDraw ?? true) ? 'on' : 'off'}
-                  onChange={(v) => void handlePlayersMayDraw(v === 'on')}
-                  options={[['off', 'Off'], ['on', 'On']]}
-                  describedBy="cs-players-may-draw-help"
-                />
-                <p id="cs-players-may-draw-help" className="text-xs text-warm-gray mt-1">
-                  Players can draw on the map and point the laser, except while the session is paused or has ended. You can always draw. Saved at once.
-                </p>
-              </div>
-
-              {/* ── Creature size ── */}
-              <div className="pt-4 mt-4 border-t border-moss-green/15">
-                <ChoiceSegments
-                  label="Creature size from stat block"
-                  value={(creatureSizeShown ?? campaign.useCreatureSize ?? false) ? 'on' : 'off'}
-                  onChange={(v) => void handleUseCreatureSize(v === 'on')}
-                  options={[['off', 'Off'], ['on', 'On']]}
-                  describedBy="cs-creature-size-help"
-                />
-                <p id="cs-creature-size-help" className="text-xs text-warm-gray mt-1">
-                  On, a token placed from a creature takes its stat block's size, such as 2 × 2 for a Large one. Off, it starts at one square. Saved at once.
-                </p>
-              </div>
-
-              {/* ── Imported spell texts ── */}
-              <div className="pt-4 mt-4 border-t border-moss-green/15">
-                <ChoiceSegments
-                  label="Players may read imported spell texts"
-                  value={(spellTextShown ?? campaign.playersReadImportedTexts ?? false) ? 'on' : 'off'}
-                  onChange={(v) => void handlePlayersReadImportedTexts(v === 'on')}
-                  options={[['off', 'Off'], ['on', 'On']]}
-                  describedBy="cs-spell-text-help"
-                />
-                <p id="cs-spell-text-help" className="text-xs text-warm-gray mt-1">
-                  On, this campaign's players read the description of a spell imported from Markdown in the Spell Library. Off, only you and an administrator do. Imported items and creatures stay yours. Saved at once.
-                </p>
-              </div>
-
-              {/* ── Level-up approval ── */}
-              <div className="pt-4 mt-4 border-t border-moss-green/15">
-                <ChoiceSegments
-                  label="Require GM approval for level-ups"
-                  value={(levelUpApprovalShown ?? campaign.requireLevelUpApproval ?? false) ? 'on' : 'off'}
-                  onChange={(v) => void handleRequireLevelUpApproval(v === 'on')}
-                  options={[['off', 'Off'], ['on', 'On']]}
-                  describedBy="cs-level-up-approval-help"
-                />
-                <p id="cs-level-up-approval-help" className="text-xs text-warm-gray mt-1">
-                  On, players wait until you approve their character in the Party overview before applying a level-up. You can always level up any character. Saved at once.
-                </p>
-              </div>
-
-              {/* ── Rules: a preset, derived from the parameters below it ── */}
-              <div className="pt-4 mt-4 border-t border-moss-green/15 space-y-3">
-                <div className="text-sm font-semibold text-stone-gray">Rules</div>
-                <div>
-                  <label htmlFor="cs-rules-preset" className="block text-sm font-semibold text-stone-gray mb-1.5">Preset</label>
-                  <Select
-                    id="cs-rules-preset"
-                    value={rulesPreset(inspirationEffect, inspirationAsPoints)}
-                    onChange={(e) => {
-                      const preset = RULES_PRESETS[e.target.value as keyof typeof RULES_PRESETS];
-                      if (preset) void handleRules({ ...preset });
-                    }}
-                    aria-describedby="cs-rules-preset-help"
-                  >
-                    <option value="2014">2014 rules</option>
-                    <option value="2024">2024 rules</option>
-                    {/* Shown when the parameters match neither; picked by changing them. */}
-                    <option value="custom" disabled>Custom</option>
-                  </Select>
-                  <p id="cs-rules-preset-help" className="text-xs text-warm-gray mt-1">
-                    Sets the parameters below; changing one makes it Custom. Saved at once.
-                  </p>
-                </div>
-                <div>
-                  <ChoiceSegments
-                    label="Inspiration effect"
-                    value={inspirationEffect}
-                    onChange={(v) => void handleRules({ inspirationEffect: v })}
-                    options={[['advantage', 'Advantage'], ['reroll', 'Reroll'], ['both', 'Both']]}
-                    describedBy="cs-inspiration-effect-help"
-                  />
-                  <p id="cs-inspiration-effect-help" className="text-xs text-warm-gray mt-1">
-                    Advantage: spending inspiration rolls a d20 test with advantage, from the sheet's roll menu. Reroll: it rolls your last d20 roll again, from the Dice log. Both offers both.
-                  </p>
-                </div>
-                <div>
-                  <ChoiceSegments
-                    label="Inspiration as points"
-                    value={inspirationAsPoints ? 'on' : 'off'}
-                    onChange={(v) => void handleRules({ inspirationAsPoints: v === 'on' })}
-                    options={[['off', 'Off'], ['on', 'On']]}
-                    describedBy="cs-inspiration-points-help"
-                  />
-                  <p id="cs-inspiration-points-help" className="text-xs text-warm-gray mt-1">
-                    On, you give inspiration as points (up to 99) and players spend them one at a time. Off, a character has inspiration or not, the rules default. Saved at once.
-                  </p>
-                </div>
-              </div>
-
-              {/* ── Export ── */}
-              <div className="pt-4 mt-4 border-t border-moss-green/15 space-y-3">
-                <div className="flex items-center gap-2 text-sm font-semibold text-stone-gray">
-                  <Download className="w-4 h-4 text-brand-ink" />
-                  Export Campaign
-                </div>
-                <p className="text-xs text-warm-gray">
-                  Download a <span className="font-mono">.mistwarden</span> archive containing maps, creatures,
-                  token templates, and all associated assets. Character data is not included for privacy.
-                </p>
-
-                <div>
-                  <ChoiceSegments
-                    label="Include audio assets"
-                    value={exportIncludeAudio ? 'on' : 'off'}
-                    onChange={(v) => setExportIncludeAudio(v === 'on')}
-                    options={[['off', 'Off'], ['on', 'On']]}
-                    describedBy="cs-export-audio-help"
-                  />
-                  <p id="cs-export-audio-help" className="text-xs text-warm-gray mt-1">The tracks your atmosphere plays</p>
-                </div>
-
-                <Button
-                  type="button"
-                  onClick={handleExport}
-                  disabled={exporting}
-                  variant="secondary" className="w-full flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  {exporting ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      Exporting…
-                    </>
-                  ) : (
-                    <>
-                      <Download className="w-4 h-4" />
-                      Export Campaign
-                    </>
-                  )}
-                </Button>
-              </div>
-
               {/* ── Practice campaign ── */}
               {campaign.isPractice && (
                 <div className="pt-4 mt-4 border-t border-moss-green/15 space-y-3">
@@ -752,7 +521,7 @@ export default function CampaignSettingsModal({
           )}
 
           {/* ════ CHAT TAB ════ */}
-          {activeTab === 'chat' && (
+          {tab === 'chat' && (
             <div className="space-y-5">
               <div className="flex items-start gap-3 p-4 rounded-lg bg-moss-green/5 border border-moss-green/15">
                 <MessageCircle className="w-5 h-5 text-brand-ink shrink-0 mt-0.5" />
@@ -831,7 +600,7 @@ export default function CampaignSettingsModal({
           )}
 
           {/* ════ MEMBERS TAB ════ */}
-          {activeTab === 'members' && (
+          {tab === 'members' && (
             <div className="space-y-4">
               {/* Invite button */}
               <div className="flex items-center justify-between">
@@ -932,8 +701,10 @@ export default function CampaignSettingsModal({
                         )}
 
                         {/* Hand over the game. Offered on anyone who is
-                            not already the GM, including a spectator. */}
-                        {!isGm && (
+                            not already the GM, including a spectator, to the
+                            GM or the owner: a player reaching this page by
+                            its address sees the members only. */}
+                        {!isGm && (isGmViewer || isOwner) && (
                           <button
                             type="button"
                             onClick={() => setMemberToPromote(membership)}
@@ -1007,8 +778,52 @@ export default function CampaignSettingsModal({
             </div>
           )}
 
+          {/* ════ EXPORT TAB ════ */}
+          {tab === 'export' && (
+            <div className="space-y-3">
+              <div className="flex items-center gap-2 text-sm font-semibold text-stone-gray">
+                <Download className="w-4 h-4 text-brand-ink" />
+                Export Campaign
+              </div>
+              <p className="text-xs text-warm-gray">
+                Download a <span className="font-mono">.mistwarden</span> archive containing maps, creatures,
+                token templates, and all associated assets. Character data is not included for privacy.
+              </p>
+
+              <div>
+                <ChoiceSegments
+                  label="Include audio assets"
+                  value={exportIncludeAudio ? 'on' : 'off'}
+                  onChange={(v) => setExportIncludeAudio(v === 'on')}
+                  options={[['off', 'Off'], ['on', 'On']]}
+                  describedBy="cs-export-audio-help"
+                />
+                <p id="cs-export-audio-help" className="text-xs text-warm-gray mt-1">The tracks your atmosphere plays</p>
+              </div>
+
+              <Button
+                type="button"
+                onClick={handleExport}
+                disabled={exporting}
+                variant="secondary" className="w-full flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {exporting ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    Exporting…
+                  </>
+                ) : (
+                  <>
+                    <Download className="w-4 h-4" />
+                    Export Campaign
+                  </>
+                )}
+              </Button>
+            </div>
+          )}
+
           {/* ════ DANGER ZONE TAB ════ */}
-          {activeTab === 'danger' && (
+          {tab === 'danger' && (
             <div className="space-y-4">
               <div className="p-4 rounded-lg bg-danger/10 border border-danger/30">
                 <div className="flex items-start gap-3 mb-4">
@@ -1069,7 +884,8 @@ export default function CampaignSettingsModal({
             </div>
           )}
         </div>
-      </SlideOver>
+        </main>
+      </div>
 
       {/* Remove member confirm dialog, named for the member's role */}
       <ConfirmDialog
