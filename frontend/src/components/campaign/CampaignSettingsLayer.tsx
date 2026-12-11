@@ -9,7 +9,7 @@ import { useCallback, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router';
 import { useCampaign } from '@/contexts/CampaignContext';
-import { isAnyTrapOpen } from '@/hooks/useFocusTrap';
+import { useFocusTrap } from '@/hooks/useFocusTrap';
 import type { AccessRevoked } from '@/types';
 import CampaignSettings from './CampaignSettings';
 
@@ -28,20 +28,22 @@ export default function CampaignSettingsLayer({ onDeleted }: { onDeleted: (revok
     else if (campaign) navigate(`/campaigns/${campaign.id}`, { replace: true });
   }, [fromTable, navigate, campaign]);
 
+  // A dialog's trap: Tab stays in the layer, Escape closes it unless a dialog
+  // it opened is on top, and the table's keys stand aside (isAnyTrapOpen).
+  // The address, not a held history place, answers the browser's Back.
+  const layerRef = useFocusTrap(open && !!campaign, close, { closesOnBack: false });
+
   useEffect(() => {
     if (!open) return;
-    // The table under the layer takes no focus, clicks or map keys meanwhile.
+    // The table under the layer takes no focus, clicks or map keys meanwhile (MapCanvas).
     const table = document.querySelector('[data-table-page]');
     table?.setAttribute('inert', '');
-    // A dialog the page opened takes its own Escape.
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented && !isAnyTrapOpen()) close(); };
-    document.addEventListener('keydown', onKey);
-    return () => { document.removeEventListener('keydown', onKey); table?.removeAttribute('inert'); };
-  }, [open, close]);
+    return () => table?.removeAttribute('inert');
+  }, [open]);
 
   if (!open || !campaign) return null;
   return createPortal(
-    <div data-settings-layer="" className="fixed inset-0 z-50 overflow-y-auto overscroll-contain bg-canvas pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]">
+    <div ref={layerRef} data-settings-layer="" className="fixed inset-0 z-50 overflow-y-auto overscroll-contain bg-canvas pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]">
       <CampaignSettings onDeleted={onDeleted} onClose={close} />
     </div>,
     document.body,
