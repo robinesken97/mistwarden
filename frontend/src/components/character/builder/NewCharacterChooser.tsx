@@ -47,7 +47,7 @@ export default function NewCharacterChooser({ campaigns, onClose, onChoose }: Ne
   const ref = useFocusTrap(true, onClose);
 
   const sources = useQuery({
-    queryKey: ['campaign-sources', campaignId],
+    queryKey: ['campaign-sources', campaignId || 'instance'],
     queryFn: async () => {
       const [options, classes] = await Promise.all([api.listCampaignCharacterOptions(campaignId || null), api.listCampaignClasses(campaignId || null)]);
       const all = [...options.species, ...options.backgrounds, ...options.feats, ...classes.classes].map((r) => r.source);

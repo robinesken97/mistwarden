@@ -82,11 +82,11 @@ export default function CharacterBuilder({ campaign, join = true, onClose, onCre
   const [problem, setProblem] = useState<string | null>(null);
   const [stepsOpen, setStepsOpen] = useState(false);
 
-  const optionsQuery = useQuery({ queryKey: ['character-options', campaignId], queryFn: () => api.listCampaignCharacterOptions(campaignId) });
-  const classesQuery = useQuery({ queryKey: ['campaign-classes', campaignId], queryFn: () => api.listCampaignClasses(campaignId) });
+  const optionsQuery = useQuery({ queryKey: ['character-options', campaignId ?? 'instance'], queryFn: () => api.listCampaignCharacterOptions(campaignId) });
+  const classesQuery = useQuery({ queryKey: ['campaign-classes', campaignId ?? 'instance'], queryFn: () => api.listCampaignClasses(campaignId) });
   const classRows = useMemo(() => classesQuery.data?.classes ?? [], [classesQuery.data]);
   const detailQuery = useQuery({
-    queryKey: ['campaign-class', campaignId, state.cls?.id],
+    queryKey: ['campaign-class', campaignId ?? 'instance', state.cls?.id],
     queryFn: () => api.getCampaignClass(campaignId, state.cls!.id!),
     enabled: !!state.cls?.id,
   });

@@ -53,8 +53,8 @@ interface PickerProps<T> {
 export function RefreshLibraryLists({ campaignId }: { campaignId: string | null }) {
   const queryClient = useQueryClient();
   useEffect(() => {
-    void queryClient.invalidateQueries({ queryKey: queryKeys.campaignItems(campaignId ?? '') });
-    void queryClient.invalidateQueries({ queryKey: queryKeys.campaignSpells(campaignId ?? '') });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.campaignItems(campaignId) });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.campaignSpells(campaignId) });
   }, [campaignId, queryClient]);
   return null;
 }
