@@ -56,7 +56,7 @@ export function PlayRollLog({ entries, userId, gmUserIds, where, onClear }: Play
       >
         <span className={`shrink-0 text-sm font-semibold ${CAP}`}>Roll log</span>
         <span className={`min-w-0 flex-1 text-sm text-ink-secondary ${CAP}`}>{latest(newest)}</span>
-        <ChevronDown className={`size-5 shrink-0 text-ink-secondary transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
+        <ChevronDown className={`size-5 shrink-0 text-ink-secondary transition-transform ${open ? 'rotate-180' : 'translate-y-px'}`} aria-hidden="true" />
       </button>
       {open && (
         <div className="absolute inset-x-0 top-full z-20 -mx-0.5 border-2 border-t-0 border-moss-green/30 bg-soft-cream shadow-xl max-sm:mx-0 max-sm:border-x-0 sm:rounded-b-xl">

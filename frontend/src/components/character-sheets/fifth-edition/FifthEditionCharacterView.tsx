@@ -253,7 +253,10 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
           </div>
           {(buttons.length > 0 || onRollModeChange) && (
             <div className="grid shrink-0 grid-cols-3 gap-2 @min-[40rem]:w-[22rem]">
-              {buttons}
+              {/* A last line of one chip (seven chips: Level up, both rests, Play, Print, Edit, Notes) takes the whole width, so the rows stay flush. */}
+              {buttons.map((button, i) => (buttons.length % 3 === 1 && i === buttons.length - 1
+                ? React.cloneElement(button as React.ReactElement<{ className?: string }>, { className: cn((button as React.ReactElement<{ className?: string }>).props.className, 'col-span-3') })
+                : button))}
               {onRollModeChange && (
                 <RollModeControl mode={rollMode} onChange={onRollModeChange} gameSystem={character.gameSystem} sheet className="col-span-3" />
               )}
