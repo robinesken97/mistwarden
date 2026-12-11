@@ -107,7 +107,7 @@ export function optionEntries(segment: OptionSegment, options: CharacterOptions 
     case 'classes':
       return (classes ?? []).map((r) => ({
         id: r.id, name: r.name, from: r, type: null, symbol: optionSymbol(kind),
-        line: partsLine(`d${r.progression.hitDie} hit die`, list(r.progression.savingThrows.map((a) => a.toUpperCase())), CASTERS[r.progression.casterKind]),
+        line: partsLine(`d${r.progression.hitDie} hit die`, r.progression.savingThrows.map((a) => a.charAt(0).toUpperCase() + a.slice(1, 3).toLowerCase()).join(' · '), CASTERS[r.progression.casterKind]),
         text: () => <ClassText campaignId={campaignId} id={r.id} />,
       }));
     case 'conditions':

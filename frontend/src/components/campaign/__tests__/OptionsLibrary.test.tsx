@@ -125,6 +125,8 @@ describe('Library › Options', () => {
     await go('Classes');
     const fighter = await screen.findByRole('button', { name: /^Fighter/ });
     expect(within(fighter).getByText('d10 hit die')).toBeInTheDocument();
+    // The saves in the short form, in normal case.
+    expect(within(fighter).getByText('Str · Con')).toBeInTheDocument();
     expect(api.getCampaignClass).not.toHaveBeenCalled();
     await userEvent.click(fighter);
     expect(await screen.findByText('A master of arms.')).toBeInTheDocument();
