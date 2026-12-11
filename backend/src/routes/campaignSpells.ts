@@ -11,12 +11,11 @@
 import { Router, Response } from 'express';
 import { AuthenticatedRequest } from '../middleware/rbac';
 import { campaignGM, campaignMember } from '../middleware/compose';
-import { prisma } from '../config/database';
 import {
-  createSpell, updateSpell, deleteSpell, visibleFrom, SPELL_LIST_SELECT, SPELL_NOT_FOUND,
+  createSpell, updateSpell, deleteSpell, listSpells, readSpell, SPELL_NOT_FOUND,
 } from '../services/spellLibrary';
 import { sendSpellOutcome } from './spells';
-import { libraryRowForReader, readsSpellText } from '../services/libraryText';
+import { readsSpellText } from '../services/libraryText';
 import logger from '../utils/logger';
 
 const router = Router({ mergeParams: true });
@@ -25,13 +24,7 @@ const router = Router({ mergeParams: true });
 // library's search, the AoE tool's and a sheet's "Place area" work from it.
 router.get('/', campaignMember, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const spells = await prisma.spellTemplate.findMany({
-      where: visibleFrom(req.params.campaignId),
-      select: SPELL_LIST_SELECT,
-      // Same names together in the order a name picks them by (resolveSpellByName): source, then id.
-      orderBy: [{ name: 'asc' }, { source: 'asc' }, { id: 'asc' }],
-    });
-    return res.json({ spells });
+    return res.json({ spells: await listSpells(req.params.campaignId) });
   } catch (error) {
     logger.error('Error listing spells:', error);
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to list spells' });
@@ -40,12 +33,9 @@ router.get('/', campaignMember, async (req: AuthenticatedRequest, res: Response)
 
 router.get('/:spellId', campaignMember, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const spell = await prisma.spellTemplate.findFirst({
-      where: { id: req.params.spellId, ...visibleFrom(req.params.campaignId) },
-    });
+    const spell = await readSpell(req.params.campaignId, req.params.spellId, () => readsSpellText(req));
     if (!spell) return res.status(404).json({ error: 'Not Found', message: SPELL_NOT_FOUND });
-    // An imported book's text is the GM's to read, unless the GM lets the players (services/libraryText.ts).
-    return res.json(libraryRowForReader(spell, await readsSpellText(req)));
+    return res.json(spell);
   } catch (error) {
     logger.error('Error reading a spell:', error);
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to read the spell' });

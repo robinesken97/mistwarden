@@ -412,6 +412,8 @@ export interface AdminSystemSettings {
   timezone: string;
   allowRegistration: boolean;
   requireAdminApproval: boolean;
+  /** Whether every signed-in user reads imported texts in the instance library outside a campaign (Mistwarden). */
+  usersReadImportedTexts: boolean;
   themeId: string;
   customThemeColors: Record<string, string> | null;
   fontId: string;

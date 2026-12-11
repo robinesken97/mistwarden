@@ -299,7 +299,8 @@ async function saveOverride(campaignId: string, item: ItemSummary, input: ItemIn
   return id;
 }
 
-export function ItemDescription({ campaignId, item }: { campaignId: string; item: ItemSummary }) {
+/** campaignId null: an instance item, read outside any campaign (the builder). */
+export function ItemDescription({ campaignId, item }: { campaignId: string | null; item: ItemSummary }) {
   // The key LibraryLink's details use, so a sheet and the library share what they read.
   const full = useQuery({ queryKey: ['campaign-item', campaignId, item.id, item.updatedAt], queryFn: () => api.getCampaignItem(campaignId, item.id) });
   // The row shows kind, price and rarity; whether the campaign changed it or hides it, the subtype, exact cost and weight are here.

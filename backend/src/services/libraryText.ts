@@ -12,6 +12,7 @@
 import type { AuthenticatedRequest } from '../middleware/rbac';
 import { prisma } from '../config/database';
 import { IMPORT_SOURCE_PREFIX } from './creatureImport';
+import { getSystemSettings } from './systemSettings';
 
 export const readsLibraryText = (req: AuthenticatedRequest): boolean =>
   req.campaignMembership?.role === 'GM' || req.session.platformRole === 'ADMIN';
@@ -22,6 +23,18 @@ export async function readsSpellText(req: AuthenticatedRequest): Promise<boolean
   if (!req.campaignMembership) return false;
   const campaign = await prisma.campaign.findUnique({ where: { id: req.params.campaignId }, select: { playersReadImportedTexts: true } });
   return campaign?.playersReadImportedTexts === true;
+}
+
+/**
+ * Outside any campaign (the instance's library, routes/classes.ts and
+ * routes/spells.ts): an administrator, or any signed-in user while the
+ * instance lets users read imported texts (SystemSettings.usersReadImportedTexts,
+ * off by default). Covers what the campaign flag covers; never items or
+ * creatures. Added for Mistwarden on 2026-12-11.
+ */
+export async function readsInstanceText(req: AuthenticatedRequest): Promise<boolean> {
+  if (req.session.platformRole === 'ADMIN') return true;
+  return (await getSystemSettings()).usersReadImportedTexts;
 }
 
 /** The row as this reader may read it. */

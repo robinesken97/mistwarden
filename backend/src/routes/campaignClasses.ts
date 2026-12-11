@@ -19,20 +19,39 @@ import { preferBookRows } from '../utils/preferBookRows';
 
 const router = Router({ mergeParams: true });
 
-const visibleFrom = (campaignId: string) => ({ OR: [{ campaignId: null }, { campaignId }] });
+/** A campaign's rows and the instance's, or with campaignId null the instance's alone (routes/classes.ts). */
+const visibleFrom = (campaignId: string | null) => (campaignId ? { OR: [{ campaignId: null }, { campaignId }] } : { campaignId: null });
 
 /** Every field but the texts. */
 const LIST_SELECT = { id: true, name: true, source: true, gameSystem: true, campaignId: true, progression: true, updatedAt: true } as const;
 
+/** The class and subclass list of a campaign, or of the instance with campaignId null. */
+export async function listClasses(campaignId: string | null) {
+  const where = visibleFrom(campaignId);
+  const order = [{ name: 'asc' as const }, { source: 'asc' as const }, { id: 'asc' as const }];
+  const [classes, subclasses] = await Promise.all([
+    prisma.classTemplate.findMany({ where, select: LIST_SELECT, orderBy: order }),
+    prisma.subclassTemplate.findMany({ where, select: { ...LIST_SELECT, className: true }, orderBy: order }),
+  ]);
+  return { classes: preferBookRows(classes), subclasses: preferBookRows(subclasses) };
+}
+
+/** One class with its subclasses as this reader may read them, or null for one not in the scope. */
+export async function readClass(campaignId: string | null, classId: string, readsText: () => Promise<boolean>) {
+  const where = visibleFrom(campaignId);
+  const found = await prisma.classTemplate.findFirst({ where: { id: classId, ...where } });
+  if (!found) return null;
+  const subclasses = await prisma.subclassTemplate.findMany({
+    where: { className: found.name, ...where },
+    orderBy: [{ name: 'asc' }, { source: 'asc' }, { id: 'asc' }],
+  });
+  const reads = await readsText();
+  return { ...classRowForReader(found, reads), subclasses: preferBookRows(subclasses).map((s) => classRowForReader(s, reads)) };
+}
+
 router.get('/', campaignMember, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const where = visibleFrom(req.params.campaignId);
-    const order = [{ name: 'asc' as const }, { source: 'asc' as const }, { id: 'asc' as const }];
-    const [classes, subclasses] = await Promise.all([
-      prisma.classTemplate.findMany({ where, select: LIST_SELECT, orderBy: order }),
-      prisma.subclassTemplate.findMany({ where, select: { ...LIST_SELECT, className: true }, orderBy: order }),
-    ]);
-    return res.json({ classes: preferBookRows(classes), subclasses: preferBookRows(subclasses) });
+    return res.json(await listClasses(req.params.campaignId));
   } catch (error) {
     logger.error('Error listing classes:', error);
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to list classes' });
@@ -41,15 +60,9 @@ router.get('/', campaignMember, async (req: AuthenticatedRequest, res: Response)
 
 router.get('/:classId', campaignMember, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const where = visibleFrom(req.params.campaignId);
-    const found = await prisma.classTemplate.findFirst({ where: { id: req.params.classId, ...where } });
+    const found = await readClass(req.params.campaignId, req.params.classId, () => readsSpellText(req));
     if (!found) return res.status(404).json({ error: 'Not Found', message: 'Class not found' });
-    const subclasses = await prisma.subclassTemplate.findMany({
-      where: { className: found.name, ...where },
-      orderBy: [{ name: 'asc' }, { source: 'asc' }, { id: 'asc' }],
-    });
-    const readsText = await readsSpellText(req);
-    return res.json({ ...classRowForReader(found, readsText), subclasses: preferBookRows(subclasses).map((s) => classRowForReader(s, readsText)) });
+    return res.json(found);
   } catch (error) {
     logger.error('Error reading a class:', error);
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to read the class' });

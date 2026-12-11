@@ -37,8 +37,8 @@ export function libraryItem(items: ItemSummary[], name: string): ItemSummary | u
 }
 
 /** A Library list: rounded card, its columns measured over the whole library as the Library tab measures them. */
-export function EntryList({ campaignId, kind, children }: { campaignId: string; kind: 'items' | 'spells'; children: React.ReactNode }) {
-  const items = useCampaignItemsQuery(kind === 'items' ? campaignId : null).data ?? [];
+export function EntryList({ campaignId, kind, children }: { campaignId: string | null; kind: 'items' | 'spells'; children: React.ReactNode }) {
+  const items = useCampaignItemsQuery(campaignId, kind === 'items').data ?? [];
   const ref = useLibraryColumns<HTMLDivElement>(kind === 'items'
     ? { line2: [KIND_WORDS, [...new Set(items.map((i) => itemLine(i).facts[0]))]], types: [...RARITY_WORDS], sources: [] }
     : { line2: [LEVEL_WORDS], types: [...SCHOOL_WORDS], sources: [] });
@@ -57,8 +57,8 @@ function Entry({ origin, children, action, ...row }: Omit<React.ComponentProps<t
   );
 }
 
-export function ItemEntry({ campaignId, name, origin }: { campaignId: string; name: string; origin: Origin }) {
-  const item = libraryItem(useCampaignItemsQuery(campaignId).data ?? [], name);
+export function ItemEntry({ campaignId, name, origin }: { campaignId: string | null; name: string; origin: Origin }) {
+  const item = libraryItem(useCampaignItemsQuery(campaignId, true).data ?? [], name);
   return (
     <Entry origin={origin} name={name}
       symbol={<SymbolDisc {...(item ? itemSymbol(item.kind, item.rarity) : itemSymbol('', null))} className="size-10" />}
@@ -70,10 +70,10 @@ export function ItemEntry({ campaignId, name, origin }: { campaignId: string; na
 
 /** An added item, for the narrow aside: symbol and name (the details on a tap), then its quantity and Remove across the row. */
 export function AddedItem({ campaignId, item, onQuantity, onRemove }: {
-  campaignId: string; item: BuilderItem; onQuantity: (n: number) => void; onRemove: () => void;
+  campaignId: string | null; item: BuilderItem; onQuantity: (n: number) => void; onRemove: () => void;
 }) {
   const [open, setOpen] = useState(false);
-  const items = useCampaignItemsQuery(campaignId).data ?? [];
+  const items = useCampaignItemsQuery(campaignId, true).data ?? [];
   const row = items.find((i) => i.id === item.libraryItemId) ?? libraryItem(items, item.name);
   const type = row?.rarity ? itemType(row.rarity) : null;
   const line = row && itemLine(row);
@@ -112,8 +112,8 @@ export function AddedItem({ campaignId, item, onQuantity, onRemove }: {
   );
 }
 
-export function SpellEntry({ campaignId, spell, origin, onRemove }: { campaignId: string; spell: BuilderSpell; origin: Origin; onRemove: () => void }) {
-  const list = useCampaignSpellsQuery(campaignId).data ?? [];
+export function SpellEntry({ campaignId, spell, origin, onRemove }: { campaignId: string | null; spell: BuilderSpell; origin: Origin; onRemove: () => void }) {
+  const list = useCampaignSpellsQuery(campaignId, true).data ?? [];
   const row = list.find((s) => s.id === spell.librarySpellId) ?? list.find((s) => s.name.toLowerCase() === spell.name.toLowerCase());
   return (
     <Entry origin={origin} name={spell.name}

@@ -38,7 +38,8 @@ interface Row {
 }
 
 interface PickerProps<T> {
-  campaignId: string;
+  /** null: the instance's library (the builder without a campaign). */
+  campaignId: string | null;
   onClose: () => void;
   /** Adds the row to the form; says what it did ("Added Rope"). */
   onPick: (row: T) => string;
@@ -49,11 +50,11 @@ interface PickerProps<T> {
  * opening, a picker opening), so a change the GM just made reaches this
  * reader's picker and its "Library changed" notices.
  */
-export function RefreshLibraryLists({ campaignId }: { campaignId: string }) {
+export function RefreshLibraryLists({ campaignId }: { campaignId: string | null }) {
   const queryClient = useQueryClient();
   useEffect(() => {
-    void queryClient.invalidateQueries({ queryKey: queryKeys.campaignItems(campaignId) });
-    void queryClient.invalidateQueries({ queryKey: queryKeys.campaignSpells(campaignId) });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.campaignItems(campaignId ?? '') });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.campaignSpells(campaignId ?? '') });
   }, [campaignId, queryClient]);
   return null;
 }
@@ -63,7 +64,7 @@ const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const gp = (costCp: number) => `${(costCp / 100).toLocaleString('en-US')} gp`;
 
 export function ItemPicker({ campaignId, onClose, onPick }: PickerProps<ItemSummary>) {
-  const query = useCampaignItemsQuery(campaignId);
+  const query = useCampaignItemsQuery(campaignId, true);
   const [search, setSearch] = useState('');
   const [kind, setKind] = useState('');
   const [rarity, setRarity] = useState('');
@@ -108,7 +109,7 @@ export function ItemPicker({ campaignId, onClose, onPick }: PickerProps<ItemSumm
 
 /** `maxLevel`: only spells up to that level, as a level-up may learn (Mistwarden, 2026-12-06). */
 export function SpellPicker({ campaignId, onClose, onPick, maxLevel = 9 }: PickerProps<SpellSummary> & { maxLevel?: number }) {
-  const query = useCampaignSpellsQuery(campaignId);
+  const query = useCampaignSpellsQuery(campaignId, true);
   const [search, setSearch] = useState('');
   const [level, setLevel] = useState('');
   const spells = useMemo(() => (query.data ?? []).filter((s) => s.level <= maxLevel), [query.data, maxLevel]);
@@ -137,7 +138,7 @@ export function SpellPicker({ campaignId, onClose, onPick, maxLevel = 9 }: Picke
 
 export function PickerDialog({ campaignId, title, what, search, onSearch, filters, query, total, rows, onPick, onClose }: {
   /** Left out for a list that is not the item or spell library (feats): nothing to read again. */
-  campaignId?: string;
+  campaignId?: string | null;
   title: string;
   what: string;
   search: string;
@@ -162,7 +163,7 @@ export function PickerDialog({ campaignId, title, what, search, onSearch, filter
       fitViewport
       footer={<Button type="button" onClick={onClose}>Done</Button>}
     >
-      {campaignId && <RefreshLibraryLists campaignId={campaignId} />}
+      {campaignId !== undefined && <RefreshLibraryLists campaignId={campaignId} />}
       <div className="space-y-2 shrink-0 pb-2">
         <div className="relative">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 z-10 -translate-y-1/2 w-4 h-4 text-ink-muted" aria-hidden="true" />

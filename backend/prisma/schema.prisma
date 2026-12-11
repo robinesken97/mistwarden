@@ -1247,6 +1247,9 @@ model SystemSettings {
   // Campaign Export/Import
   campaignExportSizeLimit Int @default(524288000) // 500 MB in bytes
 
+  // Mistwarden, 2026-12-11: whether every signed-in user reads imported (non-SRD) texts in the instance's library outside a campaign; administrators always do
+  usersReadImportedTexts Boolean @default(false)
+
   // Metadata
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

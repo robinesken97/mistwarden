@@ -282,7 +282,7 @@ router.put('/settings', async (req, res) => {
   }
   try {
     const {
-      instanceName, allowRegistration, requireAdminApproval,
+      instanceName, allowRegistration, requireAdminApproval, usersReadImportedTexts,
       themeId, customThemeColors, fontId,
       customLogoUrl, customFaviconUrl, customMascotUrl,
     } = parsed.data;
@@ -297,6 +297,9 @@ router.put('/settings', async (req, res) => {
     }
     if (requireAdminApproval !== undefined) {
       updateData.requireAdminApproval = requireAdminApproval;
+    }
+    if (usersReadImportedTexts !== undefined) {
+      updateData.usersReadImportedTexts = usersReadImportedTexts;
     }
     if (themeId !== undefined) {
       updateData.themeId = themeId;
