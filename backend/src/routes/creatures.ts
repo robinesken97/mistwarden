@@ -10,7 +10,7 @@ import { AuthenticatedRequest } from '../middleware/rbac';
 import { campaignMember, campaignGM } from '../middleware/compose';
 import { requireAuth } from '../middleware/auth';
 import { prisma } from '../config/database';
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { seedSrdCreatures, getSrdSeedStatus, SeedSourceError } from '../services/creatureSeed';
 import { IMPORT_SOURCE_PREFIX } from '../services/creatureImport';
 import { campaignLibrary } from '../services/librarySources';
@@ -26,6 +26,7 @@ import { normaliseGameSystem } from '../legacy/gameSystemAliases';
 import { GAME_SYSTEM_NOT_SUPPORTED, SUPPORTED_GAME_SYSTEMS } from '../game-systems';
 import logger from '../utils/logger';
 import { escapeLikePattern } from '../utils/likePattern';
+import { creatureKind } from '../utils/creatureKind';
 
 const router = Router({ mergeParams: true });
 
@@ -121,11 +122,11 @@ router.post('/seed', requireAuth, adminToSeed, async (_req: AuthenticatedRequest
 router.get('/', campaignGM, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { campaignId } = req.params;
-    const text = readStringQueries(req.query, ['search', 'source', 'cr', 'limit', 'offset'] as const);
+    const text = readStringQueries(req.query, ['search', 'source', 'cr', 'type', 'limit', 'offset'] as const);
     if (!text.ok) {
       return res.status(400).json({ error: 'Validation Error', message: text.message });
     }
-    const { search, source, cr, limit = '50', offset = '0' } = text.values;
+    const { search, source, cr, type, limit = '50', offset = '0' } = text.values;
     // A system's value from an older version is read as its new one.
     const system = readEnumQuery(normaliseGameSystem(req.query.gameSystem) ?? req.query.gameSystem, 'gameSystem', SUPPORTED_GAME_SYSTEMS);
     if (!system.ok) {
@@ -145,9 +146,10 @@ router.get('/', campaignGM, async (req: AuthenticatedRequest, res: Response) => 
     //  - visibility: global creatures (campaignId null) plus this campaign's own
     //  - sources: only those the campaign lists (services/librarySources.ts), for every query below
     //  - game system: the requested system plus system-agnostic creatures
+    const library = await campaignLibrary(campaignId);
     const scopes: Array<Record<string, unknown>> = [
       { OR: [{ campaignId: null }, { campaignId }] },
-      (await campaignLibrary(campaignId)).hidden,
+      library.hidden,
     ];
 
     if (gameSystem) {
@@ -158,6 +160,15 @@ router.get('/', campaignGM, async (req: AuthenticatedRequest, res: Response) => 
     }
 
     const where: Prisma.CreatureTemplateWhereInput = { AND: scopes };
+
+    // The types this campaign's creatures have, as the Library's type filter names them (a type without size or tags).
+    // Read as the rows show it: the stat block's type line first, the column's otherwise (SQL, as `scopes` above).
+    const typeLine = Prisma.sql`coalesce("statBlock"->>'creatureType', "creatureType")`;
+    const unlisted = library.hidden.NOT.source.in;
+    const inScope = Prisma.sql`("campaignId" IS NULL OR "campaignId" = ${campaignId})${gameSystem ? Prisma.sql` AND ("gameSystem" = ${gameSystem}::"GameSystem" OR "gameSystem" IS NULL)` : Prisma.empty}${unlisted.length ? Prisma.sql` AND NOT ("campaignId" IS NULL AND "source" IN (${Prisma.join(unlisted)}))` : Prisma.empty}`;
+    const rawTypes = (await prisma.$queryRaw<Array<{ line: string | null }>>`SELECT DISTINCT ${typeLine} AS line FROM "CreatureTemplate" WHERE ${inScope}`)
+      .flatMap((r) => (r.line ? [r.line] : []));
+    const creatureKinds = [...new Set(rawTypes.map(creatureKind).filter(Boolean))].sort((a, b) => a.localeCompare(b));
 
     if (search) {
       // Matched as typed: a % or _ in it is not a wildcard.
@@ -178,6 +189,12 @@ router.get('/', campaignGM, async (req: AuthenticatedRequest, res: Response) => 
     }
     if (cr) {
       where.challengeRating = cr;
+    }
+    // A type as `creatureKinds` names it: every creature whose type line reads as it, so no page holds only part of the matches.
+    if (type) {
+      const lines = rawTypes.filter((raw) => creatureKind(raw) === type);
+      const matching = lines.length === 0 ? [] : await prisma.$queryRaw<Array<{ id: string }>>`SELECT id FROM "CreatureTemplate" WHERE ${inScope} AND ${typeLine} IN (${Prisma.join(lines)})`;
+      where.id = { in: matching.map((r) => r.id) };
     }
 
     const byCr = order.value === 'cr' || order.value === '-cr';
@@ -205,6 +222,7 @@ router.get('/', campaignGM, async (req: AuthenticatedRequest, res: Response) => 
       creatures: page,
       total,
       importedSources: imported.map((c) => c.source),
+      creatureKinds,
       limit: take,
       offset: skip,
     });

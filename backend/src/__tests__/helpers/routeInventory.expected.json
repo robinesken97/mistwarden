@@ -2257,6 +2257,15 @@
       ]
     },
     {
+      "method": "PATCH",
+      "path": "/api/classes/:classId/icon",
+      "handlers": [
+        "requireAuth",
+        "requireAdmin",
+        "<anonymous>"
+      ]
+    },
+    {
       "method": "GET",
       "path": "/api/classes",
       "handlers": [

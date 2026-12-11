@@ -47,6 +47,7 @@ import NpcQuickEditor from '@/components/campaign/NpcQuickEditor';
 import CreatureLibrary from '@/components/campaign/CreatureLibrary';
 import SpellLibrary from '@/components/campaign/SpellLibrary';
 import ItemLibrary from '@/components/campaign/ItemLibrary';
+import OptionsLibrary from '@/components/campaign/OptionsLibrary';
 import { SpellAreaCampaign } from '@/utils/spells';
 import TokenTemplateLibrary from '@/components/campaign/TokenTemplateLibrary';
 import TokenRoster from '@/components/campaign/TokenRoster';
@@ -302,6 +303,8 @@ function CampaignPageContent() {
           )}
           {/* Every member reads the Spell Library. */}
           <SpellLibrary isOpen={library === 'spells'} onClose={closeLibrary} />
+          {/* Every member browses what the character builder offers. */}
+          <OptionsLibrary isOpen={library === 'options'} onClose={closeLibrary} />
         </PanelTabsContext.Provider>
         {/* Every member reads what is shared; the GM also shares (the server checks). */}
         <PanelTabsContext.Provider value={{ title: 'Documents', subtitle: wideTabSubtitle('documents', userRole === 'GM'), icon: BookOpen, tabs: null }}>

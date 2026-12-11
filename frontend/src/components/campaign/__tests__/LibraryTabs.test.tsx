@@ -10,9 +10,9 @@ const chosen = (list: HTMLElement) => within(list).getAllByRole('tab').filter((t
 beforeEach(() => useTableChrome.setState({ library: 'tokens', libraryTab: 'tokens' }));
 
 describe('the Library tab’s sub-tabs', () => {
-  it('give the GM Tokens, Creatures, Spells and Items, and under Tokens the Manager and Templates', () => {
+  it('give the GM Tokens, Creatures, Spells, Items and Options, and under Tokens the Manager and Templates', () => {
     render(<LibraryTabs isGM />);
-    expect(names(screen.getByRole('tablist', { name: 'Library' }))).toEqual(['Tokens', 'Creatures', 'Spells', 'Items']);
+    expect(names(screen.getByRole('tablist', { name: 'Library' }))).toEqual(['Tokens', 'Creatures', 'Spells', 'Items', 'Options']);
     expect(names(screen.getByRole('tablist', { name: 'Tokens' }))).toEqual(['Manager', 'Templates']);
 
     fireEvent.click(screen.getByRole('tab', { name: 'Templates' }));
@@ -31,12 +31,17 @@ describe('the Library tab’s sub-tabs', () => {
     fireEvent.keyDown(screen.getByRole('tablist', { name: 'Library' }), { key: 'ArrowRight' });
     expect(useTableChrome.getState().library).toBe('items');
     fireEvent.keyDown(screen.getByRole('tablist', { name: 'Library' }), { key: 'ArrowRight' });
+    expect(useTableChrome.getState().library).toBe('options');
+    fireEvent.keyDown(screen.getByRole('tablist', { name: 'Library' }), { key: 'ArrowRight' });
     expect(useTableChrome.getState().library).toBe('tokens');
   });
 
-  it('draw no row for a player, whose Library is the Spells alone', () => {
+  it('give a player Spells and Options, read-only, and no Tokens row', () => {
     useTableChrome.setState({ library: 'spells' });
     render(<LibraryTabs isGM={false} />);
-    expect(screen.queryByRole('tablist')).toBeNull();
+    expect(names(screen.getByRole('tablist', { name: 'Library' }))).toEqual(['Spells', 'Options']);
+    expect(screen.queryByRole('tablist', { name: 'Tokens' })).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: 'Options' }));
+    expect(useTableChrome.getState()).toMatchObject({ library: 'options', libraryTab: 'options' });
   });
 });

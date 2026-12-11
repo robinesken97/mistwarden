@@ -24,6 +24,9 @@ import { LIBRARY_SQUARE } from './LibraryScroll';
 import { optionalStorage } from '@/utils/optionalStorage';
 import { cn } from '@/utils/cn';
 
+/** The most cells a line 2 has (index.css sets a flex for each), and the gap between them in px. */
+const MAX_CELLS = 5;
+const CELL_GAP = 14;
 const LINE_2 = 'library-row-l2 text-[12.5px] leading-[18px]';
 const TYPE_PILL = 'library-row-type text-[10.5px] leading-4 font-semibold tracking-[.02em]';
 const SOURCE_PILL = 'library-row-source text-xs leading-[18px]';
@@ -135,8 +138,8 @@ export interface LibraryColumns {
 /**
  * Sets the columns of the rows under the returned ref from every value the
  * tab may show, not the rows in sight, so a search or the next page leaves
- * them where they are: line 2's fixed columns (`--library-l2`, the last
- * column the rest), the type and source pills' (`--library-type`,
+ * them where they are: line 2's fixed columns (`--library-l2-0`, `-1`, ...; the
+ * one after them the rest), the type and source pills' (`--library-type`,
  * `--library-source`). Measured in a hidden copy of the cells, once per set
  * of values and list element: a panel that closes draws its list anew on the
  * next open, and that one needs them too. A list out of sight (or a test's
@@ -174,7 +177,13 @@ export function useLibraryColumns<T extends HTMLElement>(columns: LibraryColumns
     const type = widest(TYPE_PILL, columns.types ?? []);
     const source = widest(SOURCE_PILL, columns.sources ?? []);
     probe.remove();
-    root.style.setProperty('--library-l2', [...line2.map((w) => `${w}px`), 'minmax(0,1fr)'].join(' '));
+    // Each cell's flex: the measured ones fixed (a cell after the first carries its 14 px gap as padding, for the hairline), the one after them
+    // the rest, at least 6em. Cells that do not fit wrap to a clipped second line, so trailing columns drop whole (index.css, .library-row-l2).
+    for (let i = 0; i <= MAX_CELLS; i++) {
+      const flex = i < line2.length ? `0 0 ${line2[i] + (i > 0 ? CELL_GAP : 0)}px` : i === line2.length ? '1 1 6em' : null;
+      if (flex) root.style.setProperty(`--library-l2-${i}`, flex);
+      else root.style.removeProperty(`--library-l2-${i}`);
+    }
     if (columns.types) root.style.setProperty('--library-type', `${type}px`);
     if (columns.sources) root.style.setProperty('--library-source', `${source}px`);
     measured.current = { root, key };

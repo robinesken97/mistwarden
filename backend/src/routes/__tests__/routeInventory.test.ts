@@ -139,6 +139,7 @@ const TESTED: Record<string, string> = {
   'GET /api/classes/seed/status': 'routes/__tests__/classes.e2e.test.ts',
   'POST /api/classes/seed': 'routes/__tests__/classes.e2e.test.ts',
   'POST /api/classes/import': 'routes/__tests__/classImport.e2e.test.ts',
+  'PATCH /api/classes/:classId/icon': 'routes/__tests__/classes.e2e.test.ts',
   'DELETE /api/classes/imported/:sourceTag': 'routes/__tests__/classImport.e2e.test.ts',
   'POST /api/character-options/species/import-markdown': 'routes/__tests__/optionImport.e2e.test.ts',
   'DELETE /api/character-options/species/imported/:sourceTag': 'routes/__tests__/optionImport.e2e.test.ts',

@@ -11,6 +11,8 @@ export interface ClassListRow {
   gameSystem: string | null;
   campaignId: string | null;
   progression: ClassProgression;
+  /** A class symbol's key, set by an administrator; null leaves the name's own. */
+  icon?: string | null;
   updatedAt: string;
 }
 

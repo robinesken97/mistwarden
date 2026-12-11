@@ -10,11 +10,11 @@
 import { create } from 'zustand';
 import { optionalStorage } from '@/utils/optionalStorage';
 
-/** A Library panel, shown in the panel slot (wide) or a sheet (compact): Scenes, the Library tab's five, or Documents. */
-export type LibraryPanel = 'scenes' | 'tokens' | 'creatures' | 'templates' | 'spells' | 'items' | 'documents';
+/** A Library panel, shown in the panel slot (wide) or a sheet (compact): Scenes, the Library tab's five and Options, or Documents. */
+export type LibraryPanel = 'scenes' | 'tokens' | 'creatures' | 'templates' | 'spells' | 'items' | 'options' | 'documents';
 
 /** The Library tab's panels; Token Templates sits under Tokens. */
-export type LibraryTabPanel = Extract<LibraryPanel, 'tokens' | 'creatures' | 'templates' | 'spells' | 'items'>;
+export type LibraryTabPanel = Extract<LibraryPanel, 'tokens' | 'creatures' | 'templates' | 'spells' | 'items' | 'options'>;
 
 interface TableChromeState {
   /** The top bar's place for As player ▾, between AI and ⋯. */
@@ -40,7 +40,7 @@ interface TableChromeState {
  */
 export const LIBRARY_KEY = 'mistwarden.library';
 
-const LIBRARY_PANELS: readonly LibraryPanel[] = ['scenes', 'tokens', 'creatures', 'templates', 'spells', 'items', 'documents'];
+const LIBRARY_PANELS: readonly LibraryPanel[] = ['scenes', 'tokens', 'creatures', 'templates', 'spells', 'items', 'options', 'documents'];
 const isLibraryPanel = (value: unknown): value is LibraryPanel => LIBRARY_PANELS.includes(value as LibraryPanel);
 const isLibraryTabPanel = (value: unknown): value is LibraryTabPanel => isLibraryPanel(value) && value !== 'scenes' && value !== 'documents';
 
@@ -78,15 +78,15 @@ export const openLibrary = (library: LibraryPanel) => setLibrary(
 
 /**
  * Keep the Library panels to what the role may open, once it is known: on a
- * device a GM used before, a player gets the Spells for the GM's Library
+ * device a GM used before, a player gets the Spells (Options are everyone's) for the GM's Library
  * panels and the session tab for Scenes. Documents are everyone's.
  */
 export function fitLibraryToRole(isGM: boolean) {
   if (isGM) return;
   const { library, libraryTab } = useTableChrome.getState();
   const fitted = {
-    library: library === 'scenes' ? null : library === null || library === 'documents' ? library : 'spells' as const,
-    libraryTab: libraryTab && ('spells' as const),
+    library: library === 'scenes' ? null : library === null || library === 'documents' || library === 'options' ? library : 'spells' as const,
+    libraryTab: libraryTab && (libraryTab === 'options' ? libraryTab : 'spells' as const),
   };
   if (fitted.library !== library || fitted.libraryTab !== libraryTab) setLibrary(fitted);
 }
@@ -98,7 +98,7 @@ export function fitLibraryToRole(isGM: boolean) {
  */
 export function libraryTabPanel(isGM: boolean): LibraryTabPanel {
   const last = useTableChrome.getState().libraryTab;
-  if (!isGM) return 'spells';
+  if (!isGM) return last === 'options' ? 'options' : 'spells';
   return last ?? 'tokens';
 }
 /** Close the Library panel: the tab that was open shows again. */

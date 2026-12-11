@@ -1,0 +1,202 @@
+// Added for Mistwarden on 2026-12-11.
+/**
+ * Library › Options: the segments in their order, a feat's type and source
+ * pills (none for the campaign's own), a row's text read only when it opens,
+ * and the Type and Source filters, for a player as for the GM.
+ */
+
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, within, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import OptionsLibrary from '../OptionsLibrary';
+import { CONDITION_TEXTS } from '@/constants/conditionTexts';
+import { FIFTH_EDITION_CONDITIONS } from '@/utils/conditions';
+import type { CharacterOptions } from '@/types/characterOptions';
+
+const campaign = vi.hoisted(() => ({ role: 'PLAYER' }));
+vi.mock('@/contexts/CampaignContext', () => ({
+  useCampaign: () => ({ campaign: { id: 'campaign-1', gameSystem: 'FIFTH_EDITION' }, userRole: campaign.role }),
+}));
+
+const auth = vi.hoisted(() => ({ role: 'USER' }));
+vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'me', platformRole: auth.role } }) }));
+
+const api = vi.hoisted(() => ({
+  listCampaignCharacterOptions: vi.fn(),
+  listCampaignClasses: vi.fn(),
+  getCampaignClass: vi.fn(),
+}));
+vi.mock('@/services/api', () => ({ api, default: api }));
+
+const row = (over: Record<string, unknown>) => ({
+  id: 'x', name: 'X', source: 'srd', gameSystem: null, campaignId: null, data: {}, description: 'Text.', featureTexts: {}, ...over,
+});
+
+const OPTIONS = {
+  species: [
+    row({ id: 's1', name: 'Dwarf', data: { size: 'Medium', speed: 25, abilityBonuses: [], skills: [], languages: [], proficiencies: [], traits: [], subspecies: [] }, description: 'Stout and hardy.' }),
+    row({ id: 's2', name: 'Moss Folk', source: 'custom:xyz', data: { size: 'Small', speed: 30, subspecies: [] }, description: null }),
+  ],
+  backgrounds: [row({ id: 'b1', name: 'Acolyte', data: { skills: ['Insight', 'Religion'], tools: [], languages: [], equipment: [] }, description: 'You served a temple.' })],
+  feats: [
+    row({ id: 'f1', name: 'Grappler', data: { prerequisite: 'Strength 13 or higher' }, description: 'You can hold a foe.' }),
+    row({ id: 'f2', name: 'Homebrew Feat', source: 'custom:abc', data: { abilityBonus: { value: 1, from: ['int'] } }, description: 'Your recall sharpens.' }),
+    row({ id: 'f3', name: 'Lantern Lore', source: 'custom', campaignId: 'campaign-1', data: {}, description: 'Our own feat.' }),
+  ],
+} as unknown as CharacterOptions;
+
+const CLASSES = {
+  classes: [{ id: 'k1', name: 'Fighter', source: 'srd', gameSystem: null, campaignId: null, updatedAt: '', progression: { hitDie: 10, savingThrows: ['str', 'con'], casterKind: 'none', subclassLevel: 3, levels: [] } }],
+  subclasses: [],
+};
+
+function renderLibrary() {
+  return render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <OptionsLibrary isOpen onClose={() => {}} />
+    </QueryClientProvider>,
+  );
+}
+
+const entries = (select: HTMLElement) => within(select).getAllByRole('option').map((o) => (o.parentElement?.tagName === 'OPTGROUP' ? `${(o.parentElement as HTMLOptGroupElement).label}/` : '') + o.textContent);
+const go = (name: string) => userEvent.click(screen.getByRole('tab', { name }));
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  campaign.role = 'PLAYER';
+  auth.role = 'USER';
+  api.listCampaignCharacterOptions.mockResolvedValue(OPTIONS);
+  api.listCampaignClasses.mockResolvedValue(CLASSES);
+  api.getCampaignClass.mockResolvedValue({ ...CLASSES.classes[0], description: 'A master of arms.', featureTexts: { 'Second Wind': 'You regain hit points.' }, subclasses: [{ name: 'Champion' }] });
+});
+
+describe('Library › Options', () => {
+  it('lists the segments in order and starts on Species, for a player', async () => {
+    renderLibrary();
+    expect(within(screen.getByRole('tablist', { name: 'Character options' })).getAllByRole('tab').map((t) => t.textContent))
+      .toEqual(['Species', 'Classes', 'Backgrounds', 'Feats', 'Conditions']);
+    expect(screen.getByRole('tab', { name: 'Species' })).toHaveAttribute('aria-selected', 'true');
+    expect(await screen.findByRole('button', { name: /^Dwarf/ })).toBeInTheDocument();
+    // Read-only: no New or Import.
+    expect(screen.queryByRole('button', { name: /^(New|Import)/ })).toBeNull();
+  });
+
+  it('moves between segments with the arrows', async () => {
+    renderLibrary();
+    await screen.findByRole('button', { name: /^Dwarf/ });
+    // The panel's focus trap moves focus to its first control in an animation frame after it opens; wait for that, or it can land after the focus() below and the arrow goes to the wrong control.
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+    screen.getByRole('tab', { name: 'Species' }).focus();
+    await userEvent.keyboard('{ArrowRight}');
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'Classes' })).toHaveAttribute('aria-selected', 'true'));
+    expect(await screen.findByRole('button', { name: /^Fighter/ })).toBeInTheDocument();
+  });
+
+  it('draws a feat with its type and source pills, and none for the campaign’s own', async () => {
+    renderLibrary();
+    await go('Feats');
+    const grappler = await screen.findByRole('button', { name: /^Grappler/ });
+    expect(within(grappler).getByText('Feat')).toBeInTheDocument();
+    expect(within(grappler).getByText('SRD')).toBeInTheDocument();
+    expect(within(grappler).getByText('Strength 13 or higher')).toBeInTheDocument();
+    const keen = screen.getByRole('button', { name: /^Homebrew Feat/ });
+    expect(within(keen).getByText('Half-feat')).toBeInTheDocument();
+    expect(within(keen).getByText('ABC')).toBeInTheDocument();
+    const own = screen.getByRole('button', { name: /^Lantern Lore/ });
+    expect(within(own).getByText('Feat')).toBeInTheDocument();
+    expect(within(own).getByText('Campaign')).toHaveClass('sr-only');
+  });
+
+  it('mounts a row’s text only while it is open', async () => {
+    renderLibrary();
+    const dwarf = await screen.findByRole('button', { name: /^Dwarf/ });
+    expect(dwarf).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText('Stout and hardy.')).toBeNull();
+    await userEvent.click(dwarf);
+    expect(dwarf).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('Stout and hardy.')).toBeInTheDocument();
+    await userEvent.click(dwarf);
+    expect(screen.queryByText('Stout and hardy.')).toBeNull();
+  });
+
+  it('tells a player an imported book’s text is the GM’s to share', async () => {
+    renderLibrary();
+    await userEvent.click(await screen.findByRole('button', { name: /^Moss Folk/ }));
+    expect(screen.getByText('Description available to the GM')).toBeInTheDocument();
+  });
+
+  it('reads a class’s text when its row opens', async () => {
+    renderLibrary();
+    await go('Classes');
+    const fighter = await screen.findByRole('button', { name: /^Fighter/ });
+    expect(within(fighter).getByText('d10 hit die')).toBeInTheDocument();
+    // The saves in the short form, in normal case.
+    expect(within(fighter).getByText('Str · Con')).toBeInTheDocument();
+    expect(api.getCampaignClass).not.toHaveBeenCalled();
+    await userEvent.click(fighter);
+    expect(await screen.findByText('A master of arms.')).toBeInTheDocument();
+    expect(screen.getByText(/You regain hit points/)).toBeInTheDocument();
+    expect(screen.getByText('Subclasses: Champion')).toBeInTheDocument();
+  });
+
+  it('shows only the book’s row of a name an SRD row shares, until the Source filter says SRD', async () => {
+    api.listCampaignCharacterOptions.mockResolvedValue({
+      ...OPTIONS,
+      species: [row({ id: 'a', name: 'Dwarf' }), row({ id: 'b', name: 'Dwarf', source: 'custom:xyz' }), row({ id: 'c', name: 'Elf' })],
+    });
+    renderLibrary();
+    expect(await screen.findAllByRole('button', { name: /^Dwarf/ })).toHaveLength(1);
+    expect(screen.getByRole('button', { name: /^Dwarf.*XYZ/ })).toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Source' }), 'srd');
+    expect(screen.getAllByRole('button', { name: /^(Dwarf|Elf)/ })).toHaveLength(2);
+    expect(api.listCampaignCharacterOptions).toHaveBeenCalledWith('campaign-1', true);
+  });
+
+  it('lists every 5E condition with its rules text, without asking the server', async () => {
+    renderLibrary();
+    await go('Conditions');
+    for (const name of FIFTH_EDITION_CONDITIONS) expect(screen.getByRole('button', { name: new RegExp(`^${name}`) })).toBeInTheDocument();
+    expect(api.listCampaignClasses).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: /^Prone/ }));
+    expect(screen.getByText(/only movement option is to crawl/)).toBeInTheDocument();
+  });
+
+  it('filters feats by type, and every segment by source, by name on search', async () => {
+    renderLibrary();
+    await go('Feats');
+    await screen.findByRole('button', { name: /^Grappler/ });
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Type' }), 'half');
+    expect(screen.queryByRole('button', { name: /^Grappler/ })).toBeNull();
+    expect(screen.getByRole('button', { name: /^Homebrew Feat/ })).toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Type' }), '');
+
+    const source = screen.getByRole('combobox', { name: 'Source' });
+    expect(entries(source)).toEqual(['All sources', 'Campaign', 'SRD 5.1', 'Imported/All imported', 'Imported/ABC']);
+    await userEvent.selectOptions(source, 'srd');
+    expect(screen.getByRole('button', { name: /^Grappler/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Homebrew Feat/ })).toBeNull();
+    await userEvent.selectOptions(source, '');
+
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Search feats' }), 'lantern');
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^Grappler/ })).toBeNull());
+    expect(screen.getByRole('button', { name: /^Lantern Lore/ })).toBeInTheDocument();
+  });
+
+  it('shows no Type filter outside Feats, and an empty state for a segment with nothing', async () => {
+    api.listCampaignCharacterOptions.mockResolvedValue({ species: [], backgrounds: [], feats: [] });
+    renderLibrary();
+    expect(await screen.findByText(/No species yet/)).toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'Type' })).toBeNull();
+  });
+});
+
+describe('the condition texts', () => {
+  it('cover exactly the conditions the rules list', () => {
+    expect(Object.keys(CONDITION_TEXTS).sort()).toEqual([...FIFTH_EDITION_CONDITIONS].sort());
+    for (const { summary, text } of Object.values(CONDITION_TEXTS)) {
+      expect(summary).not.toBe('');
+      expect(text).not.toBe('');
+    }
+  });
+});

@@ -79,6 +79,7 @@ function ItemLibraryContent() {
   const [search, setSearch] = useState('');
   const [origin, setOrigin] = useState('');
   const [rarity, setRarity] = useState('');
+  const [kind, setKind] = useState('');
   const [openId, setOpenId] = useState<string | null>(null);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [giving, setGiving] = useState<ItemSummary | null>(null);
@@ -93,6 +94,7 @@ function ItemLibraryContent() {
 
   const items = useMemo(() => itemsQuery.data ?? [], [itemsQuery.data]);
   const rarities = useMemo(() => ITEM_RARITIES.filter((r) => items.some((i) => i.rarity === r)), [items]);
+  const kinds = useMemo(() => ITEM_KINDS.filter((k) => items.some((i) => i.kind === k)), [items]);
   // Every value the columns may show, so a search or SHOWN_MAX leaves them where they are.
   const rowsRef = useLibraryColumns<HTMLDivElement>({
     line2: [[...new Set([...KIND_WORDS, ...items.map((i) => itemLine(i).value)])], [...new Set(items.map((i) => itemLine(i).facts[0]))]],
@@ -104,8 +106,9 @@ function ItemLibraryContent() {
     return items.filter((i) =>
       (!wanted || i.name.toLowerCase().includes(wanted))
       && (origin === '' || (origin === 'hidden' ? i.hidden : origin === 'imported' ? i.source.startsWith('custom:') : itemOrigin(i) === origin || i.source === origin))
+      && (kind === '' || i.kind === kind)
       && (rarity === '' || (rarity === MUNDANE ? i.rarity === null : i.rarity === rarity)));
-  }, [items, search, origin, rarity]);
+  }, [items, search, origin, rarity, kind]);
 
   const refresh = () => campaignId && queryClient.invalidateQueries({ queryKey: queryKeys.campaignItems(campaignId) });
 
@@ -182,6 +185,10 @@ function ItemLibraryContent() {
 
       <LibraryScroll>
         <LibraryFilterRow>
+          <FilterSelect aria-label="Kind" short={kind === '' ? 'Kind' : capital(kind)} value={kind} onChange={(e) => setKind(e.target.value)}>
+            <option value="">All kinds</option>
+            {kinds.map((k) => <option key={k} value={k}>{capital(k)}</option>)}
+          </FilterSelect>
           <FilterSelect aria-label="Rarity" short={rarity === '' ? 'Rarity' : rarity === MUNDANE ? 'Mundane' : capital(rarity)} value={rarity} onChange={(e) => setRarity(e.target.value)}>
             <option value="">All rarities</option>
             <option value={MUNDANE}>Mundane</option>

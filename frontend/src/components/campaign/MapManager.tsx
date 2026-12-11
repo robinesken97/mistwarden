@@ -845,7 +845,7 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
     <h3 className="flex items-center gap-1.5 px-1 font-body pt-2.5 pb-1.5 text-xs font-medium text-stone-gray">{icon}{title}</h3>
   );
 
-  /** As the Library's Tokens · Creatures · Spells · Items tiles (LibraryTabs), the line 14 px under them. */
+  /** As the Library's Tokens · Creatures · Spells · Items · Options tiles (LibraryTabs), the line 14 px under them. */
   const sceneTabs = (
     <div className="pb-1.5">
     <div className="border-b border-moss-green/10 pb-3.5">

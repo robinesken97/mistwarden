@@ -158,7 +158,7 @@ function item(over: Partial<ItemSummary>): ItemSummary {
 }
 
 describe('Library › Items filters', () => {
-  it('puts rarity first and the source second, as Spells and Creatures do, the source keeping its own entries and listing each import', async () => {
+  it('puts kind and rarity first and the source last, as Spells and Creatures do, the source keeping its own entries and listing each import', async () => {
     api.listCampaignItems.mockResolvedValue([
       item({}),
       item({ id: 'i2', name: 'Moonwater Flask', source: 'custom:vault' }),
@@ -167,14 +167,45 @@ describe('Library › Items filters', () => {
     withQueries(<ItemLibrary isOpen onClose={() => {}} />);
     expect(await screen.findByText('Tin Whistle')).toBeInTheDocument();
 
-    const [first, second] = screen.getAllByRole('combobox');
-    expect(first).toHaveAccessibleName('Rarity');
+    const [kind, rarity, second] = screen.getAllByRole('combobox');
+    expect(kind).toHaveAccessibleName('Kind');
+    expect(rarity).toHaveAccessibleName('Rarity');
     expect(second).toHaveAccessibleName('Source');
     expect(entries(second)).toEqual(['All sources', 'Campaign’s own', 'Changed here', 'Server’s', 'Hidden', 'Imported/All imported', 'Imported/VAULT']);
 
     await userEvent.selectOptions(second, 'custom:vault');
     expect(screen.getAllByText('Moonwater Flask')).toHaveLength(2);
     expect(screen.queryByText('Tin Whistle')).not.toBeInTheDocument();
+  });
+
+  it('filters by kind, listing the kinds the library holds', async () => {
+    api.listCampaignItems.mockResolvedValue([item({}), item({ id: 'i3', name: 'Oak Staff', kind: 'staff' })]);
+    withQueries(<ItemLibrary isOpen onClose={() => {}} />);
+    expect(await screen.findByText('Tin Whistle')).toBeInTheDocument();
+    const kind = screen.getByRole('combobox', { name: 'Kind' });
+    expect(entries(kind)).toEqual(['All kinds', 'Gear', 'Staff']);
+    await userEvent.selectOptions(kind, 'staff');
+    expect(screen.queryByText('Tin Whistle')).not.toBeInTheDocument();
+    expect(screen.getByText('Oak Staff')).toBeInTheDocument();
+  });
+});
+
+describe('Library › Creatures type filter', () => {
+  const beast = { id: 'c1', name: 'Wolf', source: 'srd', campaignId: null, challengeRating: '1/4', creatureType: 'Medium beast', statBlock: null };
+  const goblin = { ...beast, id: 'c3', name: 'Goblin', creatureType: 'Small humanoid (goblinoid)' };
+
+  it("lists the server's types (not only the loaded page's) and asks the server for the chosen one", async () => {
+    api.listCreatures.mockImplementation((_c: string, params?: { type?: string }) => Promise.resolve(params?.type === 'Humanoid'
+      ? { creatures: [goblin], total: 1, importedSources: [], creatureKinds: ['Beast', 'Dragon', 'Humanoid'] }
+      : { creatures: [beast], total: 90, importedSources: [], creatureKinds: ['Beast', 'Dragon', 'Humanoid'] }));
+    render(<CreatureLibrary isOpen onClose={() => {}} />);
+    const type = await screen.findByRole('combobox', { name: 'Creature type' });
+    // Dragon and Humanoid are on pages not loaded yet; they are still there to choose.
+    await waitFor(() => expect(entries(type)).toEqual(['All types', 'Beast', 'Dragon', 'Humanoid']));
+    await userEvent.selectOptions(type, 'Humanoid');
+    await waitFor(() => expect(api.listCreatures).toHaveBeenLastCalledWith('campaign-1', expect.objectContaining({ type: 'Humanoid', offset: 0 })));
+    expect(await screen.findByText('Goblin')).toBeInTheDocument();
+    expect(screen.queryByText('Wolf')).not.toBeInTheDocument();
   });
 });
 

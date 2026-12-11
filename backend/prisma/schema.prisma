@@ -1086,6 +1086,8 @@ model ClassTemplate {
   description  String      @default("")
   /// Feature name to its text
   featureTexts Json        @default("{}")
+  /// A key of the class symbols (validators/classes.ts CLASS_ICONS); null shows the name's own or the generic one
+  icon         String?
   createdAt    DateTime    @default(now())
   updatedAt    DateTime    @updatedAt
 

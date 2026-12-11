@@ -272,7 +272,7 @@ about; the list is not exhaustive.
 - `20261205230000_pinned_scenes` - Adds `Map.pinnedAt`, the time the GM pinned
   a scene to the top of the Scenes panel (null: not pinned). It only adds a
   nullable column: no row changes, and an earlier release ignores it.
-- `20261211140000_library_sources` - Adds `LibrarySource` (one per library
+- `20261211150000_library_sources` - Adds `LibrarySource` (one per library
   source, with its edition), `CampaignSource` (a campaign's choices that differ
   from the default) and `Campaign.edition`, `Campaign.automation` and
   `Campaign.abilityMethods`. Inserts one 2014 source for each distinct

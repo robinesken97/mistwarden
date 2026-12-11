@@ -2,19 +2,19 @@
 // ============================================
 // LibraryTabs: the Library tab's sub-tabs, under its header
 //
-// Tokens · Creatures · Spells · Items, and under Tokens a second row for the Token
+// Tokens · Creatures · Spells · Items · Options, and under Tokens a second row for the Token
 // Manager and the Token Templates. Each opens its Library panel
 // (tableChromeStore's `library`); the header above is the panel's own
-// (SlideOver's PanelTabsContext). A player's Library holds the Spells alone,
-// so a player gets no row. The first row is four equal tiles, 62 px tall,
-// an icon over its label, the open one in the brand tint; the four fit the
-// 320 px panel of a 1024 px screen. The second is underlined text tabs on a
+// (SlideOver's PanelTabsContext). A player's Library holds the Spells and the
+// Options, so a player gets the row with those two. The first row is equal
+// tiles (five for the GM), 62 px tall, an icon over its label, the open one
+// in the brand tint. The second is underlined text tabs on a
 // line across the panel, 20 px apart, each with a 44 px touch area (touch-hit).
 // Without the second row the line stays, 14 px under the tiles.
 // ============================================
 
 import { type KeyboardEvent } from 'react';
-import { CircleUserRound, ShoppingBag, Skull, Sparkles, type LucideIcon } from 'lucide-react';
+import { CircleUserRound, ScrollText, ShoppingBag, Skull, Sparkles, type LucideIcon } from 'lucide-react';
 import { openLibrary, useTableChrome, type LibraryTabPanel } from '@/stores/tableChromeStore';
 import { cn } from '@/utils/cn';
 import { tabKeyTarget } from '@/utils/tabKeys';
@@ -31,7 +31,10 @@ const MAIN: readonly SubTab[] = [
   { panel: 'creatures', label: 'Creatures', tour: 'tool-creatures', icon: Skull },
   { panel: 'spells', label: 'Spells', tour: 'spells', icon: Sparkles },
   { panel: 'items', label: 'Items', tour: 'items', icon: ShoppingBag },
+  { panel: 'options', label: 'Options', tour: 'options', icon: ScrollText },
 ];
+/** What a player's Library holds. */
+const PLAYER_PANELS: readonly LibraryTabPanel[] = ['spells', 'options'];
 const TOKENS: readonly SubTab[] = [
   { panel: 'tokens', label: 'Manager' },
   { panel: 'templates', label: 'Templates', tour: 'tool-templates' },
@@ -61,7 +64,8 @@ function Strip({ label, tabs, current, sub = false }: { label: string; tabs: rea
       role="tablist"
       aria-label={label}
       onKeyDown={onKeyDown}
-      className={sub ? 'flex gap-5 px-u16' : 'mx-4 grid grid-cols-4 gap-2'}
+      className={sub ? 'flex gap-5 px-u16' : 'mx-4 grid gap-2'}
+      style={sub ? undefined : { gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}
     >
       {tabs.map((tab) => {
         const on = tab.panel === current;
@@ -96,11 +100,11 @@ function Strip({ label, tabs, current, sub = false }: { label: string; tabs: rea
 
 export default function LibraryTabs({ isGM }: { isGM: boolean }) {
   const library = useTableChrome((s) => s.library);
-  if (!isGM) return null;
   const main = library === 'templates' ? 'tokens' : library;
+  const tabs = isGM ? MAIN : MAIN.filter((t) => PLAYER_PANELS.includes(t.panel));
   return (
     <div className="shrink-0 pb-1.5">
-      <Strip label="Library" tabs={MAIN} current={main} />
+      <Strip label="Library" tabs={tabs} current={main} />
       <div className="mt-3.5 border-b border-moss-green/10">
         {main === 'tokens' && <Strip label="Tokens" tabs={TOKENS} current={library} sub />}
       </div>
