@@ -767,7 +767,11 @@ router.put('/:campaignId', campaignGM, async (req: AuthenticatedRequest, res: Re
     // A new edition brings its own content policy unless the request names one.
     if (contentPolicy !== undefined) updateData.contentPolicy = contentPolicy;
     else if (edition !== undefined) updateData.contentPolicy = defaultContentPolicy(edition);
-    if (rules !== undefined) updateData.rules = rules;
+    // Only the parameters sent change; the rest keep their stored values.
+    if (rules !== undefined) {
+      const stored = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { rules: true } });
+      updateData.rules = { ...(stored?.rules as object | null), ...rules };
+    }
     if (automation !== undefined) updateData.automation = automation;
     if (abilityMethods !== undefined) updateData.abilityMethods = abilityMethods;
     if (advancement !== undefined) updateData.advancement = advancement;

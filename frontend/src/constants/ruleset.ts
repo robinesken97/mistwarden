@@ -21,6 +21,7 @@ export const RULESET_PRESETS: Record<LibraryEdition, { edition: LibraryEdition; 
   '2014': { edition: '2014', rules: RULES_2014, contentPolicy: '2014-only' },
   '2024': { edition: '2024', rules: RULES_2024, contentPolicy: '2024-legacy-fallback' },
 };
+// Keep the 2024 policy as the server's defaultContentPolicy (backend validators/campaigns.ts).
 
 /** A campaign's parameters as stored: one left out has its 2014 value. */
 export const withDefaults = (rules?: Partial<RuleParams>): RuleParams => ({ ...RULES_2014, ...rules });

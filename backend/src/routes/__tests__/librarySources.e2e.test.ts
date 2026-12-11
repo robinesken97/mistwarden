@@ -214,7 +214,7 @@ describe('the 2014 and 2024 rule', () => {
     const sources = await gm.agent.get(`/api/campaigns/${c24}/sources`);
     expect(sourceOf(sources.body, NEW)).toMatchObject({ allowed: false, isDefault: true });
     await prisma.campaignSource.deleteMany({ where: { campaignId: c24 } });
-    expect((await gm.agent.put(`/api/campaigns/${c24}`).send({ edition: '2024' })).status).toBe(200);
+    expect((await gm.agent.put(`/api/campaigns/${c24}`).send({ edition: '2024', contentPolicy: '2024-strict' })).status).toBe(200);
   });
 });
 
@@ -349,7 +349,18 @@ describe('rule parameters and content policy', () => {
     ];
     for (const body of bad) expect((await gm.agent.put(`/api/campaigns/${c14}`).send(body)).status).toBe(400);
     expect((await prisma.campaign.findUnique({ where: { id: c14 } }))).toMatchObject({ rules: picked.rules, contentPolicy: '2014-only' });
-    await gm.agent.put(`/api/campaigns/${c14}`).send({ rules: {} });
+    await prisma.campaign.update({ where: { id: c14 }, data: { rules: {} } });
+  });
+
+  it('changes only the parameters sent, and keeps the rest', async () => {
+    expect((await gm.agent.put(`/api/campaigns/${c14}`).send({ rules: picked.rules })).status).toBe(200);
+    expect((await gm.agent.put(`/api/campaigns/${c14}`).send({ rules: { bloodied: false } })).status).toBe(200);
+    expect((await prisma.campaign.findUnique({ where: { id: c14 } }))?.rules).toEqual({ ...picked.rules, bloodied: false });
+    // From nothing stored, the one sent is all there is.
+    await prisma.campaign.update({ where: { id: c14 }, data: { rules: {} } });
+    await gm.agent.put(`/api/campaigns/${c14}`).send({ rules: { bloodied: true } });
+    expect((await prisma.campaign.findUnique({ where: { id: c14 } }))?.rules).toEqual({ bloodied: true });
+    await prisma.campaign.update({ where: { id: c14 }, data: { rules: {} } });
   });
 
   it('is the GM\'s alone: a player is refused and nothing changes', async () => {
@@ -365,7 +376,7 @@ describe('rule parameters and content policy', () => {
     expect((await gm.agent.put(`/api/campaigns/${c24}`).send({ edition: '2024', contentPolicy: '2024-legacy-fallback' })).status).toBe(200);
     expect((await prisma.campaign.findUnique({ where: { id: c24 } }))?.contentPolicy).toBe('2024-legacy-fallback');
     expect((await gm.agent.put(`/api/campaigns/${c24}`).send({ edition: '2024' })).status).toBe(200);
-    expect((await prisma.campaign.findUnique({ where: { id: c24 } }))?.contentPolicy).toBe('2024-strict');
+    expect((await prisma.campaign.findUnique({ where: { id: c24 } }))?.contentPolicy).toBe('2024-legacy-fallback');
   });
 
   it('lists both editions under 2024-legacy-fallback, the newest print winning a shared name', async () => {

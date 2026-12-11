@@ -293,8 +293,8 @@ model Campaign {
 
   // Mistwarden, 2026-12-11: which books' content the campaign lists:
   // "2014-only", "2024-strict" or "2024-legacy-fallback" (a String, as
-  // `edition` is). Newest print wins where two sources define one name
-  // (services/librarySources.ts).
+  // `edition` is; a 2024 campaign starts at the last). Newest print wins
+  // where two sources define one name (services/librarySources.ts).
   contentPolicy String @default("2014-only")
 
   // Dice Settings

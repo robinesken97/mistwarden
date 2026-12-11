@@ -18,13 +18,15 @@ interface RulesetSegmentsProps {
   onPick: (next: Ruleset) => void;
   /** Where Custom cannot be picked, as in the Rules tab: it is what the rows below make, not a choice. */
   customLocked?: boolean;
+  /** Keeps 2024 off, with the id of the hint that says why. */
+  disabled2024?: boolean;
   /** Classes for the track, for the host's own look. */
   className?: string;
   describedBy?: string;
 }
 
-export function RulesetSegments({ value, onPick, customLocked, className, describedBy }: RulesetSegmentsProps) {
-  const locked = (v: Ruleset) => !!customLocked && v === 'custom' && value !== 'custom';
+export function RulesetSegments({ value, onPick, customLocked, disabled2024, className, describedBy }: RulesetSegmentsProps) {
+  const locked = (v: Ruleset) => (!!customLocked && v === 'custom' && value !== 'custom') || (!!disabled2024 && v === '2024');
   const enabled = OPTIONS.filter(([v]) => !locked(v)).map(([v]) => v);
   return (
     <div
@@ -49,6 +51,7 @@ export function RulesetSegments({ value, onPick, customLocked, className, descri
           aria-checked={v === value}
           tabIndex={v === value ? 0 : -1}
           disabled={locked(v)}
+          aria-describedby={disabled2024 && v === '2024' ? 'rules-2024-hint' : undefined}
           onClick={() => onPick(v)}
           className={cn(SEGMENT_BUTTON, 'min-h-10 text-[15px]', v === value ? SEGMENT_ON : SEGMENT_OFF)}
         >
@@ -66,8 +69,15 @@ const SEG_ROW = 'flex flex-col gap-2.5 border-t border-ink/10 py-3 text-[15px] t
 const SEG = 'w-full md:w-[240px] md:shrink-0 [&_[role=radiogroup]]:bg-canvas [&_[role=radiogroup]]:ring-1 [&_[role=radiogroup]]:ring-inset [&_[role=radiogroup]]:ring-ink/10';
 const SUB_LINE = 'text-[13px] text-ink-muted';
 
+/** The same badge the automation rows carry: nothing at the table reads these parameters yet. */
 const Label = ({ title, note }: { title: string; note: string }) => (
-  <span className="flex flex-col gap-1">{title}<span className={SUB_LINE}>{note}</span></span>
+  <span className="flex flex-col gap-1">
+    <span className="flex flex-wrap items-center gap-2.5">
+      {title}
+      <span className="inline-flex h-[22px] items-center rounded-full border border-warning/50 px-2.5 text-[12.5px] font-semibold text-warning-ink">With the rules build</span>
+    </span>
+    <span className={SUB_LINE}>{note}</span>
+  </span>
 );
 
 interface RuleRowsProps {

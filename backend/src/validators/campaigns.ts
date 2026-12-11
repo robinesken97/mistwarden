@@ -34,8 +34,8 @@ export const RULE_DEFAULTS: Required<CampaignRules> = {
 export const CONTENT_POLICIES = ['2014-only', '2024-strict', '2024-legacy-fallback'] as const;
 export type ContentPolicy = (typeof CONTENT_POLICIES)[number];
 export const ContentPolicySchema = z.enum(CONTENT_POLICIES, { error: 'contentPolicy must be 2014-only, 2024-strict or 2024-legacy-fallback' });
-/** What an edition lists when no policy is given with it. */
-export const defaultContentPolicy = (edition: string): ContentPolicy => (edition === '2024' ? '2024-strict' : '2014-only');
+/** What an edition lists when no policy is given with it. A 2024 campaign falls back to 2014 books, so it lists content before any 2024 book exists. */
+export const defaultContentPolicy = (edition: string): ContentPolicy => (edition === '2024' ? '2024-legacy-fallback' : '2014-only');
 
 /** POST /api/campaigns */
 export const CreateCampaignSchema = z.object({
@@ -195,7 +195,7 @@ export const UpdateCampaignSchema = z.object({
   automation: AutomationSchema.optional(),
   abilityMethods: AbilityMethodsSchema.optional(),
   advancement: AdvancementSchema.optional(),
-  /** Replaces the stored map; a parameter left out has its 2014 value. */
+  /** Merged into the stored map: the parameters sent change, the rest stay. */
   rules: RulesSchema.optional(),
   /** Left out with an `edition`, the edition's default (defaultContentPolicy). */
   contentPolicy: ContentPolicySchema.optional(),

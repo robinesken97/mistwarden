@@ -170,6 +170,7 @@ export default function RulesSettings() {
 
   const edition: LibraryEdition = shown.edition ?? campaign.edition ?? '2014';
   const sources = sourcesQuery.data?.sources ?? [];
+  const has2024 = sources.some((s) => s.edition === '2024');
   const inspirationEffect = shown.inspirationEffect ?? campaign.inspirationEffect ?? 'reroll';
   const inspirationAsPoints = shown.inspirationAsPoints ?? campaign.inspirationAsPoints ?? false;
   const playersMayDraw = shown.playersMayDraw ?? campaign.playersMayDraw ?? true;
@@ -177,7 +178,7 @@ export default function RulesSettings() {
   const playersReadImportedTexts = shown.playersReadImportedTexts ?? campaign.playersReadImportedTexts ?? false;
   const requireLevelUpApproval = shown.requireLevelUpApproval ?? campaign.requireLevelUpApproval ?? false;
   const rules = withDefaults({ ...campaign.rules, ...shown.rules });
-  const policy: ContentPolicy = shown.contentPolicy ?? campaign.contentPolicy ?? (edition === '2024' ? '2024-strict' : '2014-only');
+  const policy: ContentPolicy = shown.contentPolicy ?? campaign.contentPolicy ?? (edition === '2024' ? '2024-legacy-fallback' : '2014-only');
   const advancement = shown.advancement ?? campaign.advancement ?? 'milestone';
   const methods = shown.abilityMethods ?? campaign.abilityMethods ?? ABILITY_METHODS.map(([m]) => m);
   const automation = { ...AUTOMATION_DEFAULTS, ...campaign.automation, ...shown.automation };
@@ -211,7 +212,9 @@ export default function RulesSettings() {
 
   const ruleset = derivePreset(edition, rules);
   // Custom is what the rows make, not a choice; a preset asks first.
-  const pickRuleset = (v: LibraryEdition | 'custom') => { if (v !== 'custom' && v !== ruleset) setConfirm({ to: v, open: true }); };
+  // 2024 stays off until the server has a 2024 book: today an edition changes only what the Library lists.
+  const editionDisabled = (v: LibraryEdition) => v === '2024' && !has2024 && edition !== '2024';
+  const pickRuleset = (v: LibraryEdition | 'custom') => { if (v !== 'custom' && v !== ruleset && !editionDisabled(v)) setConfirm({ to: v, open: true }); };
 
   return (
     <>
@@ -221,7 +224,8 @@ export default function RulesSettings() {
           <p id="rules-ruleset-note" className={CARD_SUB}>Which edition the builder, sheets and Library follow. A ruleset sets the rule parameters below too. Change any of them and it reads Custom. Switching asks first.</p>
           <div className="mt-3">
             <div className="border-t border-ink/10 py-3">
-              <RulesetSegments value={ruleset} onPick={pickRuleset} customLocked className={TRACK} describedBy="rules-ruleset-note" />
+              <RulesetSegments value={ruleset} onPick={pickRuleset} customLocked disabled2024={editionDisabled('2024')} className={TRACK} describedBy="rules-ruleset-note" />
+              {editionDisabled('2024') && <p id="rules-2024-hint" className="mt-2 text-[13px] text-warning-ink">2024 rules arrive with the 2024 build</p>}
             </div>
             <div className={SEG_ROW}>
               <span>Inspiration effect</span>
@@ -353,7 +357,7 @@ export default function RulesSettings() {
         isOpen={confirm.open}
         title={`Switch to ${confirm.to} rules?`}
         message={confirm.to === '2024'
-          ? 'The builder, sheets and Library then follow the 2024 rules, and the rule parameters take their 2024 values. All 2024 books become allowed, and 2014 books stay as the fallback where no 2024 book has the name. Existing characters keep their choices.'
+          ? 'The builder, sheets and Library then follow the 2024 rules. All 2024 books become allowed and 2014 books stay as the fallback where no 2024 book has the name. You can turn single 2014 books off, or list 2024 books only. The rule parameters take their 2024 values. Existing characters keep their choices.'
           : 'The builder, sheets and Library then follow the 2014 rules, and the rule parameters take their 2014 values. 2014 books become allowed and 2024 books are turned off. Existing characters keep their choices.'}
         confirmLabel={`Switch to ${confirm.to}`}
         variant="info"

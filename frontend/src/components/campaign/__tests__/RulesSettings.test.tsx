@@ -57,6 +57,13 @@ describe('the ruleset', () => {
     expect(ruleset('Custom')).toBeDisabled();
   });
 
+  it('keeps 2024 rules off while the server has no 2024 book, and says why', async () => {
+    show([SRD]);
+    await screen.findByText('SRD 5.1');
+    expect(ruleset('2024 rules')).toBeDisabled();
+    expect(screen.getByText('2024 rules arrive with the 2024 build')).toBeInTheDocument();
+  });
+
   it('derives the preset from the values: all 2024 values read 2024, any other mix reads Custom', async () => {
     show([SRD], { edition: '2024', rules: R24 });
     await screen.findByText('SRD 5.1');
@@ -69,12 +76,13 @@ describe('the ruleset', () => {
   });
 
   it('asks before switching, and saves the edition, the rule parameters and the content policy once confirmed', async () => {
-    show([SRD]);
-    await screen.findByText('SRD 5.1');
+    show([SRD, source('custom:abc', 'Abc Book', { edition: '2024', allowed: false })]);
+    await waitFor(() => expect(ruleset('2024 rules')).toBeEnabled());
+    expect(screen.queryByText('2024 rules arrive with the 2024 build')).toBeNull();
 
     fireEvent.click(ruleset('2024 rules'));
     const dialog = await screen.findByRole('dialog', { name: 'Switch to 2024 rules?' });
-    expect(dialog).toHaveTextContent('2014 books stay as the fallback');
+    expect(dialog).toHaveTextContent('All 2024 books become allowed and 2014 books stay as the fallback');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(updateCampaign).not.toHaveBeenCalled();
 
@@ -88,8 +96,9 @@ describe('the ruleset', () => {
 describe('the rule parameters', () => {
   const row = (name: string) => screen.getByRole('radiogroup', { name });
 
-  it('shows the 2014 values and saves the whole map with one parameter changed', async () => {
+  it('shows the badge on every parameter, the 2014 values, and saves the whole map with one parameter changed', async () => {
     show([SRD]);
+    expect(within(screen.getByRole('region', { name: 'Rule parameters' })).getAllByText('With the rules build')).toHaveLength(6);
     expect(within(row('Exhaustion')).getByRole('radio', { name: 'Levels' })).toBeChecked();
     expect(screen.getByRole('checkbox', { name: 'Bloodied marker' })).not.toBeChecked();
     fireEvent.click(within(row('Grapple')).getByRole('radio', { name: 'Save' }));
@@ -110,9 +119,9 @@ describe('the content policy', () => {
   it('follows the edition for a campaign that never set it, and saves a choice', async () => {
     show([SRD], { edition: '2024' });
     await screen.findByText('SRD 5.1');
-    expect(within(screen.getByRole('radiogroup', { name: 'Content policy' })).getByRole('radio', { name: '2024 only' })).toBeChecked();
-    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Content policy' })).getByRole('radio', { name: '2024 + 2014' }));
-    await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { contentPolicy: '2024-legacy-fallback' }));
+    expect(within(screen.getByRole('radiogroup', { name: 'Content policy' })).getByRole('radio', { name: '2024 + 2014' })).toBeChecked();
+    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Content policy' })).getByRole('radio', { name: '2024 only' }));
+    await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { contentPolicy: '2024-strict' }));
   });
 });
 
