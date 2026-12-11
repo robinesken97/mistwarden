@@ -17,6 +17,7 @@ import type { AreaElement } from '../validators/areaLimits';
 import { toJson } from '../utils/prisma-json';
 import logger from '../utils/logger';
 import { sameFields } from '../utils/sameFields';
+import { recordLibrarySource } from './librarySources';
 
 /** The fields of an Open5e v1 spell the seed reads. */
 interface Open5eSpell {
@@ -138,6 +139,7 @@ export async function seedSrdSpells(prisma: PrismaClient, options: SeedOptions =
       }
     }
     if (toCreate.length > 0) await tx.spellTemplate.createMany({ data: toCreate });
+    await recordLibrarySource(tx, 'srd', '2014', { builtIn: true });
     return { fetched: spells.length, created: toCreate.length, updated, unchanged, rejected };
   }, { timeout: SEED_WRITE_TIMEOUT_MS, maxWait: SEED_WRITE_TIMEOUT_MS });
 }

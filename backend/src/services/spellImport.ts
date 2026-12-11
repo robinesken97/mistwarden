@@ -17,7 +17,8 @@ import type { Prisma } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import { prisma } from '../config/database';
 import { issueMessages } from '../validators/issueMessages';
-import { ImportMarkdownSchema, SourceTagSchema, importSource, type ImportOutcome } from './creatureImport';
+import { ImportMarkdownSchema, SourceTagSchema, importSource, storedUnder, type ImportOutcome } from './creatureImport';
+import { recordLibrarySource } from './librarySources';
 import { normaliseCreatureName as normaliseName } from './statblockMarkdown';
 import { readSpellMarkdown, type SpellBlockRow } from './spellMarkdown';
 import { SPELL_SEED_LOCK_KEY, spellAreaJson } from './spellSeed';
@@ -37,7 +38,7 @@ const refused = (message: string): ImportOutcome => ({ status: 400, body: { erro
 export async function importSpellMarkdown(input: unknown): Promise<ImportOutcome> {
   const parsed = ImportSpellMarkdownSchema.safeParse(input);
   if (!parsed.success) return refused(issueMessages(parsed.error));
-  const { markdown, sourceTag, dryRun = false } = parsed.data;
+  const { markdown, sourceTag, edition, name, dryRun = false } = parsed.data;
   const read = readSpellMarkdown(markdown);
   const source = importSource(sourceTag);
 
@@ -57,7 +58,9 @@ export async function importSpellMarkdown(input: unknown): Promise<ImportOutcome
     ? await run(prisma)
     : await prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(${SPELL_SEED_LOCK_KEY})`;
-      return run(tx);
+      const rows = await run(tx);
+      if (rows.some(storedUnder)) await recordLibrarySource(tx, source, edition, { name });
+      return rows;
     }, { timeout: IMPORT_WRITE_TIMEOUT_MS, maxWait: IMPORT_WRITE_TIMEOUT_MS });
 
   const count = (status: ReportRow['status']) => rows.filter((r) => r.status === status).length;
@@ -65,6 +68,7 @@ export async function importSpellMarkdown(input: unknown): Promise<ImportOutcome
     status: 200,
     body: {
       sourceTag,
+      edition,
       dryRun,
       castingTimeLines: read.castingTimeLines,
       counts: { imported: count('imported'), updated: count('updated'), unchanged: count('unchanged'), skipped: count('skipped'), errors: count('error') },

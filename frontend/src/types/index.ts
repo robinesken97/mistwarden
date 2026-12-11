@@ -14,6 +14,10 @@ import type { GridType } from '@/utils/tokenCentre';
 // ============================================
 
 import { GameSystem } from './gameSystem';
+import type { CampaignAutomation, LibraryEdition } from './librarySources';
+
+/** An ability score method of the character builder (components/character/builder/abilitySkillSteps.tsx). */
+export type AbilityMethod = 'standard' | 'pointBuy' | 'roll' | 'manual';
 
 export { GameSystem };
 
@@ -622,6 +626,12 @@ export interface Campaign {
   inspirationAsPoints?: boolean;
   /** What spending inspiration does; absent, reroll. */
   inspirationEffect?: InspirationEffect;
+  /** The rules edition, which decides the library sources the campaign lists. */
+  edition?: LibraryEdition;
+  /** How far the table automates each rule; stored only so far. */
+  automation?: CampaignAutomation;
+  /** The ability score methods the character builder offers; absent, all four. */
+  abilityMethods?: AbilityMethod[];
   /** The user's practice campaign, which its GM can reset; set by the server alone. */
   isPractice?: boolean;
   createdAt: string;
@@ -1395,6 +1405,10 @@ export interface UpdateCampaignRequest {
   requireLevelUpApproval?: boolean;
   inspirationAsPoints?: boolean;
   inspirationEffect?: InspirationEffect;
+  edition?: LibraryEdition;
+  automation?: CampaignAutomation;
+  /** A non-empty subset of the four methods. */
+  abilityMethods?: AbilityMethod[];
 }
 
 // Character

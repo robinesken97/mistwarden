@@ -790,6 +790,19 @@ erDiagram
         string campaignId FK
     }
 
+    LibrarySource {
+        string tag PK
+        string name
+        string edition
+        boolean builtIn
+    }
+
+    CampaignSource {
+        string campaignId FK
+        string tag FK
+        boolean allowed
+    }
+
     ItemTemplate {
         string id PK
         string name
@@ -906,6 +919,8 @@ erDiagram
     User ||--o{ BackgroundTemplate : "made"
     Campaign ||--o{ FeatTemplate : "scoped to"
     User ||--o{ FeatTemplate : "made"
+    Campaign ||--o{ CampaignSource : "chooses"
+    LibrarySource ||--o{ CampaignSource : "chosen in"
     Campaign ||--o{ ItemTemplate : "scoped to"
     User ||--o{ ItemTemplate : "made"
     ItemTemplate ||--o{ ItemTemplate : "overridden by"

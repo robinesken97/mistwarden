@@ -17,21 +17,23 @@ import { prisma } from '../config/database';
 import { classRowForReader, readsSpellText } from '../services/libraryText';
 import logger from '../utils/logger';
 import { preferBookRows } from '../utils/preferBookRows';
+import { campaignLibrary } from '../services/librarySources';
 
 const router = Router({ mergeParams: true });
 
 const SELECT = { id: true, name: true, source: true, gameSystem: true, campaignId: true, data: true, description: true, featureTexts: true } as const;
 
-/** The species, backgrounds and feats of a campaign, or with campaignId null of the instance alone (routes/classes.ts), as this reader may read them. */
+/** The species, backgrounds and feats of a campaign (the sources it lists only), or with campaignId null of the instance alone (routes/classes.ts), as this reader may read them. */
 export async function characterOptions(campaignId: string | null, readsText: boolean) {
-  const where = campaignId ? { OR: [{ campaignId: null }, { campaignId }] } : { campaignId: null };
+  const library = campaignId ? await campaignLibrary(campaignId) : null;
+  const where = library ? { AND: [{ OR: [{ campaignId: null }, { campaignId }] }, library.hidden] } : { campaignId: null };
   const query = { where, select: SELECT, orderBy: [{ name: 'asc' as const }, { source: 'asc' as const }, { id: 'asc' as const }] };
   const [species, backgrounds, feats] = await Promise.all([
     prisma.speciesTemplate.findMany(query),
     prisma.backgroundTemplate.findMany(query),
     prisma.featTemplate.findMany(query),
   ]);
-  const forReader = <T extends { name: string; source: string; description: string; featureTexts: unknown }>(rows: T[]) => preferBookRows(rows).map((r) => classRowForReader(r, readsText));
+  const forReader = <T extends { name: string; source: string; campaignId: string | null; description: string; featureTexts: unknown }>(rows: T[]) => preferBookRows(rows, library?.prefers).map((r) => classRowForReader(r, readsText));
   return { species: forReader(species), backgrounds: forReader(backgrounds), feats: forReader(feats) };
 }
 

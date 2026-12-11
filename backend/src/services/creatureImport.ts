@@ -20,6 +20,8 @@ import { prisma } from '../config/database';
 import { toJson } from '../utils/prisma-json';
 import { normalizeAssetUrl } from '../utils/asset-urls';
 import { issueMessages } from '../validators/issueMessages';
+import { recordLibrarySource } from './librarySources';
+import { EditionSchema, SourceNameSchema } from '../validators/librarySources';
 import { readStatBlockMarkdown, normaliseCreatureName, HeadingNotFoundError, type MarkdownBlockRow } from './statblockMarkdown';
 
 /** What an imported creature's source starts with; the tag follows. */
@@ -35,9 +37,19 @@ export const SourceTagSchema = z
   .toLowerCase()
   .regex(/^[a-z0-9][a-z0-9-]{0,31}$/, 'A source tag is 1 to 32 lower-case letters, digits and dashes, starting with a letter or digit');
 
+/** What every book import takes beside its content: the tag, the book's edition, and optionally its display title (services/librarySources.ts). */
+export const ImportSourceFields = {
+  sourceTag: SourceTagSchema,
+  edition: EditionSchema,
+  name: SourceNameSchema.optional(),
+};
+
+/** A report row that stored a row under the tag, or found it stored: the import then records its source. */
+export const storedUnder = (row: { status: string }): boolean => row.status !== 'skipped' && row.status !== 'error';
+
 export const ImportMarkdownSchema = z.object({
   markdown: z.string().min(1, 'The file is empty').max(MAX_IMPORT_MARKDOWN_LENGTH, `A file may hold ${MAX_IMPORT_MARKDOWN_LENGTH.toLocaleString('en-US')} characters`),
-  sourceTag: SourceTagSchema,
+  ...ImportSourceFields,
   onlyUnderHeading: z.string().max(200).optional(),
   dryRun: z.boolean().optional(),
 });
@@ -62,7 +74,7 @@ const refused = (message: string): ImportOutcome => ({ status: 400, body: { erro
 export async function importCreatureMarkdown(input: unknown): Promise<ImportOutcome> {
   const parsed = ImportMarkdownSchema.safeParse(input);
   if (!parsed.success) return refused(issueMessages(parsed.error));
-  const { markdown, sourceTag, onlyUnderHeading, dryRun = false } = parsed.data;
+  const { markdown, sourceTag, edition, name, onlyUnderHeading, dryRun = false } = parsed.data;
 
   let read: ReturnType<typeof readStatBlockMarkdown>;
   try {
@@ -91,7 +103,9 @@ export async function importCreatureMarkdown(input: unknown): Promise<ImportOutc
     ? await run(prisma)
     : await prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(${IMPORT_LOCK_KEY})`;
-      return run(tx);
+      const rows = await run(tx);
+      if (rows.some(storedUnder)) await recordLibrarySource(tx, source, edition, { name });
+      return rows;
     }, { timeout: IMPORT_WRITE_TIMEOUT_MS, maxWait: IMPORT_WRITE_TIMEOUT_MS });
 
   const count = (status: ReportRow['status']) => rows.filter((r) => r.status === status).length;
@@ -99,6 +113,7 @@ export async function importCreatureMarkdown(input: unknown): Promise<ImportOutc
     status: 200,
     body: {
       sourceTag,
+      edition,
       dryRun,
       armorClassLines: read.armorClassLines,
       counts: { imported: count('imported'), updated: count('updated'), skipped: count('skipped'), errors: count('error') },

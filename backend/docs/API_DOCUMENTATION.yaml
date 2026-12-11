@@ -2797,6 +2797,41 @@ paths:
                     default), it starts at 1x1. The token route itself takes
                     whatever size it is sent. Anything but `true` or `false`
                     answers 400 with "useCreatureSize must be true or false".
+                edition:
+                  type: string
+                  enum: ['2014', '2024']
+                  description: >-
+                    The rules edition (Mistwarden; `2014` by default). It
+                    decides which library sources the campaign lists: see
+                    `GET /api/campaigns/{campaignId}/sources`. Shown in the
+                    campaign GET.
+                automation:
+                  type: object
+                  additionalProperties: false
+                  description: >-
+                    How far the table automates each rule (Mistwarden):
+                    replaces the stored map; a rule left out has no setting.
+                    Stored only, nothing reads it yet. Shown in the campaign GET.
+                  properties:
+                    attackDamage: { type: string, enum: [auto, suggest, manual] }
+                    conditionsOnRolls: { type: string, enum: [auto, suggest, manual] }
+                    concentration: { type: string, enum: [auto, suggest, manual] }
+                    deathSaves: { type: string, enum: [auto, suggest, manual] }
+                    slotsOnCast: { type: string, enum: [auto, suggest, manual] }
+                    ammoCharges: { type: string, enum: [auto, suggest, manual] }
+                abilityMethods:
+                  type: array
+                  minItems: 1
+                  maxItems: 4
+                  uniqueItems: true
+                  items:
+                    type: string
+                    enum: [standard, pointBuy, roll, manual]
+                  description: >-
+                    The ability score methods the character builder offers in
+                    the campaign (Mistwarden; all four by default). An empty
+                    list, a repeated or an unknown method answers 400. The
+                    builder enforces it; shown in the campaign GET.
       responses:
         '200':
           description: Campaign updated
@@ -12478,8 +12513,16 @@ paths:
           application/json:
             schema:
               type: object
-              required: [markdown, sourceTag]
+              required: [markdown, sourceTag, edition]
               properties:
+                edition:
+                  type: string
+                  enum: ['2014', '2024']
+                  description: The book's rules edition, stored on its library source (`GET /api/admin/library`); campaigns list a book of their edition.
+                name:
+                  type: string
+                  maxLength: 100
+                  description: The book's display title; set when given, never cleared by an import.
                 markdown:
                   type: string
                   maxLength: 900000
@@ -12770,9 +12813,17 @@ paths:
           application/json:
             schema:
               type: object
-              required: [markdown, sourceTag]
+              required: [markdown, sourceTag, edition]
               additionalProperties: false
               properties:
+                edition:
+                  type: string
+                  enum: ['2014', '2024']
+                  description: The book's rules edition, stored on its library source (`GET /api/admin/library`); campaigns list a book of their edition.
+                name:
+                  type: string
+                  maxLength: 100
+                  description: The book's display title; set when given, never cleared by an import.
                 markdown:
                   type: string
                   maxLength: 900000
@@ -13226,8 +13277,16 @@ paths:
           application/json:
             schema:
               type: object
-              required: [sourceTag]
+              required: [sourceTag, edition]
               properties:
+                edition:
+                  type: string
+                  enum: ['2014', '2024']
+                  description: The book's rules edition, stored on its library source (`GET /api/admin/library`); campaigns list a book of their edition.
+                name:
+                  type: string
+                  maxLength: 100
+                  description: The book's display title; set when given, never cleared by an import.
                 sourceTag:
                   type: string
                   description: 1 to 32 lower-case letters, digits and dashes
@@ -13412,6 +13471,75 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /api/campaigns/{campaignId}/sources:
+    parameters:
+      - $ref: '#/components/parameters/CampaignId'
+    get:
+      tags: [Campaigns]
+      summary: The library sources the campaign lists
+      description: |
+        Any member (Mistwarden). The campaign's `edition` and every library
+        source with its edition, counts, `allowed` and `isDefault`. A source
+        is allowed by default where its edition is the campaign's; a 2024
+        campaign may allow a 2014 source, a GM may turn off one of the
+        campaign's edition, and a 2024 source is never allowed in a 2014
+        campaign. Homebrew (`custom`) and the campaign's own rows are always
+        listed. The campaign's library lists and searches (creatures, spells,
+        items, classes, character options) leave out the sources not
+        allowed; a row read by its id still answers.
+      operationId: listCampaignSources
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: '`{ edition, sources: [{ tag, name, edition, builtIn, importedAt, counts, allowed, isDefault }] }`'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/campaigns/{campaignId}/sources/{tag}:
+    parameters:
+      - $ref: '#/components/parameters/CampaignId'
+      - name: tag
+        in: path
+        required: true
+        schema:
+          type: string
+        description: The source tag as stored, e.g. `custom:abc` (URL-encoded).
+    put:
+      tags: [Campaigns]
+      summary: Allow or turn off a library source in the campaign
+      description: >-
+        GM only (Mistwarden). Stored only where it differs from the default
+        (see the GET); a choice equal to the default removes the stored one.
+        Allowing a 2024 source in a 2014 campaign answers 400.
+      operationId: setCampaignSource
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [allowed]
+              properties:
+                allowed:
+                  type: boolean
+      responses:
+        '200':
+          description: '`{ tag, edition, allowed, isDefault }`'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
   /api/campaigns/{campaignId}/character-options:
     parameters:
       - $ref: '#/components/parameters/CampaignId'
@@ -13451,6 +13579,249 @@ paths:
           description: OK
         '401':
           $ref: '#/components/responses/Unauthorized'
+
+  /api/character-options/species/import-markdown:
+    post:
+      tags: [Classes]
+      summary: Import species from a book's Markdown
+      description: |
+        **Platform admins only** (Mistwarden). Reads the file's species
+        (backend/src/services/optionMarkdown.ts): a heading with a "<Name> Traits" heading below it (or after it at its level), the traits as `**Name.** text` paragraphs or list items; a heading under the traits with traits of its own is a subspecies. Each is checked and
+        stored as `POST /api/classes/import` stores it, with no campaign under
+        `custom:<sourceTag>`, the same name under the same tag updated in
+        place, and the source recorded with its edition. Every heading the
+        reader cannot use comes back as `skipped` with the reason; one the
+        library refuses as `error` with each reason. `dryRun` writes nothing.
+        With `onlyUnderHeading`, only the part of the file under that heading;
+        400 when there is none.
+      operationId: importSpeciesMarkdown
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [markdown, sourceTag, edition]
+              properties:
+                markdown:
+                  type: string
+                  maxLength: 900000
+                sourceTag:
+                  type: string
+                  pattern: '^[a-z0-9][a-z0-9-]{0,31}$'
+                edition:
+                  type: string
+                  enum: ['2014', '2024']
+                  description: The book's rules edition, stored on its library source (`GET /api/admin/library`); campaigns list a book of their edition.
+                name:
+                  type: string
+                  maxLength: 100
+                  description: The book's display title; set when given, never cleared by an import.
+                onlyUnderHeading:
+                  type: string
+                  maxLength: 200
+                dryRun:
+                  type: boolean
+      responses:
+        '200':
+          description: '`{ sourceTag, edition, dryRun, counts: { imported, updated, unchanged, skipped, errors }, rows }`, each row with its `line`'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/character-options/species/imported/{sourceTag}:
+    parameters:
+      - name: sourceTag
+        in: path
+        required: true
+        schema:
+          type: string
+    delete:
+      tags: [Classes]
+      summary: Delete the species imported under a source tag
+      description: >-
+        **Platform admins only** (Mistwarden). Deletes the server's species of
+        `custom:<sourceTag>`; the tag's other kinds and its library source stay.
+      operationId: deleteImportedSpecies
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: '`{ sourceTag, deleted }`'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/character-options/backgrounds/import-markdown:
+    post:
+      tags: [Classes]
+      summary: Import backgrounds from a book's Markdown
+      description: |
+        **Platform admins only** (Mistwarden). Reads the file's backgrounds
+        (backend/src/services/optionMarkdown.ts): a heading whose own text holds a bold `**Skill Proficiencies:**` field, with Tool Proficiencies, Languages, Equipment and a `Feature: Name` field or heading. Each is checked and
+        stored as `POST /api/classes/import` stores it, with no campaign under
+        `custom:<sourceTag>`, the same name under the same tag updated in
+        place, and the source recorded with its edition. Every heading the
+        reader cannot use comes back as `skipped` with the reason; one the
+        library refuses as `error` with each reason. `dryRun` writes nothing.
+        With `onlyUnderHeading`, only the part of the file under that heading;
+        400 when there is none.
+      operationId: importBackgroundsMarkdown
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [markdown, sourceTag, edition]
+              properties:
+                markdown:
+                  type: string
+                  maxLength: 900000
+                sourceTag:
+                  type: string
+                  pattern: '^[a-z0-9][a-z0-9-]{0,31}$'
+                edition:
+                  type: string
+                  enum: ['2014', '2024']
+                  description: The book's rules edition, stored on its library source (`GET /api/admin/library`); campaigns list a book of their edition.
+                name:
+                  type: string
+                  maxLength: 100
+                  description: The book's display title; set when given, never cleared by an import.
+                onlyUnderHeading:
+                  type: string
+                  maxLength: 200
+                dryRun:
+                  type: boolean
+      responses:
+        '200':
+          description: '`{ sourceTag, edition, dryRun, counts: { imported, updated, unchanged, skipped, errors }, rows }`, each row with its `line`'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/character-options/backgrounds/imported/{sourceTag}:
+    parameters:
+      - name: sourceTag
+        in: path
+        required: true
+        schema:
+          type: string
+    delete:
+      tags: [Classes]
+      summary: Delete the backgrounds imported under a source tag
+      description: >-
+        **Platform admins only** (Mistwarden). Deletes the server's backgrounds of
+        `custom:<sourceTag>`; the tag's other kinds and its library source stay.
+      operationId: deleteImportedBackgrounds
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: '`{ sourceTag, deleted }`'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/character-options/feats/import-markdown:
+    post:
+      tags: [Classes]
+      summary: Import feats from a book's Markdown
+      description: |
+        **Platform admins only** (Mistwarden). Reads the file's feats
+        (backend/src/services/optionMarkdown.ts): each heading at the level most headings have, an optional `*Prerequisite: …*` line first; "Increase your … score by 1" gives the ability bonus; a heading holding only `- **Name:** text` items is one feat per item. Each is checked and
+        stored as `POST /api/classes/import` stores it, with no campaign under
+        `custom:<sourceTag>`, the same name under the same tag updated in
+        place, and the source recorded with its edition. Every heading the
+        reader cannot use comes back as `skipped` with the reason; one the
+        library refuses as `error` with each reason. `dryRun` writes nothing.
+        With `onlyUnderHeading`, only the part of the file under that heading;
+        400 when there is none.
+      operationId: importFeatsMarkdown
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [markdown, sourceTag, edition]
+              properties:
+                markdown:
+                  type: string
+                  maxLength: 900000
+                sourceTag:
+                  type: string
+                  pattern: '^[a-z0-9][a-z0-9-]{0,31}$'
+                edition:
+                  type: string
+                  enum: ['2014', '2024']
+                  description: The book's rules edition, stored on its library source (`GET /api/admin/library`); campaigns list a book of their edition.
+                name:
+                  type: string
+                  maxLength: 100
+                  description: The book's display title; set when given, never cleared by an import.
+                onlyUnderHeading:
+                  type: string
+                  maxLength: 200
+                dryRun:
+                  type: boolean
+      responses:
+        '200':
+          description: '`{ sourceTag, edition, dryRun, counts: { imported, updated, unchanged, skipped, errors }, rows }`, each row with its `line`'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/character-options/feats/imported/{sourceTag}:
+    parameters:
+      - name: sourceTag
+        in: path
+        required: true
+        schema:
+          type: string
+    delete:
+      tags: [Classes]
+      summary: Delete the feats imported under a source tag
+      description: >-
+        **Platform admins only** (Mistwarden). Deletes the server's feats of
+        `custom:<sourceTag>`; the tag's other kinds and its library source stay.
+      operationId: deleteImportedFeats
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: '`{ sourceTag, deleted }`'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
 
   /api/classes:
     get:
@@ -13536,9 +13907,17 @@ paths:
           application/json:
             schema:
               type: object
-              required: [markdown, sourceTag]
+              required: [markdown, sourceTag, edition]
               additionalProperties: false
               properties:
+                edition:
+                  type: string
+                  enum: ['2014', '2024']
+                  description: The book's rules edition, stored on its library source (`GET /api/admin/library`); campaigns list a book of their edition.
+                name:
+                  type: string
+                  maxLength: 100
+                  description: The book's display title; set when given, never cleared by an import.
                 markdown:
                   type: string
                   maxLength: 900000
@@ -15861,6 +16240,74 @@ paths:
           description: Backup deleted
         '400':
           description: Invalid filename format
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/admin/library:
+    get:
+      tags: [Admin]
+      summary: The library's sources and the names they share
+      description: >-
+        **Platform admins only** (Mistwarden). Every library source (`srd`
+        and each imported book, `custom:<tag>`) with its `name` (null until
+        set), `edition`, `builtIn`, `importedAt` and `counts` of the server's
+        rows per kind (creatures, spells, items, classes, subclasses,
+        species, backgrounds, feats); and `duplicates`: each name two or more
+        sources of one kind share, with `sources` and the ones a list
+        `shown` (for classes, subclasses, species, backgrounds and feats the
+        book's over the SRD's; creatures, spells and items list each).
+      operationId: getAdminLibrary
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: '`{ sources, duplicates }`'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/admin/library/{tag}:
+    parameters:
+      - name: tag
+        in: path
+        required: true
+        schema:
+          type: string
+        description: The source tag as stored, e.g. `custom:abc` (URL-encoded).
+    patch:
+      tags: [Admin]
+      summary: Set a library source's title and edition
+      description: >-
+        **Platform admins only** (Mistwarden). A source's display `name`
+        (null clears it) and `edition`. Deleting a source is not offered.
+      operationId: updateAdminLibrarySource
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                name:
+                  type: string
+                  maxLength: 100
+                  nullable: true
+                edition:
+                  type: string
+                  enum: ['2014', '2024']
+      responses:
+        '200':
+          description: The source as stored
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':

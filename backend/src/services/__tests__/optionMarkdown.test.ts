@@ -1,0 +1,195 @@
+// Added for Mistwarden on 2026-12-11.
+/**
+ * The species, background and feat reader (services/optionMarkdown.ts) on
+ * the layouts books use, with text written for these tests.
+ */
+
+import { readOptionMarkdown, SKIPPED_FEAT_LIST, SKIPPED_NOT_BACKGROUND, SKIPPED_NOT_SPECIES } from '../optionMarkdown';
+import { CreateBackgroundSchema, CreateFeatSchema, CreateSpeciesSchema } from '../../validators/characterOptions';
+import { HeadingNotFoundError } from '../statblockMarkdown';
+
+const entries = (rows: ReturnType<typeof readOptionMarkdown>) => rows.flatMap((r) => (r.status === 'entry' ? [r] : []));
+
+describe('backgrounds', () => {
+  const file = [
+    '# Chapter 4: Origins',
+    '',
+    '## Backgrounds',
+    '',
+    '### Lamplighter',
+    '- **Skill Proficiencies:** Perception, Stealth',
+    '- **Tool Proficiencies:** Tinker\'s tools',
+    '- **Languages:** One of your choice',
+    '- **Equipment:** A long pole, a tinderbox, and a pouch containing 10 gp',
+    '- **Feature: Night Rounds:** You know every lane after dark.',
+    '',
+    'You kept the lamps of a river town burning.',
+    '',
+    '## Background: Ferryhand',
+    '',
+    'You worked the crossings.',
+    '',
+    '**Skill Proficiencies:** Athletics and one of your choice',
+    '',
+    '**Equipment:** A coil of rope with which you tie',
+    '',
+    'knots, and a pouch containing 5 gp',
+    '',
+    '**Feat:** Something',
+    '',
+    '### Feature: Safe Passage',
+    '',
+    'Boats take you across for free.',
+    '',
+    '### Suggested Characteristics',
+    '',
+    'Ferryhands are calm.',
+  ].join('\n');
+
+  it('reads list fields, a feature field, paragraph fields and a feature heading', () => {
+    const rows = readOptionMarkdown('background', file);
+    const [lamp, ferry] = entries(rows).map((e) => ({ ...e, entry: CreateBackgroundSchema.parse(e.entry) }));
+    expect(lamp.name).toBe('Lamplighter');
+    expect(lamp.line).toBe(5);
+    expect(lamp.entry.data).toMatchObject({
+      skills: ['Perception', 'Stealth'], tools: ["Tinker's tools"], languageChoices: 1, gold: 10, feature: 'Night Rounds',
+      equipment: ['A long pole', 'A tinderbox', 'A pouch containing 10 gp'],
+    });
+    expect(lamp.entry.featureTexts).toEqual({ 'Night Rounds': 'You know every lane after dark.' });
+    expect(lamp.entry.description).toBe('You kept the lamps of a river town burning.');
+
+    expect(ferry.name).toBe('Ferryhand');
+    expect(ferry.entry.data.skills).toEqual(['Athletics']);
+    expect(ferry.entry.data.skillChoices).toEqual({ count: 1 });
+    // A value a scan wrapped into a paragraph of its own runs on.
+    expect(ferry.entry.data.equipment).toEqual(['A coil of rope with which you tie knots', 'A pouch containing 5 gp']);
+    expect(ferry.entry.data.feature).toBe('Safe Passage');
+    expect(ferry.entry.featureTexts).toEqual({ 'Safe Passage': 'Boats take you across for free.' });
+    expect(ferry.entry.description).toContain('Suggested Characteristics');
+    expect(ferry.warnings).toEqual(['Field "Feat" has no place in a background: not stored']);
+    expect(rows.filter((r) => r.status === 'skipped').map((r) => [r.name, r.status === 'skipped' && r.reason])).toEqual([
+      ['Chapter 4: Origins', SKIPPED_NOT_BACKGROUND],
+      ['Backgrounds', SKIPPED_NOT_BACKGROUND],
+    ]);
+  });
+});
+
+describe('species', () => {
+  it('reads bold list traits, numbers and subspecies', () => {
+    const file = [
+      '### Mossfolk',
+      'Small people of the bogs.',
+      '#### Mossfolk Traits',
+      'Your mossfolk character has these traits.',
+      '',
+      '- **Ability Score Increase.** Your Wisdom score increases by 2.',
+      '- **Age.** Mossfolk live a century.',
+      '- **Size.** Mossfolk stand about 3 feet tall. Your size is Small.',
+      '- **Speed.** Your base walking speed is 25 feet.',
+      '- **Darkvision.** You see in dim light within 60 feet of you.',
+      '- **Damp Skin.** You resist fire.',
+      '- **Languages.** You can speak, read, and write Common and Sylvan.',
+      '',
+      '##### Reed Mossfolk',
+      'Reed mossfolk are tall for their kind.',
+      '- **Ability Score Increase.** Your Dexterity score increases by 1.',
+      '- **Reed Step.** You move through reeds freely.',
+    ].join('\n');
+    const [moss] = entries(readOptionMarkdown('species', file));
+    const entry = CreateSpeciesSchema.parse(moss.entry);
+    expect(entry.name).toBe('Mossfolk');
+    expect(entry.data).toMatchObject({
+      size: 'Small', speed: 25, darkvision: 60, abilityBonuses: [{ ability: 'wisdom', value: 2 }],
+      languages: ['Common', 'Sylvan'], traits: ['Darkvision', 'Damp Skin'],
+    });
+    expect(entry.data.subspecies).toEqual([expect.objectContaining({ name: 'Reed Mossfolk', abilityBonuses: [{ ability: 'dexterity', value: 1 }], traits: ['Reed Step'] })]);
+    expect(entry.featureTexts['Reed Mossfolk']).toBe('Reed mossfolk are tall for their kind.');
+    expect(entry.description).toContain('Small people of the bogs.');
+    expect(entry.description).toContain('Mossfolk live a century.');
+  });
+
+  it('reads a traits heading at the species\' own level, unbolded traits, and a table below the traits as text', () => {
+    const file = [
+      '## Choosing a People',
+      '### Common Traits',
+      'Every people has traits.',
+      '### Cinderkin',
+      'Born of the hearth.',
+      '### Cinderkin Names',
+      'Ash, Ember.',
+      '### Cinderkin Traits',
+      '',
+      'Ability Score Increase. Your Constitution score increases by 2, and one other ability score of your choice increases by 1.',
+      '',
+      'Speed. Your base walking speed is 30 feet.',
+      '',
+      '**Hearth Gift.** Choose a hearth below.',
+      '',
+      '#### Hearths',
+      '| Hearth | Damage |',
+      '|---|---|',
+      '| Oak | Fire |',
+      '',
+      '**Warm Hands.** Your touch is warm.',
+    ].join('\n');
+    const rows = readOptionMarkdown('species', file);
+    const found = entries(rows);
+    expect(found.map((e) => e.name)).toEqual(['Cinderkin']);
+    const entry = CreateSpeciesSchema.parse(found[0].entry);
+    expect(entry.data).toMatchObject({ speed: 30, abilityBonuses: [{ ability: 'constitution', value: 2 }], abilityChoices: 1, traits: ['Hearth Gift', 'Warm Hands'], subspecies: [] });
+    expect(entry.featureTexts['Hearth Gift']).toContain('| Oak | Fire |');
+    expect(entry.description).toContain('Ash, Ember.');
+    expect(rows.filter((r) => r.status === 'skipped').map((r) => r.status === 'skipped' && r.reason)).toEqual([SKIPPED_NOT_SPECIES, SKIPPED_NOT_SPECIES]);
+  });
+});
+
+describe('feats', () => {
+  it('reads each heading at the most common level, prerequisites and ability bonuses', () => {
+    const file = [
+      '# Chapter 1: Feats',
+      'Feats are optional.',
+      '#### Lantern Ward',
+      '*Prerequisite: Wisdom 13 or higher*',
+      'Increase your Wisdom or Charisma score by 1, to a maximum of 20.',
+      '',
+      'You keep a lamp lit.',
+      '#### Quiet Step',
+      '*General Feat (Prerequisite: Level 4+)*',
+      'You gain the following benefits.',
+      '',
+      '**Ability Score Increase.** Increase one ability score of your choice by 1, to a maximum of 20.',
+      '#### Ember Craft',
+      '**Prerequisite:** Proficiency with tinker\'s tools',
+      'You fix things.',
+      '##### Fast Mending',
+      'Mending takes half as long.',
+    ].join('\n');
+    const found = entries(readOptionMarkdown('feat', file)).map((e) => CreateFeatSchema.parse(e.entry));
+    expect(found.map((f) => [f.name, f.data])).toEqual([
+      ['Lantern Ward', { prerequisite: 'Wisdom 13 or higher', abilityBonus: { value: 1, from: ['wisdom', 'charisma'] } }],
+      ['Quiet Step', { prerequisite: 'Level 4+', abilityBonus: { value: 1, from: ['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'] } }],
+      ['Ember Craft', { prerequisite: "Proficiency with tinker's tools" }],
+    ]);
+    expect(found[0].description).toBe('Increase your Wisdom or Charisma score by 1, to a maximum of 20.\n\nYou keep a lamp lit.');
+    expect(found[2].description).toContain('Fast Mending');
+  });
+
+  it('reads a list of feats one per item, under a named heading', () => {
+    const file = [
+      '## Rules',
+      'Other rules.',
+      '## Feats',
+      '### Feat Descriptions',
+      '- **Lantern Ward:** You keep a lamp lit.',
+      '- **Quiet Step** *(Prerequisite: Dexterity 13 or higher)*: You walk softly.',
+      '## Later',
+    ].join('\n');
+    const rows = readOptionMarkdown('feat', file, { onlyUnderHeading: 'Feats' });
+    expect(rows[0]).toMatchObject({ status: 'skipped', name: 'Feat Descriptions', reason: SKIPPED_FEAT_LIST });
+    expect(entries(rows).map((e) => [e.name, e.line, CreateFeatSchema.parse(e.entry).data])).toEqual([
+      ['Lantern Ward', 5, {}],
+      ['Quiet Step', 6, { prerequisite: 'Dexterity 13 or higher' }],
+    ]);
+    expect(() => readOptionMarkdown('feat', file, { onlyUnderHeading: 'Nowhere' })).toThrow(HeadingNotFoundError);
+  });
+});

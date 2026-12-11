@@ -166,12 +166,15 @@ Every delete also needs a recent backup (below), whatever the switches.
   (mode 0600), naming the file in its answer. Another member's character
   needs `MISTWARDEN_MCP_ALLOW_ANY_EDIT=1`; co-GM mode alone reaches only this
   account's own.
-- **Instance data.** `import_creatures_markdown`, `import_spells_markdown`
-  and `import_items_markdown` write to the instance's library, which every campaign of the instance sees,
-  and need a platform admin. They read a Markdown file under the file root and
+- **Instance data.** `import_creatures_markdown`, `import_spells_markdown`,
+  `import_items_markdown`, `import_species_markdown`, `import_backgrounds_markdown`
+  and `import_feats_markdown` write to the instance's library, which every campaign of the instance sees,
+  and need a platform admin. They read a Markdown file under the file root, take the
+  book's `edition` (2014 or 2024; campaigns list books of their edition) and
   are dry runs unless the call passes `dryRun: false`. `create_backup` does
   not cover them: the way back is `delete_imported_creatures` /
-  `delete_imported_spells` / `delete_imported_items` for the same source tag,
+  `delete_imported_spells` / `delete_imported_items` / `delete_imported_species` /
+  `delete_imported_backgrounds` / `delete_imported_feats` for the same source tag,
   which need `confirm: true`. Deleting imported items leaves a campaign's
   override of one in place, as an item of its own.
 - **Bounded calls.** One tool call makes at most 100 requests to Mistwarden
@@ -284,8 +287,10 @@ Characters: `update_character` (named fields; own characters with co-GM, anyone'
 Dice: `roll_dice` (a secret roll needs no switch).
 Local files: `list_files`, `search_files`, `read_file`.
 Instance library (platform admins): `import_creatures_markdown`,
-`import_spells_markdown`, `import_items_markdown`, `delete_imported_creatures`,
-`delete_imported_spells`, `delete_imported_items`, `match_token_pictures`.
+`import_spells_markdown`, `import_items_markdown`, `import_species_markdown`,
+`import_backgrounds_markdown`, `import_feats_markdown`, `delete_imported_creatures`,
+`delete_imported_spells`, `delete_imported_items`, `delete_imported_species`,
+`delete_imported_backgrounds`, `delete_imported_feats`, `match_token_pictures`.
 Backup: `create_backup`.
 Table, with co-GM or player-visible: `send_chat`, `send_whisper`,
 `start_combat`, `next_turn`, `end_combat`, `add_to_initiative`,

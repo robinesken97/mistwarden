@@ -1277,6 +1277,8 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
 
   const sourceTag = z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/).describe('1 to 32 lower-case letters, digits and dashes: the imports\' name, and the way to delete them again.');
   const INSTANCE = 'INSTANCE-WIDE (platform admins only): every campaign of the instance sees what is imported. create_backup does NOT cover it; the way back is the delete tool for the same sourceTag.';
+  const edition = z.enum(['2014', '2024']).describe('The rules edition of the book: campaigns list a book of their own edition (and a 2024 campaign a 2014 book it allows).');
+  const bookName = z.string().min(1).max(100).optional().describe('The book\'s display title, if it has none yet.');
   const importReport = (body: { rows?: unknown[] } & Record<string, unknown>) => ({ ...body, rows: body.rows?.slice(0, 100), rowsShown: Math.min(body.rows?.length ?? 0, 100) });
   const importBody = async (file: string) => {
     const read = await readTextFile(ctx.settings.fileRoot, file, 0, 900_000);
@@ -1285,30 +1287,47 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
   };
 
   tool('import_creatures_markdown', `Import stat blocks from a Markdown file under MISTWARDEN_MCP_FILE_ROOT into the instance's creatures, under a sourceTag. DRY RUN by default (dryRun: true): answers what would be imported, updated and skipped; call again with dryRun: false to write. ${INSTANCE}`, {
-    path: z.string().max(1000), sourceTag, onlyUnderHeading: z.string().max(200).optional().describe('Only the blocks under this heading.'),
+    path: z.string().max(1000), sourceTag, edition, name: bookName, onlyUnderHeading: z.string().max(200).optional().describe('Only the blocks under this heading.'),
     dryRun: z.boolean().optional().describe('Default true.'),
   }, async (a) => importReport(await ctx.api.json('POST', '/api/creatures/import-markdown', {
-    json: { markdown: await importBody(a.path), sourceTag: a.sourceTag, onlyUnderHeading: a.onlyUnderHeading, dryRun: a.dryRun ?? true },
+    json: { markdown: await importBody(a.path), sourceTag: a.sourceTag, edition: a.edition, name: a.name, onlyUnderHeading: a.onlyUnderHeading, dryRun: a.dryRun ?? true },
   })));
 
   tool('import_spells_markdown', `Import spells from a Markdown file under MISTWARDEN_MCP_FILE_ROOT into the instance's spells, under a sourceTag. DRY RUN by default (dryRun: true); call again with dryRun: false to write. ${INSTANCE}`, {
-    path: z.string().max(1000), sourceTag, dryRun: z.boolean().optional().describe('Default true.'),
+    path: z.string().max(1000), sourceTag, edition, name: bookName, dryRun: z.boolean().optional().describe('Default true.'),
   }, async (a) => importReport(await ctx.api.json('POST', '/api/spells/import-markdown', {
-    json: { markdown: await importBody(a.path), sourceTag: a.sourceTag, dryRun: a.dryRun ?? true },
+    json: { markdown: await importBody(a.path), sourceTag: a.sourceTag, edition: a.edition, name: a.name, dryRun: a.dryRun ?? true },
   })));
 
   tool('import_items_markdown', `Import items from a Markdown file under MISTWARDEN_MCP_FILE_ROOT into the instance's items, under a sourceTag: equipment tables (a name and a Cost column) and magic item entries (a heading, then a type line such as "Wondrous item, rare (requires attunement)"). DRY RUN by default (dryRun: true): answers what would be imported, updated, left unchanged, skipped and refused; call again with dryRun: false to write. ${INSTANCE}`, {
-    path: z.string().max(1000), sourceTag, dryRun: z.boolean().optional().describe('Default true.'),
+    path: z.string().max(1000), sourceTag, edition, name: bookName, dryRun: z.boolean().optional().describe('Default true.'),
     stopAtHeadings: z.array(z.string().min(1).max(200)).max(50).optional()
       .describe('Headings (text, any case) where an item\'s text ends, e.g. the title of a section of rules that follows the last item of a list. Use it when the dry run warns that an item runs over headings.'),
   }, async (a) => importReport(await ctx.api.json('POST', '/api/items/import-markdown', {
-    json: { markdown: await importBody(a.path), sourceTag: a.sourceTag, dryRun: a.dryRun ?? true, stopAtHeadings: a.stopAtHeadings },
+    json: { markdown: await importBody(a.path), sourceTag: a.sourceTag, edition: a.edition, name: a.name, dryRun: a.dryRun ?? true, stopAtHeadings: a.stopAtHeadings },
   })));
+
+  for (const [name, route, what, marker] of [
+    ['import_species_markdown', '/api/character-options/species/import-markdown', 'species', 'a heading with a "<Name> Traits" heading below it, the traits as "**Name.** text" paragraphs or list items; a heading under the traits with traits of its own is a subspecies'],
+    ['import_backgrounds_markdown', '/api/character-options/backgrounds/import-markdown', 'backgrounds', 'a heading whose text holds a bold "**Skill Proficiencies:**" field, with Tool Proficiencies, Languages, Equipment and a "Feature: Name" field or heading'],
+    ['import_feats_markdown', '/api/character-options/feats/import-markdown', 'feats', 'each heading at the level most headings have (pass onlyUnderHeading for a chapter\'s feat section), an optional "*Prerequisite: …*" line first; a heading holding only "- **Name:** text" items is one feat per item'],
+  ] as const) {
+    tool(name, `Import ${what} from a Markdown file under MISTWARDEN_MCP_FILE_ROOT into the instance's character options, under a sourceTag: ${marker}. DRY RUN by default (dryRun: true): answers what would be imported, updated, left unchanged, skipped and refused; call again with dryRun: false to write. ${INSTANCE}`, {
+      path: z.string().max(1000), sourceTag, edition, name: bookName,
+      onlyUnderHeading: z.string().max(200).optional().describe('Only the entries under this heading.'),
+      dryRun: z.boolean().optional().describe('Default true.'),
+    }, async (a) => importReport(await ctx.api.json('POST', route, {
+      json: { markdown: await importBody(a.path), sourceTag: a.sourceTag, edition: a.edition, name: a.name, onlyUnderHeading: a.onlyUnderHeading, dryRun: a.dryRun ?? true },
+    })));
+  }
 
   for (const [name, route, what, more] of [
     ['delete_imported_creatures', '/api/creatures/imported/', 'creatures', ''],
     ['delete_imported_spells', '/api/spells/imported/', 'spells', ''],
     ['delete_imported_items', '/api/items/imported/', 'items', ' Campaigns\' overrides of them stay, as items of their own.'],
+    ['delete_imported_species', '/api/character-options/species/imported/', 'species', ''],
+    ['delete_imported_backgrounds', '/api/character-options/backgrounds/imported/', 'backgrounds', ''],
+    ['delete_imported_feats', '/api/character-options/feats/imported/', 'feats', ''],
   ] as const) {
     tool(name, `Delete every ${what} imported under a sourceTag. Cannot be undone; needs confirm: true.${more} ${INSTANCE}`, {
       sourceTag, confirm: z.literal(true).describe('Must be true.'),

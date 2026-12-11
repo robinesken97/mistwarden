@@ -23,10 +23,10 @@ const readerOf = (req: AuthenticatedRequest): ItemReader => ({
   isGm: req.campaignMembership?.role === 'GM',
 });
 
-// Every item the reader may see in the campaign, without descriptions, by name.
+// Every item the reader may see in the campaign, of the sources it lists, without descriptions, by name.
 router.get('/', campaignMember, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    return res.json({ items: await campaignItems(req.params.campaignId, readerOf(req)) });
+    return res.json({ items: await campaignItems(req.params.campaignId, readerOf(req), true) });
   } catch (error) {
     logger.error('Error listing items:', error);
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to list items' });

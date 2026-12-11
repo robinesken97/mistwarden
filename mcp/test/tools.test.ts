@@ -174,12 +174,30 @@ describe('instance imports', () => {
     await mkdir(path.join(dir, 'files'));
     await writeFile(path.join(dir, 'files', 'beasts.md'), '### Thrumwing Drake\n');
     const h = harness();
-    await h.call('import_creatures_markdown', { path: 'beasts.md', sourceTag: 'mcp-test' });
-    await h.call('import_creatures_markdown', { path: 'beasts.md', sourceTag: 'mcp-test', dryRun: false });
-    expect(h.sent('POST /api/creatures/import-markdown').map((c) => [c.body?.dryRun, c.body?.markdown])).toEqual([
-      [true, '### Thrumwing Drake\n'],
-      [false, '### Thrumwing Drake\n'],
+    await h.call('import_creatures_markdown', { path: 'beasts.md', sourceTag: 'mcp-test', edition: '2014' });
+    await h.call('import_creatures_markdown', { path: 'beasts.md', sourceTag: 'mcp-test', edition: '2014', dryRun: false });
+    expect(h.sent('POST /api/creatures/import-markdown').map((c) => [c.body?.dryRun, c.body?.markdown, c.body?.edition])).toEqual([
+      [true, '### Thrumwing Drake\n', '2014'],
+      [false, '### Thrumwing Drake\n', '2014'],
     ]);
+  });
+
+  it('imports species, backgrounds and feats as a dry run unless asked otherwise, and deletes them by tag', async () => {
+    await mkdir(path.join(dir, 'files'));
+    await writeFile(path.join(dir, 'files', 'options.md'), '## Feats\n\n### Lantern Ward\n\nYou keep a lamp lit.\n');
+    const h = harness({}, {
+      'POST /api/character-options/species/import-markdown': () => ({ rows: [] }),
+      'POST /api/character-options/backgrounds/import-markdown': () => ({ rows: [] }),
+      'POST /api/character-options/feats/import-markdown': () => ({ rows: [] }),
+    });
+    for (const [tool, kind] of [['import_species_markdown', 'species'], ['import_backgrounds_markdown', 'backgrounds'], ['import_feats_markdown', 'feats']]) {
+      await h.call(tool, { path: 'options.md', sourceTag: 'mcp-test', edition: '2024', name: 'Notes', onlyUnderHeading: 'Feats' });
+      expect(h.sent(`POST /api/character-options/${kind}/import-markdown`).map((c) => c.body)).toEqual([{
+        markdown: '## Feats\n\n### Lantern Ward\n\nYou keep a lamp lit.\n', sourceTag: 'mcp-test', edition: '2024', name: 'Notes', onlyUnderHeading: 'Feats', dryRun: true,
+      }]);
+    }
+    await h.call('delete_imported_feats', { sourceTag: 'mcp-test', confirm: true });
+    expect(h.sent('DELETE /api/character-options/feats/imported/mcp-test')).toHaveLength(1);
   });
 });
 
@@ -202,7 +220,7 @@ describe('items', () => {
     await mkdir(path.join(dir, 'files'));
     await writeFile(path.join(dir, 'files', 'gear.md'), '## Reed Rope\n');
     const h = harness({}, { 'POST /api/items/import-markdown': (b) => ({ dryRun: b?.dryRun, rows: [] }) });
-    await h.call('import_items_markdown', { path: 'gear.md', sourceTag: 'mcp-test' });
+    await h.call('import_items_markdown', { path: 'gear.md', sourceTag: 'mcp-test', edition: '2014' });
     expect(h.sent('POST /api/items/import-markdown').map((c) => c.body?.dryRun)).toEqual([true]);
   });
 });

@@ -57,6 +57,7 @@ import { clearAllState as clearAllCombatState } from '../websocket/initiativeSta
 import { forgetSetupComplete } from '../middleware/setup';
 import { backupsInProgress } from '../services/backupsInProgress';
 import { uploadsDiskUsage } from '../services/uploadsDisk';
+import { adminLibrary, updateLibrarySource } from '../services/librarySources';
 import logger from '../utils/logger';
 
 const execFileAsync = promisify(execFile);
@@ -709,6 +710,37 @@ router.post('/users/:id/reset-mfa', async (req, res) => {
   } catch (error) {
     logger.error('Error resetting MFA', { err: error });
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to reset MFA' });
+  }
+});
+
+// ============================================
+// GET /api/admin/library
+// Every library source (services/librarySources.ts) with its edition, title,
+// counts per kind and import time, and the names two sources share.
+// ============================================
+router.get('/library', async (_req, res) => {
+  try {
+    return res.json(await adminLibrary());
+  } catch (error) {
+    logger.error('Error listing the library sources', { err: error });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to list the library sources' });
+  }
+});
+
+// ============================================
+// PATCH /api/admin/library/:tag
+// Body: { name?: string | null, edition?: '2014' | '2024' }. Deleting a source is not offered.
+// ============================================
+router.patch('/library/:tag', async (req, res) => {
+  try {
+    const outcome = await updateLibrarySource(req.params.tag, req.body);
+    if (outcome.status === 200) {
+      await writeAdminLog(req.session.userId!, `Updated library source ${req.params.tag}`, 'INFO', { changes: toJson(req.body) });
+    }
+    return res.status(outcome.status).json(outcome.body);
+  } catch (error) {
+    logger.error('Error updating a library source', { err: error });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to update the library source' });
   }
 });
 

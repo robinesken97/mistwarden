@@ -26,6 +26,7 @@ import {
 import { toJson } from '../utils/prisma-json';
 import { sameFields } from '../utils/sameFields';
 import logger from '../utils/logger';
+import { recordLibrarySource } from './librarySources';
 
 const SRD_DOCUMENT = 'wotc-srd';
 const page = (list: string) => `${OPEN5E_ORIGIN}/v1/${list}/?format=json&limit=50&document__slug=${SRD_DOCUMENT}`;
@@ -77,7 +78,7 @@ export function traitsFrom(markdown: string | undefined): Array<[string, string]
 }
 
 /** The numbers a species' or subspecies' words give: skills, languages, proficiencies, ability bonuses. */
-function speciesNumbers(asi: Open5eAsi[] | undefined, traits: Array<[string, string]>, languageText: string) {
+export function speciesNumbers(asi: Open5eAsi[] | undefined, traits: Array<[string, string]>, languageText: string) {
   const all = traits.map(([, t]) => t).join('\n');
   const named = (asi ?? []).flatMap((a) => a.attributes.map((name) => ({ ability: name.toLowerCase(), value: a.value })));
   const skillChoice = /proficiency in (\w+) skills of your choice/i.exec(all);
@@ -236,6 +237,7 @@ export async function seedSrdCharacterOptions(prisma: PrismaClient, options: See
         else { await table.create({ data: { ...data, id: randomUUID(), source: 'srd' } }); counts.created++; }
       }
     }
+    await recordLibrarySource(tx, 'srd', '2014', { builtIn: true });
     return {
       fetched: races.length + backgrounds.length + feats.length,
       ...counts,

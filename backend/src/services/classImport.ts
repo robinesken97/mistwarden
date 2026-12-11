@@ -23,7 +23,8 @@ import { prisma } from '../config/database';
 import { issueMessages } from '../validators/issueMessages';
 import { CreateClassSchema, CreateSubclassSchema } from '../validators/classes';
 import { CreateBackgroundSchema, CreateFeatSchema, CreateSpeciesSchema } from '../validators/characterOptions';
-import { SourceTagSchema, importSource, type ImportOutcome } from './creatureImport';
+import { ImportSourceFields, SourceTagSchema, importSource, storedUnder, type ImportOutcome } from './creatureImport';
+import { recordLibrarySource } from './librarySources';
 import { normaliseCreatureName as normaliseName } from './statblockMarkdown';
 import { CLASS_SEED_LOCK_KEY } from './classSeed';
 import { OPTION_SEED_LOCK_KEY } from './characterOptionSeed';
@@ -35,7 +36,7 @@ const MAX_ENTRIES = 100;
 const IMPORT_WRITE_TIMEOUT_MS = 120_000;
 
 const ImportClassesSchema = z.object({
-  sourceTag: SourceTagSchema,
+  ...ImportSourceFields,
   dryRun: z.boolean().optional(),
   classes: z.array(z.unknown()).max(MAX_ENTRIES).default([]),
   subclasses: z.array(z.unknown()).max(MAX_ENTRIES).default([]),
@@ -68,7 +69,7 @@ const stored = (value: unknown) => toJson(JSON.parse(JSON.stringify(value)));
 export async function importClasses(input: unknown): Promise<ImportOutcome> {
   const parsed = ImportClassesSchema.safeParse(input);
   if (!parsed.success) return refused(issueMessages(parsed.error));
-  const { sourceTag, dryRun = false, classes, subclasses } = parsed.data;
+  const { sourceTag, edition, name, dryRun = false, classes, subclasses } = parsed.data;
   const lists = parsed.data;
   const source = importSource(sourceTag);
 
@@ -152,7 +153,9 @@ export async function importClasses(input: unknown): Promise<ImportOutcome> {
     : await prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(${CLASS_SEED_LOCK_KEY})`;
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(${OPTION_SEED_LOCK_KEY})`;
-      return run(tx);
+      const rows = await run(tx);
+      if (rows.some(storedUnder)) await recordLibrarySource(tx, source, edition, { name });
+      return rows;
     }, { timeout: IMPORT_WRITE_TIMEOUT_MS, maxWait: IMPORT_WRITE_TIMEOUT_MS });
 
   const count = (status: ReportRow['status']) => rows.filter((r) => r.status === status).length;
@@ -160,6 +163,7 @@ export async function importClasses(input: unknown): Promise<ImportOutcome> {
     status: 200,
     body: {
       sourceTag,
+      edition,
       dryRun,
       counts: { imported: count('imported'), updated: count('updated'), unchanged: count('unchanged'), skipped: count('skipped'), errors: count('error') },
       rows,

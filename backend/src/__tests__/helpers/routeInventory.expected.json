@@ -341,6 +341,20 @@
     },
     {
       "method": "GET",
+      "path": "/api/admin/library",
+      "handlers": [
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/admin/library/:tag",
+      "handlers": [
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/api/admin/activity",
       "handlers": [
         "<anonymous>"
@@ -2290,9 +2304,83 @@
     },
     {
       "method": "GET",
+      "path": "/api/campaigns/:campaignId/sources",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireCampaignMember",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/campaigns/:campaignId/sources/:tag",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/api/character-options",
       "handlers": [
         "requireAuth",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/character-options/species/import-markdown",
+      "handlers": [
+        "requireAuth",
+        "requireAdmin",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/character-options/species/imported/:sourceTag",
+      "handlers": [
+        "requireAuth",
+        "requireAdmin",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/character-options/backgrounds/import-markdown",
+      "handlers": [
+        "requireAuth",
+        "requireAdmin",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/character-options/backgrounds/imported/:sourceTag",
+      "handlers": [
+        "requireAuth",
+        "requireAdmin",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/character-options/feats/import-markdown",
+      "handlers": [
+        "requireAuth",
+        "requireAdmin",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/character-options/feats/imported/:sourceTag",
+      "handlers": [
+        "requireAuth",
+        "requireAdmin",
         "<anonymous>"
       ]
     },
@@ -2696,6 +2784,11 @@
     {
       "name": "router",
       "path": "/api/campaigns/:campaignId/character-options",
+      "route": false
+    },
+    {
+      "name": "router",
+      "path": "/api/campaigns/:campaignId/sources",
       "route": false
     },
     {

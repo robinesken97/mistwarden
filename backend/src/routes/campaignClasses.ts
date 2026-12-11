@@ -16,6 +16,7 @@ import { prisma } from '../config/database';
 import { classRowForReader, readsSpellText } from '../services/libraryText';
 import logger from '../utils/logger';
 import { preferBookRows } from '../utils/preferBookRows';
+import { campaignLibrary } from '../services/librarySources';
 
 const router = Router({ mergeParams: true });
 
@@ -25,18 +26,23 @@ const visibleFrom = (campaignId: string | null) => (campaignId ? { OR: [{ campai
 /** Every field but the texts. */
 const LIST_SELECT = { id: true, name: true, source: true, gameSystem: true, campaignId: true, progression: true, updatedAt: true } as const;
 
-/** The class and subclass list of a campaign, or of the instance with campaignId null. */
+/** The class and subclass list of a campaign (the sources it lists only), or of the instance with campaignId null. */
 export async function listClasses(campaignId: string | null) {
-  const where = visibleFrom(campaignId);
+  const library = campaignId ? await campaignLibrary(campaignId) : null;
+  const where = library ? { AND: [visibleFrom(campaignId), library.hidden] } : visibleFrom(campaignId);
   const order = [{ name: 'asc' as const }, { source: 'asc' as const }, { id: 'asc' as const }];
   const [classes, subclasses] = await Promise.all([
     prisma.classTemplate.findMany({ where, select: LIST_SELECT, orderBy: order }),
     prisma.subclassTemplate.findMany({ where, select: { ...LIST_SELECT, className: true }, orderBy: order }),
   ]);
-  return { classes: preferBookRows(classes), subclasses: preferBookRows(subclasses) };
+  return { classes: preferBookRows(classes, library?.prefers), subclasses: preferBookRows(subclasses, library?.prefers) };
 }
 
-/** One class with its subclasses as this reader may read them, or null for one not in the scope. */
+/**
+ * One class with its subclasses as this reader may read them, or null for one
+ * not in the scope. Read by id, so a source the campaign does not list still
+ * answers: a sheet's level-up reads its subclass's texts from here.
+ */
 export async function readClass(campaignId: string | null, classId: string, readsText: () => Promise<boolean>) {
   const where = visibleFrom(campaignId);
   const found = await prisma.classTemplate.findFirst({ where: { id: classId, ...where } });

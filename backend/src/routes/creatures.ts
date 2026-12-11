@@ -13,6 +13,7 @@ import { prisma } from '../config/database';
 import type { Prisma } from '@prisma/client';
 import { seedSrdCreatures, getSrdSeedStatus, SeedSourceError } from '../services/creatureSeed';
 import { IMPORT_SOURCE_PREFIX } from '../services/creatureImport';
+import { campaignLibrary } from '../services/librarySources';
 import { parseChallengeRating } from '../utils/rules/fifthEdition';
 import { normalizeAssetUrl } from '../utils/asset-urls';
 import { canReferenceAsset, isTokenPicture } from '../services/permissions';
@@ -140,11 +141,13 @@ router.get('/', campaignGM, async (req: AuthenticatedRequest, res: Response) => 
     const take = Math.min(100, Math.max(1, parseInt(limit, 10) || 50));
     const skip = Math.max(0, parseInt(offset, 10) || 0);
 
-    // Two independent scopes, so they are ANDed rather than sharing one OR:
+    // Independent scopes, so they are ANDed rather than sharing one OR:
     //  - visibility: global creatures (campaignId null) plus this campaign's own
+    //  - sources: only those the campaign lists (services/librarySources.ts), for every query below
     //  - game system: the requested system plus system-agnostic creatures
     const scopes: Array<Record<string, unknown>> = [
       { OR: [{ campaignId: null }, { campaignId }] },
+      (await campaignLibrary(campaignId)).hidden,
     ];
 
     if (gameSystem) {
