@@ -15,6 +15,7 @@
 import { useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { api } from '@/services/api';
 import type { Campaign, Character, InspirationEffect } from '@/types';
+import type { Advancement } from '@/types/librarySources';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import type { RollMode } from '@/utils/rollModes';
 import { apiErrorMessage, apiErrorStatus } from '@/utils/errors';
@@ -23,6 +24,11 @@ import LevelUpWizard from '../character-sheets/fifth-edition/levelUp/LevelUpWiza
 import { undoLastLevelUp } from '@/utils/levelUp';
 import { setFeatureUsed, takeRest, type RestKind } from '@/utils/featureUses';
 import { adjustInspiration } from '@/utils/inspiration';
+import {
+  awardXp, castText, changeCoins, changeExhaustion, changeHitPoints, consumeNamedItem, markSlot, nextLevelXp, setMaxHitPoints,
+  sheetAfterCast, slotsOnCastMode, toggleCondition, toggleDeathSave, toggleItemStatus, xpReachesNextLevel,
+} from '@/utils/sheetMechanics';
+import type { CastRequest, SheetLive } from '../character-sheets/fifth-edition/sheetLive';
 
 export interface SheetActionsOptions {
   character: Character;
@@ -35,6 +41,8 @@ export interface SheetActionsOptions {
   isGm: boolean;
   /** Spends a hit die at the table (the server's `hitDice.spend`); omitted where the sheet cannot roll. */
   spendHitDie?: (index: number) => void;
+  /** Says a line in the table chat, never as a roll (a cast); true when it was posted. Omitted where the sheet cannot say it. */
+  logLine?: (text: string) => Promise<boolean>;
   /** Told of each version of the character a change saved. */
   onCharacterChanged?: (character: Character) => void;
 }
@@ -54,6 +62,10 @@ export interface SheetActionProps {
   inspirationEffect?: InspirationEffect;
   onUseInspiration?: () => void;
   onAdjustInspiration?: (delta: number) => void;
+  /** Hit points, slots, casting, items, coins, conditions and XP by tap; for the owner and the GM. */
+  live?: SheetLive;
+  /** How the campaign levels; absent for a sheet without one, which shows its XP as it always did. */
+  advancement?: Advancement;
 }
 
 export interface SheetActions {
@@ -69,11 +81,14 @@ export interface SheetActions {
   dialogs: React.ReactNode;
 }
 
+/** How often a save is tried again on what is stored now when another client saved first. */
+const SAVE_RETRIES = 5;
+
 const saveProblem = (error: unknown, fallback: string) =>
-  apiErrorStatus(error) === 409 ? 'The character was changed meanwhile. Try again.'
+  apiErrorStatus(error) === 409 ? 'The character kept changing meanwhile, so this change was not saved. Try again.'
     : apiErrorMessage(error) ?? (error instanceof Error ? error.message : fallback);
 
-export function useSheetActions({ character, setCharacter, campaign, canEdit, isGm, spendHitDie, onCharacterChanged }: SheetActionsOptions): SheetActions {
+export function useSheetActions({ character, setCharacter, campaign, canEdit, isGm, spendHitDie, logLine, onCharacterChanged }: SheetActionsOptions): SheetActions {
   // Mistwarden, 2026-12-06: the level-up assistant and undoing the last level-up.
   const [showLevelUp, setShowLevelUp] = useState(false);
   const [undoOpen, setUndoOpen] = useState(false);
@@ -91,19 +106,36 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   const inspirationAsPoints = campaign?.inspirationAsPoints ?? character.campaign?.inspirationAsPoints ?? false;
   const inspirationEffect = campaign?.inspirationEffect ?? character.campaign?.inspirationEffect;
   const requireLevelUpApproval = campaign?.requireLevelUpApproval ?? character.campaign?.requireLevelUpApproval ?? false;
+  const advancement = campaign?.advancement ?? character.campaign?.advancement;
+  const slotsOnCast = slotsOnCastMode(campaign?.automation ?? character.campaign?.automation);
   const levelUpWaitingForGm = !isGm && requireLevelUpApproval && !character.levelUpApproved;
+  // Leveling by XP: the owner may level up once the XP reach the next level; the GM at any time.
+  const sheetNow = character.data as FifthEditionCharacterData;
+  const levelUpWaitingForXp = advancement === 'xp' && !isGm && !xpReachesNextLevel(sheetNow);
+  const nextXp = nextLevelXp(sheetNow.level);
 
   const keepOwner = (saved: Character) => setCharacter((previous) => ({ ...saved, user: saved.user ?? previous.user }));
   const reload = () => { void api.getCharacter(character.id).then(({ character: fresh }) => keepOwner(fresh)).catch(() => undefined); };
 
   // A change to the sheet as stored now, saved with the version it was read
   // at through the normal character update (the server checks owner or GM).
+  // `change` runs again on every retry, so it must be a pure function of the
+  // sheet it is given: no dice, no log, no state. Side effects go after the save.
   const saveSheet = (change: (sheet: FifthEditionCharacterData) => FifthEditionCharacterData) => {
     const run = saves.current.then(async () => {
-      const { character: fresh } = await api.getCharacter(character.id);
-      const { character: saved } = await api.updateCharacter(character.id, { data: change(fresh.data as FifthEditionCharacterData), updatedAt: fresh.updatedAt });
-      keepOwner(saved);
-      onCharacterChanged?.(saved);
+      // Another client saved between the read and the write (the server answers 409): the change is applied
+      // again to what is stored now, so two people tapping at once both count.
+      for (let attempt = 0; ; attempt++) {
+        const { character: fresh } = await api.getCharacter(character.id);
+        try {
+          const { character: saved } = await api.updateCharacter(character.id, { data: change(fresh.data as FifthEditionCharacterData), updatedAt: fresh.updatedAt });
+          keepOwner(saved);
+          onCharacterChanged?.(saved);
+          return;
+        } catch (error) {
+          if (apiErrorStatus(error) !== 409 || attempt >= SAVE_RETRIES) throw error;
+        }
+      }
     });
     saves.current = run.catch(() => undefined);
     return run;
@@ -133,14 +165,57 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     });
   };
 
+  // One tap: shown at once; the stored sheet follows (the move applied to it as stored now), or is loaded
+  // again if the save is refused. A move the sheet cannot make (a fourth attunement) is said without saving.
+  const move = (change: (sheet: FifthEditionCharacterData) => FifthEditionCharacterData, failed: string): Promise<boolean> => {
+    setSheetProblem(null);
+    try { change(character.data as FifthEditionCharacterData); } catch (error) {
+      setSheetProblem(error instanceof Error ? error.message : failed);
+      return Promise.resolve(false);
+    }
+    setCharacter((previous) => {
+      try { return { ...previous, data: change(previous.data as FifthEditionCharacterData) as unknown as Character['data'] }; } catch { return previous; }
+    });
+    return saveSheet(change).then(() => true, (error: unknown) => {
+      setSheetProblem(saveProblem(error, failed));
+      reload();
+      return false;
+    });
+  };
+
+  const cast = (request: CastRequest) => {
+    const text = castText(request.name, request.slotLevel !== null ? { level: request.slotLevel } : request.ritual ? 'ritual' : null);
+    const spends = request.spend && request.slotLevel !== null;
+    // The slot is spent first: a cast the sheet refuses (no slot left meanwhile) is not logged.
+    void (spends ? move((sheet) => sheetAfterCast(sheet, request.slotLevel!, true), 'The spell slot could not be spent.') : Promise.resolve(true))
+      .then(async (done) => {
+        if (done && logLine && !(await logLine(text).catch(() => false))) setSheetProblem('The cast was saved but could not be posted to the chat.');
+      });
+  };
+
+  const live: SheetLive | undefined = canEdit ? {
+    hitPoints: (kind, amount) => void move((sheet) => changeHitPoints(sheet, kind, amount), 'The hit points could not be saved.'),
+    setMaxHitPoints: (maximum) => void move((sheet) => setMaxHitPoints(sheet, maximum), 'The maximum could not be saved.'),
+    toggleDeathSave: (kind, index) => void move((sheet) => toggleDeathSave(sheet, kind, index), 'The death save could not be saved.'),
+    markSlot: (level, use) => void move((sheet) => markSlot(sheet, level, use), 'The spell slot could not be saved.'),
+    cast,
+    slotsOnCast,
+    toggleItemStatus: (index, name, kind) => void move((sheet) => toggleItemStatus(sheet, index, name, kind), 'The item could not be saved.'),
+    drinkItem: (index, name) => void move((sheet) => consumeNamedItem(sheet, index, name), 'The item could not be saved.'),
+    changeCoins: (coin, delta) => void move((sheet) => changeCoins(sheet, coin, delta), 'The coins could not be saved.'),
+    toggleCondition: (condition) => void move((sheet) => toggleCondition(sheet, condition), 'The condition could not be saved.'),
+    changeExhaustion: (delta) => void move((sheet) => changeExhaustion(sheet, delta), 'The exhaustion could not be saved.'),
+    awardXp: isGm ? (amount) => void move((sheet) => awardXp(sheet, amount), 'The XP could not be saved.') : undefined,
+  } : undefined;
+
   const sheetProps: SheetActionProps = {
     rollMode,
     onRollModeChange: setRollMode,
     onSpendHitDie: spendHitDie,
     // The level-up assistant reads the campaign's class library: for the owner and the GM of a character in a campaign.
     onLevelUp: canEdit && character.campaignId ? () => setShowLevelUp(true) : undefined,
-    levelUpDisabled: levelUpWaitingForGm,
-    levelUpHint: levelUpWaitingForGm ? 'Waiting for your GM' : undefined,
+    levelUpDisabled: levelUpWaitingForGm || levelUpWaitingForXp,
+    levelUpHint: levelUpWaitingForXp ? `Needs ${nextXp?.toLocaleString('en-US') ?? 'more'} XP` : levelUpWaitingForGm ? 'Waiting for your GM' : undefined,
     onUndoLevelUp: canEdit ? () => { setUndoProblem(null); setUndoOpen(true); } : undefined,
     onSetFeatureUses: canEdit ? setFeatureUses : undefined,
     onRest: canEdit ? (kind) => { setSheetProblem(null); setRest(kind); } : undefined,
@@ -148,6 +223,8 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     inspirationEffect,
     onUseInspiration: canEdit ? () => adjustInspirationBy(-1) : undefined,
     onAdjustInspiration: canEdit && isGm ? adjustInspirationBy : undefined,
+    live,
+    advancement,
   };
 
   const dialogs = (

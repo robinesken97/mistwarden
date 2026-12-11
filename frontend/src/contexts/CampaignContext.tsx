@@ -18,6 +18,7 @@ import campaignService from '@/services/campaign.service';
 import api from '@/services/api';
 import { useAuth } from '@/contexts/AuthContext';
 import { useGameStore } from '@/stores/gameStore';
+import type { Advancement, CampaignAutomation } from '@/types/librarySources';
 import type { Campaign, CampaignRole, CampaignStatus, CampaignMap, VibeSettings, CharacterHpUpdatedBroadcast, GmTransferredBroadcast, MemberRoleChangedBroadcast, VibeSettingsUpdatedBroadcast, CampaignSettingsUpdatedBroadcast } from '@/types';
 import socketClient from '@/services/socket';
 import { apiErrorMessage, apiErrorStatus, errorSummary } from '@/utils/errors';
@@ -669,8 +670,8 @@ export function CampaignProvider({ children }: CampaignProviderProps) {
   useEffect(() => {
     const handleSettings = (data: CampaignSettingsUpdatedBroadcast) => {
       if (shownCampaignId.current !== data?.campaignId) return;
-      const { name, description, gameSystem, chatCooldownEnabled, chatCooldownSeconds, playersMayDraw, requireLevelUpApproval, inspirationAsPoints, inspirationEffect } = data;
-      setCampaign((prev) => (prev ? { ...prev, name, description, gameSystem, chatCooldownEnabled, chatCooldownSeconds, playersMayDraw, requireLevelUpApproval, inspirationAsPoints, inspirationEffect } : null));
+      const { name, description, gameSystem, chatCooldownEnabled, chatCooldownSeconds, playersMayDraw, requireLevelUpApproval, inspirationAsPoints, inspirationEffect, advancement, automation } = data;
+      setCampaign((prev) => (prev ? { ...prev, name, description, gameSystem, chatCooldownEnabled, chatCooldownSeconds, playersMayDraw, requireLevelUpApproval, inspirationAsPoints, inspirationEffect, advancement: advancement as Advancement, automation: automation as CampaignAutomation } : null));
     };
     socketClient.on('campaign.settings.updated', handleSettings);
     return () => {

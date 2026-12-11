@@ -1,0 +1,103 @@
+// Added for Mistwarden on 2026-12-11.
+/**
+ * The small editors a 5E sheet opens on a tap (slice 2a): the hit point
+ * panel, the conditions and exhaustion editor, a number field with its
+ * buttons. Each only calls the sheet's `live` moves; the numbers they send
+ * are changes (a delta), applied by the sheet to what is stored now.
+ */
+
+import { useState } from 'react';
+import { Minus, Plus } from 'lucide-react';
+import { FIFTH_EDITION_CONDITIONS } from '@/utils/conditions';
+import { cn } from '@/utils/cn';
+import { CAP, SHEET_CHIP, SHEET_FIELD, SHEET_PILL, SHEET_PILL_OFF, SHEET_PILL_ON, TILE_LABEL } from '../sheetStyle';
+import type { SheetLive } from '../sheetLive';
+
+/** A whole number typed into a field, or null for anything else. */
+export const wholeNumber = (text: string): number | null => (/^\s*\d{1,6}\s*$/.test(text) ? Number(text) : null);
+
+const STEP = 'grid size-9 shrink-0 place-items-center rounded-[10px] border border-ink/20 bg-surface-light text-ink hover:bg-ink/10 pointer-coarse:size-11 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-(--sheet-accent)';
+
+/** Damage, Heal and Temp on an amount, and the maximum; opened from the hit point tile. */
+export function HitPointPanel({ max, live, onClose }: { max: number; live: SheetLive; onClose: () => void }) {
+  const [amount, setAmount] = useState('');
+  const [maximum, setMaximum] = useState(String(max));
+  const [problem, setProblem] = useState<string | null>(null);
+  const apply = (kind: 'damage' | 'heal' | 'temp') => {
+    const n = wholeNumber(amount);
+    if (n === null || n < 1) { setProblem('Enter a whole number, 1 or more.'); return; }
+    setProblem(null);
+    live.hitPoints(kind, n);
+    setAmount('');
+  };
+  const setMax = () => {
+    const n = wholeNumber(maximum);
+    if (n === null || n < 1) { setProblem('The maximum is a whole number, 1 or more.'); return; }
+    setProblem(null);
+    live.setMaxHitPoints(n);
+  };
+  return (
+    <div role="group" aria-label="Change hit points" data-hp-panel
+      className="flex flex-wrap items-center gap-x-4 gap-y-2.5 rounded-xl border border-(--sheet-accent)/40 bg-(--sheet-accent-bg) px-3.5 py-3 text-left"
+      onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); onClose(); } }}>
+      <div className="flex flex-wrap items-center gap-2">
+        <label htmlFor="hp-amount" className={cn(TILE_LABEL, CAP, 'mr-1')}>Amount</label>
+        <input id="hp-amount" value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="numeric" autoComplete="off" autoFocus
+          onKeyDown={(e) => { if (e.key === 'Enter') apply('damage'); }} className={cn(SHEET_FIELD, 'w-24')} />
+        <button type="button" className={cn(SHEET_CHIP, 'min-h-9')} onClick={() => apply('damage')}><span className={CAP}>Damage</span></button>
+        <button type="button" className={cn(SHEET_CHIP, 'min-h-9')} onClick={() => apply('heal')}><span className={CAP}>Heal</span></button>
+        <button type="button" className={cn(SHEET_CHIP, 'min-h-9')} onClick={() => apply('temp')}><span className={CAP}>Temp</span></button>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <label htmlFor="hp-max" className={cn(TILE_LABEL, CAP, 'mr-1')}>Max</label>
+        <input id="hp-max" value={maximum} onChange={(e) => setMaximum(e.target.value)} inputMode="numeric" autoComplete="off"
+          onKeyDown={(e) => { if (e.key === 'Enter') setMax(); }} className={cn(SHEET_FIELD, 'w-24')} />
+        <button type="button" className={cn(SHEET_CHIP, 'min-h-9')} onClick={setMax}><span className={CAP}>Set max</span></button>
+      </div>
+      <button type="button" className={cn(SHEET_CHIP, 'min-h-9 ml-auto')} onClick={onClose}><span className={CAP}>Done</span></button>
+      {problem && <p role="alert" className="basis-full text-sm text-danger-ink">{problem}</p>}
+    </div>
+  );
+}
+
+/** The conditions as toggle pills, and exhaustion as a stepper. */
+export function ConditionsEditor({ conditions, exhaustion, live }: { conditions: string[]; exhaustion: number; live: SheetLive }) {
+  const held = new Set(conditions.map((c) => c.toLowerCase()));
+  return (
+    <div className="mt-2 grid gap-3 rounded-xl border border-(--sheet-accent)/40 bg-(--sheet-accent-bg) p-3" data-conditions-editor>
+      <div role="group" aria-label="Conditions" className="flex flex-wrap gap-2">
+        {FIFTH_EDITION_CONDITIONS.map((name) => (
+          <button key={name} type="button" aria-pressed={held.has(name.toLowerCase())} onClick={() => live.toggleCondition(name)}
+            className={cn(SHEET_PILL, held.has(name.toLowerCase()) ? SHEET_PILL_ON : SHEET_PILL_OFF)}><span className={CAP}>{name}</span></button>
+        ))}
+      </div>
+      <div role="group" aria-label="Exhaustion" className="flex items-center gap-2">
+        <span className={cn(TILE_LABEL, CAP, 'mr-1')}>Exhaustion</span>
+        <button type="button" className={STEP} aria-label="One level of exhaustion less" disabled={exhaustion <= 0} onClick={() => live.changeExhaustion(-1)}><Minus className="size-4" aria-hidden="true" /></button>
+        <span className="min-w-8 text-center text-base font-semibold tabular-nums text-ink" aria-live="polite"><span className={CAP}>{exhaustion}</span></span>
+        <button type="button" className={STEP} aria-label="One level of exhaustion more" disabled={exhaustion >= 6} onClick={() => live.changeExhaustion(1)}><Plus className="size-4" aria-hidden="true" /></button>
+        <span className="text-[12.5px] text-ink-secondary"><span className={CAP}>of 6</span></span>
+      </div>
+    </div>
+  );
+}
+
+/** A number field with its Award button, for the GM's XP. */
+export function XpAward({ live, onClose }: { live: SheetLive; onClose: () => void }) {
+  const [amount, setAmount] = useState('');
+  const [problem, setProblem] = useState<string | null>(null);
+  const award = () => {
+    const n = wholeNumber(amount);
+    if (n === null || n < 1) { setProblem('Enter a whole number, 1 or more.'); return; }
+    live.awardXp?.(n);
+    onClose();
+  };
+  return (
+    <span className="flex flex-wrap items-center gap-2" data-xp-award>
+      <input aria-label="XP to award" value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="numeric" autoComplete="off" autoFocus
+        onKeyDown={(e) => { if (e.key === 'Enter') award(); if (e.key === 'Escape') onClose(); }} className={cn(SHEET_FIELD, 'w-28')} />
+      <button type="button" className={SHEET_CHIP} onClick={award}><span className={CAP}>Award</span></button>
+      {problem && <span role="alert" className="text-sm text-danger-ink">{problem}</span>}
+    </span>
+  );
+}

@@ -18,11 +18,13 @@ import { libraryChanged } from '@/utils/libraryRows';
 import { rangeInBrief, spellSymbol } from '@/utils/libraryRowContent';
 import { areaInWords } from '@/utils/spells';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
+import { castLevels, levelName, spendsOnCast } from '@/utils/sheetMechanics';
 import { SpellDetails } from '@/components/campaign/SpellLibrary';
 import { cn } from '@/utils/cn';
 import { PlaceSpellArea } from './PlaceSpellArea';
 import { LibraryChangedNotice, useLinkedSpells } from './LibraryLink';
-import { CAP, EX, ROW_EXPAND, ROW_META, ROW_NAME, ROW_PILL, SECTION_HEADING, SECTION_NOTE, SHEET_TILE, TILE_LABEL, TILE_NOTE, TILE_VALUE } from '../sheetStyle';
+import { CAP, EX, LINE_LABEL, ROW_META, ROW_NAME, ROW_PILL, SECTION_HEADING, SECTION_NOTE, SHEET_CHIP, SHEET_PILL, SHEET_PILL_OFF, SHEET_PILL_ON, SHEET_TILE, TILE_LABEL, TILE_NOTE, TILE_VALUE } from '../sheetStyle';
+import type { SheetLive } from '../sheetLive';
 import type {
   FifthEditionSpellcasting as Spellcasting,
   FifthEditionSpell as Spell,
@@ -40,6 +42,8 @@ interface SpellcastingBlockProps {
   character?: unknown;
   /** The character's campaign, whose Spell Library a linked spell row reads; null for none. */
   campaignId?: string | null;
+  /** The owner's and the GM's taps: slot gems and Cast. Absent, the tab is read-only. */
+  live?: SheetLive;
 }
 
 /** A stored slot, or null when it is not one with a usable count. */
@@ -93,7 +97,7 @@ type Filter = 'all' | Cost | 'ritual' | 'concentration';
 /** One row of the tab: a sheet spell, or a cantrip typed by name alone. */
 interface Row { spell: Spell; linked: SpellSummary | null }
 
-const ordinal = (level: number) => `${level}${['th', 'st', 'nd', 'rd'][level] ?? 'th'} level`;
+const ordinal = levelName;
 
 /** "8 + prof 3 + Int 4": a breakdown's terms as the tile's note. */
 function termsInBrief(value: Breakdown): string {
@@ -118,8 +122,58 @@ function CostPill({ linked }: { linked: SpellSummary | null }) {
   return <span className={cn(ROW_PILL, 'w-19 bg-transparent px-1 text-(--sheet-accent)', cost.cost === 'reaction' && 'border-success-ink text-success-ink', cost.cost === 'bonus' && 'border-warning-ink text-warning-ink')}><span className={CAP}>{cost.label}</span></span>;
 }
 
-const SpellRow: React.FC<Row & { campaignId?: string | null }> = ({ spell, linked, campaignId }) => {
+/** "Cast at": the levels a spell can go at with what is left, As ritual where it can, and the question suggest mode asks. */
+function CastPicker({ spell, spellcasting, live, onClose }: { spell: Spell; spellcasting: Spellcasting; live: SheetLive; onClose: () => void }) {
+  const [asking, setAsking] = useState<number | null>(null);
+  const mode = spendsOnCast(live.slotsOnCast);
+  const request = (slotLevel: number | null, spend: boolean) => {
+    live.cast({ name: spell.name, spellLevel: spell.level, slotLevel, ritual: slotLevel === null, spend });
+    onClose();
+  };
+  const choose = (level: number) => (mode === 'ask' ? setAsking(level) : request(level, mode === 'spend'));
+  return (
+    <div data-cast-picker className="@container mb-3 grid gap-2 rounded-xl border border-(--sheet-accent)/40 bg-(--sheet-accent-bg) px-3.5 py-3 text-sm text-ink">
+      {asking === null ? (
+        <>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className={LINE_LABEL}>Cast at</span>
+            {spell.ritual && <button type="button" className={cn(SHEET_PILL, SHEET_PILL_ON)} onClick={() => request(null, false)}><span className={CAP}>As ritual</span></button>}
+            <button type="button" className={cn(SHEET_CHIP, 'ml-auto')} onClick={onClose}><span className={CAP}>Cancel</span></button>
+          </div>
+          {/* The levels in one row of equal columns at any count: each the slot strip's gem with what is left under it (beside it from 34 rem). */}
+          <div className="grid auto-cols-fr grid-flow-col gap-1">
+            {castLevels({ spellcasting }, spell.level).map(({ level, left }) => {
+              const blocked = mode !== 'leave' && left === 0;
+              return (
+                <button key={level} type="button" disabled={blocked} onClick={() => choose(level)}
+                  aria-label={`Cast at ${levelName(level)}${mode === 'leave' ? '' : left === 0 ? ', no slot left' : `, ${left} left`}`}
+                  className="flex min-h-11 min-w-0 flex-col items-center justify-center gap-1 rounded-lg border py-1 enabled:border-(--sheet-accent)/40 enabled:hover:bg-(--sheet-accent-bg) disabled:cursor-not-allowed disabled:border-ink/15 @min-[34rem]:flex-row @min-[34rem]:gap-1.5 focus-visible:outline-2 focus-visible:outline-(--sheet-accent)">
+                  <LevelGem level={level} left={mode === 'leave' || left > 0} />
+                  {mode !== 'leave' && <span className={cn(EX, 'text-[13px] whitespace-nowrap tabular-nums')}><b className={cn('font-semibold', blocked ? 'text-ink-muted' : 'text-ink')}>{left}</b></span>}
+                </button>
+              );
+            })}
+          </div>
+        </>
+      ) : (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className={LINE_LABEL}>Spend a {levelName(asking).replace(' level', '-level')} slot?</span>
+          <button type="button" className={cn(SHEET_PILL, SHEET_PILL_ON)} onClick={() => request(asking, true)}><span className={CAP}>Spend slot</span></button>
+          <button type="button" className={cn(SHEET_PILL, SHEET_PILL_OFF)} onClick={() => request(asking, false)}><span className={CAP}>Just log it</span></button>
+          <button type="button" className={cn(SHEET_CHIP, 'ml-auto')} onClick={() => setAsking(null)}><span className={CAP}>Back</span></button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The mockup's Cast button (118 px by 32, 44 px high on a touch screen) and its 44 px chevron column, the same at every width. */
+const CAST_BUTTON = 'inline-flex h-8 w-full items-center justify-center rounded-[9px] border border-ink/20 bg-ink/[.03] px-1 text-[13.5px] font-medium text-ink whitespace-nowrap transition-colors hover:bg-(--sheet-accent-bg) pointer-coarse:h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)';
+const SPELL_EXPAND = 'grid size-11 place-items-center rounded-[10px] text-ink-secondary hover:bg-ink/10 focus-visible:outline-2 focus-visible:outline-(--sheet-accent)';
+
+const SpellRow: React.FC<Row & { campaignId?: string | null; live?: SheetLive; spellcasting: Spellcasting }> = ({ spell, linked, campaignId, live, spellcasting }) => {
   const [open, setOpen] = useState(false);
+  const [picking, setPicking] = useState(false);
   const meta = [
     linked?.range ? rangeInBrief(linked.range) : null,
     linked?.area ? areaInWords(linked.area) : null,
@@ -129,7 +183,10 @@ const SpellRow: React.FC<Row & { campaignId?: string | null }> = ({ spell, linke
   const hasTags = spell.ritual || spell.concentration;
   return (
     <li className="border-t border-ink/8">
-      <div className="grid min-h-16 grid-cols-[2.5rem_minmax(0,1fr)_var(--chev)] items-center gap-x-3 py-2 [--chev:2rem] pointer-coarse:[--chev:2.75rem] @min-[40rem]:grid-cols-[2.5rem_minmax(0,1fr)_1px_5.25rem_3.25rem_var(--chev)]">
+      <div className={cn('grid min-h-16 items-center gap-x-3 py-2 [--chev:2.75rem]',
+        // The Cast slot: 96 px on a phone, 118 px from 40 rem, a short separator before it.
+        live ? 'grid-cols-[2.5rem_minmax(0,1fr)_1px_6rem_var(--chev)] @min-[40rem]:grid-cols-[2.5rem_minmax(0,1fr)_1px_5.25rem_3.25rem_1px_7.375rem_var(--chev)]'
+          : 'grid-cols-[2.5rem_minmax(0,1fr)_var(--chev)] @min-[40rem]:grid-cols-[2.5rem_minmax(0,1fr)_1px_5.25rem_3.25rem_var(--chev)]')}>
         <SymbolDisc {...spellSymbol(linked?.school)} className="size-10" />
         <span className="min-w-0">
           <span className={cn(ROW_NAME, 'block italic', spell.level > 0 && !spell.prepared && 'text-ink-secondary')}>{spell.name}</span>
@@ -138,16 +195,26 @@ const SpellRow: React.FC<Row & { campaignId?: string | null }> = ({ spell, linke
         <span aria-hidden="true" className="hidden h-7 w-px justify-self-center bg-ink/15 @min-[40rem]:block" />
         <span className="hidden justify-center @min-[40rem]:flex"><CostPill linked={linked} /></span>
         <span className="hidden justify-center gap-1 @min-[40rem]:flex"><Tags spell={spell} /></span>
+        {live && <span aria-hidden="true" className="h-7 w-px justify-self-center bg-ink/15" />}
+        {live && (
+          <button type="button" aria-expanded={spell.level > 0 ? picking : undefined} aria-label={`Cast ${spell.name}`} className={cn(CAST_BUTTON, picking && 'border-(--sheet-accent) bg-(--sheet-accent-bg)')}
+            onClick={() => (spell.level === 0
+              ? live.cast({ name: spell.name, spellLevel: 0, slotLevel: null, ritual: false, spend: false })
+              : setPicking(!picking))}>
+            <span className={CAP}>{spell.level > 0 && spell.ritual ? 'Cast · Ritual' : 'Cast'}</span>
+          </button>
+        )}
         <button
           type="button"
           aria-expanded={open}
           aria-label={`Details of ${spell.name}`}
           onClick={() => setOpen(!open)}
-          className={cn(ROW_EXPAND, open && 'bg-ink/10')}
+          className={cn(SPELL_EXPAND, open && 'bg-ink/10')}
         >
           <ChevronDown className={cn('size-4 transition-transform', open && 'rotate-180')} aria-hidden="true" />
         </button>
       </div>
+      {live && picking && <CastPicker spell={spell} spellcasting={spellcasting} live={live} onClose={() => setPicking(false)} />}
       {open && (
         <div className="mb-3 space-y-2 rounded-xl border border-(--sheet-accent)/40 bg-(--sheet-accent-bg) px-3.5 py-3 text-sm text-ink">
           {(spellCost(linked?.castingTime) || hasTags) && (
@@ -178,14 +245,20 @@ export function SlotGem({ left, slotMark = false }: { left: boolean; slotMark?: 
 }
 
 /** One gem per slot up to the most a sheet saves; a total above that, stored before the limit, as a count alone. */
-const gems = (total: number, left: number, slotMark = false) =>
-  total <= SPELL_SLOTS_MAX ? Array.from({ length: total }, (_, i) => <SlotGem key={i} left={i < left} slotMark={slotMark} />) : null;
+const gems = (total: number, left: number, slotMark = false, onTap?: (use: boolean) => void, level?: number) =>
+  total <= SPELL_SLOTS_MAX ? Array.from({ length: total }, (_, i) => (onTap ? (
+    // A gem to tap: a slot left is marked used, a used one is free again. 28 px with a mouse, 44 px on a touch screen.
+    <button key={i} type="button" onClick={() => onTap(i < left)} aria-label={`Level ${level} slot ${i + 1} of ${total}, ${i < left ? 'left: mark it used' : 'used: free it'}`}
+      className="grid size-7 place-items-center rounded-lg hover:bg-(--sheet-accent-bg) pointer-coarse:size-11 focus-visible:outline-2 focus-visible:outline-(--sheet-accent)">
+      <SlotGem left={i < left} slotMark={slotMark} />
+    </button>
+  ) : <SlotGem key={i} left={i < left} slotMark={slotMark} />)) : null;
 
-function Slots({ slot }: { slot: SpellSlot }) {
+function Slots({ slot, level, live }: { slot: SpellSlot; level: number; live?: SheetLive }) {
   const { total, left } = slotCount(slot);
   return (
-    <span className="inline-flex flex-wrap items-center justify-end gap-1">
-      {gems(total, left, true)}
+    <span className={cn('inline-flex flex-wrap items-center justify-end', live ? 'gap-0' : 'gap-1')}>
+      {gems(total, left, true, live && ((use) => live.markSlot(level, use)), level)}
       {/* Not x-height trimmed: the gem's mass is in its upper half, and the line box puts the words where the mockup does, on the gem's. */}
       <span className="ml-1.5 text-[12.5px] leading-[1.2] font-normal tracking-normal text-ink-secondary normal-case tabular-nums">{left} of {total} left</span>
     </span>
@@ -216,24 +289,35 @@ function LevelGem({ level, left }: { level: number; left: boolean }) {
  * The slots left at a glance, on either tab: per level its gem and
  * "left/total", on one line at every width for all nine levels. Beside the
  * tabs from 46 rem (the label too from 62.5 rem); on a phone a row of its own
- * under them, each level's count under its gem. Display only.
+ * under them, each level's count under its gem. With `live` a level is a button: tapped,
+ * it marks a slot used, or frees one when none is left.
  */
-export function SpellSlotStrip({ spellcasting }: { spellcasting: Spellcasting }) {
+export function SpellSlotStrip({ spellcasting, live }: { spellcasting: Spellcasting; live?: SheetLive }) {
   const levels = slotLevels(spellcasting);
   if (levels.length === 0) return null;
   return (
     <div data-slot-strip className="py-2.5 @min-[46rem]:flex @min-[46rem]:items-center @min-[46rem]:border-b @min-[46rem]:border-ink/10 @min-[46rem]:py-0 @min-[46rem]:pl-4">
       <div className="flex flex-nowrap items-center justify-between gap-1 @min-[46rem]:justify-end @min-[46rem]:gap-2.5">
         <span className={cn(TILE_LABEL, CAP, 'mr-1.5 hidden @min-[62.5rem]:block')}>Spell slots</span>
-        {levels.map((slot) => (
-          <span key={slot.level} role="img" aria-label={`Level ${slot.level} slots: ${slot.left} of ${slot.total} left`}
-            className="flex flex-col items-center gap-1 @min-[46rem]:flex-row">
-            <LevelGem level={slot.level} left={slot.left > 0} />
-            <span className={cn(EX, 'text-[13px] whitespace-nowrap tabular-nums')}>
-              <b className="font-semibold text-ink">{slot.left}</b><span className="text-ink-secondary">/{slot.total}</span>
-            </span>
-          </span>
-        ))}
+        {levels.map((slot) => {
+          const gem = (
+            <>
+              <LevelGem level={slot.level} left={slot.left > 0} />
+              <span className={cn(EX, 'text-[13px] whitespace-nowrap tabular-nums')}>
+                <b className="font-semibold text-ink">{slot.left}</b><span className="text-ink-secondary">/{slot.total}</span>
+              </span>
+            </>
+          );
+          const layout = 'flex flex-col items-center gap-1 @min-[46rem]:flex-row';
+          // Tapped: a slot of the level is used, or, with none left, one is free again.
+          return live ? (
+            <button key={slot.level} type="button" onClick={() => live.markSlot(slot.level, slot.left > 0)}
+              aria-label={`Level ${slot.level} slots: ${slot.left} of ${slot.total} left. ${slot.left > 0 ? 'Mark one used' : 'Free one'}`}
+              className={cn(layout, 'rounded-lg px-1 py-1 hover:bg-(--sheet-accent-bg) pointer-coarse:min-h-11 focus-visible:outline-2 focus-visible:outline-(--sheet-accent)')}>{gem}</button>
+          ) : (
+            <span key={slot.level} role="img" aria-label={`Level ${slot.level} slots: ${slot.left} of ${slot.total} left`} className={layout}>{gem}</span>
+          );
+        })}
       </div>
     </div>
   );
@@ -241,7 +325,7 @@ export function SpellSlotStrip({ spellcasting }: { spellcasting: Spellcasting })
 
 const LEVEL_HEADING = 'mt-3 flex font-body min-h-10 flex-wrap items-center justify-between gap-x-3 border-b border-(--sheet-accent)/45 text-[13px] leading-[1.2] font-semibold tracking-[.06em] text-(--sheet-accent) uppercase';
 
-const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | null)[] }> = ({ spellcasting, character, campaignId, linked }) => {
+const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | null)[] }> = ({ spellcasting, character, campaignId, linked, live }) => {
   const [filter, setFilter] = useState<Filter>('all');
   const saveDC = character ? fifthEditionSpellSaveDC(character) : spellcasting.spellSaveDC;
   const attackBonus = character ? fifthEditionSpellAttackBonus(character) : (spellcasting.spellAttackBonus ?? 0);
@@ -308,10 +392,10 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
           <div key={level}>
             <h4 className={LEVEL_HEADING}>
               <span>{level === 0 ? 'Cantrips' : ordinal(level)}</span>
-              {level === 0 ? <span className="text-[12.5px] font-normal tracking-normal text-ink-secondary normal-case">at will</span> : slot && <Slots slot={slot} />}
+              {level === 0 ? <span className="text-[12.5px] font-normal tracking-normal text-ink-secondary normal-case">at will</span> : slot && <Slots slot={slot} level={level} live={live} />}
             </h4>
             <ul>
-              {shown.map((row, index) => <SpellRow key={index} {...row} campaignId={campaignId} />)}
+              {shown.map((row, index) => <SpellRow key={index} {...row} campaignId={campaignId} live={live} spellcasting={spellcasting} />)}
             </ul>
           </div>
         );

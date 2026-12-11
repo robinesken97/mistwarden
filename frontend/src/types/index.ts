@@ -14,7 +14,7 @@ import type { GridType } from '@/utils/tokenCentre';
 // ============================================
 
 import { GameSystem } from './gameSystem';
-import type { CampaignAutomation, LibraryEdition } from './librarySources';
+import type { Advancement, CampaignAutomation, LibraryEdition } from './librarySources';
 
 /** An ability score method of the character builder (components/character/builder/abilitySkillSteps.tsx). */
 export type AbilityMethod = 'standard' | 'pointBuy' | 'roll' | 'manual';
@@ -630,6 +630,8 @@ export interface Campaign {
   edition?: LibraryEdition;
   /** How far the table automates each rule; stored only so far. */
   automation?: CampaignAutomation;
+  /** How characters level: at the GM's word (milestone, the default) or by experience points. */
+  advancement?: Advancement;
   /** The ability score methods the character builder offers; absent, all four. */
   abilityMethods?: AbilityMethod[];
   /** The user's practice campaign, which its GM can reset; set by the server alone. */
@@ -913,7 +915,7 @@ export interface Character {
   /** Per-character GM approval flag for Campaign.requireLevelUpApproval. */
   levelUpApproved?: boolean;
   /** Included by GET / PUT /api/characters/:id when assigned to a campaign. */
-  campaign?: { id: string; name: string; requireLevelUpApproval?: boolean; inspirationAsPoints?: boolean; inspirationEffect?: InspirationEffect } | null;
+  campaign?: { id: string; name: string; requireLevelUpApproval?: boolean; inspirationAsPoints?: boolean; inspirationEffect?: InspirationEffect; advancement?: Advancement; automation?: CampaignAutomation } | null;
 }
 
 /** A character returned by GET /api/campaigns/:campaignId/characters/overview (GM only). */
@@ -1407,6 +1409,7 @@ export interface UpdateCampaignRequest {
   inspirationEffect?: InspirationEffect;
   edition?: LibraryEdition;
   automation?: CampaignAutomation;
+  advancement?: Advancement;
   /** A non-empty subset of the four methods. */
   abilityMethods?: AbilityMethod[];
 }
@@ -1762,6 +1765,8 @@ export interface CampaignSettingsUpdatedBroadcast {
   requireLevelUpApproval: boolean;
   inspirationAsPoints: boolean;
   inspirationEffect: InspirationEffect;
+  advancement: string;
+  automation: unknown;
 }
 
 // Atmosphere Events

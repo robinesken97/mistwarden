@@ -36,6 +36,10 @@ export const AUTOMATION_DEFAULTS: Record<AutomationRule, AutomationMode> = {
   attackDamage: 'suggest', conditionsOnRolls: 'auto', concentration: 'suggest', deathSaves: 'auto', slotsOnCast: 'auto', ammoCharges: 'manual',
 };
 
+/** The rules the sheet already follows; the others arrive with the rules build and say so on their row. */
+const AUTOMATION_LIVE: ReadonlySet<AutomationRule> = new Set<AutomationRule>(['slotsOnCast']);
+const LEVELING_OPTIONS = [['milestone', 'Milestone'], ['xp', 'XP']] as const;
+
 const AUTOMATION_MODES = [['auto', 'Automatic'], ['suggest', 'Suggest'], ['manual', 'By hand']] as const;
 
 const CARD = 'rounded-[14px] border border-ink/10 bg-surface p-4 md:px-5 xl:px-[22px] xl:py-5';
@@ -171,6 +175,7 @@ export default function RulesSettings() {
   const useCreatureSize = shown.useCreatureSize ?? campaign.useCreatureSize ?? false;
   const playersReadImportedTexts = shown.playersReadImportedTexts ?? campaign.playersReadImportedTexts ?? false;
   const requireLevelUpApproval = shown.requireLevelUpApproval ?? campaign.requireLevelUpApproval ?? false;
+  const advancement = shown.advancement ?? campaign.advancement ?? 'milestone';
   const methods = shown.abilityMethods ?? campaign.abilityMethods ?? ABILITY_METHODS.map(([m]) => m);
   const automation = { ...AUTOMATION_DEFAULTS, ...campaign.automation, ...shown.automation };
 
@@ -293,6 +298,18 @@ export default function RulesSettings() {
                 ))}
               </div>
             </div>
+            <div className={SEG_ROW}>
+              <span>Leveling</span>
+              <ChoiceSegments
+                label="Leveling"
+                hideLabel
+                value={advancement}
+                onChange={(v) => void save({ advancement: v }, 'Could not change how characters level',
+                  v === 'xp' ? 'Characters level by experience points now' : 'Characters level at your word now')}
+                options={LEVELING_OPTIONS}
+                className={SEG}
+              />
+            </div>
             <div className={ROW}>
               <span>GM approves level-ups</span>
               <OnOff label="GM approves level-ups" checked={requireLevelUpApproval} onChange={(v) => void save({ requireLevelUpApproval: v }, 'Could not change level-up approval',
@@ -302,15 +319,15 @@ export default function RulesSettings() {
         </section>
 
         <section className={cn(CARD, 'xl:col-span-2')} aria-labelledby="rules-automation">
-          <h2 id="rules-automation" className={CARD_TITLE}>
-            Automation
-            <span className="inline-flex h-[22px] items-center rounded-full border border-warning/50 px-2.5 text-[12.5px] font-semibold text-warning-ink">With the rules build</span>
-          </h2>
+          <h2 id="rules-automation" className={CARD_TITLE}>Automation</h2>
           <p className={CARD_SUB}>For each rule: Automatic applies it, Suggest asks first, By hand leaves it to the table. A number can always be typed over, for real dice.</p>
           <div className="mt-3">
             {AUTOMATION_RULES.map(([rule, label]) => (
               <div key={rule} className={SEG_ROW}>
-                <span>{label}</span>
+                <span className="flex flex-wrap items-center gap-2.5">
+                  {label}
+                  {!AUTOMATION_LIVE.has(rule) && <span className="inline-flex h-[22px] items-center rounded-full border border-warning/50 px-2.5 text-[12.5px] font-semibold text-warning-ink">With the rules build</span>}
+                </span>
                 <ChoiceSegments
                   label={label}
                   hideLabel
