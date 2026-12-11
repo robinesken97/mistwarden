@@ -116,7 +116,7 @@ describe('Library › Spells filters', () => {
 
     const range = screen.getByRole('combobox', { name: 'Range' });
     expect(entries(range)).toEqual(['All ranges', 'Touch', 'Ranged']);
-    const row = (select: HTMLElement) => select.closest('.\\@container');
+    const row = (select: HTMLElement) => select.closest('.grid');
     expect(row(range)).not.toBeNull();
     expect(row(range)).toBe(row(screen.getByRole('combobox', { name: 'Level' })));
     expect(row(range)).toBe(row(screen.getByRole('combobox', { name: 'Source' })));
@@ -175,6 +175,53 @@ describe('Library › Items filters', () => {
     await userEvent.selectOptions(second, 'custom:vault');
     expect(screen.getAllByText('Moonwater Flask')).toHaveLength(2);
     expect(screen.queryByText('Tin Whistle')).not.toBeInTheDocument();
+  });
+});
+
+describe('Library › one search row and one filter row', () => {
+  const names = () => screen.getAllByRole('button').map((b) => b.getAttribute('aria-label')).filter((n) => n && /^(Sort|New|Import)/.test(n));
+  const labels = (...filters: string[]) => filters.map((name) => (screen.getByRole('combobox', { name }).nextElementSibling as HTMLElement).textContent);
+
+  it('Creatures: Sort and New in the search row, CR and Source in one row of equal columns', async () => {
+    api.listCreatures.mockResolvedValue({ creatures: [], total: 0, importedSources: [] });
+    render(<CreatureLibrary isOpen onClose={() => {}} />);
+    await screen.findByRole('combobox', { name: 'Source' });
+    expect(names()).toEqual(['Sort: name, A to Z', 'New creature']);
+    expect(screen.getByRole('searchbox', { name: 'Search creatures' })).toBeInTheDocument();
+    expect(labels('Challenge rating', 'Source')).toEqual(['CR', 'Source']);
+    expect(screen.getByRole('combobox', { name: 'Source' }).closest('.grid')).toHaveClass('grid-flow-col', 'auto-cols-fr');
+  });
+
+  it('Spells: Sort and New, then Level, Range, Source', async () => {
+    api.listCampaignSpells.mockResolvedValue([spell({})]);
+    withQueries(<SpellLibrary isOpen onClose={() => {}} />);
+    expect(await screen.findByText('Ember Rain')).toBeInTheDocument();
+    expect(names()).toEqual(['Sort: name, A to Z', 'New spell']);
+    expect(labels('Level', 'Range', 'Source')).toEqual(['Level', 'Range', 'Source']);
+  });
+
+  it('Items: New alone, then Rarity and Source', async () => {
+    api.listCampaignItems.mockResolvedValue([item({})]);
+    withQueries(<ItemLibrary isOpen onClose={() => {}} />);
+    await screen.findByRole('searchbox', { name: 'Search items' });
+    expect(names()).toEqual(['New item']);
+    expect(labels('Rarity', 'Source')).toEqual(['Rarity', 'Source']);
+  });
+
+  it('draws the empty state the same on every tab: an icon over a centred line', async () => {
+    api.listCampaignItems.mockResolvedValue([]);
+    api.listCampaignSpells.mockResolvedValue([]);
+    api.listCreatures.mockResolvedValue({ creatures: [], total: 0, importedSources: [] });
+    for (const ui of [<ItemLibrary isOpen onClose={() => {}} />, <SpellLibrary isOpen onClose={() => {}} />]) {
+      const { unmount } = withQueries(ui);
+      const line = await screen.findByText(/^No (items|spells) yet/);
+      expect(line.parentElement).toHaveClass('items-center', 'text-center');
+      expect(line.parentElement?.querySelector('svg')).not.toBeNull();
+      unmount();
+    }
+    render(<CreatureLibrary isOpen onClose={() => {}} />);
+    const line = await screen.findByText('No creatures in the library yet.');
+    expect(line.parentElement).toHaveClass('items-center', 'text-center');
   });
 });
 

@@ -60,7 +60,7 @@ it('is announced by name, and Escape and its Close button close it', async () =>
 
 it.each([
   ['Create scene', () => {
-    fireEvent.click(screen.getByRole('button', { name: 'Create scene' }));
+    fireEvent.click(screen.getByRole('button', { name: 'New scene' }));
   }],
   ['Edit scene', () => {
     fireEvent.click(screen.getByRole('button', { name: 'More for Cave' }));

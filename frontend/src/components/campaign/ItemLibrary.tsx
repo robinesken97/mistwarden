@@ -20,7 +20,7 @@ import Markdown from '@/components/common/Markdown';
 import '@/styles/note-markdown.css';
 import { useEffect, useId, useMemo, useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { EyeOff, Eye, Gift, Pencil, RotateCcw, Search, Trash2 } from 'lucide-react';
+import { EyeOff, Eye, Gift, Pencil, RotateCcw, ShoppingBag, Trash2 } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import api from '@/services/api';
 import { queryKeys, useCampaignItemsQuery } from '@/hooks/queries';
@@ -32,7 +32,8 @@ import { Input, Select, Textarea } from '@/components/ui/Input';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import LibraryRow, { FilterSelect, ImportedSourceOptions, useLibraryColumns } from './LibraryRow';
 import { SymbolDisc } from './TokenSymbol';
-import { LibraryActions, LibraryScroll } from './LibraryScroll';
+import { LibraryScroll } from './LibraryScroll';
+import { LibraryEmpty, LibraryFilterRow, LibrarySearchRow } from './LibraryControls';
 import { itemLine, itemSource, shortSourceFilter, itemSymbol, itemType, KIND_WORDS, RARITY_WORDS } from '@/utils/libraryRowContent';
 import { ITEM_KINDS, ITEM_RARITIES, type ItemInput, type ItemSummary } from '@/types/items';
 import { cn } from '@/utils/cn';
@@ -173,22 +174,14 @@ function ItemLibraryContent() {
     <>
       <SlideOverHeader title="Item Library" count={shown.length} countLabel={`${shown.length} item${shown.length === 1 ? '' : 's'}`} />
 
-      <div className="px-4 py-3 border-b border-moss-green/10">
-        <div className="flex gap-2">
-          <div className="relative flex-1">
-            <Search className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 w-[18px] h-[18px] text-stone-gray" aria-hidden="true" />
-            <Input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search items..." aria-label="Search items" className="pl-10 text-sm" />
-          </div>
-          <LibraryActions add={{ label: 'New item', run: () => void edit(null) }} />
-        </div>
-      </div>
+      <LibrarySearchRow noun="items" value={search} onChange={setSearch} add={{ label: 'New item', run: () => void edit(null) }} />
 
       {message && (
         <p role="status" className={cn('mx-4 mt-2 text-xs rounded-sm px-2 py-1', message.ok ? 'text-success-ink bg-success/10' : 'text-danger-ink bg-danger/10')}>{message.text}</p>
       )}
 
       <LibraryScroll>
-        <div className="@container flex gap-2 px-4 py-3">
+        <LibraryFilterRow>
           <FilterSelect aria-label="Rarity" short={rarity === '' ? 'Rarity' : rarity === MUNDANE ? 'Mundane' : capital(rarity)} value={rarity} onChange={(e) => setRarity(e.target.value)}>
             <option value="">All rarities</option>
             <option value={MUNDANE}>Mundane</option>
@@ -199,13 +192,13 @@ function ItemLibraryContent() {
             {/* An import's items: its server items and the campaign's changed versions of them. */}
             <ImportedSourceOptions sources={items.map((i) => i.source)} />
           </FilterSelect>
-        </div>
+        </LibraryFilterRow>
 
       <div ref={rowsRef} className="library-rows-typed library-rows-priced border-t border-moss-green/10">
         {itemsQuery.isLoading && <p className="px-4 py-6 text-sm text-stone-gray">Loading items...</p>}
         {itemsQuery.isError && <p className="px-4 py-6 text-sm text-danger-ink">{apiErrorMessage(itemsQuery.error) ?? 'Could not load the items.'}</p>}
         {itemsQuery.isSuccess && shown.length === 0 && (
-          <p className="px-4 py-6 text-sm text-stone-gray">{items.length === 0 ? 'No items yet. Add one of your own with + (New item).' : 'No items match.'}</p>
+          <LibraryEmpty icon={ShoppingBag} title={items.length === 0 ? 'No items yet. Add one of your own with + (New item).' : 'No items match.'} />
         )}
         <ul>
           {shown.slice(0, SHOWN_MAX).map((i) => {

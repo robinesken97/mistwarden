@@ -4,9 +4,13 @@
  * "+" and import buttons.
  */
 
-import { describe, it, expect, vi } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { Library } from 'lucide-react';
+import { type ReactNode } from 'react';
 import { LibraryActions, LibraryScroll } from '../LibraryScroll';
+import SlideOver, { InPanelContext, PanelTabsContext, SlideOverHeader } from '@/components/ui/SlideOver';
+import { LayoutProvider } from '@/contexts/LayoutContext';
 import type { MenuAction } from '@/components/ui/menu';
 
 function scrolled(area: HTMLElement, top: number, height = 400) {
@@ -73,5 +77,214 @@ describe('LibraryActions', () => {
   it('draws nothing for a reader who may do neither', () => {
     const { container } = render(<LibraryActions />);
     expect(container).toBeEmptyDOMElement();
+  });
+});
+
+describe('the panel header on a scrolling list', () => {
+  let frames: FrameRequestCallback[] = [];
+  const flush = () => act(() => { const queued = frames; frames = []; queued.forEach((f) => f(0)); });
+
+  beforeEach(() => {
+    frames = [];
+    vi.stubGlobal('requestAnimationFrame', (f: FrameRequestCallback) => frames.push(f));
+    vi.stubGlobal('cancelAnimationFrame', () => {});
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  function panel(compact: boolean) {
+    const { container } = render(
+      <LayoutProvider compact={compact}>
+        <InPanelContext.Provider value>
+          <SlideOver open onClose={() => {}}>
+            <PanelTabsContext.Provider value={{ title: 'Library', subtitle: 'Yours', icon: Library, tabs: <p>Tiles</p> }}>
+              <SlideOverHeader title="Library" />
+            </PanelTabsContext.Provider>
+            <LibraryScroll><p>Rows</p></LibraryScroll>
+          </SlideOver>
+        </InPanelContext.Provider>
+      </LayoutProvider>,
+    );
+    const area = screen.getByText('Rows').parentElement!;
+    const header = container.querySelector('[data-panel-header]') as HTMLElement;
+    return { area, header };
+  }
+  /** One scroll event, then the frame it is handled in; the list is 2,000 px long in a 400 px window. */
+  function scrollTo(area: HTMLElement, top: number, height = 2000) {
+    Object.defineProperty(area, 'clientHeight', { configurable: true, value: 400 });
+    Object.defineProperty(area, 'scrollHeight', { configurable: true, value: height });
+    area.scrollTop = top;
+    fireEvent.scroll(area);
+    flush();
+  }
+
+  it('slides up while the list is scrolled down on a compact layout, and returns on the first scroll up', () => {
+    const { area, header } = panel(true);
+    expect(header).not.toHaveAttribute('data-collapsed');
+    expect(header).toHaveClass('grid-rows-[1fr]');
+
+    scrollTo(area, 100);
+    scrollTo(area, 300);
+    expect(header).toHaveAttribute('data-collapsed');
+    expect(header).toHaveClass('grid-rows-[0fr]', 'opacity-0');
+    expect(header).toHaveAttribute('inert');
+
+    // A finger's wobble is not a scroll up.
+    scrollTo(area, 296);
+    expect(header).toHaveAttribute('data-collapsed');
+    scrollTo(area, 400);
+    scrollTo(area, 380);
+    expect(header).not.toHaveAttribute('data-collapsed');
+    expect(header).not.toHaveAttribute('inert');
+  });
+
+  it('returns at the top of the list', () => {
+    const { area, header } = panel(true);
+    scrollTo(area, 300);
+    expect(header).toHaveAttribute('data-collapsed');
+    scrollTo(area, 0);
+    expect(header).not.toHaveAttribute('data-collapsed');
+  });
+
+  it('stays where the list is near its top, or too short to be worth it', () => {
+    const { area, header } = panel(true);
+    scrollTo(area, 30);
+    expect(header).not.toHaveAttribute('data-collapsed');
+    scrollTo(area, 300, 600);
+    expect(header).not.toHaveAttribute('data-collapsed');
+  });
+
+  it('does not slide away on the wide layout, whose panel has the height', () => {
+    const { area, header } = panel(false);
+    scrollTo(area, 300);
+    scrollTo(area, 600);
+    expect(header).not.toHaveAttribute('data-collapsed');
+  });
+
+  it('handles a burst of scroll events once per frame', () => {
+    const { area } = panel(true);
+    fireEvent.scroll(area);
+    fireEvent.scroll(area);
+    fireEvent.scroll(area);
+    expect(frames).toHaveLength(1);
+  });
+
+  it('is shown and hidden at once, with no transition, where motion is reduced', () => {
+    const matchMedia = window.matchMedia;
+    window.matchMedia = ((query: string) => ({ matches: query.includes('reduce'), media: query, addEventListener: () => {}, removeEventListener: () => {} })) as unknown as typeof window.matchMedia;
+    try {
+      const { area, header } = panel(true);
+      expect(header.className).not.toMatch(/transition/);
+      scrollTo(area, 300);
+      expect(header).toHaveAttribute('data-collapsed');
+      expect(header.className).not.toMatch(/transition/);
+    } finally {
+      window.matchMedia = matchMedia;
+    }
+    cleanup();
+    const { header } = panel(true);
+    expect(header.className).toMatch(/transition-\[grid-template-rows,opacity\]/);
+  });
+});
+
+describe('a folded header never stays hidden with nothing to scroll it back', () => {
+  let frames: FrameRequestCallback[] = [];
+  const flush = () => act(() => { const queued = frames; frames = []; queued.forEach((f) => f(0)); });
+  beforeEach(() => {
+    frames = [];
+    vi.stubGlobal('requestAnimationFrame', (f: FrameRequestCallback) => frames.push(f));
+    vi.stubGlobal('cancelAnimationFrame', () => {});
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  /** One Library panel, as the campaign page mounts them: always there, drawn while `open`. */
+  function Panel({ name, open, list = true, children = 'Rows' }: { name: string; open: boolean; list?: boolean; children?: ReactNode }) {
+    return (
+      <SlideOver open={open} onClose={() => {}}>
+        <PanelTabsContext.Provider value={{ title: name, subtitle: 'Yours', icon: Library, tabs: <p>Tiles {name}</p> }}>
+          <SlideOverHeader title={name} />
+        </PanelTabsContext.Provider>
+        {list ? <LibraryScroll><p data-rows={name}>{children}</p></LibraryScroll> : <p>No list</p>}
+      </SlideOver>
+    );
+  }
+  const Page = ({ compact = true, ...props }: { compact?: boolean; a: boolean; b: boolean; aRows?: ReactNode; bList?: boolean }) => (
+    <LayoutProvider compact={compact}>
+      <InPanelContext.Provider value>
+        <Panel name="Spells" open={props.a}>{props.aRows ?? 'Rows'}</Panel>
+        <Panel name="Creatures" open={props.b} list={props.bList ?? true} />
+      </InPanelContext.Provider>
+    </LayoutProvider>
+  );
+  const header = (name: string) => screen.getByText(`Tiles ${name}`).closest('[data-panel-header]') as HTMLElement;
+  function fold(top = 300, scrollHeight = 2000) {
+    const area = document.querySelector('[data-rows="Spells"]')!.parentElement!;
+    Object.defineProperty(area, 'clientHeight', { configurable: true, value: 400 });
+    Object.defineProperty(area, 'scrollHeight', { configurable: true, value: scrollHeight });
+    area.scrollTop = top;
+    fireEvent.scroll(area);
+    flush();
+    return area;
+  }
+
+  it('shows the next panel whole after a tab switch, and the first whole when it is reopened', () => {
+    const { rerender } = render(<Page a b={false} />);
+    fold();
+    expect(header('Spells')).toHaveAttribute('data-collapsed');
+
+    rerender(<Page a={false} b />);
+    expect(header('Creatures')).not.toHaveAttribute('data-collapsed');
+    expect(header('Creatures')).not.toHaveAttribute('inert');
+
+    rerender(<Page a b={false} />);
+    expect(header('Spells')).not.toHaveAttribute('data-collapsed');
+    expect(header('Spells')).not.toHaveAttribute('inert');
+  });
+
+  it('unfolds when the panel is closed and opened again', () => {
+    const { rerender } = render(<Page a b={false} />);
+    fold();
+    rerender(<Page a={false} b={false} />);
+    rerender(<Page a b={false} />);
+    expect(header('Spells')).not.toHaveAttribute('data-collapsed');
+  });
+
+  it('unfolds when a search or filter leaves too few rows to scroll', () => {
+    const { rerender } = render(<Page a b={false} />);
+    const area = fold();
+    expect(header('Spells')).toHaveAttribute('data-collapsed');
+
+    // Two rows: the list is as tall as its window.
+    Object.defineProperty(area, 'scrollHeight', { configurable: true, value: 300 });
+    rerender(<Page a b={false} aRows="Two rows" />);
+    expect(header('Spells')).not.toHaveAttribute('data-collapsed');
+  });
+
+  it('unfolds when the list goes and a form takes its place', () => {
+    const { rerender } = render(<Page a b={false} />);
+    fold();
+    rerender(
+      <LayoutProvider compact>
+        <InPanelContext.Provider value>
+          <Panel name="Spells" open list={false} />
+        </InPanelContext.Provider>
+      </LayoutProvider>,
+    );
+    expect(header('Spells')).not.toHaveAttribute('data-collapsed');
+  });
+
+  it('never folds a panel without a scrolling list, nor on the wide layout', () => {
+    const { rerender } = render(<Page a={false} b bList={false} />);
+    expect(header('Creatures')).not.toHaveAttribute('data-collapsed');
+
+    rerender(<Page compact={false} a b={false} />);
+    fold(600);
+    expect(header('Spells')).not.toHaveAttribute('data-collapsed');
+  });
+
+  it('unfolds when the layout turns wide while folded', () => {
+    const { rerender } = render(<Page a b={false} />);
+    fold();
+    rerender(<Page compact={false} a b={false} />);
+    expect(header('Spells')).not.toHaveAttribute('data-collapsed');
   });
 });

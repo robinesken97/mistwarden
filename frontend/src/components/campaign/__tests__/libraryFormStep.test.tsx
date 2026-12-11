@@ -285,7 +285,7 @@ describe('Token Templates on a narrow screen', () => {
 
   it('opens New Template in place of the list, and Back to the list returns to New Template', async () => {
     await openTemplates();
-    await userEvent.click(screen.getByRole('button', { name: 'New Template' }));
+    await userEvent.click(screen.getByRole('button', { name: 'New template' }));
 
     const heading = screen.getByRole('heading', { name: 'New Token Template' });
     await waitFor(() => expect(heading).toHaveFocus());
@@ -300,7 +300,7 @@ describe('Token Templates on a narrow screen', () => {
 
     expect(screen.queryByRole('heading', { name: 'New Token Template' })).toBeNull();
     expect(screen.getByPlaceholderText('Search templates...')).toBeVisible();
-    await waitFor(() => expect(screen.getByRole('button', { name: 'New Template' })).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'New template' })).toHaveFocus());
   });
 
   it('edits a template as a step, and gives focus back to its Edit button once saved', async () => {
@@ -328,7 +328,7 @@ describe('Token Templates when the control that opened the form has gone', () =>
     turn('narrow');
     await userEvent.click(screen.getByRole('button', { name: 'Back to the list' }));
 
-    await waitFor(() => expect(screen.getByRole('button', { name: 'New Template' })).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'New template' })).toHaveFocus());
   });
 });
 
@@ -346,7 +346,7 @@ describe('Token Templates on a wide screen', () => {
 
   it("keeps the form its border, its height cap and its own X, named Close form, which closes it", async () => {
     await openTemplates();
-    await userEvent.click(screen.getByRole('button', { name: 'New Template' }));
+    await userEvent.click(screen.getByRole('button', { name: 'New template' }));
 
     expect(classes(form('New Token Template'))).toEqual(expect.arrayContaining(['border-t', 'max-h-[60vh]', 'overflow-y-auto']));
     expect(classes(form('New Token Template'))).not.toContain('flex-1');
@@ -356,20 +356,20 @@ describe('Token Templates on a wide screen', () => {
 
   it('moves no focus as the form closes, on Cancel or a save', async () => {
     await openTemplates();
-    await userEvent.click(screen.getByRole('button', { name: 'New Template' }));
+    await userEvent.click(screen.getByRole('button', { name: 'New template' }));
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect(screen.getByRole('button', { name: 'New Template' })).not.toHaveFocus();
+    expect(screen.getByRole('button', { name: 'New template' })).not.toHaveFocus();
 
     await userEvent.click(screen.getByText('Treasure Chest'));
     await userEvent.click(screen.getByTitle('Edit template'));
     await userEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
     await waitFor(() => expect(screen.queryByRole('heading', { name: 'Edit Template' })).toBeNull());
-    expect(screen.getByRole('button', { name: 'New Template' })).not.toHaveFocus();
+    expect(screen.getByRole('button', { name: 'New template' })).not.toHaveFocus();
   });
 
   it('opens the form under the list, as before', async () => {
     await openTemplates();
-    await userEvent.click(screen.getByRole('button', { name: 'New Template' }));
+    await userEvent.click(screen.getByRole('button', { name: 'New template' }));
 
     const heading = screen.getByRole('heading', { name: 'New Token Template' });
     expect(heading).toBeVisible();

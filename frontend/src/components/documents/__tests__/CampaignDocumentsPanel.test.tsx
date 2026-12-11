@@ -344,17 +344,28 @@ describe('CampaignDocumentsPanel', () => {
     });
   });
 
-  it('offers Write and Upload to the GM and not to a player', async () => {
+  it('searches by name, with New document and Import document beside the field for the GM', async () => {
+    render(<CampaignDocumentsPanel isOpen onClose={vi.fn()} campaignId="c1" isGM />);
+    await screen.findByText('Core Rules');
+    const field = screen.getByRole('searchbox', { name: 'Search documents' });
+    const row = field.closest('.flex')!;
+    expect([...row.querySelectorAll('button')].map((b) => b.getAttribute('aria-label'))).toEqual(['New document', 'Import document']);
+    fireEvent.change(field, { target: { value: 'zzz' } });
+    expect(screen.queryByText('Core Rules')).not.toBeInTheDocument();
+    expect(screen.getByText('No documents match.')).toBeInTheDocument();
+  });
+
+  it('offers New document and Import document to the GM and not to a player', async () => {
     const { unmount } = render(<CampaignDocumentsPanel isOpen onClose={vi.fn()} campaignId="c1" isGM />);
     await screen.findByText('Core Rules');
-    expect(screen.getByRole('button', { name: /^write$/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^upload$/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'New document' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Import document' })).toBeInTheDocument();
     unmount();
 
     render(<CampaignDocumentsPanel isOpen onClose={vi.fn()} campaignId="c1" isGM={false} />);
     await screen.findByText('Core Rules');
-    expect(screen.queryByRole('button', { name: /^write$/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^upload$/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'New document' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Import document' })).not.toBeInTheDocument();
   });
 
   it('does not offer to unshare the campaign\'s own document, which has no link', async () => {

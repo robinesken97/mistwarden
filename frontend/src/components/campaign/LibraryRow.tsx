@@ -20,6 +20,7 @@ import { ArrowDown01, ArrowDown10, ArrowDownAZ } from 'lucide-react';
 import { importedSourceOptions, LIBRARY_SORTS, type LibrarySort, type RowLine, type RowSource, type RowType } from '@/utils/libraryRowContent';
 import IconButton from '@/components/ui/IconButton';
 import { Select, type SelectProps } from '@/components/ui/Input';
+import { LIBRARY_SQUARE } from './LibraryScroll';
 import { optionalStorage } from '@/utils/optionalStorage';
 import { cn } from '@/utils/cn';
 
@@ -78,7 +79,7 @@ export function useLibrarySort(tab: string): [LibrarySort, () => void] {
 
 const SORT_ICONS = { name: ArrowDownAZ, up: ArrowDown01, down: ArrowDown10 };
 
-/** The sort button right of a tab's search field, as tall as the field (a 44 px target on a touch screen): its icon and name say the sort in force, a press goes to the next. */
+/** The sort button right of a tab's search field, as tall as the field (40 px, 44 on a touch screen): its icon and name say the sort in force, a press goes to the next. */
 export function LibrarySortButton({ sort, onNext, value }: { sort: LibrarySort; onNext: () => void; value: string }) {
   const label = sort === 'name' ? 'Sort: name, A to Z' : `Sort: ${value}, ${sort === 'up' ? 'lowest' : 'highest'} first`;
   return (
@@ -88,31 +89,27 @@ export function LibrarySortButton({ sort, onNext, value }: { sort: LibrarySort; 
       title={label}
       active={sort !== 'name'}
       onClick={onNext}
-      // As tall as the search field beside it (its row stretches it), and as wide; IconButton's own size gives way.
-      className="h-auto! w-[38px]! self-stretch pointer-coarse:w-11!"
+      className={LIBRARY_SQUARE}
     />
   );
 }
 
-/** Where a filter row turns to short labels: a row of two below 24rem, of three below 28rem. Whole class names, for Tailwind to find. */
-const SHORT_BELOW = {
-  sm: ['@max-sm:text-transparent', '@max-sm:flex'],
-  md: ['@max-md:text-transparent', '@max-md:flex'],
-} as const;
-
 /**
- * A filter select of a tab's filter row, an `@container`. In a narrow row
- * (`shortBelow`) the closed select shows `short` over its own text, so the
- * row's selects fit side by side unclipped; the list, the value a screen
- * reader reads and the aria-label stay the full words.
+ * A filter select of a tab's filter row (LibraryFilterRow). The closed select
+ * shows `short`, centred between its left edge and the chevron: "CR", "Level",
+ * the choice made ("Lv 3") in the same words. The select's own text is
+ * transparent and centred as well (`text-align-last`, Safari 16 and up, for a
+ * select), with the chevron's room kept on the right and nothing on the
+ * left; the list, the value a screen reader reads and the aria-label stay
+ * the full words.
  */
-export function FilterSelect({ short, shortBelow = 'sm', className, ...props }: SelectProps & { short: string; shortBelow?: keyof typeof SHORT_BELOW }) {
-  const [hideText, showShort] = SHORT_BELOW[shortBelow];
+export function FilterSelect({ short, className, ...props }: SelectProps & { short: string }) {
   return (
-    <div className="relative min-w-0 flex-1">
-      <Select {...props} className={cn('text-sm [&_optgroup]:text-ink [&_option]:text-ink', hideText, className)} />
-      <span aria-hidden="true" className={cn('pointer-events-none absolute inset-y-0 left-2 right-8 hidden items-center overflow-hidden whitespace-nowrap text-sm text-ink', showShort)}>
-        {short}
+    <div className="relative min-w-0">
+      <Select {...props} className={cn('pl-0! text-center text-sm text-transparent [text-align-last:center] [&_optgroup]:text-ink [&_option]:text-ink', className)} />
+      {/* 2.25rem right: the select's padding for its chevron (index.css). */}
+      <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-0 right-9 flex items-center justify-center px-2 text-sm text-ink">
+        <span className="truncate">{short}</span>
       </span>
     </div>
   );
