@@ -85,10 +85,12 @@ describe('Library › Options', () => {
   it('moves between segments with the arrows', async () => {
     renderLibrary();
     await screen.findByRole('button', { name: /^Dwarf/ });
+    // The panel's focus trap moves focus to its first control in an animation frame after it opens; wait for that, or it can land after the focus() below and the arrow goes to the wrong control.
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
     screen.getByRole('tab', { name: 'Species' }).focus();
     await userEvent.keyboard('{ArrowRight}');
-    expect(screen.getByRole('tab', { name: 'Classes' })).toHaveAttribute('aria-selected', 'true');
-    expect(await screen.findByRole('button', { name: /^Fighter/ }, { timeout: 4000 })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'Classes' })).toHaveAttribute('aria-selected', 'true'));
+    expect(await screen.findByRole('button', { name: /^Fighter/ })).toBeInTheDocument();
   });
 
   it('draws a feat with its type and source pills, and none for the campaign’s own', async () => {
