@@ -35,14 +35,16 @@ vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: undefin
 const noop = () => Promise.resolve();
 const classes = (element: Element | null) => (element?.getAttribute('class') ?? '').split(/\s+/).filter(Boolean);
 
-// The underlined bar wraps; the 5E sheet's boxed one is two or three to a row
+// The underlined bar wraps; the 5E editor's boxed one is two or three to a row
 // and one row of equal tabs where its own width has room (a container query,
-// on the wrapper around it), whatever the screen's width.
+// on the wrapper around it), whatever the screen's width. The 5E sheet's is a
+// row of two text tabs, Overview and Spells, over a thin rule.
 const WRAPS = ['flex', 'flex-wrap', 'gap-1'];
 const BOXED = ['grid', 'grid-cols-2'];
+const SHEET = ['flex', 'flex-wrap', 'border-b'];
 
 describe.each([
-  ['the 5E sheet', () => render(<FifthEditionCharacterView character={fifthEditionCharacter()} />), 6, BOXED],
+  ['the 5E sheet', () => render(<FifthEditionCharacterView character={fifthEditionCharacter()} />), 2, SHEET],
   ['the 5E editor', () => render(<FifthEditionCharacterEditor character={fifthEditionCharacter()} onSave={noop} onCancel={vi.fn()} />), 6, BOXED],
   ['the Fantasy d20 editor', () => render(<FantasyD20CharacterEditor character={fantasyD20Character()} onSave={noop} onCancel={vi.fn()} />), 6, WRAPS],
   ['the Horror d100 sheet', () => render(<HorrorD100CharacterView character={horrorD100Character()} />), 5, WRAPS],
@@ -161,5 +163,41 @@ describe('the sheets', () => {
       .filter(([file, source]) => !file.endsWith('/SheetTabs.tsx') && /border-b-2 border-ink\/10 bg-ink\/5/.test(source))
       .map(([file]) => file);
     expect(copies).toEqual([]);
+  });
+});
+
+describe("the 5E sheet's two tabs", () => {
+  const caster = () => fifthEditionCharacter({
+    spellcasting: {
+      ability: 'Intelligence',
+      cantrips: ['Light'],
+      slots: { '1': { total: 4, expended: 1 }, '2': { total: 2, expended: 2 } },
+      spells: [{ name: 'Sleep', level: 1, prepared: true, ritual: false, concentration: false }],
+    },
+  });
+
+  it('are Overview and Spells, the old Combat, Inventory, Features and Biography gone', () => {
+    render(<FifthEditionCharacterView character={caster()} />);
+    expect(screen.getAllByRole('tab').map((tab) => tab.getAttribute('id')?.replace(/^.*-tab-/, ''))).toEqual(['overview', 'spells']);
+    for (const old of [/Combat/, /Inventory/, /Features/, /Biography/]) expect(screen.queryByRole('tab', { name: old })).toBeNull();
+  });
+
+  it('count the spells and the slots left on the Spells tab', () => {
+    render(<FifthEditionCharacterView character={caster()} />);
+    expect(screen.getByRole('tab', { name: /^Spells/ })).toHaveTextContent('Spells2 · slots 3/6');
+  });
+
+  it('leave the count off for a character who casts nothing', () => {
+    render(<FifthEditionCharacterView character={fifthEditionCharacter()} />);
+    expect(screen.getByRole('tab', { name: /^Spells/ })).toHaveTextContent(/^Spells$/);
+    fireEvent.click(screen.getByRole('tab', { name: /^Spells/ }));
+    expect(screen.getByText('This character is not a spellcaster')).toBeInTheDocument();
+  });
+
+  it('put the skills, inventory, actions, features and senses on the Overview', () => {
+    render(<FifthEditionCharacterView character={caster()} />);
+    for (const heading of ['All Skills', 'Inventory', 'Actions', 'Features & Traits', 'Proficiencies & Senses', 'Death Saves']) {
+      expect(screen.getByRole('heading', { name: new RegExp(`^${heading}`) })).toBeInTheDocument();
+    }
   });
 });

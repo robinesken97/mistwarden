@@ -31,15 +31,19 @@ const noop = () => Promise.resolve();
 const classes = (element: Element | null) => (element?.getAttribute('class') ?? '').split(/\s+/).filter(Boolean);
 const PHONE_PADDING = ['p-3', 'sm:p-6'];
 
-// The 5E sheet is boxes on the page, 12 px in on a phone and 20 from sm up.
-describe.each([
-  ['sheet', () => render(<FifthEditionCharacterView character={fifthEditionCharacter()} />)],
-  ['editor', () => render(<FifthEditionCharacterEditor character={fifthEditionCharacter()} onSave={noop} onCancel={vi.fn()} />)],
-])('the 5E %s', (_name, show) => {
+// The 5E editor is boxes on the page, 12 px in on a phone and 20 from sm up.
+describe('the 5E editor', () => {
   it('pads its header box 12 px on a phone and 20 px from sm up', () => {
-    const { container } = show();
+    const { container } = render(<FifthEditionCharacterEditor character={fifthEditionCharacter()} onSave={noop} onCancel={vi.fn()} />);
     expect(classes(container.querySelector('[data-sheet-header]'))).toEqual(expect.arrayContaining(['px-3', 'sm:px-5']));
   });
+});
+
+// The 5E sheet's header is no box: it sits on the page, in the padding of the
+// dialog or page around the sheet, so it adds none of its own.
+it("adds no padding of its own to the 5E sheet's header", () => {
+  const { container } = render(<FifthEditionCharacterView character={fifthEditionCharacter()} />);
+  expect(classes(container.querySelector('[data-sheet-header]')).filter((c) => /^(sm:)?p[xy]?-/.test(c))).toEqual([]);
 });
 
 it("pads the 5E editor's body 12 px on a phone and 24 px from sm up", () => {

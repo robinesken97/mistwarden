@@ -15,23 +15,24 @@ import { FIFTH_EDITION_SHEET, fifthEditionCharacter } from './fifthEditionFixtur
 const stats = FIFTH_EDITION_SHEET.stats as Record<string, { score: number; modifier: number }>;
 
 describe('the inventory', () => {
-  it('shows an item\'s value', () => {
+  it("shows an item's value when its row is opened", () => {
     render(<InventoryList inventory={[{ name: 'Silvered dagger', quantity: 1, weight: 1, value: 102.5 }]} />);
-    const row = screen.getByText('Silvered dagger').closest('div.flex.items-center.justify-between') as HTMLElement;
-    expect(row.textContent).toContain('Value102.5 gp');
+    fireEvent.click(screen.getByRole('button', { name: 'Details of Silvered dagger' }));
+    expect(screen.getByText('Value 102.5 gp')).toBeInTheDocument();
   });
 
-  it('shows the carrying capacity Strength gives', () => {
+  it('weighs the load against the carrying capacity Strength gives, and names push, drag or lift', () => {
     render(<InventoryList inventory={[]} strengthScore={14} />);
-    expect(screen.getByText(/Carrying capacity/)).toHaveTextContent('Carrying capacity: 210 lb (push, drag or lift 420 lb)');
+    const note = screen.getByText(/^attuned/);
+    expect(note).toHaveTextContent('attuned 0 / 3 · 0 / 210 lb');
+    expect(note).toHaveAttribute('title', 'Push, drag or lift 420 lb');
   });
 });
 
 describe('the read-only sheet', () => {
-  it('works the carrying capacity out from the character\'s Strength', () => {
+  it("works the carrying capacity out from the character's Strength", () => {
     render(<FifthEditionCharacterView character={fifthEditionCharacter({ stats: { ...stats, strength: { score: 16, modifier: 3 } } })} />);
-    fireEvent.click(screen.getByRole('tab', { name: /Inventory/ }));
-    expect(screen.getByText(/Carrying capacity/)).toHaveTextContent('240 lb');
+    expect(screen.getByText(/^attuned/)).toHaveTextContent('/ 240 lb');
   });
 
   it('names the player', () => {

@@ -71,13 +71,15 @@ describe('the sheets\' hover-only marks', () => {
     expect(missing).toEqual([]);
   });
 
-  it('show on the 5E sheet\'s abilities, saves, skills, hit dice and attacks', async () => {
+  // The 5E sheet marks its rolls without hover: each is a button or chip
+  // drawn as one at all times, so it hides nothing a finger needs.
+  it('hide nothing on the 5E sheet: its rolls are buttons and chips, shown on every screen', async () => {
     const attack = { name: 'Spear', attackBonus: 4, damageRoll: '1d6+2', damageType: 'piercing', range: 20, properties: [], notes: '' };
     const { container } = render(<FifthEditionCharacterView character={fifthEditionCharacter({ attacks: [attack] })} onRoll={vi.fn()} />);
-    expect(container.querySelectorAll('[class*="[@media(hover:none)]:opacity-"]').length).toBeGreaterThan(20);
     expect(hiddenFromTouch(container)).toEqual([]);
-    await userEvent.click(screen.getByRole('tab', { name: 'Combat' }));
-    expect(container.querySelectorAll('[class*="[@media(hover:none)]:opacity-"]').length).toBeGreaterThan(1);
+    expect(container.querySelectorAll('[class*="opacity-0"]')).toHaveLength(0);
+    expect(screen.getByRole('button', { name: 'To hit +4' })).toBeVisible();
+    await userEvent.click(screen.getByRole('tab', { name: /^Spells/ }));
     expect(hiddenFromTouch(container)).toEqual([]);
   });
 

@@ -11,8 +11,7 @@
 
 import { useQueries } from '@tanstack/react-query';
 import { api } from '@/services/api';
-import { useCampaignSpellsQuery } from '@/hooks/queries';
-import { linkedSpell } from '@/utils/libraryRows';
+import { useLinkedSpells } from '../components/LibraryLink';
 import { cardText, collectPrintSpells, inPages, type PrintSpellRow } from '@/utils/printSpells';
 import type { Character } from '@/types';
 import type { FifthEditionCharacterData } from '@/types/game-systems';
@@ -36,8 +35,7 @@ export const TEXT_WITHHELD = 'Text available to the GM';
 export function usePrintSpells(character: Character): { spells: PrintSpell[]; ready: boolean } {
   const campaignId = character.campaignId ?? null;
   const rows = collectPrintSpells(character.data as FifthEditionCharacterData);
-  const list = useCampaignSpellsQuery(campaignId && rows.some((r) => r.librarySpellId) ? campaignId : null);
-  const resolved = rows.map((row) => (list.data ? linkedSpell(list.data, row) : null));
+  const { linked: resolved, loading } = useLinkedSpells(campaignId, rows);
   const ids = [...new Set(resolved.flatMap((s) => (s ? [s.id] : [])))];
   // Same key as the library's own detail view, so a text read there is reused.
   const texts = useQueries({
@@ -58,7 +56,7 @@ export function usePrintSpells(character: Character): { spells: PrintSpell[]; re
       withheld: !!full && full.description === null,
     };
   });
-  const ready = !list.isLoading && texts.every((t) => !t.isLoading);
+  const ready = !loading && texts.every((t) => !t.isLoading);
   return { spells, ready };
 }
 

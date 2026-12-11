@@ -29,15 +29,17 @@ const header = (container: HTMLElement) => {
 const textColour = (element: HTMLElement) =>
   element.className.split(/\s+/).find((name) => name === 'text-white' || name === 'text-black');
 
-// The 5E header is a box on the page, not a fill of the colour: its name,
-// labels and Edit are drawn in the colour made readable on the page
-// (themeColor.test.ts, sheetAccent), so there is no text colour to pick.
+// The 5E header sits on the page, not on a fill of the colour: its name is
+// ink and its buttons are chips on the page, the colour only in the section
+// rules and the open tab (sheetAccent), so there is no text colour to pick.
 describe('the 5E read-only header', () => {
-  it('draws its name and Edit in the sheet accent, never white or black on a fill', () => {
+  it('draws its name in ink and Edit as a chip on the page, never white or black on a fill', () => {
     const { container } = render(<FifthEditionCharacterView character={fifthEditionCharacter({ themeColor: '#ffffff' })} onEdit={vi.fn()} />);
     const top = header(container);
-    expect(top.querySelector('h2')).toHaveClass('text-(--sheet-accent)');
-    expect(screen.getByRole('button', { name: /Edit/ })).toHaveClass('text-(--sheet-accent)', 'border-(--sheet-accent)');
+    expect(top.querySelector('h2')).toHaveClass('text-ink');
+    const edit = screen.getByRole('button', { name: /Edit/ });
+    expect(edit.className).not.toMatch(/\btext-(white|black)\b/);
+    expect(edit).toHaveClass('text-ink');
     expect(textColour(top)).toBeUndefined();
   });
 });

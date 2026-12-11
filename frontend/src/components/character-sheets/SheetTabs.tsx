@@ -14,12 +14,16 @@
  * `sheetTabPanel(id, active)` on it, with the `id` it gave the bar.
  */
 import { useRef, type ElementType } from 'react';
+import { cn } from '@/utils/cn';
 import { tabKeyTarget } from '@/utils/tabKeys';
 
 export interface SheetTab<Id extends string> {
   id: Id;
   label: string;
-  icon: ElementType;
+  /** Left out by the `sheet` bar. */
+  icon?: ElementType;
+  /** A count beside the label, in a small pill (`sheet` bar): "14 · slots 5/10". */
+  badge?: string;
 }
 
 interface SheetTabsProps<Id extends string> {
@@ -35,8 +39,10 @@ interface SheetTabsProps<Id extends string> {
    * (the `--sheet-*` variables, fifth-edition/sheetStyle.ts), the open tab
    * filled. How many share a row follows the bar's own width, not the
    * screen's: one row where six fit, else three to a row, else two.
+   * `sheet`: the 5E sheet's read view, a row of text tabs over a thin rule,
+   * the open one underlined in the accent, a badge beside a label.
    */
-  variant?: 'underline' | 'boxed';
+  variant?: 'underline' | 'boxed' | 'sheet';
   /**
    * Boxed only: a label as long as "Stats & Skills" (about 90 px), which
    * needs wider tabs than "Biography" before the bar goes to fewer rows.
@@ -66,6 +72,7 @@ export function sheetTabPanel(id: string, active: string) {
 
 export function SheetTabs<Id extends string>({ id, tabs, active, onSelect, underline, variant = 'underline', longLabels = false }: SheetTabsProps<Id>) {
   const boxed = variant === 'boxed';
+  const sheet = variant === 'sheet';
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const onKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
     const target = tabKeyTarget(event.key, index, tabs.length);
@@ -80,11 +87,13 @@ export function SheetTabs<Id extends string>({ id, tabs, active, onSelect, under
       data-sheet-tabs
       role="tablist"
       aria-label="Sheet sections"
-      className={boxed
+      className={sheet
+        ? 'flex flex-wrap gap-1 border-b border-ink/10'
+        : boxed
         ? `grid gap-2 rounded-[15px] border-4 border-(--sheet-accent) bg-(--sheet-accent-bg) p-2 ${BOXED_COLUMNS[longLabels ? 'long' : 'short']}`
         : 'flex flex-wrap gap-1 border-b-2 border-ink/10 bg-ink/5 px-4'}
     >
-      {tabs.map(({ id: tab, label, icon: Icon }, index) => {
+      {tabs.map(({ id: tab, label, icon: Icon, badge }, index) => {
         const isActive = tab === active;
         return (
           <button
@@ -98,7 +107,10 @@ export function SheetTabs<Id extends string>({ id, tabs, active, onSelect, under
             tabIndex={isActive ? 0 : -1}
             onClick={() => onSelect(tab)}
             onKeyDown={(event) => onKeyDown(event, index)}
-            className={boxed
+            className={sheet
+              ? cn('-mb-px flex min-h-10 items-center gap-2 border-b-2 px-4.5 text-[15px] transition-colors pointer-coarse:min-h-11 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--sheet-accent)',
+                isActive ? 'border-(--sheet-accent) font-semibold text-ink' : 'border-transparent font-medium text-ink-secondary hover:text-ink')
+              : boxed
               ? `flex min-h-11 min-w-0 items-center justify-center gap-2 rounded-[10px] px-1 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent) ${
                 isActive ? 'bg-(--sheet-fill) text-(--sheet-on-fill)' : 'text-ink hover:bg-ink/10'
               }`
@@ -107,8 +119,9 @@ export function SheetTabs<Id extends string>({ id, tabs, active, onSelect, under
               }`}
             style={isActive && !boxed ? { borderBottomColor: underline } : undefined}
           >
-            <Icon className={`w-4 h-4 shrink-0 ${boxed && !isActive ? 'text-(--sheet-accent)' : ''}`} aria-hidden="true" />
+            {Icon && <Icon className={`w-4 h-4 shrink-0 ${boxed && !isActive ? 'text-(--sheet-accent)' : ''}`} aria-hidden="true" />}
             <span className={boxed ? 'whitespace-nowrap' : undefined}>{label}</span>
+            {badge && <span className="rounded-full bg-ink/8 px-1.75 py-px text-xs font-normal text-ink-secondary tabular-nums">{badge}</span>}
           </button>
         );
       })}

@@ -14,31 +14,39 @@ import { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/compon
 /** The chosen segment's look in the warning colour, for Advantage and Disadvantage. */
 const WARNING_ON = 'bg-warning/20 font-semibold text-warning-ink ring-1 ring-inset ring-warning/50 shadow-[0_1px_2px_rgb(0_0_0/0.25)]';
 
+/** A segment in the sheet's header: the house segment at the mockup's 12.5 px. */
+const SHEET_SEGMENT = SEGMENT_BUTTON.replace('text-sm', 'text-[12.5px]').replace('rounded-lg', 'rounded-[7px]');
+
 interface RollModeControlProps {
   mode: RollMode;
   onChange: (mode: RollMode) => void;
   gameSystem: string | null;
   className?: string;
+  /**
+   * The 5E sheet's header: no caption shown (a screen reader still hears
+   * it), the segments filling the width, Normal filled in the sheet's accent.
+   */
+  sheet?: boolean;
 }
 
-export function RollModeControl({ mode, onChange, gameSystem, className = '' }: RollModeControlProps) {
+export function RollModeControl({ mode, onChange, gameSystem, className = '', sheet = false }: RollModeControlProps) {
   const labelId = useId();
   const labels = getModeLabels(gameSystem);
 
   return (
     <div role="group" aria-labelledby={labelId} className={`flex flex-wrap items-center gap-x-2 gap-y-1 ${className}`}>
-      <span id={labelId} className="text-xs text-warm-gray">Roll mode</span>
-      <div className={`inline-grid grid-flow-col auto-cols-fr ${SEGMENT_TRACK}`}>
+      <span id={labelId} className={sheet ? 'sr-only' : 'text-xs text-warm-gray'}>Roll mode</span>
+      <div className={sheet ? 'grid w-full grid-cols-3 gap-0.5 rounded-[10px] border border-ink/8 bg-ink/5 p-[3px]' : `inline-grid grid-flow-col auto-cols-fr ${SEGMENT_TRACK}`}>
         {ROLL_MODES.map((option) => {
           const pressed = option === mode;
-          const look = !pressed ? SEGMENT_OFF : option === 'normal' ? SEGMENT_ON : WARNING_ON;
+          const look = !pressed ? SEGMENT_OFF : option === 'normal' ? (sheet ? 'bg-(--sheet-fill) font-semibold text-(--sheet-on-fill)' : SEGMENT_ON) : WARNING_ON;
           return (
             <button
               key={option}
               type="button"
               aria-pressed={pressed}
               onClick={() => onChange(option)}
-              className={`${SEGMENT_BUTTON} ${look}`}
+              className={`${sheet ? SHEET_SEGMENT : SEGMENT_BUTTON} ${look}`}
             >
               {labels[option]}
             </button>

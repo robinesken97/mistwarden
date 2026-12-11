@@ -33,15 +33,22 @@ describe("the 5E sheet's open tab", () => {
   const accentOf = (hex: string) => sheetAccent(hex, PRESET_THEMES[0].colors.bgBase, PRESET_THEMES[0].colors.accent);
   const rootOf = (tab: HTMLElement) => tab.closest('[style*="--sheet-fill"]') as HTMLElement;
 
-  it.each([
-    ['the 5E sheet', (themeColor: string) => render(<FifthEditionCharacterView character={fifthEditionCharacter({ themeColor })} />), /^Overview$/],
-    ['the 5E editor', (themeColor: string) => render(<FifthEditionCharacterEditor character={fifthEditionCharacter({ themeColor })} onSave={noop} onCancel={vi.fn()} />), /Stats & Skills/],
-  ])('on %s is filled in the header colour, made readable on the page', (_name, show, name) => {
-    show('Royal Blue');
-    const tab = screen.getByRole('tab', { name });
+  it('on the 5E editor is filled in the header colour, made readable on the page', () => {
+    render(<FifthEditionCharacterEditor character={fifthEditionCharacter({ themeColor: 'Royal Blue' })} onSave={noop} onCancel={vi.fn()} />);
+    const tab = screen.getByRole('tab', { name: /Stats & Skills/ });
     expect(tab).toHaveClass('bg-(--sheet-fill)', 'text-(--sheet-on-fill)');
     expect(rootOf(tab).style.getPropertyValue('--sheet-fill')).toBe(accentOf('#1d4ed8').fill);
     expect(rootOf(tab).style.getPropertyValue('--sheet-on-fill')).toBe(accentOf('#1d4ed8').onFill);
+  });
+
+  // The read-only sheet's tabs are text over a rule; the open one is
+  // underlined in the colour made readable on the page.
+  it('on the 5E sheet is underlined in the header colour, made readable on the page', () => {
+    render(<FifthEditionCharacterView character={fifthEditionCharacter({ themeColor: 'Royal Blue' })} />);
+    const tab = screen.getByRole('tab', { name: /^Overview$/ });
+    expect(tab).toHaveClass('border-b-2', 'border-(--sheet-accent)', 'text-ink');
+    expect(screen.getByRole('tab', { name: /^Spells/ })).toHaveClass('border-transparent');
+    expect(rootOf(tab).style.getPropertyValue('--sheet-accent')).toBe(accentOf('#1d4ed8').accent);
   });
 
   it('takes a custom colour', () => {

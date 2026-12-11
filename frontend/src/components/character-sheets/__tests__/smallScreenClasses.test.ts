@@ -95,7 +95,13 @@ const KEEP_ON_A_PHONE: Record<string, string> = {
   '/src/components/character-sheets/fifth-edition/FifthEditionCharacterEditor.tsx grid-cols-[1.5fr_repeat(6,1fr)]':
     "The 5E editor's exhaustion levels, one segment row of None and 1 to 6. The labels are one digit (None takes the wider track), so on a 360 px phone each number keeps about 35 px; touch-hit gives every level a 44 px touch area.",
   '/src/components/character-sheets/fifth-edition/FifthEditionCharacterView.tsx grid-cols-6':
-    "The 5E header's core numbers. Six tracks so that five numbers can be three and two wide ones; each number spans two (or three), so a phone shows three to a row.",
+    "The 5E sheet's vital tiles. Six tracks so that a row of three tiles spans two each and a row of two spans three; Hit Points takes all six, so a phone shows at most three to a row.",
+  '/src/components/character-sheets/fifth-edition/components/InventoryList.tsx grid-cols-5':
+    "The five coins, PP to CP. Each tile holds a two-letter disc, a number and a word up to 'electrum' (about 50 px at 12 px), which fits the 64 px a 360 px phone leaves each.",
+  '/src/components/character-sheets/fifth-edition/components/InventoryList.tsx grid-cols-[2.5rem_minmax(0,1fr)_1px_6rem_2.75rem]':
+    "An inventory row on a phone: symbol, name and its two grey lines, a short separator, the pill, and the 44 px open button. The fixed tracks and gaps take about 230 px, leaving the name about 100 px on a 360 px phone, where it wraps.",
+  '/src/components/character-sheets/fifth-edition/components/SkillsList.tsx grid-cols-[0.875rem_minmax(0,1fr)_1rem_2.25rem]':
+    "A skill row: pip, name, dice mark and bonus, one column of skills on a phone. The fixed tracks take about 80 px, leaving the name well over 200 px.",
 };
 
 /**

@@ -656,7 +656,7 @@
   :is([class~='w-[380px]'], [class*=':w-[380px]']) { width: 23.75rem; }
   :is([class~='w-[560px]'], [class*=':w-[560px]']) { width: 35rem; }
   :is([class~='max-w-[840px]'], [class*=':max-w-[840px]']) { max-width: 52.5rem; }
-  :is([class~='max-w-[1040px]'], [class*=':max-w-[1040px]']) { max-width: 65rem; }
+  :is([class~='max-w-[1100px]'], [class*=':max-w-[1100px]']) { max-width: 68.75rem; }
 }
 
 /* The app's one select: drawn by us rather than the browser, 40 px with a

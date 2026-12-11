@@ -31,7 +31,6 @@ async function saved(onSave: ReturnType<typeof vi.fn>): Promise<Record<string, u
 
 function openView(overrides: Record<string, unknown> = {}) {
   render(<FifthEditionCharacterView character={fifthEditionCharacter(overrides)} />);
-  fireEvent.click(screen.getByRole('tab', { name: /Combat/ }));
 }
 
 describe('the 5E editor', () => {

@@ -57,7 +57,7 @@ describe("an attack's damage on the sheet", () => {
     expect(onRollAttack).not.toHaveBeenCalled();
   });
 
-  it('does not light the attack up while the pointer is on damage that does not roll', () => {
+  it('draws damage that does not roll as no button, apart from the attack it belongs to', () => {
     render(
       <AttacksList
         attacks={[{ name: 'Longsword', attackBonus: 5, damageRoll: '1d8 slashing' }]}
@@ -67,10 +67,10 @@ describe("an attack's damage on the sheet", () => {
     );
     const damage = screen.getByText('1d8 slashing').parentElement as HTMLElement;
     expect(damage).toHaveAttribute('data-not-a-roll');
-    const row = damage.closest('[data-roll]') as HTMLElement;
-    expect(row.className).toContain('hover:not-has-[[data-not-a-roll]:hover]:bg-accent/10');
-    expect(row.className).not.toMatch(/(^|\s)hover:bg-accent\/10/);
-    expect(row.querySelector('svg.lucide-dices')?.getAttribute('class')).toContain('group-hover:not-group-has-[[data-not-a-roll]:hover]:opacity-60');
+    expect(damage.tagName).toBe('SPAN');
+    // The attack rolls from its own chip; nothing that rolls holds the damage.
+    expect(damage.closest('[data-roll]')).toBeNull();
+    expect(screen.getByRole('button', { name: 'To hit +5' })).toHaveAttribute('data-roll', '1d20+5');
   });
 
   it('offers a further damage line as a roll only when the dice can roll it', () => {

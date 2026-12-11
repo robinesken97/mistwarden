@@ -1,53 +1,26 @@
 /**
  * FifthEditionCharacterView Component
  *
- * Complete read-only view of a 5E character with all stats, skills, spells, and equipment.
- * Organized in tabs for easy navigation.
+ * A 5E character as it is read at the table: a header with the name, the
+ * sheet's buttons and the Roll mode; the vital numbers as tiles; the six
+ * abilities, each with its save under it; then two tabs. Overview holds the
+ * skills, inventory, actions, features, proficiencies and death saves (two
+ * columns where the sheet is wide); Spells the spellcasting. The biography
+ * opens behind Notes. Every number that rolls rolls on a click or Enter, and
+ * opens the roll menu on a right-click or a press and hold.
  */
 
 import Markdown from '@/components/common/Markdown';
 import '@/styles/note-markdown.css';
-import React, { useState, useId } from 'react';
-import {
-  Minus,
-  Plus,
-  Shield,
-  Swords,
-  Package,
-  Sparkles,
-  User,
-  BookOpen,
-  LayoutGrid,
-  Edit,
-  Dices,
-  Printer,
-  TrendingUp,
-  Undo2,
-  Hourglass,
-  Moon,
-  Heart,
-  Footprints,
-  Zap,
-  Award,
-  type LucideIcon,
-} from 'lucide-react';
-import { ABILITY_ICONS } from './levelUp/LevelUpWizard';
-
-/** A label's decorative symbol, as in the builder and level-up: 14 px, muted. */
-const LABEL_ICON = 'size-3.5 shrink-0 text-ink-muted';
-// A save tile's icon is left out six to a row until the tiles have room for
-// it and 8 px either side (measured with "Str +13" in bold).
-const SAVE_ICON = 'hidden @min-[19.5rem]:block @min-[32rem]:hidden @min-[39rem]:block';
+import React, { useId, useState } from 'react';
+import { Dices, Minus, Plus } from 'lucide-react';
 import { hitDieExpression, hitDiceMaximum, spendRoll, canSpendHitDie } from '@/utils/hitDice';
 import { Character, type InspirationEffect } from '../../../types';
-import type {
-  FifthEditionCharacterData,
-  FifthEditionSavingThrow,
-} from '../../../types/game-systems';
-import { SkillsList } from './components/SkillsList';
+import type { FifthEditionCharacterData } from '../../../types/game-systems';
+import { SkillsList, SKILL_NAMES } from './components/SkillsList';
 import { AttacksList } from './components/AttacksList';
 import { InventoryList } from './components/InventoryList';
-import { SpellcastingBlock } from './components/SpellcastingBlock';
+import { SpellcastingBlock, spellCounts } from './components/SpellcastingBlock';
 import { FeatureUsesTracker } from './components/FeatureUses';
 import type { RestKind } from '@/utils/featureUses';
 import {
@@ -59,18 +32,32 @@ import {
   fifthEditionCustomSkillBonus,
   fifthEditionSaveBreakdown,
   fifthEditionSkillBreakdown,
+  formatModifier,
 } from '../../../utils/rules/fifthEdition';
 import { fifthEditionInitiativeAdvantage, fifthEditionInitiativeBreakdown } from '../../../utils/rules/initiative';
 import { breakdownText } from '@/utils/breakdownText';
 import { collectSheetFeatures } from '../../../utils/featureEntries';
 import { readProficiencyGroups } from '../../../utils/proficiencies';
+import { XP_BY_LEVEL } from '@/utils/characterBuilder';
 import { SheetTabs, sheetTabPanel, type SheetTab } from '../SheetTabs';
-import { notARoll, rollTarget, sheetRoll, useSheetRolls, type SheetRollHandler } from '../useSheetRolls';
-import { diceExpressionProblem } from '@/utils/diceExpression';
-import { attackPurpose, damagePurpose } from '@/utils/rollPurposes';
-import { SHEET_BAR, SHEET_BOX, SHEET_BOX_HEADING, SHEET_GAP, SHEET_LABEL, sheetAccentVariables } from './sheetStyle';
-import type { RollMode } from '@/utils/rollModes';
+import { rollTarget, sheetRoll, useSheetRolls, type SheetRollHandler } from '../useSheetRolls';
+import { RollModeControl } from '../RollModeControl';
+import { applyRollMode, type RollMode } from '@/utils/rollModes';
 import { inspirationCount, INSPIRATION_MAX } from '@/utils/inspiration';
+import { cn } from '@/utils/cn';
+import {
+  ENTRY_NAME,
+  LINE_LABEL,
+  PIP,
+  SECTION_HEADING,
+  SHEET_CHIP,
+  SHEET_LINE,
+  SHEET_TILE,
+  TILE_LABEL,
+  TILE_NOTE,
+  TILE_VALUE,
+  sheetAccentVariables,
+} from './sheetStyle';
 
 interface FifthEditionCharacterViewProps {
   character: Character;
@@ -79,12 +66,14 @@ interface FifthEditionCharacterViewProps {
   onRoll?: SheetRollHandler;
   /** The sheet's Roll mode, for every d20 test a click rolls. Normal without one. */
   rollMode?: RollMode;
+  /** Changes the Roll mode; given, the header offers Normal, Advantage and Disadvantage. */
+  onRollModeChange?: (mode: RollMode) => void;
   /**
    * Called when a hit die is spent, with the position of the pool. Omit and
    * the dice still roll but nothing is decremented.
    */
   onSpendHitDie?: (index: number) => void;
-  /** Offers "Print / PDF" (the print view in a new tab): for a stored character, not a template. */
+  /** Offers Print (the print view in a new tab): for a stored character, not a template. */
   printable?: boolean;
   /** Opens the level-up assistant: for the owner and the GM (Mistwarden, 2026-12-06). */
   onLevelUp?: () => void;
@@ -112,27 +101,49 @@ interface FifthEditionCharacterViewProps {
   onAdjustInspiration?: (delta: number) => void;
 }
 
-const HEADER_BUTTON = 'flex min-h-11 w-fit items-center gap-2 rounded-[10px] border-2 border-(--sheet-accent) px-3.5 font-semibold text-(--sheet-accent) transition-colors hover:bg-(--sheet-accent-bg) disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)';
+type TabId = 'overview' | 'spells';
 
-const INSPIRATION_BUTTON = 'inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg border-2 border-(--sheet-accent) px-2 text-sm font-semibold text-(--sheet-accent) hover:bg-(--sheet-accent-bg) disabled:cursor-not-allowed disabled:opacity-40 pointer-coarse:min-h-11 pointer-coarse:min-w-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)';
-
-type TabId = 'overview' | 'combat' | 'spells' | 'inventory' | 'features' | 'bio';
-
-const TABS: SheetTab<TabId>[] = [
-  { id: 'overview', label: 'Overview', icon: LayoutGrid },
-  { id: 'combat', label: 'Combat', icon: Swords },
-  { id: 'spells', label: 'Spells', icon: Sparkles },
-  { id: 'inventory', label: 'Inventory', icon: Package },
-  { id: 'features', label: 'Features', icon: BookOpen },
-  { id: 'bio', label: 'Biography', icon: User },
+const ABILITIES: Array<[string, string, keyof FifthEditionCharacterData['stats']]> = [
+  ['STR', 'Strength', 'strength'],
+  ['DEX', 'Dexterity', 'dexterity'],
+  ['CON', 'Constitution', 'constitution'],
+  ['INT', 'Intelligence', 'intelligence'],
+  ['WIS', 'Wisdom', 'wisdom'],
+  ['CHA', 'Charisma', 'charisma'],
 ];
+
+const ROLLABLE = 'cursor-pointer select-none [-webkit-touch-callout:none] hover:bg-(--sheet-accent-bg) focus-visible:outline-2 focus-visible:outline-(--sheet-accent)';
+const SMALL_BUTTON = 'inline-flex min-h-7 min-w-7 items-center justify-center rounded-lg border border-ink/20 px-2.5 text-[13px] font-medium text-ink hover:bg-(--sheet-accent-bg) disabled:cursor-not-allowed disabled:opacity-40 pointer-coarse:min-h-11 pointer-coarse:min-w-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)';
+
+/** "Wizard 6 (Evocation) / Fighter 1", from the class levels where the sheet keeps them, else its class line. */
+function classLine(data: FifthEditionCharacterData): string {
+  const classes = (data.classes ?? []).filter((c) => c?.name);
+  if (classes.length === 0) return [data.class, data.level ? `${data.level}` : ''].filter(Boolean).join(' ');
+  return classes.map((c) => `${c.name} ${c.level}${c.subclass ? ` (${c.subclass})` : ''}`).join(' / ');
+}
+
+/** The XP a level needs (SRD 5.1, Character Advancement); null at 20 and for a level out of range. */
+const nextLevelXp = (level: number): number | null => (Number.isInteger(level) && level >= 1 && level < XP_BY_LEVEL.length ? XP_BY_LEVEL[level] : null);
+
+/**
+ * A row of tiles where the screen is narrow: three to a line in a grid of
+ * six (each two wide), the last line's tiles sharing its width.
+ */
+function phoneSpan(index: number, count: number): string {
+  const lastRow = count - (count % 3 || 3);
+  if (index < lastRow) return 'col-span-2';
+  return ({ 1: 'col-span-6', 2: 'col-span-3', 3: 'col-span-2' } as Record<number, string>)[count - lastRow];
+}
 
 /**
  * FifthEditionCharacterView - Read-only 5E character sheet
  */
-export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps> = ({ character, onEdit, onRoll, rollMode, onSpendHitDie, printable = false, onLevelUp, levelUpDisabled = false, levelUpHint, onUndoLevelUp, onSetFeatureUses, onRest, inspirationAsPoints = false, inspirationEffect = 'reroll', onUseInspiration, onAdjustInspiration }) => {
+export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps> = ({ character, onEdit, onRoll, rollMode = 'normal', onRollModeChange, onSpendHitDie, printable = false, onLevelUp, levelUpDisabled = false, levelUpHint, onUndoLevelUp, onSetFeatureUses, onRest, inspirationAsPoints = false, inspirationEffect = 'reroll', onUseInspiration, onAdjustInspiration }) => {
   const [activeTab, setActiveTab] = useState<TabId>('overview');
+  const [notesOpen, setNotesOpen] = useState(false);
+  const [poolsOpen, setPoolsOpen] = useState(false);
   const sheetTabsId = useId();
+  const notesId = useId();
   const data = character.data as FifthEditionCharacterData;
   const spendForAdvantage = inspirationEffect !== 'reroll' && inspirationCount(data.inspiration) > 0 ? onUseInspiration : undefined;
   const { roll: handleRoll, rollTest, rootProps: rollRoot, menu: rollMenu } = useSheetRolls(onRoll, character.gameSystem, rollMode, spendForAdvantage);
@@ -145,36 +156,126 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     });
   };
 
-  // Format modifier for display
-  const formatModifier = (mod: number): string => {
-    return mod >= 0 ? `+${mod}` : `${mod}`;
+  // ── Header ──
+  const renderHeader = () => {
+    const portrait = data.portraitUrl || character.tokenImageUrl;
+    const next = data.experiencePoints !== undefined ? nextLevelXp(data.level) : null;
+    const meta = [
+      data.background,
+      data.playerName ? `Player: ${data.playerName}` : null,
+      data.experiencePoints !== undefined ? `XP ${data.experiencePoints.toLocaleString()}${next !== null ? ` / ${next.toLocaleString()}` : ''}` : null,
+    ].filter(Boolean);
+    const identity = [data.race, classLine(data), data.alignment].filter((part) => part && `${part}`.trim()).join(', ');
+    // Shown as Yes while points are off, even if a count is kept from when they were on.
+    const inspiration = inspirationAsPoints ? inspirationCount(data.inspiration) : Math.min(1, inspirationCount(data.inspiration));
+    const undoable = !!onUndoLevelUp && (data.levelUps?.length ?? 0) > 0;
+    const buttons = [
+      onLevelUp && (
+        <button key="level" type="button" onClick={onLevelUp} disabled={levelUpDisabled}
+          aria-describedby={levelUpDisabled && levelUpHint ? 'level-up-approval-hint' : undefined} className={SHEET_CHIP}>Level up</button>
+      ),
+      onRest && <button key="short" type="button" onClick={() => onRest('short')} className={SHEET_CHIP}>Short rest</button>,
+      onRest && <button key="long" type="button" onClick={() => onRest('long')} className={SHEET_CHIP}>Long rest</button>,
+      // A new tab, so a player at the table stays in the campaign.
+      printable && (
+        <a key="print" href={`/characters/${character.id}/print`} target="_blank" rel="noopener" className={SHEET_CHIP}
+          aria-label="Print / PDF" title="Print the sheet or the spellbook, or save them as a PDF">Print</a>
+      ),
+      onEdit && <button key="edit" type="button" onClick={onEdit} className={SHEET_CHIP} title="Edit character">Edit</button>,
+      <button key="notes" type="button" onClick={() => setNotesOpen(!notesOpen)} aria-expanded={notesOpen} aria-controls={notesId} className={cn(SHEET_CHIP, notesOpen && 'border-(--sheet-accent) bg-(--sheet-accent-bg)')}>Notes</button>,
+    ].filter(Boolean);
+
+    return (
+      <section data-sheet-header className="@container">
+        <div className="flex flex-col gap-4 @min-[40rem]:flex-row @min-[40rem]:items-center @min-[40rem]:gap-5">
+          <div className="flex min-w-0 flex-1 items-center gap-4 @min-[40rem]:gap-5">
+            {portrait && (
+              <img src={portrait} alt={data.characterName || 'Character'}
+                className="h-30 w-24 shrink-0 rounded-xl border border-(--sheet-accent)/50 object-cover" />
+            )}
+            <div className="min-w-0 flex-1">
+              <h2 className="font-heading text-[34px] leading-tight font-semibold wrap-break-word text-ink">
+                {data.characterName || 'Unnamed Character'}
+              </h2>
+              {identity && <p className="mt-0.5 text-[15px] text-ink-secondary italic">{identity}</p>}
+              {meta.length > 0 && (
+                <p className="mt-1.5 text-[13px] text-ink-secondary">
+                  {meta.map((part, i) => <React.Fragment key={i}>{i > 0 && ' · '}<span>{part}</span></React.Fragment>)}
+                </p>
+              )}
+              <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13.5px] text-ink">
+                <span><span className={LINE_LABEL}>Inspiration</span> {inspirationAsPoints ? inspiration : inspiration > 0 ? 'Yes' : 'No'}</span>
+                {onAdjustInspiration ? (
+                  <>
+                    <button type="button" className={SMALL_BUTTON} disabled={inspiration === 0} onClick={() => onAdjustInspiration(-1)} aria-label="Take one inspiration">
+                      <Minus className="size-3.5" aria-hidden="true" />
+                    </button>
+                    <button type="button" className={SMALL_BUTTON} disabled={inspiration >= (inspirationAsPoints ? INSPIRATION_MAX : 1)} onClick={() => onAdjustInspiration(1)} aria-label="Give one inspiration">
+                      <Plus className="size-3.5" aria-hidden="true" />
+                    </button>
+                  </>
+                ) : onUseInspiration && inspiration > 0 && (
+                  <button type="button" className={SMALL_BUTTON} onClick={onUseInspiration}>Use</button>
+                )}
+                {undoable && (
+                  <button type="button" onClick={onUndoLevelUp} className="touch-target ml-1 text-[13px] text-ink-secondary underline-offset-2 hover:text-ink hover:underline">
+                    Undo last level-up
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+          {(buttons.length > 0 || onRollModeChange) && (
+            <div className="grid shrink-0 grid-cols-3 gap-2 @min-[40rem]:w-[22rem]">
+              {buttons}
+              {onRollModeChange && (
+                <RollModeControl mode={rollMode} onChange={onRollModeChange} gameSystem={character.gameSystem} sheet className="col-span-3" />
+              )}
+              {levelUpDisabled && levelUpHint && (
+                <p id="level-up-approval-hint" className="col-span-3 text-center text-xs text-ink-secondary">{levelUpHint}</p>
+              )}
+            </div>
+          )}
+        </div>
+      </section>
+    );
   };
 
-  const ABILITIES: Array<[string, string, keyof FifthEditionCharacterData['stats']]> = [
-    ['STR', 'Strength', 'strength'],
-    ['DEX', 'Dexterity', 'dexterity'],
-    ['CON', 'Constitution', 'constitution'],
-    ['INT', 'Intelligence', 'intelligence'],
-    ['WIS', 'Wisdom', 'wisdom'],
-    ['CHA', 'Charisma', 'charisma'],
-  ];
-  const ROLLABLE = 'cursor-pointer hover:bg-accent/10 select-none [-webkit-touch-callout:none]';
-  const diceMark = <Dices aria-hidden="true" className="w-3 h-3 text-accent-ink opacity-0 group-hover:opacity-60 [@media(hover:none)]:opacity-60 transition-opacity" />;
+  // ── The vital numbers ──
+  const renderTiles = () => {
+    const con = data.stats?.constitution?.modifier ?? 0;
+    const pools = (data.hitDice ?? []).map((hd, index) => {
+      const die = hitDieExpression(hd, con);
+      return { hd, index, die, max: hitDiceMaximum(hd), spendable: !!onRoll && canSpendHitDie(hd, con), expr: die === null ? '' : spendRoll(die, con), purpose: `Spend a Hit Die${hd.class ? ` (${hd.class})` : ''}` };
+    });
+    const tiles: Array<{ key: string; node: React.ReactNode; hp?: boolean }> = [];
+    const tile = (key: string, label: string, value: React.ReactNode, note?: React.ReactNode) => ({
+      key,
+      node: <><div data-tile-label className={TILE_LABEL}>{label}</div><div data-tile-value className={TILE_VALUE}>{value}</div>{note ? <div className={TILE_NOTE}>{note}</div> : null}</>,
+    });
 
-  // The six numbers under the name. Darkvision only when the character has it,
-  // as most have none.
-  const coreNumbers = (): Array<{ label: string; icon?: LucideIcon; value: React.ReactNode; note?: React.ReactNode; breakdown?: string }> => {
-    const tiles: Array<{ label: string; icon?: LucideIcon; value: React.ReactNode; note?: React.ReactNode; breakdown?: string }> = [];
-    if (data.armorClass !== undefined) tiles.push({ label: 'Armor Class', icon: Shield, value: data.armorClass });
+    if (data.armorClass !== undefined) tiles.push(tile('ac', 'Armor Class', data.armorClass));
     if (data.hp) {
+      const max = Math.max(0, data.hp.maximum);
+      const share = max > 0 ? Math.min(100, Math.max(0, (data.hp.current / max) * 100)) : 0;
       tiles.push({
-        label: 'Hit Points',
-        icon: Heart,
-        value: <>{data.hp.current}<span className="text-(--sheet-accent)">/{data.hp.maximum}</span></>,
-        note: data.hp.temporary > 0 ? <span className="text-info-ink">+{data.hp.temporary} temp</span> : undefined,
+        key: 'hp',
+        hp: true,
+        node: (
+          <>
+            <div data-tile-label className={TILE_LABEL}>Hit Points</div>
+            <div data-tile-value className={TILE_VALUE} data-hit-points>
+              {data.hp.current}<span className="text-base text-ink-secondary"> / {data.hp.maximum}</span>
+              {data.hp.temporary > 0 && <span className="text-sm text-info-ink"> +{data.hp.temporary} temp</span>}
+            </div>
+            <div className="mt-1 h-1.25 w-4/5 rounded-full bg-ink/10" role="presentation">
+              <div className="h-1.25 rounded-full bg-success" style={{ width: `${share}%` }} />
+            </div>
+          </>
+        ),
       });
     }
-    if (data.speed !== undefined) tiles.push({ label: 'Speed', icon: Footprints, value: `${data.speed} ft` });
+    if (data.speed !== undefined) tiles.push(tile('speed', 'Speed', data.speed));
     if (data.stats?.dexterity !== undefined) {
       // Derived from Dexterity and the sheet's other-bonus field rather than
       // read from the stored total, so this matches the editor and what is
@@ -182,316 +283,211 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
       // of exhaustion or the poisoned condition that cancels it shows.
       const advantage = fifthEditionInitiativeAdvantage(data);
       const initiative = fifthEditionInitiativeBreakdown(data);
+      const note = advantage === 'advantage' ? 'With advantage' : advantage === 'cancelled' ? 'Advantage cancelled' : onRoll ? 'roll' : undefined;
+      tiles.push({ ...tile('init', 'Initiative', formatModifier(initiative.total), note), key: 'init' });
+    }
+    tiles.push(tile('prof', 'Proficiency', formatModifier(data.proficiencyBonus), data.level ? `level ${data.level}` : undefined));
+    if (pools.length > 0) {
+      const remaining = pools.reduce((sum, p) => sum + p.hd.remaining, 0);
+      const max = pools.every((p) => p.max !== null) ? pools.reduce((sum, p) => sum + (p.max ?? 0), 0) : null;
+      const dice = [...new Set(pools.map((p) => p.die).filter(Boolean))].join(' + ');
+      const single = pools.length === 1 ? pools[0] : null;
       tiles.push({
-        label: 'Initiative',
-        icon: Zap,
-        value: formatModifier(initiative.total),
-        breakdown: breakdownText(initiative),
-        note: advantage === 'advantage' ? 'With advantage' : advantage === 'cancelled' ? 'Advantage cancelled' : undefined,
+        key: 'hd',
+        node: (
+          <>
+            <div data-tile-label className={TILE_LABEL}>Hit Dice</div>
+            <div data-tile-value className={TILE_VALUE}>{remaining}{max !== null && <span className="text-base text-ink-secondary">/{max}</span>}</div>
+            <div className={TILE_NOTE}>{[dice, single ? (single.spendable ? 'spend' : null) : 'pools'].filter(Boolean).join(' · ')}</div>
+          </>
+        ),
       });
     }
-    tiles.push({ label: 'Proficiency', icon: Award, value: formatModifier(data.proficiencyBonus) });
-    if ((data.darkvisionFeet ?? 0) > 0) tiles.push({ label: 'Darkvision', icon: Moon, value: `${data.darkvisionFeet} ft` });
-    return tiles;
-  };
+    // Darkvision is with the senses; a tile only for what most characters have.
 
-  // A feature's uses, ticked off where this reader may edit.
-  const renderUses = (name: string, uses: NonNullable<ReturnType<typeof collectSheetFeatures>[number]['uses']>, index: number) => (
-    <FeatureUsesTracker name={name} uses={uses} onSet={onSetFeatureUses ? (used) => onSetFeatureUses(index, name, used) : undefined} />
-  );
-
-  // Render character header
-  const renderHeader = () => {
-    const portrait = data.portraitUrl || character.tokenImageUrl;
-    const tiles = coreNumbers();
-    // Beside a portrait, three to a row; five of them as three and two wide
-    // ones, so no hole is left. Without one, all in a row once the header box
-    // (the container) has 37 rem: six "Proficiency" labels need that.
-    const tileSpan = (index: number) => (portrait && tiles.length === 5 && index >= 3 ? 'col-span-3' : 'col-span-2');
-    const ROW_OF = ['', '@min-[37rem]:grid-cols-1', '@min-[37rem]:grid-cols-2', '@min-[37rem]:grid-cols-3', '@min-[37rem]:grid-cols-4', '@min-[37rem]:grid-cols-5', '@min-[37rem]:grid-cols-6'];
-    const meta = [
-      data.background ? <span key="bg">Background: <strong className={SHEET_LABEL}>{data.background}</strong></span> : null,
-      data.playerName ? <span key="player">Player: {data.playerName}</span> : null,
-      data.experiencePoints !== undefined ? <span key="xp">XP {data.experiencePoints.toLocaleString()}</span> : null,
-    ].filter(Boolean);
+    const others = tiles.filter((t) => !t.hp);
+    const spanOf = (t: (typeof tiles)[number]) => (t.hp ? 'order-first col-span-6 @min-[45rem]:order-none @min-[45rem]:col-span-2' : `${phoneSpan(others.indexOf(t), others.length)} @min-[45rem]:col-span-1`);
+    const columns = tiles.length + (tiles.some((t) => t.hp) ? 1 : 0);
+    const singlePool = pools.length === 1 ? pools[0] : null;
 
     return (
-      <section data-sheet-header className={`${SHEET_BOX} relative @container`}>
-        {(onEdit || printable) && (
-          <div className="mb-3 flex justify-end gap-2 sm:absolute sm:top-3.5 sm:right-5 sm:mb-0">
-            {/* A new tab, so a player at the table stays in the campaign. */}
-            {printable && (
-              <a
-                href={`/characters/${character.id}/print`}
-                target="_blank"
-                rel="noopener"
-                className={HEADER_BUTTON}
-                title="Print the sheet or the spellbook, or save them as a PDF"
-              >
-                <Printer className="w-4 h-4" aria-hidden="true" />
-                <span>Print / PDF</span>
-              </a>
-            )}
-            {onEdit && (
-              <button type="button" onClick={onEdit} className={HEADER_BUTTON} title="Edit character">
-                <Edit className="w-4 h-4" aria-hidden="true" />
-                <span>Edit</span>
-              </button>
-            )}
-          </div>
-        )}
-
-        <div className="flex flex-col items-center gap-4 sm:flex-row sm:gap-5">
-          {portrait && (
-            <img
-              src={portrait}
-              alt={data.characterName || 'Character'}
-              className="h-30 w-24 shrink-0 rounded-xl border-[3px] border-(--sheet-accent) object-cover sm:h-[164px] sm:w-[132px]"
-            />
-          )}
-          <div className="w-full min-w-0 flex-1">
-            <h2 className={`font-heading text-[30px] leading-[1.1] font-semibold text-(--sheet-accent) ${onEdit && printable ? 'sm:pr-64' : onEdit ? 'sm:pr-28' : printable ? 'sm:pr-36' : ''}`}>
-              {data.characterName || 'Unnamed Character'}
-            </h2>
-            <em className="text-ink-secondary">
-              Level {data.level} {data.race} {data.class}{data.alignment ? `, ${data.alignment}` : ''}
-            </em>
-            {meta.length > 0 && (
-              <div className="mt-1 flex flex-wrap gap-x-1.5 text-sm text-ink-secondary">
-                {meta.flatMap((item, index) => (index === 0 ? [item] : [<span key={`dot-${index}`} aria-hidden="true">·</span>, item]))}
-              </div>
-            )}
-            {(onLevelUp || onRest || (onUndoLevelUp && (data.levelUps?.length ?? 0) > 0)) && (
-              <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                {onLevelUp && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={onLevelUp}
-                      disabled={levelUpDisabled}
-                      aria-describedby={levelUpDisabled && levelUpHint ? 'level-up-approval-hint' : undefined}
-                      className={HEADER_BUTTON}
-                    >
-                      <TrendingUp className="w-4 h-4" aria-hidden="true" />
-                      <span>Level up</span>
-                    </button>
-                    {levelUpDisabled && levelUpHint && (
-                      <span id="level-up-approval-hint" className="text-xs font-medium text-ink-muted">
-                        {levelUpHint}
-                      </span>
-                    )}
-                  </>
-                )}
-                {onUndoLevelUp && (data.levelUps?.length ?? 0) > 0 && (
-                  <button type="button" onClick={onUndoLevelUp} className={HEADER_BUTTON}>
-                    <Undo2 className="w-4 h-4" aria-hidden="true" />
-                    <span>Undo last level-up</span>
+      <div className="@container">
+        <div className={cn('grid grid-cols-6 gap-2', ['', '@min-[45rem]:grid-cols-1', '@min-[45rem]:grid-cols-2', '@min-[45rem]:grid-cols-3', '@min-[45rem]:grid-cols-4', '@min-[45rem]:grid-cols-5', '@min-[45rem]:grid-cols-6', '@min-[45rem]:grid-cols-7'][columns])}>
+          {tiles.map((t) => {
+            const cls = cn(SHEET_TILE, spanOf(t));
+            if (t.key === 'init' && onRoll) {
+              const advantage = fifthEditionInitiativeAdvantage(data);
+              const bonus = fifthEditionInitiativeBreakdown(data);
+              const expr = `1d20${formatModifier(bonus.total)}`;
+              // Advantage on initiative is the character's own; it and a Disadvantage mode cancel.
+              const mode: RollMode = advantage === 'advantage' ? (rollMode === 'disadvantage' ? 'normal' : 'advantage') : rollMode;
+              return (
+                <button key={t.key} type="button" className={cn(cls, ROLLABLE)}
+                  onClick={() => { const inMode = applyRollMode(expr, 'Initiative', mode, character.gameSystem); void handleRoll(inMode.expression, inMode.purpose); }}
+                  {...rollTarget(expr, 'Initiative', character.gameSystem, breakdownText(bonus))}>
+                  {t.node}
+                </button>
+              );
+            }
+            if (t.key === 'hd' && singlePool?.spendable) {
+              return (
+                <button key={t.key} type="button" className={cn(cls, ROLLABLE)} title={`Spend one hit die: roll ${singlePool.expr}`}
+                  onClick={() => spendHitDie(singlePool.expr, singlePool.purpose, singlePool.index)} {...sheetRoll}>
+                  {t.node}
+                </button>
+              );
+            }
+            if (t.key === 'hd' && pools.length > 1) {
+              return (
+                <div key={t.key} className={cn('relative', spanOf(t))}>
+                  <button type="button" className={cn(SHEET_TILE, 'w-full h-full', ROLLABLE)} aria-expanded={poolsOpen} onClick={() => setPoolsOpen(!poolsOpen)}>
+                    {t.node}
                   </button>
-                )}
-                {/* The two rests side by side, on a phone a row of their own in two equal halves. */}
-                {onRest && (
-                  <div className="grid grid-cols-2 gap-2 max-sm:w-full">
-                    <button type="button" onClick={() => onRest('short')} className={`${HEADER_BUTTON} justify-center max-sm:w-full`}>
-                      <Hourglass className="w-4 h-4" aria-hidden="true" />
-                      <span>Short rest</span>
-                    </button>
-                    <button type="button" onClick={() => onRest('long')} className={`${HEADER_BUTTON} justify-center max-sm:w-full`}>
-                      <Moon className="w-4 h-4" aria-hidden="true" />
-                      <span>Long rest</span>
-                    </button>
-                  </div>
-                )}
-              </div>
-            )}
-            <div className={`mt-3.5 grid grid-cols-6 gap-2.5 ${portrait ? '' : `@min-[37rem]:[&>*]:col-span-1 ${ROW_OF[tiles.length]}`}`}>
-              {tiles.map((tile, index) => (
-                <div key={tile.label} title={tile.breakdown} className={`${tileSpan(index)} min-h-16 rounded-[10px] bg-soft-cream px-1 py-1.5 text-center`}>
-                  <div className="flex items-center justify-center gap-1 text-xs uppercase tracking-[.06em] text-ink-secondary">{tile.icon && <tile.icon className={LABEL_ICON} aria-hidden="true" />}<span className="truncate">{tile.label}</span></div>
-                  <div className="font-heading text-[22px] leading-[1.2] font-semibold text-ink">{tile.value}</div>
-                  {tile.note && <div className="text-xs text-ink-secondary">{tile.note}</div>}
+                  {poolsOpen && (
+                    <ul className="absolute top-full right-0 z-10 mt-1 w-60 max-w-[calc(100vw-2rem)] rounded-[10px] border border-(--sheet-accent)/60 bg-surface-light p-1.5 shadow-lg"
+                      onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); setPoolsOpen(false); } }}>
+                      {pools.map((p) => (
+                        <li key={p.index} className="flex min-h-11 items-center justify-between gap-2 px-2 text-sm text-ink">
+                          <span className="min-w-0 wrap-break-word"><span className="capitalize">{p.hd.class || 'Hit dice'}</span> {p.die} <span className="text-ink-secondary tabular-nums">{p.hd.remaining}{p.max === null ? '' : `/${p.max}`}</span></span>
+                          {p.spendable && (
+                            <button type="button" className={SHEET_CHIP} title={`Spend one hit die: roll ${p.expr}`} onClick={() => spendHitDie(p.expr, p.purpose, p.index)} {...sheetRoll}>Spend</button>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
-              ))}
-            </div>
-          </div>
+              );
+            }
+            return <div key={t.key} className={cls}>{t.node}</div>;
+          })}
         </div>
-
-        {data.stats && (
-          <>
-            <hr className={SHEET_BAR} />
-            <div className="grid grid-cols-3 gap-y-1.5 text-center sm:grid-cols-6">
-              {ABILITIES.map(([label, fullName, key]) => {
-                const stat = data.stats[key];
-                const expr = stat.modifier >= 0 ? `1d20+${stat.modifier}` : `1d20${stat.modifier}`;
-                const purpose = `${fullName} Check`;
-                return (
-                  <div
-                    key={key}
-                    className={`group rounded-lg py-1 ${onRoll ? ROLLABLE : ''}`}
-                    onClick={onRoll ? () => rollTest(expr, purpose) : undefined}
-                    {...(onRoll ? rollTarget(expr, purpose, character.gameSystem) : undefined)}
-                  >
-                    <b className="flex items-center justify-center gap-1 text-xs tracking-[.08em] text-(--sheet-accent)" title={fullName}>{React.createElement(ABILITY_ICONS[key], { className: LABEL_ICON, "aria-hidden": true })}{label}</b>
-                    <span className="font-heading text-xl font-semibold text-ink">{stat.score}</span>{' '}
-                    <span className="text-ink-secondary">({formatModifier(stat.modifier)})</span>
-                    {onRoll && <span className="ml-1 inline-block align-middle">{diceMark}</span>}
-                  </div>
-                );
-              })}
-            </div>
-          </>
-        )}
-      </section>
+      </div>
     );
   };
 
-  // The Overview tab: what a stat block shows, in two columns once the sheet
-  // itself is wide enough (its body is the container), whatever the screen.
+  // ── Abilities, each with its save under it ──
+  const renderAbilities = () => data.stats && (
+    <div>
+      <div className="@container rounded-xl border border-(--sheet-accent)/25 bg-(--sheet-accent-bg) p-3">
+        <div className="grid grid-cols-3 gap-x-2 gap-y-3 @min-[34rem]:grid-cols-6">
+          {ABILITIES.map(([label, fullName, key]) => {
+            const stat = data.stats[key];
+            if (!stat) return null;
+            const check = `1d20${formatModifier(stat.modifier)}`;
+            const save = data.savingThrows?.[key];
+            // Worked out from the scores plus the other bonus, as the dice roll
+            // it, so a stored total gone stale is not shown.
+            const worked = save ? fifthEditionSaveBreakdown(data, key) : null;
+            const saveExpr = worked ? `1d20${formatModifier(worked.total)}` : '';
+            const ability = (
+              <>
+                <b className="text-[13px] font-semibold tracking-[.08em] text-(--sheet-accent)" title={fullName}>{label}</b>
+                <span className="text-lg text-ink lining-nums tabular-nums">{stat.score} <span className="text-ink-secondary">({formatModifier(stat.modifier)})</span></span>
+              </>
+            );
+            const pill = cn('flex min-h-9 w-full items-center justify-center gap-1.5 rounded-[9px] border px-1 text-sm tabular-nums pointer-coarse:min-h-11',
+              save?.proficient ? 'border-(--sheet-accent) font-semibold text-ink' : 'border-ink/15 text-ink-secondary');
+            const saveContent = worked && (
+              <>
+                <span aria-hidden="true" className={cn(PIP, save?.proficient && 'bg-(--sheet-accent)')} />
+                {onRoll && <Dices aria-hidden="true" className="size-3.5 shrink-0 opacity-70" />}
+                <span><span className="sr-only">{fullName}</span>{' '}Save {formatModifier(worked.total)}</span>
+                {save?.proficient && <span className="sr-only"> (proficient)</span>}
+              </>
+            );
+            return (
+              <div key={key} className="flex min-w-0 flex-col gap-2.5">
+                {onRoll ? (
+                  <button type="button" className={cn('flex flex-col items-center gap-0.5 rounded-lg py-1.5', ROLLABLE)}
+                    onClick={() => rollTest(check, `${fullName} Check`)} {...rollTarget(check, `${fullName} Check`, character.gameSystem)}>
+                    {ability}
+                  </button>
+                ) : (
+                  <div className="flex flex-col items-center gap-0.5 py-1.5">{ability}</div>
+                )}
+                {worked && (onRoll ? (
+                  // A button where it rolls, so Enter and Space roll it too.
+                  <button type="button" className={cn(pill, ROLLABLE)} onClick={() => rollTest(saveExpr, `${fullName} Save`)}
+                    {...rollTarget(saveExpr, `${fullName} Save`, character.gameSystem, breakdownText(worked))}>
+                    {saveContent}
+                  </button>
+                ) : <div className={pill}>{saveContent}</div>)}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+      {onRoll && (
+        <p className="mt-2.5 text-center text-[12.5px] text-ink-secondary">Click to roll · right-click or long-press: advantage, disadvantage</p>
+      )}
+    </div>
+  );
+
+  // ── Overview ──
   const renderOverviewTab = () => {
     const proficiencies = readProficiencyGroups(data);
     const features = collectSheetFeatures(data);
-    const passiveWorked = passiveBreakdown(fifthEditionSkillBreakdown(data, 'perception'), data.passivePerceptionBonus ?? 0);
-    const passive = passiveWorked.total;
+    const passive = (skill: string, bonus = 0) => passiveBreakdown(fifthEditionSkillBreakdown(data, skill), bonus);
+    const perception = passive('perception', data.passivePerceptionBonus ?? 0);
     const darkvision = data.darkvisionFeet ?? 0;
     const exhaustion = exhaustionLevel(data.exhaustionLevel);
     const conditions = data.conditions ?? [];
-    // Shown as Yes while points are off, even if a count is kept from when they were on.
-    const inspiration = inspirationAsPoints ? inspirationCount(data.inspiration) : Math.min(1, inspirationCount(data.inspiration));
-    const COLUMN = `flex min-w-0 flex-col ${SHEET_GAP} [&>*:last-child]:flex-1`;
+    const skills = data.skills
+      ? Object.fromEntries(Object.entries(data.skills).map(([key, skill]) => {
+        // Each total worked out as the dice roll it: from the scores, plus the skill's other bonus.
+        const worked = fifthEditionSkillBreakdown(data, key);
+        return [key, { ...skill, bonus: worked.total, breakdown: breakdownText(worked) }];
+      }))
+      : null;
+    // Derived here too: the bonus follows the character's ability scores and level rather than being stored and going stale.
+    const customSkills = readCustomSkills(data).map((custom) => ({
+      name: custom.name,
+      proficient: custom.proficient === true,
+      expertise: custom.expertise === true,
+      bonus: fifthEditionCustomSkillBonus(data, custom),
+    }));
+    const proficientSkills = [
+      ...Object.keys(SKILL_NAMES).filter((key) => skills?.[key]?.proficient || skills?.[key]?.expertise).map((key) => `${SKILL_NAMES[key]} ${formatModifier(skills![key].bonus)}`),
+      ...customSkills.filter((c) => c.proficient || c.expertise).map((c) => `${c.name} ${formatModifier(c.bonus)}`),
+    ];
+    const line = (label: string, value: React.ReactNode) => <p className={SHEET_LINE}><span className={LINE_LABEL}>{label}</span> {value}</p>;
+    const COLUMN = 'flex min-w-0 flex-col gap-4.5';
 
     return (
-      <div className={`grid ${SHEET_GAP} @min-[56rem]:grid-cols-2`}>
+      <div className="grid gap-7 @min-[56rem]:grid-cols-2 @min-[56rem]:items-start">
         <div className={COLUMN}>
-          <section className={SHEET_BOX}>
-            <h3 className={SHEET_BOX_HEADING}>Saves &amp; Senses</h3>
-            <div className="space-y-1.5">
-              {data.savingThrows && (
-                // Six to a row once the box has room for six (32rem: "Str +13" in bold
-                // keeps 8 px inside each tile), else three.
-                <div className="@container">
-                  <strong className={SHEET_LABEL}>Saving Throws</strong>
-                  {/* Six tiles in the order of the abilities, whatever order the sheet stores them in. */}
-                  <div className="mt-1 mb-1 grid grid-cols-3 gap-1.5 @min-[32rem]:grid-cols-6">
-                    {ABILITIES.filter(([, , key]) => data.savingThrows?.[key]).map(([, , key]) => {
-                      const save = data.savingThrows![key] as FifthEditionSavingThrow;
-                      // Worked out from the scores plus the other bonus, as the
-                      // dice roll it, so a stored total gone stale is not shown.
-                      const worked = fifthEditionSaveBreakdown(data, key);
-                      const bonus = worked.total;
-                      const expr = bonus >= 0 ? `1d20+${bonus}` : `1d20${bonus}`;
-                      const name = key.charAt(0).toUpperCase() + key.slice(1);
-                      const purpose = `${name} Save`;
-                      const tile = `flex min-h-9 w-full items-center justify-center gap-1 rounded-lg border-2 px-1 py-1 text-sm tabular-nums pointer-coarse:min-h-11 ${
-                        save.proficient ? 'border-(--sheet-accent) bg-(--sheet-accent-bg) font-bold text-ink' : 'border-ink/15 text-ink-secondary'
-                      }`;
-                      const content = (
-                        <>
-                          {React.createElement(ABILITY_ICONS[key], { className: `${LABEL_ICON} ${SAVE_ICON}`, "aria-hidden": true })}<abbr title={name} className="no-underline">{name.slice(0, 3)}</abbr> {formatModifier(bonus)}
-                          {save.proficient && <span className="sr-only"> (proficient)</span>}
-                        </>
-                      );
-                      // A button where it rolls, so Enter and Space roll it too.
-                      return onRoll ? (
-                        <button
-                          key={key}
-                          type="button"
-                          className={`${tile} ${ROLLABLE}`}
-                          onClick={() => rollTest(expr, purpose)}
-                          {...rollTarget(expr, purpose, character.gameSystem, breakdownText(worked))}
-                        >
-                          {content}
-                        </button>
-                      ) : (
-                        <div key={key} className={tile}>{content}</div>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-              <p>
-                <strong className={SHEET_LABEL}>Senses</strong>{' '}
-                {darkvision > 0 && `darkvision ${darkvision} ft., `}<span title={breakdownText(passiveWorked, 'score')}>passive Perception {passive}</span>
-              </p>
-              {proficiencies.languages.trim() && (
-                <p><strong className={SHEET_LABEL}>Languages</strong> {proficiencies.languages}</p>
-              )}
-              <p>
-                <strong className={SHEET_LABEL}>Conditions</strong>{' '}
-                {conditions.length > 0 ? <span className="capitalize">{conditions.join(', ')}</span> : 'none'}
-                {' · '}<strong className={SHEET_LABEL}>Exhaustion</strong> {exhaustion}
-              </p>
-              <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <span>
-                  <strong className={SHEET_LABEL}>Inspiration</strong>{' '}
-                  {inspirationAsPoints ? inspiration : inspiration > 0 ? 'Yes' : 'No'}
-                </span>
-                {onAdjustInspiration ? (
-                  <>
-                    <button type="button" className={INSPIRATION_BUTTON} disabled={inspiration === 0} onClick={() => onAdjustInspiration(-1)} aria-label="Take one inspiration">
-                      <Minus className="size-4" aria-hidden="true" />
-                    </button>
-                    <button type="button" className={INSPIRATION_BUTTON} disabled={inspiration >= (inspirationAsPoints ? INSPIRATION_MAX : 1)} onClick={() => onAdjustInspiration(1)} aria-label="Give one inspiration">
-                      <Plus className="size-4" aria-hidden="true" />
-                    </button>
-                  </>
-                ) : onUseInspiration && inspiration > 0 && (
-                  <button type="button" className={INSPIRATION_BUTTON} onClick={onUseInspiration}>Use</button>
-                )}
-              </p>
-            </div>
-          </section>
-
-          {data.skills && (
-            <section className={SHEET_BOX}>
-              <h3 className={SHEET_BOX_HEADING}>
-                Skills
-                <small className="font-body text-xs font-medium text-ink-secondary" aria-hidden="true">
-                  <span className="text-(--sheet-accent)">●</span> proficient
-                </small>
-              </h3>
-              <SkillsList
-                // Each total worked out as the dice roll it: from the scores,
-                // plus the skill's other bonus.
-                skills={Object.fromEntries(
-                  Object.entries(data.skills).map(([key, skill]) => {
-                    const worked = fifthEditionSkillBreakdown(data, key);
-                    return [key, { ...skill, bonus: worked.total, breakdown: breakdownText(worked) }];
-                  })
-                ) as typeof data.skills}
-                // Derived here too: the bonus follows the character's ability
-                // scores and level rather than being stored and going stale.
-                customSkills={readCustomSkills(data).map((custom) => ({
-                  name: custom.name,
-                  proficient: custom.proficient === true,
-                  expertise: custom.expertise === true,
-                  bonus: fifthEditionCustomSkillBonus(data, custom),
-                }))}
-                onRoll={onRoll ? rollTest : undefined}
-              />
+          {skills && (
+            <section>
+              <h3 className={SECTION_HEADING}>All Skills</h3>
+              <SkillsList skills={skills} customSkills={customSkills} onRoll={onRoll ? rollTest : undefined} />
             </section>
           )}
+          <InventoryList inventory={data.inventory} currency={data.currency} strengthScore={data.stats?.strength?.score} campaignId={character.campaignId ?? null} />
         </div>
 
         <div className={COLUMN}>
-          <section className={SHEET_BOX}>
-            <h3 className={SHEET_BOX_HEADING}>Attacks</h3>
-            {renderAttackTable()}
-          </section>
-          <section className={SHEET_BOX}>
-            <h3 className={SHEET_BOX_HEADING}>Features &amp; Traits</h3>
+          <AttacksList attacks={data.attacks ?? []} inventory={data.inventory} onRollAttack={onRoll ? rollTest : undefined} onRollDamage={onRoll ? handleRoll : undefined} />
+          <section>
+            <h3 className={SECTION_HEADING}>Features &amp; Traits</h3>
             {features.length > 0 ? (
               <div className="space-y-2">
                 {features.map((feature, idx) => (feature.uses ? (
-                  // A feature with uses: its name and pips on one line, the text below.
+                  // A feature with uses: its text, then its pips.
                   <div key={idx}>
-                    <div className="flex flex-wrap items-center justify-between gap-x-3">
-                      <strong className={SHEET_LABEL}><em>{feature.name}</em></strong>
-                      {renderUses(feature.name, feature.uses, idx)}
+                    {/* The text's first paragraph runs on from the name, as in a stat block. */}
+                    <div className={cn(SHEET_LINE, 'prose-notes [&>p:first-of-type]:inline')}>
+                      <span className={ENTRY_NAME}>{feature.name}{feature.description ? '. ' : ''}</span>
+                      {feature.description && <Markdown>{feature.description}</Markdown>}
                     </div>
-                    {feature.description && <div className="prose-notes text-ink"><Markdown>{feature.description}</Markdown></div>}
+                    {/* The tracker reaches 12 px left of its first pip, for the target; kept inside the sheet. */}
+                    <div className={onSetFeatureUses ? 'pl-3' : undefined}>
+                      <FeatureUsesTracker name={feature.name} uses={feature.uses} onSet={onSetFeatureUses ? (used) => onSetFeatureUses(idx, feature.name, used) : undefined} />
+                    </div>
                   </div>
                 ) : (
-                  <p key={idx} className="text-ink whitespace-pre-wrap">
-                    <strong className={SHEET_LABEL}><em>{feature.name}{feature.description ? '.' : ''}</em></strong>
+                  <p key={idx} className={cn(SHEET_LINE, 'whitespace-pre-wrap')}>
+                    <span className={ENTRY_NAME}>{feature.name}{feature.description ? '.' : ''}</span>
                     {feature.description && <> {feature.description}</>}
                   </p>
                 )))}
@@ -500,497 +496,123 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
               <p className="text-ink-muted">None recorded</p>
             )}
           </section>
+          <section>
+            <h3 className={SECTION_HEADING}>Proficiencies &amp; Senses</h3>
+            {proficientSkills.length > 0 && line('Skills', proficientSkills.join(', '))}
+            <p className={SHEET_LINE}>
+              <span className={LINE_LABEL}>Senses</span>{' '}
+              {darkvision > 0 && `darkvision ${darkvision} ft., `}
+              <span title={breakdownText(perception, 'score')}>passive Perception {perception.total}</span>
+              {skills?.insight && `, passive Insight ${passive('insight').total}`}
+              {skills?.investigation && `, passive Investigation ${passive('investigation').total}`}
+            </p>
+            {proficiencies.languages.trim() && line('Languages', proficiencies.languages)}
+            {(proficiencies.armor.trim() || proficiencies.weapons.trim()) && (
+              <p className={SHEET_LINE}>
+                <span className={LINE_LABEL}>Armor</span> {proficiencies.armor.trim() || 'none'}
+                {' · '}<span className={LINE_LABEL}>Weapons</span> {proficiencies.weapons.trim() || 'none'}
+              </p>
+            )}
+            {proficiencies.tools.trim() && line('Tools', proficiencies.tools)}
+            <p className={SHEET_LINE}>
+              <span className={LINE_LABEL}>Conditions</span>{' '}
+              {conditions.length > 0 ? <span className="capitalize">{conditions.join(', ')}</span> : 'none'}
+              {' · '}<span className={LINE_LABEL}>Exhaustion</span> {exhaustion}
+            </p>
+            {/* Six cumulative levels (SRD 5.1, "Exhaustion"): every level up to this one applies. */}
+            {exhaustion > 0 && (
+              <ol className="mt-1 list-decimal space-y-0.5 pl-6 text-sm text-danger-ink marker:text-ink-secondary">
+                {exhaustionEffects(data.exhaustionLevel).map((effect) => <li key={effect}>{effect}</li>)}
+              </ol>
+            )}
+          </section>
+          {data.deathSaves && (
+            <section>
+              <h3 className={SECTION_HEADING}>Death Saves</h3>
+              <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-[15px]">
+                {([['Successes', data.deathSaves.successes, 'border-success bg-success'], ['Failures', data.deathSaves.failures, 'border-danger bg-danger']] as const).map(([label, count, on]) => (
+                  <span key={label} className="flex items-center gap-1.5">
+                    <span className={cn(LINE_LABEL, 'mr-1')}>{label}</span>
+                    {[1, 2, 3].map((i) => <span key={i} data-death-save={i <= count ? 'marked' : 'empty'} className={cn(PIP, i <= count && on)} />)}
+                    <span className="sr-only">{count} of 3</span>
+                  </span>
+                ))}
+              </div>
+            </section>
+          )}
         </div>
       </div>
     );
   };
 
-  // The attacks as a table: the row rolls the attack, the damage chip the
-  // damage alone. Additional damage and properties are on the Combat tab.
-  const renderAttackTable = () => {
-    const attacks = data.attacks ?? [];
-    if (attacks.length === 0) return <p className="text-ink-muted">No attacks configured</p>;
-    const CHIP = 'inline-block w-full rounded-md border border-(--sheet-accent) px-1.5 py-px text-center font-semibold text-ink tabular-nums';
-    return (
-      // Its columns follow the box's width, not the screen's; in a box too
-      // narrow even for the small ones it scrolls sideways.
-      <div className="@container overflow-x-auto">
-      <table className="w-full min-w-[21rem] table-fixed border-collapse text-sm">
-        <colgroup>
-          <col />
-          <col className="w-14 @md:w-[84px]" />
-          <col className="w-12 @md:w-16" />
-          <col className="w-[4.5rem] @md:w-20" />
-          <col className="w-[4.5rem] @md:w-24" />
-        </colgroup>
-        <thead>
-          <tr>
-            {['Weapon', 'Range', 'Hit', 'Damage', 'Type'].map((heading) => (
-              <th key={heading} className="border-b-2 border-(--sheet-accent) px-0.5 py-1 @md:px-1.5 text-center font-semibold text-(--sheet-accent)">{heading}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {attacks.map((attack, idx) => {
-            const expr = `1d20${formatModifier(attack.attackBonus)}`;
-            const purpose = attackPurpose(attack.name);
-            const damageProblem = onRoll && attack.damageRoll ? diceExpressionProblem(attack.damageRoll) : null;
-            const rollsDamage = !!onRoll && !!attack.damageRoll && damageProblem === null;
-            return (
-              <tr
-                key={idx}
-                className={`group odd:bg-black/15 ${onRoll ? 'cursor-pointer select-none [-webkit-touch-callout:none] hover:not-has-[[data-not-a-roll]:hover]:bg-accent/10' : ''}`}
-                onClick={onRoll ? () => rollTest(expr, purpose) : undefined}
-                {...(onRoll ? rollTarget(expr, purpose, character.gameSystem) : undefined)}
-              >
-                <td className="border-b border-ink/10 px-0.5 py-1.5 text-center align-middle wrap-break-word @md:px-1.5">
-                  <span className="text-ink">{attack.name}</span>
-                  {attack.notes && <small className="block text-[11px] leading-tight text-ink-secondary">{attack.notes}</small>}
-                </td>
-                <td className="border-b border-ink/10 px-0.5 py-1.5 text-center align-middle @md:px-1.5">{attack.range != null ? `${attack.range} ft` : '—'}</td>
-                <td className="border-b border-ink/10 px-0.5 py-1.5 text-center align-middle @md:px-1.5">
-                  <span className={CHIP}>{formatModifier(attack.attackBonus)}</span>
-                </td>
-                <td className="border-b border-ink/10 px-0.5 py-1.5 text-center align-middle @md:px-1.5">
-                  {attack.damageRoll ? (
-                    <span
-                      className={`${CHIP} ${rollsDamage ? 'cursor-pointer hover:bg-(--sheet-accent-bg)' : damageProblem ? 'cursor-default' : ''}`}
-                      onClick={onRoll ? (e) => { e.stopPropagation(); handleRoll(attack.damageRoll!, damagePurpose(attack.name)); } : undefined}
-                      title={rollsDamage ? `Click to roll damage: ${attack.damageRoll}` : undefined}
-                      {...(rollsDamage ? sheetRoll : undefined)}
-                      {...(damageProblem ? notARoll(damageProblem) : undefined)}
-                    >
-                      {attack.damageRoll}
-                    </span>
-                  ) : '—'}
-                </td>
-                <td className="border-b border-ink/10 px-0.5 py-1.5 text-center align-middle text-xs @md:px-1.5 @md:text-sm">{attack.damageType || '—'}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-      </div>
-    );
-  };
-
-  // Render Combat tab
-  const renderCombatTab = () => (
-    <div className={`flex flex-col ${SHEET_GAP}`}>
-      {/* Armor Class, hit points, speed, initiative and darkvision are in
-          the header, on every tab. */}
-      {/* Hit Dice */}
-      {data.hitDice && data.hitDice.length > 0 && (
-        <div className={SHEET_BOX}>
-          <h3 className={SHEET_BOX_HEADING}>Hit Dice</h3>
-          <div className="flex flex-wrap gap-3">
-            {data.hitDice!.map((hd, idx) => {
-              // `total` is the pool ("5d10"), so spending rolls one die plus
-              // Constitution — never the stored string, which would roll all
-              // five. A pool with nothing left, or a total that is not a die,
-              // stays as plain text rather than offering a roll it cannot make.
-              const con = data.stats?.constitution?.modifier ?? 0;
-              const die = hitDieExpression(hd, con);
-              const max = hitDiceMaximum(hd);
-              const spendable = !!onRoll && canSpendHitDie(hd, con);
-              const expr = die === null ? '' : spendRoll(die, con);
-              const purpose = `Spend a Hit Die${hd.class ? ` (${hd.class})` : ''}`;
-              return (
-                <div
-                  key={idx}
-                  className={`px-4 py-2 bg-paper border border-ink/20 rounded-lg group ${
-                    spendable ? 'cursor-pointer hover:bg-accent/10 select-none' : ''
-                  }`}
-                  onClick={spendable ? () => spendHitDie(expr, purpose, idx) : undefined}
-                  title={spendable ? `Spend one hit die: roll ${expr}` : undefined}
-                  {...(spendable ? sheetRoll : undefined)}
-                >
-                  <div className="text-xs text-ink-muted capitalize">{hd.class}</div>
-                  <div className="font-semibold text-ink flex items-center gap-1">
-                    {hd.remaining}{max === null ? '' : `/${max}`}
-                    {die && <span className="ml-1 font-normal text-ink-muted">{die}</span>}
-                    {spendable && <Dices className="w-3 h-3 text-accent-ink opacity-0 group-hover:opacity-60 [@media(hover:none)]:opacity-60 transition-opacity" />}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* Death Saves */}
-      {data.deathSaves && (
-        <div className={SHEET_BOX}>
-          <h3 className={SHEET_BOX_HEADING}>Death Saves</h3>
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <div className="text-sm text-success-ink font-medium mb-2">Successes</div>
-              <div className="flex space-x-2">
-                {[1, 2, 3].map((i) => (
-                  <div
-                    key={i}
-                    className={`w-8 h-8 rounded-full border-2 ${
-                      i <= data.deathSaves!.successes
-                        ? 'bg-success border-success'
-                        : 'bg-paper border-ink/20'
-                    }`}
-                  />
-                ))}
-              </div>
-            </div>
-            <div>
-              <div className="text-sm text-danger-ink font-medium mb-2">Failures</div>
-              <div className="flex space-x-2">
-                {[1, 2, 3].map((i) => (
-                  <div
-                    key={i}
-                    className={`w-8 h-8 rounded-full border-2 ${
-                      i <= data.deathSaves!.failures
-                        ? 'bg-danger border-danger'
-                        : 'bg-paper border-ink/20'
-                    }`}
-                  />
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Conditions */}
-      {data.conditions && data.conditions.length > 0 && (
-        <div className={SHEET_BOX}>
-          <h3 className={SHEET_BOX_HEADING}>Conditions</h3>
-          <div className="flex flex-wrap gap-2">
-            {data.conditions.map((condition: string, idx: number) => (
-              <span
-                key={idx}
-                className="px-3 py-1 bg-warning/15 text-warning-ink border border-warning/30 rounded-full capitalize"
-              >
-                {condition}
-              </span>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Exhaustion. Six cumulative levels (SRD 5.1, "Exhaustion"), so the
-          effects of every level below the current one apply too. */}
-      {exhaustionLevel(data.exhaustionLevel) > 0 && (
-        <div className={SHEET_BOX}>
-          <h3 className={SHEET_BOX_HEADING}>
-            Exhaustion
-            <span className="px-2 py-0.5 bg-danger/15 text-danger-ink border border-danger/30 font-body text-sm font-bold rounded-full">
-              Level {exhaustionLevel(data.exhaustionLevel)}
-            </span>
-          </h3>
-          <ul className="space-y-0.5">
-            {exhaustionEffects(data.exhaustionLevel).map((effect, idx) => (
-              <li key={idx} className="flex items-start space-x-2 text-ink-secondary">
-                <span className="text-danger-ink">•</span>
-                <span>
-                  <span className="text-ink-muted mr-1">{idx + 1}.</span>
-                  {effect}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      {/* Attacks */}
-      {data.attacks && (
-        <div className={SHEET_BOX}>
-          <h3 className={SHEET_BOX_HEADING}>Attacks & Weapons</h3>
-          <AttacksList
-            attacks={data.attacks}
-            onRollAttack={onRoll ? rollTest : undefined}
-            onRollDamage={onRoll ? handleRoll : undefined}
-          />
-        </div>
-      )}
-    </div>
-  );
-
-  // Render Spells tab
+  // ── Spells ──
   const renderSpellsTab = () => (
-    <div>
-      {/* `data.spellcasting` is an object on every sheet, including a barbarian's,
-          so testing it for truth showed a spellcasting panel to everybody — and
-          because the templates seeded class "Wizard", a Fighter's sheet read
-          "Wizard Spellcasting". What decides is whether the character actually
-          casts: an ability named, or any cantrip, slot or spell recorded. */}
-      {hasSpellcasting(data) ? (
-        <SpellcastingBlock spellcasting={data.spellcasting!} character={data} campaignId={character.campaignId ?? null} />
-      ) : (
-        <div className={`${SHEET_BOX} text-center py-8 text-ink-muted`}>
-          <Sparkles className="w-12 h-12 mx-auto mb-3 text-ink-muted" />
-          <p>This character is not a spellcaster</p>
-        </div>
-      )}
-    </div>
+    // `data.spellcasting` is an object on every sheet, including a barbarian's;
+    // what decides is whether the character actually casts: an ability named,
+    // or any cantrip, slot or spell recorded.
+    hasSpellcasting(data) ? (
+      <SpellcastingBlock spellcasting={data.spellcasting!} character={data} campaignId={character.campaignId ?? null} />
+    ) : (
+      <p className="py-8 text-center text-ink-muted">This character is not a spellcaster</p>
+    )
   );
 
-  // Render Inventory tab
-  const renderInventoryTab = () => (
-    <div>
-      <InventoryList inventory={data.inventory} currency={data.currency} strengthScore={data.stats?.strength?.score} campaignId={character.campaignId ?? null} />
-    </div>
-  );
-
-  // Render Features tab
-  const renderFeaturesTab = () => {
-    // Read through the shared reader, which returns each box as the player
-    // typed it. The categories used to be re-derived here from a hardcoded list
-    // of language names, so anything it did not recognise — Thieves' Cant,
-    // Druidic, anything homebrew — was shown under Weapons.
-    const proficiencies = readProficiencyGroups(data);
-    const hasProficiencies = Object.values(proficiencies).some((group) => group.trim().length > 0);
-    const features = collectSheetFeatures(data);
-
+  // ── Notes: the biography and further features, behind the header's Notes ──
+  const renderNotes = () => {
+    const appearance = data.appearance ?? {};
+    const looks = (['age', 'height', 'weight', 'eyes', 'skin', 'hair'] as const).filter((key) => appearance[key] != null && `${appearance[key]}`.trim());
+    const personality = (['traits', 'ideals', 'bonds', 'flaws'] as const).filter((key) => data.personality?.[key]?.trim());
+    const allies = data.alliesAndOrganizations;
+    const parts: Array<[string, React.ReactNode]> = [];
+    if (looks.length) parts.push(['Appearance', <p className={SHEET_LINE}>{looks.map((key) => `${key[0].toUpperCase()}${key.slice(1)} ${appearance[key]}`).join(' · ')}</p>]);
+    if (personality.length) parts.push(['Personality', personality.map((key) => <p key={key} className={SHEET_LINE}><span className={LINE_LABEL}>{key[0].toUpperCase() + key.slice(1)}</span> {data.personality![key]}</p>)]);
+    if (data.backstory?.trim()) parts.push(['Backstory', <p className={cn(SHEET_LINE, 'whitespace-pre-wrap')}>{data.backstory}</p>]);
+    if (allies?.name?.trim() || allies?.description?.trim()) parts.push(['Allies & organizations', <p className={cn(SHEET_LINE, 'whitespace-pre-wrap')}>{allies.name && <span className={ENTRY_NAME}>{allies.name}. </span>}{allies.description}</p>]);
+    if (data.treasure?.trim()) parts.push(['Treasure', <p className={cn(SHEET_LINE, 'whitespace-pre-wrap')}>{data.treasure}</p>]);
+    if (data.additionalFeaturesAndTraits?.trim()) parts.push(['Additional features & traits', <p className={cn(SHEET_LINE, 'whitespace-pre-wrap')}>{data.additionalFeaturesAndTraits}</p>]);
     return (
-      <div className={`flex flex-col ${SHEET_GAP}`}>
-        {/* Proficiencies & Training - Organized like a 5E character sheet */}
-        {hasProficiencies && (
-          <div className={SHEET_BOX}>
-            <h3 className={SHEET_BOX_HEADING}>
-              <span className="flex items-center gap-2">
-                <Shield className="w-5 h-5" aria-hidden="true" />
-                Proficiencies & Training
-              </span>
-            </h3>
-
-            <div className="space-y-4">
-              {/* Armor */}
-              {proficiencies.armor.length > 0 && (
-                <div>
-                  <div className="text-sm font-bold text-(--sheet-accent) mb-2 uppercase tracking-wide">
-                    Armor
-                  </div>
-                  <div className="text-ink">
-                    {proficiencies.armor}
-                  </div>
-                </div>
-              )}
-
-              {/* Weapons */}
-              {proficiencies.weapons.length > 0 && (
-                <div>
-                  <div className="text-sm font-bold text-(--sheet-accent) mb-2 uppercase tracking-wide">
-                    Weapons
-                  </div>
-                  <div className="text-ink">
-                    {proficiencies.weapons}
-                  </div>
-                </div>
-              )}
-
-              {/* Tools */}
-              {proficiencies.tools.length > 0 && (
-                <div>
-                  <div className="text-sm font-bold text-(--sheet-accent) mb-2 uppercase tracking-wide">
-                    Tools
-                  </div>
-                  <div className="text-ink">
-                    {proficiencies.tools}
-                  </div>
-                </div>
-              )}
-
-              {/* Languages */}
-              {proficiencies.languages.length > 0 && (
-                <div>
-                  <div className="text-sm font-bold text-(--sheet-accent) mb-2 uppercase tracking-wide">
-                    Languages
-                  </div>
-                  <div className="text-ink">
-                    {proficiencies.languages}
-                  </div>
-                </div>
-              )}
-            </div>
+      <section id={notesId} aria-label="Notes" className="rounded-xl border border-(--sheet-accent)/40 bg-(--sheet-accent-bg) p-4">
+        <div className="mb-2 flex items-center justify-between gap-3">
+          <h3 className="font-body text-[13px] font-semibold tracking-[.08em] text-(--sheet-accent) uppercase">Notes</h3>
+          <button type="button" className={SHEET_CHIP} onClick={() => setNotesOpen(false)}>Close</button>
+        </div>
+        {parts.length === 0 ? (
+          <p className="text-ink-muted">No biography yet{onEdit ? '. Use Edit to write one.' : ''}</p>
+        ) : (
+          <div className="grid gap-4 @min-[40rem]:grid-cols-2">
+            {parts.map(([title, body]) => (
+              <div key={title}>
+                <h4 className="mb-1 font-body text-xs font-semibold tracking-[.08em] text-ink-secondary uppercase">{title}</h4>
+                {body}
+              </div>
+            ))}
           </div>
         )}
-
-      {/* Features & Traits.
-          Read through the shared reader so a sheet still holding plain strings,
-          or the separate field the built-in templates used to write, displays
-          the same as a migrated one. Most entries are a bare name — a
-          description only appears when there is one. */}
-      {features.length > 0 && (
-        <div className={SHEET_BOX}>
-          <h3 className={SHEET_BOX_HEADING}>Features &amp; Traits</h3>
-          <ul className="space-y-2">
-            {features.map((feature, idx) => (
-              <li key={idx} className="flex items-start space-x-2">
-                <span className={feature.uses && onSetFeatureUses ? 'text-accent-ink flex h-11 items-center' : 'text-accent-ink mt-1'}>•</span>
-                <div className={feature.uses ? 'min-w-0 flex-1 text-ink-secondary' : 'text-ink-secondary'}>
-                  {feature.uses ? (
-                    <div className="flex flex-wrap items-center justify-between gap-x-3">
-                      <span className="font-semibold">{feature.name}</span>
-                      {renderUses(feature.name, feature.uses, idx)}
-                    </div>
-                  ) : (
-                  <span className={feature.description ? 'font-semibold' : undefined}>
-                    {feature.name}
-                  </span>
-                  )}
-                  {feature.description && (
-                    <p className="text-sm text-ink-secondary whitespace-pre-wrap mt-0.5">
-                      {feature.description}
-                    </p>
-                  )}
-                </div>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      {/* Additional Features */}
-      {data.additionalFeaturesAndTraits && (
-        <div className={SHEET_BOX}>
-          <h3 className={SHEET_BOX_HEADING}>Additional Features</h3>
-          <p className="text-ink-secondary whitespace-pre-wrap">{data.additionalFeaturesAndTraits}</p>
-        </div>
-      )}
-    </div>
+      </section>
     );
   };
 
-  // Render Biography tab
-  const renderBioTab = () => (
-    <div className={`flex flex-col ${SHEET_GAP}`}>
-      {!(data.appearance || data.personality || data.backstory || data.alliesAndOrganizations || data.treasure) && (
-        <div className={`${SHEET_BOX} text-center py-8 text-ink-muted`}>
-          <User className="w-12 h-12 mx-auto mb-3 text-ink-muted" aria-hidden="true" />
-          <p>No biography yet</p>
-          {onEdit && <p className="text-sm mt-1">Use Edit to write one.</p>}
-        </div>
-      )}
-      {/* Appearance */}
-      {data.appearance && (
-        <div className={SHEET_BOX}>
-          <h3 className={SHEET_BOX_HEADING}>Appearance</h3>
-          <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-            <div>
-              <div className="text-xs text-ink-muted">Age</div>
-              <div className="text-ink">{data.appearance.age}</div>
-            </div>
-            <div>
-              <div className="text-xs text-ink-muted">Height</div>
-              <div className="text-ink">{data.appearance.height}</div>
-            </div>
-            <div>
-              <div className="text-xs text-ink-muted">Weight</div>
-              <div className="text-ink">{data.appearance.weight}</div>
-            </div>
-            <div>
-              <div className="text-xs text-ink-muted">Eyes</div>
-              <div className="text-ink">{data.appearance.eyes}</div>
-            </div>
-            <div>
-              <div className="text-xs text-ink-muted">Skin</div>
-              <div className="text-ink">{data.appearance.skin}</div>
-            </div>
-            <div>
-              <div className="text-xs text-ink-muted">Hair</div>
-              <div className="text-ink">{data.appearance.hair}</div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Personality */}
-      {data.personality && (
-        <div className={SHEET_BOX}>
-          <h3 className={SHEET_BOX_HEADING}>Personality</h3>
-          <div className="space-y-3">
-            {data.personality.traits && (
-              <div>
-                <div className="text-sm font-bold text-(--sheet-accent) mb-1">Traits</div>
-                <p className="text-ink-secondary">{data.personality.traits}</p>
-              </div>
-            )}
-            {data.personality.ideals && (
-              <div>
-                <div className="text-sm font-bold text-(--sheet-accent) mb-1">Ideals</div>
-                <p className="text-ink-secondary">{data.personality.ideals}</p>
-              </div>
-            )}
-            {data.personality.bonds && (
-              <div>
-                <div className="text-sm font-bold text-(--sheet-accent) mb-1">Bonds</div>
-                <p className="text-ink-secondary">{data.personality.bonds}</p>
-              </div>
-            )}
-            {data.personality.flaws && (
-              <div>
-                <div className="text-sm font-bold text-(--sheet-accent) mb-1">Flaws</div>
-                <p className="text-ink-secondary">{data.personality.flaws}</p>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Backstory */}
-      {data.backstory && (
-        <div className={SHEET_BOX}>
-          <h3 className={SHEET_BOX_HEADING}>Backstory</h3>
-          <p className="text-ink-secondary whitespace-pre-wrap">{data.backstory}</p>
-        </div>
-      )}
-
-      {/* Allies & Organizations */}
-      {data.alliesAndOrganizations && (
-        <div className={SHEET_BOX}>
-          <h3 className={SHEET_BOX_HEADING}>Allies & Organizations</h3>
-          <div className="space-y-2">
-            <div className="font-medium text-ink">{data.alliesAndOrganizations.name}</div>
-            <p className="text-ink-secondary">{data.alliesAndOrganizations.description}</p>
-          </div>
-        </div>
-      )}
-
-      {/* Treasure */}
-      {data.treasure && (
-        <div className={SHEET_BOX}>
-          <h3 className={SHEET_BOX_HEADING}>Treasure</h3>
-          <p className="text-ink-secondary whitespace-pre-wrap">{data.treasure}</p>
-        </div>
-      )}
-    </div>
-  );
-
-  // Render active tab content
-  const renderTabContent = () => {
-    switch (activeTab) {
-      case 'overview':
-        return renderOverviewTab();
-      case 'combat':
-        return renderCombatTab();
-      case 'spells':
-        return renderSpellsTab();
-      case 'inventory':
-        return renderInventoryTab();
-      case 'features':
-        return renderFeaturesTab();
-      case 'bio':
-        return renderBioTab();
-      default:
-        return null;
-    }
-  };
+  const counts = spellCounts(data.spellcasting);
+  const tabs: SheetTab<TabId>[] = [
+    { id: 'overview', label: 'Overview' },
+    { id: 'spells', label: 'Spells', badge: hasSpellcasting(data) ? `${counts.spells} · slots ${counts.left}/${counts.total}` : undefined },
+  ];
+  // Only these two; anything else held (an older sheet's tab) shows the Overview.
+  const shownTab: TabId = tabs.some((tab) => tab.id === activeTab) ? activeTab : 'overview';
 
   return (
-    <div data-sheet-root className={`grid ${SHEET_GAP}`} style={sheetAccentVariables(data.themeColor)} {...rollRoot}>
+    <div data-sheet-root className="grid gap-4.5 lining-nums" style={sheetAccentVariables(data.themeColor)} {...rollRoot}>
       {renderHeader()}
-      <SheetTabs id={sheetTabsId} tabs={TABS} active={activeTab} onSelect={setActiveTab} variant="boxed" />
+      {notesOpen && <div className="@container">{renderNotes()}</div>}
+      {renderTiles()}
+      {renderAbilities()}
+      <SheetTabs id={sheetTabsId} tabs={tabs} active={shownTab} onSelect={setActiveTab} variant="sheet" />
       {/* The container the open tab lays out against (`@min-[…]:`). Not the
-          root: a container holds position: fixed descendants, and the roll
+          root's: a container holds position: fixed descendants, and the roll
           menu is one. */}
-      <div data-sheet-body className="@container" {...sheetTabPanel(sheetTabsId, activeTab)}>{renderTabContent()}</div>
+      <div data-sheet-body className="@container" {...sheetTabPanel(sheetTabsId, shownTab)}>
+        {shownTab === 'spells' ? renderSpellsTab() : renderOverviewTab()}
+      </div>
 
       {/* Advantage / Disadvantage, on a right-click or a press and hold of any d20 test */}
       {rollMenu}
