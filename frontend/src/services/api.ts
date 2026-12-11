@@ -1664,11 +1664,6 @@ class ApiClient {
     return response.data;
   }
 
-  /** An administrator's pick of a class's symbol; null clears it. */
-  async setClassIcon(classId: string, icon: string | null): Promise<void> {
-    await this.client.patch(`/api/classes/${classId}/icon`, { icon });
-  }
-
   async getClassSeedStatus(): Promise<{ srdClasses: number; srdSubclasses: number; seedInProgress: boolean; canSeed: boolean }> {
     const response = await this.client.get('/api/classes/seed/status');
     return response.data;

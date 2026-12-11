@@ -20,12 +20,10 @@
 import Markdown from '@/components/common/Markdown';
 import '@/styles/note-markdown.css';
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { BookOpen } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useAuth } from '@/contexts/AuthContext';
-import { cn } from '@/utils/cn';
-import { SEGMENT_OFF, SEGMENT_ON } from '@/components/ui/ChoiceSegments';
 import { preferNonSrd } from '@/utils/preferNonSrd';
 import api from '@/services/api';
 import { apiErrorMessage } from '@/utils/errors';
@@ -36,7 +34,7 @@ import { CONDITION_TEXTS } from '@/constants/conditionTexts';
 import { FIFTH_EDITION_CONDITIONS } from '@/utils/conditions';
 import { FILTER_SCOPES, SPELL_SCOPE_LABELS, spellScope } from '@/utils/spells';
 import {
-  CLASS_ICON_KEYS, SCOPE_WORDS, classSymbol, featType, optionSource, optionSymbol, partsLine, shortSourceFilter,
+  SCOPE_WORDS, classSymbol, featType, optionSource, optionSymbol, partsLine, shortSourceFilter,
   type OptionKind, type RowLine, type RowSource, type RowType,
 } from '@/utils/libraryRowContent';
 import type { CharacterOptions, FeatRow } from '@/types/characterOptions';
@@ -282,40 +280,6 @@ function ClassText({ campaignId, row }: { campaignId: string; row: ClassListRow 
     <>
       <OptionText description={full.data.description} featureTexts={full.data.featureTexts ?? null} />
       {subclasses.length > 0 && <p className="text-ink-muted">Subclasses: {subclasses.map((s) => s.name).join(', ')}</p>}
-      <ClassIconPicker campaignId={campaignId} row={row} />
     </>
-  );
-}
-
-/** An administrator's pick of a class's symbol: "Auto" (the name's own), or one of the class symbols; saved at once. */
-function ClassIconPicker({ campaignId, row }: { campaignId: string; row: ClassListRow }) {
-  const { user } = useAuth();
-  const queryClient = useQueryClient();
-  const [error, setError] = useState<string | null>(null);
-  const save = useMutation({
-    mutationFn: (icon: string | null) => api.setClassIcon(row.id, icon),
-    onSuccess: () => Promise.all([
-      queryClient.invalidateQueries({ queryKey: ['campaign-classes', campaignId] }),
-      queryClient.invalidateQueries({ queryKey: ['campaign-class', campaignId, row.id] }),
-    ]),
-    onError: (e) => setError(apiErrorMessage(e) ?? 'Could not save the icon.'),
-  });
-  if (user?.platformRole !== 'ADMIN') return null;
-  const current = row.icon && (CLASS_ICON_KEYS as readonly string[]).includes(row.icon) ? row.icon : null;
-  const pill = 'flex size-8 pointer-coarse:size-11 items-center justify-center rounded-lg text-xs transition-[color,background-color,box-shadow] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand disabled:opacity-60';
-  const choose = (icon: string | null) => { setError(null); save.mutate(icon); };
-  return (
-    <div className="pt-2">
-      <div id={`icon-${row.id}`} className="mb-1 text-xs font-medium text-ink-muted">Icon</div>
-      <div role="radiogroup" aria-labelledby={`icon-${row.id}`} className="flex flex-wrap gap-1">
-        <button type="button" role="radio" aria-checked={current === null} disabled={save.isPending} onClick={() => choose(null)} className={cn(pill, current === null ? SEGMENT_ON : SEGMENT_OFF)}>Auto</button>
-        {CLASS_ICON_KEYS.map((key) => (
-          <button key={key} type="button" role="radio" aria-checked={current === key} aria-label={key} disabled={save.isPending} onClick={() => choose(key)} className={cn(pill, current === key ? SEGMENT_ON : SEGMENT_OFF)}>
-            <SymbolDisc {...classSymbol({ name: '', icon: key })} className="size-6" />
-          </button>
-        ))}
-      </div>
-      {error && <p role="alert" className="mt-1 text-danger-ink">{error}</p>}
-    </div>
   );
 }
