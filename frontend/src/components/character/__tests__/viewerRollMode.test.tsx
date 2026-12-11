@@ -229,3 +229,28 @@ describe('where Roll mode is not offered', () => {
     expect(rollMode()).toBeNull();
   });
 });
+
+describe('the dialog around a sheet', () => {
+  // The 5E sheet's own 1100 px window; every other system keeps the frame's max-w-6xl.
+  it('is 1100 px wide for the 5E sheet alone', () => {
+    const fifth = open(mine(fifthEditionCharacter()));
+    expect(screen.getByRole('dialog').className).toContain('max-w-[1100px]');
+    expect(screen.getByRole('dialog').className).not.toContain('max-w-6xl');
+    fifth.unmount();
+    for (const other of [fantasyD20Character(), horrorD100Character()]) {
+      const view = open(mine(other));
+      expect(screen.getByRole('dialog').className).toContain('max-w-6xl');
+      expect(screen.getByRole('dialog').className).not.toContain('1100');
+      view.unmount();
+    }
+  });
+
+  // The 5E dialog has no title bar; its screen-reader title still names it.
+  it('names itself for a screen reader through a visually hidden title for the 5E sheet', () => {
+    open(mine(fifthEditionCharacter()));
+    const dialog = screen.getByRole('dialog');
+    const title = document.getElementById(dialog.getAttribute('aria-labelledby')!)!;
+    expect(title.closest('.sr-only')).not.toBeNull();
+    expect(dialog).toHaveAccessibleName(title.textContent!);
+  });
+});

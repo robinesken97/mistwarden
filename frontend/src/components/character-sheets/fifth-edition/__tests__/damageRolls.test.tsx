@@ -68,6 +68,9 @@ describe("an attack's damage on the sheet", () => {
     const damage = screen.getByText('1d8 slashing').closest('[data-not-a-roll]') as HTMLElement;
     expect(damage).toHaveAttribute('data-not-a-roll');
     expect(damage.tagName).toBe('SPAN');
+    // No highlight under the pointer on damage that does not roll (the old row's hover:not-has rule).
+    expect(damage).toHaveClass('cursor-default');
+    expect(damage.className).not.toMatch(/(^|\s)hover:bg-/);
     // The attack rolls from its own chip; nothing that rolls holds the damage.
     expect(damage.closest('[data-roll]')).toBeNull();
     expect(screen.getByRole('button', { name: 'To hit +5' })).toHaveAttribute('data-roll', '1d20+5');

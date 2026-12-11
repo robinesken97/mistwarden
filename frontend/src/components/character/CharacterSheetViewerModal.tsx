@@ -263,7 +263,6 @@ export default function CharacterSheetViewerModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="character-sheet-viewer-title"
-        aria-describedby={sheetNamesItself ? 'character-sheet-viewer-owner' : undefined}
         className={sheetNamesItself ? `${SHEET_SHELL_DIALOG.replace('max-w-6xl', 'max-w-[1100px]')}` : SHEET_SHELL_DIALOG}
       >
         {sheetNamesItself ? (
@@ -272,10 +271,9 @@ export default function CharacterSheetViewerModal({
             title bar: the title is for a screen reader alone, the close button
             sits in a slim strip above the sheet, with the GM's banner or Roll
             mode beside it when there is one. Escape and the button close it. */}
-        <div hidden>
-          {/* Hidden, yet the dialog's name and description: the sheet's own heading shows the name. */}
+        <div className="sr-only">
           <h2 id="character-sheet-viewer-title">{character.name}</h2>
-          <p id="character-sheet-viewer-owner"><span>Player: {ownerName}</span> • <span>{gameSystemName(character.gameSystem)}</span></p>
+          <p><span>Player: {ownerName}</span> • <span>{gameSystemName(character.gameSystem)}</span></p>
         </div>
         {/* A strip of its own above the scrolling sheet, so the close button
             never lies over the sheet's boxes or the scrollbar. No rule or tint:

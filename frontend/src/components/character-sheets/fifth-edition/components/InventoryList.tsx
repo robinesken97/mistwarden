@@ -56,9 +56,10 @@ const Coins: React.FC<{ currency: Currency }> = ({ currency }) => (
 );
 
 /**
- * One item. Narrow (under 30 rem): symbol | name, its line and count | the
- * pills stacked | open. Wider: symbol | name and line | count | pills | open,
- * each column the same width in every row so their short separators line up.
+ * One item: symbol | name over its grey lines (the library's line, then
+ * "×qty · weight") | the status and action slots | open. Under 30 rem the two
+ * slots stack in one 96 px column, the status above the action. Every column
+ * has the same width in every row, so the short separators line up.
  */
 const ItemRow: React.FC<{ item: InventoryItem; linked: ItemSummary | null; campaignId?: string | null }> = ({ item, linked, campaignId }) => {
   const [open, setOpen] = useState(false);
@@ -77,21 +78,18 @@ const ItemRow: React.FC<{ item: InventoryItem; linked: ItemSummary | null; campa
 
   return (
     <li className="border-t border-ink/8">
-      <div className="grid min-h-16 grid-cols-[2.5rem_minmax(0,1fr)_1px_6rem_2.75rem] items-center gap-x-3 py-2 @min-[30rem]:grid-cols-[2.5rem_minmax(0,1fr)_1px_4.5rem_1px_9.5rem_2.75rem]">
-        <SymbolDisc {...symbol} className="col-start-1 row-span-2 row-start-1 size-10 @min-[30rem]:row-span-1" />
-        <span className="col-start-2 row-start-1 min-w-0">
+      {/* --chev: the open button's column, 32 px with a mouse, 44 px on a touch screen. */}
+      <div className="grid min-h-16 grid-cols-[2.5rem_minmax(0,1fr)_1px_6rem_var(--chev)] items-center gap-x-3 py-2 [--chev:2rem] pointer-coarse:[--chev:2.75rem] @min-[30rem]:grid-cols-[2.5rem_minmax(0,1fr)_1px_9.5rem_var(--chev)]">
+        <SymbolDisc {...symbol} className="size-10" />
+        <span className="min-w-0">
           <span className={cn(ROW_NAME, 'block', linked?.rarity && 'italic')}>{item.name}</span>
           {line && <span className={cn(ROW_META, 'block')}>{line}</span>}
+          <span className={cn(ROW_META, 'block', line && 'mt-1')}>×{quantity}{weight ? ` · ${weight}` : ''}</span>
         </span>
-        <span aria-hidden="true" className="col-start-3 row-start-1 hidden h-7 w-px justify-self-center bg-ink/15 @min-[30rem]:block" />
-        {/* Narrow: a second grey line under the name's; wider: a column of its own. */}
-        <span className="col-start-2 row-start-2 mt-1 self-start text-[12.5px] whitespace-nowrap text-ink-secondary tabular-nums @min-[30rem]:col-start-4 @min-[30rem]:row-start-1 @min-[30rem]:mt-0 @min-[30rem]:self-center @min-[30rem]:text-center">
-          ×{quantity}{weight ? ` · ${weight}` : <span className="hidden @min-[30rem]:inline"> · —</span>}
-        </span>
-        <span aria-hidden="true" className="col-start-3 row-span-2 row-start-1 h-7 w-px justify-self-center bg-ink/15 @min-[30rem]:col-start-5 @min-[30rem]:row-span-1" />
+        <span aria-hidden="true" className="h-7 w-px justify-self-center bg-ink/15" />
         {/* Two fixed slots, so statuses line up in one column and actions in the next: the status (84 px), the
             item's action (62 px). On a phone one 96 px column, the status above the action, an empty slot dropped. */}
-        <span data-item-slots className="col-start-4 row-span-2 row-start-1 grid grid-cols-1 gap-1.5 @min-[30rem]:col-start-6 @min-[30rem]:row-span-1 @min-[30rem]:grid-cols-[5.25rem_3.875rem]">
+        <span data-item-slots className="grid grid-cols-1 gap-1.5 @min-[30rem]:grid-cols-[5.25rem_3.875rem]">
           {/* One state: an attuned item is worn. */}
           {status ? <span className={cn(ROW_PILL, 'w-full')}><span className={CAP}>{status}</span></span> : <span aria-hidden="true" className="hidden @min-[30rem]:block" />}
           {/* shortcut: no item actions in slice 1, so the slot stays empty; slice 2a puts its 62 × 28 px button here. */}
@@ -103,7 +101,7 @@ const ItemRow: React.FC<{ item: InventoryItem; linked: ItemSummary | null; campa
             aria-expanded={open}
             aria-label={`Details of ${item.name}`}
             onClick={() => setOpen(!open)}
-            className={cn(ROW_EXPAND, 'col-start-5 row-span-2 row-start-1 @min-[30rem]:col-start-7 @min-[30rem]:row-span-1', open && 'bg-ink/10')}
+            className={cn(ROW_EXPAND, open && 'bg-ink/10')}
           >
             <ChevronDown className={cn('size-4 transition-transform', open && 'rotate-180')} aria-hidden="true" />
           </button>

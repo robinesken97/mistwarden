@@ -71,16 +71,36 @@ describe('the sheets\' hover-only marks', () => {
     expect(missing).toEqual([]);
   });
 
-  // The 5E sheet marks its rolls without hover: each is a button or chip
-  // drawn as one at all times, so it hides nothing a finger needs.
-  it('hide nothing on the 5E sheet: its rolls are buttons and chips, shown on every screen', async () => {
+  // The 5E sheet marks its rolls without hover: a dice mark drawn at all
+  // times beside each skill and save, and labelled chips for attacks and
+  // damage, so it hides nothing a finger needs.
+  it('show on the 5E sheet\'s skills, saves and attack chips, on every screen', async () => {
     const attack = { name: 'Spear', attackBonus: 4, damageRoll: '1d6+2', damageType: 'piercing', range: 20, properties: [], notes: '' };
     const { container } = render(<FifthEditionCharacterView character={fifthEditionCharacter({ attacks: [attack] })} onRoll={vi.fn()} />);
+    const diceMark = (root: Element) => root.querySelector('svg.lucide-dices');
+    const skills = [...container.querySelectorAll('[data-skill-row]')];
+    expect(skills.length).toBeGreaterThanOrEqual(18);
+    // The marks lie in each rollable row, none of them hidden (opacity-0, invisible) or shown on hover alone.
+    for (const row of skills) {
+      expect(diceMark(row)).not.toBeNull();
+      expect(diceMark(row)!.getAttribute('class')).not.toMatch(/\b(invisible|opacity-0)\b/);
+    }
+    const saves = screen.getAllByRole('button', { name: / Save [+-]\d+/ });
+    expect(saves).toHaveLength(6);
+    for (const save of saves) expect(diceMark(save)).not.toBeNull();
     expect(hiddenFromTouch(container)).toEqual([]);
     expect(container.querySelectorAll('[class*="opacity-0"]')).toHaveLength(0);
     expect(screen.getByRole('button', { name: 'To hit +4' })).toBeVisible();
+    expect(screen.getByTitle('Click to roll damage: 1d6+2')).toBeVisible();
     await userEvent.click(screen.getByRole('tab', { name: /^Spells/ }));
     expect(hiddenFromTouch(container)).toEqual([]);
+  });
+
+  // Without a table to roll at, the skill rows keep the mark's room, unseen, so the columns line up; the saves carry none.
+  it('leave the 5E sheet\'s marks out where it cannot roll', () => {
+    const { container } = render(<FifthEditionCharacterView character={fifthEditionCharacter()} />);
+    for (const row of container.querySelectorAll('[data-skill-row]')) expect(row.querySelector('svg.lucide-dices')!.getAttribute('class')).toContain('invisible');
+    expect(screen.queryAllByRole('button', { name: / Save / })).toHaveLength(0);
   });
 
   it('show on the Fantasy d20 sheet', () => {

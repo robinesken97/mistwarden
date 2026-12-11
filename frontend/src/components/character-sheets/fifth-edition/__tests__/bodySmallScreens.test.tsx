@@ -290,9 +290,11 @@ describe('the 5E sheet on a phone', () => {
     await viewOn('Spells');
     const tiles = above(screen.getByText('Spell Save DC'), ['grid']);
     expect(classes(tiles)).toContain('grid-cols-2');
-    followsItsContainer(tiles, '@min-[40rem]:grid-cols-4');
+    // Two tiles fill the row at every width: no four-column grid that would leave half of it empty.
+    expect(classes(tiles).some((c) => c.includes('grid-cols-4'))).toBe(false);
+    expect(tiles.children).toHaveLength(2);
     const row = screen.getByText('Shield').closest('li')!.firstElementChild!;
-    expect(classes(row)).toContain('grid-cols-[2.5rem_minmax(0,1fr)_2.75rem]');
+    expect(classes(row)).toContain('grid-cols-[2.5rem_minmax(0,1fr)_var(--chev)]');
     expect(classes(row).some((c) => c.startsWith('@min-[40rem]:grid-cols-['))).toBe(true);
   });
 
@@ -306,7 +308,9 @@ describe('the 5E sheet on a phone', () => {
     await viewOn();
     expect(classes(above(screen.getByText('PP'), ['grid']))).toContain('grid-cols-5');
     const count = screen.getByText(/^×1/);
-    expect(classes(count)).toEqual(expect.arrayContaining(['col-start-2', 'row-start-2', '@min-[30rem]:col-start-4', '@min-[30rem]:row-start-1']));
-    followsItsContainer(count.parentElement!, '@min-[30rem]:grid-cols-[2.5rem_minmax(0,1fr)_1px_4.5rem_1px_9.5rem_2.75rem]');
+    // A grey line under the name at every width, no column of its own.
+    expect(classes(count)).toEqual(expect.arrayContaining(['block', 'text-ink-secondary']));
+    expect(classes(count).some((c) => c.startsWith('@min-[30rem]:col-start'))).toBe(false);
+    followsItsContainer(count.parentElement!.parentElement!, '@min-[30rem]:grid-cols-[2.5rem_minmax(0,1fr)_1px_9.5rem_var(--chev)]');
   });
 });

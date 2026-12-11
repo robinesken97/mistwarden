@@ -24,6 +24,7 @@ import { horrorD100Character } from '../horror-d100/__tests__/sheetFixture';
 import fifthEditionEditorSource from '../fifth-edition/FifthEditionCharacterEditor.tsx?raw';
 import fantasyD20EditorSource from '../fantasy-d20/FantasyD20CharacterEditor.tsx?raw';
 import horrorD100EditorSource from '../horror-d100/HorrorD100CharacterEditor.tsx?raw';
+import viewerSource from '../../character/CharacterSheetViewerModal.tsx?raw';
 
 vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: undefined }) }));
 
@@ -41,9 +42,11 @@ describe('the 5E editor', () => {
 
 // The 5E sheet's header is no box: it sits on the page, in the padding of the
 // dialog or page around the sheet, so it adds none of its own.
-it("adds no padding of its own to the 5E sheet's header", () => {
+it("adds no padding of its own to the 5E sheet's header, and the dialog's content pads 12 px on a phone and 24 px from sm up", () => {
   const { container } = render(<FifthEditionCharacterView character={fifthEditionCharacter()} />);
   expect(classes(container.querySelector('[data-sheet-header]')).filter((c) => /^(sm:)?p[xy]?-/.test(c))).toEqual([]);
+  // The padding the sheet sits in is the viewer dialog's content area (read from its source: the dialog needs the whole app around it).
+  expect(viewerSource).toMatch(/data-sheet-shell="content" className=\{`flex-1 overflow-y-auto p-3 sm:p-6 /);
 });
 
 it("pads the 5E editor's body 12 px on a phone and 24 px from sm up", () => {

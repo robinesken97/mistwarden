@@ -28,13 +28,14 @@ describe('the inventory', () => {
     expect(screen.getByText('×1 · 7 lb')).toBeInTheDocument();
   });
 
-  it('shows the count and no weight for an item without one: a dash in its column, nothing on a phone', () => {
+  it('shows the count and no weight for an item without one, on a grey line under the name at every width', () => {
     render(<InventoryList inventory={[{ name: 'Rope' }]} />);
     const count = screen.getByText(/^×1/);
-    expect(count.textContent).toBe('×1 · —');
-    expect(count.textContent).not.toMatch(/lb/);
-    // The dash only where the count has a column of its own.
-    expect(count.querySelector('span')).toHaveClass('hidden', '@min-[30rem]:inline');
+    expect(count.textContent).toBe('×1');
+    expect(count.textContent).not.toMatch(/lb|—/);
+    // A second line of the name's cell, no column of its own.
+    expect(count.parentElement).toContainElement(screen.getByText('Rope'));
+    expect(count).toHaveClass('block');
   });
 
   it('groups the equipped items before the backpack, and marks them', () => {

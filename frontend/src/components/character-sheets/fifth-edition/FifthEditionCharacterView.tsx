@@ -53,6 +53,7 @@ import {
   SHEET_CHIP,
   CAP,
   EX,
+  EX_LIFTED,
   SHEET_LINE,
   SHEET_TILE,
   TILE_LABEL,
@@ -165,7 +166,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     const meta = [
       data.background,
       data.playerName ? `Player: ${data.playerName}` : null,
-      data.experiencePoints !== undefined ? `XP ${data.experiencePoints.toLocaleString()}${next !== null ? ` / ${next.toLocaleString()}` : ''}` : null,
+      data.experiencePoints !== undefined ? `XP ${data.experiencePoints.toLocaleString('en-US')}${next !== null ? ` / ${next.toLocaleString('en-US')}` : ''}` : null,
     ].filter(Boolean);
     const identity = [data.race, classLine(data), data.alignment].filter((part) => part && `${part}`.trim()).join(', ');
     // Shown as Yes while points are off, even if a count is kept from when they were on.
@@ -377,7 +378,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
         <h3 className={cn(TILE_LABEL, CAP, 'col-span-2 font-body font-normal')}>Death Saves</h3>
         {([['Successes', data.deathSaves.successes, 'border-success bg-success'], ['Failures', data.deathSaves.failures, 'border-danger bg-danger']] as const).map(([label, count, on]) => (
           <span key={label} className="flex items-center gap-1.5 text-[15px]">
-            <span className={cn(LINE_LABEL, EX, 'mr-1')}>{label}</span>
+            <span className={cn(LINE_LABEL, EX_LIFTED, 'mr-1')}>{label}</span>
             <span role="img" aria-label={`${count} of 3`} className="flex items-center gap-1.5">
               {[1, 2, 3].map((i) => <span key={i} data-death-save={i <= count ? 'marked' : 'empty'} className={cn(PIP, i <= count && on)} />)}
             </span>

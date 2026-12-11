@@ -42,6 +42,13 @@ describe('the 5E read-only header', () => {
     expect(edit).toHaveClass('text-ink');
     expect(textColour(top)).toBeUndefined();
   });
+
+  it('keeps the sheet accent where the colour belongs: section headings, labels, the root variables', () => {
+    const { container } = render(<FifthEditionCharacterView character={fifthEditionCharacter({ themeColor: '#2f7d4a' })} onEdit={vi.fn()} />);
+    expect((container.querySelector('[data-sheet-root]') as HTMLElement).style.getPropertyValue('--sheet-accent')).not.toBe('');
+    expect(container.querySelector('h3[class*="text-(--sheet-accent)"]')).not.toBeNull();
+    expect(container.querySelector('[role="tab"][aria-selected="true"]')).toHaveClass('border-(--sheet-accent)');
+  });
 });
 
 describe.each([

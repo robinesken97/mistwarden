@@ -106,8 +106,8 @@ const TAG = 'grid size-5 place-items-center rounded-full border border-ink/25 te
 function Tags({ spell }: { spell: Spell }) {
   return (
     <>
-      {spell.concentration && <span className={TAG} title="Concentration" aria-label="Concentration"><span className={CAP}>C</span></span>}
-      {spell.ritual && <span className={TAG} title="Ritual" aria-label="Ritual"><span className={CAP}>R</span></span>}
+      {spell.concentration && <span className={TAG} title="Concentration"><span aria-hidden="true" className={CAP}>C</span><span className="sr-only">Concentration</span></span>}
+      {spell.ritual && <span className={TAG} title="Ritual"><span aria-hidden="true" className={CAP}>R</span><span className="sr-only">Ritual</span></span>}
     </>
   );
 }
@@ -129,7 +129,7 @@ const SpellRow: React.FC<Row & { campaignId?: string | null }> = ({ spell, linke
   const hasTags = spell.ritual || spell.concentration;
   return (
     <li className="border-t border-ink/8">
-      <div className="grid min-h-16 grid-cols-[2.5rem_minmax(0,1fr)_2.75rem] items-center gap-x-3 py-2 @min-[40rem]:grid-cols-[2.5rem_minmax(0,1fr)_1px_5.25rem_3.25rem_2.75rem]">
+      <div className="grid min-h-16 grid-cols-[2.5rem_minmax(0,1fr)_var(--chev)] items-center gap-x-3 py-2 [--chev:2rem] pointer-coarse:[--chev:2.75rem] @min-[40rem]:grid-cols-[2.5rem_minmax(0,1fr)_1px_5.25rem_3.25rem_var(--chev)]">
         <SymbolDisc {...spellSymbol(linked?.school)} className="size-10" />
         <span className="min-w-0">
           <span className={cn(ROW_NAME, 'block italic', spell.level > 0 && !spell.prepared && 'text-ink-secondary')}>{spell.name}</span>
@@ -261,6 +261,10 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
   const shows = (row: Row) => filter === 'all'
     || (filter === 'ritual' ? row.spell.ritual : filter === 'concentration' ? row.spell.concentration : spellCost(row.linked?.castingTime)?.cost === filter);
   const prepared = spells.filter((spell) => spell.level > 0 && spell.prepared).length;
+  const tiles: Array<{ key: string; label: string; value: React.ReactNode; note: string | null }> = [
+    { key: 'dc', label: 'Spell Save DC', value: saveDC, note: character ? termsInBrief(fifthEditionSpellSaveDCBreakdown(character)) : null },
+    { key: 'attack', label: 'Spell Attack', value: attackBonus >= 0 ? `+${attackBonus}` : attackBonus, note: character ? termsInBrief(fifthEditionSpellAttackBreakdown(character)) : null },
+  ];
 
   return (
     <section>
@@ -268,17 +272,15 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
         <span>Spellcasting</span>
         <span className={SECTION_NOTE}>{[spellcasting.ability, `${prepared} prepared`].filter(Boolean).join(' · ')}</span>
       </h3>
-      <div className="mt-2.5 mb-3.5 grid grid-cols-2 gap-2 @min-[40rem]:grid-cols-4">
-        <div className={SHEET_TILE}>
-          <div data-tile-label className={TILE_LABEL}>Spell Save DC</div>
-          <div data-tile-value className={TILE_VALUE}>{saveDC}</div>
-          {character ? <div className={TILE_NOTE}>{termsInBrief(fifthEditionSpellSaveDCBreakdown(character))}</div> : null}
-        </div>
-        <div className={SHEET_TILE}>
-          <div data-tile-label className={TILE_LABEL}>Spell Attack</div>
-          <div data-tile-value className={TILE_VALUE}>{attackBonus >= 0 ? `+${attackBonus}` : attackBonus}</div>
-          {character ? <div className={TILE_NOTE}>{termsInBrief(fifthEditionSpellAttackBreakdown(character))}</div> : null}
-        </div>
+      {/* The tiles share the row: two equal columns while there are two; from three, four columns where there is room (more tiles later). */}
+      <div className={cn('mt-2.5 mb-3.5 grid grid-cols-2 gap-2', tiles.length > 2 && '@min-[40rem]:grid-cols-4')}>
+        {tiles.map(({ key, label, value, note }) => (
+          <div key={key} className={SHEET_TILE}>
+            <div data-tile-label className={TILE_LABEL}>{label}</div>
+            <div data-tile-value className={TILE_VALUE}>{value}</div>
+            {note ? <div className={TILE_NOTE}>{note}</div> : null}
+          </div>
+        ))}
       </div>
       <div role="group" aria-label="Filter spells" className={cn('grid grid-cols-3 gap-1 rounded-[10px] border border-ink/8 bg-ink/5 p-[3px]', filters.length > 3 ? '@min-[40rem]:grid-cols-6' : '')}>
         {filters.map(([value, label]) => (

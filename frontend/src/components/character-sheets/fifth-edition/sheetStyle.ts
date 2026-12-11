@@ -98,8 +98,8 @@ export const PIP_ON = 'bg-(--sheet-accent)';
 export const ROW_PILL = 'inline-flex min-h-7 items-center justify-center rounded-full border border-(--sheet-accent) bg-(--sheet-accent-bg) px-2.5 text-xs font-semibold text-ink whitespace-nowrap';
 /** A list row's short separator: 28 px, centred in its 1 px column. */
 export const ROW_SEPARATOR = 'hidden h-7 w-px justify-self-center bg-ink/15';
-/** A list row's expand button: 44 px. */
-export const ROW_EXPAND = 'grid size-11 place-items-center rounded-[10px] text-ink-secondary hover:bg-ink/10 focus-visible:outline-2 focus-visible:outline-(--sheet-accent)';
+/** A list row's expand button: 32 px with a mouse, 44 px on a touch screen (the row's `--chev` column is as wide). */
+export const ROW_EXPAND = 'grid size-8 pointer-coarse:size-11 place-items-center rounded-[10px] text-ink-secondary hover:bg-ink/10 focus-visible:outline-2 focus-visible:outline-(--sheet-accent)';
 /** A list row's name over its grey meta line, 6 px apart. */
 export const ROW_NAME = 'text-[15px] leading-tight font-semibold text-ink wrap-break-word';
 export const ROW_META = 'mt-1.5 text-[12.5px] leading-snug text-ink-secondary wrap-break-word';
@@ -113,3 +113,10 @@ export const CAP = '[text-box:trim-both_cap_alphabetic]';
 
 /** Words or figures beside round pips or gems: trimmed to the x-height band, whose middle the pips share. */
 export const EX = '[text-box:trim-both_ex_alphabetic]';
+
+/**
+ * EX for words beside pips where Safari 17 (no text-box) sits them about 2 px
+ * low: lifted 2 px there. Measured on the iPad 6's engine class with
+ * text-box off (death-save labels 2 px, feature notes 2.5 to 3.5 px low).
+ */
+export const EX_LIFTED = `${EX} not-supports-[text-box:trim-both_ex_alphabetic]:relative not-supports-[text-box:trim-both_ex_alphabetic]:-top-0.5`;

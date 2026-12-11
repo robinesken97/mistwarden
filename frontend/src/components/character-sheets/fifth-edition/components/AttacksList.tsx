@@ -52,7 +52,7 @@ const DamageChip: React.FC<{ label: string; roll: string; purpose: string; onRol
       <span className={CAP}>{label} <span className="tabular-nums">{roll}</span></span>
     </button>
   ) : (
-    <span className={cn(SHEET_CHIP, 'cursor-default hover:bg-transparent')} onClick={() => onRoll(roll, purpose)} {...notARoll(problem)}>
+    <span className={cn(SHEET_CHIP.replace('hover:bg-(--sheet-accent-bg) ', ''), 'cursor-default')} onClick={() => onRoll(roll, purpose)} {...notARoll(problem)}>
       <span className={CAP}>{label} <span>{roll}</span></span>
     </span>
   );
