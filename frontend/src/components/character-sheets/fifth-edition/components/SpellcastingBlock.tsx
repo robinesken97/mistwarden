@@ -22,7 +22,7 @@ import { SpellDetails } from '@/components/campaign/SpellLibrary';
 import { cn } from '@/utils/cn';
 import { PlaceSpellArea } from './PlaceSpellArea';
 import { LibraryChangedNotice, useLinkedSpells } from './LibraryLink';
-import { PIP, PIP_ON, ROW_EXPAND, ROW_META, ROW_NAME, ROW_PILL, SECTION_HEADING, SECTION_NOTE, SHEET_TILE, TILE_LABEL, TILE_NOTE, TILE_VALUE } from '../sheetStyle';
+import { CAP, EX, ROW_EXPAND, ROW_META, ROW_NAME, ROW_PILL, SECTION_HEADING, SECTION_NOTE, SHEET_TILE, TILE_LABEL, TILE_NOTE, TILE_VALUE } from '../sheetStyle';
 import type {
   FifthEditionSpellcasting as Spellcasting,
   FifthEditionSpell as Spell,
@@ -106,8 +106,8 @@ const TAG = 'grid size-5 place-items-center rounded-full border border-ink/25 te
 function Tags({ spell }: { spell: Spell }) {
   return (
     <>
-      {spell.concentration && <span className={TAG} title="Concentration" aria-label="Concentration">C</span>}
-      {spell.ritual && <span className={TAG} title="Ritual" aria-label="Ritual">R</span>}
+      {spell.concentration && <span className={TAG} title="Concentration" aria-label="Concentration"><span className={CAP}>C</span></span>}
+      {spell.ritual && <span className={TAG} title="Ritual" aria-label="Ritual"><span className={CAP}>R</span></span>}
     </>
   );
 }
@@ -115,7 +115,7 @@ function Tags({ spell }: { spell: Spell }) {
 function CostPill({ linked }: { linked: SpellSummary | null }) {
   const cost = spellCost(linked?.castingTime);
   if (!cost) return null;
-  return <span className={cn(ROW_PILL, 'w-19 bg-transparent px-1 text-(--sheet-accent)', cost.cost === 'reaction' && 'border-success-ink text-success-ink', cost.cost === 'bonus' && 'border-warning-ink text-warning-ink')}>{cost.label}</span>;
+  return <span className={cn(ROW_PILL, 'w-19 bg-transparent px-1 text-(--sheet-accent)', cost.cost === 'reaction' && 'border-success-ink text-success-ink', cost.cost === 'bonus' && 'border-warning-ink text-warning-ink')}><span className={CAP}>{cost.label}</span></span>;
 }
 
 const SpellRow: React.FC<Row & { campaignId?: string | null }> = ({ spell, linked, campaignId }) => {
@@ -157,23 +157,81 @@ const SpellRow: React.FC<Row & { campaignId?: string | null }> = ({ spell, linke
           {linked && libraryChanged(spell, linked) && <LibraryChangedNotice name={spell.name} />}
           {linked && <div className="-mx-3.5 -mb-3"><SpellDetails campaignId={campaignId ?? null} spell={linked} /></div>}
           {!spell.description && !linked && <p className="text-ink-muted">No description.</p>}
-          <PlaceSpellArea name={spell.name} spellId={spell.librarySpellId} />
+          <PlaceSpellArea name={spell.name} spellId={spell.librarySpellId} resolved={linked} />
         </div>
       )}
     </li>
   );
 };
 
+/** A slot: a diamond, filled in the accent while it is left, an outline once used. */
+export function SlotGem({ left, slotMark = false }: { left: boolean; slotMark?: boolean }) {
+  return (
+    <svg viewBox="0 0 14 16" aria-hidden="true" data-slot={slotMark ? (left ? 'left' : 'used') : undefined}
+      className={cn('h-4 w-3.5 shrink-0', left ? 'fill-(--sheet-accent) stroke-(--sheet-accent)' : 'fill-none stroke-ink/40')}>
+      <path d="M7 1.5 12.5 8 7 14.5 1.5 8Z" strokeWidth="1.5" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+/** One gem per slot up to the most a sheet saves; a total above that, stored before the limit, as a count alone. */
+const gems = (total: number, left: number, slotMark = false) =>
+  total <= SPELL_SLOTS_MAX ? Array.from({ length: total }, (_, i) => <SlotGem key={i} left={i < left} slotMark={slotMark} />) : null;
+
 function Slots({ slot }: { slot: SpellSlot }) {
   const { total, left } = slotCount(slot);
   return (
-    <span className="inline-flex flex-wrap items-center justify-end gap-1.5">
-      {/* One pip per slot up to the most a sheet saves; a total above that, stored before the limit, as a count alone. */}
-      {total <= SPELL_SLOTS_MAX && Array.from({ length: total }, (_, i) => (
-        <span key={i} data-slot aria-hidden="true" className={cn(PIP, 'size-3.5', i < left && PIP_ON)} />
-      ))}
-      <span className="ml-1 text-[12.5px] font-normal tracking-normal text-ink-secondary normal-case tabular-nums">{left} of {total} left</span>
+    <span className="inline-flex flex-wrap items-center justify-end gap-1">
+      {gems(total, left, true)}
+      <span className={cn(EX, 'ml-1.5 text-[12.5px] font-normal tracking-normal text-ink-secondary normal-case tabular-nums')}>{left} of {total} left</span>
     </span>
+  );
+}
+
+/** The slot levels a sheet holds, lowest first, each with its count. */
+function slotLevels(spellcasting: Spellcasting) {
+  return Object.entries(spellcasting.slots ?? {}).flatMap(([level, stored]) => {
+    const slot = readSlot(stored);
+    return slot && slot.total > 0 ? [{ level: Number(level), ...slotCount(slot) }] : [];
+  }).sort((a, b) => a.level - b.level);
+}
+
+/** A slot level's gem: its digit in a diamond, filled in the accent while a slot of it is left, an outline once none is. */
+function LevelGem({ level, left }: { level: number; left: boolean }) {
+  return (
+    <svg viewBox="0 0 19 22" aria-hidden="true" className="h-5.5 w-4.75 shrink-0">
+      <path d="M9.5 1.5 17.5 11 9.5 20.5 1.5 11Z" strokeWidth="1.5" strokeLinejoin="round"
+        className={left ? 'fill-(--sheet-accent) stroke-(--sheet-accent)' : 'fill-none stroke-ink/40'} />
+      <text x="9.5" y="11" textAnchor="middle" dominantBaseline="central" fontSize="10" fontWeight="700"
+        className={left ? 'fill-(--sheet-on-fill)' : 'fill-ink-secondary'}>{level}</text>
+    </svg>
+  );
+}
+
+/**
+ * The slots left at a glance, on either tab: per level its gem and
+ * "left/total", on one line at every width for all nine levels. Beside the
+ * tabs from 46 rem (the label too from 62.5 rem); on a phone a row of its own
+ * under them, each level's count under its gem. Display only.
+ */
+export function SpellSlotStrip({ spellcasting }: { spellcasting: Spellcasting }) {
+  const levels = slotLevels(spellcasting);
+  if (levels.length === 0) return null;
+  return (
+    <div data-slot-strip className="py-2.5 @min-[46rem]:flex @min-[46rem]:items-center @min-[46rem]:border-b @min-[46rem]:border-ink/10 @min-[46rem]:py-0 @min-[46rem]:pl-4">
+      <div className="flex flex-nowrap items-center justify-between gap-1 @min-[46rem]:justify-end @min-[46rem]:gap-2.5">
+        <span className={cn(TILE_LABEL, CAP, 'mr-1.5 hidden @min-[62.5rem]:block')}>Spell slots</span>
+        {levels.map((slot) => (
+          <span key={slot.level} role="img" aria-label={`Level ${slot.level} slots: ${slot.left} of ${slot.total} left`}
+            className="flex flex-col items-center gap-1 @min-[46rem]:flex-row">
+            <LevelGem level={slot.level} left={slot.left > 0} />
+            <span className={cn(EX, 'text-[13px] whitespace-nowrap tabular-nums')}>
+              <b className="font-semibold text-ink">{slot.left}</b><span className="text-ink-secondary">/{slot.total}</span>
+            </span>
+          </span>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -229,10 +287,10 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
             type="button"
             aria-pressed={filter === value}
             onClick={() => setFilter(value)}
-            className={cn('min-h-8.5 rounded-[7px] px-1 text-[13px] pointer-coarse:min-h-11 focus-visible:outline-2 focus-visible:outline-(--sheet-accent)',
+            className={cn('inline-flex min-h-8.5 items-center justify-center rounded-[7px] px-1 text-[13px] pointer-coarse:min-h-11 focus-visible:outline-2 focus-visible:outline-(--sheet-accent)',
               filter === value ? 'bg-(--sheet-fill) font-semibold text-(--sheet-on-fill)' : 'font-medium text-ink-secondary hover:bg-ink/10')}
           >
-            {label}
+            <span className={CAP}>{label}</span>
           </button>
         ))}
       </div>

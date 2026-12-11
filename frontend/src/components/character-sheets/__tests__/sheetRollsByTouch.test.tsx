@@ -166,7 +166,7 @@ describe('away from the stats', () => {
   it('a sheet that cannot roll opens nothing', () => {
     render(<FifthEditionCharacterView character={fifthEditionCharacter()} />);
 
-    contact('touch', 1).down(screen.getByText('Dexterity'), at(40, 20));
+    contact('touch', 1).down(screen.getByRole('group', { name: /^Dexterity Save/ }), at(40, 20));
     wait(1000);
 
     expect(menu()).toBeNull();

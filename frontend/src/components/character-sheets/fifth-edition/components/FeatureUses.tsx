@@ -30,7 +30,7 @@ export function FeatureUsesTracker({ name, uses, onSet }: { name: string; uses: 
     return (
       <div className="flex min-h-6 flex-wrap items-center gap-1.5">
         {pips.map((spent, i) => <Pip key={i} spent={spent} small />)}
-        <span className="ml-1 whitespace-nowrap text-sm text-ink-secondary">{note}</span>
+        <span className="ml-1 whitespace-nowrap text-sm text-ink-secondary [text-box:trim-both_ex_alphabetic]">{note}</span>
       </div>
     );
   }
@@ -60,7 +60,8 @@ export function FeatureUsesTracker({ name, uses, onSet }: { name: string; uses: 
         </div>
       )}
       {/* One width for every feature's note, so sibling rows' pips end on one line: "99/99 · short rest" from sm up; a phone shows at most "5/5 · short rest" (more uses take the stepper). */}
-      <span className={cn('ml-1 inline-block w-24 shrink-0 sm:w-[7.25rem] whitespace-nowrap text-sm tabular-nums text-ink-secondary', compact && 'max-sm:ml-2')}>
+      {/* Words beside the round marks: centred on the x-height band, as the marks are. */}
+      <span className={cn('ml-1 inline-block w-24 shrink-0 sm:w-[7.25rem] whitespace-nowrap text-sm tabular-nums text-ink-secondary [text-box:trim-both_ex_alphabetic]', compact && 'max-sm:ml-2')}>
         {compact ? <><span className="sm:hidden">{RECHARGE[uses.recharge]}</span><span className="max-sm:hidden">{note}</span></> : note}
       </span>
     </div>

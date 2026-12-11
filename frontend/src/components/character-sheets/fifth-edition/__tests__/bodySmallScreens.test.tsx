@@ -239,10 +239,11 @@ describe('the 5E sheet on a phone', () => {
   it('puts each save under its ability, three abilities to a row and six once their box has room', async () => {
     await viewOn();
     const column = screen.getByText('STR').closest('.flex-col.gap-2\\.5')!;
-    expect(column).toContainElement(screen.getByText('Strength'));
+    const save = screen.getByRole('group', { name: /^Strength Save/ });
+    expect(column).toContainElement(save);
     expect(classes(column.parentElement)).toEqual(expect.arrayContaining(['grid', 'grid-cols-3']));
     followsItsContainer(column.parentElement!, '@min-[34rem]:grid-cols-6');
-    expect(classes(screen.getByText('Strength').closest('div.min-h-9'))).toContain('pointer-coarse:min-h-11');
+    expect(classes(save)).toContain('pointer-coarse:min-h-11');
   });
 
   it('writes the attacks as prose, which wraps, its rolls as chips that wrap under it', async () => {
@@ -261,6 +262,15 @@ describe('the 5E sheet on a phone', () => {
     expect(classes(hp)).toEqual(expect.arrayContaining(['order-first', 'col-span-6', '@min-[45rem]:col-span-2']));
     const spans = ['Armor Class', 'Speed', 'Initiative', 'Proficiency', 'Hit Dice'].map((label) => classes(screen.getByText(label).closest('div.min-h-24, button.min-h-24')).find((c) => /^col-span-\d$/.test(c)));
     expect(spans).toEqual(['col-span-2', 'col-span-2', 'col-span-2', 'col-span-3', 'col-span-3']);
+  });
+
+  it('puts the death saves label on a line of its own on a phone, the two counts side by side under it, one centred row once there is room', async () => {
+    await viewOn();
+    const label = screen.getByRole('heading', { name: 'Death Saves' });
+    const row = label.parentElement!;
+    expect(classes(row)).toEqual(expect.arrayContaining(['grid', 'grid-cols-2', 'min-h-11', 'justify-items-center']));
+    expect(classes(label)).toContain('col-span-2');
+    followsItsContainer(row, '@min-[34rem]:flex');
   });
 
   it('keeps every container query off the root, which holds the fixed roll menu', async () => {
@@ -297,6 +307,6 @@ describe('the 5E sheet on a phone', () => {
     expect(classes(above(screen.getByText('PP'), ['grid']))).toContain('grid-cols-5');
     const count = screen.getByText(/^×1/);
     expect(classes(count)).toEqual(expect.arrayContaining(['col-start-2', 'row-start-2', '@min-[30rem]:col-start-4', '@min-[30rem]:row-start-1']));
-    followsItsContainer(count.parentElement!, '@min-[30rem]:grid-cols-[2.5rem_minmax(0,1fr)_1px_4.5rem_1px_5.5rem_2.75rem]');
+    followsItsContainer(count.parentElement!, '@min-[30rem]:grid-cols-[2.5rem_minmax(0,1fr)_1px_4.5rem_1px_9.5rem_2.75rem]');
   });
 });

@@ -15,7 +15,7 @@ import { diceExpressionProblem } from '@/utils/diceExpression';
 import { attackPurpose, damagePurpose } from '@/utils/rollPurposes';
 import { cn } from '@/utils/cn';
 import { notARoll, rollTarget, sheetRoll } from '../../useSheetRolls';
-import { ENTRY_NAME, SECTION_HEADING, SHEET_CHIP, SHEET_LINE } from '../sheetStyle';
+import { ENTRY_NAME, SECTION_HEADING, SHEET_CHIP, SHEET_LINE, CAP } from '../sheetStyle';
 
 type Attack = FifthEditionAttack;
 
@@ -49,11 +49,11 @@ const DamageChip: React.FC<{ label: string; roll: string; purpose: string; onRol
   const problem = diceExpressionProblem(roll);
   return problem === null ? (
     <button type="button" className={SHEET_CHIP} onClick={() => onRoll(roll, purpose)} title={label === 'Damage' ? `Click to roll damage: ${roll}` : `Click to roll ${label}: ${roll}`} {...sheetRoll}>
-      {label} <span className="tabular-nums">{roll}</span>
+      <span className={CAP}>{label} <span className="tabular-nums">{roll}</span></span>
     </button>
   ) : (
     <span className={cn(SHEET_CHIP, 'cursor-default hover:bg-transparent')} onClick={() => onRoll(roll, purpose)} {...notARoll(problem)}>
-      {label} <span>{roll}</span>
+      <span className={CAP}>{label} <span>{roll}</span></span>
     </span>
   );
 };
@@ -82,7 +82,7 @@ const AttackEntry: React.FC<{ attack: Attack; onRollAttack?: AttacksListProps['o
               onClick={() => onRollAttack(expression, purpose)}
               {...rollTarget(expression, purpose, 'FIFTH_EDITION')}
             >
-              To hit <span className="tabular-nums">{formatBonus(attack.attackBonus)}</span>
+              <span className={CAP}>To hit <span className="tabular-nums">{formatBonus(attack.attackBonus)}</span></span>
             </button>
           )}
           {onRollDamage && attack.damageRoll && <DamageChip label="Damage" roll={attack.damageRoll} purpose={damagePurpose(attack.name)} onRoll={onRollDamage} />}

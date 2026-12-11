@@ -34,8 +34,8 @@ export function RollModeControl({ mode, onChange, gameSystem, className = '', sh
   const labels = getModeLabels(gameSystem);
 
   return (
-    <div role="group" aria-labelledby={labelId} className={`flex flex-wrap items-center gap-x-2 gap-y-1 ${className}`}>
-      <span id={labelId} className={sheet ? 'sr-only' : 'text-xs text-warm-gray'}>Roll mode</span>
+    <div role="group" aria-labelledby={sheet ? undefined : labelId} aria-label={sheet ? 'Roll mode' : undefined} className={`flex flex-wrap items-center gap-x-2 gap-y-1 ${className}`}>
+      {!sheet && <span id={labelId} className="text-xs text-warm-gray">Roll mode</span>}
       <div className={sheet ? 'grid w-full grid-cols-3 gap-0.5 rounded-[10px] border border-ink/8 bg-ink/5 p-[3px]' : `inline-grid grid-flow-col auto-cols-fr ${SEGMENT_TRACK}`}>
         {ROLL_MODES.map((option) => {
           const pressed = option === mode;
@@ -48,7 +48,8 @@ export function RollModeControl({ mode, onChange, gameSystem, className = '', sh
               onClick={() => onChange(option)}
               className={`${sheet ? SHEET_SEGMENT : SEGMENT_BUTTON} ${look}`}
             >
-              {labels[option]}
+              {/* Trimmed to the cap height, so the label sits centred whatever the font (as CheckChip's). */}
+              {sheet ? <span className="[text-box:trim-both_cap_alphabetic]">{labels[option]}</span> : labels[option]}
             </button>
           );
         })}

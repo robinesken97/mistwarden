@@ -10,15 +10,17 @@ import { useContext } from 'react';
 import { Target } from 'lucide-react';
 import { useCampaignSpellsQuery } from '@/hooks/queries';
 import { SpellAreaCampaign, requestSpellArea, resolveSpellByName, spellAoE, withFallbackArea } from '@/utils/spells';
+import type { SpellSummary } from '@/types/spells';
 
-export function PlaceSpellArea({ name, spellId }: { name: string; spellId?: string }) {
+/** `resolved`: the linked spell the sheet read by id, for one the campaign's list leaves out. */
+export function PlaceSpellArea({ name, spellId, resolved }: { name: string; spellId?: string; resolved?: SpellSummary | null }) {
   const campaignId = useContext(SpellAreaCampaign);
-  return campaignId ? <PlaceSpellAreaIn campaignId={campaignId} name={name} spellId={spellId} /> : null;
+  return campaignId ? <PlaceSpellAreaIn campaignId={campaignId} name={name} spellId={spellId} resolved={resolved} /> : null;
 }
 
-function PlaceSpellAreaIn({ campaignId, name, spellId }: { campaignId: string; name: string; spellId?: string }) {
+function PlaceSpellAreaIn({ campaignId, name, spellId, resolved }: { campaignId: string; name: string; spellId?: string; resolved?: SpellSummary | null }) {
   const spells = useCampaignSpellsQuery(campaignId);
-  const linked = spellId ? spells.data?.find((s) => s.id === spellId) : undefined;
+  const linked = spellId ? spells.data?.find((s) => s.id === spellId) ?? resolved ?? undefined : undefined;
   const spell = !spells.data ? null : linked ? withFallbackArea(linked, spells.data) : resolveSpellByName(spells.data, name);
   const aoe = spell ? spellAoE(spell) : null;
   if (!aoe) return null;

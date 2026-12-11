@@ -16,17 +16,17 @@ describe('the Overview', () => {
     render(<FifthEditionCharacterView character={fifthEditionCharacter({ savingThrows: reversed(FIFTH_EDITION_SHEET.savingThrows) })} />);
     const abilities = screen.getAllByText(/^(STR|DEX|CON|INT|WIS|CHA)$/).map((label) => label.textContent);
     expect(abilities).toEqual(['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA']);
-    const saves = screen.getAllByText(/^(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma)$/).map((name) => name.textContent);
+    const saves = screen.getAllByRole('group', { name: / Save / }).map((pill) => pill.getAttribute('aria-label')!.split(' ')[0]);
     expect(saves).toEqual(['Strength', 'Dexterity', 'Constitution', 'Intelligence', 'Wisdom', 'Charisma']);
     // The save sits in its ability's column.
-    expect(screen.getByText('DEX').closest('.flex-col.gap-2\\.5')).toContainElement(screen.getByText('Dexterity'));
+    expect(screen.getByText('DEX').closest('.flex-col.gap-2\\.5')).toContainElement(screen.getByRole('group', { name: /^Dexterity Save/ }));
   });
 
   it('rolls a saving throw from its pill, by click or by Enter', async () => {
     const onRoll = vi.fn();
     render(<FifthEditionCharacterView character={fifthEditionCharacter()} onRoll={onRoll} />);
     const pills = screen.getAllByRole('button', { name: /^(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) Save [+-]\d/ });
-    expect(pills.map((pill) => pill.textContent!.split(' ')[0].replace('Save', ''))).toEqual(['Strength', 'Dexterity', 'Constitution', 'Intelligence', 'Wisdom', 'Charisma']);
+    expect(pills.map((pill) => pill.getAttribute('aria-label')!.split(' ')[0])).toEqual(['Strength', 'Dexterity', 'Constitution', 'Intelligence', 'Wisdom', 'Charisma']);
     await userEvent.click(pills[0]);
     expect(onRoll).toHaveBeenLastCalledWith(expect.stringMatching(/^1d20[+-]\d+$/), 'Strength Save');
     pills[1].focus();

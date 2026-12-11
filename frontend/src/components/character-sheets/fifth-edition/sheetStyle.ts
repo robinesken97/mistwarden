@@ -95,7 +95,7 @@ export const LINE_LABEL = 'font-semibold text-(--sheet-accent)';
 export const PIP = 'inline-block size-3 shrink-0 rounded-full border-[1.5px] border-(--sheet-accent)';
 export const PIP_ON = 'bg-(--sheet-accent)';
 /** A display pill on a list row (Attuned, Equipped, Action). */
-export const ROW_PILL = 'inline-flex min-h-6 items-center justify-center rounded-full border border-(--sheet-accent) bg-(--sheet-accent-bg) px-2.5 text-xs font-semibold text-ink whitespace-nowrap';
+export const ROW_PILL = 'inline-flex min-h-7 items-center justify-center rounded-full border border-(--sheet-accent) bg-(--sheet-accent-bg) px-2.5 text-xs font-semibold text-ink whitespace-nowrap';
 /** A list row's short separator: 28 px, centred in its 1 px column. */
 export const ROW_SEPARATOR = 'hidden h-7 w-px justify-self-center bg-ink/15';
 /** A list row's expand button: 44 px. */
@@ -103,3 +103,13 @@ export const ROW_EXPAND = 'grid size-11 place-items-center rounded-[10px] text-i
 /** A list row's name over its grey meta line, 6 px apart. */
 export const ROW_NAME = 'text-[15px] leading-tight font-semibold text-ink wrap-break-word';
 export const ROW_META = 'mt-1.5 text-[12.5px] leading-snug text-ink-secondary wrap-break-word';
+
+/**
+ * Text set beside an icon, dot or pip, or a button's label: trimmed to its cap
+ * height (text-box), so flex centring centres the capitals whatever the font's
+ * ascent. Safari 17 has no text-box and centres the line box, a pixel off at most.
+ */
+export const CAP = '[text-box:trim-both_cap_alphabetic]';
+
+/** Words or figures beside round pips or gems: trimmed to the x-height band, whose middle the pips share. */
+export const EX = '[text-box:trim-both_ex_alphabetic]';

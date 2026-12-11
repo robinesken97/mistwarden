@@ -182,9 +182,30 @@ describe("the 5E sheet's two tabs", () => {
     for (const old of [/Combat/, /Inventory/, /Features/, /Biography/]) expect(screen.queryByRole('tab', { name: old })).toBeNull();
   });
 
-  it('count the spells and the slots left on the Spells tab', () => {
+  it('count the spells on the Spells tab, and show the slots left in a strip of their own on either tab', () => {
     render(<FifthEditionCharacterView character={caster()} />);
-    expect(screen.getByRole('tab', { name: /^Spells/ })).toHaveTextContent('Spells2 · slots 3/6');
+    expect(screen.getByRole('tab', { name: /^Spells/ })).toHaveTextContent(/^Spells2$/);
+    const strip = document.querySelector('[data-slot-strip]')!;
+    expect(strip).toHaveTextContent('Spell slots');
+    const first = screen.getByRole('img', { name: 'Level 1 slots: 3 of 4 left' });
+    expect(first).toHaveTextContent('13/4');
+    expect(first.querySelector('b')).toHaveTextContent('3');
+    // The gem is filled while a slot of its level is left, an outline once none is.
+    const gem = (name: string) => screen.getByRole('img', { name }).querySelector('path')!.getAttribute('class');
+    expect(gem('Level 1 slots: 3 of 4 left')).toContain('fill-(--sheet-accent)');
+    expect(gem('Level 2 slots: 0 of 2 left')).toContain('fill-none');
+    fireEvent.click(screen.getByRole('tab', { name: /^Spells/ }));
+    expect(document.querySelector('[data-slot-strip]')).not.toBeNull();
+  });
+
+  it('keep the strip on one line: beside the tabs once the sheet has room, its label only where it is wide, a row under them on a phone', () => {
+    render(<FifthEditionCharacterView character={caster()} />);
+    const strip = document.querySelector('[data-slot-strip]')!;
+    expect(strip.parentElement!.className).toContain('@min-[46rem]:grid-cols-[minmax(0,1fr)_auto]');
+    expect(strip.firstElementChild!.className.split(' ')).toEqual(expect.arrayContaining(['flex', 'flex-nowrap', 'justify-between', '@min-[46rem]:justify-end']));
+    expect(screen.getByText('Spell slots').className).toContain('hidden @min-[62.5rem]:block');
+    // On a phone each level's count sits under its gem.
+    expect(screen.getByRole('img', { name: /^Level 1/ }).className.split(' ')).toEqual(expect.arrayContaining(['flex-col', '@min-[46rem]:flex-row']));
   });
 
   it('leave the count off for a character who casts nothing', () => {
@@ -196,8 +217,17 @@ describe("the 5E sheet's two tabs", () => {
 
   it('put the skills, inventory, actions, features and senses on the Overview', () => {
     render(<FifthEditionCharacterView character={caster()} />);
-    for (const heading of ['All Skills', 'Inventory', 'Actions', 'Features & Traits', 'Proficiencies & Senses', 'Death Saves']) {
+    for (const heading of ['All Skills', 'Inventory', 'Actions', 'Features & Traits', 'Proficiencies & Senses']) {
       expect(screen.getByRole('heading', { name: new RegExp(`^${heading}`) })).toBeInTheDocument();
     }
+  });
+
+  it('keep the death saves above them, shown on either tab', () => {
+    render(<FifthEditionCharacterView character={caster()} />);
+    const saves = screen.getByRole('heading', { name: 'Death Saves' });
+    expect(saves.compareDocumentPosition(screen.getByRole('tablist')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: /^Spells/ }));
+    expect(screen.getByRole('heading', { name: 'Death Saves' })).toBeInTheDocument();
+    expect(screen.getAllByRole('img', { name: /of 3$/ })).toHaveLength(2);
   });
 });

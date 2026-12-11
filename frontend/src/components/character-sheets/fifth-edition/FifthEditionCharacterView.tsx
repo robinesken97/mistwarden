@@ -20,7 +20,7 @@ import type { FifthEditionCharacterData } from '../../../types/game-systems';
 import { SkillsList, SKILL_NAMES } from './components/SkillsList';
 import { AttacksList } from './components/AttacksList';
 import { InventoryList } from './components/InventoryList';
-import { SpellcastingBlock, spellCounts } from './components/SpellcastingBlock';
+import { SpellcastingBlock, SpellSlotStrip, spellCounts } from './components/SpellcastingBlock';
 import { FeatureUsesTracker } from './components/FeatureUses';
 import type { RestKind } from '@/utils/featureUses';
 import {
@@ -51,6 +51,8 @@ import {
   PIP,
   SECTION_HEADING,
   SHEET_CHIP,
+  CAP,
+  EX,
   SHEET_LINE,
   SHEET_TILE,
   TILE_LABEL,
@@ -172,17 +174,17 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     const buttons = [
       onLevelUp && (
         <button key="level" type="button" onClick={onLevelUp} disabled={levelUpDisabled}
-          aria-describedby={levelUpDisabled && levelUpHint ? 'level-up-approval-hint' : undefined} className={SHEET_CHIP}>Level up</button>
+          aria-describedby={levelUpDisabled && levelUpHint ? 'level-up-approval-hint' : undefined} className={SHEET_CHIP}><span className={CAP}>Level up</span></button>
       ),
-      onRest && <button key="short" type="button" onClick={() => onRest('short')} className={SHEET_CHIP}>Short rest</button>,
-      onRest && <button key="long" type="button" onClick={() => onRest('long')} className={SHEET_CHIP}>Long rest</button>,
+      onRest && <button key="short" type="button" onClick={() => onRest('short')} className={SHEET_CHIP}><span className={CAP}>Short rest</span></button>,
+      onRest && <button key="long" type="button" onClick={() => onRest('long')} className={SHEET_CHIP}><span className={CAP}>Long rest</span></button>,
       // A new tab, so a player at the table stays in the campaign.
       printable && (
         <a key="print" href={`/characters/${character.id}/print`} target="_blank" rel="noopener" className={SHEET_CHIP}
-          aria-label="Print / PDF" title="Print the sheet or the spellbook, or save them as a PDF">Print</a>
+          aria-label="Print / PDF" title="Print the sheet or the spellbook, or save them as a PDF"><span className={CAP}>Print</span></a>
       ),
-      onEdit && <button key="edit" type="button" onClick={onEdit} className={SHEET_CHIP} title="Edit character">Edit</button>,
-      <button key="notes" type="button" onClick={() => setNotesOpen(!notesOpen)} aria-expanded={notesOpen} aria-controls={notesId} className={cn(SHEET_CHIP, notesOpen && 'border-(--sheet-accent) bg-(--sheet-accent-bg)')}>Notes</button>,
+      onEdit && <button key="edit" type="button" onClick={onEdit} className={SHEET_CHIP} title="Edit character"><span className={CAP}>Edit</span></button>,
+      <button key="notes" type="button" onClick={() => setNotesOpen(!notesOpen)} aria-expanded={notesOpen} aria-controls={notesId} className={cn(SHEET_CHIP, notesOpen && 'border-(--sheet-accent) bg-(--sheet-accent-bg)')}><span className={CAP}>Notes</span></button>,
     ].filter(Boolean);
 
     return (
@@ -215,7 +217,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
                     </button>
                   </>
                 ) : onUseInspiration && inspiration > 0 && (
-                  <button type="button" className={SMALL_BUTTON} onClick={onUseInspiration}>Use</button>
+                  <button type="button" className={SMALL_BUTTON} onClick={onUseInspiration}><span className={CAP}>Use</span></button>
                 )}
                 {undoable && (
                   <button type="button" onClick={onUndoLevelUp} className="touch-target ml-1 text-[13px] text-ink-secondary underline-offset-2 hover:text-ink hover:underline">
@@ -350,7 +352,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
                         <li key={p.index} className="flex min-h-11 items-center justify-between gap-2 px-2 text-sm text-ink">
                           <span className="min-w-0 wrap-break-word"><span className="capitalize">{p.hd.class || 'Hit dice'}</span> {p.die} <span className="text-ink-secondary tabular-nums">{p.hd.remaining}{p.max === null ? '' : `/${p.max}`}</span></span>
                           {p.spendable && (
-                            <button type="button" className={SHEET_CHIP} title={`Spend one hit die: roll ${p.expr}`} onClick={() => spendHitDie(p.expr, p.purpose, p.index)} {...sheetRoll}>Spend</button>
+                            <button type="button" className={SHEET_CHIP} title={`Spend one hit die: roll ${p.expr}`} onClick={() => spendHitDie(p.expr, p.purpose, p.index)} {...sheetRoll}><span className={CAP}>Spend</span></button>
                           )}
                         </li>
                       ))}
@@ -367,6 +369,24 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
   };
 
   // ── Abilities, each with its save under it ──
+  // ── Death saves: a row of their own under the abilities, on both tabs (display only) ──
+  const renderDeathSaves = () => data.deathSaves && (
+    <div className="@container">
+      {/* A phone puts the label on a line of its own and the two counts side by side under it. */}
+      <section className="grid min-h-11 grid-cols-2 items-center justify-items-center gap-x-6 gap-y-1.5 rounded-xl bg-ink/5 px-4 py-2.5 @min-[34rem]:flex @min-[34rem]:justify-center">
+        <h3 className={cn(TILE_LABEL, CAP, 'col-span-2 font-body font-normal')}>Death Saves</h3>
+        {([['Successes', data.deathSaves.successes, 'border-success bg-success'], ['Failures', data.deathSaves.failures, 'border-danger bg-danger']] as const).map(([label, count, on]) => (
+          <span key={label} className="flex items-center gap-1.5 text-[15px]">
+            <span className={cn(LINE_LABEL, EX, 'mr-1')}>{label}</span>
+            <span role="img" aria-label={`${count} of 3`} className="flex items-center gap-1.5">
+              {[1, 2, 3].map((i) => <span key={i} data-death-save={i <= count ? 'marked' : 'empty'} className={cn(PIP, i <= count && on)} />)}
+            </span>
+          </span>
+        ))}
+      </section>
+    </div>
+  );
+
   const renderAbilities = () => data.stats && (
     <div>
       <div className="@container rounded-xl border border-(--sheet-accent)/25 bg-(--sheet-accent-bg) p-3">
@@ -380,6 +400,8 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
             // it, so a stored total gone stale is not shown.
             const worked = save ? fifthEditionSaveBreakdown(data, key) : null;
             const saveExpr = worked ? `1d20${formatModifier(worked.total)}` : '';
+            // The pill shows "Save +3" under its ability; a screen reader hears the whole of it.
+            const saveName = worked ? `${fullName} Save ${formatModifier(worked.total)}${save?.proficient ? ' (proficient)' : ''}` : '';
             const ability = (
               <>
                 <b className="text-[13px] font-semibold tracking-[.08em] text-(--sheet-accent)" title={fullName}>{label}</b>
@@ -392,8 +414,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
               <>
                 <span aria-hidden="true" className={cn(PIP, save?.proficient && 'bg-(--sheet-accent)')} />
                 {onRoll && <Dices aria-hidden="true" className="size-3.5 shrink-0 opacity-70" />}
-                <span><span className="sr-only">{fullName}</span>{' '}Save {formatModifier(worked.total)}</span>
-                {save?.proficient && <span className="sr-only"> (proficient)</span>}
+                <span className={EX}>Save {formatModifier(worked.total)}</span>
               </>
             );
             return (
@@ -408,11 +429,11 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
                 )}
                 {worked && (onRoll ? (
                   // A button where it rolls, so Enter and Space roll it too.
-                  <button type="button" className={cn(pill, ROLLABLE)} onClick={() => rollTest(saveExpr, `${fullName} Save`)}
+                  <button type="button" aria-label={saveName} className={cn(pill, ROLLABLE)} onClick={() => rollTest(saveExpr, `${fullName} Save`)}
                     {...rollTarget(saveExpr, `${fullName} Save`, character.gameSystem, breakdownText(worked))}>
                     {saveContent}
                   </button>
-                ) : <div className={pill}>{saveContent}</div>)}
+                ) : <div role="group" aria-label={saveName} className={pill}>{saveContent}</div>)}
               </div>
             );
           })}
@@ -526,20 +547,6 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
               </ol>
             )}
           </section>
-          {data.deathSaves && (
-            <section>
-              <h3 className={SECTION_HEADING}>Death Saves</h3>
-              <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-[15px]">
-                {([['Successes', data.deathSaves.successes, 'border-success bg-success'], ['Failures', data.deathSaves.failures, 'border-danger bg-danger']] as const).map(([label, count, on]) => (
-                  <span key={label} className="flex items-center gap-1.5">
-                    <span className={cn(LINE_LABEL, 'mr-1')}>{label}</span>
-                    {[1, 2, 3].map((i) => <span key={i} data-death-save={i <= count ? 'marked' : 'empty'} className={cn(PIP, i <= count && on)} />)}
-                    <span className="sr-only">{count} of 3</span>
-                  </span>
-                ))}
-              </div>
-            </section>
-          )}
         </div>
       </div>
     );
@@ -574,7 +581,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
       <section id={notesId} aria-label="Notes" className="rounded-xl border border-(--sheet-accent)/40 bg-(--sheet-accent-bg) p-4">
         <div className="mb-2 flex items-center justify-between gap-3">
           <h3 className="font-body text-[13px] font-semibold tracking-[.08em] text-(--sheet-accent) uppercase">Notes</h3>
-          <button type="button" className={SHEET_CHIP} onClick={() => setNotesOpen(false)}>Close</button>
+          <button type="button" className={SHEET_CHIP} onClick={() => setNotesOpen(false)}><span className={CAP}>Close</span></button>
         </div>
         {parts.length === 0 ? (
           <p className="text-ink-muted">No biography yet{onEdit ? '. Use Edit to write one.' : ''}</p>
@@ -595,7 +602,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
   const counts = spellCounts(data.spellcasting);
   const tabs: SheetTab<TabId>[] = [
     { id: 'overview', label: 'Overview' },
-    { id: 'spells', label: 'Spells', badge: hasSpellcasting(data) ? `${counts.spells} · slots ${counts.left}/${counts.total}` : undefined },
+    { id: 'spells', label: 'Spells', badge: hasSpellcasting(data) ? String(counts.spells) : undefined },
   ];
   // Only these two; anything else held (an older sheet's tab) shows the Overview.
   const shownTab: TabId = tabs.some((tab) => tab.id === activeTab) ? activeTab : 'overview';
@@ -606,7 +613,14 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
       {notesOpen && <div className="@container">{renderNotes()}</div>}
       {renderTiles()}
       {renderAbilities()}
-      <SheetTabs id={sheetTabsId} tabs={tabs} active={shownTab} onSelect={setActiveTab} variant="sheet" />
+      {renderDeathSaves()}
+      {/* The slots strip sits beside the tabs from 46 rem, under them on a phone. */}
+      <div className="@container">
+        <div className="@min-[46rem]:grid @min-[46rem]:grid-cols-[minmax(0,1fr)_auto]">
+          <SheetTabs id={sheetTabsId} tabs={tabs} active={shownTab} onSelect={setActiveTab} variant="sheet" />
+          {hasSpellcasting(data) && data.spellcasting && <SpellSlotStrip spellcasting={data.spellcasting} />}
+        </div>
+      </div>
       {/* The container the open tab lays out against (`@min-[…]:`). Not the
           root's: a container holds position: fixed descendants, and the roll
           menu is one. */}

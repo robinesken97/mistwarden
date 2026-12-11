@@ -69,8 +69,8 @@ describe('the 5E read-only header', () => {
   });
 
   it('centres a portrait against the name and numbers', () => {
-    render(<FifthEditionCharacterView character={fifthEditionCharacter({ portraitUrl: '/api/assets/tokens/p' })} />);
-    const row = around(screen.getByRole('img'), screen.getByRole('heading', { level: 2 }));
+    const { container } = render(<FifthEditionCharacterView character={fifthEditionCharacter({ portraitUrl: '/api/assets/tokens/p' })} />);
+    const row = around(container.querySelector('img[src="/api/assets/tokens/p"]')!, screen.getByRole('heading', { level: 2 }));
     expect(classes(row)).toEqual(expect.arrayContaining(['flex', 'items-center']));
   });
 });

@@ -19,7 +19,7 @@ import { itemSymbol } from '@/utils/libraryRowContent';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { cn } from '@/utils/cn';
 import { ItemDetails, LibraryChangedNotice, useLinkedItems } from './LibraryLink';
-import { ROW_EXPAND, ROW_META, ROW_NAME, ROW_PILL, SECTION_HEADING, SECTION_NOTE } from '../sheetStyle';
+import { ROW_EXPAND, ROW_META, ROW_NAME, ROW_PILL, SECTION_HEADING, SECTION_NOTE, CAP } from '../sheetStyle';
 
 interface InventoryListProps {
   inventory?: InventoryItem[];
@@ -73,10 +73,11 @@ const ItemRow: React.FC<{ item: InventoryItem; linked: ItemSummary | null; campa
   ].filter(Boolean);
   const changed = !!linked && libraryChanged(item, linked);
   const opens = details.length > 0 || !!linked;
+  const status = item.attuned ? 'Attuned' : item.equipped ? 'Equipped' : null;
 
   return (
     <li className="border-t border-ink/8">
-      <div className="grid min-h-16 grid-cols-[2.5rem_minmax(0,1fr)_1px_6rem_2.75rem] items-center gap-x-3 py-2 @min-[30rem]:grid-cols-[2.5rem_minmax(0,1fr)_1px_4.5rem_1px_5.5rem_2.75rem]">
+      <div className="grid min-h-16 grid-cols-[2.5rem_minmax(0,1fr)_1px_6rem_2.75rem] items-center gap-x-3 py-2 @min-[30rem]:grid-cols-[2.5rem_minmax(0,1fr)_1px_4.5rem_1px_9.5rem_2.75rem]">
         <SymbolDisc {...symbol} className="col-start-1 row-span-2 row-start-1 size-10 @min-[30rem]:row-span-1" />
         <span className="col-start-2 row-start-1 min-w-0">
           <span className={cn(ROW_NAME, 'block', linked?.rarity && 'italic')}>{item.name}</span>
@@ -88,9 +89,13 @@ const ItemRow: React.FC<{ item: InventoryItem; linked: ItemSummary | null; campa
           ×{quantity}{weight ? ` · ${weight}` : <span className="hidden @min-[30rem]:inline"> · —</span>}
         </span>
         <span aria-hidden="true" className="col-start-3 row-span-2 row-start-1 h-7 w-px justify-self-center bg-ink/15 @min-[30rem]:col-start-5 @min-[30rem]:row-span-1" />
-        <span className="col-start-4 row-span-2 row-start-1 flex flex-col @min-[30rem]:col-start-6 @min-[30rem]:row-span-1">
+        {/* Two fixed slots, so statuses line up in one column and actions in the next: the status (84 px), the
+            item's action (62 px). On a phone one 96 px column, the status above the action, an empty slot dropped. */}
+        <span data-item-slots className="col-start-4 row-span-2 row-start-1 grid grid-cols-1 gap-1.5 @min-[30rem]:col-start-6 @min-[30rem]:row-span-1 @min-[30rem]:grid-cols-[5.25rem_3.875rem]">
           {/* One state: an attuned item is worn. */}
-          {item.attuned ? <span className={ROW_PILL}>Attuned</span> : item.equipped && <span className={ROW_PILL}>Equipped</span>}
+          {status ? <span className={cn(ROW_PILL, 'w-full')}><span className={CAP}>{status}</span></span> : <span aria-hidden="true" className="hidden @min-[30rem]:block" />}
+          {/* shortcut: no item actions in slice 1, so the slot stays empty; slice 2a puts its 62 × 28 px button here. */}
+          <span aria-hidden="true" className="hidden @min-[30rem]:block" />
         </span>
         {opens && (
           <button
