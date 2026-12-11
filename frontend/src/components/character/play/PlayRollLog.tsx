@@ -13,6 +13,7 @@ import { CAP } from '@/components/character-sheets/fifth-edition/sheetStyle';
 import { KIND_INK } from '@/components/campaign/DiceResult';
 import { cn } from '@/utils/cn';
 import { KIND_WORD, rollKindLabel, rollMode } from '@/utils/rollKinds';
+import { logParts } from '@/utils/logLine';
 import type { DiceRolledEvent } from '@/types';
 import type { PlayLogEntry } from './usePlayRolls';
 
@@ -35,17 +36,17 @@ function rollName(roll: DiceRolledEvent): string {
   return [kind && kind !== 'custom' ? KIND_WORD[kind] : '', label].filter(Boolean).join(' ') || roll.expression;
 }
 
-/** A cast line in parts: who in the accent, the spell in ink and bold, the filler ("casts", "(2nd level)") muted. Older or foreign text shows plain. */
+/** A sheet line in parts (utils/logLine.ts): who in the accent, what in ink and bold, the filler muted. Older or foreign text shows plain. */
 function LineText({ text, who, short = false }: { text: string; who?: string; /** Without the name, for the one-line bar. */ short?: boolean }) {
-  const rest = who && text.startsWith(who) ? text.slice(who.length).trim() : null;
-  const cast = rest?.match(/^(casts)\s+(.+?)(\s+\([^()]*\))?$/);
-  if (!who || !cast) return <>{text}</>;
+  const parts = logParts(text, who);
+  if (!parts) return <>{text}</>;
   return (
     <>
-      {!short && <span className="font-semibold text-brand-ink">{who}</span>}
-      <span className="text-ink-muted">{short ? `${cast[1]} ` : ` ${cast[1]} `}</span>
-      <span className="font-bold text-ink">{cast[2]}</span>
-      {cast[3] && <span className="text-ink-muted">{cast[3]}</span>}
+      {parts.filter((part) => !(short && part.kind === 'who')).map((part, i) => (
+        <span key={i} className={part.kind === 'who' ? 'font-semibold text-brand-ink' : part.kind === 'what' ? 'font-bold text-ink' : 'text-ink-muted'}>
+          {short && i === 1 ? part.text.trimStart() : part.text}
+        </span>
+      ))}
     </>
   );
 }

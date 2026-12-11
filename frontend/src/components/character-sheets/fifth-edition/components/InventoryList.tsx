@@ -12,7 +12,8 @@
 import React, { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import type { FifthEditionInventoryItem as InventoryItem, FifthEditionCurrency as Currency, FifthEditionAttack as Attack } from '@/types/game-systems';
-import { ATTUNEMENT_MAX } from '@/utils/sheetMechanics';
+import { ATTUNEMENT_MAX, chargesLine } from '@/utils/sheetMechanics';
+import { readFeatureUses } from '@/utils/featureEntries';
 import { attackPurpose } from '@/utils/rollPurposes';
 import { Minus, Plus } from 'lucide-react';
 import type { ItemSummary } from '@/types/items';
@@ -128,10 +129,15 @@ const StatusPill: React.FC<{ on: boolean; onLabel: string; offLabel: string; nam
 const ItemRow: React.FC<{ item: InventoryItem; index: number; linked: ItemSummary | null; campaignId?: string | null; attack?: Attack; onRollAttack?: InventoryListProps['onRollAttack']; live?: SheetLive }> = ({ item, index, linked, campaignId, attack, onRollAttack, live }) => {
   const [open, setOpen] = useState(false);
   const symbol = linked ? itemSymbol(linked.kind, linked.rarity) : itemSymbol('', null);
-  const line = (linked && itemSummary(linked)) || item.notes;
+  const charges = readFeatureUses(item.charges);
+  // "5 / 7 charges" leads the grey line, as the mockup writes it.
+  const line = [chargesLine(item), (linked && itemSummary(linked)) || item.notes].filter(Boolean).join(' · ');
   const quantity = item.quantity ?? 1;
   const weight = item.weight != null ? `${pounds(item.weight * quantity)} lb` : null;
   const details = [
+    charges && item.charges && charges.recharge !== 'none'
+      ? `Regains ${item.charges.rechargeRoll ? `${item.charges.rechargeRoll} charges` : 'all its charges'} at ${charges.recharge === 'dawn' ? 'dawn' : `a ${charges.recharge} rest`}`
+      : null,
     item.value != null ? `Value ${item.value} gp` : null,
     item.requiresAttunement && !item.attuned ? 'Requires attunement' : null,
     linked && item.notes ? item.notes : null,
@@ -145,6 +151,8 @@ const ItemRow: React.FC<{ item: InventoryItem; index: number; linked: ItemSummar
   const attunes = editable && (!!item.requiresAttunement || !!item.attuned);
   const drinks = !!live && quantity >= 1 && (item.consumable || /\b(potion|elixir)\b/i.test(item.name) || linked?.kind === 'potion');
   const attacks = !!onRollAttack && !!attack && !!item.equipped;
+  // One control in the action slot: Attack first, then Use (an item with charges), then Drink.
+  const uses = !!live && !!charges;
 
   return (
     <li className="border-t border-ink/8">
@@ -169,6 +177,9 @@ const ItemRow: React.FC<{ item: InventoryItem; index: number; linked: ItemSummar
           {attacks ? (
             <button type="button" className={ROW_ACTION} aria-label={`Attack with ${item.name}`}
               onClick={() => onRollAttack!(`1d20${attack!.attackBonus >= 0 ? '+' : ''}${attack!.attackBonus}`, attackPurpose(attack!.name))}><span className={CAP}>Attack</span></button>
+          ) : uses ? (
+            <button type="button" className={ROW_ACTION} disabled={charges!.used >= charges!.max} aria-label={`Use ${item.name}${item.useRoll ? `, rolls ${item.useRoll}` : ''}, ${charges!.max - charges!.used} charges left`}
+              onClick={() => live!.useItem(index, item.name)}><span className={CAP}>Use</span></button>
           ) : drinks ? (
             <button type="button" className={ROW_ACTION} aria-label={`Drink ${item.name}`} onClick={() => live!.drinkItem(index, item.name)}><span className={CAP}>Drink</span></button>
           ) : <span aria-hidden="true" className="hidden @min-[30rem]:block" />}

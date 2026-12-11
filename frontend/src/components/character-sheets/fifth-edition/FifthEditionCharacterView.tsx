@@ -20,7 +20,8 @@ import type { FifthEditionCharacterData } from '../../../types/game-systems';
 import { SkillsList, SKILL_NAMES } from './components/SkillsList';
 import { AttacksList } from './components/AttacksList';
 import { InventoryList } from './components/InventoryList';
-import { HitPointPanel, ConditionsEditor, XpAward } from './components/LivePanels';
+import { ActiveEffects } from './components/ActiveEffects';
+import { HitPointPanel, ConditionsEditor, XpAward, ConcentrationHint } from './components/LivePanels';
 import type { SheetLive } from './sheetLive';
 import { SpellcastingBlock, SpellSlotStrip, spellCounts } from './components/SpellcastingBlock';
 import { FeatureUsesTracker } from './components/FeatureUses';
@@ -604,6 +605,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
               </ol>
             )}
           </section>
+          <ActiveEffects effects={data.activeEffects ?? []} live={live} />
         </div>
       </div>
     );
@@ -615,7 +617,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     // what decides is whether the character actually casts: an ability named,
     // or any cantrip, slot or spell recorded.
     hasSpellcasting(data) ? (
-      <SpellcastingBlock spellcasting={data.spellcasting!} character={data} campaignId={character.campaignId ?? null} live={live} />
+      <SpellcastingBlock spellcasting={data.spellcasting!} character={data} campaignId={character.campaignId ?? null} live={live} onRollAttack={onRoll ? rollTest : undefined} onRollDamage={onRoll ? handleRoll : undefined} />
     ) : (
       <p className="py-8 text-center text-ink-muted">This character is not a spellcaster</p>
     )
@@ -671,6 +673,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
       {renderTiles()}
       {renderAbilities()}
       {renderDeathSaves()}
+      {live?.concentrationCheck && <div className="@container"><ConcentrationHint check={live.concentrationCheck} live={live} holding={!!data.concentration} /></div>}
       {/* The slots strip sits beside the tabs from 46 rem, under them on a phone. */}
       <div className="@container">
         <div className="@min-[46rem]:grid @min-[46rem]:grid-cols-[minmax(0,1fr)_auto]">

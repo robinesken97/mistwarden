@@ -24,11 +24,16 @@ import LevelUpWizard from '../character-sheets/fifth-edition/levelUp/LevelUpWiza
 import { undoLastLevelUp } from '@/utils/levelUp';
 import { setFeatureUsed, takeRest, type RestKind } from '@/utils/featureUses';
 import { adjustInspiration } from '@/utils/inspiration';
+import { applyRollMode } from '@/utils/rollModes';
+import { fifthEditionSaveBreakdown, formatModifier } from '@/utils/rules/fifthEdition';
+import { randomId } from '@/utils/uuid';
+import { lineText, rollText } from '@/utils/logLine';
 import {
-  awardXp, castText, changeCoins, changeExhaustion, changeHitPoints, consumeNamedItem, markSlot, nextLevelXp, setMaxHitPoints,
-  sheetAfterCast, slotsOnCastMode, spendHitDie as spendHitDieOnSheet, toggleCondition, toggleDeathSave, toggleItemStatus, xpReachesNextLevel,
+  addEffect, awardXp, castText, changeCoins, changeExhaustion, changeHitPoints, concentrationMode, concentrationSaveDc, consumeNamedItem, endConcentration, endEffect,
+  levelName, markSlot, nextLevelXp, recoverSlots, setMaxHitPoints, sheetAfterCast, slotsOnCastMode, spendHitDie as spendHitDieOnSheet, spendNamedItemCharge, startConcentration,
+  toggleCondition, toggleDeathSave, toggleItemStatus, xpReachesNextLevel, type HandEffectUntil,
 } from '@/utils/sheetMechanics';
-import type { CastRequest, SheetLive } from '../character-sheets/fifth-edition/sheetLive';
+import type { CastRequest, ConcentrationCheck, SheetLive } from '../character-sheets/fifth-edition/sheetLive';
 
 export interface SheetActionsOptions {
   character: Character;
@@ -45,6 +50,8 @@ export interface SheetActionsOptions {
   hitDiceBySave?: boolean;
   /** Says a line in the table chat, never as a roll (a cast); true when it was posted. Omitted where the sheet cannot say it. */
   logLine?: (text: string) => Promise<boolean>;
+  /** Rolls at the table (or the page's own log) and gives the total; null when it was not made or not heard. Omitted where the sheet cannot roll. */
+  rollTotal?: (expression: string, purpose: string) => Promise<number | null>;
   /** Told of each version of the character a change saved. */
   onCharacterChanged?: (character: Character) => void;
 }
@@ -90,7 +97,7 @@ const saveProblem = (error: unknown, fallback: string) =>
   apiErrorStatus(error) === 409 ? 'The character kept changing meanwhile, so this change was not saved. Try again.'
     : apiErrorMessage(error) ?? (error instanceof Error ? error.message : fallback);
 
-export function useSheetActions({ character, setCharacter, campaign, canEdit, isGm, spendHitDie, hitDiceBySave, logLine, onCharacterChanged }: SheetActionsOptions): SheetActions {
+export function useSheetActions({ character, setCharacter, campaign, canEdit, isGm, spendHitDie, hitDiceBySave, logLine, rollTotal, onCharacterChanged }: SheetActionsOptions): SheetActions {
   // Mistwarden, 2026-12-06: the level-up assistant and undoing the last level-up.
   const [showLevelUp, setShowLevelUp] = useState(false);
   const [undoOpen, setUndoOpen] = useState(false);
@@ -110,6 +117,8 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   const requireLevelUpApproval = campaign?.requireLevelUpApproval ?? character.campaign?.requireLevelUpApproval ?? false;
   const advancement = campaign?.advancement ?? character.campaign?.advancement;
   const slotsOnCast = slotsOnCastMode(campaign?.automation ?? character.campaign?.automation);
+  const concentrationRule = concentrationMode(campaign?.automation ?? character.campaign?.automation);
+  const [concentrationCheck, setConcentrationCheck] = useState<ConcentrationCheck | null>(null);
   const levelUpWaitingForGm = !isGm && requireLevelUpApproval && !character.levelUpApproved;
   // Leveling by XP: the owner may level up once the XP reach the next level; the GM at any time.
   const sheetNow = character.data as FifthEditionCharacterData;
@@ -185,25 +194,101 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     });
   };
 
+  // Said in the log or chat once a change is saved, never inside it; a refusal is said where the sheet shows its problems.
+  const say = async (text: string, failed = 'The change was saved but could not be posted to the chat.') => {
+    if (logLine && !(await logLine(text).catch(() => false))) setSheetProblem(failed);
+  };
+  /** The total of a roll the log names, or null where nothing can be rolled. */
+  const rolled = (expression: string, purpose: string) => (rollTotal ? rollTotal(expression, purpose) : Promise.resolve(null));
+
   const cast = (request: CastRequest) => {
-    const text = castText(request.name, request.slotLevel !== null ? { level: request.slotLevel } : request.ritual ? 'ritual' : null);
+    const held = sheetNow.concentration ?? null;
+    // Concentration starts with the cast (one change with the slot), unless the rule leaves it or the player kept the held spell.
+    const startedAt = new Date().toISOString();
+    const concentrates = request.concentration && concentrationRule !== 'manual' && !request.keepConcentration ? { ...request.concentration, startedAt } : null;
     const spends = request.spend && request.slotLevel !== null;
-    // The slot is spent first: a cast the sheet refuses (no slot left meanwhile) is not logged.
-    void (spends ? move((sheet) => sheetAfterCast(sheet, request.slotLevel!, true), 'The spell slot could not be spent.') : Promise.resolve(true))
+    const how = request.slotLevel !== null ? { level: request.slotLevel } : request.ritual ? 'ritual' as const : null;
+    const change = (sheet: FifthEditionCharacterData) => {
+      const spent = spends ? sheetAfterCast(sheet, request.slotLevel!, true) : sheet;
+      return concentrates ? startConcentration(spent, concentrates).sheet : spent;
+    };
+    // The slot is spent first: a cast the sheet refuses (no slot left meanwhile) is not rolled or logged.
+    void (spends || concentrates ? move(change, 'The spell slot could not be spent.') : Promise.resolve(true))
       .then(async (done) => {
-        if (done && logLine && !(await logLine(text).catch(() => false))) setSheetProblem('The cast was saved but could not be posted to the chat.');
+        if (!done) return;
+        if (concentrates) setConcentrationCheck(null);
+        if (held && concentrates && held.spell !== request.name) await say(lineText('ends concentration on', held.spell));
+        const total = request.damage ? await rolled(request.damage.expression, request.damage.purpose) : null;
+        await say(castText(request.name, how, request.damage ? rollText(request.damage.expression, total) : null), 'The cast was saved but could not be posted to the chat.');
       });
   };
 
+  const stopConcentrating = () => {
+    const held = sheetNow.concentration;
+    if (!held) return Promise.resolve();
+    setConcentrationCheck(null);
+    return move((sheet) => endConcentration(sheet).sheet, 'The concentration could not be ended.')
+      .then((done) => (done ? say(lineText('ends concentration on', held.spell)) : undefined));
+  };
+
+  // Damage while concentrating (SRD 5.1): a Constitution save against 10 or half the damage. Suggest says so and offers the roll;
+  // auto rolls it and ends the concentration on a failure; manual says nothing.
+  const concentrationSave = async (check: ConcentrationCheck) => {
+    const worked = fifthEditionSaveBreakdown(sheetNow, 'constitution');
+    const inMode = applyRollMode(`1d20${formatModifier(worked.total)}`, 'Constitution Save (Concentration)', rollMode, character.gameSystem);
+    const total = await rolled(inMode.expression, inMode.purpose);
+    if (total === null) return;
+    const passed = total >= check.dc;
+    if (!passed && concentrationRule === 'auto') await stopConcentrating();
+    setConcentrationCheck({ ...check, result: { total, passed } });
+  };
+  const damaged = (amount: number) => {
+    const held = sheetNow.concentration;
+    if (!held || concentrationRule === 'manual') return;
+    const check: ConcentrationCheck = { dc: concentrationSaveDc(amount), damage: amount, spell: held.spell };
+    setConcentrationCheck(check);
+    if (concentrationRule === 'auto' && rollTotal) void concentrationSave(check);
+  };
+
+  // An item used: its charge spent (or the item used up), then its roll if it has one, then the line.
+  const itemUsed = (index: number, name: string, change: (sheet: FifthEditionCharacterData) => FifthEditionCharacterData, verb: 'uses' | 'drinks') => {
+    const row = sheetNow.inventory?.[index];
+    const charges = row?.charges ? row.charges.max - row.charges.used - 1 : null;
+    void move(change, 'The item could not be saved.').then(async (done) => {
+      if (!done || !row) return;
+      const expression = row.useRoll ?? null;
+      const total = expression ? await rolled(expression, name) : null;
+      await say(lineText(verb, name, charges !== null ? `${charges} of ${row.charges!.max} charges left` : null, expression ? rollText(expression, total) : null));
+    });
+  };
+
+  const addEffectByHand = (name: string, until: HandEffectUntil) => {
+    const effect = { id: randomId(), name: name.trim(), until };
+    void move((sheet) => addEffect(sheet, effect), 'The effect could not be saved.');
+  };
+
+  const recover = (levels: number[]) => void move((sheet) => recoverSlots(sheet, levels), 'Arcane Recovery could not be saved.').then(async (done) => {
+    if (done) await say(lineText('uses', 'Arcane Recovery', `slots back: ${[...levels].sort().map((l) => levelName(l).replace(' level', '')).join(', ')}`));
+  });
+
   const live: SheetLive | undefined = canEdit ? {
-    hitPoints: (kind, amount) => void move((sheet) => changeHitPoints(sheet, kind, amount), 'The hit points could not be saved.'),
+    hitPoints: (kind, amount) => void move((sheet) => changeHitPoints(sheet, kind, amount), 'The hit points could not be saved.').then((done) => { if (done && kind === 'damage') damaged(amount); }),
     setMaxHitPoints: (maximum) => void move((sheet) => setMaxHitPoints(sheet, maximum), 'The maximum could not be saved.'),
     toggleDeathSave: (kind, index) => void move((sheet) => toggleDeathSave(sheet, kind, index), 'The death save could not be saved.'),
     markSlot: (level, use) => void move((sheet) => markSlot(sheet, level, use), 'The spell slot could not be saved.'),
     cast,
     slotsOnCast,
+    concentrationMode: concentrationRule,
+    endConcentration: () => void stopConcentrating(),
+    concentrationCheck,
+    rollConSave: rollTotal && concentrationCheck ? () => void concentrationSave(concentrationCheck) : undefined,
+    dismissConcentrationCheck: () => setConcentrationCheck(null),
+    useItem: (index, name) => itemUsed(index, name, (sheet) => spendNamedItemCharge(sheet, index, name), 'uses'),
+    addEffect: addEffectByHand,
+    endEffect: (id) => void move((sheet) => endEffect(sheet, id), 'The effect could not be saved.'),
+    recoverSlots: recover,
     toggleItemStatus: (index, name, kind) => void move((sheet) => toggleItemStatus(sheet, index, name, kind), 'The item could not be saved.'),
-    drinkItem: (index, name) => void move((sheet) => consumeNamedItem(sheet, index, name), 'The item could not be saved.'),
+    drinkItem: (index, name) => itemUsed(index, name, (sheet) => consumeNamedItem(sheet, index, name), 'drinks'),
     changeCoins: (coin, delta) => void move((sheet) => changeCoins(sheet, coin, delta), 'The coins could not be saved.'),
     toggleCondition: (condition) => void move((sheet) => toggleCondition(sheet, condition), 'The condition could not be saved.'),
     changeExhaustion: (delta) => void move((sheet) => changeExhaustion(sheet, delta), 'The exhaustion could not be saved.'),

@@ -8,12 +8,14 @@
  */
 
 import type {
+  FifthEditionActiveEffect,
   FifthEditionCharacterData,
   FifthEditionConcentration,
   FifthEditionInventoryItem,
   FifthEditionSpellSlot,
 } from '@/types/game-systems/fifthEdition';
-import { readFeatureUses } from '@/utils/featureEntries';
+import { collectSheetFeatures, readFeatureUses } from '@/utils/featureEntries';
+import { FIFTH_EDITION_ACTIVE_EFFECTS_MAX } from '@/constants/sheetLimits';
 import { applyHitPointChange } from '@/utils/rules/hitPoints';
 import { XP_BY_LEVEL } from '@/utils/characterBuilder';
 
@@ -88,7 +90,7 @@ const withItem = (sheet: Sheet, index: number, row: FifthEditionInventoryItem): 
   ({ ...sheet, inventory: sheet.inventory!.map((r, i) => (i === index ? row : r)) });
 
 /** The sheet with `n` of the item's charges spent. Throws for an item without charges, or with fewer than `n` left. */
-export function useItemCharge(sheet: Sheet, index: number, n = 1): Sheet {
+export function spendItemCharge(sheet: Sheet, index: number, n = 1): Sheet {
   const row = item(sheet, index);
   const uses = readFeatureUses(row.charges);
   if (!uses || !row.charges) throw new Error(`${row.name} has no charges.`);
@@ -183,9 +185,9 @@ export function castLevels(sheet: Pick<Sheet, 'spellcasting'>, spellLevel: numbe
   return levels.length ? levels : [{ level: Math.max(1, spellLevel), left: 0 }];
 }
 
-/** The log line of a cast: "casts Fireball (3rd level)", "casts Detect Magic (ritual)", "casts Light". */
-export function castText(name: string, how: { level: number } | 'ritual' | null): string {
-  return `casts ${name}${how === 'ritual' ? ' (ritual)' : how ? ` (${levelName(how.level)})` : ''}`;
+/** The log line of a cast: "casts Fireball (3rd level)", "casts Detect Magic (ritual)", "casts Light"; with the roll it made: "casts Fireball (4th level) · 9d6 = 31". */
+export function castText(name: string, how: { level: number } | 'ritual' | null, roll?: string | null): string {
+  return `casts ${name}${how === 'ritual' ? ' (ritual)' : how ? ` (${levelName(how.level)})` : ''}${roll ? ` · ${roll}` : ''}`;
 }
 
 /** The sheet after a cast at `level`: a slot of that level spent, or none when the mode leaves it (or the player declined). */
@@ -261,4 +263,113 @@ export function spendHitDie(sheet: Sheet, index: number): Sheet {
   if (!pool) throw new Error('No hit dice pool at that position.');
   if (!(typeof pool.remaining === 'number' && pool.remaining > 0)) throw new Error('No hit dice remaining to spend.');
   return { ...sheet, hitDice: sheet.hitDice!.map((entry, at) => (at === index ? { ...entry, remaining: pool.remaining - 1 } : entry)) };
+}
+
+// ── Slice 2b: charges used, concentration, effects, Arcane Recovery (Mistwarden, 2026-12-11) ──
+
+/** An item's charges as its row says them: "5 / 7 charges"; null for an item without. */
+export function chargesLine(row: Pick<FifthEditionInventoryItem, 'charges'>): string | null {
+  const uses = readFeatureUses(row.charges);
+  return uses ? `${uses.max - uses.used} / ${uses.max} charges` : null;
+}
+
+/** One charge of the item at `index` spent, the row checked as `toggleItemStatus` checks it. */
+export function spendNamedItemCharge(sheet: Sheet, index: number, name: string): Sheet {
+  itemNamed(sheet, index, name);
+  return spendItemCharge(sheet, index);
+}
+
+/** What a campaign's concentration rule does; `suggest` where it never set it (the Rules tab's default). */
+export const concentrationMode = (automation: { concentration?: SlotAutomation } | null | undefined): SlotAutomation => automation?.concentration ?? 'suggest';
+
+/** The Constitution save that keeps concentration after damage (SRD 5.1): 10, or half the damage if more. */
+export const concentrationSaveDc = (damage: number): number => Math.max(10, Math.floor(damage / 2));
+
+/** What a cast does to concentration in each mode: `auto` ends the old and starts the new, `suggest` asks before ending one held, `manual` leaves it. */
+export function concentrationOnCast(mode: SlotAutomation, held: FifthEditionConcentration | null | undefined, spell: string): 'start' | 'ask' | 'leave' {
+  if (mode === 'manual') return 'leave';
+  if (mode === 'auto' || !held || held.spell === spell) return 'start';
+  return 'ask';
+}
+
+/** What ends an effect the player adds by hand. */
+export type HandEffectUntil = 'short' | 'long' | 'manual';
+
+const UNTIL_WORDS: Record<NonNullable<FifthEditionActiveEffect['until']>, string> = {
+  short: 'until a short rest', long: 'until a long rest', dawn: 'until dawn', concentration: 'while concentrating', manual: 'until ended',
+};
+/** "until a long rest"; "until ended" for an effect that names none. */
+export const effectUntil = (effect: Pick<FifthEditionActiveEffect, 'until'>): string => UNTIL_WORDS[effect.until ?? 'manual'];
+
+/** The sheet with the effect added. Throws on an empty name or a full list. */
+export function addEffect(sheet: Sheet, effect: FifthEditionActiveEffect): Sheet {
+  if (!effect.name.trim()) throw new Error('Give the effect a name.');
+  const held = sheet.activeEffects ?? [];
+  if (held.length >= FIFTH_EDITION_ACTIVE_EFFECTS_MAX) throw new Error(`A sheet keeps at most ${FIFTH_EDITION_ACTIVE_EFFECTS_MAX} effects.`);
+  return { ...sheet, activeEffects: [...held, { ...effect, name: effect.name.trim() }] };
+}
+
+/** The sheet without the effect; one already gone (ended elsewhere meanwhile) is no error. */
+export function endEffect(sheet: Sheet, id: string): Sheet {
+  return { ...sheet, activeEffects: (sheet.activeEffects ?? []).filter((e) => e.id !== id) };
+}
+
+export const ARCANE_RECOVERY = 'Arcane Recovery';
+/** The highest slot level Arcane Recovery gives back (SRD 5.1, Wizard). */
+export const ARCANE_RECOVERY_MAX_LEVEL = 5;
+
+/** The wizard levels of a sheet: from its class levels, else its one class line; 0 for none. */
+export function wizardLevel(sheet: Pick<Sheet, 'classes' | 'class' | 'level'>): number {
+  const classes = (sheet.classes ?? []).filter((c) => c?.name);
+  if (classes.length) return classes.filter((c) => /^wizard$/i.test(c.name.trim())).reduce((sum, c) => sum + c.level, 0);
+  return /^\s*wizard\b/i.test(sheet.class ?? '') ? sheet.level ?? 0 : 0;
+}
+
+/** The slot levels Arcane Recovery restores in all: half the wizard level, rounded up. */
+export const arcaneRecoveryBudget = (level: number): number => Math.ceil(Math.max(0, level) / 2);
+
+const recoveryIndex = (sheet: Sheet) => collectSheetFeatures(sheet).findIndex((f) => f.name.trim().toLowerCase() === ARCANE_RECOVERY.toLowerCase());
+
+/**
+ * Arcane Recovery on a sheet: what it can give back, and whether it is used
+ * up until the long rest. Null for a sheet that is not a wizard's or does
+ * not list the feature.
+ */
+export function arcaneRecovery(sheet: Sheet): { budget: number; used: boolean; spent: Array<{ level: number; expended: number }> } | null {
+  const level = wizardLevel(sheet);
+  const at = recoveryIndex(sheet);
+  if (level < 1 || at < 0) return null;
+  const uses = collectSheetFeatures(sheet)[at].uses;
+  const spent = Object.entries(sheet.spellcasting?.slots ?? {})
+    .map(([key, slot]) => ({ level: Number(key), expended: slot?.expended ?? 0 }))
+    .filter((s) => s.level <= ARCANE_RECOVERY_MAX_LEVEL && s.expended > 0)
+    .sort((a, b) => a.level - b.level);
+  return { budget: arcaneRecoveryBudget(level), used: !!uses && uses.used >= uses.max, spent };
+}
+
+/**
+ * The sheet with one slot back for each level listed ([1, 1, 2]: two 1st, one
+ * 2nd) and the feature's use marked, in one move. Throws when the levels are
+ * none, add up to more than half the wizard level rounded up, include a
+ * level above 5th or more slots than are spent, or the feature is used up.
+ * A feature that keeps no uses gets one use a long rest.
+ */
+export function recoverSlots(sheet: Sheet, levels: readonly number[]): Sheet {
+  const state = arcaneRecovery(sheet);
+  if (!state) throw new Error('This sheet has no Arcane Recovery.');
+  if (state.used) throw new Error('Arcane Recovery is used until the next long rest.');
+  if (levels.length === 0) throw new Error('Choose at least one slot to recover.');
+  if (levels.some((l) => !Number.isInteger(l) || l < 1 || l > ARCANE_RECOVERY_MAX_LEVEL)) throw new Error('Arcane Recovery gives back slots of 5th level or lower.');
+  if (levels.reduce((sum, l) => sum + l, 0) > state.budget) throw new Error(`Arcane Recovery gives back at most ${state.budget} slot levels in all.`);
+  for (const { level, expended } of state.spent) {
+    if (levels.filter((l) => l === level).length > expended) throw new Error(`Only ${expended} level ${level} slot(s) are spent.`);
+  }
+  if (levels.some((l) => !state.spent.some((s) => s.level === l))) throw new Error('Choose slots that are spent.');
+  const features = collectSheetFeatures(sheet);
+  const at = recoveryIndex(sheet);
+  const uses = features[at].uses ?? { max: 1, used: 0, recharge: 'long' as const };
+  const out = restoreSlots(sheet, levels);
+  out.featuresAndTraits = features.map((f, i) => (i === at ? { ...f, uses: { ...uses, used: uses.used + 1 } } : f));
+  delete (out as unknown as Record<string, unknown>).features;
+  return out;
 }

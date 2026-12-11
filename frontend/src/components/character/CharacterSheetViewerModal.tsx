@@ -8,7 +8,7 @@ import { X, Shield, Play, User as UserIcon } from 'lucide-react';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { useAuth } from '@/contexts/AuthContext';
 import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
-import { useTableRoll } from '@/hooks/useTableRoll';
+import { rollForTotal, useTableRoll } from '@/hooks/useTableRoll';
 import { useRollFeedback } from '@/hooks/useRollFeedback';
 import { canEditCharacter, canEditCharacterIn, canRollAsCharacter } from '@/services/permissions';
 import { api } from '@/services/api';
@@ -199,6 +199,13 @@ export default function CharacterSheetViewerModal({
         type: MessageType.PLAYER,
         clientId: `cast-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
       })).ok
+      : undefined,
+    // A cast's damage, an item's roll and the concentration save say their total in the line; a secret roll's never goes in the chat.
+    rollTotal: canRoll && socket
+      ? async (expression, purpose) => {
+        const total = await rollForTotal(socket, tableRoll, { expression, purpose, characterName: publicName ?? character.name, ...rollToken, ...(secretRolls ? { secret: true } : {}) });
+        return secretRolls ? null : total;
+      }
       : undefined,
     onCharacterChanged,
   });

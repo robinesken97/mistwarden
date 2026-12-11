@@ -131,6 +131,7 @@ function PlayView({ initial, campaign }: { initial: Character; campaign: Campaig
     canEdit,
     isGm,
     hitDiceBySave: true,
+    rollTotal: canRoll ? rolls.rollTotal : undefined,
     // A cast is a line in the roll log, and at a campaign's table in its chat as well (never a roll).
     logLine: async (text) => {
       rolls.addLine(`${character.name} ${text}`, character.name);

@@ -9,6 +9,7 @@ import { fifthEditionCharacter } from './fifthEditionFixture';
 
 const live = (over: Partial<SheetLive> = {}): SheetLive => ({
   hitPoints: vi.fn(), setMaxHitPoints: vi.fn(), toggleDeathSave: vi.fn(), markSlot: vi.fn(), cast: vi.fn(), slotsOnCast: 'auto',
+  concentrationMode: 'suggest', endConcentration: vi.fn(), concentrationCheck: null, dismissConcentrationCheck: vi.fn(), useItem: vi.fn(), addEffect: vi.fn(), endEffect: vi.fn(), recoverSlots: vi.fn(),
   toggleItemStatus: vi.fn(), drinkItem: vi.fn(), changeCoins: vi.fn(), toggleCondition: vi.fn(), changeExhaustion: vi.fn(), ...over,
 });
 const slots = { '1': { total: 2, expended: 1 }, '3': { total: 2, expended: 2 }, '4': { total: 1, expended: 0 } };
@@ -127,10 +128,10 @@ describe('Cast', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Cast Detect Magic' }));
     expect(screen.getByRole('button', { name: 'Cast Detect Magic' })).toHaveTextContent('Cast · Ritual');
     await userEvent.click(screen.getByRole('button', { name: 'As ritual' }));
-    expect(l.cast).toHaveBeenCalledWith({ name: 'Detect Magic', spellLevel: 1, slotLevel: null, ritual: true, spend: false });
+    expect(l.cast).toHaveBeenCalledWith({ name: 'Detect Magic', spellLevel: 1, slotLevel: null, ritual: true, spend: false, concentration: { spell: 'Detect Magic' }, keepConcentration: false });
     await userEvent.click(screen.getByRole('button', { name: 'Cast Detect Magic' }));
     await userEvent.click(screen.getByRole('button', { name: 'Cast at 1st level, 1 left' }));
-    expect(l.cast).toHaveBeenLastCalledWith({ name: 'Detect Magic', spellLevel: 1, slotLevel: 1, ritual: false, spend: true });
+    expect(l.cast).toHaveBeenLastCalledWith({ name: 'Detect Magic', spellLevel: 1, slotLevel: 1, ritual: false, spend: true, concentration: { spell: 'Detect Magic' }, keepConcentration: false });
   });
 
   it('suggest asks "Spend a 4th-level slot?" and sends the answer', async () => {

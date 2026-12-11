@@ -5,7 +5,8 @@
  * move saved through useSheetActions' saveSheet. Without `live` the sheet is
  * read-only, as for a player reading another's sheet.
  */
-import type { SlotAutomation } from '@/utils/sheetMechanics';
+import type { FifthEditionConcentration } from '@/types/game-systems/fifthEdition';
+import type { HandEffectUntil, SlotAutomation } from '@/utils/sheetMechanics';
 
 export interface CastRequest {
   name: string;
@@ -16,6 +17,20 @@ export interface CastRequest {
   ritual: boolean;
   /** Whether the slot is spent: auto always, suggest when the player said yes, manual never. */
   spend: boolean;
+  /** Damage rolled with the cast (a higher slot's dice), as a roll of the table's; its total goes into the log line. */
+  damage?: { expression: string; purpose: string };
+  /** The spell needs concentration: the sheet concentrates on it, as the campaign's concentration rule allows. */
+  concentration?: FifthEditionConcentration;
+  /** The player chose to keep the spell already held: the sheet's concentration is left as it is. */
+  keepConcentration?: boolean;
+}
+
+/** After damage while concentrating: the save that keeps it, and how it went once rolled. */
+export interface ConcentrationCheck {
+  dc: number;
+  damage: number;
+  spell: string;
+  result?: { total: number; passed: boolean };
 }
 
 export interface SheetLive {
@@ -25,6 +40,22 @@ export interface SheetLive {
   markSlot: (level: number, use: boolean) => void;
   cast: (request: CastRequest) => void;
   slotsOnCast: SlotAutomation;
+  /** The campaign's concentration rule: auto, suggest (the default) or manual. */
+  concentrationMode: SlotAutomation;
+  /** Ends the concentration held. */
+  endConcentration: () => void;
+  /** Damage came in while concentrating: the save to make. Null when there is none to show. */
+  concentrationCheck: ConcentrationCheck | null;
+  /** Rolls the Constitution save of the check; absent where the sheet cannot roll. */
+  rollConSave?: () => void;
+  dismissConcentrationCheck: () => void;
+  /** Spends one of an item's charges and rolls its `useRoll`, if it has one. */
+  useItem: (index: number, name: string) => void;
+  /** Effects by hand: added with a name and what ends it, ended by id. */
+  addEffect: (name: string, until: HandEffectUntil) => void;
+  endEffect: (id: string) => void;
+  /** Arcane Recovery: one slot back for each level listed, once until the long rest. */
+  recoverSlots: (levels: number[]) => void;
   /** Equip or attune, each on its own: one tap never changes the other. */
   toggleItemStatus: (index: number, name: string, kind: 'equip' | 'attune') => void;
   drinkItem: (index: number, name: string) => void;
