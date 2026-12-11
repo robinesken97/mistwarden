@@ -409,12 +409,12 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
                 <span className="text-lg text-ink lining-nums tabular-nums">{stat.score} <span className="text-ink-secondary">({formatModifier(stat.modifier)})</span></span>
               </>
             );
-            const pill = cn('flex min-h-9 w-full items-center justify-center gap-1.5 rounded-[9px] border px-1 text-sm tabular-nums pointer-coarse:min-h-11',
+            const pill = cn('flex min-h-9 w-full items-center justify-center gap-1 rounded-[9px] border px-1 text-[13px] whitespace-nowrap tabular-nums pointer-coarse:min-h-11 @min-[34rem]:gap-1.5 @min-[34rem]:text-sm',
               save?.proficient ? 'border-(--sheet-accent) font-semibold text-ink' : 'border-ink/15 text-ink-secondary');
             const saveContent = worked && (
               <>
                 <span aria-hidden="true" className={cn(PIP, save?.proficient && 'bg-(--sheet-accent)')} />
-                {onRoll && <Dices aria-hidden="true" className="size-3.5 shrink-0 opacity-70" />}
+                {onRoll && <Dices aria-hidden="true" className="size-3 shrink-0 opacity-70 @min-[34rem]:size-3.5" />}
                 <span className={EX}>Save {formatModifier(worked.total)}</span>
               </>
             );
