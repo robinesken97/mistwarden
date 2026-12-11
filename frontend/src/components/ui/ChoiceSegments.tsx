@@ -56,15 +56,17 @@ export default function ChoiceSegments<T extends string>({ label, value, options
         onKeyDown={onKeyDown}
         className={cn('grid grid-flow-col auto-cols-fr', SEGMENT_TRACK)}
       >
-        {options.map(([v, text]) => {
+        {options.map(([v, text], i) => {
           const on = v === value;
+          // With nothing chosen yet, Tab reaches the first segment.
+          const tabStop = on || (i === 0 && !options.some(([o]) => o === value));
           return (
             <button
               key={v}
               type="button"
               role="radio"
               aria-checked={on}
-              tabIndex={on ? 0 : -1}
+              tabIndex={tabStop ? 0 : -1}
               disabled={disabled}
               onClick={() => onChange(v)}
               className={cn(

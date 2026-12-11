@@ -615,6 +615,7 @@
   :is([class~='text-[22px]'], [class*=':text-[22px]']) { font-size: 1.375rem; }
   :is([class~='text-[28px]'], [class*=':text-[28px]']) { font-size: 1.75rem; }
   :is([class~='h-[26px]'], [class*=':h-[26px]']) { height: 1.625rem; }
+  :is([class~='size-[26px]'], [class*=':size-[26px]']) { width: 1.625rem; height: 1.625rem; }
   :is([class~='h-[30px]'], [class*=':h-[30px]']) { height: 1.875rem; }
   :is([class~='text-[30px]'], [class*=':text-[30px]']) { font-size: 1.875rem; }
   :is([class~='w-[30px]'], [class*=':w-[30px]']) { width: 1.875rem; }
@@ -632,10 +633,12 @@
   :is([class~='h-[72px]'], [class*=':h-[72px]']) { height: 4.5rem; }
   :is([class~='h-[76px]'], [class*=':h-[76px]']) { height: 4.75rem; }
   :is([class~='w-[84px]'], [class*=':w-[84px]']) { width: 5.25rem; }
+  :is([class~='h-[88px]'], [class*=':h-[88px]']) { height: 5.5rem; }
   :is([class~='min-h-[88px]'], [class*=':min-h-[88px]']) { min-height: 5.5rem; }
   :is([class~='w-[110px]'], [class*=':w-[110px]']) { width: 6.875rem; }
   :is([class~='size-[120px]'], [class*=':size-[120px]']) { width: 7.5rem; height: 7.5rem; }
   :is([class~='w-[132px]'], [class*=':w-[132px]']) { width: 8.25rem; }
+  :is([class~='w-[136px]'], [class*=':w-[136px]']) { width: 8.5rem; }
   :is([class~='min-h-[150px]'], [class*=':min-h-[150px]']) { min-height: 9.375rem; }
   :is([class~='min-w-[160px]'], [class*=':min-w-[160px]']) { min-width: 10rem; }
   :is([class~='h-[164px]'], [class*=':h-[164px]']) { height: 10.25rem; }

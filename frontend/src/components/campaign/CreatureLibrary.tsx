@@ -21,7 +21,7 @@ import {
   X,
   Loader2,
   BookOpen,
-  FileText,
+  Image,
   Skull,
   Plus,
   Copy,
@@ -66,7 +66,6 @@ import { extractAssetId } from '@/utils/assetUrl';
 import { cn } from '@/utils/cn';
 import { showHpBarByDefault } from '@/utils/tokenFlags';
 import { BackToList, useLibraryFormStep } from './libraryFormStep';
-import CreatureMarkdownImport from './CreatureMarkdownImport';
 import FramedPicture from '@/components/assets/FramedPicture';
 
 // ============================================
@@ -170,8 +169,6 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
   // import's reason stays up when the list loads again.
   const [seedError, setSeedError] = useState<string | null>(null);
 
-  /** The Markdown import, opened from the "+" at the top of the list. */
-  const [showImport, setShowImport] = useState(false);
   const scrollRef = useRef<HTMLDivElement | null>(null);
 
   const searchTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -271,6 +268,22 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
       setIsSeeding(false);
     }
   }, [campaign, isSeeding, fetchCreatures]);
+
+  // Books are imported in Administration › Library; giving their creatures the server's token pictures stays here.
+  const handleMatchPictures = useCallback(async () => {
+    setIsSeeding(true);
+    setSeedResult(null);
+    setSeedError(null);
+    try {
+      const { matched, withoutPicture } = await api.matchCreatureTokenPictures();
+      setSeedResult(`Gave ${matched.length} imported creature${matched.length === 1 ? '' : 's'} the token picture of their name. ${withoutPicture} without one show their type's symbol.`);
+      fetchCreatures(true);
+    } catch (err) {
+      setSeedError(apiErrorMessage(err) || 'The pictures could not be matched');
+    } finally {
+      setIsSeeding(false);
+    }
+  }, [fetchCreatures]);
 
   // ── Place creature on map ──
   const handlePlace = useCallback(async (creature: CreatureTemplate) => {
@@ -429,7 +442,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
   // names the system it seeds, whatever the campaign's.
   const imports: MenuAction[] = [
     ...(srdCount === 0 && canSeed ? [{ kind: 'command' as const, id: 'srd', label: `Import ${SRD_SYSTEM_LABEL} SRD`, icon: BookOpen, run: () => void handleSeedSrd(), busy: { active: isSeeding, label: 'Seeding...' } }] : []),
-    ...(canSeed ? [{ kind: 'command' as const, id: 'markdown', label: 'Import from Markdown', icon: FileText, run: () => { setShowImport(true); scrollRef.current?.scrollTo({ top: 0 }); } }] : []),
+    ...(canSeed ? [{ kind: 'command' as const, id: 'pictures', label: 'Match token pictures', icon: Image, run: () => void handleMatchPictures(), busy: { active: isSeeding, label: 'Matching...' } }] : []),
   ];
 
   // The SRD 5.1 is credited wherever its material may be shown: an SRD
@@ -494,8 +507,6 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
             {seedResult}
           </div>
         )}
-        {/* An administrator's, as the SRD import is. */}
-        {canSeed && showImport && <CreatureMarkdownImport open onChanged={() => fetchCreatures(true)} />}
       </div>
 
       {/* ── Error ── */}

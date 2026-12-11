@@ -46,6 +46,21 @@ export interface LibraryDuplicate {
   shown: string[];
 }
 
+/** What every Markdown import of a book sends: the file, the tag without "custom:", the edition, optionally the title. */
+export interface BookImportBody {
+  markdown: string;
+  sourceTag: string;
+  edition: LibraryEdition;
+  name?: string;
+  dryRun?: boolean;
+}
+
+/** The part of an import's report the Import book dialog reads; creatures and spells report no `unchanged`. */
+export interface BookImportReport {
+  dryRun: boolean;
+  counts: { imported: number; updated: number; unchanged?: number; skipped: number; errors: number };
+}
+
 export interface AdminLibrary {
   sources: LibrarySource[];
   duplicates: LibraryDuplicate[];

@@ -1,0 +1,176 @@
+/**
+ * Administration › Library: the books in order with their counts, the row
+ * that opens below 1024 px, Delete with its confirmation, a class's icon,
+ * who reads the imported texts, and Import book's dry run.
+ */
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { AdminLibrary, LibrarySource } from '@/types/librarySources';
+import AdminLibraryTab from '../AdminLibraryTab';
+import { afterDuplicates, duplicateRows, sortSources, totalCounts } from '../adminLibrary';
+
+const api = vi.hoisted(() => ({
+  getAdminLibrary: vi.fn(),
+  listCampaignClasses: vi.fn(),
+  updateAdminLibrarySource: vi.fn(),
+  deleteAdminLibrarySource: vi.fn(),
+  setClassIcon: vi.fn(),
+  importCreatureMarkdown: vi.fn(),
+  importSpellMarkdown: vi.fn(),
+  importItemMarkdown: vi.fn(),
+  importOptionMarkdown: vi.fn(),
+}));
+vi.mock('@/services/api', () => ({ api, default: api }));
+const adminService = vi.hoisted(() => ({ getSettings: vi.fn(), updateSettings: vi.fn() }));
+vi.mock('@/services/admin.service', () => ({ adminService }));
+const showToast = vi.fn();
+vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast }) }));
+
+const ZERO = { creatures: 0, spells: 0, items: 0, classes: 0, subclasses: 0, species: 0, backgrounds: 0, feats: 0 };
+const source = (tag: string, name: string | null, counts: Partial<typeof ZERO>, builtIn = false): LibrarySource => ({
+  tag, name, edition: '2014', builtIn, importedAt: '2026-11-28T12:00:00Z', counts: { ...ZERO, ...counts },
+});
+const LIBRARY: AdminLibrary = {
+  sources: [
+    source('custom:zed', 'Zed Almanac', { creatures: 4 }),
+    source('custom:abc', 'The Amber Codex', { classes: 1, feats: 2 }),
+    source('srd', null, { classes: 2, species: 1 }, true),
+    source('custom:mid', null, { spells: 3 }),
+  ],
+  duplicates: [{ kind: 'classes', name: 'Wizard', sources: ['custom:abc', 'srd'], shown: ['custom:abc'] }],
+};
+const CLASSES = {
+  classes: [
+    { id: 'c2', name: 'Wizard', source: 'custom:abc', icon: null },
+    { id: 'c1', name: 'Fighter', source: 'srd', icon: null },
+  ],
+  subclasses: [{ id: 's1', name: 'Champion', className: 'Fighter', source: 'srd' }],
+};
+
+let width = 1440;
+beforeEach(() => {
+  vi.clearAllMocks();
+  width = 1440;
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    // The compact layout's "(width < 64rem)", and "(min-width: 640px)".
+    matches: query.includes('64rem') ? width < 1024 : Number(/min-width:\s*(\d+)px/.exec(query)?.[1] ?? Infinity) <= width,
+    addEventListener: () => {}, removeEventListener: () => {},
+  }));
+  api.getAdminLibrary.mockResolvedValue(LIBRARY);
+  api.listCampaignClasses.mockResolvedValue(CLASSES);
+  api.deleteAdminLibrarySource.mockResolvedValue({ tag: 'custom:abc', deleted: ZERO });
+  api.setClassIcon.mockResolvedValue({ id: 'c1', icon: 'gear' });
+  adminService.getSettings.mockResolvedValue({ usersReadImportedTexts: false });
+  adminService.updateSettings.mockImplementation(async (body) => ({ usersReadImportedTexts: false, ...body }));
+});
+afterEach(() => vi.unstubAllGlobals());
+
+const renderTab = () => render(<QueryClientProvider client={new QueryClient()}><AdminLibraryTab /></QueryClientProvider>);
+
+describe('the library helpers', () => {
+  it('sort built in first, then imported, alphabetically without a leading "The"', () => {
+    expect(sortSources(LIBRARY.sources).map((s) => s.tag)).toEqual(['srd', 'custom:abc', 'custom:mid', 'custom:zed']);
+  });
+
+  it('group shared names per kind and count what the lists show after them', () => {
+    expect(duplicateRows(LIBRARY.duplicates)).toEqual([{ label: '1 class', detail: 'ABC and SRD, shown: ABC' }]);
+    expect(afterDuplicates(totalCounts(LIBRARY.sources), LIBRARY.duplicates)).toBe('2 classes, 1 species');
+  });
+});
+
+describe('Administration › Library', () => {
+  it('lists the books in order with one count per column, "–" for none, and the totals', async () => {
+    renderTab();
+    const rows = await screen.findAllByRole('row');
+    const names = rows.slice(1).map((r) => within(r).getByRole('rowheader').textContent);
+    expect(names).toEqual([
+      'SRD 5.1SRD · 2014 · Built in, imported on first start',
+      'The Amber CodexABC · 2014 · Imported 28 Nov',
+      'MIDMID · 2014 · Imported 28 Nov',
+      'Zed AlmanacZED · 2014 · Imported 28 Nov',
+      'All booksafter duplicates: 2 classes, 1 species',
+    ]);
+    expect(within(rows[2]).getAllByRole('cell').slice(0, 8).map((c) => c.textContent)).toEqual(['–', '–', '–', '1', '–', '–', '–', '2']);
+    expect(screen.getByText('ABC and SRD, shown: ABC')).toBeInTheDocument();
+  });
+
+  it('deletes a book from its ⋯ after a confirmation naming what it removes', async () => {
+    renderTab();
+    await userEvent.click(await screen.findByRole('button', { name: 'Actions for The Amber Codex' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    expect(screen.getByText(/everything it brought: 1 class, 2 feats/)).toBeInTheDocument();
+    expect(api.deleteAdminLibrarySource).not.toHaveBeenCalled();
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'Delete The Amber Codex' })).getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(api.deleteAdminLibrarySource).toHaveBeenCalledWith('custom:abc'));
+  });
+
+  it('below 1024 px opens a book to its counts, Edit and Delete; the SRD cannot be deleted', async () => {
+    width = 820;
+    renderTab();
+    const details = await screen.findByRole('button', { name: 'Details for SRD 5.1' });
+    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
+    await userEvent.click(details);
+    expect(details).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Edit' })).toBeEnabled();
+  });
+
+  it('saves a class icon picked in Change icon', async () => {
+    renderTab();
+    const buttons = await screen.findAllByRole('button', { name: /^Change icon for/ });
+    expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual(['Change icon for Fighter', 'Change icon for Wizard']);
+    await userEvent.click(buttons[0]);
+    await userEvent.click(screen.getByRole('radio', { name: 'Gear' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(api.setClassIcon).toHaveBeenCalledWith('c1', 'gear'));
+  });
+
+  it('lets other accounts read book texts with the May read pill, saved at once', async () => {
+    renderTab();
+    const pill = await screen.findByRole('checkbox', { name: 'May read' });
+    await waitFor(() => expect(pill).toBeEnabled());
+    expect(screen.getByRole('checkbox', { name: 'Always' })).toBeDisabled();
+    await userEvent.click(pill);
+    await waitFor(() => expect(adminService.updateSettings).toHaveBeenCalledWith({ usersReadImportedTexts: true }));
+  });
+
+  it('imports a book: a dry run of every kind, then only the kinds found and left on', async () => {
+    const report = (n: number) => ({ dryRun: true, counts: { imported: n, updated: 0, skipped: 0, errors: 0 } });
+    // The feat reader claims any headings: the spell file "holds" feats too, the feat file only feats; the item file items.
+    const holds = (body: { markdown: string }, kind: string) => body.markdown.includes(kind) || kind === 'feats';
+    api.importCreatureMarkdown.mockResolvedValue(report(0));
+    api.importSpellMarkdown.mockImplementation(async (b) => report(holds(b, 'spells') ? 3 : 0));
+    api.importItemMarkdown.mockImplementation(async (b) => report(holds(b, 'items') ? 5 : 0));
+    api.importOptionMarkdown.mockImplementation(async (kind: string, b) => report(kind === 'feats' && holds(b, 'feats') ? 2 : 0));
+    renderTab();
+    await userEvent.click(await screen.findByRole('button', { name: 'Import book' }));
+    const dialog = screen.getByRole('dialog', { name: 'Import book' });
+    const files = ['spells', 'feats', 'items'].map((k) => new File([`# ${k}`], `${k}.md`, { type: 'text/markdown' }));
+    await userEvent.upload(dialog.querySelector('input[type="file"]') as HTMLInputElement, files);
+    await userEvent.type(within(dialog).getByLabelText('Tag'), 'ABC');
+    expect(within(dialog).getByRole('button', { name: 'Check import' })).toBeDisabled();
+    await userEvent.click(within(dialog).getByRole('radio', { name: '2024' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Check import' }));
+
+    // Feats only from the file in which nothing else was found.
+    expect(await within(dialog).findByText('3 spells')).toBeInTheDocument();
+    expect(within(dialog).getByText('2 feats')).toBeInTheDocument();
+    expect(within(dialog).getByText('5 items')).toBeInTheDocument();
+    expect(api.importCreatureMarkdown).toHaveBeenCalledWith(expect.objectContaining({ sourceTag: 'abc', edition: '2024', dryRun: true }));
+    expect(api.importCreatureMarkdown).toHaveBeenCalledTimes(3);
+
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: 'Import items' }));
+    expect(within(dialog).getByRole('checkbox', { name: 'Import items' })).not.toBeChecked();
+    vi.mocked(api.importItemMarkdown).mockClear();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Import' }));
+    await waitFor(() => expect(showToast).toHaveBeenCalledWith('Imported 3 spells, 2 feats.', 'success'));
+    expect(api.importItemMarkdown).not.toHaveBeenCalled();
+    const stored = api.importOptionMarkdown.mock.calls.filter(([, b]) => !b.dryRun);
+    expect(stored).toHaveLength(1);
+    expect(stored[0][1].markdown).toBe('# feats');
+    expect(api.importSpellMarkdown).toHaveBeenLastCalledWith(expect.objectContaining({ markdown: '# spells', dryRun: false }));
+    expect(api.importCreatureMarkdown).toHaveBeenCalledTimes(3);
+  });
+});

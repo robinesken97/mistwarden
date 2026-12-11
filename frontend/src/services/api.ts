@@ -8,7 +8,7 @@ import { signInPath } from '@/utils/returnTo';
 import type { WallSegment, WallsAdded } from '@/types/walls';
 import type { ClassDetail, ClassListRow, SubclassListRow } from '@/types/classes';
 import type { CharacterOptions } from '@/types/characterOptions';
-import type { AdminLibrary, CampaignLibrarySources, LibraryEdition, LibrarySource } from '@/types/librarySources';
+import type { AdminLibrary, BookImportBody, BookImportReport, CampaignLibrarySources, LibraryEdition, LibrarySource, LibrarySourceCounts } from '@/types/librarySources';
 import type { SpellImportReport, SpellInput, SpellSeedStatus, SpellSummary, SpellTemplate } from '@/types/spells';
 import type { ItemInput, ItemSummary, ItemTemplate } from '@/types/items';
 import type {
@@ -1525,12 +1525,9 @@ class ApiClient {
     return response.data;
   }
 
-  /**
-   * Read a Markdown file's stat blocks and, unless a dry run, store them under the tag. Administrators only.
-   * The server requires the book's edition; until the import dialog asks for it, one sent without it is a 2014 book.
-   */
-  async importCreatureMarkdown(body: { markdown: string; sourceTag: string; edition?: LibraryEdition; name?: string; onlyUnderHeading?: string; dryRun?: boolean }): Promise<CreatureImportReport> {
-    const response = await this.client.post('/api/creatures/import-markdown', { edition: '2014', ...body });
+  /** Read a Markdown file's stat blocks and, unless a dry run, store them under the tag, with the book's edition. Administrators only. */
+  async importCreatureMarkdown(body: BookImportBody & { onlyUnderHeading?: string }): Promise<CreatureImportReport> {
+    const response = await this.client.post('/api/creatures/import-markdown', body);
     return response.data;
   }
 
@@ -1632,12 +1629,23 @@ class ApiClient {
     await this.client.delete(`/api/spells/${spellId}`);
   }
 
-  /**
-   * Read a Markdown file's spells and, unless a dry run, store them under the tag. Administrators only.
-   * The server requires the book's edition; until the import dialog asks for it, one sent without it is a 2014 book.
-   */
-  async importSpellMarkdown(body: { markdown: string; sourceTag: string; edition?: LibraryEdition; name?: string; dryRun?: boolean }): Promise<SpellImportReport> {
-    const response = await this.client.post('/api/spells/import-markdown', { edition: '2014', ...body });
+  /** Read a Markdown file's spells and, unless a dry run, store them under the tag, with the book's edition. Administrators only. */
+  async importSpellMarkdown(body: BookImportBody): Promise<SpellImportReport> {
+    const response = await this.client.post('/api/spells/import-markdown', body);
+    return response.data;
+  }
+
+  /** Read a Markdown file's items and, unless a dry run, store them under the tag. Administrators only. */
+  async importItemMarkdown(body: BookImportBody): Promise<BookImportReport> {
+    const response = await this.client.post('/api/items/import-markdown', body);
+    return response.data;
+  }
+
+  /** Read a Markdown file's species, backgrounds or feats and, unless a dry run, store them under the tag. Administrators only. */
+  async importOptionMarkdown(kind: 'species' | 'backgrounds' | 'feats', body: BookImportBody): Promise<BookImportReport> {
+    const response = await (kind === 'species' ? this.client.post('/api/character-options/species/import-markdown', body)
+      : kind === 'backgrounds' ? this.client.post('/api/character-options/backgrounds/import-markdown', body)
+      : this.client.post('/api/character-options/feats/import-markdown', body));
     return response.data;
   }
 
@@ -1662,6 +1670,12 @@ class ApiClient {
   /** A source's display title (null clears it) and edition. Administrators only. */
   async updateAdminLibrarySource(tag: string, data: { name?: string | null; edition?: LibraryEdition }): Promise<Omit<LibrarySource, 'counts'>> {
     const response = await this.client.patch(`/api/admin/library/${encodeURIComponent(tag)}`, data);
+    return response.data;
+  }
+
+  /** Deletes a book and every server row it brought; the SRD and homebrew answer 400. Administrators only. */
+  async deleteAdminLibrarySource(tag: string): Promise<{ tag: string; deleted: LibrarySourceCounts }> {
+    const response = await this.client.delete(`/api/admin/library/${encodeURIComponent(tag)}`);
     return response.data;
   }
 
@@ -1698,6 +1712,12 @@ class ApiClient {
   async listCampaignCharacterOptions(campaignId: string | null, all = false): Promise<CharacterOptions> {
     const params = all ? { params: { all: 1 } } : undefined;
     const response = await (campaignId ? this.client.get(`/api/campaigns/${campaignId}/character-options`, params) : this.client.get(`/api/character-options`, params));
+    return response.data;
+  }
+
+  /** A class's symbol key (CLASS_ICON_KEYS); null leaves its name's own. Administrators only. */
+  async setClassIcon(classId: string, icon: string | null): Promise<{ id: string; icon: string | null }> {
+    const response = await this.client.patch(`/api/classes/${classId}/icon`, { icon });
     return response.data;
   }
 
