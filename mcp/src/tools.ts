@@ -246,11 +246,11 @@ export function registerTools(server: McpServer, ctx: Context): string[] {
     };
   }, true);
 
-  tool('list_notes', "List this account's own notes in a campaign (titles only; notes are private to their author), in the order of the Notes panel: the top level, then each folder, with the note's folder (null at the top level) and position there (0 first), its kind (note, lore or session) and, for lore, whether it is shared with the players.", { campaignId: campaignIdArg }, async ({ campaignId }) => {
+  tool('list_notes', "List this account's own notes in a campaign (titles only; notes are private to their author), in the order of the Notes panel: the top level, then each folder, with the note's folder (null at the top level) and position there (0 first), its kind (note, lore or session) and, for lore, whether it is shared with the players. Optional kind returns only that tab (positions stay those in the full folder).", { campaignId: campaignIdArg, kind: noteKindArg }, async ({ campaignId, kind }) => {
     const { manifest } = await campaignAsGm(ctx, campaignId);
     const { notes } = await ctx.api.json<{ notes: Array<{ id: string; title: string; updatedAt: string; folder?: string | null; sortIndex?: number | null; kind?: string; shared?: boolean }> }>('GET', `/api/campaigns/${campaignId}/notes`);
     const positions = placesIn(notes, (n) => n.folder ?? '');
-    return notes.map(({ sortIndex: _stored, ...n }, i) => ({ ...n, folder: n.folder ?? null, position: positions[i], createdByThisServer: manifest.has('note', n.id) }));
+    return notes.map(({ sortIndex: _stored, ...n }, i) => ({ ...n, folder: n.folder ?? null, position: positions[i], createdByThisServer: manifest.has('note', n.id) })).filter((n) => !kind || (n.kind ?? 'note') === kind);
   }, true);
 
   tool('get_note', 'Read one of your notes in full (title and Markdown content).', { campaignId: campaignIdArg, noteId: id('Note id (from list_notes).') }, async ({ campaignId, noteId }) => {
