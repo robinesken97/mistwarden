@@ -14,7 +14,7 @@ import Markdown from '@/components/common/Markdown';
 import '@/styles/note-markdown.css';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { BookOpen, FileText, Pencil, Sparkles, Trash2 } from 'lucide-react';
+import { BookOpen, Pencil, Sparkles, Trash2 } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import api from '@/services/api';
 import { queryKeys, useCampaignSpellsQuery } from '@/hooks/queries';
@@ -29,7 +29,6 @@ import { FILTER_SCOPES, SPELL_SCOPE_LABELS, areaInWords, levelInWords, spellRang
 import { LEVEL_WORDS, SCHOOL_WORDS, SCOPE_WORDS, shortSourceFilter, sortLibrary, spellLine, spellSource, spellSymbol, spellType } from '@/utils/libraryRowContent';
 import LibraryRow, { FilterSelect, ImportedSourceOptions, LibrarySortButton, useLibraryColumns, useLibrarySort } from './LibraryRow';
 import { SymbolDisc } from './TokenSymbol';
-import SpellMarkdownImport from './SpellMarkdownImport';
 import { LibraryScroll } from './LibraryScroll';
 import { LibraryEmpty, LibraryFilterRow, LibrarySearchRow } from './LibraryControls';
 import type { MenuAction } from '@/components/ui/menu';
@@ -114,8 +113,6 @@ function SpellLibraryContent() {
   const [deleteArmed, setDeleteArmed] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
-  /** The Markdown import, opened from the "+" at the top of the list. */
-  const [showImport, setShowImport] = useState(false);
   const scrollRef = useRef<HTMLDivElement | null>(null);
 
   // Read again each time the library opens, so a spell the GM added reaches a player.
@@ -144,7 +141,6 @@ function SpellLibraryContent() {
   const imports: MenuAction[] = isAdmin ? [
     { kind: 'command', id: 'srd', label: (status.data?.srdCount ?? 0) > 0 ? 'Update SRD spells' : 'Import SRD spells', icon: BookOpen, run: () => void seed(), busy: { active: busy, label: 'Importing...' } },
     { kind: 'command', id: 'srd-classes', label: (classStatus.data?.srdClasses ?? 0) > 0 ? 'Update SRD character options' : 'Import SRD character options', icon: BookOpen, run: () => void seedClasses(), busy: { active: busy, label: 'Importing...' } },
-    { kind: 'command', id: 'markdown', label: 'Import from Markdown', icon: FileText, run: () => { setShowImport(true); scrollRef.current?.scrollTo({ top: 0 }); } },
   ] : [];
 
   const mayEdit = (s: SpellSummary) => (spellScope(s) === 'campaign' ? isGM : spellScope(s) === 'instance' && isAdmin);
@@ -253,7 +249,6 @@ function SpellLibraryContent() {
                 <ImportedSourceOptions sources={spells.map((s) => s.source)} />
               </FilterSelect>
             </LibraryFilterRow>
-            {isAdmin && showImport && <div className="px-4 pb-2"><SpellMarkdownImport open onChanged={() => void refresh()} /></div>}
 
 
           <div ref={rowsRef} className="library-rows-typed border-t border-moss-green/10">

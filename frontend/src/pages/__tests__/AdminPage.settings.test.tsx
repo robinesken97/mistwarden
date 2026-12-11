@@ -85,16 +85,10 @@ describe('the Settings tab', () => {
     await waitFor(() => expect(refreshAppearance).toHaveBeenCalled());
   });
 
-  it('saves whether users read imported texts, off until the admin turns it on', async () => {
+  it('has no imported-texts switch, which moved to the Library tab', async () => {
     await openSettings();
-    const chip = screen.getByRole('checkbox', { name: 'Users read imported texts' });
-    expect(chip).not.toBeChecked();
-    await userEvent.click(chip);
 
-    await userEvent.click(screen.getByRole('button', { name: 'Save Settings' }));
-
-    await waitFor(() => expect(adminService.updateSettings).toHaveBeenCalledTimes(1));
-    expect(adminService.updateSettings.mock.calls[0][0]).toMatchObject({ usersReadImportedTexts: true });
+    expect(screen.queryByRole('checkbox', { name: 'Users read imported texts' })).toBeNull();
   });
 });
 

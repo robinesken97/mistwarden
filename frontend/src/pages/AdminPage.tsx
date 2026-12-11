@@ -19,6 +19,7 @@ import { useLiveConnectionCheck } from '@/hooks/useLiveConnectionCheck';
 import { useNavigate } from 'react-router';
 import {
   Users,
+  BookOpen,
   Settings,
   Activity,
   BarChart3,
@@ -92,12 +93,12 @@ import ConfirmDialog from '@/components/common/ConfirmDialog';
 import Button from '@/components/ui/Button';
 import { apiErrorMessage, apiErrorStatus, apiDeletionBlockers } from '@/utils/errors';
 import Modal, { DIALOG_ACTIONS } from '@/components/ui/Modal';
-import CheckChip from '@/components/ui/CheckChip';
 import ChoiceSegments, { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
 import { ScrollChevrons, scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import { cn } from '@/utils/cn';
 import { assetScopeLabel } from '@/utils/assetUrl';
 import DeletionBlockers from '@/components/admin/DeletionBlockers';
+import AdminLibraryTab from '@/components/admin/AdminLibraryTab';
 import OrphanedFilesPanel from '@/components/admin/OrphanedFilesPanel';
 import SheetFormPanel from '@/components/admin/SheetFormPanel';
 import { LogActor, LogChanges } from '@/components/admin/AdminLogDetails';
@@ -178,7 +179,7 @@ const LOG_LEVEL_COLORS: Record<string, string> = {
   CRITICAL: 'bg-danger/15 text-danger-ink font-bold',
 };
 
-type Tab = 'dashboard' | 'users' | 'settings' | 'appearance' | 'activity' | 'backups' | 'assets';
+type Tab = 'dashboard' | 'users' | 'library' | 'settings' | 'appearance' | 'activity' | 'backups' | 'assets';
 
 // ============================================
 // AdminPage
@@ -285,7 +286,6 @@ export default function AdminPage() {
     instanceName: '',
     allowRegistration: false,
     requireAdminApproval: true,
-    usersReadImportedTexts: false,
   });
   const [settingsSaving, setSettingsSaving] = useState(false);
   const [settingsError, setSettingsError] = useState('');
@@ -506,7 +506,6 @@ export default function AdminPage() {
         instanceName: settings.instanceName,
         allowRegistration: settings.allowRegistration,
         requireAdminApproval: settings.requireAdminApproval,
-        usersReadImportedTexts: settings.usersReadImportedTexts,
       });
       setAppearanceForm({
         themeId: settings.themeId || 'mistwarden',
@@ -980,6 +979,7 @@ export default function AdminPage() {
   const tabs: { id: Tab; label: string; icon: React.ReactNode }[] = [
     { id: 'dashboard', label: 'Dashboard', icon: <BarChart3 className="w-4 h-4" /> },
     { id: 'users',     label: 'Users',     icon: <Users className="w-4 h-4" /> },
+    { id: 'library',   label: 'Library',   icon: <BookOpen className="w-4 h-4" /> },
     { id: 'assets',    label: 'Assets',    icon: <Layers className="w-4 h-4" /> },
     { id: 'settings',  label: 'Settings',  icon: <Settings className="w-4 h-4" /> },
     { id: 'appearance', label: 'Appearance', icon: <Palette className="w-4 h-4" /> },
@@ -1032,7 +1032,7 @@ export default function AdminPage() {
 
           {/* Tab Navigation */}
           <nav aria-label="Admin panel sections" className={tabStripMore === 'none' ? undefined : 'relative'}>
-            {/* The seven tabs need about 820 px. Below 1024 px they scroll
+            {/* The eight tabs need about 920 px. Below 1024 px they scroll
                 sideways in their own strip, which runs to the screen's
                 edges, so the page never does; its padding keeps a focus
                 ring and the open tab's lower edge inside it, and an end
@@ -1743,6 +1743,12 @@ export default function AdminPage() {
         )}
 
         {/* ===== ASSETS TAB ===== */}
+        {activeTab === 'library' && (
+          <div role="tabpanel" id="tabpanel-library" aria-labelledby="tab-library">
+            <AdminLibraryTab />
+          </div>
+        )}
+
         {activeTab === 'assets' && (
           <div role="tabpanel" id="tabpanel-assets" aria-labelledby="tab-assets">
             <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
@@ -2113,20 +2119,6 @@ export default function AdminPage() {
                   />
                   <p id="requireAdminApproval-help" className="text-xs text-warm-gray mt-1">
                     New accounts must be approved by an admin before they can log in.
-                  </p>
-                </div>
-
-                {/* Imported texts outside a campaign (Mistwarden, 2026-12-11) */}
-                <div>
-                  <CheckChip
-                    checked={settingsForm.usersReadImportedTexts}
-                    onChange={(e) => setSettingsForm(f => ({ ...f, usersReadImportedTexts: e.target.checked }))}
-                    aria-describedby="usersReadImportedTexts-help"
-                  >
-                    Users read imported texts
-                  </CheckChip>
-                  <p id="usersReadImportedTexts-help" className="text-xs text-warm-gray mt-1">
-                    On, every signed-in user reads the texts of imported species, backgrounds, feats, classes and spells in the instance library, as the character builder without a campaign shows them. Off, only administrators do. SRD and custom texts are always shown; imported item texts stay with administrators. A campaign's own setting still decides inside it.
                   </p>
                 </div>
 
