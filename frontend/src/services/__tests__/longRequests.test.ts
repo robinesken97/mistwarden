@@ -89,8 +89,8 @@ describe('the asset upload', () => {
 });
 
 describe('the download of a left campaign\'s notes', () => {
-  // A campaign holds up to 200 notes of 100,000 characters, so the one answer
-  // is 20 to 40 MB before compression. The shared 30 seconds count the
+  // A campaign holds up to 1,000 notes of 100,000 characters, so the one answer
+  // is up to 100 MB before compression. The shared 30 seconds count the
   // download itself and ended it on a slow connection every time. The server
   // writes the answer out as it reads, and the proxy drops a connection that
   // goes silent for 60 seconds, so those are the limits.

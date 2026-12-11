@@ -252,7 +252,7 @@ Bugs confirmed in a released version and not fixed yet. Each entry starts with t
   revisiting only if the guide starts being treated as exhaustive again.
 
 - **Campaign creation is uncapped, so the per-campaign notes limit is not a real
-  ceiling.** A personal note is capped at 100,000 characters and 200 notes per
+  ceiling.** A personal note is capped at 100,000 characters and 1,000 notes per
   person per campaign, but nothing limits how many campaigns one account can
   create, so the storage bound can be walked around by making more of them.
   1.5.2 caps characters (1,000) and published character templates (500) per

@@ -27,7 +27,7 @@ export const MAX_NOTE_TITLE_LENGTH = 120;
 export const MAX_NOTE_CONTENT_LENGTH = 100_000;
 
 /** Per user, per campaign. Guards the list query, not the writer's ambition. */
-export const MAX_NOTES_PER_CAMPAIGN = 200;
+export const MAX_NOTES_PER_CAMPAIGN = 1000;
 
 /** The Notes panel's tabs; stored as text so a later tab needs no migration. */
 export const NOTE_KINDS = ['note', 'lore', 'session'] as const;

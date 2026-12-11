@@ -1010,12 +1010,12 @@ class ApiClient {
 
   /**
    * Every one of the caller's notes, with its text, from a campaign they have
-   * left, in one request. Up to 200 notes of 100,000 characters, so the
+   * left, in one request. Up to 1,000 notes of 100,000 characters, so the
    * answer can be large; the Download button is the only caller.
    */
   async getLeftCampaignNotes(campaignId: string): Promise<{ notes: PersonalNote[] }> {
     // No limit of the page's own: the shared 30 seconds count the download,
-    // and at the cap the answer is 20 to 40 MB before compression. The server
+    // and at the cap the answer is up to 100 MB before compression. The server
     // writes it out as it reads, and the proxy drops a connection that goes
     // silent for 60 seconds.
     const response = await this.client.get(`/api/campaigns/left/${campaignId}/notes`, { timeout: 0 });

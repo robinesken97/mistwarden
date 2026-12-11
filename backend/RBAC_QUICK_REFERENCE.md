@@ -1039,7 +1039,7 @@ button. Every query is scoped to the session's user id and to a campaign the
 caller has no membership in, so a member is answered `404` and uses the member
 routes. The last three answer `404` where the caller has nothing, so they
 reveal nothing about a campaign they were never in. The lists carry titles
-only. A campaign can hold 200 notes of 100,000 characters each, so the
+only. A campaign can hold 1,000 notes of 100,000 characters each, so the
 download is written out ten notes at a time and is limited to 60 requests an
 hour per user (`middleware/leftNotesDownloadLimiter.ts`, `429` past it).
 Nothing lets a non-member change them. Rejoining puts them back behind the
