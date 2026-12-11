@@ -34,12 +34,15 @@ const ROLL_TARGET = '[data-roll]';
  * row adds `select-none [-webkit-touch-callout:none]` to its classes, so a
  * held finger selects no text and iOS shows no callout.
  */
-export function rollTarget(expression: string, purpose: string, gameSystem: string | null) {
+export function rollTarget(expression: string, purpose: string, gameSystem: string | null, breakdown?: string) {
   const labels = getModeLabels(gameSystem);
+  const hint = `Click: roll  |  Right-click or press and hold: ${labels.advantage} / ${labels.disadvantage}`;
   return {
     'data-roll': expression,
     'data-roll-purpose': purpose,
-    title: `Click: roll  |  Right-click or press and hold: ${labels.advantage} / ${labels.disadvantage}`,
+    // How the bonus is made up, for the menu a press opens (no hover on touch).
+    ...(breakdown ? { 'data-roll-breakdown': breakdown } : {}),
+    title: breakdown ? `${breakdown}\n${hint}` : hint,
   };
 }
 
@@ -66,7 +69,7 @@ export function notARoll(problem: string) {
   return { 'data-not-a-roll': '', title: problem };
 }
 
-interface OpenMenu { at: RollPoint; expression: string; purpose: string }
+interface OpenMenu { at: RollPoint; expression: string; purpose: string; breakdown?: string }
 
 /** For the sheet's root element. */
 export interface SheetRollRootProps {
@@ -109,9 +112,9 @@ export function useSheetRolls(
 
   const openFor = (target: Element, at: RollPoint) => {
     if (!(target instanceof HTMLElement)) return;
-    const { roll: expression, rollPurpose: purpose } = target.dataset;
+    const { roll: expression, rollPurpose: purpose, rollBreakdown: breakdown } = target.dataset;
     if (expression === undefined || purpose === undefined) return;
-    setOpen({ at, expression, purpose });
+    setOpen({ at, expression, purpose, breakdown });
   };
 
   const press = useLongPress((at, on) => openFor(on, at), { within: ROLL_TARGET });
@@ -137,6 +140,7 @@ export function useSheetRolls(
       at={open.at}
       expression={open.expression}
       purpose={open.purpose}
+      breakdown={open.breakdown}
       gameSystem={gameSystem}
       onRoll={(expression, purpose) => { void roll(expression, purpose); }}
       onInspiredAdvantage={spendInspiration ? (expression, purpose) => {

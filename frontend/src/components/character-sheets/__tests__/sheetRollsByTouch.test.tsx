@@ -195,11 +195,12 @@ describe('the rows', () => {
     fifthEdition();
 
     const save = screen.getByText('Dex').closest('[data-roll]');
-    expect(save).toHaveAttribute('title', 'Click: roll  |  Right-click or press and hold: Advantage / Disadvantage');
+    // The bonus's breakdown first, then how to roll.
+    expect(save?.getAttribute('title')).toMatch(/^Dexterity .* = [+-]\d+\nClick: roll {2}\| {2}Right-click or press and hold: Advantage \/ Disadvantage$/);
     expect(save?.className.split(/\s+/)).toEqual(expect.arrayContaining(['select-none', '[-webkit-touch-callout:none]']));
     for (const row of document.querySelectorAll('[data-roll]')) {
       expect(row.className.split(/\s+/)).toEqual(expect.arrayContaining(['select-none', '[-webkit-touch-callout:none]']));
-      expect(row.getAttribute('title')).toMatch(/^Click: roll {2}\| {2}Right-click or press and hold: /);
+      expect(row.getAttribute('title')).toMatch(/(^|\n)Click: roll {2}\| {2}Right-click or press and hold: /);
     }
     expect(document.querySelectorAll('[data-roll]').length).toBeGreaterThanOrEqual(6 + 6 + 18);
   });

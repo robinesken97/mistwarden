@@ -13,6 +13,8 @@ interface Skill {
   proficient: boolean;
   expertise: boolean;
   bonus: number;
+  /** How the bonus is made up, for the hover title and the roll menu. */
+  breakdown?: string;
 }
 
 interface SkillsListProps {
@@ -108,7 +110,7 @@ const SkillRow: React.FC<{
         isClickable ? 'cursor-pointer hover:bg-accent/10 select-none [-webkit-touch-callout:none]' : ''
       }`}
       onClick={isClickable ? () => onRoll(expression, purpose) : undefined}
-      {...(isClickable ? rollTarget(expression, purpose, 'FIFTH_EDITION') : undefined)}
+      {...(isClickable ? rollTarget(expression, purpose, 'FIFTH_EDITION', skill.breakdown) : undefined)}
     >
       <ProficiencyDot proficient={skill.proficient} expertise={skill.expertise} />
       <span className="text-ink">

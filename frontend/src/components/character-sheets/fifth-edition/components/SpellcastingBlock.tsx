@@ -6,7 +6,8 @@
 
 import React from 'react';
 import { Sparkles, Circle, CircleDot, BookOpen, Zap } from 'lucide-react';
-import { fifthEditionSpellSaveDC, fifthEditionSpellAttackBonus } from '@/utils/rules/fifthEdition';
+import { fifthEditionSpellSaveDC, fifthEditionSpellAttackBonus, fifthEditionSpellSaveDCBreakdown, fifthEditionSpellAttackBreakdown } from '@/utils/rules/fifthEdition';
+import { breakdownText } from '@/utils/breakdownText';
 import { SPELL_SLOTS_MAX } from '@/constants/sheetLimits';
 import { PlaceSpellArea } from './PlaceSpellArea';
 import { LinkedSpell } from './LibraryLink';
@@ -161,11 +162,11 @@ export const SpellcastingBlock: React.FC<SpellcastingBlockProps> = ({
           </div>
           <div>
             <div className="text-xs text-ink-muted">Spell Save DC</div>
-            <div className="text-lg font-bold text-info-ink">{saveDC}</div>
+            <div className="text-lg font-bold text-info-ink" title={character ? breakdownText(fifthEditionSpellSaveDCBreakdown(character), 'score') : undefined}>{saveDC}</div>
           </div>
           <div>
             <div className="text-xs text-ink-muted">Spell Attack</div>
-            <div className="text-lg font-bold text-info-ink">
+            <div className="text-lg font-bold text-info-ink" title={character ? breakdownText(fifthEditionSpellAttackBreakdown(character)) : undefined}>
               {formatBonus(attackBonus)}
             </div>
           </div>
