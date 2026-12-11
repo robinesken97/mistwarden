@@ -25,7 +25,7 @@ export function countOf(kind: LibraryKind, n: number): string {
   return `${n} ${n === 1 ? ONE[kind] : kind}`;
 }
 
-/** A source's short tag: SRD, PHB for "custom:phb", Homebrew for the bare "custom". */
+/** A source's short tag: SRD, ABC for "custom:abc", Homebrew for the bare "custom". */
 export function tagLabel(tag: string): string {
   if (tag === 'srd') return 'SRD';
   return tag.startsWith('custom:') ? tag.slice('custom:'.length).toUpperCase() : 'Homebrew';
@@ -50,7 +50,7 @@ function listed(names: string[]): string {
   return names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 }
 
-/** One row per kind and pair of books: "12 classes" beside "SRD and PHB, shown: PHB". */
+/** One row per kind and pair of books: "12 classes" beside "SRD and ABC, shown: ABC". */
 export function duplicateRows(duplicates: LibraryDuplicate[]): Array<{ label: string; detail: string }> {
   const groups = new Map<string, { kind: LibraryKind; n: number; detail: string }>();
   for (const d of duplicates) {

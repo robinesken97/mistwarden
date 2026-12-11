@@ -136,31 +136,41 @@ describe('Administration › Library', () => {
     await waitFor(() => expect(adminService.updateSettings).toHaveBeenCalledWith({ usersReadImportedTexts: true }));
   });
 
-  it('imports a book: a dry run of every kind, then only the kinds the files hold', async () => {
+  it('imports a book: a dry run of every kind, then only the kinds found and left on', async () => {
     const report = (n: number) => ({ dryRun: true, counts: { imported: n, updated: 0, skipped: 0, errors: 0 } });
+    // The feat reader claims any headings: the spell file "holds" feats too, the feat file only feats; the item file items.
+    const holds = (body: { markdown: string }, kind: string) => body.markdown.includes(kind) || kind === 'feats';
     api.importCreatureMarkdown.mockResolvedValue(report(0));
-    api.importSpellMarkdown.mockResolvedValue(report(3));
-    api.importItemMarkdown.mockResolvedValue(report(0));
-    api.importOptionMarkdown.mockImplementation(async (kind: string) => report(kind === 'feats' ? 2 : 0));
+    api.importSpellMarkdown.mockImplementation(async (b) => report(holds(b, 'spells') ? 3 : 0));
+    api.importItemMarkdown.mockImplementation(async (b) => report(holds(b, 'items') ? 5 : 0));
+    api.importOptionMarkdown.mockImplementation(async (kind: string, b) => report(kind === 'feats' && holds(b, 'feats') ? 2 : 0));
     renderTab();
     await userEvent.click(await screen.findByRole('button', { name: 'Import book' }));
     const dialog = screen.getByRole('dialog', { name: 'Import book' });
-    await userEvent.upload(dialog.querySelector('input[type="file"]') as HTMLInputElement, new File(['# Book'], 'book.md', { type: 'text/markdown' }));
+    const files = ['spells', 'feats', 'items'].map((k) => new File([`# ${k}`], `${k}.md`, { type: 'text/markdown' }));
+    await userEvent.upload(dialog.querySelector('input[type="file"]') as HTMLInputElement, files);
     await userEvent.type(within(dialog).getByLabelText('Tag'), 'ABC');
     expect(within(dialog).getByRole('button', { name: 'Check import' })).toBeDisabled();
     await userEvent.click(within(dialog).getByRole('radio', { name: '2024' }));
     await userEvent.click(within(dialog).getByRole('button', { name: 'Check import' }));
 
+    // Feats only from the file in which nothing else was found.
     expect(await within(dialog).findByText('3 spells')).toBeInTheDocument();
     expect(within(dialog).getByText('2 feats')).toBeInTheDocument();
+    expect(within(dialog).getByText('5 items')).toBeInTheDocument();
     expect(api.importCreatureMarkdown).toHaveBeenCalledWith(expect.objectContaining({ sourceTag: 'abc', edition: '2024', dryRun: true }));
-    expect(api.importOptionMarkdown).toHaveBeenCalledTimes(3);
+    expect(api.importCreatureMarkdown).toHaveBeenCalledTimes(3);
 
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: 'Import items' }));
+    expect(within(dialog).getByRole('checkbox', { name: 'Import items' })).not.toBeChecked();
+    vi.mocked(api.importItemMarkdown).mockClear();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Import' }));
     await waitFor(() => expect(showToast).toHaveBeenCalledWith('Imported 3 spells, 2 feats.', 'success'));
-    expect(api.importSpellMarkdown).toHaveBeenLastCalledWith(expect.objectContaining({ dryRun: false }));
-    expect(api.importOptionMarkdown).toHaveBeenLastCalledWith('feats', expect.objectContaining({ dryRun: false }));
-    expect(api.importCreatureMarkdown).toHaveBeenCalledTimes(1);
-    expect(api.importOptionMarkdown).toHaveBeenCalledTimes(4);
+    expect(api.importItemMarkdown).not.toHaveBeenCalled();
+    const stored = api.importOptionMarkdown.mock.calls.filter(([, b]) => !b.dryRun);
+    expect(stored).toHaveLength(1);
+    expect(stored[0][1].markdown).toBe('# feats');
+    expect(api.importSpellMarkdown).toHaveBeenLastCalledWith(expect.objectContaining({ markdown: '# spells', dryRun: false }));
+    expect(api.importCreatureMarkdown).toHaveBeenCalledTimes(3);
   });
 });

@@ -20,7 +20,7 @@ import { classSymbol } from '@/utils/libraryRowContent';
 import Button from '@/components/ui/Button';
 import CheckChip from '@/components/ui/CheckChip';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
-import Modal, { DIALOG_ACTIONS } from '@/components/ui/Modal';
+import Modal from '@/components/ui/Modal';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import type { LibraryEdition, LibrarySource, LibrarySourceCounts } from '@/types/librarySources';
@@ -44,13 +44,13 @@ const SUB = 'mt-1 text-sm text-ink-muted';
 const SEP = <span aria-hidden="true" className="h-7 w-px justify-self-center bg-ink/15" />;
 /** The Books grid from 1024 px: icon, name, rule, eight counts, rule, actions. */
 const BOOK_GRID = 'grid grid-cols-[40px_260px_1px_repeat(8,minmax(0,1fr))_1px_44px] items-center gap-x-3.5';
-const ROW = 'h-[60px] border-t border-ink/10';
+const ROW = 'min-h-[60px] py-2 border-t border-ink/10';
 const TILE = 'flex h-14 flex-col items-center justify-center gap-1 rounded-[10px] border border-ink/10 bg-canvas';
 /** The boards' plain button: grey outline on the raised surface, 36 px. */
 const SMALL_BUTTON = 'inline-flex h-9 w-full items-center justify-center rounded-[10px] border border-ink/15 bg-surface-light px-3 text-sm font-medium text-ink hover:bg-ink/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50';
 /** The text-access pills: 136 px, the dot fixed at the left so the dots line up, the label centred in the rest. */
 const PILL = 'w-[136px] justify-start!';
-const ROW44 = 'flex min-h-11 items-center justify-between gap-3 border-t border-ink/10 text-[0.9375rem] text-ink';
+const ROW44 = 'flex min-h-11 pointer-coarse:py-1 items-center justify-between gap-3 border-t border-ink/10 text-[0.9375rem] text-ink';
 
 /** The book symbol of the boards, ringed green for the SRD, in the accent for an import. */
 function BookIcon({ builtIn }: { builtIn: boolean }) {
@@ -211,7 +211,7 @@ export default function AdminLibraryTab() {
                   </button></span>
                 </div>
               ))}
-              <div role="row" className={cn(BOOK_GRID, 'h-[60px] border-t border-brand/45')}>
+              <div role="row" className={cn(BOOK_GRID, 'min-h-[60px] py-2 border-t border-brand/45')}>
                 <span />
                 <span role="rowheader"><NameCell name="All books" meta={`after duplicates: ${after}`} /></span>
                 {SEP}
@@ -385,11 +385,11 @@ function EditBookDialog({ source, onClose, onSaved, onDelete }: { source: Librar
       closeDisabled={saving}
       phoneSheet
       footer={
-        <div className={DIALOG_ACTIONS}>
+        <>
           {onDelete && <Button variant="danger" onClick={onDelete} disabled={saving} className="sm:mr-auto">Delete</Button>}
           <Button variant="secondary" onClick={onClose} disabled={saving}>Cancel</Button>
           <Button onClick={() => void save()} loading={saving}>Save</Button>
-        </div>
+        </>
       }
     >
       <div className="flex flex-col gap-4">

@@ -654,18 +654,18 @@ The first time you open the Creature Library on a new server, it may be empty. A
 
 ### Importing Stat Blocks from Markdown
 
-An administrator can add creatures to every campaign's library from Markdown files of 5e-style stat blocks, such as your own homebrew notes. Open the Creature Library in any campaign and choose **Import from Markdown** with the import button beside the search:
+An administrator can add creatures to every campaign's library from Markdown files of 5e-style stat blocks, such as your own homebrew notes, under **Administration › Library › Import book**:
 
-1. Pick one or more `.md` files, give a **Source tag** (lower-case letters, digits and dashes, such as `homebrew`) and, if only part of a file holds checked stat blocks, the heading they are under in **Only under heading** (for example `## Checked Blocks`).
-2. Click **Dry run**. Nothing is stored; the report lists every block with its line: **Imported**, **Updated** (one of that tag and name is stored already), **Skipped** with the reason, or **Refused** with each reason, and the warnings for what a stat block has no place for. It also counts the file's **Armor Class** lines, one for each creature imported, updated or refused.
+1. Pick one or more `.md` files, give the **Book name**, a **Tag** (letters, digits and dashes, such as `homebrew`) and the book's **Edition**.
+2. Click **Check import**. Nothing is stored; each file is read for creatures, spells, items, species, backgrounds and feats, and the dialog shows how many of each kind it would bring and how many it refuses. Switch off a kind you do not want.
 3. Click **Import** to store them.
 
 What is read: a `### Name` heading per creature, its size, type and alignment in italics, fields with bold labels (`**Armor Class** 15 (natural armor)`, or `- **Armor Class:** 15` in a list), the six scores as a `| STR | DEX | CON | INT | WIS | CHA |` table, traits and actions as `**Name.** text`, and sections as a bold line or a `####` heading (**Actions**, **Bonus Actions**, **Reactions**, **Legendary Actions**; **Actions for …** groups actions under its name). Paragraphs after an action, such as numbered options or a spell list, stay with it. A block ends at the next heading, a page marker `<!-- p. 12 -->`, a `---` rule or a lair section. A heading with no Armor Class (a template or a variant) and an older block whose fields are not bold are skipped and listed. Paragraphs after the last action that do not go on with its rules are taken as the creature's description and left out; the warnings say where they start.
 
 - Imported creatures show their **tag** where others show **SRD** or **Custom**. Every campaign's GM can place and duplicate them; no player can read them. A campaign archive leaves them out, since they belong to no campaign, but it carries what the campaign made from them: a copy made with **Duplicate** is the campaign's own, and a placed token keeps its stat block on the map
 - Importing a file again updates its creatures in place, keeping their pictures and favourites. A creature of the same name as an SRD one is kept beside it, and listed first
-- **Delete tag** removes every creature imported with the tag typed in the box. Tokens already placed keep their stat blocks
-- **Match token pictures** gives each imported creature without a picture the server's **global** token picture of the same name (case, spaces and punctuation aside), such as one uploaded in a ZIP of tokens. A creature with none shows the symbol of its type. Run it again after uploading more
+- **Delete** beside the book in **Administration › Library** removes every row it brought, creatures included. Tokens already placed keep their stat blocks
+- **Match token pictures**, in the Creature Library's import menu, gives each imported creature without a picture the server's **global** token picture of the same name (case, spaces and punctuation aside), such as one uploaded in a ZIP of tokens. A creature with none shows the symbol of its type. Run it again after uploading more
 
 ### Browsing and Searching
 
@@ -841,16 +841,12 @@ Each row shows the spell's level (or **Cantrip**) and range (**Touch**, **Self**
 
 Two spells may share a name. Where they do, the campaign's is the one a character sheet uses, then the server's, then an imported one, then the SRD's, so a campaign's own Fireball replaces the SRD's at your table. Where the one used has no area but one of the same name further down the list has (an imported spell whose text names none, beside the SRD's), **Place area** and **From spell…** place that one's area, and its look if the spell used has none.
 
-**Importing spells from Markdown.** An administrator can add spells to every campaign's library from Markdown files of 5e-style spells, such as your own homebrew notes. Open the Spell Library in any campaign and choose **Import from Markdown** with the import button beside the search:
-
-1. Pick one or more `.md` files and give a **Source tag** (lower-case letters, digits and dashes, such as `homebrew`).
-2. Click **Dry run**. Nothing is stored; the report lists every heading with its line: **Imported**, **Updated** (one of that tag and name is stored already), **Skipped** with the reason, or **Refused** with each reason, and warnings for what was not read. It also counts the file's **Casting Time** lines, one for each spell imported, updated or refused.
-3. Click **Import** to store them.
+**Importing spells from Markdown.** An administrator can add spells to every campaign's library from Markdown files of 5e-style spells with **Administration › Library › Import book**, as for stat blocks (see Importing Stat Blocks from Markdown).
 
 What is read: a heading per spell (any level), its level and school in italics (`*3rd-level evocation*`, `*Evocation cantrip*`, with `(ritual)` after the school for a ritual), then the fields with bold labels, `**Casting Time:**`, `**Range:**`, `**Components:**` and `**Duration:**`, one per line or as list items (`- **Range:** 60 feet`). A duration starting with "Concentration" marks the spell as one. Everything after the fields is the description, an "At Higher Levels." paragraph included, up to the next heading or a page marker `<!-- p. 12 -->`; `---` rules are left out and dice written as LaTeX are read as plain text. A name written in capitals is stored in title case. The area and the look are read from the spell's own words as for the SRD spells. A heading with no Casting Time, such as a chapter title, a spell list or a summary, is skipped and listed. Text longer than the library keeps refuses the spell rather than cutting it.
 
 - Importing a file again updates its spells in place. A spell of the same name as an SRD one is kept beside it, and a character sheet uses the imported one
-- **Delete tag** removes every spell imported with the tag typed in the box
+- **Delete** beside the book in **Administration › Library** removes its spells with the rest of what it brought
 
 **Placing a spell's area.** In the **Spell area** panel, **From spell…** searches the library by name and level. Choosing a spell sets the shape and size, the look and the label, and turns on **Place for everyone** where you may place areas; a spell with no area is shown greyed. On a 5E character sheet, a spell whose name the library knows, in any case, has a **Place area** button beside it while the campaign shows a map: it closes the sheet and opens the **Spell area** tool with that spell. A placed area keeps its own copy of the shape, size, look and label, so changing or deleting the spell later changes nothing on the map. Players place areas for everyone only while **Players may draw** is on.
 

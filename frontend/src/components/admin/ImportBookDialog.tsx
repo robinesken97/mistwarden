@@ -4,18 +4,21 @@
  * "Check import" sends each file to every Markdown import as a dry run and
  * shows what each kind would bring; "Import" then sends each file only to
  * the imports that found something in it, one after another, as the server
- * takes them under a lock. Classes come as JSON (POST /api/classes/import),
+ * takes them under a lock. The feat reader takes any run of headings, so a
+ * file in which another kind is found brings no feats; each kind found can
+ * also be switched off before the import. Classes come as JSON (POST /api/classes/import),
  * so no file here holds them.
  */
 
 import { useState } from 'react';
-import Modal, { DIALOG_ACTIONS } from '@/components/ui/Modal';
+import Modal from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
+import CheckChip from '@/components/ui/CheckChip';
 import api from '@/services/api';
 import { apiErrorMessage } from '@/utils/errors';
 import type { BookImportBody, BookImportReport, LibraryEdition } from '@/types/librarySources';
-import { countOf, type LibraryKind } from './adminLibrary';
+import { KIND_LABELS, countOf, type LibraryKind } from './adminLibrary';
 
 type FileKind = Extract<LibraryKind, 'creatures' | 'spells' | 'items' | 'species' | 'backgrounds' | 'feats'>;
 const FILE_KINDS: readonly FileKind[] = ['creatures', 'spells', 'items', 'species', 'backgrounds', 'feats'];
@@ -50,15 +53,17 @@ export default function ImportBookDialog({ open, onClose, onImported }: { open: 
   const [busy, setBusy] = useState<'check' | 'import' | null>(null);
   const [check, setCheck] = useState<Check | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** Kinds found that the admin switched off. */
+  const [off, setOff] = useState<FileKind[]>([]);
 
   const sourceTag = tag.trim().toLowerCase();
   const ready = files.length > 0 && TAG.test(sourceTag) && edition !== '';
   // Any change to what would be sent asks for a new check.
-  const changed = <T,>(set: (v: T) => void) => (v: T) => { set(v); setCheck(null); setError(null); };
+  const changed = <T,>(set: (v: T) => void) => (v: T) => { set(v); setCheck(null); setError(null); setOff([]); };
 
   const close = () => {
     if (busy) return;
-    setFiles([]); setName(''); setTag(''); setEdition(''); setCheck(null); setError(null);
+    setFiles([]); setName(''); setTag(''); setEdition(''); setCheck(null); setError(null); setOff([]);
     onClose();
   };
 
@@ -71,17 +76,22 @@ export default function ImportBookDialog({ open, onClose, onImported }: { open: 
     setError(null);
     const next: Check = { files: [], totals: FILE_KINDS.map((kind) => ({ kind, found: 0, refused: 0 })), errors: [] };
     for (const file of files) {
-      const kinds: FileKind[] = [];
+      const reports = new Map<FileKind, BookImportReport>();
       for (const kind of FILE_KINDS) {
         try {
-          const report = await IMPORTS[kind](await body(file, true));
-          const total = next.totals.find((t) => t.kind === kind)!;
-          total.found += found(report);
-          total.refused += report.counts.errors;
-          if (found(report) > 0) kinds.push(kind);
+          reports.set(kind, await IMPORTS[kind](await body(file, true)));
         } catch (err) {
           next.errors.push(`${file.name}, ${kind}: ${apiErrorMessage(err) ?? 'could not be read'}`);
         }
+      }
+      const other = [...reports].some(([kind, r]) => kind !== 'feats' && found(r) > 0);
+      if (other) reports.delete('feats');
+      const kinds: FileKind[] = [];
+      for (const [kind, report] of reports) {
+        const total = next.totals.find((t) => t.kind === kind)!;
+        total.found += found(report);
+        total.refused += report.counts.errors;
+        if (found(report) > 0) kinds.push(kind);
       }
       next.files.push({ file, kinds });
     }
@@ -96,7 +106,7 @@ export default function ImportBookDialog({ open, onClose, onImported }: { open: 
     const stored = new Map<FileKind, number>();
     try {
       for (const { file, kinds } of check.files) {
-        for (const kind of kinds) {
+        for (const kind of kinds.filter((k) => !off.includes(k))) {
           const report = await IMPORTS[kind](await body(file, false));
           stored.set(kind, (stored.get(kind) ?? 0) + found(report));
         }
@@ -113,7 +123,7 @@ export default function ImportBookDialog({ open, onClose, onImported }: { open: 
   };
 
   const brings = check?.totals.filter((t) => t.found > 0 || t.refused > 0) ?? [];
-  const nothing = check !== null && check.files.every((f) => f.kinds.length === 0);
+  const nothing = check !== null && check.files.every((f) => f.kinds.every((k) => off.includes(k)));
 
   return (
     <Modal
@@ -124,12 +134,12 @@ export default function ImportBookDialog({ open, onClose, onImported }: { open: 
       closeDisabled={busy !== null}
       phoneSheet
       footer={
-        <div className={DIALOG_ACTIONS}>
+        <>
           <Button variant="secondary" onClick={close} disabled={busy !== null}>Cancel</Button>
           {check && !nothing
             ? <Button onClick={() => void runImport()} loading={busy === 'import'} disabled={busy !== null}>Import</Button>
             : <Button onClick={() => void runCheck()} loading={busy === 'check'} disabled={!ready || busy !== null}>Check import</Button>}
-        </div>
+        </>
       }
     >
       <div className="flex flex-col gap-4">
@@ -182,14 +192,26 @@ export default function ImportBookDialog({ open, onClose, onImported }: { open: 
         </div>
         {check && (
           <div role="status" className="rounded-ui border border-ink/10 bg-canvas px-3.5 py-3 text-sm text-ink">
-            {nothing ? (
+            {brings.length === 0 ? (
               <p>Nothing in these files can be imported.</p>
             ) : (
-              <ul className="grid grid-cols-2 gap-x-6 gap-y-1 sm:grid-cols-3">
+              <ul>
                 {brings.map((t) => (
-                  <li key={t.kind}>
-                    <span className="font-semibold tabular-nums">{countOf(t.kind, t.found)}</span>
-                    {t.refused > 0 && <span className="text-danger-ink">, {t.refused} refused</span>}
+                  <li key={t.kind} className="flex min-h-11 items-center justify-between gap-3 border-t border-ink/10 first:border-t-0">
+                    <span>
+                      <span className="font-semibold tabular-nums">{countOf(t.kind, t.found)}</span>
+                      {t.refused > 0 && <span className="text-danger-ink">, {t.refused} refused</span>}
+                    </span>
+                    {t.found > 0 && (
+                      <CheckChip
+                        checked={!off.includes(t.kind)}
+                        onChange={(e) => setOff((o) => (e.target.checked ? o.filter((k) => k !== t.kind) : [...o, t.kind]))}
+                        aria-label={`Import ${KIND_LABELS[t.kind].toLowerCase()}`}
+                        className="w-20 justify-start!"
+                      >
+                        <span className="flex-1 text-center">{off.includes(t.kind) ? 'Off' : 'On'}</span>
+                      </CheckChip>
+                    )}
                   </li>
                 ))}
               </ul>

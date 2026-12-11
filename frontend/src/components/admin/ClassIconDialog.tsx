@@ -2,7 +2,7 @@
 /** Change icon: a class's symbol, one of the fourteen or Auto (its name's own, else the generic one). */
 
 import { useState } from 'react';
-import Modal, { DIALOG_ACTIONS } from '@/components/ui/Modal';
+import Modal from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
 import { CLASS_ICON_KEYS, classSymbol } from '@/utils/libraryRowContent';
 import { cn } from '@/utils/cn';
@@ -43,10 +43,10 @@ export default function ClassIconDialog({ row, onClose, onSaved }: { row: ClassL
       closeDisabled={saving}
       phoneSheet
       footer={
-        <div className={DIALOG_ACTIONS}>
+        <>
           <Button variant="secondary" onClick={onClose} disabled={saving}>Cancel</Button>
           <Button onClick={() => void save()} loading={saving}>Save</Button>
-        </div>
+        </>
       }
     >
       <p className="-mt-2 mb-4 text-sm text-ink-muted">Auto uses the icon for the class name, or the generic one.</p>
