@@ -23,7 +23,7 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock('@/services/api', () => ({ default: api }));
 // The library pickers are tested beside them.
-vi.mock('@/components/character-sheets/fifth-edition/components/LibraryPicker', () => ({ ItemPicker: () => null, SpellPicker: () => null }));
+vi.mock('@/components/character-sheets/fifth-edition/components/LibraryPicker', async (original) => ({ ...(await original<object>()), ItemPicker: () => null, SpellPicker: () => null }));
 
 const CAMPAIGN = { id: 'c1', name: 'Practice table', gameSystem: GameSystem.FIFTH_EDITION } as unknown as Campaign;
 const ELF = {
@@ -38,6 +38,12 @@ const STARTER = {
 };
 
 const wrap = (ui: React.ReactNode) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>);
+
+/** Opens the feat dialog of the first feat button in `scope` and taps the feat's row. */
+async function pickFeat(scope: HTMLElement, name: string) {
+  await userEvent.click(within(scope).getAllByRole('button', { name: /Choose a feat|^Whistler|^Hearty Supper/ })[0]);
+  await userEvent.click(await screen.findByRole('button', { name: `Add ${name}` }));
+}
 
 describe('New character', () => {
   it('offers the three ways and shows the campaign\'s sources', async () => {
@@ -140,7 +146,7 @@ describe('New character', () => {
 
     const row = within(dialog).getByRole('group', { name: 'Species feat 1' });
     expect(within(row).queryByRole('button', { name: /^Remove/ })).toBeNull();
-    await userEvent.selectOptions(within(row).getByLabelText('Feat'), 'Whistler');
+    await pickFeat(row, 'Whistler');
     const ability = within(row).getByLabelText('Ability the feat raises');
     expect(within(ability).getAllByRole('option').map((o) => o.textContent)).toEqual(['+1 to…', '+1 Dexterity', '+1 Charisma']);
     await userEvent.selectOptions(ability, 'charisma');
@@ -148,8 +154,32 @@ describe('New character', () => {
     expect(within(dialog).getByText(/Species feat: Whistler, \+1 Charisma/)).toBeInTheDocument();
 
     await userEvent.click(within(dialog).getByRole('button', { name: /^Abilities/ }));
-    await userEvent.selectOptions(within(dialog).getByLabelText('Feat'), 'Hearty Supper');
+    await pickFeat(dialog, 'Hearty Supper');
     expect(within(dialog).queryByLabelText('Ability the feat raises')).toBeNull();
     expect(within(dialog).getByText('+1 Constitution')).toBeInTheDocument();
+  });
+
+  it('shows a feat\'s prerequisite and text only after its toggle, and the toggle does not pick the feat', async () => {
+    api.listCampaignCharacterOptions.mockResolvedValue({
+      species: [{ ...ELF, data: { ...ELF.data, featChoices: 1 } }], backgrounds: [],
+      feats: [{ id: 't', name: 'Test Feat', source: 'custom', gameSystem: 'FIFTH_EDITION', campaignId: 'c1', description: 'Whistles at dusk.', featureTexts: null, data: { prerequisite: 'Level 4' } }],
+    });
+    api.listCampaignClasses.mockResolvedValue({ classes: [], subclasses: [] });
+    wrap(<CharacterBuilder campaign={CAMPAIGN} onClose={() => {}} onCreated={() => {}} />);
+    const dialog = screen.getByRole('dialog', { name: 'New character' });
+    await userEvent.click(await within(dialog).findByText('Elf'));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Abilities' }));
+    const row = within(dialog).getByRole('group', { name: 'Species feat 1' });
+    await userEvent.click(within(row).getByRole('button', { name: 'Choose a feat…' }));
+    const toggle = await screen.findByRole('button', { name: 'Show description of Test Feat' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText('Whistles at dusk.')).toBeNull();
+    await userEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('Whistles at dusk.')).toBeInTheDocument();
+    expect(screen.getByText('Level 4', { selector: 'p' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Choose a feat…' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Add Test Feat' }));
+    expect(within(row).getByRole('button', { name: 'Test Feat' })).toBeInTheDocument();
   });
 });

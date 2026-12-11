@@ -195,3 +195,24 @@ describe('the spell picker with a highest level', () => {
     expect(within(screen.getByRole('combobox', { name: 'Level' })).queryByRole('option', { name: /2nd/ })).not.toBeInTheDocument();
   });
 });
+
+describe('the spell picker description toggle', () => {
+  it('shows a spell\'s description only after its toggle, without picking the spell', async () => {
+    const onPick = vi.fn().mockReturnValue('Added Sleet Lance');
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <SpellPicker campaignId="c1" onClose={vi.fn()} onPick={onPick} />
+      </QueryClientProvider>
+    );
+    const toggle = await screen.findByRole('button', { name: 'Show description of Sleet Lance' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText('A lance of sleet.')).toBeNull();
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(await screen.findByText('A lance of sleet.')).toBeInTheDocument();
+    expect(screen.getAllByText('Casting time').length).toBe(1);
+    expect(onPick).not.toHaveBeenCalled();
+    expect(screen.queryByText('A lance of sleet.')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+  });
+});

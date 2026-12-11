@@ -1,6 +1,9 @@
 // Added for Mistwarden on 2026-12-08.
 /** The abilities step's improvements and feats: one slot per Ability Score Improvement of the class up to the chosen level, the species' feats and extra feats. */
 
+import { useState } from 'react';
+import { X } from 'lucide-react';
+import { PickerDialog } from '@/components/character-sheets/fifth-edition/components/LibraryPicker';
 import Markdown from '@/components/common/Markdown';
 import '@/styles/note-markdown.css';
 import { Input, Select, Textarea } from '@/components/ui/Input';
@@ -21,25 +24,48 @@ const COL_AB = 'max-sm:col-span-2 sm:col-start-2 lg:col-[2/4]';
 const FEAT_AB = `${COL_AB} sm:row-start-1 lg:[&>select+select]:w-[calc(50%-180px)] lg:[&>select+select]:flex-none`;
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-/** The campaign's feats, or one of the player's own, and beside it the ability where the feat raises one of several; `className` places both in the row. */
+const DONE_QUERY = { isLoading: false, isError: false, error: null };
+
+/** The feat as the campaign lists it: prerequisite, a fixed ability bonus, text. */
+function FeatText({ row }: { row: FeatRow }) {
+  const bonus = row.data.abilityBonus?.from.length === 1 ? row.data.abilityBonus : undefined;
+  return (
+    <>
+      {row.data.prerequisite && <p><b className="text-ink">Prerequisite:</b> {row.data.prerequisite}</p>}
+      {bonus && <p><b className="text-ink">+{bonus.value} {capital(bonus.from[0])}</b></p>}
+      {row.description && <div className="prose-notes text-[13.5px]" style={{ color: 'rgb(var(--rgb-ink-muted))' }}><Markdown>{row.description}</Markdown></div>}
+    </>
+  );
+}
+const hasFeatText = (row: FeatRow) => !!(row.data.prerequisite || (row.data.abilityBonus?.from.length === 1) || row.description);
+
+/** The campaign's feats in a dialog (search, a description under each row), or one of the player's own, and beside it the ability where the feat raises one of several; `className` places both in the row. */
 function FeatSelect({ feat, feats, onChange, className }: { feat: BuilderFeat | null; feats: FeatRow[]; onChange: (f: BuilderFeat | null) => void; className: string }) {
-  const pick = (value: string) => {
-    const picked = feats.find((f) => f.id === value);
-    onChange(picked ? { id: picked.id, name: picked.name } : value === 'own' ? { name: '' } : null);
-  };
+  const [picking, setPicking] = useState(false);
+  const [search, setSearch] = useState('');
   const bonus = feats.find((f) => f.id === feat?.id)?.data.abilityBonus;
+  const BTN = 'h-11 rounded-[10px] border border-ink-muted/30 bg-surface-light px-3 text-sm text-ink hover:bg-ink/10 focus-visible:outline-2 focus-visible:outline-brand';
+  const shown = [...feats].sort((a, b) => a.name.localeCompare(b.name)).filter((f) => f.name.toLowerCase().includes(search.trim().toLowerCase()));
   return (
     <div className={cn(className, 'flex gap-2 max-sm:flex-col')}>
-      <Select aria-label="Feat" value={feat ? feat.id ?? 'own' : ''} onChange={(e) => pick(e.target.value)} className="h-11! min-w-0 sm:flex-1 rounded-[10px]">
-        <option value="">Choose a feat…</option>
-        {[...feats].sort((a, b) => a.name.localeCompare(b.name)).map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
-        <option value="own">A feat of your own…</option>
-      </Select>
+      <div className="flex min-w-0 gap-2 sm:flex-1">
+        <button type="button" onClick={() => setPicking(true)} className={cn(BTN, 'min-w-0 flex-1 truncate text-left')}>
+          {feat ? feat.name || 'Feat of your own' : 'Choose a feat…'}
+        </button>
+        <button type="button" onClick={() => { if (!feat || feat.id) onChange({ name: '' }); }} className={BTN}>Own feat</button>
+        {feat && <button type="button" aria-label="Clear feat" onClick={() => onChange(null)} className={cn(BTN, 'w-11 px-0')}><X className="mx-auto size-4" aria-hidden="true" /></button>}
+      </div>
       {feat && bonus && bonus.from.length > 1 && (
         <Select aria-label="Ability the feat raises" value={feat.ability ?? ''} onChange={(e) => onChange({ ...feat, ability: (e.target.value || undefined) as Ability | undefined })} className="h-11! min-w-0 sm:flex-1 rounded-[10px]">
           <option value="">+{bonus.value} to…</option>
           {bonus.from.map((a) => <option key={a} value={a}>+{bonus.value} {capital(a)}</option>)}
         </Select>
+      )}
+      {picking && (
+        <PickerDialog title="Choose a feat" what="feats" search={search} onSearch={setSearch} filters={null} query={DONE_QUERY} total={feats.length}
+          rows={shown.map((f) => ({ id: f.id, name: f.name, meta: f.data.prerequisite ?? '', details: hasFeatText(f) ? <div className="flex flex-col gap-1 px-4 pb-3 text-[13.5px] leading-5 text-ink-muted"><FeatText row={f} /></div> : undefined }))}
+          onPick={(id) => { onChange({ id, name: feats.find((f) => f.id === id)!.name }); setPicking(false); return ''; }}
+          onClose={() => setPicking(false)} />
       )}
     </div>
   );
@@ -56,13 +82,10 @@ function FeatDetails({ feat, feats, onChange }: { feat: BuilderFeat | null; feat
     );
   }
   const row = feats.find((f) => f.id === feat?.id);
-  const bonus = row?.data.abilityBonus?.from.length === 1 ? row.data.abilityBonus : undefined;
-  if (!row || !(row.data.prerequisite || bonus || row.description)) return null;
+  if (!row || !hasFeatText(row)) return null;
   return (
     <div className={cn(COL_AB, 'flex max-w-[75ch] flex-col gap-1 text-[13.5px] leading-5 text-ink-muted')}>
-      {row.data.prerequisite && <p><b className="text-ink">Prerequisite:</b> {row.data.prerequisite}</p>}
-      {bonus && <p><b className="text-ink">+{bonus.value} {capital(bonus.from[0])}</b></p>}
-      {row.description && <div className="prose-notes text-[13.5px]" style={{ color: 'rgb(var(--rgb-ink-muted))' }}><Markdown>{row.description}</Markdown></div>}
+      <FeatText row={row} />
     </div>
   );
 }
