@@ -60,11 +60,13 @@ const PRIMARY = 'inline-flex h-11 items-center justify-center gap-2 whitespace-n
 
 export interface CharacterBuilderProps {
   campaign: Campaign;
+  /** false: build with the campaign's books but leave the character unassigned. */
+  join?: boolean;
   onClose: () => void;
   onCreated: (character: Character) => void;
 }
 
-export default function CharacterBuilder({ campaign, onClose, onCreated }: CharacterBuilderProps) {
+export default function CharacterBuilder({ campaign, join = true, onClose, onCreated }: CharacterBuilderProps) {
   const campaignId = campaign.id;
   const [state, setState] = useState<BuilderState>(emptyBuilderState);
   const set = (patch: Partial<BuilderState>) => setState((s) => ({ ...s, ...patch }));
@@ -123,12 +125,12 @@ export default function CharacterBuilder({ campaign, onClose, onCreated }: Chara
     setProblem(null);
     try {
       const starter = (await api.getStarterSheet(GameSystem.FIFTH_EDITION, 'blank')).data as unknown as FifthEditionCharacterData;
-      const portraitUrl = pictureFile ? await uploadTokenPicture(pictureFile, state.name || 'Character', campaignId) : undefined;
+      const portraitUrl = pictureFile ? await uploadTokenPicture(pictureFile, state.name || 'Character', join ? campaignId : null) : undefined;
       const subclass = detail?.subclasses.find((s) => s.name === state.cls?.subclass);
       const data = buildCharacter(starter, { ...state, portraitUrl }, {
         species: speciesRow, background: backgroundRow, cls: detail, subclass, library: classRows, feats: optionsQuery.data?.feats,
       });
-      const { character } = await api.createCharacter({ name: data.characterName, campaignId, gameSystem: GameSystem.FIFTH_EDITION, data: data as unknown as import('@/types').CharacterData });
+      const { character } = await api.createCharacter({ name: data.characterName, campaignId: join ? campaignId : undefined, gameSystem: GameSystem.FIFTH_EDITION, data: data as unknown as import('@/types').CharacterData });
       onCreated(character);
     } catch (err) {
       setProblem(apiErrorMessage(err) ?? (err instanceof Error ? err.message : 'The character could not be created. Try again.'));

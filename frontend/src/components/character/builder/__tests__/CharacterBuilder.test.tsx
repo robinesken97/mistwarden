@@ -54,7 +54,30 @@ describe('New character', () => {
     expect(screen.getAllByRole('radio').map((r) => r.textContent)).toEqual([expect.stringMatching(/^Guided/), expect.stringMatching(/^Blank sheet/), expect.stringMatching(/^Import file/)]);
     expect(await screen.findByText('SRD 5.1')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: /Let's go/ }));
-    expect(onChoose).toHaveBeenCalledWith('guided', CAMPAIGN);
+    expect(onChoose).toHaveBeenCalledWith('guided', CAMPAIGN, true);
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Add to this campaign' }));
+    await userEvent.click(screen.getByRole('button', { name: /Let's go/ }));
+    expect(onChoose).toHaveBeenLastCalledWith('guided', CAMPAIGN, false);
+  });
+
+  it('leaves the character unassigned when it only takes the books', async () => {
+    api.listCampaignCharacterOptions.mockResolvedValue({ species: [ELF], backgrounds: [], feats: [] });
+    api.listCampaignClasses.mockResolvedValue({ classes: [], subclasses: [] });
+    api.getStarterSheet.mockResolvedValue({ data: STARTER });
+    api.createCharacter.mockImplementation(async (body: object) => ({ character: { id: 'n1', ...body } }));
+    const onCreated = vi.fn();
+    wrap(<CharacterBuilder campaign={CAMPAIGN} join={false} onClose={() => {}} onCreated={onCreated} />);
+
+    const dialog = screen.getByRole('dialog', { name: 'New character' });
+    await userEvent.click(await within(dialog).findByText('Elf'));
+    for (let step = 1; step < 8; step += 1) {
+      expect(within(dialog).getByText(`Step ${step} of 8`)).toBeInTheDocument();
+      await userEvent.click(within(dialog).getAllByRole('button', { name: /^Next|^Skip$/ }).find((b) => /^Next/.test(b.getAttribute('aria-label') ?? b.textContent ?? ''))!);
+    }
+    await userEvent.type(within(dialog).getByLabelText(/^Name/), 'Aldra');
+    await userEvent.click(within(dialog).getByRole('button', { name: /Create character/ }));
+
+    expect(api.createCharacter.mock.calls[0][0].campaignId).toBeUndefined();
   });
 
   it('builds a character through the eight steps', async () => {
