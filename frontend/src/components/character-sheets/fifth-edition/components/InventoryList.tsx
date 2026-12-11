@@ -22,7 +22,7 @@ import { itemSymbol } from '@/utils/libraryRowContent';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { cn } from '@/utils/cn';
 import { ItemDetails, LibraryChangedNotice, useLinkedItems } from './LibraryLink';
-import { ROW_ACTION, ROW_EXPAND, ROW_META, ROW_NAME, ROW_PILL, SECTION_HEADING, SECTION_NOTE, SHEET_CHIP, SHEET_FIELD, CAP } from '../sheetStyle';
+import { ROW_ACTION, ROW_EXPAND, ROW_META, ROW_NAME, ROW_PILL, ROW_PILL_OFF, SECTION_HEADING, SECTION_NOTE, SHEET_CHIP, SHEET_FIELD, CAP } from '../sheetStyle';
 import { wholeNumber } from './LivePanels';
 import type { SheetLive } from '../sheetLive';
 
@@ -111,6 +111,14 @@ const Coins: React.FC<{ currency: Currency; live?: SheetLive }> = ({ currency, l
   );
 };
 
+/** An on/off pill showing the current state: accent border and tint when on, grey border and muted text when off. */
+const StatusPill: React.FC<{ on: boolean; onLabel: string; offLabel: string; name: string; hint: string; onClick: () => void }> = ({ on, onLabel, offLabel, name, hint, onClick }) => (
+  <button type="button" onClick={onClick} aria-pressed={on} aria-label={`${name}: ${on ? onLabel : offLabel} (${hint})`}
+    className={cn(on ? ROW_PILL : ROW_PILL_OFF, 'w-full cursor-pointer pointer-coarse:min-h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)')}>
+    <span className={CAP}>{on ? onLabel : offLabel}</span>
+  </button>
+);
+
 /**
  * One item: symbol | name over its grey lines (the library's line, then
  * "×qty · weight") | the status and action slots | open. Under 30 rem the two
@@ -130,12 +138,11 @@ const ItemRow: React.FC<{ item: InventoryItem; index: number; linked: ItemSummar
   ].filter(Boolean);
   const changed = !!linked && libraryChanged(item, linked);
   const opens = details.length > 0 || !!linked;
+  // Read-only: the one state shown, Attuned over Equipped.
   const status = item.attuned ? 'Attuned' : item.equipped ? 'Equipped' : null;
-  // The pill, as a button for whoever may change the sheet: Equip, then Attune where the item needs it, then Attuned.
-  const pill = live && item.equippable !== false
-    ? (item.attuned ? 'Attuned' : item.requiresAttunement ? (item.equipped ? 'Attune' : 'Equip') : item.equipped ? 'Equipped' : 'Equip')
-    : status;
-  const pillOn = !!item.attuned || (!!item.equipped && !item.requiresAttunement);
+  const editable = !!live && item.equippable !== false;
+  // Two independent on/off pills, each showing its CURRENT state: Equipped / Equip, and for an item that needs it Attuned / Attune.
+  const attunes = editable && (!!item.requiresAttunement || !!item.attuned);
   const drinks = !!live && quantity >= 1 && (item.consumable || /\b(potion|elixir)\b/i.test(item.name) || linked?.kind === 'potion');
   const attacks = !!onRollAttack && !!attack && !!item.equipped;
 
@@ -153,14 +160,12 @@ const ItemRow: React.FC<{ item: InventoryItem; index: number; linked: ItemSummar
         {/* Two fixed slots, so statuses line up in one column and actions in the next: the status (84 px), the
             item's action (62 px). On a phone one 96 px column, the status above the action, an empty slot dropped. */}
         <span data-item-slots className="grid grid-cols-1 gap-1.5 @min-[30rem]:grid-cols-[5.25rem_3.875rem]">
-          {/* One state: an attuned item is worn. */}
-          {pill ? (live && item.equippable !== false ? (
-            <button type="button" onClick={() => live.stepItemStatus(index, item.name)} aria-pressed={pillOn}
-              aria-label={`${item.name}: ${pill}${pill === 'Equip' ? '' : pill === 'Attune' ? ' (attune it)' : ' (tap to put it away)'}`}
-              className={cn(ROW_PILL, 'w-full cursor-pointer pointer-coarse:min-h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)', !pillOn && 'bg-transparent font-medium text-ink-secondary')}>
-              <span className={CAP}>{pill}</span>
-            </button>
-          ) : <span className={cn(ROW_PILL, 'w-full')}><span className={CAP}>{pill}</span></span>) : <span aria-hidden="true" className="hidden @min-[30rem]:block" />}
+          {editable ? (
+            <span className="grid gap-1.5">
+              <StatusPill on={!!item.equipped} onLabel="Equipped" offLabel="Equip" name={item.name} hint={item.equipped ? 'tap to put it away' : 'tap to equip it'} onClick={() => live!.toggleItemStatus(index, item.name, 'equip')} />
+              {attunes && <StatusPill on={!!item.attuned} onLabel="Attuned" offLabel="Attune" name={item.name} hint={item.attuned ? 'tap to end the attunement' : 'tap to attune to it'} onClick={() => live!.toggleItemStatus(index, item.name, 'attune')} />}
+            </span>
+          ) : status ? <span className={cn(ROW_PILL, 'w-full')}><span className={CAP}>{status}</span></span> : <span aria-hidden="true" className="hidden @min-[30rem]:block" />}
           {attacks ? (
             <button type="button" className={ROW_ACTION} aria-label={`Attack with ${item.name}`}
               onClick={() => onRollAttack!(`1d20${attack!.attackBonus >= 0 ? '+' : ''}${attack!.attackBonus}`, attackPurpose(attack!.name))}><span className={CAP}>Attack</span></button>

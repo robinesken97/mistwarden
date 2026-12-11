@@ -204,19 +204,18 @@ function itemNamed(sheet: Sheet, index: number, name: string): FifthEditionInven
 }
 
 /**
- * The status pill of an item: Equip, then, for an item that needs attunement,
- * Attune, then Attuned, and back to Equip; an item that does not is Equip or
- * Equipped. Attuning an item also equips it. Throws on a fourth attunement.
+ * An item's two independent states: Equip, and, for an item that needs it,
+ * Attune. One tap changes one of them and never the other (attuning does not
+ * equip, taking it off does not end the attunement). Throws on a fourth attunement.
  */
-export function stepItemStatus(sheet: Sheet, index: number, name: string): Sheet {
+export function toggleItemStatus(sheet: Sheet, index: number, name: string, kind: 'equip' | 'attune'): Sheet {
   const row = itemNamed(sheet, index, name);
-  if (!row.requiresAttunement && !row.attuned) return toggleEquip(sheet, index);
-  if (row.attuned) { const off = toggleAttune(sheet, index); return row.equipped ? toggleEquip(off, index) : off; }
-  if (!row.equipped) return toggleEquip(sheet, index);
+  if (kind === 'equip') return toggleEquip(sheet, index);
+  if (!row.requiresAttunement && !row.attuned) throw new Error(`${row.name} needs no attunement.`);
   return toggleAttune(sheet, index);
 }
 
-/** One of the item used up (a potion drunk), the row checked as `stepItemStatus` checks it. */
+/** One of the item used up (a potion drunk), the row checked as `toggleItemStatus` checks it. */
 export function consumeNamedItem(sheet: Sheet, index: number, name: string): Sheet {
   itemNamed(sheet, index, name);
   return consumeItem(sheet, index);

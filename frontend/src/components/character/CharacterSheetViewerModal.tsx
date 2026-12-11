@@ -12,7 +12,7 @@ import { useTableRoll } from '@/hooks/useTableRoll';
 import { useRollFeedback } from '@/hooks/useRollFeedback';
 import { canEditCharacter, canEditCharacterIn, canRollAsCharacter } from '@/services/permissions';
 import { api } from '@/services/api';
-import type { Campaign, Character, CampaignMembership, DiceRollEvent } from '@/types';
+import { MessageType, type Campaign, type Character, type CampaignMembership, type DiceRollEvent } from '@/types';
 import { gameSystemName, isSupportedOrNoSystem } from '@/constants/game-systems';
 
 // Import view components
@@ -189,7 +189,14 @@ export default function CharacterSheetViewerModal({
     canEdit,
     isGm: isGmViewer,
     spendHitDie: canRoll && socket ? (index: number) => socket.emitHitDiceSpend({ characterId: character.id, index }) : undefined,
-    logLine: canRoll && socket ? (text: string) => handleRoll('0', text) : undefined,
+    // A cast is said in the chat, never as a roll: no dice log entry, sound, roll mode or secret handling.
+    logLine: canRoll && socket
+      ? async (text: string) => (await socket.sendChatMessage({
+        content: `${publicName ?? character.name} ${text}`,
+        type: MessageType.PLAYER,
+        clientId: `cast-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
+      })).ok
+      : undefined,
     onCharacterChanged,
   });
   const { rollMode, setRollMode, sheetProblem } = actions;

@@ -9,7 +9,7 @@ import { fifthEditionCharacter } from './fifthEditionFixture';
 
 const live = (over: Partial<SheetLive> = {}): SheetLive => ({
   hitPoints: vi.fn(), setMaxHitPoints: vi.fn(), toggleDeathSave: vi.fn(), markSlot: vi.fn(), cast: vi.fn(), slotsOnCast: 'auto',
-  stepItemStatus: vi.fn(), drinkItem: vi.fn(), changeCoins: vi.fn(), toggleCondition: vi.fn(), changeExhaustion: vi.fn(), ...over,
+  toggleItemStatus: vi.fn(), drinkItem: vi.fn(), changeCoins: vi.fn(), toggleCondition: vi.fn(), changeExhaustion: vi.fn(), ...over,
 });
 const slots = { '1': { total: 2, expended: 1 }, '3': { total: 2, expended: 2 }, '4': { total: 1, expended: 0 } };
 const caster = (over: Record<string, unknown> = {}) => fifthEditionCharacter({
@@ -114,9 +114,9 @@ describe('Cast', () => {
     render(<FifthEditionCharacterView character={caster()} live={l} />);
     await spellsTab();
     await userEvent.click(screen.getByRole('button', { name: 'Cast Fireball' }));
-    const picker = screen.getByText('Cast at').parentElement!;
-    expect(within(picker).getByRole('button', { name: '3rd · no slot' })).toBeDisabled();
-    await userEvent.click(within(picker).getByRole('button', { name: '4th · 1 left' }));
+    const picker = screen.getByText('Cast at').closest('[data-cast-picker]') as HTMLElement;
+    expect(within(picker).getByRole('button', { name: 'Cast at 3rd level, no slot left' })).toBeDisabled();
+    await userEvent.click(within(picker).getByRole('button', { name: 'Cast at 4th level, 1 left' }));
     expect(l.cast).toHaveBeenCalledWith({ name: 'Fireball', spellLevel: 3, slotLevel: 4, ritual: false, spend: true });
   });
 
@@ -129,7 +129,7 @@ describe('Cast', () => {
     await userEvent.click(screen.getByRole('button', { name: 'As ritual' }));
     expect(l.cast).toHaveBeenCalledWith({ name: 'Detect Magic', spellLevel: 1, slotLevel: null, ritual: true, spend: false });
     await userEvent.click(screen.getByRole('button', { name: 'Cast Detect Magic' }));
-    await userEvent.click(screen.getByRole('button', { name: '1st · 1 left' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Cast at 1st level, 1 left' }));
     expect(l.cast).toHaveBeenLastCalledWith({ name: 'Detect Magic', spellLevel: 1, slotLevel: 1, ritual: false, spend: true });
   });
 
@@ -138,13 +138,13 @@ describe('Cast', () => {
     render(<FifthEditionCharacterView character={caster()} live={l} />);
     await spellsTab();
     await userEvent.click(screen.getByRole('button', { name: 'Cast Fireball' }));
-    await userEvent.click(screen.getByRole('button', { name: '4th · 1 left' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Cast at 4th level, 1 left' }));
     expect(l.cast).not.toHaveBeenCalled();
     expect(screen.getByText('Spend a 4th-level slot?')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Just log it' }));
     expect(l.cast).toHaveBeenLastCalledWith({ name: 'Fireball', spellLevel: 3, slotLevel: 4, ritual: false, spend: false });
     await userEvent.click(screen.getByRole('button', { name: 'Cast Fireball' }));
-    await userEvent.click(screen.getByRole('button', { name: '4th · 1 left' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Cast at 4th level, 1 left' }));
     await userEvent.click(screen.getByRole('button', { name: 'Spend slot' }));
     expect(l.cast).toHaveBeenLastCalledWith({ name: 'Fireball', spellLevel: 3, slotLevel: 4, ritual: false, spend: true });
   });
@@ -154,7 +154,7 @@ describe('Cast', () => {
     render(<FifthEditionCharacterView character={caster()} live={l} />);
     await spellsTab();
     await userEvent.click(screen.getByRole('button', { name: 'Cast Fireball' }));
-    await userEvent.click(screen.getByRole('button', { name: '3rd' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Cast at 3rd level' }));
     expect(l.cast).toHaveBeenCalledWith({ name: 'Fireball', spellLevel: 3, slotLevel: 3, ritual: false, spend: false });
   });
 
@@ -176,10 +176,16 @@ describe('inventory', () => {
   it('steps an item through its status, and drinks a potion', async () => {
     const l = live();
     render(<FifthEditionCharacterView character={character()} live={l} />);
-    await userEvent.click(screen.getByRole('button', { name: 'Dagger: Equip' }));
-    expect(l.stepItemStatus).toHaveBeenLastCalledWith(0, 'Dagger');
-    await userEvent.click(screen.getByRole('button', { name: /^Ring of Warmth: Attune/ }));
-    expect(l.stepItemStatus).toHaveBeenLastCalledWith(1, 'Ring of Warmth');
+    expect(screen.getByRole('button', { name: /^Dagger: Equip \(/ })).toHaveAttribute('aria-pressed', 'false');
+    await userEvent.click(screen.getByRole('button', { name: /^Dagger: Equip \(/ }));
+    expect(l.toggleItemStatus).toHaveBeenLastCalledWith(0, 'Dagger', 'equip');
+    // The ring is worn and not attuned: two pills, each showing its own state.
+    expect(screen.getByRole('button', { name: /^Ring of Warmth: Equipped/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: /^Ring of Warmth: Attune \(/ })).toHaveAttribute('aria-pressed', 'false');
+    await userEvent.click(screen.getByRole('button', { name: /^Ring of Warmth: Attune \(/ }));
+    expect(l.toggleItemStatus).toHaveBeenLastCalledWith(1, 'Ring of Warmth', 'attune');
+    await userEvent.click(screen.getByRole('button', { name: /^Ring of Warmth: Equipped/ }));
+    expect(l.toggleItemStatus).toHaveBeenLastCalledWith(1, 'Ring of Warmth', 'equip');
     await userEvent.click(screen.getByRole('button', { name: 'Drink Potion of Healing' }));
     expect(l.drinkItem).toHaveBeenCalledWith(2, 'Potion of Healing');
   });

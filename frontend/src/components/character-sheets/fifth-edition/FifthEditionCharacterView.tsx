@@ -406,18 +406,19 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
   // ── Death saves: a row of their own under the abilities, on both tabs (pips are buttons where `live`) ──
   const renderDeathSaves = () => data.deathSaves && (
     <div className="@container">
-      {/* A phone puts the label on a line of its own and the two counts side by side under it. */}
-      <section className="grid min-h-11 grid-cols-2 items-center justify-items-center gap-x-6 gap-y-3.5 rounded-xl bg-ink/5 px-4 py-4 @min-[34rem]:flex @min-[34rem]:justify-center">
+      {/* The mockup's ribbon: 44 px high with a mouse and on a tablet, pips 6 px apart. A phone puts the label on a line of its own and the two counts side by side under it, 60 px high as in the phone mockup. */}
+      <section className="grid min-h-11 grid-cols-2 items-center justify-items-center gap-x-6 gap-y-4 rounded-xl bg-ink/5 px-3.5 py-3 @min-[34rem]:flex @min-[34rem]:justify-center @min-[34rem]:py-0">
         <h3 className={cn(TILE_LABEL, CAP, 'col-span-2 font-body font-normal')}>Death Saves</h3>
         {([['Successes', data.deathSaves.successes, 'border-success bg-success'], ['Failures', data.deathSaves.failures, 'border-danger bg-danger']] as const).map(([label, count, on]) => (
-          <span key={label} className={cn('flex items-center gap-1.5 text-[14.5px]', live && '@max-[33.99rem]:grid @max-[33.99rem]:justify-items-center @max-[33.99rem]:gap-0')}>
+          <span key={label} className="flex items-center gap-1.5 text-[14.5px]">
             <span className={cn(LINE_LABEL, EX_LIFTED, 'mr-1')}>{label}</span>
             {live ? (
-              // Each pip a 44 px target; the first one's ring lines up with the label's column.
-              <span role="group" aria-label={label} className="flex items-center">
+              // The pips stay 12 px, 6 px apart. On a touch screen each gets a 44 px tall pseudo-element hit area (18 px wide, so
+              // neighbours never overlap) that does not grow the ribbon.
+              <span role="group" aria-label={label} className="flex items-center gap-1.5">
                 {[1, 2, 3].map((i) => (
                   <button key={i} type="button" aria-pressed={i <= count} aria-label={`${label}: ${i} of 3`} onClick={() => live.toggleDeathSave(label === 'Successes' ? 'successes' : 'failures', i - 1)}
-                    className="grid size-11 place-items-center rounded-[10px] hover:bg-(--sheet-accent-bg) focus-visible:outline-2 focus-visible:outline-(--sheet-accent)">
+                    className="relative grid place-items-center rounded-full pointer-coarse:after:absolute pointer-coarse:after:-inset-x-[3px] pointer-coarse:after:-inset-y-4 pointer-coarse:after:content-[''] hover:ring-2 hover:ring-(--sheet-accent)/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)">
                     <span data-death-save={i <= count ? 'marked' : 'empty'} className={cn(PIP, i <= count && on)} />
                   </button>
                 ))}

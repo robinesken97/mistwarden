@@ -406,7 +406,7 @@ export default function CampaignSettings({ onClose, onDeleted }: CampaignSetting
           </button>
         </header>
 
-        <nav aria-label="Settings sections" className={cn('flex gap-1.5 overflow-x-auto border-b border-ink/10 py-2.5 [scrollbar-width:none] xl:flex-wrap xl:py-3', pagePad)}>
+        <nav aria-label="Settings sections" className={cn('flex flex-wrap gap-1.5 border-b border-ink/10 py-2.5 xl:py-3', pagePad)}>
           {tabs.map((t) => (
             <button
               key={t.id}

@@ -105,6 +105,39 @@ describe('two clients saving at once', () => {
   });
 });
 
+describe('a save that is refused and applied again', () => {
+  it('runs the cast line once even when the slot save is retried', async () => {
+    const { hook, srv, logLine } = setup();
+    mocks.getCharacter.mockImplementationOnce(async () => {
+      const read = { character: { ...character(srv.data()), updatedAt: 'v1' } };
+      srv.bump(sheet({ hp: { maximum: 20, current: 12, temporary: 0 } }));
+      return read;
+    });
+    act(() => hook.result.current.sheetProps.live!.cast({ name: 'Fireball', spellLevel: 3, slotLevel: 3, ritual: false, spend: true }));
+    await flush();
+    expect(mocks.updateCharacter).toHaveBeenCalledTimes(2);
+    expect(logLine).toHaveBeenCalledTimes(1);
+  });
+
+  it('says so after the last retry, and logs nothing', async () => {
+    const { hook, logLine } = setup();
+    mocks.updateCharacter.mockImplementation(async () => { throw Object.assign(new Error('stale'), { response: { status: 409 } }); });
+    act(() => hook.result.current.sheetProps.live!.cast({ name: 'Fireball', spellLevel: 3, slotLevel: 3, ritual: false, spend: true }));
+    await flush();
+    expect(mocks.updateCharacter).toHaveBeenCalledTimes(6);
+    expect(hook.result.current.sheetProblem).toMatch(/kept changing meanwhile/);
+    expect(logLine).not.toHaveBeenCalled();
+  });
+
+  it('says when the chat line could not be posted', async () => {
+    const { hook, logLine } = setup();
+    logLine.mockResolvedValue(false);
+    act(() => hook.result.current.sheetProps.live!.cast({ name: 'Fire Bolt', spellLevel: 0, slotLevel: null, ritual: false, spend: false }));
+    await flush();
+    expect(hook.result.current.sheetProblem).toMatch(/could not be posted to the chat/);
+  });
+});
+
 describe('leveling by XP', () => {
   const xpSheet = (xp: number) => sheet({ level: 3, experiencePoints: xp });
   const levelUp = (isGm: boolean, xp: number, advancement: string, extra: Record<string, unknown> = {}) => {

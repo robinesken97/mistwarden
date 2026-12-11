@@ -25,7 +25,8 @@ export interface SheetLive {
   markSlot: (level: number, use: boolean) => void;
   cast: (request: CastRequest) => void;
   slotsOnCast: SlotAutomation;
-  stepItemStatus: (index: number, name: string) => void;
+  /** Equip or attune, each on its own: one tap never changes the other. */
+  toggleItemStatus: (index: number, name: string, kind: 'equip' | 'attune') => void;
   drinkItem: (index: number, name: string) => void;
   changeCoins: (coin: 'cp' | 'sp' | 'ep' | 'gp' | 'pp', delta: number) => void;
   toggleCondition: (condition: string) => void;

@@ -26,7 +26,7 @@ import { setFeatureUsed, takeRest, type RestKind } from '@/utils/featureUses';
 import { adjustInspiration } from '@/utils/inspiration';
 import {
   awardXp, castText, changeCoins, changeExhaustion, changeHitPoints, consumeNamedItem, markSlot, nextLevelXp, setMaxHitPoints,
-  sheetAfterCast, slotsOnCastMode, stepItemStatus, toggleCondition, toggleDeathSave, xpReachesNextLevel,
+  sheetAfterCast, slotsOnCastMode, toggleCondition, toggleDeathSave, toggleItemStatus, xpReachesNextLevel,
 } from '@/utils/sheetMechanics';
 import type { CastRequest, SheetLive } from '../character-sheets/fifth-edition/sheetLive';
 
@@ -41,8 +41,8 @@ export interface SheetActionsOptions {
   isGm: boolean;
   /** Spends a hit die at the table (the server's `hitDice.spend`); omitted where the sheet cannot roll. */
   spendHitDie?: (index: number) => void;
-  /** Says a line in the dice log, as a roll of 0 under the character's name (a cast); omitted where the sheet cannot roll. */
-  logLine?: (text: string) => void | Promise<boolean>;
+  /** Says a line in the table chat, never as a roll (a cast); true when it was posted. Omitted where the sheet cannot say it. */
+  logLine?: (text: string) => Promise<boolean>;
   /** Told of each version of the character a change saved. */
   onCharacterChanged?: (character: Character) => void;
 }
@@ -85,7 +85,7 @@ export interface SheetActions {
 const SAVE_RETRIES = 5;
 
 const saveProblem = (error: unknown, fallback: string) =>
-  apiErrorStatus(error) === 409 ? 'The character was changed meanwhile. Try again.'
+  apiErrorStatus(error) === 409 ? 'The character kept changing meanwhile, so this change was not saved. Try again.'
     : apiErrorMessage(error) ?? (error instanceof Error ? error.message : fallback);
 
 export function useSheetActions({ character, setCharacter, campaign, canEdit, isGm, spendHitDie, logLine, onCharacterChanged }: SheetActionsOptions): SheetActions {
@@ -119,6 +119,8 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
 
   // A change to the sheet as stored now, saved with the version it was read
   // at through the normal character update (the server checks owner or GM).
+  // `change` runs again on every retry, so it must be a pure function of the
+  // sheet it is given: no dice, no log, no state. Side effects go after the save.
   const saveSheet = (change: (sheet: FifthEditionCharacterData) => FifthEditionCharacterData) => {
     const run = saves.current.then(async () => {
       // Another client saved between the read and the write (the server answers 409): the change is applied
@@ -186,7 +188,9 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     const spends = request.spend && request.slotLevel !== null;
     // The slot is spent first: a cast the sheet refuses (no slot left meanwhile) is not logged.
     void (spends ? move((sheet) => sheetAfterCast(sheet, request.slotLevel!, true), 'The spell slot could not be spent.') : Promise.resolve(true))
-      .then((done) => { if (done) void logLine?.(text); });
+      .then(async (done) => {
+        if (done && logLine && !(await logLine(text).catch(() => false))) setSheetProblem('The cast was saved but could not be posted to the chat.');
+      });
   };
 
   const live: SheetLive | undefined = canEdit ? {
@@ -196,7 +200,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     markSlot: (level, use) => void move((sheet) => markSlot(sheet, level, use), 'The spell slot could not be saved.'),
     cast,
     slotsOnCast,
-    stepItemStatus: (index, name) => void move((sheet) => stepItemStatus(sheet, index, name), 'The item could not be saved.'),
+    toggleItemStatus: (index, name, kind) => void move((sheet) => toggleItemStatus(sheet, index, name, kind), 'The item could not be saved.'),
     drinkItem: (index, name) => void move((sheet) => consumeNamedItem(sheet, index, name), 'The item could not be saved.'),
     changeCoins: (coin, delta) => void move((sheet) => changeCoins(sheet, coin, delta), 'The coins could not be saved.'),
     toggleCondition: (condition) => void move((sheet) => toggleCondition(sheet, condition), 'The condition could not be saved.'),
