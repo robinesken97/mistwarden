@@ -41,6 +41,7 @@ vi.mock('@/services/api', () => {
 });
 
 import api from '@/services/api';
+import { useGameStore } from '@/stores/gameStore';
 
 const listNotes = api.listNotes as ReturnType<typeof vi.fn>;
 const getNote = api.getNote as ReturnType<typeof vi.fn>;
@@ -517,5 +518,26 @@ describe('PersonalNotes kinds', () => {
     // Nothing of it is ever written back.
     await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
     expect(updateNote).not.toHaveBeenCalled();
+  });
+
+  it("reads the list again when the panel comes back, and closes an open note of the GM's that is no longer shared", async () => {
+    useGameStore.setState({ sessionTab: 'notes', sessionShown: true });
+    const shared = of('g1', 'Mist history', 'lore', { shared: true, fromGm: true });
+    listNotes.mockResolvedValue({ notes: [shared], folders: [] });
+    getNote.mockImplementation((_c: string, id: string) => Promise.resolve({ note: { ...full(id, 'Mist history', 'text of ' + id), kind: 'lore', fromGm: true } }));
+    render(<PersonalNotes />);
+    tab('Lore');
+    await openNote('g1');
+    expect(screen.getByText('text of g1')).toBeInTheDocument();
+    const reads = listNotes.mock.calls.length;
+
+    // The GM unshares it while the player is on another tab.
+    listNotes.mockResolvedValue({ notes: [], folders: [] });
+    act(() => { useGameStore.setState({ sessionShown: false }); }); // another panel, such as Party, over it
+    expect(listNotes).toHaveBeenCalledTimes(reads);
+    act(() => { useGameStore.setState({ sessionShown: true }); });
+    await waitFor(() => expect(listNotes).toHaveBeenCalledTimes(reads + 1));
+    await waitFor(() => expect(screen.queryByText('text of g1')).toBeNull());
+    expect(titles()).toEqual([]);
   });
 });

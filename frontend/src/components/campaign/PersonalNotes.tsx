@@ -32,6 +32,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Markdown from '@/components/common/Markdown';
 import { NotebookPen, Plus, Trash2, Eye, Pencil, Loader2, Folder, FolderInput, ArrowUp, ArrowDown, Ellipsis, BookOpen, ScrollText } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
+import { useGameStore } from '@/stores/gameStore';
 import api from '@/services/api';
 import { apiErrorMessage } from '@/utils/errors';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
@@ -155,6 +156,21 @@ export default function PersonalNotes() {
   useEffect(() => {
     void loadList();
   }, [loadList]);
+
+  // The panel stays mounted while another tab is shown, so read the list again
+  // each time it comes back: the GM may have shared or unshared lore meanwhile,
+  // and an open note of the GM's that is no longer shared closes.
+  const onScreen = useGameStore((s) => s.sessionShown && s.sessionTab === 'notes');
+  const openRef = useRef<string | null>(null);
+  openRef.current = readOnly ? selectedId : null; // only the GM's lore can vanish from under the reader
+  const firstRun = useRef(true);
+  useEffect(() => {
+    if (firstRun.current) { firstRun.current = false; return; }
+    if (!onScreen) return;
+    void loadList().then((fetched) => {
+      if (openRef.current && fetched && !fetched.some((n) => n.id === openRef.current)) deselect();
+    });
+  }, [onScreen, loadList]);
 
   /**
    * Write one note's text to the server.

@@ -477,6 +477,21 @@ describe('folders', () => {
     expect(h.sent(`PUT /api/campaigns/${C}/notes/${NOTE}`).map((c) => c.body)).toEqual([{ folder: null }, { content: 'more' }]);
   });
 
+  it('sends kind and shared on create and update, returns them, and lists them', async () => {
+    const h = harness({}, {
+      [`GET /api/campaigns/${C}/notes`]: () => ({ notes: [{ id: NOTE, title: 'The Mist', updatedAt: 'x', folder: null, sortIndex: null, kind: 'lore', shared: true, fromGm: false }] }),
+      [`POST /api/campaigns/${C}/notes`]: (b) => ({ note: { id: NOTE, title: b?.title, kind: b?.kind ?? 'note', shared: !!b?.shared } }),
+      [`PUT /api/campaigns/${C}/notes/${NOTE}`]: (b) => ({ note: { id: NOTE, title: 'Rumours', updatedAt: 'x', kind: b?.kind ?? 'lore', shared: !!b?.shared } }),
+    });
+    expect(JSON.parse((await h.call('list_notes', { campaignId: C })).text)[0]).toMatchObject({ kind: 'lore', shared: true });
+    const made = JSON.parse((await h.call('create_note', { campaignId: C, title: 'Mist lore', markdown: '', kind: 'lore', shared: true })).text);
+    expect(made).toMatchObject({ kind: 'lore', shared: true });
+    expect(h.sent(`POST /api/campaigns/${C}/notes`)[0].body).toEqual({ title: 'Mist lore', content: '', kind: 'lore', shared: true });
+    const changed = JSON.parse((await h.call('update_note', { campaignId: C, noteId: NOTE, shared: false })).text);
+    expect(changed.shared).toBe(false);
+    expect(h.sent(`PUT /api/campaigns/${C}/notes/${NOTE}`)[0].body).toEqual({ shared: false });
+  });
+
   it('files a map through update_map_settings and a copy through duplicate_scene', async () => {
     const h = harness({}, {
       [`PUT /api/campaigns/${C}/maps/${MAP}`]: (b) => ({ map: { ...row(MAP, 'Crypt', null), ...b } }),

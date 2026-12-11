@@ -430,6 +430,28 @@ describe('personal notes', () => {
       expect((await player.get(`${notesUrl()}/${made.body.note.id}`)).status).toBe(404);
     });
 
+    it("a player's list names no GM folder unless a shared note sits in it (or below it)", async () => {
+      await lore('Hidden', { folder: 'GM Secrets' });
+      await create(gm, { title: 'Plot', folder: 'Villains' });
+      await create(gm, { title: 'Recap', kind: 'session', folder: 'Sessions' });
+      const open = await lore('Open', { folder: 'Act I/Intro' });
+      await share(open);
+      const list = (await player.get(notesUrl())).body;
+      expect(list.folders).toEqual(['Act I', 'Act I/Intro']);
+      expect(JSON.stringify(list)).not.toMatch(/GM Secrets|Villains|Sessions/);
+      await share(open, false);
+      expect((await player.get(notesUrl())).body.folders).toEqual([]);
+    });
+
+    it("shared lore does not count against a player's note limit", async () => {
+      await share(await lore());
+      await prisma.personalNote.createMany({
+        data: Array.from({ length: MAX_NOTES_PER_CAMPAIGN - 1 }, (_, i) => ({ campaignId, userId: playerId, title: `n${i}`, content: '' })),
+      });
+      expect((await create(player, { title: 'last' })).status).toBe(201);
+      expect((await create(player, { title: 'over' })).status).toBe(400);
+    });
+
     it('stays inside its campaign and away from non-members', async () => {
       const id = await lore();
       await share(id);
