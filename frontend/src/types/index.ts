@@ -412,6 +412,8 @@ export interface AdminSystemSettings {
   timezone: string;
   allowRegistration: boolean;
   requireAdminApproval: boolean;
+  /** Whether every signed-in user reads imported texts in the instance library outside a campaign (Mistwarden). */
+  usersReadImportedTexts: boolean;
   themeId: string;
   customThemeColors: Record<string, string> | null;
   fontId: string;
@@ -746,9 +748,18 @@ export interface Session {
  * would otherwise move megabytes every time the panel opened. The body arrives
  * from `getNote`, one note at a time.
  */
+/** The Notes panel's tabs. */
+export type NoteKind = 'note' | 'lore' | 'session';
+
 export interface PersonalNoteSummary {
   id: string;
   title: string;
+  /** Which tab it is on; absent from a left campaign's notes and from older answers, which mean 'note'. */
+  kind?: NoteKind;
+  /** On lore the GM wrote: whether the campaign's players can read it. */
+  shared?: boolean;
+  /** The GM's shared lore, in a player's list: read-only. */
+  fromGm?: boolean;
   /** The folder it is filed in ("Act I/Arc C"), null at the top level. Absent from a left campaign's notes. */
   folder?: string | null;
   /** Its place in its folder, null until moved. */

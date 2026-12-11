@@ -12870,6 +12870,19 @@ paths:
           $ref: '#/components/responses/Forbidden'
 
   /api/spells:
+    get:
+      tags: [Spells]
+      summary: List the server's spells, no campaign's
+      description: >-
+        Any signed-in user, for the character builder without a campaign (Mistwarden). Global rows only, without descriptions.
+      operationId: listInstanceSpells
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: OK
+        '401':
+          $ref: '#/components/responses/Unauthorized'
     post:
       tags: [Spells]
       summary: Add a spell of the server's own
@@ -12902,6 +12915,21 @@ paths:
   /api/spells/{spellId}:
     parameters:
       - $ref: '#/components/parameters/SpellId'
+    get:
+      tags: [Spells]
+      summary: Read one of the server's spells
+      description: >-
+        Any signed-in user. Imported texts only for administrators, or for everyone while the server setting usersReadImportedTexts is on.
+      operationId: getInstanceSpell
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: OK
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
     put:
       tags: [Spells]
       summary: Change a spell of the server's own
@@ -13461,6 +13489,73 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
 
+  /api/character-options:
+    get:
+      tags: [Classes]
+      summary: List the server's species, backgrounds and feats
+      description: >-
+        Any signed-in user, for the character builder without a campaign (Mistwarden). Global rows only, as the campaign route shapes them. Imported texts only for administrators, or for everyone while the server setting usersReadImportedTexts is on.
+      operationId: listInstanceCharacterOptions
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: all
+          in: query
+          required: false
+          description: '`1` keeps both rows when a book row and an SRD row share a name.'
+          schema:
+            type: string
+      responses:
+        '200':
+          description: OK
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/classes:
+    get:
+      tags: [Classes]
+      summary: List the server's classes
+      description: >-
+        Any signed-in user, for the character builder without a campaign (Mistwarden). Global rows only, numbers and feature names, no texts.
+      operationId: listInstanceClasses
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: all
+          in: query
+          required: false
+          description: '`1` keeps both rows when a book row and an SRD row share a name.'
+          schema:
+            type: string
+      responses:
+        '200':
+          description: OK
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/classes/{classId}:
+    parameters:
+      - name: classId
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      tags: [Classes]
+      summary: Read one of the server's classes
+      description: >-
+        Any signed-in user, with its subclasses. Imported texts only for administrators, or for everyone while the server setting usersReadImportedTexts is on.
+      operationId: getInstanceClass
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: OK
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
   # ============================================
   # ITEM LIBRARY ENDPOINTS
   # ============================================
@@ -13601,6 +13696,19 @@ paths:
           $ref: '#/components/responses/Forbidden'
 
   /api/items:
+    get:
+      tags: [Items]
+      summary: List the server's items, no campaign's
+      description: >-
+        Any signed-in user, for the character builder without a campaign (Mistwarden). Global rows only, without descriptions.
+      operationId: listInstanceItems
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: OK
+        '401':
+          $ref: '#/components/responses/Unauthorized'
     post:
       tags: [Items]
       summary: Add an item of the server's own
@@ -13633,6 +13741,21 @@ paths:
   /api/items/{itemId}:
     parameters:
       - $ref: '#/components/parameters/ItemId'
+    get:
+      tags: [Items]
+      summary: Read one of the server's items
+      description: >-
+        Any signed-in user. An imported item's description only for administrators.
+      operationId: getInstanceItem
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: OK
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
     put:
       tags: [Items]
       summary: Change an item of the server's own

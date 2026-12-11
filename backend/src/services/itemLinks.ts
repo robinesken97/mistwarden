@@ -60,14 +60,14 @@ async function heldItemIds(campaignId: string, userId: string): Promise<Set<stri
 const shownTo = (row: Shown, held: Set<string> | null): boolean =>
   !row.hidden || held === null || held.has(row.id) || (row.baseItemId !== null && held.has(row.baseItemId));
 
-/** The rows a campaign's reader is shown, without descriptions, by name. */
-export async function campaignItems(campaignId: string, reader: ItemReader): Promise<ListedItem[]> {
+/** The rows a campaign's reader is shown, without descriptions, by name; with campaignId null the instance's alone (routes/items.ts). */
+export async function campaignItems(campaignId: string | null, reader: ItemReader): Promise<ListedItem[]> {
   const rows = await prisma.itemTemplate.findMany({
-    where: { OR: [{ campaignId: null }, { campaignId }] },
+    where: campaignId ? { OR: [{ campaignId: null }, { campaignId }] } : { campaignId: null },
     select: ITEM_LIST_SELECT,
     orderBy: [{ name: 'asc' }, { source: 'asc' }, { id: 'asc' }],
   });
-  const held = reader.isGm ? null : await heldItemIds(campaignId, reader.userId);
+  const held = reader.isGm || !campaignId ? null : await heldItemIds(campaignId, reader.userId);
   const overridden = new Set(rows.flatMap((r) => (r.campaignId !== null && r.baseItemId !== null ? [r.baseItemId] : [])));
   return rows.filter((r) => (r.campaignId === null ? !overridden.has(r.id) : shownTo(r, held)));
 }
@@ -77,13 +77,13 @@ export async function campaignItems(campaignId: string, reader: ItemReader): Pro
  * the campaign answers as its override. Null for a row that is not there
  * for them: another campaign's, or a hidden one they hold no link to.
  */
-export async function campaignItem(campaignId: string, reader: ItemReader, itemId: string) {
+export async function campaignItem(campaignId: string | null, reader: ItemReader, itemId: string) {
   const row = await prisma.itemTemplate.findUnique({ where: { id: itemId } });
   if (!row || (row.campaignId !== null && row.campaignId !== campaignId)) return null;
-  const shown = row.campaignId === null
+  const shown = row.campaignId === null && campaignId
     ? (await prisma.itemTemplate.findUnique({ where: { campaignId_baseItemId: { campaignId, baseItemId: row.id } } })) ?? row
     : row;
-  if (shown.hidden && !reader.isGm && !shownTo(shown, await heldItemIds(campaignId, reader.userId))) return null;
+  if (shown.hidden && !reader.isGm && (!campaignId || !shownTo(shown, await heldItemIds(campaignId, reader.userId)))) return null;
   return shown;
 }
 

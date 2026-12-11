@@ -217,6 +217,10 @@ Two frames, as in Mistwarden itself:
   The map and note tools that create, copy or change one take `folder` and
   `position` too.
 
+- **Note kinds**: `list_notes`, `create_note` and `update_note` carry `kind`
+  (`note`, `lore` or `session`, the Notes panel's tabs) and `shared` (a lore
+  note the players may read, read-only; the server refuses it on any other kind).
+
 - **Pinned scenes**: `list_maps` gives each map `pinned`, whether the GM
   pinned it to the top of the Scenes panel; `update_map_settings` takes
   `pinned: true` or `false`. At most 6 per campaign and never a template (the

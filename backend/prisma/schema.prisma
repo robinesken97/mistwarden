@@ -401,6 +401,15 @@ model PersonalNote {
   folder    String?
   sortIndex Int?
 
+  // Mistwarden, 2026-12-11: which tab of the Notes panel it is on: 'note',
+  // 'lore' or 'session' (validators/personalNotes.ts). Folders and places
+  // are per kind.
+  kind String @default("note")
+
+  // Mistwarden, 2026-12-11: on a lore note, whether the campaign's players may
+  // read it (read-only). Only the GM can turn it on.
+  shared Boolean @default(false)
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -1248,6 +1257,9 @@ model SystemSettings {
 
   // Campaign Export/Import
   campaignExportSizeLimit Int @default(524288000) // 500 MB in bytes
+
+  // Mistwarden, 2026-12-11: whether every signed-in user reads imported (non-SRD) texts in the instance's library outside a campaign; administrators always do
+  usersReadImportedTexts Boolean @default(false)
 
   // Metadata
   createdAt DateTime @default(now())

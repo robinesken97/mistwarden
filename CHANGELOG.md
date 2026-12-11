@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (Notes: Lore and Sessions)
+- The Notes panel has three tabs, **Notes**, **Lore** and **Sessions** (`PersonalNote.kind`, remembered per campaign), each with its own folders; a note moves between them from its ⋯ menu. A new session note is titled "Session N — date" and starts from a Recap / Happened / Loose ends template. The GM can share a lore note with the players (`PersonalNote.shared`, the **Shared with players** pill): they read it in their Lore tab under "From the GM", read-only; it stops being served when it is unshared or its writer is no longer the GM. Migration `note_kind`.
+
 ### Added (GM character overview & level-up approval)
 - **Party overview** for the GM (opened from **Overview** in the Campaign Roster header): shows all characters in the campaign side by side in a responsive card grid with name, class and level, HP (current/max and temporary), AC, derived passive Perception, hit dice remaining/total, active conditions and exhaustion, spell slots remaining/total (only levels that exist), and inspiration (Yes/No), staying in sync over the existing character and roster WebSocket events. The GM can toggle inspiration directly on each card (saving through the existing character update route).
 - **Optional level-up approval** (`Campaign.requireLevelUpApproval`, off by default, toggled in Campaign Settings): when on, the **Level up** button on a player's 5E sheet is disabled with *"Waiting for your GM"* until the GM approves that character in the Party overview (`Character.levelUpApproved`). Enforced server-side on `PUT /api/characters/:id`; applying a level-up clears the approval flag; the GM can always level up. New GM-only routes: `GET /api/campaigns/:campaignId/characters/overview` and `PUT /api/campaigns/:campaignId/characters/:characterId/level-up-approval`. Migration `level_up_approval`.

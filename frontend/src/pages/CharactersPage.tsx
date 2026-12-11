@@ -41,7 +41,8 @@ export default function CharactersPage() {
   const [showAssignModal, setShowAssignModal] = useState(false);
   const [showImportModal, setShowImportModal] = useState(false);
   const [showChooser, setShowChooser] = useState(false);
-  const [builderCampaign, setBuilderCampaign] = useState<Campaign | null>(null);
+  /** The guided builder while open: its campaign (null: the instance library) and whether the character joins it. */
+  const [builder, setBuilder] = useState<{ campaign: Campaign | null; join: boolean } | null>(null);
   const [selectedCharacter, setSelectedCharacter] = useState<CharacterSummary | null>(null);
 
   // Server resources via react-query (shared cache with DashboardPage)
@@ -386,22 +387,23 @@ export default function CharactersPage() {
         <NewCharacterChooser
           campaigns={campaigns}
           onClose={() => setShowChooser(false)}
-          onChoose={(way, campaign) => {
+          onChoose={(way, campaign, join) => {
             setShowChooser(false);
-            if (way === 'guided') setBuilderCampaign(campaign);
+            if (way === 'guided') setBuilder({ campaign, join });
             else if (way === 'blank') setShowCreateModal(true);
             else setShowImportModal(true);
           }}
         />
       )}
 
-      {builderCampaign && (
+      {builder && (
         <CharacterBuilder
-          campaign={builderCampaign}
-          onClose={() => setBuilderCampaign(null)}
+          campaign={builder.campaign}
+          join={builder.join}
+          onClose={() => setBuilder(null)}
           onCreated={(character) => {
             handleCharacterCreated(character);
-            setBuilderCampaign(null);
+            setBuilder(null);
           }}
         />
       )}

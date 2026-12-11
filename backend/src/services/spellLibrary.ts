@@ -14,6 +14,7 @@ import { prisma } from '../config/database';
 import { CreateSpellSchema, UpdateSpellSchema } from '../validators/spells';
 import { issueMessages } from '../validators/issueMessages';
 import { spellAreaJson } from './spellSeed';
+import { libraryRowForReader } from './libraryText';
 
 /** A campaign's id, or null for the instance's own spells. */
 export type SpellScope = string | null;
@@ -35,10 +36,25 @@ export const SPELL_LIST_SELECT = {
   area: true, element: true, updatedAt: true,
 } as const satisfies Prisma.SpellTemplateSelect;
 
-/** What a campaign's members are shown: the SRD's and the instance's spells, and the campaign's own. */
-export const visibleFrom = (campaignId: string): Prisma.SpellTemplateWhereInput => ({
-  OR: [{ campaignId: null }, { campaignId }],
+/** What a campaign's members are shown: the SRD's and the instance's spells, and the campaign's own; with campaignId null the instance's alone. */
+export const visibleFrom = (campaignId: string | null): Prisma.SpellTemplateWhereInput => (
+  campaignId ? { OR: [{ campaignId: null }, { campaignId }] } : { campaignId: null }
+);
+
+/** Every spell of a campaign (or of the instance alone, campaignId null), without descriptions, by name. */
+export const listSpells = (campaignId: string | null) => prisma.spellTemplate.findMany({
+  where: visibleFrom(campaignId),
+  select: SPELL_LIST_SELECT,
+  // Same names together in the order a name picks them by (resolveSpellByName): source, then id.
+  orderBy: [{ name: 'asc' }, { source: 'asc' }, { id: 'asc' }],
 });
+
+/** One spell as this reader may read it, or null for one not in the scope. */
+export async function readSpell(campaignId: string | null, spellId: string, readsText: () => Promise<boolean>) {
+  const spell = await prisma.spellTemplate.findFirst({ where: { id: spellId, ...visibleFrom(campaignId) } });
+  // An imported book's text is the GM's to read, unless the GM lets the players (services/libraryText.ts).
+  return spell && libraryRowForReader(spell, await readsText());
+}
 
 const notFound = (): SpellOutcome => ({ status: 404, body: { error: 'Not Found', message: SPELL_NOT_FOUND } });
 const refused = (message: string): SpellOutcome => ({ status: 400, body: { error: 'Validation Error', message } });

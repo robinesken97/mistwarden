@@ -29,7 +29,7 @@ vi.mock('@/contexts/ThemeContext', () => ({
 }));
 
 const SETTINGS: AdminSystemSettings = {
-  id: 's1', instanceName: 'Friday Night Table', timezone: 'UTC', allowRegistration: true, requireAdminApproval: false,
+  id: 's1', instanceName: 'Friday Night Table', timezone: 'UTC', allowRegistration: true, requireAdminApproval: false, usersReadImportedTexts: false,
   themeId: 'cozy-default', customThemeColors: null, fontId: 'default',
   customLogoUrl: null, customFaviconUrl: null, customMascotUrl: null,
 };
@@ -83,6 +83,18 @@ describe('the Settings tab', () => {
     expect(adminService.updateSettings.mock.calls[0][0]).toMatchObject({ instanceName: 'The Mossy Lantern' });
     expect(adminService.updateSettings.mock.calls[0][0]).not.toHaveProperty('timezone');
     await waitFor(() => expect(refreshAppearance).toHaveBeenCalled());
+  });
+
+  it('saves whether users read imported texts, off until the admin turns it on', async () => {
+    await openSettings();
+    const chip = screen.getByRole('checkbox', { name: 'Users read imported texts' });
+    expect(chip).not.toBeChecked();
+    await userEvent.click(chip);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Save Settings' }));
+
+    await waitFor(() => expect(adminService.updateSettings).toHaveBeenCalledTimes(1));
+    expect(adminService.updateSettings.mock.calls[0][0]).toMatchObject({ usersReadImportedTexts: true });
   });
 });
 

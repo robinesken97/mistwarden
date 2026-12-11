@@ -92,6 +92,10 @@ const folderArgs = {
   position: z.number().int().min(0).max(100_000).optional().describe('Place in its folder, 0 first; past the end is the end. Default: where its name falls in natural order ("Room 2" before "Room 10").'),
 };
 
+// Mistwarden, 2026-12-11: the Notes panel's tabs (backend validators/personalNotes.ts); the server enforces who may share.
+const noteKindArg = z.enum(['note', 'lore', 'session']).optional().describe('Notes panel tab: note (default), lore or session.');
+const noteSharedArg = z.boolean().optional().describe('Lore only: true lets the campaign\'s players read it (read-only); false unshares. The server refuses it for any other kind.');
+
 /** Each item's place within its group (folder), the list being in the server's order. */
 function placesIn<T>(items: readonly T[], groupOf: (item: T) => string): number[] {
   const next = new Map<string, number>();
@@ -242,9 +246,9 @@ export function registerTools(server: McpServer, ctx: Context): string[] {
     };
   }, true);
 
-  tool('list_notes', "List this account's own notes in a campaign (titles only; notes are private to their author), in the order of the Notes panel: the top level, then each folder, with the note's folder (null at the top level) and position there (0 first).", { campaignId: campaignIdArg }, async ({ campaignId }) => {
+  tool('list_notes', "List this account's own notes in a campaign (titles only; notes are private to their author), in the order of the Notes panel: the top level, then each folder, with the note's folder (null at the top level) and position there (0 first), its kind (note, lore or session) and, for lore, whether it is shared with the players.", { campaignId: campaignIdArg }, async ({ campaignId }) => {
     const { manifest } = await campaignAsGm(ctx, campaignId);
-    const { notes } = await ctx.api.json<{ notes: Array<{ id: string; title: string; updatedAt: string; folder?: string | null; sortIndex?: number | null }> }>('GET', `/api/campaigns/${campaignId}/notes`);
+    const { notes } = await ctx.api.json<{ notes: Array<{ id: string; title: string; updatedAt: string; folder?: string | null; sortIndex?: number | null; kind?: string; shared?: boolean }> }>('GET', `/api/campaigns/${campaignId}/notes`);
     const positions = placesIn(notes, (n) => n.folder ?? '');
     return notes.map(({ sortIndex: _stored, ...n }, i) => ({ ...n, folder: n.folder ?? null, position: positions[i], createdByThisServer: manifest.has('note', n.id) }));
   }, true);
@@ -748,24 +752,24 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
 
   // ---- Notes ----
 
-  tool('create_note', 'Create a private note (only this account sees it) in Markdown: GM notes, NPC descriptions, read-aloud texts. Up to 120 characters of title, 100000 of content, 200 notes per campaign. Refuses a title already used by one of your notes unless allowDuplicate is true.', {
-    campaignId: campaignIdArg, title: z.string().min(1).max(120), markdown: z.string().max(100_000), allowDuplicate: z.boolean().optional(), ...folderArgs,
-  }, async ({ campaignId, title, markdown, allowDuplicate, folder, position }) => {
+  tool('create_note', 'Create a private note (only this account sees it) in Markdown: GM notes, NPC descriptions, read-aloud texts. Up to 120 characters of title, 100000 of content, 200 notes per campaign. kind is the Notes panel tab: note (default), lore or session; shared=true makes a lore note readable by the players (read-only), the server refuses it on any other kind. Refuses a title already used by one of your notes unless allowDuplicate is true.', {
+    campaignId: campaignIdArg, title: z.string().min(1).max(120), markdown: z.string().max(100_000), allowDuplicate: z.boolean().optional(), kind: noteKindArg, shared: noteSharedArg, ...folderArgs,
+  }, async ({ campaignId, title, markdown, allowDuplicate, kind, shared, folder, position }) => {
     const { manifest } = await campaignAsGm(ctx, campaignId);
     const { notes } = await ctx.api.json<{ notes: Array<{ title: string }> }>('GET', `/api/campaigns/${campaignId}/notes`);
     assertNewName('note', title, notes.map((n) => n.title), allowDuplicate);
-    const { note } = await ctx.api.json<{ note: { id: string; title: string; folder?: string | null } }>('POST', `/api/campaigns/${campaignId}/notes`, { json: { title, content: markdown, folder, position } });
+    const { note } = await ctx.api.json<{ note: { id: string; title: string; folder?: string | null; kind?: string; shared?: boolean } }>('POST', `/api/campaigns/${campaignId}/notes`, { json: { title, content: markdown, kind, shared, folder, position } });
     await manifest.add('note', [note.id]);
-    return { noteId: note.id, title: note.title, folder: note.folder ?? null };
+    return { noteId: note.id, title: note.title, folder: note.folder ?? null, kind: note.kind, shared: note.shared };
   });
 
-  tool('update_note', 'Change the title, content, folder or place of a note this server created. markdown REPLACES the whole content (read it first with get_note to append).', {
-    campaignId: campaignIdArg, noteId: id('Note id.'), title: z.string().min(1).max(120).optional(), markdown: z.string().max(100_000).optional(), ...folderArgs,
-  }, async ({ campaignId, noteId, title, markdown, folder, position }) => {
+  tool('update_note', 'Change the title, content, kind, sharing, folder or place of a note this server created (moving it off lore unshares it). markdown REPLACES the whole content (read it first with get_note to append).', {
+    campaignId: campaignIdArg, noteId: id('Note id.'), title: z.string().min(1).max(120).optional(), markdown: z.string().max(100_000).optional(), kind: noteKindArg, shared: noteSharedArg, ...folderArgs,
+  }, async ({ campaignId, noteId, title, markdown, kind, shared, folder, position }) => {
     const { manifest } = await campaignAsGm(ctx, campaignId);
     assertEditable(manifest, 'note', noteId, ctx.settings.allowAnyEdit);
-    const { note } = await ctx.api.json<{ note: { id: string; title: string; updatedAt: string; folder?: string | null } }>('PUT', `/api/campaigns/${campaignId}/notes/${noteId}`, { json: { title, content: markdown, folder, position } });
-    return { noteId: note.id, title: note.title, updatedAt: note.updatedAt, folder: note.folder ?? null };
+    const { note } = await ctx.api.json<{ note: { id: string; title: string; updatedAt: string; folder?: string | null; kind?: string; shared?: boolean } }>('PUT', `/api/campaigns/${campaignId}/notes/${noteId}`, { json: { title, content: markdown, kind, shared, folder, position } });
+    return { noteId: note.id, title: note.title, updatedAt: note.updatedAt, folder: note.folder ?? null, kind: note.kind, shared: note.shared };
   });
 
   // ---- Gallery ----

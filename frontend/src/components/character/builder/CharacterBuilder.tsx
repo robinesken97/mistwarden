@@ -8,7 +8,8 @@
  * footer of Back | Step N of 8 | Skip, Next. Every step can be skipped and
  * takes an entry of the player's own. The options are the campaign's (its
  * class library and character options), so a player builds with that
- * campaign's sources. "Save as draft" and the last step's "Create character"
+ * campaign's sources; without a campaign the instance's library (2026-12-11).
+ * "Save as draft" and the last step's "Create character"
  * both create the character from what is chosen so far.
  */
 
@@ -59,13 +60,17 @@ const FRAME_BUTTON = 'inline-flex h-11 items-center justify-center gap-2 whitesp
 const PRIMARY = 'inline-flex h-11 items-center justify-center gap-2 whitespace-nowrap rounded-[10px] bg-brand px-5 font-bold text-brand-text hover:bg-brand-hover disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand';
 
 export interface CharacterBuilderProps {
-  campaign: Campaign;
+  /** null: the instance's library, and the character stays unassigned. */
+  campaign: Campaign | null;
+  /** false: build with the campaign's books but leave the character unassigned. */
+  join?: boolean;
   onClose: () => void;
   onCreated: (character: Character) => void;
 }
 
-export default function CharacterBuilder({ campaign, onClose, onCreated }: CharacterBuilderProps) {
-  const campaignId = campaign.id;
+export default function CharacterBuilder({ campaign, join = true, onClose, onCreated }: CharacterBuilderProps) {
+  const campaignId = campaign?.id ?? null;
+  const joins = join && campaignId !== null;
   const [state, setState] = useState<BuilderState>(emptyBuilderState);
   const set = (patch: Partial<BuilderState>) => setState((s) => ({ ...s, ...patch }));
   const [index, setIndex] = useState(0);
@@ -77,11 +82,11 @@ export default function CharacterBuilder({ campaign, onClose, onCreated }: Chara
   const [problem, setProblem] = useState<string | null>(null);
   const [stepsOpen, setStepsOpen] = useState(false);
 
-  const optionsQuery = useQuery({ queryKey: ['character-options', campaignId], queryFn: () => api.listCampaignCharacterOptions(campaignId) });
-  const classesQuery = useQuery({ queryKey: ['campaign-classes', campaignId], queryFn: () => api.listCampaignClasses(campaignId) });
+  const optionsQuery = useQuery({ queryKey: ['character-options', campaignId ?? 'instance'], queryFn: () => api.listCampaignCharacterOptions(campaignId) });
+  const classesQuery = useQuery({ queryKey: ['campaign-classes', campaignId ?? 'instance'], queryFn: () => api.listCampaignClasses(campaignId) });
   const classRows = useMemo(() => classesQuery.data?.classes ?? [], [classesQuery.data]);
   const detailQuery = useQuery({
-    queryKey: ['campaign-class', campaignId, state.cls?.id],
+    queryKey: ['campaign-class', campaignId ?? 'instance', state.cls?.id],
     queryFn: () => api.getCampaignClass(campaignId, state.cls!.id!),
     enabled: !!state.cls?.id,
   });
@@ -123,12 +128,12 @@ export default function CharacterBuilder({ campaign, onClose, onCreated }: Chara
     setProblem(null);
     try {
       const starter = (await api.getStarterSheet(GameSystem.FIFTH_EDITION, 'blank')).data as unknown as FifthEditionCharacterData;
-      const portraitUrl = pictureFile ? await uploadTokenPicture(pictureFile, state.name || 'Character', campaignId) : undefined;
+      const portraitUrl = pictureFile ? await uploadTokenPicture(pictureFile, state.name || 'Character', joins ? campaignId : null) : undefined;
       const subclass = detail?.subclasses.find((s) => s.name === state.cls?.subclass);
       const data = buildCharacter(starter, { ...state, portraitUrl }, {
         species: speciesRow, background: backgroundRow, cls: detail, subclass, library: classRows, feats: optionsQuery.data?.feats,
       });
-      const { character } = await api.createCharacter({ name: data.characterName, campaignId, gameSystem: GameSystem.FIFTH_EDITION, data: data as unknown as import('@/types').CharacterData });
+      const { character } = await api.createCharacter({ name: data.characterName, campaignId: joins ? campaignId : undefined, gameSystem: GameSystem.FIFTH_EDITION, data: data as unknown as import('@/types').CharacterData });
       onCreated(character);
     } catch (err) {
       setProblem(apiErrorMessage(err) ?? (err instanceof Error ? err.message : 'The character could not be created. Try again.'));
@@ -148,7 +153,7 @@ export default function CharacterBuilder({ campaign, onClose, onCreated }: Chara
   );
 
   const loading = optionsQuery.isLoading || classesQuery.isLoading;
-  const loadProblem = optionsQuery.isError || classesQuery.isError ? apiErrorMessage(optionsQuery.error ?? classesQuery.error) ?? 'The campaign\'s options could not be loaded.' : null;
+  const loadProblem = optionsQuery.isError || classesQuery.isError ? apiErrorMessage(optionsQuery.error ?? classesQuery.error) ?? `The ${campaign ? 'campaign' : 'library'}'s options could not be loaded.` : null;
   const scores = (asi: ReturnType<typeof featBonus>) => Object.entries(asi ?? {}).map(([a, n]) => `+${n} ${a.charAt(0).toUpperCase()}${a.slice(1)}`);
   const featText = (f: BuilderFeat) => [f.name, ...scores(featBonus(f, optionsQuery.data?.feats))].join(', ');
   const summary = [
@@ -227,7 +232,7 @@ export default function CharacterBuilder({ campaign, onClose, onCreated }: Chara
         <main ref={mainRef} className={cn('flex min-h-0 flex-1 flex-col overflow-y-auto py-3 sm:py-4 lg:overflow-hidden', GUTTER)}>
           <h2 className="sr-only">{step.title}</h2>
           {loadProblem ? <p role="alert" className="text-sm text-danger-ink">{loadProblem}</p>
-            : loading ? <p className="text-sm text-ink-muted">Loading the campaign&apos;s options…</p>
+            : loading ? <p className="text-sm text-ink-muted">Loading the {campaign ? 'campaign' : 'library'}&apos;s options…</p>
               : (
                 <div className={cn('flex flex-1 flex-col lg:min-h-0', step.id !== 'abilities' && step.id !== 'skills' ? '' : 'lg:overflow-y-auto')}>
                   {step.id === 'species' && <SpeciesStep state={state} set={set} species={speciesRows} />}

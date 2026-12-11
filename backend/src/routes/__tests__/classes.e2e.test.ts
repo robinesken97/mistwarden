@@ -166,6 +166,14 @@ describe('a name stored as an SRD row and as a book’s', () => {
       .filter((c: { name: string }) => c.name === `Twin ${run}`).map((c: { id: string }) => c.id).sort();
     expect(await ids('')).toEqual([book.id]);
     expect(await ids('?all=1')).toEqual([srd.id, book.id].sort());
+
+    // The instance's own list answers alike, and carries each row's icon.
+    await prisma.classTemplate.update({ where: { id: srd.id }, data: { icon: 'axe' } });
+    const instance = async (query: string) => (await player.agent.get(`/api/classes${query}`)).body.classes.filter((c: { name: string }) => c.name === `Twin ${run}`);
+    expect((await instance('')).map((c: { id: string }) => c.id)).toEqual([book.id]);
+    const both = await instance('?all=1');
+    expect(both.map((c: { id: string }) => c.id).sort()).toEqual([srd.id, book.id].sort());
+    expect(both.find((c: { id: string }) => c.id === srd.id).icon).toBe('axe');
   });
 });
 

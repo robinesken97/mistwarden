@@ -54,7 +54,82 @@ describe('New character', () => {
     expect(screen.getAllByRole('radio').map((r) => r.textContent)).toEqual([expect.stringMatching(/^Guided/), expect.stringMatching(/^Blank sheet/), expect.stringMatching(/^Import file/)]);
     expect(await screen.findByText('SRD 5.1')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: /Let's go/ }));
-    expect(onChoose).toHaveBeenCalledWith('guided', CAMPAIGN);
+    expect(onChoose).toHaveBeenCalledWith('guided', CAMPAIGN, true);
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Add to this campaign' }));
+    await userEvent.click(screen.getByRole('button', { name: /Let's go/ }));
+    expect(onChoose).toHaveBeenLastCalledWith('guided', CAMPAIGN, false);
+  });
+
+  it("starts from the instance library when the user has no 5E campaign, with no campaign to join", async () => {
+    api.listCampaignCharacterOptions.mockResolvedValue({ species: [ELF], backgrounds: [], feats: [] });
+    api.listCampaignClasses.mockResolvedValue({ classes: [], subclasses: [] });
+    const onChoose = vi.fn();
+    wrap(<NewCharacterChooser campaigns={[]} onClose={() => {}} onChoose={onChoose} />);
+    const source = screen.getByRole('combobox');
+    expect(source).toHaveValue('');
+    expect(within(source).getAllByRole('option').map((o) => o.textContent)).toEqual(['Instance library (no campaign)']);
+    expect(await screen.findByText('SRD 5.1')).toBeInTheDocument();
+    expect(api.listCampaignCharacterOptions).toHaveBeenLastCalledWith(null);
+    expect(api.listCampaignClasses).toHaveBeenLastCalledWith(null);
+    expect(screen.queryByRole('checkbox', { name: 'Add to this campaign' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: /Let's go/ }));
+    expect(onChoose).toHaveBeenCalledWith('guided', null, true);
+  });
+
+  it('offers the instance library first beside the 5E campaigns, the campaign chosen by default', async () => {
+    api.listCampaignCharacterOptions.mockResolvedValue({ species: [ELF], backgrounds: [], feats: [] });
+    api.listCampaignClasses.mockResolvedValue({ classes: [], subclasses: [] });
+    const onChoose = vi.fn();
+    wrap(<NewCharacterChooser campaigns={[CAMPAIGN]} onClose={() => {}} onChoose={onChoose} />);
+    const source = screen.getByRole('combobox');
+    expect(source).toHaveValue('c1');
+    expect(within(source).getAllByRole('option').map((o) => o.textContent)).toEqual(['Instance library (no campaign)', 'Practice table']);
+    await userEvent.selectOptions(source, '');
+    expect(screen.queryByRole('checkbox', { name: 'Add to this campaign' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: /Let's go/ }));
+    expect(onChoose).toHaveBeenLastCalledWith('guided', null, true);
+  });
+
+  it("builds an unassigned character from the instance library without a campaign", async () => {
+    api.listCampaignCharacterOptions.mockClear().mockResolvedValue({ species: [ELF], backgrounds: [], feats: [] });
+    api.listCampaignClasses.mockClear().mockResolvedValue({ classes: [], subclasses: [] });
+    api.getStarterSheet.mockResolvedValue({ data: STARTER });
+    api.createCharacter.mockClear().mockImplementation(async (body: object) => ({ character: { id: 'n1', ...body } }));
+    wrap(<CharacterBuilder campaign={null} onClose={() => {}} onCreated={() => {}} />);
+
+    const dialog = screen.getByRole('dialog', { name: 'New character' });
+    await userEvent.click(await within(dialog).findByText('Elf'));
+    expect(api.listCampaignCharacterOptions.mock.calls.every(([id]) => id === null)).toBe(true);
+    expect(api.listCampaignClasses.mock.calls.every(([id]) => id === null)).toBe(true);
+    for (let step = 1; step < 8; step += 1) {
+      await userEvent.click(within(dialog).getAllByRole('button', { name: /^Next|^Skip$/ }).find((b) => /^Next/.test(b.getAttribute('aria-label') ?? b.textContent ?? ''))!);
+    }
+    await userEvent.type(within(dialog).getByLabelText(/^Name/), 'Aldra');
+    await userEvent.click(within(dialog).getByRole('button', { name: /Create character/ }));
+
+    expect(api.createCharacter).toHaveBeenCalledTimes(1);
+    expect(api.createCharacter.mock.calls[0][0]).toMatchObject({ name: 'Aldra', gameSystem: GameSystem.FIFTH_EDITION, data: { race: 'Elf' } });
+    expect(api.createCharacter.mock.calls[0][0].campaignId).toBeUndefined();
+  });
+
+  it('leaves the character unassigned when it only takes the books', async () => {
+    api.listCampaignCharacterOptions.mockResolvedValue({ species: [ELF], backgrounds: [], feats: [] });
+    api.listCampaignClasses.mockResolvedValue({ classes: [], subclasses: [] });
+    api.getStarterSheet.mockResolvedValue({ data: STARTER });
+    api.createCharacter.mockImplementation(async (body: object) => ({ character: { id: 'n1', ...body } }));
+    const onCreated = vi.fn();
+    wrap(<CharacterBuilder campaign={CAMPAIGN} join={false} onClose={() => {}} onCreated={onCreated} />);
+
+    const dialog = screen.getByRole('dialog', { name: 'New character' });
+    await userEvent.click(await within(dialog).findByText('Elf'));
+    for (let step = 1; step < 8; step += 1) {
+      expect(within(dialog).getByText(`Step ${step} of 8`)).toBeInTheDocument();
+      await userEvent.click(within(dialog).getAllByRole('button', { name: /^Next|^Skip$/ }).find((b) => /^Next/.test(b.getAttribute('aria-label') ?? b.textContent ?? ''))!);
+    }
+    await userEvent.type(within(dialog).getByLabelText(/^Name/), 'Aldra');
+    await userEvent.click(within(dialog).getByRole('button', { name: /Create character/ }));
+
+    expect(api.createCharacter.mock.calls[0][0].campaignId).toBeUndefined();
   });
 
   it('builds a character through the eight steps', async () => {

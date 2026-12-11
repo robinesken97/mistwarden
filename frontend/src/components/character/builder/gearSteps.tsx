@@ -18,7 +18,8 @@ import { AddedItem, EntryList, ItemEntry, SpellEntry } from './libraryEntries';
 interface StepProps {
   state: BuilderState;
   set: (patch: Partial<BuilderState>) => void;
-  campaignId: string;
+  /** null: the instance's library, no campaign. */
+  campaignId: string | null;
 }
 
 /** A name and an "Add" button, for an entry of the player's own. */
