@@ -29,8 +29,9 @@ export const queryKeys = {
   characterTemplates: (params: CharacterTemplateListParams) =>
     ['character-templates', params] as const,
   serverConfig: ['server-config'] as const,
-  campaignSpells: (campaignId: string) => ['campaign-spells', campaignId] as const,
-  campaignItems: (campaignId: string) => ['campaign-items', campaignId] as const,
+  /** null: the instance's library (the builder without a campaign), its own key apart from every campaign's and from a disabled list's. */
+  campaignSpells: (campaignId: string | null) => (campaignId === null ? ['instance-spells'] as const : ['campaign-spells', campaignId] as const),
+  campaignItems: (campaignId: string | null) => (campaignId === null ? ['instance-items'] as const : ['campaign-items', campaignId] as const),
   leftCampaigns: ['left-campaigns'] as const,
   leftCampaignNote: (campaignId: string, noteId: string, updatedAt: string) =>
     ['left-campaign-note', campaignId, noteId, updatedAt] as const,
@@ -179,23 +180,27 @@ export function useCharacterTemplatesQuery(params: CharacterTemplateListParams =
 /**
  * Every spell a campaign may use (the Spell Library's list, the AoE tool's
  * From spell and a sheet's Place area). Read again whenever the library
- * opens, so a spell the GM added reaches a player then.
+ * opens, so a spell the GM added reaches a player then. `enabled` true with
+ * campaignId null reads the instance's library (the builder without a
+ * campaign); by default null reads nothing.
  */
-export function useCampaignSpellsQuery(campaignId: string | null) {
+export function useCampaignSpellsQuery(campaignId: string | null, enabled = campaignId !== null) {
   return useQuery({
-    queryKey: queryKeys.campaignSpells(campaignId ?? ''),
-    queryFn: () => api.listCampaignSpells(campaignId!),
-    enabled: campaignId !== null,
+    // A disabled list without a campaign keys to '', which nothing fills, so it never shows the instance's rows.
+    queryKey: queryKeys.campaignSpells(enabled ? campaignId : campaignId ?? ''),
+    queryFn: () => api.listCampaignSpells(campaignId),
+    enabled,
     staleTime: 5 * 60_000,
   });
 }
 
 /** Every item a campaign's reader is shown (a sheet's item picker and its library notices). */
-export function useCampaignItemsQuery(campaignId: string | null) {
+export function useCampaignItemsQuery(campaignId: string | null, enabled = campaignId !== null) {
   return useQuery({
-    queryKey: queryKeys.campaignItems(campaignId ?? ''),
-    queryFn: () => api.listCampaignItems(campaignId!),
-    enabled: campaignId !== null,
+    // A disabled list without a campaign keys to '', which nothing fills, so it never shows the instance's rows.
+    queryKey: queryKeys.campaignItems(enabled ? campaignId : campaignId ?? ''),
+    queryFn: () => api.listCampaignItems(campaignId),
+    enabled,
     staleTime: 5 * 60_000,
   });
 }

@@ -45,6 +45,7 @@ import campaignSpellRoutes from './routes/campaignSpells';
 import classRoutes from './routes/classes';
 import campaignClassRoutes from './routes/campaignClasses';
 import campaignCharacterOptionRoutes from './routes/campaignCharacterOptions';
+import instanceCharacterOptionRoutes from './routes/instanceCharacterOptions';
 import itemRoutes from './routes/items';
 import campaignItemRoutes from './routes/campaignItems';
 import campaignInventoryRoutes from './routes/campaignInventory';
@@ -295,6 +296,7 @@ export function createApp(options: AppOptions): express.Express {
   app.use('/api/campaigns/:campaignId/classes', campaignClassRoutes);
   // Species, backgrounds and feats for the character builder (Mistwarden, 2026-12-06)
   app.use('/api/campaigns/:campaignId/character-options', campaignCharacterOptionRoutes);
+  app.use('/api/character-options', instanceCharacterOptionRoutes);
 
   // Item Library: the instance's items and the Markdown import, each campaign's, and giving one to a character
   app.use('/api/items', itemRoutes);

@@ -3,7 +3,8 @@
  * The instance's class library: the SRD import (services/classSeed.ts, and
  * since stage 3 services/characterOptionSeed.ts: species, backgrounds, feats), for
  * platform admins only, as the spell import is. A campaign's members read the
- * classes through campaignClasses.ts. Mounted at /api/classes. No limiter of
+ * classes through campaignClasses.ts; any signed-in user reads the instance's
+ * own (no campaign's) here, for the builder without a campaign (2026-12-11). Mounted at /api/classes. No limiter of
  * its own, for the reason routes/spells.ts gives.
  */
 
@@ -14,6 +15,8 @@ import { prisma } from '../config/database';
 import { seedSrdClasses, getClassSeedStatus } from '../services/classSeed';
 import { seedSrdCharacterOptions, getCharacterOptionSeedStatus } from '../services/characterOptionSeed';
 import { SeedSourceError } from '../services/creatureSeed';
+import { readsInstanceText } from '../services/libraryText';
+import { listClasses, readClass } from './campaignClasses';
 import logger from '../utils/logger';
 import { importClasses, deleteImportedClasses } from '../services/classImport';
 import type { ImportOutcome } from '../services/creatureImport';
@@ -79,5 +82,26 @@ router.post('/import', adminOnly, (req: AuthenticatedRequest, res: Response) =>
 
 router.delete('/imported/:sourceTag', adminOnly, (req: AuthenticatedRequest, res: Response) =>
   send(res, () => deleteImportedClasses(req.params.sourceTag), 'Failed to delete the imported classes'));
+
+// The instance's classes and subclasses, no campaign's: numbers and feature names; one class with the texts this reader may read.
+router.get('/', authenticated, async (_req: AuthenticatedRequest, res: Response) => {
+  try {
+    return res.json(await listClasses(null));
+  } catch (error) {
+    logger.error('Error listing the instance classes:', error);
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to list classes' });
+  }
+});
+
+router.get('/:classId', authenticated, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const found = await readClass(null, req.params.classId, () => readsInstanceText(req));
+    if (!found) return res.status(404).json({ error: 'Not Found', message: 'Class not found' });
+    return res.json(found);
+  } catch (error) {
+    logger.error('Error reading an instance class:', error);
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to read the class' });
+  }
+});
 
 export default router;

@@ -306,7 +306,7 @@ function SpellLibraryContent() {
 }
 
 /** A listed spell opened (here, or a sheet's linked spell row): its particulars, and its description read from the server. */
-export function SpellDetails({ campaignId, spell, children }: { campaignId: string; spell: SpellSummary; children?: ReactNode }) {
+export function SpellDetails({ campaignId, spell, children }: { campaignId: string | null; spell: SpellSummary; children?: ReactNode }) {
   const full = useQuery({ queryKey: ['campaign-spell', campaignId, spell.id], queryFn: () => api.getCampaignSpell(campaignId, spell.id) });
   const facts: Array<[string, string | null]> = [
     ['Casting time', spell.castingTime], ['Range', spell.range], ['Components', spell.components], ['Duration', spell.duration],
@@ -324,7 +324,7 @@ export function SpellDetails({ campaignId, spell, children }: { campaignId: stri
       </dl>
       {full.isLoading && <p className="text-xs text-stone-gray">Loading description...</p>}
       {full.data?.description && <div className="prose-notes text-xs text-ink"><Markdown>{full.data.description}</Markdown></div>}
-      {full.data && full.data.description === null && <p className="text-xs text-stone-gray italic">Description available to the GM</p>}
+      {full.data && full.data.description === null && <p className="text-xs text-stone-gray italic">{campaignId ? 'Description available to the GM' : 'Description available to an administrator'}</p>}
       {children}
     </div>
   );

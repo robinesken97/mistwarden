@@ -92,6 +92,7 @@ import ConfirmDialog from '@/components/common/ConfirmDialog';
 import Button from '@/components/ui/Button';
 import { apiErrorMessage, apiErrorStatus, apiDeletionBlockers } from '@/utils/errors';
 import Modal, { DIALOG_ACTIONS } from '@/components/ui/Modal';
+import CheckChip from '@/components/ui/CheckChip';
 import ChoiceSegments, { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
 import { ScrollChevrons, scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import { cn } from '@/utils/cn';
@@ -284,6 +285,7 @@ export default function AdminPage() {
     instanceName: '',
     allowRegistration: false,
     requireAdminApproval: true,
+    usersReadImportedTexts: false,
   });
   const [settingsSaving, setSettingsSaving] = useState(false);
   const [settingsError, setSettingsError] = useState('');
@@ -504,6 +506,7 @@ export default function AdminPage() {
         instanceName: settings.instanceName,
         allowRegistration: settings.allowRegistration,
         requireAdminApproval: settings.requireAdminApproval,
+        usersReadImportedTexts: settings.usersReadImportedTexts,
       });
       setAppearanceForm({
         themeId: settings.themeId || 'mistwarden',
@@ -2110,6 +2113,20 @@ export default function AdminPage() {
                   />
                   <p id="requireAdminApproval-help" className="text-xs text-warm-gray mt-1">
                     New accounts must be approved by an admin before they can log in.
+                  </p>
+                </div>
+
+                {/* Imported texts outside a campaign (Mistwarden, 2026-12-11) */}
+                <div>
+                  <CheckChip
+                    checked={settingsForm.usersReadImportedTexts}
+                    onChange={(e) => setSettingsForm(f => ({ ...f, usersReadImportedTexts: e.target.checked }))}
+                    aria-describedby="usersReadImportedTexts-help"
+                  >
+                    Users read imported texts
+                  </CheckChip>
+                  <p id="usersReadImportedTexts-help" className="text-xs text-warm-gray mt-1">
+                    On, every signed-in user reads the texts of imported species, backgrounds, feats, classes and spells in the instance library, as the character builder without a campaign shows them. Off, only administrators do. SRD and custom texts are always shown; imported item texts stay with administrators. A campaign's own setting still decides inside it.
                   </p>
                 </div>
 

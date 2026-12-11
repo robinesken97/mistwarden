@@ -114,6 +114,8 @@ export interface RestoreReply {
   safetyBackup: string;
 }
 
+/** Where a campaign's library is read, or with null the instance's alone (Mistwarden, builder without a campaign). */
+
 class ApiClient {
   private client: AxiosInstance;
 
@@ -1547,26 +1549,26 @@ class ApiClient {
   // Spell Library
   // ============================================
 
-  /** Every spell a campaign may use, the SRD's and the instance's included, without descriptions. */
-  async listCampaignSpells(campaignId: string): Promise<SpellSummary[]> {
-    const response = await this.client.get(`/api/campaigns/${campaignId}/spells`);
+  /** Every spell a campaign may use, the SRD's and the instance's included, without descriptions; campaignId null: the instance's alone. */
+  async listCampaignSpells(campaignId: string | null): Promise<SpellSummary[]> {
+    const response = await (campaignId ? this.client.get(`/api/campaigns/${campaignId}/spells`) : this.client.get(`/api/spells`));
     return response.data.spells;
   }
 
-  async getCampaignSpell(campaignId: string, spellId: string): Promise<SpellTemplate> {
-    const response = await this.client.get(`/api/campaigns/${campaignId}/spells/${spellId}`);
+  async getCampaignSpell(campaignId: string | null, spellId: string): Promise<SpellTemplate> {
+    const response = await (campaignId ? this.client.get(`/api/campaigns/${campaignId}/spells/${spellId}`) : this.client.get(`/api/spells/${spellId}`));
     return response.data;
   }
 
   /** Every item the reader is shown in a campaign, without descriptions. */
-  async listCampaignItems(campaignId: string): Promise<ItemSummary[]> {
-    const response = await this.client.get(`/api/campaigns/${campaignId}/items`);
+  async listCampaignItems(campaignId: string | null): Promise<ItemSummary[]> {
+    const response = await (campaignId ? this.client.get(`/api/campaigns/${campaignId}/items`) : this.client.get(`/api/items`));
     return response.data.items;
   }
 
   /** One item in full; an instance item's id answers with the campaign's override of it. */
-  async getCampaignItem(campaignId: string, itemId: string): Promise<ItemTemplate> {
-    const response = await this.client.get(`/api/campaigns/${campaignId}/items/${itemId}`);
+  async getCampaignItem(campaignId: string | null, itemId: string): Promise<ItemTemplate> {
+    const response = await (campaignId ? this.client.get(`/api/campaigns/${campaignId}/items/${itemId}`) : this.client.get(`/api/items/${itemId}`));
     return response.data;
   }
 
@@ -1648,20 +1650,20 @@ class ApiClient {
   }
 
   /** A campaign's class library: numbers and feature names, no texts (backend routes/campaignClasses.ts). */
-  async listCampaignClasses(campaignId: string): Promise<{ classes: ClassListRow[]; subclasses: SubclassListRow[] }> {
-    const response = await this.client.get(`/api/campaigns/${campaignId}/classes`);
+  async listCampaignClasses(campaignId: string | null): Promise<{ classes: ClassListRow[]; subclasses: SubclassListRow[] }> {
+    const response = await (campaignId ? this.client.get(`/api/campaigns/${campaignId}/classes`) : this.client.get(`/api/classes`));
     return response.data;
   }
 
   /** One class with its subclasses and the texts this reader may read. */
-  async getCampaignClass(campaignId: string, classId: string): Promise<ClassDetail> {
-    const response = await this.client.get(`/api/campaigns/${campaignId}/classes/${classId}`);
+  async getCampaignClass(campaignId: string | null, classId: string): Promise<ClassDetail> {
+    const response = await (campaignId ? this.client.get(`/api/campaigns/${campaignId}/classes/${classId}`) : this.client.get(`/api/classes/${classId}`));
     return response.data;
   }
 
   /** A campaign's species, backgrounds and feats, with the texts this reader may read (Mistwarden, character builder). */
-  async listCampaignCharacterOptions(campaignId: string): Promise<CharacterOptions> {
-    const response = await this.client.get(`/api/campaigns/${campaignId}/character-options`);
+  async listCampaignCharacterOptions(campaignId: string | null): Promise<CharacterOptions> {
+    const response = await (campaignId ? this.client.get(`/api/campaigns/${campaignId}/character-options`) : this.client.get(`/api/character-options`));
     return response.data;
   }
 
