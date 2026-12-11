@@ -374,7 +374,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
   const renderDeathSaves = () => data.deathSaves && (
     <div className="@container">
       {/* A phone puts the label on a line of its own and the two counts side by side under it. */}
-      <section className="grid min-h-11 grid-cols-2 items-center justify-items-center gap-x-6 gap-y-1.5 rounded-xl bg-ink/5 px-4 py-2.5 @min-[34rem]:flex @min-[34rem]:justify-center">
+      <section className="grid min-h-11 grid-cols-2 items-center justify-items-center gap-x-6 gap-y-3 rounded-xl bg-ink/5 px-4 py-3 @min-[34rem]:flex @min-[34rem]:justify-center">
         <h3 className={cn(TILE_LABEL, CAP, 'col-span-2 font-body font-normal')}>Death Saves</h3>
         {([['Successes', data.deathSaves.successes, 'border-success bg-success'], ['Failures', data.deathSaves.failures, 'border-danger bg-danger']] as const).map(([label, count, on]) => (
           <span key={label} className="flex items-center gap-1.5 text-[15px]">
