@@ -2234,8 +2234,8 @@
       ]
     },
     {
-      "method": "PATCH",
-      "path": "/api/classes/:classId/icon",
+      "method": "DELETE",
+      "path": "/api/classes/imported/:sourceTag",
       "handlers": [
         "requireAuth",
         "requireAdmin",
@@ -2243,8 +2243,8 @@
       ]
     },
     {
-      "method": "DELETE",
-      "path": "/api/classes/imported/:sourceTag",
+      "method": "PATCH",
+      "path": "/api/classes/:classId/icon",
       "handlers": [
         "requireAuth",
         "requireAdmin",
