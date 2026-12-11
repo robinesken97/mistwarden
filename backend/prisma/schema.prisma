@@ -126,7 +126,7 @@ model User {
 
   // Preferences
   rememberMe  Boolean @default(false)
-  preferences Json?   // UserPreferences shape — see backend/src/validators/userPreferences.ts
+  preferences Json? // UserPreferences shape — see backend/src/validators/userPreferences.ts
 
   // Metadata
   createdAt   DateTime  @default(now())
@@ -134,26 +134,26 @@ model User {
   lastLoginAt DateTime?
 
   // Relations
-  ownedCampaigns      Campaign[]             @relation("CampaignOwner")
+  ownedCampaigns      Campaign[]           @relation("CampaignOwner")
   campaignMemberships CampaignMembership[]
   campaignInvitations CampaignInvitation[]
   characters          Character[]
   messages            Message[]
-  receivedMessages    Message[]              @relation("MessageRecipient")
+  receivedMessages    Message[]            @relation("MessageRecipient")
   diceRolls           DiceRoll[]
   uploadedAssets      Asset[]
   passwordResetTokens PasswordResetToken[]
   creatureFavorites   CreatureFavorite[]
   tokenTemplates      TokenTemplate[]
-  characterTemplates  CharacterTemplate[]    @relation("CharacterTemplateAuthor")
-  creatureTemplates   CreatureTemplate[]     @relation("CreatureTemplateAuthor")
-  spellTemplates      SpellTemplate[]        @relation("SpellTemplateAuthor")
-  classTemplates      ClassTemplate[]        @relation("ClassTemplateAuthor")
-  subclassTemplates   SubclassTemplate[]     @relation("SubclassTemplateAuthor")
-  speciesTemplates    SpeciesTemplate[]      @relation("SpeciesTemplateAuthor")
-  backgroundTemplates BackgroundTemplate[]   @relation("BackgroundTemplateAuthor")
-  featTemplates       FeatTemplate[]         @relation("FeatTemplateAuthor")
-  itemTemplates       ItemTemplate[]         @relation("ItemTemplateAuthor")
+  characterTemplates  CharacterTemplate[]  @relation("CharacterTemplateAuthor")
+  creatureTemplates   CreatureTemplate[]   @relation("CreatureTemplateAuthor")
+  spellTemplates      SpellTemplate[]      @relation("SpellTemplateAuthor")
+  classTemplates      ClassTemplate[]      @relation("ClassTemplateAuthor")
+  subclassTemplates   SubclassTemplate[]   @relation("SubclassTemplateAuthor")
+  speciesTemplates    SpeciesTemplate[]    @relation("SpeciesTemplateAuthor")
+  backgroundTemplates BackgroundTemplate[] @relation("BackgroundTemplateAuthor")
+  featTemplates       FeatTemplate[]       @relation("FeatTemplateAuthor")
+  itemTemplates       ItemTemplate[]       @relation("ItemTemplateAuthor")
   personalNotes       PersonalNote[]
   diceMacros          DiceMacro[]
   mapExplorations     MapExploration[]
@@ -226,7 +226,7 @@ model Campaign {
   currentMap   Map?    @relation("CurrentMap", fields: [currentMapId], references: [id])
 
   // Vibe Tracker Settings
-  vibeSettings Json    // {periods: ["dawn", "day", "dusk", "night"], hues: {...}}
+  vibeSettings Json // {periods: ["dawn", "day", "dusk", "night"], hues: {...}}
   currentVibe  String? // Current time period
 
   // Spirit Layer Settings
@@ -263,6 +263,23 @@ model Campaign {
   // (2014 rules), reroll (2024 rules) or both.
   inspirationEffect String @default("reroll")
 
+  // Mistwarden, 2026-12-11: the rules edition, "2014" or "2024" (a String,
+  // as Prisma enum values cannot start with a digit; validators/campaigns.ts
+  // checks it). It decides which library sources the campaign lists
+  // (services/librarySources.ts).
+  edition String @default("2014")
+
+  // Mistwarden, 2026-12-11: how far the table automates each rule, a map of
+  // attackDamage, conditionsOnRolls, concentration, deathSaves, slotsOnCast,
+  // ammoCharges to "auto", "suggest" or "manual" (validators/campaigns.ts).
+  // Stored only; nothing reads it yet.
+  automation Json @default("{}")
+
+  // Mistwarden, 2026-12-11: the ability score methods the character builder
+  // offers in this campaign, a non-empty subset of standard, pointBuy, roll
+  // and manual (validators/campaigns.ts). The builder enforces it.
+  abilityMethods String[] @default(["standard", "pointBuy", "roll", "manual"])
+
   // Dice Settings
   // When the GM clears roll history, this records when — rolls older than it
   // are hidden from the panel. A watermark rather than a delete, because every
@@ -288,30 +305,31 @@ model Campaign {
   lastPlayedAt DateTime?
 
   // Relations
-  memberships        CampaignMembership[]
-  invitations        CampaignInvitation[]
-  maps               Map[]                @relation("CampaignMaps")
-  characters         Character[]
-  messages           Message[]
-  diceRolls          DiceRoll[]
-  assets             Asset[]
-  sessions           Session[]
-  creatureTemplates  CreatureTemplate[]
-  creatureFavorites  CreatureFavorite[]
-  spellTemplates     SpellTemplate[]
-  classTemplates     ClassTemplate[]
-  subclassTemplates  SubclassTemplate[]
-  speciesTemplates   SpeciesTemplate[]
+  memberships         CampaignMembership[]
+  invitations         CampaignInvitation[]
+  maps                Map[]                @relation("CampaignMaps")
+  characters          Character[]
+  messages            Message[]
+  diceRolls           DiceRoll[]
+  assets              Asset[]
+  sessions            Session[]
+  creatureTemplates   CreatureTemplate[]
+  creatureFavorites   CreatureFavorite[]
+  spellTemplates      SpellTemplate[]
+  classTemplates      ClassTemplate[]
+  subclassTemplates   SubclassTemplate[]
+  speciesTemplates    SpeciesTemplate[]
   backgroundTemplates BackgroundTemplate[]
-  featTemplates      FeatTemplate[]
-  itemTemplates      ItemTemplate[]
-  tokenTemplates     TokenTemplate[]
-  personalNotes      PersonalNote[]
-  diceMacros         DiceMacro[]
-  documentLinks      CampaignDocument[]
-  galleryPictures    GalleryPicture[]
-  playlists          AtmospherePlaylist[]
-  moods              AtmosphereMood[]
+  featTemplates       FeatTemplate[]
+  itemTemplates       ItemTemplate[]
+  tokenTemplates      TokenTemplate[]
+  personalNotes       PersonalNote[]
+  diceMacros          DiceMacro[]
+  documentLinks       CampaignDocument[]
+  galleryPictures     GalleryPicture[]
+  playlists           AtmospherePlaylist[]
+  moods               AtmosphereMood[]
+  sourceOverrides     CampaignSource[]
 
   // Mistwarden, 2026-12-05: whether the starter moods were added (on the
   // first listing), so moods the GM deleted do not come back.
@@ -495,14 +513,14 @@ model GalleryPicture {
   asset   Asset  @relation(fields: [assetId], references: [id], onDelete: Cascade)
 
   /// What the GM calls it; players see this name.
-  name String
+  name   String
   /// The folder it is filed in, by name; "" is the top level. Players never see it.
   folder String @default("")
 
   /// Shown to every member of the campaign.
-  shownToAll Boolean @default(false)
+  shownToAll Boolean  @default(false)
   /// Or to these users only. Ids of members; a user who leaves sees nothing.
-  shownTo String[] @default([])
+  shownTo    String[] @default([])
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -511,8 +529,6 @@ model GalleryPicture {
   @@index([campaignId])
   @@index([assetId])
 }
-
-
 
 model Session {
   id            String   @id @default(uuid())
@@ -621,20 +637,20 @@ model Map {
   campaign   Campaign @relation("CampaignMaps", fields: [campaignId], references: [id], onDelete: Cascade)
 
   // Map Data
-  name     String
-  imageUrl String
-  width    Int // In grid units
-  height   Int // In grid units
-  gridSize      Float  @default(50) // Pixels between neighbouring cell centres; a picture's grid need not be whole pixels
+  name            String
+  imageUrl        String
+  width           Int // In grid units
+  height          Int // In grid units
+  gridSize        Float   @default(50) // Pixels between neighbouring cell centres; a picture's grid need not be whole pixels
   // "square", "hexPointy" or "hexFlat". The frame stays width*gridSize by height*gridSize either way.
-  gridType      String @default("square")
+  gridType        String  @default("square")
   // Where the grid starts, in map pixels from the frame's top-left corner
-  gridOffsetX   Float  @default(0)
-  gridOffsetY   Float  @default(0)
-  feetPerSquare Int    @default(5)  // Feet represented by one grid square
-  diagonalRule  String @default("flat") // "flat" (5E: every diagonal one square) or "alternating" (Fantasy d20: 5 then 10 feet)
+  gridOffsetX     Float   @default(0)
+  gridOffsetY     Float   @default(0)
+  feetPerSquare   Int     @default(5) // Feet represented by one grid square
+  diagonalRule    String  @default("flat") // "flat" (5E: every diagonal one square) or "alternating" (Fantasy d20: 5 then 10 feet)
   // Tokens stand on whole squares. Off lets anyone stop a token between squares (to two decimals); a hex map always snaps.
-  snapTokens    Boolean @default(true)
+  snapTokens      Boolean @default(true)
   // The colour a map drawn in CozyVTT was made in, as #rrggbb: what
   // Mapmaker's eraser paints. Null for a map made from a picture, and for one
   // drawn before this was kept.
@@ -642,9 +658,9 @@ model Map {
   // How the grid is drawn, for everyone: its colour as #rrggbb, how opaque
   // (0.1 to 1) and how wide its lines are on screen (1 thin, 2 medium,
   // 3 thick pixels). The defaults are the look from before these existed.
-  gridColor     String @default("#000000")
-  gridOpacity   Float  @default(0.4)
-  gridLineWidth Int    @default(2)
+  gridColor       String  @default("#000000")
+  gridOpacity     Float   @default(0.4)
+  gridLineWidth   Int     @default(2)
 
   // Mistwarden, 2026-11-28: a scene template, a map the GM copies scenes
   // from. Never the current map, so never sent to a player.
@@ -675,20 +691,20 @@ model Map {
   annotations Json // Array of annotations (drawings, markers)
 
   // Walls & Fog of War
-  wallSegments    Json    @default("[]") // Array of WallSegment objects
-  fogData         Json?                  // FogState object (null = not initialized)
-  lightingEnabled Boolean @default(false) // Enable dynamic lighting/raycasting
-  fogEnabled      Boolean @default(true)  // Manual fog of war on this map; off = players see the whole map
+  wallSegments       Json    @default("[]") // Array of WallSegment objects
+  fogData            Json? // FogState object (null = not initialized)
+  lightingEnabled    Boolean @default(false) // Enable dynamic lighting/raycasting
+  fogEnabled         Boolean @default(true) // Manual fog of war on this map; off = players see the whole map
   globalIllumination Boolean @default(true) // Everything in line of sight is lit; off = lights and darkvision decide
   explorationEnabled Boolean @default(true) // Players' explored areas are remembered (greyed in) on this map
-  lights          Json    @default("[]") // Array of LightSource objects
+  lights             Json    @default("[]") // Array of LightSource objects
 
   // Metadata
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   // Relations
-  activeCampaigns Campaign[] @relation("CurrentMap")
+  activeCampaigns Campaign[]       @relation("CurrentMap")
   explorations    MapExploration[]
   drawings        MapDrawing[]
   areas           MapArea[]
@@ -783,7 +799,7 @@ model MapExploration {
   userId String
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  explored  Json     // FogState: { fogCols, fogRows, cellPx, revealed: boolean[] }
+  explored  Json // FogState: { fogCols, fogRows, cellPx, revealed: boolean[] }
   updatedAt DateTime @updatedAt
 
   @@unique([mapId, userId])
@@ -813,7 +829,7 @@ model Asset {
   filename     String
   originalName String
   mimeType     String
-  fileSize     Int    // In bytes
+  fileSize     Int // In bytes
   filePath     String // Relative path in storage
 
   // Metadata
@@ -962,31 +978,31 @@ model CreatureTemplate {
   id String @id @default(uuid())
 
   // Classification
-  name         String
-  gameSystem   GameSystem?
-  source       String      @default("custom") // "srd", "custom", or a homebrew source name
-  challengeRating String?  // e.g. "1/4", "5", "20"
+  name            String
+  gameSystem      GameSystem?
+  source          String      @default("custom") // "srd", "custom", or a homebrew source name
+  challengeRating String? // e.g. "1/4", "5", "20"
 
   // Creature info
-  creatureType String?     // e.g. "Medium humanoid (goblinoid)"
-  alignment    String?     // e.g. "neutral evil"
-  imageUrl     String?     // Optional token image
+  creatureType String? // e.g. "Medium humanoid (goblinoid)"
+  alignment    String? // e.g. "neutral evil"
+  imageUrl     String? // Optional token image
 
   // Full stat block (JSON — matches NpcStatBlock interface)
-  statBlock    Json
+  statBlock Json
 
   // Token placement defaults
-  size         Json        @default("{\"width\":1,\"height\":1}") // Size object
-  disposition  String      @default("hostile")                     // friendly/neutral/hostile
-  displayMode  String      @default("pog")                         // pog/top-down/full-art
+  size        Json   @default("{\"width\":1,\"height\":1}") // Size object
+  disposition String @default("hostile") // friendly/neutral/hostile
+  displayMode String @default("pog") // pog/top-down/full-art
 
   // Who made it: null for the seeded SRD creatures, and for any whose
   // author's account has been deleted, which keeps the creature. `source`
   // says whether it is SRD or homebrew.
-  createdById  String?
-  createdBy    User?      @relation("CreatureTemplateAuthor", fields: [createdById], references: [id], onDelete: SetNull)
-  campaignId   String?    // null = available globally, set = campaign-specific
-  campaign     Campaign?  @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  createdById String?
+  createdBy   User?     @relation("CreatureTemplateAuthor", fields: [createdById], references: [id], onDelete: SetNull)
+  campaignId  String? // null = available globally, set = campaign-specific
+  campaign    Campaign? @relation(fields: [campaignId], references: [id], onDelete: Cascade)
 
   // Metadata
   createdAt DateTime @default(now())
@@ -1160,6 +1176,40 @@ model ItemTemplate {
 }
 
 // ============================================
+// LIBRARY SOURCES (added for Mistwarden on 2026-12-11)
+// ============================================
+
+/// A source of the instance's library: "srd" or an imported book
+/// ("custom:<tag>"), the `source` its template rows carry. Imports and the
+/// SRD seeds write it (services/librarySources.ts); "custom" (homebrew) has
+/// none and is always allowed.
+model LibrarySource {
+  tag        String   @id
+  /// A display title an administrator gives; null until then
+  name       String?
+  /// "2014" or "2024"; a String, as Prisma enum values cannot start with a digit
+  edition    String   @default("2014")
+  /// The SRD, which the server seeds itself
+  builtIn    Boolean  @default(false)
+  importedAt DateTime @default(now())
+
+  campaignOverrides CampaignSource[]
+}
+
+/// A campaign's choice for one source where it differs from the default
+/// (services/librarySources.ts sourceAllowed); no row means the default.
+model CampaignSource {
+  campaignId String
+  campaign   Campaign      @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  tag        String
+  source     LibrarySource @relation(fields: [tag], references: [tag], onDelete: Cascade)
+  allowed    Boolean
+
+  @@id([campaignId, tag])
+  @@index([tag])
+}
+
+// ============================================
 // CREATURE FAVORITES (per-campaign, per-user)
 // ============================================
 
@@ -1170,9 +1220,9 @@ model CreatureFavorite {
   creatureId String
   createdAt  DateTime @default(now())
 
-  campaign Campaign          @relation(fields: [campaignId], references: [id], onDelete: Cascade)
-  user     User              @relation(fields: [userId], references: [id], onDelete: Cascade)
-  creature CreatureTemplate  @relation(fields: [creatureId], references: [id], onDelete: Cascade)
+  campaign Campaign         @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  user     User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  creature CreatureTemplate @relation(fields: [creatureId], references: [id], onDelete: Cascade)
 
   @@unique([campaignId, userId, creatureId])
   @@index([campaignId, userId])
@@ -1240,11 +1290,11 @@ model SystemSettings {
   setupCompleted Boolean @default(false)
 
   // Instance Configuration
-  instanceName String  @default("Mistwarden") // Mistwarden defaults, modified 2026-11-24
-  timezone     String  @default("UTC")
+  instanceName String @default("Mistwarden") // Mistwarden defaults, modified 2026-11-24
+  timezone     String @default("UTC")
 
   // User Registration Settings
-  allowRegistration Boolean @default(false)
+  allowRegistration    Boolean @default(false)
   requireAdminApproval Boolean @default(true)
 
   // Appearance
@@ -1301,7 +1351,7 @@ model AtmospherePlaylistTrack {
   assetId    String
   asset      Asset              @relation(fields: [assetId], references: [id], onDelete: Cascade)
 
-  position Int
+  position        Int
   /// Read by the GM's browser when the track was added; null when unknown.
   durationSeconds Float?
 

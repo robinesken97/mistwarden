@@ -30,6 +30,11 @@ import { createIsolatedSchema, type IsolatedSchema } from '../../__tests__/helpe
 
 jest.setTimeout(60000);
 
+// A fresh instance's SRD import fetches from Open5e; here only whether setup starts it is checked.
+jest.mock('../../services/srdAutoImport', () => ({ startSrdAutoImport: jest.fn() }));
+import { startSrdAutoImport } from '../../services/srdAutoImport';
+const srdImportStarted = startSrdAutoImport as jest.MockedFunction<typeof startSrdAutoImport>;
+
 const PASSWORD = 'FirstAdmin1!Cozy';
 const TOKEN = 'setup-wizard-test-token-0123456789';
 const sharedUrl = process.env.DATABASE_URL;
@@ -150,6 +155,7 @@ describe('running setup', () => {
   beforeAll(freshInstance);
 
   it('creates the first admin, applies the wizard\'s settings and signs them in on a new session', async () => {
+    srdImportStarted.mockClear();
     const agent = request.agent(app);
     const visit = await agent.get('/visit');
     const before = sessionCookie(visit);
@@ -178,6 +184,8 @@ describe('running setup', () => {
     expect(settings.instanceName).toBe('Tuesday Table');
     expect(settings.allowRegistration).toBe(true);
     expect(settings.timezone).toBe('UTC');
+    // The SRD library is imported in the background, once.
+    expect(srdImportStarted).toHaveBeenCalledTimes(1);
   });
 
   it('opens the API once it has run', async () => {
@@ -186,12 +194,14 @@ describe('running setup', () => {
     expect((await request(app).get('/api/campaigns')).status).toBe(401);
   });
 
-  it('refuses to run a second time', async () => {
+  it('refuses to run a second time, and starts no SRD import', async () => {
+    srdImportStarted.mockClear();
     const res = await init({ email: 'second@example.com', password: PASSWORD, displayName: 'Second' });
     expect(res.status).toBe(400);
     expect(res.body.error).toBe('Setup Already Completed');
     expect(await db.user.count()).toBe(1);
     expect(await db.user.count({ where: { platformRole: 'ADMIN' } })).toBe(1);
+    expect(srdImportStarted).not.toHaveBeenCalled();
   });
 
   it('finishes a setup that made the administrator but was never marked complete, so they can sign in', async () => {
@@ -199,6 +209,7 @@ describe('running setup', () => {
     // account and marking setup complete: the account exists, the gate holds
     // everything closed, and the wizard refuses to run again.
     await db.systemSettings.updateMany({ data: { setupCompleted: false } });
+    srdImportStarted.mockClear();
 
     const res = await init({ email: 'third@example.com', password: PASSWORD, displayName: 'Third' });
     expect(res.status).toBe(400);
@@ -208,6 +219,8 @@ describe('running setup', () => {
     expect((await request(app).get('/api/setup/status')).body).toEqual({ setupCompleted: true, hasUsers: true, needsSetup: false });
     const login = await request(app).post('/api/auth/login').send({ email: 'admin@example.com', password: PASSWORD });
     expect(login.status).toBe(200);
+    // An existing instance: never an SRD import.
+    expect(srdImportStarted).not.toHaveBeenCalled();
   });
 });
 

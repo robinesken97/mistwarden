@@ -20,6 +20,7 @@
 import type { GameSystem, Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import { toJson } from '../utils/prisma-json';
+import { campaignLibrary } from './librarySources';
 
 export interface ItemReader {
   userId: string;
@@ -60,10 +61,17 @@ async function heldItemIds(campaignId: string, userId: string): Promise<Set<stri
 const shownTo = (row: Shown, held: Set<string> | null): boolean =>
   !row.hidden || held === null || held.has(row.id) || (row.baseItemId !== null && held.has(row.baseItemId));
 
-/** The rows a campaign's reader is shown, without descriptions, by name; with campaignId null the instance's alone (routes/items.ts). */
-export async function campaignItems(campaignId: string | null, reader: ItemReader): Promise<ListedItem[]> {
+/**
+ * The rows a campaign's reader is shown, without descriptions, by name; with
+ * campaignId null the instance's alone (routes/items.ts). `listedOnly` leaves
+ * out the sources the campaign does not list (services/librarySources.ts):
+ * the list route asks for it; the sheet link checks do not, as an item
+ * given by id still belongs on a sheet.
+ */
+export async function campaignItems(campaignId: string | null, reader: ItemReader, listedOnly = false): Promise<ListedItem[]> {
+  const scope: Prisma.ItemTemplateWhereInput = campaignId ? { OR: [{ campaignId: null }, { campaignId }] } : { campaignId: null };
   const rows = await prisma.itemTemplate.findMany({
-    where: campaignId ? { OR: [{ campaignId: null }, { campaignId }] } : { campaignId: null },
+    where: campaignId && listedOnly ? { AND: [scope, (await campaignLibrary(campaignId)).hidden] } : scope,
     select: ITEM_LIST_SELECT,
     orderBy: [{ name: 'asc' }, { source: 'asc' }, { id: 'asc' }],
   });

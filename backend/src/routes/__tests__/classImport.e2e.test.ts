@@ -92,20 +92,20 @@ const sturdy = { name: `Sturdy ${run}`, description: 'You are sturdy.', data: { 
 
 describe('POST /api/classes/import', () => {
   it('refuses a user who is not an administrator', async () => {
-    const res = await player.agent.post('/api/classes/import').send({ sourceTag: tag, classes: [invented] });
+    const res = await player.agent.post('/api/classes/import').send({ sourceTag: tag, edition: '2014', classes: [invented] });
     expect(res.status).toBe(403);
     expect(await count()).toEqual([0, 0]);
   });
 
   it('refuses a request with no valid source tag', async () => {
-    expect((await admin.agent.post('/api/classes/import').send({ sourceTag: 'Not A Tag!', classes: [invented] })).status).toBe(400);
+    expect((await admin.agent.post('/api/classes/import').send({ sourceTag: 'Not A Tag!', edition: '2014', classes: [invented] })).status).toBe(400);
   });
 
   it('reports each entry in a dry run and writes nothing', async () => {
     const broken = { ...invented, name: `Broken ${run}`, progression: { ...invented.progression, levels: [] } };
     const orphan = { ...inventedSub, name: 'Lost Order', className: `Nobody ${run}` };
     const res = await admin.agent.post('/api/classes/import')
-      .send({ sourceTag: tag, dryRun: true, classes: [invented, broken], subclasses: [inventedSub, orphan] });
+      .send({ sourceTag: tag, edition: '2014', dryRun: true, classes: [invented, broken], subclasses: [inventedSub, orphan] });
     expect(res.status).toBe(200);
     expect(res.body.counts).toEqual({ imported: 3, updated: 0, unchanged: 0, skipped: 0, errors: 1 });
     expect(res.body.rows[1]).toMatchObject({ kind: 'class', name: `Broken ${run}`, status: 'error' });
@@ -116,16 +116,16 @@ describe('POST /api/classes/import', () => {
   });
 
   it('stores the entries that fit, then finds them unchanged, then updates in place', async () => {
-    const first = await admin.agent.post('/api/classes/import').send({ sourceTag: tag, classes: [invented], subclasses: [inventedSub] });
+    const first = await admin.agent.post('/api/classes/import').send({ sourceTag: tag, edition: '2014', classes: [invented], subclasses: [inventedSub] });
     expect(first.body.counts).toMatchObject({ imported: 2, errors: 0 });
     expect(await count()).toEqual([1, 1]);
     const { id } = await prisma.classTemplate.findFirstOrThrow({ where: { source: `custom:${tag}` } });
 
-    const again = await admin.agent.post('/api/classes/import').send({ sourceTag: tag, classes: [invented], subclasses: [inventedSub] });
+    const again = await admin.agent.post('/api/classes/import').send({ sourceTag: tag, edition: '2014', classes: [invented], subclasses: [inventedSub] });
     expect(again.body.counts).toMatchObject({ imported: 0, unchanged: 2 });
 
     const changed = await admin.agent.post('/api/classes/import')
-      .send({ sourceTag: tag, classes: [{ ...invented, featureTexts: { Kindle: 'You light two lamps.' } }] });
+      .send({ sourceTag: tag, edition: '2014', classes: [{ ...invented, featureTexts: { Kindle: 'You light two lamps.' } }] });
     expect(changed.body.counts).toMatchObject({ updated: 1 });
     const row = await prisma.classTemplate.findUniqueOrThrow({ where: { id } });
     expect(row.featureTexts).toEqual({ Kindle: 'You light two lamps.' });
@@ -148,16 +148,16 @@ describe('POST /api/classes/import: species, backgrounds and feats', () => {
   it('reports each in a dry run and writes nothing, then stores them and finds them unchanged', async () => {
     const broken = { name: `Broken kin ${run}`, data: { speed: -5 } };
     const dry = await admin.agent.post('/api/classes/import')
-      .send({ sourceTag: tag, dryRun: true, species: [kin, broken], backgrounds: [lamplighter], feats: [sturdy] });
+      .send({ sourceTag: tag, edition: '2014', dryRun: true, species: [kin, broken], backgrounds: [lamplighter], feats: [sturdy] });
     expect(dry.status).toBe(200);
     expect(dry.body.counts).toEqual({ imported: 3, updated: 0, unchanged: 0, skipped: 0, errors: 1 });
     expect(dry.body.rows.map((r: { kind: string; status: string }) => `${r.kind}:${r.status}`))
       .toEqual(['species:imported', 'species:error', 'background:imported', 'feat:imported']);
     expect(await optionCount()).toEqual([0, 0, 0]);
 
-    await admin.agent.post('/api/classes/import').send({ sourceTag: tag, species: [kin], backgrounds: [lamplighter], feats: [sturdy] });
+    await admin.agent.post('/api/classes/import').send({ sourceTag: tag, edition: '2014', species: [kin], backgrounds: [lamplighter], feats: [sturdy] });
     expect(await optionCount()).toEqual([1, 1, 1]);
-    const again = await admin.agent.post('/api/classes/import').send({ sourceTag: tag, species: [kin], backgrounds: [lamplighter], feats: [sturdy] });
+    const again = await admin.agent.post('/api/classes/import').send({ sourceTag: tag, edition: '2014', species: [kin], backgrounds: [lamplighter], feats: [sturdy] });
     expect(again.body.counts).toMatchObject({ imported: 0, unchanged: 3 });
   });
 });

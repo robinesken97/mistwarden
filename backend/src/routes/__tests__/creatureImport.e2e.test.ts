@@ -108,11 +108,11 @@ afterAll(async () => {
 
 const imported = () => prisma.creatureTemplate.findMany({ where: { source: `custom:${tag}` }, orderBy: { name: 'asc' } });
 const importFile = (agent: request.Agent, body: Record<string, unknown>) =>
-  agent.post('/api/creatures/import-markdown').send({ markdown: FILE, sourceTag: tag, ...body });
+  agent.post('/api/creatures/import-markdown').send({ markdown: FILE, sourceTag: tag, edition: '2014', ...body });
 
 describe('POST /api/creatures/import-markdown', () => {
   it('is an administrator\'s alone', async () => {
-    expect((await request(app).post('/api/creatures/import-markdown').send({ markdown: FILE, sourceTag: tag })).status).toBe(401);
+    expect((await request(app).post('/api/creatures/import-markdown').send({ markdown: FILE, sourceTag: tag, edition: '2014' })).status).toBe(401);
     expect((await importFile(gm.agent, {})).status).toBe(403);
     expect(await imported()).toEqual([]);
   });
@@ -136,7 +136,7 @@ describe('POST /api/creatures/import-markdown', () => {
 
   it('reads a name twice in one file once, and lists the second', async () => {
     const res = await admin.agent.post('/api/creatures/import-markdown')
-      .send({ markdown: `${block(`Twin Wisp ${run}`)}\n${block(`twin-wisp ${run}`)}`, sourceTag: tag, dryRun: true });
+      .send({ markdown: `${block(`Twin Wisp ${run}`)}\n${block(`twin-wisp ${run}`)}`, sourceTag: tag, edition: '2014', dryRun: true });
     expect(res.body.rows.map((r: { status: string; reason?: string }) => [r.status, r.reason])).toEqual([
       ['imported', undefined], ['skipped', 'Same name as a stat block earlier in the file: not read twice'],
     ]);
@@ -199,8 +199,8 @@ describe('POST /api/creatures/match-token-pictures', () => {
     const personal = await picture(`Reed Stalker ${run}`, 'USER');
     assets.push(shared.id, personal.id);
 
-    expect((await gm.agent.post('/api/creatures/match-token-pictures').send({ sourceTag: tag })).status).toBe(403);
-    const res = await admin.agent.post('/api/creatures/match-token-pictures').send({ sourceTag: tag });
+    expect((await gm.agent.post('/api/creatures/match-token-pictures').send({ sourceTag: tag, edition: '2014' })).status).toBe(403);
+    const res = await admin.agent.post('/api/creatures/match-token-pictures').send({ sourceTag: tag, edition: '2014' });
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ matched: [{ creature: `Moss Toad ${run}`, sourceTag: tag, picture: `moss_toad-${run}`, otherPicturesOfTheName: 0 }], withoutPicture: 1 });
     const [toad, stalker] = await imported();

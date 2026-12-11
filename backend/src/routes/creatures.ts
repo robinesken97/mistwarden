@@ -13,6 +13,7 @@ import { prisma } from '../config/database';
 import { Prisma } from '@prisma/client';
 import { seedSrdCreatures, getSrdSeedStatus, SeedSourceError } from '../services/creatureSeed';
 import { IMPORT_SOURCE_PREFIX } from '../services/creatureImport';
+import { campaignLibrary } from '../services/librarySources';
 import { parseChallengeRating } from '../utils/rules/fifthEdition';
 import { normalizeAssetUrl } from '../utils/asset-urls';
 import { canReferenceAsset, isTokenPicture } from '../services/permissions';
@@ -141,11 +142,14 @@ router.get('/', campaignGM, async (req: AuthenticatedRequest, res: Response) => 
     const take = Math.min(100, Math.max(1, parseInt(limit, 10) || 50));
     const skip = Math.max(0, parseInt(offset, 10) || 0);
 
-    // Two independent scopes, so they are ANDed rather than sharing one OR:
+    // Independent scopes, so they are ANDed rather than sharing one OR:
     //  - visibility: global creatures (campaignId null) plus this campaign's own
+    //  - sources: only those the campaign lists (services/librarySources.ts), for every query below
     //  - game system: the requested system plus system-agnostic creatures
+    const library = await campaignLibrary(campaignId);
     const scopes: Array<Record<string, unknown>> = [
       { OR: [{ campaignId: null }, { campaignId }] },
+      library.hidden,
     ];
 
     if (gameSystem) {
@@ -160,7 +164,8 @@ router.get('/', campaignGM, async (req: AuthenticatedRequest, res: Response) => 
     // The types this campaign's creatures have, as the Library's type filter names them (a type without size or tags).
     // Read as the rows show it: the stat block's type line first, the column's otherwise (SQL, as `scopes` above).
     const typeLine = Prisma.sql`coalesce("statBlock"->>'creatureType', "creatureType")`;
-    const inScope = Prisma.sql`("campaignId" IS NULL OR "campaignId" = ${campaignId})${gameSystem ? Prisma.sql` AND ("gameSystem" = ${gameSystem}::"GameSystem" OR "gameSystem" IS NULL)` : Prisma.empty}`;
+    const unlisted = library.hidden.NOT.source.in;
+    const inScope = Prisma.sql`("campaignId" IS NULL OR "campaignId" = ${campaignId})${gameSystem ? Prisma.sql` AND ("gameSystem" = ${gameSystem}::"GameSystem" OR "gameSystem" IS NULL)` : Prisma.empty}${unlisted.length ? Prisma.sql` AND NOT ("campaignId" IS NULL AND "source" IN (${Prisma.join(unlisted)}))` : Prisma.empty}`;
     const rawTypes = (await prisma.$queryRaw<Array<{ line: string | null }>>`SELECT DISTINCT ${typeLine} AS line FROM "CreatureTemplate" WHERE ${inScope}`)
       .flatMap((r) => (r.line ? [r.line] : []));
     const creatureKinds = [...new Set(rawTypes.map(creatureKind).filter(Boolean))].sort((a, b) => a.localeCompare(b));

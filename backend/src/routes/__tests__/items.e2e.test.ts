@@ -71,7 +71,7 @@ const FILE = [
 ].join('\n');
 
 const importFile = (agent: Agent, body: Record<string, unknown>) =>
-  agent.post('/api/items/import-markdown').send({ markdown: FILE, sourceTag: tag, ...body });
+  agent.post('/api/items/import-markdown').send({ markdown: FILE, sourceTag: tag, edition: '2014', ...body });
 
 let admin: { id: string; agent: Agent };
 let gm: { id: string; agent: Agent };

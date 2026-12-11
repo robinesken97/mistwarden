@@ -10,6 +10,7 @@ import { CampaignStatus } from '@prisma/client';
 import { GameSystemSchema } from './gameSystem';
 import { HEX_COLOR_PATTERN, SPIRIT_STYLE_PATTERN, isSafeVibeFilter } from '../utils/styleAllowlists';
 import { CAMPAIGN_LIMITS } from './campaignLimits';
+import { EditionSchema } from './librarySources';
 
 /** POST /api/campaigns */
 export const CreateCampaignSchema = z.object({
@@ -116,6 +117,23 @@ const COOLDOWN_MESSAGE = 'chatCooldownSeconds must be an integer between 1 and 3
 export const INSPIRATION_EFFECTS = ['advantage', 'reroll', 'both'] as const;
 export type InspirationEffect = (typeof INSPIRATION_EFFECTS)[number];
 
+/** The rules each automation setting covers (Campaign.automation), and how far the table automates it. Stored only so far. */
+export const AUTOMATION_RULES = ['attackDamage', 'conditionsOnRolls', 'concentration', 'deathSaves', 'slotsOnCast', 'ammoCharges'] as const;
+export const AUTOMATION_MODES = ['auto', 'suggest', 'manual'] as const;
+const automationMode = z.enum(AUTOMATION_MODES, { error: 'An automation setting must be auto, suggest or manual' });
+export const AutomationSchema = z.object(
+  Object.fromEntries(AUTOMATION_RULES.map((rule) => [rule, automationMode.optional()])) as Record<(typeof AUTOMATION_RULES)[number], z.ZodOptional<typeof automationMode>>,
+  { error: 'automation must be an object' },
+).strict();
+
+/** The ability score methods a campaign's character builder may offer (Campaign.abilityMethods). */
+export const ABILITY_METHODS = ['standard', 'pointBuy', 'roll', 'manual'] as const;
+const ABILITY_METHODS_MESSAGE = 'abilityMethods must be a non-empty list of standard, pointBuy, roll and manual';
+export const AbilityMethodsSchema = z.array(z.enum(ABILITY_METHODS, { error: ABILITY_METHODS_MESSAGE }), { error: ABILITY_METHODS_MESSAGE })
+  .min(1, ABILITY_METHODS_MESSAGE)
+  .max(ABILITY_METHODS.length, ABILITY_METHODS_MESSAGE)
+  .refine((methods) => new Set(methods).size === methods.length, ABILITY_METHODS_MESSAGE);
+
 const SETTABLE_STATUSES = [CampaignStatus.PREPARATION, CampaignStatus.COMPLETED, CampaignStatus.ARCHIVED] as const;
 
 /** PUT /api/campaigns/:campaignId. Every field optional; each is checked when present. */
@@ -139,6 +157,10 @@ export const UpdateCampaignSchema = z.object({
   requireLevelUpApproval: z.boolean({ error: 'requireLevelUpApproval must be true or false' }).optional(),
   inspirationAsPoints: z.boolean({ error: 'inspirationAsPoints must be true or false' }).optional(),
   inspirationEffect: z.enum(INSPIRATION_EFFECTS, { error: 'inspirationEffect must be advantage, reroll or both' }).optional(),
+  edition: EditionSchema.optional(),
+  /** Replaces the stored map; a rule left out has no setting. */
+  automation: AutomationSchema.optional(),
+  abilityMethods: AbilityMethodsSchema.optional(),
 });
 
 export type UpdateCampaignInput = z.infer<typeof UpdateCampaignSchema>;

@@ -1,0 +1,57 @@
+// Added for Mistwarden on 2026-12-11.
+/** The library's sources and editions, as the server sends them (backend services/librarySources.ts). */
+
+export type LibraryEdition = '2014' | '2024';
+
+/** Rows of the instance's library a source holds, per kind. */
+export interface LibrarySourceCounts {
+  creatures: number;
+  spells: number;
+  items: number;
+  classes: number;
+  subclasses: number;
+  species: number;
+  backgrounds: number;
+  feats: number;
+}
+
+/** "srd" or "custom:<tag>": an imported book or the SRD. */
+export interface LibrarySource {
+  tag: string;
+  /** A display title an administrator gave; null until then. */
+  name: string | null;
+  edition: LibraryEdition;
+  builtIn: boolean;
+  importedAt: string;
+  counts: LibrarySourceCounts;
+}
+
+/** A source as a campaign lists it: whether it is allowed there, and whether that is the default for the editions. */
+export interface CampaignLibrarySource extends LibrarySource {
+  allowed: boolean;
+  isDefault: boolean;
+}
+
+export interface CampaignLibrarySources {
+  edition: LibraryEdition;
+  sources: CampaignLibrarySource[];
+}
+
+/** A name two or more sources of one kind share, and the sources a list shows. */
+export interface LibraryDuplicate {
+  kind: keyof LibrarySourceCounts;
+  name: string;
+  className?: string;
+  sources: string[];
+  shown: string[];
+}
+
+export interface AdminLibrary {
+  sources: LibrarySource[];
+  duplicates: LibraryDuplicate[];
+}
+
+export type AutomationRule = 'attackDamage' | 'conditionsOnRolls' | 'concentration' | 'deathSaves' | 'slotsOnCast' | 'ammoCharges';
+export type AutomationMode = 'auto' | 'suggest' | 'manual';
+/** Campaign.automation: a rule left out has no setting. Stored only so far. */
+export type CampaignAutomation = Partial<Record<AutomationRule, AutomationMode>>;

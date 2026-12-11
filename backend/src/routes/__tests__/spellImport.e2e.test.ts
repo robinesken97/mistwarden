@@ -85,11 +85,11 @@ afterAll(async () => {
 
 const imported = () => prisma.spellTemplate.findMany({ where: { source: `custom:${tag}` }, orderBy: { name: 'asc' } });
 const importFile = (agent: request.Agent, body: Record<string, unknown>) =>
-  agent.post('/api/spells/import-markdown').send({ markdown: FILE, sourceTag: tag, ...body });
+  agent.post('/api/spells/import-markdown').send({ markdown: FILE, sourceTag: tag, edition: '2014', ...body });
 
 describe('POST /api/spells/import-markdown', () => {
   it('is an administrator\'s alone, and refuses a tag it cannot store', async () => {
-    expect((await request(app).post('/api/spells/import-markdown').send({ markdown: FILE, sourceTag: tag })).status).toBe(401);
+    expect((await request(app).post('/api/spells/import-markdown').send({ markdown: FILE, sourceTag: tag, edition: '2014' })).status).toBe(401);
     expect((await importFile(gm.agent, {})).status).toBe(403);
     expect((await importFile(admin.agent, { sourceTag: 'Not a tag!' })).status).toBe(400);
     expect(await imported()).toEqual([]);
@@ -107,7 +107,7 @@ describe('POST /api/spells/import-markdown', () => {
 
   it('reads a name twice in one file once, and lists the second', async () => {
     const res = await admin.agent.post('/api/spells/import-markdown')
-      .send({ markdown: `${spell(`Twin Spark ${run}`)}\n${spell(`twin-spark ${run}`)}`, sourceTag: tag, dryRun: true });
+      .send({ markdown: `${spell(`Twin Spark ${run}`)}\n${spell(`twin-spark ${run}`)}`, sourceTag: tag, edition: '2014', dryRun: true });
     expect(res.body.rows.map((r: { status: string; reason?: string }) => [r.status, r.reason])).toEqual([
       ['imported', undefined], ['skipped', 'Same name as a spell earlier in the file: not read twice'],
     ]);
@@ -196,7 +196,7 @@ describe('POST /api/spells/import-markdown', () => {
     expect((await player.agent.post(base).send({ name: `Player Spell ${run}`, level: 1 })).status).toBe(403);
     expect((await player.agent.put(`${base}/${own.id}`).send({ name: 'Renamed', level: 1 })).status).toBe(403);
     expect((await player.agent.delete(`${base}/${own.id}`)).status).toBe(403);
-    expect((await player.agent.post('/api/spells/import-markdown').send({ markdown: FILE, sourceTag: tag })).status).toBe(403);
+    expect((await player.agent.post('/api/spells/import-markdown').send({ markdown: FILE, sourceTag: tag, edition: '2014' })).status).toBe(403);
     expect(await prisma.spellTemplate.findUnique({ where: { id: own.id } })).toMatchObject({ name: own.name });
     await prisma.spellTemplate.delete({ where: { id: own.id } });
   });

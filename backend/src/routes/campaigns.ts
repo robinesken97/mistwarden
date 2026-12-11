@@ -735,7 +735,7 @@ router.put('/:campaignId', campaignGM, async (req: AuthenticatedRequest, res: Re
         message: parsed.error.issues[0]?.message ?? 'Invalid campaign data',
       });
     }
-    const { name, description, status, vibeSettings, spiritLayerEnabled, spiritLayerStyle, gameSystem, chatCooldownEnabled, chatCooldownSeconds, playersMayDraw, useCreatureSize, playersReadImportedTexts, requireLevelUpApproval, inspirationAsPoints, inspirationEffect } = parsed.data;
+    const { name, description, status, vibeSettings, spiritLayerEnabled, spiritLayerStyle, gameSystem, chatCooldownEnabled, chatCooldownSeconds, playersMayDraw, useCreatureSize, playersReadImportedTexts, requireLevelUpApproval, inspirationAsPoints, inspirationEffect, edition, automation, abilityMethods } = parsed.data;
 
     const updateData: Prisma.CampaignUpdateInput = {};
     if (name !== undefined) updateData.name = name;
@@ -758,6 +758,9 @@ router.put('/:campaignId', campaignGM, async (req: AuthenticatedRequest, res: Re
     if (requireLevelUpApproval !== undefined) updateData.requireLevelUpApproval = requireLevelUpApproval;
     if (inspirationAsPoints !== undefined) updateData.inspirationAsPoints = inspirationAsPoints;
     if (inspirationEffect !== undefined) updateData.inspirationEffect = inspirationEffect;
+    if (edition !== undefined) updateData.edition = edition;
+    if (automation !== undefined) updateData.automation = automation;
+    if (abilityMethods !== undefined) updateData.abilityMethods = abilityMethods;
 
     // Handle gameSystem update
     if (gameSystem !== undefined) {

@@ -8,6 +8,7 @@ import { signInPath } from '@/utils/returnTo';
 import type { WallSegment, WallsAdded } from '@/types/walls';
 import type { ClassDetail, ClassListRow, SubclassListRow } from '@/types/classes';
 import type { CharacterOptions } from '@/types/characterOptions';
+import type { AdminLibrary, CampaignLibrarySources, LibraryEdition, LibrarySource } from '@/types/librarySources';
 import type { SpellImportReport, SpellInput, SpellSeedStatus, SpellSummary, SpellTemplate } from '@/types/spells';
 import type { ItemInput, ItemSummary, ItemTemplate } from '@/types/items';
 import type {
@@ -1524,9 +1525,12 @@ class ApiClient {
     return response.data;
   }
 
-  /** Read a Markdown file's stat blocks and, unless a dry run, store them under the tag. Administrators only. */
-  async importCreatureMarkdown(body: { markdown: string; sourceTag: string; onlyUnderHeading?: string; dryRun?: boolean }): Promise<CreatureImportReport> {
-    const response = await this.client.post('/api/creatures/import-markdown', body);
+  /**
+   * Read a Markdown file's stat blocks and, unless a dry run, store them under the tag. Administrators only.
+   * The server requires the book's edition; until the import dialog asks for it, one sent without it is a 2014 book.
+   */
+  async importCreatureMarkdown(body: { markdown: string; sourceTag: string; edition?: LibraryEdition; name?: string; onlyUnderHeading?: string; dryRun?: boolean }): Promise<CreatureImportReport> {
+    const response = await this.client.post('/api/creatures/import-markdown', { edition: '2014', ...body });
     return response.data;
   }
 
@@ -1628,9 +1632,36 @@ class ApiClient {
     await this.client.delete(`/api/spells/${spellId}`);
   }
 
-  /** Read a Markdown file's spells and, unless a dry run, store them under the tag. Administrators only. */
-  async importSpellMarkdown(body: { markdown: string; sourceTag: string; dryRun?: boolean }): Promise<SpellImportReport> {
-    const response = await this.client.post('/api/spells/import-markdown', body);
+  /**
+   * Read a Markdown file's spells and, unless a dry run, store them under the tag. Administrators only.
+   * The server requires the book's edition; until the import dialog asks for it, one sent without it is a 2014 book.
+   */
+  async importSpellMarkdown(body: { markdown: string; sourceTag: string; edition?: LibraryEdition; name?: string; dryRun?: boolean }): Promise<SpellImportReport> {
+    const response = await this.client.post('/api/spells/import-markdown', { edition: '2014', ...body });
+    return response.data;
+  }
+
+  /** Every library source, whether this campaign lists it, and whether that is the default for the editions. Any member. */
+  async getCampaignSources(campaignId: string): Promise<CampaignLibrarySources> {
+    const response = await this.client.get(`/api/campaigns/${campaignId}/sources`);
+    return response.data;
+  }
+
+  /** The GM allows or turns off a source in the campaign; a 2024 source cannot be allowed in a 2014 campaign. */
+  async setCampaignSource(campaignId: string, tag: string, allowed: boolean): Promise<{ tag: string; edition: LibraryEdition; allowed: boolean; isDefault: boolean }> {
+    const response = await this.client.put(`/api/campaigns/${campaignId}/sources/${encodeURIComponent(tag)}`, { allowed });
+    return response.data;
+  }
+
+  /** Every library source with its counts, and the names two sources share. Administrators only. */
+  async getAdminLibrary(): Promise<AdminLibrary> {
+    const response = await this.client.get('/api/admin/library');
+    return response.data;
+  }
+
+  /** A source's display title (null clears it) and edition. Administrators only. */
+  async updateAdminLibrarySource(tag: string, data: { name?: string | null; edition?: LibraryEdition }): Promise<Omit<LibrarySource, 'counts'>> {
+    const response = await this.client.patch(`/api/admin/library/${encodeURIComponent(tag)}`, data);
     return response.data;
   }
 

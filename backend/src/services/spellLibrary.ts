@@ -11,6 +11,7 @@
 import type { Prisma } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import { prisma } from '../config/database';
+import { campaignLibrary } from './librarySources';
 import { CreateSpellSchema, UpdateSpellSchema } from '../validators/spells';
 import { issueMessages } from '../validators/issueMessages';
 import { spellAreaJson } from './spellSeed';
@@ -41,9 +42,9 @@ export const visibleFrom = (campaignId: string | null): Prisma.SpellTemplateWher
   campaignId ? { OR: [{ campaignId: null }, { campaignId }] } : { campaignId: null }
 );
 
-/** Every spell of a campaign (or of the instance alone, campaignId null), without descriptions, by name. */
-export const listSpells = (campaignId: string | null) => prisma.spellTemplate.findMany({
-  where: visibleFrom(campaignId),
+/** Every spell of a campaign (the sources it lists only, services/librarySources.ts) or of the instance alone (campaignId null), without descriptions, by name. */
+export const listSpells = async (campaignId: string | null) => prisma.spellTemplate.findMany({
+  where: campaignId ? { AND: [visibleFrom(campaignId), (await campaignLibrary(campaignId)).hidden] } : visibleFrom(campaignId),
   select: SPELL_LIST_SELECT,
   // Same names together in the order a name picks them by (resolveSpellByName): source, then id.
   orderBy: [{ name: 'asc' }, { source: 'asc' }, { id: 'asc' }],

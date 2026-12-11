@@ -20,6 +20,7 @@ import { toJson } from '../utils/prisma-json';
 import { sameFields } from '../utils/sameFields';
 import { FIFTH_EDITION_SKILLS } from '../utils/rules/fifthEdition';
 import logger from '../utils/logger';
+import { recordLibrarySource } from './librarySources';
 
 /** The fields of an Open5e v1 class the seed reads. */
 export interface Open5eClass {
@@ -262,6 +263,7 @@ export async function seedSrdClasses(prisma: PrismaClient, options: SeedOptions 
       else if (stored) { await tx.subclassTemplate.update({ where: { id: stored.id }, data }); counts.updated++; }
       else { await tx.subclassTemplate.create({ data: { ...data, id: randomUUID(), source: 'srd' } }); counts.created++; }
     }
+    await recordLibrarySource(tx, 'srd', '2014', { builtIn: true });
     return { fetched: listed.length, ...counts, rejected };
   }, { timeout: SEED_WRITE_TIMEOUT_MS, maxWait: SEED_WRITE_TIMEOUT_MS });
 }

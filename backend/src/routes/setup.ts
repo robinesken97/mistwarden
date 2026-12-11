@@ -10,6 +10,7 @@ import { systemConfigFromSetupBody } from '../utils/setupConfig';
 import { parseBody, RegisterBodySchema } from '../validators/auth';
 import logger from '../utils/logger';
 import { hashingPerAddress } from '../middleware/hashingPerAddress';
+import { startSrdAutoImport } from '../services/srdAutoImport';
 
 const router = Router();
 
@@ -87,6 +88,8 @@ router.post('/init', hashingPerAddress, async (req: Request, res: Response) => {
     }
 
     const user = await setUpInstance(body.data, systemConfigFromSetupBody(req.body));
+    // A fresh instance only: this is the one path that completes setup on an empty database.
+    startSrdAutoImport();
 
     // Create the admin session on a fresh id (session fixation).
     await regenerateSession(req);

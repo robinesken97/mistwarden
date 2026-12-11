@@ -17,7 +17,8 @@ import { z } from 'zod';
 import { randomUUID } from 'crypto';
 import { prisma } from '../config/database';
 import { issueMessages } from '../validators/issueMessages';
-import { ImportMarkdownSchema, SourceTagSchema, importSource, type ImportOutcome } from './creatureImport';
+import { ImportMarkdownSchema, SourceTagSchema, importSource, storedUnder, type ImportOutcome } from './creatureImport';
+import { recordLibrarySource, forgetEmptySource } from './librarySources';
 import { normaliseCreatureName as normaliseName } from './statblockMarkdown';
 import { readItemMarkdown, type ItemBlockRow } from './itemMarkdown';
 import { sameFields } from '../utils/sameFields';
@@ -41,7 +42,7 @@ const refused = (message: string): ImportOutcome => ({ status: 400, body: { erro
 export async function importItemMarkdown(input: unknown): Promise<ImportOutcome> {
   const parsed = ImportItemMarkdownSchema.safeParse(input);
   if (!parsed.success) return refused(issueMessages(parsed.error));
-  const { markdown, sourceTag, stopAtHeadings, dryRun = false } = parsed.data;
+  const { markdown, sourceTag, edition, name, stopAtHeadings, dryRun = false } = parsed.data;
   const read = readItemMarkdown(markdown, { stopAtHeadings });
   const source = importSource(sourceTag);
 
@@ -69,7 +70,9 @@ export async function importItemMarkdown(input: unknown): Promise<ImportOutcome>
     ? await run(prisma)
     : await prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(${ITEM_IMPORT_LOCK_KEY})`;
-      return run(tx);
+      const rows = await run(tx);
+      if (rows.some(storedUnder)) await recordLibrarySource(tx, source, edition, { name });
+      return rows;
     }, { timeout: IMPORT_WRITE_TIMEOUT_MS, maxWait: IMPORT_WRITE_TIMEOUT_MS });
 
   const count = (status: ReportRow['status']) => rows.filter((r) => r.status === status).length;
@@ -77,6 +80,7 @@ export async function importItemMarkdown(input: unknown): Promise<ImportOutcome>
     status: 200,
     body: {
       sourceTag,
+      edition,
       dryRun,
       counts: { imported: count('imported'), updated: count('updated'), unchanged: count('unchanged'), skipped: count('skipped'), errors: count('error') },
       rows,
@@ -114,5 +118,6 @@ export async function deleteImportedItems(tag: unknown): Promise<ImportOutcome> 
   const parsed = SourceTagSchema.safeParse(tag);
   if (!parsed.success) return refused(issueMessages(parsed.error));
   const { count } = await prisma.itemTemplate.deleteMany({ where: { source: importSource(parsed.data), campaignId: null } });
+  await forgetEmptySource(importSource(parsed.data));
   return { status: 200, body: { sourceTag: parsed.data, deleted: count } };
 }
