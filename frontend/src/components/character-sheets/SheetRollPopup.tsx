@@ -112,7 +112,7 @@ export function SheetRollPopup({ at, expression, purpose, breakdown, gameSystem,
           {purpose}
         </div>
         {breakdown && (
-          <div id={breakdownId} className="px-3 py-1.5 border-b border-ink/10 text-xs text-ink-secondary tabular-nums">
+          <div id={breakdownId} className="px-3 py-1.5 border-b border-ink/10 text-sm text-ink tabular-nums">
             {breakdown}
           </div>
         )}
