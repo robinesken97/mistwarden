@@ -401,6 +401,15 @@ model PersonalNote {
   folder    String?
   sortIndex Int?
 
+  // Mistwarden, 2026-12-11: which tab of the Notes panel it is on: 'note',
+  // 'lore' or 'session' (validators/personalNotes.ts). Folders and places
+  // are per kind.
+  kind String @default("note")
+
+  // Mistwarden, 2026-12-11: on a lore note, whether the campaign's players may
+  // read it (read-only). Only the GM can turn it on.
+  shared Boolean @default(false)
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

@@ -315,6 +315,177 @@ describe('personal notes', () => {
     });
   });
 
+  // Mistwarden, 2026-12-11: kinds (Notes, Lore, Sessions) and the GM's shared lore.
+  describe('kinds', () => {
+    it('are "note" unless said, and the list returns them', async () => {
+      const plain = await create(player, { title: 'Plain' });
+      expect(plain.body.note.kind).toBe('note');
+      await create(player, { title: 'Old friend', kind: 'lore' });
+      const res = await player.get(notesUrl());
+      expect((res.body.notes as Array<{ title: string; kind: string }>).map((n) => [n.title, n.kind]).sort()).toEqual([
+        ['Old friend', 'lore'],
+        ['Plain', 'note'],
+      ]);
+    });
+
+    it('refuse a kind that is not one', async () => {
+      expect((await create(player, { title: 'Odd', kind: 'secret' })).status).toBe(400);
+      const made = await create(player, { title: 'Fine' });
+      expect((await player.put(`${notesUrl()}/${made.body.note.id}`).send({ kind: 'secret' })).status).toBe(400);
+    });
+
+    it('a note moves to another kind, and keeps its text', async () => {
+      const made = await create(player, { title: 'Moves', content: 'kept' });
+      const res = await player.put(`${notesUrl()}/${made.body.note.id}`).send({ kind: 'session' });
+      expect(res.status).toBe(200);
+      expect(res.body.note).toMatchObject({ kind: 'session', content: 'kept' });
+    });
+
+    it('places are per kind: a position counts only notes of the same kind', async () => {
+      await create(player, { title: 'A lore', kind: 'lore' });
+      await create(player, { title: 'B lore', kind: 'lore' });
+      const note = await create(player, { title: 'Only note' });
+      const res = await player.put(`${notesUrl()}/${note.body.note.id}`).send({ position: 5 });
+      expect(res.body.note.sortIndex).toBe(0);
+    });
+
+    it('stay private to their author', async () => {
+      const made = await create(player, { title: 'Mine', kind: 'lore' });
+      expect((await gm.get(`${notesUrl()}/${made.body.note.id}`)).status).toBe(404);
+      expect((await gm.put(`${notesUrl()}/${made.body.note.id}`).send({ kind: 'note' })).status).toBe(404);
+    });
+
+    it('a migrated row defaults to "note", unshared', async () => {
+      const row = await prisma.personalNote.create({ data: { userId: playerId, campaignId, title: 'Old row', content: '' } });
+      expect(row).toMatchObject({ kind: 'note', shared: false });
+    });
+  });
+
+  describe('shared lore', () => {
+    const lore = async (title = 'The Mist', extra: Record<string, unknown> = {}) =>
+      (await create(gm, { title, kind: 'lore', content: 'secret history', ...extra })).body.note.id as string;
+    const share = (id: string, shared = true) => gm.put(`${notesUrl()}/${id}`).send({ shared });
+    const titles = async (agent: ReturnType<typeof request.agent>) =>
+      ((await agent.get(notesUrl())).body.notes as Array<{ title: string }>).map((n) => n.title);
+
+    it('is not shown to players until the GM shares it', async () => {
+      const id = await lore();
+      expect(await titles(player)).toEqual([]);
+      expect((await player.get(`${notesUrl()}/${id}`)).status).toBe(404);
+    });
+
+    it('is listed and readable, read-only, once shared, marked fromGm', async () => {
+      const id = await lore('Shared tale', { folder: 'Act I' });
+      expect((await share(id)).body.note.shared).toBe(true);
+      const list = (await player.get(notesUrl())).body;
+      expect(list.notes).toEqual([expect.objectContaining({ title: 'Shared tale', fromGm: true, folder: 'Act I', kind: 'lore' })]);
+      expect(list.folders).toEqual(['Act I']);
+      expect(JSON.stringify(list)).not.toContain(gmId);
+      const one = await player.get(`${notesUrl()}/${id}`);
+      expect(one.body.note).toMatchObject({ content: 'secret history', fromGm: true });
+      expect(one.body.note).not.toHaveProperty('userId');
+    });
+
+    it('a player cannot edit, move or delete it', async () => {
+      const id = await lore();
+      await share(id);
+      expect((await player.put(`${notesUrl()}/${id}`).send({ content: 'tampered' })).status).toBe(404);
+      expect((await player.put(`${notesUrl()}/${id}`).send({ shared: false })).status).toBe(404);
+      expect((await player.delete(`${notesUrl()}/${id}`)).status).toBe(404);
+      expect((await prisma.personalNote.findUnique({ where: { id } }))).toMatchObject({ content: 'secret history', shared: true });
+    });
+
+    it('a player cannot share their own lore, on create or update', async () => {
+      expect((await create(player, { title: 'Mine', kind: 'lore', shared: true })).status).toBe(403);
+      const made = await create(player, { title: 'Mine', kind: 'lore' });
+      expect((await player.put(`${notesUrl()}/${made.body.note.id}`).send({ shared: true })).status).toBe(403);
+      expect(await titles(gm)).toEqual([]);
+    });
+
+    it('only lore can be shared', async () => {
+      const made = await create(gm, { title: 'Plain' });
+      expect((await share(made.body.note.id)).status).toBe(400);
+      expect((await create(gm, { title: 'Plain', shared: true })).status).toBe(400);
+    });
+
+    it('moving a shared note off lore stops sharing it', async () => {
+      const id = await lore();
+      await share(id);
+      await gm.put(`${notesUrl()}/${id}`).send({ kind: 'note' });
+      expect(await titles(player)).toEqual([]);
+    });
+
+    it('unsharing hides it again', async () => {
+      const id = await lore();
+      await share(id);
+      await share(id, false);
+      expect(await titles(player)).toEqual([]);
+      expect((await player.get(`${notesUrl()}/${id}`)).status).toBe(404);
+    });
+
+    it("other kinds of the GM's are never sent, shared flag or not", async () => {
+      const made = await create(gm, { title: 'Session 1', kind: 'session' });
+      await prisma.personalNote.update({ where: { id: made.body.note.id }, data: { shared: true } });
+      expect(await titles(player)).toEqual([]);
+      expect((await player.get(`${notesUrl()}/${made.body.note.id}`)).status).toBe(404);
+    });
+
+    it("a player's list names no GM folder unless a shared note sits in it (or below it)", async () => {
+      await lore('Hidden', { folder: 'GM Secrets' });
+      await create(gm, { title: 'Plot', folder: 'Villains' });
+      await create(gm, { title: 'Recap', kind: 'session', folder: 'Sessions' });
+      const open = await lore('Open', { folder: 'Act I/Intro' });
+      await share(open);
+      const list = (await player.get(notesUrl())).body;
+      expect(list.folders).toEqual(['Act I', 'Act I/Intro']);
+      expect(JSON.stringify(list)).not.toMatch(/GM Secrets|Villains|Sessions/);
+      await share(open, false);
+      expect((await player.get(notesUrl())).body.folders).toEqual([]);
+    });
+
+    it("shared lore does not count against a player's note limit", async () => {
+      await share(await lore());
+      await prisma.personalNote.createMany({
+        data: Array.from({ length: MAX_NOTES_PER_CAMPAIGN - 1 }, (_, i) => ({ campaignId, userId: playerId, title: `n${i}`, content: '' })),
+      });
+      expect((await create(player, { title: 'last' })).status).toBe(201);
+      expect((await create(player, { title: 'over' })).status).toBe(400);
+    });
+
+    it('stays inside its campaign and away from non-members', async () => {
+      const id = await lore();
+      await share(id);
+      expect((await player.get(`${notesUrl(otherCampaignId)}/${id}`)).status).toBe(404);
+      expect((await stranger.get(`${notesUrl()}/${id}`)).status).toBe(403);
+      expect((await stranger.get(notesUrl())).status).toBe(403);
+    });
+
+    it('a removed member loses access', async () => {
+      const id = await lore();
+      await share(id);
+      const membership = await prisma.campaignMembership.findUniqueOrThrow({ where: { userId_campaignId: { userId: playerId, campaignId } } });
+      await prisma.campaignMembership.delete({ where: { id: membership.id } });
+      try {
+        expect((await player.get(`${notesUrl()}/${id}`)).status).toBe(403);
+        expect((await player.get(notesUrl())).status).toBe(403);
+      } finally {
+        await prisma.campaignMembership.create({ data: { campaignId, userId: playerId, role: 'PLAYER', characterIds: [] } });
+      }
+    });
+
+    it('is no longer served once its writer is not the GM', async () => {
+      const id = await lore();
+      await share(id);
+      await prisma.campaignMembership.update({ where: { userId_campaignId: { userId: gmId, campaignId } }, data: { role: 'PLAYER' } });
+      try {
+        expect(await titles(player)).toEqual([]);
+        expect((await player.get(`${notesUrl()}/${id}`)).status).toBe(404);
+      } finally {
+        await prisma.campaignMembership.update({ where: { userId_campaignId: { userId: gmId, campaignId } }, data: { role: 'GM' } });
+      }
+    });
+  });
+
   // Markdown is stored exactly as typed and rendered on the client with raw
   // HTML disabled, so a note is never a script-injection route.
   it('stores markdown source verbatim, including things that look like HTML', async () => {

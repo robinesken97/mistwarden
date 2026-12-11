@@ -56,6 +56,7 @@ import type {
   SessionSummary,
   PersonalNote,
   PersonalNoteSummary,
+  NoteKind,
   CampaignInvitation,
   CampaignInvitationSummary,
   ApiError,
@@ -967,16 +968,17 @@ class ApiClient {
     campaignId: string,
     title: string,
     content = '',
-    folder: string | null = null
+    folder: string | null = null,
+    kind?: NoteKind
   ): Promise<{ note: PersonalNote }> {
-    const response = await this.client.post(`/api/campaigns/${campaignId}/notes`, { title, content, folder });
+    const response = await this.client.post(`/api/campaigns/${campaignId}/notes`, { title, content, folder, ...(kind && { kind }) });
     return response.data;
   }
 
   async updateNote(
     campaignId: string,
     noteId: string,
-    patch: { title?: string; content?: string; folder?: string | null; position?: number }
+    patch: { title?: string; content?: string; folder?: string | null; position?: number; kind?: NoteKind; shared?: boolean }
   ): Promise<{ note: PersonalNote }> {
     const response = await this.client.put(`/api/campaigns/${campaignId}/notes/${noteId}`, patch);
     return response.data;

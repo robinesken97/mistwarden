@@ -2226,6 +2226,24 @@ router.get('/:campaignId/dice-rolls', campaignMember, async (req: AuthenticatedR
 // ============================================
 
 /**
+ * Mistwarden, 2026-12-11: lore its author, the campaign's GM, has shared with
+ * its members. The author must still be the GM, so a note stops being served
+ * when its writer is no longer one; notes of any other kind never are.
+ */
+const sharedGmLore = (campaignId: string) => ({
+  kind: 'lore',
+  shared: true,
+  user: { campaignMemberships: { some: { campaignId, role: 'GM' as const } } },
+});
+
+/** What opening a note says about `shared`: refused unless the writer is the GM and the note is lore. */
+function sharedRefusal(res: Response, role: string | undefined, kind: string): Response | null {
+  if (role !== 'GM') return res.status(403).json({ error: 'Forbidden', message: 'Only the GM can share a note with the players' });
+  if (kind !== 'lore') return res.status(400).json({ error: 'Validation Error', message: 'Only a lore note can be shared' });
+  return null;
+}
+
+/**
  * GET /api/campaigns/:campaignId/notes
  * The caller's own notes for this campaign, most recently edited first.
  * Requires: Campaign membership (any role)
@@ -2236,15 +2254,18 @@ router.get('/:campaignId/dice-rolls', campaignMember, async (req: AuthenticatedR
  */
 router.get('/:campaignId/notes', campaignMember, async (req: AuthenticatedRequest, res: Response) => {
   try {
+    const userId = req.session.userId!;
     const notes = await prisma.personalNote.findMany({
-      where: { campaignId: req.params.campaignId, userId: req.session.userId! },
+      where: { campaignId: req.params.campaignId, OR: [{ userId }, sharedGmLore(req.params.campaignId)] },
       orderBy: { updatedAt: 'desc' },
-      select: { id: true, title: true, folder: true, sortIndex: true, createdAt: true, updatedAt: true },
+      select: { id: true, userId: true, title: true, kind: true, shared: true, folder: true, sortIndex: true, createdAt: true, updatedAt: true },
     });
     // Mistwarden, 2026-12-05: in the Notes panel's order, by folder and
     // place (utils/folders.ts), with the caller's folders in order.
-    const folders = orderedFolders(notes.map((n) => n.folder), await noteFolderOrder(req.params.campaignId, req.session.userId!));
-    return res.status(200).json({ notes: inFolderOrder(notes, folders, (n) => n.title), folders });
+    const folders = orderedFolders(notes.map((n) => n.folder), await noteFolderOrder(req.params.campaignId, userId));
+    // Mistwarden, 2026-12-11: the GM's shared lore comes marked fromGm, without its author's id.
+    const shown = inFolderOrder(notes, folders, (n) => n.title).map(({ userId: author, ...n }) => ({ ...n, fromGm: author !== userId }));
+    return res.status(200).json({ notes: shown, folders });
   } catch (error) {
     logger.error('Error fetching personal notes', { err: error });
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to fetch notes' });
@@ -2268,6 +2289,11 @@ router.post('/:campaignId/notes', campaignMember, async (req: AuthenticatedReque
     const { campaignId } = req.params;
     const userId = req.session.userId!;
 
+    if (parsed.data.shared) {
+      const refused = sharedRefusal(res, req.campaignMembership?.role, parsed.data.kind ?? 'note');
+      if (refused) return refused;
+    }
+
     const existing = await prisma.personalNote.count({ where: { campaignId, userId } });
     if (existing >= MAX_NOTES_PER_CAMPAIGN) {
       return res.status(400).json({
@@ -2283,6 +2309,8 @@ router.post('/:campaignId/notes', campaignMember, async (req: AuthenticatedReque
           userId,
           title: parsed.data.title,
           content: parsed.data.content ?? '',
+          ...(parsed.data.kind ? { kind: parsed.data.kind } : {}),
+          ...(parsed.data.shared ? { shared: true } : {}),
         },
       });
       const at = await placement(created, parsed.data, (folder) => noteSiblings(tx, created, folder));
@@ -2302,19 +2330,22 @@ router.post('/:campaignId/notes', campaignMember, async (req: AuthenticatedReque
  */
 router.get('/:campaignId/notes/:noteId', campaignMember, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const note = await prisma.personalNote.findFirst({
+    const userId = req.session.userId!;
+    const found = await prisma.personalNote.findFirst({
       where: {
         id: req.params.noteId,
         campaignId: req.params.campaignId,
-        userId: req.session.userId!,
+        // Its author's, or the GM's lore shared with the campaign (read-only: the write routes stay author-only).
+        OR: [{ userId }, sharedGmLore(req.params.campaignId)],
       },
     });
 
-    if (!note) {
+    if (!found) {
       return res.status(404).json({ error: 'Not Found', message: 'Note not found' });
     }
 
-    return res.status(200).json({ note });
+    const { userId: author, ...note } = found;
+    return res.status(200).json({ note: author === userId ? { ...found, fromGm: false } : { ...note, fromGm: true } });
   } catch (error) {
     logger.error('Error fetching personal note', { err: error });
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to fetch note' });
@@ -2384,19 +2415,28 @@ router.put('/:campaignId/notes/:noteId', campaignMember, async (req: Authenticat
         campaignId: req.params.campaignId,
         userId: req.session.userId!,
       },
-      select: { id: true, campaignId: true, userId: true, folder: true },
+      select: { id: true, campaignId: true, userId: true, folder: true, kind: true },
     });
 
     if (!owned) {
       return res.status(404).json({ error: 'Not Found', message: 'Note not found' });
     }
 
+    // A note moved to another kind lands where its title falls there, unless
+    // the request says where; places are per kind.
+    const kind = parsed.data.kind ?? owned.kind;
+    if (parsed.data.shared) {
+      const refused = sharedRefusal(res, req.campaignMembership?.role, kind);
+      if (refused) return refused;
+    }
     const note = await prisma.$transaction(async (tx) => tx.personalNote.update({
       where: { id: owned.id },
       data: {
         ...(parsed.data.title !== undefined ? { title: parsed.data.title } : {}),
         ...(parsed.data.content !== undefined ? { content: parsed.data.content } : {}),
-        ...(await placement(owned, parsed.data, (folder) => noteSiblings(tx, owned, folder))),
+        ...(kind !== owned.kind ? { kind, sortIndex: null, shared: false } : {}),
+        ...(parsed.data.shared !== undefined ? { shared: parsed.data.shared } : {}),
+        ...(await placement(owned, parsed.data, (folder) => noteSiblings(tx, { ...owned, kind }, folder))),
       },
     }));
 

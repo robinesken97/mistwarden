@@ -120,11 +120,11 @@ export function mapSiblings(db: Prisma.TransactionClient, map: { id: string; cam
   };
 }
 
-/** Placing a note among its author's other notes in the campaign in a folder. */
-export function noteSiblings(db: Prisma.TransactionClient, note: { id: string; campaignId: string; userId: string }, folder: string | null): PlaceableRows {
+/** Placing a note among its author's other notes of its kind in the campaign in a folder. */
+export function noteSiblings(db: Prisma.TransactionClient, note: { id: string; campaignId: string; userId: string; kind: string }, folder: string | null): PlaceableRows {
   return {
     siblings: async () => (await db.personalNote.findMany({
-      where: { campaignId: note.campaignId, userId: note.userId, folder, id: { not: note.id } },
+      where: { campaignId: note.campaignId, userId: note.userId, kind: note.kind, folder, id: { not: note.id } },
       select: { id: true, title: true, sortIndex: true },
     })).map(({ title, ...rest }) => ({ ...rest, name: title })),
     setIndex: (id, sortIndex) => db.personalNote.update({ where: { id }, data: { sortIndex }, select: { id: true } }),
