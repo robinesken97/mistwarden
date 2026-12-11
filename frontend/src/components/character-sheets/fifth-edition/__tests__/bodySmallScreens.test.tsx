@@ -97,7 +97,7 @@ describe('the 5E editor on a phone', () => {
     it('lets a skill\'s ability go under its name where the row is narrow', async () => {
       const { container } = await editorOn();
       const label = container.querySelector('#skill-prof-intimidation')!.closest('label')!;
-      const abbreviation = label.querySelectorAll('span')[1]; // the first is the chip's dot
+      const abbreviation = label.querySelectorAll('span')[2]; // after the chip's dot and the box that centres its words
       expect(abbreviation.previousSibling?.nodeName).toBe('WBR');
     });
 

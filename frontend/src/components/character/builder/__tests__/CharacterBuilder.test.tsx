@@ -258,3 +258,26 @@ describe('New character', () => {
     expect(within(row).getByRole('button', { name: 'Test Feat' })).toBeInTheDocument();
   });
 });
+
+// Campaign settings, Rules: the ways a campaign allows to choose ability scores.
+describe('the ability score methods', () => {
+  const openAbilities = async () => {
+    api.listCampaignCharacterOptions.mockResolvedValue({ species: [ELF], backgrounds: [], feats: [] });
+    api.listCampaignClasses.mockResolvedValue({ classes: [], subclasses: [] });
+    await userEvent.click(await screen.findByRole('button', { name: 'Abilities' }));
+    return screen.getByRole('radiogroup', { name: 'Method' });
+  };
+
+  it('offers only the ways the campaign allows, starting on the first', async () => {
+    wrap(<CharacterBuilder campaign={{ ...CAMPAIGN, abilityMethods: ['pointBuy', 'manual'] } as Campaign} onClose={() => {}} onCreated={() => {}} />);
+    const methods = await openAbilities();
+    expect(within(methods).getAllByRole('radio').map((r) => r.textContent)).toEqual(['Point Buy', 'Manual']);
+    expect(within(methods).getByRole('radio', { name: 'Point Buy' })).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('offers all four without a campaign', async () => {
+    wrap(<CharacterBuilder campaign={null} onClose={() => {}} onCreated={() => {}} />);
+    const methods = await openAbilities();
+    expect(within(methods).getAllByRole('radio').map((r) => r.textContent)).toEqual(['Standard', 'Point Buy', 'Roll', 'Manual']);
+  });
+});

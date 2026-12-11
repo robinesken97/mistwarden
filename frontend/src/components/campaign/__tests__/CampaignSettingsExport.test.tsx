@@ -24,14 +24,19 @@ vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'dm', p
 vi.mock('react-router', () => ({ useNavigate: () => vi.fn() }));
 vi.mock('@/services/api', () => ({ default: { downloadCampaignExport } }));
 
-import CampaignSettingsModal from '../CampaignSettingsModal';
+import CampaignSettings from '../CampaignSettings';
 
 beforeEach(() => {
   showToast.mockReset();
   downloadCampaignExport.mockReset();
 });
 
-const exportButton = () => screen.getByRole('button', { name: /Export Campaign/ });
+// Export is a tab of its own now.
+const exportButton = () => {
+  const tab = screen.queryByRole('button', { name: 'Export' });
+  if (tab) fireEvent.click(tab);
+  return screen.getByRole('button', { name: /Export Campaign/ });
+};
 
 describe('Export Campaign', () => {
   it("shows the server's reason when it refuses the export", async () => {
@@ -39,7 +44,7 @@ describe('Export Campaign', () => {
     downloadCampaignExport.mockRejectedValue(
       Object.assign(new Error('Request failed with status code 422'), { response: { status: 422, data: { message: reason } } })
     );
-    render(<CampaignSettingsModal onDeleted={() => undefined} isOpen onClose={() => undefined} />);
+    render(<CampaignSettings onClose={() => undefined} onDeleted={() => undefined} />);
 
     fireEvent.click(exportButton());
 
@@ -48,7 +53,8 @@ describe('Export Campaign', () => {
 
   it('asks for the archive under the campaign name, with the audio choice', async () => {
     downloadCampaignExport.mockResolvedValue('saved');
-    render(<CampaignSettingsModal onDeleted={() => undefined} isOpen onClose={() => undefined} />);
+    render(<CampaignSettings onClose={() => undefined} onDeleted={() => undefined} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Export' }));
 
     fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Include audio assets' })).getByRole('radio', { name: 'On' }));
     fireEvent.click(exportButton());
@@ -59,7 +65,7 @@ describe('Export Campaign', () => {
 
   it('says nothing when the GM cancels the save dialog', async () => {
     downloadCampaignExport.mockResolvedValue('cancelled');
-    render(<CampaignSettingsModal onDeleted={() => undefined} isOpen onClose={() => undefined} />);
+    render(<CampaignSettings onClose={() => undefined} onDeleted={() => undefined} />);
 
     fireEvent.click(exportButton());
 

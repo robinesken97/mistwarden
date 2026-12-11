@@ -51,7 +51,6 @@ import OptionsLibrary from '@/components/campaign/OptionsLibrary';
 import { SpellAreaCampaign } from '@/utils/spells';
 import TokenTemplateLibrary from '@/components/campaign/TokenTemplateLibrary';
 import TokenRoster from '@/components/campaign/TokenRoster';
-import CampaignSettingsModal from '@/components/campaign/CampaignSettingsModal';
 import CampaignDocumentsPanel from '@/components/documents/CampaignDocumentsPanel';
 import LibraryTabs from '@/components/campaign/LibraryTabs';
 import ShortcutsPanel from '@/components/campaign/ShortcutsPanel';
@@ -67,6 +66,7 @@ import type { Token } from '@/types';
 import Button from '@/components/ui/Button';
 import { useOnRejoin } from '@/hooks/useOnRejoin';
 import { useAccessRevoked } from '@/hooks/useAccessRevoked';
+import CampaignSettingsLayer from '@/components/campaign/CampaignSettingsLayer';
 
 // ============================================
 // Campaign Page Content (inside provider)
@@ -86,7 +86,6 @@ function CampaignPageContent() {
    * route to it, the new GM had the route and no permission.
    */
   const isOwner = isCampaignOwner(campaign, user?.id);
-  const canOpenSettings = userRole === 'GM' || isOwner;
   const { socket, joinedEpoch, status } = useWebSocket();
 
   // Mirror combat/initiative state into the game store. Owned here rather than
@@ -132,7 +131,6 @@ function CampaignPageContent() {
     // changes identity and cannot re-trigger this on its own.)
   }, [socket, refreshCurrentMap]);
   const [isAtmospherePanelOpen, setIsAtmospherePanelOpen] = useState(false);
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   // The keyboard shortcuts window, opened from the header or by ? on the map.
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
   // Scenes, the Library tab's panels and Documents: shown in the panel slot,
@@ -158,7 +156,8 @@ function CampaignPageContent() {
     // The Spirit Layer is a card beside the map's rail (MapCanvas).
     spirit: () => undefined,
     atmosphere: () => setIsAtmospherePanelOpen(true),
-    settings: () => setIsSettingsOpen(true),
+    // A full-screen layer over the table, which stays as it is (CampaignSettingsLayer).
+    settings: () => navigate(`/campaigns/${campaign?.id}/settings`, { state: { fromTable: true } }),
   };
 
   // ============================================
@@ -358,15 +357,7 @@ function CampaignPageContent() {
         />
       )}
 
-      {/* Campaign Settings slide-over panel — the GM, or the owner, who sees
-          only the parts that are theirs (see CampaignSettingsModal). */}
-      {canOpenSettings && (
-        <CampaignSettingsModal
-          isOpen={isSettingsOpen}
-          onClose={() => setIsSettingsOpen(false)}
-          onDeleted={endTable}
-        />
-      )}
+      <CampaignSettingsLayer onDeleted={endTable} />
 
       <ShortcutsPanel open={isShortcutsOpen} onClose={() => setIsShortcutsOpen(false)} role={userRole} />
 

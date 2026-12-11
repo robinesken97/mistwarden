@@ -5,7 +5,9 @@
 // hidden checkbox, so the keyboard, screen readers and forms see what they
 // always did; the pill is what a finger or mouse presses: 32 px high with a
 // mouse, 44 px on a touch screen, tinted with a filled dot while on. Without
-// children it is a round chip (death saves, a mark beside a name).
+// children it is a round chip (death saves, a mark beside a name). In a pill
+// wider than its words the dot keeps its place at the left, so the dots of a
+// column of pills line up, and the words are centred in the rest.
 // ============================================
 
 import { cn } from '@/utils/cn';
@@ -53,7 +55,7 @@ export default function CheckChip({ children, tone = 'brand', className, title, 
     >
       <input {...input} type="checkbox" className="sr-only" />
       <span aria-hidden="true" className="size-2 shrink-0 rounded-full border border-current group-has-[:checked]:bg-current" />
-      {children}
+      {children && <span className="flex-1 text-center">{children}</span>}
     </label>
   );
 }

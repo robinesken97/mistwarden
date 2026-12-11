@@ -254,6 +254,21 @@ describe('fog undo and redo', () => {
     expect(fogSent()).toEqual([]);
   });
 
+  // Campaign settings over the table make it inert: its keys stand aside.
+  it('takes no key while the table is inert', () => {
+    shown('Reveal');
+    drag(square(5, 5), square(5, 5));
+    const table = document.body.firstElementChild!;
+    table.setAttribute('inert', '');
+    h.sent.length = 0;
+    ctrl('z');
+    expect(fogSent()).toEqual([]);
+
+    table.removeAttribute('inert');
+    ctrl('z');
+    expect(fogSent().map((s) => s.operation)).toEqual([{ op: 'hide', cells: [55] }]);
+  });
+
   it('makes no step of a box that changed nothing', () => {
     shown('Reveal');
     drag(square(0, 0), square(1, 0));

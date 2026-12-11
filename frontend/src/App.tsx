@@ -104,7 +104,7 @@ function App() {
             }
           />
           <Route
-            path="/campaigns/:id"
+            path="/campaigns/:id/*"
             element={
               <ProtectedRoute>
                 <CampaignPage />

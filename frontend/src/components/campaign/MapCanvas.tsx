@@ -2029,6 +2029,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // The listener is added once and reads the tools as they are at the key
   // press, so a tool chosen since is the one Escape asks.
   const onMapKeyDown = useEffectEvent((e: KeyboardEvent) => {
+    // Mistwarden, 2026-12-11: the table under a full-screen layer (Campaign
+    // settings) is inert, and so are all of its keys, undo and zoom included.
+    if (layersRef.current?.closest('[inert]')) return;
     // A key typed into a text box, a note or a dialog is left to it: none
     // of the shortcuts below apply.
     if (isTypingInto(e.target) || isTypingInto(document.activeElement)) return;

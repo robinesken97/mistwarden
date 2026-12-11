@@ -1,0 +1,159 @@
+// Added for Mistwarden on 2026-12-11.
+/**
+ * Campaign settings' Rules tab: the ruleset and its confirmation, the ability
+ * score methods, the automation and the campaign's books, each saved at once.
+ */
+
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { Campaign } from '@/types';
+import type { CampaignLibrarySource } from '@/types/librarySources';
+
+let current: Campaign;
+const api = vi.hoisted(() => ({ getCampaignSources: vi.fn(), setCampaignSource: vi.fn() }));
+vi.mock('@/services/api', () => ({ default: api, api }));
+const updateCampaign = vi.hoisted(() => vi.fn());
+vi.mock('@/services/campaign.service', () => ({ default: { updateCampaign } }));
+const refreshCampaign = vi.hoisted(() => vi.fn());
+vi.mock('@/contexts/CampaignContext', () => ({ useCampaign: () => ({ campaign: current, refreshCampaign, userRole: 'GM' }) }));
+const showToast = vi.hoisted(() => vi.fn());
+vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast }) }));
+
+import RulesSettings from '../RulesSettings';
+
+const source = (tag: string, name: string | null, more: Partial<CampaignLibrarySource> = {}): CampaignLibrarySource => ({
+  tag, name, edition: '2014', builtIn: false, importedAt: '2026-12-01T00:00:00.000Z', allowed: true, isDefault: true,
+  counts: { creatures: 0, spells: 0, items: 0, classes: 0, subclasses: 0, species: 0, backgrounds: 0, feats: 0 },
+  ...more,
+});
+const SRD = source('srd', 'SRD 5.1', { builtIn: true });
+
+const campaign = (more: Partial<Campaign> = {}) => ({ id: 'c1', name: 'The Keep', memberships: [], ...more }) as unknown as Campaign;
+
+function show(sources: CampaignLibrarySource[], more: Partial<Campaign> = {}) {
+  current = campaign(more);
+  api.getCampaignSources.mockResolvedValue({ edition: current.edition ?? '2014', sources });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(<QueryClientProvider client={client}><RulesSettings /></QueryClientProvider>);
+}
+
+beforeEach(() => {
+  updateCampaign.mockReset().mockResolvedValue({});
+  refreshCampaign.mockReset().mockResolvedValue(undefined);
+  api.setCampaignSource.mockReset().mockResolvedValue({});
+  showToast.mockReset();
+});
+
+const ruleset = (name: '2014 rules' | '2024 rules') => within(screen.getByRole('radiogroup', { name: 'Ruleset' })).getByRole('radio', { name });
+
+describe('the ruleset', () => {
+  it('keeps 2024 rules off while the server has no 2024 book, and says why', async () => {
+    show([SRD]);
+    await screen.findByText('SRD 5.1');
+    expect(ruleset('2024 rules')).toBeDisabled();
+    expect(screen.getByText('2024 rules arrive with the 2024 build')).toBeInTheDocument();
+  });
+
+  it('asks before switching, and saves only the edition once confirmed', async () => {
+    show([SRD, source('custom:abc', 'Abc Book', { edition: '2024', allowed: false })]);
+    await waitFor(() => expect(ruleset('2024 rules')).toBeEnabled());
+    expect(screen.queryByText('2024 rules arrive with the 2024 build')).toBeNull();
+
+    fireEvent.click(ruleset('2024 rules'));
+    const dialog = await screen.findByRole('dialog', { name: 'Switch to 2024 rules?' });
+    expect(dialog).toHaveTextContent('All 2024 books become allowed and 2014 books are turned off.');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(updateCampaign).not.toHaveBeenCalled();
+
+    fireEvent.click(ruleset('2024 rules'));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Switch to 2024 rules?' })).getByRole('button', { name: 'Switch to 2024' }));
+    await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { edition: '2024' }));
+    expect(api.getCampaignSources).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('the ability score methods', () => {
+  const pill = (name: string) => within(screen.getByRole('group', { name: 'Ability scores' })).getByRole('checkbox', { name });
+
+  it('saves the whole list, in its order', async () => {
+    show([SRD], { abilityMethods: ['standard', 'manual'] });
+    expect(pill('Standard array')).toBeChecked();
+    expect(pill('Roll')).not.toBeChecked();
+    fireEvent.click(pill('Roll'));
+    expect(pill('Roll')).toBeChecked();
+    await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { abilityMethods: ['standard', 'roll', 'manual'] }));
+  });
+
+  it('allows all four when the campaign never chose', () => {
+    show([SRD]);
+    for (const name of ['Standard array', 'Point buy', 'Roll', 'Manual']) expect(pill(name)).toBeChecked();
+  });
+
+  it('refuses to turn off the last one', () => {
+    show([SRD], { abilityMethods: ['manual'] });
+    fireEvent.click(pill('Manual'));
+    expect(pill('Manual')).toBeChecked();
+    expect(updateCampaign).not.toHaveBeenCalled();
+    expect(showToast).toHaveBeenCalledWith(expect.stringMatching(/at least one/), 'warning');
+  });
+});
+
+describe('the automation', () => {
+  const group = (name: string) => screen.getByRole('radiogroup', { name });
+
+  it('shows the defaults and saves the whole map with one rule changed', async () => {
+    show([SRD], { automation: { deathSaves: 'manual' } });
+    expect(within(group('Attack and damage')).getByRole('radio', { name: 'Suggest' })).toBeChecked();
+    expect(within(group('Conditions on rolls')).getByRole('radio', { name: 'Automatic' })).toBeChecked();
+    expect(within(group('Ammunition and charges')).getByRole('radio', { name: 'By hand' })).toBeChecked();
+    expect(within(group('Death saves')).getByRole('radio', { name: 'By hand' })).toBeChecked();
+
+    fireEvent.click(within(group('Attack and damage')).getByRole('radio', { name: 'Automatic' }));
+
+    await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { automation: {
+      attackDamage: 'auto', conditionsOnRolls: 'auto', concentration: 'suggest', deathSaves: 'manual', slotsOnCast: 'auto', ammoCharges: 'manual',
+    } }));
+  });
+
+  it('goes back as it was, saying why, when the save fails', async () => {
+    updateCampaign.mockRejectedValueOnce(Object.assign(new Error('nope'), { response: { data: { message: 'The server is busy' } } }));
+    show([SRD]);
+    fireEvent.click(within(group('Death saves')).getByRole('radio', { name: 'Suggest' }));
+    await waitFor(() => expect(within(group('Death saves')).getByRole('radio', { name: 'Automatic' })).toBeChecked());
+    expect(showToast).toHaveBeenCalledWith('The server is busy', 'error');
+  });
+});
+
+describe('the books', () => {
+  const books = (title: string) => within(screen.getByRole('group', { name: title })).getAllByRole('checkbox').map((c) => c.getAttribute('aria-label'));
+
+  it('lists the built-in book first, then by name without a leading "The"', async () => {
+    show([source('custom:zed', 'Zed Atlas'), source('custom:the', 'The Middle Book'), SRD, source('custom:abc', null)]);
+    await screen.findByText('SRD 5.1');
+    expect(books('2014 books')).toEqual(['Allow SRD 5.1', 'Allow ABC', 'Allow The Middle Book', 'Allow Zed Atlas']);
+    expect(screen.getByText('4 · 4 allowed')).toBeInTheDocument();
+  });
+
+  it('turns a book off at once, and back on with a toast when the server refuses', async () => {
+    show([SRD, source('custom:abc', 'Abc Book')]);
+    const abc = await screen.findByRole('checkbox', { name: 'Allow Abc Book' });
+    // What the server lists once the book is off.
+    api.getCampaignSources.mockResolvedValue({ edition: '2014', sources: [SRD, source('custom:abc', 'Abc Book', { allowed: false })] });
+    fireEvent.click(abc);
+    await waitFor(() => expect(abc).not.toBeChecked());
+    await waitFor(() => expect(api.setCampaignSource).toHaveBeenCalledWith('c1', 'custom:abc', false));
+
+    api.setCampaignSource.mockRejectedValueOnce(Object.assign(new Error('nope'), { response: { data: { message: 'No such book' } } }));
+    await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Allow Abc Book' })).not.toBeChecked());
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Allow Abc Book' }));
+    await waitFor(() => expect(showToast).toHaveBeenCalledWith('No such book', 'error'));
+    await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Allow Abc Book' })).not.toBeChecked());
+  });
+
+  it('shows 2024 books in a 2014 campaign, but not to allow', async () => {
+    show([SRD, source('custom:new', 'New Book', { edition: '2024', allowed: false })]);
+    expect(await screen.findByRole('checkbox', { name: 'Allow New Book' })).toBeDisabled();
+    expect(screen.getByText('Not in 2014 campaigns')).toBeInTheDocument();
+  });
+});
