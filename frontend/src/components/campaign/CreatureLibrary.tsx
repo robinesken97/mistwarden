@@ -16,7 +16,7 @@ import TokenSymbol from './TokenSymbol';
 import LibraryRow, { FilterSelect, ImportedSourceOptions, LibrarySortButton, useLibraryColumns, useLibrarySort } from './LibraryRow';
 import { creatureKind, creatureLine, creatureSource, CR_WORDS, SCOPE_WORDS, shortSourceFilter } from '@/utils/libraryRowContent';
 import { FILTER_SCOPES, SPELL_SCOPE_LABELS } from '@/utils/spells';
-import { useState, useEffect, useEffectEvent, useCallback, useRef, useMemo, type RefObject } from 'react';
+import { useState, useEffect, useEffectEvent, useCallback, useRef, type RefObject } from 'react';
 import {
   X,
   Loader2,
@@ -119,8 +119,9 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
   const [searchQuery, setSearchQuery] = useState('');
   const [sourceFilter, setSourceFilter] = useState('');
   const [crFilter, setCrFilter] = useState('');
-  // Client-side, over the creatures loaded so far: the server has no creature-type filter.
   const [typeFilter, setTypeFilter] = useState('');
+  /** Every type this campaign's creatures have (the server's, not just the loaded pages'), for the type filter. */
+  const [kinds, setKinds] = useState<string[]>([]);
   // By CR the server sorts, as the list comes a page at a time.
   const [sort, nextSort] = useLibrarySort('creatures');
   /** Every import's source this campaign may list, for the source filter (the list's own pages may not hold them all). */
@@ -193,6 +194,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
         search: searchQuery || undefined,
         source: sourceFilter || undefined,
         cr: crFilter || undefined,
+        type: typeFilter || undefined,
         sort: creatureModel(campaignSystem) === 'printed' || sort === 'name' ? undefined : sort === 'up' ? 'cr' : '-cr',
         // Only this campaign's system, and creatures with none recorded (the server adds those): no table mixes systems.
         // A campaign with no system set has nothing to match against, so it sees everything.
@@ -207,12 +209,13 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
       }
       setTotal(result.total);
       setImportedSources(result.importedSources ?? []);
+      setKinds(result.creatureKinds ?? []);
     } catch {
       setError('Failed to load creature library');
     } finally {
       setIsLoading(false);
     }
-  }, [campaign, campaignSystem, searchQuery, sourceFilter, crFilter, sort, offset]);
+  }, [campaign, campaignSystem, searchQuery, sourceFilter, crFilter, typeFilter, sort, offset]);
 
   // Fetch on open and when filters change
   useEffect(() => {
@@ -232,7 +235,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
       .catch(() => {})
       .finally(() => setIsLoadingFavorites(false));
   // eslint-disable-next-line react-hooks/exhaustive-deps -- fetches on opening and on a filter change; typing searches through the debounce below
-  }, [isOpen, campaign?.id, campaignSystem, sourceFilter, crFilter, sort]);
+  }, [isOpen, campaign?.id, campaignSystem, sourceFilter, crFilter, typeFilter, sort]);
 
   // Debounced search
   useEffect(() => {
@@ -420,9 +423,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
   }, [offset]);
 
   const hasMore = creatures.length < total;
-  const kinds = useMemo(() => [...new Set([...creatures, ...favoriteCreatures].map(creatureKind).filter(Boolean))].sort((a, b) => a.localeCompare(b)), [creatures, favoriteCreatures]);
   const ofType = (list: CreatureTemplate[]) => (typeFilter === '' ? list : list.filter((c) => creatureKind(c) === typeFilter));
-  const shownCreatures = ofType(creatures);
 
   // The search row's import: an administrator's. The SRD import's label
   // names the system it seeds, whatever the campaign's.
@@ -479,7 +480,6 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
           </FilterSelect>
           <FilterSelect short={typeFilter || 'Type'} value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} aria-label="Creature type">
             <option value="">All types</option>
-            {/* A type chosen earlier that the loaded creatures no longer hold stays in the list, so the select keeps showing it. */}
             {(kinds.includes(typeFilter) || typeFilter === '' ? kinds : [...kinds, typeFilter]).map((k) => <option key={k} value={k}>{k}</option>)}
           </FilterSelect>
           <FilterSelect short={shortSourceFilter(sourceFilter, SCOPE_WORDS)} value={sourceFilter} onChange={(e) => setSourceFilter(e.target.value)} aria-label="Source">
@@ -600,8 +600,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
           </LibraryEmpty>
         ) : (
           <div>
-            {shownCreatures.length === 0 && <LibraryEmpty icon={Skull} title="No loaded creature has this type." >{hasMore && <p className="mt-1 text-xs text-stone-gray">Load more to look further.</p>}</LibraryEmpty>}
-            <ul>{shownCreatures.map((creature) => (
+            <ul>{creatures.map((creature) => (
               <CreatureRow
                 key={creature.id}
                 creature={creature}
