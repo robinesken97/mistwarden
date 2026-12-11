@@ -52,7 +52,7 @@ function FeatSelect({ feat, feats, onChange, className }: { feat: BuilderFeat | 
         <button type="button" onClick={() => setPicking(true)} className={cn(BTN, 'min-w-0 flex-1 truncate text-left')}>
           {feat ? feat.name || 'Feat of your own' : 'Choose a feat…'}
         </button>
-        <button type="button" onClick={() => onChange({ name: '' })} className={BTN}>Own feat</button>
+        <button type="button" onClick={() => { if (!feat || feat.id) onChange({ name: '' }); }} className={BTN}>Own feat</button>
         {feat && <button type="button" aria-label="Clear feat" onClick={() => onChange(null)} className={cn(BTN, 'w-11 px-0')}><X className="mx-auto size-4" aria-hidden="true" /></button>}
       </div>
       {feat && bonus && bonus.from.length > 1 && (
