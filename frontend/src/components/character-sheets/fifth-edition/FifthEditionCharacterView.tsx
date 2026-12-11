@@ -417,7 +417,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
               </>
             );
             const pill = cn('flex min-h-9 w-full items-center justify-center gap-1.5 rounded-[9px] border px-1 text-sm whitespace-nowrap tabular-nums pointer-coarse:min-h-11',
-              save?.proficient ? 'border-(--sheet-accent) font-semibold text-ink' : 'border-ink/15 text-ink/85');
+              save?.proficient ? 'border-(--sheet-accent) font-semibold text-ink' : 'border-ink/15 text-ink');
             const saveContent = worked && (
               <>
                 <span aria-hidden="true" className={cn(PIP, save?.proficient && 'bg-(--sheet-accent)')} />

@@ -80,7 +80,7 @@ const SkillRow: React.FC<{ name: string; skill: Skill; onRoll?: (expression: str
   const content = (
     <>
       <ProficiencyDot proficient={skill.proficient} expertise={skill.expertise} />
-      <span className={`wrap-break-word ${CAP} text-ink/90`}>
+      <span className={`wrap-break-word ${CAP} text-ink`}>
         {name}
         {marked && <span className="sr-only">{skill.expertise ? ' (expertise)' : ' (proficient)'}</span>}
       </span>
