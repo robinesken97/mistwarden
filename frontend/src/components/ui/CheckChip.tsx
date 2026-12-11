@@ -7,7 +7,11 @@
 // mouse, 44 px on a touch screen, tinted with a filled dot while on. Without
 // children it is a round chip (death saves, a mark beside a name). In a pill
 // wider than its words the dot keeps its place at the left, so the dots of a
-// column of pills line up, and the words are centred in the rest.
+// column of pills line up, and the words are centred in the rest. The words
+// are trimmed to their cap height (text-box), so the capitals sit in the
+// middle of the pill whatever the theme's font, level with the dot. Browsers
+// without text-box (Safari 17) centre the line box instead, a pixel lower at
+// most.
 // ============================================
 
 import { cn } from '@/utils/cn';
@@ -46,7 +50,9 @@ export default function CheckChip({ children, tone = 'brand', className, title, 
       className={cn(
         'group inline-flex shrink-0 cursor-pointer select-none items-center justify-center gap-2 rounded-full border border-ink-muted/30 text-sm font-semibold text-ink-secondary transition-colors hover:bg-ink/5',
         // Always semibold, so ticking never changes the width.
-        children ? 'min-h-8 px-3 pointer-coarse:min-h-11' : 'size-8 pointer-coarse:size-11',
+        children
+          ? 'inline-grid min-h-8 grid-cols-[0.5rem_minmax(0,1fr)] content-center items-center px-3 pointer-coarse:min-h-11'
+          : 'size-8 pointer-coarse:size-11',
         ON[tone],
         'has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-1 has-[:focus-visible]:outline-brand',
         'has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-40',
@@ -55,7 +61,7 @@ export default function CheckChip({ children, tone = 'brand', className, title, 
     >
       <input {...input} type="checkbox" className="sr-only" />
       <span aria-hidden="true" className="size-2 shrink-0 rounded-full border border-current group-has-[:checked]:bg-current" />
-      {children && <span className="flex-1 text-center">{children}</span>}
+      {children && <span className="text-center [text-box:trim-both_cap_alphabetic]">{children}</span>}
     </label>
   );
 }
