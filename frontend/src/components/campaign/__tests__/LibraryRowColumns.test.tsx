@@ -8,7 +8,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from '@testing-library/react';
-import { useLibraryColumns } from '../LibraryRow';
+import LibraryRow, { useLibraryColumns } from '../LibraryRow';
 import { CR_WORDS } from '@/utils/libraryRowContent';
 import css from '../../../index.css?raw';
 
@@ -36,7 +36,7 @@ describe('useLibraryColumns', () => {
     expect(rows.style.getPropertyValue('--library-l2-2')).toBe('');
   });
 
-  it('carries the gap of a later fixed column as padding in its basis', () => {
+  it('carries the 16 px gap of a later fixed column as padding in its basis', () => {
     function Two() {
       const ref = useLibraryColumns<HTMLDivElement>({ line2: [['a'], ['b']] });
       return <div ref={ref} data-testid="two" />;
@@ -44,7 +44,7 @@ describe('useLibraryColumns', () => {
     const { getByTestId } = render(<Two />);
     const two = getByTestId('two');
     expect(two.style.getPropertyValue('--library-l2-0')).toBe('0 0 40px');
-    expect(two.style.getPropertyValue('--library-l2-1')).toBe('0 0 54px');
+    expect(two.style.getPropertyValue('--library-l2-1')).toBe('0 0 56px');
     expect(two.style.getPropertyValue('--library-l2-2')).toBe(REST);
   });
 
@@ -69,7 +69,7 @@ describe('line 2 of a Library row (index.css)', () => {
 
   it('wraps its cells and clips the second line, so trailing columns drop', () => {
     expect(rule('.library-row > .library-row-l2 {')).toContain('flex-wrap: wrap');
-    expect(rule('.library-row > .library-row-l2:not(:has(> b:only-child))')).toMatch(/max-height: 18px;\s*overflow: hidden/);
+    expect(rule('.library-row > .library-row-l2:not(:has(> :only-child))')).toMatch(/max-height: 18px;\s*overflow: hidden/);
   });
 
   it('truncates a cell that fills the line with an ellipsis, and never lets it overflow', () => {
@@ -77,5 +77,37 @@ describe('line 2 of a Library row (index.css)', () => {
     expect(cells).toContain('text-overflow: ellipsis');
     expect(cells).toContain('max-width: 100%');
     expect(cells).toContain('white-space: nowrap');
+  });
+});
+
+describe('a Library row (LibraryRow)', () => {
+  const sep = (line: { value: string; facts: string[] }) => {
+    const { container } = render(<LibraryRow symbol={null} name="Dwarf" source={{ label: 'SRD', own: false }} line={line} expanded={false} onToggle={() => {}} />);
+    return [...container.querySelectorAll('.library-row-l2 > span')].map((cell) => cell.hasAttribute('data-sep'));
+  };
+
+  it('draws its second line in regular weight: no bold cell', () => {
+    const { container } = render(<LibraryRow symbol={null} name="Dwarf" source={{ label: 'SRD', own: false }} line={{ value: 'Medium', facts: ['25 ft'] }} expanded={false} onToggle={() => {}} />);
+    expect(container.querySelector('.library-row-l2 b')).toBeNull();
+  });
+
+  it('marks a hairline in front of a column only where a value stands to its left', () => {
+    expect(sep({ value: 'Medium', facts: ['25 ft', 'Darkvision'] })).toEqual([false, true, true]);
+    // Nothing follows the speed: no trailing hairline.
+    expect(sep({ value: 'Small', facts: ['25 ft', ''] })).toEqual([false, true, false]);
+    expect(sep({ value: 'Medium', facts: ['', 'Fly 50 ft'] })).toEqual([false, false, true]);
+  });
+});
+
+describe('the hairline and the pills (index.css)', () => {
+  const rule = (selector: string) => css.slice(css.indexOf(selector), css.indexOf('}', css.indexOf(selector)));
+
+  it('draws the hairline 1 px wide and 14 px high', () => {
+    expect(rule('.library-row-l2 > [data-sep]::before')).toMatch(/width: 1px;[^}]*height: 14px|height: 14px;[^}]*width: 1px/);
+  });
+
+  it('sets line 2 6 px under the name, grey', () => {
+    expect(rule('.library-row-l2 {')).toContain('margin-top: 6px');
+    expect(rule('.library-row-l2 {')).toContain('color: var(--color-ink-muted)');
   });
 });
