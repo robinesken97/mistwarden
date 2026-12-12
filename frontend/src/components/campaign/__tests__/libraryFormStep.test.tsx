@@ -141,10 +141,10 @@ describe('the Creature Library on a narrow screen', () => {
 
     const heading = screen.getByRole('heading', { name: 'Create Custom Creature' });
     await waitFor(() => expect(heading).toHaveFocus());
-    expect(screen.getByPlaceholderText('Search creatures...')).not.toBeVisible();
+    expect(screen.getByPlaceholderText('Search creatures')).not.toBeVisible();
     expect(screen.getByText('Boss Bat')).not.toBeVisible();
     // Hidden by a class of its own too, so the base styles' [hidden] rule is not needed.
-    expect(classes(screen.getByPlaceholderText('Search creatures...').closest('[hidden]'))).toEqual(['hidden']);
+    expect(classes(screen.getByPlaceholderText('Search creatures').closest('[hidden]'))).toEqual(['hidden']);
     // Back to the list does what the form's X does, so the step has no X.
     expect(within(headingRow('Create Custom Creature')).queryByRole('button')).toBeNull();
     expect(classes(form('Create Custom Creature'))).toEqual(expect.arrayContaining(['flex-1', 'min-h-0']));
@@ -153,7 +153,7 @@ describe('the Creature Library on a narrow screen', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Back to the list' }));
 
     expect(screen.queryByRole('heading', { name: 'Create Custom Creature' })).toBeNull();
-    expect(screen.getByPlaceholderText('Search creatures...')).toBeVisible();
+    expect(screen.getByPlaceholderText('Search creatures')).toBeVisible();
     await waitFor(() => expect(screen.getByRole('button', { name: 'New creature' })).toHaveFocus());
   });
 
@@ -172,7 +172,7 @@ describe('the Creature Library on a narrow screen', () => {
     await userEvent.click(screen.getByTitle('Edit creature'));
 
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Edit Creature' })).toHaveFocus());
-    expect(screen.getByPlaceholderText('Search creatures...')).not.toBeVisible();
+    expect(screen.getByPlaceholderText('Search creatures')).not.toBeVisible();
 
     await userEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
 
@@ -221,10 +221,10 @@ describe('the Creature Library on a wide screen', () => {
     const heading = screen.getByRole('heading', { name: 'Create Custom Creature' });
     expect(heading).toBeVisible();
     expect(heading).not.toHaveFocus();
-    expect(screen.getByPlaceholderText('Search creatures...')).toBeVisible();
+    expect(screen.getByPlaceholderText('Search creatures')).toBeVisible();
     expect(screen.getByText('Boss Bat')).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Back to the list' })).toBeNull();
-    expect(classes(screen.getByPlaceholderText('Search creatures...').closest('.contents'))).toEqual(['contents']);
+    expect(classes(screen.getByPlaceholderText('Search creatures').closest('.contents'))).toEqual(['contents']);
   });
 
   it('keeps the form its border and its height cap', async () => {
@@ -289,9 +289,9 @@ describe('Token Templates on a narrow screen', () => {
 
     const heading = screen.getByRole('heading', { name: 'New Token Template' });
     await waitFor(() => expect(heading).toHaveFocus());
-    expect(screen.getByPlaceholderText('Search templates...')).not.toBeVisible();
+    expect(screen.getByPlaceholderText('Search templates')).not.toBeVisible();
     expect(screen.getByText('Treasure Chest')).not.toBeVisible();
-    expect(classes(screen.getByPlaceholderText('Search templates...').closest('[hidden]'))).toEqual(['hidden']);
+    expect(classes(screen.getByPlaceholderText('Search templates').closest('[hidden]'))).toEqual(['hidden']);
     expect(within(headingRow('New Token Template')).queryByRole('button')).toBeNull();
     expect(classes(form('New Token Template'))).toEqual(expect.arrayContaining(['flex-1', 'min-h-0']));
     expect(classes(form('New Token Template'))).not.toContain('max-h-[60vh]');
@@ -299,7 +299,7 @@ describe('Token Templates on a narrow screen', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Back to the list' }));
 
     expect(screen.queryByRole('heading', { name: 'New Token Template' })).toBeNull();
-    expect(screen.getByPlaceholderText('Search templates...')).toBeVisible();
+    expect(screen.getByPlaceholderText('Search templates')).toBeVisible();
     await waitFor(() => expect(screen.getByRole('button', { name: 'New template' })).toHaveFocus());
   });
 
@@ -309,7 +309,7 @@ describe('Token Templates on a narrow screen', () => {
     await userEvent.click(screen.getByTitle('Edit template'));
 
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Edit Template' })).toHaveFocus());
-    expect(screen.getByPlaceholderText('Search templates...')).not.toBeVisible();
+    expect(screen.getByPlaceholderText('Search templates')).not.toBeVisible();
 
     // Nothing changed, so the form closes without sending anything.
     await userEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
