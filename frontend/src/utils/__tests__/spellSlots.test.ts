@@ -315,6 +315,11 @@ describe('casting and rests', () => {
     expect(recoverSlots(druid, [1, 2]).spellcasting?.slots).toEqual(slotsOf([4, 3, 2], [1, 0, 1]));
     expect(() => recoverSlots(druid, [3, 1])).toThrow('at most 3');
     expect(() => recoverSlots(recoverSlots(druid, [1]), [1])).toThrow('used until the next long rest');
+    // Pact slots are spell slots: offered after the levels, counted at their level.
+    const pact = { ...druid, spellcasting: { ...druid.spellcasting, pactSlots: { total: 2, expended: 2, level: 2 } } };
+    expect(arcaneRecovery(pact)?.spent.slice(-1)[0]).toEqual({ pool: 'pact', level: 2, expended: 2 });
+    expect(recoverSlots(pact, ['pact', 1]).spellcasting?.pactSlots).toEqual({ total: 2, expended: 1, level: 2 });
+    expect(() => recoverSlots(pact, ['pact', 'pact'])).toThrow('at most 3');
   });
 });
 

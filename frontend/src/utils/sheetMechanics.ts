@@ -445,39 +445,46 @@ function recoveryFeature(sheet: Sheet): { name: string; level: number; at: numbe
  * it can give back, and whether it is used up until the long rest. Null for a
  * sheet that lists neither with its class.
  */
-export function arcaneRecovery(sheet: Sheet): { name: string; budget: number; used: boolean; spent: Array<{ level: number; expended: number }> } | null {
+export function arcaneRecovery(sheet: Sheet): { name: string; budget: number; used: boolean; spent: Array<{ pool: SlotPool; level: number; expended: number }> } | null {
   const feature = recoveryFeature(sheet);
   if (!feature) return null;
   const uses = collectSheetFeatures(sheet)[feature.at].uses;
-  const spent = Object.entries(sheet.spellcasting?.slots ?? {})
-    .map(([key, slot]) => ({ level: Number(key), expended: slot?.expended ?? 0 }))
-    .filter((s) => s.level <= ARCANE_RECOVERY_MAX_LEVEL && s.expended > 0)
-    .sort((a, b) => a.level - b.level);
+  const pact = sheet.spellcasting?.pactSlots;
+  // Pact slots are spell slots too (the SRD's recovery text excludes none), spent apart and listed after the levels.
+  const spent = [
+    ...Object.entries(sheet.spellcasting?.slots ?? {})
+      .map(([key, slot]) => ({ pool: Number(key) as SlotPool, level: Number(key), expended: slot?.expended ?? 0 }))
+      .sort((a, b) => a.level - b.level),
+    ...(pact ? [{ pool: 'pact' as const, level: pact.level, expended: pact.expended }] : []),
+  ].filter((s) => s.level <= ARCANE_RECOVERY_MAX_LEVEL && s.expended > 0);
   return { name: feature.name, budget: arcaneRecoveryBudget(feature.level), used: !!uses && uses.used >= uses.max, spent };
 }
 
 /**
- * The sheet with one slot back for each level listed ([1, 1, 2]: two 1st, one
- * 2nd) and the feature's use marked, in one move. Throws when the levels are
+ * The sheet with one slot back for each pool listed ([1, 1, 2]: two 1st, one
+ * 2nd; 'pact' a pact slot, counted at its level) and the feature's use marked, in one move. Throws when the levels are
  * none, add up to more than half the class level rounded up, include a
  * level above 5th or more slots than are spent, or the feature is used up.
  * A feature that keeps no uses gets one use a long rest.
  */
-export function recoverSlots(sheet: Sheet, levels: readonly number[]): Sheet {
+export function recoverSlots(sheet: Sheet, pools: readonly SlotPool[]): Sheet {
   const state = arcaneRecovery(sheet);
   if (!state) throw new Error('This sheet has no Arcane Recovery or Natural Recovery.');
   if (state.used) throw new Error(`${state.name} is used until the next long rest.`);
-  if (levels.length === 0) throw new Error('Choose at least one slot to recover.');
+  if (pools.length === 0) throw new Error('Choose at least one slot to recover.');
+  const levels = pools.map((p) => (p === 'pact' ? sheet.spellcasting?.pactSlots?.level ?? 0 : p));
   if (levels.some((l) => !Number.isInteger(l) || l < 1 || l > ARCANE_RECOVERY_MAX_LEVEL)) throw new Error(`${state.name} gives back slots of 5th level or lower.`);
   if (levels.reduce((sum, l) => sum + l, 0) > state.budget) throw new Error(`${state.name} gives back at most ${state.budget} slot levels in all.`);
-  for (const { level, expended } of state.spent) {
-    if (levels.filter((l) => l === level).length > expended) throw new Error(`Only ${expended} level ${level} slot(s) are spent.`);
+  for (const { pool, level, expended } of state.spent) {
+    if (pools.filter((p) => p === pool).length > expended) throw new Error(`Only ${expended} ${pool === 'pact' ? 'pact' : `level ${level}`} slot(s) are spent.`);
   }
-  if (levels.some((l) => !state.spent.some((s) => s.level === l))) throw new Error('Choose slots that are spent.');
+  if (pools.some((p) => !state.spent.some((s) => s.pool === p))) throw new Error('Choose slots that are spent.');
   const features = collectSheetFeatures(sheet);
   const at = recoveryFeature(sheet)!.at;
   const uses = features[at].uses ?? { max: 1, used: 0, recharge: 'long' as const };
-  const out = restoreSlots(sheet, levels);
+  const pact = pools.filter((p) => p === 'pact').length;
+  const standard = restoreSlots(sheet, pools.filter((p): p is number => p !== 'pact'));
+  const out = pact ? withPool(standard, 'pact', slotOf(standard, 'pact')!.expended - pact) : { ...standard };
   out.featuresAndTraits = features.map((f, i) => (i === at ? { ...f, uses: { ...uses, used: uses.used + 1 } } : f));
   delete (out as unknown as Record<string, unknown>).features;
   return out;

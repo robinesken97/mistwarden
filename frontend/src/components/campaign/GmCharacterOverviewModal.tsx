@@ -77,14 +77,14 @@ const TAKE_BUTTON =
   'inline-flex size-11 shrink-0 items-center justify-center rounded-[0.625rem] border transition-colors disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand';
 
 interface SpellSlotSummary {
-  /** "L3", or "Pact" for the pact slots kept apart. */
+  /** "L3", or "Pact L3" for the pact slots kept apart. */
   label: string;
   remaining: number;
   total: number;
 }
 
 function readSpellSlots(data: FifthEditionCharacterData): SpellSlotSummary[] {
-  return slotChips(data).map((chip) => ({ label: chip.label === 'Pact' ? 'Pact' : `L${chip.level}`, remaining: chip.total - chip.expended, total: chip.total }));
+  return slotChips(data).map((chip) => ({ label: chip.label === 'Pact' ? `Pact L${chip.level}` : `L${chip.level}`, remaining: chip.total - chip.expended, total: chip.total }));
 }
 
 function readHitDiceSummary(data: FifthEditionCharacterData): {

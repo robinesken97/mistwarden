@@ -32,7 +32,7 @@ import {
   type RerollRollKind,
   type RiderDamage,
 } from '@/utils/rules/fifthEdition';
-import { remainingSlots, spendSlot, type SlotPool } from '@/utils/sheetMechanics';
+import { castLevels, sheetAfterCast, spendSlot, type SlotPool } from '@/utils/sheetMechanics';
 import { SPELL_SLOTS_MAX } from '@/constants/sheetLimits';
 
 type Sheet = FifthEditionCharacterData;
@@ -157,7 +157,8 @@ export interface RiderOption extends Placed {
 export function damageRiderOptions(sheet: Sheet, options: { usedThisTurn?: readonly string[]; targetType?: string } = {}): RiderOption[] {
   return collectSheetFeatures(sheet).flatMap((f: FeatureEntry, index) => {
     if (!f.rider) return [];
-    const slotLevels = f.rider.slot ? [1, 2, 3, 4, 5, 6, 7, 8, 9].filter((l) => l >= f.rider!.slot!.fromLevel && remainingSlots(sheet, l) > 0) : [];
+    // Pact slots count at their level, as a cast spends them.
+    const slotLevels = f.rider.slot ? castLevels(sheet, f.rider.slot.fromLevel).filter((l) => l.left > 0).map((l) => l.level) : [];
     const slotLevel = slotLevels[0];
     const damage = f.rider.slot && slotLevel === undefined
       ? { problem: `${f.name} needs a spell slot, and none is left` }
@@ -176,7 +177,7 @@ export function damageRiderOptions(sheet: Sheet, options: { usedThisTurn?: reado
  */
 export function withRiders(sheet: Sheet, expression: string, purpose: string, riders: readonly RiderDamage[]): { expression: string; purpose: string; sheet: Sheet } {
   let out = sheet;
-  for (const r of riders) if (r.slotLevel !== undefined) out = spendSlot(out, r.slotLevel);
+  for (const r of riders) if (r.slotLevel !== undefined) out = sheetAfterCast(out, r.slotLevel, true);
   return {
     expression: `${expression.trim()}${riders.map((r) => r.expression).join('')}`,
     purpose: [purpose, ...riders.map((r) => r.label)].join(' + '),

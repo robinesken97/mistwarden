@@ -81,7 +81,7 @@ export interface SheetLive {
   addEffect: (name: string, until: HandEffectUntil) => void;
   endEffect: (id: string) => void;
   /** Arcane Recovery: one slot back for each level listed, once until the long rest. */
-  recoverSlots: (levels: number[]) => void;
+  recoverSlots: (pools: SlotPool[]) => void;
   /** Equip or attune, each on its own: one tap never changes the other. */
   toggleItemStatus: (index: number, name: string, kind: 'equip' | 'attune') => void;
   /** Armor Class or speed follows the sheet again: the typed number is dropped for the one worked out (Mistwarden, 2026-12-12). */

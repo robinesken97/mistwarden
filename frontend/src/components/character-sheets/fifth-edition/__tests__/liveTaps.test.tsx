@@ -120,7 +120,8 @@ describe('the slots strip: chips with pips, a number past eight', () => {
     const warlock = fifthEditionCharacter({ spellcasting: { ability: 'charisma', spells: [], slots: Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => [String(n), { total: n === 1 ? 2 : 0, expended: 0 }])), pactSlots: { total: 2, level: 3, expended: 1 } } });
     render(<FifthEditionCharacterView character={warlock} live={l} />);
     expect([...document.querySelectorAll('[data-slot-chip]')].map((c) => c.getAttribute('data-slot-chip'))).toEqual(['1', 'Pact']);
-    await userEvent.click(screen.getByRole('button', { name: 'Pact slot 1, available' }));
+    expect(document.querySelector('[data-slot-chip="Pact"]')).toHaveTextContent('PACT 3');
+    await userEvent.click(screen.getByRole('button', { name: 'Pact level 3 slot 1, available' }));
     expect(l.markSlot).toHaveBeenLastCalledWith('pact', true);
   });
 
@@ -128,9 +129,20 @@ describe('the slots strip: chips with pips, a number past eight', () => {
     const l = live();
     const warlock = fifthEditionCharacter({ spellcasting: { ability: 'charisma', spells: [], slots: Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => [String(n), { total: 0, expended: 0 }])), pactSlots: { total: 4, level: 5, expended: 1 } } });
     render(<FifthEditionCharacterView character={warlock} live={l} />);
-    expect(document.querySelector('[data-slot-chip="Pact"]')).toHaveTextContent('PACT3/4');
-    await userEvent.click(screen.getByRole('button', { name: 'Pact slots: 3 of 4 left. Change them' }));
+    expect(document.querySelector('[data-slot-chip="Pact"]')).toHaveTextContent('PACT 53/4');
+    await userEvent.click(screen.getByRole('button', { name: 'Pact level 5 slots: 3 of 4 left. Change them' }));
     await userEvent.click(screen.getByRole('button', { name: 'Spend a pact slot' }));
+    expect(l.markSlot).toHaveBeenLastCalledWith('pact', true);
+  });
+
+  it('shows the pact slots in the spell list under their level, beside that level\'s own', async () => {
+    const l = live();
+    const both = fifthEditionCharacter({ spellcasting: { ability: 'charisma', spells: [{ name: 'Fly', level: 3, prepared: true, ritual: false, concentration: true }], slots: { '1': { total: 4, expended: 0 }, '3': { total: 2, expended: 0 } }, pactSlots: { total: 2, level: 3, expended: 1 } } });
+    render(<FifthEditionCharacterView character={both} live={l} />);
+    await userEvent.click(screen.getByRole('tab', { name: /^Spells/ }));
+    expect(screen.getByText('1 of 2 pact left')).toBeInTheDocument();
+    expect(screen.getByText('2 of 2 left')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Pact slot 1 of 2, left: mark it used' }));
     expect(l.markSlot).toHaveBeenLastCalledWith('pact', true);
   });
 

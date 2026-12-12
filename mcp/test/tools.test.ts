@@ -243,6 +243,13 @@ describe('update_character', () => {
     [`PUT /api/characters/${CHAR}`]: (b) => ({ character: { id: CHAR, ...b } }),
   });
 
+  it('reads a sheet whole, its pact slots kept apart with it, and names them in its description', async () => {
+    const pact = { total: 2, expended: 1, level: 3 };
+    const h = harness({}, { [`GET /api/characters/${CHAR}`]: () => ({ character: { id: CHAR, userId: PLAYER, campaignId: C, name: 'Wren', updatedAt: at, data: { spellcasting: { slots: { 1: { total: 4, expended: 0 } }, pactSlots: pact } } } }) });
+    const r = await h.call('get_character', { campaignId: C, characterId: CHAR });
+    expect(JSON.parse(r.text).data.spellcasting.pactSlots).toEqual(pact);
+  });
+
   it('merges only the named fields, after saving the sheet as it was to a private file', async () => {
     const h = harness({ coGm: true }, routesFor(ME));
     const r = await h.call('update_character', { campaignId: C, characterId: CHAR, updatedAt: at, fields: { hp: 4 } });
