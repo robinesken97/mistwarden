@@ -10,7 +10,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import OptionsLibrary from '../OptionsLibrary';
+import OptionsLibrary, { optionEntries } from '../OptionsLibrary';
 import { CONDITION_TEXTS } from '@/constants/conditionTexts';
 import { FIFTH_EDITION_CONDITIONS } from '@/utils/conditions';
 import type { CharacterOptions } from '@/types/characterOptions';
@@ -115,6 +115,16 @@ describe('Library › Options', () => {
     expect(within(dwarf).getByText('Medium')).toBeInTheDocument();
     expect(within(dwarf).getByText('25 ft')).toBeInTheDocument();
     expect(screen.getAllByText('Small')).toHaveLength(1);
+  });
+
+  it('gives a book that only adds subraces the walking speed of the species of its name', () => {
+    const options = { species: [
+      row({ id: 'a', name: 'Dwarf', data: { size: 'Medium', speed: 25, subspecies: [] } }),
+      row({ id: 'b', name: 'dwarf ', source: 'custom:tome', data: { size: 'Medium', subspecies: [] } }),
+      row({ id: 'c', name: 'Moss Folk', source: 'custom:tome', data: { size: 'Small', subspecies: [] } }),
+    ] } as unknown as CharacterOptions;
+    const speeds = optionEntries('species', options, [], 'camp').map((e) => e.line?.facts?.[0]);
+    expect(speeds).toEqual(['25 ft', '25 ft', '']);
   });
 
   it('mounts a row’s text only while it is open', async () => {
