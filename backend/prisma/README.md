@@ -7,7 +7,7 @@ through the `pg` driver (`src/config/prismaClient.ts`).
 
 ## Models
 
-The schema is in [`schema.prisma`](./schema.prisma) — 40 models grouped by domain:
+The schema is in [`schema.prisma`](./schema.prisma) — 41 models grouped by domain:
 
 **User & auth**
 - `User` — accounts with optional MFA, which an administrator must turn on within 7 days
@@ -35,6 +35,7 @@ The schema is in [`schema.prisma`](./schema.prisma) — 40 models grouped by dom
 - `SpeciesTemplate`, `BackgroundTemplate`, `FeatTemplate` — the character options for the builder (Mistwarden), scoped and split as `ClassTemplate`: `data` the numbers and names (`validators/characterOptions.ts`), `description` and `featureTexts` the texts; a species' subspecies sit in its `data`
 - `LibrarySource`, `CampaignSource` — the library's sources (Mistwarden): one per imported book and the SRD (`tag`, the rows' `source`), with its `edition` (`2014` or `2024`), an optional title and when it was imported; a campaign's choice for a source where it differs from the default, which is its edition's sources (`services/librarySources.ts`)
 - `ItemTemplate` — the Item Library: the server's items (`campaignId` null; imported from Markdown as `custom:<tag>`, or an administrator's `custom`) and a campaign's own. `kind` is what it is made as, `rarity` set makes it magic (`varies` for several); `costCp` is copper. A campaign row with `baseItemId` overrides that instance row in its campaign (set null when the base is deleted, one per base and campaign); a `hidden` campaign row is shown to players only once a character of theirs links to it (`services/itemLinks.ts`). No unique index on the name, for the reason given for spells: the import finds an item by tag and name under a lock
+- `FeatureMapping` — what a library feature or item does on this instance (Mistwarden): book data in the SRD table's shape (`utils/rules/effects/srdFeatures.ts`), keyed by `kind`, `owner` and `name` (lower case, `*` for any owner) rather than by a template row, so it outlasts a book's delete-by-tag, its re-import and an SRD re-seed. Read before the SRD table by a character's feature re-sync (`services/featureMappings.ts`), written by an administrator
 - `TokenTemplate` — reusable token configurations copyable across campaigns
 - `CharacterTemplate` — shareable starter sheets any signed-in user can copy
 - `PersonalNote` — a player's own Markdown notes for one campaign. **Private to

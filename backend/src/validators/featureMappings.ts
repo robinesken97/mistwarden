@@ -1,0 +1,46 @@
+// Added for Mistwarden on 2026-12-12.
+/**
+ * An instance's feature mapping (the FeatureMapping table): what a library
+ * feature or item does, in the shape of the SRD table in code
+ * (rules/effects/srdFeatures.ts FeatureMapping). Every block is checked as a
+ * sheet's feature entry checks it; `uses` counts by a formula, as the SRD
+ * table's do.
+ */
+
+import { z } from 'zod';
+import { FEATURE_RECHARGES, type FeatureRecharge } from '../utils/featureEntries';
+import { FEATURE_KINDS } from '../utils/rules/effects/srdFeatures';
+import { mappingName } from '../utils/rules/effects/resync';
+import type { FeatureMapping } from '../utils/rules/effects/srdFeatures';
+import { featureEffectFields, formulaSchema } from './effects';
+import { damageRiderSchema, featureGrantSchema, featurePoolSchema, rerollRuleSchema } from './game-systems/featureEntry.schema';
+
+export const featureMappingSchema = z.object({
+  uses: z.object({
+    max: formulaSchema,
+    recharge: z.enum(FEATURE_RECHARGES as [FeatureRecharge, ...FeatureRecharge[]]),
+    column: z.string().trim().min(1).max(40).optional(),
+    distinct: z.literal(true).optional(),
+  }).strict().optional(),
+  pool: featurePoolSchema.optional(),
+  grant: featureGrantSchema.optional(),
+  reroll: rerollRuleSchema.optional(),
+  rider: damageRiderSchema.optional(),
+  effects: featureEffectFields.effects,
+  level: z.number().int().min(1).max(20).optional(),
+}).strict() as unknown as z.ZodType<FeatureMapping>;
+
+const keyPart = z.string().trim().min(1).max(100).refine((s) => !s.includes(':'), { message: 'No colon in a key part' });
+
+/** Writing one mapping: its key, lower cased (the name without its parenthesis), and the mapping, or null to delete it. */
+export const FeatureMappingWriteSchema = z.object({
+  kind: z.enum(FEATURE_KINDS),
+  owner: keyPart.transform((s) => s.toLowerCase()),
+  name: keyPart.transform(mappingName).refine((s) => s.length > 0, { message: 'A name is required' }),
+  source: z.string().trim().min(1).max(100).optional(),
+  mapping: featureMappingSchema.nullable(),
+}).strict();
+export type FeatureMappingWrite = z.infer<typeof FeatureMappingWriteSchema>;
+
+/** POST /api/characters/:id/feature-sync */
+export const FeatureSyncSchema = z.object({ dryRun: z.boolean().optional() }).strict();

@@ -293,7 +293,8 @@ Instance library (platform admins): `import_creatures_markdown`,
 `import_spells_markdown`, `import_items_markdown`, `import_species_markdown`,
 `import_backgrounds_markdown`, `import_feats_markdown`, `delete_imported_creatures`,
 `delete_imported_spells`, `delete_imported_items`, `delete_imported_species`,
-`delete_imported_backgrounds`, `delete_imported_feats`, `delete_library_source`, `match_token_pictures`.
+`delete_imported_backgrounds`, `delete_imported_feats`, `delete_library_source`, `match_token_pictures`,
+`list_feature_mappings`, `set_feature_mapping` (what a library feature does on this instance, kept apart from the books so it outlasts their deletion and re-import).
 Backup: `create_backup`.
 Table, with co-GM or player-visible: `send_chat`, `send_whisper`,
 `start_combat`, `next_turn`, `end_combat`, `add_to_initiative`,
