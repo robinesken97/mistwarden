@@ -203,8 +203,12 @@ it('lets a player open that door by day', async () => {
   await timeOfDay('day');
   const player = await server.connectAndAuth(playerCookie, campaignId);
   const opened = waitForEvent<{ segment: { type: string } }>(player, 'wall:updated');
+  // The server re-sends the map SIGHT_RESEND_MS after a door a player can see opens. Taken here, or it
+  // would land on the next test's socket as a stray map.changed.
+  const resent = nextMap(player);
   player.emit('wall:update', { mapId, segment: { ...DOOR, type: 'door-open' } });
   expect((await opened).segment.type).toBe('door-open');
+  expect(await resent).toEqual(['goblin', 'hero']);
   player.disconnect();
 });
 

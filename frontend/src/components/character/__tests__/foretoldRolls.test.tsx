@@ -82,7 +82,7 @@ describe('a long rest', () => {
     await waitFor(() => expect(srv.data().foretoldRolls).toEqual([14, 6]));
     expect(rollForetoldDice).toHaveBeenCalledWith(2);
     expect(rollForetoldDice).toHaveBeenCalledTimes(1);
-    expect(logLine.mock.calls).toEqual([['rolls 2 foretold d20']]);
+    await waitFor(() => expect(logLine.mock.calls).toEqual([['rolls 2 foretold d20']]));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Take a long rest?' })).toBeNull());
   });
 
@@ -118,7 +118,7 @@ describe('re-rolling and typing in', () => {
     const { srv, logLine } = setup();
     act(() => actions.sheetProps.foretold!.reroll!());
     await waitFor(() => expect(srv.data().foretoldRolls).toEqual([14, 6]));
-    expect(logLine.mock.calls).toEqual([['rolls 2 foretold d20']]);
+    await waitFor(() => expect(logLine.mock.calls).toEqual([['rolls 2 foretold d20']]));
   });
 
   it('stores what was rolled by hand, with no line in the log', async () => {
@@ -150,24 +150,23 @@ describe('using a value', () => {
     act(() => actions.sheetProps.foretold!.spend(17));
     await waitFor(() => expect(srv.data().foretoldRolls).toEqual([3]));
     expect(mocks.spendForetold).toHaveBeenCalledWith('c1', 17);
-    expect(shown().foretoldRolls).toEqual([3]);
-    expect(logLine.mock.calls).toEqual([['replaces the d20 with 17']]);
+    // The server has stored it before the sheet re-renders and the log line is said.
+    await waitFor(() => expect(shown().foretoldRolls).toEqual([3]));
+    await waitFor(() => expect(logLine.mock.calls).toEqual([['replaces the d20 with 17']]));
   });
 
   it('is used once when two taps land together: the server refuses the second, which says nothing', async () => {
     const { srv, logLine } = setup({ data: sheet({ foretoldRolls: [17] }) });
     act(() => { actions.sheetProps.foretold!.spend(17); actions.sheetProps.foretold!.spend(17); });
-    await flush();
+    await waitFor(() => expect(actions.sheetProblem).toMatch(/no foretold 17/));
+    await waitFor(() => expect(logLine.mock.calls).toEqual([['replaces the d20 with 17']]));
     expect(srv.data().foretoldRolls).toBeUndefined();
-    expect(logLine.mock.calls).toEqual([['replaces the d20 with 17']]);
-    expect(actions.sheetProblem).toMatch(/no foretold 17/);
   });
 
   it('is refused for a value the sheet does not hold, with nothing in the log', async () => {
     const { logLine } = setup();
     act(() => actions.sheetProps.foretold!.spend(9));
-    await flush();
-    expect(actions.sheetProblem).toMatch(/no foretold 9/);
+    await waitFor(() => expect(actions.sheetProblem).toMatch(/no foretold 9/));
     expect(logLine).not.toHaveBeenCalled();
   });
 });
