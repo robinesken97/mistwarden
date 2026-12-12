@@ -16,6 +16,7 @@ import { alliesAndOrganizationsSchema } from './alliesAndOrganizations.schema';
 import {
   FIFTH_EDITION_ACTIVE_EFFECTS_MAX,
   FIFTH_EDITION_ATTACK_DAMAGE_ROLLS_MAX,
+  FIFTH_EDITION_ATTUNEMENT_MAX,
   FIFTH_EDITION_CUSTOM_SKILL_NAME_MAX,
   FIFTH_EDITION_CUSTOM_SKILLS_MAX,
   FIFTH_EDITION_DAMAGE_ROLL_TEXT_MAX,
@@ -508,7 +509,13 @@ export const fifthEditionCharacterDataSchema = z.object({
   deathSaves: deathSavesSchema.optional(),
   attacks: sheetList(attackSchema).optional(),
   currency: currencySchema.optional(),
-  inventory: sheetList(inventoryItemSchema).optional(),
+  // At most three attuned at once; the sheet refuses a fourth, and so does a
+  // save that sends one (update_character, a hand-made sheet).
+  inventory: sheetList(inventoryItemSchema)
+    .refine((items) => items.filter((item) => item.attuned === true).length <= FIFTH_EDITION_ATTUNEMENT_MAX, {
+      message: `At most ${FIFTH_EDITION_ATTUNEMENT_MAX} items can be attuned at once. End an attunement first`,
+    })
+    .optional(),
   // The four proficiency boxes as the player typed them: armour, weapons,
   // tools and languages, each free text.
   //

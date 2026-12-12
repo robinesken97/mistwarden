@@ -36,6 +36,7 @@ import type {
   CharacterHpUpdateEvent,
   CharacterTemporaryHpEvent,
   CharacterHpUpdatedBroadcast,
+  DeathSavePromptEvent,
   GmTransferredBroadcast,
   MemberRoleChangedBroadcast,
   HitDiceSpendEvent,
@@ -767,6 +768,16 @@ class SocketClient {
 
   onCharacterHpUpdated(callback: EventCallback<CharacterHpUpdatedBroadcast>) {
     this.addListener('character.hp.updated', callback);
+  }
+
+  /** A 5E character at 0 hit points makes a death save: the server rolls the d20, or takes `result`, the one rolled by hand. */
+  emitDeathSaveRoll(data: { characterId: string; result?: number }) {
+    this.socket?.emit('deathSave.roll', data);
+  }
+
+  /** Their turn began at 0 hit points: sent to the character's owner and the GM. */
+  onDeathSavePrompt(callback: EventCallback<DeathSavePromptEvent>) {
+    this.addListener('deathSave.prompt', callback);
   }
 
   /**

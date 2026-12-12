@@ -14,6 +14,7 @@ import type {
   FifthEditionInventoryItem,
   FifthEditionSpellSlot,
 } from '@/types/game-systems/fifthEdition';
+import { deathSavesAfterHitPoints, deathSavesMode, type DeathSaveChange } from '@/utils/rules/hitPoints';
 import { collectSheetFeatures, readFeatureUses } from '@/utils/featureEntries';
 import { FIFTH_EDITION_ACTIVE_EFFECTS_MAX } from '@/constants/sheetLimits';
 import { applyHitPointChange } from '@/utils/rules/hitPoints';
@@ -160,6 +161,30 @@ export function toggleDeathSave(sheet: Sheet, kind: 'successes' | 'failures', in
   const saves = sheet.deathSaves ?? { successes: 0, failures: 0 };
   const count = saves[kind];
   return { ...sheet, deathSaves: { ...saves, [kind]: index + 1 === count ? index : index + 1 } };
+}
+
+/**
+ * `changeHitPoints` with the death save rules (utils/rules/hitPoints.ts), as
+ * the campaign's `deathSaves` mode applies them: `auto` stores the counters
+ * the change gives, `suggest` leaves them and returns the proposal in
+ * `deathSave`, `manual` leaves them. `critical` is a critical hit at 0 hit
+ * points (two failures); only the caller can tell one.
+ */
+export function changeHitPointsWithDeathSaves(
+  sheet: Sheet,
+  kind: 'damage' | 'heal' | 'temp',
+  amount: number,
+  automation: unknown,
+  critical = false,
+): { sheet: Sheet; deathSave: DeathSaveChange | null } {
+  const changed = changeHitPoints(sheet, kind, amount);
+  if (kind === 'temp') return { sheet: changed, deathSave: null };
+  const before = hpOf(sheet);
+  const damageThrough = kind === 'damage' ? amount - (before.temp - hpOf(changed).temp) : 0;
+  const deathSave = deathSavesAfterHitPoints(
+    { before: before.current, after: hpOf(changed).current, damageThrough }, sheet.deathSaves, deathSavesMode(automation), critical,
+  );
+  return { sheet: deathSave?.applied ? { ...changed, deathSaves: deathSave.proposed } : changed, deathSave };
 }
 
 /** One slot of the level marked used (when `use`) or free again. A level the sheet lacks, or already at its limit, stays. */

@@ -15,6 +15,7 @@ import type { GridType } from '@/utils/tokenCentre';
 
 import { GameSystem } from './gameSystem';
 import type { Advancement, CampaignAutomation, ContentPolicy, LibraryEdition, RuleParams } from './librarySources';
+import type { DeathSaveChange, DeathSaves } from '@/utils/rules/hitPoints';
 
 /** An ability score method of the character builder (components/character/builder/abilitySkillSteps.tsx). */
 export type AbilityMethod = 'standard' | 'pointBuy' | 'roll' | 'manual';
@@ -919,7 +920,7 @@ export interface Character {
   /** Per-character GM approval flag for Campaign.requireLevelUpApproval. */
   levelUpApproved?: boolean;
   /** Included by GET / PUT /api/characters/:id when assigned to a campaign. */
-  campaign?: { id: string; name: string; requireLevelUpApproval?: boolean; inspirationAsPoints?: boolean; inspirationEffect?: InspirationEffect; advancement?: Advancement; automation?: CampaignAutomation } | null;
+  campaign?: { id: string; name: string; requireLevelUpApproval?: boolean; inspirationAsPoints?: boolean; inspirationEffect?: InspirationEffect; advancement?: Advancement; automation?: CampaignAutomation; rules?: Partial<RuleParams> } | null;
 }
 
 /** A character returned by GET /api/campaigns/:campaignId/characters/overview (GM only). */
@@ -1779,6 +1780,7 @@ export interface CampaignSettingsUpdatedBroadcast {
   inspirationEffect: InspirationEffect;
   advancement: string;
   automation: unknown;
+  rules: unknown;
 }
 
 // Atmosphere Events
@@ -1954,6 +1956,17 @@ export interface CharacterTemporaryHpEvent {
 export interface CharacterHpUpdatedBroadcast {
   characterId: string;
   hp: { current: number; max: number; temp: number };
+  /** A 5E character's death save counters as stored, when the change or a death save touched them. */
+  deathSaves?: DeathSaves;
+  /** What the change did to them: applied, or only proposed (`suggest`); for `deathSave.roll`, the d20 too. */
+  deathSave?: DeathSaveChange & { d20?: number; byHand?: boolean };
+}
+
+/** `deathSave.prompt`: the turn of a 5E character at 0 hit points began; sent to its owner and the GM only. */
+export interface DeathSavePromptEvent {
+  characterId: string;
+  tokenId: string;
+  round: number;
 }
 
 /** Why a connection lost its campaign, as `campaign.access.revoked` says. */

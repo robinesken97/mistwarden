@@ -31,6 +31,7 @@ import logger from '../utils/logger';
 import { cutText } from '../utils/cutText';
 import { readTokens, toJson, readJsonObject, sheetPortrait } from '../utils/prisma-json';
 import { extractCharacterHp, sameCharacterHp } from '../utils/characterHp';
+import { deathSavesAfterHitPoints, deathSavesMode, type DeathSaves } from '../utils/rules/hitPoints';
 import { migrateLegacySheetFields } from '../utils/sheetFieldMigrations';
 import { withMapsLocked } from '../utils/mapTokens';
 import { reconcileSheetConditions, sameConditions, sheetConditions, tokensFollowSheetConditions } from '../utils/sheetConditions';
@@ -148,7 +149,7 @@ const CHARACTER_SUMMARY_SELECT = {
   createdAt: true,
   updatedAt: true,
   // The sheet viewer opened from the gallery reads the campaign's inspiration rule here.
-  campaign: { select: { id: true, name: true, inspirationAsPoints: true, inspirationEffect: true, advancement: true, automation: true } },
+  campaign: { select: { id: true, name: true, inspirationAsPoints: true, inspirationEffect: true, advancement: true, automation: true, rules: true } },
 } as const;
 
 
@@ -464,6 +465,7 @@ router.get('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
             inspirationEffect: true,
             advancement: true,
             automation: true,
+            rules: true,
           },
         },
         user: {
@@ -785,6 +787,26 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
         sheet.inspiration = asPoints ? count : Math.min(count, 1);
       }
     }
+    // Healing from 0 resets the death saves (utils/rules/hitPoints.ts), for a
+    // save that sets hit points as a whole (the editor, update_character).
+    // Only when the save leaves the counters as stored: a sheet that applied
+    // the rule itself, or set them by hand, is kept as sent. Damage at 0 is
+    // 0 to 0 here, which a whole sheet cannot tell from no change, so it is
+    // the socket's and the sheet's own.
+    if (sheetSystem === 'FIFTH_EDITION' && data !== undefined && character.campaignId !== null) {
+      type Saves = { hp?: { current?: unknown }; deathSaves?: DeathSaves };
+      const sheet = sheetData as Saves;
+      const storedSheet = readJsonObject(character.data) as Saves;
+      const before = storedSheet.hp?.current;
+      const after = sheet.hp?.current;
+      const same = (sheet.deathSaves?.successes ?? 0) === (storedSheet.deathSaves?.successes ?? 0)
+        && (sheet.deathSaves?.failures ?? 0) === (storedSheet.deathSaves?.failures ?? 0);
+      if (typeof before === 'number' && typeof after === 'number' && before <= 0 && after > 0 && same) {
+        const campaign = await prisma.campaign.findUnique({ where: { id: character.campaignId }, select: { automation: true } });
+        const reset = deathSavesAfterHitPoints({ before, after, damageThrough: 0 }, sheet.deathSaves, deathSavesMode(campaign?.automation));
+        if (reset?.applied) sheet.deathSaves = reset.proposed;
+      }
+    }
     if (name !== undefined) updateData.name = name;
     // A save by anyone but the GM keeps the GM's Notes as stored,
     // whatever it sent for them.
@@ -845,7 +867,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       if (linkRefusal) return res.status(400).json({ error: 'Validation Error', message: linkRefusal });
     }
 
-    const withCampaign = { campaign: { select: { id: true, name: true, requireLevelUpApproval: true, inspirationAsPoints: true, inspirationEffect: true, advancement: true, automation: true } } } as const;
+    const withCampaign = { campaign: { select: { id: true, name: true, requireLevelUpApproval: true, inspirationAsPoints: true, inspirationEffect: true, advancement: true, automation: true, rules: true } } } as const;
     let updatedCharacter;
     if (loadedAt !== undefined) {
       // Saved only if the character is still the version the caller loaded.

@@ -1,0 +1,173 @@
+/**
+ * The rules core of slice R1: death saves on the sheet's hit point change,
+ * conditions and exhaustion on d20 rolls, and the automation modes that
+ * gate both, read with the defaults the Rules tab shows.
+ */
+import { describe, expect, it } from 'vitest';
+import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
+import { changeHitPoints, changeHitPointsWithDeathSaves } from '../sheetMechanics';
+import { deathSavesMode } from '../rules/hitPoints';
+import {
+  conditionsOnRollsMode,
+  exhaustionHitPointMaximum,
+  exhaustionRuleOf,
+  exhaustionSpeed,
+  rollModeFor,
+} from '../rules/fifthEdition';
+import { applyRollMode } from '../rollModes';
+import { getCharacterRolls, rollConditionsOf } from '../characterRolls';
+import { AUTOMATION_DEFAULTS } from '@/components/campaign/RulesSettings';
+
+const score = { score: 10, modifier: 0 };
+function sheet(over: Partial<FifthEditionCharacterData> = {}): FifthEditionCharacterData {
+  return {
+    characterName: 'Test', class: 'Fighter', level: 3, race: 'Human', proficiencyBonus: 2,
+    stats: { strength: score, dexterity: score, constitution: score, intelligence: score, wisdom: score, charisma: score },
+    ...over,
+  };
+}
+
+describe('the automation modes', () => {
+  it('default as the Rules tab says', () => {
+    expect(deathSavesMode({})).toBe(AUTOMATION_DEFAULTS.deathSaves);
+    expect(conditionsOnRollsMode({})).toBe(AUTOMATION_DEFAULTS.conditionsOnRolls);
+  });
+});
+
+describe('changeHitPointsWithDeathSaves', () => {
+  const down = sheet({ hp: { current: 0, maximum: 20, temporary: 0 }, deathSaves: { successes: 1, failures: 1 } });
+
+  it('in auto mode stores a failure for damage at 0, two for a critical hit', () => {
+    expect(changeHitPointsWithDeathSaves(down, 'damage', 4, { deathSaves: 'auto' }).sheet.deathSaves).toEqual({ successes: 1, failures: 2 });
+    const crit = changeHitPointsWithDeathSaves(down, 'damage', 4, {}, true);
+    expect(crit.sheet.deathSaves).toEqual({ successes: 1, failures: 3 });
+    expect(crit.deathSave?.dead).toBe(true);
+  });
+
+  it('resets both on healing, and the hit points change as changeHitPoints changes them', () => {
+    const healed = changeHitPointsWithDeathSaves(down, 'heal', 5, {});
+    expect(healed.sheet.deathSaves).toEqual({ successes: 0, failures: 0 });
+    expect(healed.sheet.hp).toEqual(changeHitPoints(down, 'heal', 5).hp);
+  });
+
+  it('in suggest mode leaves the counters and returns the proposal', () => {
+    const out = changeHitPointsWithDeathSaves(down, 'damage', 4, { deathSaves: 'suggest' });
+    expect(out.sheet.deathSaves).toEqual({ successes: 1, failures: 1 });
+    expect(out.deathSave).toMatchObject({ proposed: { successes: 1, failures: 2 }, applied: false });
+  });
+
+  it('in manual mode never touches them', () => {
+    const out = changeHitPointsWithDeathSaves(down, 'damage', 4, { deathSaves: 'manual' });
+    expect(out.sheet.deathSaves).toEqual({ successes: 1, failures: 1 });
+    expect(out.deathSave).toBeNull();
+  });
+
+  it('counts no failure when temporary hit points take the whole hit', () => {
+    const shielded = sheet({ hp: { current: 0, maximum: 20, temporary: 5 }, deathSaves: { successes: 0, failures: 0 } });
+    expect(changeHitPointsWithDeathSaves(shielded, 'damage', 5, {}).deathSave).toBeNull();
+    expect(changeHitPointsWithDeathSaves(shielded, 'damage', 6, {}).sheet.deathSaves).toEqual({ successes: 0, failures: 1 });
+  });
+});
+
+describe('rollModeFor', () => {
+  it('gives the conditions their 2014 modes', () => {
+    expect(rollModeFor({ kind: 'attack', conditions: ['poisoned'] }).mode).toBe('disadvantage');
+    expect(rollModeFor({ kind: 'check', conditions: ['Poisoned'] }).mode).toBe('disadvantage');
+    expect(rollModeFor({ kind: 'attack', conditions: ['invisible'] }).mode).toBe('advantage');
+    expect(rollModeFor({ kind: 'attackAgainst', conditions: ['restrained'] }).mode).toBe('advantage');
+    expect(rollModeFor({ kind: 'save', ability: 'dexterity', conditions: ['restrained'] }).mode).toBe('disadvantage');
+    expect(rollModeFor({ kind: 'save', ability: 'wisdom', conditions: ['restrained'] }).mode).toBe('normal');
+  });
+
+  it('fails Strength and Dexterity saves outright for Paralyzed, Stunned, Unconscious and Petrified', () => {
+    for (const condition of ['paralyzed', 'stunned', 'unconscious', 'petrified']) {
+      expect(rollModeFor({ kind: 'save', ability: 'strength', conditions: [condition] }).autoFail).toBe(true);
+      expect(rollModeFor({ kind: 'save', ability: 'constitution', conditions: [condition] }).autoFail).toBe(false);
+      expect(rollModeFor({ kind: 'attackAgainst', conditions: [condition] }).mode).toBe('advantage');
+    }
+  });
+
+  it('cancels advantage and disadvantage to a normal roll, however many of each', () => {
+    const out = rollModeFor({ kind: 'attack', conditions: ['invisible', 'poisoned', 'restrained'] });
+    expect(out.mode).toBe('normal');
+    expect(out.reasons.map((r) => r.label)).toEqual(['Invisible', 'Poisoned', 'Restrained']);
+    expect(rollModeFor({ kind: 'attack', chosenMode: 'advantage', conditions: ['poisoned'] }).mode).toBe('normal');
+  });
+
+  it('reports conditional rules without applying them: Frightened, and Prone at an unknown distance', () => {
+    const scared = rollModeFor({ kind: 'attack', conditions: ['frightened'] });
+    expect(scared.mode).toBe('normal');
+    expect(scared.reasons[0]).toMatchObject({ label: 'Frightened', effect: 'dis', conditional: expect.stringContaining('in sight') });
+    expect(rollModeFor({ kind: 'attackAgainst', conditions: ['prone'] }).mode).toBe('normal');
+    expect(rollModeFor({ kind: 'attackAgainst', conditions: ['prone'], within5ft: true }).mode).toBe('advantage');
+    expect(rollModeFor({ kind: 'attackAgainst', conditions: ['prone'], within5ft: false }).mode).toBe('disadvantage');
+  });
+
+  it('applies 2014 exhaustion by level: checks from 1, attacks and saves from 3', () => {
+    expect(rollModeFor({ kind: 'check', exhaustion: 1 }).mode).toBe('disadvantage');
+    expect(rollModeFor({ kind: 'attack', exhaustion: 2 }).mode).toBe('normal');
+    expect(rollModeFor({ kind: 'attack', exhaustion: 3 }).mode).toBe('disadvantage');
+    expect(rollModeFor({ kind: 'save', exhaustion: 3 }).reasons).toEqual([{ label: 'Exhaustion 3', effect: 'dis' }]);
+    expect(rollModeFor({ kind: 'check', conditions: ['exhausted'] }).mode).toBe('disadvantage');
+  });
+
+  it('applies 2024 exhaustion as 2 off every d20 test per level, with no disadvantage', () => {
+    const out = rollModeFor({ kind: 'attack', exhaustion: 3, exhaustionRule: '2024-stacking' });
+    expect(out).toMatchObject({ mode: 'normal', modifier: -6 });
+    expect(rollModeFor({ kind: 'attackAgainst', exhaustion: 3, exhaustionRule: '2024-stacking' }).modifier).toBe(0);
+  });
+
+  it('computes speed and hit point maximum under exhaustion', () => {
+    expect([0, 1, 2, 4, 5].map((l) => exhaustionSpeed(30, l))).toEqual([30, 30, 15, 15, 0]);
+    expect(exhaustionSpeed(30, 2, '2024-stacking')).toBe(20);
+    expect(exhaustionHitPointMaximum(31, 3)).toBe(31);
+    expect(exhaustionHitPointMaximum(31, 4)).toBe(15);
+    expect(exhaustionHitPointMaximum(31, 4, '2024-stacking')).toBe(31);
+    expect(exhaustionRuleOf({ exhaustion: '2024-stacking' })).toBe('2024-stacking');
+    expect(exhaustionRuleOf(undefined)).toBe('2014-levels');
+  });
+});
+
+describe('applyRollMode with the character\'s conditions', () => {
+  const poisoned = { kind: 'attack' as const, conditions: ['poisoned'] };
+
+  it('is unchanged without them, as every caller rolls today', () => {
+    expect(applyRollMode('1d20+5', 'Sword Attack', 'normal', 'FIFTH_EDITION')).toEqual({ expression: '1d20+5', purpose: 'Sword Attack' });
+  });
+
+  it('auto: rolls in the mode the rules give', () => {
+    expect(applyRollMode('1d20+5', 'Sword Attack', 'normal', 'FIFTH_EDITION', poisoned)).toMatchObject({
+      expression: '2d20kl1+5', purpose: 'Sword Attack (Disadvantage)', ruledMode: 'disadvantage',
+    });
+  });
+
+  it('auto: adds the 2024 exhaustion penalty', () => {
+    const out = applyRollMode('1d20+5', 'Stealth Check', 'normal', 'FIFTH_EDITION', { kind: 'check', exhaustion: 2, rules: { exhaustion: '2024-stacking' } });
+    expect(out.expression).toBe('1d20+5-4');
+  });
+
+  it('suggest: rolls as chosen and returns the reasons', () => {
+    const out = applyRollMode('1d20+5', 'Sword Attack', 'normal', 'FIFTH_EDITION', { ...poisoned, automation: { conditionsOnRolls: 'suggest' } });
+    expect(out).toMatchObject({ expression: '1d20+5', ruledMode: 'disadvantage', reasons: [{ label: 'Poisoned', effect: 'dis' }] });
+  });
+
+  it('manual: as without them', () => {
+    expect(applyRollMode('1d20+5', 'Sword Attack', 'normal', 'FIFTH_EDITION', { ...poisoned, automation: { conditionsOnRolls: 'manual' } }))
+      .toEqual({ expression: '1d20+5', purpose: 'Sword Attack' });
+  });
+
+  it('builds the conditions from a roll option, the sheet and the campaign', () => {
+    const data = sheet({
+      conditions: ['restrained'],
+      savingThrows: { strength: { proficient: false, bonus: 0 }, dexterity: { proficient: false, bonus: 0 }, constitution: { proficient: false, bonus: 0 }, intelligence: { proficient: false, bonus: 0 }, wisdom: { proficient: false, bonus: 0 }, charisma: { proficient: false, bonus: 0 } },
+      attacks: [{ name: 'Sword', attackBonus: 5 }],
+    });
+    const rolls = getCharacterRolls('FIFTH_EDITION', data);
+    const dexSave = rolls.savingThrows.find((r) => r.ability === 'dexterity')!;
+    expect(dexSave.kind).toBe('save');
+    const ctx = rollConditionsOf(dexSave, data, { automation: {} });
+    expect(applyRollMode(dexSave.expression, dexSave.purpose, 'normal', 'FIFTH_EDITION', ctx).ruledMode).toBe('disadvantage');
+    expect(rolls.combat[0].kind).toBe('attack');
+    expect(rollConditionsOf({}, data, null)).toBeUndefined();
+  });
+});

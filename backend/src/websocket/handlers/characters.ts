@@ -18,8 +18,20 @@ import type { FifthEditionCharacterData } from '../../validators/game-systems/fi
 import { withinCeiling } from '../shared';
 import { emitCharacterUpdated } from '../utils';
 import { characterInCampaign } from '../../utils/characterCampaign';
-import { applyHitPointChange, grantTemporaryHitPoints } from '../../utils/rules/hitPoints';
+import {
+  applyHitPointChange,
+  grantTemporaryHitPoints,
+  deathSavesAfterHitPoints,
+  deathSavesMode,
+  deathSaveRoll,
+  deathSaveStatus,
+  type AutomationMode,
+  type DeathSaveChange,
+  type DeathSaves,
+} from '../../utils/rules/hitPoints';
 import { CharacterTemporaryHpSchema, TEMPORARY_HP_PAYLOAD_REFUSAL } from '../../validators/characters';
+import { rollForMember } from '../../services/dice';
+import { readTokens } from '../../utils/prisma-json';
 
 /** The largest change of hit points one event may make, either way. */
 const MAX_HP_DELTA = 100_000;
@@ -39,12 +51,36 @@ interface CharacterHitDiceData {
 interface CharacterHpData {
   /** 5E and Fantasy d20 keep HP here. */
   hp?: HpBlock;
+  /** 5E only. */
+  deathSaves?: DeathSaves;
   /** Horror d100 keeps it here. */
   hitPoints?: HpBlock;
   [key: string]: unknown;
 }
 
 type Refusal = { error: string };
+
+/** A hit point change as applied, with what it did to a 5E sheet's death saves. */
+type HpApplied = { data: CharacterHpData; hp: { current: number; max: number; temp: number }; deathSave?: DeathSaveChange };
+
+/**
+ * `data` with the death save rules applied to a 5E sheet whose current hit
+ * points went from `before` to `after` (utils/rules/hitPoints.ts), as the
+ * campaign's `deathSaves` mode says: stored in `auto`, only proposed in
+ * `suggest`, untouched in `manual`. Other systems come back as they were.
+ */
+function withDeathSaves(
+  gameSystem: string | null,
+  applied: HpApplied,
+  hp: { before: number; damageThrough: number },
+  mode: AutomationMode,
+): HpApplied {
+  if (gameSystem !== 'FIFTH_EDITION') return applied;
+  const deathSave = deathSavesAfterHitPoints({ ...hp, after: applied.hp.current }, applied.data.deathSaves, mode);
+  if (!deathSave) return applied;
+  const data = deathSave.applied ? { ...applied.data, deathSaves: deathSave.proposed } : applied.data;
+  return { ...applied, data, deathSave };
+}
 
 /**
  * The sheet with `delta` applied to its current hit points, clamped to 0 and
@@ -60,8 +96,9 @@ type Refusal = { error: string };
 function applyHpDelta(
   gameSystem: string | null,
   stored: unknown,
-  delta: number
-): { data: CharacterHpData; hp: { current: number; max: number; temp: number } } | Refusal {
+  delta: number,
+  mode: AutomationMode = 'manual'
+): HpApplied | Refusal {
   const charData = stored as CharacterHpData;
   switch (gameSystem) {
     case 'FIFTH_EDITION':
@@ -71,12 +108,12 @@ function applyHpDelta(
       }
       const max = charData.hp.maximum;
       const heldTemp = typeof charData.hp.temporary === 'number' ? Math.max(0, charData.hp.temporary) : 0;
-      const { current, temp } = applyHitPointChange(
-        { current: typeof charData.hp.current === 'number' ? charData.hp.current : max, max, temp: heldTemp },
-        delta,
-      );
+      const before = typeof charData.hp.current === 'number' ? charData.hp.current : max;
+      const { current, temp } = applyHitPointChange({ current: before, max, temp: heldTemp }, delta);
       const hp = temp !== heldTemp ? { ...charData.hp, current, temporary: temp } : { ...charData.hp, current };
-      return { data: { ...charData, hp }, hp: { current, max, temp } };
+      // The damage temporary hit points did not take.
+      const damageThrough = delta < 0 ? -delta - (heldTemp - temp) : 0;
+      return withDeathSaves(gameSystem, { data: { ...charData, hp }, hp: { current, max, temp } }, { before, damageThrough }, mode);
     }
     case 'HORROR_D100': {
       if (!charData?.hitPoints || typeof charData.hitPoints.maximum !== 'number') {
@@ -105,8 +142,9 @@ function applyHpDelta(
 function applyHpSet(
   gameSystem: string | null,
   stored: unknown,
-  target: number
-): { data: CharacterHpData; hp: { current: number; max: number; temp: number } } | Refusal {
+  target: number,
+  mode: AutomationMode = 'manual'
+): HpApplied | Refusal {
   const charData = stored as CharacterHpData;
   switch (gameSystem) {
     case 'FIFTH_EDITION':
@@ -115,9 +153,11 @@ function applyHpSet(
         return { error: 'Character does not have HP tracking' };
       }
       const max = charData.hp.maximum;
+      const before = typeof charData.hp.current === 'number' ? charData.hp.current : max;
       const current = Math.min(max, Math.max(0, target));
       const temp = typeof charData.hp.temporary === 'number' ? Math.max(0, charData.hp.temporary) : 0;
-      return { data: { ...charData, hp: { ...charData.hp, current } }, hp: { current, max, temp } };
+      // A typed number is not damage: only healing from 0 touches the death saves.
+      return withDeathSaves(gameSystem, { data: { ...charData, hp: { ...charData.hp, current } }, hp: { current, max, temp } }, { before, damageThrough: 0 }, mode);
     }
     case 'HORROR_D100': {
       if (!charData?.hitPoints || typeof charData.hitPoints.maximum !== 'number') {
@@ -164,6 +204,32 @@ function takeTemporaryHp(
   const max = charData.hp.maximum;
   const current = typeof charData.hp.current === 'number' ? charData.hp.current : max;
   return { data: { ...charData, hp: { ...charData.hp, temporary: grant.take } }, hp: { current, max, temp: grant.take } };
+}
+
+/** Why a 5E sheet makes no death save now, or null when it does: at 0 hit points, neither dead nor stable. */
+function noDeathSaveNeeded(stored: unknown): string | null {
+  const sheet = stored as CharacterHpData;
+  if (typeof sheet?.hp?.maximum !== 'number') return 'Character does not have HP tracking';
+  if ((typeof sheet.hp.current === 'number' ? sheet.hp.current : sheet.hp.maximum) > 0) return 'No death save: the character has hit points';
+  const { dead, stable } = deathSaveStatus(sheet.deathSaves);
+  if (dead) return 'No death save: the character is dead';
+  if (stable) return 'No death save: the character is stable';
+  return null;
+}
+
+/** The character's token on the map the table is showing, if any: a roll for a hidden one is secret (services/dice.ts). */
+async function tokenOnTable(campaignId: string, characterId: string): Promise<{ tokenId: string; mapId: string } | null> {
+  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } });
+  if (!campaign?.currentMapId) return null;
+  const map = await prisma.map.findUnique({ where: { id: campaign.currentMapId }, select: { tokens: true } });
+  const token = map && readTokens(map.tokens).find((t) => t.characterId === characterId);
+  return token ? { tokenId: token.id, mapId: campaign.currentMapId } : null;
+}
+
+/** The campaign's `deathSaves` automation mode. */
+export async function campaignDeathSavesMode(campaignId: string): Promise<AutomationMode> {
+  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { automation: true } });
+  return deathSavesMode(campaign?.automation);
 }
 
 /**
@@ -228,6 +294,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       // The character's owner, or the GM.
       const character = await characterToChange(socket, socket.campaignId, characterId, 'You do not have permission to update this character\'s HP');
       if (!character) return;
+      const mode = character.gameSystem === 'FIFTH_EDITION' ? await campaignDeathSavesMode(socket.campaignId) : 'manual';
 
       // Read and written under the row's lock, afresh. Reading before the
       // lock and writing the whole sheet back undid any save that landed in
@@ -239,7 +306,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         // A Horror d100 sheet still in the shape before 1.7.0 is converted,
         // and stored converted with its hit points changed.
         const read = sheetAsRead(character.gameSystem, fresh.data);
-        const applied = setting ? applyHpSet(character.gameSystem, read, delta) : applyHpDelta(character.gameSystem, read, delta);
+        const applied = setting ? applyHpSet(character.gameSystem, read, delta, mode) : applyHpDelta(character.gameSystem, read, delta, mode);
         if ('error' in applied) return applied;
         await tx.character.update({ where: { id: characterId }, data: { data: toJson(applied.data) } });
         return applied;
@@ -250,10 +317,12 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       }
       const { current, max, temp } = outcome.hp;
 
-      // Broadcast updated HP to all campaign members
+      // Broadcast updated HP to all campaign members, with what the change
+      // did to a 5E character's death saves (stored, or only proposed).
       io.to(socket.campaignId!).emit('character.hp.updated', {
         characterId,
         hp: { current, max, temp },
+        ...(outcome.deathSave && { deathSaves: outcome.data.deathSaves, deathSave: outcome.deathSave }),
       });
 
     } catch (error) {
@@ -374,6 +443,96 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
     } catch (error) {
       logger.error('character.hitdice.spend failed', { err: error });
       socket.emit('error', { message: 'Failed to spend hit die' });
+    }
+  });
+
+  /**
+   * DEATHSAVE.ROLL: a 5E character at 0 hit points makes a death saving
+   * throw. Without `result` the server rolls the d20, logged as any roll is
+   * (services/dice.ts; secret when the character's token on the table is
+   * hidden). With `result` it is the d20 the player rolled by hand, and
+   * nothing is logged. Either way the outcome is the same function's
+   * (utils/rules/hitPoints.ts deathSaveRoll), applied under the row's lock
+   * as hit points are. Rolling is the choice, so it applies in every
+   * automation mode. The character's owner, or the GM; the d20 counts
+   * against the dice budget.
+   */
+  socket.on('deathSave.roll', async (data: { characterId?: unknown; result?: unknown }) => {
+    try {
+      if (!socket.campaignId) {
+        socket.emit('error', { message: 'Not authenticated to a campaign' });
+        return;
+      }
+      if (!withinCeiling(socket, 'dice.roll')) return;
+
+      const characterId = data?.characterId;
+      const byHand = data?.result;
+      if (typeof characterId !== 'string' || !characterId) {
+        socket.emit('error', { message: 'characterId (string) is required' });
+        return;
+      }
+      if (byHand !== undefined && (typeof byHand !== 'number' || !Number.isInteger(byHand) || byHand < 1 || byHand > 20)) {
+        socket.emit('error', { message: 'result must be the d20 rolled: a whole number from 1 to 20' });
+        return;
+      }
+
+      const character = await characterToChange(socket, socket.campaignId, characterId, 'You do not have permission to roll this character\'s death save');
+      if (!character) return;
+      if (character.gameSystem !== 'FIFTH_EDITION') {
+        socket.emit('error', { message: 'Death saves are tracked for 5E characters only' });
+        return;
+      }
+      // Checked before the roll, so a roll that could change nothing is not logged.
+      const refusal = noDeathSaveNeeded(character.data);
+      if (refusal) {
+        socket.emit('error', { message: refusal });
+        return;
+      }
+
+      let d20: number;
+      if (typeof byHand === 'number') {
+        d20 = byHand;
+      } else {
+        const rolled = await rollForMember(io, { campaignId: socket.campaignId, userId: socket.userId!, role: socket.role }, {
+          expression: '1d20', characterName: character.name, purpose: 'Death Saving Throw', kind: 'save', label: 'Death Save',
+          ...(await tokenOnTable(socket.campaignId, characterId)),
+        }, socket);
+        if (!rolled.ok) {
+          socket.emit('error', { message: rolled.error });
+          return;
+        }
+        d20 = rolled.roll.result;
+      }
+
+      // Under the row's lock and read afresh, for the reason given for hit points above.
+      const outcome = await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${characterId} FOR UPDATE`;
+        const fresh = await tx.character.findUnique({ where: { id: characterId }, select: { data: true } });
+        if (!fresh) return { error: 'Character not found' } as const;
+        const sheet = fresh.data as CharacterHpData;
+        const notNow = noDeathSaveNeeded(sheet);
+        if (notNow) return { error: notNow } as const;
+        const deathSave = deathSaveRoll(sheet.deathSaves, d20);
+        const max = sheet.hp!.maximum as number;
+        const current = deathSave.regainsHitPoint ? 1 : 0;
+        const temp = typeof sheet.hp!.temporary === 'number' ? Math.max(0, sheet.hp!.temporary) : 0;
+        const next = { ...sheet, hp: { ...sheet.hp, current }, deathSaves: deathSave.proposed };
+        await tx.character.update({ where: { id: characterId }, data: { data: toJson(next) } });
+        return { hp: { current, max, temp }, deathSave };
+      });
+      if ('error' in outcome) {
+        socket.emit('error', { message: outcome.error });
+        return;
+      }
+      io.to(socket.campaignId).emit('character.hp.updated', {
+        characterId,
+        hp: outcome.hp,
+        deathSaves: outcome.deathSave.proposed,
+        deathSave: { ...outcome.deathSave, d20, byHand: typeof byHand === 'number' },
+      });
+    } catch (error) {
+      logger.error('deathSave.roll failed', { err: error });
+      socket.emit('error', { message: 'Failed to roll the death save' });
     }
   });
 }

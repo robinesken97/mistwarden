@@ -59,6 +59,7 @@ import { backupsInProgress } from '../services/backupsInProgress';
 import { uploadsDiskUsage } from '../services/uploadsDisk';
 import { adminLibrary, deleteLibrarySource, updateLibrarySource } from '../services/librarySources';
 import logger from '../utils/logger';
+import { clearAllState as clearCombatStates, loadCombatStates } from '../websocket/initiativeState';
 
 const execFileAsync = promisify(execFile);
 const UPLOADS_DIR = getUploadsDirectory();
@@ -1563,6 +1564,11 @@ router.post('/backups/restore', oneRestoreAtATime, takeRestoreUpload, async (req
           undo,
       });
     }
+
+    // The fights the backup holds replace the ones in memory, which would
+    // otherwise be written over them. A failure leaves no fight under way.
+    clearCombatStates();
+    await loadCombatStates().catch((err: unknown) => logger.error('Could not read the restored initiative state', { err }));
 
     // A sheet that could not be converted is left as it was and named in the
     // server log; the restore says how many, and is not complete.

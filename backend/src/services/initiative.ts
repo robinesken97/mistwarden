@@ -6,7 +6,7 @@
  * and REST alike: add, remove, set, roll, reorder, start, next, end, and the
  * sends of the order that follow each.
  *
- * The order lives in memory (websocket/initiativeState.ts), and every path
+ * The order lives in memory, kept in the database too (websocket/initiativeState.ts), and every path
  * reads and writes it through these functions, so a change over REST and one
  * over the socket act on the same order and are sent in the same sequence
  * (startSend/latestSend). Each function reads the state itself and keeps it
@@ -49,6 +49,7 @@ import {
 } from '../websocket/initiativeState';
 import { bestEffort, campaignSockets, getSocketInstance, stillInCampaign } from '../websocket/utils';
 import { sheetAsRead } from '../legacy/sheetConversion';
+import { promptDeathSave } from './deathSavePrompt';
 
 /** What a send needs of a socket; a connected one and a fetched one both have it. */
 export type Recipient = Pick<AuthenticatedFields, 'userId' | 'role'> & {
@@ -318,9 +319,11 @@ export async function removeCombatant(io: Server, actor: InitiativeActor, data: 
 
   // The turn passes on, and an emptied order ends the fight, as when a
   // combatant's token is deleted (withoutCombatants).
+  const before = getCombatState(actor.campaignId).currentTokenId;
   const next = withoutCombatants(getCombatState(actor.campaignId), (c) => c.tokenId === tokenId);
   if (next) setCombatState(actor.campaignId, next);
   await broadcastInitiativeState(io, actor.campaignId);
+  if (next && next.currentTokenId !== before) await promptDeathSave(io, actor.campaignId);
   return { ok: true, removed: next !== null };
 }
 
@@ -626,6 +629,7 @@ export async function startCombat(io: Server, actor: InitiativeActor): Promise<I
   state.currentTokenId = state.combatants[0].tokenId;
   setCombatState(actor.campaignId, state);
   await broadcastInitiativeState(io, actor.campaignId);
+  await promptDeathSave(io, actor.campaignId);
   logger.info('initiative.start', { campaignId: actor.campaignId, first: state.combatants[0].name });
   return { ok: true };
 }
@@ -648,6 +652,7 @@ export async function nextTurn(io: Server, actor: InitiativeActor): Promise<Init
 
   setCombatState(actor.campaignId, state);
   await broadcastInitiativeState(io, actor.campaignId);
+  await promptDeathSave(io, actor.campaignId);
   logger.debug('initiative.next', { round: state.round, current: state.currentTokenId, campaignId: actor.campaignId });
   return { ok: true };
 }

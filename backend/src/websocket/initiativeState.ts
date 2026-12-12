@@ -1,14 +1,20 @@
 /**
  * Initiative State Manager
- * In-memory store for per-campaign combat state.
+ * Per-campaign combat state, kept in memory and in the database.
  *
- * Why in-memory instead of DB?
- * Initiative order is ephemeral combat data that resets between combats.
- * Token initiative *values* are persisted via the token.initiative field in the
- * Map.tokens JSON (updated through the existing token update path).
- * The round counter and active combatant are transient and intentionally lost
- * on server restart — the GM can simply start a new combat.
+ * Every read is from memory, so the order is read without waiting. Each
+ * change is written to Campaign.combatState a moment later (WRITE_DELAY_MS,
+ * several changes in one write), and the server loads every stored fight at
+ * start (loadCombatStates), so a restart keeps the round, whose turn it is,
+ * the combatants and which of them a player has rolled for. Ending the fight
+ * stores null. Token initiative *values* are kept on the map tokens as
+ * before.
  */
+
+import { Prisma } from '@prisma/client';
+import { prisma } from '../config/database';
+import { inBackgroundAfter, type WaitingWork } from '../utils/backgroundWork';
+import logger from '../utils/logger';
 
 export interface CombatantEntry {
   tokenId: string;
@@ -94,6 +100,7 @@ export function getState(campaignId: string): CombatState {
 export function setState(campaignId: string, state: CombatState): void {
   campaignStates.set(campaignId, state);
   bump(campaignId);
+  scheduleWrite(campaignId);
   // A combatant that has left the order may be rolled for again when it
   // comes back.
   const rolled = playerRolls.get(campaignId);
@@ -104,9 +111,16 @@ export function setState(campaignId: string, state: CombatState): void {
   }
 }
 
-/** Forget every campaign's combat state, after a restore replaces the database under it. */
+/**
+ * Forget every campaign's combat state in memory, after a restore replaces
+ * the database under it. Writes still waiting are dropped, so the state from
+ * before the restore never lands in the restored database; the stored one
+ * is read again by loadCombatStates.
+ */
 export function clearAllState(): void {
   for (const campaignId of campaignStates.keys()) bump(campaignId);
+  for (const waiting of pendingWrites.values()) waiting.cancel();
+  pendingWrites.clear();
   campaignStates.clear();
   playerRolls.clear();
 }
@@ -115,6 +129,7 @@ export function clearState(campaignId: string): void {
   campaignStates.delete(campaignId);
   playerRolls.delete(campaignId);
   bump(campaignId);
+  scheduleWrite(campaignId);
 }
 
 /**
@@ -141,6 +156,103 @@ export function markPlayerRolled(campaignId: string, tokenId: string, rolled = t
   }
   if (rolled) marks.add(tokenId);
   else marks.delete(tokenId);
+  scheduleWrite(campaignId);
+}
+
+// ---------------------------------------------------------------------------
+// Kept in the database
+// ---------------------------------------------------------------------------
+
+/** How long after a change its campaign's state is written; changes meanwhile go in the same write. Well under the shutdown's wait for background work. */
+export const WRITE_DELAY_MS = 200;
+
+/** The write waiting to start, per campaign. */
+const pendingWrites = new Map<string, WaitingWork>();
+/** Each campaign's writes, one after another, so an older one never lands after a newer one. */
+const writeChains = new Map<string, Promise<void>>();
+
+/** What is stored: the state and the player-roll marks, or null when there is no fight. */
+interface StoredCombat extends CombatState {
+  playerRolls: string[];
+}
+
+function stored(campaignId: string): StoredCombat | null {
+  const state = campaignStates.get(campaignId);
+  const rolls = [...(playerRolls.get(campaignId) ?? [])];
+  if (!state && rolls.length === 0) return null;
+  return { ...(state ?? defaultState()), playerRolls: rolls };
+}
+
+/** Write the campaign's state as it is now, after the writes before it. A campaign deleted meanwhile is skipped. */
+function writeNow(campaignId: string): Promise<void> {
+  // Raw, so the write leaves Campaign.updatedAt alone: a turn passing is no
+  // change to the campaign's settings.
+  const write = async () => {
+    const value = stored(campaignId);
+    const json = value ? JSON.stringify(value) : null;
+    await prisma.$executeRaw`UPDATE "Campaign" SET "combatState" = ${json}::jsonb WHERE id = ${campaignId}`;
+  };
+  const chain = (writeChains.get(campaignId) ?? Promise.resolve()).then(write, write);
+  writeChains.set(campaignId, chain);
+  void chain.finally(() => {
+    if (writeChains.get(campaignId) === chain) writeChains.delete(campaignId);
+  }).catch(() => undefined);
+  return chain;
+}
+
+function scheduleWrite(campaignId: string): void {
+  if (pendingWrites.has(campaignId)) return;
+  pendingWrites.set(campaignId, inBackgroundAfter('initiative state written', WRITE_DELAY_MS, async () => {
+    pendingWrites.delete(campaignId);
+    await writeNow(campaignId);
+  }));
+}
+
+/** Write every waiting change now, and wait for the writes. */
+export async function flushCombatStates(): Promise<void> {
+  const waiting = [...pendingWrites.keys()];
+  for (const campaignId of waiting) {
+    pendingWrites.get(campaignId)?.cancel();
+    pendingWrites.delete(campaignId);
+  }
+  await Promise.all([...waiting.map(writeNow), ...writeChains.values()]);
+}
+
+/** Whether a stored value has the shape this file writes. */
+function isStoredCombat(value: unknown): value is StoredCombat {
+  const v = value as Partial<StoredCombat> | null;
+  return typeof v === 'object' && v !== null
+    && typeof v.active === 'boolean' && typeof v.round === 'number'
+    && (v.currentTokenId === null || typeof v.currentTokenId === 'string')
+    && Array.isArray(v.combatants)
+    && v.combatants.every((c) => typeof c?.tokenId === 'string' && typeof c?.mapId === 'string')
+    && (v.playerRolls === undefined || (Array.isArray(v.playerRolls) && v.playerRolls.every((id) => typeof id === 'string')));
+}
+
+/**
+ * Read every stored fight into memory, at start (server.ts). A value that is
+ * not one this file wrote is logged and left out. Returns how many were read.
+ */
+export async function loadCombatStates(): Promise<number> {
+  const rows = await prisma.campaign.findMany({
+    where: { combatState: { not: Prisma.DbNull } },
+    select: { id: true, combatState: true },
+  });
+  let loaded = 0;
+  for (const row of rows) {
+    const value: unknown = row.combatState;
+    if (!isStoredCombat(value)) {
+      logger.warn('Stored initiative state not read: not in the shape written', { campaignId: row.id });
+      continue;
+    }
+    const { playerRolls: rolls = [], ...state } = value;
+    campaignStates.set(row.id, state);
+    if (rolls.length) playerRolls.set(row.id, new Set(rolls));
+    else playerRolls.delete(row.id);
+    bump(row.id);
+    loaded += 1;
+  }
+  return loaded;
 }
 
 /**
