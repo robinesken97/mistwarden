@@ -1,0 +1,82 @@
+// Added for Mistwarden on 2026-12-12.
+/**
+ * The Rules tab's automation: the rules in their groups, what each does, the
+ * three presets (Digital, Hybrid, Table) and Custom, which is whatever the
+ * stored values say when they match no preset. Mirrors backend
+ * validators/campaigns.ts (AUTOMATION_RULES, AUTOMATION_DICE).
+ */
+
+import type { AutomationDice, AutomationMode, AutomationRule, CampaignAutomation } from '@/types/librarySources';
+
+export type AutomationKey = AutomationRule | 'dice';
+export type AutomationPreset = 'digital' | 'hybrid' | 'table' | 'custom';
+/** Every setting with a value: what the Rules tab and the presets work with. */
+export type AutomationValues = Record<AutomationRule, AutomationMode> & { dice: AutomationDice };
+
+/** What a rule the campaign never set does. The first six are the original defaults; do not change them. */
+export const AUTOMATION_DEFAULTS: AutomationValues = {
+  attackDamage: 'suggest', conditionsOnRolls: 'auto', concentration: 'suggest', deathSaves: 'auto', slotsOnCast: 'auto', ammoCharges: 'manual',
+  effectClock: 'auto', damageDefenses: 'suggest', opportunityAttacks: 'suggest', reactions: 'suggest', effects: 'suggest', dice: 'app',
+};
+
+/** The rules the table already follows; the others say "Coming" on their tile. Only what code reads counts. */
+export const AUTOMATION_LIVE: ReadonlySet<AutomationKey> = new Set<AutomationKey>(['slotsOnCast', 'concentration', 'deathSaves', 'conditionsOnRolls', 'effects']);
+
+export const AUTOMATION_GROUPS: ReadonlyArray<{ title: string; rules: ReadonlyArray<{ key: AutomationKey; label: string; note: string }> }> = [
+  { title: 'Dice', rules: [
+    { key: 'dice', label: 'Rolls', note: 'Where dice are rolled. At the table: players type the result.' },
+  ] },
+  { title: 'Bookkeeping', rules: [
+    { key: 'slotsOnCast', label: 'Spell slots on cast', note: 'Spends the slot when a spell is cast.' },
+    { key: 'ammoCharges', label: 'Ammunition and charges', note: 'Counts down arrows, wand charges and uses.' },
+    { key: 'effectClock', label: 'Durations and round clock', note: 'Ends timed effects by turns, rests and passed time.' },
+    { key: 'concentration', label: 'Concentration saves', note: 'Asks for the save when a concentrating caster takes damage.' },
+  ] },
+  { title: 'Combat', rules: [
+    { key: 'attackDamage', label: 'Attack and damage', note: 'Hit against AC, damage onto the target.' },
+    { key: 'damageDefenses', label: 'Damage resistances', note: 'Halves or ignores damage by type.' },
+    { key: 'conditionsOnRolls', label: 'Conditions on rolls', note: 'Advantage and disadvantage from conditions.' },
+    { key: 'deathSaves', label: 'Death saves', note: 'Prompts the roll at the start of the turn.' },
+    { key: 'opportunityAttacks', label: 'Opportunity attacks', note: 'Asks when a creature leaves reach without Disengage.' },
+    { key: 'reactions', label: 'Reactions', note: 'Asks when a trigger fits a reaction (Shield, Parry).' },
+  ] },
+  { title: 'Effects', rules: [
+    { key: 'effects', label: 'Effects on others', note: "A player's spell or feature on another creature." },
+  ] },
+];
+
+const allModes = (mode: AutomationMode, dice: AutomationDice): AutomationValues => ({
+  ...(Object.fromEntries(Object.keys(AUTOMATION_DEFAULTS).filter((k) => k !== 'dice').map((k) => [k, mode])) as Record<AutomationRule, AutomationMode>), dice,
+});
+
+/** What picking a preset saves, every setting at once. */
+export const AUTOMATION_PRESETS: Record<Exclude<AutomationPreset, 'custom'>, AutomationValues> = {
+  digital: allModes('auto', 'app'),
+  hybrid: {
+    dice: 'table',
+    slotsOnCast: 'auto', ammoCharges: 'auto', effectClock: 'auto',
+    attackDamage: 'suggest', damageDefenses: 'suggest', opportunityAttacks: 'suggest', reactions: 'suggest', concentration: 'suggest',
+    conditionsOnRolls: 'auto', deathSaves: 'auto',
+    effects: 'suggest',
+  },
+  table: allModes('manual', 'table'),
+};
+
+export const AUTOMATION_PRESET_OPTIONS = [['digital', 'Digital'], ['hybrid', 'Hybrid'], ['table', 'Table'], ['custom', 'Custom']] as const;
+
+export const AUTOMATION_PRESET_NOTES: Record<AutomationPreset, string> = {
+  digital: 'Digital: the app rolls the dice and applies every rule itself.',
+  hybrid: 'Hybrid: dice at the table, the app keeps slots, uses, durations and saves in step.',
+  table: 'Table: dice and every rule stay at the table, the app is only sheet and map.',
+  custom: 'Custom: your own mix of the rules below.',
+};
+
+/** A campaign's settings as stored: one left out has its default. */
+export const withAutomationDefaults = (stored?: CampaignAutomation | null): AutomationValues => ({ ...AUTOMATION_DEFAULTS, ...stored });
+
+/** The preset the values make: the first whose every setting matches, else Custom. */
+export function deriveAutomationPreset(values: AutomationValues): AutomationPreset {
+  const hit = (Object.keys(AUTOMATION_PRESETS) as Array<keyof typeof AUTOMATION_PRESETS>)
+    .find((p) => (Object.keys(AUTOMATION_PRESETS[p]) as AutomationKey[]).every((k) => AUTOMATION_PRESETS[p][k] === values[k]));
+  return hit ?? 'custom';
+}

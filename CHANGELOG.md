@@ -4,6 +4,11 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (Rules tab: automation presets and rule tiles)
+- The Automation card opens with a preset: Digital (every rule Auto, dice in the app), Hybrid (dice at the table, slots, ammunition and durations Auto, combat rules Suggest, conditions and death saves Auto) and Table (every rule By hand, dice at the table). A preset saves every setting at once; the preset shown is derived from the stored values, and any single change reads Custom. A campaign that never chose reads Custom with its old defaults unchanged.
+- The rules sit in groups (Dice, Bookkeeping, Combat, Effects) as tiles with a one-line note, the segments under the text and a "Coming" tag on rules nothing reads yet; 1, 2 or 3 columns by width.
+- `Campaign.automation` accepts `effectClock`, `damageDefenses`, `opportunityAttacks`, `reactions` and `effects` (auto, suggest, manual) and `dice` (app, table), all optional. Stored and shown only so far; no migration (the field is JSON).
+
 ### Added (effects at the table: the store and the round clock)
 - An effect that ends by itself or comes from another creature is a stored row (`ActiveEffect`), not part of a sheet: a whole-sheet save can neither drop it nor bring it back. A row is on a character (every token bound to it shows it) or on a token with no character, and carries a round clock, a concentration link, who applied it and where it came from. A character's own hand effects (`activeEffects` on the sheet) are unchanged and still work without a campaign.
 - `effect.apply`, `effect.end`, `effect.accept` and `effects.request_state`. The GM applies any effect to anyone, hidden ones included. A player applies only from a character of their own, to what the server sends them (not a hidden token, not an obscured token they do not control), never hidden. On a creature they do not control the new campaign setting **Effects on others** (`automation.effects`, in Rules, Automation) decides: Automatic applies it, Suggest (the default) holds it for the GM to accept, By hand refuses it. The GM, whoever applied it, the owner of its source and the owner or controller of its target may end it.

@@ -24,6 +24,8 @@ export interface ChoiceSegmentsProps<T extends string> {
   options: readonly (readonly [T, string])[];
   onChange: (value: T) => void;
   disabled?: boolean;
+  /** Choices that cannot be picked, such as Custom, which is only what the other settings make. */
+  disabledValues?: readonly T[];
   /** Described by, such as a help line under the control. */
   describedBy?: string;
   /** Names the group for screen readers only, when the segments say it themselves. */
@@ -31,7 +33,7 @@ export interface ChoiceSegmentsProps<T extends string> {
   className?: string;
 }
 
-export default function ChoiceSegments<T extends string>({ label, value, options, onChange, disabled, describedBy, hideLabel, className }: ChoiceSegmentsProps<T>) {
+export default function ChoiceSegments<T extends string>({ label, value, options, onChange, disabled, disabledValues, describedBy, hideLabel, className }: ChoiceSegmentsProps<T>) {
   const labelId = useId();
   const group = useRef<HTMLDivElement>(null);
 
@@ -40,7 +42,8 @@ export default function ChoiceSegments<T extends string>({ label, value, options
     if (!step) return;
     e.preventDefault();
     const at = options.findIndex(([v]) => v === value);
-    const next = (at + step + options.length) % options.length;
+    let next = at;
+    do next = (next + step + options.length) % options.length; while (disabledValues?.includes(options[next][0]) && next !== at);
     onChange(options[next][0]);
     group.current?.querySelectorAll<HTMLElement>('[role="radio"]')[next]?.focus();
   };
@@ -67,7 +70,7 @@ export default function ChoiceSegments<T extends string>({ label, value, options
               role="radio"
               aria-checked={on}
               tabIndex={tabStop ? 0 : -1}
-              disabled={disabled}
+              disabled={disabled || disabledValues?.includes(v)}
               onClick={() => onChange(v)}
               className={cn(
                 'flex h-8 pointer-coarse:h-11 min-w-0 items-center justify-center rounded-lg px-3 text-sm whitespace-nowrap transition-[color,background-color,box-shadow]',
