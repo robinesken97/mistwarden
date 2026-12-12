@@ -18,6 +18,8 @@ function fakeSocket() {
     off: (event: string) => { handlers.delete(event); },
     emitDeathSaveRoll: vi.fn(),
     emitDeathSaveAccept: vi.fn(),
+    emitDeathSaveProposalsRequest: vi.fn(),
+    emitDeathSavePropose: vi.fn(),
   };
 }
 
@@ -49,23 +51,43 @@ describe('useDeathSaves', () => {
     const socket = fakeSocket();
     useGameStore.getState().setCombatState(combat('t1', 'c1'));
     const { result } = renderHook(() => useDeathSaves({ socket: socket as never, characterId: 'c1', data: down, mayRoll: true }));
+    // What is stored is asked for as it mounts (and on every join), so a proposal shows again after a reload.
+    expect(socket.emitDeathSaveProposalsRequest).toHaveBeenCalledWith({ characterId: 'c1' });
     result.current.roll!();
     result.current.rollByHand!(14);
     expect(socket.emitDeathSaveRoll.mock.calls).toEqual([[{ characterId: 'c1' }], [{ characterId: 'c1', result: 14 }]]);
 
     const proposal = { proposed: { successes: 0, failures: 2 }, reason: 'failure', applied: false, dead: false, stable: false };
-    act(() => socket.handlers.get('deathSave.result')!({ characterId: 'c1', d20: 6, byHand: false, mode: 'suggest', proposalId: 'p1', ...proposal } as never));
+    act(() => socket.handlers.get('deathSave.result')!({ characterId: 'c1', d20: 6, byHand: false, mode: 'suggest', ...proposal } as never));
+    act(() => socket.handlers.get('deathSave.proposals')!({ characterId: 'c1', proposals: [{ id: 'p1', characterId: 'c1', d20: 6, change: proposal, expiresAt: '' }] } as never));
     expect(result.current.pending?.text).toBe('Rolled 6: 1 failure. Apply it?');
     act(() => result.current.pending!.accept!());
     expect(socket.emitDeathSaveAccept).toHaveBeenCalledWith({ characterId: 'c1', proposalId: 'p1' });
+    act(() => socket.handlers.get('deathSave.proposals')!({ characterId: 'c1', proposals: [] } as never));
     expect(result.current.pending).toBeNull();
 
     act(() => socket.handlers.get('deathSave.result')!({ characterId: 'c1', d20: 1, byHand: true, mode: 'manual', ...proposal, reason: 'nat1' } as never));
     expect(result.current.pending).toEqual({ text: 'Rolled 1 by hand: mark 2 failures by hand' });
     act(() => socket.handlers.get('deathSave.result')!({ characterId: 'c1', d20: 20, byHand: false, mode: 'auto', ...proposal, reason: 'nat20', applied: true } as never));
     expect(result.current.pending).toEqual({ text: 'Rolled 20: back up with 1 hit point' });
-    act(() => socket.handlers.get('character.hp.updated')!({ characterId: 'c1', deathSave: { ...proposal, reason: 'damage', proposalId: 'p2' } } as never));
-    expect(result.current.pending?.text).toBe('Hit points changed: 1 failure. Apply it?');
+    act(() => socket.handlers.get('character.hp.updated')!({ characterId: 'c1', deathSave: { ...proposal, reason: 'critical', mode: 'manual' } } as never));
+    expect(result.current.pending?.text).toBe('Critical hit at 0 hit points: mark 2 failures by hand');
+    act(() => socket.handlers.get('deathSave.proposals')!({ characterId: 'c1', proposals: [{ id: 'p2', characterId: 'c1', change: { ...proposal, reason: 'damage' }, expiresAt: '' }] } as never));
+    expect(result.current.pending?.text).toBe('Hit at 0 hit points: 1 failure. Apply it?');
+    // Passed over here; it lapses on the server.
+    act(() => result.current.dismiss());
+    expect(result.current.pending?.text).toBe('Critical hit at 0 hit points: mark 2 failures by hand');
+  });
+
+  it('keeps the sheet\'s own proposal on the server at a joined table', () => {
+    const socket = fakeSocket();
+    const { result } = renderHook(() => useDeathSaves({ socket: socket as never, characterId: 'c1', data: down, mayRoll: true }));
+    const change = { proposed: { successes: 0, failures: 3 }, reason: 'critical', applied: false, dead: true, stable: false } as const;
+    act(() => result.current.proposeLocal(change, vi.fn()));
+    expect(socket.emitDeathSavePropose).toHaveBeenCalledWith({ characterId: 'c1', reason: 'critical' });
+    const alone = renderHook(() => useDeathSaves({ socket: null, characterId: 'c1', data: down, mayRoll: true }));
+    act(() => alone.result.current.proposeLocal(change, vi.fn()));
+    expect(alone.result.current.pending?.text).toBe('Critical hit at 0 hit points: 2 failures, dead. Apply it?');
   });
 
   it('offers no roll to someone who may not', () => {

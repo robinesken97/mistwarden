@@ -26,6 +26,8 @@ import CharacterSheetViewerModal from '../character/CharacterSheetViewerModal';
 import CharacterSheetEditorModal from '../character/CharacterSheetEditorModal';
 import GmCharacterOverviewModal from './GmCharacterOverviewModal';
 import Button from '@/components/ui/Button';
+import TogglePill from '@/components/ui/TogglePill';
+import { clearLastDamageCrit, useLastDamageWasCrit } from '@/utils/critDamage';
 import HpStepper, { HpBar } from '@/components/ui/HpField';
 import CharacterContextMenu from './CharacterContextMenu';
 import CharacterRollPicker from './CharacterRollPicker';
@@ -202,8 +204,8 @@ export default function CampaignRoster() {
     socket?.emitCharacterHpUpdate({ characterId, current });
   };
 
-  const handleHpDelta = (characterId: string, delta: number) => {
-    socket?.emitCharacterHpUpdate({ characterId, delta });
+  const handleHpDelta = (characterId: string, delta: number, critical = false) => {
+    socket?.emitCharacterHpUpdate({ characterId, delta, ...(critical && { critical }) });
   };
 
   /**
@@ -537,10 +539,41 @@ interface MemberCardProps {
   /** The viewer is a player, so may adjust their own characters' hit points; a spectator may not. */
   canAdjustOwn: boolean;
   characterHpCache: Record<string, CharacterHpInfo>;
-  onHpDelta: (characterId: string, delta: number) => void;
+  /** `critical`: a critical hit, two death save failures at 0 hit points (5E). */
+  onHpDelta: (characterId: string, delta: number, critical?: boolean) => void;
   onHpSet: (characterId: string, current: number) => void;
   /** Has at least one live connection to this campaign right now. */
   isOnline: boolean;
+}
+
+/**
+ * The roster's hit point stepper; for a 5E character at 0, with a Crit pill
+ * beside it: −1 is then a critical hit, two death save failures. Pre-set
+ * when the newest damage roll followed a natural 20 (utils/critDamage.ts).
+ */
+function RosterHp({ hp, label, downed, onSet, onStep }: {
+  hp: CharacterHpInfo;
+  label: string;
+  downed: boolean;
+  onSet: (value: number) => void;
+  onStep: (delta: -1 | 1, critical: boolean) => void;
+}) {
+  const lastCrit = useLastDamageWasCrit();
+  const [crit, setCrit] = useState(lastCrit);
+  useEffect(() => setCrit(lastCrit), [lastCrit]);
+  const step = (delta: -1 | 1) => {
+    const critical = downed && delta < 0 && crit;
+    onStep(delta, critical);
+    if (critical) clearLastDamageCrit();
+  };
+  const stepper = <HpStepper current={hp.current} max={hp.max} temp={hp.temp} label={label} onSet={onSet} onStep={step} className={downed ? 'min-w-0 flex-1' : undefined} />;
+  if (!downed) return stepper;
+  return (
+    <div className="flex items-center gap-u4">
+      {stepper}
+      <TogglePill on={crit} onToggle={() => setCrit((on) => !on)} title="−1 as a critical hit: two death save failures" data-crit-pill>Crit</TogglePill>
+    </div>
+  );
 }
 
 function MemberCard({ member, getRoleIcon, onCharacterClick, onCharacterMenu, coarsePointer, isGM, currentUserId, canAdjustOwn, characterHpCache, onHpDelta, onHpSet, isOnline }: MemberCardProps) {
@@ -632,13 +665,13 @@ function MemberCard({ member, getRoleIcon, onCharacterClick, onCharacterMenu, co
                   <HpBar hp={hp} fill={barColor} className="h-1.5" />
                   {/* HP: −1, the hit points to type over, +1, in one frame. */}
                   {canAdjust && (
-                    <HpStepper
-                      current={hp.current}
-                      max={hp.max}
-                      temp={hp.temp}
+                    <RosterHp
+                      hp={hp}
                       label={character.name}
+                      // A 5E character at 0: a hit can be a critical one.
+                      downed={hp.current === 0 && character.gameSystem === 'FIFTH_EDITION'}
                       onSet={(value) => onHpSet(character.id, value)}
-                      onStep={(delta) => onHpDelta(character.id, delta)}
+                      onStep={(delta, critical) => onHpDelta(character.id, delta, critical)}
                     />
                   )}
                   {/* Read-only HP display for spectators/others who can't adjust */}

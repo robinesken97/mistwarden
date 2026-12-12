@@ -9,11 +9,11 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import type { Character, CampaignMembership } from '@/types';
 import CharacterSheetViewerModal from '../CharacterSheetViewerModal';
 
-const h = vi.hoisted(() => ({ rollDice: vi.fn(), emitHitDiceSpend: vi.fn(), updateCharacter: vi.fn() }));
+const h = vi.hoisted(() => ({ rollDice: vi.fn(), emitHitDiceSpend: vi.fn(), emitDeathSaveProposalsRequest: vi.fn(), updateCharacter: vi.fn() }));
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: () => undefined }) }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'owner', platformRole: 'USER' } }) }));
 vi.mock('@/contexts/WebSocketContext', () => ({
-  useOptionalWebSocket: () => ({ socket: { rollDice: h.rollDice, emitHitDiceSpend: h.emitHitDiceSpend, on: vi.fn(), off: vi.fn() } }),
+  useOptionalWebSocket: () => ({ socket: { rollDice: h.rollDice, emitHitDiceSpend: h.emitHitDiceSpend, emitDeathSaveProposalsRequest: h.emitDeathSaveProposalsRequest, on: vi.fn(), off: vi.fn() } }),
 }));
 vi.mock('@/services/api', () => {
   const api = { getUser: vi.fn().mockResolvedValue({ user: { displayName: 'Owner' } }), updateCharacter: h.updateCharacter, getCharacter: vi.fn() };

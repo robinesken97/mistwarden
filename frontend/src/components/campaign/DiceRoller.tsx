@@ -17,6 +17,7 @@ import { adjustInspiration, inspirationCount, inspirationRerollFields, inspirati
 import { rollDice as rollExpression } from '@/utils/dice-parser';
 import { diceExpressionProblem } from '@/utils/diceExpression';
 import { CampaignStatus } from '@/types';
+import { noteRoll } from '@/utils/critDamage';
 import DiceResult from './DiceResult';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import Modal from '@/components/ui/Modal';
@@ -307,6 +308,7 @@ export default function DiceRoller() {
       // Someone else's secret roll is not mine to see. The server does not send
       // them, so reaching this is already wrong; drop it rather than draw it.
       if (!mayDisplayRoll(data, user?.id, viewerIsGm())) return;
+      noteRoll(data);
       liveDuringRead.current?.add(rollKey(data));
 
       // Newest first in state; the list renders oldest-first, chat style.

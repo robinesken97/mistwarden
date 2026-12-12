@@ -6,7 +6,8 @@
  * are changes (a delta), applied by the sheet to what is stored now.
  */
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { clearLastDamageCrit, useLastDamageWasCrit } from '@/utils/critDamage';
 import { Minus, Plus } from 'lucide-react';
 import { FIFTH_EDITION_CONDITIONS } from '@/utils/conditions';
 import { cn } from '@/utils/cn';
@@ -19,8 +20,16 @@ export const wholeNumber = (text: string): number | null => (/^\s*\d{1,6}\s*$/.t
 
 const STEP = 'grid size-9 shrink-0 place-items-center rounded-[10px] border border-ink/20 bg-surface-light text-ink hover:bg-ink/10 pointer-coarse:size-11 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-(--sheet-accent)';
 
-/** Damage, Heal and Temp on an amount, and the maximum; opened from the hit point tile. */
-export function HitPointPanel({ max, live, onClose }: { max: number; live: SheetLive; onClose: () => void }) {
+/**
+ * Damage, Heal and Temp on an amount, and the maximum; opened from the hit
+ * point tile. At 0 hit points a Crit pill marks the damage as a critical hit
+ * (two death save failures), pre-set when the newest damage roll at the
+ * table followed a natural 20 (utils/critDamage.ts).
+ */
+export function HitPointPanel({ max, current, live, onClose }: { max: number; /** Current hit points. */ current: number; live: SheetLive; onClose: () => void }) {
+  const lastCrit = useLastDamageWasCrit();
+  const [crit, setCrit] = useState(lastCrit);
+  useEffect(() => setCrit(lastCrit), [lastCrit]);
   const [amount, setAmount] = useState('');
   const [maximum, setMaximum] = useState(String(max));
   const [problem, setProblem] = useState<string | null>(null);
@@ -28,7 +37,9 @@ export function HitPointPanel({ max, live, onClose }: { max: number; live: Sheet
     const n = wholeNumber(amount);
     if (n === null || n < 1) { setProblem('Enter a whole number, 1 or more.'); return; }
     setProblem(null);
-    live.hitPoints(kind, n);
+    const critical = kind === 'damage' && current === 0 && crit;
+    live.hitPoints(kind, n, critical);
+    if (critical) clearLastDamageCrit();
     setAmount('');
   };
   const setMax = () => {
@@ -46,6 +57,10 @@ export function HitPointPanel({ max, live, onClose }: { max: number; live: Sheet
         <input id="hp-amount" value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="numeric" autoComplete="off" autoFocus
           onKeyDown={(e) => { if (e.key === 'Enter') apply('damage'); }} className={cn(SHEET_FIELD, 'w-24')} />
         <button type="button" className={cn(SHEET_CHIP, 'min-h-9')} onClick={() => apply('damage')}><span className={CAP}>Damage</span></button>
+        {current === 0 && (
+          <button type="button" aria-pressed={crit} title="A critical hit at 0 hit points is two death save failures" data-crit-pill
+            className={cn(SHEET_PILL, 'min-h-9', crit ? SHEET_PILL_ON : SHEET_PILL_OFF)} onClick={() => setCrit((on) => !on)}><span className={CAP}>Crit</span></button>
+        )}
         <button type="button" className={cn(SHEET_CHIP, 'min-h-9')} onClick={() => apply('heal')}><span className={CAP}>Heal</span></button>
         <button type="button" className={cn(SHEET_CHIP, 'min-h-9')} onClick={() => apply('temp')}><span className={CAP}>Temp</span></button>
       </div>
@@ -138,7 +153,12 @@ export function XpAward({ live, onClose }: { live: SheetLive; onClose: () => voi
  * save only offers to end the concentration, unless the campaign's rule is
  * auto, which has already ended it. Added for Mistwarden on 2026-12-11.
  */
-export function ConcentrationHint({ check, live, holding }: { check: ConcentrationCheck; live: SheetLive; /** The sheet still concentrates (a failed save has not ended it). */ holding: boolean }) {
+export function ConcentrationHint({ check, live, holding }: {
+  check: ConcentrationCheck;
+  live: Pick<SheetLive, 'concentrationMode' | 'rollConSave' | 'endConcentration' | 'dismissConcentrationCheck'>;
+  /** The sheet still concentrates (a failed save has not ended it). */
+  holding: boolean;
+}) {
   const { result } = check;
   return (
     <div role="status" data-concentration-hint className="@container flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-(--sheet-accent)/40 bg-surface-light px-3.5 py-3 text-sm text-ink shadow-lg">

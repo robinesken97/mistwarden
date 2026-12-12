@@ -9,16 +9,19 @@
  *   again, since the order is asked for on every join (useInitiativeSync).
  * - `roll` has the server roll the d20 (logged as any roll), `rollByHand`
  *   sends one rolled at the table; both through `deathSave.roll`.
- * - `pending` is the last outcome said back: a proposal to accept (suggest),
- *   what to mark by hand (manual), or what was applied (auto). A proposal is
- *   accepted through `deathSave.accept`, or, for one the sheet's own hit point
- *   change made, by `acceptLocal`.
+ * - `pending` is an open proposal to accept (suggest), else the last outcome
+ *   said back: what to mark by hand (manual), or what was applied (auto).
+ *   Proposals are the server's (`deathSave.proposals`, to the owner and the
+ *   GM only), asked for on every join, so they show again after a reload or a
+ *   restart; one is accepted through `deathSave.accept`. The sheet's own hit
+ *   point change proposes through `deathSave.propose` at a joined table, and
+ *   only on the page without one.
  */
 
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import type socketClient from '@/services/socket';
 import { useCombatState } from '@/stores/gameStore';
-import type { CharacterHpUpdatedBroadcast, DeathSaveResultEvent } from '@/types';
+import type { CharacterHpUpdatedBroadcast, DeathSaveProposalsEvent, DeathSaveResultEvent } from '@/types';
 import { makesDeathSave, type DeathSaveChange, type DeathSaves } from '@/utils/rules/hitPoints';
 
 export interface DeathSavePending {
@@ -37,8 +40,8 @@ export interface DeathSaveTurn {
   rollByHand?: (d20: number) => void;
   pending: DeathSavePending | null;
   dismiss: () => void;
-  /** A proposal the sheet's own hit point change made (suggest), accepted with `apply`. */
-  proposeLocal: (change: DeathSaveChange, apply: () => void) => void;
+  /** A proposal the sheet's own hit point change made (suggest), accepted with `apply`; with `manual`, only said, to mark by hand. */
+  proposeLocal: (change: DeathSaveChange, apply: () => void, manual?: boolean) => void;
 }
 
 /** What the outcome does to the counters, said: "1 failure", "2 failures", "1 success", "back up with 1 hit point", "counters reset". */
@@ -56,6 +59,10 @@ export function outcomeText(change: Pick<DeathSaveChange, 'reason' | 'dead' | 's
   return `${what}${change.dead ? ', dead' : change.stable ? ', stable' : ''}`;
 }
 
+/** What a hit point change at 0 was: "Critical hit at 0 hit points", "Hit at 0 hit points", "Healed from 0". */
+const hpCause = (reason: DeathSaveChange['reason']) =>
+  reason === 'critical' ? 'Critical hit at 0 hit points' : reason === 'healed' ? 'Healed from 0' : 'Hit at 0 hit points';
+
 export function useDeathSaves({ socket, characterId, data, mayRoll }: {
   socket?: typeof socketClient | null;
   characterId: string;
@@ -64,41 +71,65 @@ export function useDeathSaves({ socket, characterId, data, mayRoll }: {
   mayRoll: boolean;
 }): DeathSaveTurn {
   const combat = useCombatState();
-  const [pending, setPending] = useState<DeathSavePending | null>(null);
+  const [report, setPending] = useState<DeathSavePending | null>(null);
+  const [proposals, setProposals] = useState<DeathSaveProposalsEvent['proposals']>([]);
+  // Proposals passed over here; they lapse on the server on their own.
+  const [dismissed, setDismissed] = useState<ReadonlySet<string>>(new Set());
   const acting = combat.active ? combat.combatants.find((c) => c.tokenId === combat.currentTokenId) : undefined;
   // Once made this turn (the server marks it in the order), not offered again until the turn moves.
   const due = !!acting && acting.characterId === characterId && !combat.deathSaveRolled && makesDeathSave(data?.hp, data?.deathSaves);
 
   useEffect(() => {
-    if (!socket) return;
-    const accept = (proposalId?: string) => (proposalId && mayRoll ? () => { setPending(null); socket.emitDeathSaveAccept({ characterId, proposalId }); } : undefined);
+    if (!socket || !characterId) return;
     const onResult = (result: DeathSaveResultEvent) => {
       if (result.characterId !== characterId) return;
       const rolled = `Rolled ${result.d20}${result.byHand ? ' by hand' : ''}`;
+      // Suggest's proposal comes as `deathSave.proposals`.
       if (result.mode === 'auto') setPending({ text: `${rolled}: ${outcomeText(result)}` });
-      else if (result.mode === 'suggest') setPending({ text: `${rolled}: ${outcomeText(result)}. Apply it?`, accept: accept(result.proposalId) });
-      else setPending({ text: `${rolled}: mark ${outcomeText(result)} by hand` });
+      else if (result.mode === 'manual') setPending({ text: `${rolled}: mark ${outcomeText(result)} by hand` });
     };
     const onHp = (update: CharacterHpUpdatedBroadcast) => {
       if (update.characterId !== characterId || !update.deathSave || update.deathSave.d20 !== undefined) return;
-      if (!update.deathSave.applied) setPending({ text: `Hit points changed: ${outcomeText(update.deathSave)}. Apply it?`, accept: accept(update.deathSave.proposalId) });
+      if (update.deathSave.mode === 'manual') setPending({ text: `${hpCause(update.deathSave.reason)}: mark ${outcomeText(update.deathSave)} by hand` });
     };
+    const onProposals = (event: DeathSaveProposalsEvent) => { if (event.characterId === characterId) setProposals(event.proposals); };
+    // Asked for on every join: what is stored is what shows, after a reload or a restart too.
+    const ask = () => { if (mayRoll) socket.emitDeathSaveProposalsRequest({ characterId }); };
     socket.on('deathSave.result', onResult);
     socket.on('character.hp.updated', onHp);
-    return () => { socket.off('deathSave.result', onResult); socket.off('character.hp.updated', onHp); };
+    socket.on('deathSave.proposals', onProposals);
+    socket.on('authenticated', ask);
+    ask();
+    return () => {
+      socket.off('deathSave.result', onResult); socket.off('character.hp.updated', onHp);
+      socket.off('deathSave.proposals', onProposals); socket.off('authenticated', ask);
+    };
   }, [socket, characterId, mayRoll]);
 
-  const proposeLocal = useCallback((change: DeathSaveChange, apply: () => void) => {
-    setPending({ text: `Hit points changed: ${outcomeText(change)}. Apply it?`, accept: () => { setPending(null); apply(); } });
-  }, []);
-
   const can = mayRoll && !!socket;
+  const proposeLocal = useCallback((change: DeathSaveChange, apply: () => void, manual = false) => {
+    if (manual) { setPending({ text: `${hpCause(change.reason)}: mark ${outcomeText(change)} by hand` }); return; }
+    // At a joined table the server keeps it, as it keeps its own; without one it lives on this page.
+    if (can && (change.reason === 'damage' || change.reason === 'critical' || change.reason === 'healed')) {
+      socket!.emitDeathSavePropose({ characterId, reason: change.reason });
+      return;
+    }
+    setPending({ text: `${hpCause(change.reason)}: ${outcomeText(change)}. Apply it?`, accept: () => { setPending(null); apply(); } });
+  }, [can, socket, characterId]);
+
+  const open = proposals.find((p) => !dismissed.has(p.id));
+  const pending: DeathSavePending | null = open
+    ? {
+      text: `${open.d20 !== undefined ? `Rolled ${open.d20}` : hpCause(open.change.reason)}: ${outcomeText(open.change)}. Apply it?`,
+      accept: can ? () => socket!.emitDeathSaveAccept({ characterId, proposalId: open.id }) : undefined,
+    }
+    : report;
   return {
     due,
     roll: can ? () => { setPending(null); socket!.emitDeathSaveRoll({ characterId }); } : undefined,
     rollByHand: can ? (d20) => { setPending(null); socket!.emitDeathSaveRoll({ characterId, result: d20 }); } : undefined,
     pending,
-    dismiss: () => setPending(null),
+    dismiss: () => { if (open) setDismissed((was) => new Set(was).add(open.id)); else setPending(null); },
     proposeLocal,
   };
 }

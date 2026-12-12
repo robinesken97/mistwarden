@@ -77,6 +77,13 @@ export function endConcentration(sheet: Sheet): { sheet: Sheet; dropped: FifthEd
   return { sheet: out, dropped };
 }
 
+/** The sheet with the oldest concentration save owed taken off (rolled or dismissed); as it was when none is owed. */
+export function dropConcentrationSave(sheet: Sheet): Sheet {
+  const held = sheet.concentration;
+  if (!held?.pendingSaves?.length) return sheet;
+  return { ...sheet, concentration: { ...held, pendingSaves: held.pendingSaves.slice(1) } };
+}
+
 /** The sheet concentrating on the spell, and the concentration it dropped for it (or null). */
 export function startConcentration(sheet: Sheet, spell: FifthEditionConcentration): { sheet: Sheet; dropped: FifthEditionConcentration | null } {
   const ended = endConcentration(sheet);

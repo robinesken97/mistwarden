@@ -32,8 +32,43 @@ export function setDeathSaveNoticeSlot(element: HTMLElement | null) {
   for (const listener of slotListeners) listener();
 }
 
-function usePanelSlot(): HTMLElement | null {
-  return useSyncExternalStore((listener) => { slotListeners.add(listener); return () => { slotListeners.delete(listener); }; }, () => panelSlot);
+// ── Otherwise the table's notices stack in one place over the map (TableNoticeHost), so two never cover each other ──
+
+let floatSlot: HTMLElement | null = null;
+const setFloatSlot = (element: HTMLElement | null) => {
+  if (floatSlot === element) return;
+  floatSlot = element;
+  for (const listener of slotListeners) listener();
+};
+
+/** Where a table notice goes now: the open dock panel's slot, else the stack over the map. */
+export function useNoticeSlot(): HTMLElement | null {
+  return useSyncExternalStore((listener) => { slotListeners.add(listener); return () => { slotListeners.delete(listener); }; }, () => panelSlot ?? floatSlot);
+}
+
+/** A notice in its slot, in the character's accent colour; `null` until the page has a slot. */
+export function TableNotice({ themeColor, children, ...data }: { themeColor?: string; children: React.ReactNode } & { [key: `data-${string}`]: boolean | undefined }) {
+  const slot = useNoticeSlot();
+  if (!slot) return null;
+  return createPortal(<div className={slot === panelSlot ? 'px-3 pt-3' : undefined} style={sheetAccentVariables(themeColor)} {...data}>{children}</div>, slot);
+}
+
+/**
+ * The stack the table's notices (a death save, a concentration save) go in
+ * while no dock panel is open: on the body, as the compact layout's panels
+ * are (compact/BottomSheet.tsx), mounted after an open panel, so it is in
+ * front of it; a dialog opened later is in front of it. Compact: under the
+ * header, clear of the bottom bar. Wide: at the foot of the map, clear of the
+ * panel, its chat field and the toasts at the top right. Mounted once.
+ */
+export function TableNoticeHost() {
+  return (
+    <FloatingLayer>
+      <div className="pointer-events-none fixed inset-x-0 top-[calc(3.5rem+env(safe-area-inset-top))] z-50 flex justify-center px-3 min-[1024px]:top-auto min-[1024px]:bottom-[max(1rem,env(safe-area-inset-bottom))] min-[1024px]:justify-end min-[1024px]:pr-[4.75rem]">
+        <div ref={setFloatSlot} className="pointer-events-auto flex w-full max-w-[48rem] flex-col gap-2 empty:hidden min-[1024px]:max-w-[min(48rem,calc(100vw-36rem))]" />
+      </div>
+    </FloatingLayer>
+  );
 }
 
 export function DeathSaveTurnNotice({ userId, mine }: { userId: string; /** Ids of this user's characters in the campaign. */ mine: ReadonlySet<string> }) {
@@ -60,28 +95,11 @@ export function DeathSaveTurnNotice({ userId, mine }: { userId: string; /** Ids 
   const deathSaves = useDeathSaves({ socket, characterId: shown?.id ?? '', data, mayRoll: !!shown });
   // A sheet of the character open at the table says it in its own notice bar.
   const onASheet = useDeathSavesOnASheet(shown?.id);
-  const slot = usePanelSlot();
   if (!shown || onASheet || !(deathSaves.due || deathSaves.pending)) return null;
   // An open panel on a phone or a tablet covers the screen: the prompt goes in it, above its content, so it hides nothing.
-  if (slot) {
-    return createPortal(
-      <div data-death-save-notice className="px-3 pt-3" style={sheetAccentVariables(data?.themeColor)}>
-        <DeathSaveHint name={shown.name} deathSave={deathSaves} />
-      </div>,
-      slot,
-    );
-  }
-  // On the body, as the compact layout's panels are (compact/BottomSheet.tsx): mounted after an open panel, so it is in front of it;
-  // a dialog opened later is in front of it.
   return (
-    <FloatingLayer>
-    // Compact: under the header, clear of the bottom bar. Wide: at the foot of the map, clear of the panel, its chat field and the toasts at the top right.
-    <div data-death-save-notice className="pointer-events-none fixed inset-x-0 top-[calc(3.5rem+env(safe-area-inset-top))] z-50 flex justify-center px-3 min-[1024px]:top-auto min-[1024px]:bottom-[max(1rem,env(safe-area-inset-bottom))] min-[1024px]:justify-end min-[1024px]:pr-[4.75rem]"
-      style={sheetAccentVariables(data?.themeColor)}>
-      <div className="pointer-events-auto w-full max-w-[48rem] min-[1024px]:max-w-[min(48rem,calc(100vw-36rem))]">
-        <DeathSaveHint name={shown.name} deathSave={deathSaves} />
-      </div>
-    </div>
-    </FloatingLayer>
+    <TableNotice themeColor={data?.themeColor} data-death-save-notice>
+      <DeathSaveHint name={shown.name} deathSave={deathSaves} />
+    </TableNotice>
   );
 }

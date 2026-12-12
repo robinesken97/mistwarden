@@ -122,42 +122,121 @@ describe('a cast above its level rolls its damage into the line', () => {
   });
 });
 
-describe('damage while concentrating', () => {
-  const damage = async (opts: Parameters<typeof setup>[0], amount: number) => {
-    const s = setup({ data: sheet({ concentration: fly }), ...opts });
-    act(() => s.hook.result.current.sheetProps.live!.hitPoints('damage', amount));
+describe('a concentration save owed, read off the sheet (the server notes it, whoever dealt the damage)', () => {
+  const owing = (...pendingSaves: Array<{ dc: number; damage: number }>) => sheet({ concentration: { ...fly, pendingSaves } });
+  const live = (hook: ReturnType<typeof setup>['hook']) => hook.result.current.sheetProps.live!;
+  it('suggest shows the oldest with its DC and rolls only on the button, never breaking by itself', async () => {
+    const { hook, srv, rollTotal } = setup({ data: owing({ dc: 15, damage: 30 }, { dc: 10, damage: 4 }), total: 3 });
     await flush();
-    return s;
-  };
-  it('suggest posts the hint with the DC and rolls only on the button, never breaking by itself', async () => {
-    const { hook, srv, rollTotal } = await damage({ total: 3 }, 30);
-    expect(hook.result.current.sheetProps.live!.concentrationCheck).toEqual({ dc: 15, damage: 30, spell: 'Fly' });
+    expect(live(hook).concentrationCheck).toEqual({ dc: 15, damage: 30, spell: 'Fly' });
     expect(rollTotal).not.toHaveBeenCalled();
-    act(() => hook.result.current.sheetProps.live!.rollConSave!());
+    act(() => live(hook).rollConSave!());
     await flush();
     expect(rollTotal).toHaveBeenCalledWith('1d20+0', 'Constitution Save (Concentration)');
-    expect(hook.result.current.sheetProps.live!.concentrationCheck?.result).toEqual({ total: 3, passed: false });
-    expect(srv.data().concentration?.spell).toBe('Fly');
+    expect(srv.data().concentration).toEqual({ ...fly, pendingSaves: [{ dc: 10, damage: 4 }] });
+    // The next one owed shows; the result of the one rolled was said.
+    expect(live(hook).concentrationCheck).toEqual({ dc: 10, damage: 4, spell: 'Fly' });
   });
-  it('uses DC 10 for small damage', async () => {
-    expect((await damage({}, 8)).hook.result.current.sheetProps.live!.concentrationCheck?.dc).toBe(10);
-  });
-  it('auto rolls at once and ends the concentration on a failure, keeping it on a pass', async () => {
-    const failed = await damage({ total: 4, campaign: { automation: { concentration: 'auto' } } }, 20);
-    expect(failed.srv.data().concentration).toBeNull();
-    expect(failed.hook.result.current.sheetProps.live!.concentrationCheck?.result).toEqual({ total: 4, passed: false });
-    expect(failed.logLine).toHaveBeenCalledWith('ends concentration on Fly');
-    const held = await damage({ total: 18, campaign: { automation: { concentration: 'auto' } } }, 20);
-    expect(held.srv.data().concentration?.spell).toBe('Fly');
-    expect(held.hook.result.current.sheetProps.live!.concentrationCheck?.result?.passed).toBe(true);
-  });
-  it('manual posts nothing, and neither does damage without concentration or healing', async () => {
-    expect((await damage({ campaign: { automation: { concentration: 'manual' } } }, 30)).hook.result.current.sheetProps.live!.concentrationCheck).toBeNull();
-    const none = setup();
-    act(() => none.hook.result.current.sheetProps.live!.hitPoints('damage', 30));
-    act(() => none.hook.result.current.sheetProps.live!.hitPoints('heal', 3));
+  it('shows the result once none is owed, and manual prompts too', async () => {
+    const { hook } = setup({ data: owing({ dc: 10, damage: 8 }), total: 3, campaign: { automation: { concentration: 'manual' } } });
     await flush();
-    expect(none.hook.result.current.sheetProps.live!.concentrationCheck).toBeNull();
+    expect(live(hook).concentrationCheck).toEqual({ dc: 10, damage: 8, spell: 'Fly' });
+    act(() => live(hook).rollConSave!());
+    await flush();
+    expect(live(hook).concentrationCheck).toEqual({ dc: 10, damage: 8, spell: 'Fly', result: { total: 3, passed: false } });
+  });
+  it('auto rolls at once on the owner\'s page and ends the concentration on a failure, keeping it on a pass', async () => {
+    const failed = setup({ data: owing({ dc: 10, damage: 20 }), total: 4, campaign: { automation: { concentration: 'auto' } } });
+    await flush();
+    expect(failed.rollTotal).toHaveBeenCalledTimes(1);
+    expect(failed.srv.data().concentration).toBeNull();
+    expect(live(failed.hook).concentrationCheck).toEqual({ dc: 10, damage: 20, spell: 'Fly', result: { total: 4, passed: false } });
+    expect(failed.logLine).toHaveBeenCalledWith('ends concentration on Fly');
+    const held = setup({ data: owing({ dc: 10, damage: 20 }), total: 18, campaign: { automation: { concentration: 'auto' } } });
+    await flush();
+    expect(held.srv.data().concentration).toEqual({ ...fly, pendingSaves: [] });
+    expect(live(held.hook).concentrationCheck?.result?.passed).toBe(true);
+  });
+  it('auto leaves the roll to the owner: a GM who can roll for the character rolls nothing, the prompt shows', async () => {
+    const { hook, srv, rollTotal } = setup({ data: owing({ dc: 10, damage: 14 }), notOwner: true, campaign: { automation: { concentration: 'auto' } } });
+    await flush();
+    expect(rollTotal).not.toHaveBeenCalled();
+    expect(live(hook).concentrationCheck).toEqual({ dc: 10, damage: 14, spell: 'Fly' });
+    expect(live(hook).rollConSave).toBeDefined();
+    expect(srv.data().concentration?.pendingSaves).toHaveLength(1);
+  });
+  it('offers no roll where the page cannot roll, and Dismiss takes the save off unrolled', async () => {
+    const { hook, srv } = setup({ data: owing({ dc: 10, damage: 14 }), noRoll: true });
+    await flush();
+    expect(live(hook).rollConSave).toBeUndefined();
+    act(() => live(hook).dismissConcentrationCheck());
+    await flush();
+    expect(srv.data().concentration).toEqual({ ...fly, pendingSaves: [] });
+    expect(live(hook).concentrationCheck).toBeNull();
+  });
+  it('shows nothing with none owed', () => {
+    expect(live(setup({ data: sheet({ concentration: fly }) }).hook).concentrationCheck).toBeNull();
+    expect(live(setup().hook).concentrationCheck).toBeNull();
+  });
+  it('a lost roll leaves the save owed, and a cast\'s line says the dice alone', async () => {
+    const lost = setup({ data: owing({ dc: 10, damage: 14 }), rollFails: true, campaign: { automation: { concentration: 'auto' } } });
+    await flush();
+    expect(live(lost.hook).concentrationCheck).toEqual({ dc: 10, damage: 14, spell: 'Fly' });
+    expect(lost.srv.data().concentration?.pendingSaves).toHaveLength(1);
+    const cast = setup({ rollFails: true });
+    act(() => live(cast.hook).cast({ name: 'Fireball', spellLevel: 3, slotLevel: 3, ritual: false, spend: true, damage: { expression: '9d6', purpose: 'x' } }));
+    await flush();
+    expect(cast.logLine).toHaveBeenCalledWith('casts Fireball (3rd level) · 9d6');
+  });
+});
+
+describe('a concentration save owed at a joined table', () => {
+  function table(opts: { notOwner?: boolean; mode?: string } = {}) {
+    const handlers = new Map<string, (payload: never) => void>();
+    const socket = {
+      on: (event: string, handler: (payload: never) => void) => { handlers.set(event, handler); }, off: vi.fn(),
+      emitConcentrationRoll: vi.fn(), emitConcentrationDismiss: vi.fn(), emitDeathSaveProposalsRequest: vi.fn(),
+    };
+    const srv = server(sheet({ concentration: { ...fly, pendingSaves: [{ dc: 12, damage: 25 }] } }));
+    const hook = renderHook(() => {
+      const [held, setCharacter] = useState(() => character(srv.data()));
+      return useSheetActions({
+        character: held, setCharacter, canEdit: true, isGm: false, ownsCharacter: !opts.notOwner, socket: socket as never, rollTotal: vi.fn(),
+        campaign: { id: 'camp', automation: { concentration: opts.mode ?? 'suggest' } } as never,
+      });
+    });
+    return { hook, socket, handlers };
+  }
+  it('has the server roll it in the sheet\'s mode, and says the result it sends back', async () => {
+    const { hook, socket, handlers } = table();
+    await flush();
+    expect(socket.emitConcentrationRoll).not.toHaveBeenCalled();
+    act(() => hook.result.current.setRollMode('advantage'));
+    act(() => hook.result.current.sheetProps.live!.rollConSave!());
+    expect(socket.emitConcentrationRoll).toHaveBeenCalledWith({ characterId: 'c1', mode: 'advantage' });
+    act(() => hook.result.current.sheetProps.live!.dismissConcentrationCheck());
+    expect(socket.emitConcentrationDismiss).toHaveBeenCalledWith({ characterId: 'c1' });
+    act(() => handlers.get('concentration.result')!({ characterId: 'c1', spell: 'Fly', dc: 12, damage: 25, total: 15, passed: true, ended: false } as never));
+    expect(hook.result.current.sheetProps.live!.concentrationCheck).toEqual({ dc: 12, damage: 25, spell: 'Fly' });
+  });
+  it('auto asks the server once on the owner\'s page, and never on the GM\'s', async () => {
+    const owner = table({ mode: 'auto' });
+    await flush();
+    owner.hook.rerender();
+    expect(owner.socket.emitConcentrationRoll).toHaveBeenCalledTimes(1);
+    const gm = table({ mode: 'auto', notOwner: true });
+    await flush();
+    expect(gm.socket.emitConcentrationRoll).not.toHaveBeenCalled();
+  });
+});
+
+describe('hit points that fall at the table', () => {
+  it('no longer roll a concentration save on the client: the server notes it on the sheet', async () => {
+    const { hook, srv, rollTotal } = setup({ data: sheet({ concentration: fly }), campaign: { automation: { concentration: 'auto' } } });
+    act(() => hook.result.current.set((previous) => ({ ...previous, data: { ...srv.data(), hp: { maximum: 20, current: 6, temporary: 0 } } as never })));
+    await flush();
+    expect(rollTotal).not.toHaveBeenCalled();
+    expect(hook.result.current.sheetProps.live!.concentrationCheck).toBeNull();
   });
 });
 
@@ -209,83 +288,6 @@ describe('Arcane Recovery and effects', () => {
     act(() => hook.result.current.sheetProps.live!.endEffect(added[0].id));
     await flush();
     expect(srv.data().activeEffects).toEqual([]);
-  });
-});
-
-describe('hit points that fall while concentrating, from anywhere', () => {
-  const held = () => sheet({ concentration: fly, hp: { maximum: 20, current: 20, temporary: 0 } });
-  /** Another client's change arrives: the page reads the character again and sets it, as on `character.hp.updated`. */
-  const remote = (hook: ReturnType<typeof setup>['hook'], srv: ReturnType<typeof setup>['srv'], hp: NonNullable<FifthEditionCharacterData['hp']>) => {
-    act(() => hook.result.current.set((previous) => ({ ...previous, data: { ...srv.data(), hp } as never })));
-  };
-  it('suggest shows the hint for the GM roster, with the damage dealt, and rolls nothing by itself', async () => {
-    const { hook, srv, rollTotal } = setup({ data: held() });
-    remote(hook, srv, { maximum: 20, current: 6, temporary: 0 });
-    expect(hook.result.current.sheetProps.live!.concentrationCheck).toEqual({ dc: 10, damage: 14, spell: 'Fly' });
-    await flush();
-    expect(rollTotal).not.toHaveBeenCalled();
-  });
-  it('auto rolls once on the client that can roll for the character, the owner\'s, and ends the concentration on a failure', async () => {
-    const { hook, srv, rollTotal } = setup({ data: held(), total: 4, campaign: { automation: { concentration: 'auto' } } });
-    remote(hook, srv, { maximum: 20, current: 6, temporary: 0 });
-    await flush();
-    expect(rollTotal).toHaveBeenCalledTimes(1);
-    expect(rollTotal).toHaveBeenCalledWith('1d20+0', 'Constitution Save (Concentration)');
-    expect(srv.data().concentration).toBeNull();
-    expect(hook.result.current.sheetProps.live!.concentrationCheck?.result).toEqual({ total: 4, passed: false });
-  });
-  it('auto leaves the roll to the owner: a GM who can roll for the character rolls nothing, the hint shows', async () => {
-    const { hook, srv, rollTotal } = setup({ data: held(), notOwner: true, campaign: { automation: { concentration: 'auto' } } });
-    remote(hook, srv, { maximum: 20, current: 6, temporary: 0 });
-    await flush();
-    expect(rollTotal).not.toHaveBeenCalled();
-    expect(hook.result.current.sheetProps.live!.concentrationCheck).toEqual({ dc: 10, damage: 14, spell: 'Fly' });
-    expect(hook.result.current.sheetProps.live!.rollConSave).toBeDefined();
-    expect(srv.data().concentration?.spell).toBe('Fly');
-  });
-  it('auto rolls nothing on a client that cannot roll for the character (the GM\'s sheet): the hint shows, the owner\'s client rolls', async () => {
-    const { hook, srv } = setup({ data: held(), noRoll: true, campaign: { automation: { concentration: 'auto' } } });
-    remote(hook, srv, { maximum: 20, current: 6, temporary: 0 });
-    await flush();
-    expect(hook.result.current.sheetProps.live!.concentrationCheck).toEqual({ dc: 10, damage: 14, spell: 'Fly' });
-    expect(hook.result.current.sheetProps.live!.rollConSave).toBeUndefined();
-    expect(srv.data().concentration?.spell).toBe('Fly');
-  });
-  it('a lost roll does not stop the save or the cast: the hint stays and the line says the dice alone', async () => {
-    const lost = setup({ data: held(), rollFails: true, campaign: { automation: { concentration: 'auto' } } });
-    remote(lost.hook, lost.srv, { maximum: 20, current: 6, temporary: 0 });
-    await flush();
-    expect(lost.hook.result.current.sheetProps.live!.concentrationCheck?.result).toBeUndefined();
-    const cast = setup({ rollFails: true });
-    act(() => cast.hook.result.current.sheetProps.live!.cast({ name: 'Fireball', spellLevel: 3, slotLevel: 3, ritual: false, spend: true, damage: { expression: '9d6', purpose: 'x' } }));
-    await flush();
-    expect(cast.logLine).toHaveBeenCalledWith('casts Fireball (3rd level) · 9d6');
-  });
-  it('counts temporary hit points that absorbed it, so the DC follows the damage dealt', () => {
-    const { hook, srv } = setup({ data: sheet({ concentration: fly, hp: { maximum: 40, current: 30, temporary: 10 } }) });
-    remote(hook, srv, { maximum: 40, current: 30, temporary: 0 });
-    expect(hook.result.current.sheetProps.live!.concentrationCheck?.damage).toBe(10);
-    remote(hook, srv, { maximum: 40, current: 4, temporary: 0 });
-    expect(hook.result.current.sheetProps.live!.concentrationCheck).toEqual({ dc: 13, damage: 26, spell: 'Fly' });
-  });
-  it('shows nothing for healing, a lowered maximum, no concentration, or manual', () => {
-    const a = setup({ data: held() });
-    remote(a.hook, a.srv, { maximum: 20, current: 20, temporary: 5 });
-    remote(a.hook, a.srv, { maximum: 12, current: 12, temporary: 5 });
-    expect(a.hook.result.current.sheetProps.live!.concentrationCheck).toBeNull();
-    const b = setup();
-    remote(b.hook, b.srv, { maximum: 20, current: 1, temporary: 0 });
-    expect(b.hook.result.current.sheetProps.live!.concentrationCheck).toBeNull();
-    const c = setup({ data: held(), campaign: { automation: { concentration: 'manual' } } });
-    remote(c.hook, c.srv, { maximum: 20, current: 1, temporary: 0 });
-    expect(c.hook.result.current.sheetProps.live!.concentrationCheck).toBeNull();
-  });
-  it('shows one hint for its own damage, which auto then rolls for itself', async () => {
-    const { hook, rollTotal } = setup({ data: held(), total: 17, campaign: { automation: { concentration: 'auto' } } });
-    act(() => hook.result.current.sheetProps.live!.hitPoints('damage', 8));
-    await flush();
-    expect(rollTotal).toHaveBeenCalledTimes(1);
-    expect(hook.result.current.sheetProps.live!.concentrationCheck).toEqual({ dc: 10, damage: 8, spell: 'Fly', result: { total: 17, passed: true } });
   });
 });
 
