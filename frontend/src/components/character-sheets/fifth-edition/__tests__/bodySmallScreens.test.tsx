@@ -304,13 +304,13 @@ describe('the 5E sheet on a phone', () => {
     expect(classes(marks)).toEqual(expect.arrayContaining(['flex-wrap']));
   });
 
-  it('lists the coins five to a row, and an item row with its count as a second line on a phone', async () => {
+  it('lists the coins five to a row, and an item row with its count in a column of its own at every width', async () => {
     await viewOn();
     expect(classes(above(screen.getByText('PP'), ['grid']))).toContain('grid-cols-5');
-    const count = screen.getByText(/^×1/);
-    // A grey line under the name at every width, no column of its own.
-    expect(classes(count)).toEqual(expect.arrayContaining(['block', 'text-ink-secondary']));
-    expect(classes(count).some((c) => c.startsWith('@min-[30rem]:col-start'))).toBe(false);
-    followsItsContainer(count.parentElement!.parentElement!, '@min-[30rem]:grid-cols-[2.5rem_minmax(0,1fr)_1px_9.5rem_var(--chev)]');
+    const count = screen.getByText(/^×1/).closest('[data-item-qty]')!;
+    // The same columns on a phone as on a desktop: no width-dependent track list.
+    const row = count.parentElement!;
+    expect(classes(row)).toContain('grid-cols-[2.5rem_minmax(0,1fr)_2.25rem_1px_5.25rem_var(--chev)]');
+    expect(classes(row).some((c) => c.startsWith('@min-['))).toBe(false);
   });
 });

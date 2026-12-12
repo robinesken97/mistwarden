@@ -84,7 +84,7 @@ const SkillRow: React.FC<{ name: string; skill: Skill; onRoll?: (expression: str
         {name}
         {marked && <span className="sr-only">{skill.expertise ? ' (expertise)' : ' (proficient)'}</span>}
       </span>
-      <Box aria-hidden="true" className={`size-[13px] opacity-55 ${onRoll ? '' : 'invisible'}`} />
+      <Box aria-hidden="true" className={`size-[13px] text-ink-muted ${onRoll ? '' : 'invisible'}`} />
       <b className={`text-right font-semibold text-ink tabular-nums ${CAP}`}>{formatBonus(skill.bonus)}</b>
     </>
   );
