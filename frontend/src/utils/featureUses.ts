@@ -12,6 +12,7 @@ import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEditio
 import { collectSheetFeatures, readFeatureUses, type FeatureRecharge, type FeatureUses } from '@/utils/featureEntries';
 import { hitDiceMaximum } from '@/utils/hitDice';
 import { exhaustionLevel, poolAfterRest, poolMaximum, readFeaturePool } from '@/utils/rules/fifthEdition';
+import { baseFeatureName, formulaReadsAbility, formulaValue, mappingKeyParts, srdMappingByName } from '@/utils/rules/effects';
 import { endConcentration } from '@/utils/sheetMechanics';
 import { foretoldFeature } from '@/utils/foretold';
 import { vanishCreatedSlots } from '@/utils/featureBlocks';
@@ -28,27 +29,30 @@ const count = (text: string | undefined) => (text !== undefined && /^\d+$/.test(
 const inClass = (ctx: UsesContext, name: string) => ctx.className?.trim().toLowerCase() === name;
 
 /**
- * The SRD features with a fixed count, by name without its parenthesis. A
- * count the context cannot give is left unset rather than guessed.
+ * The SRD features with a count of uses, from the SRD mapping table
+ * (rules/effects/srdFeatures.ts), by name without its parenthesis. A count
+ * the context cannot give is left unset rather than guessed: one read from a
+ * class table column (Rage) only for that class, one that reads an ability
+ * (Bardic Inspiration) only with the Charisma modifier given.
  */
-const KNOWN: Record<string, { recharge: FeatureRecharge; max: (ctx: UsesContext) => number | undefined; distinct?: boolean }> = {
-  'second wind': { recharge: 'short', max: () => 1 },
-  'action surge': { recharge: 'short', max: () => 1 },
-  'channel divinity': { recharge: 'short', max: () => 1 },
-  'relentless endurance': { recharge: 'long', max: () => 1 },
-  'bardic inspiration': { recharge: 'long', max: (ctx) => (ctx.charismaModifier === undefined ? undefined : Math.max(1, ctx.charismaModifier)) },
-  rage: { recharge: 'long', max: (ctx) => (inClass(ctx, 'barbarian') ? count(ctx.columns?.Rages) : undefined) },
-  ki: { recharge: 'short', max: (ctx) => (inClass(ctx, 'monk') ? ctx.classLevel : undefined) },
-  // SRD 5.1 and 5.2, Warlock: each arcanum spell cast once, back on a long rest; "Mystic Arcanum (7th level)" is a tracker of its own, not the 6th's raised.
-  'mystic arcanum': { recharge: 'long', max: () => 1, distinct: true },
-};
+function knownUses(name: string) {
+  const hit = srdMappingByName(name);
+  return hit?.mapping.uses ? { ...hit.mapping.uses, owner: mappingKeyParts(hit.key).owner } : undefined;
+}
+
+/** The maximum a known feature's uses start at in this context, or undefined. */
+function knownMax(rule: NonNullable<ReturnType<typeof knownUses>>, ctx: UsesContext): number | undefined {
+  if (rule.column) return inClass(ctx, rule.owner) ? count(ctx.columns?.[rule.column]) : undefined;
+  if (formulaReadsAbility(rule.max) && ctx.charismaModifier === undefined) return undefined;
+  const sheet = { classes: ctx.className ? [{ name: ctx.className, level: ctx.classLevel }] : [], stats: { charisma: { modifier: ctx.charismaModifier } } };
+  return formulaValue(rule.max, sheet);
+}
 const WORDS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5 };
 
-/** "Channel Divinity (2/rest)" → "channel divinity". */
-export const baseFeatureName = (name: string) => name.replace(/\s*\([^)]*\)\s*$/, '').trim().toLowerCase();
+export { baseFeatureName };
 
 /** What one tracker stands for: the base name, or the whole name for a feature whose parenthesis names another one ("Mystic Arcanum (7th level)"). */
-const trackerKey = (name: string) => (KNOWN[baseFeatureName(name)]?.distinct ? name.trim().toLowerCase() : baseFeatureName(name));
+const trackerKey = (name: string) => (knownUses(name)?.distinct ? name.trim().toLowerCase() : baseFeatureName(name));
 
 /** The count a name's parenthesis gives: "(2/rest)", "(two uses)". */
 function namedCount(name: string): number | undefined {
@@ -60,8 +64,8 @@ function namedCount(name: string): number | undefined {
 
 /** The uses a known feature starts with, none spent; undefined for any other or a count the context lacks. */
 export function knownFeatureUses(name: string, ctx: UsesContext = {}): FeatureUses | undefined {
-  const rule = KNOWN[baseFeatureName(name)];
-  const max = rule && (namedCount(name) ?? rule.max(ctx));
+  const rule = knownUses(name);
+  const max = rule && (namedCount(name) ?? knownMax(rule, ctx));
   return rule && max && max > 0 ? { max, used: 0, recharge: rule.recharge } : undefined;
 }
 

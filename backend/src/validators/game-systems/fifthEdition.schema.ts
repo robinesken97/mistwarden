@@ -32,6 +32,8 @@ import {
   SPELL_SLOTS_MAX,
 } from './sheetLimits';
 import { sheetList } from './sheetLists';
+import { asOneValue, modifierSchema } from '../effects';
+import { MODIFIERS_PER_EFFECT_MAX } from '../../utils/rules/effects/model';
 import { MAX_BONUS_OVERRIDE, MIN_BONUS_OVERRIDE } from '../../utils/rules/fifthEdition';
 
 /**
@@ -295,6 +297,8 @@ const inventoryItemSchema = z.object({
   }).optional(),
   // Mistwarden (2026-12-12): a flat Armor Class bonus outside an armor row (a ring, a cloak).
   acBonus: manualBonusSchema.optional(),
+  // Mistwarden (2026-12-12): switches off what the item's SRD mapping does (rules/effects/srdFeatures.ts), say a Ring of Protection's +1.
+  effectsOff: z.literal(true).optional(),
 });
 
 /**
@@ -450,6 +454,8 @@ const activeEffectSchema = z.object({
   acBonus: manualBonusSchema.optional(),
   // Mistwarden (2026-12-12): the base Armor Class it sets without body armor (Mage Armor, 13).
   acBase: z.number().int().min(0).max(30).optional(),
+  // Mistwarden (2026-12-12): what it does in the effect model (rules/effects/model.ts), beside acBonus and acBase, which stay readable.
+  modifiers: z.array(asOneValue(modifierSchema)).max(MODIFIERS_PER_EFFECT_MAX).optional(),
 });
 
 /** One class and its level (Mistwarden, 2026-12-06). */

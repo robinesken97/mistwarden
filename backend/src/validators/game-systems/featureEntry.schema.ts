@@ -24,6 +24,7 @@ import {
   RIDER_DIE_SIDES,
   type RerollRollKind,
 } from '../../utils/rules/fifthEdition';
+import { featureEffectFields } from '../effects';
 
 /**
  * Accepts either shape.
@@ -125,5 +126,7 @@ export const fifthEditionFeatureEntrySchema = z.union([
     grant: featureGrantSchema.optional(),
     reroll: rerollRuleSchema.optional(),
     rider: damageRiderSchema.optional(),
+    // The effect core (Mistwarden, 2026-12-12): what the feature does to numbers and rolls, where it came from, and which blocks were edited by hand.
+    ...featureEffectFields,
   }),
 ]);

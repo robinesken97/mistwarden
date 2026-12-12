@@ -19,6 +19,10 @@
  * checked against the published text rather than written from memory.
  */
 
+// Evaluated at call time only: effects/ reads helpers from this module in turn.
+import { baseCandidates, sheetModifiers, statTerms, type SourcedModifier } from './effects/evaluate';
+import { srdMappingByName } from './effects/srdFeatures';
+
 // ---------------------------------------------------------------------------
 // Abilities
 // ---------------------------------------------------------------------------
@@ -474,11 +478,12 @@ export function fifthEditionSpellSaveDC(data: unknown): number {
 }
 
 /** The spell save DC with its terms. */
-export function fifthEditionSpellSaveDCBreakdown(data: unknown): Breakdown {
+export function fifthEditionSpellSaveDCBreakdown(data: unknown, mods: readonly SourcedModifier[] = sheetModifiers(data)): Breakdown {
   return breakdown([
     { label: 'Base', amount: SPELL_SAVE_DC_BASE },
     ...spellcastingTerms(data),
     { label: 'Other', amount: otherBonus(data, 'spellSaveDCOtherBonus') },
+    ...statTerms(['spellDC'], mods, data),
   ]);
 }
 
@@ -494,8 +499,8 @@ export function fifthEditionSpellAttackBonus(data: unknown): number {
 }
 
 /** The spell attack bonus with its terms. */
-export function fifthEditionSpellAttackBreakdown(data: unknown): Breakdown {
-  return breakdown([...spellcastingTerms(data), { label: 'Other', amount: otherBonus(data, 'spellAttackOtherBonus') }]);
+export function fifthEditionSpellAttackBreakdown(data: unknown, mods: readonly SourcedModifier[] = sheetModifiers(data)): Breakdown {
+  return breakdown([...spellcastingTerms(data), { label: 'Other', amount: otherBonus(data, 'spellAttackOtherBonus') }, ...statTerms(['spellAttack'], mods, data)]);
 }
 
 /** Proficiency and the spellcasting ability, named after the ability the sheet gives. */
@@ -718,6 +723,8 @@ export interface RollModeInput {
   exhaustionRule?: ExhaustionRule;
   /** For an attack against a prone creature: whether the attacker is within 5 feet. */
   within5ft?: boolean;
+  /** Reasons from effects (effects/evaluate.ts rollReasons), counted with the conditions'. */
+  extra?: readonly RollModeReason[];
 }
 
 export interface RollModeResult {
@@ -760,6 +767,8 @@ export function rollModeFor(input: RollModeInput): RollModeResult {
       reasons.push({ label, effect: effect.mode, ...(effect.conditional && { conditional: effect.conditional }) });
     }
   }
+
+  reasons.push(...(input.extra ?? []));
 
   const level = Math.max(exhaustionLevel(input.exhaustion), names.includes('exhausted') ? 1 : 0);
   let modifier = 0;
@@ -1007,9 +1016,15 @@ export function fifthEditionSkillBonus(data: unknown, skillKey: string): number 
   return fifthEditionSkillBreakdown(data, skillKey).total;
 }
 
-/** A skill's total with its terms. */
-export function fifthEditionSkillBreakdown(data: unknown, skillKey: string): Breakdown {
-  return otherOrStoredTotal(sheetEntry(data, 'skills', skillKey), derivedSkillTerms(data, skillKey));
+/**
+ * A skill's total with its terms. Effect terms (statTerms: the skill, checks
+ * with its ability, all checks) come after "Other", which is still worked
+ * out without them, so a stored sheet's total moves only by what its effects add.
+ */
+export function fifthEditionSkillBreakdown(data: unknown, skillKey: string, mods: readonly SourcedModifier[] = sheetModifiers(data)): Breakdown {
+  const ability = findSkill(skillKey)?.ability;
+  const extra = statTerms([`skill.${skillKey}`, ...(ability ? [`check.${ability}` as const] : []), 'check.all'], mods, data);
+  return withTerms(otherOrStoredTotal(sheetEntry(data, 'skills', skillKey), derivedSkillTerms(data, skillKey)), extra);
 }
 
 /** A saving throw's total, read the same way as a skill's. */
@@ -1017,10 +1032,15 @@ export function fifthEditionSaveBonus(data: unknown, ability: string): number {
   return fifthEditionSaveBreakdown(data, ability).total;
 }
 
-/** A saving throw's total with its terms. */
-export function fifthEditionSaveBreakdown(data: unknown, ability: string): Breakdown {
-  return otherOrStoredTotal(sheetEntry(data, 'savingThrows', ability), derivedSaveTerms(data, ability));
+/** A saving throw's total with its terms; effect terms (this save, all saves) after "Other", as for a skill. */
+export function fifthEditionSaveBreakdown(data: unknown, ability: string, mods: readonly SourcedModifier[] = sheetModifiers(data)): Breakdown {
+  const key = ability.slice(0, 3).toLowerCase() as AbilityKey;
+  const extra = statTerms(ABILITY_KEYS.includes(key) ? [`save.${key}`, 'save.all'] : ['save.all'], mods, data);
+  return withTerms(otherOrStoredTotal(sheetEntry(data, 'savingThrows', ability), derivedSaveTerms(data, ability)), extra);
 }
+
+/** A breakdown with more terms after its own; the same breakdown where there are none. */
+const withTerms = (b: Breakdown, extra: BreakdownTerm[]): Breakdown => (extra.length ? breakdown([...b.terms, ...extra]) : b);
 
 /** The derived terms plus the other bonus; a stored total from an older sheet shows as the difference. */
 function otherOrStoredTotal(entry: Record<string, unknown> | undefined, terms: BreakdownTerm[]): Breakdown {
@@ -1182,6 +1202,12 @@ function bestWorn(worn: WornArmor[], kind: 'body' | 'shield'): WornArmor | null 
     .reduce<WornArmor | null>((best, a) => (best === null || a.value > best.value ? a : best), null);
 }
 
+/** The body armor kind and whether a shield is in use, as the effect conditions read them (effects/evaluate.ts sheetTags). */
+export function fifthEditionWornArmor(data: unknown): { body: ArmorKind | null; shield: boolean } {
+  const worn = wornArmor(data);
+  return { body: bestWorn(worn, 'body')?.kind ?? null, shield: bestWorn(worn, 'shield') !== null };
+}
+
 /** Class names on the sheet: the class levels where it keeps them, else its class line. */
 function classNames(data: unknown): string[] {
   const sheet = recOf(data);
@@ -1189,6 +1215,9 @@ function classNames(data: unknown): string[] {
   const names = classes.length > 0 ? classes : typeof sheet.class === 'string' ? [sheet.class] : [];
   return names.map((n) => n.trim().toLowerCase());
 }
+
+/** Whether the sheet has a class, by name, at any level: a class level or the whole class line. */
+export const sheetHasClass = (data: unknown, className: string): boolean => classNames(data).includes(className.trim().toLowerCase());
 
 /** One class on the sheet with its level. */
 export interface ClassLevel {
@@ -1225,32 +1254,30 @@ function levelIn(data: unknown, className: string): number {
   return sheetClassLevels(data).filter((c) => c.name.toLowerCase() === className).reduce((total, c) => total + c.level, 0);
 }
 
-/** The active effects on the sheet, as records. */
-function effectsOf(data: unknown): Array<Record<string, unknown>> {
-  const effects = recOf(data).activeEffects;
-  return Array.isArray(effects) ? effects.map(recOf) : [];
-}
-
-const effectName = (effect: Record<string, unknown>): string => (typeof effect.name === 'string' && effect.name ? effect.name : 'Effect');
-
 /**
  * The Armor Class the sheet works out from what it holds, with its terms.
  *
  * SRD 5.1, "Armor and Shields": body armor gives its base AC, plus the
  * Dexterity modifier for light armor, the modifier up to +2 for medium and
  * none for heavy; a shield adds its value (2). Without armor, 10 plus
- * Dexterity. Unarmored Defense adds Constitution for a Barbarian and Wisdom
- * for a Monk (not with a shield), the higher where both apply. Active effects
- * with an `acBonus` add. An effect with an `acBase` sets the base without body
- * armor when it is higher (SRD 5.1, Mage Armor: "base AC becomes 13 + its
- * Dexterity modifier", target "isn't wearing armor"; a shield still adds). An
- * equipped item (attuned where it asks) with an `acBonus` adds, outside its
- * armor row.
+ * Dexterity. Without body armor, a base of its own from an effect (a `set`
+ * of the Armor Class, effects/evaluate.ts baseCandidates) is used where it
+ * beats that: Unarmored Defense (SRD 5.1, Barbarian: 10 + Dexterity +
+ * Constitution; Monk: + Wisdom, not with a shield), an active effect's
+ * `acBase` (SRD 5.1, Mage Armor: "base AC becomes 13 + its Dexterity
+ * modifier", target "isn't wearing armor"; a shield still adds). The bonuses
+ * then add, each a term named after its source (statTerms): an active
+ * effect's `acBonus`, an equipped item's own `acBonus` (attuned where it
+ * asks), an item's SRD mapping (Ring of Protection).
+ *
+ * Unarmored Defense is data in the SRD mapping table (effects/srdFeatures.class.ts),
+ * applied while the sheet has the class. `mods` defaults to the sheet's own
+ * modifiers (effects/evaluate.ts sheetModifiers).
  *
  * Not worked out, as the sheet holds no structured data for them: Draconic
  * Resilience, the Defense fighting style.
  */
-export function fifthEditionArmorClassBreakdown(data: unknown): Breakdown {
+export function fifthEditionArmorClassBreakdown(data: unknown, mods: readonly SourcedModifier[] = sheetModifiers(data)): Breakdown {
   const worn = wornArmor(data);
   const body = bestWorn(worn, 'body');
   const shield = bestWorn(worn, 'shield');
@@ -1261,29 +1288,15 @@ export function fifthEditionArmorClassBreakdown(data: unknown): Breakdown {
     if (body.kind === 'light') terms.push({ label: 'Dexterity', amount: dex });
     else if (body.kind === 'medium') terms.push({ label: dex > 2 ? 'Dexterity (max 2)' : 'Dexterity', amount: Math.min(2, dex) });
   } else {
-    const classes = classNames(data);
-    const options = [
-      { label: 'Unarmored Defense (Constitution)', amount: sheetAbilityModifier(data, 'constitution'), on: classes.includes('barbarian') },
-      { label: 'Unarmored Defense (Wisdom)', amount: sheetAbilityModifier(data, 'wisdom'), on: classes.includes('monk') && !shield },
-    ].filter((o) => o.on);
+    // The highest base wins, the usual one on a tie; a base without `ifHigher` is used whatever the usual one gives.
+    const candidates = baseCandidates('ac', mods, data);
+    const forced = candidates.filter((c) => !c.ifHigher).map((c) => c.terms);
     const standard: BreakdownTerm[] = [{ label: 'Base', amount: 10 }, { label: 'Dexterity', amount: dex }];
-    const best = options.reduce<(typeof options)[number] | null>((b, o) => (b === null || o.amount > b.amount ? o : b), null);
-    if (best && best.amount > 0) standard.push({ label: best.label, amount: best.amount });
-    // An effect with an `acBase` (Mage Armor: 13) is a base of its own, used when it beats the one above.
-    const bases = effectsOf(data).flatMap((e) => (typeof e.acBase === 'number' && Number.isFinite(e.acBase) ? [[{ label: effectName(e), amount: e.acBase }, { label: 'Dexterity', amount: dex }]] : []));
-    terms.push(...[standard, ...bases].reduce((top, candidate) => (sum(candidate) > sum(top) ? candidate : top)));
+    const options = forced.length ? forced : [standard, ...candidates.map((c) => c.terms)];
+    terms.push(...options.reduce((top, candidate) => (sum(candidate) > sum(top) ? candidate : top)));
   }
   if (shield) terms.push({ label: shield.name, amount: shield.value });
-  for (const e of effectsOf(data)) {
-    if (typeof e.acBonus === 'number' && e.acBonus !== 0) terms.push({ label: effectName(e), amount: e.acBonus });
-  }
-  // A ring or cloak with a flat bonus, outside the armor rows: in use when equipped, and attuned where it asks.
-  for (const raw of Array.isArray(recOf(data).inventory) ? (recOf(data).inventory as unknown[]) : []) {
-    const row = recOf(raw);
-    if (row.equipped && !(row.requiresAttunement && !row.attuned) && typeof row.acBonus === 'number' && row.acBonus !== 0) {
-      terms.push({ label: typeof row.name === 'string' && row.name.trim() ? row.name.trim() : 'Item', amount: row.acBonus });
-    }
-  }
+  terms.push(...statTerms(['ac'], mods, data));
   return breakdown(terms);
 }
 
@@ -1294,23 +1307,20 @@ export function fifthEditionArmorClassBreakdown(data: unknown): Breakdown {
  * (exhaustionSpeed: 2014 halves it at level 2 and makes it 0 at level 5, 2024
  * takes 5 feet a level). Without a rule, exhaustion is left out: the speed
  * stored, printed and edited is the character's own, and only the sheet
- * shown at the table applies the passing state. Null where the sheet keeps no base speed. Class
- * movement is a term: Fast Movement and Unarmored Movement (SRD 5.1, Barbarian and Monk). Not
- * worked out, as the sheet holds no structured data for them: conditions, spells.
+ * shown at the table applies the passing state. Null where the sheet keeps no base speed. Effect
+ * bonuses to the walking speed are terms before exhaustion (statTerms): Fast Movement and
+ * Unarmored Movement (SRD 5.1, Barbarian and Monk) are data in the SRD mapping table
+ * (effects/srdFeatures.class.ts). Not worked out, as the sheet holds no structured data for
+ * them: conditions, spells.
  */
-export function fifthEditionSpeedBreakdown(data: unknown, exhaustionRule?: ExhaustionRule): Breakdown | null {
+export function fifthEditionSpeedBreakdown(data: unknown, exhaustionRule?: ExhaustionRule, mods: readonly SourcedModifier[] = sheetModifiers(data)): Breakdown | null {
   const base = recOf(data).baseSpeed;
   if (typeof base !== 'number' || !Number.isFinite(base)) return null;
   const strength = recOf(recOf(recOf(data).stats).strength).score;
   const body = bestWorn(wornArmor(data), 'body');
   const short = !!body?.strengthReq && typeof strength === 'number' && strength < body.strengthReq;
-  const shield = bestWorn(wornArmor(data), 'shield');
   const terms: BreakdownTerm[] = [{ label: 'Base', amount: base }, ...(short && body ? [{ label: `${body.name} (Strength ${body.strengthReq})`, amount: -10 }] : [])];
-  // SRD 5.1, Barbarian, Fast Movement: +10 feet from 5th level "while you aren't wearing heavy armor".
-  if (levelIn(data, 'barbarian') >= 5 && body?.kind !== 'heavy') terms.push({ label: 'Fast Movement', amount: 10 });
-  // SRD 5.1, Monk, Unarmored Movement: from 2nd level "while you are not wearing armor or wielding a shield".
-  const monk = levelIn(data, 'monk');
-  if (monk >= 2 && !body && !shield) terms.push({ label: 'Unarmored Movement', amount: monk >= 18 ? 30 : monk >= 14 ? 25 : monk >= 10 ? 20 : monk >= 6 ? 15 : 10 });
+  terms.push(...statTerms(['speed.walk'], mods, data));
   const before = sum(terms);
   const level = exhaustionLevel(recOf(data).exhaustionLevel);
   const slowed = exhaustionRule ? exhaustionSpeed(Math.max(0, before), level, exhaustionRule) - Math.max(0, before) : 0;
@@ -1350,15 +1360,15 @@ function effectiveStat(mode: unknown, stored: unknown, computed: Breakdown | nul
 }
 
 /** The Armor Class as the sheet shows it: worked out, or the number typed. */
-export function fifthEditionArmorClass(data: unknown): EffectiveStat {
+export function fifthEditionArmorClass(data: unknown, mods: readonly SourcedModifier[] = sheetModifiers(data)): EffectiveStat {
   const sheet = recOf(data);
-  return effectiveStat(sheet.acMode, sheet.armorClass, fifthEditionArmorClassBreakdown(data), fifthEditionArmorDataMissing(data));
+  return effectiveStat(sheet.acMode, sheet.armorClass, fifthEditionArmorClassBreakdown(data, mods), fifthEditionArmorDataMissing(data));
 }
 
 /** The speed as the sheet shows it: worked out (with exhaustion by the campaign's rule, where one is given), or the number typed. */
-export function fifthEditionSpeed(data: unknown, exhaustionRule?: ExhaustionRule): EffectiveStat {
+export function fifthEditionSpeed(data: unknown, exhaustionRule?: ExhaustionRule, mods: readonly SourcedModifier[] = sheetModifiers(data)): EffectiveStat {
   const sheet = recOf(data);
-  return effectiveStat(sheet.speedMode, sheet.speed, fifthEditionSpeedBreakdown(data, exhaustionRule), fifthEditionArmorDataMissing(data));
+  return effectiveStat(sheet.speedMode, sheet.speed, fifthEditionSpeedBreakdown(data, exhaustionRule, mods), fifthEditionArmorDataMissing(data));
 }
 
 // ---------------------------------------------------------------------------
@@ -2229,26 +2239,14 @@ export interface FeatureBlocks {
   rider?: DamageRider;
 }
 
-const SRD_FEATURE_BLOCKS: Record<string, FeatureBlocks> = {
-  'lay on hands': { pool: { max: { class: 'paladin', times: 5 }, used: 0, recharge: 'long' } },
-  ki: { pool: { max: { class: 'monk', fromLevel: 2 }, used: 0, recharge: 'short' } },
-  'sorcery points': { pool: { max: { class: 'sorcerer', fromLevel: 2 }, used: 0, recharge: 'long' } },
-  'font of magic': { pool: { max: { class: 'sorcerer', fromLevel: 2 }, used: 0, recharge: 'long' } },
-  'bardic inspiration': { grant: { die: { class: 'bard', steps: [{ level: 1, value: 6 }, { level: 5, value: 8 }, { level: 10, value: 10 }, { level: 15, value: 12 }] } } },
-  lucky: { reroll: { type: 'reroll', on: ['attack', 'check', 'save'], atMost: 1 } },
-  'great weapon fighting': { reroll: { type: 'reroll', on: ['damage'], atMost: 2, weaponOnly: true } },
-  'sneak attack': { rider: { dice: { count: { class: 'rogue', divideUp: 2 }, sides: 6 }, oncePer: 'turn' } },
-  'divine smite': { rider: { dice: { count: 2, sides: 8 }, slot: { fromLevel: 1, perLevel: 1, maxDice: 5 }, versus: { types: ['undead', 'fiend'], dice: 1 } } },
-  rage: { rider: { bonus: { class: 'barbarian', steps: [{ level: 1, value: 2 }, { level: 9, value: 3 }, { level: 16, value: 4 }] } } },
-};
-
 /**
  * The building blocks of an SRD feature by name ("Fighting Style: Great
  * Weapon Fighting" and "Sneak Attack (2d6)" read as their base name), as a
  * fresh copy; undefined for any other. Offered, never written by itself.
+ * Read from the SRD mapping table (effects/srdFeatures.ts).
  */
 export function srdFeatureBlocks(name: string): FeatureBlocks | undefined {
-  const base = name.replace(/\s*\([^)]*\)\s*$/, '').replace(/^fighting style:\s*/i, '').trim().toLowerCase();
-  const blocks = SRD_FEATURE_BLOCKS[base];
-  return blocks ? (JSON.parse(JSON.stringify(blocks)) as FeatureBlocks) : undefined;
+  const mapping = srdMappingByName(name.replace(/^fighting style:\s*/i, ''))?.mapping;
+  const blocks: FeatureBlocks = { ...(mapping?.pool && { pool: mapping.pool }), ...(mapping?.grant && { grant: mapping.grant }), ...(mapping?.reroll && { reroll: mapping.reroll }), ...(mapping?.rider && { rider: mapping.rider }) };
+  return Object.keys(blocks).length ? (JSON.parse(JSON.stringify(blocks)) as FeatureBlocks) : undefined;
 }

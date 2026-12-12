@@ -1,0 +1,3214 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`totals unchanged by the effect core > Armor Class over class shapes, armor, Constitution and Wisdom, and effects 1`] = `
+"barbarianNoLevel|none|none|16/14: 16 = Base 10, Dexterity 3, Unarmored Defense (Constitution) 3
+barbarianNoLevel|none|none|8/6: 13 = Base 10, Dexterity 3
+barbarianNoLevel|none|none|10/18: 13 = Base 10, Dexterity 3
+barbarianNoLevel|none|mageArmor|16/14: 16 = Base 10, Dexterity 3, Unarmored Defense (Constitution) 3
+barbarianNoLevel|none|mageArmor|8/6: 16 = Mage Armor 13, Dexterity 3
+barbarianNoLevel|none|mageArmor|10/18: 16 = Mage Armor 13, Dexterity 3
+barbarianNoLevel|none|shieldOfFaith|16/14: 18 = Base 10, Dexterity 3, Unarmored Defense (Constitution) 3, Shield of Faith 2
+barbarianNoLevel|none|shieldOfFaith|8/6: 15 = Base 10, Dexterity 3, Shield of Faith 2
+barbarianNoLevel|none|shieldOfFaith|10/18: 15 = Base 10, Dexterity 3, Shield of Faith 2
+barbarianNoLevel|none|both|16/14: 18 = Base 10, Dexterity 3, Unarmored Defense (Constitution) 3, Shield of Faith 2
+barbarianNoLevel|none|both|8/6: 18 = Mage Armor 13, Dexterity 3, Shield of Faith 2
+barbarianNoLevel|none|both|10/18: 18 = Mage Armor 13, Dexterity 3, Shield of Faith 2
+barbarianNoLevel|light|none|16/14: 14 = Leather 11, Dexterity 3
+barbarianNoLevel|light|none|8/6: 14 = Leather 11, Dexterity 3
+barbarianNoLevel|light|none|10/18: 14 = Leather 11, Dexterity 3
+barbarianNoLevel|light|mageArmor|16/14: 14 = Leather 11, Dexterity 3
+barbarianNoLevel|light|mageArmor|8/6: 14 = Leather 11, Dexterity 3
+barbarianNoLevel|light|mageArmor|10/18: 14 = Leather 11, Dexterity 3
+barbarianNoLevel|light|shieldOfFaith|16/14: 16 = Leather 11, Dexterity 3, Shield of Faith 2
+barbarianNoLevel|light|shieldOfFaith|8/6: 16 = Leather 11, Dexterity 3, Shield of Faith 2
+barbarianNoLevel|light|shieldOfFaith|10/18: 16 = Leather 11, Dexterity 3, Shield of Faith 2
+barbarianNoLevel|light|both|16/14: 16 = Leather 11, Dexterity 3, Shield of Faith 2
+barbarianNoLevel|light|both|8/6: 16 = Leather 11, Dexterity 3, Shield of Faith 2
+barbarianNoLevel|light|both|10/18: 16 = Leather 11, Dexterity 3, Shield of Faith 2
+barbarianNoLevel|medium|none|16/14: 16 = Scale mail 14, Dexterity (max 2) 2
+barbarianNoLevel|medium|none|8/6: 16 = Scale mail 14, Dexterity (max 2) 2
+barbarianNoLevel|medium|none|10/18: 16 = Scale mail 14, Dexterity (max 2) 2
+barbarianNoLevel|medium|mageArmor|16/14: 16 = Scale mail 14, Dexterity (max 2) 2
+barbarianNoLevel|medium|mageArmor|8/6: 16 = Scale mail 14, Dexterity (max 2) 2
+barbarianNoLevel|medium|mageArmor|10/18: 16 = Scale mail 14, Dexterity (max 2) 2
+barbarianNoLevel|medium|shieldOfFaith|16/14: 18 = Scale mail 14, Dexterity (max 2) 2, Shield of Faith 2
+barbarianNoLevel|medium|shieldOfFaith|8/6: 18 = Scale mail 14, Dexterity (max 2) 2, Shield of Faith 2
+barbarianNoLevel|medium|shieldOfFaith|10/18: 18 = Scale mail 14, Dexterity (max 2) 2, Shield of Faith 2
+barbarianNoLevel|medium|both|16/14: 18 = Scale mail 14, Dexterity (max 2) 2, Shield of Faith 2
+barbarianNoLevel|medium|both|8/6: 18 = Scale mail 14, Dexterity (max 2) 2, Shield of Faith 2
+barbarianNoLevel|medium|both|10/18: 18 = Scale mail 14, Dexterity (max 2) 2, Shield of Faith 2
+barbarianNoLevel|heavy|none|16/14: 16 = Chain mail 16
+barbarianNoLevel|heavy|none|8/6: 16 = Chain mail 16
+barbarianNoLevel|heavy|none|10/18: 16 = Chain mail 16
+barbarianNoLevel|heavy|mageArmor|16/14: 16 = Chain mail 16
+barbarianNoLevel|heavy|mageArmor|8/6: 16 = Chain mail 16
+barbarianNoLevel|heavy|mageArmor|10/18: 16 = Chain mail 16
+barbarianNoLevel|heavy|shieldOfFaith|16/14: 18 = Chain mail 16, Shield of Faith 2
+barbarianNoLevel|heavy|shieldOfFaith|8/6: 18 = Chain mail 16, Shield of Faith 2
+barbarianNoLevel|heavy|shieldOfFaith|10/18: 18 = Chain mail 16, Shield of Faith 2
+barbarianNoLevel|heavy|both|16/14: 18 = Chain mail 16, Shield of Faith 2
+barbarianNoLevel|heavy|both|8/6: 18 = Chain mail 16, Shield of Faith 2
+barbarianNoLevel|heavy|both|10/18: 18 = Chain mail 16, Shield of Faith 2
+barbarianNoLevel|shield|none|16/14: 18 = Base 10, Dexterity 3, Unarmored Defense (Constitution) 3, Shield 2
+barbarianNoLevel|shield|none|8/6: 15 = Base 10, Dexterity 3, Shield 2
+barbarianNoLevel|shield|none|10/18: 15 = Base 10, Dexterity 3, Shield 2
+barbarianNoLevel|shield|mageArmor|16/14: 18 = Base 10, Dexterity 3, Unarmored Defense (Constitution) 3, Shield 2
+barbarianNoLevel|shield|mageArmor|8/6: 18 = Mage Armor 13, Dexterity 3, Shield 2
+barbarianNoLevel|shield|mageArmor|10/18: 18 = Mage Armor 13, Dexterity 3, Shield 2
+barbarianNoLevel|shield|shieldOfFaith|16/14: 20 = Base 10, Dexterity 3, Unarmored Defense (Constitution) 3, Shield 2, Shield of Faith 2
+barbarianNoLevel|shield|shieldOfFaith|8/6: 17 = Base 10, Dexterity 3, Shield 2, Shield of Faith 2
+barbarianNoLevel|shield|shieldOfFaith|10/18: 17 = Base 10, Dexterity 3, Shield 2, Shield of Faith 2
+barbarianNoLevel|shield|both|16/14: 20 = Base 10, Dexterity 3, Unarmored Defense (Constitution) 3, Shield 2, Shield of Faith 2
+barbarianNoLevel|shield|both|8/6: 20 = Mage Armor 13, Dexterity 3, Shield 2, Shield of Faith 2
+barbarianNoLevel|shield|both|10/18: 20 = Mage Armor 13, Dexterity 3, Shield 2, Shield of Faith 2
+barbarianNoLevel|lightShield|none|16/14: 16 = Leather 11, Dexterity 3, Shield 2
+barbarianNoLevel|lightShield|none|8/6: 16 = Leather 11, Dexterity 3, Shield 2
+barbarianNoLevel|lightShield|none|10/18: 16 = Leather 11, Dexterity 3, Shield 2
+barbarianNoLevel|lightShield|mageArmor|16/14: 16 = Leather 11, Dexterity 3, Shield 2
+barbarianNoLevel|lightShield|mageArmor|8/6: 16 = Leather 11, Dexterity 3, Shield 2
+barbarianNoLevel|lightShield|mageArmor|10/18: 16 = Leather 11, Dexterity 3, Shield 2
+barbarianNoLevel|lightShield|shieldOfFaith|16/14: 18 = Leather 11, Dexterity 3, Shield 2, Shield of Faith 2
+barbarianNoLevel|lightShield|shieldOfFaith|8/6: 18 = Leather 11, Dexterity 3, Shield 2, Shield of Faith 2
+barbarianNoLevel|lightShield|shieldOfFaith|10/18: 18 = Leather 11, Dexterity 3, Shield 2, Shield of Faith 2
+barbarianNoLevel|lightShield|both|16/14: 18 = Leather 11, Dexterity 3, Shield 2, Shield of Faith 2
+barbarianNoLevel|lightShield|both|8/6: 18 = Leather 11, Dexterity 3, Shield 2, Shield of Faith 2
+barbarianNoLevel|lightShield|both|10/18: 18 = Leather 11, Dexterity 3, Shield 2, Shield of Faith 2
+monkNoLevel|none|none|16/14: 15 = Base 10, Dexterity 3, Unarmored Defense (Wisdom) 2
+monkNoLevel|none|none|8/6: 13 = Base 10, Dexterity 3
+monkNoLevel|none|none|10/18: 17 = Base 10, Dexterity 3, Unarmored Defense (Wisdom) 4
+monkNoLevel|none|mageArmor|16/14: 16 = Mage Armor 13, Dexterity 3
+monkNoLevel|none|mageArmor|8/6: 16 = Mage Armor 13, Dexterity 3
+monkNoLevel|none|mageArmor|10/18: 17 = Base 10, Dexterity 3, Unarmored Defense (Wisdom) 4
+monkNoLevel|none|shieldOfFaith|16/14: 17 = Base 10, Dexterity 3, Unarmored Defense (Wisdom) 2, Shield of Faith 2
+monkNoLevel|none|shieldOfFaith|8/6: 15 = Base 10, Dexterity 3, Shield of Faith 2
+monkNoLevel|none|shieldOfFaith|10/18: 19 = Base 10, Dexterity 3, Unarmored Defense (Wisdom) 4, Shield of Faith 2
+monkNoLevel|none|both|16/14: 18 = Mage Armor 13, Dexterity 3, Shield of Faith 2
+monkNoLevel|none|both|8/6: 18 = Mage Armor 13, Dexterity 3, Shield of Faith 2
+monkNoLevel|none|both|10/18: 19 = Base 10, Dexterity 3, Unarmored Defense (Wisdom) 4, Shield of Faith 2
+monkNoLevel|light|none|16/14: 14 = Leather 11, Dexterity 3
+monkNoLevel|light|none|8/6: 14 = Leather 11, Dexterity 3
+monkNoLevel|light|none|10/18: 14 = Leather 11, Dexterity 3
+monkNoLevel|light|mageArmor|16/14: 14 = Leather 11, Dexterity 3
+monkNoLevel|light|mageArmor|8/6: 14 = Leather 11, Dexterity 3
+monkNoLevel|light|mageArmor|10/18: 14 = Leather 11, Dexterity 3
+monkNoLevel|light|shieldOfFaith|16/14: 16 = Leather 11, Dexterity 3, Shield of Faith 2
+monkNoLevel|light|shieldOfFaith|8/6: 16 = Leather 11, Dexterity 3, Shield of Faith 2
+monkNoLevel|light|shieldOfFaith|10/18: 16 = Leather 11, Dexterity 3, Shield of Faith 2
+monkNoLevel|light|both|16/14: 16 = Leather 11, Dexterity 3, Shield of Faith 2
+monkNoLevel|light|both|8/6: 16 = Leather 11, Dexterity 3, Shield of Faith 2
+monkNoLevel|light|both|10/18: 16 = Leather 11, Dexterity 3, Shield of Faith 2
+monkNoLevel|medium|none|16/14: 16 = Scale mail 14, Dexterity (max 2) 2
+monkNoLevel|medium|none|8/6: 16 = Scale mail 14, Dexterity (max 2) 2
+monkNoLevel|medium|none|10/18: 16 = Scale mail 14, Dexterity (max 2) 2
+monkNoLevel|medium|mageArmor|16/14: 16 = Scale mail 14, Dexterity (max 2) 2
+monkNoLevel|medium|mageArmor|8/6: 16 = Scale mail 14, Dexterity (max 2) 2
+monkNoLevel|medium|mageArmor|10/18: 16 = Scale mail 14, Dexterity (max 2) 2
+monkNoLevel|medium|shieldOfFaith|16/14: 18 = Scale mail 14, Dexterity (max 2) 2, Shield of Faith 2
+monkNoLevel|medium|shieldOfFaith|8/6: 18 = Scale mail 14, Dexterity (max 2) 2, Shield of Faith 2
+monkNoLevel|medium|shieldOfFaith|10/18: 18 = Scale mail 14, Dexterity (max 2) 2, Shield of Faith 2
+monkNoLevel|medium|both|16/14: 18 = Scale mail 14, Dexterity (max 2) 2, Shield of Faith 2
+monkNoLevel|medium|both|8/6: 18 = Scale mail 14, Dexterity (max 2) 2, Shield of Faith 2
+monkNoLevel|medium|both|10/18: 18 = Scale mail 14, Dexterity (max 2) 2, Shield of Faith 2
+monkNoLevel|heavy|none|16/14: 16 = Chain mail 16
+monkNoLevel|heavy|none|8/6: 16 = Chain mail 16
+monkNoLevel|heavy|none|10/18: 16 = Chain mail 16
+monkNoLevel|heavy|mageArmor|16/14: 16 = Chain mail 16
+monkNoLevel|heavy|mageArmor|8/6: 16 = Chain mail 16
+monkNoLevel|heavy|mageArmor|10/18: 16 = Chain mail 16
+monkNoLevel|heavy|shieldOfFaith|16/14: 18 = Chain mail 16, Shield of Faith 2
+monkNoLevel|heavy|shieldOfFaith|8/6: 18 = Chain mail 16, Shield of Faith 2
+monkNoLevel|heavy|shieldOfFaith|10/18: 18 = Chain mail 16, Shield of Faith 2
+monkNoLevel|heavy|both|16/14: 18 = Chain mail 16, Shield of Faith 2
+monkNoLevel|heavy|both|8/6: 18 = Chain mail 16, Shield of Faith 2
+monkNoLevel|heavy|both|10/18: 18 = Chain mail 16, Shield of Faith 2
+monkNoLevel|shield|none|16/14: 15 = Base 10, Dexterity 3, Shield 2
+monkNoLevel|shield|none|8/6: 15 = Base 10, Dexterity 3, Shield 2
+monkNoLevel|shield|none|10/18: 15 = Base 10, Dexterity 3, Shield 2
+monkNoLevel|shield|mageArmor|16/14: 18 = Mage Armor 13, Dexterity 3, Shield 2
+monkNoLevel|shield|mageArmor|8/6: 18 = Mage Armor 13, Dexterity 3, Shield 2
+monkNoLevel|shield|mageArmor|10/18: 18 = Mage Armor 13, Dexterity 3, Shield 2
+monkNoLevel|shield|shieldOfFaith|16/14: 17 = Base 10, Dexterity 3, Shield 2, Shield of Faith 2
+monkNoLevel|shield|shieldOfFaith|8/6: 17 = Base 10, Dexterity 3, Shield 2, Shield of Faith 2
+monkNoLevel|shield|shieldOfFaith|10/18: 17 = Base 10, Dexterity 3, Shield 2, Shield of Faith 2
+monkNoLevel|shield|both|16/14: 20 = Mage Armor 13, Dexterity 3, Shield 2, Shield of Faith 2
+monkNoLevel|shield|both|8/6: 20 = Mage Armor 13, Dexterity 3, Shield 2, Shield of Faith 2
+monkNoLevel|shield|both|10/18: 20 = Mage Armor 13, Dexterity 3, Shield 2, Shield of Faith 2
+monkNoLevel|lightShield|none|16/14: 16 = Leather 11, Dexterity 3, Shield 2
+monkNoLevel|lightShield|none|8/6: 16 = Leather 11, Dexterity 3, Shield 2
+monkNoLevel|lightShield|none|10/18: 16 = Leather 11, Dexterity 3, Shield 2
+monkNoLevel|lightShield|mageArmor|16/14: 16 = Leather 11, Dexterity 3, Shield 2
+monkNoLevel|lightShield|mageArmor|8/6: 16 = Leather 11, Dexterity 3, Shield 2
+monkNoLevel|lightShield|mageArmor|10/18: 16 = Leather 11, Dexterity 3, Shield 2
+monkNoLevel|lightShield|shieldOfFaith|16/14: 18 = Leather 11, Dexterity 3, Shield 2, Shield of Faith 2
+monkNoLevel|lightShield|shieldOfFaith|8/6: 18 = Leather 11, Dexterity 3, Shield 2, Shield of Faith 2
+monkNoLevel|lightShield|shieldOfFaith|10/18: 18 = Leather 11, Dexterity 3, Shield 2, Shield of Faith 2
+monkNoLevel|lightShield|both|16/14: 18 = Leather 11, Dexterity 3, Shield 2, Shield of Faith 2
+monkNoLevel|lightShield|both|8/6: 18 = Leather 11, Dexterity 3, Shield 2, Shield of Faith 2
+monkNoLevel|lightShield|both|10/18: 18 = Leather 11, Dexterity 3, Shield 2, Shield of Faith 2
+line|none|none|16/14: 13 = Base 10, Dexterity 3
+line|none|none|8/6: 13 = Base 10, Dexterity 3
+line|none|none|10/18: 13 = Base 10, Dexterity 3
+line|none|mageArmor|16/14: 16 = Mage Armor 13, Dexterity 3
+line|none|mageArmor|8/6: 16 = Mage Armor 13, Dexterity 3
+line|none|mageArmor|10/18: 16 = Mage Armor 13, Dexterity 3
+line|none|shieldOfFaith|16/14: 15 = Base 10, Dexterity 3, Shield of Faith 2
+line|none|shieldOfFaith|8/6: 15 = Base 10, Dexterity 3, Shield of Faith 2
+line|none|shieldOfFaith|10/18: 15 = Base 10, Dexterity 3, Shield of Faith 2
+line|none|both|16/14: 18 = Mage Armor 13, Dexterity 3, Shield of Faith 2
+line|none|both|8/6: 18 = Mage Armor 13, Dexterity 3, Shield of Faith 2
+line|none|both|10/18: 18 = Mage Armor 13, Dexterity 3, Shield of Faith 2
+line|light|none|16/14: 14 = Leather 11, Dexterity 3
+line|light|none|8/6: 14 = Leather 11, Dexterity 3
+line|light|none|10/18: 14 = Leather 11, Dexterity 3
+line|light|mageArmor|16/14: 14 = Leather 11, Dexterity 3
+line|light|mageArmor|8/6: 14 = Leather 11, Dexterity 3
+line|light|mageArmor|10/18: 14 = Leather 11, Dexterity 3
+line|light|shieldOfFaith|16/14: 16 = Leather 11, Dexterity 3, Shield of Faith 2
+line|light|shieldOfFaith|8/6: 16 = Leather 11, Dexterity 3, Shield of Faith 2
+line|light|shieldOfFaith|10/18: 16 = Leather 11, Dexterity 3, Shield of Faith 2
+line|light|both|16/14: 16 = Leather 11, Dexterity 3, Shield of Faith 2
+line|light|both|8/6: 16 = Leather 11, Dexterity 3, Shield of Faith 2
+line|light|both|10/18: 16 = Leather 11, Dexterity 3, Shield of Faith 2
+line|medium|none|16/14: 16 = Scale mail 14, Dexterity (max 2) 2
+line|medium|none|8/6: 16 = Scale mail 14, Dexterity (max 2) 2
+line|medium|none|10/18: 16 = Scale mail 14, Dexterity (max 2) 2
+line|medium|mageArmor|16/14: 16 = Scale mail 14, Dexterity (max 2) 2
+line|medium|mageArmor|8/6: 16 = Scale mail 14, Dexterity (max 2) 2
+line|medium|mageArmor|10/18: 16 = Scale mail 14, Dexterity (max 2) 2
+line|medium|shieldOfFaith|16/14: 18 = Scale mail 14, Dexterity (max 2) 2, Shield of Faith 2
+line|medium|shieldOfFaith|8/6: 18 = Scale mail 14, Dexterity (max 2) 2, Shield of Faith 2
+line|medium|shieldOfFaith|10/18: 18 = Scale mail 14, Dexterity (max 2) 2, Shield of Faith 2
+line|medium|both|16/14: 18 = Scale mail 14, Dexterity (max 2) 2, Shield of Faith 2
+line|medium|both|8/6: 18 = Scale mail 14, Dexterity (max 2) 2, Shield of Faith 2
+line|medium|both|10/18: 18 = Scale mail 14, Dexterity (max 2) 2, Shield of Faith 2
+line|heavy|none|16/14: 16 = Chain mail 16
+line|heavy|none|8/6: 16 = Chain mail 16
+line|heavy|none|10/18: 16 = Chain mail 16
+line|heavy|mageArmor|16/14: 16 = Chain mail 16
+line|heavy|mageArmor|8/6: 16 = Chain mail 16
+line|heavy|mageArmor|10/18: 16 = Chain mail 16
+line|heavy|shieldOfFaith|16/14: 18 = Chain mail 16, Shield of Faith 2
+line|heavy|shieldOfFaith|8/6: 18 = Chain mail 16, Shield of Faith 2
+line|heavy|shieldOfFaith|10/18: 18 = Chain mail 16, Shield of Faith 2
+line|heavy|both|16/14: 18 = Chain mail 16, Shield of Faith 2
+line|heavy|both|8/6: 18 = Chain mail 16, Shield of Faith 2
+line|heavy|both|10/18: 18 = Chain mail 16, Shield of Faith 2
+line|shield|none|16/14: 15 = Base 10, Dexterity 3, Shield 2
+line|shield|none|8/6: 15 = Base 10, Dexterity 3, Shield 2
+line|shield|none|10/18: 15 = Base 10, Dexterity 3, Shield 2
+line|shield|mageArmor|16/14: 18 = Mage Armor 13, Dexterity 3, Shield 2
+line|shield|mageArmor|8/6: 18 = Mage Armor 13, Dexterity 3, Shield 2
+line|shield|mageArmor|10/18: 18 = Mage Armor 13, Dexterity 3, Shield 2
+line|shield|shieldOfFaith|16/14: 17 = Base 10, Dexterity 3, Shield 2, Shield of Faith 2
+line|shield|shieldOfFaith|8/6: 17 = Base 10, Dexterity 3, Shield 2, Shield of Faith 2
+line|shield|shieldOfFaith|10/18: 17 = Base 10, Dexterity 3, Shield 2, Shield of Faith 2
+line|shield|both|16/14: 20 = Mage Armor 13, Dexterity 3, Shield 2, Shield of Faith 2
+line|shield|both|8/6: 20 = Mage Armor 13, Dexterity 3, Shield 2, Shield of Faith 2
+line|shield|both|10/18: 20 = Mage Armor 13, Dexterity 3, Shield 2, Shield of Faith 2
+line|lightShield|none|16/14: 16 = Leather 11, Dexterity 3, Shield 2
+line|lightShield|none|8/6: 16 = Leather 11, Dexterity 3, Shield 2
+line|lightShield|none|10/18: 16 = Leather 11, Dexterity 3, Shield 2
+line|lightShield|mageArmor|16/14: 16 = Leather 11, Dexterity 3, Shield 2
+line|lightShield|mageArmor|8/6: 16 = Leather 11, Dexterity 3, Shield 2
+line|lightShield|mageArmor|10/18: 16 = Leather 11, Dexterity 3, Shield 2
+line|lightShield|shieldOfFaith|16/14: 18 = Leather 11, Dexterity 3, Shield 2, Shield of Faith 2
+line|lightShield|shieldOfFaith|8/6: 18 = Leather 11, Dexterity 3, Shield 2, Shield of Faith 2
+line|lightShield|shieldOfFaith|10/18: 18 = Leather 11, Dexterity 3, Shield 2, Shield of Faith 2
+line|lightShield|both|16/14: 18 = Leather 11, Dexterity 3, Shield 2, Shield of Faith 2
+line|lightShield|both|8/6: 18 = Leather 11, Dexterity 3, Shield 2, Shield of Faith 2
+line|lightShield|both|10/18: 18 = Leather 11, Dexterity 3, Shield 2, Shield of Faith 2
+fighter|none|none|16/14: 13 = Base 10, Dexterity 3
+fighter|none|none|8/6: 13 = Base 10, Dexterity 3
+fighter|none|none|10/18: 13 = Base 10, Dexterity 3
+fighter|none|mageArmor|16/14: 16 = Mage Armor 13, Dexterity 3
+fighter|none|mageArmor|8/6: 16 = Mage Armor 13, Dexterity 3
+fighter|none|mageArmor|10/18: 16 = Mage Armor 13, Dexterity 3
+fighter|none|shieldOfFaith|16/14: 15 = Base 10, Dexterity 3, Shield of Faith 2
+fighter|none|shieldOfFaith|8/6: 15 = Base 10, Dexterity 3, Shield of Faith 2
+fighter|none|shieldOfFaith|10/18: 15 = Base 10, Dexterity 3, Shield of Faith 2
+fighter|none|both|16/14: 18 = Mage Armor 13, Dexterity 3, Shield of Faith 2
+fighter|none|both|8/6: 18 = Mage Armor 13, Dexterity 3, Shield of Faith 2
+fighter|none|both|10/18: 18 = Mage Armor 13, Dexterity 3, Shield of Faith 2
+fighter|light|none|16/14: 14 = Leather 11, Dexterity 3
+fighter|light|none|8/6: 14 = Leather 11, Dexterity 3
+fighter|light|none|10/18: 14 = Leather 11, Dexterity 3
+fighter|light|mageArmor|16/14: 14 = Leather 11, Dexterity 3
+fighter|light|mageArmor|8/6: 14 = Leather 11, Dexterity 3
+fighter|light|mageArmor|10/18: 14 = Leather 11, Dexterity 3
+fighter|light|shieldOfFaith|16/14: 16 = Leather 11, Dexterity 3, Shield of Faith 2
+fighter|light|shieldOfFaith|8/6: 16 = Leather 11, Dexterity 3, Shield of Faith 2
+fighter|light|shieldOfFaith|10/18: 16 = Leather 11, Dexterity 3, Shield of Faith 2
+fighter|light|both|16/14: 16 = Leather 11, Dexterity 3, Shield of Faith 2
+fighter|light|both|8/6: 16 = Leather 11, Dexterity 3, Shield of Faith 2
+fighter|light|both|10/18: 16 = Leather 11, Dexterity 3, Shield of Faith 2
+fighter|medium|none|16/14: 16 = Scale mail 14, Dexterity (max 2) 2
+fighter|medium|none|8/6: 16 = Scale mail 14, Dexterity (max 2) 2
+fighter|medium|none|10/18: 16 = Scale mail 14, Dexterity (max 2) 2
+fighter|medium|mageArmor|16/14: 16 = Scale mail 14, Dexterity (max 2) 2
+fighter|medium|mageArmor|8/6: 16 = Scale mail 14, Dexterity (max 2) 2
+fighter|medium|mageArmor|10/18: 16 = Scale mail 14, Dexterity (max 2) 2
+fighter|medium|shieldOfFaith|16/14: 18 = Scale mail 14, Dexterity (max 2) 2, Shield of Faith 2
+fighter|medium|shieldOfFaith|8/6: 18 = Scale mail 14, Dexterity (max 2) 2, Shield of Faith 2
+fighter|medium|shieldOfFaith|10/18: 18 = Scale mail 14, Dexterity (max 2) 2, Shield of Faith 2
+fighter|medium|both|16/14: 18 = Scale mail 14, Dexterity (max 2) 2, Shield of Faith 2
+fighter|medium|both|8/6: 18 = Scale mail 14, Dexterity (max 2) 2, Shield of Faith 2
+fighter|medium|both|10/18: 18 = Scale mail 14, Dexterity (max 2) 2, Shield of Faith 2
+fighter|heavy|none|16/14: 16 = Chain mail 16
+fighter|heavy|none|8/6: 16 = Chain mail 16
+fighter|heavy|none|10/18: 16 = Chain mail 16
+fighter|heavy|mageArmor|16/14: 16 = Chain mail 16
+fighter|heavy|mageArmor|8/6: 16 = Chain mail 16
+fighter|heavy|mageArmor|10/18: 16 = Chain mail 16
+fighter|heavy|shieldOfFaith|16/14: 18 = Chain mail 16, Shield of Faith 2
+fighter|heavy|shieldOfFaith|8/6: 18 = Chain mail 16, Shield of Faith 2
+fighter|heavy|shieldOfFaith|10/18: 18 = Chain mail 16, Shield of Faith 2
+fighter|heavy|both|16/14: 18 = Chain mail 16, Shield of Faith 2
+fighter|heavy|both|8/6: 18 = Chain mail 16, Shield of Faith 2
+fighter|heavy|both|10/18: 18 = Chain mail 16, Shield of Faith 2
+fighter|shield|none|16/14: 15 = Base 10, Dexterity 3, Shield 2
+fighter|shield|none|8/6: 15 = Base 10, Dexterity 3, Shield 2
+fighter|shield|none|10/18: 15 = Base 10, Dexterity 3, Shield 2
+fighter|shield|mageArmor|16/14: 18 = Mage Armor 13, Dexterity 3, Shield 2
+fighter|shield|mageArmor|8/6: 18 = Mage Armor 13, Dexterity 3, Shield 2
+fighter|shield|mageArmor|10/18: 18 = Mage Armor 13, Dexterity 3, Shield 2
+fighter|shield|shieldOfFaith|16/14: 17 = Base 10, Dexterity 3, Shield 2, Shield of Faith 2
+fighter|shield|shieldOfFaith|8/6: 17 = Base 10, Dexterity 3, Shield 2, Shield of Faith 2
+fighter|shield|shieldOfFaith|10/18: 17 = Base 10, Dexterity 3, Shield 2, Shield of Faith 2
+fighter|shield|both|16/14: 20 = Mage Armor 13, Dexterity 3, Shield 2, Shield of Faith 2
+fighter|shield|both|8/6: 20 = Mage Armor 13, Dexterity 3, Shield 2, Shield of Faith 2
+fighter|shield|both|10/18: 20 = Mage Armor 13, Dexterity 3, Shield 2, Shield of Faith 2
+fighter|lightShield|none|16/14: 16 = Leather 11, Dexterity 3, Shield 2
+fighter|lightShield|none|8/6: 16 = Leather 11, Dexterity 3, Shield 2
+fighter|lightShield|none|10/18: 16 = Leather 11, Dexterity 3, Shield 2
+fighter|lightShield|mageArmor|16/14: 16 = Leather 11, Dexterity 3, Shield 2
+fighter|lightShield|mageArmor|8/6: 16 = Leather 11, Dexterity 3, Shield 2
+fighter|lightShield|mageArmor|10/18: 16 = Leather 11, Dexterity 3, Shield 2
+fighter|lightShield|shieldOfFaith|16/14: 18 = Leather 11, Dexterity 3, Shield 2, Shield of Faith 2
+fighter|lightShield|shieldOfFaith|8/6: 18 = Leather 11, Dexterity 3, Shield 2, Shield of Faith 2
+fighter|lightShield|shieldOfFaith|10/18: 18 = Leather 11, Dexterity 3, Shield 2, Shield of Faith 2
+fighter|lightShield|both|16/14: 18 = Leather 11, Dexterity 3, Shield 2, Shield of Faith 2
+fighter|lightShield|both|8/6: 18 = Leather 11, Dexterity 3, Shield 2, Shield of Faith 2
+fighter|lightShield|both|10/18: 18 = Leather 11, Dexterity 3, Shield 2, Shield of Faith 2
+barbarian5|none|none|16/14: 16 = Base 10, Dexterity 3, Unarmored Defense (Constitution) 3
+barbarian5|none|none|8/6: 13 = Base 10, Dexterity 3
+barbarian5|none|none|10/18: 13 = Base 10, Dexterity 3
+barbarian5|none|mageArmor|16/14: 16 = Base 10, Dexterity 3, Unarmored Defense (Constitution) 3
+barbarian5|none|mageArmor|8/6: 16 = Mage Armor 13, Dexterity 3
+barbarian5|none|mageArmor|10/18: 16 = Mage Armor 13, Dexterity 3
+barbarian5|none|shieldOfFaith|16/14: 18 = Base 10, Dexterity 3, Unarmored Defense (Constitution) 3, Shield of Faith 2
+barbarian5|none|shieldOfFaith|8/6: 15 = Base 10, Dexterity 3, Shield of Faith 2
+barbarian5|none|shieldOfFaith|10/18: 15 = Base 10, Dexterity 3, Shield of Faith 2
+barbarian5|none|both|16/14: 18 = Base 10, Dexterity 3, Unarmored Defense (Constitution) 3, Shield of Faith 2
+barbarian5|none|both|8/6: 18 = Mage Armor 13, Dexterity 3, Shield of Faith 2
+barbarian5|none|both|10/18: 18 = Mage Armor 13, Dexterity 3, Shield of Faith 2
+barbarian5|light|none|16/14: 14 = Leather 11, Dexterity 3
+barbarian5|light|none|8/6: 14 = Leather 11, Dexterity 3
+barbarian5|light|none|10/18: 14 = Leather 11, Dexterity 3
+barbarian5|light|mageArmor|16/14: 14 = Leather 11, Dexterity 3
+barbarian5|light|mageArmor|8/6: 14 = Leather 11, Dexterity 3
+barbarian5|light|mageArmor|10/18: 14 = Leather 11, Dexterity 3
+barbarian5|light|shieldOfFaith|16/14: 16 = Leather 11, Dexterity 3, Shield of Faith 2
+barbarian5|light|shieldOfFaith|8/6: 16 = Leather 11, Dexterity 3, Shield of Faith 2
+barbarian5|light|shieldOfFaith|10/18: 16 = Leather 11, Dexterity 3, Shield of Faith 2
+barbarian5|light|both|16/14: 16 = Leather 11, Dexterity 3, Shield of Faith 2
+barbarian5|light|both|8/6: 16 = Leather 11, Dexterity 3, Shield of Faith 2
+barbarian5|light|both|10/18: 16 = Leather 11, Dexterity 3, Shield of Faith 2
+barbarian5|medium|none|16/14: 16 = Scale mail 14, Dexterity (max 2) 2
+barbarian5|medium|none|8/6: 16 = Scale mail 14, Dexterity (max 2) 2
+barbarian5|medium|none|10/18: 16 = Scale mail 14, Dexterity (max 2) 2
+barbarian5|medium|mageArmor|16/14: 16 = Scale mail 14, Dexterity (max 2) 2
+barbarian5|medium|mageArmor|8/6: 16 = Scale mail 14, Dexterity (max 2) 2
+barbarian5|medium|mageArmor|10/18: 16 = Scale mail 14, Dexterity (max 2) 2
+barbarian5|medium|shieldOfFaith|16/14: 18 = Scale mail 14, Dexterity (max 2) 2, Shield of Faith 2
+barbarian5|medium|shieldOfFaith|8/6: 18 = Scale mail 14, Dexterity (max 2) 2, Shield of Faith 2
+barbarian5|medium|shieldOfFaith|10/18: 18 = Scale mail 14, Dexterity (max 2) 2, Shield of Faith 2
+barbarian5|medium|both|16/14: 18 = Scale mail 14, Dexterity (max 2) 2, Shield of Faith 2
+barbarian5|medium|both|8/6: 18 = Scale mail 14, Dexterity (max 2) 2, Shield of Faith 2
+barbarian5|medium|both|10/18: 18 = Scale mail 14, Dexterity (max 2) 2, Shield of Faith 2
+barbarian5|heavy|none|16/14: 16 = Chain mail 16
+barbarian5|heavy|none|8/6: 16 = Chain mail 16
+barbarian5|heavy|none|10/18: 16 = Chain mail 16
+barbarian5|heavy|mageArmor|16/14: 16 = Chain mail 16
+barbarian5|heavy|mageArmor|8/6: 16 = Chain mail 16
+barbarian5|heavy|mageArmor|10/18: 16 = Chain mail 16
+barbarian5|heavy|shieldOfFaith|16/14: 18 = Chain mail 16, Shield of Faith 2
+barbarian5|heavy|shieldOfFaith|8/6: 18 = Chain mail 16, Shield of Faith 2
+barbarian5|heavy|shieldOfFaith|10/18: 18 = Chain mail 16, Shield of Faith 2
+barbarian5|heavy|both|16/14: 18 = Chain mail 16, Shield of Faith 2
+barbarian5|heavy|both|8/6: 18 = Chain mail 16, Shield of Faith 2
+barbarian5|heavy|both|10/18: 18 = Chain mail 16, Shield of Faith 2
+barbarian5|shield|none|16/14: 18 = Base 10, Dexterity 3, Unarmored Defense (Constitution) 3, Shield 2
+barbarian5|shield|none|8/6: 15 = Base 10, Dexterity 3, Shield 2
+barbarian5|shield|none|10/18: 15 = Base 10, Dexterity 3, Shield 2
+barbarian5|shield|mageArmor|16/14: 18 = Base 10, Dexterity 3, Unarmored Defense (Constitution) 3, Shield 2
+barbarian5|shield|mageArmor|8/6: 18 = Mage Armor 13, Dexterity 3, Shield 2
+barbarian5|shield|mageArmor|10/18: 18 = Mage Armor 13, Dexterity 3, Shield 2
+barbarian5|shield|shieldOfFaith|16/14: 20 = Base 10, Dexterity 3, Unarmored Defense (Constitution) 3, Shield 2, Shield of Faith 2
+barbarian5|shield|shieldOfFaith|8/6: 17 = Base 10, Dexterity 3, Shield 2, Shield of Faith 2
+barbarian5|shield|shieldOfFaith|10/18: 17 = Base 10, Dexterity 3, Shield 2, Shield of Faith 2
+barbarian5|shield|both|16/14: 20 = Base 10, Dexterity 3, Unarmored Defense (Constitution) 3, Shield 2, Shield of Faith 2
+barbarian5|shield|both|8/6: 20 = Mage Armor 13, Dexterity 3, Shield 2, Shield of Faith 2
+barbarian5|shield|both|10/18: 20 = Mage Armor 13, Dexterity 3, Shield 2, Shield of Faith 2
+barbarian5|lightShield|none|16/14: 16 = Leather 11, Dexterity 3, Shield 2
+barbarian5|lightShield|none|8/6: 16 = Leather 11, Dexterity 3, Shield 2
+barbarian5|lightShield|none|10/18: 16 = Leather 11, Dexterity 3, Shield 2
+barbarian5|lightShield|mageArmor|16/14: 16 = Leather 11, Dexterity 3, Shield 2
+barbarian5|lightShield|mageArmor|8/6: 16 = Leather 11, Dexterity 3, Shield 2
+barbarian5|lightShield|mageArmor|10/18: 16 = Leather 11, Dexterity 3, Shield 2
+barbarian5|lightShield|shieldOfFaith|16/14: 18 = Leather 11, Dexterity 3, Shield 2, Shield of Faith 2
+barbarian5|lightShield|shieldOfFaith|8/6: 18 = Leather 11, Dexterity 3, Shield 2, Shield of Faith 2
+barbarian5|lightShield|shieldOfFaith|10/18: 18 = Leather 11, Dexterity 3, Shield 2, Shield of Faith 2
+barbarian5|lightShield|both|16/14: 18 = Leather 11, Dexterity 3, Shield 2, Shield of Faith 2
+barbarian5|lightShield|both|8/6: 18 = Leather 11, Dexterity 3, Shield 2, Shield of Faith 2
+barbarian5|lightShield|both|10/18: 18 = Leather 11, Dexterity 3, Shield 2, Shield of Faith 2
+monk5|none|none|16/14: 15 = Base 10, Dexterity 3, Unarmored Defense (Wisdom) 2
+monk5|none|none|8/6: 13 = Base 10, Dexterity 3
+monk5|none|none|10/18: 17 = Base 10, Dexterity 3, Unarmored Defense (Wisdom) 4
+monk5|none|mageArmor|16/14: 16 = Mage Armor 13, Dexterity 3
+monk5|none|mageArmor|8/6: 16 = Mage Armor 13, Dexterity 3
+monk5|none|mageArmor|10/18: 17 = Base 10, Dexterity 3, Unarmored Defense (Wisdom) 4
+monk5|none|shieldOfFaith|16/14: 17 = Base 10, Dexterity 3, Unarmored Defense (Wisdom) 2, Shield of Faith 2
+monk5|none|shieldOfFaith|8/6: 15 = Base 10, Dexterity 3, Shield of Faith 2
+monk5|none|shieldOfFaith|10/18: 19 = Base 10, Dexterity 3, Unarmored Defense (Wisdom) 4, Shield of Faith 2
+monk5|none|both|16/14: 18 = Mage Armor 13, Dexterity 3, Shield of Faith 2
+monk5|none|both|8/6: 18 = Mage Armor 13, Dexterity 3, Shield of Faith 2
+monk5|none|both|10/18: 19 = Base 10, Dexterity 3, Unarmored Defense (Wisdom) 4, Shield of Faith 2
+monk5|light|none|16/14: 14 = Leather 11, Dexterity 3
+monk5|light|none|8/6: 14 = Leather 11, Dexterity 3
+monk5|light|none|10/18: 14 = Leather 11, Dexterity 3
+monk5|light|mageArmor|16/14: 14 = Leather 11, Dexterity 3
+monk5|light|mageArmor|8/6: 14 = Leather 11, Dexterity 3
+monk5|light|mageArmor|10/18: 14 = Leather 11, Dexterity 3
+monk5|light|shieldOfFaith|16/14: 16 = Leather 11, Dexterity 3, Shield of Faith 2
+monk5|light|shieldOfFaith|8/6: 16 = Leather 11, Dexterity 3, Shield of Faith 2
+monk5|light|shieldOfFaith|10/18: 16 = Leather 11, Dexterity 3, Shield of Faith 2
+monk5|light|both|16/14: 16 = Leather 11, Dexterity 3, Shield of Faith 2
+monk5|light|both|8/6: 16 = Leather 11, Dexterity 3, Shield of Faith 2
+monk5|light|both|10/18: 16 = Leather 11, Dexterity 3, Shield of Faith 2
+monk5|medium|none|16/14: 16 = Scale mail 14, Dexterity (max 2) 2
+monk5|medium|none|8/6: 16 = Scale mail 14, Dexterity (max 2) 2
+monk5|medium|none|10/18: 16 = Scale mail 14, Dexterity (max 2) 2
+monk5|medium|mageArmor|16/14: 16 = Scale mail 14, Dexterity (max 2) 2
+monk5|medium|mageArmor|8/6: 16 = Scale mail 14, Dexterity (max 2) 2
+monk5|medium|mageArmor|10/18: 16 = Scale mail 14, Dexterity (max 2) 2
+monk5|medium|shieldOfFaith|16/14: 18 = Scale mail 14, Dexterity (max 2) 2, Shield of Faith 2
+monk5|medium|shieldOfFaith|8/6: 18 = Scale mail 14, Dexterity (max 2) 2, Shield of Faith 2
+monk5|medium|shieldOfFaith|10/18: 18 = Scale mail 14, Dexterity (max 2) 2, Shield of Faith 2
+monk5|medium|both|16/14: 18 = Scale mail 14, Dexterity (max 2) 2, Shield of Faith 2
+monk5|medium|both|8/6: 18 = Scale mail 14, Dexterity (max 2) 2, Shield of Faith 2
+monk5|medium|both|10/18: 18 = Scale mail 14, Dexterity (max 2) 2, Shield of Faith 2
+monk5|heavy|none|16/14: 16 = Chain mail 16
+monk5|heavy|none|8/6: 16 = Chain mail 16
+monk5|heavy|none|10/18: 16 = Chain mail 16
+monk5|heavy|mageArmor|16/14: 16 = Chain mail 16
+monk5|heavy|mageArmor|8/6: 16 = Chain mail 16
+monk5|heavy|mageArmor|10/18: 16 = Chain mail 16
+monk5|heavy|shieldOfFaith|16/14: 18 = Chain mail 16, Shield of Faith 2
+monk5|heavy|shieldOfFaith|8/6: 18 = Chain mail 16, Shield of Faith 2
+monk5|heavy|shieldOfFaith|10/18: 18 = Chain mail 16, Shield of Faith 2
+monk5|heavy|both|16/14: 18 = Chain mail 16, Shield of Faith 2
+monk5|heavy|both|8/6: 18 = Chain mail 16, Shield of Faith 2
+monk5|heavy|both|10/18: 18 = Chain mail 16, Shield of Faith 2
+monk5|shield|none|16/14: 15 = Base 10, Dexterity 3, Shield 2
+monk5|shield|none|8/6: 15 = Base 10, Dexterity 3, Shield 2
+monk5|shield|none|10/18: 15 = Base 10, Dexterity 3, Shield 2
+monk5|shield|mageArmor|16/14: 18 = Mage Armor 13, Dexterity 3, Shield 2
+monk5|shield|mageArmor|8/6: 18 = Mage Armor 13, Dexterity 3, Shield 2
+monk5|shield|mageArmor|10/18: 18 = Mage Armor 13, Dexterity 3, Shield 2
+monk5|shield|shieldOfFaith|16/14: 17 = Base 10, Dexterity 3, Shield 2, Shield of Faith 2
+monk5|shield|shieldOfFaith|8/6: 17 = Base 10, Dexterity 3, Shield 2, Shield of Faith 2
+monk5|shield|shieldOfFaith|10/18: 17 = Base 10, Dexterity 3, Shield 2, Shield of Faith 2
+monk5|shield|both|16/14: 20 = Mage Armor 13, Dexterity 3, Shield 2, Shield of Faith 2
+monk5|shield|both|8/6: 20 = Mage Armor 13, Dexterity 3, Shield 2, Shield of Faith 2
+monk5|shield|both|10/18: 20 = Mage Armor 13, Dexterity 3, Shield 2, Shield of Faith 2
+monk5|lightShield|none|16/14: 16 = Leather 11, Dexterity 3, Shield 2
+monk5|lightShield|none|8/6: 16 = Leather 11, Dexterity 3, Shield 2
+monk5|lightShield|none|10/18: 16 = Leather 11, Dexterity 3, Shield 2
+monk5|lightShield|mageArmor|16/14: 16 = Leather 11, Dexterity 3, Shield 2
+monk5|lightShield|mageArmor|8/6: 16 = Leather 11, Dexterity 3, Shield 2
+monk5|lightShield|mageArmor|10/18: 16 = Leather 11, Dexterity 3, Shield 2
+monk5|lightShield|shieldOfFaith|16/14: 18 = Leather 11, Dexterity 3, Shield 2, Shield of Faith 2
+monk5|lightShield|shieldOfFaith|8/6: 18 = Leather 11, Dexterity 3, Shield 2, Shield of Faith 2
+monk5|lightShield|shieldOfFaith|10/18: 18 = Leather 11, Dexterity 3, Shield 2, Shield of Faith 2
+monk5|lightShield|both|16/14: 18 = Leather 11, Dexterity 3, Shield 2, Shield of Faith 2
+monk5|lightShield|both|8/6: 18 = Leather 11, Dexterity 3, Shield 2, Shield of Faith 2
+monk5|lightShield|both|10/18: 18 = Leather 11, Dexterity 3, Shield 2, Shield of Faith 2
+both5|none|none|16/14: 16 = Base 10, Dexterity 3, Unarmored Defense (Constitution) 3
+both5|none|none|8/6: 13 = Base 10, Dexterity 3
+both5|none|none|10/18: 17 = Base 10, Dexterity 3, Unarmored Defense (Wisdom) 4
+both5|none|mageArmor|16/14: 16 = Base 10, Dexterity 3, Unarmored Defense (Constitution) 3
+both5|none|mageArmor|8/6: 16 = Mage Armor 13, Dexterity 3
+both5|none|mageArmor|10/18: 17 = Base 10, Dexterity 3, Unarmored Defense (Wisdom) 4
+both5|none|shieldOfFaith|16/14: 18 = Base 10, Dexterity 3, Unarmored Defense (Constitution) 3, Shield of Faith 2
+both5|none|shieldOfFaith|8/6: 15 = Base 10, Dexterity 3, Shield of Faith 2
+both5|none|shieldOfFaith|10/18: 19 = Base 10, Dexterity 3, Unarmored Defense (Wisdom) 4, Shield of Faith 2
+both5|none|both|16/14: 18 = Base 10, Dexterity 3, Unarmored Defense (Constitution) 3, Shield of Faith 2
+both5|none|both|8/6: 18 = Mage Armor 13, Dexterity 3, Shield of Faith 2
+both5|none|both|10/18: 19 = Base 10, Dexterity 3, Unarmored Defense (Wisdom) 4, Shield of Faith 2
+both5|light|none|16/14: 14 = Leather 11, Dexterity 3
+both5|light|none|8/6: 14 = Leather 11, Dexterity 3
+both5|light|none|10/18: 14 = Leather 11, Dexterity 3
+both5|light|mageArmor|16/14: 14 = Leather 11, Dexterity 3
+both5|light|mageArmor|8/6: 14 = Leather 11, Dexterity 3
+both5|light|mageArmor|10/18: 14 = Leather 11, Dexterity 3
+both5|light|shieldOfFaith|16/14: 16 = Leather 11, Dexterity 3, Shield of Faith 2
+both5|light|shieldOfFaith|8/6: 16 = Leather 11, Dexterity 3, Shield of Faith 2
+both5|light|shieldOfFaith|10/18: 16 = Leather 11, Dexterity 3, Shield of Faith 2
+both5|light|both|16/14: 16 = Leather 11, Dexterity 3, Shield of Faith 2
+both5|light|both|8/6: 16 = Leather 11, Dexterity 3, Shield of Faith 2
+both5|light|both|10/18: 16 = Leather 11, Dexterity 3, Shield of Faith 2
+both5|medium|none|16/14: 16 = Scale mail 14, Dexterity (max 2) 2
+both5|medium|none|8/6: 16 = Scale mail 14, Dexterity (max 2) 2
+both5|medium|none|10/18: 16 = Scale mail 14, Dexterity (max 2) 2
+both5|medium|mageArmor|16/14: 16 = Scale mail 14, Dexterity (max 2) 2
+both5|medium|mageArmor|8/6: 16 = Scale mail 14, Dexterity (max 2) 2
+both5|medium|mageArmor|10/18: 16 = Scale mail 14, Dexterity (max 2) 2
+both5|medium|shieldOfFaith|16/14: 18 = Scale mail 14, Dexterity (max 2) 2, Shield of Faith 2
+both5|medium|shieldOfFaith|8/6: 18 = Scale mail 14, Dexterity (max 2) 2, Shield of Faith 2
+both5|medium|shieldOfFaith|10/18: 18 = Scale mail 14, Dexterity (max 2) 2, Shield of Faith 2
+both5|medium|both|16/14: 18 = Scale mail 14, Dexterity (max 2) 2, Shield of Faith 2
+both5|medium|both|8/6: 18 = Scale mail 14, Dexterity (max 2) 2, Shield of Faith 2
+both5|medium|both|10/18: 18 = Scale mail 14, Dexterity (max 2) 2, Shield of Faith 2
+both5|heavy|none|16/14: 16 = Chain mail 16
+both5|heavy|none|8/6: 16 = Chain mail 16
+both5|heavy|none|10/18: 16 = Chain mail 16
+both5|heavy|mageArmor|16/14: 16 = Chain mail 16
+both5|heavy|mageArmor|8/6: 16 = Chain mail 16
+both5|heavy|mageArmor|10/18: 16 = Chain mail 16
+both5|heavy|shieldOfFaith|16/14: 18 = Chain mail 16, Shield of Faith 2
+both5|heavy|shieldOfFaith|8/6: 18 = Chain mail 16, Shield of Faith 2
+both5|heavy|shieldOfFaith|10/18: 18 = Chain mail 16, Shield of Faith 2
+both5|heavy|both|16/14: 18 = Chain mail 16, Shield of Faith 2
+both5|heavy|both|8/6: 18 = Chain mail 16, Shield of Faith 2
+both5|heavy|both|10/18: 18 = Chain mail 16, Shield of Faith 2
+both5|shield|none|16/14: 18 = Base 10, Dexterity 3, Unarmored Defense (Constitution) 3, Shield 2
+both5|shield|none|8/6: 15 = Base 10, Dexterity 3, Shield 2
+both5|shield|none|10/18: 15 = Base 10, Dexterity 3, Shield 2
+both5|shield|mageArmor|16/14: 18 = Base 10, Dexterity 3, Unarmored Defense (Constitution) 3, Shield 2
+both5|shield|mageArmor|8/6: 18 = Mage Armor 13, Dexterity 3, Shield 2
+both5|shield|mageArmor|10/18: 18 = Mage Armor 13, Dexterity 3, Shield 2
+both5|shield|shieldOfFaith|16/14: 20 = Base 10, Dexterity 3, Unarmored Defense (Constitution) 3, Shield 2, Shield of Faith 2
+both5|shield|shieldOfFaith|8/6: 17 = Base 10, Dexterity 3, Shield 2, Shield of Faith 2
+both5|shield|shieldOfFaith|10/18: 17 = Base 10, Dexterity 3, Shield 2, Shield of Faith 2
+both5|shield|both|16/14: 20 = Base 10, Dexterity 3, Unarmored Defense (Constitution) 3, Shield 2, Shield of Faith 2
+both5|shield|both|8/6: 20 = Mage Armor 13, Dexterity 3, Shield 2, Shield of Faith 2
+both5|shield|both|10/18: 20 = Mage Armor 13, Dexterity 3, Shield 2, Shield of Faith 2
+both5|lightShield|none|16/14: 16 = Leather 11, Dexterity 3, Shield 2
+both5|lightShield|none|8/6: 16 = Leather 11, Dexterity 3, Shield 2
+both5|lightShield|none|10/18: 16 = Leather 11, Dexterity 3, Shield 2
+both5|lightShield|mageArmor|16/14: 16 = Leather 11, Dexterity 3, Shield 2
+both5|lightShield|mageArmor|8/6: 16 = Leather 11, Dexterity 3, Shield 2
+both5|lightShield|mageArmor|10/18: 16 = Leather 11, Dexterity 3, Shield 2
+both5|lightShield|shieldOfFaith|16/14: 18 = Leather 11, Dexterity 3, Shield 2, Shield of Faith 2
+both5|lightShield|shieldOfFaith|8/6: 18 = Leather 11, Dexterity 3, Shield 2, Shield of Faith 2
+both5|lightShield|shieldOfFaith|10/18: 18 = Leather 11, Dexterity 3, Shield 2, Shield of Faith 2
+both5|lightShield|both|16/14: 18 = Leather 11, Dexterity 3, Shield 2, Shield of Faith 2
+both5|lightShield|both|8/6: 18 = Leather 11, Dexterity 3, Shield 2, Shield of Faith 2
+both5|lightShield|both|10/18: 18 = Leather 11, Dexterity 3, Shield 2, Shield of Faith 2"
+`;
+
+exports[`totals unchanged by the effect core > speed over class shapes and levels, armor and exhaustion by either rule 1`] = `
+"barbarianNoLevel|none|ex0: 30 = Base 30 / 30 = Base 30 / 30 = Base 30
+barbarianNoLevel|none|ex2: 30 = Base 30 / 15 = Base 30, Exhaustion 2 -15 / 20 = Base 30, Exhaustion 2 -10
+barbarianNoLevel|none|ex5: 30 = Base 30 / 0 = Base 30, Exhaustion 5 -30 / 5 = Base 30, Exhaustion 5 -25
+barbarianNoLevel|light|ex0: 30 = Base 30 / 30 = Base 30 / 30 = Base 30
+barbarianNoLevel|light|ex2: 30 = Base 30 / 15 = Base 30, Exhaustion 2 -15 / 20 = Base 30, Exhaustion 2 -10
+barbarianNoLevel|light|ex5: 30 = Base 30 / 0 = Base 30, Exhaustion 5 -30 / 5 = Base 30, Exhaustion 5 -25
+barbarianNoLevel|medium|ex0: 30 = Base 30 / 30 = Base 30 / 30 = Base 30
+barbarianNoLevel|medium|ex2: 30 = Base 30 / 15 = Base 30, Exhaustion 2 -15 / 20 = Base 30, Exhaustion 2 -10
+barbarianNoLevel|medium|ex5: 30 = Base 30 / 0 = Base 30, Exhaustion 5 -30 / 5 = Base 30, Exhaustion 5 -25
+barbarianNoLevel|heavy|ex0: 20 = Base 30, Chain mail (Strength 13) -10 / 20 = Base 30, Chain mail (Strength 13) -10 / 20 = Base 30, Chain mail (Strength 13) -10
+barbarianNoLevel|heavy|ex2: 20 = Base 30, Chain mail (Strength 13) -10 / 10 = Base 30, Chain mail (Strength 13) -10, Exhaustion 2 -10 / 10 = Base 30, Chain mail (Strength 13) -10, Exhaustion 2 -10
+barbarianNoLevel|heavy|ex5: 20 = Base 30, Chain mail (Strength 13) -10 / 0 = Base 30, Chain mail (Strength 13) -10, Exhaustion 5 -20 / 0 = Base 30, Chain mail (Strength 13) -10, Exhaustion 5 -20
+barbarianNoLevel|shield|ex0: 30 = Base 30 / 30 = Base 30 / 30 = Base 30
+barbarianNoLevel|shield|ex2: 30 = Base 30 / 15 = Base 30, Exhaustion 2 -15 / 20 = Base 30, Exhaustion 2 -10
+barbarianNoLevel|shield|ex5: 30 = Base 30 / 0 = Base 30, Exhaustion 5 -30 / 5 = Base 30, Exhaustion 5 -25
+barbarianNoLevel|lightShield|ex0: 30 = Base 30 / 30 = Base 30 / 30 = Base 30
+barbarianNoLevel|lightShield|ex2: 30 = Base 30 / 15 = Base 30, Exhaustion 2 -15 / 20 = Base 30, Exhaustion 2 -10
+barbarianNoLevel|lightShield|ex5: 30 = Base 30 / 0 = Base 30, Exhaustion 5 -30 / 5 = Base 30, Exhaustion 5 -25
+monkNoLevel|none|ex0: 30 = Base 30 / 30 = Base 30 / 30 = Base 30
+monkNoLevel|none|ex2: 30 = Base 30 / 15 = Base 30, Exhaustion 2 -15 / 20 = Base 30, Exhaustion 2 -10
+monkNoLevel|none|ex5: 30 = Base 30 / 0 = Base 30, Exhaustion 5 -30 / 5 = Base 30, Exhaustion 5 -25
+monkNoLevel|light|ex0: 30 = Base 30 / 30 = Base 30 / 30 = Base 30
+monkNoLevel|light|ex2: 30 = Base 30 / 15 = Base 30, Exhaustion 2 -15 / 20 = Base 30, Exhaustion 2 -10
+monkNoLevel|light|ex5: 30 = Base 30 / 0 = Base 30, Exhaustion 5 -30 / 5 = Base 30, Exhaustion 5 -25
+monkNoLevel|medium|ex0: 30 = Base 30 / 30 = Base 30 / 30 = Base 30
+monkNoLevel|medium|ex2: 30 = Base 30 / 15 = Base 30, Exhaustion 2 -15 / 20 = Base 30, Exhaustion 2 -10
+monkNoLevel|medium|ex5: 30 = Base 30 / 0 = Base 30, Exhaustion 5 -30 / 5 = Base 30, Exhaustion 5 -25
+monkNoLevel|heavy|ex0: 20 = Base 30, Chain mail (Strength 13) -10 / 20 = Base 30, Chain mail (Strength 13) -10 / 20 = Base 30, Chain mail (Strength 13) -10
+monkNoLevel|heavy|ex2: 20 = Base 30, Chain mail (Strength 13) -10 / 10 = Base 30, Chain mail (Strength 13) -10, Exhaustion 2 -10 / 10 = Base 30, Chain mail (Strength 13) -10, Exhaustion 2 -10
+monkNoLevel|heavy|ex5: 20 = Base 30, Chain mail (Strength 13) -10 / 0 = Base 30, Chain mail (Strength 13) -10, Exhaustion 5 -20 / 0 = Base 30, Chain mail (Strength 13) -10, Exhaustion 5 -20
+monkNoLevel|shield|ex0: 30 = Base 30 / 30 = Base 30 / 30 = Base 30
+monkNoLevel|shield|ex2: 30 = Base 30 / 15 = Base 30, Exhaustion 2 -15 / 20 = Base 30, Exhaustion 2 -10
+monkNoLevel|shield|ex5: 30 = Base 30 / 0 = Base 30, Exhaustion 5 -30 / 5 = Base 30, Exhaustion 5 -25
+monkNoLevel|lightShield|ex0: 30 = Base 30 / 30 = Base 30 / 30 = Base 30
+monkNoLevel|lightShield|ex2: 30 = Base 30 / 15 = Base 30, Exhaustion 2 -15 / 20 = Base 30, Exhaustion 2 -10
+monkNoLevel|lightShield|ex5: 30 = Base 30 / 0 = Base 30, Exhaustion 5 -30 / 5 = Base 30, Exhaustion 5 -25
+line|none|ex0: 50 = Base 30, Fast Movement 10, Unarmored Movement 10 / 50 = Base 30, Fast Movement 10, Unarmored Movement 10 / 50 = Base 30, Fast Movement 10, Unarmored Movement 10
+line|none|ex2: 50 = Base 30, Fast Movement 10, Unarmored Movement 10 / 25 = Base 30, Fast Movement 10, Unarmored Movement 10, Exhaustion 2 -25 / 40 = Base 30, Fast Movement 10, Unarmored Movement 10, Exhaustion 2 -10
+line|none|ex5: 50 = Base 30, Fast Movement 10, Unarmored Movement 10 / 0 = Base 30, Fast Movement 10, Unarmored Movement 10, Exhaustion 5 -50 / 25 = Base 30, Fast Movement 10, Unarmored Movement 10, Exhaustion 5 -25
+line|light|ex0: 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10
+line|light|ex2: 40 = Base 30, Fast Movement 10 / 20 = Base 30, Fast Movement 10, Exhaustion 2 -20 / 30 = Base 30, Fast Movement 10, Exhaustion 2 -10
+line|light|ex5: 40 = Base 30, Fast Movement 10 / 0 = Base 30, Fast Movement 10, Exhaustion 5 -40 / 15 = Base 30, Fast Movement 10, Exhaustion 5 -25
+line|medium|ex0: 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10
+line|medium|ex2: 40 = Base 30, Fast Movement 10 / 20 = Base 30, Fast Movement 10, Exhaustion 2 -20 / 30 = Base 30, Fast Movement 10, Exhaustion 2 -10
+line|medium|ex5: 40 = Base 30, Fast Movement 10 / 0 = Base 30, Fast Movement 10, Exhaustion 5 -40 / 15 = Base 30, Fast Movement 10, Exhaustion 5 -25
+line|heavy|ex0: 20 = Base 30, Chain mail (Strength 13) -10 / 20 = Base 30, Chain mail (Strength 13) -10 / 20 = Base 30, Chain mail (Strength 13) -10
+line|heavy|ex2: 20 = Base 30, Chain mail (Strength 13) -10 / 10 = Base 30, Chain mail (Strength 13) -10, Exhaustion 2 -10 / 10 = Base 30, Chain mail (Strength 13) -10, Exhaustion 2 -10
+line|heavy|ex5: 20 = Base 30, Chain mail (Strength 13) -10 / 0 = Base 30, Chain mail (Strength 13) -10, Exhaustion 5 -20 / 0 = Base 30, Chain mail (Strength 13) -10, Exhaustion 5 -20
+line|shield|ex0: 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10
+line|shield|ex2: 40 = Base 30, Fast Movement 10 / 20 = Base 30, Fast Movement 10, Exhaustion 2 -20 / 30 = Base 30, Fast Movement 10, Exhaustion 2 -10
+line|shield|ex5: 40 = Base 30, Fast Movement 10 / 0 = Base 30, Fast Movement 10, Exhaustion 5 -40 / 15 = Base 30, Fast Movement 10, Exhaustion 5 -25
+line|lightShield|ex0: 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10
+line|lightShield|ex2: 40 = Base 30, Fast Movement 10 / 20 = Base 30, Fast Movement 10, Exhaustion 2 -20 / 30 = Base 30, Fast Movement 10, Exhaustion 2 -10
+line|lightShield|ex5: 40 = Base 30, Fast Movement 10 / 0 = Base 30, Fast Movement 10, Exhaustion 5 -40 / 15 = Base 30, Fast Movement 10, Exhaustion 5 -25
+fighter|none|ex0: 30 = Base 30 / 30 = Base 30 / 30 = Base 30
+fighter|none|ex2: 30 = Base 30 / 15 = Base 30, Exhaustion 2 -15 / 20 = Base 30, Exhaustion 2 -10
+fighter|none|ex5: 30 = Base 30 / 0 = Base 30, Exhaustion 5 -30 / 5 = Base 30, Exhaustion 5 -25
+fighter|light|ex0: 30 = Base 30 / 30 = Base 30 / 30 = Base 30
+fighter|light|ex2: 30 = Base 30 / 15 = Base 30, Exhaustion 2 -15 / 20 = Base 30, Exhaustion 2 -10
+fighter|light|ex5: 30 = Base 30 / 0 = Base 30, Exhaustion 5 -30 / 5 = Base 30, Exhaustion 5 -25
+fighter|medium|ex0: 30 = Base 30 / 30 = Base 30 / 30 = Base 30
+fighter|medium|ex2: 30 = Base 30 / 15 = Base 30, Exhaustion 2 -15 / 20 = Base 30, Exhaustion 2 -10
+fighter|medium|ex5: 30 = Base 30 / 0 = Base 30, Exhaustion 5 -30 / 5 = Base 30, Exhaustion 5 -25
+fighter|heavy|ex0: 20 = Base 30, Chain mail (Strength 13) -10 / 20 = Base 30, Chain mail (Strength 13) -10 / 20 = Base 30, Chain mail (Strength 13) -10
+fighter|heavy|ex2: 20 = Base 30, Chain mail (Strength 13) -10 / 10 = Base 30, Chain mail (Strength 13) -10, Exhaustion 2 -10 / 10 = Base 30, Chain mail (Strength 13) -10, Exhaustion 2 -10
+fighter|heavy|ex5: 20 = Base 30, Chain mail (Strength 13) -10 / 0 = Base 30, Chain mail (Strength 13) -10, Exhaustion 5 -20 / 0 = Base 30, Chain mail (Strength 13) -10, Exhaustion 5 -20
+fighter|shield|ex0: 30 = Base 30 / 30 = Base 30 / 30 = Base 30
+fighter|shield|ex2: 30 = Base 30 / 15 = Base 30, Exhaustion 2 -15 / 20 = Base 30, Exhaustion 2 -10
+fighter|shield|ex5: 30 = Base 30 / 0 = Base 30, Exhaustion 5 -30 / 5 = Base 30, Exhaustion 5 -25
+fighter|lightShield|ex0: 30 = Base 30 / 30 = Base 30 / 30 = Base 30
+fighter|lightShield|ex2: 30 = Base 30 / 15 = Base 30, Exhaustion 2 -15 / 20 = Base 30, Exhaustion 2 -10
+fighter|lightShield|ex5: 30 = Base 30 / 0 = Base 30, Exhaustion 5 -30 / 5 = Base 30, Exhaustion 5 -25
+barbarian1|none|ex0: 30 = Base 30 / 30 = Base 30 / 30 = Base 30
+barbarian1|none|ex2: 30 = Base 30 / 15 = Base 30, Exhaustion 2 -15 / 20 = Base 30, Exhaustion 2 -10
+barbarian1|none|ex5: 30 = Base 30 / 0 = Base 30, Exhaustion 5 -30 / 5 = Base 30, Exhaustion 5 -25
+barbarian1|light|ex0: 30 = Base 30 / 30 = Base 30 / 30 = Base 30
+barbarian1|light|ex2: 30 = Base 30 / 15 = Base 30, Exhaustion 2 -15 / 20 = Base 30, Exhaustion 2 -10
+barbarian1|light|ex5: 30 = Base 30 / 0 = Base 30, Exhaustion 5 -30 / 5 = Base 30, Exhaustion 5 -25
+barbarian1|medium|ex0: 30 = Base 30 / 30 = Base 30 / 30 = Base 30
+barbarian1|medium|ex2: 30 = Base 30 / 15 = Base 30, Exhaustion 2 -15 / 20 = Base 30, Exhaustion 2 -10
+barbarian1|medium|ex5: 30 = Base 30 / 0 = Base 30, Exhaustion 5 -30 / 5 = Base 30, Exhaustion 5 -25
+barbarian1|heavy|ex0: 20 = Base 30, Chain mail (Strength 13) -10 / 20 = Base 30, Chain mail (Strength 13) -10 / 20 = Base 30, Chain mail (Strength 13) -10
+barbarian1|heavy|ex2: 20 = Base 30, Chain mail (Strength 13) -10 / 10 = Base 30, Chain mail (Strength 13) -10, Exhaustion 2 -10 / 10 = Base 30, Chain mail (Strength 13) -10, Exhaustion 2 -10
+barbarian1|heavy|ex5: 20 = Base 30, Chain mail (Strength 13) -10 / 0 = Base 30, Chain mail (Strength 13) -10, Exhaustion 5 -20 / 0 = Base 30, Chain mail (Strength 13) -10, Exhaustion 5 -20
+barbarian1|shield|ex0: 30 = Base 30 / 30 = Base 30 / 30 = Base 30
+barbarian1|shield|ex2: 30 = Base 30 / 15 = Base 30, Exhaustion 2 -15 / 20 = Base 30, Exhaustion 2 -10
+barbarian1|shield|ex5: 30 = Base 30 / 0 = Base 30, Exhaustion 5 -30 / 5 = Base 30, Exhaustion 5 -25
+barbarian1|lightShield|ex0: 30 = Base 30 / 30 = Base 30 / 30 = Base 30
+barbarian1|lightShield|ex2: 30 = Base 30 / 15 = Base 30, Exhaustion 2 -15 / 20 = Base 30, Exhaustion 2 -10
+barbarian1|lightShield|ex5: 30 = Base 30 / 0 = Base 30, Exhaustion 5 -30 / 5 = Base 30, Exhaustion 5 -25
+monk1|none|ex0: 30 = Base 30 / 30 = Base 30 / 30 = Base 30
+monk1|none|ex2: 30 = Base 30 / 15 = Base 30, Exhaustion 2 -15 / 20 = Base 30, Exhaustion 2 -10
+monk1|none|ex5: 30 = Base 30 / 0 = Base 30, Exhaustion 5 -30 / 5 = Base 30, Exhaustion 5 -25
+monk1|light|ex0: 30 = Base 30 / 30 = Base 30 / 30 = Base 30
+monk1|light|ex2: 30 = Base 30 / 15 = Base 30, Exhaustion 2 -15 / 20 = Base 30, Exhaustion 2 -10
+monk1|light|ex5: 30 = Base 30 / 0 = Base 30, Exhaustion 5 -30 / 5 = Base 30, Exhaustion 5 -25
+monk1|medium|ex0: 30 = Base 30 / 30 = Base 30 / 30 = Base 30
+monk1|medium|ex2: 30 = Base 30 / 15 = Base 30, Exhaustion 2 -15 / 20 = Base 30, Exhaustion 2 -10
+monk1|medium|ex5: 30 = Base 30 / 0 = Base 30, Exhaustion 5 -30 / 5 = Base 30, Exhaustion 5 -25
+monk1|heavy|ex0: 20 = Base 30, Chain mail (Strength 13) -10 / 20 = Base 30, Chain mail (Strength 13) -10 / 20 = Base 30, Chain mail (Strength 13) -10
+monk1|heavy|ex2: 20 = Base 30, Chain mail (Strength 13) -10 / 10 = Base 30, Chain mail (Strength 13) -10, Exhaustion 2 -10 / 10 = Base 30, Chain mail (Strength 13) -10, Exhaustion 2 -10
+monk1|heavy|ex5: 20 = Base 30, Chain mail (Strength 13) -10 / 0 = Base 30, Chain mail (Strength 13) -10, Exhaustion 5 -20 / 0 = Base 30, Chain mail (Strength 13) -10, Exhaustion 5 -20
+monk1|shield|ex0: 30 = Base 30 / 30 = Base 30 / 30 = Base 30
+monk1|shield|ex2: 30 = Base 30 / 15 = Base 30, Exhaustion 2 -15 / 20 = Base 30, Exhaustion 2 -10
+monk1|shield|ex5: 30 = Base 30 / 0 = Base 30, Exhaustion 5 -30 / 5 = Base 30, Exhaustion 5 -25
+monk1|lightShield|ex0: 30 = Base 30 / 30 = Base 30 / 30 = Base 30
+monk1|lightShield|ex2: 30 = Base 30 / 15 = Base 30, Exhaustion 2 -15 / 20 = Base 30, Exhaustion 2 -10
+monk1|lightShield|ex5: 30 = Base 30 / 0 = Base 30, Exhaustion 5 -30 / 5 = Base 30, Exhaustion 5 -25
+both1|none|ex0: 30 = Base 30 / 30 = Base 30 / 30 = Base 30
+both1|none|ex2: 30 = Base 30 / 15 = Base 30, Exhaustion 2 -15 / 20 = Base 30, Exhaustion 2 -10
+both1|none|ex5: 30 = Base 30 / 0 = Base 30, Exhaustion 5 -30 / 5 = Base 30, Exhaustion 5 -25
+both1|light|ex0: 30 = Base 30 / 30 = Base 30 / 30 = Base 30
+both1|light|ex2: 30 = Base 30 / 15 = Base 30, Exhaustion 2 -15 / 20 = Base 30, Exhaustion 2 -10
+both1|light|ex5: 30 = Base 30 / 0 = Base 30, Exhaustion 5 -30 / 5 = Base 30, Exhaustion 5 -25
+both1|medium|ex0: 30 = Base 30 / 30 = Base 30 / 30 = Base 30
+both1|medium|ex2: 30 = Base 30 / 15 = Base 30, Exhaustion 2 -15 / 20 = Base 30, Exhaustion 2 -10
+both1|medium|ex5: 30 = Base 30 / 0 = Base 30, Exhaustion 5 -30 / 5 = Base 30, Exhaustion 5 -25
+both1|heavy|ex0: 20 = Base 30, Chain mail (Strength 13) -10 / 20 = Base 30, Chain mail (Strength 13) -10 / 20 = Base 30, Chain mail (Strength 13) -10
+both1|heavy|ex2: 20 = Base 30, Chain mail (Strength 13) -10 / 10 = Base 30, Chain mail (Strength 13) -10, Exhaustion 2 -10 / 10 = Base 30, Chain mail (Strength 13) -10, Exhaustion 2 -10
+both1|heavy|ex5: 20 = Base 30, Chain mail (Strength 13) -10 / 0 = Base 30, Chain mail (Strength 13) -10, Exhaustion 5 -20 / 0 = Base 30, Chain mail (Strength 13) -10, Exhaustion 5 -20
+both1|shield|ex0: 30 = Base 30 / 30 = Base 30 / 30 = Base 30
+both1|shield|ex2: 30 = Base 30 / 15 = Base 30, Exhaustion 2 -15 / 20 = Base 30, Exhaustion 2 -10
+both1|shield|ex5: 30 = Base 30 / 0 = Base 30, Exhaustion 5 -30 / 5 = Base 30, Exhaustion 5 -25
+both1|lightShield|ex0: 30 = Base 30 / 30 = Base 30 / 30 = Base 30
+both1|lightShield|ex2: 30 = Base 30 / 15 = Base 30, Exhaustion 2 -15 / 20 = Base 30, Exhaustion 2 -10
+both1|lightShield|ex5: 30 = Base 30 / 0 = Base 30, Exhaustion 5 -30 / 5 = Base 30, Exhaustion 5 -25
+barbarian2|none|ex0: 30 = Base 30 / 30 = Base 30 / 30 = Base 30
+barbarian2|none|ex2: 30 = Base 30 / 15 = Base 30, Exhaustion 2 -15 / 20 = Base 30, Exhaustion 2 -10
+barbarian2|none|ex5: 30 = Base 30 / 0 = Base 30, Exhaustion 5 -30 / 5 = Base 30, Exhaustion 5 -25
+barbarian2|light|ex0: 30 = Base 30 / 30 = Base 30 / 30 = Base 30
+barbarian2|light|ex2: 30 = Base 30 / 15 = Base 30, Exhaustion 2 -15 / 20 = Base 30, Exhaustion 2 -10
+barbarian2|light|ex5: 30 = Base 30 / 0 = Base 30, Exhaustion 5 -30 / 5 = Base 30, Exhaustion 5 -25
+barbarian2|medium|ex0: 30 = Base 30 / 30 = Base 30 / 30 = Base 30
+barbarian2|medium|ex2: 30 = Base 30 / 15 = Base 30, Exhaustion 2 -15 / 20 = Base 30, Exhaustion 2 -10
+barbarian2|medium|ex5: 30 = Base 30 / 0 = Base 30, Exhaustion 5 -30 / 5 = Base 30, Exhaustion 5 -25
+barbarian2|heavy|ex0: 20 = Base 30, Chain mail (Strength 13) -10 / 20 = Base 30, Chain mail (Strength 13) -10 / 20 = Base 30, Chain mail (Strength 13) -10
+barbarian2|heavy|ex2: 20 = Base 30, Chain mail (Strength 13) -10 / 10 = Base 30, Chain mail (Strength 13) -10, Exhaustion 2 -10 / 10 = Base 30, Chain mail (Strength 13) -10, Exhaustion 2 -10
+barbarian2|heavy|ex5: 20 = Base 30, Chain mail (Strength 13) -10 / 0 = Base 30, Chain mail (Strength 13) -10, Exhaustion 5 -20 / 0 = Base 30, Chain mail (Strength 13) -10, Exhaustion 5 -20
+barbarian2|shield|ex0: 30 = Base 30 / 30 = Base 30 / 30 = Base 30
+barbarian2|shield|ex2: 30 = Base 30 / 15 = Base 30, Exhaustion 2 -15 / 20 = Base 30, Exhaustion 2 -10
+barbarian2|shield|ex5: 30 = Base 30 / 0 = Base 30, Exhaustion 5 -30 / 5 = Base 30, Exhaustion 5 -25
+barbarian2|lightShield|ex0: 30 = Base 30 / 30 = Base 30 / 30 = Base 30
+barbarian2|lightShield|ex2: 30 = Base 30 / 15 = Base 30, Exhaustion 2 -15 / 20 = Base 30, Exhaustion 2 -10
+barbarian2|lightShield|ex5: 30 = Base 30 / 0 = Base 30, Exhaustion 5 -30 / 5 = Base 30, Exhaustion 5 -25
+monk2|none|ex0: 40 = Base 30, Unarmored Movement 10 / 40 = Base 30, Unarmored Movement 10 / 40 = Base 30, Unarmored Movement 10
+monk2|none|ex2: 40 = Base 30, Unarmored Movement 10 / 20 = Base 30, Unarmored Movement 10, Exhaustion 2 -20 / 30 = Base 30, Unarmored Movement 10, Exhaustion 2 -10
+monk2|none|ex5: 40 = Base 30, Unarmored Movement 10 / 0 = Base 30, Unarmored Movement 10, Exhaustion 5 -40 / 15 = Base 30, Unarmored Movement 10, Exhaustion 5 -25
+monk2|light|ex0: 30 = Base 30 / 30 = Base 30 / 30 = Base 30
+monk2|light|ex2: 30 = Base 30 / 15 = Base 30, Exhaustion 2 -15 / 20 = Base 30, Exhaustion 2 -10
+monk2|light|ex5: 30 = Base 30 / 0 = Base 30, Exhaustion 5 -30 / 5 = Base 30, Exhaustion 5 -25
+monk2|medium|ex0: 30 = Base 30 / 30 = Base 30 / 30 = Base 30
+monk2|medium|ex2: 30 = Base 30 / 15 = Base 30, Exhaustion 2 -15 / 20 = Base 30, Exhaustion 2 -10
+monk2|medium|ex5: 30 = Base 30 / 0 = Base 30, Exhaustion 5 -30 / 5 = Base 30, Exhaustion 5 -25
+monk2|heavy|ex0: 20 = Base 30, Chain mail (Strength 13) -10 / 20 = Base 30, Chain mail (Strength 13) -10 / 20 = Base 30, Chain mail (Strength 13) -10
+monk2|heavy|ex2: 20 = Base 30, Chain mail (Strength 13) -10 / 10 = Base 30, Chain mail (Strength 13) -10, Exhaustion 2 -10 / 10 = Base 30, Chain mail (Strength 13) -10, Exhaustion 2 -10
+monk2|heavy|ex5: 20 = Base 30, Chain mail (Strength 13) -10 / 0 = Base 30, Chain mail (Strength 13) -10, Exhaustion 5 -20 / 0 = Base 30, Chain mail (Strength 13) -10, Exhaustion 5 -20
+monk2|shield|ex0: 30 = Base 30 / 30 = Base 30 / 30 = Base 30
+monk2|shield|ex2: 30 = Base 30 / 15 = Base 30, Exhaustion 2 -15 / 20 = Base 30, Exhaustion 2 -10
+monk2|shield|ex5: 30 = Base 30 / 0 = Base 30, Exhaustion 5 -30 / 5 = Base 30, Exhaustion 5 -25
+monk2|lightShield|ex0: 30 = Base 30 / 30 = Base 30 / 30 = Base 30
+monk2|lightShield|ex2: 30 = Base 30 / 15 = Base 30, Exhaustion 2 -15 / 20 = Base 30, Exhaustion 2 -10
+monk2|lightShield|ex5: 30 = Base 30 / 0 = Base 30, Exhaustion 5 -30 / 5 = Base 30, Exhaustion 5 -25
+both2|none|ex0: 40 = Base 30, Unarmored Movement 10 / 40 = Base 30, Unarmored Movement 10 / 40 = Base 30, Unarmored Movement 10
+both2|none|ex2: 40 = Base 30, Unarmored Movement 10 / 20 = Base 30, Unarmored Movement 10, Exhaustion 2 -20 / 30 = Base 30, Unarmored Movement 10, Exhaustion 2 -10
+both2|none|ex5: 40 = Base 30, Unarmored Movement 10 / 0 = Base 30, Unarmored Movement 10, Exhaustion 5 -40 / 15 = Base 30, Unarmored Movement 10, Exhaustion 5 -25
+both2|light|ex0: 30 = Base 30 / 30 = Base 30 / 30 = Base 30
+both2|light|ex2: 30 = Base 30 / 15 = Base 30, Exhaustion 2 -15 / 20 = Base 30, Exhaustion 2 -10
+both2|light|ex5: 30 = Base 30 / 0 = Base 30, Exhaustion 5 -30 / 5 = Base 30, Exhaustion 5 -25
+both2|medium|ex0: 30 = Base 30 / 30 = Base 30 / 30 = Base 30
+both2|medium|ex2: 30 = Base 30 / 15 = Base 30, Exhaustion 2 -15 / 20 = Base 30, Exhaustion 2 -10
+both2|medium|ex5: 30 = Base 30 / 0 = Base 30, Exhaustion 5 -30 / 5 = Base 30, Exhaustion 5 -25
+both2|heavy|ex0: 20 = Base 30, Chain mail (Strength 13) -10 / 20 = Base 30, Chain mail (Strength 13) -10 / 20 = Base 30, Chain mail (Strength 13) -10
+both2|heavy|ex2: 20 = Base 30, Chain mail (Strength 13) -10 / 10 = Base 30, Chain mail (Strength 13) -10, Exhaustion 2 -10 / 10 = Base 30, Chain mail (Strength 13) -10, Exhaustion 2 -10
+both2|heavy|ex5: 20 = Base 30, Chain mail (Strength 13) -10 / 0 = Base 30, Chain mail (Strength 13) -10, Exhaustion 5 -20 / 0 = Base 30, Chain mail (Strength 13) -10, Exhaustion 5 -20
+both2|shield|ex0: 30 = Base 30 / 30 = Base 30 / 30 = Base 30
+both2|shield|ex2: 30 = Base 30 / 15 = Base 30, Exhaustion 2 -15 / 20 = Base 30, Exhaustion 2 -10
+both2|shield|ex5: 30 = Base 30 / 0 = Base 30, Exhaustion 5 -30 / 5 = Base 30, Exhaustion 5 -25
+both2|lightShield|ex0: 30 = Base 30 / 30 = Base 30 / 30 = Base 30
+both2|lightShield|ex2: 30 = Base 30 / 15 = Base 30, Exhaustion 2 -15 / 20 = Base 30, Exhaustion 2 -10
+both2|lightShield|ex5: 30 = Base 30 / 0 = Base 30, Exhaustion 5 -30 / 5 = Base 30, Exhaustion 5 -25
+barbarian5|none|ex0: 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10
+barbarian5|none|ex2: 40 = Base 30, Fast Movement 10 / 20 = Base 30, Fast Movement 10, Exhaustion 2 -20 / 30 = Base 30, Fast Movement 10, Exhaustion 2 -10
+barbarian5|none|ex5: 40 = Base 30, Fast Movement 10 / 0 = Base 30, Fast Movement 10, Exhaustion 5 -40 / 15 = Base 30, Fast Movement 10, Exhaustion 5 -25
+barbarian5|light|ex0: 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10
+barbarian5|light|ex2: 40 = Base 30, Fast Movement 10 / 20 = Base 30, Fast Movement 10, Exhaustion 2 -20 / 30 = Base 30, Fast Movement 10, Exhaustion 2 -10
+barbarian5|light|ex5: 40 = Base 30, Fast Movement 10 / 0 = Base 30, Fast Movement 10, Exhaustion 5 -40 / 15 = Base 30, Fast Movement 10, Exhaustion 5 -25
+barbarian5|medium|ex0: 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10
+barbarian5|medium|ex2: 40 = Base 30, Fast Movement 10 / 20 = Base 30, Fast Movement 10, Exhaustion 2 -20 / 30 = Base 30, Fast Movement 10, Exhaustion 2 -10
+barbarian5|medium|ex5: 40 = Base 30, Fast Movement 10 / 0 = Base 30, Fast Movement 10, Exhaustion 5 -40 / 15 = Base 30, Fast Movement 10, Exhaustion 5 -25
+barbarian5|heavy|ex0: 20 = Base 30, Chain mail (Strength 13) -10 / 20 = Base 30, Chain mail (Strength 13) -10 / 20 = Base 30, Chain mail (Strength 13) -10
+barbarian5|heavy|ex2: 20 = Base 30, Chain mail (Strength 13) -10 / 10 = Base 30, Chain mail (Strength 13) -10, Exhaustion 2 -10 / 10 = Base 30, Chain mail (Strength 13) -10, Exhaustion 2 -10
+barbarian5|heavy|ex5: 20 = Base 30, Chain mail (Strength 13) -10 / 0 = Base 30, Chain mail (Strength 13) -10, Exhaustion 5 -20 / 0 = Base 30, Chain mail (Strength 13) -10, Exhaustion 5 -20
+barbarian5|shield|ex0: 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10
+barbarian5|shield|ex2: 40 = Base 30, Fast Movement 10 / 20 = Base 30, Fast Movement 10, Exhaustion 2 -20 / 30 = Base 30, Fast Movement 10, Exhaustion 2 -10
+barbarian5|shield|ex5: 40 = Base 30, Fast Movement 10 / 0 = Base 30, Fast Movement 10, Exhaustion 5 -40 / 15 = Base 30, Fast Movement 10, Exhaustion 5 -25
+barbarian5|lightShield|ex0: 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10
+barbarian5|lightShield|ex2: 40 = Base 30, Fast Movement 10 / 20 = Base 30, Fast Movement 10, Exhaustion 2 -20 / 30 = Base 30, Fast Movement 10, Exhaustion 2 -10
+barbarian5|lightShield|ex5: 40 = Base 30, Fast Movement 10 / 0 = Base 30, Fast Movement 10, Exhaustion 5 -40 / 15 = Base 30, Fast Movement 10, Exhaustion 5 -25
+monk5|none|ex0: 40 = Base 30, Unarmored Movement 10 / 40 = Base 30, Unarmored Movement 10 / 40 = Base 30, Unarmored Movement 10
+monk5|none|ex2: 40 = Base 30, Unarmored Movement 10 / 20 = Base 30, Unarmored Movement 10, Exhaustion 2 -20 / 30 = Base 30, Unarmored Movement 10, Exhaustion 2 -10
+monk5|none|ex5: 40 = Base 30, Unarmored Movement 10 / 0 = Base 30, Unarmored Movement 10, Exhaustion 5 -40 / 15 = Base 30, Unarmored Movement 10, Exhaustion 5 -25
+monk5|light|ex0: 30 = Base 30 / 30 = Base 30 / 30 = Base 30
+monk5|light|ex2: 30 = Base 30 / 15 = Base 30, Exhaustion 2 -15 / 20 = Base 30, Exhaustion 2 -10
+monk5|light|ex5: 30 = Base 30 / 0 = Base 30, Exhaustion 5 -30 / 5 = Base 30, Exhaustion 5 -25
+monk5|medium|ex0: 30 = Base 30 / 30 = Base 30 / 30 = Base 30
+monk5|medium|ex2: 30 = Base 30 / 15 = Base 30, Exhaustion 2 -15 / 20 = Base 30, Exhaustion 2 -10
+monk5|medium|ex5: 30 = Base 30 / 0 = Base 30, Exhaustion 5 -30 / 5 = Base 30, Exhaustion 5 -25
+monk5|heavy|ex0: 20 = Base 30, Chain mail (Strength 13) -10 / 20 = Base 30, Chain mail (Strength 13) -10 / 20 = Base 30, Chain mail (Strength 13) -10
+monk5|heavy|ex2: 20 = Base 30, Chain mail (Strength 13) -10 / 10 = Base 30, Chain mail (Strength 13) -10, Exhaustion 2 -10 / 10 = Base 30, Chain mail (Strength 13) -10, Exhaustion 2 -10
+monk5|heavy|ex5: 20 = Base 30, Chain mail (Strength 13) -10 / 0 = Base 30, Chain mail (Strength 13) -10, Exhaustion 5 -20 / 0 = Base 30, Chain mail (Strength 13) -10, Exhaustion 5 -20
+monk5|shield|ex0: 30 = Base 30 / 30 = Base 30 / 30 = Base 30
+monk5|shield|ex2: 30 = Base 30 / 15 = Base 30, Exhaustion 2 -15 / 20 = Base 30, Exhaustion 2 -10
+monk5|shield|ex5: 30 = Base 30 / 0 = Base 30, Exhaustion 5 -30 / 5 = Base 30, Exhaustion 5 -25
+monk5|lightShield|ex0: 30 = Base 30 / 30 = Base 30 / 30 = Base 30
+monk5|lightShield|ex2: 30 = Base 30 / 15 = Base 30, Exhaustion 2 -15 / 20 = Base 30, Exhaustion 2 -10
+monk5|lightShield|ex5: 30 = Base 30 / 0 = Base 30, Exhaustion 5 -30 / 5 = Base 30, Exhaustion 5 -25
+both5|none|ex0: 50 = Base 30, Fast Movement 10, Unarmored Movement 10 / 50 = Base 30, Fast Movement 10, Unarmored Movement 10 / 50 = Base 30, Fast Movement 10, Unarmored Movement 10
+both5|none|ex2: 50 = Base 30, Fast Movement 10, Unarmored Movement 10 / 25 = Base 30, Fast Movement 10, Unarmored Movement 10, Exhaustion 2 -25 / 40 = Base 30, Fast Movement 10, Unarmored Movement 10, Exhaustion 2 -10
+both5|none|ex5: 50 = Base 30, Fast Movement 10, Unarmored Movement 10 / 0 = Base 30, Fast Movement 10, Unarmored Movement 10, Exhaustion 5 -50 / 25 = Base 30, Fast Movement 10, Unarmored Movement 10, Exhaustion 5 -25
+both5|light|ex0: 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10
+both5|light|ex2: 40 = Base 30, Fast Movement 10 / 20 = Base 30, Fast Movement 10, Exhaustion 2 -20 / 30 = Base 30, Fast Movement 10, Exhaustion 2 -10
+both5|light|ex5: 40 = Base 30, Fast Movement 10 / 0 = Base 30, Fast Movement 10, Exhaustion 5 -40 / 15 = Base 30, Fast Movement 10, Exhaustion 5 -25
+both5|medium|ex0: 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10
+both5|medium|ex2: 40 = Base 30, Fast Movement 10 / 20 = Base 30, Fast Movement 10, Exhaustion 2 -20 / 30 = Base 30, Fast Movement 10, Exhaustion 2 -10
+both5|medium|ex5: 40 = Base 30, Fast Movement 10 / 0 = Base 30, Fast Movement 10, Exhaustion 5 -40 / 15 = Base 30, Fast Movement 10, Exhaustion 5 -25
+both5|heavy|ex0: 20 = Base 30, Chain mail (Strength 13) -10 / 20 = Base 30, Chain mail (Strength 13) -10 / 20 = Base 30, Chain mail (Strength 13) -10
+both5|heavy|ex2: 20 = Base 30, Chain mail (Strength 13) -10 / 10 = Base 30, Chain mail (Strength 13) -10, Exhaustion 2 -10 / 10 = Base 30, Chain mail (Strength 13) -10, Exhaustion 2 -10
+both5|heavy|ex5: 20 = Base 30, Chain mail (Strength 13) -10 / 0 = Base 30, Chain mail (Strength 13) -10, Exhaustion 5 -20 / 0 = Base 30, Chain mail (Strength 13) -10, Exhaustion 5 -20
+both5|shield|ex0: 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10
+both5|shield|ex2: 40 = Base 30, Fast Movement 10 / 20 = Base 30, Fast Movement 10, Exhaustion 2 -20 / 30 = Base 30, Fast Movement 10, Exhaustion 2 -10
+both5|shield|ex5: 40 = Base 30, Fast Movement 10 / 0 = Base 30, Fast Movement 10, Exhaustion 5 -40 / 15 = Base 30, Fast Movement 10, Exhaustion 5 -25
+both5|lightShield|ex0: 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10
+both5|lightShield|ex2: 40 = Base 30, Fast Movement 10 / 20 = Base 30, Fast Movement 10, Exhaustion 2 -20 / 30 = Base 30, Fast Movement 10, Exhaustion 2 -10
+both5|lightShield|ex5: 40 = Base 30, Fast Movement 10 / 0 = Base 30, Fast Movement 10, Exhaustion 5 -40 / 15 = Base 30, Fast Movement 10, Exhaustion 5 -25
+barbarian6|none|ex0: 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10
+barbarian6|none|ex2: 40 = Base 30, Fast Movement 10 / 20 = Base 30, Fast Movement 10, Exhaustion 2 -20 / 30 = Base 30, Fast Movement 10, Exhaustion 2 -10
+barbarian6|none|ex5: 40 = Base 30, Fast Movement 10 / 0 = Base 30, Fast Movement 10, Exhaustion 5 -40 / 15 = Base 30, Fast Movement 10, Exhaustion 5 -25
+barbarian6|light|ex0: 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10
+barbarian6|light|ex2: 40 = Base 30, Fast Movement 10 / 20 = Base 30, Fast Movement 10, Exhaustion 2 -20 / 30 = Base 30, Fast Movement 10, Exhaustion 2 -10
+barbarian6|light|ex5: 40 = Base 30, Fast Movement 10 / 0 = Base 30, Fast Movement 10, Exhaustion 5 -40 / 15 = Base 30, Fast Movement 10, Exhaustion 5 -25
+barbarian6|medium|ex0: 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10
+barbarian6|medium|ex2: 40 = Base 30, Fast Movement 10 / 20 = Base 30, Fast Movement 10, Exhaustion 2 -20 / 30 = Base 30, Fast Movement 10, Exhaustion 2 -10
+barbarian6|medium|ex5: 40 = Base 30, Fast Movement 10 / 0 = Base 30, Fast Movement 10, Exhaustion 5 -40 / 15 = Base 30, Fast Movement 10, Exhaustion 5 -25
+barbarian6|heavy|ex0: 20 = Base 30, Chain mail (Strength 13) -10 / 20 = Base 30, Chain mail (Strength 13) -10 / 20 = Base 30, Chain mail (Strength 13) -10
+barbarian6|heavy|ex2: 20 = Base 30, Chain mail (Strength 13) -10 / 10 = Base 30, Chain mail (Strength 13) -10, Exhaustion 2 -10 / 10 = Base 30, Chain mail (Strength 13) -10, Exhaustion 2 -10
+barbarian6|heavy|ex5: 20 = Base 30, Chain mail (Strength 13) -10 / 0 = Base 30, Chain mail (Strength 13) -10, Exhaustion 5 -20 / 0 = Base 30, Chain mail (Strength 13) -10, Exhaustion 5 -20
+barbarian6|shield|ex0: 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10
+barbarian6|shield|ex2: 40 = Base 30, Fast Movement 10 / 20 = Base 30, Fast Movement 10, Exhaustion 2 -20 / 30 = Base 30, Fast Movement 10, Exhaustion 2 -10
+barbarian6|shield|ex5: 40 = Base 30, Fast Movement 10 / 0 = Base 30, Fast Movement 10, Exhaustion 5 -40 / 15 = Base 30, Fast Movement 10, Exhaustion 5 -25
+barbarian6|lightShield|ex0: 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10
+barbarian6|lightShield|ex2: 40 = Base 30, Fast Movement 10 / 20 = Base 30, Fast Movement 10, Exhaustion 2 -20 / 30 = Base 30, Fast Movement 10, Exhaustion 2 -10
+barbarian6|lightShield|ex5: 40 = Base 30, Fast Movement 10 / 0 = Base 30, Fast Movement 10, Exhaustion 5 -40 / 15 = Base 30, Fast Movement 10, Exhaustion 5 -25
+monk6|none|ex0: 45 = Base 30, Unarmored Movement 15 / 45 = Base 30, Unarmored Movement 15 / 45 = Base 30, Unarmored Movement 15
+monk6|none|ex2: 45 = Base 30, Unarmored Movement 15 / 22 = Base 30, Unarmored Movement 15, Exhaustion 2 -23 / 35 = Base 30, Unarmored Movement 15, Exhaustion 2 -10
+monk6|none|ex5: 45 = Base 30, Unarmored Movement 15 / 0 = Base 30, Unarmored Movement 15, Exhaustion 5 -45 / 20 = Base 30, Unarmored Movement 15, Exhaustion 5 -25
+monk6|light|ex0: 30 = Base 30 / 30 = Base 30 / 30 = Base 30
+monk6|light|ex2: 30 = Base 30 / 15 = Base 30, Exhaustion 2 -15 / 20 = Base 30, Exhaustion 2 -10
+monk6|light|ex5: 30 = Base 30 / 0 = Base 30, Exhaustion 5 -30 / 5 = Base 30, Exhaustion 5 -25
+monk6|medium|ex0: 30 = Base 30 / 30 = Base 30 / 30 = Base 30
+monk6|medium|ex2: 30 = Base 30 / 15 = Base 30, Exhaustion 2 -15 / 20 = Base 30, Exhaustion 2 -10
+monk6|medium|ex5: 30 = Base 30 / 0 = Base 30, Exhaustion 5 -30 / 5 = Base 30, Exhaustion 5 -25
+monk6|heavy|ex0: 20 = Base 30, Chain mail (Strength 13) -10 / 20 = Base 30, Chain mail (Strength 13) -10 / 20 = Base 30, Chain mail (Strength 13) -10
+monk6|heavy|ex2: 20 = Base 30, Chain mail (Strength 13) -10 / 10 = Base 30, Chain mail (Strength 13) -10, Exhaustion 2 -10 / 10 = Base 30, Chain mail (Strength 13) -10, Exhaustion 2 -10
+monk6|heavy|ex5: 20 = Base 30, Chain mail (Strength 13) -10 / 0 = Base 30, Chain mail (Strength 13) -10, Exhaustion 5 -20 / 0 = Base 30, Chain mail (Strength 13) -10, Exhaustion 5 -20
+monk6|shield|ex0: 30 = Base 30 / 30 = Base 30 / 30 = Base 30
+monk6|shield|ex2: 30 = Base 30 / 15 = Base 30, Exhaustion 2 -15 / 20 = Base 30, Exhaustion 2 -10
+monk6|shield|ex5: 30 = Base 30 / 0 = Base 30, Exhaustion 5 -30 / 5 = Base 30, Exhaustion 5 -25
+monk6|lightShield|ex0: 30 = Base 30 / 30 = Base 30 / 30 = Base 30
+monk6|lightShield|ex2: 30 = Base 30 / 15 = Base 30, Exhaustion 2 -15 / 20 = Base 30, Exhaustion 2 -10
+monk6|lightShield|ex5: 30 = Base 30 / 0 = Base 30, Exhaustion 5 -30 / 5 = Base 30, Exhaustion 5 -25
+both6|none|ex0: 55 = Base 30, Fast Movement 10, Unarmored Movement 15 / 55 = Base 30, Fast Movement 10, Unarmored Movement 15 / 55 = Base 30, Fast Movement 10, Unarmored Movement 15
+both6|none|ex2: 55 = Base 30, Fast Movement 10, Unarmored Movement 15 / 27 = Base 30, Fast Movement 10, Unarmored Movement 15, Exhaustion 2 -28 / 45 = Base 30, Fast Movement 10, Unarmored Movement 15, Exhaustion 2 -10
+both6|none|ex5: 55 = Base 30, Fast Movement 10, Unarmored Movement 15 / 0 = Base 30, Fast Movement 10, Unarmored Movement 15, Exhaustion 5 -55 / 30 = Base 30, Fast Movement 10, Unarmored Movement 15, Exhaustion 5 -25
+both6|light|ex0: 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10
+both6|light|ex2: 40 = Base 30, Fast Movement 10 / 20 = Base 30, Fast Movement 10, Exhaustion 2 -20 / 30 = Base 30, Fast Movement 10, Exhaustion 2 -10
+both6|light|ex5: 40 = Base 30, Fast Movement 10 / 0 = Base 30, Fast Movement 10, Exhaustion 5 -40 / 15 = Base 30, Fast Movement 10, Exhaustion 5 -25
+both6|medium|ex0: 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10
+both6|medium|ex2: 40 = Base 30, Fast Movement 10 / 20 = Base 30, Fast Movement 10, Exhaustion 2 -20 / 30 = Base 30, Fast Movement 10, Exhaustion 2 -10
+both6|medium|ex5: 40 = Base 30, Fast Movement 10 / 0 = Base 30, Fast Movement 10, Exhaustion 5 -40 / 15 = Base 30, Fast Movement 10, Exhaustion 5 -25
+both6|heavy|ex0: 20 = Base 30, Chain mail (Strength 13) -10 / 20 = Base 30, Chain mail (Strength 13) -10 / 20 = Base 30, Chain mail (Strength 13) -10
+both6|heavy|ex2: 20 = Base 30, Chain mail (Strength 13) -10 / 10 = Base 30, Chain mail (Strength 13) -10, Exhaustion 2 -10 / 10 = Base 30, Chain mail (Strength 13) -10, Exhaustion 2 -10
+both6|heavy|ex5: 20 = Base 30, Chain mail (Strength 13) -10 / 0 = Base 30, Chain mail (Strength 13) -10, Exhaustion 5 -20 / 0 = Base 30, Chain mail (Strength 13) -10, Exhaustion 5 -20
+both6|shield|ex0: 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10
+both6|shield|ex2: 40 = Base 30, Fast Movement 10 / 20 = Base 30, Fast Movement 10, Exhaustion 2 -20 / 30 = Base 30, Fast Movement 10, Exhaustion 2 -10
+both6|shield|ex5: 40 = Base 30, Fast Movement 10 / 0 = Base 30, Fast Movement 10, Exhaustion 5 -40 / 15 = Base 30, Fast Movement 10, Exhaustion 5 -25
+both6|lightShield|ex0: 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10
+both6|lightShield|ex2: 40 = Base 30, Fast Movement 10 / 20 = Base 30, Fast Movement 10, Exhaustion 2 -20 / 30 = Base 30, Fast Movement 10, Exhaustion 2 -10
+both6|lightShield|ex5: 40 = Base 30, Fast Movement 10 / 0 = Base 30, Fast Movement 10, Exhaustion 5 -40 / 15 = Base 30, Fast Movement 10, Exhaustion 5 -25
+barbarian10|none|ex0: 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10
+barbarian10|none|ex2: 40 = Base 30, Fast Movement 10 / 20 = Base 30, Fast Movement 10, Exhaustion 2 -20 / 30 = Base 30, Fast Movement 10, Exhaustion 2 -10
+barbarian10|none|ex5: 40 = Base 30, Fast Movement 10 / 0 = Base 30, Fast Movement 10, Exhaustion 5 -40 / 15 = Base 30, Fast Movement 10, Exhaustion 5 -25
+barbarian10|light|ex0: 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10
+barbarian10|light|ex2: 40 = Base 30, Fast Movement 10 / 20 = Base 30, Fast Movement 10, Exhaustion 2 -20 / 30 = Base 30, Fast Movement 10, Exhaustion 2 -10
+barbarian10|light|ex5: 40 = Base 30, Fast Movement 10 / 0 = Base 30, Fast Movement 10, Exhaustion 5 -40 / 15 = Base 30, Fast Movement 10, Exhaustion 5 -25
+barbarian10|medium|ex0: 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10
+barbarian10|medium|ex2: 40 = Base 30, Fast Movement 10 / 20 = Base 30, Fast Movement 10, Exhaustion 2 -20 / 30 = Base 30, Fast Movement 10, Exhaustion 2 -10
+barbarian10|medium|ex5: 40 = Base 30, Fast Movement 10 / 0 = Base 30, Fast Movement 10, Exhaustion 5 -40 / 15 = Base 30, Fast Movement 10, Exhaustion 5 -25
+barbarian10|heavy|ex0: 20 = Base 30, Chain mail (Strength 13) -10 / 20 = Base 30, Chain mail (Strength 13) -10 / 20 = Base 30, Chain mail (Strength 13) -10
+barbarian10|heavy|ex2: 20 = Base 30, Chain mail (Strength 13) -10 / 10 = Base 30, Chain mail (Strength 13) -10, Exhaustion 2 -10 / 10 = Base 30, Chain mail (Strength 13) -10, Exhaustion 2 -10
+barbarian10|heavy|ex5: 20 = Base 30, Chain mail (Strength 13) -10 / 0 = Base 30, Chain mail (Strength 13) -10, Exhaustion 5 -20 / 0 = Base 30, Chain mail (Strength 13) -10, Exhaustion 5 -20
+barbarian10|shield|ex0: 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10
+barbarian10|shield|ex2: 40 = Base 30, Fast Movement 10 / 20 = Base 30, Fast Movement 10, Exhaustion 2 -20 / 30 = Base 30, Fast Movement 10, Exhaustion 2 -10
+barbarian10|shield|ex5: 40 = Base 30, Fast Movement 10 / 0 = Base 30, Fast Movement 10, Exhaustion 5 -40 / 15 = Base 30, Fast Movement 10, Exhaustion 5 -25
+barbarian10|lightShield|ex0: 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10
+barbarian10|lightShield|ex2: 40 = Base 30, Fast Movement 10 / 20 = Base 30, Fast Movement 10, Exhaustion 2 -20 / 30 = Base 30, Fast Movement 10, Exhaustion 2 -10
+barbarian10|lightShield|ex5: 40 = Base 30, Fast Movement 10 / 0 = Base 30, Fast Movement 10, Exhaustion 5 -40 / 15 = Base 30, Fast Movement 10, Exhaustion 5 -25
+monk10|none|ex0: 50 = Base 30, Unarmored Movement 20 / 50 = Base 30, Unarmored Movement 20 / 50 = Base 30, Unarmored Movement 20
+monk10|none|ex2: 50 = Base 30, Unarmored Movement 20 / 25 = Base 30, Unarmored Movement 20, Exhaustion 2 -25 / 40 = Base 30, Unarmored Movement 20, Exhaustion 2 -10
+monk10|none|ex5: 50 = Base 30, Unarmored Movement 20 / 0 = Base 30, Unarmored Movement 20, Exhaustion 5 -50 / 25 = Base 30, Unarmored Movement 20, Exhaustion 5 -25
+monk10|light|ex0: 30 = Base 30 / 30 = Base 30 / 30 = Base 30
+monk10|light|ex2: 30 = Base 30 / 15 = Base 30, Exhaustion 2 -15 / 20 = Base 30, Exhaustion 2 -10
+monk10|light|ex5: 30 = Base 30 / 0 = Base 30, Exhaustion 5 -30 / 5 = Base 30, Exhaustion 5 -25
+monk10|medium|ex0: 30 = Base 30 / 30 = Base 30 / 30 = Base 30
+monk10|medium|ex2: 30 = Base 30 / 15 = Base 30, Exhaustion 2 -15 / 20 = Base 30, Exhaustion 2 -10
+monk10|medium|ex5: 30 = Base 30 / 0 = Base 30, Exhaustion 5 -30 / 5 = Base 30, Exhaustion 5 -25
+monk10|heavy|ex0: 20 = Base 30, Chain mail (Strength 13) -10 / 20 = Base 30, Chain mail (Strength 13) -10 / 20 = Base 30, Chain mail (Strength 13) -10
+monk10|heavy|ex2: 20 = Base 30, Chain mail (Strength 13) -10 / 10 = Base 30, Chain mail (Strength 13) -10, Exhaustion 2 -10 / 10 = Base 30, Chain mail (Strength 13) -10, Exhaustion 2 -10
+monk10|heavy|ex5: 20 = Base 30, Chain mail (Strength 13) -10 / 0 = Base 30, Chain mail (Strength 13) -10, Exhaustion 5 -20 / 0 = Base 30, Chain mail (Strength 13) -10, Exhaustion 5 -20
+monk10|shield|ex0: 30 = Base 30 / 30 = Base 30 / 30 = Base 30
+monk10|shield|ex2: 30 = Base 30 / 15 = Base 30, Exhaustion 2 -15 / 20 = Base 30, Exhaustion 2 -10
+monk10|shield|ex5: 30 = Base 30 / 0 = Base 30, Exhaustion 5 -30 / 5 = Base 30, Exhaustion 5 -25
+monk10|lightShield|ex0: 30 = Base 30 / 30 = Base 30 / 30 = Base 30
+monk10|lightShield|ex2: 30 = Base 30 / 15 = Base 30, Exhaustion 2 -15 / 20 = Base 30, Exhaustion 2 -10
+monk10|lightShield|ex5: 30 = Base 30 / 0 = Base 30, Exhaustion 5 -30 / 5 = Base 30, Exhaustion 5 -25
+both10|none|ex0: 60 = Base 30, Fast Movement 10, Unarmored Movement 20 / 60 = Base 30, Fast Movement 10, Unarmored Movement 20 / 60 = Base 30, Fast Movement 10, Unarmored Movement 20
+both10|none|ex2: 60 = Base 30, Fast Movement 10, Unarmored Movement 20 / 30 = Base 30, Fast Movement 10, Unarmored Movement 20, Exhaustion 2 -30 / 50 = Base 30, Fast Movement 10, Unarmored Movement 20, Exhaustion 2 -10
+both10|none|ex5: 60 = Base 30, Fast Movement 10, Unarmored Movement 20 / 0 = Base 30, Fast Movement 10, Unarmored Movement 20, Exhaustion 5 -60 / 35 = Base 30, Fast Movement 10, Unarmored Movement 20, Exhaustion 5 -25
+both10|light|ex0: 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10
+both10|light|ex2: 40 = Base 30, Fast Movement 10 / 20 = Base 30, Fast Movement 10, Exhaustion 2 -20 / 30 = Base 30, Fast Movement 10, Exhaustion 2 -10
+both10|light|ex5: 40 = Base 30, Fast Movement 10 / 0 = Base 30, Fast Movement 10, Exhaustion 5 -40 / 15 = Base 30, Fast Movement 10, Exhaustion 5 -25
+both10|medium|ex0: 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10
+both10|medium|ex2: 40 = Base 30, Fast Movement 10 / 20 = Base 30, Fast Movement 10, Exhaustion 2 -20 / 30 = Base 30, Fast Movement 10, Exhaustion 2 -10
+both10|medium|ex5: 40 = Base 30, Fast Movement 10 / 0 = Base 30, Fast Movement 10, Exhaustion 5 -40 / 15 = Base 30, Fast Movement 10, Exhaustion 5 -25
+both10|heavy|ex0: 20 = Base 30, Chain mail (Strength 13) -10 / 20 = Base 30, Chain mail (Strength 13) -10 / 20 = Base 30, Chain mail (Strength 13) -10
+both10|heavy|ex2: 20 = Base 30, Chain mail (Strength 13) -10 / 10 = Base 30, Chain mail (Strength 13) -10, Exhaustion 2 -10 / 10 = Base 30, Chain mail (Strength 13) -10, Exhaustion 2 -10
+both10|heavy|ex5: 20 = Base 30, Chain mail (Strength 13) -10 / 0 = Base 30, Chain mail (Strength 13) -10, Exhaustion 5 -20 / 0 = Base 30, Chain mail (Strength 13) -10, Exhaustion 5 -20
+both10|shield|ex0: 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10
+both10|shield|ex2: 40 = Base 30, Fast Movement 10 / 20 = Base 30, Fast Movement 10, Exhaustion 2 -20 / 30 = Base 30, Fast Movement 10, Exhaustion 2 -10
+both10|shield|ex5: 40 = Base 30, Fast Movement 10 / 0 = Base 30, Fast Movement 10, Exhaustion 5 -40 / 15 = Base 30, Fast Movement 10, Exhaustion 5 -25
+both10|lightShield|ex0: 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10
+both10|lightShield|ex2: 40 = Base 30, Fast Movement 10 / 20 = Base 30, Fast Movement 10, Exhaustion 2 -20 / 30 = Base 30, Fast Movement 10, Exhaustion 2 -10
+both10|lightShield|ex5: 40 = Base 30, Fast Movement 10 / 0 = Base 30, Fast Movement 10, Exhaustion 5 -40 / 15 = Base 30, Fast Movement 10, Exhaustion 5 -25
+barbarian14|none|ex0: 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10
+barbarian14|none|ex2: 40 = Base 30, Fast Movement 10 / 20 = Base 30, Fast Movement 10, Exhaustion 2 -20 / 30 = Base 30, Fast Movement 10, Exhaustion 2 -10
+barbarian14|none|ex5: 40 = Base 30, Fast Movement 10 / 0 = Base 30, Fast Movement 10, Exhaustion 5 -40 / 15 = Base 30, Fast Movement 10, Exhaustion 5 -25
+barbarian14|light|ex0: 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10
+barbarian14|light|ex2: 40 = Base 30, Fast Movement 10 / 20 = Base 30, Fast Movement 10, Exhaustion 2 -20 / 30 = Base 30, Fast Movement 10, Exhaustion 2 -10
+barbarian14|light|ex5: 40 = Base 30, Fast Movement 10 / 0 = Base 30, Fast Movement 10, Exhaustion 5 -40 / 15 = Base 30, Fast Movement 10, Exhaustion 5 -25
+barbarian14|medium|ex0: 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10
+barbarian14|medium|ex2: 40 = Base 30, Fast Movement 10 / 20 = Base 30, Fast Movement 10, Exhaustion 2 -20 / 30 = Base 30, Fast Movement 10, Exhaustion 2 -10
+barbarian14|medium|ex5: 40 = Base 30, Fast Movement 10 / 0 = Base 30, Fast Movement 10, Exhaustion 5 -40 / 15 = Base 30, Fast Movement 10, Exhaustion 5 -25
+barbarian14|heavy|ex0: 20 = Base 30, Chain mail (Strength 13) -10 / 20 = Base 30, Chain mail (Strength 13) -10 / 20 = Base 30, Chain mail (Strength 13) -10
+barbarian14|heavy|ex2: 20 = Base 30, Chain mail (Strength 13) -10 / 10 = Base 30, Chain mail (Strength 13) -10, Exhaustion 2 -10 / 10 = Base 30, Chain mail (Strength 13) -10, Exhaustion 2 -10
+barbarian14|heavy|ex5: 20 = Base 30, Chain mail (Strength 13) -10 / 0 = Base 30, Chain mail (Strength 13) -10, Exhaustion 5 -20 / 0 = Base 30, Chain mail (Strength 13) -10, Exhaustion 5 -20
+barbarian14|shield|ex0: 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10
+barbarian14|shield|ex2: 40 = Base 30, Fast Movement 10 / 20 = Base 30, Fast Movement 10, Exhaustion 2 -20 / 30 = Base 30, Fast Movement 10, Exhaustion 2 -10
+barbarian14|shield|ex5: 40 = Base 30, Fast Movement 10 / 0 = Base 30, Fast Movement 10, Exhaustion 5 -40 / 15 = Base 30, Fast Movement 10, Exhaustion 5 -25
+barbarian14|lightShield|ex0: 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10
+barbarian14|lightShield|ex2: 40 = Base 30, Fast Movement 10 / 20 = Base 30, Fast Movement 10, Exhaustion 2 -20 / 30 = Base 30, Fast Movement 10, Exhaustion 2 -10
+barbarian14|lightShield|ex5: 40 = Base 30, Fast Movement 10 / 0 = Base 30, Fast Movement 10, Exhaustion 5 -40 / 15 = Base 30, Fast Movement 10, Exhaustion 5 -25
+monk14|none|ex0: 55 = Base 30, Unarmored Movement 25 / 55 = Base 30, Unarmored Movement 25 / 55 = Base 30, Unarmored Movement 25
+monk14|none|ex2: 55 = Base 30, Unarmored Movement 25 / 27 = Base 30, Unarmored Movement 25, Exhaustion 2 -28 / 45 = Base 30, Unarmored Movement 25, Exhaustion 2 -10
+monk14|none|ex5: 55 = Base 30, Unarmored Movement 25 / 0 = Base 30, Unarmored Movement 25, Exhaustion 5 -55 / 30 = Base 30, Unarmored Movement 25, Exhaustion 5 -25
+monk14|light|ex0: 30 = Base 30 / 30 = Base 30 / 30 = Base 30
+monk14|light|ex2: 30 = Base 30 / 15 = Base 30, Exhaustion 2 -15 / 20 = Base 30, Exhaustion 2 -10
+monk14|light|ex5: 30 = Base 30 / 0 = Base 30, Exhaustion 5 -30 / 5 = Base 30, Exhaustion 5 -25
+monk14|medium|ex0: 30 = Base 30 / 30 = Base 30 / 30 = Base 30
+monk14|medium|ex2: 30 = Base 30 / 15 = Base 30, Exhaustion 2 -15 / 20 = Base 30, Exhaustion 2 -10
+monk14|medium|ex5: 30 = Base 30 / 0 = Base 30, Exhaustion 5 -30 / 5 = Base 30, Exhaustion 5 -25
+monk14|heavy|ex0: 20 = Base 30, Chain mail (Strength 13) -10 / 20 = Base 30, Chain mail (Strength 13) -10 / 20 = Base 30, Chain mail (Strength 13) -10
+monk14|heavy|ex2: 20 = Base 30, Chain mail (Strength 13) -10 / 10 = Base 30, Chain mail (Strength 13) -10, Exhaustion 2 -10 / 10 = Base 30, Chain mail (Strength 13) -10, Exhaustion 2 -10
+monk14|heavy|ex5: 20 = Base 30, Chain mail (Strength 13) -10 / 0 = Base 30, Chain mail (Strength 13) -10, Exhaustion 5 -20 / 0 = Base 30, Chain mail (Strength 13) -10, Exhaustion 5 -20
+monk14|shield|ex0: 30 = Base 30 / 30 = Base 30 / 30 = Base 30
+monk14|shield|ex2: 30 = Base 30 / 15 = Base 30, Exhaustion 2 -15 / 20 = Base 30, Exhaustion 2 -10
+monk14|shield|ex5: 30 = Base 30 / 0 = Base 30, Exhaustion 5 -30 / 5 = Base 30, Exhaustion 5 -25
+monk14|lightShield|ex0: 30 = Base 30 / 30 = Base 30 / 30 = Base 30
+monk14|lightShield|ex2: 30 = Base 30 / 15 = Base 30, Exhaustion 2 -15 / 20 = Base 30, Exhaustion 2 -10
+monk14|lightShield|ex5: 30 = Base 30 / 0 = Base 30, Exhaustion 5 -30 / 5 = Base 30, Exhaustion 5 -25
+both14|none|ex0: 65 = Base 30, Fast Movement 10, Unarmored Movement 25 / 65 = Base 30, Fast Movement 10, Unarmored Movement 25 / 65 = Base 30, Fast Movement 10, Unarmored Movement 25
+both14|none|ex2: 65 = Base 30, Fast Movement 10, Unarmored Movement 25 / 32 = Base 30, Fast Movement 10, Unarmored Movement 25, Exhaustion 2 -33 / 55 = Base 30, Fast Movement 10, Unarmored Movement 25, Exhaustion 2 -10
+both14|none|ex5: 65 = Base 30, Fast Movement 10, Unarmored Movement 25 / 0 = Base 30, Fast Movement 10, Unarmored Movement 25, Exhaustion 5 -65 / 40 = Base 30, Fast Movement 10, Unarmored Movement 25, Exhaustion 5 -25
+both14|light|ex0: 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10
+both14|light|ex2: 40 = Base 30, Fast Movement 10 / 20 = Base 30, Fast Movement 10, Exhaustion 2 -20 / 30 = Base 30, Fast Movement 10, Exhaustion 2 -10
+both14|light|ex5: 40 = Base 30, Fast Movement 10 / 0 = Base 30, Fast Movement 10, Exhaustion 5 -40 / 15 = Base 30, Fast Movement 10, Exhaustion 5 -25
+both14|medium|ex0: 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10
+both14|medium|ex2: 40 = Base 30, Fast Movement 10 / 20 = Base 30, Fast Movement 10, Exhaustion 2 -20 / 30 = Base 30, Fast Movement 10, Exhaustion 2 -10
+both14|medium|ex5: 40 = Base 30, Fast Movement 10 / 0 = Base 30, Fast Movement 10, Exhaustion 5 -40 / 15 = Base 30, Fast Movement 10, Exhaustion 5 -25
+both14|heavy|ex0: 20 = Base 30, Chain mail (Strength 13) -10 / 20 = Base 30, Chain mail (Strength 13) -10 / 20 = Base 30, Chain mail (Strength 13) -10
+both14|heavy|ex2: 20 = Base 30, Chain mail (Strength 13) -10 / 10 = Base 30, Chain mail (Strength 13) -10, Exhaustion 2 -10 / 10 = Base 30, Chain mail (Strength 13) -10, Exhaustion 2 -10
+both14|heavy|ex5: 20 = Base 30, Chain mail (Strength 13) -10 / 0 = Base 30, Chain mail (Strength 13) -10, Exhaustion 5 -20 / 0 = Base 30, Chain mail (Strength 13) -10, Exhaustion 5 -20
+both14|shield|ex0: 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10
+both14|shield|ex2: 40 = Base 30, Fast Movement 10 / 20 = Base 30, Fast Movement 10, Exhaustion 2 -20 / 30 = Base 30, Fast Movement 10, Exhaustion 2 -10
+both14|shield|ex5: 40 = Base 30, Fast Movement 10 / 0 = Base 30, Fast Movement 10, Exhaustion 5 -40 / 15 = Base 30, Fast Movement 10, Exhaustion 5 -25
+both14|lightShield|ex0: 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10
+both14|lightShield|ex2: 40 = Base 30, Fast Movement 10 / 20 = Base 30, Fast Movement 10, Exhaustion 2 -20 / 30 = Base 30, Fast Movement 10, Exhaustion 2 -10
+both14|lightShield|ex5: 40 = Base 30, Fast Movement 10 / 0 = Base 30, Fast Movement 10, Exhaustion 5 -40 / 15 = Base 30, Fast Movement 10, Exhaustion 5 -25
+barbarian18|none|ex0: 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10
+barbarian18|none|ex2: 40 = Base 30, Fast Movement 10 / 20 = Base 30, Fast Movement 10, Exhaustion 2 -20 / 30 = Base 30, Fast Movement 10, Exhaustion 2 -10
+barbarian18|none|ex5: 40 = Base 30, Fast Movement 10 / 0 = Base 30, Fast Movement 10, Exhaustion 5 -40 / 15 = Base 30, Fast Movement 10, Exhaustion 5 -25
+barbarian18|light|ex0: 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10
+barbarian18|light|ex2: 40 = Base 30, Fast Movement 10 / 20 = Base 30, Fast Movement 10, Exhaustion 2 -20 / 30 = Base 30, Fast Movement 10, Exhaustion 2 -10
+barbarian18|light|ex5: 40 = Base 30, Fast Movement 10 / 0 = Base 30, Fast Movement 10, Exhaustion 5 -40 / 15 = Base 30, Fast Movement 10, Exhaustion 5 -25
+barbarian18|medium|ex0: 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10
+barbarian18|medium|ex2: 40 = Base 30, Fast Movement 10 / 20 = Base 30, Fast Movement 10, Exhaustion 2 -20 / 30 = Base 30, Fast Movement 10, Exhaustion 2 -10
+barbarian18|medium|ex5: 40 = Base 30, Fast Movement 10 / 0 = Base 30, Fast Movement 10, Exhaustion 5 -40 / 15 = Base 30, Fast Movement 10, Exhaustion 5 -25
+barbarian18|heavy|ex0: 20 = Base 30, Chain mail (Strength 13) -10 / 20 = Base 30, Chain mail (Strength 13) -10 / 20 = Base 30, Chain mail (Strength 13) -10
+barbarian18|heavy|ex2: 20 = Base 30, Chain mail (Strength 13) -10 / 10 = Base 30, Chain mail (Strength 13) -10, Exhaustion 2 -10 / 10 = Base 30, Chain mail (Strength 13) -10, Exhaustion 2 -10
+barbarian18|heavy|ex5: 20 = Base 30, Chain mail (Strength 13) -10 / 0 = Base 30, Chain mail (Strength 13) -10, Exhaustion 5 -20 / 0 = Base 30, Chain mail (Strength 13) -10, Exhaustion 5 -20
+barbarian18|shield|ex0: 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10
+barbarian18|shield|ex2: 40 = Base 30, Fast Movement 10 / 20 = Base 30, Fast Movement 10, Exhaustion 2 -20 / 30 = Base 30, Fast Movement 10, Exhaustion 2 -10
+barbarian18|shield|ex5: 40 = Base 30, Fast Movement 10 / 0 = Base 30, Fast Movement 10, Exhaustion 5 -40 / 15 = Base 30, Fast Movement 10, Exhaustion 5 -25
+barbarian18|lightShield|ex0: 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10
+barbarian18|lightShield|ex2: 40 = Base 30, Fast Movement 10 / 20 = Base 30, Fast Movement 10, Exhaustion 2 -20 / 30 = Base 30, Fast Movement 10, Exhaustion 2 -10
+barbarian18|lightShield|ex5: 40 = Base 30, Fast Movement 10 / 0 = Base 30, Fast Movement 10, Exhaustion 5 -40 / 15 = Base 30, Fast Movement 10, Exhaustion 5 -25
+monk18|none|ex0: 60 = Base 30, Unarmored Movement 30 / 60 = Base 30, Unarmored Movement 30 / 60 = Base 30, Unarmored Movement 30
+monk18|none|ex2: 60 = Base 30, Unarmored Movement 30 / 30 = Base 30, Unarmored Movement 30, Exhaustion 2 -30 / 50 = Base 30, Unarmored Movement 30, Exhaustion 2 -10
+monk18|none|ex5: 60 = Base 30, Unarmored Movement 30 / 0 = Base 30, Unarmored Movement 30, Exhaustion 5 -60 / 35 = Base 30, Unarmored Movement 30, Exhaustion 5 -25
+monk18|light|ex0: 30 = Base 30 / 30 = Base 30 / 30 = Base 30
+monk18|light|ex2: 30 = Base 30 / 15 = Base 30, Exhaustion 2 -15 / 20 = Base 30, Exhaustion 2 -10
+monk18|light|ex5: 30 = Base 30 / 0 = Base 30, Exhaustion 5 -30 / 5 = Base 30, Exhaustion 5 -25
+monk18|medium|ex0: 30 = Base 30 / 30 = Base 30 / 30 = Base 30
+monk18|medium|ex2: 30 = Base 30 / 15 = Base 30, Exhaustion 2 -15 / 20 = Base 30, Exhaustion 2 -10
+monk18|medium|ex5: 30 = Base 30 / 0 = Base 30, Exhaustion 5 -30 / 5 = Base 30, Exhaustion 5 -25
+monk18|heavy|ex0: 20 = Base 30, Chain mail (Strength 13) -10 / 20 = Base 30, Chain mail (Strength 13) -10 / 20 = Base 30, Chain mail (Strength 13) -10
+monk18|heavy|ex2: 20 = Base 30, Chain mail (Strength 13) -10 / 10 = Base 30, Chain mail (Strength 13) -10, Exhaustion 2 -10 / 10 = Base 30, Chain mail (Strength 13) -10, Exhaustion 2 -10
+monk18|heavy|ex5: 20 = Base 30, Chain mail (Strength 13) -10 / 0 = Base 30, Chain mail (Strength 13) -10, Exhaustion 5 -20 / 0 = Base 30, Chain mail (Strength 13) -10, Exhaustion 5 -20
+monk18|shield|ex0: 30 = Base 30 / 30 = Base 30 / 30 = Base 30
+monk18|shield|ex2: 30 = Base 30 / 15 = Base 30, Exhaustion 2 -15 / 20 = Base 30, Exhaustion 2 -10
+monk18|shield|ex5: 30 = Base 30 / 0 = Base 30, Exhaustion 5 -30 / 5 = Base 30, Exhaustion 5 -25
+monk18|lightShield|ex0: 30 = Base 30 / 30 = Base 30 / 30 = Base 30
+monk18|lightShield|ex2: 30 = Base 30 / 15 = Base 30, Exhaustion 2 -15 / 20 = Base 30, Exhaustion 2 -10
+monk18|lightShield|ex5: 30 = Base 30 / 0 = Base 30, Exhaustion 5 -30 / 5 = Base 30, Exhaustion 5 -25
+both18|none|ex0: 70 = Base 30, Fast Movement 10, Unarmored Movement 30 / 70 = Base 30, Fast Movement 10, Unarmored Movement 30 / 70 = Base 30, Fast Movement 10, Unarmored Movement 30
+both18|none|ex2: 70 = Base 30, Fast Movement 10, Unarmored Movement 30 / 35 = Base 30, Fast Movement 10, Unarmored Movement 30, Exhaustion 2 -35 / 60 = Base 30, Fast Movement 10, Unarmored Movement 30, Exhaustion 2 -10
+both18|none|ex5: 70 = Base 30, Fast Movement 10, Unarmored Movement 30 / 0 = Base 30, Fast Movement 10, Unarmored Movement 30, Exhaustion 5 -70 / 45 = Base 30, Fast Movement 10, Unarmored Movement 30, Exhaustion 5 -25
+both18|light|ex0: 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10
+both18|light|ex2: 40 = Base 30, Fast Movement 10 / 20 = Base 30, Fast Movement 10, Exhaustion 2 -20 / 30 = Base 30, Fast Movement 10, Exhaustion 2 -10
+both18|light|ex5: 40 = Base 30, Fast Movement 10 / 0 = Base 30, Fast Movement 10, Exhaustion 5 -40 / 15 = Base 30, Fast Movement 10, Exhaustion 5 -25
+both18|medium|ex0: 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10
+both18|medium|ex2: 40 = Base 30, Fast Movement 10 / 20 = Base 30, Fast Movement 10, Exhaustion 2 -20 / 30 = Base 30, Fast Movement 10, Exhaustion 2 -10
+both18|medium|ex5: 40 = Base 30, Fast Movement 10 / 0 = Base 30, Fast Movement 10, Exhaustion 5 -40 / 15 = Base 30, Fast Movement 10, Exhaustion 5 -25
+both18|heavy|ex0: 20 = Base 30, Chain mail (Strength 13) -10 / 20 = Base 30, Chain mail (Strength 13) -10 / 20 = Base 30, Chain mail (Strength 13) -10
+both18|heavy|ex2: 20 = Base 30, Chain mail (Strength 13) -10 / 10 = Base 30, Chain mail (Strength 13) -10, Exhaustion 2 -10 / 10 = Base 30, Chain mail (Strength 13) -10, Exhaustion 2 -10
+both18|heavy|ex5: 20 = Base 30, Chain mail (Strength 13) -10 / 0 = Base 30, Chain mail (Strength 13) -10, Exhaustion 5 -20 / 0 = Base 30, Chain mail (Strength 13) -10, Exhaustion 5 -20
+both18|shield|ex0: 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10
+both18|shield|ex2: 40 = Base 30, Fast Movement 10 / 20 = Base 30, Fast Movement 10, Exhaustion 2 -20 / 30 = Base 30, Fast Movement 10, Exhaustion 2 -10
+both18|shield|ex5: 40 = Base 30, Fast Movement 10 / 0 = Base 30, Fast Movement 10, Exhaustion 5 -40 / 15 = Base 30, Fast Movement 10, Exhaustion 5 -25
+both18|lightShield|ex0: 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10
+both18|lightShield|ex2: 40 = Base 30, Fast Movement 10 / 20 = Base 30, Fast Movement 10, Exhaustion 2 -20 / 30 = Base 30, Fast Movement 10, Exhaustion 2 -10
+both18|lightShield|ex5: 40 = Base 30, Fast Movement 10 / 0 = Base 30, Fast Movement 10, Exhaustion 5 -40 / 15 = Base 30, Fast Movement 10, Exhaustion 5 -25
+barbarian20|none|ex0: 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10
+barbarian20|none|ex2: 40 = Base 30, Fast Movement 10 / 20 = Base 30, Fast Movement 10, Exhaustion 2 -20 / 30 = Base 30, Fast Movement 10, Exhaustion 2 -10
+barbarian20|none|ex5: 40 = Base 30, Fast Movement 10 / 0 = Base 30, Fast Movement 10, Exhaustion 5 -40 / 15 = Base 30, Fast Movement 10, Exhaustion 5 -25
+barbarian20|light|ex0: 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10
+barbarian20|light|ex2: 40 = Base 30, Fast Movement 10 / 20 = Base 30, Fast Movement 10, Exhaustion 2 -20 / 30 = Base 30, Fast Movement 10, Exhaustion 2 -10
+barbarian20|light|ex5: 40 = Base 30, Fast Movement 10 / 0 = Base 30, Fast Movement 10, Exhaustion 5 -40 / 15 = Base 30, Fast Movement 10, Exhaustion 5 -25
+barbarian20|medium|ex0: 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10
+barbarian20|medium|ex2: 40 = Base 30, Fast Movement 10 / 20 = Base 30, Fast Movement 10, Exhaustion 2 -20 / 30 = Base 30, Fast Movement 10, Exhaustion 2 -10
+barbarian20|medium|ex5: 40 = Base 30, Fast Movement 10 / 0 = Base 30, Fast Movement 10, Exhaustion 5 -40 / 15 = Base 30, Fast Movement 10, Exhaustion 5 -25
+barbarian20|heavy|ex0: 20 = Base 30, Chain mail (Strength 13) -10 / 20 = Base 30, Chain mail (Strength 13) -10 / 20 = Base 30, Chain mail (Strength 13) -10
+barbarian20|heavy|ex2: 20 = Base 30, Chain mail (Strength 13) -10 / 10 = Base 30, Chain mail (Strength 13) -10, Exhaustion 2 -10 / 10 = Base 30, Chain mail (Strength 13) -10, Exhaustion 2 -10
+barbarian20|heavy|ex5: 20 = Base 30, Chain mail (Strength 13) -10 / 0 = Base 30, Chain mail (Strength 13) -10, Exhaustion 5 -20 / 0 = Base 30, Chain mail (Strength 13) -10, Exhaustion 5 -20
+barbarian20|shield|ex0: 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10
+barbarian20|shield|ex2: 40 = Base 30, Fast Movement 10 / 20 = Base 30, Fast Movement 10, Exhaustion 2 -20 / 30 = Base 30, Fast Movement 10, Exhaustion 2 -10
+barbarian20|shield|ex5: 40 = Base 30, Fast Movement 10 / 0 = Base 30, Fast Movement 10, Exhaustion 5 -40 / 15 = Base 30, Fast Movement 10, Exhaustion 5 -25
+barbarian20|lightShield|ex0: 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10
+barbarian20|lightShield|ex2: 40 = Base 30, Fast Movement 10 / 20 = Base 30, Fast Movement 10, Exhaustion 2 -20 / 30 = Base 30, Fast Movement 10, Exhaustion 2 -10
+barbarian20|lightShield|ex5: 40 = Base 30, Fast Movement 10 / 0 = Base 30, Fast Movement 10, Exhaustion 5 -40 / 15 = Base 30, Fast Movement 10, Exhaustion 5 -25
+monk20|none|ex0: 60 = Base 30, Unarmored Movement 30 / 60 = Base 30, Unarmored Movement 30 / 60 = Base 30, Unarmored Movement 30
+monk20|none|ex2: 60 = Base 30, Unarmored Movement 30 / 30 = Base 30, Unarmored Movement 30, Exhaustion 2 -30 / 50 = Base 30, Unarmored Movement 30, Exhaustion 2 -10
+monk20|none|ex5: 60 = Base 30, Unarmored Movement 30 / 0 = Base 30, Unarmored Movement 30, Exhaustion 5 -60 / 35 = Base 30, Unarmored Movement 30, Exhaustion 5 -25
+monk20|light|ex0: 30 = Base 30 / 30 = Base 30 / 30 = Base 30
+monk20|light|ex2: 30 = Base 30 / 15 = Base 30, Exhaustion 2 -15 / 20 = Base 30, Exhaustion 2 -10
+monk20|light|ex5: 30 = Base 30 / 0 = Base 30, Exhaustion 5 -30 / 5 = Base 30, Exhaustion 5 -25
+monk20|medium|ex0: 30 = Base 30 / 30 = Base 30 / 30 = Base 30
+monk20|medium|ex2: 30 = Base 30 / 15 = Base 30, Exhaustion 2 -15 / 20 = Base 30, Exhaustion 2 -10
+monk20|medium|ex5: 30 = Base 30 / 0 = Base 30, Exhaustion 5 -30 / 5 = Base 30, Exhaustion 5 -25
+monk20|heavy|ex0: 20 = Base 30, Chain mail (Strength 13) -10 / 20 = Base 30, Chain mail (Strength 13) -10 / 20 = Base 30, Chain mail (Strength 13) -10
+monk20|heavy|ex2: 20 = Base 30, Chain mail (Strength 13) -10 / 10 = Base 30, Chain mail (Strength 13) -10, Exhaustion 2 -10 / 10 = Base 30, Chain mail (Strength 13) -10, Exhaustion 2 -10
+monk20|heavy|ex5: 20 = Base 30, Chain mail (Strength 13) -10 / 0 = Base 30, Chain mail (Strength 13) -10, Exhaustion 5 -20 / 0 = Base 30, Chain mail (Strength 13) -10, Exhaustion 5 -20
+monk20|shield|ex0: 30 = Base 30 / 30 = Base 30 / 30 = Base 30
+monk20|shield|ex2: 30 = Base 30 / 15 = Base 30, Exhaustion 2 -15 / 20 = Base 30, Exhaustion 2 -10
+monk20|shield|ex5: 30 = Base 30 / 0 = Base 30, Exhaustion 5 -30 / 5 = Base 30, Exhaustion 5 -25
+monk20|lightShield|ex0: 30 = Base 30 / 30 = Base 30 / 30 = Base 30
+monk20|lightShield|ex2: 30 = Base 30 / 15 = Base 30, Exhaustion 2 -15 / 20 = Base 30, Exhaustion 2 -10
+monk20|lightShield|ex5: 30 = Base 30 / 0 = Base 30, Exhaustion 5 -30 / 5 = Base 30, Exhaustion 5 -25
+both20|none|ex0: 70 = Base 30, Fast Movement 10, Unarmored Movement 30 / 70 = Base 30, Fast Movement 10, Unarmored Movement 30 / 70 = Base 30, Fast Movement 10, Unarmored Movement 30
+both20|none|ex2: 70 = Base 30, Fast Movement 10, Unarmored Movement 30 / 35 = Base 30, Fast Movement 10, Unarmored Movement 30, Exhaustion 2 -35 / 60 = Base 30, Fast Movement 10, Unarmored Movement 30, Exhaustion 2 -10
+both20|none|ex5: 70 = Base 30, Fast Movement 10, Unarmored Movement 30 / 0 = Base 30, Fast Movement 10, Unarmored Movement 30, Exhaustion 5 -70 / 45 = Base 30, Fast Movement 10, Unarmored Movement 30, Exhaustion 5 -25
+both20|light|ex0: 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10
+both20|light|ex2: 40 = Base 30, Fast Movement 10 / 20 = Base 30, Fast Movement 10, Exhaustion 2 -20 / 30 = Base 30, Fast Movement 10, Exhaustion 2 -10
+both20|light|ex5: 40 = Base 30, Fast Movement 10 / 0 = Base 30, Fast Movement 10, Exhaustion 5 -40 / 15 = Base 30, Fast Movement 10, Exhaustion 5 -25
+both20|medium|ex0: 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10
+both20|medium|ex2: 40 = Base 30, Fast Movement 10 / 20 = Base 30, Fast Movement 10, Exhaustion 2 -20 / 30 = Base 30, Fast Movement 10, Exhaustion 2 -10
+both20|medium|ex5: 40 = Base 30, Fast Movement 10 / 0 = Base 30, Fast Movement 10, Exhaustion 5 -40 / 15 = Base 30, Fast Movement 10, Exhaustion 5 -25
+both20|heavy|ex0: 20 = Base 30, Chain mail (Strength 13) -10 / 20 = Base 30, Chain mail (Strength 13) -10 / 20 = Base 30, Chain mail (Strength 13) -10
+both20|heavy|ex2: 20 = Base 30, Chain mail (Strength 13) -10 / 10 = Base 30, Chain mail (Strength 13) -10, Exhaustion 2 -10 / 10 = Base 30, Chain mail (Strength 13) -10, Exhaustion 2 -10
+both20|heavy|ex5: 20 = Base 30, Chain mail (Strength 13) -10 / 0 = Base 30, Chain mail (Strength 13) -10, Exhaustion 5 -20 / 0 = Base 30, Chain mail (Strength 13) -10, Exhaustion 5 -20
+both20|shield|ex0: 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10
+both20|shield|ex2: 40 = Base 30, Fast Movement 10 / 20 = Base 30, Fast Movement 10, Exhaustion 2 -20 / 30 = Base 30, Fast Movement 10, Exhaustion 2 -10
+both20|shield|ex5: 40 = Base 30, Fast Movement 10 / 0 = Base 30, Fast Movement 10, Exhaustion 5 -40 / 15 = Base 30, Fast Movement 10, Exhaustion 5 -25
+both20|lightShield|ex0: 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10 / 40 = Base 30, Fast Movement 10
+both20|lightShield|ex2: 40 = Base 30, Fast Movement 10 / 20 = Base 30, Fast Movement 10, Exhaustion 2 -20 / 30 = Base 30, Fast Movement 10, Exhaustion 2 -10
+both20|lightShield|ex5: 40 = Base 30, Fast Movement 10 / 0 = Base 30, Fast Movement 10, Exhaustion 5 -40 / 15 = Base 30, Fast Movement 10, Exhaustion 5 -25"
+`;
+
+exports[`totals unchanged by the effect core > stored sheet 5e.json 1`] = `
+{
+  "ac": {
+    "terms": [
+      {
+        "amount": 13,
+        "label": "name 3190",
+      },
+      {
+        "amount": 0,
+        "label": "Dexterity",
+      },
+      {
+        "amount": 2,
+        "label": "name 3190",
+      },
+    ],
+    "total": 15,
+  },
+  "acShown": {
+    "computed": {
+      "terms": [
+        {
+          "amount": 13,
+          "label": "name 3190",
+        },
+        {
+          "amount": 0,
+          "label": "Dexterity",
+        },
+        {
+          "amount": 2,
+          "label": "name 3190",
+        },
+      ],
+      "total": 15,
+    },
+    "incomplete": false,
+    "mode": "manual",
+    "value": 74,
+  },
+  "saves": {
+    "charisma": {
+      "terms": [
+        {
+          "amount": 4,
+          "label": "Charisma",
+        },
+        {
+          "amount": 3,
+          "label": "Proficiency",
+        },
+        {
+          "amount": 31,
+          "label": "Other",
+        },
+      ],
+      "total": 38,
+    },
+    "constitution": {
+      "terms": [
+        {
+          "amount": 1,
+          "label": "Constitution",
+        },
+        {
+          "amount": 25,
+          "label": "Other",
+        },
+      ],
+      "total": 26,
+    },
+    "dexterity": {
+      "terms": [
+        {
+          "amount": 0,
+          "label": "Dexterity",
+        },
+        {
+          "amount": 3,
+          "label": "Proficiency",
+        },
+        {
+          "amount": 23,
+          "label": "Other",
+        },
+      ],
+      "total": 26,
+    },
+    "intelligence": {
+      "terms": [
+        {
+          "amount": 2,
+          "label": "Intelligence",
+        },
+        {
+          "amount": 3,
+          "label": "Proficiency",
+        },
+        {
+          "amount": 27,
+          "label": "Other",
+        },
+      ],
+      "total": 32,
+    },
+    "strength": {
+      "terms": [
+        {
+          "amount": -1,
+          "label": "Strength",
+        },
+        {
+          "amount": 21,
+          "label": "Other",
+        },
+      ],
+      "total": 20,
+    },
+    "wisdom": {
+      "terms": [
+        {
+          "amount": 3,
+          "label": "Wisdom",
+        },
+        {
+          "amount": 29,
+          "label": "Other",
+        },
+      ],
+      "total": 32,
+    },
+  },
+  "skills": {
+    "acrobatics": {
+      "terms": [
+        {
+          "amount": 0,
+          "label": "Dexterity",
+        },
+        {
+          "amount": 6,
+          "label": "Expertise",
+        },
+        {
+          "amount": 33,
+          "label": "Other",
+        },
+      ],
+      "total": 39,
+    },
+    "animalHandling": {
+      "terms": [
+        {
+          "amount": 3,
+          "label": "Wisdom",
+        },
+        {
+          "amount": 6,
+          "label": "Expertise",
+        },
+        {
+          "amount": 35,
+          "label": "Other",
+        },
+      ],
+      "total": 44,
+    },
+    "arcana": {
+      "terms": [
+        {
+          "amount": 2,
+          "label": "Intelligence",
+        },
+        {
+          "amount": 6,
+          "label": "Expertise",
+        },
+        {
+          "amount": 37,
+          "label": "Other",
+        },
+      ],
+      "total": 45,
+    },
+    "athletics": {
+      "terms": [
+        {
+          "amount": -1,
+          "label": "Strength",
+        },
+        {
+          "amount": 6,
+          "label": "Expertise",
+        },
+        {
+          "amount": 39,
+          "label": "Other",
+        },
+      ],
+      "total": 44,
+    },
+    "deception": {
+      "terms": [
+        {
+          "amount": 4,
+          "label": "Charisma",
+        },
+        {
+          "amount": 6,
+          "label": "Expertise",
+        },
+        {
+          "amount": 41,
+          "label": "Other",
+        },
+      ],
+      "total": 51,
+    },
+    "history": {
+      "terms": [
+        {
+          "amount": 2,
+          "label": "Intelligence",
+        },
+        {
+          "amount": 6,
+          "label": "Expertise",
+        },
+        {
+          "amount": 43,
+          "label": "Other",
+        },
+      ],
+      "total": 51,
+    },
+    "insight": {
+      "terms": [
+        {
+          "amount": 3,
+          "label": "Wisdom",
+        },
+        {
+          "amount": 6,
+          "label": "Expertise",
+        },
+        {
+          "amount": 45,
+          "label": "Other",
+        },
+      ],
+      "total": 54,
+    },
+    "intimidation": {
+      "terms": [
+        {
+          "amount": 4,
+          "label": "Charisma",
+        },
+        {
+          "amount": 6,
+          "label": "Expertise",
+        },
+        {
+          "amount": 47,
+          "label": "Other",
+        },
+      ],
+      "total": 57,
+    },
+    "investigation": {
+      "terms": [
+        {
+          "amount": 2,
+          "label": "Intelligence",
+        },
+        {
+          "amount": 6,
+          "label": "Expertise",
+        },
+        {
+          "amount": 49,
+          "label": "Other",
+        },
+      ],
+      "total": 57,
+    },
+    "medicine": {
+      "terms": [
+        {
+          "amount": 3,
+          "label": "Wisdom",
+        },
+        {
+          "amount": 6,
+          "label": "Expertise",
+        },
+        {
+          "amount": 51,
+          "label": "Other",
+        },
+      ],
+      "total": 60,
+    },
+    "nature": {
+      "terms": [
+        {
+          "amount": 2,
+          "label": "Intelligence",
+        },
+        {
+          "amount": 6,
+          "label": "Expertise",
+        },
+        {
+          "amount": 53,
+          "label": "Other",
+        },
+      ],
+      "total": 61,
+    },
+    "perception": {
+      "terms": [
+        {
+          "amount": 3,
+          "label": "Wisdom",
+        },
+        {
+          "amount": 6,
+          "label": "Expertise",
+        },
+        {
+          "amount": 55,
+          "label": "Other",
+        },
+      ],
+      "total": 64,
+    },
+    "performance": {
+      "terms": [
+        {
+          "amount": 4,
+          "label": "Charisma",
+        },
+        {
+          "amount": 6,
+          "label": "Expertise",
+        },
+        {
+          "amount": 57,
+          "label": "Other",
+        },
+      ],
+      "total": 67,
+    },
+    "persuasion": {
+      "terms": [
+        {
+          "amount": 4,
+          "label": "Charisma",
+        },
+        {
+          "amount": 6,
+          "label": "Expertise",
+        },
+        {
+          "amount": 59,
+          "label": "Other",
+        },
+      ],
+      "total": 69,
+    },
+    "religion": {
+      "terms": [
+        {
+          "amount": 2,
+          "label": "Intelligence",
+        },
+        {
+          "amount": 6,
+          "label": "Expertise",
+        },
+        {
+          "amount": 61,
+          "label": "Other",
+        },
+      ],
+      "total": 69,
+    },
+    "sleightOfHand": {
+      "terms": [
+        {
+          "amount": 0,
+          "label": "Dexterity",
+        },
+        {
+          "amount": 6,
+          "label": "Expertise",
+        },
+        {
+          "amount": 63,
+          "label": "Other",
+        },
+      ],
+      "total": 69,
+    },
+    "stealth": {
+      "terms": [
+        {
+          "amount": 0,
+          "label": "Dexterity",
+        },
+        {
+          "amount": 6,
+          "label": "Expertise",
+        },
+        {
+          "amount": 65,
+          "label": "Other",
+        },
+      ],
+      "total": 71,
+    },
+    "survival": {
+      "terms": [
+        {
+          "amount": 3,
+          "label": "Wisdom",
+        },
+        {
+          "amount": 6,
+          "label": "Expertise",
+        },
+        {
+          "amount": 67,
+          "label": "Other",
+        },
+      ],
+      "total": 76,
+    },
+  },
+  "speed": {
+    "terms": [
+      {
+        "amount": 30,
+        "label": "Base",
+      },
+    ],
+    "total": 30,
+  },
+  "speed2014": {
+    "terms": [
+      {
+        "amount": 30,
+        "label": "Base",
+      },
+      {
+        "amount": -15,
+        "label": "Exhaustion 4",
+      },
+    ],
+    "total": 15,
+  },
+  "speed2024": {
+    "terms": [
+      {
+        "amount": 30,
+        "label": "Base",
+      },
+      {
+        "amount": -20,
+        "label": "Exhaustion 4",
+      },
+    ],
+    "total": 10,
+  },
+  "speedShown": {
+    "computed": {
+      "terms": [
+        {
+          "amount": 30,
+          "label": "Base",
+        },
+      ],
+      "total": 30,
+    },
+    "incomplete": false,
+    "mode": "manual",
+    "value": 76,
+  },
+  "spellAttack": {
+    "terms": [
+      {
+        "amount": 3,
+        "label": "Proficiency",
+      },
+      {
+        "amount": 0,
+        "label": "Spellcasting ability",
+      },
+      {
+        "amount": 16,
+        "label": "Other",
+      },
+    ],
+    "total": 19,
+  },
+  "spellDC": {
+    "terms": [
+      {
+        "amount": 8,
+        "label": "Base",
+      },
+      {
+        "amount": 3,
+        "label": "Proficiency",
+      },
+      {
+        "amount": 0,
+        "label": "Spellcasting ability",
+      },
+      {
+        "amount": 17,
+        "label": "Other",
+      },
+    ],
+    "total": 28,
+  },
+}
+`;
+
+exports[`totals unchanged by the effect core > stored sheet minimal/5e.json 1`] = `
+{
+  "ac": {
+    "terms": [
+      {
+        "amount": 10,
+        "label": "Base",
+      },
+      {
+        "amount": 0,
+        "label": "Dexterity",
+      },
+    ],
+    "total": 10,
+  },
+  "acShown": {
+    "computed": {
+      "terms": [
+        {
+          "amount": 10,
+          "label": "Base",
+        },
+        {
+          "amount": 0,
+          "label": "Dexterity",
+        },
+      ],
+      "total": 10,
+    },
+    "incomplete": false,
+    "mode": "manual",
+    "value": 10,
+  },
+  "saves": {
+    "charisma": {
+      "terms": [
+        {
+          "amount": 0,
+          "label": "Charisma",
+        },
+      ],
+      "total": 0,
+    },
+    "constitution": {
+      "terms": [
+        {
+          "amount": 0,
+          "label": "Constitution",
+        },
+        {
+          "amount": 2,
+          "label": "Proficiency",
+        },
+      ],
+      "total": 2,
+    },
+    "dexterity": {
+      "terms": [
+        {
+          "amount": 0,
+          "label": "Dexterity",
+        },
+      ],
+      "total": 0,
+    },
+    "intelligence": {
+      "terms": [
+        {
+          "amount": 0,
+          "label": "Intelligence",
+        },
+      ],
+      "total": 0,
+    },
+    "strength": {
+      "terms": [
+        {
+          "amount": 0,
+          "label": "Strength",
+        },
+        {
+          "amount": 2,
+          "label": "Proficiency",
+        },
+      ],
+      "total": 2,
+    },
+    "wisdom": {
+      "terms": [
+        {
+          "amount": 0,
+          "label": "Wisdom",
+        },
+      ],
+      "total": 0,
+    },
+  },
+  "skills": {
+    "acrobatics": {
+      "terms": [
+        {
+          "amount": 0,
+          "label": "Dexterity",
+        },
+      ],
+      "total": 0,
+    },
+    "animalHandling": {
+      "terms": [
+        {
+          "amount": 0,
+          "label": "Wisdom",
+        },
+      ],
+      "total": 0,
+    },
+    "arcana": {
+      "terms": [
+        {
+          "amount": 0,
+          "label": "Intelligence",
+        },
+      ],
+      "total": 0,
+    },
+    "athletics": {
+      "terms": [
+        {
+          "amount": 0,
+          "label": "Strength",
+        },
+      ],
+      "total": 0,
+    },
+    "deception": {
+      "terms": [
+        {
+          "amount": 0,
+          "label": "Charisma",
+        },
+      ],
+      "total": 0,
+    },
+    "history": {
+      "terms": [
+        {
+          "amount": 0,
+          "label": "Intelligence",
+        },
+      ],
+      "total": 0,
+    },
+    "insight": {
+      "terms": [
+        {
+          "amount": 0,
+          "label": "Wisdom",
+        },
+      ],
+      "total": 0,
+    },
+    "intimidation": {
+      "terms": [
+        {
+          "amount": 0,
+          "label": "Charisma",
+        },
+      ],
+      "total": 0,
+    },
+    "investigation": {
+      "terms": [
+        {
+          "amount": 0,
+          "label": "Intelligence",
+        },
+      ],
+      "total": 0,
+    },
+    "medicine": {
+      "terms": [
+        {
+          "amount": 0,
+          "label": "Wisdom",
+        },
+      ],
+      "total": 0,
+    },
+    "nature": {
+      "terms": [
+        {
+          "amount": 0,
+          "label": "Intelligence",
+        },
+      ],
+      "total": 0,
+    },
+    "perception": {
+      "terms": [
+        {
+          "amount": 0,
+          "label": "Wisdom",
+        },
+      ],
+      "total": 0,
+    },
+    "performance": {
+      "terms": [
+        {
+          "amount": 0,
+          "label": "Charisma",
+        },
+      ],
+      "total": 0,
+    },
+    "persuasion": {
+      "terms": [
+        {
+          "amount": 0,
+          "label": "Charisma",
+        },
+      ],
+      "total": 0,
+    },
+    "religion": {
+      "terms": [
+        {
+          "amount": 0,
+          "label": "Intelligence",
+        },
+      ],
+      "total": 0,
+    },
+    "sleightOfHand": {
+      "terms": [
+        {
+          "amount": 0,
+          "label": "Dexterity",
+        },
+      ],
+      "total": 0,
+    },
+    "stealth": {
+      "terms": [
+        {
+          "amount": 0,
+          "label": "Dexterity",
+        },
+      ],
+      "total": 0,
+    },
+    "survival": {
+      "terms": [
+        {
+          "amount": 0,
+          "label": "Wisdom",
+        },
+      ],
+      "total": 0,
+    },
+  },
+  "speed": null,
+  "speed2014": null,
+  "speed2024": null,
+  "speedShown": {
+    "computed": null,
+    "incomplete": false,
+    "mode": "manual",
+    "value": 30,
+  },
+  "spellAttack": {
+    "terms": [
+      {
+        "amount": 2,
+        "label": "Proficiency",
+      },
+      {
+        "amount": 0,
+        "label": "Spellcasting ability",
+      },
+    ],
+    "total": 2,
+  },
+  "spellDC": {
+    "terms": [
+      {
+        "amount": 8,
+        "label": "Base",
+      },
+      {
+        "amount": 2,
+        "label": "Proficiency",
+      },
+      {
+        "amount": 0,
+        "label": "Spellcasting ability",
+      },
+    ],
+    "total": 10,
+  },
+}
+`;
+
+exports[`totals unchanged by the effect core > stored sheet saved/5e-minimal.json 1`] = `
+{
+  "ac": {
+    "terms": [
+      {
+        "amount": 10,
+        "label": "Base",
+      },
+      {
+        "amount": 0,
+        "label": "Dexterity",
+      },
+    ],
+    "total": 10,
+  },
+  "acShown": {
+    "computed": {
+      "terms": [
+        {
+          "amount": 10,
+          "label": "Base",
+        },
+        {
+          "amount": 0,
+          "label": "Dexterity",
+        },
+      ],
+      "total": 10,
+    },
+    "incomplete": false,
+    "mode": "manual",
+    "value": 10,
+  },
+  "saves": {
+    "charisma": {
+      "terms": [
+        {
+          "amount": 0,
+          "label": "Charisma",
+        },
+      ],
+      "total": 0,
+    },
+    "constitution": {
+      "terms": [
+        {
+          "amount": 0,
+          "label": "Constitution",
+        },
+        {
+          "amount": 2,
+          "label": "Proficiency",
+        },
+      ],
+      "total": 2,
+    },
+    "dexterity": {
+      "terms": [
+        {
+          "amount": 0,
+          "label": "Dexterity",
+        },
+      ],
+      "total": 0,
+    },
+    "intelligence": {
+      "terms": [
+        {
+          "amount": 0,
+          "label": "Intelligence",
+        },
+      ],
+      "total": 0,
+    },
+    "strength": {
+      "terms": [
+        {
+          "amount": 0,
+          "label": "Strength",
+        },
+        {
+          "amount": 2,
+          "label": "Proficiency",
+        },
+      ],
+      "total": 2,
+    },
+    "wisdom": {
+      "terms": [
+        {
+          "amount": 0,
+          "label": "Wisdom",
+        },
+      ],
+      "total": 0,
+    },
+  },
+  "skills": {
+    "acrobatics": {
+      "terms": [
+        {
+          "amount": 0,
+          "label": "Dexterity",
+        },
+      ],
+      "total": 0,
+    },
+    "animalHandling": {
+      "terms": [
+        {
+          "amount": 0,
+          "label": "Wisdom",
+        },
+      ],
+      "total": 0,
+    },
+    "arcana": {
+      "terms": [
+        {
+          "amount": 0,
+          "label": "Intelligence",
+        },
+      ],
+      "total": 0,
+    },
+    "athletics": {
+      "terms": [
+        {
+          "amount": 0,
+          "label": "Strength",
+        },
+      ],
+      "total": 0,
+    },
+    "deception": {
+      "terms": [
+        {
+          "amount": 0,
+          "label": "Charisma",
+        },
+      ],
+      "total": 0,
+    },
+    "history": {
+      "terms": [
+        {
+          "amount": 0,
+          "label": "Intelligence",
+        },
+      ],
+      "total": 0,
+    },
+    "insight": {
+      "terms": [
+        {
+          "amount": 0,
+          "label": "Wisdom",
+        },
+      ],
+      "total": 0,
+    },
+    "intimidation": {
+      "terms": [
+        {
+          "amount": 0,
+          "label": "Charisma",
+        },
+      ],
+      "total": 0,
+    },
+    "investigation": {
+      "terms": [
+        {
+          "amount": 0,
+          "label": "Intelligence",
+        },
+      ],
+      "total": 0,
+    },
+    "medicine": {
+      "terms": [
+        {
+          "amount": 0,
+          "label": "Wisdom",
+        },
+      ],
+      "total": 0,
+    },
+    "nature": {
+      "terms": [
+        {
+          "amount": 0,
+          "label": "Intelligence",
+        },
+      ],
+      "total": 0,
+    },
+    "perception": {
+      "terms": [
+        {
+          "amount": 0,
+          "label": "Wisdom",
+        },
+      ],
+      "total": 0,
+    },
+    "performance": {
+      "terms": [
+        {
+          "amount": 0,
+          "label": "Charisma",
+        },
+      ],
+      "total": 0,
+    },
+    "persuasion": {
+      "terms": [
+        {
+          "amount": 0,
+          "label": "Charisma",
+        },
+      ],
+      "total": 0,
+    },
+    "religion": {
+      "terms": [
+        {
+          "amount": 0,
+          "label": "Intelligence",
+        },
+      ],
+      "total": 0,
+    },
+    "sleightOfHand": {
+      "terms": [
+        {
+          "amount": 0,
+          "label": "Dexterity",
+        },
+      ],
+      "total": 0,
+    },
+    "stealth": {
+      "terms": [
+        {
+          "amount": 0,
+          "label": "Dexterity",
+        },
+      ],
+      "total": 0,
+    },
+    "survival": {
+      "terms": [
+        {
+          "amount": 0,
+          "label": "Wisdom",
+        },
+      ],
+      "total": 0,
+    },
+  },
+  "speed": null,
+  "speed2014": null,
+  "speed2024": null,
+  "speedShown": {
+    "computed": null,
+    "incomplete": false,
+    "mode": "manual",
+    "value": 30,
+  },
+  "spellAttack": {
+    "terms": [
+      {
+        "amount": 2,
+        "label": "Proficiency",
+      },
+      {
+        "amount": 0,
+        "label": "Spellcasting ability",
+      },
+    ],
+    "total": 2,
+  },
+  "spellDC": {
+    "terms": [
+      {
+        "amount": 8,
+        "label": "Base",
+      },
+      {
+        "amount": 2,
+        "label": "Proficiency",
+      },
+      {
+        "amount": 0,
+        "label": "Spellcasting ability",
+      },
+    ],
+    "total": 10,
+  },
+}
+`;
+
+exports[`totals unchanged by the effect core > stored sheet saved/5e-renamed.json 1`] = `
+{
+  "ac": {
+    "terms": [
+      {
+        "amount": 13,
+        "label": "name 3190",
+      },
+      {
+        "amount": 0,
+        "label": "Dexterity",
+      },
+      {
+        "amount": 2,
+        "label": "name 3190",
+      },
+    ],
+    "total": 15,
+  },
+  "acShown": {
+    "computed": {
+      "terms": [
+        {
+          "amount": 13,
+          "label": "name 3190",
+        },
+        {
+          "amount": 0,
+          "label": "Dexterity",
+        },
+        {
+          "amount": 2,
+          "label": "name 3190",
+        },
+      ],
+      "total": 15,
+    },
+    "incomplete": false,
+    "mode": "manual",
+    "value": 74,
+  },
+  "saves": {
+    "charisma": {
+      "terms": [
+        {
+          "amount": 4,
+          "label": "Charisma",
+        },
+        {
+          "amount": 3,
+          "label": "Proficiency",
+        },
+        {
+          "amount": 31,
+          "label": "Other",
+        },
+      ],
+      "total": 38,
+    },
+    "constitution": {
+      "terms": [
+        {
+          "amount": 1,
+          "label": "Constitution",
+        },
+        {
+          "amount": 25,
+          "label": "Other",
+        },
+      ],
+      "total": 26,
+    },
+    "dexterity": {
+      "terms": [
+        {
+          "amount": 0,
+          "label": "Dexterity",
+        },
+        {
+          "amount": 3,
+          "label": "Proficiency",
+        },
+        {
+          "amount": 23,
+          "label": "Other",
+        },
+      ],
+      "total": 26,
+    },
+    "intelligence": {
+      "terms": [
+        {
+          "amount": 2,
+          "label": "Intelligence",
+        },
+        {
+          "amount": 3,
+          "label": "Proficiency",
+        },
+        {
+          "amount": 27,
+          "label": "Other",
+        },
+      ],
+      "total": 32,
+    },
+    "strength": {
+      "terms": [
+        {
+          "amount": -1,
+          "label": "Strength",
+        },
+        {
+          "amount": 21,
+          "label": "Other",
+        },
+      ],
+      "total": 20,
+    },
+    "wisdom": {
+      "terms": [
+        {
+          "amount": 3,
+          "label": "Wisdom",
+        },
+        {
+          "amount": 29,
+          "label": "Other",
+        },
+      ],
+      "total": 32,
+    },
+  },
+  "skills": {
+    "acrobatics": {
+      "terms": [
+        {
+          "amount": 0,
+          "label": "Dexterity",
+        },
+        {
+          "amount": 6,
+          "label": "Expertise",
+        },
+        {
+          "amount": 33,
+          "label": "Other",
+        },
+      ],
+      "total": 39,
+    },
+    "animalHandling": {
+      "terms": [
+        {
+          "amount": 3,
+          "label": "Wisdom",
+        },
+        {
+          "amount": 6,
+          "label": "Expertise",
+        },
+        {
+          "amount": 35,
+          "label": "Other",
+        },
+      ],
+      "total": 44,
+    },
+    "arcana": {
+      "terms": [
+        {
+          "amount": 2,
+          "label": "Intelligence",
+        },
+        {
+          "amount": 6,
+          "label": "Expertise",
+        },
+        {
+          "amount": 37,
+          "label": "Other",
+        },
+      ],
+      "total": 45,
+    },
+    "athletics": {
+      "terms": [
+        {
+          "amount": -1,
+          "label": "Strength",
+        },
+        {
+          "amount": 6,
+          "label": "Expertise",
+        },
+        {
+          "amount": 39,
+          "label": "Other",
+        },
+      ],
+      "total": 44,
+    },
+    "deception": {
+      "terms": [
+        {
+          "amount": 4,
+          "label": "Charisma",
+        },
+        {
+          "amount": 6,
+          "label": "Expertise",
+        },
+        {
+          "amount": 41,
+          "label": "Other",
+        },
+      ],
+      "total": 51,
+    },
+    "history": {
+      "terms": [
+        {
+          "amount": 2,
+          "label": "Intelligence",
+        },
+        {
+          "amount": 6,
+          "label": "Expertise",
+        },
+        {
+          "amount": 43,
+          "label": "Other",
+        },
+      ],
+      "total": 51,
+    },
+    "insight": {
+      "terms": [
+        {
+          "amount": 3,
+          "label": "Wisdom",
+        },
+        {
+          "amount": 6,
+          "label": "Expertise",
+        },
+        {
+          "amount": 45,
+          "label": "Other",
+        },
+      ],
+      "total": 54,
+    },
+    "intimidation": {
+      "terms": [
+        {
+          "amount": 4,
+          "label": "Charisma",
+        },
+        {
+          "amount": 6,
+          "label": "Expertise",
+        },
+        {
+          "amount": 47,
+          "label": "Other",
+        },
+      ],
+      "total": 57,
+    },
+    "investigation": {
+      "terms": [
+        {
+          "amount": 2,
+          "label": "Intelligence",
+        },
+        {
+          "amount": 6,
+          "label": "Expertise",
+        },
+        {
+          "amount": 49,
+          "label": "Other",
+        },
+      ],
+      "total": 57,
+    },
+    "medicine": {
+      "terms": [
+        {
+          "amount": 3,
+          "label": "Wisdom",
+        },
+        {
+          "amount": 6,
+          "label": "Expertise",
+        },
+        {
+          "amount": 51,
+          "label": "Other",
+        },
+      ],
+      "total": 60,
+    },
+    "nature": {
+      "terms": [
+        {
+          "amount": 2,
+          "label": "Intelligence",
+        },
+        {
+          "amount": 6,
+          "label": "Expertise",
+        },
+        {
+          "amount": 53,
+          "label": "Other",
+        },
+      ],
+      "total": 61,
+    },
+    "perception": {
+      "terms": [
+        {
+          "amount": 3,
+          "label": "Wisdom",
+        },
+        {
+          "amount": 6,
+          "label": "Expertise",
+        },
+        {
+          "amount": 55,
+          "label": "Other",
+        },
+      ],
+      "total": 64,
+    },
+    "performance": {
+      "terms": [
+        {
+          "amount": 4,
+          "label": "Charisma",
+        },
+        {
+          "amount": 6,
+          "label": "Expertise",
+        },
+        {
+          "amount": 57,
+          "label": "Other",
+        },
+      ],
+      "total": 67,
+    },
+    "persuasion": {
+      "terms": [
+        {
+          "amount": 4,
+          "label": "Charisma",
+        },
+        {
+          "amount": 6,
+          "label": "Expertise",
+        },
+        {
+          "amount": 59,
+          "label": "Other",
+        },
+      ],
+      "total": 69,
+    },
+    "religion": {
+      "terms": [
+        {
+          "amount": 2,
+          "label": "Intelligence",
+        },
+        {
+          "amount": 6,
+          "label": "Expertise",
+        },
+        {
+          "amount": 61,
+          "label": "Other",
+        },
+      ],
+      "total": 69,
+    },
+    "sleightOfHand": {
+      "terms": [
+        {
+          "amount": 0,
+          "label": "Dexterity",
+        },
+        {
+          "amount": 6,
+          "label": "Expertise",
+        },
+        {
+          "amount": 63,
+          "label": "Other",
+        },
+      ],
+      "total": 69,
+    },
+    "stealth": {
+      "terms": [
+        {
+          "amount": 0,
+          "label": "Dexterity",
+        },
+        {
+          "amount": 6,
+          "label": "Expertise",
+        },
+        {
+          "amount": 65,
+          "label": "Other",
+        },
+      ],
+      "total": 71,
+    },
+    "survival": {
+      "terms": [
+        {
+          "amount": 3,
+          "label": "Wisdom",
+        },
+        {
+          "amount": 6,
+          "label": "Expertise",
+        },
+        {
+          "amount": 67,
+          "label": "Other",
+        },
+      ],
+      "total": 76,
+    },
+  },
+  "speed": {
+    "terms": [
+      {
+        "amount": 30,
+        "label": "Base",
+      },
+    ],
+    "total": 30,
+  },
+  "speed2014": {
+    "terms": [
+      {
+        "amount": 30,
+        "label": "Base",
+      },
+      {
+        "amount": -15,
+        "label": "Exhaustion 4",
+      },
+    ],
+    "total": 15,
+  },
+  "speed2024": {
+    "terms": [
+      {
+        "amount": 30,
+        "label": "Base",
+      },
+      {
+        "amount": -20,
+        "label": "Exhaustion 4",
+      },
+    ],
+    "total": 10,
+  },
+  "speedShown": {
+    "computed": {
+      "terms": [
+        {
+          "amount": 30,
+          "label": "Base",
+        },
+      ],
+      "total": 30,
+    },
+    "incomplete": false,
+    "mode": "manual",
+    "value": 76,
+  },
+  "spellAttack": {
+    "terms": [
+      {
+        "amount": 3,
+        "label": "Proficiency",
+      },
+      {
+        "amount": 0,
+        "label": "Spellcasting ability",
+      },
+      {
+        "amount": 16,
+        "label": "Other",
+      },
+    ],
+    "total": 19,
+  },
+  "spellDC": {
+    "terms": [
+      {
+        "amount": 8,
+        "label": "Base",
+      },
+      {
+        "amount": 3,
+        "label": "Proficiency",
+      },
+      {
+        "amount": 0,
+        "label": "Spellcasting ability",
+      },
+      {
+        "amount": 17,
+        "label": "Other",
+      },
+    ],
+    "total": 28,
+  },
+}
+`;
+
+exports[`totals unchanged by the effect core > stored sheet saved/5e-unchanged.json 1`] = `
+{
+  "ac": {
+    "terms": [
+      {
+        "amount": 13,
+        "label": "name 3190",
+      },
+      {
+        "amount": 0,
+        "label": "Dexterity",
+      },
+      {
+        "amount": 2,
+        "label": "name 3190",
+      },
+    ],
+    "total": 15,
+  },
+  "acShown": {
+    "computed": {
+      "terms": [
+        {
+          "amount": 13,
+          "label": "name 3190",
+        },
+        {
+          "amount": 0,
+          "label": "Dexterity",
+        },
+        {
+          "amount": 2,
+          "label": "name 3190",
+        },
+      ],
+      "total": 15,
+    },
+    "incomplete": false,
+    "mode": "manual",
+    "value": 74,
+  },
+  "saves": {
+    "charisma": {
+      "terms": [
+        {
+          "amount": 4,
+          "label": "Charisma",
+        },
+        {
+          "amount": 3,
+          "label": "Proficiency",
+        },
+        {
+          "amount": 31,
+          "label": "Other",
+        },
+      ],
+      "total": 38,
+    },
+    "constitution": {
+      "terms": [
+        {
+          "amount": 1,
+          "label": "Constitution",
+        },
+        {
+          "amount": 25,
+          "label": "Other",
+        },
+      ],
+      "total": 26,
+    },
+    "dexterity": {
+      "terms": [
+        {
+          "amount": 0,
+          "label": "Dexterity",
+        },
+        {
+          "amount": 3,
+          "label": "Proficiency",
+        },
+        {
+          "amount": 23,
+          "label": "Other",
+        },
+      ],
+      "total": 26,
+    },
+    "intelligence": {
+      "terms": [
+        {
+          "amount": 2,
+          "label": "Intelligence",
+        },
+        {
+          "amount": 3,
+          "label": "Proficiency",
+        },
+        {
+          "amount": 27,
+          "label": "Other",
+        },
+      ],
+      "total": 32,
+    },
+    "strength": {
+      "terms": [
+        {
+          "amount": -1,
+          "label": "Strength",
+        },
+        {
+          "amount": 21,
+          "label": "Other",
+        },
+      ],
+      "total": 20,
+    },
+    "wisdom": {
+      "terms": [
+        {
+          "amount": 3,
+          "label": "Wisdom",
+        },
+        {
+          "amount": 29,
+          "label": "Other",
+        },
+      ],
+      "total": 32,
+    },
+  },
+  "skills": {
+    "acrobatics": {
+      "terms": [
+        {
+          "amount": 0,
+          "label": "Dexterity",
+        },
+        {
+          "amount": 6,
+          "label": "Expertise",
+        },
+        {
+          "amount": 33,
+          "label": "Other",
+        },
+      ],
+      "total": 39,
+    },
+    "animalHandling": {
+      "terms": [
+        {
+          "amount": 3,
+          "label": "Wisdom",
+        },
+        {
+          "amount": 6,
+          "label": "Expertise",
+        },
+        {
+          "amount": 35,
+          "label": "Other",
+        },
+      ],
+      "total": 44,
+    },
+    "arcana": {
+      "terms": [
+        {
+          "amount": 2,
+          "label": "Intelligence",
+        },
+        {
+          "amount": 6,
+          "label": "Expertise",
+        },
+        {
+          "amount": 37,
+          "label": "Other",
+        },
+      ],
+      "total": 45,
+    },
+    "athletics": {
+      "terms": [
+        {
+          "amount": -1,
+          "label": "Strength",
+        },
+        {
+          "amount": 6,
+          "label": "Expertise",
+        },
+        {
+          "amount": 39,
+          "label": "Other",
+        },
+      ],
+      "total": 44,
+    },
+    "deception": {
+      "terms": [
+        {
+          "amount": 4,
+          "label": "Charisma",
+        },
+        {
+          "amount": 6,
+          "label": "Expertise",
+        },
+        {
+          "amount": 41,
+          "label": "Other",
+        },
+      ],
+      "total": 51,
+    },
+    "history": {
+      "terms": [
+        {
+          "amount": 2,
+          "label": "Intelligence",
+        },
+        {
+          "amount": 6,
+          "label": "Expertise",
+        },
+        {
+          "amount": 43,
+          "label": "Other",
+        },
+      ],
+      "total": 51,
+    },
+    "insight": {
+      "terms": [
+        {
+          "amount": 3,
+          "label": "Wisdom",
+        },
+        {
+          "amount": 6,
+          "label": "Expertise",
+        },
+        {
+          "amount": 45,
+          "label": "Other",
+        },
+      ],
+      "total": 54,
+    },
+    "intimidation": {
+      "terms": [
+        {
+          "amount": 4,
+          "label": "Charisma",
+        },
+        {
+          "amount": 6,
+          "label": "Expertise",
+        },
+        {
+          "amount": 47,
+          "label": "Other",
+        },
+      ],
+      "total": 57,
+    },
+    "investigation": {
+      "terms": [
+        {
+          "amount": 2,
+          "label": "Intelligence",
+        },
+        {
+          "amount": 6,
+          "label": "Expertise",
+        },
+        {
+          "amount": 49,
+          "label": "Other",
+        },
+      ],
+      "total": 57,
+    },
+    "medicine": {
+      "terms": [
+        {
+          "amount": 3,
+          "label": "Wisdom",
+        },
+        {
+          "amount": 6,
+          "label": "Expertise",
+        },
+        {
+          "amount": 51,
+          "label": "Other",
+        },
+      ],
+      "total": 60,
+    },
+    "nature": {
+      "terms": [
+        {
+          "amount": 2,
+          "label": "Intelligence",
+        },
+        {
+          "amount": 6,
+          "label": "Expertise",
+        },
+        {
+          "amount": 53,
+          "label": "Other",
+        },
+      ],
+      "total": 61,
+    },
+    "perception": {
+      "terms": [
+        {
+          "amount": 3,
+          "label": "Wisdom",
+        },
+        {
+          "amount": 6,
+          "label": "Expertise",
+        },
+        {
+          "amount": 55,
+          "label": "Other",
+        },
+      ],
+      "total": 64,
+    },
+    "performance": {
+      "terms": [
+        {
+          "amount": 4,
+          "label": "Charisma",
+        },
+        {
+          "amount": 6,
+          "label": "Expertise",
+        },
+        {
+          "amount": 57,
+          "label": "Other",
+        },
+      ],
+      "total": 67,
+    },
+    "persuasion": {
+      "terms": [
+        {
+          "amount": 4,
+          "label": "Charisma",
+        },
+        {
+          "amount": 6,
+          "label": "Expertise",
+        },
+        {
+          "amount": 59,
+          "label": "Other",
+        },
+      ],
+      "total": 69,
+    },
+    "religion": {
+      "terms": [
+        {
+          "amount": 2,
+          "label": "Intelligence",
+        },
+        {
+          "amount": 6,
+          "label": "Expertise",
+        },
+        {
+          "amount": 61,
+          "label": "Other",
+        },
+      ],
+      "total": 69,
+    },
+    "sleightOfHand": {
+      "terms": [
+        {
+          "amount": 0,
+          "label": "Dexterity",
+        },
+        {
+          "amount": 6,
+          "label": "Expertise",
+        },
+        {
+          "amount": 63,
+          "label": "Other",
+        },
+      ],
+      "total": 69,
+    },
+    "stealth": {
+      "terms": [
+        {
+          "amount": 0,
+          "label": "Dexterity",
+        },
+        {
+          "amount": 6,
+          "label": "Expertise",
+        },
+        {
+          "amount": 65,
+          "label": "Other",
+        },
+      ],
+      "total": 71,
+    },
+    "survival": {
+      "terms": [
+        {
+          "amount": 3,
+          "label": "Wisdom",
+        },
+        {
+          "amount": 6,
+          "label": "Expertise",
+        },
+        {
+          "amount": 67,
+          "label": "Other",
+        },
+      ],
+      "total": 76,
+    },
+  },
+  "speed": {
+    "terms": [
+      {
+        "amount": 30,
+        "label": "Base",
+      },
+    ],
+    "total": 30,
+  },
+  "speed2014": {
+    "terms": [
+      {
+        "amount": 30,
+        "label": "Base",
+      },
+      {
+        "amount": -15,
+        "label": "Exhaustion 4",
+      },
+    ],
+    "total": 15,
+  },
+  "speed2024": {
+    "terms": [
+      {
+        "amount": 30,
+        "label": "Base",
+      },
+      {
+        "amount": -20,
+        "label": "Exhaustion 4",
+      },
+    ],
+    "total": 10,
+  },
+  "speedShown": {
+    "computed": {
+      "terms": [
+        {
+          "amount": 30,
+          "label": "Base",
+        },
+      ],
+      "total": 30,
+    },
+    "incomplete": false,
+    "mode": "manual",
+    "value": 76,
+  },
+  "spellAttack": {
+    "terms": [
+      {
+        "amount": 3,
+        "label": "Proficiency",
+      },
+      {
+        "amount": 0,
+        "label": "Spellcasting ability",
+      },
+      {
+        "amount": 16,
+        "label": "Other",
+      },
+    ],
+    "total": 19,
+  },
+  "spellDC": {
+    "terms": [
+      {
+        "amount": 8,
+        "label": "Base",
+      },
+      {
+        "amount": 3,
+        "label": "Proficiency",
+      },
+      {
+        "amount": 0,
+        "label": "Spellcasting ability",
+      },
+      {
+        "amount": 17,
+        "label": "Other",
+      },
+    ],
+    "total": 28,
+  },
+}
+`;
