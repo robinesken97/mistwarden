@@ -65,43 +65,58 @@ describe('armor class', () => {
     expect(armorOf({ kind: 'shield', subtype: null, armorClass: '+2', strengthReq: null })).toEqual({ kind: 'shield', base: 2 });
     expect(armorOf({ kind: 'armor', subtype: null, armorClass: '16', strengthReq: null })).toBeUndefined();
     expect(armorOf({ kind: 'wondrous', subtype: null, armorClass: '+1', strengthReq: null })).toBeUndefined();
+    // Magic armor and odd formats give nothing: no guess at a base, and no text read for a bonus.
+    for (const [kind, subtype, armorClass] of [
+      ['armor', 'Armor (plate)', null], ['armor', 'Armor (plate)', '18'], ['armor', 'Light Armor', '16'], ['armor', 'Heavy Armor', '16 + Dex modifier'],
+      ['armor', 'Medium Armor', '14 + Dex modifier'], ['armor', 'Light Armor', '11 + Dex modifier, +1 AC'], ['armor', 'Medium Armor', '14 + Dex modifier (max 3)'],
+      ['armor', 'Heavy Armor', 'AC 16'], ['shield', 'Armor (shield)', null], ['shield', 'Shield', '+2 (rare +3)'], ['shield', 'Shield', '2'],
+    ] as const) {
+      expect(armorOf({ kind, subtype, armorClass, strengthReq: null }), `${kind} / ${subtype} / ${armorClass}`).toBeUndefined();
+    }
   });
 });
 
 describe('manual wins', () => {
   const inventory = [worn('Leather', { kind: 'light', base: 11 })];
-  it('shows a stored number that differs from the computed one as manual, and keeps it', () => {
-    const s = sheet({ inventory, armorClass: 17 });
-    expect(fifthEditionArmorClass(s)).toMatchObject({ value: 17, mode: 'manual' });
-    expect(fifthEditionArmorClass(s).computed?.total).toBe(14);
+  it('treats every stored number on a sheet without a mode as typed, equal to the computed one or not', () => {
+    expect(fifthEditionArmorClass(sheet({ inventory, armorClass: 17 }))).toMatchObject({ value: 17, mode: 'manual' });
+    expect(fifthEditionArmorClass(sheet({ inventory, armorClass: 17 })).computed?.total).toBe(14);
+    expect(fifthEditionArmorClass(sheet({ inventory, armorClass: 14 }))).toMatchObject({ value: 14, mode: 'manual' });
+    expect(fifthEditionArmorClass(sheet({ armorClass: 13 }))).toMatchObject({ value: 13, mode: 'manual' });
   });
-  it('shows a stored number equal to the computed one as computed', () => {
-    expect(fifthEditionArmorClass(sheet({ inventory, armorClass: 14 }))).toMatchObject({ value: 14, mode: 'computed' });
-  });
-  it('follows the sheet where the mode says computed, whatever is stored', () => {
+  it('follows the sheet only where the mode says computed, whatever is stored', () => {
     expect(fifthEditionArmorClass(sheet({ inventory, armorClass: 99, acMode: 'computed' })).value).toBe(14);
   });
   it('keeps a typed number under an explicit manual mode even when it matches', () => {
     expect(fifthEditionArmorClass(sheet({ inventory, armorClass: 14, acMode: 'manual' })).mode).toBe('manual');
   });
-  it('never touches a manual number when armor changes', () => {
-    const before = sheet({ inventory: [{ name: 'Leather', armor: { kind: 'light', base: 11 } }], armorClass: 17 });
-    const after = settleDerivedStats(before, toggleEquip(before, 0));
-    expect(after.armorClass).toBe(17);
-    expect(after.acMode).toBeUndefined();
-  });
-  it('writes the new number where the old one followed the sheet, and marks it computed', () => {
+  it('never touches a typed number, with or without a mode, when armor changes', () => {
     const before = sheet({ inventory: [{ name: 'Leather', armor: { kind: 'light', base: 11 } }], armorClass: 13 });
-    const after = settleDerivedStats(before, toggleEquip(before, 0));
-    expect(after).toMatchObject({ armorClass: 14, acMode: 'computed' });
+    expect(settleDerivedStats(toggleEquip(before, 0))).toEqual(toggleEquip(before, 0));
+    const typed = { ...before, acMode: 'manual' as const };
+    expect(settleDerivedStats(toggleEquip(typed, 0)).armorClass).toBe(13);
   });
-  it('writes nothing for a change that moves neither number', () => {
-    const before = sheet({ armorClass: 13 });
-    expect(settleDerivedStats(before, { ...before, inspiration: 1 })).toEqual({ ...before, inspiration: 1 });
+  it('writes the new number where the sheet follows', () => {
+    const before = sheet({ inventory: [{ name: 'Leather', armor: { kind: 'light', base: 11 } }], armorClass: 13, acMode: 'computed' });
+    expect(settleDerivedStats(toggleEquip(before, 0))).toMatchObject({ armorClass: 14, acMode: 'computed' });
   });
   it('Use computed drops the typed number for the worked-out one', () => {
     const typed = sheet({ inventory, armorClass: 17, acMode: 'manual' });
     expect(followSheet(typed, 'armorClass')).toMatchObject({ armorClass: 14, acMode: 'computed' });
+  });
+});
+
+describe('armor in use without armor data', () => {
+  const chain = [{ name: 'Chain mail', equipped: true, notes: 'AC 16' }];
+  it('is flagged, by the name or the AC in the notes, only while worn', () => {
+    expect(fifthEditionArmorClass(sheet({ inventory: chain })).incomplete).toBe(true);
+    expect(fifthEditionArmorClass(sheet({ inventory: [{ name: 'Mystery', equipped: true, notes: 'AC 14 + Dex modifier' }] })).incomplete).toBe(true);
+    expect(fifthEditionArmorClass(sheet({ inventory: [{ ...chain[0], equipped: false }] })).incomplete).toBe(false);
+    expect(fifthEditionArmorClass(sheet({ inventory: [{ name: 'Rope', equipped: true }] })).incomplete).toBe(false);
+    expect(fifthEditionArmorClass(sheet({ inventory: [worn('Chain mail', { kind: 'heavy', base: 16 })] })).incomplete).toBe(false);
+  });
+  it('refuses Use computed', () => {
+    expect(() => followSheet(sheet({ inventory: chain, armorClass: 16, acMode: 'manual' }), 'armorClass')).toThrow(/no armor data/);
   });
 });
 

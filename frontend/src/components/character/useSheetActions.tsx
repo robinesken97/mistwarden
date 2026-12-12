@@ -154,7 +154,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   // sheet it is given: no dice, no log, no state. Side effects go after the save.
   // The change, then Armor Class and speed worked out again where they follow the sheet.
   const settled = (sheet: FifthEditionCharacterData, change: (sheet: FifthEditionCharacterData) => FifthEditionCharacterData) =>
-    settleDerivedStats(sheet, change(sheet));
+    settleDerivedStats(change(sheet));
   const saveSheet = (change: (sheet: FifthEditionCharacterData) => FifthEditionCharacterData) => {
     const run = saves.current.then(async () => {
       // Another client saved between the read and the write (the server answers 409): the change is applied
@@ -390,7 +390,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
               .then(async ({ character: fresh }) => {
                 const undone = undoLastLevelUp(fresh.data as FifthEditionCharacterData);
                 if (!undone) throw new Error('This character has no level-up to undo.');
-                const { character: saved } = await api.updateCharacter(character.id, { data: settleDerivedStats(fresh.data as FifthEditionCharacterData, undone.sheet), updatedAt: fresh.updatedAt });
+                const { character: saved } = await api.updateCharacter(character.id, { data: settleDerivedStats(undone.sheet), updatedAt: fresh.updatedAt });
                 keepOwner(saved);
                 onCharacterChanged?.(saved);
                 setUndoOpen(false);

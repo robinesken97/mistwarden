@@ -47,6 +47,23 @@ describe('Armor Class tile', () => {
   });
 });
 
+describe('armor in use without armor data', () => {
+  const chain = [{ name: 'Chain mail', equipped: true, notes: 'AC 16, Heavy Armor' }];
+
+  it('keeps a typed number, offers no Use computed, and says why', async () => {
+    render(<FifthEditionCharacterView character={withDex({ inventory: chain, armorClass: 16 })} live={live()} />);
+    expect(within(tile('Armor Class')).getByText('manual')).toBeTruthy();
+    await userEvent.click(tile('Armor Class'));
+    expect(screen.queryByRole('button', { name: /Use computed/ })).toBeNull();
+    expect(screen.getByRole('group', { name: 'How Armor Class is worked out' }).textContent).toContain('has no armor data');
+  });
+
+  it('does not call a sheet that follows the sheet computed while the data is missing', () => {
+    render(<FifthEditionCharacterView character={withDex({ inventory: chain, armorClass: 12, acMode: 'computed' })} />);
+    expect(within(tile('Armor Class')).getByText('armor data missing')).toBeTruthy();
+  });
+});
+
 describe('Speed tile', () => {
   it('stays as it was without a base speed', () => {
     render(<FifthEditionCharacterView character={fifthEditionCharacter()} />);

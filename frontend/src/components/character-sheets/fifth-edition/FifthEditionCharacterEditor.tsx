@@ -1125,7 +1125,7 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
       }
 
       // Pass the tokenImageUrl as a separate parameter if it was uploaded
-      await onSave(settleDerivedStats(character.data as FifthEditionCharacterData, updatedData), true, newTokenImageUrl);
+      await onSave(settleDerivedStats(updatedData as FifthEditionCharacterData), true, newTokenImageUrl);
       markClean();
     } catch (error) {
       console.error('Error saving character:', errorSummary(error));
@@ -3037,7 +3037,7 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
                       // The row is worn or carried; nothing else about it changes.
                       if (kind) updateField(`inventory.${index}.equippable`, true);
                     }}
-                    className="w-full px-2 py-1 border border-ink/20 rounded-sm bg-paper focus:outline-hidden focus:ring-2 focus:ring-brand pointer-coarse:min-h-11 pointer-coarse:text-base"
+                    className="w-full px-2 py-1 border border-ink/20 rounded-sm bg-paper focus:outline-hidden focus:ring-2 focus:ring-brand"
                   >
                     <option value="">None</option>
                     <option value="light">Light</option>
@@ -3052,20 +3052,20 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
                       <label htmlFor={`item-${index}-armor-base`} className="block text-xs font-semibold text-ink-secondary mb-1">{item.armor.kind === 'shield' ? 'Adds' : 'Base AC'}</label>
                       <NumberField id={`item-${index}-armor-base`} min={0} max={30} value={item.armor.base}
                         onChange={(v: number) => updateField(`inventory.${index}.armor.base`, v)}
-                        className="w-full px-2 py-1 border border-ink/20 rounded-sm text-center focus:outline-hidden focus:ring-2 focus:ring-brand" fallback={0} />
+                        className="w-full h-10 px-2 border border-ink/20 rounded-sm text-center focus:outline-hidden focus:ring-2 focus:ring-brand" fallback={0} />
                     </div>
                     <div>
                       <label htmlFor={`item-${index}-armor-bonus`} className="block text-xs font-semibold text-ink-secondary mb-1">Magic bonus</label>
                       <NumberField id={`item-${index}-armor-bonus`} min={-5} max={10} value={item.armor.bonus ?? 0}
                         onChange={(v: number) => updateField(`inventory.${index}.armor.bonus`, v === 0 ? undefined : v)}
-                        className="w-full px-2 py-1 border border-ink/20 rounded-sm text-center focus:outline-hidden focus:ring-2 focus:ring-brand" fallback={0} />
+                        className="w-full h-10 px-2 border border-ink/20 rounded-sm text-center focus:outline-hidden focus:ring-2 focus:ring-brand" fallback={0} />
                     </div>
                     {item.armor.kind !== 'shield' && (
                       <div>
                         <label htmlFor={`item-${index}-armor-str`} className="block text-xs font-semibold text-ink-secondary mb-1">Strength needed</label>
                         <NumberField id={`item-${index}-armor-str`} min={0} max={30} value={item.armor.strengthReq ?? 0}
                           onChange={(v: number) => updateField(`inventory.${index}.armor.strengthReq`, v === 0 ? undefined : v)}
-                          className="w-full px-2 py-1 border border-ink/20 rounded-sm text-center focus:outline-hidden focus:ring-2 focus:ring-brand" fallback={0} />
+                          className="w-full h-10 px-2 border border-ink/20 rounded-sm text-center focus:outline-hidden focus:ring-2 focus:ring-brand" fallback={0} />
                       </div>
                     )}
                   </>

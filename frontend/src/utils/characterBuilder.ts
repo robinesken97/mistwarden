@@ -19,6 +19,7 @@ import {
   abilityModifier,
   derivedBonus,
   fifthEditionArmorClassBreakdown,
+  fifthEditionLooksLikeArmor,
   proficiencyBonusForLevel,
 } from '@/utils/rules/fifthEdition';
 import { fifthEditionInitiativeModifier } from '@/utils/rules/initiative';
@@ -484,9 +485,13 @@ export function buildCharacter(starter: FifthEditionCharacterData, state: Builde
   })) as unknown as FifthEditionCharacterData['skills'];
   sheet.passivePerception = 10 + (sheet.skills as unknown as Record<string, { bonus: number }>).perception.bonus;
   sheet.initiative = fifthEditionInitiativeModifier(sheet);
-  // Armor Class and speed follow the sheet from the start (the species' speed is kept as the base armor can lower).
-  sheet.acMode = 'computed';
-  sheet.armorClass = Math.max(1, fifthEditionArmorClassBreakdown(sheet).total);
+  // Armor Class follows the sheet from the start, unless the gear holds armor: gear added by name carries no armor data, so the
+  // sum would read 10 + Dexterity as computed. Such a character keeps the starter's typed number, as before, until armor is set on the sheet.
+  if (!(sheet.inventory ?? []).some((row) => fifthEditionLooksLikeArmor(row as unknown as Record<string, unknown>))) {
+    sheet.acMode = 'computed';
+    sheet.armorClass = Math.max(1, fifthEditionArmorClassBreakdown(sheet).total);
+  }
+  // The species' speed is kept as the base armor can lower.
   if (numbers.speed) {
     sheet.baseSpeed = numbers.speed;
     sheet.speedMode = 'computed';

@@ -255,6 +255,16 @@ describe('update_character', () => {
     expect((await stat(path.join(folder, file))).mode & 0o777).toBe(0o600);
   });
 
+  it('marks an armorClass or speed it sets as typed where the sheet followed the sheet, and adds nothing to any other sheet', async () => {
+    const followed: Record<string, Route> = { ...routesFor(ME), [`GET /api/characters/${CHAR}`]: () => ({ character: { id: CHAR, userId: ME, campaignId: C, name: 'Wren', updatedAt: at, data: { armorClass: 14, acMode: 'computed', speed: 30, speedMode: 'computed' } } }) };
+    const h = harness({ coGm: true }, followed);
+    await h.call('update_character', { campaignId: C, characterId: CHAR, updatedAt: at, fields: { armorClass: 17 } });
+    expect(h.sent(`PUT /api/characters/${CHAR}`)[0].body?.data).toEqual({ armorClass: 17, acMode: 'manual', speed: 30, speedMode: 'computed' });
+    const plain = harness({ coGm: true }, routesFor(ME));
+    await plain.call('update_character', { campaignId: C, characterId: CHAR, updatedAt: at, fields: { armorClass: 17 } });
+    expect(plain.sent(`PUT /api/characters/${CHAR}`)[0].body?.data).toEqual({ hp: 9, notes: 'old', level: 3, armorClass: 17 });
+  });
+
   it("needs the edit override for another member's character, and a current updatedAt", async () => {
     const cogm = harness({ coGm: true }, routesFor(PLAYER));
     expect((await cogm.call('update_character', { campaignId: C, characterId: CHAR, updatedAt: at, fields: { hp: 4 } })).text).toMatch(/ALLOW_ANY_EDIT/);

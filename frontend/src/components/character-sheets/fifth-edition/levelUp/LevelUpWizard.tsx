@@ -298,7 +298,7 @@ export default function LevelUpWizard({ character, onClose, onApplied }: LevelUp
       const { character: fresh } = await api.getCharacter(character.id);
       const freshSheet = fresh.data as FifthEditionCharacterData;
       const entry = prepareLevelUp(freshSheet, needsSplit && freshSheet.classes?.length ? { ...choices, classes: undefined } : choices);
-      const data = settleDerivedStats(freshSheet, applyLevelUp(freshSheet, entry));
+      const data = settleDerivedStats(applyLevelUp(freshSheet, entry));
       const { character: saved } = await api.updateCharacter(character.id, { data, updatedAt: fresh.updatedAt });
       onApplied(saved);
     } catch (err) {

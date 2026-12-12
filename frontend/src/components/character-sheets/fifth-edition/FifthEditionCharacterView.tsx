@@ -285,7 +285,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     // Armor Class and speed as the sheet shows them: worked out, or the number typed (Mistwarden, 2026-12-12).
     const ac = fifthEditionArmorClass(data);
     const speed = fifthEditionSpeed(data);
-    const statNote = (stat: EffectiveStat) => (stat.computed ? (stat.mode === 'computed' ? 'computed' : `manual · computed ${stat.computed.total}`) : undefined);
+    const statNote = (stat: EffectiveStat) => (!stat.computed ? undefined : stat.incomplete ? (stat.mode === 'computed' ? 'armor data missing' : 'manual') : stat.mode === 'computed' ? 'computed' : `manual · computed ${stat.computed.total}`);
     if ((data.armorClass !== undefined || data.acMode === 'computed') && ac.value !== undefined) tiles.push(tile('ac', 'Armor Class', ac.value, statNote(ac)));
     if (data.hp) {
       const max = Math.max(0, data.hp.maximum);

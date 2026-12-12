@@ -489,8 +489,8 @@ export const fifthEditionCharacterDataSchema = z.object({
   armorClass: z.number().int().min(1).optional(),
   // Mistwarden (2026-12-12): whether Armor Class follows from the worn armor
   // ('computed', with `armorClass` kept in step for exports) or was typed
-  // ('manual'). Absent on a sheet saved before: the stored number is then typed
-  // unless it is what the sheet works out anyway (utils/rules/fifthEdition.ts).
+  // ('manual'). Absent on a sheet saved before: the stored number is then typed,
+  // and only `computed` follows the sheet (utils/rules/fifthEdition.ts).
   acMode: z.enum(['computed', 'manual']).optional(),
   initiative: z.number().int().optional(),
   // Bonuses to initiative that are not Dexterity: a feat's flat +5,
