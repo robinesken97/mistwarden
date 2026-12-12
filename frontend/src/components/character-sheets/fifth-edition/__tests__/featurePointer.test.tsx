@@ -63,6 +63,16 @@ describe('FeaturePointer', () => {
     fireEvent.click(screen.getByRole('button', { name: /text of Elf/ }));
     expect(await screen.findByText('Perception proficiency.')).toBeInTheDocument();
   });
+  it('prefers an imported book\'s row to an SRD row of the same name', async () => {
+    vi.mocked(api.listCampaignClasses).mockResolvedValue({
+      classes: [{ id: 'srd-w', name: 'Wizard', source: 'srd' }, { id: 'book-w', name: 'Wizard', source: 'custom:book' }] as never, subclasses: [],
+    });
+    vi.mocked(api.getCampaignClass).mockImplementation((async (_c: string | null, id: string) => ({ featureTexts: { 'Arcane Recovery': id === 'book-w' ? 'The book text.' : 'The SRD text.' }, subclasses: [] })) as never);
+    show({ owner: 'Wizard', feature: 'Arcane Recovery', sentence: 'See Wizard in the class library.' });
+    fireEvent.click(screen.getByRole('button', { name: /text of Wizard/ }));
+    expect(await screen.findByText('The book text.')).toBeInTheDocument();
+    expect(api.listCampaignClasses).toHaveBeenCalledWith('c1', true);
+  });
   it('says so where the library holds the text back, and keeps the sentence in no campaign', async () => {
     vi.mocked(api.getCampaignClass).mockResolvedValue({ featureTexts: null, subclasses: [{ name: 'School of Evocation', featureTexts: null }] } as never);
     const { unmount } = show();

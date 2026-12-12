@@ -572,7 +572,8 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     const featureBody = (description: string | undefined, name: string, markdown: boolean) => {
       if (!description) return null;
       const pointer = parseFeaturePointer(description);
-      if (pointer) return <FeaturePointer campaignId={character.campaignId ?? null} owner={pointer.owner} library={pointer.library} feature={name} sentence={description} />;
+      // text-ink: the same colour in the row with uses (drawn as Markdown, which is tinted) as in the row without.
+      if (pointer) return <span className="text-ink"><FeaturePointer campaignId={character.campaignId ?? null} owner={pointer.owner} library={pointer.library} feature={name} sentence={description} /></span>;
       return markdown ? <Markdown>{description}</Markdown> : description;
     };
     const line = (label: string, value: React.ReactNode) => <p className={SHEET_LINE}><span className={LINE_LABEL}>{label}</span> {value}</p>;
