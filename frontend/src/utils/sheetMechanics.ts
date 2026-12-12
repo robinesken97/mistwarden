@@ -414,7 +414,8 @@ export function recoverSlots(sheet: Sheet, levels: readonly number[]): Sheet {
 
 const DERIVED_STATS = [
   { number: 'armorClass', mode: 'acMode', read: fifthEditionArmorClass, min: 1 },
-  { number: 'speed', mode: 'speedMode', read: fifthEditionSpeed, min: 0 },
+  // Stored without exhaustion: a passing state the sheet shows by the campaign's rule (fifthEditionSpeed), never writes.
+  { number: 'speed', mode: 'speedMode', read: (sheet: Sheet) => fifthEditionSpeed({ ...sheet, exhaustionLevel: 0 }), min: 0 },
 ] as const;
 
 /**

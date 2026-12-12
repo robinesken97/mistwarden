@@ -21,7 +21,7 @@ import { SkillsList, SKILL_NAMES } from './components/SkillsList';
 import { AttacksList } from './components/AttacksList';
 import { InventoryList } from './components/InventoryList';
 import { ActiveEffects } from './components/ActiveEffects';
-import { HitPointPanel, ConditionsEditor, XpAward, ConcentrationHint, HealHint, StatPanel } from './components/LivePanels';
+import { HitPointPanel, ConditionsEditor, XpAward, ConcentrationHint, DeathSaveHint, HealHint, StatPanel } from './components/LivePanels';
 import type { SheetLive } from './sheetLive';
 import { SpellcastingBlock, SpellSlotStrip, spellCounts } from './components/SpellcastingBlock';
 import { FeatureUsesTracker } from './components/FeatureUses';
@@ -38,6 +38,9 @@ import {
   formatModifier,
   fifthEditionArmorClass,
   fifthEditionSpeed,
+  exhaustionHitPointMaximum,
+  exhaustionRuleOf,
+  conditionsOnRollsMode,
   type EffectiveStat,
 } from '../../../utils/rules/fifthEdition';
 import { fifthEditionInitiativeAdvantage, fifthEditionInitiativeBreakdown } from '../../../utils/rules/initiative';
@@ -47,7 +50,7 @@ import { readProficiencyGroups } from '../../../utils/proficiencies';
 import { nextLevelXp } from '@/utils/sheetMechanics';
 import type { Advancement } from '@/types/librarySources';
 import { SheetTabs, sheetTabPanel, type SheetTab } from '../SheetTabs';
-import { rollTarget, sheetRoll, useSheetRolls, type SheetRollHandler } from '../useSheetRolls';
+import { rollTarget, sheetRoll, useSheetRolls, type RollTest, type SheetRollHandler } from '../useSheetRolls';
 import { RollModeControl } from '../RollModeControl';
 import { applyRollMode, type RollMode } from '@/utils/rollModes';
 import { inspirationCount, INSPIRATION_MAX } from '@/utils/inspiration';
@@ -113,7 +116,13 @@ interface FifthEditionCharacterViewProps {
   live?: SheetLive;
   /** How the campaign levels. Milestone hides the XP line; XP shows it, with the GM's award; absent (no campaign) shows it as before. */
   advancement?: Advancement;
+  /** The campaign's automation and rule parameters: conditions and exhaustion on rolls, exhaustion on speed. Absent, the defaults (auto, 2014). */
+  rollRules?: { automation?: unknown; rules?: unknown; tokenConditions?: string[] };
 }
+
+/** What each kind of test is, for the conditions that change it (rules/fifthEdition.ts rollModeFor). */
+const ATTACK: RollTest = { kind: 'attack' };
+const CHECK: RollTest = { kind: 'check' };
 
 type TabId = 'overview' | 'spells';
 
@@ -151,7 +160,7 @@ function phoneSpan(index: number, count: number): string {
 /**
  * FifthEditionCharacterView - Read-only 5E character sheet
  */
-export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps> = ({ character, onEdit, onRoll, rollMode = 'normal', onRollModeChange, onSpendHitDie, printable = false, onLevelUp, levelUpDisabled = false, levelUpHint, onUndoLevelUp, onSetFeatureUses, onRest, inspirationAsPoints = false, inspirationEffect = 'reroll', onUseInspiration, onAdjustInspiration, live, advancement }) => {
+export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps> = ({ character, onEdit, onRoll, rollMode = 'normal', onRollModeChange, onSpendHitDie, printable = false, onLevelUp, levelUpDisabled = false, levelUpHint, onUndoLevelUp, onSetFeatureUses, onRest, inspirationAsPoints = false, inspirationEffect = 'reroll', onUseInspiration, onAdjustInspiration, live, advancement, rollRules }) => {
   const [hpOpen, setHpOpen] = useState(false);
   const [statOpen, setStatOpen] = useState<'ac' | 'speed' | null>(null);
   const [conditionsOpen, setConditionsOpen] = useState(false);
@@ -163,7 +172,14 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
   const notesId = useId();
   const data = character.data as FifthEditionCharacterData;
   const spendForAdvantage = inspirationEffect !== 'reroll' && inspirationCount(data.inspiration) > 0 ? onUseInspiration : undefined;
-  const { roll: handleRoll, rollTest, rootProps: rollRoot, menu: rollMenu } = useSheetRolls(onRoll, character.gameSystem, rollMode, spendForAdvantage);
+  const exhaustionRule = exhaustionRuleOf(rollRules?.rules);
+  // The sheet's conditions and its tokens' (rollModeFor counts each name once).
+  const rollConditions = [...(data.conditions ?? []), ...(rollRules?.tokenConditions ?? [])];
+  const { roll: handleRoll, rollTest, rootProps: rollRoot, menu: rollMenu } = useSheetRolls(onRoll, character.gameSystem, rollMode, spendForAdvantage, {
+    conditions: rollConditions, exhaustion: data.exhaustionLevel, automation: rollRules?.automation, rules: rollRules?.rules,
+  });
+  const rollAttack = (expression: string, purpose: string) => rollTest(expression, purpose, ATTACK);
+  const rollCheck = (expression: string, purpose: string) => rollTest(expression, purpose, CHECK);
 
   // A hit die is spent once its roll is made: a roll refused (too many rolls,
   // no connection) used to take the die anyway.
@@ -284,7 +300,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
 
     // Armor Class and speed as the sheet shows them: worked out, or the number typed (Mistwarden, 2026-12-12).
     const ac = fifthEditionArmorClass(data);
-    const speed = fifthEditionSpeed(data);
+    const speed = fifthEditionSpeed(data, exhaustionRule);
     const statNote = (stat: EffectiveStat) => (!stat.computed ? undefined : stat.incomplete ? (stat.mode === 'computed' ? 'armor data missing' : 'manual') : stat.mode === 'computed' ? 'computed' : `manual · computed ${stat.computed.total}`);
     if ((data.armorClass !== undefined || data.acMode === 'computed') && ac.value !== undefined) tiles.push(tile('ac', 'Armor Class', ac.value, statNote(ac)));
     if (data.hp) {
@@ -303,6 +319,10 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
             <div className="mt-1 h-1.25 w-4/5 rounded-full bg-ink/10" role="presentation">
               <div className="h-1.25 rounded-full bg-success" style={{ width: `${share}%` }} />
             </div>
+            {/* Exhaustion 4 halves the maximum (2014): said, never written, so ending it needs no undo. */}
+            {exhaustionHitPointMaximum(data.hp.maximum, data.exhaustionLevel, exhaustionRule) < data.hp.maximum && (
+              <div data-exhaustion-max className={TILE_NOTE}>max {exhaustionHitPointMaximum(data.hp.maximum, data.exhaustionLevel, exhaustionRule)} while exhausted</div>
+            )}
           </>
         ),
       });
@@ -352,10 +372,14 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
               const bonus = fifthEditionInitiativeBreakdown(data);
               const expr = `1d20${formatModifier(bonus.total)}`;
               // Advantage on initiative is the character's own; it and a Disadvantage mode cancel.
-              const mode: RollMode = advantage === 'advantage' ? (rollMode === 'disadvantage' ? 'normal' : 'advantage') : rollMode;
+              // With conditions counted (auto), the box is plain advantage and the conditions cancel it in the rules (rollModeFor).
+              const counted = conditionsOnRollsMode(rollRules?.automation) === 'auto';
+              const own = counted ? advantage !== 'none' : advantage === 'advantage';
+              const mode: RollMode = own ? (rollMode === 'disadvantage' ? 'normal' : 'advantage') : rollMode;
+              const test = { kind: 'check' as const, ability: 'dexterity' as const, conditions: rollConditions, exhaustion: data.exhaustionLevel, automation: rollRules?.automation, rules: rollRules?.rules };
               return (
                 <button key={t.key} type="button" className={cn(cls, ROLLABLE)}
-                  onClick={() => { const inMode = applyRollMode(expr, 'Initiative', mode, character.gameSystem); void handleRoll(inMode.expression, inMode.purpose); }}
+                  onClick={() => { const inMode = applyRollMode(expr, 'Initiative', mode, character.gameSystem, test); void handleRoll(inMode.expression, inMode.purpose); }}
                   {...rollTarget(expr, 'Initiative', character.gameSystem, breakdownText(bonus))}>
                   {t.node}
                 </button>
@@ -491,7 +515,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
               <div key={key} className="flex min-w-0 flex-col gap-2.5">
                 {onRoll ? (
                   <button type="button" className={cn('flex flex-col items-center gap-0.5 rounded-lg py-1.5', ROLLABLE)}
-                    onClick={() => rollTest(check, `${fullName} Check`)} {...rollTarget(check, `${fullName} Check`, character.gameSystem)}>
+                    onClick={() => rollTest(check, `${fullName} Check`, { kind: 'check', ability: key })} {...rollTarget(check, `${fullName} Check`, character.gameSystem)}>
                     {ability}
                   </button>
                 ) : (
@@ -499,7 +523,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
                 )}
                 {worked && (onRoll ? (
                   // A button where it rolls, so Enter and Space roll it too.
-                  <button type="button" aria-label={saveName} className={cn(pill, ROLLABLE)} onClick={() => rollTest(saveExpr, `${fullName} Save`)}
+                  <button type="button" aria-label={saveName} className={cn(pill, ROLLABLE)} onClick={() => rollTest(saveExpr, `${fullName} Save`, { kind: 'save', ability: key })}
                     {...rollTarget(saveExpr, `${fullName} Save`, character.gameSystem, breakdownText(worked))}>
                     {saveContent}
                   </button>
@@ -551,15 +575,15 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
           {skills && (
             <section>
               <h3 className={SECTION_HEADING}>All Skills</h3>
-              <SkillsList skills={skills} customSkills={customSkills} onRoll={onRoll ? rollTest : undefined} />
+              <SkillsList skills={skills} customSkills={customSkills} onRoll={onRoll ? rollCheck : undefined} />
             </section>
           )}
           <InventoryList inventory={data.inventory} currency={data.currency} strengthScore={data.stats?.strength?.score} campaignId={character.campaignId ?? null}
-            attacks={data.attacks} onRollAttack={onRoll ? rollTest : undefined} live={live} />
+            attacks={data.attacks} onRollAttack={onRoll ? rollAttack : undefined} live={live} />
         </div>
 
         <div className={COLUMN}>
-          <AttacksList attacks={data.attacks ?? []} inventory={data.inventory} onRollAttack={onRoll ? rollTest : undefined} onRollDamage={onRoll ? handleRoll : undefined} />
+          <AttacksList attacks={data.attacks ?? []} inventory={data.inventory} onRollAttack={onRoll ? rollAttack : undefined} onRollDamage={onRoll ? handleRoll : undefined} />
           <section>
             <h3 className={SECTION_HEADING}>Features &amp; Traits</h3>
             {features.length > 0 ? (
@@ -638,7 +662,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     // what decides is whether the character actually casts: an ability named,
     // or any cantrip, slot or spell recorded.
     hasSpellcasting(data) ? (
-      <SpellcastingBlock spellcasting={data.spellcasting!} character={data} campaignId={character.campaignId ?? null} live={live} onRollAttack={onRoll ? rollTest : undefined} onRollDamage={onRoll ? handleRoll : undefined} />
+      <SpellcastingBlock spellcasting={data.spellcasting!} character={data} campaignId={character.campaignId ?? null} live={live} onRollAttack={onRoll ? rollAttack : undefined} onRollDamage={onRoll ? handleRoll : undefined} />
     ) : (
       <p className="py-8 text-center text-ink-muted">This character is not a spellcaster</p>
     )
@@ -709,8 +733,9 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
       </div>
 
       {/* What the last tap asks next (Heal n, the CON save): at the bottom of the screen wherever the sheet is scrolled to, not at the top out of sight. */}
-      {(live?.pendingHeal || live?.concentrationCheck) && (
+      {(live?.pendingHeal || live?.concentrationCheck || live?.deathSave?.due || live?.deathSave?.pending) && (
         <div data-sheet-notices className="@container sticky bottom-[max(0.5rem,env(safe-area-inset-bottom))] z-30 grid gap-2">
+          {live.deathSave && (live.deathSave.due || live.deathSave.pending) && <DeathSaveHint name={character.name} deathSave={live.deathSave} />}
           {live.pendingHeal && <HealHint heal={live.pendingHeal} live={live} />}
           {live.concentrationCheck && <ConcentrationHint check={live.concentrationCheck} live={live} holding={!!data.concentration} />}
         </div>

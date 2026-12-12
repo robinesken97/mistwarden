@@ -17,8 +17,12 @@ import React, { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Dices, X, ChevronDown } from 'lucide-react';
 import { api } from '@/services/api';
 import type { Character } from '@/types';
+import { useOptionalCampaign } from '@/contexts/CampaignContext';
+import { useTokenConditions } from '@/stores/gameStore';
+import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import {
   getCharacterRolls,
+  rollConditionsOf,
   type RollOption,
   type CharacterRolls,
 } from '@/utils/characterRolls';
@@ -204,9 +208,14 @@ export default function CharacterRollPicker({
     return () => document.removeEventListener('keydown', handler);
   }, [onClose, compact]);
 
+  // The character's conditions, its tokens' too, and the campaign's rules on them (rollModes.ts).
+  const campaign = useOptionalCampaign()?.campaign;
+  const tokenConditions = useTokenConditions(character?.id);
   const handleRollOption = (opt: RollOption) => {
+    const sheet = character?.data as FifthEditionCharacterData | undefined;
+    const ruled = rollConditionsOf(opt, sheet && { ...sheet, conditions: [...(sheet.conditions ?? []), ...tokenConditions] }, campaign);
     const { expression, purpose } = opt.supportsAdvantage
-      ? applyRollMode(opt.expression, opt.purpose, mode, character?.gameSystem ?? null)
+      ? applyRollMode(opt.expression, opt.purpose, mode, character?.gameSystem ?? null, ruled)
       : opt;
 
     const made = onRoll(expression, purpose, publicName ?? character?.name);

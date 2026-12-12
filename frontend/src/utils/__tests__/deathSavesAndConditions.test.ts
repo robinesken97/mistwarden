@@ -3,6 +3,7 @@
  * conditions and exhaustion on d20 rolls, and the automation modes that
  * gate both, read with the defaults the Rules tab shows.
  */
+import { settleDerivedStats } from '../sheetMechanics';
 import { describe, expect, it } from 'vitest';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { changeHitPoints, changeHitPointsWithDeathSaves } from '../sheetMechanics';
@@ -142,6 +143,10 @@ describe('exhaustion in the computed speed', () => {
     expect(fifthEditionSpeed(sheet({ baseSpeed: 30, speedMode: 'computed', exhaustionLevel: 2 }))?.value).toBe(15);
     expect(fifthEditionSpeed(sheet({ baseSpeed: 30, speed: 30, exhaustionLevel: 2 }))?.value).toBe(30);
   });
+
+  it('is never written: the speed a change saves leaves exhaustion out', () => {
+    expect(settleDerivedStats(sheet({ baseSpeed: 30, speed: 30, speedMode: 'computed', exhaustionLevel: 2 })).speed).toBe(30);
+  });
 });
 
 describe('applyRollMode with the character\'s conditions', () => {
@@ -153,8 +158,22 @@ describe('applyRollMode with the character\'s conditions', () => {
 
   it('auto: rolls in the mode the rules give', () => {
     expect(applyRollMode('1d20+5', 'Sword Attack', 'normal', 'FIFTH_EDITION', poisoned)).toMatchObject({
-      expression: '2d20kl1+5', purpose: 'Sword Attack (Disadvantage)', ruledMode: 'disadvantage',
+      expression: '2d20kl1+5', purpose: 'Sword Attack (Disadvantage: Poisoned)', ruledMode: 'disadvantage',
     });
+  });
+
+  it('auto: names a cancel, an automatic failure and the 2024 penalty in the log line', () => {
+    expect(applyRollMode('1d20+5', 'Sword Attack', 'normal', 'FIFTH_EDITION', { kind: 'attack', conditions: ['invisible', 'poisoned'] }).purpose)
+      .toBe('Sword Attack (Normal: Invisible, Poisoned cancel)');
+    expect(applyRollMode('1d20+1', 'Dexterity Save', 'normal', 'FIFTH_EDITION', { kind: 'save', ability: 'dexterity', conditions: ['stunned'] }))
+      .toMatchObject({ purpose: 'Dexterity Save (fails: Stunned)', autoFail: true });
+    expect(applyRollMode('1d20+5', 'Stealth Check', 'normal', 'FIFTH_EDITION', { kind: 'check', exhaustion: 2, rules: { exhaustion: '2024-stacking' } }).purpose)
+      .toBe('Stealth Check (Exhaustion 2 -4)');
+  });
+
+  it('keeps the mode the player chose when nothing applies, as without them', () => {
+    expect(applyRollMode('1d20+5', 'Sword Attack', 'advantage', 'FIFTH_EDITION', { kind: 'attack' }))
+      .toMatchObject({ expression: '2d20kh1+5', purpose: 'Sword Attack (Advantage)' });
   });
 
   it('auto: adds the 2024 exhaustion penalty', () => {
@@ -165,6 +184,7 @@ describe('applyRollMode with the character\'s conditions', () => {
   it('suggest: rolls as chosen and returns the reasons', () => {
     const out = applyRollMode('1d20+5', 'Sword Attack', 'normal', 'FIFTH_EDITION', { ...poisoned, automation: { conditionsOnRolls: 'suggest' } });
     expect(out).toMatchObject({ expression: '1d20+5', ruledMode: 'disadvantage', reasons: [{ label: 'Poisoned', effect: 'dis' }] });
+    expect(out.purpose).toBe('Sword Attack (Normal, the rules say Disadvantage: Poisoned)');
   });
 
   it('manual: as without them', () => {

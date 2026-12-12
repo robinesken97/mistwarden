@@ -14,11 +14,13 @@ import { ArrowLeft, Loader2 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/contexts/ToastContext';
 import { useOptionalWebSocket, WebSocketProvider } from '@/contexts/WebSocketContext';
+import { useInitiativeSync } from '@/hooks/useInitiativeSync';
 import characterService from '@/services/character.service';
 import campaignService from '@/services/campaign.service';
 import { canEditCharacterIn, canRollAsCharacter, characterEditRefusal } from '@/services/permissions';
 import { api } from '@/services/api';
-import { MessageType, GameSystem, CampaignStatus, type Campaign, type CampaignMembership, type Character } from '@/types';
+import { MessageType, GameSystem, CampaignStatus, type Campaign, type CampaignMembership, type CampaignSettingsUpdatedBroadcast, type Character } from '@/types';
+import type { Advancement, CampaignAutomation, RuleParams } from '@/types/librarySources';
 import { errorMessage, errorSummary } from '@/utils/errors';
 import { systemSupportsAdvantage } from '@/utils/rollModes';
 import { FifthEditionCharacterView } from '@/components/character-sheets/fifth-edition/FifthEditionCharacterView';
@@ -59,7 +61,14 @@ export default function CharacterPlayPage() {
   if (loaded.character.gameSystem !== GameSystem.FIFTH_EDITION) return <Notice>The play page is available for 5E characters.</Notice>;
   const view = <PlayView initial={loaded.character} campaign={loaded.campaign} />;
   // The page joins the campaign's table to roll at it and to hear the GM's changes; the provider reads the campaign from the route otherwise.
-  return loaded.character.campaignId ? <WebSocketProvider campaignId={loaded.character.campaignId}>{view}</WebSocketProvider> : view;
+  // It follows the initiative order too, for the death save prompt on the character's turn.
+  return loaded.character.campaignId ? <WebSocketProvider campaignId={loaded.character.campaignId}><InitiativeMirror />{view}</WebSocketProvider> : view;
+}
+
+/** The initiative order mirrored into the game store, as the table page does (useInitiativeSync). */
+function InitiativeMirror() {
+  useInitiativeSync();
+  return null;
 }
 
 function Notice({ children }: { children: React.ReactNode }) {
@@ -80,8 +89,10 @@ function BackLink({ className = '' }: { className?: string }) {
   );
 }
 
-function PlayView({ initial, campaign }: { initial: Character; campaign: Campaign | null }) {
+function PlayView({ initial, campaign: loadedCampaign }: { initial: Character; campaign: Campaign | null }) {
   const { user } = useAuth();
+  // The campaign's rules as the GM changes them, without a reload: automation and rule parameters (campaign.settings.updated).
+  const [campaign, setCampaign] = useState(loadedCampaign);
   const navigate = useNavigate();
   const ws = useOptionalWebSocket();
   const socket = ws?.socket;
@@ -120,6 +131,19 @@ function PlayView({ initial, campaign }: { initial: Character; campaign: Campaig
   }, [socket, character.id, refresh]);
 
   useEffect(() => {
+    if (!socket) return;
+    const settings = (data: CampaignSettingsUpdatedBroadcast) => {
+      if (data?.campaignId !== character.campaignId) return;
+      setCampaign((previous) => (previous ? {
+        ...previous, name: data.name, inspirationAsPoints: data.inspirationAsPoints, inspirationEffect: data.inspirationEffect, requireLevelUpApproval: data.requireLevelUpApproval,
+        advancement: data.advancement as Advancement, automation: data.automation as CampaignAutomation, rules: data.rules as Partial<RuleParams>,
+      } : previous));
+    };
+    socket.on('campaign.settings.updated', settings);
+    return () => { socket.off('campaign.settings.updated', settings); };
+  }, [socket, character.campaignId]);
+
+  useEffect(() => {
     const before = document.title;
     document.title = `${character.name} – Play`;
     return () => { document.title = before; };
@@ -134,6 +158,7 @@ function PlayView({ initial, campaign }: { initial: Character; campaign: Campaig
     hitDiceBySave: true,
     rollTotal: canRoll ? rolls.rollTotal : undefined,
     ownsCharacter: character.userId === me.id,
+    socket: canRoll && joined ? socket : null,
     // A cast is a line in the roll log, and at a campaign's table in its chat as well (never a roll).
     logLine: async (text) => {
       rolls.addLine(`${character.name} ${text}`, character.name);

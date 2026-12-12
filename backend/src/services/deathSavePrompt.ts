@@ -18,7 +18,7 @@ import type { Server } from 'socket.io';
 import { prisma } from '../config/database';
 import { readTokens } from '../utils/prisma-json';
 import { filterTokensByRole, getSpiritVisibility } from '../utils/spirit-layer';
-import { deathSaveStatus, type DeathSaves } from '../utils/rules/hitPoints';
+import { makesDeathSave as sheetMakesDeathSave, type DeathSaves } from '../utils/rules/hitPoints';
 import { getState as getCombatState } from '../websocket/initiativeState';
 import { bestEffort, campaignSockets, stillInCampaign } from '../websocket/utils';
 import type { AuthenticatedFields } from '../websocket/auth';
@@ -32,9 +32,7 @@ export interface DeathSavePrompt {
 /** Whether a stored 5E sheet makes a death save: at 0 hit points, neither dead nor stable. */
 export function makesDeathSave(sheet: unknown): boolean {
   const s = sheet as { hp?: { current?: unknown; maximum?: unknown }; deathSaves?: DeathSaves } | null;
-  if (typeof s?.hp?.maximum !== 'number' || s.hp.current !== 0) return false;
-  const { dead, stable } = deathSaveStatus(s.deathSaves);
-  return !dead && !stable;
+  return sheetMakesDeathSave(s?.hp, s?.deathSaves);
 }
 
 /** The prompt for the combatant whose turn it is now, and who gets it; null when there is none to send. */

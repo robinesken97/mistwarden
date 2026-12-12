@@ -102,6 +102,13 @@ export function deathSaveStatus(saves: DeathSaves | null | undefined): { dead: b
   return { dead, stable: !dead && (saves?.successes ?? 0) >= 3 };
 }
 
+/** Whether a sheet with these hit points and counters makes death saves: at 0, neither dead nor stable. */
+export function makesDeathSave(hp: { current?: unknown; maximum?: unknown } | null | undefined, saves: DeathSaves | null | undefined): boolean {
+  if (typeof hp?.maximum !== 'number' || hp.current !== 0) return false;
+  const { dead, stable } = deathSaveStatus(saves);
+  return !dead && !stable;
+}
+
 /** Why the counters change. */
 export type DeathSaveReason = 'damage' | 'critical' | 'healed' | 'nat1' | 'failure' | 'success' | 'nat20';
 

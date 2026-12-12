@@ -775,6 +775,11 @@ class SocketClient {
     this.socket?.emit('deathSave.roll', data);
   }
 
+  /** Applies a death save outcome the server proposed in suggest mode. */
+  emitDeathSaveAccept(data: { characterId: string; proposalId: string }) {
+    this.socket?.emit('deathSave.accept', data);
+  }
+
   /** Their turn began at 0 hit points: sent to the character's owner and the GM. */
   onDeathSavePrompt(callback: EventCallback<DeathSavePromptEvent>) {
     this.addListener('deathSave.prompt', callback);

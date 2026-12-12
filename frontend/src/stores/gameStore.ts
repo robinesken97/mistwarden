@@ -33,6 +33,7 @@
 // and writing it back would teleport tokens.
 // ============================================
 
+import { useMemo } from 'react';
 import { create } from 'zustand';
 import { useStoreWithEqualityFn } from 'zustand/traditional';
 import type { CombatState, Position, Token } from '@/types';
@@ -556,6 +557,17 @@ export function useOnlineUserIds(): ReadonlySet<string> {
 /** The whole combat snapshot — for the initiative tracker, which renders it all. */
 export function useCombatState(): CombatState {
   return useGameStore((s) => s.combat);
+}
+
+/**
+ * The conditions on the tokens of a character on the map shown (Blessed and
+ * others the sheet cannot hold, as well as its own), for the rules on its
+ * rolls. Joined into one string in the selector so it re-renders only when
+ * they change.
+ */
+export function useTokenConditions(characterId: string | null | undefined): string[] {
+  const joined = useGameStore((s) => (characterId ? Object.values(s.tokens).filter((t) => t.characterId === characterId).flatMap((t) => t.conditions ?? []).join('\n') : ''));
+  return useMemo(() => (joined ? joined.split('\n') : []), [joined]);
 }
 
 /**

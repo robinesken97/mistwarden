@@ -79,6 +79,7 @@ vi.mock('@/contexts/CampaignContext', async () => {
     get gameSystem() { return h.state.gameSystem; },
   };
   return {
+    useOptionalCampaign: () => ({ campaign }),
     useCampaign: () => {
       useSyncExternalStore(h.subscribe, h.snapshot);
       return {

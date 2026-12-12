@@ -1958,8 +1958,17 @@ export interface CharacterHpUpdatedBroadcast {
   hp: { current: number; max: number; temp: number };
   /** A 5E character's death save counters as stored, when the change or a death save touched them. */
   deathSaves?: DeathSaves;
-  /** What the change did to them: applied, or only proposed (`suggest`); for `deathSave.roll`, the d20 too. */
-  deathSave?: DeathSaveChange & { d20?: number; byHand?: boolean };
+  /** What the change did to them: applied, or only proposed (`suggest`, with the id deathSave.accept takes); for `deathSave.roll`, the d20 too. */
+  deathSave?: DeathSaveChange & { d20?: number; byHand?: boolean; proposalId?: string };
+}
+
+/** `deathSave.result`: a death save was rolled, applied (auto), proposed (suggest, with a proposalId) or only reported (manual). */
+export interface DeathSaveResultEvent extends DeathSaveChange {
+  characterId: string;
+  d20: number;
+  byHand: boolean;
+  mode: 'auto' | 'suggest' | 'manual';
+  proposalId?: string;
 }
 
 /** `deathSave.prompt`: the turn of a 5E character at 0 hit points began; sent to its owner and the GM only. */

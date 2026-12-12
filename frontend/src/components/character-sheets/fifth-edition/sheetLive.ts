@@ -39,6 +39,17 @@ export interface ConcentrationCheck {
   result?: { total: number; passed: boolean };
 }
 
+/** Death saves at the table (useDeathSaves): the turn's prompt, and the last outcome said back. */
+export interface DeathSaveLive {
+  /** This character's turn at 0 hit points, for its owner: Roll death save, or a d20 rolled by hand. */
+  due: boolean;
+  roll?: () => void;
+  rollByHand?: (d20: number) => void;
+  /** A proposal to accept (suggest), what to mark (manual) or what was applied (auto). */
+  pending: { text: string; accept?: () => void } | null;
+  dismiss: () => void;
+}
+
 export interface SheetLive {
   hitPoints: (kind: 'damage' | 'heal' | 'temp', amount: number) => void;
   setMaxHitPoints: (maximum: number) => void;
@@ -80,4 +91,6 @@ export interface SheetLive {
   changeExhaustion: (delta: number) => void;
   /** The GM awards XP. */
   awardXp?: (amount: number) => void;
+  /** Death saves at the table; absent where the sheet is read outside one. */
+  deathSave?: DeathSaveLive;
 }

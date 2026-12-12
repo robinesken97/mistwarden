@@ -34,6 +34,10 @@ import {
   followSheet, settleDerivedStats, toggleCondition, toggleDeathSave, toggleItemStatus, xpReachesNextLevel, type HandEffectUntil,
 } from '@/utils/sheetMechanics';
 import type { CastRequest, ConcentrationCheck, PendingHeal, SheetLive } from '../character-sheets/fifth-edition/sheetLive';
+import type socketClient from '@/services/socket';
+import { changeHitPointsWithDeathSaves } from '@/utils/sheetMechanics';
+import { useDeathSaves } from './useDeathSaves';
+import { useTokenConditions } from '@/stores/gameStore';
 
 export interface SheetActionsOptions {
   character: Character;
@@ -56,6 +60,8 @@ export interface SheetActionsOptions {
   ownsCharacter?: boolean;
   /** Told of each version of the character a change saved. */
   onCharacterChanged?: (character: Character) => void;
+  /** The joined table's socket: death saves rolled and accepted there. Omitted where none is joined. */
+  socket?: typeof socketClient | null;
 }
 
 /** The view props these actions fill. */
@@ -77,6 +83,8 @@ export interface SheetActionProps {
   live?: SheetLive;
   /** How the campaign levels; absent for a sheet without one, which shows its XP as it always did. */
   advancement?: Advancement;
+  /** The campaign's automation and rule parameters, for conditions on rolls and exhaustion on speed, and the conditions on the character's tokens. */
+  rollRules: { automation?: unknown; rules?: unknown; tokenConditions?: string[] };
 }
 
 export interface SheetActions {
@@ -99,7 +107,7 @@ const saveProblem = (error: unknown, fallback: string) =>
   apiErrorStatus(error) === 409 ? 'The character kept changing meanwhile, so this change was not saved. Try again.'
     : apiErrorMessage(error) ?? (error instanceof Error ? error.message : fallback);
 
-export function useSheetActions({ character, setCharacter, campaign, canEdit, isGm, spendHitDie, hitDiceBySave, logLine, rollTotal, ownsCharacter = false, onCharacterChanged }: SheetActionsOptions): SheetActions {
+export function useSheetActions({ character, setCharacter, campaign, canEdit, isGm, spendHitDie, hitDiceBySave, logLine, rollTotal, ownsCharacter = false, onCharacterChanged, socket }: SheetActionsOptions): SheetActions {
   // Mistwarden, 2026-12-06: the level-up assistant and undoing the last level-up.
   const [showLevelUp, setShowLevelUp] = useState(false);
   const [undoOpen, setUndoOpen] = useState(false);
@@ -121,6 +129,10 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   const advancement = campaign?.advancement ?? character.campaign?.advancement;
   const slotsOnCast = slotsOnCastMode(campaign?.automation ?? character.campaign?.automation);
   const concentrationRule = concentrationMode(campaign?.automation ?? character.campaign?.automation);
+  const automation = campaign?.automation ?? character.campaign?.automation;
+  const rules = campaign?.rules ?? character.campaign?.rules;
+  // A condition set on the token (the GM's Poisoned, an effect such as Blessed) counts on the sheet's rolls as one ticked there.
+  const tokenConditions = useTokenConditions(character.id);
   const [concentrationCheck, setConcentrationCheck] = useState<ConcentrationCheck | null>(null);
   const [pendingHeal, setPendingHeal] = useState<PendingHeal | null>(null);
   /** The damage this sheet's own panel is applying (0 for none), so its drop in hit points is not read as someone else's, and an overkill counts in full. */
@@ -130,6 +142,8 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   const sheetNow = character.data as FifthEditionCharacterData;
   const levelUpWaitingForXp = advancement === 'xp' && !isGm && !xpReachesNextLevel(sheetNow);
   const nextXp = nextLevelXp(sheetNow.level);
+  // Death saves at the table: the turn's prompt worked out from the order, and the outcomes the server says back.
+  const deathSaves = useDeathSaves({ socket, characterId: character.id, data: sheetNow, mayRoll: canEdit });
 
   // Hit points that fall while concentrating, whoever dealt the damage (this sheet's panel, the GM's roster, a second tab): the hint
   // is worked out from the change, as the damage dealt (temporary hit points included). A lowered maximum is no damage.
@@ -307,7 +321,14 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   const live: SheetLive | undefined = canEdit ? {
     hitPoints: (kind, amount) => {
       ownDamage.current = kind === 'damage' ? amount : 0;
-      void move((sheet) => changeHitPoints(sheet, kind, amount), 'The hit points could not be saved.').then(() => { ownDamage.current = 0; });
+      // The death save rules go with the change as the campaign's mode says: stored (auto), offered (suggest) or left (manual).
+      const proposal = changeHitPointsWithDeathSaves(sheetNow, kind, amount, automation).deathSave;
+      void move((sheet) => changeHitPointsWithDeathSaves(sheet, kind, amount, automation).sheet, 'The hit points could not be saved.').then((done) => {
+        ownDamage.current = 0;
+        if (done && proposal && !proposal.applied) {
+          deathSaves.proposeLocal(proposal, () => void move((sheet) => ({ ...sheet, deathSaves: proposal.proposed }), 'The death saves could not be saved.'));
+        }
+      });
     },
     setMaxHitPoints: (maximum) => void move((sheet) => setMaxHitPoints(sheet, maximum), 'The maximum could not be saved.'),
     toggleDeathSave: (kind, index) => void move((sheet) => toggleDeathSave(sheet, kind, index), 'The death save could not be saved.'),
@@ -338,6 +359,14 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     toggleCondition: (condition) => void move((sheet) => toggleCondition(sheet, condition), 'The condition could not be saved.'),
     changeExhaustion: (delta) => void move((sheet) => changeExhaustion(sheet, delta), 'The exhaustion could not be saved.'),
     awardXp: isGm ? (amount) => void move((sheet) => awardXp(sheet, amount), 'The XP could not be saved.') : undefined,
+    deathSave: socket ? {
+      // The prompt is the owner's; the GM rolls for an absent player from the roster or by hand.
+      due: deathSaves.due && ownsCharacter,
+      roll: deathSaves.roll,
+      rollByHand: deathSaves.rollByHand,
+      pending: deathSaves.pending,
+      dismiss: deathSaves.dismiss,
+    } : deathSaves.pending ? { due: false, pending: deathSaves.pending, dismiss: deathSaves.dismiss } : undefined,
   } : undefined;
 
   const sheetProps: SheetActionProps = {
@@ -357,6 +386,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     onAdjustInspiration: canEdit && isGm ? adjustInspirationBy : undefined,
     live,
     advancement,
+    rollRules: { automation, rules, tokenConditions },
   };
 
   const dialogs = (

@@ -11,7 +11,7 @@ import { Minus, Plus } from 'lucide-react';
 import { FIFTH_EDITION_CONDITIONS } from '@/utils/conditions';
 import { cn } from '@/utils/cn';
 import { CAP, SHEET_CHIP, SHEET_FIELD, SHEET_PILL, SHEET_PILL_OFF, SHEET_PILL_ON, TILE_LABEL } from '../sheetStyle';
-import type { ConcentrationCheck, PendingHeal, SheetLive } from '../sheetLive';
+import type { ConcentrationCheck, DeathSaveLive, PendingHeal, SheetLive } from '../sheetLive';
 import type { Breakdown, EffectiveStat } from '@/utils/rules/fifthEdition';
 
 /** A whole number typed into a field, or null for anything else. */
@@ -168,6 +168,41 @@ export function HealHint({ heal, live }: { heal: PendingHeal; live: SheetLive })
       <span className="inline-grid grid-flow-col gap-2">
         <button type="button" className={cn(SHEET_CHIP, 'border-(--sheet-accent) bg-(--sheet-accent-bg) font-semibold')} onClick={live.applyHeal}><span className={CAP}>Heal {heal.amount}</span></button>
         <button type="button" className={SHEET_CHIP} onClick={live.dismissHeal}><span className={CAP}>Dismiss</span></button>
+      </span>
+    </div>
+  );
+}
+
+/**
+ * Death saves at the table: on this character's turn at 0 hit points, Roll
+ * death save (the server rolls, logged) or a d20 rolled by hand; then the
+ * outcome said back, with Accept where it is only proposed. The same panel
+ * shows on the table page with no sheet open (DeathSaveTurnNotice).
+ */
+export function DeathSaveHint({ name, deathSave }: { name: string; deathSave: DeathSaveLive }) {
+  const [byHand, setByHand] = useState('');
+  const d20 = Number(byHand);
+  const valid = Number.isInteger(d20) && d20 >= 1 && d20 <= 20;
+  const { due, pending } = deathSave;
+  const chip = cn(SHEET_CHIP, 'pointer-coarse:text-base');
+  return (
+    <div role="status" data-death-save-hint className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-danger/40 bg-surface-light px-3.5 py-3 text-sm text-ink shadow-lg pointer-coarse:text-base">
+      <p className="min-w-0 flex-1 basis-60">
+        {due && <><b className="font-semibold">{name}</b> is at 0 hit points. Roll a death save.</>}
+        {due && pending && ' '}
+        {pending && <span data-death-save-outcome className={due ? 'text-ink-secondary' : undefined}>{pending.text}</span>}
+      </p>
+      <span className="inline-flex flex-wrap items-center gap-2">
+        {due && deathSave.roll && <button type="button" className={cn(chip, 'border-(--sheet-accent) bg-(--sheet-accent-bg) font-semibold')} onClick={deathSave.roll}><span className={CAP}>Roll death save</span></button>}
+        {due && deathSave.rollByHand && (
+          <form className="inline-grid grid-flow-col gap-2" onSubmit={(event) => { event.preventDefault(); if (valid) { deathSave.rollByHand!(d20); setByHand(''); } }}>
+            <input type="number" inputMode="numeric" min={1} max={20} value={byHand} onChange={(event) => setByHand(event.target.value)}
+              aria-label="d20 rolled by hand" placeholder="d20" className={cn(SHEET_FIELD, 'w-[4.5rem]')} />
+            <button type="submit" className={chip} disabled={!valid}><span className={CAP}>I rolled it</span></button>
+          </form>
+        )}
+        {pending?.accept && <button type="button" className={cn(chip, 'border-(--sheet-accent) bg-(--sheet-accent-bg) font-semibold')} onClick={pending.accept}><span className={CAP}>Accept</span></button>}
+        {pending && <button type="button" className={chip} onClick={deathSave.dismiss}><span className={CAP}>Dismiss</span></button>}
       </span>
     </div>
   );

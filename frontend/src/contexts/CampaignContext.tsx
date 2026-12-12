@@ -1142,3 +1142,8 @@ export function useCampaign() {
 
   return context;
 }
+
+/** The campaign where a provider is above, else undefined: for parts also shown outside the table (and in tests). */
+export function useOptionalCampaign() {
+  return useContext(CampaignContext);
+}

@@ -19,7 +19,7 @@
 
 import { useState, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import { useLongPress } from '@/hooks/useLongPress';
-import { applyRollMode, getModeLabels, type RollMode } from '@/utils/rollModes';
+import { applyRollMode, getModeLabels, type RollConditions, type RollMode } from '@/utils/rollModes';
 import { SheetRollPopup, type RollPoint } from './SheetRollPopup';
 
 /** Roll at the table; resolves whether the roll was made, when the host can tell. */
@@ -69,6 +69,12 @@ export function notARoll(problem: string) {
   return { 'data-not-a-roll': '', title: problem };
 }
 
+/** What a d20 test is, for the conditions that change it. */
+export type RollTest = Pick<RollConditions, 'kind' | 'ability'>;
+
+/** The character's side of a roll's conditions: its conditions and exhaustion, and the campaign's automation and rules. */
+export type SheetRollConditions = Omit<RollConditions, 'kind' | 'ability'>;
+
 interface OpenMenu { at: RollPoint; expression: string; purpose: string; breakdown?: string }
 
 /** For the sheet's root element. */
@@ -83,8 +89,12 @@ export interface SheetRollRootProps {
 export interface SheetRolls {
   /** Rolls as written: a damage roll, a hit die. Closes the menu. */
   roll: (expression: string, purpose: string) => void | Promise<boolean>;
-  /** Rolls a d20 test, given as a Normal roll, in the sheet's Roll mode. Closes the menu. */
-  rollTest: (expression: string, purpose: string) => void | Promise<boolean>;
+  /**
+   * Rolls a d20 test, given as a Normal roll, in the sheet's Roll mode, with
+   * the character's conditions and exhaustion counted where `test` says what
+   * the roll is (rollModes.ts). Closes the menu.
+   */
+  rollTest: (expression: string, purpose: string, test?: RollTest) => void | Promise<boolean>;
   /** Spread on the sheet's root: the right-click and the press and hold, for every test in it. None where the sheet cannot roll. */
   rootProps: SheetRollRootProps;
   /** The open menu, for the sheet to render; null while none is. */
@@ -96,7 +106,13 @@ export function useSheetRolls(
   gameSystem: string | null,
   rollMode: RollMode = 'normal',
   /** Spends one inspiration; given, the menu offers "Advantage (use Inspiration)", which rolls first and spends only if the roll was made. */
-  spendInspiration?: () => void
+  spendInspiration?: () => void,
+  /**
+   * The character's conditions and exhaustion with the campaign's rules: a
+   * test rolled by click or tap counts them. The roll menu rolls as the
+   * player chooses there, whatever they say.
+   */
+  conditions?: SheetRollConditions
 ): SheetRolls {
   const [open, setOpen] = useState<OpenMenu | null>(null);
 
@@ -105,8 +121,8 @@ export function useSheetRolls(
     return onRoll?.(expression, purpose);
   };
 
-  const rollTest = (expression: string, purpose: string) => {
-    const inMode = applyRollMode(expression, purpose, rollMode, gameSystem);
+  const rollTest = (expression: string, purpose: string, test?: RollTest) => {
+    const inMode = applyRollMode(expression, purpose, rollMode, gameSystem, test && conditions ? { ...conditions, ...test } : undefined);
     return roll(inMode.expression, inMode.purpose);
   };
 

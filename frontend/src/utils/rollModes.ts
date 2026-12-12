@@ -105,9 +105,29 @@ export function applyRollMode(
     within5ft: conditions.within5ft,
   });
   const extra = { ruledMode: ruled.mode, reasons: ruled.reasons, autoFail: ruled.autoFail };
-  if (automation === 'suggest') return { ...inMode(expression, purpose, mode, gameSystem), ...extra };
+  // The log line names what the rules did: "Sword Attack (Disadvantage: Poisoned)".
+  const why = ruled.reasons.filter((r) => !r.conditional && r.label !== 'Chosen');
+  const labels = getModeLabels(gameSystem);
+  const named = (rolledMode: RollMode, note: string) => (note ? `${purpose} (${note})` : inMode(expression, purpose, rolledMode, gameSystem).purpose);
+  if (automation === 'suggest') {
+    const differs = ruled.mode !== mode || ruled.autoFail || ruled.modifier !== 0;
+    const note = differs && why.length ? `${labels[mode]}, the rules say ${ruleNote(ruled, why, labels)}` : '';
+    return { ...inMode(expression, purpose, mode, gameSystem), ...(note && { purpose: named(mode, note) }), ...extra };
+  }
   const penalised = ruled.modifier ? `${expression}${ruled.modifier}` : expression;
-  return { ...inMode(penalised, purpose, ruled.mode, gameSystem), ...extra };
+  const rolled = inMode(penalised, purpose, ruled.mode, gameSystem);
+  return { ...rolled, ...(why.length && { purpose: named(ruled.mode, ruleNote(ruled, why, labels)) }), ...extra };
+}
+
+/** "Disadvantage: Poisoned", "Normal: Invisible, Poisoned cancel", "fails: Paralyzed", "Exhaustion 2 -4". */
+function ruleNote(ruled: { mode: RollMode; autoFail: boolean }, why: RollModeReason[], labels: Record<RollMode, string>): string {
+  const names = (effects: RollModeReason['effect'][]) => why.filter((r) => effects.includes(r.effect)).map((r) => r.label);
+  const parts: string[] = [];
+  if (ruled.autoFail) parts.push(`fails: ${names(['fail']).join(', ')}`);
+  const modes = names(['adv', 'dis']);
+  if (modes.length) parts.push(ruled.mode === 'normal' ? `${labels.normal}: ${modes.join(', ')} cancel` : `${labels[ruled.mode]}: ${modes.join(', ')}`);
+  for (const r of why) if (r.effect === 'modifier') parts.push(`${r.label} ${r.amount}`);
+  return parts.join(', ');
 }
 
 function inMode(expression: string, purpose: string, mode: RollMode, gameSystem: string | null): { expression: string; purpose: string } {
