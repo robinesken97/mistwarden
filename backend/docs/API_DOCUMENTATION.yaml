@@ -2822,6 +2822,7 @@ paths:
                     deathSaves: { type: string, enum: [auto, suggest, manual] }
                     slotsOnCast: { type: string, enum: [auto, suggest, manual] }
                     ammoCharges: { type: string, enum: [auto, suggest, manual] }
+                    effects: { type: string, enum: [auto, suggest, manual] }
                 abilityMethods:
                   type: array
                   minItems: 1

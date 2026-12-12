@@ -148,7 +148,7 @@ export const INSPIRATION_EFFECTS = ['advantage', 'reroll', 'both'] as const;
 export type InspirationEffect = (typeof INSPIRATION_EFFECTS)[number];
 
 /** The rules each automation setting covers (Campaign.automation), and how far the table automates it. slotsOnCast, concentration, deathSaves and conditionsOnRolls are read (schema.prisma says where). */
-export const AUTOMATION_RULES = ['attackDamage', 'conditionsOnRolls', 'concentration', 'deathSaves', 'slotsOnCast', 'ammoCharges'] as const;
+export const AUTOMATION_RULES = ['attackDamage', 'conditionsOnRolls', 'concentration', 'deathSaves', 'slotsOnCast', 'ammoCharges', 'effects'] as const;
 export const AUTOMATION_MODES = ['auto', 'suggest', 'manual'] as const;
 const automationMode = z.enum(AUTOMATION_MODES, { error: 'An automation setting must be auto, suggest or manual' });
 export const AutomationSchema = z.object(

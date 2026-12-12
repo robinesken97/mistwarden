@@ -67,7 +67,7 @@ export interface AdminLibrary {
   duplicates: LibraryDuplicate[];
 }
 
-export type AutomationRule = 'attackDamage' | 'conditionsOnRolls' | 'concentration' | 'deathSaves' | 'slotsOnCast' | 'ammoCharges';
+export type AutomationRule = 'attackDamage' | 'conditionsOnRolls' | 'concentration' | 'deathSaves' | 'slotsOnCast' | 'ammoCharges' | 'effects';
 export type AutomationMode = 'auto' | 'suggest' | 'manual';
 /** How a campaign's characters level (Campaign.advancement). */
 export type Advancement = 'milestone' | 'xp';

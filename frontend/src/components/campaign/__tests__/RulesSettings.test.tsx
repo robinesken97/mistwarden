@@ -164,7 +164,7 @@ describe('the automation', () => {
     fireEvent.click(within(group('Attack and damage')).getByRole('radio', { name: 'Automatic' }));
 
     await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { automation: {
-      attackDamage: 'auto', conditionsOnRolls: 'auto', concentration: 'suggest', deathSaves: 'manual', slotsOnCast: 'auto', ammoCharges: 'manual',
+      attackDamage: 'auto', conditionsOnRolls: 'auto', concentration: 'suggest', deathSaves: 'manual', slotsOnCast: 'auto', ammoCharges: 'manual', effects: 'suggest',
     } }));
   });
 

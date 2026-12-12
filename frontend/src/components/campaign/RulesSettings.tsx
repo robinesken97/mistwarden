@@ -31,15 +31,16 @@ const ABILITY_METHODS: ReadonlyArray<readonly [AbilityMethod, string]> = [
 const AUTOMATION_RULES: ReadonlyArray<readonly [AutomationRule, string]> = [
   ['attackDamage', 'Attack and damage'], ['conditionsOnRolls', 'Conditions on rolls'], ['concentration', 'Concentration saves'],
   ['deathSaves', 'Death saves'], ['slotsOnCast', 'Spell slots on cast'], ['ammoCharges', 'Ammunition and charges'],
+  ['effects', 'Effects on others'],
 ];
 
 /** What a rule the campaign never set does. */
 export const AUTOMATION_DEFAULTS: Record<AutomationRule, AutomationMode> = {
-  attackDamage: 'suggest', conditionsOnRolls: 'auto', concentration: 'suggest', deathSaves: 'auto', slotsOnCast: 'auto', ammoCharges: 'manual',
+  attackDamage: 'suggest', conditionsOnRolls: 'auto', concentration: 'suggest', deathSaves: 'auto', slotsOnCast: 'auto', ammoCharges: 'manual', effects: 'suggest',
 };
 
 /** The rules the table already follows (death saves on the server's hit point changes); the others arrive with the rules build and say so on their row. */
-const AUTOMATION_LIVE: ReadonlySet<AutomationRule> = new Set<AutomationRule>(['slotsOnCast', 'concentration', 'deathSaves', 'conditionsOnRolls']);
+const AUTOMATION_LIVE: ReadonlySet<AutomationRule> = new Set<AutomationRule>(['slotsOnCast', 'concentration', 'deathSaves', 'conditionsOnRolls', 'effects']);
 const LEVELING_OPTIONS = [['milestone', 'Milestone'], ['xp', 'XP']] as const;
 
 const AUTOMATION_MODES = [['auto', 'Automatic'], ['suggest', 'Suggest'], ['manual', 'By hand']] as const;
