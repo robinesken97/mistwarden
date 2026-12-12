@@ -117,7 +117,7 @@ interface FifthEditionCharacterViewProps {
   /** How the campaign levels. Milestone hides the XP line; XP shows it, with the GM's award; absent (no campaign) shows it as before. */
   advancement?: Advancement;
   /** The campaign's automation and rule parameters: conditions and exhaustion on rolls, exhaustion on speed. Absent, the defaults (auto, 2014). */
-  rollRules?: { automation?: unknown; rules?: unknown; tokenConditions?: string[] };
+  rollRules?: { automation?: unknown; rules?: unknown; tokenConditions?: string[]; /** The campaign's edition, "2014" or "2024": the 2024 rules have no prepared-spell table here, so the maximum is the typed one. */ edition?: string };
 }
 
 /** What each kind of test is, for the conditions that change it (rules/fifthEdition.ts rollModeFor). */
@@ -440,7 +440,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
           )}
           {hpOpen && live && (
             <div className="order-first col-span-6 @min-[45rem]:order-last @min-[45rem]:col-span-full">
-              <HitPointPanel max={data.hp?.maximum ?? 1} live={live} onClose={() => setHpOpen(false)} />
+              <HitPointPanel max={data.hp?.maximum ?? 1} current={data.hp?.current ?? data.hp?.maximum ?? 1} live={live} onClose={() => setHpOpen(false)} />
             </div>
           )}
         </div>
@@ -662,7 +662,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     // what decides is whether the character actually casts: an ability named,
     // or any cantrip, slot or spell recorded.
     hasSpellcasting(data) ? (
-      <SpellcastingBlock spellcasting={data.spellcasting!} character={data} campaignId={character.campaignId ?? null} live={live} onRollAttack={onRoll ? rollAttack : undefined} onRollDamage={onRoll ? handleRoll : undefined} />
+      <SpellcastingBlock spellcasting={data.spellcasting!} character={data} campaignId={character.campaignId ?? null} live={live} edition={rollRules?.edition} onRollAttack={onRoll ? rollAttack : undefined} onRollDamage={onRoll ? handleRoll : undefined} />
     ) : (
       <p className="py-8 text-center text-ink-muted">This character is not a spellcaster</p>
     )

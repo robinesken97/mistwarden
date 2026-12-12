@@ -17,7 +17,7 @@ import {
   applyIdentityToSheet,
   sheetNameFor,
 } from '../validators/game-systems';
-import { attunementRefusal, inspirationCount } from '../validators/game-systems/fifthEdition.schema';
+import { inspirationCount } from '../validators/game-systems/fifthEdition.schema';
 import { CreateCharacterSchema, UpdateCharacterSchema } from '../validators/characters';
 import { dropLinksOnMove, dropUnknownLinks, refuseUnknownLinks, withoutHiddenLinks } from '../services/itemLinks';
 import { TOKEN_IMAGE_NOT_A_TOKEN_PICTURE_MESSAGE, TokenSightRadiusSchema } from '../validators/tokens';
@@ -33,6 +33,7 @@ import { cutText } from '../utils/cutText';
 import { readTokens, toJson, readJsonObject, sheetPortrait } from '../utils/prisma-json';
 import { extractCharacterHp, sameCharacterHp } from '../utils/characterHp';
 import { deathSavesAfterHitPoints, deathSavesMode, type DeathSaves } from '../utils/rules/hitPoints';
+import { withConcentrationSave } from '../utils/concentrationSaves';
 import { migrateLegacySheetFields } from '../utils/sheetFieldMigrations';
 import { withMapsLocked } from '../utils/mapTokens';
 import { reconcileSheetConditions, sameConditions, sheetConditions, tokensFollowSheetConditions } from '../utils/sheetConditions';
@@ -300,9 +301,6 @@ router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response)
     if (!(await isTokenPicture(normalizedTokenImageUrl))) {
       return res.status(400).json({ error: 'Validation Error', message: TOKEN_IMAGE_NOT_A_TOKEN_PICTURE_MESSAGE });
     }
-    // At most three attuned items (SRD 5.1, "Attunement").
-    const attunement = finalGameSystem === 'FIFTH_EDITION' ? attunementRefusal(null, sheetData) : null;
-    if (attunement) return res.status(400).json({ error: 'Validation Error', message: attunement });
     // The sheet's portrait is checked the same way.
     const portrait = sheetPortrait(sheetData);
     if (!(await canReferenceAsset(portrait, req.session.userId!))) {
@@ -777,12 +775,6 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
         updateData.levelUpApproved = false;
       }
     }
-    // At most three attuned items. A sheet already past it (saved before the
-    // limit was checked) still saves while the save adds none.
-    if (sheetSystem === 'FIFTH_EDITION' && data !== undefined) {
-      const attunement = attunementRefusal(character.data, sheetData);
-      if (attunement) return res.status(400).json({ error: 'Validation Error', message: attunement });
-    }
     // Inspiration is stored as a count (Mistwarden, 2026-12-07). Without the
     // campaign's "Inspiration as points" (or outside a campaign) every write,
     // the GM's too, is clamped to one, the rules default.
@@ -817,6 +809,8 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
         if (reset?.applied) sheet.deathSaves = reset.proposed;
       }
     }
+    // Hit points lost while concentrating owe a Constitution save, noted on the sheet for its prompt (utils/concentrationSaves.ts).
+    if (sheetSystem === 'FIFTH_EDITION' && data !== undefined) sheetData = withConcentrationSave(character.data, sheetData);
     if (name !== undefined) updateData.name = name;
     // A save by anyone but the GM keeps the GM's Notes as stored,
     // whatever it sent for them.

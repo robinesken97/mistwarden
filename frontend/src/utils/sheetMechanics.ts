@@ -77,6 +77,13 @@ export function endConcentration(sheet: Sheet): { sheet: Sheet; dropped: FifthEd
   return { sheet: out, dropped };
 }
 
+/** The sheet with the oldest concentration save owed taken off (rolled or dismissed); as it was when none is owed. */
+export function dropConcentrationSave(sheet: Sheet): Sheet {
+  const held = sheet.concentration;
+  if (!held?.pendingSaves?.length) return sheet;
+  return { ...sheet, concentration: { ...held, pendingSaves: held.pendingSaves.slice(1) } };
+}
+
 /** The sheet concentrating on the spell, and the concentration it dropped for it (or null). */
 export function startConcentration(sheet: Sheet, spell: FifthEditionConcentration): { sheet: Sheet; dropped: FifthEditionConcentration | null } {
   const ended = endConcentration(sheet);
@@ -116,12 +123,9 @@ export function toggleEquip(sheet: Sheet, index: number): Sheet {
   return withItem(sheet, index, { ...row, equipped: !row.equipped });
 }
 
-/** The sheet with the item attuned, or no longer. Throws on attuning a fourth. */
+/** The sheet with the item attuned, or no longer. Past ATTUNEMENT_MAX is the table's call: the sheet warns, nothing refuses. */
 export function toggleAttune(sheet: Sheet, index: number): Sheet {
   const row = item(sheet, index);
-  if (!row.attuned && (sheet.inventory ?? []).filter((r) => r.attuned).length >= ATTUNEMENT_MAX) {
-    throw new Error(`A character can be attuned to at most ${ATTUNEMENT_MAX} items.`);
-  }
   return withItem(sheet, index, { ...row, attuned: !row.attuned });
 }
 
@@ -244,6 +248,21 @@ export function toggleItemStatus(sheet: Sheet, index: number, name: string, kind
   return toggleAttune(sheet, index);
 }
 
+/**
+ * The spell at `index` set prepared or not, checked to be the one the player
+ * tapped (the list may have changed since). Set, not flipped, so a save that
+ * is applied again after a 409 cannot undo itself. A cantrip is never
+ * prepared, and an always-prepared spell is not the player's to change.
+ */
+export function setPrepared(sheet: Sheet, index: number, name: string, on: boolean): Sheet {
+  const spells = sheet.spellcasting?.spells ?? [];
+  const row = spells[index];
+  if (!row || row.name !== name) throw new Error('The spell list changed meanwhile. Open the sheet again.');
+  if (row.level === 0) throw new Error('A cantrip is never prepared.');
+  if (row.alwaysPrepared || row.prepared === on) return sheet;
+  return { ...sheet, spellcasting: { ...sheet.spellcasting, spells: spells.map((spell, i) => (i === index ? { ...spell, prepared: on } : spell)) } };
+}
+
 /** One of the item used up (a potion drunk), the row checked as `toggleItemStatus` checks it. */
 export function consumeNamedItem(sheet: Sheet, index: number, name: string): Sheet {
   itemNamed(sheet, index, name);
@@ -337,12 +356,23 @@ const UNTIL_WORDS: Record<NonNullable<FifthEditionActiveEffect['until']>, string
 /** "until a long rest"; "until ended" for an effect that names none. */
 export const effectUntil = (effect: Pick<FifthEditionActiveEffect, 'until'>): string => UNTIL_WORDS[effect.until ?? 'manual'];
 
+/**
+ * What an effect added by name gives the Armor Class, where the sheet knows it
+ * (SRD 5.1, Mage Armor: the base AC becomes 13 + Dexterity). An effect that
+ * carries its own `acBase` or `acBonus` is left as it is.
+ */
+const KNOWN_EFFECTS: Record<string, Pick<FifthEditionActiveEffect, 'acBase' | 'acBonus'>> = {
+  'mage armor': { acBase: 13 },
+};
+
 /** The sheet with the effect added. Throws on an empty name or a full list. */
 export function addEffect(sheet: Sheet, effect: FifthEditionActiveEffect): Sheet {
   if (!effect.name.trim()) throw new Error('Give the effect a name.');
   const held = sheet.activeEffects ?? [];
   if (held.length >= FIFTH_EDITION_ACTIVE_EFFECTS_MAX) throw new Error(`A sheet keeps at most ${FIFTH_EDITION_ACTIVE_EFFECTS_MAX} effects.`);
-  return { ...sheet, activeEffects: [...held, { ...effect, name: effect.name.trim() }] };
+  const name = effect.name.trim();
+  const known = effect.acBase === undefined && effect.acBonus === undefined ? KNOWN_EFFECTS[name.toLowerCase()] : undefined;
+  return { ...sheet, activeEffects: [...held, { ...known, ...effect, name }] };
 }
 
 /** The sheet without the effect; one already gone (ended elsewhere meanwhile) is no error. */

@@ -51,7 +51,8 @@ export interface DeathSaveLive {
 }
 
 export interface SheetLive {
-  hitPoints: (kind: 'damage' | 'heal' | 'temp', amount: number) => void;
+  /** `critical`: damage from a critical hit, two death save failures at 0 hit points. */
+  hitPoints: (kind: 'damage' | 'heal' | 'temp', amount: number, critical?: boolean) => void;
   setMaxHitPoints: (maximum: number) => void;
   toggleDeathSave: (kind: 'successes' | 'failures', index: number) => void;
   markSlot: (level: number, use: boolean) => void;
@@ -85,6 +86,8 @@ export interface SheetLive {
   toggleItemStatus: (index: number, name: string, kind: 'equip' | 'attune') => void;
   /** Armor Class or speed follows the sheet again: the typed number is dropped for the one worked out (Mistwarden, 2026-12-12). */
   followSheet: (stat: 'armorClass' | 'speed') => void;
+  /** A spell prepared or not, by its place in the list and its name (a save applied again after a conflict sets the same state). */
+  setPrepared: (index: number, name: string, on: boolean) => void;
   drinkItem: (index: number, name: string) => void;
   changeCoins: (coin: 'cp' | 'sp' | 'ep' | 'gp' | 'pp', delta: number) => void;
   toggleCondition: (condition: string) => void;

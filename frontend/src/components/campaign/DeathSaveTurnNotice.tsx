@@ -1,23 +1,29 @@
 // Added for Mistwarden on 2026-12-12.
 /**
- * The death save prompt on the table page, with no sheet open: on the turn of
- * a character of this user's at 0 hit points (neither dead nor stable), Roll
- * death save or a d20 rolled by hand, then the outcome. Worked out from the
- * initiative order and the character as stored (useDeathSaves), so a reload
- * or a reconnect shows it again. The owner's alone; the GM rolls for an
- * absent player from the sheet.
+ * The prompts on the table page for a character of this user's, with no sheet
+ * of it open: the death save on its turn at 0 hit points (neither dead nor
+ * stable), Roll death save or a d20 rolled by hand, then the outcome; a death
+ * save proposal of the suggest mode whenever it comes; a concentration save
+ * owed. Worked out from the initiative order and the character as stored
+ * (useDeathSaves, useConcentrationSave), so a reload or a reconnect shows
+ * them again. The owner's alone; the GM rolls for an absent player from the
+ * sheet. The notices stack in one place: the open dock panel's slot, or the
+ * host over the map.
  */
 
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { api } from '@/services/api';
 import { useWebSocket } from '@/contexts/WebSocketContext';
-import { useCombatState } from '@/stores/gameStore';
+import { useGameStore } from '@/stores/gameStore';
+import { useOptionalCampaign } from '@/contexts/CampaignContext';
+import { useConcentrationSave } from '@/components/character/useConcentrationSave';
+import { concentrationMode, endConcentration } from '@/utils/sheetMechanics';
 import type { Character } from '@/types';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { useDeathSaves, useDeathSavesOnASheet } from '@/components/character/useDeathSaves';
 import FloatingLayer from '@/components/ui/FloatingLayer';
-import { DeathSaveHint } from '@/components/character-sheets/fifth-edition/components/LivePanels';
+import { ConcentrationHint, DeathSaveHint } from '@/components/character-sheets/fifth-edition/components/LivePanels';
 import { sheetAccentVariables } from '@/components/character-sheets/fifth-edition/sheetStyle';
 
 // ── The open dock panel's slot (DesktopTable): on a phone or a tablet the prompt goes in the panel, under its header ──
@@ -32,20 +38,69 @@ export function setDeathSaveNoticeSlot(element: HTMLElement | null) {
   for (const listener of slotListeners) listener();
 }
 
-function usePanelSlot(): HTMLElement | null {
-  return useSyncExternalStore((listener) => { slotListeners.add(listener); return () => { slotListeners.delete(listener); }; }, () => panelSlot);
+// ── Otherwise the table's notices stack in one place over the map (TableNoticeHost), so two never cover each other ──
+
+let floatSlot: HTMLElement | null = null;
+const setFloatSlot = (element: HTMLElement | null) => {
+  if (floatSlot === element) return;
+  floatSlot = element;
+  for (const listener of slotListeners) listener();
+};
+
+/** Where a table notice goes now: the open dock panel's slot, else the stack over the map. */
+export function useNoticeSlot(): HTMLElement | null {
+  return useSyncExternalStore((listener) => { slotListeners.add(listener); return () => { slotListeners.delete(listener); }; }, () => panelSlot ?? floatSlot);
 }
 
-export function DeathSaveTurnNotice({ userId, mine }: { userId: string; /** Ids of this user's characters in the campaign. */ mine: ReadonlySet<string> }) {
+/** A notice in its slot, in the character's accent colour; `null` until the page has a slot. */
+export function TableNotice({ themeColor, children, ...data }: { themeColor?: string; children: React.ReactNode } & { [key: `data-${string}`]: boolean | undefined }) {
+  const slot = useNoticeSlot();
+  if (!slot) return null;
+  return createPortal(<div className={slot === panelSlot ? 'px-3 pt-3' : undefined} style={sheetAccentVariables(themeColor)} {...data}>{children}</div>, slot);
+}
+
+/**
+ * The stack the table's notices (a death save, a concentration save) go in
+ * while no dock panel is open: on the body, as the compact layout's panels
+ * are (compact/BottomSheet.tsx), mounted after an open panel, so it is in
+ * front of it; a dialog opened later is in front of it. Compact: under the
+ * header, clear of the bottom bar. Wide: at the foot of the map, clear of the
+ * panel, its chat field and the toasts at the top right. Mounted once.
+ */
+export function TableNoticeHost() {
+  return (
+    <FloatingLayer>
+      <div className="pointer-events-none fixed inset-x-0 top-[calc(3.5rem+env(safe-area-inset-top))] z-50 flex justify-center px-3 min-[1024px]:top-auto min-[1024px]:bottom-[max(1rem,env(safe-area-inset-bottom))] min-[1024px]:justify-end min-[1024px]:pr-[4.75rem]">
+        <div ref={setFloatSlot} className="pointer-events-auto flex w-full max-w-[48rem] flex-col gap-2 empty:hidden min-[1024px]:max-w-[min(48rem,calc(100vw-36rem))]" />
+      </div>
+    </FloatingLayer>
+  );
+}
+
+/**
+ * The prompts of each of this user's 5E characters, with no sheet of it open:
+ * its death save on its turn at 0 hit points, a death save proposal (suggest)
+ * or outcome whenever it comes, and a concentration save owed. Worked out
+ * from the order and the character as stored (useDeathSaves,
+ * useConcentrationSave), so a reload or a reconnect shows them again.
+ */
+export function TableCharacterNotices({ userId, mine, isGm }: {
+  userId: string;
+  /** Ids of this user's characters in the campaign. */
+  mine: ReadonlySet<string>;
+  /** The viewer is the GM: a concentration save of the GM's own character is never rolled by itself (a hidden token's roll is the GM's to make). */
+  isGm: boolean;
+}) {
+  return <>{[...mine].map((id) => <CharacterNotices key={id} characterId={id} userId={userId} isGm={isGm} />)}</>;
+}
+
+function CharacterNotices({ characterId, userId, isGm }: { characterId: string; userId: string; isGm: boolean }) {
   const { socket } = useWebSocket();
-  const combat = useCombatState();
-  const acting = combat.active ? combat.combatants.find((c) => c.tokenId === combat.currentTokenId) : undefined;
-  const characterId = acting?.characterId && mine.has(acting.characterId) ? acting.characterId : null;
+  const automation = useOptionalCampaign()?.campaign?.automation;
   const [character, setCharacter] = useState<Character | null>(null);
 
-  // The character as stored, read when its turn comes and again when its hit points or sheet change.
+  // The character as stored, read now and again when its hit points or sheet change.
   useEffect(() => {
-    if (!characterId) return;
     let cancelled = false;
     const read = () => { void api.getCharacter(characterId).then(({ character: fresh }) => { if (!cancelled) setCharacter(fresh); }).catch(() => undefined); };
     read();
@@ -55,33 +110,40 @@ export function DeathSaveTurnNotice({ userId, mine }: { userId: string; /** Ids 
     return () => { cancelled = true; socket.off('character.hp.updated', changed); socket.off('character.updated', changed); };
   }, [socket, characterId]);
 
-  const shown = character && character.id === characterId && character.userId === userId && character.gameSystem === 'FIFTH_EDITION' ? character : null;
+  const shown = character && character.userId === userId && character.gameSystem === 'FIFTH_EDITION' ? character : null;
   const data = shown?.data as FifthEditionCharacterData | undefined;
-  const deathSaves = useDeathSaves({ socket, characterId: shown?.id ?? '', data, mayRoll: !!shown });
+  const deathSaves = useDeathSaves({ socket, characterId, data, mayRoll: !!shown });
+  // A roll made here goes as the character's token rolls: masked or secret where the token is hidden (services/dice.ts).
+  const tokenId = useGameStore((s) => Object.values(s.tokens).find((t) => t.characterId === characterId)?.id);
+  const mapId = useGameStore((s) => s.tokensMapId);
+  const mode = concentrationMode(automation as Parameters<typeof concentrationMode>[0]);
+  const save = useConcentrationSave({
+    socket, characterId, concentration: data?.concentration, mayRoll: !!shown, ownsCharacter: !!shown && !isGm, mode,
+    rollContext: tokenId && mapId ? { tokenId, mapId } : undefined,
+  });
   // A sheet of the character open at the table says it in its own notice bar.
   const onASheet = useDeathSavesOnASheet(shown?.id);
-  const slot = usePanelSlot();
-  if (!shown || onASheet || !(deathSaves.due || deathSaves.pending)) return null;
-  // An open panel on a phone or a tablet covers the screen: the prompt goes in it, above its content, so it hides nothing.
-  if (slot) {
-    return createPortal(
-      <div data-death-save-notice className="px-3 pt-3" style={sheetAccentVariables(data?.themeColor)}>
-        <DeathSaveHint name={shown.name} deathSave={deathSaves} />
-      </div>,
-      slot,
-    );
-  }
-  // On the body, as the compact layout's panels are (compact/BottomSheet.tsx): mounted after an open panel, so it is in front of it;
-  // a dialog opened later is in front of it.
+  if (!shown || onASheet) return null;
+  // A failed save in suggest or manual: the player ends it here, as on the sheet.
+  const end = () => {
+    void api.getCharacter(characterId).then(({ character: fresh }) =>
+      api.updateCharacter(characterId, { data: endConcentration(fresh.data as FifthEditionCharacterData).sheet, updatedAt: fresh.updatedAt }),
+    ).catch(() => undefined);
+  };
+  // An open panel on a phone or a tablet covers the screen: the prompts go in it, above its content, so they hide nothing.
   return (
-    <FloatingLayer>
-    // Compact: under the header, clear of the bottom bar. Wide: at the foot of the map, clear of the panel, its chat field and the toasts at the top right.
-    <div data-death-save-notice className="pointer-events-none fixed inset-x-0 top-[calc(3.5rem+env(safe-area-inset-top))] z-50 flex justify-center px-3 min-[1024px]:top-auto min-[1024px]:bottom-[max(1rem,env(safe-area-inset-bottom))] min-[1024px]:justify-end min-[1024px]:pr-[4.75rem]"
-      style={sheetAccentVariables(data?.themeColor)}>
-      <div className="pointer-events-auto w-full max-w-[48rem] min-[1024px]:max-w-[min(48rem,calc(100vw-36rem))]">
-        <DeathSaveHint name={shown.name} deathSave={deathSaves} />
-      </div>
-    </div>
-    </FloatingLayer>
+    <>
+      {(deathSaves.due || deathSaves.pending) && (
+        <TableNotice themeColor={data?.themeColor} data-death-save-notice>
+          <DeathSaveHint name={shown.name} deathSave={deathSaves} />
+        </TableNotice>
+      )}
+      {save.check && (
+        <TableNotice themeColor={data?.themeColor} data-concentration-notice>
+          <ConcentrationHint check={save.check} holding={!!data?.concentration}
+            live={{ concentrationMode: mode, rollConSave: save.roll, endConcentration: end, dismissConcentrationCheck: save.dismiss }} />
+        </TableNotice>
+      )}
+    </>
   );
 }

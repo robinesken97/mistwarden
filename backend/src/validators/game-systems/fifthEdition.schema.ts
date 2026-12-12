@@ -16,7 +16,6 @@ import { alliesAndOrganizationsSchema } from './alliesAndOrganizations.schema';
 import {
   FIFTH_EDITION_ACTIVE_EFFECTS_MAX,
   FIFTH_EDITION_ATTACK_DAMAGE_ROLLS_MAX,
-  FIFTH_EDITION_ATTUNEMENT_MAX,
   FIFTH_EDITION_CUSTOM_SKILL_NAME_MAX,
   FIFTH_EDITION_CUSTOM_SKILLS_MAX,
   FIFTH_EDITION_DAMAGE_ROLL_TEXT_MAX,
@@ -292,6 +291,8 @@ const inventoryItemSchema = z.object({
     bonus: z.number().int().min(-5).max(10).optional(),
     strengthReq: z.number().int().min(1).max(30).optional(),
   }).optional(),
+  // Mistwarden (2026-12-12): a flat Armor Class bonus outside an armor row (a ring, a cloak).
+  acBonus: manualBonusSchema.optional(),
 });
 
 /**
@@ -332,6 +333,8 @@ const spellSchema = z.object({
   level: z.number().int().min(0).max(9),
   name: shortText.min(1),
   prepared: z.boolean(),
+  // Mistwarden (2026-12-12): a domain, oath or subclass spell, always prepared and not counted toward the maximum.
+  alwaysPrepared: z.boolean().optional(),
   ritual: z.boolean(),
   concentration: z.boolean(),
   // A spell of the player's own: what it does (Mistwarden, 2026-12-08).
@@ -400,6 +403,11 @@ const concentrationSchema = z.object({
   librarySpellId: libraryId.optional(),
   startedAt: z.string().max(40).refine((s) => !Number.isNaN(Date.parse(s)), 'startedAt is a date and time').optional(),
   duration: shortText.optional(),
+  // Constitution saves owed for damage taken while concentrating (utils/concentrationSaves.ts), oldest first.
+  pendingSaves: z.array(z.object({
+    dc: z.number().int().min(10),
+    damage: z.number().int().min(1),
+  })).max(10).optional(),
 });
 
 /**
@@ -414,6 +422,8 @@ const activeEffectSchema = z.object({
   until: z.enum(['short', 'long', 'dawn', 'manual', 'concentration']).optional(),
   note: longText.optional(),
   acBonus: manualBonusSchema.optional(),
+  // Mistwarden (2026-12-12): the base Armor Class it sets without body armor (Mage Armor, 13).
+  acBase: z.number().int().min(0).max(30).optional(),
 });
 
 /** One class and its level (Mistwarden, 2026-12-06). */
@@ -453,25 +463,6 @@ const levelUpEntrySchema = z.object({
  * - All other fields can be omitted and added progressively
  */
 /** Inspiration as a count: legacy `true` is 1, `false` or missing 0, numbers clamped to 0-99. */
-/**
- * Items attuned on a 5E sheet. The routes refuse a save that raises the count
- * past FIFTH_EDITION_ATTUNEMENT_MAX (SRD 5.1, "Attunement"); a sheet already
- * past it, from before the limit was checked, still saves while it does not
- * add one.
- */
-export function attunedCount(sheet: unknown): number {
-  const inventory = (sheet as { inventory?: unknown } | null)?.inventory;
-  return Array.isArray(inventory) ? inventory.filter((item) => (item as { attuned?: unknown } | null)?.attuned === true).length : 0;
-}
-
-/** Why a save of `next` over `stored` adds an attunement past the limit, or null. */
-export function attunementRefusal(stored: unknown, next: unknown): string | null {
-  const count = attunedCount(next);
-  return count > FIFTH_EDITION_ATTUNEMENT_MAX && count > attunedCount(stored)
-    ? `At most ${FIFTH_EDITION_ATTUNEMENT_MAX} items can be attuned at once. End an attunement first`
-    : null;
-}
-
 export function inspirationCount(value: unknown): number {
   if (value === true) return 1;
   if (typeof value !== 'number' || !Number.isFinite(value)) return 0;
@@ -529,6 +520,9 @@ export const fifthEditionCharacterDataSchema = z.object({
   // whether `speed` follows from it ('computed') or was typed ('manual'); as acMode.
   baseSpeed: z.number().int().min(0).max(200).optional(),
   speedMode: z.enum(['computed', 'manual']).optional(),
+  // Mistwarden (2026-12-12): whether the most spells that can be prepared follows the classes (computed, also where absent) or was typed; as acMode. No refine: over the maximum is allowed.
+  preparedMaxMode: z.enum(['computed', 'manual']).optional(),
+  preparedMax: z.number().int().min(0).max(99).optional(),
   // Darkvision in feet; 0 or absent is none. A token bound to the character
   // takes it as its sight when the GM saves a changed value (routes/characters.ts).
   darkvisionFeet: z.number().int().min(0).max(FIFTH_EDITION_DARKVISION_FEET_MAX).optional(),

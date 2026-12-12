@@ -31,6 +31,7 @@ vi.mock('@/services/api', () => ({
 vi.mock('@/services/socket', () => ({
   default: {
     onCharacterHpUpdated: vi.fn(),
+    onDiceRolled: vi.fn(),
     onGmTransferred: vi.fn(),
     onMemberRoleChanged: vi.fn(),
     on: vi.fn(),

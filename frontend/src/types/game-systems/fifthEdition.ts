@@ -207,6 +207,8 @@ export interface FifthEditionInventoryItem {
   heals?: boolean;
   /** Armor or a shield, for the Armor Class and speed the sheet works out (Mistwarden, 2026-12-12). */
   armor?: FifthEditionItemArmor;
+  /** A flat bonus to Armor Class outside an armor row (a ring, a cloak); counted while equipped, and attuned where the item asks (Mistwarden, 2026-12-12). */
+  acBonus?: number;
 }
 
 /** What worn armor gives: its weight class, its base (a shield's is what it adds), a magic bonus and the Strength it asks for. */
@@ -252,6 +254,8 @@ export interface FifthEditionSpell {
   level: number;
   name: string;
   prepared: boolean;
+  /** Always prepared (a domain, oath or subclass spell): shown prepared, locked, and not counted toward the maximum. Cantrips never count (Mistwarden, 2026-12-12). */
+  alwaysPrepared?: boolean;
   ritual: boolean;
   concentration: boolean;
   /** What a spell of the player's own does; a library spell's text is read from the library. */
@@ -373,6 +377,10 @@ export interface FifthEditionCharacterData extends SheetChrome {
   baseSpeed?: number;
   /** As acMode, for speed. */
   speedMode?: 'computed' | 'manual';
+  /** Whether the most spells that can be prepared follows from the classes ('computed', also where absent) or was typed ('manual'). */
+  preparedMaxMode?: 'computed' | 'manual';
+  /** The typed maximum of prepared spells, used in manual mode. */
+  preparedMax?: number;
   /** Darkvision in feet; 0 or absent is none. Linked tokens follow it when the GM changes it. */
   darkvisionFeet?: number;
   /** The sheet's portrait, an uploaded picture's address. The token picture stands in without one. */
@@ -441,6 +449,8 @@ export interface FifthEditionConcentration {
   /** ISO date and time. */
   startedAt?: string;
   duration?: string;
+  /** Constitution saves owed for damage taken while concentrating, oldest first; the server notes them (Mistwarden, 2026-12-12). */
+  pendingSaves?: Array<{ dc: number; damage: number }>;
 }
 
 /** What ends an effect: a rest (dawn comes with a long one), the concentration it hangs on, or only the player. */
@@ -454,6 +464,8 @@ export interface FifthEditionActiveEffect {
   note?: string;
   /** Added to armour class while it lasts. */
   acBonus?: number;
+  /** Sets the base Armor Class without body armor while it lasts, when higher than the usual base: Mage Armor 13, with Dexterity added. */
+  acBase?: number;
 }
 
 export interface FifthEditionClassLevel {

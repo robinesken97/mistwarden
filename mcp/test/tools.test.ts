@@ -263,6 +263,9 @@ describe('update_character', () => {
     const plain = harness({ coGm: true }, routesFor(ME));
     await plain.call('update_character', { campaignId: C, characterId: CHAR, updatedAt: at, fields: { armorClass: 17 } });
     expect(plain.sent(`PUT /api/characters/${CHAR}`)[0].body?.data).toEqual({ hp: 9, notes: 'old', level: 3, armorClass: 17 });
+    // A preparedMax sets the typed mode, which an absent mode would otherwise ignore.
+    await plain.call('update_character', { campaignId: C, characterId: CHAR, updatedAt: at, fields: { preparedMax: 7 } });
+    expect(plain.sent(`PUT /api/characters/${CHAR}`)[1].body?.data).toEqual({ hp: 9, notes: 'old', level: 3, preparedMax: 7, preparedMaxMode: 'manual' });
   });
 
   it("needs the edit override for another member's character, and a current updatedAt", async () => {

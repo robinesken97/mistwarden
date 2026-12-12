@@ -12,7 +12,7 @@
 
 import React, { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
-import { fifthEditionSpellSaveDCBreakdown, fifthEditionSpellAttackBreakdown, fifthEditionSpellSaveDC, fifthEditionSpellAttackBonus, type Breakdown } from '@/utils/rules/fifthEdition';
+import { countsAsPrepared, fifthEditionPreparedMax, fifthEditionSpellSaveDCBreakdown, fifthEditionSpellAttackBreakdown, fifthEditionSpellSaveDC, fifthEditionSpellAttackBonus, isPrepared, type Breakdown } from '@/utils/rules/fifthEdition';
 import { SPELL_SLOTS_MAX } from '@/constants/sheetLimits';
 import { libraryChanged } from '@/utils/libraryRows';
 import { rangeInBrief, spellSymbol } from '@/utils/libraryRowContent';
@@ -50,6 +50,8 @@ interface SpellcastingBlockProps {
   campaignId?: string | null;
   /** The owner's and the GM's taps: slot gems and Cast. Absent, the tab is read-only. */
   live?: SheetLive;
+  /** The campaign's edition ("2014" or "2024"): the 2024 rules have no prepared-spell table here, so their maximum is the typed one. */
+  edition?: string;
   /** Rolls a spell attack (a d20 test, in the sheet's Roll mode) and a spell's damage; absent where the sheet cannot roll. */
   onRollAttack?: SheetRollHandler;
   onRollDamage?: SheetRollHandler;
@@ -104,7 +106,7 @@ export function spellCost(castingTime: string | null | undefined): { cost: Cost 
 type Filter = 'all' | Cost | 'ritual' | 'concentration';
 
 /** One row of the tab: a sheet spell, or a cantrip typed by name alone. */
-interface Row { spell: Spell; linked: SpellSummary | null }
+interface Row { spell: Spell; linked: SpellSummary | null; /** Its place in the sheet's spell list; -1 for a cantrip typed by name alone. */ index: number }
 
 const ordinal = levelName;
 
@@ -126,7 +128,7 @@ function Tags({ spell }: { spell: Spell }) {
 }
 
 /** The casting time: the library's, else the one typed on the row. */
-const castingTimeOf = (row: Row) => row.linked?.castingTime ?? row.spell.castingTime;
+const castingTimeOf = (row: Pick<Row, 'spell' | 'linked'>) => row.linked?.castingTime ?? row.spell.castingTime;
 
 function CostPill({ castingTime }: { castingTime: string | null | undefined }) {
   const cost = spellCost(castingTime);
@@ -244,11 +246,13 @@ function higherLevelLine(spell: Spell, higherLevel: string | null | undefined): 
 
 /** The mockup's Cast button (118 px by 32, 44 px high on a touch screen) and its 44 px chevron column, the same at every width. */
 const CAST_BUTTON = 'inline-flex h-8 w-full items-center justify-center rounded-[9px] border border-ink/20 bg-ink/[.03] px-1 text-[13.5px] font-medium text-ink whitespace-nowrap transition-colors hover:bg-(--sheet-accent-bg) pointer-coarse:h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)';
+/** The prepare pill in the Cast slot: as wide as the slot, 32 px high (44 on a touch screen). */
+const PREPARE_PILL = cn(SHEET_PILL, 'w-full min-h-8 px-1 whitespace-nowrap');
 const SPELL_EXPAND = 'grid size-11 place-items-center rounded-[10px] text-ink-secondary hover:bg-ink/10 focus-visible:outline-2 focus-visible:outline-(--sheet-accent)';
 
-interface RowContext { campaignId?: string | null; live?: SheetLive; spellcasting: Spellcasting; held: FifthEditionConcentration | null; attackBonus: number; saveDC: number | undefined; characterLevel: number; onRollAttack?: SheetRollHandler; onRollDamage?: SheetRollHandler }
+interface RowContext { /** The character prepares spells (a caster who knows its spells has none to prepare). */ prepares: boolean; /** Prepare mode: each levelled spell's cast slot is its prepare pill. */ preparing: boolean; campaignId?: string | null; live?: SheetLive; spellcasting: Spellcasting; held: FifthEditionConcentration | null; attackBonus: number; saveDC: number | undefined; characterLevel: number; onRollAttack?: SheetRollHandler; onRollDamage?: SheetRollHandler }
 
-const SpellRow: React.FC<Row & RowContext> = ({ spell, linked, campaignId, live, spellcasting, held, attackBonus, saveDC, characterLevel, onRollAttack, onRollDamage }) => {
+const SpellRow: React.FC<Row & RowContext> = ({ spell, linked, index, prepares, preparing, campaignId, live, spellcasting, held, attackBonus, saveDC, characterLevel, onRollAttack, onRollDamage }) => {
   const [open, setOpen] = useState(false);
   const [picking, setPicking] = useState(false);
   const castingTime = castingTimeOf({ spell, linked });
@@ -259,7 +263,9 @@ const SpellRow: React.FC<Row & RowContext> = ({ spell, linked, campaignId, live,
     range ? rangeInBrief(range) : null,
     linked?.area ? areaInWords(linked.area) : null,
     duration ? duration.toLowerCase() : null,
-    spell.level > 0 && !spell.prepared ? 'not prepared' : null,
+    spell.level > 0 && prepares && !isPrepared(spell) ? 'not prepared' : null,
+    // In prepare mode the pill already says it.
+    spell.level > 0 && spell.alwaysPrepared && !preparing ? 'always prepared' : null,
   ].filter(Boolean).join(' · ');
   const hasTags = spell.ritual || spell.concentration;
   const school = linked?.school ?? spell.school;
@@ -285,7 +291,7 @@ const SpellRow: React.FC<Row & RowContext> = ({ spell, linked, campaignId, live,
           : 'grid-cols-[2.5rem_minmax(0,1fr)_var(--chev)] @min-[40rem]:grid-cols-[2.5rem_minmax(0,1fr)_1px_5.25rem_3.25rem_var(--chev)]')}>
         <SymbolDisc {...spellSymbol(linked?.school ?? spell.school)} className="size-10" />
         <span className="min-w-0">
-          <span className={cn(ROW_NAME, 'block italic', spell.level > 0 && !spell.prepared && 'text-ink-secondary')}>{spell.name}</span>
+          <span className={cn(ROW_NAME, 'block italic', spell.level > 0 && prepares && !isPrepared(spell) && 'text-ink-secondary')}>{spell.name}</span>
           {(castingTime || rest) && (
             <span className={cn(ROW_META, 'block')}>
               {castingTime && <span className="@min-[40rem]:hidden">{castingTime}{rest ? ' · ' : ''}</span>}
@@ -297,7 +303,13 @@ const SpellRow: React.FC<Row & RowContext> = ({ spell, linked, campaignId, live,
         <span className="hidden justify-center @min-[40rem]:flex"><CostPill castingTime={castingTime} /></span>
         <span className="hidden justify-center gap-1 @min-[40rem]:flex"><Tags spell={spell} /></span>
         {live && <span aria-hidden="true" className="h-7 w-px justify-self-center bg-ink/15" />}
-        {live && (
+        {live && preparing && spell.level > 0 && index >= 0 ? (
+          <button type="button" aria-pressed={isPrepared(spell)} disabled={spell.alwaysPrepared} aria-label={spell.alwaysPrepared ? `${spell.name}: always prepared` : `Prepare ${spell.name}`}
+            className={cn(PREPARE_PILL, isPrepared(spell) ? SHEET_PILL_ON : SHEET_PILL_OFF, spell.alwaysPrepared && 'cursor-not-allowed')}
+            onClick={() => live.setPrepared(index, spell.name, !spell.prepared)}>
+            <span className={CAP}>{spell.alwaysPrepared ? 'Always' : spell.prepared ? 'Prepared' : 'Prepare'}</span>
+          </button>
+        ) : live && (
           <button type="button" aria-expanded={spell.level > 0 || cantripAsks ? picking : undefined} aria-label={`Cast ${spell.name}`} className={cn(CAST_BUTTON, picking && 'border-(--sheet-accent) bg-(--sheet-accent-bg)')}
             onClick={() => (spell.level === 0 && !cantripAsks ? live.cast(build(null, false, false)) : setPicking(!picking))}>
             <span className={CAP}>{spell.level > 0 && spell.ritual ? 'Cast · Ritual' : 'Cast'}</span>
@@ -466,8 +478,9 @@ function RecoverPanel({ recovery, live, onClose }: { recovery: NonNullable<Retur
   );
 }
 
-const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | null)[] }> = ({ spellcasting, character, campaignId, linked, live, onRollAttack, onRollDamage }) => {
+const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | null)[] }> = ({ spellcasting, character, campaignId, linked, live, edition, onRollAttack, onRollDamage }) => {
   const [filter, setFilter] = useState<Filter>('all');
+  const [preparing, setPreparing] = useState(false);
   const [recovering, setRecovering] = useState(false);
   const sheet = character as FifthEditionCharacterData | undefined;
   const held = sheet?.concentration ?? null;
@@ -476,8 +489,8 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
   const attackBonus = character ? fifthEditionSpellAttackBonus(character) : (spellcasting.spellAttackBonus ?? 0);
   const spells = spellRows(spellcasting);
   const rows: Row[] = [
-    ...spells.map((spell, i) => ({ spell, linked: linked[i] ?? null })),
-    ...typedCantrips(spellcasting).map((name) => ({ spell: { name, level: 0, prepared: true, ritual: false, concentration: false }, linked: null })),
+    ...spells.map((spell, i) => ({ spell, linked: linked[i] ?? null, index: i })),
+    ...typedCantrips(spellcasting).map((name) => ({ spell: { name, level: 0, prepared: true, ritual: false, concentration: false }, linked: null, index: -1 })),
   ];
   const slots = new Map(Object.entries(spellcasting.slots ?? {}).flatMap(([level, stored]) => {
     const slot = readSlot(stored);
@@ -493,7 +506,13 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
   ];
   const shows = (row: Row) => filter === 'all'
     || (filter === 'ritual' ? row.spell.ritual : filter === 'concentration' ? row.spell.concentration : spellCost(castingTimeOf(row))?.cost === filter);
-  const prepared = spells.filter((spell) => spell.level > 0 && spell.prepared).length;
+  const limit = fifthEditionPreparedMax(character ?? { spellcasting }, edition);
+  const prepared = spells.filter(countsAsPrepared).length;
+  const over = limit.prepares && limit.max !== undefined && prepared > limit.max;
+  const countText = `${limit.max === undefined ? prepared : `${prepared} / ${limit.max}`} prepared`;
+  const maxWhy = limit.mode === 'computed' && limit.computed ? limit.computed.terms.map((term) => `${term.label} ${term.amount}`).join(' + ') : limit.max !== undefined ? 'typed on the sheet' : null;
+  // Prepare mode only where it can be used: the character prepares, and the sheet may be edited.
+  const preparingNow = preparing && !!live && limit.prepares;
   // The note line with a button: 26 px high (44 on a touch screen). The value's line box is 31 px (the mockup's), which puts the note at 62 px.
   const noteLine = 'flex min-h-6.5 items-center justify-center gap-2 pointer-coarse:min-h-11';
   const tiles: Array<{ key: string; label: string; value: React.ReactNode; note: React.ReactNode }> = [
@@ -514,14 +533,33 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
       </div>,
     }] : []),
   ];
-  const ctx = { campaignId, live, spellcasting, held, attackBonus, saveDC, characterLevel: sheet?.level ?? 1, onRollAttack, onRollDamage };
+  const ctx = { prepares: limit.prepares, preparing: preparingNow, campaignId, live, spellcasting, held, attackBonus, saveDC, characterLevel: sheet?.level ?? 1, onRollAttack, onRollDamage };
 
   return (
     <section>
       <h3 className={SECTION_HEADING}>
         <span>Spellcasting</span>
-        <span className={SECTION_NOTE}>{[spellcasting.ability, `${prepared} prepared`].filter(Boolean).join(' · ')}</span>
+        <span className={cn(SECTION_NOTE, 'flex items-center gap-1.5')}>
+          {spellcasting.ability && <span>{spellcasting.ability}{limit.prepares ? ' · ' : ''}</span>}
+          {limit.prepares && (live
+            ? (
+              <button type="button" aria-expanded={preparingNow} aria-label={`${countText}. ${preparingNow ? 'Close prepare mode' : 'Prepare spells'}`}
+                className={cn('inline-flex min-h-7 items-center rounded-full border px-2.5 tabular-nums pointer-coarse:min-h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)',
+                  over ? 'border-warning-ink font-semibold text-warning-ink' : preparingNow ? 'border-(--sheet-accent) bg-(--sheet-accent-bg) font-semibold text-ink' : 'border-ink/20 text-ink-secondary hover:bg-ink/5')}
+                onClick={() => setPreparing(!preparingNow)}>
+                <span className={CAP}>{countText}</span>
+              </button>
+            )
+            : <span data-prepared-count className={cn('tabular-nums', over && 'font-semibold text-warning-ink')}>{countText}</span>)}
+        </span>
       </h3>
+      {over && <p data-over-max role="status" className="-mt-1 mb-2 text-[12.5px] text-warning-ink">Over your maximum. Fine if your GM allows it.</p>}
+      {preparingNow && (
+        <div data-prepare-bar className="mb-3 flex items-center justify-between gap-3 rounded-xl border border-(--sheet-accent)/40 bg-(--sheet-accent-bg) px-3.5 py-2 text-sm text-ink">
+          <span className="min-w-0">Tap a spell to prepare it or not.{limit.max !== undefined && maxWhy && <span className="block text-[12.5px] text-ink-secondary">Maximum {limit.max}: {maxWhy}</span>}</span>
+          <button type="button" className={cn(SHEET_PILL, SHEET_PILL_ON, 'shrink-0')} onClick={() => setPreparing(false)}><span className={CAP}>Done</span></button>
+        </div>
+      )}
       {/* The tiles share the row: one column each from 40 rem; narrower, two to a line (an odd last one takes the whole line). */}
       <div className={cn('mt-2.5 grid grid-cols-2 gap-2', recovering && recovery && live ? 'mb-2' : 'mb-3.5', tiles.length === 3 && '@min-[40rem]:grid-cols-3 @max-[39.99rem]:[&>:last-child]:col-span-2', tiles.length === 4 && '@min-[40rem]:grid-cols-4')}>
         {tiles.map(({ key, label, value, note }) => (

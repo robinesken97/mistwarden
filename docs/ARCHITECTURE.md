@@ -581,6 +581,15 @@ erDiagram
         bool explorationEnabled
     }
 
+    DeathSaveProposal {
+        string id PK
+        string campaignId FK
+        string characterId FK
+        json step
+        json change
+        datetime expiresAt
+    }
+
     MapExploration {
         string id PK
         string mapId FK
@@ -902,6 +911,8 @@ erDiagram
     Campaign ||--o{ DiceRoll : "has"
     User ||--o{ DiceRoll : "rolls"
     Campaign ||--o{ Session : "has"
+    Campaign ||--o{ DeathSaveProposal : "has"
+    Character ||--o{ DeathSaveProposal : "has"
     Campaign ||--o{ PersonalNote : "has"
     User ||--o{ PersonalNote : "writes"
     Campaign ||--o{ DiceMacro : "has"

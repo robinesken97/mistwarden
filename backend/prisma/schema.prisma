@@ -358,6 +358,7 @@ model Campaign {
   playlists           AtmospherePlaylist[]
   moods               AtmosphereMood[]
   sourceOverrides     CampaignSource[]
+  deathSaveProposals  DeathSaveProposal[]
 
   // Mistwarden, 2026-12-05: whether the starter moods were added (on the
   // first listing), so moods the GM deleted do not come back.
@@ -604,6 +605,8 @@ model Character {
   // Cleared automatically when a level-up is applied.
   levelUpApproved Boolean @default(false)
 
+  deathSaveProposals DeathSaveProposal[]
+
   // Metadata
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -611,6 +614,25 @@ model Character {
   @@index([userId])
   @@index([campaignId])
   @@index([gameSystem])
+}
+
+// Mistwarden, 2026-12-12: a death save outcome proposed in the campaign's
+// `suggest` mode, open for deathSave.accept until expiresAt. Kept here so a
+// restart keeps it; sent to the character's owner and the GM only.
+model DeathSaveProposal {
+  id          String    @id @default(uuid())
+  campaignId  String
+  campaign    Campaign  @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  characterId String
+  character   Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  // What to apply: { kind: 'roll', d20 } or { kind: 'hp', reason }.
+  step        Json
+  // The outcome as proposed, for the prompt's words; worked out again on accept.
+  change      Json
+  expiresAt   DateTime
+  createdAt   DateTime  @default(now())
+
+  @@index([campaignId, characterId])
 }
 
 /// A shareable starter sheet that anyone on the instance can browse and copy
