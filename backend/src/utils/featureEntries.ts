@@ -30,9 +30,25 @@
  * make a handful of built-in ones prettier, so nothing is guessed.
  */
 
-/** When a feature's uses come back (Mistwarden, 2026-12-06): a short rest, a long rest, dawn, or only by hand. */
-export type FeatureRecharge = 'short' | 'long' | 'dawn' | 'none';
-export const FEATURE_RECHARGES: readonly FeatureRecharge[] = ['short', 'long', 'dawn', 'none'];
+import {
+  FEATURE_RECHARGES,
+  readDamageRider,
+  readFeatureGrant,
+  readFeaturePool,
+  readRerollRule,
+  type DamageRider,
+  type FeatureGrant,
+  type FeaturePool,
+  type FeatureRecharge,
+  type RerollRule,
+} from './rules/fifthEdition';
+
+/**
+ * When a feature's uses come back (Mistwarden, 2026-12-06): a short rest, a
+ * long rest, dawn, or only by hand. Declared with the rules (a pool recharges
+ * the same way) and named here as it always was.
+ */
+export { FEATURE_RECHARGES, type FeatureRecharge };
 /** The most uses a feature can track. */
 export const FEATURE_USES_MAX = 99;
 
@@ -64,6 +80,14 @@ export interface FeatureEntry {
   uses?: FeatureUses;
   /** Absent for every feature but one that foretells d20s. */
   foretold?: ForetoldFeature;
+  /** A pool spent in any amount (Lay on Hands, ki); rules/fifthEdition.ts. */
+  pool?: FeaturePool;
+  /** A die the holder grants another character, one use each (Bardic Inspiration). */
+  grant?: FeatureGrant;
+  /** A rule about rolling dice again, applied by the server as it rolls. */
+  reroll?: RerollRule;
+  /** Damage the roll menu adds to a damage roll with one tap. */
+  rider?: DamageRider;
 }
 
 /**
@@ -85,11 +109,19 @@ export function readForetold(raw: unknown): ForetoldFeature | undefined {
   return typeof count === 'number' && Number.isInteger(count) && count >= 1 && count <= FORETOLD_MAX ? { count } : undefined;
 }
 
-/** `{ uses, foretold }` for whichever the record has in usable form, else nothing, so an entry without them is written as it always was. */
-function usesOf(record: Record<string, unknown>): { uses?: FeatureUses; foretold?: ForetoldFeature } {
+/**
+ * `{ uses, foretold, pool, grant, reroll, rider }` for whichever the record
+ * has in usable form, else nothing, so an entry without them is written as it
+ * always was. One that does not read (a hand-edited file) is left out.
+ */
+function usesOf(record: Record<string, unknown>): Pick<FeatureEntry, 'uses' | 'foretold' | 'pool' | 'grant' | 'reroll' | 'rider'> {
   const uses = readFeatureUses(record.uses);
   const foretold = readForetold(record.foretold);
-  return { ...(uses && { uses }), ...(foretold && { foretold }) };
+  const pool = record.pool === undefined ? undefined : readFeaturePool(record.pool);
+  const grant = record.grant === undefined ? undefined : readFeatureGrant(record.grant);
+  const reroll = record.reroll === undefined ? undefined : readRerollRule(record.reroll);
+  const rider = record.rider === undefined ? undefined : readDamageRider(record.rider);
+  return { ...(uses && { uses }), ...(foretold && { foretold }), ...(pool && { pool }), ...(grant && { grant }), ...(reroll && { reroll }), ...(rider && { rider }) };
 }
 
 /** How the editor has always split its comma-separated textbox. */

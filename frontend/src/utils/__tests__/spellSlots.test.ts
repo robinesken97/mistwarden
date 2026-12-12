@@ -18,6 +18,7 @@ import {
 import { ASI_FEATURE, levelUp, type ClassProgression, type LibraryClass } from '../levelUp';
 import { CreatedSlotsHook, addFeaturesWithUses, takeRest } from '../featureUses';
 import { castLevels, markSlot, recoverSlots, arcaneRecovery, sheetAfterCast } from '../sheetMechanics';
+import { createSlotFromPoints, slotToPoints } from '../featureBlocks';
 
 // Each row's counts from 1st level, "-" for none: SRD 5.1 and 5.2 Multiclass Spellcaster (also every full caster's own table).
 const SRD_MULTICLASS = '2 3 42 43 432 433 4331 4332 43331 43332 433321 433321 4333211 4333211 43332111 43332111 433321111 433331111 433332111 433332211';
@@ -271,6 +272,28 @@ describe('casting and rests', () => {
     expect(long.sheet).not.toHaveProperty('createdSlotsStub');
     expect(long.changes).toContain('Created spell slots vanished: 2');
     expect(takeRest(sorcerer, 'short', undefined, stub).sheet).toHaveProperty('createdSlotsStub', [1, 2]);
+  });
+
+  it('turns sorcery points into a slot and a slot into points; created slots vanish on a long rest', () => {
+    const pool = { name: 'Sorcery Points', description: '', pool: { max: 5, used: 0, recharge: 'long' as const } };
+    const sorcerer = sheet([{ name: 'Sorcerer', level: 5 }], { featuresAndTraits: [pool], spellcasting: { slots: slotsOf([4, 3, 2]) } });
+    // A 2nd-level slot costs 3 points (SRD 5.1 and 5.2).
+    const made = createSlotFromPoints(sorcerer, 0, 'Sorcery Points', 2);
+    expect(made.spellcasting?.slots?.['2']).toEqual({ total: 4, expended: 0 });
+    expect(made.spellcasting?.createdSlots).toEqual({ 2: 1 });
+    expect(made.featuresAndTraits?.[0]).toMatchObject({ pool: { used: 3 } });
+    expect(() => createSlotFromPoints(made, 0, 'Sorcery Points', 2)).toThrow('costs 3');
+    // 2024: a 4th-level slot needs sorcerer level 7.
+    expect(() => createSlotFromPoints(sorcerer, 0, 'Sorcery Points', 4, '2024')).toThrow('sorcerer level 7');
+    // A 1st-level slot spent for one point back.
+    const back = slotToPoints(made, 0, 'Sorcery Points', 1);
+    expect(back.spellcasting?.slots?.['1']).toEqual({ total: 4, expended: 1 });
+    expect(back.featuresAndTraits?.[0]).toMatchObject({ pool: { used: 2 } });
+    // The long rest: the created 2nd-level slot is gone, the rest restored, the points back.
+    const rested = takeRest({ ...made, spellcasting: { ...made.spellcasting, slots: slotsOf([4, 4, 2], [1, 4]) } }, 'long');
+    expect(rested.sheet.spellcasting?.slots).toEqual(slotsOf([4, 3, 2]));
+    expect(rested.sheet.spellcasting).not.toHaveProperty('createdSlots');
+    expect(rested.changes).toContain('Created spell slots vanished: 1');
   });
 
   it("gives a druid's Natural Recovery the limits of Arcane Recovery: half the level up, nothing above 5th", () => {

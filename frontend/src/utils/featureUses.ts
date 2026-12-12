@@ -11,9 +11,10 @@
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { collectSheetFeatures, readFeatureUses, type FeatureRecharge, type FeatureUses } from '@/utils/featureEntries';
 import { hitDiceMaximum } from '@/utils/hitDice';
-import { exhaustionLevel } from '@/utils/rules/fifthEdition';
+import { exhaustionLevel, poolAfterRest, poolMaximum, readFeaturePool } from '@/utils/rules/fifthEdition';
 import { endConcentration } from '@/utils/sheetMechanics';
 import { foretoldFeature } from '@/utils/foretold';
+import { vanishCreatedSlots } from '@/utils/featureBlocks';
 
 /** What a known feature's count is read from: the class gaining a level, its table row, the Charisma modifier. */
 export interface UsesContext {
@@ -120,9 +121,9 @@ const ORDINAL = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th'];
 
 /**
  * Slots created from sorcery points vanish on a long rest (SRD 5.1 and 5.2,
- * Sorcerer, Font of Magic). The sorcery-point pool that creates them is built
- * apart (R4); it passes this hook to takeRest, which calls it on a long rest:
- * the sheet without the created slots, and how many vanished.
+ * Sorcerer, Font of Magic). takeRest calls this on a long rest, by default
+ * featureBlocks.ts vanishCreatedSlots (the slots `createSlotFromPoints`
+ * recorded): the sheet without the created slots, and how many vanished.
  */
 export type CreatedSlotsHook = (sheet: FifthEditionCharacterData) => { sheet: FifthEditionCharacterData; vanished: number };
 
@@ -139,10 +140,10 @@ export type CreatedSlotsHook = (sheet: FifthEditionCharacterData) => { sheet: Fi
  * Pact slots kept apart (`spellcasting.pactSlots`) come back on either rest
  * (SRD 5.1 and 5.2, Warlock, Pact Magic). A sheet saved before keeps them
  * among the other slots, which only a long rest restores. On a long rest,
- * slots created from sorcery points vanish through `createdSlots`.
+ * slots created from sorcery points vanish (`createdSlots`, vanishCreatedSlots by default).
  */
 export function takeRest(
-  sheet: FifthEditionCharacterData, kind: RestKind, foretold?: number[], createdSlots?: CreatedSlotsHook,
+  sheet: FifthEditionCharacterData, kind: RestKind, foretold?: number[], createdSlots: CreatedSlotsHook = vanishCreatedSlots,
 ): { sheet: FifthEditionCharacterData; changes: string[] } {
   const out: FifthEditionCharacterData = { ...sheet };
   const changes: string[] = [];
@@ -163,6 +164,20 @@ export function takeRest(
     });
   }
   if (restored.length) changes.push(`Uses back: ${restored.join(', ')}`);
+
+  // A pool comes back whole on its rest: "Lay on Hands (15)".
+  const refilled: string[] = [];
+  if (Array.isArray(out.featuresAndTraits)) {
+    out.featuresAndTraits = out.featuresAndTraits.map((entry) => {
+      const pool = typeof entry === 'object' && entry ? readFeaturePool(entry.pool) : undefined;
+      if (typeof entry !== 'object' || !pool || pool.used === 0) return entry;
+      const after = poolAfterRest(pool, kind);
+      if (after.used === pool.used) return entry;
+      refilled.push(`${entry.name} (${Math.min(pool.used, poolMaximum(pool, sheet))})`);
+      return { ...entry, pool: after };
+    });
+  }
+  if (refilled.length) changes.push(`Pools back: ${refilled.join(', ')}`);
 
   const charged: string[] = [];
   const toRoll: string[] = [];
@@ -242,10 +257,7 @@ export function takeRest(
     out.exhaustionLevel = exhaustion - 1;
   }
 
-  const created = createdSlots?.(out);
-  if (created && created.vanished > 0) {
-    changes.push(`Created spell slots vanished: ${created.vanished}`);
-    return { sheet: created.sheet, changes };
-  }
-  return { sheet: out, changes };
+  const created = createdSlots(out);
+  if (created.vanished > 0) changes.push(`Created spell slots vanished: ${created.vanished}`);
+  return { sheet: created.sheet, changes };
 }

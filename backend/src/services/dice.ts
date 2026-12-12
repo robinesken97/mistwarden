@@ -17,9 +17,18 @@
  * as its first d20 (utils/foretold.ts): a plain d20 test only, never one
  * rolled with advantage or disadvantage, and the value must be in the stored
  * list, which it leaves in the same locked step.
+ *
+ * A 5E sheet's feature building blocks (rules/fifthEdition.ts, Mistwarden,
+ * 2026-12-12) are applied here too, each checked as a foretold value is
+ * (utils/featureSpend.ts): `characterId` applies the reroll rules of that
+ * character's features to the dice and names them in the purpose;
+ * `grantedDie` adds a die granted to the character to the roll and takes it
+ * off the sheet; `extraD20` spends a use of a feature to roll one more d20
+ * with the roll's modifiers. Whatever a roll spends is spent in the
+ * transaction that stores it.
  */
 
-import type { Prisma } from '@prisma/client';
+import type { Character, Prisma } from '@prisma/client';
 import type { Server } from 'socket.io';
 import { prisma } from '../config/database';
 import { rollDice, parseDiceExpression, DiceParserError, type RollResult } from '../utils/dice-parser';
@@ -31,7 +40,9 @@ import { readTokens } from '../utils/prisma-json';
 import { filterTokensByRole, getSpiritVisibility } from '../utils/spirit-layer';
 import { characterRollPublicName } from '../utils/tokenDisplayName';
 import { canReadMap } from './permissions';
-import { FORETOLD_D20, firstDieIs, foretoldRefusal, removeForetold, type Taken } from '../utils/foretold';
+import { FORETOLD_D20, firstDieIs, foretoldRefusal, removeForetold } from '../utils/foretold';
+import { featuresOf, spendRefusal, takeExtraD20Use, takeGrantedDie } from '../utils/featureSpend';
+import { extraD20Expression, rerollLogText, rerollReason, rerollsFor, withGrantedDie } from '../utils/rules/fifthEdition';
 
 export interface DiceRoller {
   campaignId: string;
@@ -55,6 +66,13 @@ export interface RollSent {
   secret: boolean;
   /** GMs' copies only: the token's own name, where `characterName` hides it. */
   realName?: string | null;
+}
+
+/** A spend refused inside the roll's transaction, thrown so that the spends before it roll back too. */
+class Refused extends Error {
+  constructor(readonly outcome: { ok: false; status: 400 | 404; error: string }) {
+    super(outcome.error);
+  }
 }
 
 export type DiceOutcome =
@@ -99,8 +117,19 @@ export async function rollForMember(
   if (!parsed.success) {
     return { ok: false, status: 400, error: parsed.error.issues[0]?.message ?? 'Dice expression required' };
   }
-  const { expression, tokenId, mapId, foretold } = parsed.data;
+  const { tokenId, mapId, foretold, grantedDie, extraD20 } = parsed.data;
   const kind = parsed.data.kind ?? null;
+  const rerollsBy = parsed.data.characterId ?? null;
+
+  // The roll an extra d20 makes is that d20 with the roll's modifiers; a granted die is added to the total.
+  let expression = parsed.data.expression;
+  if (extraD20) {
+    if (foretold) return { ok: false, status: 400, error: 'An extra d20 is a roll of its own, not one with a foretold d20' };
+    const extra = extraD20Expression(expression);
+    if (!extra) return { ok: false, status: 400, error: 'An extra d20 is rolled for a d20 test, with the d20 first' };
+    expression = extra;
+  }
+  if (grantedDie) expression = withGrantedDie(expression, grantedDie.die);
 
   // Validate expression syntax (without rolling)
   try {
@@ -121,7 +150,12 @@ export async function rollForMember(
   // The purpose and label are sent to the table too: a client that put the
   // kept name into them ("Goblin Initiative") gets the placeholder there.
   const redact = (text: string | null | undefined) => (text && realName ? text.split(realName).join(masked) : text) || null;
-  const purpose = redact(foretold ? `${parsed.data.purpose ?? 'Roll'} (Foretold ${foretold.value})` : parsed.data.purpose);
+  // What the roll spent, after what it is for: "Longsword Attack (Foretold 17) (+d8 Bardic Inspiration from Lia)".
+  const spentText = [
+    ...(foretold ? [`Foretold ${foretold.value}`] : []),
+    ...(extraD20 ? [`Extra d20: ${extraD20.featureName}`] : []),
+    ...(grantedDie ? [`+d${grantedDie.die} ${grantedDie.featureName} from ${grantedDie.from}`] : []),
+  ];
   const label = redact(parsed.data.label);
   // A hidden token's roll would tell the table something hidden acts: secret
   // unless the roller said otherwise (Mistwarden, 2026-12-04).
@@ -142,7 +176,17 @@ export async function rollForMember(
     const refused = await foretoldRefusal(roller, foretold.characterId);
     if (refused) return refused;
   }
-  const rollResult = rollDice(expression, foretold ? firstDieIs(foretold.value) : random);
+  for (const [id, what] of [[grantedDie?.characterId, 'granted dice'], [extraD20?.characterId, 'feature uses'], [rerollsBy, 'reroll rules']] as const) {
+    if (!id) continue;
+    const refused = await spendRefusal(roller, id, what);
+    if (refused) return refused;
+  }
+  // The character's reroll rules for this roll; a foretold d20 is the value foretold, never rolled again.
+  const rerolls = rerollsBy ? rerollsFor(await featuresOf(rerollsBy), kind, parsed.data.weapon === true).filter((r) => !(foretold && r.sides === 20)) : [];
+  const rollResult = rollDice(expression, foretold ? firstDieIs(foretold.value) : random, rerolls.length ? (sides, value) => rerollReason(rerolls, sides, value) : undefined);
+  const rerolled = rollResult.rolls.flatMap((r) => r.rerolls ?? []);
+  if (rerolled.length) spentText.push(rerollLogText(rerolled));
+  const purpose = redact(spentText.length ? `${parsed.data.purpose ?? 'Roll'}${spentText.map((t) => ` (${t})`).join('')}` : parsed.data.purpose);
 
   // SECURITY: Save ALL rolls to database (including secret rolls for audit)
   // Secret rolls are marked but still saved for GM oversight and dispute resolution
@@ -161,16 +205,35 @@ export async function rollForMember(
       secret, // Mark as secret for visibility filtering
     },
   });
-  let spent: Taken | undefined;
+  // Each spend locks its row and reads it afresh, so two in one roll from one sheet see each other's change.
+  type Spend = (tx: Prisma.TransactionClient) => Promise<{ ok: true; character: Character } | { ok: false; status: 400 | 404; error: string }>;
+  const spends: Spend[] = [
+    ...(foretold ? [(tx: Prisma.TransactionClient) => removeForetold(tx, foretold.characterId, foretold.value)] : []),
+    ...(grantedDie ? [(tx: Prisma.TransactionClient) => takeGrantedDie(tx, grantedDie.characterId, grantedDie.index, grantedDie)] : []),
+    ...(extraD20 ? [(tx: Prisma.TransactionClient) => takeExtraD20Use(tx, extraD20.characterId, extraD20.featureIndex, extraD20.featureName, kind)] : []),
+  ];
+  // The newest copy of each character a spend changed, to refresh the sheets open on it.
+  const spent = new Map<string, Character>();
   let diceRoll: Awaited<ReturnType<typeof store>>;
-  if (foretold) {
-    const both = await prisma.$transaction(async (tx) => {
-      const taken = await removeForetold(tx, foretold.characterId, foretold.value);
-      return taken.ok ? { taken, row: await store(tx) } : { taken };
-    });
-    if (!both.taken.ok) return both.taken;
-    spent = both.taken;
-    diceRoll = both.row!;
+  if (spends.length) {
+    // A refusal after an earlier spend undoes it: thrown, so the transaction rolls back.
+    let all: { changed: Character[]; row: Awaited<ReturnType<typeof store>> };
+    try {
+      all = await prisma.$transaction(async (tx) => {
+        const changed: Character[] = [];
+        for (const spend of spends) {
+          const taken = await spend(tx);
+          if (!taken.ok) throw new Refused(taken);
+          changed.push(taken.character);
+        }
+        return { changed, row: await store(tx) };
+      });
+    } catch (error) {
+      if (error instanceof Refused) return error.outcome;
+      throw error;
+    }
+    for (const character of all.changed) spent.set(character.id, character);
+    diceRoll = all.row;
   } else {
     diceRoll = await store(prisma);
   }
@@ -239,7 +302,7 @@ export async function rollForMember(
       s.emit('dice.rolled', copyFor((s as unknown as AuthenticatedSocket).role));
     }
   }
-  // The pills of the sheets open on it show the spent value gone.
-  if (spent?.ok) await emitCharacterUpdated(roller.campaignId, spent.character, { characterId: spent.character.id, userId: roller.userId, tokensChanged: false });
+  // The sheets open on it show the spent value gone.
+  for (const character of spent.values()) await emitCharacterUpdated(roller.campaignId, character, { characterId: character.id, userId: roller.userId, tokensChanged: false });
   return { ok: true, roll: copyFor(roller.role) };
 }

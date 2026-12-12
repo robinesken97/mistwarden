@@ -9,6 +9,7 @@
 
 import type { SheetChrome } from './sheetChrome';
 import type { FeatureEntry, FeatureUses } from '@/utils/featureEntries';
+import type { GrantedDie } from '@/utils/rules/fifthEdition';
 import type { FifthEditionCustomSkill } from '@/utils/rules/fifthEdition';
 
 /**
@@ -301,6 +302,8 @@ export interface FifthEditionSpellcasting {
   cantrips?: string[];
   slots?: FifthEditionSpellSlots;
   pactSlots?: FifthEditionPactSlots;
+  /** Slots of 1st to 5th level made from sorcery points, by level: counted in `slots` and taken away again by a long rest (Mistwarden, 2026-12-12). */
+  createdSlots?: Partial<Record<'1' | '2' | '3' | '4' | '5', number>>;
   spells?: FifthEditionSpell[];
 }
 
@@ -406,6 +409,8 @@ export interface FifthEditionCharacterData extends SheetChrome {
   exhaustionLevel?: number;
   /** The unused d20 results of a feature that foretells them (`FeatureEntry.foretold`); the owner and the GM read them (utils/foretold.ts). */
   foretoldRolls?: number[];
+  /** Dice other characters' features granted this one (`FeatureEntry.grant`), each spent by a roll; the server adds and spends them. */
+  grantedDice?: GrantedDie[];
   hitDice?: FifthEditionHitDice[];
   deathSaves?: FifthEditionDeathSaves;
   attacks?: FifthEditionAttack[];

@@ -12,6 +12,7 @@ import {
 } from './sheetText';
 import { fifthEditionFeatureEntrySchema, featureUsesFields, notOverspent } from './featureEntry.schema';
 import { FORETOLD_MAX } from '../../utils/featureEntries';
+import { GRANT_DIE_SIDES, GRANTED_DICE_MAX, GRANTED_DIE_TEXT_MAX } from '../../utils/rules/fifthEdition';
 import { isExactAssetAddress } from '../../utils/asset-urls';
 import { alliesAndOrganizationsSchema } from './alliesAndOrganizations.schema';
 import {
@@ -342,6 +343,8 @@ const pactSlotsSchema = z
     path: ['expended'],
   });
 
+const createdSlotCount = z.number().int().min(0).max(SPELL_SLOTS_MAX).optional();
+
 /**
  * Spell
  */
@@ -389,6 +392,10 @@ const spellcastingSchema = z.object({
   cantrips: sheetList(shortText).optional(),
   slots: spellSlotsSchema.optional(),
   pactSlots: pactSlotsSchema.optional(),
+  // Mistwarden (2026-12-12): slots made from sorcery points, by level 1 to 5, counted in `slots`; a long rest takes them away.
+  createdSlots: z.object({
+    '1': createdSlotCount, '2': createdSlotCount, '3': createdSlotCount, '4': createdSlotCount, '5': createdSlotCount,
+  }).optional(),
   spells: sheetList(spellSchema).optional(),
 });
 
@@ -622,6 +629,17 @@ export const fifthEditionCharacterDataSchema = z.object({
   // The unused d20 results a foretelling feature rolled after the last long rest; read by the owner and the GM
   // alone (utils/foretold.ts). Each is spent by a roll that replaces its d20.
   foretoldRolls: z.array(z.number().int().min(1).max(20)).max(FORETOLD_MAX).optional(),
+  // Dice other characters' features granted this one (Bardic Inspiration), each spent by a roll (utils/grantedDice.ts).
+  grantedDice: z
+    .array(
+      z.object({
+        die: z.number().refine((n) => GRANT_DIE_SIDES.includes(n), { message: `die must be one of ${GRANT_DIE_SIDES.join(', ')}` }),
+        from: z.string().trim().min(1).max(GRANTED_DIE_TEXT_MAX),
+        featureName: z.string().trim().min(1).max(GRANTED_DIE_TEXT_MAX),
+      })
+    )
+    .max(GRANTED_DICE_MAX)
+    .optional(),
 });
 
 /**
