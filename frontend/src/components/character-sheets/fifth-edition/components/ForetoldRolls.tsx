@@ -8,10 +8,10 @@
  */
 
 import { useId, useState } from 'react';
-import { Check, Pencil, RefreshCw, X } from 'lucide-react';
+import { Check, CircleCheck, Pencil, RefreshCw, X } from 'lucide-react';
 import { cn } from '@/utils/cn';
 import { parseForetoldInput } from '@/utils/foretold';
-import { CAP, SHEET_FIELD, SHEET_PILL, SHEET_PILL_OFF, SHEET_PILL_ON } from '../sheetStyle';
+import { CAP, EX, SHEET_FIELD, SHEET_PILL, SHEET_PILL_OFF, SHEET_PILL_ON } from '../sheetStyle';
 
 /** What the sheet can do with its foretold d20s, for the owner and the GM. */
 export interface SheetForetold {
@@ -60,8 +60,8 @@ export function ForetoldRolls({ name, values, actions }: { name: string; values:
 
   return (
     <div className="flex items-center gap-1.5" role="group" aria-label={`${name} foretold rolls`}>
-      <span className="mr-1 max-sm:sr-only text-sm text-ink-secondary whitespace-nowrap">Foretold rolls</span>
-      {values.length === 0 && <span className="text-sm text-ink-muted whitespace-nowrap">None left</span>}
+      <span className={cn('mr-1 max-sm:sr-only text-sm text-ink-secondary whitespace-nowrap', EX)}>Foretold rolls</span>
+      {values.length === 0 && <span className={cn('text-sm text-ink-muted whitespace-nowrap', EX)}>None left</span>}
       {values.map((value, i) => (actions ? (
         <button key={`${i}-${value}`} type="button" aria-pressed={armed === value}
           aria-label={`Foretold ${value}`} title="Pick it to replace someone else's d20, or use it from a roll's menu"
@@ -76,9 +76,9 @@ export function ForetoldRolls({ name, values, actions }: { name: string; values:
         <span className="ml-auto flex shrink-0 items-center gap-1.5">
           {armed !== null ? (
             <>
-              <button type="button" className={cn(SHEET_PILL, SHEET_PILL_ON, 'min-w-11 px-3')} title="Replaces someone else's d20 with it, and tells the table"
+              <button type="button" className={cn(ICON_BUTTON, SHEET_PILL_ON)} aria-label={`Use foretold ${armed} on someone else's roll`} title="Replaces someone else's d20 with it, and tells the table"
                 onClick={() => { actions.spend(armed); setArmed(null); }}>
-                <span className={CAP}>Use</span>
+                <CircleCheck className="size-4" aria-hidden="true" />
               </button>
               <button type="button" className={ICON_BUTTON} aria-label="Cancel" onClick={() => setArmed(null)}><X className="size-4" aria-hidden="true" /></button>
             </>

@@ -26,7 +26,7 @@ describe('the line under the feature', () => {
     await userEvent.click(within(line()).getByRole('button', { name: 'Cancel' }));
     expect(a.spend).not.toHaveBeenCalled();
     await userEvent.click(within(line()).getByRole('button', { name: 'Foretold 4' }));
-    await userEvent.click(within(line()).getByRole('button', { name: 'Use' }));
+    await userEvent.click(within(line()).getByRole('button', { name: "Use foretold 4 on someone else's roll" }));
     expect(a.spend).toHaveBeenCalledWith(4);
   });
 
