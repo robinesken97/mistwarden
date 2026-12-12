@@ -210,9 +210,10 @@ export function classSymbol(row: { name: string; icon?: string | null }): { src:
   return { ...generic, src: (key && ICON_URLS[`class-${key}`]) || generic.src };
 }
 
-/** The picture an administrator gave a class (its `icon` key's symbol), undefined for none or a key not known: the row then shows its line icon. */
-export function classPicture(icon: string | null | undefined): string | undefined {
-  return icon && (CLASS_ICON_KEYS as readonly string[]).includes(icon) ? ICON_URLS[`class-${icon}`] : undefined;
+/** A class row's symbol picture: the one its row names (an administrator's pick), else its SRD name's own, whatever its source; undefined for neither, and the row then shows the generic line icon. */
+export function classPicture(row: { name: string; icon?: string | null }): string | undefined {
+  const key = row.icon && (CLASS_ICON_KEYS as readonly string[]).includes(row.icon) ? row.icon : SRD_CLASS_ICONS[row.name.trim().toLowerCase()];
+  return key ? ICON_URLS[`class-${key}`] : undefined;
 }
 
 /** An option's symbol, ringed in its kind's colour (a feat's in its type's). */

@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   creatureLine, creatureSource, CR_WORDS, importedSourceOptions, itemLine, sortLibrary, itemSource, itemSymbol, itemType, rangeInBrief, RARITY_WORDS, SCHOOL_WORDS, SCOPE_WORDS, shortSourceFilter, spellLine,
-  classSymbol, optionSymbol, spellSource, spellSymbol, spellType, tokenLine,
+  classPicture, classSymbol, optionSymbol, spellSource, spellSymbol, spellType, tokenLine,
 } from '../libraryRowContent';
 import type { CreatureTemplate, NpcStatBlock } from '@/types';
 import { parseChallengeRating } from '@/utils/rules/fifthEdition';
@@ -168,5 +168,23 @@ describe('classSymbol', () => {
     expect(classSymbol({ name: 'Homebrew Smith', icon: 'gear' }).src).not.toBe(generic);
     expect(classSymbol({ name: 'Homebrew Smith', icon: 'nope' }).src).toBe(generic);
     expect(classSymbol({ name: 'Wizard', icon: 'nope' }).src).toBe(classSymbol({ name: 'Wizard' }).src);
+  });
+});
+
+describe('classPicture', () => {
+  const SRD = ['Barbarian', 'Bard', 'Cleric', 'Druid', 'Fighter', 'Monk', 'Paladin', 'Ranger', 'Rogue', 'Sorcerer', 'Warlock', 'Wizard'];
+  it('gives an SRD class name its symbol, in any case, whatever the source of the row', () => {
+    const pictures = SRD.map((name) => classPicture({ name }));
+    expect(pictures.every(Boolean)).toBe(true);
+    expect(new Set(pictures).size).toBe(12);
+    expect(classPicture({ name: ' WIZARD ' })).toBe(classPicture({ name: 'Wizard' }));
+  });
+  it('gives an unknown name none, so the row shows the generic line icon', () => {
+    for (const name of ['Homebrew Smith', '']) expect(classPicture({ name })).toBeUndefined();
+  });
+  it('prefers the row’s own icon key when it is a known one', () => {
+    expect(classPicture({ name: 'Wizard', icon: 'axe' })).toBe(classPicture({ name: 'Barbarian' }));
+    expect(classPicture({ name: 'Homebrew Smith', icon: 'gear' })).toBeDefined();
+    expect(classPicture({ name: 'Homebrew Smith', icon: 'nope' })).toBeUndefined();
   });
 });

@@ -110,7 +110,7 @@ export function optionEntries(segment: OptionSegment, options: CharacterOptions 
       });
     case 'classes':
       return (classes ?? []).map((r) => ({
-        id: r.id, name: r.name, from: r, picture: classPicture(r.icon), readable: readsImported || !r.source.startsWith('custom:'),
+        id: r.id, name: r.name, from: r, picture: classPicture(r), readable: readsImported || !r.source.startsWith('custom:'),
         // Hit die | primary abilities | caster kind.
         line: { value: `d${r.progression.hitDie}`, facts: [classPrimary(r), CASTER_WORDS[r.progression.casterKind]] },
         text: () => <ClassText campaignId={campaignId} row={r} />,
@@ -233,7 +233,7 @@ function OptionsLibraryContent() {
                 line={e.line}
                 expanded={openId === e.id}
                 onToggle={() => setOpenId(openId === e.id ? null : e.id)}
-                symbol={<OptionIcon kind={kind} name={e.name} source={e.from.source} picture={e.picture} />}
+                symbol={<OptionIcon kind={kind} name={e.name} picture={e.picture} />}
               >
                 {openId === e.id && <div className="space-y-2 pb-3 pl-[68px] pr-4 text-sm"><div className="prose-notes text-xs text-ink">{e.text()}</div></div>}
               </LibraryRow>
