@@ -18,6 +18,7 @@ import {
   FIFTH_EDITION_SKILLS,
   abilityModifier,
   derivedBonus,
+  fifthEditionArmorClassBreakdown,
   proficiencyBonusForLevel,
 } from '@/utils/rules/fifthEdition';
 import { fifthEditionInitiativeModifier } from '@/utils/rules/initiative';
@@ -483,5 +484,12 @@ export function buildCharacter(starter: FifthEditionCharacterData, state: Builde
   })) as unknown as FifthEditionCharacterData['skills'];
   sheet.passivePerception = 10 + (sheet.skills as unknown as Record<string, { bonus: number }>).perception.bonus;
   sheet.initiative = fifthEditionInitiativeModifier(sheet);
+  // Armor Class and speed follow the sheet from the start (the species' speed is kept as the base armor can lower).
+  sheet.acMode = 'computed';
+  sheet.armorClass = Math.max(1, fifthEditionArmorClassBreakdown(sheet).total);
+  if (numbers.speed) {
+    sheet.baseSpeed = numbers.speed;
+    sheet.speedMode = 'computed';
+  }
   return sheet;
 }

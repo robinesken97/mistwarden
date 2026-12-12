@@ -1,0 +1,65 @@
+// Added for Mistwarden on 2026-12-12.
+/** The Armor Class and Speed tiles: computed or manual, the breakdown on tap, and Use computed. */
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { FifthEditionCharacterView } from '../FifthEditionCharacterView';
+import type { SheetLive } from '../sheetLive';
+import { fifthEditionCharacter } from './fifthEditionFixture';
+
+const armor = [
+  { name: 'Leather armor', equipped: true, armor: { kind: 'light', base: 11 } },
+  { name: 'Shield', equipped: true, armor: { kind: 'shield', base: 2 } },
+];
+const dex2 = { dexterity: { score: 14, modifier: 2 } };
+const withDex = (over: Record<string, unknown>) => {
+  const c = fifthEditionCharacter(over);
+  const data = c.data as Record<string, unknown>;
+  data.stats = { ...(data.stats as object), ...dex2 };
+  return c;
+};
+const tile = (label: string) => screen.getByText(label, { selector: '[data-tile-label]' }).parentElement as HTMLElement;
+const live = (): SheetLive => ({ followSheet: vi.fn() } as unknown as SheetLive);
+
+describe('Armor Class tile', () => {
+  it('says computed and opens the breakdown on tap', async () => {
+    render(<FifthEditionCharacterView character={withDex({ inventory: armor, armorClass: 15, acMode: 'computed' })} />);
+    expect(within(tile('Armor Class')).getByText('15')).toBeTruthy();
+    expect(within(tile('Armor Class')).getByText('computed')).toBeTruthy();
+    await userEvent.click(tile('Armor Class'));
+    expect(screen.getByRole('group', { name: 'How Armor Class is worked out' }).textContent).toContain('Leather armor 11 + Dexterity 2 + Shield 2 = 15');
+  });
+
+  it('shows a typed number that differs as manual with the computed one, and offers Use computed only to an editor', async () => {
+    const character = withDex({ inventory: armor, armorClass: 18 });
+    const { unmount } = render(<FifthEditionCharacterView character={character} />);
+    expect(within(tile('Armor Class')).getByText('18')).toBeTruthy();
+    expect(within(tile('Armor Class')).getByText('manual · computed 15')).toBeTruthy();
+    await userEvent.click(tile('Armor Class'));
+    expect(screen.queryByRole('button', { name: /Use computed/ })).toBeNull();
+    unmount();
+
+    const l = live();
+    render(<FifthEditionCharacterView character={character} live={l} />);
+    await userEvent.click(tile('Armor Class'));
+    await userEvent.click(screen.getByRole('button', { name: 'Use computed 15' }));
+    expect(l.followSheet).toHaveBeenCalledWith('armorClass');
+  });
+});
+
+describe('Speed tile', () => {
+  it('stays as it was without a base speed', () => {
+    render(<FifthEditionCharacterView character={fifthEditionCharacter()} />);
+    expect(within(tile('Speed')).getByText('30')).toBeTruthy();
+    expect(within(tile('Speed')).queryByText(/computed/)).toBeNull();
+    expect(tile('Speed').tagName).toBe('DIV');
+  });
+
+  it('works out the speed from the base speed and armor', async () => {
+    const plate = [{ name: 'Plate', equipped: true, armor: { kind: 'heavy', base: 18, strengthReq: 15 } }];
+    render(<FifthEditionCharacterView character={fifthEditionCharacter({ inventory: plate, baseSpeed: 30, speedMode: 'computed', speed: 20 })} />);
+    expect(within(tile('Speed')).getByText('20')).toBeTruthy();
+    await userEvent.click(tile('Speed'));
+    expect(screen.getByRole('group', { name: 'How Speed is worked out' }).textContent).toContain('Base 30 − Plate (Strength 15) 10 = 20');
+  });
+});

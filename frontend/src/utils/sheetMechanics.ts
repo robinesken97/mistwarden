@@ -19,6 +19,8 @@ import { FIFTH_EDITION_ACTIVE_EFFECTS_MAX } from '@/constants/sheetLimits';
 import { applyHitPointChange } from '@/utils/rules/hitPoints';
 import { XP_BY_LEVEL } from '@/utils/characterBuilder';
 
+import { fifthEditionArmorClass, fifthEditionSpeed, type EffectiveStat } from '@/utils/rules/fifthEdition';
+
 export { spellCostKind, type SpellCostKind } from '@/utils/rules/fifthEdition';
 
 /** Items attuned at once (SRD 5.1, "Attunement"); the inventory shows the same three. */
@@ -381,4 +383,41 @@ export function recoverSlots(sheet: Sheet, levels: readonly number[]): Sheet {
   out.featuresAndTraits = features.map((f, i) => (i === at ? { ...f, uses: { ...uses, used: uses.used + 1 } } : f));
   delete (out as unknown as Record<string, unknown>).features;
   return out;
+}
+
+// ── Armor Class and speed that follow the sheet (Mistwarden, 2026-12-12) ──
+
+const DERIVED_STATS = [
+  { number: 'armorClass', mode: 'acMode', read: fifthEditionArmorClass, min: 1 },
+  { number: 'speed', mode: 'speedMode', read: fifthEditionSpeed, min: 0 },
+] as const;
+
+/**
+ * The sheet after a change, with each number that followed the sheet before
+ * it worked out again: Armor Class and speed written in step with armor
+ * worn or taken off, so exports and the roster read what the sheet shows. A
+ * number that was typed stays as typed. A sheet saved before the mode
+ * existed whose number equalled what the sheet works out is marked computed
+ * once a change moves it. Only ever applied to a change being saved, never
+ * on opening a sheet.
+ */
+export function settleDerivedStats(before: Sheet, after: Sheet): Sheet {
+  let out = after;
+  for (const { number, mode, read, min } of DERIVED_STATS) {
+    const was = read(before);
+    const now = read(after);
+    if (was.mode !== 'computed' || !now.computed || after[mode] === 'manual') continue;
+    const total = Math.max(min, now.computed.total);
+    const moved = after[mode] === 'computed' ? after[number] !== total : was.computed?.total !== now.computed.total;
+    if (moved) out = { ...out, [mode]: 'computed', [number]: total };
+  }
+  return out;
+}
+
+/** The sheet with Armor Class or speed following the sheet again: the typed number is dropped for the one worked out. Throws where nothing can be worked out. */
+export function followSheet(sheet: Sheet, stat: 'armorClass' | 'speed'): Sheet {
+  const { number, mode, read, min } = DERIVED_STATS.find((d) => d.number === stat)!;
+  const computed = (read(sheet) as EffectiveStat).computed;
+  if (!computed) throw new Error('This sheet keeps no base speed to work it out from.');
+  return { ...sheet, [mode]: 'computed', [number]: Math.max(min, computed.total) };
 }

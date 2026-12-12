@@ -190,10 +190,13 @@
   "passivePerception": 79,
   "passivePerceptionBonus": 5,
   "armorClass": 74,
+  "acMode": "manual",
   "initiative": -2,
   "initiativeBonus": -2,
   "initiativeAdvantage": false,
   "speed": 76,
+  "baseSpeed": 30,
+  "speedMode": "manual",
   "darkvisionFeet": 90,
   "portraitUrl": "/api/assets/tokens/5b0f6f3e-2c1a-4d8e-9f00-1a2b3c4d5e6f",
   "hp": {
@@ -267,7 +270,13 @@
       },
       "useRoll": "2d4+2",
       "consumable": false,
-      "heals": true
+      "heals": true,
+      "armor": {
+        "kind": "heavy",
+        "base": 16,
+        "bonus": 1,
+        "strengthReq": 13
+      }
     }
   ],
   "proficiencies": {

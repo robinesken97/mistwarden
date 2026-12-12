@@ -20,6 +20,8 @@ import {
   hasSpellcasting,
   passiveScore,
   readCustomSkills,
+  fifthEditionArmorClass,
+  fifthEditionSpeed,
 } from '@/utils/rules/fifthEdition';
 import { fifthEditionInitiativeModifier } from '@/utils/rules/initiative';
 import { collectSheetFeatures } from '@/utils/featureEntries';
@@ -64,9 +66,9 @@ export function PrintSheet({ character }: { character: Character }) {
   const bio = looks.length > 0 || traits.length > 0 || data.backstory?.trim() || allies || data.treasure?.trim();
 
   const tiles: Array<[string, string, string?]> = [];
-  if (data.armorClass !== undefined) tiles.push(['Armor Class', String(data.armorClass)]);
+  if (data.armorClass !== undefined) tiles.push(['Armor Class', String(fifthEditionArmorClass(data).value ?? data.armorClass)]);
   if (data.hp) tiles.push(['Hit Points', `${data.hp.current} / ${data.hp.maximum}`, data.hp.temporary > 0 ? `+${data.hp.temporary} temporary` : undefined]);
-  if (data.speed !== undefined) tiles.push(['Speed', `${data.speed} ft`]);
+  if (data.speed !== undefined) tiles.push(['Speed', `${fifthEditionSpeed(data).value ?? data.speed} ft`]);
   if (stats?.dexterity) tiles.push(['Initiative', formatModifier(fifthEditionInitiativeModifier(data))]);
   tiles.push(['Proficiency', formatModifier(data.proficiencyBonus)]);
   tiles.push(['Passive Perc.', String(passive)]);
