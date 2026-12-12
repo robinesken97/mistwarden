@@ -26,7 +26,7 @@ interface MapRow {
   id: string; name: string; width: number; height: number; gridSize: number; feetPerSquare?: number;
   gridType?: string; gridOffsetX?: number; gridOffsetY?: number; snapTokens?: boolean;
   lightingEnabled?: boolean; fogEnabled?: boolean; globalIllumination?: boolean; explorationEnabled?: boolean;
-  gridColor?: string; gridOpacity?: number; gridLineWidth?: number; isTemplate?: boolean; folder?: string | null; pinnedAt?: string | null;
+  gridColor?: string; gridOpacity?: number; gridLineWidth?: number; gridLinesHidden?: boolean; pictureWidth?: number | null; pictureHeight?: number | null; isTemplate?: boolean; folder?: string | null; pinnedAt?: string | null;
   nightImageUrl?: string | null;
   tokens?: TokenRow[]; wallSegments?: WallRow[]; lights?: LightRow[];
 }
@@ -171,7 +171,7 @@ function tokenDetail(t: TokenRow, map: MapRow, manifest: Manifest) {
 }
 
 /** How the grid is drawn for everyone; older servers send none of it, which is the default look. */
-const gridLookOf = (map: MapRow) => ({ gridColor: map.gridColor ?? '#000000', gridOpacity: map.gridOpacity ?? 0.4, gridLineWidth: map.gridLineWidth ?? 2 });
+const gridLookOf = (map: MapRow) => ({ gridColor: map.gridColor ?? '#000000', gridOpacity: map.gridOpacity ?? 0.4, gridLineWidth: map.gridLineWidth ?? 2, gridLinesHidden: map.gridLinesHidden ?? false });
 
 function fogSummary(fog: FogState) {
   const revealed = fog.revealed.filter(Boolean).length;
@@ -218,7 +218,7 @@ export function registerTools(server: McpServer, ctx: Context): string[] {
     return maps.map((m, i) => ({
       id: m.id, name: m.name, width: m.width, height: m.height, gridSize: m.gridSize,
       gridType: m.gridType ?? 'square', gridOffsetX: m.gridOffsetX ?? 0, gridOffsetY: m.gridOffsetY ?? 0, snapTokens: m.snapTokens ?? true,
-      pixelWidth: m.width * m.gridSize, pixelHeight: m.height * m.gridSize,
+      pixelWidth: m.width * m.gridSize, pixelHeight: m.height * m.gridSize, pictureWidth: m.pictureWidth ?? null, pictureHeight: m.pictureHeight ?? null,
       current: m.id === campaign.currentMapId, isTemplate: m.isTemplate ?? false, folder: m.folder ?? null, position: positions[i], pinned: m.pinnedAt != null, hasNightPicture: m.nightImageUrl != null, createdByThisServer: manifest.has('map', m.id),
     }));
   }, true);
@@ -235,7 +235,7 @@ export function registerTools(server: McpServer, ctx: Context): string[] {
     return {
       id: map.id, name: map.name, width: map.width, height: map.height, gridSize: map.gridSize, feetPerSquare: map.feetPerSquare,
       gridType: map.gridType ?? 'square', gridOffsetX: map.gridOffsetX ?? 0, gridOffsetY: map.gridOffsetY ?? 0, snapTokens: map.snapTokens ?? true,
-      pixelWidth: map.width * map.gridSize, pixelHeight: map.height * map.gridSize,
+      pixelWidth: map.width * map.gridSize, pixelHeight: map.height * map.gridSize, pictureWidth: map.pictureWidth ?? null, pictureHeight: map.pictureHeight ?? null,
       current: map.id === campaign.currentMapId, isTemplate: map.isTemplate ?? false, hasNightPicture: map.nightImageUrl != null, createdByThisServer: manifest.has('map', map.id),
       settings: { lightingEnabled: map.lightingEnabled, fogEnabled: map.fogEnabled, globalIllumination: map.globalIllumination, explorationEnabled: map.explorationEnabled },
       gridLook: gridLookOf(map),
@@ -379,6 +379,7 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     gridColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional().describe('Grid colour for everyone, as #rrggbb (default #000000; #ffffff for white).'),
     gridOpacity: z.number().min(0.1).max(1).optional().describe('How opaque the grid is, 0.1 to 1 (default 0.4).'),
     gridLineWidth: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional().describe('Grid line width on screen: 1 thin, 2 medium (default), 3 thick.'),
+    gridLinesHidden: z.boolean().optional().describe('Hide the drawn grid lines for everyone, for a picture that has its own grid. Snapping, measuring and fog squares keep using the grid.'),
     pinned: z.boolean().optional().describe('Pin the scene to the top of the GM\'s Scenes panel (true) or unpin it (false). At most 6 pinned per campaign; a template cannot be pinned.'),
     nightPicturePath: z.string().nullable().optional().describe('A local picture under MISTWARDEN_MCP_FILE_ROOT to show instead of the map\'s picture while the time of day is a night period, exactly as many pixels wide and high as the map\'s stored picture; null removes the night picture.'),
     ...folderArgs,

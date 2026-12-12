@@ -16,7 +16,7 @@ import { EditionSchema } from './librarySources';
 import { SPIRIT_STYLE_PATTERN } from '../utils/styleAllowlists';
 import { NpcStatBlockSchema } from './statBlock';
 import { TokenHpSchema, TokenSightRadiusSchema, TokenSizeSchema, TOKEN_TYPES, TOKEN_DISPOSITIONS, TOKEN_DISPLAY_MODES } from './tokens';
-import { MapSideSchema, GridSizeSchema, GridTypeSchema, GridOffsetSchema, FeetPerSquareSchema, DrawnBackgroundSchema, GridColorSchema, GridOpacitySchema, GridLineWidthSchema, MAP_LIMITS, MAX_FOG_CELLS } from './maps';
+import { MapSideSchema, GridSizeSchema, GridTypeSchema, GridOffsetSchema, PictureSideSchema, FeetPerSquareSchema, DrawnBackgroundSchema, GridColorSchema, GridOpacitySchema, GridLineWidthSchema, MAP_LIMITS, MAX_FOG_CELLS } from './maps';
 import { TOKEN_LIMITS } from './tokenLimits';
 import { CarriedLightSchema } from './walls';
 import { TOKEN_ICONS } from '../utils/tokenIcons';
@@ -275,6 +275,9 @@ export const ImportMapSchema = z.object({
   gridType: GridTypeSchema.optional().catch(undefined),
   gridOffsetX: GridOffsetSchema.optional().catch(undefined),
   gridOffsetY: GridOffsetSchema.optional().catch(undefined),
+  // Absent before a grid could be calibrated on the picture: stretched across the frame. Used only as a pair.
+  pictureWidth: PictureSideSchema.nullable().optional().catch(undefined),
+  pictureHeight: PictureSideSchema.nullable().optional().catch(undefined),
   feetPerSquare: FeetPerSquareSchema,
   diagonalRule: z.enum(['flat', 'alternating']).optional().catch(undefined),
   // Absent in archives from before snapping could be turned off: snapped.
@@ -286,6 +289,8 @@ export const ImportMapSchema = z.object({
   gridColor: GridColorSchema.optional().catch(undefined),
   gridOpacity: GridOpacitySchema.optional().catch(undefined),
   gridLineWidth: GridLineWidthSchema.optional().catch(undefined),
+  // Absent before a map could hide its grid: shown.
+  gridLinesHidden: z.boolean().optional().catch(undefined),
   // Absent before scene templates, or not a boolean: an ordinary scene.
   isTemplate: z.boolean().optional().catch(undefined),
   // Absent before scene folders, or unusable: the top level, in natural order.

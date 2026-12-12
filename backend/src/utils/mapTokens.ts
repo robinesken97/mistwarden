@@ -176,9 +176,13 @@ function nearestHexTo(point: { x: number; y: number }, frame: GridFrame): { x: n
  * gridSize/√3 from the nearest hex centre, so a square → hex → square round
  * trip may end one row off.
  */
-export function regridTokens<T extends PlacedToken>(tokens: readonly T[], from: GridFrame, to: GridFrame, snap = true): T[] {
-  const kx = (to.width * to.gridSize) / (from.width * from.gridSize);
-  const ky = (to.height * to.gridSize) / (from.height * from.gridSize);
+export function regridTokens<T extends PlacedToken>(
+  tokens: readonly T[], from: GridFrame, to: GridFrame, snap = true,
+  // What the edit moved every map pixel by across and down: the frame's change
+  // unless the picture lies in the frame at a size of its own (Map.pictureWidth).
+  scale: { kx: number; ky: number } = { kx: (to.width * to.gridSize) / (from.width * from.gridSize), ky: (to.height * to.gridSize) / (from.height * from.gridSize) },
+): T[] {
+  const { kx, ky } = scale;
   const placed = new Map<string, { x: number; y: number }>();
   for (const t of tokens) {
     const c = tokenCentre(t, from);

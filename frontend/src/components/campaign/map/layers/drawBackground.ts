@@ -8,7 +8,7 @@
 // Pure: no React, no component closures.
 // ============================================
 
-import { mapSizePx, type Viewport } from './types';
+import { pictureSizePx, type Viewport } from './types';
 
 export interface MapImageDrawState {
   mapImage: CanvasImageSource;
@@ -23,7 +23,7 @@ export function drawMapImage(
   state: MapImageDrawState,
   viewport: Viewport
 ): void {
-  const { w: mapWidthPx, h: mapHeightPx } = mapSizePx(viewport);
+  const { w: mapWidthPx, h: mapHeightPx } = pictureSizePx(viewport);
 
   // Skip when GM is in single-plane mode and the spirit realm is currently
   // active — in that case only the spirit layer image is drawn.
@@ -56,7 +56,7 @@ export function drawSpiritLayer(
   state: SpiritLayerDrawState,
   viewport: Viewport
 ): void {
-  const { w: mapWidthPx, h: mapHeightPx } = mapSizePx(viewport);
+  const { w: mapWidthPx, h: mapHeightPx } = pictureSizePx(viewport);
 
   let alpha = 0;
   if (state.isGM && !state.gmViewBothPlanes) {

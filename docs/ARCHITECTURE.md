@@ -569,6 +569,9 @@ erDiagram
         string gridType
         float gridOffsetX
         float gridOffsetY
+        float pictureWidth
+        float pictureHeight
+        bool gridLinesHidden
         json tokens
         json wallSegments
         json lights

@@ -1895,7 +1895,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     // in Edit Map or a control panel reaches every client at once.
     // Only the flags change, on the map as it is now: spreading the map this
     // listener captured put back a picture or grid size edited since.
-    const handleSettingsUpdated = (data: { mapId: string; lightingEnabled: boolean; fogEnabled: boolean; globalIllumination: boolean; explorationEnabled: boolean } & Pick<CampaignMap, 'gridColor' | 'gridOpacity' | 'gridLineWidth'>) => {
+    const handleSettingsUpdated = (data: { mapId: string; lightingEnabled: boolean; fogEnabled: boolean; globalIllumination: boolean; explorationEnabled: boolean } & Pick<CampaignMap, 'gridColor' | 'gridOpacity' | 'gridLineWidth' | 'gridLinesHidden'>) => {
       // The table's map or the one being prepared, whichever it names. The
       // grid's look is absent from an older server's payload: kept as it is.
       updateMap(data.mapId, (latest) => ({
@@ -1907,6 +1907,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         gridColor: data.gridColor ?? latest.gridColor,
         gridOpacity: data.gridOpacity ?? latest.gridOpacity,
         gridLineWidth: data.gridLineWidth ?? latest.gridLineWidth,
+        gridLinesHidden: data.gridLinesHidden ?? latest.gridLinesHidden,
       }));
     };
 
@@ -2353,7 +2354,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       drawDrawings(ctx, { drawings: mapDrawings.drawings, layer: 'GROUND', showGmOnly: renderIsGM, visible, cache: drawingCache }, viewport);
 
       // 2. Grid overlay
-      if (showGrid) {
+      if (showGrid && !currentMap.gridLinesHidden) {
         drawGrid(ctx, { ...gridLookOf(currentMap), visible }, viewport);
       }
 
@@ -5356,7 +5357,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // ── The scene's grid look and snapping, for everyone (the map's fields):
   // shown at once, saved, put back with a reason if refused. The opacity
   // slider is saved once it rests, not at every step of a drag.
-  type SceneGridPatch = Partial<Pick<CampaignMap, 'gridColor' | 'gridOpacity' | 'gridLineWidth' | 'snapTokens'>>;
+  type SceneGridPatch = Partial<Pick<CampaignMap, 'gridColor' | 'gridOpacity' | 'gridLineWidth' | 'gridLinesHidden' | 'snapTokens'>>;
   const saveSceneGrid = async (patch: SceneGridPatch, before: SceneGridPatch) => {
     if (!campaign || !currentMap) return;
     const mapId = currentMap.id;
@@ -5405,6 +5406,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         <ColourGrid label="Line colour" swatches={GRID_SWATCHES} value={gridLook.color} onChange={(gridColor) => setSceneGrid({ gridColor })} hex={false} />
         <Slider label="Opacity" valueText={`${Math.round(gridLook.opacity * 100)} %`} min={10} max={100} step={5} value={Math.round(gridLook.opacity * 100)} onChange={(pct) => setSceneGridOpacity(pct / 100)} />
         <Seg label="Line width" options={GRID_WIDTHS.map((w) => ({ value: w.value, label: w.label }))} value={gridLook.lineWidth} onChange={(v) => v && setSceneGrid({ gridLineWidth: v as 1 | 2 | 3 })} />
+        <Binary label="Grid lines" off="Hidden" on="Shown" value={currentMap.gridLinesHidden !== true} onChange={(shown) => setSceneGrid({ gridLinesHidden: !shown })} />
+        <Help>Hidden: the picture has its own grid. Snapping, measuring and fog keep using this one.</Help>
         <Seg label="Snap tokens" options={GRID_OR_OFF} value={currentMap.snapTokens !== false} onChange={(v) => v !== null && setSceneGrid({ snapTokens: v })} />
         <Help>Grid: everyone&apos;s tokens stop on squares. Off: they go anywhere.</Help>
         <button

@@ -261,8 +261,11 @@ Maps: `create_map_from_image`, `import_uvtt`, `duplicate_scene`,
 `save_scene_as_template`, `create_scene_from_template` (scene templates: maps
 kept to make scenes from, never shown to players),
 `update_map_settings` (also grid type, offsets, size, and the grid's look for
-everyone: `gridColor`, `gridOpacity`, `gridLineWidth`, which `get_map` lists
-as `gridLook`), `delete_map`.
+everyone: `gridColor`, `gridOpacity`, `gridLineWidth`, and `gridLinesHidden` for
+a picture that has its own grid, which `get_map` lists as `gridLook`;
+`get_map` and `list_maps` also give `pictureWidth` and `pictureHeight`, the
+picture's own size in map pixels once a grid was calibrated on it in the
+scene dialog, else null for a picture stretched across the frame), `delete_map`.
 Tokens: `add_token`, `update_token` (also hit points, conditions, initiative,
 light, rotation, layer, display mode, picture, creature, character),
 `update_tokens` (batch), `delete_token`, `set_token_framing` (how a token
