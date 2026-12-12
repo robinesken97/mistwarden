@@ -299,6 +299,25 @@ describe('deathSave.roll', () => {
     expect((await applied).deathSaves).toEqual({ successes: 1, failures: 0 });
   });
 
+  it('suggest: two accepts of one proposal at once apply it exactly once', async () => {
+    await setMode('suggest');
+    await setSheet(0);
+    const [owner, gm] = [await connect('owner'), await connect('gm')];
+    const proposals = waitForEvent<Proposals>(owner, 'deathSave.proposals');
+    owner.emit('deathSave.roll', { characterId, result: 3 });
+    const proposalId = (await proposals).proposals[0].id;
+    const updates: unknown[] = [];
+    const refusals: unknown[] = [];
+    for (const s of [owner, gm]) { s.on('character.hp.updated', (e) => updates.push(e)); s.on('error', (e) => refusals.push(e)); }
+    owner.emit('deathSave.accept', { characterId, proposalId });
+    gm.emit('deathSave.accept', { characterId, proposalId });
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    expect((await stored()).deathSaves).toEqual({ successes: 0, failures: 1 });
+    // One apply, heard by both; one refusal, to the loser.
+    expect(updates).toHaveLength(2);
+    expect(refusals).toEqual([{ message: 'That proposal is no longer open' }]);
+  });
+
   it('suggest: a dismissed proposal is dropped for everyone told, and can no longer be accepted', async () => {
     await setMode('suggest');
     const owner = await connect('owner');

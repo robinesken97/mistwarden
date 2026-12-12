@@ -564,7 +564,8 @@ function RosterHp({ hp, label, downed, onSet, onStep }: {
   const step = (delta: -1 | 1) => {
     const critical = downed && delta < 0 && crit;
     onStep(delta, critical);
-    if (critical) clearLastDamageCrit();
+    // Any hit point change ends the crit's pre-set: the next hit is another one.
+    clearLastDamageCrit();
   };
   const stepper = <HpStepper current={hp.current} max={hp.max} temp={hp.temp} label={label} onSet={onSet} onStep={step} className={downed ? 'min-w-0 flex-1' : undefined} />;
   if (!downed) return stepper;

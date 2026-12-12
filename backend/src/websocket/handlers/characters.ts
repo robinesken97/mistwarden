@@ -9,7 +9,7 @@
 // ============================================
 
 import { Server } from 'socket.io';
-import type { Character } from '@prisma/client';
+import type { Character, Prisma } from '@prisma/client';
 import { AuthenticatedSocket } from '../auth';
 import { prisma } from '../../config/database';
 import logger from '../../utils/logger';
@@ -233,9 +233,15 @@ function noDeathSaveNeeded(stored: unknown): string | null {
  * the counters as they are now: a roll (a natural 20 brings back 1 hit
  * point), or the failure or reset a hit point change gives.
  */
-async function applyDeathSave(characterId: string, step: DeathSaveStep): Promise<Refusal | { hp: { current: number; max: number; temp: number }; deathSave: DeathSaveChange }> {
+async function applyDeathSave(
+  characterId: string,
+  stepOrTake: DeathSaveStep | ((tx: Prisma.TransactionClient) => Promise<DeathSaveStep | null>),
+): Promise<Refusal | { hp: { current: number; max: number; temp: number }; deathSave: DeathSaveChange; step: DeathSaveStep }> {
   return prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${characterId} FOR UPDATE`;
+    // A proposal is taken in the transaction that applies it: taken and applied together, or neither.
+    const step = typeof stepOrTake === 'function' ? await stepOrTake(tx) : stepOrTake;
+    if (!step) return { error: 'That proposal is no longer open' };
     const fresh = await tx.character.findUnique({ where: { id: characterId }, select: { data: true } });
     if (!fresh) return { error: 'Character not found' };
     const sheet = fresh.data as CharacterHpData;
@@ -256,7 +262,7 @@ async function applyDeathSave(characterId: string, step: DeathSaveStep): Promise
     if (!deathSave) return { error: 'Nothing to apply: the character has moved on since' };
     const current = deathSave.regainsHitPoint ? 1 : before;
     await tx.character.update({ where: { id: characterId }, data: { data: toJson({ ...sheet, hp: { ...sheet.hp, current }, deathSaves: deathSave.proposed }) } });
-    return { hp: { current, max, temp }, deathSave };
+    return { hp: { current, max, temp }, deathSave, step };
   });
 }
 
@@ -651,17 +657,14 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       }
       const character = await characterToChange(socket, socket.campaignId, characterId, 'You do not have permission to change this character\'s death saves');
       if (!character) return;
-      const proposal = await takeProposal(socket.campaignId, characterId, proposalId);
-      if (!proposal) {
-        socket.emit('error', { message: 'That proposal is no longer open' });
-        return;
-      }
-      const outcome = await applyDeathSave(characterId, proposal);
+      const campaignId = socket.campaignId;
+      const outcome = await applyDeathSave(characterId, (tx) => takeProposal(tx, campaignId, characterId, proposalId));
       await sendProposals(io, socket.campaignId, characterId);
       if ('error' in outcome) {
         socket.emit('error', { message: outcome.error });
         return;
       }
+      const proposal = outcome.step;
       io.to(socket.campaignId).emit('character.hp.updated', {
         characterId,
         hp: outcome.hp,

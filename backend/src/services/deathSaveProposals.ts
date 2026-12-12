@@ -13,6 +13,7 @@
  */
 
 import type { Server } from 'socket.io';
+import type { Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import { toJson } from '../utils/prisma-json';
 import type { DeathSaveChange } from '../utils/rules/hitPoints';
@@ -54,10 +55,12 @@ export async function propose(campaignId: string, characterId: string, step: Dea
 }
 
 /** The open proposal `id` for this character, taken (it is used once, by whoever deletes it first); null when there is none. */
-export async function takeProposal(campaignId: string, characterId: string, id: string): Promise<DeathSaveStep | null> {
-  const found = await prisma.deathSaveProposal.findFirst({ where: { id, campaignId, characterId, expiresAt: { gte: new Date() } }, select: { step: true } });
+export async function takeProposal(tx: Prisma.TransactionClient, campaignId: string, characterId: string, id: string): Promise<DeathSaveStep | null> {
+  const open = { id, campaignId, characterId, expiresAt: { gte: new Date() } };
+  const found = await tx.deathSaveProposal.findFirst({ where: open, select: { step: true } });
   if (!found || !isStep(found.step)) return null;
-  const { count } = await prisma.deathSaveProposal.deleteMany({ where: { id } });
+  // One conditional delete: of two accepts of the same proposal, only the one that removes it applies it.
+  const { count } = await tx.deathSaveProposal.deleteMany({ where: open });
   return count === 1 ? found.step : null;
 }
 

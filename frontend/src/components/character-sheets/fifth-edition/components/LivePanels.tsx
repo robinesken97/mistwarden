@@ -39,7 +39,8 @@ export function HitPointPanel({ max, current, live, onClose }: { max: number; /*
     setProblem(null);
     const critical = kind === 'damage' && current === 0 && crit;
     live.hitPoints(kind, n, critical);
-    if (critical) clearLastDamageCrit();
+    // Any hit point change ends the crit's pre-set: the next hit is another one.
+    clearLastDamageCrit();
     setAmount('');
   };
   const setMax = () => {

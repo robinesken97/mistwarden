@@ -3,7 +3,7 @@
 // Manages campaign state and data
 // ============================================
 
-import { noteRoll } from '@/utils/critDamage';
+import { clearLastDamageCrit, noteRoll, watchCritEnd } from '@/utils/critDamage';
 import {
   createContext,
   useContext,
@@ -906,6 +906,7 @@ export function CampaignProvider({ children }: CampaignProviderProps) {
   useEffect(() => {
     const handleHpUpdated = (data: CharacterHpUpdatedBroadcast) => {
       useGameStore.getState().setCharacterHp(data.characterId, data.hp);
+      clearLastDamageCrit();
     };
 
     socketClient.onCharacterHpUpdated(handleHpUpdated);
@@ -918,7 +919,9 @@ export function CampaignProvider({ children }: CampaignProviderProps) {
   // heard here, where it is always mounted, not in the Dice panel, which may be closed.
   useEffect(() => {
     socketClient.onDiceRolled(noteRoll);
-    return () => { socketClient.off('dice.rolled', noteRoll); };
+    // A token's hit points changed or the turn moved on: the crit's pre-set ends.
+    const unsubscribe = watchCritEnd();
+    return () => { socketClient.off('dice.rolled', noteRoll); unsubscribe(); };
   }, []);
 
   /**
