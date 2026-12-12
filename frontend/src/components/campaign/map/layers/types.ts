@@ -20,6 +20,9 @@ export interface Viewport {
   gridType?: string;
   gridOffsetX?: number;
   gridOffsetY?: number;
+  /** The picture's size in map pixels where it is not stretched across the frame (utils/gridCalibration.ts). */
+  pictureWidth?: number | null;
+  pictureHeight?: number | null;
 }
 
 /** A map's size and grid as the client may hold it: the grid fields absent on older payloads. */
@@ -31,6 +34,8 @@ export interface MapGrid {
   gridType?: string;
   gridOffsetX?: number;
   gridOffsetY?: number;
+  pictureWidth?: number | null;
+  pictureHeight?: number | null;
 }
 
 /** The frame and grid that place a map's cells (utils/tokenCentre.ts), absent fields as squares from the corner. */
@@ -54,8 +59,17 @@ export function viewportFrame(viewport: ViewportGrid): GridFrame {
 }
 
 /** The grid fields of a map, to spread into a Viewport. */
-export function viewportGrid(map: MapGrid): Pick<Viewport, 'gridType' | 'gridOffsetX' | 'gridOffsetY'> {
-  return { gridType: map.gridType ?? 'square', gridOffsetX: map.gridOffsetX ?? 0, gridOffsetY: map.gridOffsetY ?? 0 };
+export function viewportGrid(map: MapGrid): Pick<Viewport, 'gridType' | 'gridOffsetX' | 'gridOffsetY' | 'pictureWidth' | 'pictureHeight'> {
+  return {
+    gridType: map.gridType ?? 'square', gridOffsetX: map.gridOffsetX ?? 0, gridOffsetY: map.gridOffsetY ?? 0,
+    pictureWidth: map.pictureWidth ?? null, pictureHeight: map.pictureHeight ?? null,
+  };
+}
+
+/** The picture's size in map pixels: its own where the map has one, else the whole frame. */
+export function pictureSizePx(viewport: Viewport): { w: number; h: number } {
+  const frame = mapSizePx(viewport);
+  return { w: viewport.pictureWidth ?? frame.w, h: viewport.pictureHeight ?? frame.h };
 }
 
 /** Map dimensions in pixels (world space). */

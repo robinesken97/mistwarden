@@ -2621,6 +2621,9 @@ paths:
                                 gridColor: { type: string }
                                 gridOpacity: { type: number }
                                 gridLineWidth: { type: integer, enum: [1, 2, 3] }
+                                gridLinesHidden: { type: boolean, description: "The picture has a grid of its own: the overlay is hidden for everyone." }
+                                pictureWidth: { type: number, nullable: true, description: "The picture's own size in map pixels from the frame's corner; null is stretched across the frame." }
+                                pictureHeight: { type: number, nullable: true }
                                 baseLayerUrl: { type: string }
                                 spiritLayerUrl: { type: string, nullable: true }
                                 nightImageUrl: { type: string, nullable: true, description: "The map's night picture, sent to every member. See Map." }
@@ -9506,6 +9509,9 @@ paths:
                         gridColor: { type: string }
                         gridOpacity: { type: number }
                         gridLineWidth: { type: integer, enum: [1, 2, 3] }
+                        gridLinesHidden: { type: boolean, description: "The picture has a grid of its own: the overlay is hidden for everyone." }
+                        pictureWidth: { type: number, nullable: true, description: "The picture's own size in map pixels from the frame's corner; null is stretched across the frame." }
+                        pictureHeight: { type: number, nullable: true }
                         lightingEnabled: { type: boolean }
                         fogEnabled: { type: boolean }
                         globalIllumination: { type: boolean }
@@ -9642,6 +9648,21 @@ paths:
                   maximum: 500
                   default: 0
                   description: Where the grid starts, in map pixels from the top edge.
+                pictureWidth:
+                  type: number
+                  nullable: true
+                  minimum: 1
+                  maximum: 250000
+                  description: The picture's own width in map pixels from the frame's corner, with `pictureHeight` (both or neither). Omitted or null stretches the picture across the frame.
+                pictureHeight:
+                  type: number
+                  nullable: true
+                  minimum: 1
+                  maximum: 250000
+                gridLinesHidden:
+                  type: boolean
+                  default: false
+                  description: The picture has a grid of its own; the drawn lines are hidden for everyone.
                 feetPerSquare:
                   type: integer
                   default: 5
@@ -9810,7 +9831,14 @@ paths:
         `alternating`, `gridType` `square`, `hexPointy` or `hexFlat`,
         `gridOffsetX` and `gridOffsetY` numbers from -500 to 500,
         `snapTokens` a boolean, `gridColor` a colour as `#rrggbb`,
-        `gridOpacity` a number from 0.1 to 1 and `gridLineWidth` 1, 2 or 3.
+        `gridOpacity` a number from 0.1 to 1, `gridLineWidth` 1, 2 or 3 and
+        `gridLinesHidden` a boolean (hides the drawn grid lines for everyone,
+        for a picture with a grid of its own). `pictureWidth` and
+        `pictureHeight`, the picture's own size in map pixels from the frame's
+        corner, are both numbers from 1 to 250,000 or both `null` (stretched
+        across the frame); one alone answers 400. A change of the grid or of
+        the picture's size carries the walls, lights, drawings, tokens, fog
+        and explored areas along with the picture.
         A `width`, `height`, `gridSize` or `feetPerSquare`
         equal to the stored value is accepted as it is, so a map stored
         larger than these limits, before they existed, still saves an edit
@@ -9825,15 +9853,16 @@ paths:
         A flag already on is left alone.
 
         A request carrying any of the four per-map flags or of the three
-        grid look fields (`gridColor`, `gridOpacity`, `gridLineWidth`)
-        broadcasts `map:settings:updated` with all seven, to every member for
+        grid look fields (`gridColor`, `gridOpacity`, `gridLineWidth`,
+        `gridLinesHidden`) broadcasts `map:settings:updated` with all eight, to every member for
         the map the campaign is showing and to the GM's connections for any
         other. A grid look change sends no `map.changed`: it changes how the
         grid is drawn, nothing a member is sent. When
         `lightingEnabled` or `globalIllumination` actually changes, since
         those two decide which tokens a player is sent, or anything the map is
         drawn from (`name`, `imageUrl`, `baseLayerUrl`, `width`, `height`,
-        `gridSize`, `gridType`, `gridOffsetX`, `gridOffsetY`, `feetPerSquare`,
+        `gridSize`, `gridType`, `gridOffsetX`, `gridOffsetY`, `pictureWidth`,
+        `pictureHeight`, `feetPerSquare`,
         `diagonalRule`, `spiritLayerUrl`, `nightImageUrl`, `snapTokens`), and
         the map is the one the campaign is showing, every member is also sent
         the map as they can now see it (`map.changed`); editing another map in
@@ -9953,6 +9982,20 @@ paths:
                   type: number
                   minimum: -500
                   maximum: 500
+                pictureWidth:
+                  type: number
+                  nullable: true
+                  minimum: 1
+                  maximum: 250000
+                  description: The picture's own width in map pixels from the frame's corner; with `pictureHeight`, both numbers or both null (stretched across the frame). A grid size alone rescales it, a new `imageUrl` without it sends the picture back to stretched.
+                pictureHeight:
+                  type: number
+                  nullable: true
+                  minimum: 1
+                  maximum: 250000
+                gridLinesHidden:
+                  type: boolean
+                  description: Hide the drawn grid lines for everyone, for a picture with a grid of its own.
                 feetPerSquare:
                   type: integer
                   minimum: 1
@@ -10086,7 +10129,7 @@ paths:
         one already built. The copy keeps the same picture and spirit layer
         picture (the same assets, not new files), the grid (type, size,
         offset, feet per square, diagonal rule, snapping) and its look
-        (`gridColor`, `gridOpacity`, `gridLineWidth`), `drawnBackground`, the
+        (`gridColor`, `gridOpacity`, `gridLineWidth`, `gridLinesHidden`), the picture's own size in the frame (`pictureWidth`, `pictureHeight`), `drawnBackground`, the
         four per-map flags, every wall and door with its state, every light,
         and every spell area. Unless sent as false it also takes the tokens,
         the fog (the revealed squares) and the drawings.
@@ -19060,6 +19103,14 @@ components:
           type: number
           default: 0
           description: Where the grid starts, in map pixels from the frame's top edge, -500 to 500.
+        pictureWidth:
+          type: number
+          nullable: true
+          description: The picture's own width in map pixels from the frame's corner, laid there by Align on map; null (the default) stretches the picture across the frame.
+        pictureHeight:
+          type: number
+          nullable: true
+          description: The picture's own height in map pixels, with `pictureWidth`.
         feetPerSquare:
           type: integer
           default: 5
@@ -19089,6 +19140,10 @@ components:
           enum: [1, 2, 3]
           default: 2
           description: The grid's line width on screen, in pixels whatever the zoom; 1 thin, 2 medium, 3 thick. The three defaults are the look every map had before it could be set.
+        gridLinesHidden:
+          type: boolean
+          default: false
+          description: The picture has a grid of its own, so the drawn lines are hidden for everyone. Snapping, measuring and fog squares keep using the grid.
         tokens:
           type: array
           items:

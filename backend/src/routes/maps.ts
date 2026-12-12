@@ -25,6 +25,7 @@ import { inBackgroundAfter } from '../utils/backgroundWork';
 import { canReadAssetById, canReferenceAsset, isMapPicture, isTokenPicture, canControlToken, canHoldTokens, playersAmong, canMoveTokensNow, canReadMap, PAUSED_MOVE_REFUSAL } from '../services/permissions';
 import { WallSegmentSchema, WallSegmentsArraySchema, FogOperationSchema, LightSourceSchema, LightSourcesArraySchema, LightSourceUpdateSchema, DUPLICATE_WALL_ID_MESSAGE, DUPLICATE_LIGHT_ID_MESSAGE, MAX_WALL_SEGMENTS, MAX_LIGHT_SOURCES, TOO_MANY_WALLS_MESSAGE, TOO_MANY_LIGHTS_MESSAGE } from '../validators/walls';
 import { validateTokenShapes, TokenMetadataSchema, MoveTokensSchema, TOKEN_TYPES, TOKEN_DISPOSITIONS, TOKEN_DISPLAY_MODES, TOKEN_IMAGE_NOT_A_TOKEN_PICTURE_MESSAGE, WHOLE_SQUARES_MESSAGE } from '../validators/tokens';
+import { remapFog } from '../utils/remapFog';
 import { withMapsLocked, clampTokenPosition, regridTokens, roundTokenPosition, mayPlaceFreely, isWholeCell, snapTokenPositions, tokensSnap } from '../utils/mapTokens';
 import { moveCoupled, untangleMounts, uncouple, mountRefusal, mount } from '../utils/mounts';
 import type { WallSegment, FogState, LightSource, SkippedWall, WallsAdded } from '../types/walls';
@@ -61,10 +62,10 @@ import { resetExploration } from '../websocket/handlers/exploration';
 import { gmActionLimiter } from '../middleware/gmActionLimiter';
 import { Prisma, type Character, type Map as MapRow } from '@prisma/client';
 import { cellOnMap, isHexGrid } from '../utils/tokenCentre';
-import { loadFogState, applyWsFogOperation, broadcastFogState, type Token, broadcastMapData, resendSightAfterChange, fogFits, FogTooLargeError } from '../websocket/shared';
+import { loadFogState, applyWsFogOperation, broadcastFogState, broadcastExplorationState, revealedCellIndices, type Token, broadcastMapData, resendSightAfterChange, fogFits, FogTooLargeError } from '../websocket/shared';
 import { FolderOrderSchema, FolderPlaceSchema } from '../validators/folders';
 import { inFolderOrder, mapSiblings, orderedFolders, placement, type FolderPlace } from '../utils/folders';
-import { MapSideSchema, GridSizeSchema, GridTypeSchema, GridOffsetSchema, GRID_FRAME_SELECT, FeetPerSquareSchema, DrawnBackgroundSchema, DuplicateMapSchema, GridColorSchema, GridOpacitySchema, GridLineWidthSchema, MAP_LIMITS, MAP_NAME_TOO_LONG_MESSAGE, MAP_IMAGE_NOT_A_MAP_PICTURE_MESSAGE, SPIRIT_LAYER_NOT_A_MAP_PICTURE_MESSAGE, NIGHT_PICTURE_NOT_A_MAP_PICTURE_MESSAGE, dimensionProblem, wallOutsideMap, lightOutsideMap, geometryRegion, WALL_OUTSIDE_MAP_MESSAGE, LIGHT_OUTSIDE_MAP_MESSAGE, GEOMETRY_MARGIN_SQUARES, tooManyTokensMessage, MAX_PINNED_SCENES } from '../validators/maps';
+import { MapSideSchema, pictureSizeProblem, GridSizeSchema, GridTypeSchema, GridOffsetSchema, GRID_FRAME_SELECT, FeetPerSquareSchema, DrawnBackgroundSchema, DuplicateMapSchema, GridColorSchema, GridOpacitySchema, GridLineWidthSchema, MAP_LIMITS, MAP_NAME_TOO_LONG_MESSAGE, MAP_IMAGE_NOT_A_MAP_PICTURE_MESSAGE, SPIRIT_LAYER_NOT_A_MAP_PICTURE_MESSAGE, NIGHT_PICTURE_NOT_A_MAP_PICTURE_MESSAGE, dimensionProblem, wallOutsideMap, lightOutsideMap, geometryRegion, WALL_OUTSIDE_MAP_MESSAGE, LIGHT_OUTSIDE_MAP_MESSAGE, GEOMETRY_MARGIN_SQUARES, tooManyTokensMessage, MAX_PINNED_SCENES } from '../validators/maps';
 
 /**
  * The largest UVTT file accepted. The picture travels as base64 text, about
@@ -370,7 +371,7 @@ async function resendInitiativeFor(campaignId: string, tokenId: string): Promise
 router.post('/', campaignGM, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { campaignId } = req.params;
-    const { name, imageUrl, width, height, gridSize, gridType, gridOffsetX, gridOffsetY, spiritLayerUrl, nightImageUrl, feetPerSquare, diagonalRule, drawnBackground, snapTokens, folder, position } = req.body;
+    const { name, imageUrl, width, height, gridSize, gridType, gridOffsetX, gridOffsetY, pictureWidth, pictureHeight, gridLinesHidden, spiritLayerUrl, nightImageUrl, feetPerSquare, diagonalRule, drawnBackground, snapTokens, folder, position } = req.body;
 
     // Validation
     if (!name || typeof name !== 'string' || name.trim().length === 0) {
@@ -404,7 +405,9 @@ router.post('/', campaignGM, async (req: AuthenticatedRequest, res: Response) =>
     // one sent that is not one of them is refused, not taken as squares.
     const gridProblem = (gridType === undefined ? null : dimensionProblem(GridTypeSchema, gridType))
       ?? (gridOffsetX === undefined ? null : dimensionProblem(GridOffsetSchema, gridOffsetX))
-      ?? (gridOffsetY === undefined ? null : dimensionProblem(GridOffsetSchema, gridOffsetY));
+      ?? (gridOffsetY === undefined ? null : dimensionProblem(GridOffsetSchema, gridOffsetY))
+      ?? pictureSizeProblem(pictureWidth, pictureHeight)
+      ?? (gridLinesHidden === undefined || typeof gridLinesHidden === 'boolean' ? null : 'gridLinesHidden must be a boolean');
     if (gridProblem) {
       return res.status(400).json({ error: 'Validation Error', message: gridProblem });
     }
@@ -487,6 +490,9 @@ router.post('/', campaignGM, async (req: AuthenticatedRequest, res: Response) =>
         gridType: gridType ?? 'square',
         gridOffsetX: gridOffsetX ?? 0,
         gridOffsetY: gridOffsetY ?? 0,
+        pictureWidth: pictureWidth ?? null,
+        pictureHeight: pictureHeight ?? null,
+        gridLinesHidden: gridLinesHidden === true,
         feetPerSquare: mapFeetPerSquare,
         diagonalRule: mapDiagonalRule,
         // A hex map always snaps.
@@ -1125,7 +1131,7 @@ router.get('/:id', campaignMember, async (req: AuthenticatedRequest, res: Respon
  * send, or missing one it now would.
  */
 export const MAP_FIELDS_THAT_RESEND_THE_MAP = [
-  'name', 'imageUrl', 'baseLayerUrl', 'width', 'height', 'gridSize', 'gridType', 'gridOffsetX', 'gridOffsetY', 'feetPerSquare', 'diagonalRule', 'spiritLayerUrl', 'nightImageUrl',
+  'name', 'imageUrl', 'baseLayerUrl', 'width', 'height', 'gridSize', 'gridType', 'gridOffsetX', 'gridOffsetY', 'pictureWidth', 'pictureHeight', 'feetPerSquare', 'diagonalRule', 'spiritLayerUrl', 'nightImageUrl',
   'lightingEnabled', 'globalIllumination', 'snapTokens',
 ] as const satisfies readonly (keyof MapRow)[];
 
@@ -1141,6 +1147,7 @@ export const MAP_FIELDS_THAT_DO_NOT_RESEND_THE_MAP = {
   gridColor: 'reaches every reader in map:settings:updated, and only changes how the grid is drawn',
   gridOpacity: 'reaches every reader in map:settings:updated, and only changes how the grid is drawn',
   gridLineWidth: 'reaches every reader in map:settings:updated, and only changes how the grid is drawn',
+  gridLinesHidden: 'reaches every reader in map:settings:updated, and only changes whether the grid is drawn',
   isTemplate: 'set when the map is made, and never changed',
 } as const satisfies Partial<Record<keyof MapRow, string>>;
 
@@ -1158,6 +1165,7 @@ function mapSettingsSent(map: MapRow) {
     gridColor: map.gridColor,
     gridOpacity: map.gridOpacity,
     gridLineWidth: map.gridLineWidth,
+    gridLinesHidden: map.gridLinesHidden,
   };
 }
 
@@ -1180,7 +1188,7 @@ const MAP_EDIT_LOCKED_READ = {
 router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { campaignId, id } = req.params;
-    const { name, width, height, gridSize, gridType, gridOffsetX, gridOffsetY, imageUrl, spiritLayerUrl, nightImageUrl, feetPerSquare, diagonalRule, lightingEnabled, fogEnabled, globalIllumination, explorationEnabled, snapTokens, gridColor, gridOpacity, gridLineWidth, folder, position, pinned } = req.body;
+    const { name, width, height, gridSize, gridType, gridOffsetX, gridOffsetY, pictureWidth, pictureHeight, imageUrl, spiritLayerUrl, nightImageUrl, feetPerSquare, diagonalRule, lightingEnabled, fogEnabled, globalIllumination, explorationEnabled, snapTokens, gridColor, gridOpacity, gridLineWidth, gridLinesHidden, folder, position, pinned } = req.body;
 
     // Fetch the map to verify it exists and belongs to campaign
     const existingMap = await prisma.map.findUnique({
@@ -1255,6 +1263,20 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
       updateData[field] = value as number;
     }
 
+    // The picture's own size in the frame, both sides or both null (stretched).
+    const pictureProblem = pictureSizeProblem(pictureWidth, pictureHeight);
+    if (pictureProblem) return res.status(400).json({ error: 'Validation Error', message: pictureProblem });
+    if (pictureWidth !== undefined) {
+      updateData.pictureWidth = pictureWidth;
+      updateData.pictureHeight = pictureHeight;
+    }
+    if (gridLinesHidden !== undefined) {
+      if (typeof gridLinesHidden !== 'boolean') {
+        return res.status(400).json({ error: 'Validation Error', message: 'gridLinesHidden must be a boolean' });
+      }
+      updateData.gridLinesHidden = gridLinesHidden;
+    }
+
     if (diagonalRule !== undefined) {
       if (diagonalRule !== 'flat' && diagonalRule !== 'alternating') {
         return res.status(400).json({
@@ -1289,6 +1311,11 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
       }
       updateData.imageUrl = normalizedImageUrl;
       updateData.baseLayerUrl = normalizedImageUrl; // Keep both in sync
+      // A size laid for the old picture is not the new one's: stretched again unless sent.
+      if (normalizedImageUrl !== existingMap.imageUrl && pictureWidth === undefined) {
+        updateData.pictureWidth = null;
+        updateData.pictureHeight = null;
+      }
     }
 
     if (spiritLayerUrl !== undefined) {
@@ -1418,14 +1445,32 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
     // and a form sending back the old grid size left them doubled. `before`
     // is that row, for what this edit changed; existingMap stays the check
     // of what was sent.
+    // What the lock moved of the fog and of each player's explored ground, to tell the table once it is saved.
+    const fogMoved: { fog: boolean; explored: Array<{ userId: string; cells: number[] }> } = { fog: false, explored: [] };
     const { updatedMap, before, moved } = await withMapsLocked([id], async (tx) => {
+      fogMoved.fog = false;
+      fogMoved.explored = [];
       const current = await tx.map.findUniqueOrThrow({ where: { id }, select: MAP_EDIT_LOCKED_READ });
       Object.assign(updateData, await placement(existingMap, place.data, (to) => mapSiblings(tx, existingMap, to)));
       if (pinned !== undefined) updateData.pinnedAt = await pinnedAtAfter(tx, campaignId, id, pinned);
       const size = (field: 'width' | 'height' | 'gridSize') =>
         typeof updateData[field] === 'number' ? (updateData[field] as number) : current[field];
-      const kx = (size('width') * size('gridSize')) / (current.width * current.gridSize);
-      const ky = (size('height') * size('gridSize')) / (current.height * current.gridSize);
+      // The picture's size in map pixels: its own where the map has one, else
+      // the whole frame. Walls, lights, drawings, tokens and fog stay on the
+      // picture, so they move by what the picture's size changes by. A grid
+      // size alone rescales the picture a map holds at its own size with it,
+      // as it rescales the frame.
+      if (updateData.pictureWidth === undefined && current.pictureWidth !== null && current.pictureHeight !== null && updateData.gridSize !== undefined) {
+        const k = size('gridSize') / current.gridSize;
+        updateData.pictureWidth = current.pictureWidth * k;
+        updateData.pictureHeight = current.pictureHeight * k;
+      }
+      const pictureAfter = (own: 'pictureWidth' | 'pictureHeight', frame: number) =>
+        (updateData[own] === undefined ? current[own] : (updateData[own] as number | null)) ?? frame;
+      const kx = pictureAfter('pictureWidth', size('width') * size('gridSize')) / (current.pictureWidth ?? current.width * current.gridSize);
+      const ky = pictureAfter('pictureHeight', size('height') * size('gridSize')) / (current.pictureHeight ?? current.height * current.gridSize);
+      const pictureChanged = (updateData.pictureWidth !== undefined && updateData.pictureWidth !== current.pictureWidth)
+        || (updateData.pictureHeight !== undefined && updateData.pictureHeight !== current.pictureHeight);
       // A position names a cell of the grid, so an edit of the grid's type,
       // size or offset moves every token to the cell nearest where it stood
       // on the picture (regridTokens), here under the lock. A change of the
@@ -1443,15 +1488,37 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
       if (isHexGrid(grid)) updateData.snapTokens = true;
       const snap = tokensSnap({ gridType: grid.gridType, snapTokens: typeof updateData.snapTokens === 'boolean' ? updateData.snapTokens : current.snapTokens });
       const changed = (keys: readonly (keyof typeof grid)[]) => keys.some((k) => grid[k] !== current[k]);
-      const gridChanged = changed(['gridSize', 'gridType', 'gridOffsetX', 'gridOffsetY']);
+      const gridChanged = changed(['gridSize', 'gridType', 'gridOffsetX', 'gridOffsetY']) || pictureChanged;
       const snapTurnedOn = snap && !tokensSnap(current);
       if (gridChanged || snapTurnedOn || (isHexGrid(grid) && changed(['width', 'height']))) {
         const { tokens: stored } = await tx.map.findUniqueOrThrow({ where: { id }, select: { tokens: true } });
         let tokens = gridChanged
-          ? regridTokens(readTokens(stored), current, grid, snap)
+          ? regridTokens(readTokens(stored), current, grid, snap, { kx, ky })
           : readTokens(stored).map((t) => ({ ...t, position: clampTokenPosition(t.position, t.size, grid) }));
         if (snapTurnedOn && !isHexGrid(grid)) tokens = snapTokenPositions(tokens, grid);
         updateData.tokens = toJson(tokens);
+      }
+      // Fog and each player's explored ground are one flag per square: where
+      // a change moves the squares over the picture, each new square takes the
+      // flag of the old one under it (utils/remapFog.ts).
+      if (gridChanged || kx !== 1 || ky !== 1 || changed(['width', 'height'])) {
+        const { fogData } = await tx.map.findUniqueOrThrow({ where: { id }, select: { fogData: true } });
+        if (fogFits(grid)) {
+          const remapped = fogData === null ? null : remapFog(fogData, current, grid, kx, ky);
+          if (remapped) updateData.fogData = toJson(remapped);
+          fogMoved.fog = true;
+          const explored = await tx.mapExploration.findMany({ where: { mapId: id }, select: { id: true, userId: true, explored: true } });
+          for (const row of explored) {
+            const next = remapFog(row.explored, current, grid, kx, ky);
+            if (next) {
+              await tx.mapExploration.update({ where: { id: row.id }, data: { explored: toJson(next) } });
+              fogMoved.explored.push({ userId: row.userId, cells: revealedCellIndices(next) });
+            } else {
+              await tx.mapExploration.delete({ where: { id: row.id } });
+              fogMoved.explored.push({ userId: row.userId, cells: [] });
+            }
+          }
+        }
       }
       if (kx === 1 && ky === 1) {
         return { updatedMap: await tx.map.update({ where: { id }, data: updateData }), before: current, moved: null };
@@ -1487,7 +1554,7 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
 
     // Any per-map flag or grid look change reaches every connected client at
     // once, as one event carrying all of them, so a client never holds a stale one.
-    const settingsSent = ['lightingEnabled', 'fogEnabled', 'globalIllumination', 'explorationEnabled', 'gridColor', 'gridOpacity', 'gridLineWidth'] as const;
+    const settingsSent = ['lightingEnabled', 'fogEnabled', 'globalIllumination', 'explorationEnabled', 'gridColor', 'gridOpacity', 'gridLineWidth', 'gridLinesHidden'] as const;
     if (settingsSent.some((key) => updateData[key] !== undefined)) {
       try {
         await tellMapReaders(campaignId, id, 'map:settings:updated', mapSettingsSent(updatedMap));
@@ -1509,6 +1576,18 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
       // Only for the map the table is on. A map being edited in the library is
       // nobody's canvas, and map.changed would put every client onto it.
       await resendIfCurrent(campaignId, updatedMap);
+    }
+
+    // Fog and explored ground that followed the picture: a page holds the grid of squares it was sent, which no longer fits.
+    if (fogMoved.fog && updatedMap.fogEnabled) {
+      try {
+        await broadcastFogState(getSocketInstance(), campaignId, id, loadFogState(updatedMap, updatedMap.fogData as FogState | null));
+      } catch { /* non-fatal */ }
+    }
+    for (const { userId, cells } of fogMoved.explored) {
+      try {
+        await broadcastExplorationState(getSocketInstance(), campaignId, id, userId, cells);
+      } catch { /* non-fatal */ }
     }
 
     return res.status(200).json({ map: updatedMap });
@@ -1702,6 +1781,9 @@ const copyMapRoute = (kind: CopyKind) => async (req: AuthenticatedRequest, res: 
           gridType: source.gridType,
           gridOffsetX: source.gridOffsetX,
           gridOffsetY: source.gridOffsetY,
+          pictureWidth: source.pictureWidth,
+          pictureHeight: source.pictureHeight,
+          gridLinesHidden: source.gridLinesHidden,
           feetPerSquare: source.feetPerSquare,
           diagonalRule: source.diagonalRule,
           snapTokens: source.snapTokens,

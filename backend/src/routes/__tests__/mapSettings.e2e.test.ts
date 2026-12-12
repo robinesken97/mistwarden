@@ -30,7 +30,7 @@ import { toJson } from '../../utils/prisma-json';
 jest.setTimeout(20000);
 
 /** The grid look every map starts with, which map:settings:updated carries too. */
-const DEFAULT_LOOK = { gridColor: '#000000', gridOpacity: 0.4, gridLineWidth: 2 };
+const DEFAULT_LOOK = { gridColor: '#000000', gridOpacity: 0.4, gridLineWidth: 2, gridLinesHidden: false };
 
 const app = createTestApp();
 let server: WsTestServer;
@@ -183,12 +183,13 @@ describe("the grid's look", () => {
     ['gridColor', 'white'], ['gridColor', '#fff'], ['gridColor', 7],
     ['gridOpacity', 0.05], ['gridOpacity', 1.5], ['gridOpacity', '0.5'],
     ['gridLineWidth', 0], ['gridLineWidth', 4], ['gridLineWidth', 1.5],
+    ['gridLinesHidden', 'yes'], ['gridLinesHidden', 1],
   ])('refuses a %s of %p, changing nothing', async (field, value) => {
     const map = await createMap();
     const res = await agent.put(`/api/campaigns/${campaignId}/maps/${map.id}`).send({ [field]: value });
     expect(res.status).toBe(400);
     expect(res.body.message).toContain(field);
-    expect(await prisma.map.findUniqueOrThrow({ where: { id: map.id }, select: { gridColor: true, gridOpacity: true, gridLineWidth: true } })).toEqual(DEFAULT_LOOK);
+    expect(await prisma.map.findUniqueOrThrow({ where: { id: map.id }, select: { gridColor: true, gridOpacity: true, gridLineWidth: true, gridLinesHidden: true } })).toEqual(DEFAULT_LOOK);
   });
 
   it('is stored and sent to every client with the flags, without sending the map again', async () => {
@@ -196,19 +197,19 @@ describe("the grid's look", () => {
     const client = await server.connectAndAuth(await server.loginAs(playerId), campaignId);
     const seen = waitForEvent(client, 'map:settings:updated');
     const quiet = expectNoEvent(client, 'map.changed', 500);
-    const res = await agent.put(`/api/campaigns/${campaignId}/maps/${map.id}`).send({ gridColor: '#FFFFFF', gridOpacity: 0.1, gridLineWidth: 3 });
+    const res = await agent.put(`/api/campaigns/${campaignId}/maps/${map.id}`).send({ gridColor: '#FFFFFF', gridOpacity: 0.1, gridLineWidth: 3, gridLinesHidden: true });
     expect(res.status).toBe(200);
-    expect(res.body.map).toMatchObject({ gridColor: '#FFFFFF', gridOpacity: 0.1, gridLineWidth: 3 });
+    expect(res.body.map).toMatchObject({ gridColor: '#FFFFFF', gridOpacity: 0.1, gridLineWidth: 3, gridLinesHidden: true });
     expect(await seen).toEqual({
       mapId: map.id, lightingEnabled: false, fogEnabled: false, globalIllumination: false, explorationEnabled: false,
-      gridColor: '#FFFFFF', gridOpacity: 0.1, gridLineWidth: 3,
+      gridColor: '#FFFFFF', gridOpacity: 0.1, gridLineWidth: 3, gridLinesHidden: true,
     });
     await quiet;
     // A player reads it with the map.
     const player = request.agent(app);
     const playerUser = await prisma.user.findUniqueOrThrow({ where: { id: playerId }, select: { email: true } });
     expect((await player.post('/api/auth/login').send({ email: playerUser.email, password: TEST_PASSWORD })).status).toBe(200);
-    expect((await player.get(`/api/campaigns/${campaignId}/maps/${map.id}`)).body.map).toMatchObject({ gridColor: '#FFFFFF', gridOpacity: 0.1, gridLineWidth: 3 });
+    expect((await player.get(`/api/campaigns/${campaignId}/maps/${map.id}`)).body.map).toMatchObject({ gridColor: '#FFFFFF', gridOpacity: 0.1, gridLineWidth: 3, gridLinesHidden: true });
     client.disconnect();
   });
 });
@@ -293,5 +294,29 @@ describe('a change that alters what players can see', () => {
     await flags;
     await quiet;
     client.disconnect();
+  });
+});
+
+// Mistwarden, 2026-12-12: a calibrated grid carries the fog along, and the table is told.
+describe('a grid calibrated on the picture while a player is at the table', () => {
+  it('sends the map, then the fog on the new grid, the player getting what is revealed there', async () => {
+    const map = await createMap();
+    // The left 3 of 10 columns revealed.
+    await prisma.map.update({
+      where: { id: map.id },
+      data: { fogEnabled: true, fogData: { fogCols: 10, fogRows: 10, cellPx: 50, revealed: Array.from({ length: 100 }, (_, i) => i % 10 < 3) } },
+    });
+    const playerClient = await server.connectAndAuth(await server.loginAs(playerId), campaignId);
+    const changed = waitForEvent<{ mapData: { width: number; gridSize: number; pictureWidth: number | null } }>(playerClient, 'map.changed');
+    const cells = waitForEvent<{ mapId: string; revealedCells: number[] }>(playerClient, 'fog:cells');
+    // The picture lies at twice its size over 5 cells of 100 px each way, so the left 3 of 10 become the left 3 of 5.
+    const res = await agent.put(`/api/campaigns/${campaignId}/maps/${map.id}`).send({ width: 5, height: 5, gridSize: 100, pictureWidth: 1000, pictureHeight: 1000 });
+    expect(res.status).toBe(200);
+    expect(await changed).toMatchObject({ mapData: { width: 5, gridSize: 100, pictureWidth: 1000 } });
+    const seen = await cells;
+    expect(seen.mapId).toBe(map.id);
+    // The old reach (150 of 500 px) is 300 px on the new frame: the centres 50, 150 and 250 of each row are under it, 350 and 450 are not.
+    expect(seen.revealedCells.sort((a, b) => a - b)).toEqual(Array.from({ length: 15 }, (_, i) => (i % 3) + Math.floor(i / 3) * 5));
+    playerClient.disconnect();
   });
 });

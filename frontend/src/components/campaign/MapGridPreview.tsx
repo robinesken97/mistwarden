@@ -26,6 +26,8 @@ export default function MapGridPreview({
   gridType = 'square',
   gridOffsetX = 0,
   gridOffsetY = 0,
+  pictureWidth = null,
+  pictureHeight = null,
 }: {
   imageUrl: string | null;
   width: number;
@@ -36,6 +38,9 @@ export default function MapGridPreview({
   gridType?: string;
   gridOffsetX?: number;
   gridOffsetY?: number;
+  /** The picture's size in map pixels where it is not stretched across the frame (utils/gridCalibration.ts). */
+  pictureWidth?: number | null;
+  pictureHeight?: number | null;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const dpr = effectiveDpr(window.devicePixelRatio, PREVIEW_PX, PREVIEW_PX);
@@ -90,7 +95,7 @@ export default function MapGridPreview({
       cx.fillRect(0, 0, PREVIEW_PX, PREVIEW_PX);
 
       // Map image
-      cx.drawImage(img, offsetX, offsetY, drawW, drawH);
+      cx.drawImage(img, offsetX, offsetY, (pictureWidth ?? mapPixelW) * scale, (pictureHeight ?? mapPixelH) * scale);
 
       // The grid the map draws, in map pixels scaled onto the preview and
       // kept within the map's bounds, so lines don't bleed outside
@@ -107,7 +112,7 @@ export default function MapGridPreview({
     };
     // A 280-pixel preview needs no more than the first level of a large picture.
     img.src = pictureAddress(imageUrl, FIRST_LEVEL);
-  }, [imageUrl, width, height, gridSize, zoom, dpr, gridType, gridOffsetX, gridOffsetY]);
+  }, [imageUrl, width, height, gridSize, zoom, dpr, gridType, gridOffsetX, gridOffsetY, pictureWidth, pictureHeight]);
 
   return (
     <canvas
