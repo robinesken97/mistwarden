@@ -62,11 +62,17 @@ describe('Armor Class of magic armor and shields', () => {
     expect(b.terms).toEqual([{ label: '+2 Chain Mail', amount: 17 }]);
   });
 
-  it('counts only worn armor, attuned where it asks; a row without armor data is no armor', () => {
+  it('counts only worn armor, attuned where it asks', () => {
     expect(ac([{ name: '+1 Chain Mail', armor: chain }]).total).toBe(12);
     expect(ac([worn('+1 Chain Mail', { armor: chain, requiresAttunement: true })]).total).toBe(12);
     expect(ac([worn('+1 Chain Mail', { armor: chain, requiresAttunement: true, attuned: true })]).total).toBe(17);
-    expect(ac([worn('+1 Chain Mail')]).total).toBe(12);
+  });
+
+  it('a row without armor data is the SRD armor its name gives, its "+N" still a term', () => {
+    expect(ac([worn('+1 Chain Mail')]).terms).toEqual([{ label: '+1 Chain Mail', amount: 16 }, { label: '+1 Chain Mail (magic)', amount: 1 }]);
+    expect(ac([worn('+1 Shield')]).total).toBe(10 + 2 + 2 + 1);
+    expect(ac([worn('Chain mail')]).total).toBe(16);
+    expect(ac([worn('+1 Cloak of Shadows')]).total).toBe(12);
   });
 
   it("a library armor's bonus comes along as the armor's bonus", () => {

@@ -1182,7 +1182,8 @@ interface WornArmor {
 
 /** What an inventory row gives as armor, or null for a row without usable `armor` data. */
 function armorOfRow(row: Record<string, unknown>): WornArmor | null {
-  const armor = recOf(row.armor);
+  // No armor data: the SRD armor its name gives, a "+N" aside ("+1 Chain Mail"), as characterBuilder and equipProficiency read it.
+  const armor = recOf(row.armor ?? (typeof row.name === 'string' ? srdArmorByName(row.name.trim().replace(/^\+[1-3]\s+/, '').replace(/,?\s+\+[1-3]$/, '')) : undefined));
   if (!ARMOR_KINDS.includes(armor.kind as ArmorKind) || typeof armor.base !== 'number' || !Number.isFinite(armor.base)) return null;
   const bonus = typeof armor.bonus === 'number' && Number.isFinite(armor.bonus) ? armor.bonus : 0;
   const strengthReq = typeof armor.strengthReq === 'number' && armor.strengthReq > 0 ? armor.strengthReq : null;
@@ -1280,7 +1281,8 @@ function levelIn(data: unknown, className: string): number {
  * A worn armor's or shield's magic bonus is its `armor.bonus` (set by hand
  * or from its library item); without one, and without an `acBonus` on the
  * row, a "+N" in its name ("+1 Chain Mail") is a term of its own. A row
- * with no `armor` data is no armor here, whatever its name.
+ * with no `armor` data is the SRD armor its name gives (srdArmorByName, the
+ * "+N" aside), else no armor.
  *
  * Unarmored Defense is data in the SRD mapping table (effects/srdFeatures.class.ts),
  * applied while the sheet has the class. `mods` defaults to the sheet's own
