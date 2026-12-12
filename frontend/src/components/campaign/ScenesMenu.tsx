@@ -156,7 +156,8 @@ export default function ScenesMenu({ label, items, buttonClassName, children, ti
                     if (item.children) {
                       const top = e.currentTarget.getBoundingClientRect().top - 36;
                       setSub(opened ? null : { item, top });
-                    } else run(item.run);
+                    } else if (item.keepsOpen) item.run();
+                    else run(item.run);
                   }}
                   onKeyDown={(e) => {
                     if (item.children && e.key === 'ArrowRight') { e.preventDefault(); e.currentTarget.click(); }

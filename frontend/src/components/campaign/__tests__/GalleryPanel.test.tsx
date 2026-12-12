@@ -48,39 +48,63 @@ beforeEach(() => {
   role = 'GM';
 });
 
+/** The picture's one status pill: Hidden, Everyone or "2 players"; it opens the choice of who sees it. */
+const openChoice = (name: string, status: string) => fireEvent.click(screen.getByRole('button', { name: `Who sees ${name}, ${status}` }));
+
 describe('GalleryPanel for the GM', () => {
   it('files pictures under their folder and shows one to a chosen player', async () => {
     vi.mocked(api.listGallery).mockResolvedValue({ pictures: [picture()] });
     render(<GalleryPanel />);
     expect(await screen.findByText('Act 1')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Ada' }));
+    openChoice('The crypt', 'Hidden');
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Ada' }));
     await waitFor(() => expect(api.updateGalleryPicture).toHaveBeenCalledWith('c1', 'g1', { shownToAll: false, shownTo: ['p1'] }));
   });
 
-  it('says plainly who sees a picture now: hidden, everyone or some players', async () => {
+  it('says who sees a picture in one pill: Hidden, Everyone or a count of players', async () => {
     vi.mocked(api.listGallery).mockResolvedValue({ pictures: [
       picture({ id: 'g1', name: 'Hidden one' }),
       picture({ id: 'g2', name: 'For all', shownToAll: true }),
       picture({ id: 'g3', name: 'For one', shownTo: ['p1'] }),
+      picture({ id: 'g4', name: 'For two', shownTo: ['p1', 'p2'] }),
     ] });
     render(<GalleryPanel />);
-    expect(await screen.findByText('Hidden from players')).toBeInTheDocument();
-    expect(screen.getByText('Shown to everyone')).toBeInTheDocument();
-    expect(screen.getByText('Shown to 1 player')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Who sees Hidden one, Hidden' })).toHaveTextContent('Hidden');
+    expect(screen.getByRole('button', { name: 'Who sees For all, Everyone' })).toHaveClass('bg-brand/15');
+    expect(screen.getByRole('button', { name: 'Who sees For one, 1 player' })).toHaveTextContent('1 player');
+    expect(screen.getByRole('button', { name: 'Who sees For two, 2 players' })).toHaveTextContent('2 players');
+    // No second row saying the same thing twice, no row of player pills.
+    expect(screen.queryByText('Show to')).toBeNull();
+    expect(screen.queryByText(/Hidden from players|Shown to/)).toBeNull();
+    expect(screen.getByText('Ada, Bo')).toBeInTheDocument();
+  });
+
+  it('keeps Edit, Move and Remove in one menu', async () => {
+    vi.mocked(api.listGallery).mockResolvedValue({ pictures: [picture()] });
+    render(<GalleryPanel />);
+    await screen.findByText('Act 1');
+    expect(screen.queryByRole('button', { name: 'Rename The crypt' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'More for The crypt' }));
+    expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Rename', 'Move to folder', 'Remove']);
   });
 
   it('takes a player out of everyone when Everyone is on', async () => {
     vi.mocked(api.listGallery).mockResolvedValue({ pictures: [picture({ shownToAll: true })] });
     render(<GalleryPanel />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Bo' }));
+    await screen.findByText('Act 1');
+    openChoice('The crypt', 'Everyone');
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Bo' }));
     await waitFor(() => expect(api.updateGalleryPicture).toHaveBeenCalledWith('c1', 'g1', { shownToAll: false, shownTo: ['p1'] }));
   });
 
-  it('turns Everyone on and clears the chosen players', async () => {
+  it('turns Everyone on and clears the chosen players, the menu staying open for the next choice', async () => {
     vi.mocked(api.listGallery).mockResolvedValue({ pictures: [picture({ shownTo: ['p2'] })] });
     render(<GalleryPanel />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Everyone' }));
+    await screen.findByText('Act 1');
+    openChoice('The crypt', '1 player');
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Everyone' }));
     await waitFor(() => expect(api.updateGalleryPicture).toHaveBeenCalledWith('c1', 'g1', { shownToAll: true, shownTo: [] }));
+    expect(screen.getByRole('menu', { name: /Who sees The crypt/ })).toBeInTheDocument();
   });
 });
 
@@ -90,7 +114,7 @@ describe('GalleryPanel for a player', () => {
     vi.mocked(api.listGallery).mockResolvedValue({ pictures: [picture({ folder: undefined, shownTo: undefined, shownToAll: undefined })] });
     render(<GalleryPanel />);
     expect(await screen.findByText('The crypt')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Everyone' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Who sees/ })).toBeNull();
     expect(screen.queryByText('Add')).toBeNull();
   });
 });
