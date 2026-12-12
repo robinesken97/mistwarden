@@ -15,6 +15,7 @@ import type {
   ChatMessageEvent,
   ChatMessageAck,
   DiceRollAck,
+  GrantDieAck,
   DoneAck,
   ChatMessageBroadcast,
   ChatSystemBroadcast,
@@ -549,6 +550,15 @@ class SocketClient {
 
   onDiceRolledSecret(callback: EventCallback<DiceRolledSecretEvent>) {
     this.addListener('dice.rolled.secret', callback);
+  }
+
+  /**
+   * A 5E character's feature (`featureIndex` as the sheet lists its features)
+   * grants its die to `toCharacterId`, and wait for the answer: the die, and a
+   * warning where the recipient already held one from that feature and giver.
+   */
+  grantDie(data: { fromCharacterId: string; featureIndex: number; featureName: string; toCharacterId: string }): Promise<GrantDieAck> {
+    return this.askFor<GrantDieAck>('character.die.grant', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server');
   }
 
   /** Clear the dice history for everyone (the GM's), and wait for the answer. */

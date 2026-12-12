@@ -14,6 +14,16 @@
 import { z } from 'zod';
 import { sheetLongTextSchema } from './sheetText';
 import { FEATURE_RECHARGES, FEATURE_USES_MAX, FORETOLD_MAX, type FeatureRecharge } from '../../utils/featureEntries';
+import {
+  CREATURE_TYPES,
+  FEATURE_POOL_MAX,
+  GRANT_DIE_SIDES,
+  LEVEL_FORMULA_MAX_LEVEL,
+  REROLL_ROLL_KINDS,
+  RIDER_DICE_MAX,
+  RIDER_DIE_SIDES,
+  type RerollRollKind,
+} from '../../utils/rules/fifthEdition';
 
 /**
  * Accepts either shape.
@@ -45,6 +55,61 @@ export const featureUsesFields = {
 };
 export const notOverspent = [(uses: { used: number; max: number }) => uses.used <= uses.max, { message: 'More uses spent than the feature has' }] as const;
 
+const whole = (min: number, max: number) => z.number().int().min(min).max(max);
+const oneOf = (values: readonly number[], what: string) => z.number().refine((n) => values.includes(n), { message: `${what} must be one of ${values.join(', ')}` });
+
+/**
+ * A number that follows a class's levels (rules/fifthEdition.ts LevelFormula):
+ * a table of { level, value } rows in rising order of level, or level × times + plus.
+ */
+export const levelFormulaSchema = z.object({
+  class: z.string().trim().min(1).max(100),
+  times: whole(1, 100).optional(),
+  divideUp: whole(1, 100).optional(),
+  plus: whole(-100, 100).optional(),
+  fromLevel: whole(1, LEVEL_FORMULA_MAX_LEVEL).optional(),
+  steps: z
+    .array(z.object({ level: whole(1, LEVEL_FORMULA_MAX_LEVEL), value: whole(0, 1000) }))
+    .min(1)
+    .max(LEVEL_FORMULA_MAX_LEVEL)
+    .refine((rows) => rows.every((row, i) => i === 0 || row.level > rows[i - 1].level), { message: 'Steps must be in rising order of level' })
+    .optional(),
+});
+
+/** A pool spent in any amount: a typed maximum or a formula, what is spent, when it comes back. Spent past the maximum is allowed (the sheet warns). */
+const featurePoolSchema = z.object({
+  max: z.union([whole(0, FEATURE_POOL_MAX), levelFormulaSchema]),
+  used: whole(0, FEATURE_POOL_MAX),
+  recharge: z.enum(FEATURE_RECHARGES as [FeatureRecharge, ...FeatureRecharge[]]),
+});
+
+/** A die the feature grants: a typed size or one that follows a class level. */
+const featureGrantSchema = z.object({ die: z.union([oneOf(GRANT_DIE_SIDES, 'die'), levelFormulaSchema]) });
+
+const rollKinds = z.array(z.enum(REROLL_ROLL_KINDS as [RerollRollKind, ...RerollRollKind[]])).min(1).max(REROLL_ROLL_KINDS.length);
+
+/** A reroll rule: reroll dice at or below `atMost` once, or spend a use for an extra d20 (attack, check or save only). */
+const rerollRuleSchema = z
+  .object({
+    type: z.enum(['reroll', 'extraD20']),
+    on: rollKinds,
+    atMost: whole(1, 19).optional(),
+    weaponOnly: z.boolean().optional(),
+  })
+  .refine((r) => (r.type === 'reroll' ? r.atMost !== undefined : !r.on.includes('damage')), { message: 'A reroll needs atMost; an extra d20 is for attacks, checks and saves' });
+
+/** Damage a feature adds to a damage roll: dice, a flat bonus, or both. */
+const damageRiderSchema = z
+  .object({
+    dice: z.object({ count: z.union([whole(1, RIDER_DICE_MAX), levelFormulaSchema]), sides: oneOf(RIDER_DIE_SIDES, 'sides') }).optional(),
+    bonus: z.union([whole(1, 100), levelFormulaSchema]).optional(),
+    slot: z.object({ fromLevel: whole(1, 9), perLevel: whole(0, 10), maxDice: whole(1, RIDER_DICE_MAX) }).optional(),
+    versus: z.object({ types: z.array(z.enum(CREATURE_TYPES as [string, ...string[]])).min(1).max(CREATURE_TYPES.length), dice: whole(1, 10) }).optional(),
+    oncePer: z.literal('turn').optional(),
+  })
+  .refine((r) => r.dice !== undefined || r.bonus !== undefined, { message: 'A rider adds dice, a bonus, or both' })
+  .refine((r) => r.dice !== undefined || (r.slot === undefined && r.versus === undefined), { message: 'A rider with a slot or a creature type adds dice' });
+
 /**
  * A 5E feature, which may also count uses ticked off on the sheet and say when
  * they come back (Mistwarden, 2026-12-06). Fantasy d20 keeps the plain entry.
@@ -55,5 +120,10 @@ export const fifthEditionFeatureEntrySchema = z.union([
     uses: z.object(featureUsesFields).refine(...notOverspent).optional(),
     // A feature that foretells d20s after a long rest: how many (the sheet's `foretoldRolls` holds the results).
     foretold: z.object({ count: z.number().int().min(1).max(FORETOLD_MAX) }).optional(),
+    // The building blocks of rules/fifthEdition.ts (Mistwarden, 2026-12-12): each set by the owner, none by a migration.
+    pool: featurePoolSchema.optional(),
+    grant: featureGrantSchema.optional(),
+    reroll: rerollRuleSchema.optional(),
+    rider: damageRiderSchema.optional(),
   }),
 ]);

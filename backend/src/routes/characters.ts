@@ -4,6 +4,8 @@ import { authenticated } from '../middleware/compose';
 import { prisma } from '../config/database';
 import { ownerStillIn, mayReadCharacter } from '../utils/characterCampaign';
 import { removeForetold } from '../utils/foretold';
+import { takeGrantedDie } from '../utils/featureSpend';
+import { GRANT_DIE_SIDES } from '../utils/rules/fifthEdition';
 import { holdCharacter, addToMemberCharacters, removeFromMemberCharacters, removeFromEveryMemberCharacters } from '../utils/memberCharacters';
 import type { Prisma } from '@prisma/client';
 import { normalizeAssetUrl } from '../utils/asset-urls';
@@ -1212,6 +1214,51 @@ router.post('/:id/foretold/spend', authenticated, async (req: AuthenticatedReque
   } catch (error) {
     logger.error('Error spending a foretold roll', { err: error });
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to spend the foretold roll' });
+  }
+});
+
+/**
+ * POST /api/characters/:id/granted-dice/spend  { index, die, from, featureName }
+ * Spends one die granted to the character (rules/fifthEdition.ts GrantedDie) outside a table roll: by a sheet with no table,
+ * which rolls the die itself. Takes `grantedDice[index]` off the sheet under the row's lock when it is still that die;
+ * refuses one the sheet does not hold there (utils/featureSpend.ts).
+ * Authorization: the character's owner, or the GM of its campaign; not a spectator; a 5E sheet.
+ */
+router.post('/:id/granted-dice/spend', authenticated, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const userId = req.session.userId!;
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const { index, die, from, featureName } = body;
+    if (
+      typeof index !== 'number' || !Number.isInteger(index) || index < 0
+      || typeof die !== 'number' || !GRANT_DIE_SIDES.includes(die)
+      || typeof from !== 'string' || !from || typeof featureName !== 'string' || !featureName
+    ) {
+      return res.status(400).json({ error: 'Validation Error', message: `index (a whole number), die (${GRANT_DIE_SIDES.join(', ')}), from and featureName (text) are required` });
+    }
+    const character = await prisma.character.findUnique({ where: { id: req.params.id }, select: { userId: true, campaignId: true, gameSystem: true } });
+    const membership = character?.campaignId
+      ? await prisma.campaignMembership.findUnique({ where: { userId_campaignId: { userId, campaignId: character.campaignId } } })
+      : null;
+    const mine = character?.userId === userId;
+    const gmOf = membership?.role === 'GM' && !!character?.campaignId && (await ownerStillIn(character.userId, character.campaignId));
+    // Anyone else is answered as if it were not there.
+    if (!character || (!mine && !gmOf) || membership?.role === 'SPECTATOR') {
+      return res.status(404).json({ error: 'Not Found', message: 'Character not found' });
+    }
+    if (character.gameSystem !== 'FIFTH_EDITION') {
+      return res.status(400).json({ error: 'Validation Error', message: 'Granted dice are for 5E characters only' });
+    }
+    const taken = await prisma.$transaction((tx) => takeGrantedDie(tx, req.params.id, index, { die, from, featureName }));
+    if (!taken.ok) return res.status(taken.status).json({ error: taken.status === 404 ? 'Not Found' : 'Validation Error', message: taken.error });
+    const updated = taken.character;
+    if (updated.campaignId && (await ownerStillIn(updated.userId, updated.campaignId))) {
+      await emitCharacterUpdated(updated.campaignId, updated, { characterId: updated.id, userId, tokensChanged: false });
+    }
+    return res.status(200).json({ character: characterForReader(updated, membership?.role === 'GM', userId) });
+  } catch (error) {
+    logger.error('Error spending a granted die', { err: error });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to spend the granted die' });
   }
 });
 
