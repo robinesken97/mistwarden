@@ -265,6 +265,11 @@ export const SOCKET_CEILINGS = {
     windows: [{ limit: 50, windowMs: SECOND }],
     refusal: 'Too many hit dice spent at once. Wait a moment, then try again.',
   },
+  // One tap per die a feature grants (Mistwarden, 2026-12-12).
+  'character.die.grant': {
+    windows: [{ limit: 20, windowMs: SECOND }],
+    refusal: 'Too many dice granted at once. Wait a moment, then try again.',
+  },
   // Their own budget, apart from the drag frames: each drop is a write under
   // the map's lock, and on a lit map line of sight for every player.
   'token.move.start': tokenMoves,

@@ -9,6 +9,7 @@
 
 import type { SheetChrome } from './sheetChrome';
 import type { FeatureEntry, FeatureUses } from '@/utils/featureEntries';
+import type { GrantedDie } from '@/utils/rules/fifthEdition';
 import type { FifthEditionCustomSkill } from '@/utils/rules/fifthEdition';
 
 /**
@@ -391,6 +392,8 @@ export interface FifthEditionCharacterData extends SheetChrome {
   exhaustionLevel?: number;
   /** The unused d20 results of a feature that foretells them (`FeatureEntry.foretold`); the owner and the GM read them (utils/foretold.ts). */
   foretoldRolls?: number[];
+  /** Dice other characters' features granted this one (`FeatureEntry.grant`), each spent by a roll; the server adds and spends them. */
+  grantedDice?: GrantedDie[];
   hitDice?: FifthEditionHitDice[];
   deathSaves?: FifthEditionDeathSaves;
   attacks?: FifthEditionAttack[];

@@ -49,6 +49,8 @@ export interface DiceRoll {
   value?: number; // For modifiers
   modifier?: 'kh' | 'kl' | 'dl'; // Keep highest, keep lowest, drop lowest
   modifierCount?: number;
+  /** Dice rolled again by a reroll rule: which die (in `results`), what it showed first, what it shows now, and the rule's name. */
+  rerolls?: Array<{ index: number; from: number; to: number; reason: string }>;
 }
 
 export interface RollResult {
@@ -128,11 +130,24 @@ function keptCount(term: DiceTerm): number {
   return Math.min(term.modifierCount, term.count);
 }
 
+/**
+ * Whether a die is rolled again, once, and why: the rule's name, or null to
+ * keep it. Given each die's size and what it showed, before any is kept or
+ * dropped.
+ */
+export type RerollRule = (sides: number, value: number) => string | null;
+
 /** Roll a dice term. */
-function rollDiceTerm(term: DiceTerm, random: () => number): DiceRoll {
+function rollDiceTerm(term: DiceTerm, random: () => number, reroll?: RerollRule): DiceRoll {
   const results: number[] = [];
+  const rerolls: NonNullable<DiceRoll['rerolls']> = [];
   for (let i = 0; i < term.count; i++) {
-    results.push(rollDie(term.sides, random));
+    const first = rollDie(term.sides, random);
+    const reason = reroll?.(term.sides, first) ?? null;
+    // Once: the new roll stands, however low.
+    const value = reason ? rollDie(term.sides, random) : first;
+    if (reason) rerolls.push({ index: i, from: first, to: value, reason });
+    results.push(value);
   }
 
   // Keep highest or lowest N, or drop the lowest N
@@ -155,6 +170,7 @@ function rollDiceTerm(term: DiceTerm, random: () => number): DiceRoll {
     total: kept.reduce((sum, val) => sum + val, 0),
     modifier: term.modifier,
     modifierCount: term.modifierCount,
+    ...(rerolls.length > 0 && { rerolls }),
   };
 }
 
@@ -283,9 +299,10 @@ const ranges: Arithmetic<Range> = {
  * Parse dice expression and calculate result
  * @param expression Dice expression like "2d6+3", "4d6kh3", "2d20kh1+5"
  * @param random Where each die's result comes from; set results only for the practice campaign's sample rolls
+ * @param reroll Which dice are rolled again, once (a feature's reroll rule); each is listed in its term's `rerolls`
  * @returns RollResult with detailed breakdown
  */
-export function rollDice(expression: string, random: () => number = Math.random): RollResult {
+export function rollDice(expression: string, random: () => number = Math.random, reroll?: RerollRule): RollResult {
   // Validation
   if (!expression || expression.trim().length === 0) {
     throw new DiceParserError('Empty expression');
@@ -358,7 +375,7 @@ export function rollDice(expression: string, random: () => number = Math.random)
         values.set(index, read);
         formulaParts.push(read.toString());
       } else {
-        const diceRoll = rollDiceTerm(read, random);
+        const diceRoll = rollDiceTerm(read, random, reroll);
         rolls.push(diceRoll);
         values.set(index, diceRoll.total!);
         formulaParts.push(diceRoll.total!.toString());

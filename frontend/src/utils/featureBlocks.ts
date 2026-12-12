@@ -1,0 +1,183 @@
+// Added for Mistwarden on 2026-12-12.
+/**
+ * A 5E sheet's feature building blocks (rules/fifthEdition.ts) as the sheet
+ * and the roll menu use them: a pool spent in any amount, the dice a feature
+ * grants and the dice the sheet was granted, the extra d20 a feature's use
+ * buys, and the damage riders offered on a damage roll.
+ *
+ * Pure functions over the sheet. A pool and a rider's spell slot are the
+ * owner's own sheet, saved through the normal character update
+ * (useSheetActions saveSheet); a granted die and a feature's use spent on a
+ * roll are the server's to spend (`dice.roll` with `grantedDie` or
+ * `extraD20`, `character.die.grant`), so a die is never spent twice.
+ */
+
+import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
+import type { DiceRollEvent } from '@/types';
+import { collectSheetFeatures, readFeatureUses, type FeatureEntry } from '@/utils/featureEntries';
+import {
+  grantDieSides,
+  poolMaximum,
+  poolRemaining,
+  readFeaturePool,
+  readGrantedDice,
+  restoreToPool,
+  riderDamage,
+  setPoolRemaining,
+  spendFromPool,
+  type DamageRider,
+  type GrantedDie,
+  type PoolChange,
+  type RerollRollKind,
+  type RiderDamage,
+} from '@/utils/rules/fifthEdition';
+import { remainingSlots, spendSlot } from '@/utils/sheetMechanics';
+
+type Sheet = FifthEditionCharacterData;
+
+/** A feature with its place in the sheet's list (collectSheetFeatures), which every change names it by. */
+interface Placed {
+  index: number;
+  name: string;
+}
+
+// --- Pools -----------------------------------------------------------------
+
+/** A pool as the sheet shows it: its maximum on this sheet, what is left, and whether the maximum was typed. */
+export interface PoolView extends Placed {
+  max: number;
+  remaining: number;
+  used: number;
+  typed: boolean;
+  recharge: string;
+}
+
+/** The sheet's pools, in the order of its features. */
+export function sheetPools(sheet: Sheet): PoolView[] {
+  return collectSheetFeatures(sheet).flatMap((f, index) => {
+    const pool = readFeaturePool(f.pool);
+    if (!pool) return [];
+    return [{ index, name: f.name, max: poolMaximum(pool, sheet), remaining: poolRemaining(pool, sheet), used: pool.used, typed: typeof pool.max === 'number', recharge: pool.recharge }];
+  });
+}
+
+/** What a tap does to a pool: spend some, give some back, or set what is left by hand. */
+export type PoolEdit = { spend: number } | { restore: number } | { remaining: number } | { max: number };
+
+/**
+ * The sheet with feature `index`'s pool changed, and a warning where it went
+ * past a limit (kept: limits are soft). `{ max }` types the maximum by hand
+ * in place of its formula. Throws when that feature is no longer there by
+ * `name`, so a tap never lands on another feature after the sheet changed.
+ */
+export function changeFeaturePool(sheet: Sheet, index: number, name: string, edit: PoolEdit): { sheet: Sheet; warning?: string } {
+  const features = collectSheetFeatures(sheet);
+  const pool = readFeaturePool(features[index]?.pool);
+  if (!pool || features[index].name !== name) throw new Error('The features changed meanwhile. Open the sheet again.');
+  const change: PoolChange =
+    'spend' in edit ? spendFromPool(pool, edit.spend, sheet)
+      : 'restore' in edit ? restoreToPool(pool, edit.restore)
+        : 'remaining' in edit ? setPoolRemaining(pool, edit.remaining, sheet)
+          : { pool: { ...pool, max: Math.max(0, Math.floor(edit.max)) } };
+  const out = { ...sheet, featuresAndTraits: features.map((f, i) => (i === index ? { ...f, pool: change.pool } : f)) };
+  delete (out as Record<string, unknown>).features;
+  return change.warning ? { sheet: out, warning: change.warning } : { sheet: out };
+}
+
+// --- Granted dice ----------------------------------------------------------
+
+/** A feature that grants a die: its size now, and the uses it has left (undefined where it counts none). */
+export interface GrantOption extends Placed {
+  die: number | undefined;
+  usesLeft: number | undefined;
+}
+
+/** The sheet's features that grant a die, for the "give" menu; `die` undefined below the level the formula starts at. */
+export function grantOptions(sheet: Sheet): GrantOption[] {
+  return collectSheetFeatures(sheet).flatMap((f, index) => {
+    if (!f.grant) return [];
+    const uses = readFeatureUses(f.uses);
+    return [{ index, name: f.name, die: grantDieSides(f.grant, sheet), usesLeft: uses ? uses.max - uses.used : undefined }];
+  });
+}
+
+/** The dice granted to the sheet, each with the index a roll spends it by. */
+export const heldGrantedDice = (sheet: Sheet): Array<GrantedDie & { index: number }> => readGrantedDice(sheet).map((d, index) => ({ ...d, index }));
+
+/** What `dice.roll` carries to add granted die `index` to a roll of `characterId`'s and spend it. */
+export function grantedDieFields(characterId: string, die: GrantedDie & { index: number }): Pick<DiceRollEvent, 'grantedDie'> {
+  return { grantedDie: { characterId, index: die.index, die: die.die, from: die.from, featureName: die.featureName } };
+}
+
+// --- Rerolls and the extra d20 ---------------------------------------------
+
+/** A feature with an extra d20 to spend on a roll of this kind, and its uses left. */
+export interface ExtraD20Option extends Placed {
+  usesLeft: number;
+}
+
+/** The features whose use rolls an extra d20 on a roll of `kind`, with a use left. */
+export function extraD20Options(sheet: Sheet, kind: RerollRollKind): ExtraD20Option[] {
+  return collectSheetFeatures(sheet).flatMap((f, index) => {
+    const uses = readFeatureUses(f.uses);
+    if (f.reroll?.type !== 'extraD20' || !f.reroll.on.includes(kind) || !uses || uses.used >= uses.max) return [];
+    return [{ index, name: f.name, usesLeft: uses.max - uses.used }];
+  });
+}
+
+/** The names of the features whose reroll rules the server applies to a roll of `kind` (for a note under the roll button). */
+export function rerollNotes(sheet: Sheet, kind: RerollRollKind, weapon = false): string[] {
+  return collectSheetFeatures(sheet).flatMap((f) =>
+    f.reroll?.type === 'reroll' && f.reroll.on.includes(kind) && (kind !== 'damage' || !f.reroll.weaponOnly || weapon) ? [f.name] : []
+  );
+}
+
+// --- Damage riders ---------------------------------------------------------
+
+/** A rider the roll menu offers on a damage roll, with what it adds at the default slot, or why it cannot be added. */
+export interface RiderOption extends Placed {
+  rider: DamageRider;
+  /** The lowest slot level with a slot left, for a rider that spends one; undefined when none is left or it spends none. */
+  slotLevel?: number;
+  /** The spell slot levels with a slot left that the rider may spend. */
+  slotLevels: number[];
+  damage: RiderDamage | { problem: string };
+  /** Offered once a turn, and already added this turn. */
+  usedThisTurn: boolean;
+}
+
+/**
+ * The sheet's damage riders for the roll menu. `usedThisTurn` names the
+ * features already added this turn (the menu keeps that), and `targetType`
+ * the target's creature type where it is known. A rider that spends a slot is
+ * worked out at its lowest slot with one left; with none left it shows why.
+ */
+export function damageRiderOptions(sheet: Sheet, options: { usedThisTurn?: readonly string[]; targetType?: string } = {}): RiderOption[] {
+  return collectSheetFeatures(sheet).flatMap((f: FeatureEntry, index) => {
+    if (!f.rider) return [];
+    const slotLevels = f.rider.slot ? [1, 2, 3, 4, 5, 6, 7, 8, 9].filter((l) => l >= f.rider!.slot!.fromLevel && remainingSlots(sheet, l) > 0) : [];
+    const slotLevel = slotLevels[0];
+    const damage = f.rider.slot && slotLevel === undefined
+      ? { problem: `${f.name} needs a spell slot, and none is left` }
+      : riderDamage(f.name, f.rider, sheet, { slotLevel, targetType: options.targetType });
+    const usedThisTurn = f.rider.oncePer === 'turn' && (options.usedThisTurn ?? []).includes(f.name);
+    return [{ index, name: f.name, rider: f.rider, ...(slotLevel !== undefined && { slotLevel }), slotLevels, damage, usedThisTurn }];
+  });
+}
+
+/**
+ * A damage roll with riders added: the expression, the purpose naming them
+ * ("Longsword Damage + Sneak Attack + Divine Smite (2nd-level slot)"), and
+ * the sheet with the slots they spend spent, for the caller to save. Throws
+ * when a slot of that level is no longer left (spent meanwhile), so the roll
+ * is not made with a slot the sheet does not have.
+ */
+export function withRiders(sheet: Sheet, expression: string, purpose: string, riders: readonly RiderDamage[]): { expression: string; purpose: string; sheet: Sheet } {
+  let out = sheet;
+  for (const r of riders) if (r.slotLevel !== undefined) out = spendSlot(out, r.slotLevel);
+  return {
+    expression: `${expression.trim()}${riders.map((r) => r.expression).join('')}`,
+    purpose: [purpose, ...riders.map((r) => r.label)].join(' + '),
+    sheet: out,
+  };
+}

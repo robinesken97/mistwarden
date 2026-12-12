@@ -244,6 +244,7 @@ const TESTED: Record<string, string> = {
   'GET /api/characters/:id/validate': 'routes/__tests__/characterValidate.e2e.test.ts',
   'PUT /api/characters/:id': 'websocket/__tests__/initiativeResend.integration.test.ts',
   'POST /api/characters/:id/assign': 'routes/__tests__/assignAndInviteInput.e2e.test.ts',
+  'POST /api/characters/:id/granted-dice/spend': 'routes/__tests__/featureBlocks.e2e.test.ts',
   'GET /api/character-templates': 'routes/__tests__/characterTemplates.e2e.test.ts',
   'POST /api/character-templates': 'routes/__tests__/characterTemplates.e2e.test.ts',
   'PUT /api/character-templates/:id': 'routes/__tests__/characterTemplates.e2e.test.ts',

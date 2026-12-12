@@ -11,7 +11,7 @@
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { collectSheetFeatures, readFeatureUses, type FeatureRecharge, type FeatureUses } from '@/utils/featureEntries';
 import { hitDiceMaximum } from '@/utils/hitDice';
-import { exhaustionLevel } from '@/utils/rules/fifthEdition';
+import { exhaustionLevel, poolAfterRest, poolMaximum, readFeaturePool } from '@/utils/rules/fifthEdition';
 import { endConcentration } from '@/utils/sheetMechanics';
 import { foretoldFeature } from '@/utils/foretold';
 
@@ -140,6 +140,20 @@ export function takeRest(sheet: FifthEditionCharacterData, kind: RestKind, foret
     });
   }
   if (restored.length) changes.push(`Uses back: ${restored.join(', ')}`);
+
+  // A pool comes back whole on its rest: "Lay on Hands (15)".
+  const refilled: string[] = [];
+  if (Array.isArray(out.featuresAndTraits)) {
+    out.featuresAndTraits = out.featuresAndTraits.map((entry) => {
+      const pool = typeof entry === 'object' && entry ? readFeaturePool(entry.pool) : undefined;
+      if (typeof entry !== 'object' || !pool || pool.used === 0) return entry;
+      const after = poolAfterRest(pool, kind);
+      if (after.used === pool.used) return entry;
+      refilled.push(`${entry.name} (${Math.min(pool.used, poolMaximum(pool, sheet))})`);
+      return { ...entry, pool: after };
+    });
+  }
+  if (refilled.length) changes.push(`Pools back: ${refilled.join(', ')}`);
 
   const charged: string[] = [];
   const toRoll: string[] = [];
