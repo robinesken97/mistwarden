@@ -12,7 +12,7 @@ import { describe, expect, it } from 'vitest';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import {
   FULL_CASTER_SPELL_SLOTS, HALF_CASTER_SPELL_SLOTS_2014, HALF_CASTER_SPELL_SLOTS_2024, MULTICLASS_SPELL_SLOTS, PACT_MAGIC_SLOTS, THIRD_CASTER_SPELL_SLOTS,
-  fifthEditionPreparedMax, multiclassCasterLevel, mysticArcanumLevels, pactMagicSlots, singleClassSpellSlots, slotChips, spellSlotPools, standardSpellSlots,
+  fifthEditionPreparedMax, highestSpellLevelFor, multiclassCasterLevel, mysticArcanumLevels, pactMagicSlots, singleClassSpellSlots, slotChips, spellSlotPools, standardSpellSlots,
   type CasterClass, type CasterKind, type SlotEdition,
 } from '../rules/fifthEdition';
 import { ASI_FEATURE, levelUp, type ClassProgression, type LibraryClass } from '../levelUp';
@@ -56,7 +56,7 @@ function oracle(parts: CasterClass[], edition: SlotEdition) {
   }
   const warlock = parts.filter((p) => p.kind === 'pact').reduce((sum, p) => sum + p.level, 0);
   const pact = warlock > 0 ? { total: PACT[warlock - 1][0], level: PACT[warlock - 1][1] } : null;
-  return { slots, pact, arcanum: [6, 7, 8, 9].filter((spell, i) => warlock >= [11, 13, 15, 17][i]) };
+  return { slots, pact, arcanum: [6, 7, 8, 9].filter((_, i) => warlock >= [11, 13, 15, 17][i]) };
 }
 
 /** Every split of 1 to 20 levels into one to four classes of any kinds (a kind may repeat), each once whatever the order. */
@@ -143,6 +143,18 @@ describe('quirks', () => {
   it('keeps a warlock beside a full caster as two independent pools, warlock levels never counting', () => {
     expect(spellSlotPools([{ kind: 'pact', level: 5 }, { kind: 'full', level: 5 }], '2014')).toEqual({ slots: nine([4, 3, 2]), pact: { total: 2, level: 3 }, arcanum: [] });
     expect(multiclassCasterLevel([{ kind: 'pact', level: 10 }, { kind: 'full', level: 1 }], '2014')).toBe(1);
+  });
+
+  it('keeps slots above what a class can prepare for upcasting only', () => {
+    // The SRD's ranger 4 / wizard 3: slots 4/3/2, wizard spells up to 2nd, ranger spells 1st, the 3rd-level slots for upcasting.
+    expect(standardSpellSlots([{ kind: 'half', level: 4 }, { kind: 'full', level: 3 }], '2014')).toEqual(nine([4, 3, 2]));
+    expect(highestSpellLevelFor({ kind: 'full', level: 3 }, '2014')).toBe(2);
+    expect(highestSpellLevelFor({ kind: 'half', level: 4 }, '2014')).toBe(1);
+    // Warlock 5 / wizard 1: 3rd-level pact slots, wizard spells of 1st level.
+    expect(highestSpellLevelFor({ kind: 'pact', level: 5 }, '2014')).toBe(3);
+    expect(highestSpellLevelFor({ kind: 'full', level: 1 }, '2014')).toBe(1);
+    expect(highestSpellLevelFor({ kind: 'half', level: 1 }, '2014')).toBe(0);
+    expect(highestSpellLevelFor({ kind: 'half', level: 1 }, '2024')).toBe(1);
   });
 
   it('gives a warlock alone pact slots and no table of the others', () => {

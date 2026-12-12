@@ -2809,9 +2809,11 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
           <div className="grid grid-cols-3 gap-2">
             {([['total', 'Total', SPELL_SLOTS_MAX], ['expended', 'Used', formData.spellcasting?.pactSlots?.total ?? 0], ['level', 'Level', 5]] as const).map(([key, label, most]) => (
               <div key={key}>
-                <label htmlFor={`pact-slots-${key}`} className="block text-xs text-ink-secondary mb-1">{label}</label>
+                {/* The box is named "Pact slots total" (aria-label), apart from the levels' "Total". */}
+                <span aria-hidden="true" className="block text-xs text-ink-secondary mb-1">{label}</span>
                 <NumberField
                   id={`pact-slots-${key}`}
+                  aria-label={`Pact slots ${label.toLowerCase()}`}
                   min={key === 'level' ? 1 : 0}
                   max={most}
                   value={key === 'level' ? formData.spellcasting?.pactSlots?.level ?? 1 : Math.min(formData.spellcasting?.pactSlots?.[key] ?? 0, key === 'expended' ? most : SPELL_SLOTS_MAX)}
@@ -2833,7 +2835,7 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
               : 'A level-up sets the totals from your classes.'}
           </p>
           {formData.slotsMode === 'manual' && (
-            <Button variant="secondary" size="sm" onClick={() => updateField('slotsMode', 'computed')}>Follow my classes</Button>
+            <Button variant="secondary" size="sm" onClick={() => updateField('slotsMode', 'computed')}>Set by level-ups</Button>
           )}
         </div>
       </div>

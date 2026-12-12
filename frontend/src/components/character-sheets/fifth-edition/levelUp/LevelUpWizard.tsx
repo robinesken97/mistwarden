@@ -27,7 +27,7 @@ import api from '@/services/api';
 import { apiErrorMessage, apiErrorStatus } from '@/utils/errors';
 import { cn } from '@/utils/cn';
 import { levelInWords } from '@/utils/spells';
-import { abilityModifier, slotChips } from '@/utils/rules/fifthEdition';
+import { abilityModifier, highestSpellLevelFor, slotChips, slotEditionOf } from '@/utils/rules/fifthEdition';
 import { hitDiceMaximum } from '@/utils/hitDice';
 import { settleDerivedStats } from '@/utils/sheetMechanics';
 import {
@@ -269,7 +269,10 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
     }
   })();
 
-  const caster = !!cls && (cls.progression.casterKind !== 'none' || Object.values(sheet.spellcasting?.slots ?? {}).some((s) => s.total > 0));
+  const caster = !!cls && (cls.progression.casterKind !== 'none' || slotChips(sheet).length > 0);
+  // New spells are the levelled class's: up to its own table's highest level, slots above that being for upcasting only; a class that casts nothing goes by the sheet's.
+  const ownSpellLevel = cls && preview ? highestSpellLevelFor({ kind: cls.progression.casterKind, level: preview.classLevel }, slotEditionOf(edition)) : 0;
+  const spellLevelLimit = cls?.progression.casterKind === 'none' ? highestSlot(prepared?.after ?? sheet) : ownSpellLevel;
   const steps: StepId[] = [
     ...(needsSplit ? ['split' as const] : []),
     // Always the same steps, so "Step N of M" never changes; a step the class does not need says so.
@@ -426,7 +429,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
                 spells={spells}
                 onChange={setSpells}
                 onPick={() => setPicking(true)}
-                maxLevel={highestSlot(prepared?.after ?? sheet)}
+                maxLevel={spellLevelLimit}
               />
             )}
             {step === 'summary' && <SummaryStep sheet={sheet} prepared={prepared} skipped={skipped} />}
@@ -462,7 +465,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
           {picking && campaignId && (
             <SpellPicker
               campaignId={campaignId}
-              maxLevel={highestSlot(prepared?.after ?? sheet)}
+              maxLevel={spellLevelLimit}
               onClose={() => setPicking(false)}
               onPick={(s) => {
                 if (spells.some((x) => sameName(x.name, s.name))) return `${s.name} is chosen already`;

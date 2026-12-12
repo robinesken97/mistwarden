@@ -317,14 +317,15 @@ function withDerivedTotals(before: FifthEditionCharacterData, after: FifthEditio
   return out;
 }
 
-/** The spellcasting with spells added: a cantrip to the list of names, any other (and a cantrip with a description, which a name cannot carry) to the spells. */
-export function addSpells(spellcasting: FifthEditionSpellcasting | undefined, spells: NonNullable<LevelUpChoices['spells']>): FifthEditionSpellcasting {
+/** The spellcasting with spells added: a cantrip to the list of names, any other (and a cantrip with a description, which a name cannot carry) to the spells, as the class's (`className`) where given. */
+export function addSpells(spellcasting: FifthEditionSpellcasting | undefined, spells: NonNullable<LevelUpChoices['spells']>, className?: string): FifthEditionSpellcasting {
   const out = { ...spellcasting };
   const nameOnly = (s: { level: number; description?: string }) => s.level === 0 && !s.description?.trim();
   const cantrips = spells.filter(nameOnly).map((s) => s.name.trim());
   if (cantrips.length > 0) out.cantrips = [...(out.cantrips ?? []), ...cantrips];
   const rows = spells.filter((s) => !nameOnly(s)).map((s) => ({
     level: s.level, name: s.name, prepared: false, ritual: s.ritual ?? false, concentration: s.concentration ?? false,
+    ...(className ? { class: className } : {}),
     ...(s.description?.trim() ? { description: s.description.trim() } : {}),
     ...(s.librarySpellId ? { librarySpellId: s.librarySpellId } : {}),
   }));
@@ -429,7 +430,7 @@ export function prepareLevelUp(sheet: FifthEditionCharacterData, choices: LevelU
   const slots = slotPools?.slots ?? [];
   const spells = choices.spells ?? [];
   if (slots.some((n) => n > 0) || slotPools?.pact || spells.length > 0) {
-    const spellcasting = addSpells(sheet.spellcasting, spells);
+    const spellcasting = addSpells(sheet.spellcasting, spells, levelled.name);
     const stored = sheet.spellcasting?.slots;
     // A sheet saved before pact slots were kept apart holds them among the others: what was spent of the old pact level beyond the new standard total is pact slots spent, kept spent.
     const legacyPact = !sheet.spellcasting?.pactSlots && slotPools?.pact ? spellSlotsFor(before, progressionOf, choices.edition).pact : null;

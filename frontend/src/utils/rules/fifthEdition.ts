@@ -1699,6 +1699,18 @@ export function standardSpellSlots(classes: readonly CasterClass[], edition: Slo
   return level > 0 ? nineSlots(tableRow(MULTICLASS_SPELL_SLOTS, level)) : nineSlots(undefined);
 }
 
+/**
+ * The highest level of spell a class can know or prepare at its level, as if
+ * single-classed: the highest slot of its own table, or its pact slots' level.
+ * Slots of a multiclass above it are for casting lower spells at a higher
+ * level only (SRD 5.1 and 5.2, "Multiclassing", Spell Slots: "you can use
+ * those slots, but only to cast your lower-level spells").
+ */
+export function highestSpellLevelFor(c: CasterClass, edition: SlotEdition): number {
+  if (c.kind === 'pact') return pactMagicSlots(c.level)?.level ?? 0;
+  return singleClassSpellSlots(c, edition).reduce((top, n, i) => (n > 0 ? i + 1 : top), 0);
+}
+
 /** Pact Magic at a warlock level: its slots and their one level (1st to 5th); null below 1st. */
 export function pactMagicSlots(warlockLevel: number): { total: number; level: number } | null {
   const row = warlockLevel >= 1 ? PACT_MAGIC_SLOTS[Math.min(20, Math.floor(warlockLevel)) - 1] : undefined;
