@@ -5,6 +5,8 @@ import { prisma } from '../config/database';
 import { ownerStillIn, mayReadCharacter } from '../utils/characterCampaign';
 import { removeForetold } from '../utils/foretold';
 import { takeGrantedDie } from '../utils/featureSpend';
+import { syncAccess, syncFeatures } from '../services/featureMappings';
+import { FeatureSyncSchema } from '../validators/featureMappings';
 import { GRANT_DIE_SIDES } from '../utils/rules/fifthEdition';
 import { holdCharacter, addToMemberCharacters, removeFromMemberCharacters, removeFromEveryMemberCharacters } from '../utils/memberCharacters';
 import type { Prisma } from '@prisma/client';
@@ -25,7 +27,7 @@ import { CreateCharacterSchema, UpdateCharacterSchema } from '../validators/char
 import { afterLifecycle, endConcentration, endEffectsOfCharacter } from '../services/effects';
 import { dropLinksOnMove, dropUnknownLinks, refuseUnknownLinks, withoutHiddenLinks } from '../services/itemLinks';
 import { TOKEN_IMAGE_NOT_A_TOKEN_PICTURE_MESSAGE, TokenSightRadiusSchema } from '../validators/tokens';
-import { broadcastToCampaign, emitCharacterUpdated, getSocketInstance } from '../websocket/utils';
+import { bestEffort, broadcastToCampaign, emitCharacterUpdated, getSocketInstance } from '../websocket/utils';
 import { broadcastMapData } from '../websocket/shared';
 import {
   characterForReader, clearGmNotes, hasGmNotes, isGmOf, sheetKeepingGmNotes, sheetWithoutGmNotes,
@@ -1268,6 +1270,34 @@ router.post('/:id/granted-dice/spend', authenticated, async (req: AuthenticatedR
   } catch (error) {
     logger.error('Error spending a granted die', { err: error });
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to spend the granted die' });
+  }
+});
+
+/**
+ * POST /api/characters/:id/feature-sync  { dryRun? }
+ * Brings the character's features up to the instance's and the SRD's mappings (services/featureMappings.ts,
+ * rules/effects/resync.ts): `{ changes, unmapped, otherConflicts }`, and the character where it changed. A dry run
+ * writes nothing. Authorization: the character's owner, or the GM of its campaign; not a spectator; a 5E sheet.
+ */
+router.post('/:id/feature-sync', authenticated, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const userId = req.session.userId!;
+    const parsed = FeatureSyncSchema.safeParse(req.body ?? {});
+    if (!parsed.success) return res.status(400).json({ error: 'Validation Error', message: 'dryRun must be true or false' });
+    const access = await syncAccess(req.params.id, userId);
+    if (!access.ok) return res.status(access.status).json({ error: access.status === 404 ? 'Not Found' : 'Validation Error', message: access.error });
+    const dryRun = parsed.data.dryRun === true;
+    const outcome = await syncFeatures(req.params.id, dryRun);
+    if (!outcome.ok) return res.status(outcome.status).json({ error: outcome.status === 404 ? 'Not Found' : 'Validation Error', message: outcome.error });
+    const updated = outcome.character;
+    if (updated?.campaignId && (await ownerStillIn(updated.userId, updated.campaignId))) {
+      const campaignId = updated.campaignId;
+      await bestEffort('character.updated after a feature re-sync', () => emitCharacterUpdated(campaignId, updated, { characterId: updated.id, userId, tokensChanged: false }));
+    }
+    return res.status(200).json({ dryRun, ...outcome.result, ...(updated && { character: characterForReader(updated, access.isGm, userId) }) });
+  } catch (error) {
+    logger.error('Error re-syncing features', { err: error });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to re-sync the features' });
   }
 });
 

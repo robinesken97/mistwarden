@@ -112,6 +112,24 @@ describe('Library › Options › Species', () => {
     expect(rows.map((r) => r.textContent)).toEqual(['Forest Gnome+1 DEX·Natural IllusionistSRD', 'Rock Gnome+1 CON·TinkerSRD', 'Deep Gnome+1 DEX·Superior DarkvisionTOME']);
   });
 
+  it('shows the species’ own bonuses for a subrace that changes nothing', async () => {
+    const plain = row({ id: 't2', name: 'Tiefling', source: 'custom:tome', data: { subspecies: [sub('Plain Line'), sub('Other Line', { abilityBonuses: [{ ability: 'charisma', value: 2 }], traits: ['Other Legacy'] })] } });
+    const base = row({ id: 't1', name: 'Tiefling', data: { size: 'Medium', speed: 30, abilityBonuses: [{ ability: 'intelligence', value: 1 }, { ability: 'charisma', value: 2 }], traits: ['Darkvision'], subspecies: [] } });
+    api.listCampaignCharacterOptions.mockResolvedValue({ species: [base, plain], backgrounds: [], feats: [] });
+    renderLibrary();
+    await userEvent.click(await screen.findByRole('button', { name: /^Tiefling/ }));
+    expect(screen.getByRole('button', { name: /^Plain Line/ }).textContent).toBe('Plain Line+2 CHA, +1 INT·As the speciesTOME');
+    expect(screen.getByRole('button', { name: /^Other Line/ }).textContent).toBe('Other Line+2 CHA·Other LegacyTOME');
+  });
+
+  it('takes those bonuses from the species of its name in any book, also under a Source filter that shows only the subrace book', () => {
+    const plain = row({ id: 't2', name: 'Tiefling', source: 'custom:tome', data: { subspecies: [sub('Plain Line')] } });
+    const base = row({ id: 't1', name: 'Tiefling', data: { size: 'Medium', speed: 30, abilityBonuses: [{ ability: 'charisma', value: 2 }], traits: [], subspecies: [] } });
+    const [entry] = speciesEntries({ species: [base, plain], backgrounds: [], feats: [] } as unknown as CharacterOptions, 'custom:tome');
+    expect(entry.species?.id).toBe('t2');
+    expect(entry.speciesBase?.id).toBe('t1');
+  });
+
   it('keeps the ability column and its dots in one grid, on cells that never wrap', async () => {
     renderLibrary();
     await userEvent.click(await screen.findByRole('button', { name: /^Gnome/ }));

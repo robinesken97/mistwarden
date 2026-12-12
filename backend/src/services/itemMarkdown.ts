@@ -36,6 +36,7 @@
  */
 
 import { CreateItemSchema, type CreateItem, type ItemKind } from '../validators/items';
+import { magicNameBonus } from '../utils/rules/effects/attacks';
 import { issueMessages } from '../validators/issueMessages';
 import { plainLatex } from './statblockMarkdown';
 import { titleCase } from './spellMarkdown';
@@ -117,7 +118,8 @@ function splitList(text: string): string[] {
 const cells = (line: string) => line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim());
 
 function checked(line: number, name: string, fields: Record<string, unknown>, warnings: string[]): ItemBlockRow {
-  const result = CreateItemSchema.safeParse({ name, gameSystem: 'FIFTH_EDITION', ...fields });
+  // A "+1" in the name is the item's bonus ("+1 Longsword", "Shield, +2"); a family ("Weapon, +1, +2, or +3") has none.
+  const result = CreateItemSchema.safeParse({ name, gameSystem: 'FIFTH_EDITION', bonus: magicNameBonus(name) || null, ...fields });
   if (!result.success) return { status: 'error', line, name, errors: [issueMessages(result.error)], warnings };
   return { status: 'item', line, name: result.data.name, item: result.data, warnings };
 }

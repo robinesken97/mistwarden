@@ -1,0 +1,148 @@
+// Added for Mistwarden on 2026-12-12.
+/**
+ * The instance's feature mappings (the FeatureMapping table) and the feature
+ * re-sync of one character (rules/effects/resync.ts).
+ *
+ * - Mappings: read by everyone's re-sync, written by a platform admin only
+ *   (routes/admin.ts, the MCP's set_feature_mapping). Keyed by kind, owner
+ *   and name, never by a template row, so they outlast a book's deletion,
+ *   re-import and an SRD re-seed.
+ * - Re-sync: the character's owner, or the GM of its campaign (while the owner
+ *   is still in it), never a spectator; a 5E sheet. A dry run answers what
+ *   would change and writes nothing; otherwise the change is made on the row
+ *   read afresh under its lock.
+ */
+
+import type { Character, Prisma } from '@prisma/client';
+import { prisma } from '../config/database';
+import { toJson } from '../utils/prisma-json';
+import { ownerStillIn } from '../utils/characterCampaign';
+import { resyncFeatures, type MappingRow, type OriginLibrary, type ResyncResult } from '../utils/rules/effects';
+import { sheetClassLevels } from '../utils/rules/fifthEdition';
+import type { FeatureMapping } from '../utils/rules/effects/srdFeatures';
+import { fifthEditionFeatureEntrySchema } from '../validators/game-systems/featureEntry.schema';
+import { featureMappingSchema, type FeatureMappingWrite } from '../validators/featureMappings';
+
+// ── Mappings ──
+
+/** Every mapping of the instance, as the re-sync reads them; a row that no longer checks is left out. */
+export async function mappingRows(): Promise<MappingRow[]> {
+  // shortcut: the whole table per re-sync; it holds one row per mapped feature (hundreds at most). Filter by the sheet's names if it grows.
+  const rows = await prisma.featureMapping.findMany({ orderBy: [{ kind: 'asc' }, { owner: 'asc' }, { name: 'asc' }] });
+  return rows.flatMap((r) => {
+    const parsed = featureMappingSchema.safeParse(r.mapping);
+    return parsed.success ? [{ kind: r.kind, owner: r.owner, name: r.name, mapping: parsed.data as FeatureMapping }] : [];
+  });
+}
+
+/** The mappings as listed to an admin, with where each came from and when it last changed. */
+export async function listFeatureMappings() {
+  return prisma.featureMapping.findMany({ orderBy: [{ kind: 'asc' }, { owner: 'asc' }, { name: 'asc' }], select: { kind: true, owner: true, name: true, source: true, mapping: true, updatedAt: true } });
+}
+
+/** Write one mapping (create or replace), or delete it with `mapping: null`. */
+export async function setFeatureMapping(input: FeatureMappingWrite): Promise<{ status: 200 | 404; body: object }> {
+  const key = { kind: input.kind, owner: input.owner, name: input.name };
+  if (input.mapping === null) {
+    const { count } = await prisma.featureMapping.deleteMany({ where: key });
+    return count ? { status: 200, body: { deleted: key } } : { status: 404, body: { error: 'Not Found', message: 'No mapping with that kind, owner and name' } };
+  }
+  const data = { source: input.source ?? null, mapping: toJson(input.mapping) };
+  const row = await prisma.featureMapping.upsert({ where: { kind_owner_name: key }, create: { ...key, ...data }, update: data });
+  return { status: 200, body: { mapping: { kind: row.kind, owner: row.owner, name: row.name, source: row.source, mapping: row.mapping, updatedAt: row.updatedAt } } };
+}
+
+// ── The library a sheet's origins are read from ──
+
+const rec = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((s): s is string => typeof s === 'string') : []);
+const named = (names: string[]) => ({ OR: names.map((n) => ({ name: { equals: n, mode: 'insensitive' as const } })) });
+
+/** The library rows the sheet names (its classes, subclasses, species, background) and every feat: the instance's and its campaign's own. */
+export async function originLibrary(sheet: unknown, campaignId: string | null): Promise<OriginLibrary> {
+  const s = rec(sheet);
+  const scope = { OR: [{ campaignId: null }, ...(campaignId ? [{ campaignId }] : [])] };
+  const classNames = sheetClassLevels(s).map((c) => c.name);
+  const subclassNames = (Array.isArray(s.classes) ? s.classes : []).map((c) => rec(c).subclass).filter((n): n is string => typeof n === 'string' && !!n.trim());
+  const background = typeof s.background === 'string' && s.background.trim() ? [s.background.trim()] : [];
+  const [classes, subclasses, species, backgrounds, feats] = await Promise.all([
+    classNames.length ? prisma.classTemplate.findMany({ where: { AND: [scope, named(classNames)] }, select: { name: true, progression: true } }) : [],
+    subclassNames.length ? prisma.subclassTemplate.findMany({ where: { AND: [scope, named(subclassNames)] }, select: { name: true, progression: true } }) : [],
+    typeof s.race === 'string' && s.race.trim() ? prisma.speciesTemplate.findMany({ where: scope, select: { name: true, data: true } }) : [],
+    background.length ? prisma.backgroundTemplate.findMany({ where: { AND: [scope, named(background)] }, select: { name: true, data: true } }) : [],
+    prisma.featTemplate.findMany({ where: scope, select: { name: true } }),
+  ]);
+  return {
+    classes: classes.map((c) => ({
+      name: c.name,
+      features: (Array.isArray(rec(c.progression).levels) ? (rec(c.progression).levels as unknown[]) : []).flatMap((l, i) => strings(rec(l).features).map((name) => ({ name, level: i + 1 }))),
+    })),
+    subclasses: subclasses.map((c) => ({
+      name: c.name,
+      features: (Array.isArray(rec(c.progression).features) ? (rec(c.progression).features as unknown[]) : []).flatMap((f) => {
+        const { name, level } = rec(f);
+        return typeof name === 'string' && typeof level === 'number' ? [{ name, level }] : [];
+      }),
+    })),
+    species: species.map((row) => ({
+      name: row.name,
+      traits: strings(rec(row.data).traits),
+      subspecies: (Array.isArray(rec(row.data).subspecies) ? (rec(row.data).subspecies as unknown[]) : []).flatMap((x) => (typeof rec(x).name === 'string' ? [{ name: rec(x).name as string, traits: strings(rec(x).traits) }] : [])),
+    })),
+    backgrounds: backgrounds.map((b) => ({ name: b.name, ...(typeof rec(b.data).feature === 'string' && { feature: rec(b.data).feature as string }) })),
+    feats: feats.map((f) => f.name),
+  };
+}
+
+// ── The re-sync of one character ──
+
+type Refusal = { ok: false; status: 400 | 404; error: string };
+export type SyncOutcome = { ok: true; result: Omit<ResyncResult, 'sheet'>; character: Character | null } | Refusal;
+
+const notHere: Refusal = { ok: false, status: 404, error: 'Character not found' };
+
+/** Whether `userId` may re-sync this character: its owner, or the GM of its campaign while the owner is in it; not a spectator; a 5E sheet. */
+export async function syncAccess(characterId: string, userId: string): Promise<{ ok: true; isGm: boolean } | Refusal> {
+  const character = await prisma.character.findUnique({ where: { id: characterId }, select: { userId: true, campaignId: true, gameSystem: true } });
+  const membership = character?.campaignId
+    ? await prisma.campaignMembership.findUnique({ where: { userId_campaignId: { userId, campaignId: character.campaignId } }, select: { role: true } })
+    : null;
+  const mine = character?.userId === userId;
+  const gmOf = membership?.role === 'GM' && !!character?.campaignId && (await ownerStillIn(character.userId, character.campaignId));
+  // Anyone else is answered as if it were not there.
+  if (!character || (!mine && !gmOf) || membership?.role === 'SPECTATOR') return notHere;
+  if (character.gameSystem !== 'FIFTH_EDITION') return { ok: false, status: 400, error: 'Feature re-sync is for 5E characters only' };
+  return { ok: true, isGm: membership?.role === 'GM' };
+}
+
+/** The changed entries checked as a sheet save checks them; the first refusal, or null. */
+function entriesRefusal(result: ResyncResult): string | null {
+  const entries = rec(result.sheet).featuresAndTraits as unknown[];
+  for (const index of new Set(result.changes.map((c) => c.index))) {
+    const parsed = fifthEditionFeatureEntrySchema.safeParse(entries[index]);
+    if (!parsed.success) return `${result.changes.find((c) => c.index === index)!.feature}: ${parsed.error.issues[0]?.message ?? 'does not check'}`;
+  }
+  return null;
+}
+
+/**
+ * Re-sync the character's features (the caller has checked who may,
+ * syncAccess). A dry run reads the row and writes nothing; otherwise the row
+ * is locked and read afresh, and written only where something changes.
+ */
+export async function syncFeatures(characterId: string, dryRun: boolean): Promise<SyncOutcome> {
+  const rows = await mappingRows();
+  const run = async (tx: Prisma.TransactionClient | typeof prisma, lock: boolean): Promise<SyncOutcome> => {
+    if (lock) await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${characterId} FOR UPDATE`;
+    const fresh = await tx.character.findUnique({ where: { id: characterId } });
+    if (!fresh) return notHere;
+    const result = resyncFeatures(fresh.data, rows, await originLibrary(fresh.data, fresh.campaignId));
+    const { sheet, ...summary } = result;
+    if (dryRun || result.changes.length === 0) return { ok: true, result: summary, character: null };
+    const refusal = entriesRefusal(result);
+    if (refusal) return { ok: false, status: 400, error: refusal };
+    const character = await tx.character.update({ where: { id: characterId }, data: { data: toJson(sheet) } });
+    return { ok: true, result: summary, character };
+  };
+  return dryRun ? run(prisma, false) : prisma.$transaction((tx) => run(tx, true));
+}

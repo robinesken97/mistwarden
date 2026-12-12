@@ -7613,6 +7613,50 @@ paths:
         '404':
           description: No character with this id that the caller may change.
 
+  /api/characters/{id}/feature-sync:
+    post:
+      tags:
+        - Characters
+      summary: Re-sync a 5E sheet's features with their library mappings
+      description: |
+        Gives each feature without an `origin` its origin, read off the sheet
+        and the library (exactly one owner found; otherwise it is listed in
+        `unmapped` and left alone, as is a name listed twice), then writes its
+        mapping's blocks (the instance's `FeatureMapping` before the SRD's)
+        wherever a block is computed. A block set by hand stays byte for byte
+        and is marked manual; spent uses and pool points are kept; a second
+        run changes nothing. `dryRun: true` answers the same lists and writes
+        nothing. Applying locks the character's row and re-reads it. The
+        owner, or the GM of the character's campaign; a spectator and anyone
+        else is answered 404. The campaign's members are sent
+        `character.updated` when the sheet changed.
+      operationId: syncCharacterFeatures
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                dryRun:
+                  type: boolean
+      responses:
+        '200':
+          description: '`{ dryRun, changes, unmapped, otherConflicts }`, and `character` when the sheet was written. `otherConflicts` lists the saves and skills where an effect term is counted beside a non-zero "Other".'
+        '400':
+          description: '`dryRun` is not a boolean, the sheet is not a 5E one, or a changed entry fails the sheet schema.'
+        '404':
+          description: No character with this id that the caller may change.
+
   /api/characters/{id}/validate:
     get:
       tags:
@@ -16630,6 +16674,68 @@ paths:
       responses:
         '200':
           description: '`{ tag, deleted: { creatures, spells, items, classes, subclasses, species, backgrounds, feats } }`'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/admin/feature-mappings:
+    get:
+      tags: [Admin]
+      summary: The instance's feature mappings
+      description: >-
+        **Platform admins only** (Mistwarden). Every `FeatureMapping` row:
+        what a library feature or item does on this instance, keyed by
+        `kind`, `owner` (lower case, `*` for any) and `name`, in the SRD
+        feature table's shape (uses, pool, grant, reroll, rider, effects).
+      operationId: listFeatureMappings
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: '`{ mappings: [{ kind, owner, name, source, mapping, updatedAt }] }`'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    put:
+      tags: [Admin]
+      summary: Write or delete one feature mapping
+      description: >-
+        **Platform admins only** (Mistwarden). Upserts the mapping for
+        `kind`, `owner` and `name`; `mapping: null` deletes it (404 when there
+        is none). Keyed by name, not by a library row, so it outlasts a book's
+        delete and re-import and an SRD re-seed.
+      operationId: setFeatureMapping
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, owner, name, mapping]
+              properties:
+                kind:
+                  type: string
+                  enum: [class, subclass, species, background, feat, item]
+                owner:
+                  type: string
+                name:
+                  type: string
+                source:
+                  type: string
+                mapping:
+                  type: object
+                  nullable: true
+      responses:
+        '200':
+          description: '`{ mapping }` as stored, or `{ deleted }` with its key'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':

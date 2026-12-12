@@ -1347,6 +1347,16 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     confirm: z.literal(true).describe('Must be true.'),
   }, async (a) => ctx.api.json('DELETE', `/api/admin/library/${encodeURIComponent(a.tag)}`));
 
+  tool('list_feature_mappings', `List the instance's own feature and item mappings: what a library feature does (uses, pool, grant, reroll, rider, effects), keyed by kind, owner and name, and read before the SRD's own when a sheet's features are re-synced. ${INSTANCE}`, {}, async () => ctx.api.json('GET', '/api/admin/feature-mappings'), true);
+
+  tool('set_feature_mapping', `Write what a library feature or item does on this instance, or delete it with mapping: null. Keyed by kind, owner (the class, subclass, species, background or feat it comes from, lower case, or "*" for any) and name (lower case, without a parenthesis), so it outlasts deleting and re-importing its book. mapping is the SRD table's shape: { uses?: { max: Formula, recharge }, pool?, grant?, reroll?, rider?, effects?: Effect[], level? }. A sheet picks it up on its next feature re-sync (POST /api/characters/:id/feature-sync). Book data stays on the instance: never put it in the repository. ${INSTANCE}`, {
+    kind: z.enum(['class', 'subclass', 'species', 'background', 'feat', 'item']),
+    owner: z.string().min(1).max(100),
+    name: z.string().min(1).max(100),
+    source: z.string().max(100).optional().describe('The library source it was written for, such as custom:abc; informational.'),
+    mapping: z.record(z.string(), z.unknown()).nullable().describe('The mapping, checked by the server; null deletes it.'),
+  }, async (a) => ctx.api.json('PUT', '/api/admin/feature-mappings', { json: a }));
+
   tool('match_token_pictures', `Give imported creatures without a picture the server's token picture of their name (all imports, or one sourceTag). ${INSTANCE}`, {
     sourceTag: sourceTag.optional(),
   }, async ({ sourceTag: tag }) => ctx.api.json('POST', '/api/creatures/match-token-pictures', { json: { sourceTag: tag } }));

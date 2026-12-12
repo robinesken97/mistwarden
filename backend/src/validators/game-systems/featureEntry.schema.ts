@@ -78,19 +78,19 @@ export const levelFormulaSchema = z.object({
 });
 
 /** A pool spent in any amount: a typed maximum or a formula, what is spent, when it comes back. Spent past the maximum is allowed (the sheet warns). */
-const featurePoolSchema = z.object({
+export const featurePoolSchema = z.object({
   max: z.union([whole(0, FEATURE_POOL_MAX), levelFormulaSchema]),
   used: whole(0, FEATURE_POOL_MAX),
   recharge: z.enum(FEATURE_RECHARGES as [FeatureRecharge, ...FeatureRecharge[]]),
 });
 
 /** A die the feature grants: a typed size or one that follows a class level. */
-const featureGrantSchema = z.object({ die: z.union([oneOf(GRANT_DIE_SIDES, 'die'), levelFormulaSchema]) });
+export const featureGrantSchema = z.object({ die: z.union([oneOf(GRANT_DIE_SIDES, 'die'), levelFormulaSchema]) });
 
 const rollKinds = z.array(z.enum(REROLL_ROLL_KINDS as [RerollRollKind, ...RerollRollKind[]])).min(1).max(REROLL_ROLL_KINDS.length);
 
 /** A reroll rule: reroll dice at or below `atMost` once, or spend a use for an extra d20 (attack, check or save only). */
-const rerollRuleSchema = z
+export const rerollRuleSchema = z
   .object({
     type: z.enum(['reroll', 'extraD20']),
     on: rollKinds,
@@ -100,7 +100,7 @@ const rerollRuleSchema = z
   .refine((r) => (r.type === 'reroll' ? r.atMost !== undefined : !r.on.includes('damage')), { message: 'A reroll needs atMost; an extra d20 is for attacks, checks and saves' });
 
 /** Damage a feature adds to a damage roll: dice, a flat bonus, or both. */
-const damageRiderSchema = z
+export const damageRiderSchema = z
   .object({
     dice: z.object({ count: z.union([whole(1, RIDER_DICE_MAX), levelFormulaSchema]), sides: oneOf(RIDER_DIE_SIDES, 'sides') }).optional(),
     bonus: z.union([whole(1, 100), levelFormulaSchema]).optional(),

@@ -362,6 +362,20 @@
     },
     {
       "method": "GET",
+      "path": "/api/admin/feature-mappings",
+      "handlers": [
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/admin/feature-mappings",
+      "handlers": [
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/api/admin/activity",
       "handlers": [
         "<anonymous>"
@@ -1358,6 +1372,14 @@
     {
       "method": "POST",
       "path": "/api/characters/:id/granted-dice/spend",
+      "handlers": [
+        "requireAuth",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/characters/:id/feature-sync",
       "handlers": [
         "requireAuth",
         "<anonymous>"
