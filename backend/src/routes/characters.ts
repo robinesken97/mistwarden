@@ -518,7 +518,7 @@ router.get('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     if (character.campaignId && membership && (await ownerStillIn(character.userId, character.campaignId))) {
       // A link to a hidden library item reaches only whom it is shown (services/itemLinks.ts).
       const sent = isGm ? character : await withoutHiddenLinks(character.campaignId, character, userId);
-      return res.status(200).json({ character: characterForReader(sent, isGm) });
+      return res.status(200).json({ character: characterForReader(sent, isGm, userId) });
     }
 
     // Anyone else is answered as if it were not there.

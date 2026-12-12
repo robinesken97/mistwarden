@@ -35,6 +35,9 @@ export interface SheetRollPopupProps {
   breakdown?: string;
   gameSystem: string | null;
   onRoll: (expression: string, purpose: string) => void;
+  /** The character's unused foretold d20s, for a plain d20 test: each one is a pill that uses it as the d20, as Normal (advantage does not apply). */
+  foretold?: readonly number[];
+  onForetold?: (value: number) => void;
   /** Offers "Advantage (use Inspiration)": rolls with advantage, given the roll to make (Mistwarden, 2026-12-07). */
   onInspiredAdvantage?: (expression: string, purpose: string) => void;
   onClose: () => void;
@@ -57,7 +60,7 @@ export function placeRollPopup(at: RollPoint, size: Size, screen: Size): { left:
   return { left: along(at.clientX, size.width, screen.width), top: along(at.clientY, size.height, screen.height) };
 }
 
-export function SheetRollPopup({ at, expression, purpose, breakdown, gameSystem, onRoll, onInspiredAdvantage, onClose }: SheetRollPopupProps) {
+export function SheetRollPopup({ at, expression, purpose, breakdown, gameSystem, onRoll, foretold, onForetold, onInspiredAdvantage, onClose }: SheetRollPopupProps) {
   const ref = useFocusTrap(true, onClose);
   const breakdownId = useId();
   const [place, setPlace] = useState<{ left: number; top: number } | null>(null);
@@ -134,6 +137,18 @@ export function SheetRollPopup({ at, expression, purpose, breakdown, gameSystem,
             </button>
           );
         })}
+        {foretold && foretold.length > 0 && onForetold && (
+          <div data-roll-foretold className="flex items-center gap-2 border-t border-ink/10 px-3 py-2">
+            <span className="text-sm text-ink-secondary">Foretold</span>
+            {foretold.map((value, i) => (
+              <button key={`${i}-${value}`} type="button" role="menuitem" aria-label={`Use foretold ${value} as the d20`} title={`Use ${value} as the d20`}
+                onClick={() => { onForetold(value); onClose(); }}
+                className="inline-flex h-9 min-w-9 shrink-0 items-center justify-center rounded-full border border-brand bg-brand/15 px-2 text-sm font-semibold text-brand-ink lining-nums tabular-nums transition-colors hover:bg-brand/25 pointer-coarse:h-11 pointer-coarse:min-w-11 pointer-coarse:text-base focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand">
+                <span className="[text-box:trim-both_cap_alphabetic]">{value}</span>
+              </button>
+            ))}
+          </div>
+        )}
       </div>
     </FloatingLayer>
   );

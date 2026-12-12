@@ -43,12 +43,27 @@ export interface FeatureUses {
   recharge: FeatureRecharge;
 }
 
+/** The most d20s a feature can foretell, and so the most a sheet stores (`foretoldRolls`). */
+export const FORETOLD_MAX = 5;
+
+/**
+ * A feature whose holder rolls d20s in advance after a long rest and later
+ * replaces a d20 roll with one of them. `count` is how many it rolls; the
+ * unused results are the sheet's `foretoldRolls`. Set by the owner in the
+ * editor, never by a rule or a migration.
+ */
+export interface ForetoldFeature {
+  count: number;
+}
+
 /** One feature or trait. `description` is empty for anything a player typed. */
 export interface FeatureEntry {
   name: string;
   description?: string;
   /** Absent for a feature without a count of uses, which is most. */
   uses?: FeatureUses;
+  /** Absent for every feature but one that foretells d20s. */
+  foretold?: ForetoldFeature;
 }
 
 /**
@@ -64,10 +79,17 @@ export function readFeatureUses(raw: unknown): FeatureUses | undefined {
   return { max, used: spent, recharge: FEATURE_RECHARGES.includes(recharge as FeatureRecharge) ? (recharge as FeatureRecharge) : 'none' };
 }
 
-/** `{ uses }` when the record has usable uses, else nothing, so an entry without them is written as it always was. */
-function usesOf(record: Record<string, unknown>): { uses?: FeatureUses } {
+/** A feature's foretold count as stored, or undefined for none: a whole number from 1 to FORETOLD_MAX. */
+export function readForetold(raw: unknown): ForetoldFeature | undefined {
+  const count = raw && typeof raw === 'object' ? (raw as Record<string, unknown>).count : undefined;
+  return typeof count === 'number' && Number.isInteger(count) && count >= 1 && count <= FORETOLD_MAX ? { count } : undefined;
+}
+
+/** `{ uses, foretold }` for whichever the record has in usable form, else nothing, so an entry without them is written as it always was. */
+function usesOf(record: Record<string, unknown>): { uses?: FeatureUses; foretold?: ForetoldFeature } {
   const uses = readFeatureUses(record.uses);
-  return uses ? { uses } : {};
+  const foretold = readForetold(record.foretold);
+  return { ...(uses && { uses }), ...(foretold && { foretold }) };
 }
 
 /** How the editor has always split its comma-separated textbox. */

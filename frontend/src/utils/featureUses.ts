@@ -4,8 +4,8 @@
  * one off, and short and long rests. Pure functions over the sheet; the
  * sheet saves what they return through the normal character update.
  *
- * Stage B (a feature's stored rolls) would hang them on FeatureUses and
- * clear them in `takeRest`'s long rest.
+ * A feature that foretells d20s (utils/foretold.ts) takes its new rolls
+ * with a long rest, which the caller rolls first and passes in.
  */
 
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
@@ -13,6 +13,7 @@ import { collectSheetFeatures, readFeatureUses, type FeatureRecharge, type Featu
 import { hitDiceMaximum } from '@/utils/hitDice';
 import { exhaustionLevel } from '@/utils/rules/fifthEdition';
 import { endConcentration } from '@/utils/sheetMechanics';
+import { foretoldFeature } from '@/utils/foretold';
 
 /** What a known feature's count is read from: the class gaining a level, its table row, the Charisma modifier. */
 export interface UsesContext {
@@ -125,7 +126,7 @@ const ORDINAL = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th'];
  * shortcut: pact slots are stored with the others, so a short rest does not
  * restore them; split them out of `slots` if warlocks need it.
  */
-export function takeRest(sheet: FifthEditionCharacterData, kind: RestKind): { sheet: FifthEditionCharacterData; changes: string[] } {
+export function takeRest(sheet: FifthEditionCharacterData, kind: RestKind, foretold?: number[]): { sheet: FifthEditionCharacterData; changes: string[] } {
   const out: FifthEditionCharacterData = { ...sheet };
   const changes: string[] = [];
 
@@ -200,6 +201,15 @@ export function takeRest(sheet: FifthEditionCharacterData, kind: RestKind): { sh
         ...sheet.spellcasting,
         slots: Object.fromEntries(Object.entries(slots).map(([level, s]) => [level, s ? { ...s, expended: 0 } : s])) as typeof slots,
       };
+    }
+  }
+
+  // A foretelling feature's old d20s give way to new ones: `foretold`, rolled by the caller. Without them the old ones stay.
+  const foretelling = foretoldFeature(sheet);
+  if (foretelling) {
+    changes.push(`Foretold rolls: ${foretelling.count} new d20${foretelling.count > 1 ? 's' : ''}`);
+    if (foretold) {
+      if (foretold.length) out.foretoldRolls = foretold; else delete out.foretoldRolls;
     }
   }
 

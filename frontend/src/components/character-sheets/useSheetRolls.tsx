@@ -20,6 +20,7 @@
 import { useState, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import { useLongPress } from '@/hooks/useLongPress';
 import { applyRollMode, getModeLabels, type RollConditions, type RollMode } from '@/utils/rollModes';
+import { FORETOLD_D20 } from '@/utils/foretold';
 import { SheetRollPopup, type RollPoint } from './SheetRollPopup';
 
 /** Roll at the table; resolves whether the roll was made, when the host can tell. */
@@ -112,7 +113,9 @@ export function useSheetRolls(
    * test rolled by click or tap counts them. The roll menu rolls as the
    * player chooses there, whatever they say.
    */
-  conditions?: SheetRollConditions
+  conditions?: SheetRollConditions,
+  /** The character's unused foretold d20s: the menu of a plain d20 test offers each as the d20, in place of rolling (utils/foretold.ts). */
+  foretold?: { values: number[]; use: (value: number, expression: string, purpose: string) => void }
 ): SheetRolls {
   const [open, setOpen] = useState<OpenMenu | null>(null);
 
@@ -159,6 +162,8 @@ export function useSheetRolls(
       breakdown={open.breakdown}
       gameSystem={gameSystem}
       onRoll={(expression, purpose) => { void roll(expression, purpose); }}
+      foretold={foretold && foretold.values.length > 0 && FORETOLD_D20.test(open.expression.trim()) ? foretold.values : undefined}
+      onForetold={(value) => { setOpen(null); foretold?.use(value, open.expression, open.purpose); }}
       onInspiredAdvantage={spendInspiration ? (expression, purpose) => {
         void Promise.resolve(roll(expression, purpose)).then((made) => { if (made !== false) spendInspiration(); });
       } : undefined}

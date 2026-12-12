@@ -8,7 +8,7 @@
  */
 
 /** The verbs a sheet line starts with after the name. */
-const VERBS = ['casts', 'uses', 'drinks', 'ends concentration on'] as const;
+const VERBS = ['casts', 'uses', 'drinks', 'ends concentration on', 'rolls', 'replaces the d20 with'] as const;
 
 export type LogPart = { kind: 'who' | 'filler' | 'what'; text: string };
 

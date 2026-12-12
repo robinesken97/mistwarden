@@ -12,13 +12,14 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useToast } from '@/contexts/ToastContext';
-import { rollForTotal, useTableRoll } from '@/hooks/useTableRoll';
+import { rollForResult, rollForTotal, useTableRoll } from '@/hooks/useTableRoll';
 import { useRollFeedback } from '@/hooks/useRollFeedback';
 import api from '@/services/api';
 import { rollDice as rollExpression } from '@/utils/dice-parser';
 import { diceExpressionProblem } from '@/utils/diceExpression';
 import { rollKindLabel } from '@/utils/rollKinds';
 import { mayDisplayRoll } from '@/utils/secretRolls';
+import { foretoldFromRoll, withForetoldD20 } from '@/utils/foretold';
 import { errorSummary } from '@/utils/errors';
 import type { SheetRollHandler } from '@/components/character-sheets/useSheetRolls';
 import type { DiceRolledEvent } from '@/types';
@@ -76,6 +77,10 @@ export interface PlayRolls {
   roll: SheetRollHandler;
   /** Rolls and resolves with the total (null: not made, or not heard in time); for a cast's damage, an item's roll, a concentration save. */
   rollTotal: (expression: string, purpose: string) => Promise<number | null>;
+  /** A d20 test with foretold d20 `value` as its d20: at the table the server takes the value out of the sheet ('table'), here the sheet does ('here'); null when not made. */
+  rollForetold: (value: number, expression: string, purpose: string) => Promise<'table' | 'here' | null>;
+  /** Rolls `count` d20 for the character's owner and the GM alone (secret at a table); null when not rolled. */
+  rollForetoldDice: (count: number) => Promise<number[] | null>;
   /** A line of the page's own, such as a cast. */
   addLine: (text: string, who?: string) => void;
   clear: () => void;
@@ -151,10 +156,25 @@ export function usePlayRolls({ character, user, campaignId, socket, joined, join
     ? rollForTotal(socket, tableRoll, { expression, purpose, characterName: character.name })
     : Promise.resolve(rollHere(expression, purpose)));
 
+  const rollForetold = async (value: number, expression: string, purpose: string) => {
+    feedback.sent();
+    if (atTable) return (await tableRoll({ expression, purpose, characterName: character.name, foretold: { characterId: character.id, value } })) ? 'table' as const : null;
+    const given = withForetoldD20(expression, value);
+    return given !== null && rollHere(given, `${purpose} (Foretold ${value})`) !== null ? 'here' as const : null;
+  };
+
+  const rollForetoldDice = async (count: number) => {
+    const expression = `${count}d20`;
+    const rolled = atTable && socket
+      ? (await rollForResult(socket, tableRoll, { expression, purpose: 'Foretold rolls', characterName: character.name, secret: true }))?.breakdown
+      : rollExpression(expression);
+    return rolled ? foretoldFromRoll(rolled, count) : null;
+  };
+
   const addLine = (text: string, who?: string) => {
     const timestamp = new Date().toISOString();
     setEntries((prev) => merged(prev, [{ key: `line-${timestamp}-${counter.current++}`, kind: 'line', text, timestamp, who }]));
   };
 
-  return { entries, roll, rollTotal, addLine, clear: () => setEntries([]), atTable, onClickCapture: feedback.onClickCapture };
+  return { entries, roll, rollTotal, rollForetold, rollForetoldDice, addLine, clear: () => setEntries([]), atTable, onClickCapture: feedback.onClickCapture };
 }

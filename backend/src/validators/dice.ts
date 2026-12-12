@@ -36,6 +36,16 @@ export const DiceRollSchema = z.object(
     // whether it is hidden off the token itself (services/dice.ts).
     tokenId: z.string({ error: 'tokenId must be text' }).max(100, { error: 'tokenId must be 100 characters or fewer' }).nullish(),
     mapId: z.string({ error: 'mapId must be text' }).max(100, { error: 'mapId must be 100 characters or fewer' }).nullish(),
+    // A foretold d20 of this character spent as the roll's d20 (services/dice.ts, utils/foretold.ts).
+    foretold: z
+      .object(
+        {
+          characterId: z.string({ error: 'foretold.characterId must be text' }).min(1).max(100),
+          value: z.number({ error: 'foretold.value must be a number' }).int({ error: 'foretold.value must be a whole number' }).min(1, { error: 'foretold.value must be from 1 to 20' }).max(20, { error: 'foretold.value must be from 1 to 20' }),
+        },
+        { error: 'foretold must be { characterId, value }' }
+      )
+      .nullish(),
   },
   { error: 'Dice expression required' }
 );

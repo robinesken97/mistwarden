@@ -59,22 +59,35 @@ const TOTAL_WAIT_MS = 3000;
 /**
  * Rolls at the table and resolves with the total, or null when the roll was
  * not made or its result did not come back in time (the log then names the
- * dice alone). The server answers only with the stored roll's id and sends
- * the result as `dice.rolled`, which may arrive before the answer does, so
- * the page listens from before the roll is sent. Added for Mistwarden on 2026-12-11.
+ * dice alone). Added for Mistwarden on 2026-12-11.
  */
 export async function rollForTotal(
   socket: Pick<typeof socketClient, 'on' | 'off'>,
   tableRoll: (roll: DiceRollEvent, onMade?: (id: string) => void) => Promise<boolean>,
   roll: DiceRollEvent
 ): Promise<number | null> {
-  const heard = new Map<string, number>();
+  return (await rollForResult(socket, tableRoll, roll))?.result ?? null;
+}
+
+/**
+ * Rolls at the table and resolves with the roll as the server sent it (its
+ * dice in `breakdown`), or null as `rollForTotal`. The server answers only
+ * with the stored roll's id and sends the result as `dice.rolled`, which may
+ * arrive before the answer does, so the page listens from before the roll
+ * is sent.
+ */
+export async function rollForResult(
+  socket: Pick<typeof socketClient, 'on' | 'off'>,
+  tableRoll: (roll: DiceRollEvent, onMade?: (id: string) => void) => Promise<boolean>,
+  roll: DiceRollEvent
+): Promise<DiceRolledEvent | null> {
+  const heard = new Map<string, DiceRolledEvent>();
   let id: string | null = null;
   let wake: (() => void) | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const on = (event: DiceRolledEvent) => {
     if (!event.id) return;
-    heard.set(event.id, event.result);
+    heard.set(event.id, event);
     if (event.id === id) wake?.();
   };
   socket.on('dice.rolled', on);

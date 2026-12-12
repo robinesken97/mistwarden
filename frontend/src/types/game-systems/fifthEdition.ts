@@ -389,6 +389,8 @@ export interface FifthEditionCharacterData extends SheetChrome {
   conditions?: string[];
   /** Exhaustion 0-6; six cumulative levels, not a yes/no condition. */
   exhaustionLevel?: number;
+  /** The unused d20 results of a feature that foretells them (`FeatureEntry.foretold`); the owner and the GM read them (utils/foretold.ts). */
+  foretoldRolls?: number[];
   hitDice?: FifthEditionHitDice[];
   deathSaves?: FifthEditionDeathSaves;
   attacks?: FifthEditionAttack[];
