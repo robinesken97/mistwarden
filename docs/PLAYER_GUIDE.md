@@ -194,9 +194,9 @@ To open Mistwarden from your phone's home screen like an app, full screen, see [
 
 ### Rulebooks and Handouts
 
-Open the **Documents** tab (on a phone **⋯ › Documents**) to see what your GM has shared with the campaign: a rulebook, a page of house rules, a handout for the scene. **Read** opens it in a full-screen reader over the map, and the arrow beside it opens it in a new browser tab, handy for keeping the rules up on a second screen while you play. A PDF shows inside the reader in every browser, with **−** and **+** to zoom; if one cannot be shown, the reader offers **Open this PDF in a new tab** instead, as the arrow does.
+Open the **Documents** tab (on a phone **⋯ › Documents**) to see what your GM has shared with the campaign, in folders such as **Lore**, **Handouts** and **Rules**: the world's lore as notes, a rulebook, a page of house rules, a handout for the scene. Tap a note to read it (it is read-only and marked "from the GM"), or a document to open it in a full-screen reader over the map; the reader has **Open in a new tab** for keeping the rules up on a second screen while you play. A PDF shows inside the reader in every browser, with **−** and **+** to zoom; if one cannot be shown, the reader offers **Open this PDF in a new tab** instead. The search field finds an item by name in every folder.
 
-You can read everything on that list and nothing that is not on it. Sharing is the GM's to do, so if a rulebook you expected is missing, ask them. If your GM edits a shared document, you see the new text the next time you open it.
+You can read everything on that list and nothing that is not on it. Sharing is the GM's to do, so if something you expected is missing, ask them. If your GM edits a shared document, you see the new text the next time you open it. The **Notes** tab is what you write yourself and keep to yourself: **Notes** and **Sessions**.
 
 You can keep documents of your own too, from **Documents** on your dashboard: upload a PDF, or write text or Markdown notes and edit them later. Those are yours alone unless a GM shares one with a campaign.
 

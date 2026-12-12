@@ -1076,6 +1076,16 @@
       ]
     },
     {
+      "method": "PATCH",
+      "path": "/api/campaigns/:campaignId/documents/:assetId",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>"
+      ]
+    },
+    {
       "method": "DELETE",
       "path": "/api/campaigns/:campaignId/documents/:assetId",
       "handlers": [

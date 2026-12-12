@@ -812,6 +812,8 @@ export async function canReadAsset(
     // A player hears the campaign's sound only as it plays: the track on now
     // and the next one, loaded ahead for the crossfade (Mistwarden).
     if (membership && asset.type === 'AUDIO') return asset.uploadedById === userId || audioQueuedIn([asset.campaignId], asset.id);
+    // Mistwarden, 2026-12-12: a document the GM has hidden from the Documents tab is not served to the players either.
+    if (membership && asset.type === 'DOCUMENT' && (await documentHiddenIn(asset.id, asset.campaignId))) return false;
     if (membership) return !(await mapPictureHiddenInCampaign(asset, asset.campaignId, userId));
     // Scoped to one campaign, but a map in another may point at it.
     if (await assetUsedInUserCampaign(asset.id, userId, asset.uploadedById)) return true;
@@ -898,10 +900,17 @@ async function documentSharedWithUser(assetId: string, userId: string): Promise<
     where: {
       assetId,
       campaign: { memberships: { some: { userId } } },
+      // Mistwarden, 2026-12-12: a hidden one reaches only the campaign's GM.
+      OR: [{ hidden: false }, { campaign: { memberships: { some: { userId, role: 'GM' } } } }],
     },
     select: { id: true },
   });
   return link !== null;
+}
+
+/** Whether the campaign's GM keeps this document from the players (CampaignDocument.hidden). */
+async function documentHiddenIn(assetId: string, campaignId: string): Promise<boolean> {
+  return (await prisma.campaignDocument.count({ where: { assetId, campaignId, hidden: true } })) > 0;
 }
 
 /**

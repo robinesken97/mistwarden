@@ -817,6 +817,10 @@ export interface CampaignDocument {
    * scope, where there is no link to remove.
    */
   shared: boolean;
+  /** Where the Documents tab files it, a path ("Handouts" until the GM moves it). */
+  folder: string;
+  /** Whether the GM keeps it from the players. Only the GM's list carries a true. */
+  hidden: boolean;
   /**
    * Whether the server will take an edit of its text from the signed-in
    * user, by the rule for deleting it. Offer Edit on this alone.
