@@ -170,7 +170,9 @@ export function useLibraryColumns<T extends HTMLElement>(columns: LibraryColumns
     const widest = (className: string, values: string[], cell?: number) => Math.max(0, ...values.map((value) => {
       const box = probe.appendChild(document.createElement('span'));
       box.className = className;
+      // A line 2 with the value in its own cell, at its place (the cell's own rules, e.g. an item's price in figures of one width, apply).
       const text = cell === undefined ? box : box.appendChild(document.createElement('span'));
+      if (cell) box.prepend(...Array.from({ length: cell }, () => document.createElement('span')));
       text.textContent = value;
       return Math.ceil(text.getBoundingClientRect().width);
     }));

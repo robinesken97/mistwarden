@@ -86,6 +86,8 @@ describe('feats', () => {
     expect(prerequisiteText('Strength 13 or higher')).toBe('Requires STR 13');
     expect(prerequisiteText('Proficiency with light armor')).toBe('Requires proficiency with light armor');
     expect(prerequisiteText('Dwarf')).toBe('Requires Dwarf');
+    expect(prerequisiteText('Intelligence or Wisdom 13 or higher')).toBe('Requires INT or WIS 13');
+    expect(prerequisiteText('Strength 13 or higher, Dexterity 13 or higher')).toBe('Requires STR 13, DEX 13');
     expect(prerequisiteText(undefined)).toBe('No prerequisite');
     expect(prerequisiteText('  ')).toBe('No prerequisite');
   });

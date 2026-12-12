@@ -66,7 +66,10 @@ const LOWER_FIRST = /^(proficiency|ability|the ability|spellcasting|a level|leve
 export function prerequisiteText(prerequisite: string | undefined): string {
   const text = (prerequisite ?? '').trim();
   if (!text) return NO_PREREQUISITE;
-  const short = text.replace(/\b(strength|dexterity|constitution|intelligence|wisdom|charisma)\s+(\d+)(?:\s+or\s+(?:higher|more))?/gi, (_, a: string, n: string) => `${abilityCode(a)} ${n}`);
+  const names = 'strength|dexterity|constitution|intelligence|wisdom|charisma';
+  // "Intelligence or Wisdom 13 or higher" is "INT or WIS 13".
+  const short = text.replace(new RegExp(`\\b((?:${names})(?:\\s+(?:or|and)\\s+(?:${names}))*)\\s+(\\d+)(?:\\s+or\\s+(?:higher|more))?`, 'gi'),
+    (_, list: string, n: string) => `${list.replace(new RegExp(names, 'gi'), abilityCode)} ${n}`);
   return `Requires ${LOWER_FIRST.test(short) ? short.charAt(0).toLowerCase() + short.slice(1) : short}`;
 }
 
