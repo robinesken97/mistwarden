@@ -14,18 +14,23 @@ import { AttacksList } from '../components/AttacksList';
 
 describe('the inventory: equipped without proficiency', () => {
   const wizard = { armor: '', weapons: 'Daggers, quarterstaffs' };
-  it('warns, softly, about armor and a martial weapon a wizard wears, and says what it costs behind the chevron', () => {
-    render(<InventoryList proficiencies={{ ...wizard, armor: 'None' }} inventory={[{ name: 'Ring mail', equipped: true }, { name: 'Longbow', equipped: true }, { name: 'Dagger', equipped: true }]} />);
-    const warnings = document.querySelectorAll('[data-proficiency-warning]');
-    expect(warnings).toHaveLength(2);
-    expect(warnings[0]).toHaveTextContent('Not proficient · Fine if your GM allows it');
-    expect(warnings[0]).toHaveClass('text-warning-ink');
+  it('turns the Equipped pill to the warning colours for armor and a martial weapon a wizard wears, with the reason behind the chevron', () => {
+    render(<InventoryList live={{ toggleItemStatus: vi.fn() } as never} proficiencies={{ ...wizard, armor: 'None' }} inventory={[{ name: 'Ring mail', equipped: true }, { name: 'Longbow', equipped: true }, { name: 'Dagger', equipped: true }]} />);
+    const pill = screen.getByRole('button', { name: /^Ring mail: Equipped, not proficient \(/ });
+    expect(pill).toHaveClass('text-warning-ink');
+    expect(pill.querySelector('svg')).not.toBeNull();
+    expect(pill).toHaveTextContent('Equipped');
+    expect(screen.getByRole('button', { name: /^Longbow: Equipped, not proficient/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Dagger: Equipped \(/ })).not.toHaveClass('text-warning-ink');
+    // No extra line in the row: the words are behind the chevron.
+    expect(screen.queryByText(/Fine if your GM allows it/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Details of Ring mail' }));
+    expect(screen.getByText('Not proficient. Fine if your GM allows it.')).toBeInTheDocument();
     expect(screen.getByText(/disadvantage on Strength and Dexterity checks, saves and attacks, and no spellcasting/)).toBeInTheDocument();
   });
   it('says nothing for an item in the backpack, or where the character is proficient', () => {
     render(<InventoryList proficiencies={wizard} inventory={[{ name: 'Longbow' }, { name: 'Dagger', equipped: true }]} />);
-    expect(document.querySelector('[data-proficiency-warning]')).toBeNull();
+    expect(screen.queryByRole('button', { name: /not proficient/ })).toBeNull();
   });
   it('lets the equip go through, and keeps the warning once it is stored', () => {
     const toggle = vi.fn();
@@ -34,7 +39,7 @@ describe('the inventory: equipped without proficiency', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Longbow: Equip \(/ }));
     expect(toggle).toHaveBeenCalledWith(0, 'Longbow', 'equip');
     rerender(<InventoryList live={live} proficiencies={wizard} inventory={[{ name: 'Longbow', quantity: 1, equipped: true }]} />);
-    expect(document.querySelector('[data-proficiency-warning]')).toHaveTextContent('Not proficient');
+    expect(screen.getByRole('button', { name: /^Longbow: Equipped, not proficient/ })).toBeInTheDocument();
   });
 });
 

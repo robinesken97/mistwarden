@@ -10,7 +10,7 @@
  */
 
 import React, { useState } from 'react';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, TriangleAlert } from 'lucide-react';
 import type { FifthEditionInventoryItem as InventoryItem, FifthEditionCurrency as Currency, FifthEditionAttack as Attack } from '@/types/game-systems';
 import { ATTUNEMENT_MAX, chargesLine } from '@/utils/sheetMechanics';
 import { readFeatureUses } from '@/utils/featureEntries';
@@ -131,10 +131,14 @@ const ChargesEditor: React.FC<{ name: string; index: number; uses: { max: number
   );
 };
 
-/** An on/off pill showing the current state: accent border and tint when on, grey border and muted text when off. */
-const StatusPill: React.FC<{ on: boolean; onLabel: string; offLabel: string; name: string; hint: string; onClick: () => void }> = ({ on, onLabel, offLabel, name, hint, onClick }) => (
-  <button type="button" onClick={onClick} aria-pressed={on} aria-label={`${name}: ${on ? onLabel : offLabel} (${hint})`}
-    className={cn(on ? ROW_PILL : ROW_PILL_OFF, 'w-full cursor-pointer pointer-coarse:min-h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)')}>
+/**
+ * An on/off pill showing the current state: accent border and tint when on, grey border and muted text when off. `warn` (on only): the
+ * warning colours and a small icon at a fixed left position, the label centred between the icon and the right edge; the width stays.
+ */
+const StatusPill: React.FC<{ on: boolean; onLabel: string; offLabel: string; name: string; hint: string; warn?: string; onClick: () => void }> = ({ on, onLabel, offLabel, name, hint, warn, onClick }) => (
+  <button type="button" onClick={onClick} aria-pressed={on} aria-label={`${name}: ${on ? (warn ? `${onLabel}, ${warn}` : onLabel) : offLabel} (${hint})`}
+    className={cn(on ? ROW_PILL : ROW_PILL_OFF, warn && on && 'relative border-warning-ink bg-warning/15 pl-5 text-warning-ink', 'w-full cursor-pointer pointer-coarse:min-h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)')}>
+    {warn && on && <TriangleAlert aria-hidden="true" className="absolute top-1/2 left-2 size-3 -translate-y-1/2" />}
     <span className={CAP}>{on ? onLabel : offLabel}</span>
   </button>
 );
@@ -176,7 +180,6 @@ const ItemRow: React.FC<{ item: InventoryItem; index: number; linked: ItemSummar
     // The rest of a hand-typed row's line (ammunition, heavy, two-handed); a linked row's is read from the library below.
     !linked && fullLine && restLine !== noSemicolons(fullLine) ? noSemicolons(fullLine) : null,
     linked && item.notes ? item.notes : null,
-    unproficient ? unproficient.effect : null,
   ].filter(Boolean);
   const changed = !!linked && libraryChanged(item, linked);
   // Read-only: the one state shown, Attuned over Equipped.
@@ -191,7 +194,7 @@ const ItemRow: React.FC<{ item: InventoryItem; index: number; linked: ItemSummar
   const slot: 'equip' | 'charge' | 'consume' | null = !live ? null : uses ? 'charge' : equippable ? 'equip' : consumable ? 'consume' : null;
   const consume = (): void => (live!.useUpItem ?? live!.drinkItem)(index, item.name);
   const more = (!!live && equippable && slot !== 'equip') || attunes || attacks || (uses && slot !== 'charge') || (consumable && slot !== 'consume');
-  const opens = details.length > 0 || !!linked || more;
+  const opens = details.length > 0 || !!linked || more || !!unproficient;
 
   const chargeButton = (
     <button type="button" className={ROW_ACTION} disabled={!charges || charges.used >= charges.max} aria-label={`Use ${item.name}${item.useRoll ? `, rolls ${item.useRoll}` : ''}, ${charges ? charges.max - charges.used : 0} charges left`}
@@ -218,16 +221,15 @@ const ItemRow: React.FC<{ item: InventoryItem; index: number; linked: ItemSummar
               {chargeCount && restLine ? ' · ' : ''}{restLine}
             </span>
           )}
-          {unproficient && <span data-proficiency-warning className="mt-1 block text-[12.5px] leading-[1.3] text-warning-ink">Not proficient · Fine if your GM allows it</span>}
         </span>
         <span data-item-qty className="text-center text-[12.5px] leading-none text-ink-secondary lining-nums tabular-nums"><span className={CAP}>×{quantity}</span></span>
         <span aria-hidden="true" className="h-7 w-px justify-self-center bg-ink/15" />
         {/* One fixed slot (84 px): Equip, Use or Drink; empty for an item with no action, so every kind of control lines up in its own column. */}
         <span data-item-slot className="grid">
           {slot === 'equip' ? (
-            <StatusPill on={!!item.equipped} onLabel="Equipped" offLabel="Equip" name={item.name} hint={item.equipped ? 'tap to put it away' : 'tap to equip it'} onClick={() => live!.toggleItemStatus(index, item.name, 'equip')} />
+            <StatusPill on={!!item.equipped} onLabel="Equipped" offLabel="Equip" warn={unproficient ? 'not proficient' : undefined} name={item.name} hint={item.equipped ? 'tap to put it away' : 'tap to equip it'} onClick={() => live!.toggleItemStatus(index, item.name, 'equip')} />
           ) : slot === 'charge' ? chargeButton : slot === 'consume' ? consumeButton
-            : !live && status ? <span className={cn(ROW_PILL, 'w-full')}><span className={CAP}>{status}</span></span> : null}
+            : !live && status ? <span className={cn(ROW_PILL, 'w-full', unproficient && status === 'Equipped' && 'relative border-warning-ink bg-warning/15 pl-5 text-warning-ink')}>{unproficient && status === 'Equipped' && <TriangleAlert aria-hidden="true" className="absolute top-1/2 left-2 size-3 -translate-y-1/2" />}<span className={CAP}>{status}</span></span> : null}
         </span>
         {opens && (
           <button
@@ -244,6 +246,12 @@ const ItemRow: React.FC<{ item: InventoryItem; index: number; linked: ItemSummar
       {live && charges && editingCharges && <ChargesEditor name={item.name} index={index} uses={charges} live={live} onClose={() => setEditingCharges(false)} />}
       {open && (
         <div className="mb-3 space-y-1.5 rounded-xl border border-(--sheet-accent)/40 bg-(--sheet-accent-bg) px-3.5 py-3 text-sm text-ink">
+          {unproficient && (
+            <div data-proficiency-warning className="text-warning-ink">
+              <p className="font-semibold">Not proficient. Fine if your GM allows it.</p>
+              <p className="text-ink-secondary">{unproficient.effect}</p>
+            </div>
+          )}
           {details.length > 0 && <p className="text-ink-secondary">{details.join(' · ')}</p>}
           {more && (
             <div className="flex flex-wrap items-center gap-2">
