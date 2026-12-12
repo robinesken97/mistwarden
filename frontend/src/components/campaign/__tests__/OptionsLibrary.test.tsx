@@ -143,6 +143,8 @@ describe('Library › Options', () => {
     // The SRD's primary abilities, and the caster kind in words.
     expect(within(fighter).getByText('STR · DEX')).toBeInTheDocument();
     expect(within(fighter).getByText('No spells')).toBeInTheDocument();
+    // Hit die | caster kind | abilities: the abilities last, so a class with none or one leaves no gap before it.
+    expect([...fighter.querySelectorAll('.library-row-l2 > span')].map((c) => c.textContent)).toEqual(['d10', 'No spells', 'STR\u2009·\u2009DEX']);
     expect(api.getCampaignClass).not.toHaveBeenCalled();
     await userEvent.click(fighter);
     expect(await screen.findByText('A master of arms.')).toBeInTheDocument();

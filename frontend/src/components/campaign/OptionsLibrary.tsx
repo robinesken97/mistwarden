@@ -111,8 +111,8 @@ export function optionEntries(segment: OptionSegment, options: CharacterOptions 
     case 'classes':
       return (classes ?? []).map((r) => ({
         id: r.id, name: r.name, from: r, picture: classPicture(r), readable: readsImported || !r.source.startsWith('custom:'),
-        // Hit die | primary abilities | caster kind.
-        line: { value: `d${r.progression.hitDie}`, facts: [classPrimary(r), CASTER_WORDS[r.progression.casterKind]] },
+        // Hit die | caster kind | primary abilities: the abilities (one to three) last, in the column that takes the rest, so no gap opens before them and no hairline trails.
+        line: { value: `d${r.progression.hitDie}`, facts: [CASTER_WORDS[r.progression.casterKind], classPrimary(r)] },
         text: () => <ClassText campaignId={campaignId} row={r} />,
       }));
     case 'conditions':
