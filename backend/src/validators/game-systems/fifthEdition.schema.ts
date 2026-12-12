@@ -328,6 +328,21 @@ const spellSlotsSchema = z.object({
 });
 
 /**
+ * Pact Magic's slots, apart from the others: one level, 1st to 5th (SRD 5.1
+ * and 5.2, Warlock). Mistwarden, 2026-12-12.
+ */
+const pactSlotsSchema = z
+  .object({
+    total: z.number().int().min(0).max(SPELL_SLOTS_MAX),
+    expended: z.number().int().min(0).max(SPELL_SLOTS_MAX),
+    level: z.number().int().min(1).max(5),
+  })
+  .refine((slot) => slot.expended <= slot.total, {
+    message: 'Used slots cannot be more than the total',
+    path: ['expended'],
+  });
+
+/**
  * Spell
  */
 const spellSchema = z.object({
@@ -336,6 +351,8 @@ const spellSchema = z.object({
   prepared: z.boolean(),
   // Mistwarden (2026-12-12): a domain, oath or subclass spell, always prepared and not counted toward the maximum.
   alwaysPrepared: z.boolean().optional(),
+  // Mistwarden (2026-12-12): the class the spell is prepared for, for that class's own maximum.
+  class: shortText.optional(),
   ritual: z.boolean(),
   concentration: z.boolean(),
   // A spell of the player's own: what it does (Mistwarden, 2026-12-08).
@@ -371,6 +388,7 @@ const spellcastingSchema = z.object({
   spellAttackOtherBonus: manualBonusSchema.optional(),
   cantrips: sheetList(shortText).optional(),
   slots: spellSlotsSchema.optional(),
+  pactSlots: pactSlotsSchema.optional(),
   spells: sheetList(spellSchema).optional(),
 });
 
@@ -524,6 +542,8 @@ export const fifthEditionCharacterDataSchema = z.object({
   // Mistwarden (2026-12-12): whether the most spells that can be prepared follows the classes (computed, also where absent) or was typed; as acMode. No refine: over the maximum is allowed.
   preparedMaxMode: z.enum(['computed', 'manual']).optional(),
   preparedMax: z.number().int().min(0).max(99).optional(),
+  // Mistwarden (2026-12-12): whether a level-up sets the slot totals (computed, also where absent) or leaves the typed ones.
+  slotsMode: z.enum(['computed', 'manual']).optional(),
   // Darkvision in feet; 0 or absent is none. A token bound to the character
   // takes it as its sight when the GM saves a changed value (routes/characters.ts).
   darkvisionFeet: z.number().int().min(0).max(FIFTH_EDITION_DARKVISION_FEET_MAX).optional(),

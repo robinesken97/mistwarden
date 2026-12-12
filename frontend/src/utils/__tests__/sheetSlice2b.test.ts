@@ -125,7 +125,7 @@ describe('Arcane Recovery', () => {
     expect(arcaneRecovery(wizard({ class: 'Cleric', classes: [{ name: 'Cleric', level: 9 }] }))).toBeNull();
   });
   it('lists the spent slots up to 5th level', () => {
-    expect(arcaneRecovery(wizard())).toEqual({ budget: 5, used: false, spent: [{ level: 1, expended: 3 }, { level: 2, expended: 2 }, { level: 3, expended: 1 }, { level: 5, expended: 1 }] });
+    expect(arcaneRecovery(wizard())).toEqual({ name: 'Arcane Recovery', budget: 5, used: false, spent: [{ level: 1, expended: 3 }, { level: 2, expended: 2 }, { level: 3, expended: 1 }, { level: 5, expended: 1 }] });
   });
   it('restores slots up to the budget and marks the feature used in one move', () => {
     const after = recoverSlots(wizard(), [3, 2]);

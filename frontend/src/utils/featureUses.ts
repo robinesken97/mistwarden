@@ -30,7 +30,7 @@ const inClass = (ctx: UsesContext, name: string) => ctx.className?.trim().toLowe
  * The SRD features with a fixed count, by name without its parenthesis. A
  * count the context cannot give is left unset rather than guessed.
  */
-const KNOWN: Record<string, { recharge: FeatureRecharge; max: (ctx: UsesContext) => number | undefined }> = {
+const KNOWN: Record<string, { recharge: FeatureRecharge; max: (ctx: UsesContext) => number | undefined; distinct?: boolean }> = {
   'second wind': { recharge: 'short', max: () => 1 },
   'action surge': { recharge: 'short', max: () => 1 },
   'channel divinity': { recharge: 'short', max: () => 1 },
@@ -38,11 +38,16 @@ const KNOWN: Record<string, { recharge: FeatureRecharge; max: (ctx: UsesContext)
   'bardic inspiration': { recharge: 'long', max: (ctx) => (ctx.charismaModifier === undefined ? undefined : Math.max(1, ctx.charismaModifier)) },
   rage: { recharge: 'long', max: (ctx) => (inClass(ctx, 'barbarian') ? count(ctx.columns?.Rages) : undefined) },
   ki: { recharge: 'short', max: (ctx) => (inClass(ctx, 'monk') ? ctx.classLevel : undefined) },
+  // SRD 5.1 and 5.2, Warlock: each arcanum spell cast once, back on a long rest; "Mystic Arcanum (7th level)" is a tracker of its own, not the 6th's raised.
+  'mystic arcanum': { recharge: 'long', max: () => 1, distinct: true },
 };
 const WORDS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5 };
 
 /** "Channel Divinity (2/rest)" → "channel divinity". */
 export const baseFeatureName = (name: string) => name.replace(/\s*\([^)]*\)\s*$/, '').trim().toLowerCase();
+
+/** What one tracker stands for: the base name, or the whole name for a feature whose parenthesis names another one ("Mystic Arcanum (7th level)"). */
+const trackerKey = (name: string) => (KNOWN[baseFeatureName(name)]?.distinct ? name.trim().toLowerCase() : baseFeatureName(name));
 
 /** The count a name's parenthesis gives: "(2/rest)", "(two uses)". */
 function namedCount(name: string): number | undefined {
@@ -77,16 +82,16 @@ export function addFeaturesWithUses(
   const out: Entry[] = existing.map((entry, i) => {
     const uses = typeof entry === 'object' ? readFeatureUses(entry.uses) : undefined;
     if (typeof entry !== 'object' || !uses) return entry;
-    const base = baseFeatureName(entry.name);
+    const base = trackerKey(entry.name);
     if (!counted.has(base)) counted.set(base, i);
     const was = knownFeatureUses(entry.name, before)?.max;
-    const superseding = added.filter((f) => baseFeatureName(f.name) === base).map((f) => knownFeatureUses(f.name, after)?.max).filter((n): n is number => !!n);
+    const superseding = added.filter((f) => trackerKey(f.name) === base).map((f) => knownFeatureUses(f.name, after)?.max).filter((n): n is number => !!n);
     const now = superseding.length ? Math.max(...superseding) : knownFeatureUses(entry.name, after)?.max;
     if (was === undefined || now === undefined || uses.max !== was || now === was) return entry;
     return { ...entry, uses: { ...uses, max: now, used: Math.min(uses.used, now) } };
   });
   for (const { uses: own, ...feature } of added) {
-    const base = baseFeatureName(feature.name);
+    const base = trackerKey(feature.name);
     const uses = counted.has(base) ? undefined : own ?? knownFeatureUses(feature.name, after);
     if (uses) counted.set(base, out.length);
     out.push(uses ? { ...feature, uses } : feature);
@@ -114,6 +119,14 @@ const RESETS: Record<RestKind, readonly FeatureRecharge[]> = { short: ['short'],
 const ORDINAL = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th'];
 
 /**
+ * Slots created from sorcery points vanish on a long rest (SRD 5.1 and 5.2,
+ * Sorcerer, Font of Magic). The sorcery-point pool that creates them is built
+ * apart (R4); it passes this hook to takeRest, which calls it on a long rest:
+ * the sheet without the created slots, and how many vanished.
+ */
+export type CreatedSlotsHook = (sheet: FifthEditionCharacterData) => { sheet: FifthEditionCharacterData; vanished: number };
+
+/**
  * A short or a long rest, and what it changed in words, for the confirmation.
  * Both bring back the uses and item charges that recharge on them (a long
  * rest also those that recharge at dawn), and end the effects that last
@@ -123,12 +136,22 @@ const ORDINAL = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th'];
  * maximum, half the hit dice (rounded down, at least one, pool by pool in
  * the sheet's order), every spell slot, and takes one level of exhaustion.
  *
- * shortcut: pact slots are stored with the others, so a short rest does not
- * restore them; split them out of `slots` if warlocks need it.
+ * Pact slots kept apart (`spellcasting.pactSlots`) come back on either rest
+ * (SRD 5.1 and 5.2, Warlock, Pact Magic). A sheet saved before keeps them
+ * among the other slots, which only a long rest restores. On a long rest,
+ * slots created from sorcery points vanish through `createdSlots`.
  */
-export function takeRest(sheet: FifthEditionCharacterData, kind: RestKind, foretold?: number[]): { sheet: FifthEditionCharacterData; changes: string[] } {
+export function takeRest(
+  sheet: FifthEditionCharacterData, kind: RestKind, foretold?: number[], createdSlots?: CreatedSlotsHook,
+): { sheet: FifthEditionCharacterData; changes: string[] } {
   const out: FifthEditionCharacterData = { ...sheet };
   const changes: string[] = [];
+
+  const pact = sheet.spellcasting?.pactSlots;
+  if (pact && pact.expended > 0) {
+    changes.push(`Pact slots back: ${pact.expended}`);
+    out.spellcasting = { ...sheet.spellcasting, pactSlots: { ...pact, expended: 0 } };
+  }
 
   const restored: string[] = [];
   if (Array.isArray(sheet.featuresAndTraits)) {
@@ -198,7 +221,7 @@ export function takeRest(sheet: FifthEditionCharacterData, kind: RestKind, foret
     if (spent.length) {
       changes.push(`Spell slots back: ${spent.map(([level, s]) => `${ORDINAL[Number(level) - 1] ?? level} (${s.expended})`).join(', ')}`);
       out.spellcasting = {
-        ...sheet.spellcasting,
+        ...out.spellcasting,
         slots: Object.fromEntries(Object.entries(slots).map(([level, s]) => [level, s ? { ...s, expended: 0 } : s])) as typeof slots,
       };
     }
@@ -217,6 +240,12 @@ export function takeRest(sheet: FifthEditionCharacterData, kind: RestKind, foret
   if (exhaustion > 0) {
     changes.push(`Exhaustion ${exhaustion} → ${exhaustion - 1}`);
     out.exhaustionLevel = exhaustion - 1;
+  }
+
+  const created = createdSlots?.(out);
+  if (created && created.vanished > 0) {
+    changes.push(`Created spell slots vanished: ${created.vanished}`);
+    return { sheet: created.sheet, changes };
   }
   return { sheet: out, changes };
 }

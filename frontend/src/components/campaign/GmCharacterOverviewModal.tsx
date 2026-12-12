@@ -43,15 +43,13 @@ import {
   fifthEditionSkillBonus,
   passiveScore,
   fifthEditionArmorClass,
+  slotChips,
 } from '@/utils/rules/fifthEdition';
 import { hitDiceMaximum } from '@/utils/hitDice';
 import { adjustInspiration, inspirationCount, INSPIRATION_MAX } from '@/utils/inspiration';
 import { GAME_SYSTEM_SHORT_LABELS, isGameSystem } from '@/constants/game-systems';
 import type { Character, GmOverviewCharacter } from '@/types';
-import type {
-  FifthEditionCharacterData,
-  FifthEditionSpellSlots,
-} from '@/types/game-systems/fifthEdition';
+import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 
 export interface GmCharacterOverviewModalProps {
   open: boolean;
@@ -78,29 +76,15 @@ const ACTION_BUTTON =
 const TAKE_BUTTON =
   'inline-flex size-11 shrink-0 items-center justify-center rounded-[0.625rem] border transition-colors disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand';
 
-const SPELL_SLOT_LEVELS = ['1', '2', '3', '4', '5', '6', '7', '8', '9'] as const;
-
 interface SpellSlotSummary {
-  level: string;
+  /** "L3", or "Pact" for the pact slots kept apart. */
+  label: string;
   remaining: number;
   total: number;
 }
 
 function readSpellSlots(data: FifthEditionCharacterData): SpellSlotSummary[] {
-  const slots: Partial<FifthEditionSpellSlots> | undefined = data.spellcasting?.slots;
-  if (!slots) return [];
-  const list: SpellSlotSummary[] = [];
-  for (const level of SPELL_SLOT_LEVELS) {
-    const slot = slots[level];
-    if (!slot || typeof slot.total !== 'number' || slot.total <= 0) continue;
-    const expended = typeof slot.expended === 'number' ? slot.expended : 0;
-    list.push({
-      level,
-      remaining: Math.max(0, slot.total - expended),
-      total: slot.total,
-    });
-  }
-  return list;
+  return slotChips(data).map((chip) => ({ label: chip.label === 'Pact' ? 'Pact' : `L${chip.level}`, remaining: chip.total - chip.expended, total: chip.total }));
 }
 
 function readHitDiceSummary(data: FifthEditionCharacterData): {
@@ -514,10 +498,10 @@ export default function GmCharacterOverviewModal({
                       {spellSlots.length > 0 ? (
                         spellSlots.map((slot) => (
                           <span
-                            key={slot.level}
+                            key={slot.label}
                             className="inline-flex h-6 items-center gap-1 whitespace-nowrap rounded-md border border-ink/12 bg-canvas px-2 text-xs tabular-nums text-ink"
                           >
-                            <span className="font-semibold text-ink-muted">L{slot.level}</span>
+                            <span className="font-semibold text-ink-muted">{slot.label}</span>
                             <span className="font-bold">
                               {slot.remaining}/{slot.total}
                             </span>

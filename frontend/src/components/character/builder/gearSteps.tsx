@@ -106,13 +106,13 @@ export function EquipmentStep({ state, set, campaignId, prog, className, backgro
   );
 }
 
-export function SpellsStep({ state, set, campaignId, prog, className }: StepProps & { prog: ClassProgression | undefined; className: string }) {
+export function SpellsStep({ state, set, campaignId, prog, className, edition }: StepProps & { prog: ClassProgression | undefined; className: string; edition?: string }) {
   const [picking, setPicking] = useState(false);
   const [level, setLevel] = useState(0);
   const [description, setDescription] = useState('');
   const classLevel = state.cls?.level ?? 1;
-  const slots = prog && state.cls ? spellSlotsFor([{ name: state.cls.name, level: classLevel }], () => prog) : [];
-  const highest = slots.reduce((top, n, i) => (n > 0 ? i + 1 : top), 0);
+  const pools = prog && state.cls ? spellSlotsFor([{ name: state.cls.name, level: classLevel }], () => prog, edition) : null;
+  const highest = Math.max(pools?.slots.reduce((top, n, i) => (n > 0 ? i + 1 : top), 0) ?? 0, pools?.pact?.level ?? 0);
   const row = prog?.levels[classLevel - 1];
   const caster = !!prog && prog.casterKind !== 'none' && (highest > 0 || !!row?.cantripsKnown);
   const add = (s: BuilderState['spells'][number]) => {

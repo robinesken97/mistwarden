@@ -589,7 +589,8 @@ export function hasSpellcasting(data: unknown): boolean {
       if (entry && typeof entry.total === 'number' && entry.total > 0) return true;
     }
   }
-  return false;
+  const pact = recOf(spellcasting.pactSlots);
+  return typeof pact.total === 'number' && pact.total > 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -1423,6 +1424,12 @@ export interface PreparedMax {
   mode: StatMode;
   /** What the sheet works out from the classes; null where it cannot (no prepared class, or the 2024 edition, which has no table here yet). */
   computed: Breakdown | null;
+  /**
+   * Each prepared class's own maximum, as if single-classed, and the spells
+   * prepared for it: only where a spell row names its class (`class`) and the
+   * maximum is worked out. A row without a class counts toward none of them.
+   */
+  byClass?: Array<{ name: string; max: number; prepared: number }>;
 }
 
 /** The number of spells a class prepares, with its terms, minimum one. */
@@ -1453,11 +1460,22 @@ export function fifthEditionPreparedMax(data: unknown, edition?: string): Prepar
   const computed = !second && prepared.length > 0 ? breakdown(prepared.flatMap((c) => preparedByClass(data, c.name, c.level))) : null;
   const mode: StatMode = sheet.preparedMaxMode === 'manual' || !computed ? 'manual' : 'computed';
   const typed = typeof sheet.preparedMax === 'number' && Number.isFinite(sheet.preparedMax) ? sheet.preparedMax : undefined;
+  // SRD 5.1 and 5.2, "Multiclassing", Spellcasting: "for each class individually, as if you were a single-classed member of that class".
+  const rows = Array.isArray(recOf(sheet.spellcasting).spells) ? (recOf(sheet.spellcasting).spells as unknown[]).map(recOf) : [];
+  const byClass = computed && rows.some((r) => typeof r.class === 'string' && r.class.trim())
+    ? prepared.map((c) => ({
+      name: c.name,
+      max: sum(preparedByClass(data, c.name, c.level)),
+      prepared: rows.filter((r) => typeof r.class === 'string' && r.class.trim().toLowerCase() === c.name.toLowerCase()
+        && countsAsPrepared(r as { level: number; prepared?: boolean; alwaysPrepared?: boolean })).length,
+    }))
+    : undefined;
   return {
     prepares: second || prepared.length > 0 || !known,
     max: mode === 'computed' ? computed?.total : typed,
     mode,
     computed,
+    ...(byClass ? { byClass } : {}),
   };
 }
 
@@ -1467,3 +1485,284 @@ export const countsAsPrepared = (spell: { level: number; prepared?: boolean; alw
 
 /** A spell that is prepared, whether chosen or always. */
 export const isPrepared = (spell: { prepared?: boolean; alwaysPrepared?: boolean }): boolean => spell.prepared === true || spell.alwaysPrepared === true;
+
+// ---------------------------------------------------------------------------
+// Spell slots (Mistwarden, 2026-12-12)
+// ---------------------------------------------------------------------------
+//
+// Every number below was read from the SRD text (Open5e's copies of SRD 5.1,
+// document "wotc-srd", and SRD 5.2, document "srd-2024"), not written from
+// memory, and the two editions were compared table by table:
+//
+//   - the Multiclass Spellcaster table is the same in SRD 5.1 and 5.2, and is
+//     row for row the table of each full caster (Bard, Cleric, Druid,
+//     Sorcerer, Wizard) in both;
+//   - the Paladin and Ranger tables are the same as each other in each
+//     edition; SRD 5.1's start at 2nd level, SRD 5.2's at 1st;
+//   - the Warlock's Spell Slots and Slot Level columns are the same in both.
+//
+// Neither SRD has a third caster, nor a half caster that counts its levels
+// rounded up in SRD 5.1: both multiclass texts name only the five full
+// casters and the Paladin and Ranger. The third caster here is a generic
+// kind for a class the library calls one (an imported book's), and its
+// numbers are a convention, marked where they are used.
+
+/** How a class casts: its own table's shape (backend validators/classes.ts ClassProgressionSchema). */
+export type CasterKind = 'full' | 'half' | 'third' | 'pact' | 'none';
+
+/** The edition whose slot rules apply: the campaign's, 2014 where it says none. */
+export type SlotEdition = '2014' | '2024';
+export const slotEditionOf = (edition: unknown): SlotEdition => (edition === '2024' ? '2024' : '2014');
+
+/**
+ * SRD 5.1 and SRD 5.2, "Multiclassing", Spellcasting: Multiclass Spellcaster,
+ * spell slots per spell level by caster level 1 to 20 (index 0 is 1st level).
+ * Also each full caster's own table, in both editions.
+ */
+export const MULTICLASS_SPELL_SLOTS: readonly (readonly number[])[] = [
+  [2],
+  [3],
+  [4, 2],
+  [4, 3],
+  [4, 3, 2],
+  [4, 3, 3],
+  [4, 3, 3, 1],
+  [4, 3, 3, 2],
+  [4, 3, 3, 3, 1],
+  [4, 3, 3, 3, 2],
+  [4, 3, 3, 3, 2, 1],
+  [4, 3, 3, 3, 2, 1],
+  [4, 3, 3, 3, 2, 1, 1],
+  [4, 3, 3, 3, 2, 1, 1],
+  [4, 3, 3, 3, 2, 1, 1, 1],
+  [4, 3, 3, 3, 2, 1, 1, 1],
+  [4, 3, 3, 3, 2, 1, 1, 1, 1],
+  [4, 3, 3, 3, 3, 1, 1, 1, 1],
+  [4, 3, 3, 3, 3, 2, 1, 1, 1],
+  [4, 3, 3, 3, 3, 2, 2, 1, 1],
+];
+
+/** SRD 5.1 Wizard (and Bard, Cleric, Druid, Sorcerer) table; SRD 5.2 the same: the multiclass table. */
+export const FULL_CASTER_SPELL_SLOTS = MULTICLASS_SPELL_SLOTS;
+
+/** SRD 5.1, Paladin and Ranger tables, 1st to 20th level: none at 1st. */
+export const HALF_CASTER_SPELL_SLOTS_2014: readonly (readonly number[])[] = [
+  [],
+  [2],
+  [3],
+  [3],
+  [4, 2],
+  [4, 2],
+  [4, 3],
+  [4, 3],
+  [4, 3, 2],
+  [4, 3, 2],
+  [4, 3, 3],
+  [4, 3, 3],
+  [4, 3, 3, 1],
+  [4, 3, 3, 1],
+  [4, 3, 3, 2],
+  [4, 3, 3, 2],
+  [4, 3, 3, 3, 1],
+  [4, 3, 3, 3, 1],
+  [4, 3, 3, 3, 2],
+  [4, 3, 3, 3, 2],
+];
+
+/** SRD 5.2, Paladin Features and Ranger Features tables, levels 1 to 20: two slots from level 1. */
+export const HALF_CASTER_SPELL_SLOTS_2024: readonly (readonly number[])[] = [
+  [2],
+  [2],
+  [3],
+  [3],
+  [4, 2],
+  [4, 2],
+  [4, 3],
+  [4, 3],
+  [4, 3, 2],
+  [4, 3, 2],
+  [4, 3, 3],
+  [4, 3, 3],
+  [4, 3, 3, 1],
+  [4, 3, 3, 1],
+  [4, 3, 3, 2],
+  [4, 3, 3, 2],
+  [4, 3, 3, 3, 1],
+  [4, 3, 3, 3, 1],
+  [4, 3, 3, 3, 2],
+  [4, 3, 3, 3, 2],
+];
+
+/**
+ * A third caster's own table, levels 1 to 20, the same in both editions.
+ * shortcut: in neither SRD; taken as the multiclass table at a third of the
+ * level rounded up, from 3rd level, as the half casters' tables are at half.
+ * Replace with the table of the book a third caster comes from, if it differs.
+ */
+export const THIRD_CASTER_SPELL_SLOTS: readonly (readonly number[])[] = [
+  [],
+  [],
+  [2],
+  [3],
+  [3],
+  [3],
+  [4, 2],
+  [4, 2],
+  [4, 2],
+  [4, 3],
+  [4, 3],
+  [4, 3],
+  [4, 3, 2],
+  [4, 3, 2],
+  [4, 3, 2],
+  [4, 3, 3],
+  [4, 3, 3],
+  [4, 3, 3],
+  [4, 3, 3, 1],
+  [4, 3, 3, 1],
+];
+
+/** SRD 5.1 Warlock table and SRD 5.2 Warlock Features table (the same): Pact Magic's slots and their one level, by warlock level 1 to 20. */
+export const PACT_MAGIC_SLOTS: readonly { readonly count: number; readonly level: number }[] = [
+  [1, 1], [2, 1], [2, 2], [2, 2], [2, 3], [2, 3], [2, 4], [2, 4], [2, 5], [2, 5],
+  [3, 5], [3, 5], [3, 5], [3, 5], [3, 5], [3, 5], [4, 5], [4, 5], [4, 5], [4, 5],
+].map(([count, level]) => ({ count, level }));
+
+/**
+ * SRD 5.1 and 5.2, Warlock, Mystic Arcanum: one spell of 6th level at 11th
+ * warlock level, 7th at 13th, 8th at 15th, 9th at 17th. Each is cast once
+ * without a slot and comes back on a long rest: a use, not a slot.
+ */
+export const MYSTIC_ARCANUM_LEVELS: readonly { readonly spellLevel: number; readonly warlockLevel: number }[] = [
+  { spellLevel: 6, warlockLevel: 11 },
+  { spellLevel: 7, warlockLevel: 13 },
+  { spellLevel: 8, warlockLevel: 15 },
+  { spellLevel: 9, warlockLevel: 17 },
+];
+
+/** One class of a character, as the slot rules read it. */
+export interface CasterClass {
+  kind: CasterKind;
+  level: number;
+}
+
+const nineSlots = (row: readonly number[] | undefined): number[] => Array.from({ length: 9 }, (_, i) => row?.[i] ?? 0);
+const tableRow = (table: readonly (readonly number[])[], level: number) => table[Math.min(20, Math.floor(level)) - 1];
+
+/**
+ * Whether a class at its level has the Spellcasting feature (Pact Magic is
+ * not it). A full caster from 1st level; a half caster from 2nd in SRD 5.1 and
+ * from 1st in SRD 5.2 (each class's table); a third caster from 3rd (no SRD).
+ */
+export function hasSpellcastingFeature(c: CasterClass, edition: SlotEdition): boolean {
+  if (c.kind === 'full') return c.level >= 1;
+  if (c.kind === 'half') return c.level >= (edition === '2024' ? 1 : 2);
+  return c.kind === 'third' && c.level >= 3;
+}
+
+/** A class's own slots at its level, single-classed: nine counts, 1st level first. Pact Magic and non-casters have none. */
+export function singleClassSpellSlots(c: CasterClass, edition: SlotEdition): number[] {
+  if (!hasSpellcastingFeature(c, edition)) return nineSlots(undefined);
+  const table = c.kind === 'full' ? FULL_CASTER_SPELL_SLOTS
+    : c.kind === 'third' ? THIRD_CASTER_SPELL_SLOTS
+      : edition === '2024' ? HALF_CASTER_SPELL_SLOTS_2024 : HALF_CASTER_SPELL_SLOTS_2014;
+  return nineSlots(tableRow(table, c.level));
+}
+
+/**
+ * The level the Multiclass Spellcaster table is read at: all levels of a full
+ * caster, half a half caster's rounded down (SRD 5.1) or up (SRD 5.2), each
+ * class on its own; a third caster's third rounded down (no SRD: the
+ * convention for one). Warlock levels never count. Only classes with the
+ * Spellcasting feature count.
+ */
+export function multiclassCasterLevel(classes: readonly CasterClass[], edition: SlotEdition): number {
+  return classes.filter((c) => hasSpellcastingFeature(c, edition)).reduce((total, c) => total + (
+    c.kind === 'full' ? c.level
+      : c.kind === 'half' ? (edition === '2024' ? Math.ceil(c.level / 2) : Math.floor(c.level / 2))
+        : Math.floor(c.level / 3)
+  ), 0);
+}
+
+/**
+ * The slots of the Spellcasting feature, nine counts, 1st level first. The
+ * Multiclass Spellcaster table only where two or more classes have the
+ * feature; one class uses its own table (SRD 5.1 and 5.2, "Multiclassing":
+ * "If you multiclass but have the Spellcasting feature from only one class,
+ * follow the rules for that class"). Pact slots are not among them.
+ */
+export function standardSpellSlots(classes: readonly CasterClass[], edition: SlotEdition): number[] {
+  const casters = classes.filter((c) => hasSpellcastingFeature(c, edition));
+  if (casters.length === 0) return nineSlots(undefined);
+  if (casters.length === 1) return singleClassSpellSlots(casters[0], edition);
+  const level = multiclassCasterLevel(casters, edition);
+  return level > 0 ? nineSlots(tableRow(MULTICLASS_SPELL_SLOTS, level)) : nineSlots(undefined);
+}
+
+/**
+ * The highest level of spell a class can know or prepare at its level, as if
+ * single-classed: the highest slot of its own table, or its pact slots' level.
+ * Slots of a multiclass above it are for casting lower spells at a higher
+ * level only (SRD 5.1 and 5.2, "Multiclassing", Spell Slots: "you can use
+ * those slots, but only to cast your lower-level spells").
+ */
+export function highestSpellLevelFor(c: CasterClass, edition: SlotEdition): number {
+  if (c.kind === 'pact') return pactMagicSlots(c.level)?.level ?? 0;
+  return singleClassSpellSlots(c, edition).reduce((top, n, i) => (n > 0 ? i + 1 : top), 0);
+}
+
+/** Pact Magic at a warlock level: its slots and their one level (1st to 5th); null below 1st. */
+export function pactMagicSlots(warlockLevel: number): { total: number; level: number } | null {
+  const row = warlockLevel >= 1 ? PACT_MAGIC_SLOTS[Math.min(20, Math.floor(warlockLevel)) - 1] : undefined;
+  return row ? { total: row.count, level: row.level } : null;
+}
+
+/** The spell levels of the Mystic Arcanum a warlock level has: [6, 7] at 13th. */
+export const mysticArcanumLevels = (warlockLevel: number): number[] =>
+  MYSTIC_ARCANUM_LEVELS.filter((a) => warlockLevel >= a.warlockLevel).map((a) => a.spellLevel);
+
+/** A character's spell slots in their separate pools. */
+export interface SpellSlotPools {
+  /** The Spellcasting feature's slots, nine counts, 1st level first. */
+  slots: number[];
+  /** Pact Magic's slots, null without warlock levels. Back on a short or a long rest; they and the others cast each other's spells (SRD 5.1 and 5.2, "Multiclassing", Pact Magic). */
+  pact: { total: number; level: number } | null;
+  /** The Mystic Arcanum spell levels: uses, one each, back on a long rest; not slots. */
+  arcanum: number[];
+}
+
+/** Every pool of slots the classes give. Pact levels of more than one pact class are added up (a homebrew second one). */
+export function spellSlotPools(classes: readonly CasterClass[], edition: SlotEdition): SpellSlotPools {
+  const warlock = classes.filter((c) => c.kind === 'pact').reduce((total, c) => total + c.level, 0);
+  return { slots: standardSpellSlots(classes, edition), pact: pactMagicSlots(warlock), arcanum: mysticArcanumLevels(warlock) };
+}
+
+/** One chip of the slot grid: a level's slots, or the pact pool ("Pact", at its level). */
+export interface SlotChip {
+  label: '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9' | 'Pact';
+  level: number;
+  total: number;
+  expended: number;
+}
+
+/**
+ * The slots a sheet holds, as the chip grid shows them: each level with a
+ * total, lowest first, then the pact pool where the sheet keeps one apart
+ * (`spellcasting.pactSlots`). A sheet saved before that keeps its pact slots
+ * among the others, and shows them so.
+ */
+export function slotChips(data: unknown): SlotChip[] {
+  const spellcasting = recOf(recOf(data).spellcasting);
+  const count = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0);
+  const chips: SlotChip[] = [];
+  for (let level = 1; level <= 9; level++) {
+    const slot = recOf(recOf(spellcasting.slots)[String(level)]);
+    const total = count(slot.total);
+    if (total > 0) chips.push({ label: String(level) as SlotChip['label'], level, total, expended: Math.min(total, count(slot.expended)) });
+  }
+  const pact = recOf(spellcasting.pactSlots);
+  const total = count(pact.total);
+  const level = count(pact.level);
+  if (total > 0 && level >= 1 && level <= 9) chips.push({ label: 'Pact', level, total, expended: Math.min(total, count(pact.expended)) });
+  return chips;
+}
