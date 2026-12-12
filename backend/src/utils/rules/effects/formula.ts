@@ -15,8 +15,8 @@ import {
 } from '../fifthEdition';
 import type { Formula } from './model';
 
-/** The deepest a sum may nest; deeper parts read as 0. */
-const FORMULA_DEPTH_MAX = 4;
+/** The deepest sums may nest; deeper parts read as 0, and the server refuses them. */
+export const FORMULA_DEPTH_MAX = 4;
 const rec = (value: unknown): Record<string, unknown> => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
 const whole = (value: unknown, fallback: number): number => (typeof value === 'number' && Number.isInteger(value) ? value : fallback);
 

@@ -26,6 +26,7 @@ describe('effect schemas', () => {
     ['half the total level', { totalLevel: true, divideUp: 2 }],
     ['a class formula', { class: 'monk', steps: [{ level: 2, value: 10 }] }],
     ['a sum', { sum: [10, { ability: 'con' }] }],
+    ['sums nested four deep', { sum: [1, { sum: [1, { sum: [1, { sum: [1, 1] }] }] }] }],
   ])('takes a formula: %s', (_name, formula) => {
     expect(formulaSchema.parse(formula)).toEqual(formula);
   });
@@ -37,6 +38,7 @@ describe('effect schemas', () => {
     ['an ability mixed with a class', { ability: 'con', class: 'monk' }],
     ['a sum of one', { sum: [1] }],
     ['a sum of five', { sum: [1, 1, 1, 1, 1] }],
+    ['sums nested five deep', { sum: [1, { sum: [1, { sum: [1, { sum: [1, { sum: [1, 1] }] }] }] }] }],
     ['steps out of order', { class: 'monk', steps: [{ level: 5, value: 1 }, { level: 2, value: 2 }] }],
   ])('refuses a formula: %s', (_name, formula) => {
     expect(formulaSchema.safeParse(formula).success).toBe(false);

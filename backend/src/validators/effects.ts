@@ -36,6 +36,7 @@ import {
   type Modifier,
   type StatTarget,
 } from '../utils/rules/effects/model';
+import { FORMULA_DEPTH_MAX } from '../utils/rules/effects/formula';
 import { FEATURE_BLOCK_KEYS, FEATURE_KINDS } from '../utils/rules/effects/srdFeatures';
 
 /** A value a reader accepts, as the reader returns it; anything else is an issue. */
@@ -57,14 +58,18 @@ const whole = (min: number, max: number) => z.number().int().min(min).max(max);
 /** A level formula's fields (rules/fifthEdition.ts LevelFormula); its reader ignores any other, this refuses them. */
 const LEVEL_FORMULA_KEYS = ['class', 'times', 'divideUp', 'plus', 'fromLevel', 'steps'];
 
-export const formulaSchema: z.ZodType<Formula> = z.lazy(() => z.union([
-  whole(-100, 999),
-  z.object({ ability: abilityKey, min: whole(-10, 30).optional() }).strict(),
-  z.object({ proficiency: z.literal(true), times: whole(1, 4).optional() }).strict(),
-  z.object({ totalLevel: z.literal(true), times: whole(1, 10).optional(), divideUp: whole(1, 20).optional() }).strict(),
-  z.object({ sum: z.array(formulaSchema).min(2).max(4) }).strict(),
-  fromReader((raw) => (!!raw && typeof raw === 'object' && Object.keys(raw).every((k) => LEVEL_FORMULA_KEYS.includes(k)) ? readLevelFormula(raw) : undefined), 'level formula'),
-])) as z.ZodType<Formula>;
+/** A formula whose sums nest at most FORMULA_DEPTH_MAX deep, as formulaValue reads them: built level by level, so a deeper one is refused before it is walked. */
+function formulaAt(depth: number): z.ZodType<Formula> {
+  return z.union([
+    whole(-100, 999),
+    z.object({ ability: abilityKey, min: whole(-10, 30).optional() }).strict(),
+    z.object({ proficiency: z.literal(true), times: whole(1, 4).optional() }).strict(),
+    z.object({ totalLevel: z.literal(true), times: whole(1, 10).optional(), divideUp: whole(1, 20).optional() }).strict(),
+    ...(depth < FORMULA_DEPTH_MAX ? [z.object({ sum: z.array(formulaAt(depth + 1)).min(2).max(4) }).strict()] : []),
+    fromReader((raw) => (!!raw && typeof raw === 'object' && Object.keys(raw).every((k) => LEVEL_FORMULA_KEYS.includes(k)) ? readLevelFormula(raw) : undefined), 'level formula'),
+  ]) as unknown as z.ZodType<Formula>;
+}
+export const formulaSchema = formulaAt(0);
 
 const diceFormula = z.object({ count: formulaSchema, sides: z.number().refine((n) => (DICE_SIDES as readonly number[]).includes(n), { message: `sides must be one of ${DICE_SIDES.join(', ')}` }) });
 
@@ -127,7 +132,8 @@ export const effectSchema = z.object({
  * so on a sheet each effect or modifier is one value: the sheet-schema walk
  * (__tests__/helpers/sheetSchemaWalk.ts) stops at it, and the stored-sheet
  * fixtures hold one of each rather than every field of every kind. Its limits
- * are its own: every string and list above has a maximum, and an effect at
+ * are its own: every string and list above has a maximum and formulas nest at
+ * most FORMULA_DEPTH_MAX deep, so a modifier is bounded; an effect is also at
  * most EFFECT_JSON_MAX characters.
  */
 export function asOneValue<T>(schema: z.ZodType<T>) {
