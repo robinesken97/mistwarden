@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (Documents: the row highlight)
+- A Documents row under the pointer gets a rounded fill that sits inside the row's own space: 6 px in front of the icon and from the folder's guide line, 6 px past the ⋯ slot and 4 px in from the top and bottom, instead of a fill that ran to the panel's edge. Nothing in the row moves. Rows in a folder sit 4 px further from the guide line to make room.
+
 ### Added (sheet: spell slots by caster kind, edition and multiclass)
 - The slot rules are pure functions in `rules/fifthEdition.ts` with the SRD tables as data, each checked against the SRD 5.1 and SRD 5.2 text: full, half (from 2nd level in 2014, from 1st in 2024), third (a generic kind, in neither SRD), Pact Magic and the Multiclass Spellcaster table, used only where two or more classes have the Spellcasting feature. Half casters count half their levels rounded down (2014) or up (2024), each class on its own; warlock levels never count. A level-up reads the campaign's edition (the builder too).
 - Pact slots are a pool of their own (`spellcasting.pactSlots: { total, expended, level }`), back on a short or a long rest, and cast either class's spells; a cast at their level spends a pact slot first. The Mystic Arcanum features get one use each, back on a long rest. No migration: a sheet keeps its stored slots until its next level-up, and a sheet without `pactSlots` behaves as before (an older warlock's pact slots stay among the others until then, spent ones kept spent when they move).
