@@ -24,6 +24,7 @@ import {
   restoreToPool,
   riderDamage,
   setPoolRemaining,
+  slotEditionOf,
   spendFromPool,
   type DamageRider,
   type GrantedDie,
@@ -215,18 +216,19 @@ const sorcererLevel = (sheet: Sheet) => (sheet.classes ?? []).filter((c) => /^so
 export function createSlotFromPoints(sheet: Sheet, index: number, name: string, level: number, edition?: string): Sheet {
   if (!Number.isInteger(level) || level < 1 || level > 5) throw new Error('A created spell slot is of 1st to 5th level.');
   const cost = CREATED_SLOT_COST[level - 1];
-  if (edition === '2024' && sorcererLevel(sheet) < CREATED_SLOT_MIN_LEVEL_2024[level - 1]) throw new Error(`A level ${level} slot needs sorcerer level ${CREATED_SLOT_MIN_LEVEL_2024[level - 1]}.`);
+  if (slotEditionOf(edition) === '2024' && sorcererLevel(sheet) < CREATED_SLOT_MIN_LEVEL_2024[level - 1]) throw new Error(`A level ${level} slot needs sorcerer level ${CREATED_SLOT_MIN_LEVEL_2024[level - 1]}.`);
   if (poolRemaining(poolAt(sheet, index, name), sheet) < cost) throw new Error(`A level ${level} slot costs ${cost} ${name.toLowerCase()}.`);
-  const spent = changeFeaturePool(sheet, index, name, { spend: cost }).sheet;
   const key = String(level) as CreatedLevel;
-  const slot = spent.spellcasting?.slots?.[key] ?? { total: 0, expended: 0 };
+  const slot = sheet.spellcasting?.slots?.[key] ?? { total: 0, expended: 0 };
+  if (slot.total >= SPELL_SLOTS_MAX) throw new Error(`Level ${level} holds no more than ${SPELL_SLOTS_MAX} slots.`);
+  const spent = changeFeaturePool(sheet, index, name, { spend: cost }).sheet;
   const slots = { ...Object.fromEntries(['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((l) => [l, { total: 0, expended: 0 }])), ...spent.spellcasting?.slots };
   const created = spent.spellcasting?.createdSlots ?? {};
   return {
     ...spent,
     spellcasting: {
       ...spent.spellcasting,
-      slots: { ...slots, [key]: { ...slot, total: Math.min(SPELL_SLOTS_MAX, slot.total + 1) } } as NonNullable<NonNullable<Sheet['spellcasting']>['slots']>,
+      slots: { ...slots, [key]: { ...slot, total: slot.total + 1 } } as NonNullable<NonNullable<Sheet['spellcasting']>['slots']>,
       createdSlots: { ...created, [key]: (created[key] ?? 0) + 1 },
     },
   };

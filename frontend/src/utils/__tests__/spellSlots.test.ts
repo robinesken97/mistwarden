@@ -296,6 +296,16 @@ describe('casting and rests', () => {
     expect(rested.changes).toContain('Created spell slots vanished: 1');
   });
 
+  it('keeps a created slot through a level-up, and the long rest after it ends on the new table', () => {
+    const pool = { name: 'Sorcery Points', description: '', pool: { max: 5, used: 0, recharge: 'long' as const } };
+    const sorcerer = sheet([{ name: 'Sorcerer', level: 5 }], { featuresAndTraits: [pool], spellcasting: { slots: slotsOf([4, 3, 2]) } });
+    const made = createSlotFromPoints(sorcerer, 0, 'Sorcery Points', 2);
+    const SORCERER: LibraryClass = { name: 'Sorcerer', source: 'srd', progression: progression('full') };
+    const up = levelUp(made, { cls: SORCERER, hp: 'average', library: [...LIBRARY, SORCERER] });
+    expect(up.sheet.spellcasting?.slots?.['2']).toEqual({ total: 4, expended: 0 });
+    expect(takeRest(up.sheet, 'long').sheet.spellcasting?.slots).toEqual(slotsOf([4, 3, 3]));
+  });
+
   it("gives a druid's Natural Recovery the limits of Arcane Recovery: half the level up, nothing above 5th", () => {
     const druid = sheet([{ name: 'Druid', level: 5 }], {
       featuresAndTraits: [{ name: 'Natural Recovery', description: '' }],

@@ -435,8 +435,10 @@ export function prepareLevelUp(sheet: FifthEditionCharacterData, choices: LevelU
     // A sheet saved before pact slots were kept apart holds them among the others: what was spent of the old pact level beyond the new standard total is pact slots spent, kept spent.
     const legacyPact = !sheet.spellcasting?.pactSlots && slotPools?.pact ? spellSlotsFor(before, progressionOf, choices.edition).pact : null;
     if (slots.some((n) => n > 0) || (slotPools?.pact && stored)) {
-      spellcasting.slots = Object.fromEntries(slots.map((total, i) => {
+      spellcasting.slots = Object.fromEntries(slots.map((table, i) => {
         const key = String(i + 1) as keyof NonNullable<typeof spellcasting.slots>;
+        // Slots made from sorcery points stay until the long rest that takes them away.
+        const total = table + (spellcasting.createdSlots?.[key as '1'] ?? 0);
         const expended = Math.min(stored?.[key]?.expended ?? 0, total);
         return [key, { total, expended }];
       })) as unknown as NonNullable<typeof spellcasting.slots>;
