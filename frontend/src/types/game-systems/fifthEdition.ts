@@ -166,6 +166,9 @@ export interface FifthEditionAttack {
   notes?: string;
   /** Extra damage lines beyond the primary one. Absent on most attacks. */
   additionalDamage?: FifthEditionAdditionalDamage[];
+  /** A row made manual from a worked-out attack: where it came from (utils/rules/effects/attacks.ts), so that one is not shown twice (Mistwarden, 2026-12-12). */
+  derivedFrom?: { inventoryIndex?: number; libraryItemId?: string; feature?: string };
+  mode?: 'manual';
 }
 
 /**

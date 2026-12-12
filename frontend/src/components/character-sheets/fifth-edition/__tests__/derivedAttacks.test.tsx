@@ -1,0 +1,106 @@
+// Added for Mistwarden on 2026-12-12.
+/**
+ * Worked-out attacks on the 5E sheet (utils/rules/effects/attacks.ts): an
+ * equipped weapon's row beside the stored ones, its Auto tag and Make
+ * manual, the critical hit's damage after a natural 20, and a stored sheet
+ * that is never written by being shown.
+ */
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { FifthEditionCharacterView } from '../FifthEditionCharacterView';
+import type { SheetLive } from '../sheetLive';
+import type { DiceRolledEvent } from '@/types';
+import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
+import { addManualAttack, sheetDerivedAttacks } from '@/utils/sheetAttacks';
+import { fifthEditionCharacter } from './fifthEditionFixture';
+import storedSheet from '../../__tests__/storedSheets/5e.json';
+import minimalSheet from '../../__tests__/storedSheets/minimal/5e.json';
+
+const ABILITIES = ['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'];
+/** Strength 16, the rest 10, proficiency +2: a longsword hits at +5 for 1d8+3. */
+const fighter = (over: Record<string, unknown> = {}) => fifthEditionCharacter({
+  stats: Object.fromEntries(ABILITIES.map((a) => [a, { score: a === 'strength' ? 16 : 10 }])),
+  inventory: [{ name: 'Longsword', quantity: 1, equipped: true }],
+  ...over,
+});
+const live = (over: Partial<SheetLive> = {}) => ({ makeAttackManual: vi.fn(), ...over }) as unknown as SheetLive;
+/** A roll as the server sends it back, its d20 showing `face`. */
+const rolled = (face: number): DiceRolledEvent => ({ result: face + 5, breakdown: { rolls: [{ type: 'dice', sides: 20, count: 1, results: [face] }] } }) as unknown as DiceRolledEvent;
+const actions = () => screen.getByRole('heading', { name: 'Actions' }).closest('section')!;
+
+describe('worked-out attacks on the sheet', () => {
+  it('shows an equipped weapon in the attack row layout, with an Auto tag that says what it is made of', async () => {
+    render(<FifthEditionCharacterView character={fighter()} onRoll={vi.fn()} />);
+    const section = within(actions());
+    expect(section.getByText(/\+5 to hit, reach 5 ft\./)).toBeInTheDocument();
+    expect(section.getByRole('button', { name: /To hit \+5/ })).toBeInTheDocument();
+    expect(section.getByText('1d8+3')).toBeInTheDocument();
+    const auto = section.getByRole('button', { name: 'Auto: how Longsword is worked out' });
+    expect(auto.querySelector('span')).toHaveClass('[text-box:trim-both_cap_alphabetic]');
+    expect(auto.title).toContain('To hit +5 = Strength +3 + Proficiency +2');
+    await userEvent.click(auto);
+    const source = actions().querySelector('[data-attack-source]') as HTMLElement;
+    expect(source).toHaveClass('lining-nums');
+    expect(source.textContent).toContain('Dice from SRD weapon table');
+    expect(source.textContent).not.toMatch(/[;…]/);
+  });
+
+  it('offers Make manual to whoever may edit, and hands it the row', async () => {
+    const l = live();
+    render(<FifthEditionCharacterView character={fighter()} live={l} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Auto: how Longsword is worked out' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Make manual' }));
+    expect(l.makeAttackManual).toHaveBeenCalledWith(expect.objectContaining({ name: 'Longsword', attackBonus: 5, damageRoll: '1d8+3', derivedFrom: { inventoryIndex: 0 } }));
+  });
+
+  it('offers no Make manual to a reader', async () => {
+    render(<FifthEditionCharacterView character={fighter()} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Auto: how Longsword is worked out' }));
+    expect(screen.queryByRole('button', { name: 'Make manual' })).not.toBeInTheDocument();
+  });
+
+  it('shows a stored row named as the weapon in its place, as always', () => {
+    render(<FifthEditionCharacterView character={fighter({ attacks: [{ name: 'Longsword', attackBonus: 9, damageRoll: '1d8+7', damageType: 'slashing' }] })} />);
+    expect(screen.getByText(/\+9 to hit/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Auto/ })).not.toBeInTheDocument();
+  });
+
+  it('after a natural 20 rolls the damage as a critical hit: the dice twice, named Critical', async () => {
+    const onRoll = vi.fn().mockResolvedValue(true);
+    const onRollForResult = vi.fn().mockResolvedValueOnce({ made: true, result: rolled(20) }).mockResolvedValueOnce({ made: true, result: rolled(11) });
+    render(<FifthEditionCharacterView character={fighter()} onRoll={onRoll} onRollForResult={onRollForResult} />);
+    await userEvent.click(within(actions()).getByRole('button', { name: /To hit \+5/ }));
+    expect(onRollForResult).toHaveBeenCalledWith('1d20+5', 'Longsword Attack');
+    await userEvent.click(await screen.findByRole('button', { name: /Crit damage 2d8\+3/ }));
+    expect(onRoll).toHaveBeenLastCalledWith('2d8+3', 'Longsword Damage (Critical)');
+    // Once a crit's damage is rolled the chips are plain again, and an attack that is no 20 leaves them so.
+    expect(screen.queryByRole('button', { name: /Crit damage/ })).not.toBeInTheDocument();
+    await userEvent.click(within(actions()).getByRole('button', { name: /To hit \+5/ }));
+    expect(within(actions()).getByRole('button', { name: /Damage 1d8\+3/ })).toBeInTheDocument();
+  });
+
+  it('a manual row is added to the stored attacks with its origin, the rest untouched', () => {
+    const data = fighter().data as unknown as FifthEditionCharacterData;
+    const [row] = sheetDerivedAttacks(data, [null]);
+    const after = addManualAttack(data, row);
+    expect(after.attacks).toEqual([expect.objectContaining({ name: 'Longsword', derivedFrom: { inventoryIndex: 0 }, mode: 'manual' })]);
+    expect({ ...after, attacks: data.attacks }).toEqual(data);
+    // Made manual, it is no longer worked out.
+    expect(sheetDerivedAttacks(after, [null])).toEqual([]);
+  });
+});
+
+describe('a stored sheet shown with worked-out attacks', () => {
+  it.each([
+    ['the full stored sheet', storedSheet],
+    ['the minimal stored sheet', minimalSheet],
+    ['a sheet with an equipped weapon and no attack row', { ...minimalSheet, inventory: [{ name: 'Rapier', equipped: true }] }],
+  ])('%s round-trips byte-identical', (_name, sheet) => {
+    const before = JSON.stringify(sheet);
+    const data = JSON.parse(before) as FifthEditionCharacterData;
+    sheetDerivedAttacks(data, (data.inventory ?? []).map(() => null));
+    render(<FifthEditionCharacterView character={fifthEditionCharacter(data as unknown as Record<string, unknown>)} />);
+    expect(JSON.stringify(data)).toBe(before);
+  });
+});
