@@ -18,6 +18,7 @@ import { attackPurpose } from '@/utils/rollPurposes';
 import { Minus, Plus } from 'lucide-react';
 import type { ItemSummary } from '@/types/items';
 import { carryingCapacity } from '@/utils/rules/fifthEdition';
+import { equipProficiency } from '@/utils/equipProficiency';
 import { canEquip, itemSummary, libraryChanged, noSemicolons, shortLine } from '@/utils/libraryRows';
 import { itemSymbol } from '@/utils/libraryRowContent';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
@@ -36,6 +37,8 @@ interface InventoryListProps {
   campaignId?: string | null;
   /** The sheet's attacks: an equipped item named as one gets an Attack button, which rolls its to-hit. */
   attacks?: Attack[];
+  /** The sheet's Armor and Weapons proficiencies, as free text: what an equipped item is checked against. */
+  proficiencies?: { armor: string; weapons: string };
   onRollAttack?: (expression: string, purpose: string) => void;
   /** The owner's and the GM's taps: Equip, Attune, Drink and the coins. Absent, the list is read-only. */
   live?: SheetLive;
@@ -148,7 +151,7 @@ const DRINKABLE = /\b(potion|elixir)\b/i;
  * else Use or Drink for what is used up, else it stays empty. What does not fit
  * (Attune, Attack, Equip on a wand) waits behind the chevron.
  */
-const ItemRow: React.FC<{ item: InventoryItem; index: number; linked: ItemSummary | null; campaignId?: string | null; attack?: Attack; onRollAttack?: InventoryListProps['onRollAttack']; live?: SheetLive }> = ({ item, index, linked, campaignId, attack, onRollAttack, live }) => {
+const ItemRow: React.FC<{ item: InventoryItem; index: number; linked: ItemSummary | null; campaignId?: string | null; attack?: Attack; proficiencies?: InventoryListProps['proficiencies']; onRollAttack?: InventoryListProps['onRollAttack']; live?: SheetLive }> = ({ item, index, linked, campaignId, attack, proficiencies, onRollAttack, live }) => {
   const [open, setOpen] = useState(false);
   const [editingCharges, setEditingCharges] = useState(false);
   const symbol = linked ? itemSymbol(linked.kind, linked.rarity) : itemSymbol('', null);
@@ -160,6 +163,9 @@ const ItemRow: React.FC<{ item: InventoryItem; index: number; linked: ItemSummar
   const line = [chargeCount, restLine].filter(Boolean).join(' · ');
   const quantity = item.quantity ?? 1;
   const weight = item.weight != null ? `${pounds(item.weight * quantity)} lb` : null;
+  // Equipped without proficiency: said, never refused.
+  const proficiency = proficiencies && item.equipped ? equipProficiency(item, linked, proficiencies) : null;
+  const unproficient = proficiency && !proficiency.proficient ? proficiency : null;
   const details = [
     weight,
     charges && item.charges && charges.recharge !== 'none'
@@ -170,6 +176,7 @@ const ItemRow: React.FC<{ item: InventoryItem; index: number; linked: ItemSummar
     // The rest of a hand-typed row's line (ammunition, heavy, two-handed); a linked row's is read from the library below.
     !linked && fullLine && restLine !== noSemicolons(fullLine) ? noSemicolons(fullLine) : null,
     linked && item.notes ? item.notes : null,
+    unproficient ? unproficient.effect : null,
   ].filter(Boolean);
   const changed = !!linked && libraryChanged(item, linked);
   // Read-only: the one state shown, Attuned over Equipped.
@@ -211,6 +218,7 @@ const ItemRow: React.FC<{ item: InventoryItem; index: number; linked: ItemSummar
               {chargeCount && restLine ? ' · ' : ''}{restLine}
             </span>
           )}
+          {unproficient && <span data-proficiency-warning className="mt-1 block text-[12.5px] leading-[1.3] text-warning-ink">Not proficient · Fine if your GM allows it</span>}
         </span>
         <span data-item-qty className="text-center text-[12.5px] leading-none text-ink-secondary lining-nums tabular-nums"><span className={CAP}>×{quantity}</span></span>
         <span aria-hidden="true" className="h-7 w-px justify-self-center bg-ink/15" />
@@ -259,7 +267,7 @@ const ItemRow: React.FC<{ item: InventoryItem; index: number; linked: ItemSummar
 
 const GROUP_LABEL = 'font-body pt-3 pb-1.5 text-xs tracking-[.08em] text-ink-secondary uppercase';
 
-const InventoryBody: React.FC<InventoryListProps & { rows: InventoryItem[]; linked: (ItemSummary | null)[] }> = ({ rows, linked, currency, strengthScore, campaignId, attacks, onRollAttack, live }) => {
+const InventoryBody: React.FC<InventoryListProps & { rows: InventoryItem[]; linked: (ItemSummary | null)[] }> = ({ rows, linked, currency, strengthScore, campaignId, attacks, proficiencies, onRollAttack, live }) => {
   // The schema lets an item go without either: one with no weight weighs
   // nothing, and one with no quantity is one item.
   const totalWeight = rows.reduce((sum, item) => sum + (item.weight ?? 0) * (item.quantity ?? 1), 0);
@@ -292,7 +300,7 @@ const InventoryBody: React.FC<InventoryListProps & { rows: InventoryItem[]; link
               <h4 className={GROUP_LABEL}>{group.label}</h4>
               <ul>
                 {group.entries.map(({ item, index, linked: link }) => (
-                  <ItemRow key={index} item={item} index={index} linked={link} campaignId={campaignId} live={live} onRollAttack={onRollAttack}
+                  <ItemRow key={index} item={item} index={index} linked={link} campaignId={campaignId} live={live} proficiencies={proficiencies} onRollAttack={onRollAttack}
                     attack={(attacks ?? []).find((a) => a.name.trim().toLowerCase() === item.name.trim().toLowerCase())} />
                 ))}
               </ul>

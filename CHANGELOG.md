@@ -6,6 +6,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Changed (phone fixes: one layout at every size)
 - Inventory rows have the same columns at every width: symbol, name over a short grey line (a weapon's damage and range, an armor's AC), the quantity in a column of its own, one action slot, the chevron. Equip is offered for what is worn or wielded only (the library kind, armor data, an attack of its name, an SRD weapon or armor name, or a worn magic item), Use for items with charges, Drink or Use for what is used up; a flag on the row (`equippable`) still decides. Attune, Attack and Equip on a charged item moved behind the chevron, with the weight and the other weapon properties.
+- Equipping armor, a shield or a weapon the character is not proficient with (read from the sheet's Armor and Weapons text: light, medium, heavy armor, shields, simple and martial weapons, or the item by name) is allowed and says so softly on the row, "Not proficient · Fine if your GM allows it", with the SRD's effect behind the chevron. Shown only; no roll is changed.
 - Gallery rows: picture, name over a grey line naming who sees it, one status pill (Hidden, Everyone, 2 players) that opens the choice of players, and one ⋯ menu (Rename, Move to folder, Remove), at every size.
 - The conditions Edit button sits in the header of Proficiencies & Senses.
 - A feature the sheet holds back ("See School of Evocation in the class library.", "See Elf in the character options.") has a link for the name that opens the library's text under it.

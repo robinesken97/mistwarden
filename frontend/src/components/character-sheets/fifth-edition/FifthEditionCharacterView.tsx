@@ -589,7 +589,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
             </section>
           )}
           <InventoryList inventory={data.inventory} currency={data.currency} strengthScore={data.stats?.strength?.score} campaignId={character.campaignId ?? null}
-            attacks={data.attacks} onRollAttack={onRoll ? rollAttack : undefined} live={live} />
+            attacks={data.attacks} proficiencies={proficiencies} onRollAttack={onRoll ? rollAttack : undefined} live={live} />
         </div>
 
         <div className={COLUMN}>

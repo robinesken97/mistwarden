@@ -7,10 +7,36 @@
  * The items are grouped Equipped and Backpack, the attacks written as a
  * stat block writes them.
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { InventoryList } from '../components/InventoryList';
 import { AttacksList } from '../components/AttacksList';
+
+describe('the inventory: equipped without proficiency', () => {
+  const wizard = { armor: '', weapons: 'Daggers, quarterstaffs' };
+  it('warns, softly, about armor and a martial weapon a wizard wears, and says what it costs behind the chevron', () => {
+    render(<InventoryList proficiencies={{ ...wizard, armor: 'None' }} inventory={[{ name: 'Ring mail', equipped: true }, { name: 'Longbow', equipped: true }, { name: 'Dagger', equipped: true }]} />);
+    const warnings = document.querySelectorAll('[data-proficiency-warning]');
+    expect(warnings).toHaveLength(2);
+    expect(warnings[0]).toHaveTextContent('Not proficient · Fine if your GM allows it');
+    expect(warnings[0]).toHaveClass('text-warning-ink');
+    fireEvent.click(screen.getByRole('button', { name: 'Details of Ring mail' }));
+    expect(screen.getByText(/disadvantage on Strength and Dexterity checks, saves and attacks, and no spellcasting/)).toBeInTheDocument();
+  });
+  it('says nothing for an item in the backpack, or where the character is proficient', () => {
+    render(<InventoryList proficiencies={wizard} inventory={[{ name: 'Longbow' }, { name: 'Dagger', equipped: true }]} />);
+    expect(document.querySelector('[data-proficiency-warning]')).toBeNull();
+  });
+  it('lets the equip go through, and keeps the warning once it is stored', () => {
+    const toggle = vi.fn();
+    const live = { toggleItemStatus: toggle } as never;
+    const { rerender } = render(<InventoryList live={live} proficiencies={wizard} inventory={[{ name: 'Longbow', quantity: 1 }]} />);
+    fireEvent.click(screen.getByRole('button', { name: /^Longbow: Equip \(/ }));
+    expect(toggle).toHaveBeenCalledWith(0, 'Longbow', 'equip');
+    rerender(<InventoryList live={live} proficiencies={wizard} inventory={[{ name: 'Longbow', quantity: 1, equipped: true }]} />);
+    expect(document.querySelector('[data-proficiency-warning]')).toHaveTextContent('Not proficient');
+  });
+});
 
 describe('the inventory', () => {
   it('counts an item with no weight as weighing nothing and one with no quantity as one', () => {
