@@ -9,7 +9,7 @@ const auth = vi.hoisted(() => ({ userId: 'dm' }));
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: () => undefined }) }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: auth.userId, platformRole: 'USER' } }) }));
 vi.mock('@/contexts/WebSocketContext', () => ({
-  useOptionalWebSocket: () => ({ socket: { rollDice: vi.fn(), emitHitDiceSpend: vi.fn(), on: vi.fn(), off: vi.fn() } }),
+  useOptionalWebSocket: () => ({ socket: { rollDice: vi.fn(), emitHitDiceSpend: vi.fn(), emitDeathSaveProposalsRequest: vi.fn(), on: vi.fn(), off: vi.fn() } }),
 }));
 vi.mock('@/services/api', () => {
   const api = { getUser: vi.fn().mockResolvedValue({ user: { displayName: 'Owner' } }) };

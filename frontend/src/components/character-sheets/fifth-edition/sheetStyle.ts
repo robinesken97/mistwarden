@@ -71,7 +71,7 @@ export function sheetAccentVariables(themeColor: string | undefined): CSSPropert
 
 /** A section's heading: small capitals in the accent over a thin accent rule. */
 export const SECTION_HEADING = 'mb-2 flex font-body items-baseline justify-between gap-3 border-b border-(--sheet-accent)/45 pb-1 text-[13px] leading-[1.2] font-semibold tracking-[.08em] text-(--sheet-accent) uppercase';
-/** What a heading says on its right, in plain text: "attuned 1 / 3 · 38 / 120 lb". */
+/** What a heading says on its right, in plain text: "1 / 3 attuned · 38 / 120 lb". */
 export const SECTION_NOTE = 'text-[12.5px] font-normal tracking-normal text-ink-secondary normal-case';
 /** A sheet button: 34 px with a mouse, 44 px on a touch screen. */
 export const SHEET_CHIP = 'inline-flex min-h-8.5 items-center justify-center gap-1.5 rounded-[9px] border border-ink/20 bg-ink/[.03] px-3 text-[13.5px] font-medium text-ink transition-colors hover:bg-(--sheet-accent-bg) pointer-coarse:min-h-11 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)';

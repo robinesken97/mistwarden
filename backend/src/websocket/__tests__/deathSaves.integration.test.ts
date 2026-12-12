@@ -9,6 +9,9 @@
  *   reported in manual. The owner or the GM only.
  * - `deathSave.prompt` reaches the owner of a downed character and the GM
  *   when its turn begins, no other player, and nobody for a hidden token.
+ * - A critical hit at 0 (`critical: true`) is two failures, in every mode.
+ * - Suggest proposals are stored, so a restart keeps them, and go to the
+ *   owner and the GM alone (`deathSave.proposals`), never to the room.
  *
  * Requires PostgreSQL at DATABASE_URL.
  */
@@ -34,7 +37,8 @@ const cookies: Record<string, string> = {};
 const open: ClientSocket[] = [];
 
 type Saves = { successes: number; failures: number };
-type HpUpdated = { characterId: string; hp: { current: number }; deathSaves?: Saves; deathSave?: { proposed: Saves; applied: boolean; reason: string; d20?: number; byHand?: boolean } };
+type HpUpdated = { characterId: string; hp: { current: number }; deathSaves?: Saves; deathSave?: { proposed: Saves; applied: boolean; reason: string; mode?: string; d20?: number; byHand?: boolean; proposalId?: string } };
+type Proposals = { characterId: string; proposals: Array<{ id: string; d20?: number; change: { proposed: Saves; reason: string } }> };
 const sheet = (current: number, deathSaves: Saves = { successes: 0, failures: 0 }) => ({ hp: { current, maximum: 20, temporary: 0 }, deathSaves });
 const stored = async () => (await prisma.character.findUniqueOrThrow({ where: { id: characterId } })).data as unknown as { hp: { current: number }; deathSaves: Saves };
 const setSheet = (current: number, deathSaves?: Saves) => prisma.character.update({ where: { id: characterId }, data: { data: toJson(sheet(current, deathSaves)) } });
@@ -84,6 +88,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   await setMode('auto');
   await setSheet(0);
+  await prisma.deathSaveProposal.deleteMany({ where: { campaignId } });
   clearState(campaignId);
 });
 
@@ -135,11 +140,38 @@ describe('hit point changes', () => {
     expect((await stored()).deathSaves).toEqual({ successes: 0, failures: 0 });
   });
 
-  it('manual: never touches the counters', async () => {
+  it('manual: never touches the counters, and says what to mark', async () => {
     await setMode('manual');
     const gm = await connect('gm');
     const updated = waitForEvent<HpUpdated>(gm, 'character.hp.updated');
+    const noProposal = expectNoEvent(gm, 'deathSave.proposals');
     gm.emit('character.hp.update', { characterId, delta: -4 });
+    expect((await updated).deathSave).toMatchObject({ proposed: { failures: 1 }, applied: false, mode: 'manual' });
+    await noProposal;
+    expect((await stored()).deathSaves).toEqual({ successes: 0, failures: 0 });
+  });
+
+  it.each([
+    ['auto', { successes: 0, failures: 2 }],
+    ['suggest', { successes: 0, failures: 0 }],
+    ['manual', { successes: 0, failures: 0 }],
+  ] as const)('%s: a critical hit at 0 is two failures', async (mode, saves) => {
+    await setMode(mode);
+    const gm = await connect('gm');
+    const updated = waitForEvent<HpUpdated>(gm, 'character.hp.updated');
+    gm.emit('character.hp.update', { characterId, delta: -2, critical: true });
+    expect((await updated).deathSave).toMatchObject({ reason: 'critical', proposed: { failures: 2 }, applied: mode === 'auto', mode });
+    expect((await stored()).deathSaves).toEqual(saves);
+  });
+
+  it('takes `critical` as true or false only, and never for a typed number', async () => {
+    const gm = await connect('gm');
+    const refused = waitForEvent<{ message: string }>(gm, 'error');
+    gm.emit('character.hp.update', { characterId, delta: -2, critical: 'yes' });
+    expect((await refused).message).toMatch(/critical must be true or false/);
+    await setSheet(3);
+    const updated = waitForEvent<HpUpdated>(gm, 'character.hp.updated');
+    gm.emit('character.hp.update', { characterId, current: 0, critical: true });
     expect((await updated).deathSave).toBeUndefined();
     expect((await stored()).deathSaves).toEqual({ successes: 0, failures: 0 });
   });
@@ -187,10 +219,18 @@ describe('deathSave.roll', () => {
   it('suggest: proposes the outcome, and deathSave.accept applies it once, for the owner or the GM only', async () => {
     await setMode('suggest');
     const [owner, other] = [await connect('owner'), await connect('other')];
-    const result = waitForEvent<{ proposalId: string; proposed: Saves; applied: boolean }>(owner, 'deathSave.result');
+    const result = waitForEvent<{ proposalId?: string; proposed: Saves; applied: boolean }>(other, 'deathSave.result');
+    const proposals = waitForEvent<Proposals>(owner, 'deathSave.proposals');
+    const notOther = expectNoEvent(other, 'deathSave.proposals');
     owner.emit('deathSave.roll', { characterId, result: 4 });
-    const proposal = await result;
-    expect(proposal).toMatchObject({ proposed: { successes: 0, failures: 1 }, applied: false });
+    // The room hears the outcome, never the proposal's id.
+    expect(await result).toMatchObject({ proposed: { successes: 0, failures: 1 }, applied: false });
+    expect((await result).proposalId).toBeUndefined();
+    const open = (await proposals).proposals;
+    expect(open).toHaveLength(1);
+    expect(open[0]).toMatchObject({ d20: 4, change: { proposed: { failures: 1 } } });
+    await notOther;
+    const proposal = { proposalId: open[0].id };
     expect((await stored()).deathSaves).toEqual({ successes: 0, failures: 0 });
 
     const refused = waitForEvent<{ message: string }>(other, 'error');
@@ -207,15 +247,107 @@ describe('deathSave.roll', () => {
     expect((await again).message).toMatch(/no longer open/);
   });
 
-  it('suggest: the failure a hit at 0 proposes can be accepted too', async () => {
+  it('suggest: the failure a hit at 0 proposes can be accepted too, and the accepted one is gone for everyone told', async () => {
     await setMode('suggest');
     const gm = await connect('gm');
-    const updated = waitForEvent<HpUpdated & { deathSave: { proposalId: string } }>(gm, 'character.hp.updated');
+    const proposals = waitForEvent<Proposals>(gm, 'deathSave.proposals');
     gm.emit('character.hp.update', { characterId, delta: -3 });
-    const { proposalId } = (await updated).deathSave;
+    const proposalId = (await proposals).proposals[0].id;
+    const owner = await connect('owner');
     const applied = waitForEvent<HpUpdated>(gm, 'character.hp.updated');
+    const emptied = waitForEvent<Proposals>(owner, 'deathSave.proposals');
     gm.emit('deathSave.accept', { characterId, proposalId });
     expect((await applied).deathSaves).toEqual({ successes: 0, failures: 1 });
+    expect((await emptied).proposals).toEqual([]);
+  });
+
+  it('suggest: a sheet\'s own change at 0 is proposed through deathSave.propose, for the owner or the GM', async () => {
+    await setMode('suggest');
+    const [owner, other] = [await connect('owner'), await connect('other')];
+    const proposals = waitForEvent<Proposals>(owner, 'deathSave.proposals');
+    const notOther = expectNoEvent(other, 'deathSave.proposals');
+    owner.emit('deathSave.propose', { characterId, reason: 'critical' });
+    expect((await proposals).proposals[0].change).toMatchObject({ reason: 'critical', proposed: { failures: 2 } });
+    await notOther;
+    const refused = waitForEvent<{ message: string }>(other, 'error');
+    other.emit('deathSave.propose', { characterId, reason: 'damage' });
+    expect((await refused).message).toMatch(/permission/i);
+  });
+
+  it('suggest: an open proposal survives a restart and is accepted on the new server', async () => {
+    await setMode('suggest');
+    const owner = await connect('owner');
+    const proposals = waitForEvent<Proposals>(owner, 'deathSave.proposals');
+    owner.emit('deathSave.roll', { characterId, result: 15 });
+    const proposalId = (await proposals).proposals[0].id;
+    for (const socket of open.splice(0)) socket.disconnect();
+    await server.close();
+    server = await createWsTestServer();
+    for (const who of ['gm', 'owner', 'other']) cookies[who] = await server.loginAs(who === 'gm' ? gmId : who === 'owner' ? ownerId : otherId);
+
+    const again = await connect('owner');
+    const listed = waitForEvent<Proposals>(again, 'deathSave.proposals');
+    again.emit('deathSave.proposals.request', { characterId });
+    expect((await listed).proposals.map((p) => p.id)).toEqual([proposalId]);
+    const other = await connect('other');
+    const refused = waitForEvent<{ message: string }>(other, 'error');
+    other.emit('deathSave.proposals.request', { characterId });
+    expect((await refused).message).toMatch(/permission/i);
+
+    const applied = waitForEvent<HpUpdated>(again, 'character.hp.updated');
+    again.emit('deathSave.accept', { characterId, proposalId });
+    expect((await applied).deathSaves).toEqual({ successes: 1, failures: 0 });
+  });
+
+  it('suggest: two accepts of one proposal at once apply it exactly once', async () => {
+    await setMode('suggest');
+    await setSheet(0);
+    const [owner, gm] = [await connect('owner'), await connect('gm')];
+    const proposals = waitForEvent<Proposals>(owner, 'deathSave.proposals');
+    owner.emit('deathSave.roll', { characterId, result: 3 });
+    const proposalId = (await proposals).proposals[0].id;
+    const updates: unknown[] = [];
+    const refusals: unknown[] = [];
+    for (const s of [owner, gm]) { s.on('character.hp.updated', (e) => updates.push(e)); s.on('error', (e) => refusals.push(e)); }
+    owner.emit('deathSave.accept', { characterId, proposalId });
+    gm.emit('deathSave.accept', { characterId, proposalId });
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    expect((await stored()).deathSaves).toEqual({ successes: 0, failures: 1 });
+    // One apply, heard by both; one refusal, to the loser.
+    expect(updates).toHaveLength(2);
+    expect(refusals).toEqual([{ message: 'That proposal is no longer open' }]);
+  });
+
+  it('suggest: a dismissed proposal is dropped for everyone told, and can no longer be accepted', async () => {
+    await setMode('suggest');
+    const owner = await connect('owner');
+    const proposals = waitForEvent<Proposals>(owner, 'deathSave.proposals');
+    owner.emit('deathSave.roll', { characterId, result: 3 });
+    const proposalId = (await proposals).proposals[0].id;
+    const gm = await connect('gm');
+    const emptied = waitForEvent<Proposals>(gm, 'deathSave.proposals');
+    owner.emit('deathSave.dismiss', { characterId, proposalId });
+    expect((await emptied).proposals).toEqual([]);
+    expect(await prisma.deathSaveProposal.count({ where: { id: proposalId } })).toBe(0);
+    const other = await connect('other');
+    const refused = waitForEvent<{ message: string }>(other, 'error');
+    other.emit('deathSave.dismiss', { characterId, proposalId });
+    expect((await refused).message).toMatch(/permission/i);
+  });
+
+  it('suggest: a proposal past its time is neither listed nor accepted', async () => {
+    await setMode('suggest');
+    const owner = await connect('owner');
+    const proposals = waitForEvent<Proposals>(owner, 'deathSave.proposals');
+    owner.emit('deathSave.roll', { characterId, result: 3 });
+    const proposalId = (await proposals).proposals[0].id;
+    await prisma.deathSaveProposal.update({ where: { id: proposalId }, data: { expiresAt: new Date(Date.now() - 1000) } });
+    const listed = waitForEvent<Proposals>(owner, 'deathSave.proposals');
+    owner.emit('deathSave.proposals.request', { characterId });
+    expect((await listed).proposals).toEqual([]);
+    const refused = waitForEvent<{ message: string }>(owner, 'error');
+    owner.emit('deathSave.accept', { characterId, proposalId });
+    expect((await refused).message).toMatch(/no longer open/);
   });
 
   it('lets the GM roll for the character', async () => {

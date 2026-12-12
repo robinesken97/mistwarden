@@ -23,8 +23,8 @@ describe('the inventory', () => {
 
   it('weighs the load against the carrying capacity Strength gives, and names push, drag or lift', () => {
     render(<InventoryList inventory={[]} strengthScore={14} />);
-    const note = screen.getByText(/^attuned/);
-    expect(note).toHaveTextContent('attuned 0 / 3 · 0 / 210 lb');
+    const note = screen.getByText('0 / 3 attuned').parentElement;
+    expect(note).toHaveTextContent('0 / 3 attuned · 0 / 210 lb');
     expect(note).toHaveAttribute('title', 'Push, drag or lift 420 lb');
   });
 });
@@ -32,7 +32,7 @@ describe('the inventory', () => {
 describe('the read-only sheet', () => {
   it("works the carrying capacity out from the character's Strength", () => {
     render(<FifthEditionCharacterView character={fifthEditionCharacter({ stats: { ...stats, strength: { score: 16, modifier: 3 } } })} />);
-    expect(screen.getByText(/^attuned/)).toHaveTextContent('/ 240 lb');
+    expect(screen.getByText(/^[0-9]+ \/ 3 attuned$/).parentElement).toHaveTextContent('/ 240 lb');
   });
 
   it('names the player', () => {

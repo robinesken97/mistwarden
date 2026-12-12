@@ -34,13 +34,13 @@ describe('hit points', () => {
     await userEvent.click(screen.getByTitle('Change hit points'));
     await userEvent.type(screen.getByLabelText('Amount'), '7');
     await userEvent.click(screen.getByRole('button', { name: 'Damage' }));
-    expect(l.hitPoints).toHaveBeenLastCalledWith('damage', 7);
+    expect(l.hitPoints).toHaveBeenLastCalledWith('damage', 7, false);
     await userEvent.type(screen.getByLabelText('Amount'), '3');
     await userEvent.click(screen.getByRole('button', { name: 'Heal' }));
-    expect(l.hitPoints).toHaveBeenLastCalledWith('heal', 3);
+    expect(l.hitPoints).toHaveBeenLastCalledWith('heal', 3, false);
     await userEvent.type(screen.getByLabelText('Amount'), '9');
     await userEvent.click(screen.getByRole('button', { name: 'Temp' }));
-    expect(l.hitPoints).toHaveBeenLastCalledWith('temp', 9);
+    expect(l.hitPoints).toHaveBeenLastCalledWith('temp', 9, false);
   });
 
   it('refuses an empty or negative amount without sending', async () => {

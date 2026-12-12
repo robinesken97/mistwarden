@@ -81,10 +81,10 @@ describe('items', () => {
     expect(consumeItem(sheet({ inventory: [{ name: 'Torch' }] }), 0).inventory).toEqual([]);
   });
 
-  it('equips and attunes, refusing a fourth attunement', () => {
+  it('equips and attunes, a fourth attunement too (the sheet warns, nothing refuses)', () => {
     const s = sheet({ inventory: [{ name: 'A', attuned: true }, { name: 'B', attuned: true }, { name: 'C', attuned: true }, { name: 'D' }] });
     expect(toggleEquip(s, 3).inventory?.[3].equipped).toBe(true);
-    expect(() => toggleAttune(s, 3)).toThrow('at most 3');
+    expect(toggleAttune(s, 3).inventory?.filter((i) => i.attuned)).toHaveLength(4);
     const freed = toggleAttune(s, 0);
     expect(freed.inventory?.[0].attuned).toBe(false);
     expect(toggleAttune(freed, 3).inventory?.[3].attuned).toBe(true);

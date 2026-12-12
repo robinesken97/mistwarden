@@ -24,7 +24,7 @@ vi.mock('@/contexts/WebSocketContext', () => ({
   useOptionalWebSocket: () => ({
     socket: {
       rollDice: vi.fn().mockResolvedValue({ ok: true, id: "r" }),
-      emitHitDiceSpend: vi.fn(),
+      emitHitDiceSpend: vi.fn(), emitDeathSaveProposalsRequest: vi.fn(),
       // Every listener of an event hears it, as on the real socket (the death saves listen too).
       on: (event: string, handler: Handler) => { const before = handlers.get(event); handlers.set(event, before ? (payload) => { before(payload); handler(payload); } : handler); },
       off: (event: string) => handlers.delete(event),

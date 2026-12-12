@@ -212,6 +212,8 @@ export default function CharacterSheetViewerModal({
     onCharacterChanged,
     // Death saves at the table: rolled and accepted over the campaign's socket.
     socket: canRoll && socket ? socket : null,
+    // The concentration save the server rolls goes as this sheet's rolls do: for its token, secret where they are.
+    rollContext: { ...rollToken, ...(secretRolls ? { secret: true } : {}) },
   });
   const { rollMode, setRollMode, sheetProblem } = actions;
   // A refused change is also said as a message where the user is: the line in the header is out of sight from a potion or a spell further down.

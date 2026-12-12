@@ -188,7 +188,7 @@ describe('a character without a campaign', () => {
 describe('a character in a campaign', () => {
   const inCampaign = () => ({ ...sheet(), campaignId: 'camp-1' }) as Character;
   const socket = () => ({
-    rollDice: mocks.rollDice, sendChatMessage: mocks.sendChatMessage, on: vi.fn(), off: vi.fn(), emitHitDiceSpend: vi.fn(),
+    rollDice: mocks.rollDice, sendChatMessage: mocks.sendChatMessage, on: vi.fn(), off: vi.fn(), emitHitDiceSpend: vi.fn(), emitDeathSaveProposalsRequest: vi.fn(),
   });
 
   it('rolls at the table and says a cast in its chat, as well as in the log', async () => {

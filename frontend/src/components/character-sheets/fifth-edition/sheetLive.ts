@@ -51,7 +51,8 @@ export interface DeathSaveLive {
 }
 
 export interface SheetLive {
-  hitPoints: (kind: 'damage' | 'heal' | 'temp', amount: number) => void;
+  /** `critical`: damage from a critical hit, two death save failures at 0 hit points. */
+  hitPoints: (kind: 'damage' | 'heal' | 'temp', amount: number, critical?: boolean) => void;
   setMaxHitPoints: (maximum: number) => void;
   toggleDeathSave: (kind: 'successes' | 'failures', index: number) => void;
   markSlot: (level: number, use: boolean) => void;

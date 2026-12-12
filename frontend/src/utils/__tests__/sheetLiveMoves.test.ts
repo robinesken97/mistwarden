@@ -119,10 +119,10 @@ describe('item status and the attunement cap', () => {
     s = toggleItemStatus(s, 0, 'Ring', 'attune');
     expect(s.inventory?.[0]).toMatchObject({ equipped: false, attuned: false });
   });
-  it('refuses a fourth attunement with a message', () => {
+  it('attunes a fourth: past three is the table\'s call', () => {
     const attuned = [1, 2, 3].map((n) => row(`Item ${n}`, { requiresAttunement: true, equipped: true, attuned: true }));
     const s = sheet({ inventory: [...attuned, row('Fourth', { requiresAttunement: true, equipped: true })] });
-    expect(() => toggleItemStatus(s, 3, 'Fourth', 'attune')).toThrow(/at most 3/);
+    expect(toggleItemStatus(s, 3, 'Fourth', 'attune').inventory?.[3].attuned).toBe(true);
   });
   it('refuses a row that is no longer the one tapped', () => {
     expect(() => toggleItemStatus(sheet({ inventory: [row('Other')] }), 0, 'Dagger', 'equip')).toThrow(/changed meanwhile/);

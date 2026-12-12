@@ -440,7 +440,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
           )}
           {hpOpen && live && (
             <div className="order-first col-span-6 @min-[45rem]:order-last @min-[45rem]:col-span-full">
-              <HitPointPanel max={data.hp?.maximum ?? 1} live={live} onClose={() => setHpOpen(false)} />
+              <HitPointPanel max={data.hp?.maximum ?? 1} current={data.hp?.current ?? data.hp?.maximum ?? 1} live={live} onClose={() => setHpOpen(false)} />
             </div>
           )}
         </div>

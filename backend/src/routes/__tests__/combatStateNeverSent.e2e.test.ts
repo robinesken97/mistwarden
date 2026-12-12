@@ -3,6 +3,8 @@
  * Campaign.combatState holds hidden combatants, so no campaign read sends it:
  * not the REST routes a player reads campaigns and characters through, not
  * the socket join, not a campaign archive, which an import must not carry.
+ * Nor do they send a stored death save proposal (DeathSaveProposal), which
+ * goes to the character's owner and the GM over the socket alone.
  *
  * Requires PostgreSQL at DATABASE_URL.
  */
@@ -31,6 +33,7 @@ let gmId: string;
 let playerId: string;
 let campaignId: string;
 let characterId: string;
+let proposalId: string;
 let player: ReturnType<typeof request.agent>;
 let server: WsTestServer;
 const imported: string[] = [];
@@ -54,6 +57,11 @@ beforeAll(async () => {
   ] });
   await flushCombatStates();
   expect((await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId }, select: { combatState: true } })).combatState).not.toBeNull();
+  // A proposal on the GM's own character: a player is never sent it.
+  const gmCharacter = (await prisma.character.create({ data: { userId: gmId, campaignId, name: 'Varo', gameSystem: 'FIFTH_EDITION', data: toJson({ characterName: 'Varo' }) } })).id;
+  proposalId = (await prisma.deathSaveProposal.create({ data: {
+    campaignId, characterId: gmCharacter, step: { kind: 'hp', reason: 'critical' }, change: { proposed: { successes: 0, failures: 2 }, reason: 'critical', applied: false, dead: false, stable: false }, expiresAt: new Date(Date.now() + 60_000),
+  } })).id;
   player = request.agent(app);
   expect((await player.post('/api/auth/login').send({ email: pl.email, password: TEST_PASSWORD })).status).toBe(200);
   server = await createWsTestServer();
@@ -65,7 +73,7 @@ afterAll(async () => {
   await flushCombatStates();
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: null } });
   await prisma.map.deleteMany({ where: { campaignId: { in: [campaignId, ...imported] } } });
-  await prisma.character.deleteMany({ where: { id: characterId } });
+  await prisma.character.deleteMany({ where: { campaignId } });
   await cleanupCampaigns([campaignId, ...imported]);
   await cleanupUsers([gmId, playerId]);
   fs.rmSync(SCRATCH, { recursive: true, force: true });
@@ -81,6 +89,7 @@ it.each([
   const res = await player.get(typeof route === 'string' ? route : route());
   expect(res.status).toBe(200);
   expect(JSON.stringify(res.body)).not.toContain('combatState');
+  expect(JSON.stringify(res.body)).not.toContain(proposalId);
 });
 
 it('is not in anything a player is sent on joining over the socket', async () => {
@@ -94,6 +103,7 @@ it('is not in anything a player is sent on joining over the socket', async () =>
   expect(seen.length).toBeGreaterThan(0);
   expect(seen.join('\n')).not.toContain('combatState');
   expect(seen.join('\n')).not.toContain('Lurker');
+  expect(seen.join('\n')).not.toContain(proposalId);
 });
 
 it('is not carried by a campaign archive into an import', async () => {
@@ -103,4 +113,5 @@ it('is not carried by a campaign archive into an import', async () => {
   const { campaignId: copy } = await importCampaign(file, gmId);
   imported.push(copy);
   expect((await prisma.campaign.findUniqueOrThrow({ where: { id: copy }, select: { combatState: true } })).combatState).toBeNull();
+  expect(await prisma.deathSaveProposal.count({ where: { campaignId: copy } })).toBe(0);
 });

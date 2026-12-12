@@ -7,6 +7,13 @@
  * For d20 systems also shows a roll-mode selector: Normal / Advantage / Disadvantage
  * (labelled Fortune / Misfortune for Fantasy d20).
  *
+ * On a 5E character whose conditions count on rolls, what only the table
+ * knows is one tap above the list: the source of a Frightened roller's fear
+ * in sight, and a prone target within 5 feet or farther (no target is picked
+ * on the map, so it is offered for every attack). A save a condition fails
+ * outright is logged as an automatic failure in auto (rollModes.ts); in
+ * suggest its row offers Fail beside the roll.
+ *
  * Drawn on the body (components/ui/FloatingLayer.tsx), where the panel
  * dividers cannot take the presses on it. On the compact layout it is a
  * full-height sheet (compact/BottomSheet.tsx) with rows a finger can press,
@@ -18,7 +25,8 @@ import { Dices, X, ChevronDown } from 'lucide-react';
 import { api } from '@/services/api';
 import type { Character } from '@/types';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
-import { conditionsOnRollsMode } from '@/utils/rules/fifthEdition';
+import { conditionsOnRollsMode, type RollSituation } from '@/utils/rules/fifthEdition';
+import TogglePill from '@/components/ui/TogglePill';
 import { useTokenConditions } from '@/stores/gameStore';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import {
@@ -28,7 +36,7 @@ import {
   type CharacterRolls,
 } from '@/utils/characterRolls';
 import { resolveCharacterInitiative } from '@/utils/rules/initiative';
-import { applyRollMode, getModeLabels, ROLL_MODES, systemSupportsAdvantage, type RollMode } from '@/utils/rollModes';
+import { applyRollMode, autoFailRoll, getModeLabels, ROLL_MODES, systemSupportsAdvantage, type RolledInMode, type RollMode } from '@/utils/rollModes';
 import CustomRollFooter from './CustomRollFooter';
 import FloatingLayer from '@/components/ui/FloatingLayer';
 import { flipOntoScreen } from '@/components/ui/menu';
@@ -95,6 +103,8 @@ interface SectionProps {
   onRoll: (option: RollOption) => void;
   /** Rows a finger can press, in the compact layout's sheet. */
   compact?: boolean;
+  /** What a row's roll fails outright for: in auto the row says it, in suggest it offers Fail beside the roll. */
+  failsFor?: (option: RollOption) => { reason: string; fail?: () => void } | null;
 }
 
 /** A roll's row; in the compact layout's sheet, 44 px tall or more. */
@@ -104,7 +114,7 @@ const rollRow = (compact: boolean) => `${ROLL_ROW}${compact ? ' min-h-11' : ''}`
 /** The choice that rolls in the mode the character's conditions give. */
 const RULES_LABEL = 'As the rules say';
 
-const Section: React.FC<SectionProps> = ({ title, rolls, mode: _mode, onRoll, compact = false }) => {
+const Section: React.FC<SectionProps> = ({ title, rolls, mode: _mode, onRoll, compact = false, failsFor }) => {
   if (rolls.length === 0) return null;
 
   return (
@@ -112,16 +122,32 @@ const Section: React.FC<SectionProps> = ({ title, rolls, mode: _mode, onRoll, co
       <div className="px-3 py-1 text-xs font-semibold uppercase tracking-wider text-warm-gray bg-parchment/40">
         {title}
       </div>
-      {rolls.map((opt, i) => (
-        <button
-          key={i}
-          onClick={() => onRoll(opt)}
-          className={rollRow(compact)}
-        >
-          <Dices className="w-3 h-3 text-brand-ink shrink-0" />
-          <span className="flex-1">{opt.label}</span>
-        </button>
-      ))}
+      {rolls.map((opt, i) => {
+        const fails = failsFor?.(opt);
+        const row = (
+          <button
+            key={i}
+            onClick={() => onRoll(opt)}
+            className={rollRow(compact)}
+            title={fails && !fails.fail ? `Automatic failure: ${fails.reason}` : undefined}
+          >
+            <Dices className="w-3 h-3 text-brand-ink shrink-0" />
+            <span className="flex-1">{opt.label}</span>
+            {fails && !fails.fail && <span data-autofail-note className="shrink-0 text-xs font-semibold text-danger-ink">fails · {fails.reason}</span>}
+          </button>
+        );
+        if (!fails?.fail) return row;
+        // Suggest: the roll, or Fail as the rules say; the player chooses.
+        return (
+          <div key={i} className="flex items-center">
+            {row}
+            <button type="button" data-autofail-button onClick={fails.fail} title={`Log an automatic failure: ${fails.reason}`}
+              className={`mr-3 inline-flex shrink-0 items-center rounded-full border border-danger/50 px-2.5 text-xs font-semibold text-danger-ink hover:bg-danger/10 ${compact ? 'min-h-11' : 'min-h-7'} pointer-coarse:min-h-11 pointer-coarse:text-base`}>
+              <span className="[text-box:trim-both_cap_alphabetic]">Fail</span>
+            </button>
+          </div>
+        );
+      })}
     </div>
   );
 };
@@ -152,6 +178,8 @@ export default function CharacterRollPicker({
   // 'rules': the mode the character's conditions give (conditionsOnRolls on auto); a mode picked is rolled as picked.
   const [mode, setMode] = useState<RollMode | 'rules'>('rules');
   const [modeOpen, setModeOpen] = useState(false);
+  // What the table told with one tap: the fear source in sight, a prone target's distance.
+  const [situation, setSituation] = useState<RollSituation>({});
 
   // Fetch character if not provided
   useEffect(() => {
@@ -216,15 +244,32 @@ export default function CharacterRollPicker({
   // The character's conditions, its tokens' too, and the campaign's rules on them (rollModes.ts).
   const campaign = useOptionalCampaign()?.campaign;
   const tokenConditions = useTokenConditions(character?.id);
-  const rulesChoice = character?.gameSystem === 'FIFTH_EDITION' && conditionsOnRollsMode(campaign?.automation) === 'auto';
+  const rulesMode = character?.gameSystem === 'FIFTH_EDITION' ? conditionsOnRollsMode(campaign?.automation) : 'manual';
+  const rulesChoice = rulesMode === 'auto';
   const chosen = mode === 'rules' && !rulesChoice ? 'normal' : mode;
-  const handleRollOption = (opt: RollOption) => {
-    const sheet = character?.data as FifthEditionCharacterData | undefined;
-    const ruled = rollConditionsOf(opt, sheet && { ...sheet, conditions: [...(sheet.conditions ?? []), ...tokenConditions] }, campaign);
-    // Suggest and manual read the conditions themselves (a note, or nothing); on auto only "As the rules say" applies them.
-    const { expression, purpose } = opt.supportsAdvantage
-      ? applyRollMode(opt.expression, opt.purpose, chosen === 'rules' ? 'normal' : chosen, character?.gameSystem ?? null, chosen === 'rules' || !rulesChoice ? ruled : undefined)
+  const sheet = character?.data as FifthEditionCharacterData | undefined;
+  const conditions = sheet && { ...sheet, conditions: [...(sheet.conditions ?? []), ...tokenConditions] };
+  // The rules count where the campaign says (auto: only "As the rules say"; suggest: a note); manual reads none.
+  const rulesCount = rulesMode !== 'manual' && (chosen === 'rules' || !rulesChoice);
+  const rolledFor = (opt: RollOption): RolledInMode => {
+    const ruled = rollConditionsOf(opt, conditions, campaign);
+    return opt.supportsAdvantage
+      ? applyRollMode(opt.expression, opt.purpose, chosen === 'rules' ? 'normal' : chosen, character?.gameSystem ?? null, chosen === 'rules' || !rulesChoice ? ruled && { ...ruled, situation } : undefined)
       : opt;
+  };
+  const frightened = (conditions?.conditions ?? []).some((c) => typeof c === 'string' && c.toLowerCase() === 'frightened');
+  const attacks = !!rolls?.combat.some((opt) => opt.kind === 'attack');
+  const failsFor = (opt: RollOption) => {
+    if (!rulesCount || opt.kind !== 'save') return null;
+    const rolled = rolledFor(opt);
+    if (!rolled.autoFail) return null;
+    const reason = (rolled.reasons ?? []).filter((r) => r.effect === 'fail' && !r.conditional).map((r) => r.label).join(', ');
+    if (rulesMode === 'auto') return { reason };
+    const failed = autoFailRoll(opt.purpose, rolled.reasons ?? []);
+    return { reason, fail: () => { onRoll(failed.expression, failed.purpose, publicName ?? character?.name); onClose(); } };
+  };
+  const handleRollOption = (opt: RollOption) => {
+    const { expression, purpose } = rolledFor(opt);
 
     const made = onRoll(expression, purpose, publicName ?? character?.name);
     // Spent once the roll is made: a refused roll used to take the die
@@ -293,6 +338,27 @@ export default function CharacterRollPicker({
         </div>
       )}
 
+      {/* What only the table knows, one tap each: the fear source in sight, a prone target's distance. */}
+      {rulesCount && !loading && (frightened || attacks) && (
+        <div data-roll-situation className="shrink-0 space-y-2 px-3 py-2 border-b border-moss-green/10">
+          {frightened && (
+            <TogglePill on={!!situation.fearSourceInSight} onToggle={() => setSituation((s) => ({ ...s, fearSourceInSight: !s.fearSourceInSight }))}
+              title="Frightened: disadvantage on attacks and checks while the source of the fear is in sight" className="w-full">Fear source in sight</TogglePill>
+          )}
+          {attacks && (
+            <div role="group" aria-label="Prone target" className="grid grid-cols-[auto_1fr_1fr] items-center gap-2">
+              <span className="text-xs text-warm-gray whitespace-nowrap">Prone target</span>
+              {(['within5ft', 'farther'] as const).map((at) => (
+                <TogglePill key={at} on={situation.targetProne === at} onToggle={() => setSituation((s) => ({ ...s, targetProne: s.targetProne === at ? undefined : at }))}
+                  title={at === 'within5ft' ? 'Attacking a prone target from within 5 feet: advantage' : 'Attacking a prone target from farther away: disadvantage'}>
+                  {at === 'within5ft' ? 'Within 5 ft' : 'Farther'}
+                </TogglePill>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Content */}
       <div className={`flex-1 min-h-0 overflow-y-auto${compact ? ' overscroll-contain' : ''}`}>
         {loading && (
@@ -347,7 +413,7 @@ export default function CharacterRollPicker({
             <Section title={gameSystem === 'HORROR_D100' ? 'Characteristics' : 'Abilities'} rolls={rolls.abilities} mode={mode} onRoll={handleRollOption} compact={compact} />
             <Section title="Skills" rolls={rolls.skills} mode={mode} onRoll={handleRollOption} compact={compact} />
             {rolls.savingThrows.length > 0 && (
-              <Section title="Saving Throws" rolls={rolls.savingThrows} mode={mode} onRoll={handleRollOption} compact={compact} />
+              <Section title="Saving Throws" rolls={rolls.savingThrows} mode={mode} onRoll={handleRollOption} compact={compact} failsFor={failsFor} />
             )}
             <Section title="Combat" rolls={rolls.combat} mode={mode} onRoll={handleRollOption} compact={compact} />
             <Section title="Hit Dice" rolls={rolls.hitDice} mode={mode} onRoll={handleRollOption} compact={compact} />

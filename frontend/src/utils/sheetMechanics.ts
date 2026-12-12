@@ -77,6 +77,13 @@ export function endConcentration(sheet: Sheet): { sheet: Sheet; dropped: FifthEd
   return { sheet: out, dropped };
 }
 
+/** The sheet with the oldest concentration save owed taken off (rolled or dismissed); as it was when none is owed. */
+export function dropConcentrationSave(sheet: Sheet): Sheet {
+  const held = sheet.concentration;
+  if (!held?.pendingSaves?.length) return sheet;
+  return { ...sheet, concentration: { ...held, pendingSaves: held.pendingSaves.slice(1) } };
+}
+
 /** The sheet concentrating on the spell, and the concentration it dropped for it (or null). */
 export function startConcentration(sheet: Sheet, spell: FifthEditionConcentration): { sheet: Sheet; dropped: FifthEditionConcentration | null } {
   const ended = endConcentration(sheet);
@@ -116,12 +123,9 @@ export function toggleEquip(sheet: Sheet, index: number): Sheet {
   return withItem(sheet, index, { ...row, equipped: !row.equipped });
 }
 
-/** The sheet with the item attuned, or no longer. Throws on attuning a fourth. */
+/** The sheet with the item attuned, or no longer. Past ATTUNEMENT_MAX is the table's call: the sheet warns, nothing refuses. */
 export function toggleAttune(sheet: Sheet, index: number): Sheet {
   const row = item(sheet, index);
-  if (!row.attuned && (sheet.inventory ?? []).filter((r) => r.attuned).length >= ATTUNEMENT_MAX) {
-    throw new Error(`A character can be attuned to at most ${ATTUNEMENT_MAX} items.`);
-  }
   return withItem(sheet, index, { ...row, attuned: !row.attuned });
 }
 

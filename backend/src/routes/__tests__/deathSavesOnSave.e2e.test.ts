@@ -92,16 +92,11 @@ it('marks the turn\'s death save as made when a pip is added on the character\'s
 describe('attunement on a save', () => {
   const ringed = (n: number) => ({ ...sheet(5, { successes: 0, failures: 0 }), inventory: Array.from({ length: n }, (_, i) => ({ name: `Ring ${i}`, requiresAttunement: true, attuned: true })) });
 
-  it('refuses a save that attunes a fourth item, and stores nothing', async () => {
+  it('accepts a save that attunes a fourth item: past three is the table\'s call', async () => {
     await prisma.character.update({ where: { id: characterId }, data: { data: toJson(ringed(3)) } });
-    const res = await put(ringed(4));
-    expect(res.status).toBe(400);
-    expect(res.body.message).toMatch(/^At most 3 items can be attuned at once/);
-  });
-
-  it('still saves hit points and pips on a sheet already past it', async () => {
-    await prisma.character.update({ where: { id: characterId }, data: { data: toJson(ringed(4)) } });
-    expect((await put({ ...ringed(4), hp: { current: 2, maximum: 20, temporary: 0 }, deathSaves: { successes: 1, failures: 0 } })).status).toBe(200);
-    expect((await put(ringed(5))).status).toBe(400);
+    expect((await put(ringed(4))).status).toBe(200);
+    const stored = (await prisma.character.findUniqueOrThrow({ where: { id: characterId } })).data as { inventory: Array<{ attuned: boolean }> };
+    expect(stored.inventory.filter((i) => i.attuned)).toHaveLength(4);
+    expect((await put(ringed(5))).status).toBe(200);
   });
 });
