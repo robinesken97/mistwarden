@@ -162,6 +162,7 @@ model User {
   documentLinks       CampaignDocument[]
   playlists           AtmospherePlaylist[]
   moods               AtmosphereMood[]
+  effectsApplied      ActiveEffect[]       @relation("ActiveEffectAppliedBy")
 
   @@index([email])
 }
@@ -271,10 +272,15 @@ model Campaign {
 
   // Mistwarden, 2026-12-11: how far the table automates each rule, a map of
   // attackDamage, conditionsOnRolls, concentration, deathSaves, slotsOnCast,
-  // ammoCharges to "auto", "suggest" or "manual" (validators/campaigns.ts).
+  // ammoCharges, effectClock, damageDefenses, opportunityAttacks, reactions,
+  // effects to "auto", "suggest" or "manual", and dice to "app" or "table"
+  // (validators/campaigns.ts). A key left out has its default (the Rules tab's
+  // constants/automation.ts), so no migration was needed for the new keys.
   // Read: slotsOnCast and concentration (the 5E sheet, utils/sheetMechanics.ts),
   // deathSaves (utils/rules/hitPoints.ts, on the server and the sheet) and
-  // conditionsOnRolls (utils/rules/fifthEdition.ts, utils/rollModes.ts).
+  // conditionsOnRolls (utils/rules/fifthEdition.ts, utils/rollModes.ts) and
+  // effects (a player's effect on a creature they do not control,
+  // services/effects.ts). The rest are stored and shown only so far.
   automation Json @default("{}")
 
   // Mistwarden, 2026-12-11: the ability score methods the character builder
@@ -359,6 +365,7 @@ model Campaign {
   moods               AtmosphereMood[]
   sourceOverrides     CampaignSource[]
   deathSaveProposals  DeathSaveProposal[]
+  activeEffects       ActiveEffect[]
 
   // Mistwarden, 2026-12-05: whether the starter moods were added (on the
   // first listing), so moods the GM deleted do not come back.
@@ -616,6 +623,7 @@ model Character {
   levelUpApproved Boolean @default(false)
 
   deathSaveProposals DeathSaveProposal[]
+  activeEffects      ActiveEffect[]
 
   // Metadata
   createdAt DateTime @default(now())
@@ -643,6 +651,42 @@ model DeathSaveProposal {
   createdAt   DateTime  @default(now())
 
   @@index([campaignId, characterId])
+}
+
+/// Mistwarden, 2026-12-12: an effect on one carrier, a character or a token not bound to one. Never on the sheet blob, so a sheet save cannot touch it. See services/effects.ts.
+model ActiveEffect {
+  id                String     @id @default(uuid())
+  campaignId        String
+  campaign          Campaign   @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  // Exactly one of the two targets is set. A character's effect shows on every token bound to it.
+  targetCharacterId String?
+  targetCharacter   Character? @relation(fields: [targetCharacterId], references: [id], onDelete: Cascade)
+  // A Map.tokens id of a token without a character; ids are unique per campaign, so no map is named.
+  targetTokenId     String?
+  // Who it came from, for "ends with concentration" and for rights.
+  sourceCharacterId String?
+  sourceTokenId     String?
+  // The user who applied it; the row stays when the account goes.
+  appliedById       String?
+  appliedBy         User?      @relation("ActiveEffectAppliedBy", fields: [appliedById], references: [id], onDelete: SetNull)
+  // The characterId or tokenId whose concentration holds it.
+  concentrationOf   String?
+  // Whose turn start ticks remainingRounds (5E: the caster's).
+  clockTokenId      String?
+  // Null: no round clock.
+  remainingRounds   Int?
+  // GM-only; never sent to a player.
+  hidden            Boolean    @default(false)
+  // A player's proposal on a creature they do not control, waiting for the GM (automation.effects = suggest). Neither evaluated nor ticked.
+  pending           Boolean    @default(false)
+  // The effect as the sheet's effect model reads it (validators/effects.ts).
+  effect            Json
+  createdAt         DateTime   @default(now())
+
+  @@index([campaignId])
+  @@index([targetCharacterId])
+  @@index([targetTokenId])
+  @@index([concentrationOf])
 }
 
 /// A shareable starter sheet that anyone on the instance can browse and copy

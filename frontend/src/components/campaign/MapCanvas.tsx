@@ -5761,6 +5761,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           imageSrc={cachedTokenImage(selectionDetails, tokenImages)?.src}
           mayMove={canMoveToken(selectionDetails)}
           onClose={() => setSelectionDetailsClosedFor(selectionDetails.id)}
+          onEndEffect={(id) => socket.emitEffectEnd(id)}
+          onAcceptEffect={(id) => socket.emitEffectAccept(id)}
           onStatBlock={statBlockFor ? () => openStatBlock(statBlockFor) : undefined}
           statBlockLabel={statBlockFor?.characterId ? 'Sheet' : 'Stat block'}
           statBlockIconOnly={compact}

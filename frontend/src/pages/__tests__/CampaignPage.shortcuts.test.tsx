@@ -32,6 +32,7 @@ vi.mock('@/contexts/WebSocketContext', () => ({
   useWebSocket: () => ({ socket: anySocket, joinedEpoch: 1, status: 'connected' }),
 }));
 vi.mock('@/hooks/useInitiativeSync', () => ({ useInitiativeSync: () => undefined }));
+vi.mock('@/hooks/useEffectsSync', () => ({ useEffectsSync: () => undefined }));
 vi.mock('@/hooks/useOnRejoin', () => ({ useOnRejoin: () => undefined }));
 vi.mock('@/hooks/useAccessRevoked', () => ({ useAccessRevoked: () => undefined }));
 // The bar asks the server's settings whether to offer AI writing help: here it does not.

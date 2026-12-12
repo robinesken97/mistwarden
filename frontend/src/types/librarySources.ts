@@ -67,12 +67,15 @@ export interface AdminLibrary {
   duplicates: LibraryDuplicate[];
 }
 
-export type AutomationRule = 'attackDamage' | 'conditionsOnRolls' | 'concentration' | 'deathSaves' | 'slotsOnCast' | 'ammoCharges';
+export type AutomationRule = 'attackDamage' | 'conditionsOnRolls' | 'concentration' | 'deathSaves' | 'slotsOnCast' | 'ammoCharges'
+  | 'effectClock' | 'damageDefenses' | 'opportunityAttacks' | 'reactions' | 'effects';
 export type AutomationMode = 'auto' | 'suggest' | 'manual';
+/** Where dice are rolled: in the app, or at the table (players type the result). */
+export type AutomationDice = 'app' | 'table';
 /** How a campaign's characters level (Campaign.advancement). */
 export type Advancement = 'milestone' | 'xp';
 /** Campaign.automation: a rule left out has no setting. Spell slots on cast is read by the sheet. */
-export type CampaignAutomation = Partial<Record<AutomationRule, AutomationMode>>;
+export type CampaignAutomation = Partial<Record<AutomationRule, AutomationMode>> & { dice?: AutomationDice };
 
 /** Which books' content a campaign lists (Campaign.contentPolicy); newest print wins where two sources define one name. */
 export type ContentPolicy = '2014-only' | '2024-strict' | '2024-legacy-fallback';

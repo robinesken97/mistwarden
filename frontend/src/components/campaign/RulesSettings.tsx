@@ -17,32 +17,22 @@ import ConfirmDialog from '@/components/common/ConfirmDialog';
 import CheckChip from '@/components/ui/CheckChip';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { RuleParameterRows, RulesetSegments } from '@/components/campaign/RulesetControls';
+import { AutomationGroups, AutomationPresetControl } from '@/components/campaign/AutomationTiles';
+import { withAutomationDefaults } from '@/constants/automation';
+import type { AutomationValues } from '@/constants/automation';
 import { CONTENT_POLICY_NOTES, CONTENT_POLICY_OPTIONS, RULESET_PRESETS, derivePreset, withDefaults } from '@/constants/ruleset';
 import { sourceName } from '@/components/character/builder/NewCharacterChooser';
 import { apiErrorMessage } from '@/utils/errors';
 import { cn } from '@/utils/cn';
 import type { AbilityMethod, UpdateCampaignRequest } from '@/types';
-import type { AutomationMode, AutomationRule, CampaignLibrarySource, CampaignLibrarySources, ContentPolicy, LibraryEdition } from '@/types/librarySources';
+import type { CampaignLibrarySource, CampaignLibrarySources, ContentPolicy, LibraryEdition } from '@/types/librarySources';
 
 const ABILITY_METHODS: ReadonlyArray<readonly [AbilityMethod, string]> = [
   ['standard', 'Standard array'], ['pointBuy', 'Point buy'], ['roll', 'Roll'], ['manual', 'Manual'],
 ];
 
-const AUTOMATION_RULES: ReadonlyArray<readonly [AutomationRule, string]> = [
-  ['attackDamage', 'Attack and damage'], ['conditionsOnRolls', 'Conditions on rolls'], ['concentration', 'Concentration saves'],
-  ['deathSaves', 'Death saves'], ['slotsOnCast', 'Spell slots on cast'], ['ammoCharges', 'Ammunition and charges'],
-];
-
-/** What a rule the campaign never set does. */
-export const AUTOMATION_DEFAULTS: Record<AutomationRule, AutomationMode> = {
-  attackDamage: 'suggest', conditionsOnRolls: 'auto', concentration: 'suggest', deathSaves: 'auto', slotsOnCast: 'auto', ammoCharges: 'manual',
-};
-
-/** The rules the table already follows (death saves on the server's hit point changes); the others arrive with the rules build and say so on their row. */
-const AUTOMATION_LIVE: ReadonlySet<AutomationRule> = new Set<AutomationRule>(['slotsOnCast', 'concentration', 'deathSaves', 'conditionsOnRolls']);
 const LEVELING_OPTIONS = [['milestone', 'Milestone'], ['xp', 'XP']] as const;
 
-const AUTOMATION_MODES = [['auto', 'Automatic'], ['suggest', 'Suggest'], ['manual', 'By hand']] as const;
 
 const CARD = 'rounded-[14px] border border-ink/10 bg-surface p-4 md:px-5 xl:px-[22px] xl:py-5';
 const CARD_TITLE = 'flex items-center gap-2.5 font-body text-[19px] font-semibold text-ink';
@@ -181,7 +171,8 @@ export default function RulesSettings() {
   const policy: ContentPolicy = shown.contentPolicy ?? campaign.contentPolicy ?? (edition === '2024' ? '2024-legacy-fallback' : '2014-only');
   const advancement = shown.advancement ?? campaign.advancement ?? 'milestone';
   const methods = shown.abilityMethods ?? campaign.abilityMethods ?? ABILITY_METHODS.map(([m]) => m);
-  const automation = { ...AUTOMATION_DEFAULTS, ...campaign.automation, ...shown.automation };
+  const automation = withAutomationDefaults({ ...campaign.automation, ...shown.automation });
+  const saveAutomation = (next: AutomationValues) => void save({ automation: next }, 'Could not change the automation');
 
   const toggleMethod = (method: AbilityMethod, on: boolean) => {
     const next = ABILITY_METHODS.map(([m]) => m).filter((m) => (m === method ? on : methods.includes(m)));
@@ -313,26 +304,9 @@ export default function RulesSettings() {
 
         <section className={cn(CARD, 'xl:col-span-2')} aria-labelledby="rules-automation">
           <h2 id="rules-automation" className={CARD_TITLE}>Automation</h2>
-          <p className={CARD_SUB}>For each rule: Automatic applies it, Suggest asks first, By hand leaves it to the table. A number can always be typed over, for real dice.</p>
-          <div className="mt-3">
-            {AUTOMATION_RULES.map(([rule, label]) => (
-              <div key={rule} className={SEG_ROW}>
-                <span className="flex flex-wrap items-center gap-2.5">
-                  {label}
-                  {!AUTOMATION_LIVE.has(rule) && <span className="inline-flex h-[22px] items-center rounded-full border border-warning/50 px-2.5 text-[12.5px] font-semibold text-warning-ink">With the rules build</span>}
-                </span>
-                <ChoiceSegments
-                  label={label}
-                  hideLabel
-                  value={automation[rule]}
-                  // The whole map each time: the server stores what it is sent.
-                  onChange={(mode) => void save({ automation: { ...automation, [rule]: mode } }, 'Could not change the automation')}
-                  options={AUTOMATION_MODES}
-                  className={SEG}
-                />
-              </div>
-            ))}
-          </div>
+          <p className={CARD_SUB}>What the table does for you, and what stays with the players and the GM. A number can always be typed over, for real dice.</p>
+          <AutomationPresetControl values={automation} onPick={saveAutomation} />
+          <AutomationGroups values={automation} onChange={saveAutomation} />
         </section>
 
         <section className={cn(CARD, 'xl:col-span-2')} aria-labelledby="rules-books">

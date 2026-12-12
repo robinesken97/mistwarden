@@ -9,7 +9,7 @@
 
 import { SPIRIT_STYLE_PATTERN, VIBE_FILTER_PATTERN } from '../../utils/styleAllowlists';
 import { CampaignSettingsSchema } from '../campaignImport';
-import { UpdateCampaignSchema, VibePeriodSchema } from '../campaigns';
+import { AutomationSchema, UpdateCampaignSchema, VibePeriodSchema } from '../campaigns';
 
 const period = (filter: string) => ({ name: 'Dusk', hue: '#336699', filter });
 
@@ -156,5 +156,20 @@ describe('how characters level', () => {
   it('reads as absent from an archive when unknown, so the import falls back to milestone', () => {
     expect(CampaignSettingsSchema.parse({ name: 'Imported', advancement: 'never' }).advancement).toBeUndefined();
     expect(CampaignSettingsSchema.parse({ name: 'Imported', advancement: 'xp' }).advancement).toBe('xp');
+  });
+});
+
+describe('the automation settings', () => {
+  it('accept the old keys, the new rules and where dice are rolled, all optional', () => {
+    expect(AutomationSchema.safeParse({}).success).toBe(true);
+    expect(AutomationSchema.safeParse({ attackDamage: 'auto', ammoCharges: 'manual' }).success).toBe(true);
+    const all = { effectClock: 'auto', damageDefenses: 'suggest', opportunityAttacks: 'manual', reactions: 'suggest', effects: 'auto', dice: 'table' };
+    expect(UpdateCampaignSchema.safeParse({ automation: all }).data?.automation).toEqual(all);
+  });
+
+  it('refuse a bad mode, bad dice and an unknown key', () => {
+    for (const bad of [{ reactions: 'always' }, { effectClock: true }, { dice: 'auto' }, { dice: 'suggest' }, { flanking: 'auto' }, { dice: 'app', extra: 1 }]) {
+      expect(AutomationSchema.safeParse(bad).success).toBe(false);
+    }
   });
 });

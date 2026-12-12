@@ -15,6 +15,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/contexts/ToastContext';
 import { useOptionalWebSocket, WebSocketProvider } from '@/contexts/WebSocketContext';
 import { useInitiativeSync } from '@/hooks/useInitiativeSync';
+import { useEffectsSync } from '@/hooks/useEffectsSync';
 import characterService from '@/services/character.service';
 import campaignService from '@/services/campaign.service';
 import { canEditCharacterIn, canRollAsCharacter, characterEditRefusal } from '@/services/permissions';
@@ -65,9 +66,10 @@ export default function CharacterPlayPage() {
   return loaded.character.campaignId ? <WebSocketProvider campaignId={loaded.character.campaignId}><InitiativeMirror />{view}</WebSocketProvider> : view;
 }
 
-/** The initiative order mirrored into the game store, as the table page does (useInitiativeSync). */
+/** The initiative order and the table's effects mirrored into the game store, as the table page does (useInitiativeSync, useEffectsSync). */
 function InitiativeMirror() {
   useInitiativeSync();
+  useEffectsSync();
   return null;
 }
 

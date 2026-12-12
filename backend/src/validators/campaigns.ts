@@ -147,12 +147,17 @@ const COOLDOWN_MESSAGE = 'chatCooldownSeconds must be an integer between 1 and 3
 export const INSPIRATION_EFFECTS = ['advantage', 'reroll', 'both'] as const;
 export type InspirationEffect = (typeof INSPIRATION_EFFECTS)[number];
 
-/** The rules each automation setting covers (Campaign.automation), and how far the table automates it. slotsOnCast, concentration, deathSaves and conditionsOnRolls are read (schema.prisma says where). */
-export const AUTOMATION_RULES = ['attackDamage', 'conditionsOnRolls', 'concentration', 'deathSaves', 'slotsOnCast', 'ammoCharges'] as const;
+/** The rules each automation setting covers (Campaign.automation), and how far the table automates it. slotsOnCast, concentration, deathSaves, conditionsOnRolls and effects are read (schema.prisma says where). */
+export const AUTOMATION_RULES = ['attackDamage', 'conditionsOnRolls', 'concentration', 'deathSaves', 'slotsOnCast', 'ammoCharges', 'effectClock', 'damageDefenses', 'opportunityAttacks', 'reactions', 'effects'] as const;
+/** Where dice are rolled (automation.dice): in the app, or at the table. Stored only so far. */
+export const AUTOMATION_DICE = ['app', 'table'] as const;
 export const AUTOMATION_MODES = ['auto', 'suggest', 'manual'] as const;
 const automationMode = z.enum(AUTOMATION_MODES, { error: 'An automation setting must be auto, suggest or manual' });
 export const AutomationSchema = z.object(
-  Object.fromEntries(AUTOMATION_RULES.map((rule) => [rule, automationMode.optional()])) as Record<(typeof AUTOMATION_RULES)[number], z.ZodOptional<typeof automationMode>>,
+  {
+    ...(Object.fromEntries(AUTOMATION_RULES.map((rule) => [rule, automationMode.optional()])) as Record<(typeof AUTOMATION_RULES)[number], z.ZodOptional<typeof automationMode>>),
+    dice: z.enum(AUTOMATION_DICE, { error: 'automation.dice must be app or table' }).optional(),
+  },
   { error: 'automation must be an object' },
 ).strict();
 
