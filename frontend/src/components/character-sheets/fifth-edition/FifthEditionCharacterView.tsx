@@ -10,10 +10,8 @@
  * opens the roll menu on a right-click or a press and hold.
  */
 
-import Markdown from '@/components/common/Markdown';
-import '@/styles/note-markdown.css';
 import React, { useId, useMemo, useState } from 'react';
-import { Box, Minus, Plus } from 'lucide-react';
+import { Box, Minus, Pencil, Plus } from 'lucide-react';
 import { hitDieExpression, hitDiceMaximum, spendRoll, canSpendHitDie } from '@/utils/hitDice';
 import { Character, type InspirationEffect } from '../../../types';
 import type { FifthEditionCharacterData } from '../../../types/game-systems';
@@ -24,10 +22,9 @@ import { ActiveEffects } from './components/ActiveEffects';
 import { HitPointPanel, ConditionsEditor, XpAward, ConcentrationHint, DeathSaveHint, HealHint, StatPanel } from './components/LivePanels';
 import type { SheetLive } from './sheetLive';
 import { SpellcastingBlock, SpellSlotStrip, spellCounts } from './components/SpellcastingBlock';
-import { FeatureUsesTracker } from './components/FeatureUses';
-import { FeaturePointer } from './components/FeaturePointer';
-import { parseFeaturePointer } from '@/utils/levelUp';
-import { ForetoldRolls, type SheetForetold } from './components/ForetoldRolls';
+import { FeatureGroups } from './components/FeatureGroups';
+import { groupFeatures } from '@/utils/featureGroups';
+import { type SheetForetold } from './components/ForetoldRolls';
 import { foretoldRolls } from '@/utils/foretold';
 import type { RestKind } from '@/utils/featureUses';
 import {
@@ -61,12 +58,16 @@ import { RollModeControl } from '../RollModeControl';
 import { applyRollMode, type RollMode } from '@/utils/rollModes';
 import { inspirationCount, INSPIRATION_MAX } from '@/utils/inspiration';
 import { cn } from '@/utils/cn';
+import { classPicture } from '@/utils/libraryRowContent';
 import {
   ENTRY_NAME,
   LINE_LABEL,
   PIP,
   SECTION_HEADING,
   SHEET_CHIP,
+  SHEET_PILL,
+  SHEET_PILL_OFF,
+  SHEET_PILL_ON,
   CAP,
   EX,
   EX_LIFTED,
@@ -155,6 +156,13 @@ function classLine(data: FifthEditionCharacterData): string {
   return classes.map((c) => `${c.name} ${c.level}${c.subclass ? ` (${c.subclass})` : ''}`).join(' / ');
 }
 
+/** The class of the most levels (the first of equals); the class line's own text, without levels, on a sheet with no class split. */
+function highestClass(data: FifthEditionCharacterData): string {
+  const classes = (data.classes ?? []).filter((c) => c?.name);
+  if (classes.length === 0) return (data.class ?? '').replace(/\d+/g, '').split('/')[0].trim();
+  return classes.reduce((top, c) => (c.level > top.level ? c : top)).name;
+}
+
 /**
  * A row of tiles where the screen is narrow: three to a line in a grid of
  * six (each two wide), the last line's tiles sharing its width.
@@ -207,6 +215,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
   // ── Header ──
   const renderHeader = () => {
     const portrait = data.portraitUrl || character.tokenImageUrl;
+    const classSymbol = portrait ? undefined : classPicture({ name: highestClass(data) });
     // Milestone leveling has no XP line; XP leveling always has one; a sheet without a campaign shows the XP it holds.
     const showXp = advancement === 'xp' || (advancement === undefined && data.experiencePoints !== undefined);
     const xp = data.experiencePoints ?? 0;
@@ -240,13 +249,14 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
       <section data-sheet-header className="@container">
         <div className="flex flex-col gap-4 @min-[40rem]:flex-row @min-[40rem]:items-center @min-[40rem]:gap-5">
           <div className="flex min-w-0 flex-1 items-center gap-4 @min-[40rem]:gap-5">
-            {/* The picture's place is kept without one: the initials on a plain tile, as in the mockup. */}
+            {/* The picture's place is kept without one: the symbol of the highest class, else the initials on a plain tile. */}
             {portrait ? (
               <img src={portrait} alt={data.characterName || 'Character'}
                 className={cn(PORTRAIT, 'object-cover')} />
             ) : (
               <div aria-hidden="true" data-portrait-placeholder className={cn(PORTRAIT, 'grid place-items-center bg-ink/8 font-heading text-2xl text-ink-secondary')}>
-                {(data.characterName ?? '').split(/\s+/).filter(Boolean).slice(0, 2).map((word) => [...word][0].toUpperCase()).join('')}
+                {classSymbol ? <img src={classSymbol} alt="" data-class-symbol className="size-14 object-contain" />
+                  : (data.characterName ?? '').split(/\s+/).filter(Boolean).slice(0, 2).map((word) => [...word][0].toUpperCase()).join('')}
               </div>
             )}
             <div className="min-w-0 flex-1">
@@ -260,17 +270,25 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
                 </p>
               )}
               <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13.5px] text-ink">
-                <span><span className={LINE_LABEL}>Inspiration</span> {inspirationAsPoints ? inspiration : inspiration > 0 ? 'Yes' : 'No'}</span>
-                {onAdjustInspiration ? (
+                {!inspirationAsPoints && onAdjustInspiration ? (
+                  // Off: a pill, given and taken with one tap (as in the GM overview).
+                  <button type="button" aria-pressed={inspiration > 0} aria-label={inspiration > 0 ? 'Take the inspiration' : 'Give inspiration'}
+                    onClick={() => onAdjustInspiration(inspiration > 0 ? -1 : 1)} className={cn(SHEET_PILL, inspiration > 0 ? SHEET_PILL_ON : SHEET_PILL_OFF)}>
+                    <span className={CAP}>{inspiration > 0 ? 'Inspired' : 'Inspiration'}</span>
+                  </button>
+                ) : (
+                  <span><span className={LINE_LABEL}>Inspiration</span> {inspirationAsPoints ? inspiration : inspiration > 0 ? 'Yes' : 'No'}</span>
+                )}
+                {inspirationAsPoints && onAdjustInspiration ? (
                   <>
                     <button type="button" className={SMALL_BUTTON} disabled={inspiration === 0} onClick={() => onAdjustInspiration(-1)} aria-label="Take one inspiration">
                       <Minus className="size-3.5" aria-hidden="true" />
                     </button>
-                    <button type="button" className={SMALL_BUTTON} disabled={inspiration >= (inspirationAsPoints ? INSPIRATION_MAX : 1)} onClick={() => onAdjustInspiration(1)} aria-label="Give one inspiration">
+                    <button type="button" className={SMALL_BUTTON} disabled={inspiration >= INSPIRATION_MAX} onClick={() => onAdjustInspiration(1)} aria-label="Give one inspiration">
                       <Plus className="size-3.5" aria-hidden="true" />
                     </button>
                   </>
-                ) : onUseInspiration && inspiration > 0 && (
+                ) : !onAdjustInspiration && onUseInspiration && inspiration > 0 && (
                   <button type="button" className={SMALL_BUTTON} onClick={onUseInspiration}><span className={CAP}>Use</span></button>
                 )}
                 {live?.awardXp && advancement === 'xp' && (xpOpen
@@ -580,14 +598,6 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
       ...Object.keys(SKILL_NAMES).filter((key) => skills?.[key]?.proficient || skills?.[key]?.expertise).map((key) => `${SKILL_NAMES[key]} ${formatModifier(skills![key].bonus)}`),
       ...customSkills.filter((c) => c.proficient || c.expertise).map((c) => `${c.name} ${formatModifier(c.bonus)}`),
     ];
-    // A held-back text ("See X in the class library.") is a link that opens the library's text; any other is shown as written.
-    const featureBody = (description: string | undefined, name: string, markdown: boolean) => {
-      if (!description) return null;
-      const pointer = parseFeaturePointer(description);
-      // text-ink: the same colour in the row with uses (drawn as Markdown, which is tinted) as in the row without.
-      if (pointer) return <span className="text-ink"><FeaturePointer campaignId={character.campaignId ?? null} owner={pointer.owner} library={pointer.library} feature={name} sentence={description} /></span>;
-      return markdown ? <Markdown>{description}</Markdown> : description;
-    };
     const line = (label: string, value: React.ReactNode) => <p className={SHEET_LINE}><span className={LINE_LABEL}>{label}</span> {value}</p>;
     const COLUMN = 'flex min-w-0 flex-col gap-4.5';
 
@@ -607,32 +617,18 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
         <div className={COLUMN}>
           <AttacksList attacks={data.attacks ?? []} inventory={data.inventory} onRollAttack={onRoll ? rollAttack : undefined} onRollDamage={onRoll ? handleRoll : undefined} />
           <section>
-            <h3 className={SECTION_HEADING}>Features &amp; Traits</h3>
+            <h3 className={cn(SECTION_HEADING, 'items-center')}>
+              <span>Features &amp; Traits</span>
+              {/* The section's one action sits in its header, at the right: a round pen, 44 px (the mock). It is named for the section, so it is no second "Edit" beside the header's. */}
+              {onEdit && (
+                <button type="button" onClick={onEdit} aria-label="Edit features and traits" title="Edit features and traits"
+                  className="grid size-11 shrink-0 place-items-center rounded-full border border-ink/20 text-ink-secondary tracking-normal hover:bg-(--sheet-accent-bg) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)">
+                  <Pencil className="size-[18px]" aria-hidden="true" />
+                </button>
+              )}
+            </h3>
             {features.length > 0 ? (
-              <div className="space-y-2">
-                {features.map((feature, idx) => (feature.uses || feature.foretold ? (
-                  // A feature with uses or foretold d20s: its text, then its pips and its pills.
-                  <div key={idx}>
-                    {/* The text's first paragraph runs on from the name, as in a stat block. */}
-                    <div className={cn(SHEET_LINE, 'prose-notes text-[14.5px]! [&>p:first-of-type]:inline')}>
-                      <span className={ENTRY_NAME}>{feature.name}{feature.description ? '. ' : ''}</span>
-                      {featureBody(feature.description, feature.name, true)}
-                    </div>
-                    {/* The tracker reaches 12 px left of its first pip, for the target; kept inside the sheet. */}
-                    {feature.uses && (
-                      <div className={onSetFeatureUses ? 'pl-3' : undefined}>
-                        <FeatureUsesTracker name={feature.name} uses={feature.uses} onSet={onSetFeatureUses ? (used) => onSetFeatureUses(idx, feature.name, used) : undefined} />
-                      </div>
-                    )}
-                    {feature.foretold && <ForetoldRolls name={feature.name} values={foretoldRolls(data)} actions={foretold} />}
-                  </div>
-                ) : (
-                  <p key={idx} className={cn(SHEET_LINE, 'whitespace-pre-wrap')}>
-                    <span className={ENTRY_NAME}>{feature.name}{feature.description ? '.' : ''}</span>
-                    {feature.description && <> {featureBody(feature.description, feature.name, false)}</>}
-                  </p>
-                )))}
-              </div>
+              <FeatureGroups groups={groupFeatures(data, features)} campaignId={character.campaignId ?? null} foretoldValues={foretoldRolls(data)} foretold={foretold} onSetUses={onSetFeatureUses} />
             ) : (
               <p className="text-ink-muted">None recorded</p>
             )}

@@ -59,6 +59,33 @@ describe('inspiration on the sheet', () => {
   });
 });
 
+describe('the GM\'s control in the header, as in the GM overview', () => {
+  it('without points: a pill that gives and takes one, never "No" beside minus and plus', () => {
+    const onAdjust = vi.fn();
+    const { unmount } = render(<FifthEditionCharacterView character={withInspiration(false)} onAdjustInspiration={onAdjust} />);
+    const pill = screen.getByRole('button', { name: 'Give inspiration' });
+    expect(pill).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.queryByRole('button', { name: 'Take one inspiration' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Give one inspiration' })).toBeNull();
+    expect(screen.queryByText('No')).toBeNull();
+    fireEvent.click(pill);
+    expect(onAdjust).toHaveBeenLastCalledWith(1);
+    unmount();
+    render(<FifthEditionCharacterView character={withInspiration(true)} onAdjustInspiration={onAdjust} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Take the inspiration' }));
+    expect(screen.getByRole('button', { name: 'Take the inspiration' })).toHaveAttribute('aria-pressed', 'true');
+    expect(onAdjust).toHaveBeenLastCalledWith(-1);
+  });
+
+  it('with points: the number between minus and plus, and no pill', () => {
+    render(<FifthEditionCharacterView character={withInspiration(0)} inspirationAsPoints onAdjustInspiration={vi.fn()} />);
+    expect(shown()).toBe('Inspiration 0');
+    expect(screen.getByRole('button', { name: 'Take one inspiration' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Give one inspiration' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Give inspiration' })).toBeNull();
+  });
+});
+
 describe('rulesPreset', () => {
   it('names the preset the parameters match, else custom', () => {
     expect(rulesPreset('advantage', false)).toBe('2014');

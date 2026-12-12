@@ -142,7 +142,7 @@ describe('a character without a campaign', () => {
     server(sheet({ experiencePoints: 100, inspiration: 0 }));
     renderPage();
     await screen.findByText('Hit Dice');
-    expect(screen.getByRole('button', { name: 'Give one inspiration' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Give inspiration' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Award XP' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Level up' })).not.toBeInTheDocument();
   });
@@ -165,7 +165,7 @@ describe('a character without a campaign', () => {
     server(sheet({ experiencePoints: 100, inspiration: 0 }));
     renderPage();
     await screen.findByText('Hit Dice');
-    expect(screen.getByRole('button', { name: 'Give one inspiration' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Give inspiration' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Award XP' })).toBeInTheDocument();
     expect(screen.queryByText(/as GM/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/secret/i)).not.toBeInTheDocument();

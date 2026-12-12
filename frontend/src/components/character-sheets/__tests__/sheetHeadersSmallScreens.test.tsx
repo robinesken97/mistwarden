@@ -57,7 +57,7 @@ const stacksOnAPhone = (row: Element) => {
 describe('the 5E read-only header', () => {
   it('puts its buttons under the name on a phone and beside it once the header has room, never over it', () => {
     render(<FifthEditionCharacterView character={fifthEditionCharacter()} onEdit={vi.fn()} printable />);
-    const edit = screen.getByRole('button', { name: /Edit/ });
+    const edit = screen.getByRole('button', { name: 'Edit' });
     // Edit and Print / PDF share a grid of three, in the flow.
     const grid = edit.parentElement!;
     expect(screen.getByRole('link', { name: /Print \/ PDF/ }).parentElement).toBe(grid);

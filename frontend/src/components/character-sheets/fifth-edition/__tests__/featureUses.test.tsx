@@ -12,17 +12,23 @@ const features = [
   { name: 'Second Wind', description: 'Regain hit points.', uses: { max: 3, used: 1, recharge: 'long' } },
 ];
 const box = () => screen.getByRole('heading', { name: 'Features & Traits' }).parentElement!;
+/** Opens the row of the feature (its name, then its counter) under its own name. */
+const open = async (name: string) => userEvent.click(within(box()).getByRole('button', { name: new RegExp(`^${name}(,|$)`) }));
 
 describe('feature uses on the sheet', () => {
-  it('shows features without uses as before: one line each, nothing to press', () => {
+  it('shows a feature without uses as a row that opens its text, and a bare name as a row with nothing to open', async () => {
     render(<FifthEditionCharacterView character={fifthEditionCharacter({ featuresAndTraits: features.slice(0, 2) })} onSetFeatureUses={vi.fn()} />);
-    expect([...box().querySelectorAll('p')].map((p) => p.textContent)).toEqual(['Darkvision. You see in dim light.', 'Keen Senses']);
-    expect(within(box()).queryAllByRole('button')).toEqual([]);
+    expect(within(box()).getAllByRole('button').map((b) => b.textContent)).toEqual(['Darkvision']);
+    expect(within(box()).getByText('Keen Senses')).toBeInTheDocument();
+    expect(within(box()).queryByText('You see in dim light.')).toBeNull();
+    await open('Darkvision');
+    expect(within(box()).getByText('You see in dim light.')).toBeInTheDocument();
   });
 
   it('ticks a use off and back on', async () => {
     const onSet = vi.fn();
     render(<FifthEditionCharacterView character={fifthEditionCharacter({ featuresAndTraits: features })} onSetFeatureUses={onSet} />);
+    await open('Second Wind');
     const pips = within(box()).getAllByRole('button', { name: /^Second Wind: use/ });
     // The available pips first, filled; the spent one last, a ring (pressed).
     expect(pips.map((p) => p.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'true']);
@@ -37,9 +43,10 @@ describe('feature uses on the sheet', () => {
     expect(onSet).toHaveBeenLastCalledWith(2, 'Second Wind', 3);
   });
 
-  it('shows a reader who may not edit the count only', () => {
+  it('shows a reader who may not edit the count only', async () => {
     render(<FifthEditionCharacterView character={fifthEditionCharacter({ featuresAndTraits: features })} />);
-    expect(within(box()).queryAllByRole('button')).toEqual([]);
+    await open('Second Wind');
+    expect(within(box()).queryAllByRole('button', { name: /use/ })).toEqual([]);
     expect(within(box()).getByRole('img', { name: 'Second Wind: 2 of 3 uses left' })).toBeInTheDocument();
     expect(within(box()).getByText('Long rest')).toBeInTheDocument();
   });
@@ -48,19 +55,22 @@ describe('feature uses on the sheet', () => {
     const onSet = vi.fn();
     const pool = { name: 'Sorcery Points', description: '', uses: { max: 20, used: 5, recharge: 'long' } };
     const { unmount } = render(<FifthEditionCharacterView character={fifthEditionCharacter({ featuresAndTraits: [pool] })} onSetFeatureUses={onSet} />);
+    await open('Sorcery Points');
     expect(within(box()).getByText('15/20')).toBeInTheDocument();
     expect(within(box()).getByText('Long rest')).toBeInTheDocument();
     expect(within(box()).queryAllByRole('button', { name: /^Sorcery Points: use/ })).toEqual([]);
     unmount();
     render(<FifthEditionCharacterView character={fifthEditionCharacter({ featuresAndTraits: [pool] })} />);
+    await open('Sorcery Points');
     expect(within(box()).getByText('15/20')).toBeInTheDocument();
-    expect(within(box()).queryAllByRole('button')).toEqual([]);
+    expect(within(box()).queryAllByRole('button', { name: /use/ })).toEqual([]);
   });
 
   it('offers a stepper for more than five uses', async () => {
     const onSet = vi.fn();
     const ki = { name: 'Ki', description: '', uses: { max: 6, used: 2, recharge: 'short' } };
     render(<FifthEditionCharacterView character={fifthEditionCharacter({ featuresAndTraits: [ki] })} onSetFeatureUses={onSet} />);
+    await open('Ki');
     await userEvent.click(within(box()).getByRole('button', { name: 'Spend a use of Ki' }));
     expect(onSet).toHaveBeenLastCalledWith(0, 'Ki', 3);
     await userEvent.click(within(box()).getByRole('button', { name: 'Get a use of Ki back' }));

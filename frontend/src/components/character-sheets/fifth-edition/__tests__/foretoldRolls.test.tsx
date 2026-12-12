@@ -1,4 +1,4 @@
-/** Foretold rolls on the 5E sheet: one line of pills under the feature, a chip in the roll menu of a plain d20 test, and the editor's count. */
+/** Foretold rolls on the 5E sheet: one line of pills in the feature's open row, a chip in the roll menu of a plain d20 test, and the editor's count. */
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, within, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -7,8 +7,12 @@ import { fifthEditionCharacter } from './fifthEditionFixture';
 import type { SheetForetold } from '../components/ForetoldRolls';
 
 const foreseer = { name: 'Foreseer', description: 'Rolls ahead.', foretold: { count: 2 } };
-const view = (over: Record<string, unknown> = {}, props: Record<string, unknown> = {}) =>
-  render(<FifthEditionCharacterView character={fifthEditionCharacter({ featuresAndTraits: [foreseer], foretoldRolls: [17, 4], ...over })} {...props} />);
+// The feature's row is tapped open, where its foretold d20s are.
+const view = (over: Record<string, unknown> = {}, props: Record<string, unknown> = {}) => {
+  const shown = render(<FifthEditionCharacterView character={fifthEditionCharacter({ featuresAndTraits: [foreseer], foretoldRolls: [17, 4], ...over })} {...props} />);
+  fireEvent.click(screen.getByRole('button', { name: /^Foreseer/ }));
+  return shown;
+};
 const line = () => screen.getByRole('group', { name: 'Foreseer foretold rolls' });
 const actions = (): SheetForetold => ({ use: vi.fn(), spend: vi.fn(), reroll: vi.fn(), set: vi.fn() });
 

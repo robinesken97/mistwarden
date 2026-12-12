@@ -37,7 +37,7 @@ describe('the 5E read-only header', () => {
     const { container } = render(<FifthEditionCharacterView character={fifthEditionCharacter({ themeColor: '#ffffff' })} onEdit={vi.fn()} />);
     const top = header(container);
     expect(top.querySelector('h2')).toHaveClass('text-ink');
-    const edit = screen.getByRole('button', { name: /Edit/ });
+    const edit = screen.getByRole('button', { name: 'Edit' });
     expect(edit.className).not.toMatch(/\btext-(white|black)\b/);
     expect(edit).toHaveClass('text-ink');
     expect(textColour(top)).toBeUndefined();
