@@ -11,4 +11,4 @@ export { default as IconButton, type IconButtonProps, type IconButtonTone } from
 export { PanelHeader, SectionHeader, type PanelHeaderProps, type SectionHeaderProps } from './PanelHeader';
 export { default as ListRow, type ListRowProps } from './ListRow';
 export { default as StatusPill, type StatusPillProps, type StatusPillTone } from './StatusPill';
-export { SettingsPage, SettingsCard, SettingsRow, OnOff, PAGE_PAD, CAP, EX, FIELD, type SettingsTab } from './SettingsBlocks';
+export { SettingsPage, SettingsCard, SettingsRow, SettingsSegRow, OnOff, PAGE_PAD, CAP, EX, FIELD, type SettingsTab } from './SettingsBlocks';

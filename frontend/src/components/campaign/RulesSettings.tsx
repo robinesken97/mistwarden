@@ -12,10 +12,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useToast } from '@/contexts/ToastContext';
 import api from '@/services/api';
-import campaignService from '@/services/campaign.service';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import CheckChip from '@/components/ui/CheckChip';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
+import { OnOff, SEG, SettingsCard, SettingsRow, SettingsSegRow, SUB_LINE, TRACK } from '@/components/ui/SettingsBlocks';
+import { useCampaignSave } from './useCampaignSave';
 import { RuleParameterRows, RulesetSegments } from '@/components/campaign/RulesetControls';
 import { AutomationGroups, AutomationPresetControl } from '@/components/campaign/AutomationTiles';
 import { withAutomationDefaults } from '@/constants/automation';
@@ -24,7 +25,7 @@ import { CONTENT_POLICY_NOTES, CONTENT_POLICY_OPTIONS, RULESET_PRESETS, derivePr
 import { sourceName } from '@/components/character/builder/NewCharacterChooser';
 import { apiErrorMessage } from '@/utils/errors';
 import { cn } from '@/utils/cn';
-import type { AbilityMethod, UpdateCampaignRequest } from '@/types';
+import type { AbilityMethod } from '@/types';
 import type { CampaignLibrarySource, CampaignLibrarySources, ContentPolicy, LibraryEdition } from '@/types/librarySources';
 
 const ABILITY_METHODS: ReadonlyArray<readonly [AbilityMethod, string]> = [
@@ -33,28 +34,6 @@ const ABILITY_METHODS: ReadonlyArray<readonly [AbilityMethod, string]> = [
 
 const LEVELING_OPTIONS = [['milestone', 'Milestone'], ['xp', 'XP']] as const;
 
-
-const CARD = 'rounded-[14px] border border-ink/10 bg-surface p-4 md:px-5 xl:px-[22px] xl:py-5';
-const CARD_TITLE = 'flex items-center gap-2.5 font-body text-[19px] font-semibold text-ink';
-const CARD_SUB = 'mt-1 text-sm text-ink-muted';
-const SUB_LINE = 'text-[13px] text-ink-muted';
-/** A row with an On/Off pill at its right. */
-const ROW = 'flex min-h-[52px] items-center justify-between gap-4 border-t border-ink/10 text-[15px] text-ink';
-/** A row whose segment sits at its right from the tablet up, under its label on a phone. */
-const SEG_ROW = 'flex flex-col gap-2.5 border-t border-ink/10 py-3 text-[15px] text-ink md:min-h-[52px] md:flex-row md:items-center md:justify-between md:gap-4 md:py-0';
-/** The boards' darker, outlined track. */
-const TRACK = 'bg-canvas! ring-1 ring-inset ring-ink/10';
-const SEG = cn('w-full md:w-[336px] md:shrink-0', '[&_[role=radiogroup]]:bg-canvas [&_[role=radiogroup]]:ring-1 [&_[role=radiogroup]]:ring-inset [&_[role=radiogroup]]:ring-ink/10');
-
-type CampaignPatch = UpdateCampaignRequest;
-
-function OnOff({ label, checked, onChange, disabled }: { label: string; checked: boolean; onChange: (next: boolean) => void; disabled?: boolean }) {
-  return (
-    <CheckChip aria-label={label} checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} className="w-20">
-      {checked ? 'On' : 'Off'}
-    </CheckChip>
-  );
-}
 
 /** Strips a leading "The" for sorting. */
 const sortName = (s: string) => s.replace(/^the\s+/i, '').toLocaleLowerCase();
@@ -106,11 +85,10 @@ function BookGroup({ title, note, sources, disabled, onToggle }: {
 }
 
 export default function RulesSettings() {
-  const { campaign, refreshCampaign } = useCampaign();
+  const { campaign } = useCampaign();
   const { showToast } = useToast();
   const queryClient = useQueryClient();
-  // Each field as just chosen, until the campaign read after its save shows it.
-  const [shown, setShown] = useState<CampaignPatch>({});
+  const { shown, save } = useCampaignSave();
   // The edition the confirmation asks about; kept while it closes, so its title does not change.
   const [confirm, setConfirm] = useState<{ to: LibraryEdition; open: boolean }>({ to: '2024', open: false });
   const campaignId = campaign?.id ?? '';
@@ -139,24 +117,6 @@ export default function RulesSettings() {
   });
 
   if (!campaign) return null;
-
-  const save = async (patch: CampaignPatch, failed: string, done?: string) => {
-    setShown((s) => ({ ...s, ...patch }));
-    try {
-      await campaignService.updateCampaign(campaign.id, patch);
-      await refreshCampaign();
-      if (done) showToast(done, 'success');
-    } catch (err) {
-      showToast(apiErrorMessage(err) ?? failed, 'error');
-    } finally {
-      // Only what this save showed: a later choice of the same field stays.
-      setShown((s) => {
-        const next: Record<string, unknown> = { ...s };
-        for (const [key, value] of Object.entries(patch)) if (next[key] === value) delete next[key];
-        return next as CampaignPatch;
-      });
-    }
-  };
 
   const edition: LibraryEdition = shown.edition ?? campaign.edition ?? '2014';
   const sources = sourcesQuery.data?.sources ?? [];
@@ -210,121 +170,99 @@ export default function RulesSettings() {
   return (
     <>
       <div className="grid gap-4 xl:grid-cols-2 xl:gap-5">
-        <section className={CARD} aria-labelledby="rules-ruleset">
-          <h2 id="rules-ruleset" className={CARD_TITLE}>Ruleset</h2>
-          <p id="rules-ruleset-note" className={CARD_SUB}>Which edition the builder, sheets and Library follow. A ruleset sets the rule parameters below too. Change any of them and it reads Custom. Switching asks first.</p>
-          <div className="mt-3">
-            <div className="border-t border-ink/10 py-3">
-              <RulesetSegments value={ruleset} onPick={pickRuleset} customLocked disabled2024={editionDisabled('2024')} className={TRACK} describedBy="rules-ruleset-note" />
-              {editionDisabled('2024') && <p id="rules-2024-hint" className="mt-2 text-[13px] text-warning-ink">2024 rules arrive with the 2024 build</p>}
-            </div>
-            <div className={SEG_ROW}>
-              <span>Inspiration effect</span>
-              <ChoiceSegments
-                label="Inspiration effect"
-                hideLabel
-                value={inspirationEffect}
-                onChange={(v) => void save({ inspirationEffect: v }, 'Could not change the rules', 'Rules saved')}
-                options={[['advantage', 'Advantage'], ['reroll', 'Reroll'], ['both', 'Both']]}
-                className={SEG}
-              />
-            </div>
-            <div className={ROW}>
-              <span>Inspiration as points</span>
-              <OnOff label="Inspiration as points" checked={inspirationAsPoints} onChange={(v) => void save({ inspirationAsPoints: v }, 'Could not change the rules', 'Rules saved')} />
+        <SettingsCard
+          title="Ruleset"
+          noteId="rules-ruleset-note"
+          note="Which edition the builder, sheets and Library follow. A ruleset sets the rule parameters below too. Change any of them and it reads Custom. Switching asks first."
+        >
+          <div className="border-t border-ink/10 py-3">
+            <RulesetSegments value={ruleset} onPick={pickRuleset} customLocked disabled2024={editionDisabled('2024')} className={TRACK} describedBy="rules-ruleset-note" />
+            {editionDisabled('2024') && <p id="rules-2024-hint" className="mt-2 text-[13px] text-warning-ink">2024 rules arrive with the 2024 build</p>}
+          </div>
+          <SettingsSegRow label="Inspiration effect">
+            <ChoiceSegments
+              label="Inspiration effect"
+              hideLabel
+              value={inspirationEffect}
+              onChange={(v) => void save({ inspirationEffect: v }, 'Could not change the rules', 'Rules saved')}
+              options={[['advantage', 'Advantage'], ['reroll', 'Reroll'], ['both', 'Both']]}
+              className={SEG}
+            />
+          </SettingsSegRow>
+          <SettingsRow label="Inspiration as points">
+            <OnOff label="Inspiration as points" checked={inspirationAsPoints} onChange={(v) => void save({ inspirationAsPoints: v }, 'Could not change the rules', 'Rules saved')} />
+          </SettingsRow>
+        </SettingsCard>
+
+        <SettingsCard title="At the table" note="What players may do and see in this campaign.">
+          <SettingsRow label="Players may draw">
+            <OnOff label="Players may draw" checked={playersMayDraw} onChange={(v) => void save({ playersMayDraw: v }, 'Could not change who may draw on the map',
+              v ? 'Players may draw on the map now' : 'Only you can draw on the map now')} />
+          </SettingsRow>
+          <SettingsRow label="Creature size from stat block">
+            <OnOff label="Creature size from stat block" checked={useCreatureSize} onChange={(v) => void save({ useCreatureSize: v }, 'Could not change how creatures are sized',
+              v ? 'Creatures are placed at their stat block size now' : 'Creatures are placed at one square now')} />
+          </SettingsRow>
+          <SettingsRow label="Players read book texts" hint="spells, classes, species, feats">
+            <OnOff label="Players read book texts" checked={playersReadImportedTexts} onChange={(v) => void save({ playersReadImportedTexts: v }, 'Could not change who reads book texts',
+              v ? 'Players can read book texts now' : 'Only you can read book texts now')} />
+          </SettingsRow>
+        </SettingsCard>
+
+        <SettingsCard title="Rule parameters" note="Where the two editions differ. Stored for the sheet. The table does not apply them yet." className="xl:col-span-2">
+          <RuleParameterRows columns rules={rules} onChange={(patch) => void save({ rules: { ...rules, ...patch } }, 'Could not change the rule parameters')} />
+        </SettingsCard>
+
+        <SettingsCard title="Character builder" note="How players create and level their characters in this campaign. Without a campaign, every way is open." className="xl:col-span-2">
+          <div role="group" aria-label="Ability scores" className="flex flex-col gap-2.5 border-t border-ink/10 py-3 text-[15px] text-ink xl:min-h-[60px] xl:flex-row xl:items-center xl:justify-between xl:gap-4 xl:py-2">
+            <span className="xl:flex xl:flex-col xl:gap-1">
+              Ability scores
+              <span className={cn(SUB_LINE, 'xl:hidden')}> · ways players may choose from</span>
+              <span className={cn(SUB_LINE, 'hidden xl:inline')}>Ways players may choose from</span>
+            </span>
+            <div className="grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-[repeat(4,148px)]">
+              {ABILITY_METHODS.map(([m, label]) => (
+                <CheckChip key={m} checked={methods.includes(m)} onChange={(e) => toggleMethod(m, e.target.checked)} className="min-h-11! w-full">{label}</CheckChip>
+              ))}
             </div>
           </div>
-        </section>
+          <SettingsSegRow label="Leveling">
+            <ChoiceSegments
+              label="Leveling"
+              hideLabel
+              value={advancement}
+              onChange={(v) => void save({ advancement: v }, 'Could not change how characters level',
+                v === 'xp' ? 'Characters level by experience points now' : 'Characters level at your word now')}
+              options={LEVELING_OPTIONS}
+              className={SEG}
+            />
+          </SettingsSegRow>
+          <SettingsRow label="GM approves level-ups">
+            <OnOff label="GM approves level-ups" checked={requireLevelUpApproval} onChange={(v) => void save({ requireLevelUpApproval: v }, 'Could not change level-up approval',
+              v ? 'Players now need your approval before levelling up' : 'Players can level up freely now')} />
+          </SettingsRow>
+        </SettingsCard>
 
-        <section className={CARD} aria-labelledby="rules-table">
-          <h2 id="rules-table" className={CARD_TITLE}>At the table</h2>
-          <p className={CARD_SUB}>What players may do and see in this campaign.</p>
-          <div className="mt-3">
-            <div className={ROW}>
-              <span>Players may draw</span>
-              <OnOff label="Players may draw" checked={playersMayDraw} onChange={(v) => void save({ playersMayDraw: v }, 'Could not change who may draw on the map',
-                v ? 'Players may draw on the map now' : 'Only you can draw on the map now')} />
-            </div>
-            <div className={ROW}>
-              <span>Creature size from stat block</span>
-              <OnOff label="Creature size from stat block" checked={useCreatureSize} onChange={(v) => void save({ useCreatureSize: v }, 'Could not change how creatures are sized',
-                v ? 'Creatures are placed at their stat block size now' : 'Creatures are placed at one square now')} />
-            </div>
-            <div className={cn(ROW, 'min-h-[60px]')}>
-              <span className="flex flex-col gap-1">Players read book texts<span className={SUB_LINE}>spells, classes, species, feats</span></span>
-              <OnOff label="Players read book texts" checked={playersReadImportedTexts} onChange={(v) => void save({ playersReadImportedTexts: v }, 'Could not change who reads book texts',
-                v ? 'Players can read book texts now' : 'Only you can read book texts now')} />
-            </div>
-          </div>
-        </section>
-
-        <section className={cn(CARD, 'xl:col-span-2')} aria-labelledby="rules-params">
-          <h2 id="rules-params" className={CARD_TITLE}>Rule parameters</h2>
-          <p className={CARD_SUB}>Where the two editions differ. Stored for the sheet. The table does not apply them yet.</p>
-          <div className="mt-3">
-            <RuleParameterRows columns rules={rules} onChange={(patch) => void save({ rules: { ...rules, ...patch } }, 'Could not change the rule parameters')} />
-          </div>
-        </section>
-
-        <section className={cn(CARD, 'xl:col-span-2')} aria-labelledby="rules-builder">
-          <h2 id="rules-builder" className={CARD_TITLE}>Character builder</h2>
-          <p className={CARD_SUB}>How players create and level their characters in this campaign. Without a campaign, every way is open.</p>
-          <div className="mt-3">
-            <div role="group" aria-label="Ability scores" className="flex flex-col gap-2.5 border-t border-ink/10 py-3 text-[15px] text-ink xl:min-h-[60px] xl:flex-row xl:items-center xl:justify-between xl:gap-4 xl:py-2">
-              <span className="xl:flex xl:flex-col xl:gap-1">
-                Ability scores
-                <span className={cn(SUB_LINE, 'xl:hidden')}> · ways players may choose from</span>
-                <span className={cn(SUB_LINE, 'hidden xl:inline')}>Ways players may choose from</span>
-              </span>
-              <div className="grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-[repeat(4,148px)]">
-                {ABILITY_METHODS.map(([m, label]) => (
-                  <CheckChip key={m} checked={methods.includes(m)} onChange={(e) => toggleMethod(m, e.target.checked)} className="w-full">{label}</CheckChip>
-                ))}
-              </div>
-            </div>
-            <div className={SEG_ROW}>
-              <span>Leveling</span>
-              <ChoiceSegments
-                label="Leveling"
-                hideLabel
-                value={advancement}
-                onChange={(v) => void save({ advancement: v }, 'Could not change how characters level',
-                  v === 'xp' ? 'Characters level by experience points now' : 'Characters level at your word now')}
-                options={LEVELING_OPTIONS}
-                className={SEG}
-              />
-            </div>
-            <div className={ROW}>
-              <span>GM approves level-ups</span>
-              <OnOff label="GM approves level-ups" checked={requireLevelUpApproval} onChange={(v) => void save({ requireLevelUpApproval: v }, 'Could not change level-up approval',
-                v ? 'Players now need your approval before levelling up' : 'Players can level up freely now')} />
-            </div>
-          </div>
-        </section>
-
-        <section className={cn(CARD, 'xl:col-span-2')} aria-labelledby="rules-automation">
-          <h2 id="rules-automation" className={CARD_TITLE}>Automation</h2>
-          <p className={CARD_SUB}>What the table does for you, and what stays with the players and the GM. A number can always be typed over, for real dice.</p>
+        <SettingsCard title="Automation" note="What the table does for you, and what stays with the players and the GM. A number can always be typed over, for real dice." className="xl:col-span-2">
           <AutomationPresetControl values={automation} onPick={saveAutomation} />
           <AutomationGroups values={automation} onChange={saveAutomation} />
-        </section>
+        </SettingsCard>
 
-        <section className={cn(CARD, 'xl:col-span-2')} aria-labelledby="rules-books">
-          <h2 id="rules-books" className={CARD_TITLE}>Books in this campaign</h2>
-          <p className={CARD_SUB}>Only allowed books appear in this campaign&apos;s Library and builder. A new book is allowed automatically when the content policy lists its edition.</p>
-          <div className="mt-3">
-            <div className={SEG_ROW}>
-              <span className="flex flex-col gap-1">Content policy<span className={SUB_LINE}>{CONTENT_POLICY_NOTES[policy]}</span></span>
-              <ChoiceSegments label="Content policy" hideLabel value={policy} onChange={(v) => void changePolicy(v)} options={CONTENT_POLICY_OPTIONS} className={SEG} />
-            </div>
-            {sourcesQuery.isError && <p className="border-t border-ink/10 py-3 text-sm text-danger-ink">{apiErrorMessage(sourcesQuery.error) ?? 'The books could not be loaded.'}</p>}
-            {sourcesQuery.isPending && <p className="border-t border-ink/10 py-3 text-sm text-ink-muted">Loading the books…</p>}
-            {books2014.length > 0 && <BookGroup title="2014 books" note={allowedNote(books2014)} sources={books2014} disabled={false} onToggle={onSource} />}
-            {books2024.length > 0 && (
-              <BookGroup title="2024 books" note={policy === '2014-only' ? 'Not with 2014 only' : allowedNote(books2024)} sources={books2024} disabled={policy === '2014-only'} onToggle={onSource} />
-            )}
-          </div>
-        </section>
+        <SettingsCard
+          title="Books in this campaign"
+          note="Only allowed books appear in this campaign's Library and builder. A new book is allowed automatically when the content policy lists its edition."
+          className="xl:col-span-2"
+        >
+          <SettingsSegRow label="Content policy" hint={CONTENT_POLICY_NOTES[policy]}>
+            <ChoiceSegments label="Content policy" hideLabel value={policy} onChange={(v) => void changePolicy(v)} options={CONTENT_POLICY_OPTIONS} className={SEG} />
+          </SettingsSegRow>
+          {sourcesQuery.isError && <p className="border-t border-ink/10 py-3 text-sm text-danger-ink">{apiErrorMessage(sourcesQuery.error) ?? 'The books could not be loaded.'}</p>}
+          {sourcesQuery.isPending && <p className="border-t border-ink/10 py-3 text-sm text-ink-muted">Loading the books</p>}
+          {books2014.length > 0 && <BookGroup title="2014 books" note={allowedNote(books2014)} sources={books2014} disabled={false} onToggle={onSource} />}
+          {books2024.length > 0 && (
+            <BookGroup title="2024 books" note={policy === '2014-only' ? 'Not with 2014 only' : allowedNote(books2024)} sources={books2024} disabled={policy === '2014-only'} onToggle={onSource} />
+          )}
+        </SettingsCard>
       </div>
 
       <ConfirmDialog

@@ -7,6 +7,7 @@
  */
 
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
+import { SUB_LINE, TRACK_SEG as TILE_SEG } from '@/components/ui/SettingsBlocks';
 import {
   AUTOMATION_GROUPS, AUTOMATION_LIVE, AUTOMATION_PRESETS, AUTOMATION_PRESET_NOTES, AUTOMATION_PRESET_OPTIONS, deriveAutomationPreset,
 } from '@/constants/automation';
@@ -15,15 +16,12 @@ import { cn } from '@/utils/cn';
 
 const AUTOMATION_MODES = [['auto', 'Auto'], ['suggest', 'Suggest'], ['manual', 'By hand']] as const;
 const DICE_OPTIONS = [['app', 'In app'], ['table', 'At the table']] as const;
-const SUB_LINE = 'text-[13px] text-ink-muted';
-/** The boards' darker, outlined track. */
-const TILE_SEG = '[&_[role=radiogroup]]:bg-canvas [&_[role=radiogroup]]:ring-1 [&_[role=radiogroup]]:ring-inset [&_[role=radiogroup]]:ring-ink/10';
 
 /** Digital, Hybrid, Table and Custom with the line that says what the preset does. Custom is only what the tiles make, so a preset locks it. */
 export function AutomationPresetControl({ values, onPick }: { values: AutomationValues; onPick: (next: AutomationValues) => void }) {
   const preset = deriveAutomationPreset(values);
   return (
-    <div className="mt-3.5">
+    <div>
       <div className={SUB_LINE}>Preset</div>
       <ChoiceSegments
         label="Preset"

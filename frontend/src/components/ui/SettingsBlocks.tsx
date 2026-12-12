@@ -34,7 +34,10 @@ export const ROW = 'flex min-h-[52px] items-center justify-between gap-4 border-
 export const SEG_ROW = 'flex flex-col gap-2.5 border-t border-ink/10 py-3 text-[15px] text-ink md:min-h-[52px] md:flex-row md:items-center md:justify-between md:gap-4 md:py-0';
 /** The boards' darker, outlined track for segments. */
 export const TRACK = 'bg-canvas! ring-1 ring-inset ring-ink/10';
-export const SEG = cn('w-full md:w-[336px] md:shrink-0', '[&_[role=radiogroup]]:bg-canvas [&_[role=radiogroup]]:ring-1 [&_[role=radiogroup]]:ring-inset [&_[role=radiogroup]]:ring-ink/10');
+/** The same track on a segment control inside a tile or row. */
+export const TRACK_SEG = '[&_[role=radiogroup]]:bg-canvas [&_[role=radiogroup]]:ring-1 [&_[role=radiogroup]]:ring-inset [&_[role=radiogroup]]:ring-ink/10';
+/** A segment control in a SettingsSegRow: 336 px wide from the tablet up, the row's width on a phone. */
+export const SEG = cn('w-full md:w-[336px] md:shrink-0', TRACK_SEG);
 /** A text box in a settings card: 48 px high. */
 export const FIELD = 'min-h-12 w-full bg-canvas! text-base';
 
@@ -105,6 +108,8 @@ interface SettingsCardProps {
   title: string;
   /** A line under the title. */
   note?: React.ReactNode;
+  /** The note's id, for a control it describes. */
+  noteId?: string;
   /** At the right of the title row (an Invite button); the row is 44 px high with or without it. */
   action?: React.ReactNode;
   tone?: 'default' | 'danger';
@@ -113,7 +118,7 @@ interface SettingsCardProps {
 }
 
 /** A card: a 44 px title row, a note, then rows. Its body is a column that fills what is left of a tall card. */
-export function SettingsCard({ title, note, action, tone = 'default', className, children }: SettingsCardProps) {
+export function SettingsCard({ title, note, noteId, action, tone = 'default', className, children }: SettingsCardProps) {
   const titleId = useId();
   return (
     <section className={cn(CARD, 'flex flex-col', tone === 'danger' && 'border-danger/45', className)} aria-labelledby={titleId}>
@@ -121,7 +126,7 @@ export function SettingsCard({ title, note, action, tone = 'default', className,
         <h2 id={titleId} className={cn(CARD_TITLE, tone === 'danger' && 'text-danger-ink')}><span className={CAP}>{title}</span></h2>
         {action}
       </div>
-      {note && <p className={cn(CARD_SUB, 'mt-1.5')}>{note}</p>}
+      {note && <p id={noteId} className={cn(CARD_SUB, 'mt-1.5')}>{note}</p>}
       <div className="mt-3 flex flex-1 flex-col">{children}</div>
     </section>
   );
@@ -140,6 +145,16 @@ export function SettingsRow({ label, hint, className, children }: SettingsRowPro
   return (
     <div className={cn(ROW, hint && 'min-h-[60px]', className)}>
       {hint ? <span className="flex flex-col gap-1">{label}<span className={SUB_LINE}>{hint}</span></span> : <span className={EX}>{label}</span>}
+      {children}
+    </div>
+  );
+}
+
+/** A label (and an optional grey line) with a segment control at its right, under it on a phone. */
+export function SettingsSegRow({ label, hint, children }: { label: React.ReactNode; hint?: string; children: React.ReactNode }) {
+  return (
+    <div className={SEG_ROW}>
+      {hint ? <span className="flex flex-col gap-1">{label}<span className={SUB_LINE}>{hint}</span></span> : <span>{label}</span>}
       {children}
     </div>
   );
