@@ -1034,7 +1034,7 @@ select:not([multiple], [size]) {
 .species-sub-ability, .species-sub-dot, .species-sub-trait { grid-row: 2; margin-top: 6px; color: var(--color-ink-muted); white-space: nowrap; }
 .species-sub-ability { grid-column: 1; }
 .species-sub-dot { grid-column: 2; text-align: center; }
-.species-sub-trait { grid-column: 3; min-width: 0; overflow: hidden; text-overflow: ellipsis; padding-right: 12px; }
+.species-sub-trait { grid-column: 3; min-width: 0; white-space: normal; overflow-wrap: anywhere; padding-right: 12px; }
 .species-sub .library-row-source { grid-column: 4; grid-row: 1 / 3; }
 .species-sub-text {
   grid-column: 1 / -1; margin: 2px 0 8px; padding: 10px 12px;
