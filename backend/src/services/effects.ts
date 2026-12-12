@@ -278,14 +278,16 @@ async function resolveTargets(member: EffectMember, targets: EffectApply['target
   for (const t of targets) {
     if ('characterId' in t) {
       const owner = owners.get(t.characterId);
+      // A player is told the same of a character that is not there and one they are not sent.
+      if (!gm && (owner === undefined || (owner !== member.userId && !seen?.characterIds.has(t.characterId)))) return refuse('You cannot see that character');
       if (owner === undefined) return refuse('Character not found');
-      if (!gm && owner !== member.userId && !seen?.characterIds.has(t.characterId)) return refuse('You cannot see that character');
       out.set(`c:${t.characterId}`, { characterId: t.characterId, controlled: gm || owner === member.userId });
       continue;
     }
     const token = rawTokens.get(t.tokenId);
+    // The same answer for a token that is not there, one on another map and one they are not sent.
+    if (!gm && (!token || !seen?.tokenIds.has(t.tokenId))) return refuse('You cannot see that token');
     if (!token) return refuse('Token not found');
-    if (!gm && !seen?.tokenIds.has(t.tokenId)) return refuse('You cannot see that token');
     const characterId = token.characterId && owners.has(token.characterId) ? token.characterId : null;
     if (characterId) {
       out.set(`c:${characterId}`, { characterId, controlled: gm || owners.get(characterId) === member.userId || token.controlledBy === member.userId });

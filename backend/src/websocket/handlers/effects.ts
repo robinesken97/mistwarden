@@ -21,8 +21,8 @@ export function registerEffectHandlers(io: Server, socket: AuthenticatedSocket):
   const member = (): EffectMember => ({ campaignId: socket.campaignId!, userId: socket.userId!, role: socket.role });
 
   /**
-   * EFFECT.APPLY — put an effect on characters or tokens: `{ targets, effect, sourceCharacterId?, concentration?, ... }`.
-   * Answered through the acknowledgement: `{ ok: true, applied, pending }` or `{ ok: false, error }`.
+   * EFFECT.APPLY — put an effect on characters or tokens.
+   * Takes `{ targets, effect, sourceCharacterId?, concentration?, hidden? }`. Answered through the acknowledgement: `{ ok: true, applied, pending }` or `{ ok: false, error }`.
    */
   socket.on('effect.apply', async (data: unknown, ackArg?: unknown) => {
     const ack = ackFrom(ackArg);
@@ -42,7 +42,8 @@ export function registerEffectHandlers(io: Server, socket: AuthenticatedSocket):
   });
 
   /**
-   * EFFECT.END — end an effect, or decline a player's proposal: `{ id }`.
+   * EFFECT.END — end an effect, or decline a player's proposal.
+   * Takes `{ id }`.
    */
   socket.on('effect.end', async (data: unknown, ackArg?: unknown) => {
     const ack = ackFrom(ackArg);
@@ -62,7 +63,8 @@ export function registerEffectHandlers(io: Server, socket: AuthenticatedSocket):
   });
 
   /**
-   * EFFECT.ACCEPT — the GM puts a player's proposed effect in force: `{ id }`.
+   * EFFECT.ACCEPT — the GM puts a player's proposed effect in force.
+   * Takes `{ id }`.
    */
   socket.on('effect.accept', async (data: unknown, ackArg?: unknown) => {
     const ack = ackFrom(ackArg);
@@ -70,7 +72,7 @@ export function registerEffectHandlers(io: Server, socket: AuthenticatedSocket):
     try {
       if (!socket.campaignId) return refuse('Not authenticated to a campaign');
       if (!withinCeiling(socket, 'effect.accept', ack)) return;
-      if (socket.role !== 'GM') return refuse('Only the GM can accept an effect');
+      if (socket.role !== 'GM') { refuse('Only the GM can accept an effect'); return; }
       const parsed = EffectIdSchema.safeParse(data);
       if (!parsed.success) return refuse('id (string) is required');
       const outcome = await acceptEffect(io, member(), parsed.data.id);
@@ -83,7 +85,8 @@ export function registerEffectHandlers(io: Server, socket: AuthenticatedSocket):
   });
 
   /**
-   * EFFECTS.REQUEST_STATE — a client asks for the effects it may see, on (re)connect and when the tokens it is sent change.
+   * EFFECTS.REQUEST_STATE — a client asks for the effects it may see.
+   * Sent on (re)connect and when the tokens the client is sent change.
    */
   socket.on('effects.request_state', async () => {
     try {
@@ -96,8 +99,8 @@ export function registerEffectHandlers(io: Server, socket: AuthenticatedSocket):
   });
 
   /**
-   * TIME.PASS — the GM lets time pass outside a fight: `{ minutes }` (1 to 1440) or `{ rest: 'short' | 'long' }`.
-   * Round-counted effects lose ten rounds a minute, and a rest ends what lasts until it.
+   * TIME.PASS — the GM lets time pass outside a fight.
+   * Takes `{ minutes }` (1 to 1440) or `{ rest }`, short or long. Round-counted effects lose ten rounds a minute, and a rest ends what lasts until it.
    */
   socket.on('time.pass', async (data: unknown, ackArg?: unknown) => {
     const ack = ackFrom(ackArg);
@@ -105,10 +108,11 @@ export function registerEffectHandlers(io: Server, socket: AuthenticatedSocket):
     try {
       if (!socket.campaignId) return refuse('Not authenticated to a campaign');
       if (!withinCeiling(socket, 'time.pass', ack)) return;
-      if (socket.role !== 'GM') return refuse('Only the GM can let time pass');
+      if (socket.role !== 'GM') { refuse('Only the GM can let time pass'); return; }
       const parsed = TimePassSchema.safeParse(data);
       if (!parsed.success) return refuse('minutes (1 to 1440) or rest (short or long) is required');
-      ack?.({ ok: true, ended: await passTime(io, socket.campaignId, parsed.data) });
+      const ended = await passTime(io, socket.campaignId, parsed.data);
+      ack?.({ ok: true, ended });
     } catch (error) {
       logger.error('time.pass failed', { err: error });
       refuse('Failed to pass the time');

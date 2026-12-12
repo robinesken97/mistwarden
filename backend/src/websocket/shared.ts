@@ -336,15 +336,15 @@ export const SOCKET_CEILINGS = {
   },
   // Effects at the table (Mistwarden, 2026-12-12): a tap each in the web client, a tool call each from the bridge.
   'effect.apply': {
-    windows: [{ limit: 20, windowMs: SECOND }],
+    windows: [{ limit: 50, windowMs: SECOND }],
     refusal: 'Too many effects applied at once. Wait a moment, then try again.',
   },
   'effect.end': {
-    windows: [{ limit: 30, windowMs: SECOND }],
+    windows: [{ limit: 50, windowMs: SECOND }],
     refusal: 'Too many effects ended at once. Wait a moment, then try again.',
   },
   'effect.accept': {
-    windows: [{ limit: 30, windowMs: SECOND }],
+    windows: [{ limit: 50, windowMs: SECOND }],
     refusal: 'Too many effects accepted at once. Wait a moment, then try again.',
   },
   'time.pass': gmEvent('time passes'),
