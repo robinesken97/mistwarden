@@ -217,3 +217,33 @@ export const SRD_TOKEN_EFFECTS: ReadonlyMap<string, string> = new Map<string, st
   ['Raging', `${SRD}, Classes: Barbarian (Rage)`],
   ['Slowed', `${SRD}, Spells: Slow`],
 ]);
+
+/**
+ * Every key of the SRD mapping table (`SRD_FEATURES` in
+ * `utils/rules/effects/srdFeatures.ts`), mapped to where the SRD 5.1 has the
+ * feature, trait or item and its owner. `srdFeatureNames.test.ts` holds the
+ * table to this map, so a mapping reaches the public repository once its name
+ * has been looked up in the SRD.
+ */
+export const SRD_FEATURE_MAPPINGS: ReadonlyMap<string, string> = new Map<string, string>([
+  ['class:*:channel divinity', `${SRD}, Classes: Cleric (Channel Divinity); Paladin (Channel Divinity)`],
+  ['class:*:great weapon fighting', `${SRD}, Classes: Fighter (Fighting Style); Paladin (Fighting Style)`],
+  ['class:barbarian:fast movement', `${SRD}, Classes: Barbarian (Fast Movement)`],
+  ['class:barbarian:rage', `${SRD}, Classes: Barbarian (Rage)`],
+  ['class:barbarian:unarmored defense', `${SRD}, Classes: Barbarian (Unarmored Defense)`],
+  ['class:bard:bardic inspiration', `${SRD}, Classes: Bard (Bardic Inspiration)`],
+  ['class:fighter:action surge', `${SRD}, Classes: Fighter (Action Surge)`],
+  ['class:fighter:second wind', `${SRD}, Classes: Fighter (Second Wind)`],
+  ['class:monk:ki', `${SRD}, Classes: Monk (Ki)`],
+  ['class:monk:unarmored defense', `${SRD}, Classes: Monk (Unarmored Defense)`],
+  ['class:monk:unarmored movement', `${SRD}, Classes: Monk (Unarmored Movement)`],
+  ['class:paladin:divine smite', `${SRD}, Classes: Paladin (Divine Smite)`],
+  ['class:paladin:lay on hands', `${SRD}, Classes: Paladin (Lay on Hands)`],
+  ['class:rogue:sneak attack', `${SRD}, Classes: Rogue (Sneak Attack)`],
+  ['class:sorcerer:font of magic', `${SRD}, Classes: Sorcerer (Font of Magic)`],
+  ['class:sorcerer:sorcery points', `${SRD}, Classes: Sorcerer (Font of Magic: Sorcery Points)`],
+  ['class:warlock:mystic arcanum', `${SRD}, Classes: Warlock (Mystic Arcanum)`],
+  ['item:*:ring of protection', `${SRD}, Magic Items: Ring of Protection`],
+  ['species:half-orc:relentless endurance', `${SRD}, Races: Half-Orc (Relentless Endurance)`],
+  ['species:halfling:lucky', `${SRD}, Races: Halfling (Lucky)`],
+]);

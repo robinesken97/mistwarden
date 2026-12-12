@@ -1229,7 +1229,7 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     return character;
   };
 
-  tool('get_character', 'One character of the campaign with its whole sheet (data) and updatedAt, which update_character needs. A 5E sheet keeps its spell slots by level in data.spellcasting.slots and a warlock\'s pact slots apart in data.spellcasting.pactSlots ({ total, expended, level }): count both.', {
+  tool('get_character', 'One character of the campaign with its whole sheet (data) and updatedAt, which update_character needs. A 5E sheet keeps its spell slots by level in data.spellcasting.slots and a warlock\'s pact slots apart in data.spellcasting.pactSlots ({ total, expended, level }): count both. What a feature does to numbers and rolls is its effects (data.featuresAndTraits[].effects: { name, source, modifiers[] }, with origin and blocksMode), an active effect\'s is data.activeEffects[].modifiers, and data.inventory[].effectsOff switches off an item\'s SRD effect (a Ring of Protection\'s +1).', {
     campaignId: campaignIdArg, characterId: id('Character id (from list_characters).'),
   }, async ({ campaignId, characterId }) => {
     await campaignAsGm(ctx, campaignId);

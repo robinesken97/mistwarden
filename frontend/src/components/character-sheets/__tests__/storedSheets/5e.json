@@ -280,7 +280,8 @@
         "bonus": 1,
         "strengthReq": 13
       },
-      "acBonus": 3
+      "acBonus": 3,
+      "effectsOff": true
     }
   ],
   "proficiencies": {
@@ -406,6 +407,37 @@
           "dice": 1
         },
         "oncePer": "turn"
+      },
+      "effects": [
+        {
+          "name": "name 3304",
+          "source": {
+            "kind": "feature",
+            "name": "name 3305",
+            "id": "id 3306"
+          },
+          "modifiers": [
+            {
+              "kind": "bonus",
+              "target": "ac",
+              "amount": 2
+            }
+          ],
+          "duration": {
+            "rounds": 10
+          },
+          "concentration": true,
+          "off": true
+        }
+      ],
+      "origin": {
+        "kind": "class",
+        "owner": "owner 3307",
+        "level": 3
+      },
+      "blocksMode": {
+        "rider": "manual",
+        "effects": "computed"
       }
     }
   ],
@@ -560,7 +592,17 @@
       "until": "concentration",
       "note": "note 3192",
       "acBonus": 2,
-      "acBase": 13
+      "acBase": 13,
+      "modifiers": [
+        {
+          "kind": "roll",
+          "on": {
+            "kind": "check",
+            "ability": "str"
+          },
+          "mode": "dis"
+        }
+      ]
     }
   ],
   "foretoldRolls": [

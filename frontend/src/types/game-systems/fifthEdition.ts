@@ -11,6 +11,7 @@ import type { SheetChrome } from './sheetChrome';
 import type { FeatureEntry, FeatureUses } from '@/utils/featureEntries';
 import type { GrantedDie } from '@/utils/rules/fifthEdition';
 import type { FifthEditionCustomSkill } from '@/utils/rules/fifthEdition';
+import type { Modifier } from '@/utils/rules/effects/model';
 
 /**
  * Ability score with modifier
@@ -210,6 +211,8 @@ export interface FifthEditionInventoryItem {
   armor?: FifthEditionItemArmor;
   /** A flat bonus to Armor Class outside an armor row (a ring, a cloak); counted while equipped, and attuned where the item asks (Mistwarden, 2026-12-12). */
   acBonus?: number;
+  /** Switches off what the item's SRD mapping does (utils/rules/effects/srdFeatures.ts), such as a Ring of Protection's +1 (Mistwarden, 2026-12-12). */
+  effectsOff?: true;
 }
 
 /** What worn armor gives: its weight class, its base (a shield's is what it adds), a magic bonus and the Strength it asks for. */
@@ -488,6 +491,8 @@ export interface FifthEditionActiveEffect {
   acBonus?: number;
   /** Sets the base Armor Class without body armor while it lasts, when higher than the usual base: Mage Armor 13, with Dexterity added. */
   acBase?: number;
+  /** What it does in the effect model (utils/rules/effects), beside acBonus and acBase (Mistwarden, 2026-12-12). */
+  modifiers?: Modifier[];
 }
 
 export interface FifthEditionClassLevel {

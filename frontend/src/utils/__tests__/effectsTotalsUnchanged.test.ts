@@ -6,8 +6,6 @@
  * total, must come out the same after it: the stored-sheet fixtures and a
  * grid of class, level, armor and effect shapes.
  */
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   FIFTH_EDITION_ABILITY_NAMES,
@@ -21,6 +19,11 @@ import {
   fifthEditionSpellAttackBreakdown,
   fifthEditionSpellSaveDCBreakdown,
 } from '../rules/fifthEdition';
+import fifth from '../../components/character-sheets/__tests__/storedSheets/5e.json';
+import unchanged from '../../components/character-sheets/__tests__/storedSheets/saved/5e-unchanged.json';
+import renamed from '../../components/character-sheets/__tests__/storedSheets/saved/5e-renamed.json';
+import minimal from '../../components/character-sheets/__tests__/storedSheets/minimal/5e.json';
+import savedMinimal from '../../components/character-sheets/__tests__/storedSheets/saved/5e-minimal.json';
 
 /** Every derived number of a sheet, with its terms. */
 function sheetNumbers(data: unknown) {
@@ -38,8 +41,7 @@ function sheetNumbers(data: unknown) {
   };
 }
 
-const dir = path.resolve(__dirname, '../../components/character-sheets/__tests__/storedSheets');
-const stored = ['5e.json', 'saved/5e-unchanged.json', 'saved/5e-renamed.json', 'minimal/5e.json', 'saved/5e-minimal.json'];
+const stored: Record<string, unknown> = { '5e.json': fifth, 'saved/5e-unchanged.json': unchanged, 'saved/5e-renamed.json': renamed, 'minimal/5e.json': minimal, 'saved/5e-minimal.json': savedMinimal };
 
 const stat = (score: number) => ({ score, modifier: Math.floor((score - 10) / 2) });
 const stats = (con: number, wis: number) => ({
@@ -73,9 +75,8 @@ const EFFECTS: Record<string, unknown[]> = {
 };
 
 describe('totals unchanged by the effect core', () => {
-  it.each(stored)('stored sheet %s', (file) => {
-    const data = JSON.parse(readFileSync(path.join(dir, file), 'utf8'));
-    expect(sheetNumbers(data)).toMatchSnapshot();
+  it.each(Object.keys(stored))('stored sheet %s', (file) => {
+    expect(sheetNumbers(stored[file])).toMatchSnapshot();
   });
 
   // One line per case, "total = label amount, ...", so the snapshot stays small and a diff names the term.
