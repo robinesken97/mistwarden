@@ -84,13 +84,20 @@ const isHalfFeat = (f: FeatRow) => !!f.data.abilityBonus;
 /** Rows for a segment from what the routes sent. */
 export function optionEntries(segment: OptionSegment, options: CharacterOptions | undefined, classes: ClassListRow[] | undefined, campaignId: string, readsImported = true): OptionEntry[] {
   switch (segment) {
-    case 'species':
-      return (options?.species ?? []).map((r) => ({
+    case 'species': {
+      // A book that only adds subraces (a supplement's Elf) has no walking speed of its own: it shows the speed of the species of its name from another source.
+      const speedByName = new Map<string, number>();
+      for (const r of options?.species ?? []) if (r.data.speed) speedByName.set(r.name.trim().toLowerCase(), r.data.speed);
+      return (options?.species ?? []).map((r) => {
+        const speed = r.data.speed || speedByName.get(r.name.trim().toLowerCase());
+        return {
         id: r.id, name: r.name, from: r, readable: r.description !== null,
         // Size | speed | special; an empty speed or special leaves its column empty.
-        line: { value: speciesSize(r.data.size), facts: [r.data.speed ? `${r.data.speed} ft` : '', speciesSpecial(r.data, r.featureTexts)] },
+        line: { value: speciesSize(r.data.size), facts: [speed ? `${speed} ft` : '', speciesSpecial(r.data, r.featureTexts)] },
         text: () => <OptionText description={r.description} featureTexts={r.featureTexts} />,
-      }));
+        };
+      });
+    }
     case 'backgrounds':
       return (options?.backgrounds ?? []).map((r) => {
         const choices = r.data.skillChoices;
