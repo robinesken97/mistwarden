@@ -6,13 +6,17 @@
  * that is never written by being shown.
  */
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { FifthEditionCharacterView } from '../FifthEditionCharacterView';
 import type { SheetLive } from '../sheetLive';
 import type { DiceRolledEvent } from '@/types';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { addManualAttack, sheetDerivedAttacks } from '@/utils/sheetAttacks';
+import { getCharacterRolls } from '@/utils/characterRolls';
+import type { ItemSummary } from '@/types/items';
+import { AttacksList } from '../components/AttacksList';
+import { PrintSheet } from '../print/PrintSheet';
 import { fifthEditionCharacter } from './fifthEditionFixture';
 import storedSheet from '../../__tests__/storedSheets/5e.json';
 import minimalSheet from '../../__tests__/storedSheets/minimal/5e.json';
@@ -88,6 +92,25 @@ describe('worked-out attacks on the sheet', () => {
     expect({ ...after, attacks: data.attacks }).toEqual(data);
     // Made manual, it is no longer worked out.
     expect(sheetDerivedAttacks(after, [null])).toEqual([]);
+  });
+});
+
+describe('a library weapon with a +1 bonus reads the same on the sheet, the print view and the roll picker', () => {
+  const item = { id: 'lib-1', name: 'Dueling blade', kind: 'weapon', subtype: 'Martial Melee Weapons', damage: '1d8 slashing', properties: ['Finesse'], bonus: 1 } as unknown as ItemSummary;
+  const character = fighter({ inventory: [{ name: 'Dueling blade', equipped: true, libraryItemId: 'lib-1' }] });
+  const derived = sheetDerivedAttacks(character.data as unknown as FifthEditionCharacterData, [item]);
+
+  it('+6 to hit and 1d8+4 everywhere', () => {
+    expect(derived[0]).toMatchObject({ attackBonus: 6, damageRoll: '1d8+4' });
+    render(<AttacksList attacks={[]} derived={derived} onRollAttack={vi.fn()} onRollDamage={vi.fn()} />);
+    expect(screen.getByText(/\+6 to hit/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Damage 1d8\+4/ })).toBeInTheDocument();
+    cleanup();
+    render(<PrintSheet character={character} derived={derived} />);
+    const row = within(screen.getByRole('heading', { name: 'Attacks' }).nextElementSibling as HTMLElement).getByText('Dueling blade').closest('tr')!;
+    expect([...row.querySelectorAll('td')].slice(1, 3).map((td) => td.textContent)).toEqual(['+6', '1d8+4 slashing']);
+    const labels = getCharacterRolls('FIFTH_EDITION', character.data, derived).combat.map((o) => o.label);
+    expect(labels).toEqual(['Dueling blade (Attack +6)', 'Dueling blade (Damage 1d8+4)']);
   });
 });
 

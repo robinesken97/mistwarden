@@ -49,10 +49,13 @@
   margin: 0 auto 6mm;
   padding: 10mm;
   box-shadow: 0 2px 10px rgb(0 0 0 / 0.35);
+  /* On a phone the paper is narrower than its tables: it scrolls inside itself, never the page. */
+  overflow-x: auto;
 }
 
 @media print {
   .print-paper {
+    overflow: visible;
     max-width: none;
     margin: 0;
     padding: 0;
@@ -184,11 +187,6 @@
   border-bottom: 0.5pt solid #d8d2ca;
   padding: 0.75mm 1mm;
   vertical-align: top;
-}
-/* A column of the table gives way before the page scrolls sideways on a phone. */
-.pp-table th,
-.pp-table td {
-  overflow-wrap: anywhere;
 }
 .pp-table tr {
   break-inside: avoid;

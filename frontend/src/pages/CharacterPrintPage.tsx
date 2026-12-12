@@ -91,7 +91,7 @@ function PrintView({ character }: { character: Character }) {
             disabled={part === 'sheet'}
           />
           <Button type="button" icon={Printer} onClick={() => window.print()} disabled={!ready} className="min-h-11">
-            {ready ? 'Print / Save as PDF' : 'Loading spells…'}
+            {ready ? 'Print / Save as PDF' : 'Loading'}
           </Button>
         </div>
         <p className="mt-2 text-xs text-ink-secondary">
