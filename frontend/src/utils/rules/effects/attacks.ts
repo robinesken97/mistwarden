@@ -128,6 +128,14 @@ export interface LibraryWeapon {
   damage: string | null;
   /** "Finesse", "Thrown (range 20/60)", "Versatile (1d10)", "Ammunition (range 80/320)". */
   properties: string[];
+  /** A magic weapon's bonus to hit and damage as a number, where the library holds one (ItemTemplate has no such column yet); read before the name's. */
+  bonus?: number | null;
+}
+
+/** The magic bonus of a weapon: the library item's own number first, else one written in the row's name; 0 for none. */
+export function weaponBonus(name: string, item?: Pick<LibraryWeapon, 'bonus'> | null): number {
+  const own = item?.bonus;
+  return typeof own === 'number' && Number.isInteger(own) && own >= 0 && own <= 3 ? own : weaponNameBonus(name);
 }
 
 /** A library item's weapon rules, or undefined where its damage cannot be read (a magic weapon row with no dice of its own). */
@@ -377,7 +385,7 @@ export function deriveAttacks(sheet: unknown, mods: readonly SourcedModifier[], 
       ranged: stats.ranged,
       ability,
       proficient: options.proficient?.(row, index) !== false,
-      magic: weaponNameBonus(name),
+      magic: weaponBonus(name, item),
       dice: stats.damage,
       damageType: stats.damageType,
       range: stats.ranged ? stats.range?.normal ?? reach : reach,

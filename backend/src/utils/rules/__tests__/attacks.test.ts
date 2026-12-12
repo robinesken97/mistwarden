@@ -6,6 +6,7 @@ import {
   deriveAttacks,
   manualAttackRow,
   srdWeaponByName,
+  weaponBonus,
   type Effect,
   type LibraryWeapon,
   type SourcedModifier,
@@ -70,6 +71,26 @@ describe('deriveAttacks', () => {
   it('a magic bonus in the name adds to hit and damage', () => {
     const [row] = derive(sheet([equipped('+1 Longsword')]));
     expect(row).toMatchObject({ attackBonus: 7, damageRoll: '1d8+4' });
+    expect(row.toHit.terms).toContainEqual({ label: '+1 Longsword', amount: 1 });
+  });
+
+  it('a ranged magic weapon: "+2 Shortbow" adds 2 to hit and damage', () => {
+    const [row] = derive(sheet([equipped('+2 Shortbow')]));
+    expect(row).toMatchObject({ ability: 'dex', attackBonus: 7, damageRoll: '1d6+4', range: 80 });
+  });
+
+  it('a name without a bonus adds nothing', () => {
+    const [row] = derive(sheet([equipped('Shortbow')]));
+    expect(row).toMatchObject({ attackBonus: 5, damageRoll: '1d6+2' });
+    expect(row.toHit.terms.map((t) => t.label)).toEqual(['Dexterity', 'Proficiency']);
+  });
+
+  it("the library item's own bonus comes before the name's", () => {
+    const item: LibraryWeapon = { id: 'lib-2', kind: 'weapon', subtype: 'Martial Melee Weapons', damage: '1d8 slashing', properties: ['Versatile (1d10)'], bonus: 3 };
+    const [row] = derive(sheet([equipped('+1 Longsword', { libraryItemId: 'lib-2' })]), undefined, [item]);
+    expect(row).toMatchObject({ attackBonus: 9, damageRoll: '1d8+6' });
+    expect(weaponBonus('+1 Longsword', { bonus: null })).toBe(1);
+    expect(weaponBonus('Longsword')).toBe(0);
   });
 
   it('effect bonuses: flat terms count, Bless dice give no flat term', () => {

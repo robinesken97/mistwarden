@@ -76,6 +76,8 @@ export interface PlayRolls {
   entries: PlayLogEntry[];
   /** For the sheet's `onRoll`. */
   roll: SheetRollHandler;
+  /** For the sheet's `onRollForResult`: whether the roll was made and the roll itself (null where it was not heard in time), so a natural 20 on an attack can be told. */
+  rollForResult: (expression: string, purpose: string) => Promise<{ made: boolean; result: DiceRolledEvent | null }>;
   /** Rolls and resolves with the total (null: not made, or not heard in time); for a cast's damage, an item's roll, a concentration save. */
   rollTotal: (expression: string, purpose: string) => Promise<number | null>;
   /** A d20 test with foretold d20 `value` as its d20, the value spent by the server: in the roll at a table, by its own request before the page rolls here (a value the sheet does not hold is refused and nothing is rolled); true when made. */
@@ -122,7 +124,8 @@ export function usePlayRolls({ character, user, campaignId, socket, joined, join
   }, [campaignId, socket, joined, joinedEpoch, user.id]);
 
   /** Worked out here with the server's parser, and kept in the log; null when the parser refuses it. */
-  const rollHere = (expression: string, purpose: string): number | null => {
+  const rollHere = (expression: string, purpose: string): number | null => rolledHere(expression, purpose)?.result ?? null;
+  const rolledHere = (expression: string, purpose: string): DiceRolledEvent | null => {
     const problem = diceExpressionProblem(expression);
     if (problem !== null) {
       showToast(`Roll not made: ${problem}`, 'error');
@@ -145,13 +148,24 @@ export function usePlayRolls({ character, user, campaignId, socket, joined, join
       secret: false,
     };
     setEntries((prev) => merged(prev, [{ key: `local-${timestamp}-${counter.current++}`, kind: 'roll', roll: rolled }]));
-    return breakdown.total;
+    return rolled;
   };
 
   const roll: SheetRollHandler = async (expression, purpose) => {
     feedback.sent();
     if (atTable) return tableRoll({ expression, purpose, characterName: character.name });
     return rollHere(expression, purpose) !== null;
+  };
+
+  const rollWithResult = async (expression: string, purpose: string) => {
+    feedback.sent();
+    if (atTable && socket) {
+      let made = false;
+      const result = await rollForResult(socket, async (r, onMade) => { made = await tableRoll(r, onMade); return made; }, { expression, purpose, characterName: character.name });
+      return { made, result };
+    }
+    const result = rolledHere(expression, purpose);
+    return { made: result !== null, result };
   };
 
   const rollTotal = (expression: string, purpose: string) => (atTable && socket
@@ -185,5 +199,5 @@ export function usePlayRolls({ character, user, campaignId, socket, joined, join
     setEntries((prev) => merged(prev, [{ key: `line-${timestamp}-${counter.current++}`, kind: 'line', text, timestamp, who }]));
   };
 
-  return { entries, roll, rollTotal, rollForetold, rollForetoldDice, addLine, clear: () => setEntries([]), atTable, onClickCapture: feedback.onClickCapture };
+  return { entries, roll, rollForResult: rollWithResult, rollTotal, rollForetold, rollForetoldDice, addLine, clear: () => setEntries([]), atTable, onClickCapture: feedback.onClickCapture };
 }
