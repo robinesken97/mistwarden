@@ -1283,6 +1283,8 @@ model ItemTemplate {
   /// "11 + Dex modifier (max 2)"
   armorClass          String?
   strengthReq         Int?
+  /// A magic item's bonus, -5 to +5: "+1 Longsword" (the import reads it from the name); null for none
+  bonus               Int?
   stealthDisadvantage Boolean        @default(false)
   description         String         @default("")
   /// A campaign item players are not shown until a character of theirs holds it
@@ -1595,4 +1597,27 @@ model FeatTemplate {
   @@index([source])
   @@index([name])
   @@index([createdById])
+}
+
+/// Mistwarden, 2026-12-12: what a library feature or item does on this
+/// instance (book data, never in the repository), keyed like the SRD table in
+/// code (utils/rules/effects/srdFeatures.ts) and read before it. Keyed by
+/// kind, owner and name rather than tied to a template row, so it survives a
+/// book's delete-by-tag, its re-import and an SRD re-seed. Written by an admin
+/// (services/featureMappings.ts).
+model FeatureMapping {
+  id        String   @id @default(uuid())
+  /// class | subclass | species | background | feat | item
+  kind      String
+  /// Lower case: "life domain"; "*" for any owner
+  owner     String
+  /// Lower case feature or item name, without a parenthesis
+  name      String
+  /// The source it was written for ("custom:<tag>"); informational
+  source    String?
+  /// A FeatureMapping (rules/effects/srdFeatures.ts), checked with featureMappingSchema
+  mapping   Json
+  updatedAt DateTime @updatedAt
+
+  @@unique([kind, owner, name])
 }

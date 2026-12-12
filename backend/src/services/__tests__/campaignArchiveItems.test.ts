@@ -47,7 +47,7 @@ it('carries the campaign\'s own items there and back, relinking an override to t
     data: [
       { name: `Reed Rope ${run}`, source, kind: 'gear', costCp: 5, campaignId: campaign.id, baseItemId: rope.id },
       { name: `Brass Lens ${run}`, source, kind: 'gear', campaignId: campaign.id, baseItemId: lens.id },
-      { name: `Whisper Key ${run}`, kind: 'wondrous', rarity: 'rare', hidden: true, properties: ['Quiet'], campaignId: campaign.id, description: 'Opens one door.' },
+      { name: `Whisper Key ${run}`, kind: 'wondrous', rarity: 'rare', hidden: true, properties: ['Quiet'], campaignId: campaign.id, description: 'Opens one door.', bonus: 2 },
     ],
   });
 
@@ -65,7 +65,8 @@ it('carries the campaign\'s own items there and back, relinking an override to t
     [`Whisper Key ${run}`, 'custom', null, true],
   ]);
   expect(items[1].costCp).toBe(5);
-  expect(items[2]).toMatchObject({ kind: 'wondrous', rarity: 'rare', properties: ['Quiet'], description: 'Opens one door.' });
+  expect(items[2]).toMatchObject({ kind: 'wondrous', rarity: 'rare', properties: ['Quiet'], description: 'Opens one door.', bonus: 2 });
+  expect(items[1].bonus).toBeNull();
   expect(result.warnings.some((w) => w.startsWith(`Item "Brass Lens ${run}"`))).toBe(true);
   // The instance's own stay on the instance.
   expect(await prisma.itemTemplate.count({ where: { name: { endsWith: run }, campaignId: null } })).toBe(1);

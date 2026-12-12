@@ -12,7 +12,7 @@ import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEditio
 import { collectSheetFeatures, readFeatureUses, type FeatureRecharge, type FeatureUses } from '@/utils/featureEntries';
 import { hitDiceMaximum } from '@/utils/hitDice';
 import { exhaustionLevel, poolAfterRest, poolMaximum, readFeaturePool } from '@/utils/rules/fifthEdition';
-import { baseFeatureName, formulaReadsAbility, formulaValue, mappingKeyParts, srdMappingByName } from '@/utils/rules/effects';
+import { baseFeatureName, formulaReadsAbility, formulaValue, mappingKeyParts, namedUsesCount, srdMappingByName } from '@/utils/rules/effects';
 import { endConcentration } from '@/utils/sheetMechanics';
 import { foretoldFeature } from '@/utils/foretold';
 import { vanishCreatedSlots } from '@/utils/featureBlocks';
@@ -47,25 +47,15 @@ function knownMax(rule: NonNullable<ReturnType<typeof knownUses>>, ctx: UsesCont
   const sheet = { classes: ctx.className ? [{ name: ctx.className, level: ctx.classLevel }] : [], stats: { charisma: { modifier: ctx.charismaModifier } } };
   return formulaValue(rule.max, sheet);
 }
-const WORDS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5 };
-
 export { baseFeatureName };
 
 /** What one tracker stands for: the base name, or the whole name for a feature whose parenthesis names another one ("Mystic Arcanum (7th level)"). */
 const trackerKey = (name: string) => (knownUses(name)?.distinct ? name.trim().toLowerCase() : baseFeatureName(name));
 
-/** The count a name's parenthesis gives: "(2/rest)", "(two uses)". */
-function namedCount(name: string): number | undefined {
-  const inside = /\(([^)]*)\)\s*$/.exec(name)?.[1].trim().toLowerCase();
-  if (!inside) return undefined;
-  const m = /^(\d+)\s*\/\s*rest$/.exec(inside) ?? /^(\w+) uses?$/.exec(inside);
-  return m ? (Number(m[1]) || WORDS[m[1]]) : undefined;
-}
-
 /** The uses a known feature starts with, none spent; undefined for any other or a count the context lacks. */
 export function knownFeatureUses(name: string, ctx: UsesContext = {}): FeatureUses | undefined {
   const rule = knownUses(name);
-  const max = rule && (namedCount(name) ?? knownMax(rule, ctx));
+  const max = rule && (namedUsesCount(name) ?? knownMax(rule, ctx));
   return rule && max && max > 0 ? { max, used: 0, recharge: rule.recharge } : undefined;
 }
 

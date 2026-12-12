@@ -27,6 +27,8 @@ export const ITEM_LIMITS = {
   maxCostCp: 1_000_000_000,
   maxWeightLb: 1_000_000,
   maxStrength: 30,
+  /** A magic item's bonus, either way: the SRD's go to +3. */
+  maxBonus: 5,
   maxDescriptionLength: 20_000,
 } as const;
 
@@ -34,6 +36,8 @@ const short = (what: string) =>
   z.string({ error: `An item's ${what} is text` }).trim()
     .max(ITEM_LIMITS.maxShortLength, { error: `An item's ${what} is at most ${ITEM_LIMITS.maxShortLength} characters` })
     .transform((s) => (s === '' ? null : s)).nullable().optional();
+
+const bonusRange = `An item's bonus is from -${ITEM_LIMITS.maxBonus} to +${ITEM_LIMITS.maxBonus}`;
 
 const itemFields = {
   gameSystem: GameSystemSchema.nullable().optional(),
@@ -49,6 +53,8 @@ const itemFields = {
     .max(ITEM_LIMITS.maxProperties, { error: `An item has at most ${ITEM_LIMITS.maxProperties} properties` }).optional(),
   armorClass: short('armor class'),
   strengthReq: z.number({ error: "An item's Strength requirement is a whole number" }).int().min(1).max(ITEM_LIMITS.maxStrength).nullable().optional(),
+  bonus: z.number({ error: "An item's bonus is a whole number" }).int()
+    .min(-ITEM_LIMITS.maxBonus, { error: bonusRange }).max(ITEM_LIMITS.maxBonus, { error: bonusRange }).nullable().optional(),
   stealthDisadvantage: z.boolean().optional(),
   description: z.string().max(ITEM_LIMITS.maxDescriptionLength, {
     error: `An item's description is at most ${ITEM_LIMITS.maxDescriptionLength.toLocaleString('en-US')} characters`,

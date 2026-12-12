@@ -97,7 +97,7 @@ export function withLibraryItem(inventory: readonly FifthEditionInventoryItem[],
 /** The row with the library's fields copied again; quantity, equipped, attuned and notes stay the player's. */
 export const appliedItem = (row: FifthEditionInventoryItem, item: ItemSummary): FifthEditionInventoryItem => {
   const fields = itemFields(item);
-  // The magic bonus is the player's: the library's text does not carry one.
+  // A magic bonus the player set stays theirs; else the library item's own (armorOf).
   return { ...row, ...fields, ...(fields.armor && row.armor?.bonus ? { armor: { ...fields.armor, bonus: row.armor.bonus } } : {}) };
 };
 

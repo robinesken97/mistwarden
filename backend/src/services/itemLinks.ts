@@ -31,7 +31,7 @@ export interface ItemReader {
 export const ITEM_LIST_SELECT = {
   id: true, name: true, source: true, gameSystem: true, campaignId: true, kind: true, subtype: true, rarity: true,
   requiresAttunement: true, attunementNote: true, costCp: true, weightLb: true, damage: true, properties: true,
-  armorClass: true, strengthReq: true, stealthDisadvantage: true, hidden: true, baseItemId: true, updatedAt: true,
+  armorClass: true, strengthReq: true, bonus: true, stealthDisadvantage: true, hidden: true, baseItemId: true, updatedAt: true,
 } as const satisfies Prisma.ItemTemplateSelect;
 
 type ListedItem = Prisma.ItemTemplateGetPayload<{ select: typeof ITEM_LIST_SELECT }>;

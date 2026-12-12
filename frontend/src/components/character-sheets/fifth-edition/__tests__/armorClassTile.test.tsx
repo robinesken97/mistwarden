@@ -48,7 +48,7 @@ describe('Armor Class tile', () => {
 });
 
 describe('armor in use without armor data', () => {
-  const chain = [{ name: 'Chain mail', equipped: true, notes: 'AC 16, Heavy Armor' }];
+  const chain = [{ name: 'Mithral Armor', equipped: true, notes: 'AC 16, Heavy Armor' }];
 
   it('keeps a typed number, offers no Use computed, and says why', async () => {
     render(<FifthEditionCharacterView character={withDex({ inventory: chain, armorClass: 16 })} live={live()} />);

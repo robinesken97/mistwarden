@@ -819,6 +819,16 @@ erDiagram
         string campaignId FK
     }
 
+    FeatureMapping {
+        string id PK
+        string kind
+        string owner
+        string name
+        string source
+        json mapping
+        datetime updatedAt
+    }
+
     LibrarySource {
         string tag PK
         string name

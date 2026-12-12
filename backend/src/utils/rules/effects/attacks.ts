@@ -95,8 +95,14 @@ const SRD_WEAPONS: ReadonlyMap<string, WeaponStats> = new Map(SRD_WEAPON_ROWS.ma
   { category, ranged, damage, damageType, properties, ...(range && { range: { normal: range[0], long: range[1] } }), ...(versatile && { versatile }) },
 ]));
 
-/** A magic weapon's bonus written in its name: "+1 Longsword", "Longsword +2", "Longsword, +3". 0 for none. */
-export function weaponNameBonus(name: string): number {
+/**
+ * A magic item's bonus written in its name: "+1 Longsword", "Longsword +2",
+ * "Shield, +3". 0 for none, and for a name with more than one ("Armor, +1,
+ * +2, or +3" names the whole family). Read for weapons here and for armor and
+ * shields in the Armor Class (fifthEdition.ts), and by the item import.
+ */
+export function magicNameBonus(name: string): number {
+  if ((name.match(/\+\d/g) ?? []).length !== 1) return 0;
   const m = /^\s*\+([1-3])\s+\S|\S,?\s+\+([1-3])\s*$/.exec(name);
   return m ? Number(m[1] ?? m[2]) : 0;
 }
@@ -131,14 +137,14 @@ export interface LibraryWeapon {
   damage: string | null;
   /** "Finesse", "Thrown (range 20/60)", "Versatile (1d10)", "Ammunition (range 80/320)". */
   properties: string[];
-  /** A magic weapon's bonus to hit and damage as a number, where the library holds one (ItemTemplate has no such column yet); read before the name's. */
+  /** A magic weapon's bonus to hit and damage (ItemTemplate.bonus, -5 to +5), where the library holds one; read before the name's. */
   bonus?: number | null;
 }
 
 /** The magic bonus of a weapon: the library item's own number first, else one written in the row's name; 0 for none. */
 export function weaponBonus(name: string, item?: Pick<LibraryWeapon, 'bonus'> | null): number {
   const own = item?.bonus;
-  return typeof own === 'number' && Number.isInteger(own) && own >= 0 && own <= 3 ? own : weaponNameBonus(name);
+  return typeof own === 'number' && Number.isInteger(own) && own >= -5 && own <= 5 ? own : magicNameBonus(name);
 }
 
 /** A library item's weapon rules, or undefined where its damage cannot be read (a magic weapon row with no dice of its own). */
