@@ -536,8 +536,9 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
    * nothing is logged. Either way the outcome is the same function's
    * (utils/rules/hitPoints.ts deathSaveRoll), applied under the row's lock
    * as hit points are, as the campaign's `deathSaves` mode says: `auto`
-   * applies it, `suggest` sends the outcome with a proposalId for
-   * deathSave.accept, `manual` only reports it (the player marks the pips).
+   * applies it, `suggest` stores it as a proposal for deathSave.accept (sent
+   * as `deathSave.proposals` to the owner and the GM alone), `manual` only
+   * reports it (the player marks the pips).
    * `deathSave.result` tells the campaign either way. The character's
    * owner, or the GM; the d20 counts against the dice budget.
    */
@@ -631,10 +632,10 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
 
   /**
    * DEATHSAVE.ACCEPT: apply a death save outcome the server proposed in
-   * `suggest` mode (`proposalId`, from `deathSave.result` or the
-   * `character.hp.updated` of a hit point change). Worked out again from the
-   * counters as they are now, under the row's lock. The owner or the GM; a
-   * proposal is used once, and lapses after PROPOSAL_TTL_MS.
+   * `suggest` mode (`proposalId`, an id from `deathSave.proposals`). Worked
+   * out again from the counters as they are now, under the row's lock. The
+   * owner or the GM; a proposal is stored, so a restart keeps it, is used
+   * once, and lapses after PROPOSAL_TTL_MS.
    */
   socket.on('deathSave.accept', async (data: { characterId?: unknown; proposalId?: unknown }) => {
     try {

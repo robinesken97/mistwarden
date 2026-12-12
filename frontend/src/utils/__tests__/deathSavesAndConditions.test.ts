@@ -17,7 +17,7 @@ import {
   fifthEditionSpeedBreakdown,
   rollModeFor,
 } from '../rules/fifthEdition';
-import { applyRollMode } from '../rollModes';
+import { applyRollMode, autoFailRoll } from '../rollModes';
 import { getCharacterRolls, rollConditionsOf } from '../characterRolls';
 import { AUTOMATION_DEFAULTS } from '@/components/campaign/RulesSettings';
 
@@ -166,8 +166,9 @@ describe('applyRollMode with the character\'s conditions', () => {
   it('auto: names a cancel, an automatic failure and the 2024 penalty in the log line', () => {
     expect(applyRollMode('1d20+5', 'Sword Attack', 'normal', 'FIFTH_EDITION', { kind: 'attack', conditions: ['invisible', 'poisoned'] }).purpose)
       .toBe('Sword Attack (Normal: Invisible, Poisoned cancel)');
+    // An automatic failure is no roll: logged with no dice and the reason.
     expect(applyRollMode('1d20+1', 'Dexterity Save', 'normal', 'FIFTH_EDITION', { kind: 'save', ability: 'dexterity', conditions: ['stunned'] }))
-      .toMatchObject({ purpose: 'Dexterity Save (fails: Stunned)', autoFail: true });
+      .toMatchObject({ expression: '0', purpose: 'Dexterity Save (Automatic failure: Stunned)', autoFail: true });
     expect(applyRollMode('1d20+5', 'Stealth Check', 'normal', 'FIFTH_EDITION', { kind: 'check', exhaustion: 2, rules: { exhaustion: '2024-stacking' } }).purpose)
       .toBe('Stealth Check (Exhaustion 2 -4)');
   });
@@ -180,6 +181,30 @@ describe('applyRollMode with the character\'s conditions', () => {
   it('auto: adds the 2024 exhaustion penalty', () => {
     const out = applyRollMode('1d20+5', 'Stealth Check', 'normal', 'FIFTH_EDITION', { kind: 'check', exhaustion: 2, rules: { exhaustion: '2024-stacking' } });
     expect(out.expression).toBe('1d20+5-4');
+  });
+
+  it('suggest: shows an automatic failure and still rolls, the player choosing', () => {
+    const out = applyRollMode('1d20+1', 'Dexterity Save', 'normal', 'FIFTH_EDITION', { kind: 'save', ability: 'dexterity', conditions: ['stunned'], automation: { conditionsOnRolls: 'suggest' } });
+    expect(out).toMatchObject({ expression: '1d20+1', autoFail: true, purpose: 'Dexterity Save (Normal, the rules say fails: Stunned)' });
+    expect(autoFailRoll('Dexterity Save', out.reasons!)).toEqual({ expression: '0', purpose: 'Dexterity Save (Automatic failure: Stunned)' });
+  });
+
+  it('auto: applies what the table told: the fear source in sight, a prone target near or far', () => {
+    const scared = { kind: 'attack' as const, conditions: ['frightened'] };
+    expect(applyRollMode('1d20+5', 'Sword Attack', 'normal', 'FIFTH_EDITION', scared).expression).toBe('1d20+5');
+    expect(applyRollMode('1d20+5', 'Sword Attack', 'normal', 'FIFTH_EDITION', { ...scared, situation: { fearSourceInSight: true } }))
+      .toMatchObject({ expression: '2d20kl1+5', purpose: 'Sword Attack (Disadvantage: Frightened)' });
+    expect(applyRollMode('1d20+5', 'Sword Attack', 'normal', 'FIFTH_EDITION', { kind: 'attack', situation: { targetProne: 'within5ft' } }))
+      .toMatchObject({ expression: '2d20kh1+5', purpose: 'Sword Attack (Advantage: Target prone)' });
+    expect(applyRollMode('1d20+5', 'Bow Attack', 'normal', 'FIFTH_EDITION', { kind: 'attack', situation: { targetProne: 'farther' } }))
+      .toMatchObject({ expression: '2d20kl1+5', purpose: 'Bow Attack (Disadvantage: Target prone)' });
+    // A prone roller attacks at disadvantage with no distance needed; a prone target near it cancels that.
+    expect(applyRollMode('1d20+5', 'Sword Attack', 'normal', 'FIFTH_EDITION', { kind: 'attack', conditions: ['prone'] }).purpose).toBe('Sword Attack (Disadvantage: Prone)');
+    expect(applyRollMode('1d20+5', 'Sword Attack', 'normal', 'FIFTH_EDITION', { kind: 'attack', conditions: ['prone'], situation: { targetProne: 'within5ft' } }).purpose)
+      .toBe('Sword Attack (Normal: Prone, Target prone cancel)');
+    // A prone target means nothing to a check, and fear in sight nothing to a save.
+    expect(applyRollMode('1d20+5', 'Athletics Check', 'normal', 'FIFTH_EDITION', { kind: 'check', situation: { targetProne: 'within5ft' } }).expression).toBe('1d20+5');
+    expect(applyRollMode('1d20+5', 'Wisdom Save', 'normal', 'FIFTH_EDITION', { kind: 'save', ability: 'wisdom', conditions: ['frightened'], situation: { fearSourceInSight: true } }).expression).toBe('1d20+5');
   });
 
   it('suggest: rolls as chosen and returns the reasons', () => {

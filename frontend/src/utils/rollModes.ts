@@ -12,8 +12,9 @@ import { withAdvantage, withDisadvantage } from './characterRolls';
 import {
   conditionsOnRollsMode,
   exhaustionRuleOf,
-  rollModeFor,
+  rollModeInSituation,
   type D20RollKind,
+  type RollSituation,
   type FifthEditionAbilityName,
   type RollModeReason,
 } from './rules/fifthEdition';
@@ -56,6 +57,8 @@ export interface RollConditions {
   /** Campaign.rules. */
   rules?: unknown;
   within5ft?: boolean;
+  /** What the table told in the roll menu: the fear source in sight, a prone target's distance. */
+  situation?: RollSituation;
 }
 
 export interface RolledInMode {
@@ -81,9 +84,11 @@ export interface RolledInMode {
  *
  * With `conditions` on a 5E roll, the character's conditions and exhaustion
  * count as the campaign's `conditionsOnRolls` says (rules/fifthEdition.ts
- * rollModeFor): `auto` rolls in the mode they give, with the 2024 exhaustion
- * penalty added; `suggest` rolls in `mode` and returns the reasons; `manual`
- * is as without them.
+ * rollModeInSituation): `auto` rolls in the mode they give, with the 2024
+ * exhaustion penalty added, and a roll a condition fails outright (a Stunned
+ * creature's Dexterity save) is no roll: it is logged as an automatic failure
+ * with the reason (autoFailRoll); `suggest` rolls in `mode` and returns the
+ * reasons, the player choosing to fail it; `manual` is as without them.
  */
 export function applyRollMode(
   expression: string,
@@ -95,7 +100,7 @@ export function applyRollMode(
   if (!conditions || gameSystem !== 'FIFTH_EDITION') return inMode(expression, purpose, mode, gameSystem);
   const automation = conditionsOnRollsMode(conditions.automation);
   if (automation === 'manual') return inMode(expression, purpose, mode, gameSystem);
-  const ruled = rollModeFor({
+  const ruled = rollModeInSituation({
     kind: conditions.kind,
     ability: conditions.ability,
     conditions: conditions.conditions,
@@ -103,7 +108,7 @@ export function applyRollMode(
     chosenMode: mode,
     exhaustionRule: exhaustionRuleOf(conditions.rules),
     within5ft: conditions.within5ft,
-  });
+  }, conditions.situation);
   const extra = { ruledMode: ruled.mode, reasons: ruled.reasons, autoFail: ruled.autoFail };
   // The log line names what the rules did: "Sword Attack (Disadvantage: Poisoned)".
   const why = ruled.reasons.filter((r) => !r.conditional && r.label !== 'Chosen');
@@ -114,9 +119,19 @@ export function applyRollMode(
     const note = differs && why.length ? `${labels[mode]}, the rules say ${ruleNote(ruled, why, labels)}` : '';
     return { ...inMode(expression, purpose, mode, gameSystem), ...(note && { purpose: named(mode, note) }), ...extra };
   }
+  if (ruled.autoFail) return { ...autoFailRoll(purpose, ruled.reasons), ...extra };
   const penalised = ruled.modifier ? `${expression}${ruled.modifier}` : expression;
   const rolled = inMode(penalised, purpose, ruled.mode, gameSystem);
   return { ...rolled, ...(why.length && { purpose: named(ruled.mode, ruleNote(ruled, why, labels)) }), ...extra };
+}
+
+/**
+ * A roll a condition fails outright, as the log takes it: no dice (a total of
+ * 0) and the purpose naming why, "Dexterity Save (Automatic failure: Stunned)".
+ */
+export function autoFailRoll(purpose: string, reasons: readonly RollModeReason[]): { expression: string; purpose: string } {
+  const why = reasons.filter((r) => r.effect === 'fail' && !r.conditional).map((r) => r.label).join(', ');
+  return { expression: '0', purpose: `${purpose} (Automatic failure: ${why})` };
 }
 
 /** "Disadvantage: Poisoned", "Normal: Invisible, Poisoned cancel", "fails: Paralyzed", "Exhaustion 2 -4". */

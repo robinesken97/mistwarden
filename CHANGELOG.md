@@ -4,6 +4,15 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (rules at the table: crits at 0, stored proposals, concentration saves, one-taps)
+- A critical hit on a 5E character at 0 hit points: `character.hp.update` takes `critical: true` with damage (two death save failures, through the campaign's death save mode: auto applies, suggest proposes, manual says what to mark). The sheet's hit point panel and the roster's stepper show a **Crit** pill at 0 hit points, pre-set when the newest damage roll in the log followed a natural 20 attack by the same roller.
+- Death save proposals of the suggest mode are stored (`DeathSaveProposal`, migration `death_save_proposals`), so a restart keeps them, and go to the character's owner and the GM alone (`deathSave.proposals`, asked for on every join); they keep their ten-minute limit.
+- Concentration saves owed: damage to a concentrating 5E character, from any path (the roster, the sheet, the editor, the MCP), notes a save on the sheet (`concentration.pendingSaves`, DC 10 or half the damage). It shows on the table page, the play page and the sheet until rolled (`concentration.roll`, on the server, once) or dismissed; auto rolls it on the owner's page and ends the concentration on a failure.
+- The roll menu: **Fear source in sight** for a Frightened roller, **Prone target: Within 5 ft / Farther** for attacks, one tap each. A save a condition fails outright (Paralyzed, Petrified, Stunned, Unconscious on Strength and Dexterity) is logged as an automatic failure in auto; in suggest its row offers **Fail** beside the roll.
+
+### Changed
+- Attunement past three is the table's call: the server no longer refuses it, and the sheet shows "4 / 3 attuned" in a warning tone with "Fine if your GM allows it".
+
 ### Added (sheet: Armor Class and speed that follow the sheet)
 - The 5E sheet works out Armor Class from the armor and shield worn (light: Dexterity, medium: Dexterity up to 2, heavy: none; shield +2; unarmored 10 + Dexterity, plus Constitution for a Barbarian and Wisdom for a Monk without a shield; `acBonus` of active effects), and speed from a species `baseSpeed` less 10 feet for armor whose Strength requirement is not met. A number typed by hand always wins: the tile says "computed" or "manual · computed N", opens the breakdown on tap, and Use computed drops the typed number. New optional 5E fields: `acMode`, `speedMode` (`computed` or `manual`), `baseSpeed`, and an inventory row's `armor` (`{ kind, base, bonus?, strengthReq? }`, filled from the Item Library by the sheet and by give-item where its kind, weight class and AC read plainly, and settable in the editor). A sheet saved before keeps its stored numbers: one that differs from the computed one counts as manual, and nothing is written when a sheet is opened. Not worked out: Mage Armor and other spells that set the base, a magic item's flat AC bonus outside its armor row, class movement.
 

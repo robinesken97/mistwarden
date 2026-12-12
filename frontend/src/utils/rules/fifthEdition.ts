@@ -779,6 +779,38 @@ export function rollModeFor(input: RollModeInput): RollModeResult {
   return { mode, autoFail: firm.some((r) => r.effect === 'fail'), modifier, reasons };
 }
 
+/**
+ * What only the table knows about a roll, told in the roll menu with one tap
+ * (Mistwarden, 2026-12-12): whether the source of a Frightened roller's fear
+ * is in sight, and how far a prone target is.
+ */
+export interface RollSituation {
+  fearSourceInSight?: boolean;
+  /** For an attack: the target is prone, and the attacker within 5 feet of it or farther away. */
+  targetProne?: 'within5ft' | 'farther';
+}
+
+/**
+ * `rollModeFor` with what the table told: Frightened's disadvantage holds
+ * once its source is in sight, and an attack on a prone target has
+ * advantage within 5 feet and disadvantage farther away ("Target prone").
+ * The mode is worked out again from all the reasons, as rollModeFor does.
+ */
+export function rollModeInSituation(input: RollModeInput, situation: RollSituation = {}): RollModeResult {
+  const ruled = rollModeFor(input);
+  const reasons: RollModeReason[] = ruled.reasons.map((r) =>
+    situation.fearSourceInSight && r.label === 'Frightened' && r.conditional ? { label: r.label, effect: r.effect } : r);
+  if (situation.targetProne && input.kind === 'attack') {
+    const against = rollModeFor({ kind: 'attackAgainst', conditions: ['prone'], within5ft: situation.targetProne === 'within5ft' });
+    reasons.push(...against.reasons.map((r) => ({ ...r, label: 'Target prone' })));
+  }
+  const firm = reasons.filter((r) => !r.conditional);
+  const adv = firm.some((r) => r.effect === 'adv');
+  const dis = firm.some((r) => r.effect === 'dis');
+  const mode = adv && !dis ? 'advantage' : dis && !adv ? 'disadvantage' : 'normal';
+  return { ...ruled, mode, autoFail: firm.some((r) => r.effect === 'fail'), reasons };
+}
+
 /** Speed with exhaustion counted: 2014 halves it at level 2 and makes it 0 at level 5; 2024 takes 5 feet a level. */
 export function exhaustionSpeed(speed: number, exhaustion: unknown, rule: ExhaustionRule = '2014-levels'): number {
   const level = exhaustionLevel(exhaustion);

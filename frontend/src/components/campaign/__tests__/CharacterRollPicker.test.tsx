@@ -13,6 +13,10 @@ import CharacterRollPicker from '../CharacterRollPicker';
 import { anyMenuShown, menuOpened, whenMenuOpens } from '@/components/ui/openMenus';
 import type { Character, CharacterData, GameSystem } from '@/types';
 
+// The campaign the picker reads its rules from; none set is the Rules tab's defaults (auto).
+const campaign = vi.hoisted(() => ({ automation: undefined as unknown }));
+vi.mock('@/contexts/CampaignContext', () => ({ useOptionalCampaign: () => ({ campaign }) }));
+
 const maren: Character = {
   id: 'char-1',
   userId: 'alice',
@@ -162,6 +166,73 @@ describe('a 5E character\'s conditions (conditionsOnRolls on auto, outside a cam
     fireEvent.click(screen.getByRole('button', { name: 'Normal' }));
     fireEvent.click(screen.getByRole('button', { name: /^STR / }));
     expect(onRoll).toHaveBeenLastCalledWith('1d20+2', 'Strength Check', 'Wren');
+  });
+});
+
+describe('what only the table knows, one tap each, and automatic failures', () => {
+  const wrenWith = (conditions: string[], automation?: unknown) => {
+    const onRoll = vi.fn();
+    const character: Character = {
+      ...maren, gameSystem: 'FIFTH_EDITION' as GameSystem, name: 'Wren',
+      data: {
+        characterName: 'Wren', stats: { strength: { score: 14, modifier: 2 }, dexterity: { score: 12, modifier: 1 } }, conditions,
+        savingThrows: { dexterity: { proficient: false, bonus: 1 } },
+        attacks: [{ name: 'Sword', attackBonus: 5, damage: '1d8+2' }],
+      } as unknown as CharacterData,
+    };
+    campaign.automation = automation;
+    render(<CharacterRollPicker character={character} onRoll={onRoll} onClose={() => undefined} anchorX={0} anchorY={0} />);
+    return onRoll;
+  };
+  afterEach(() => { campaign.automation = undefined; });
+
+  it('Fear source in sight, offered to a Frightened roller, puts attacks at disadvantage', () => {
+    const onRoll = wrenWith(['frightened']);
+    fireEvent.click(screen.getByRole('button', { name: /^Sword/ }));
+    expect(onRoll).toHaveBeenLastCalledWith('1d20+5', 'Sword Attack', 'Wren');
+    fireEvent.click(screen.getByRole('button', { name: 'Fear source in sight' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Sword/ }));
+    expect(onRoll).toHaveBeenLastCalledWith('2d20kl1+5', 'Sword Attack (Disadvantage: Frightened)', 'Wren');
+  });
+
+  it('Prone target: within 5 feet is advantage, farther disadvantage; a prone roller is at disadvantage with no tap', () => {
+    const onRoll = wrenWith([]);
+    expect(screen.queryByRole('button', { name: 'Fear source in sight' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Within 5 ft' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Sword/ }));
+    expect(onRoll).toHaveBeenLastCalledWith('2d20kh1+5', 'Sword Attack (Advantage: Target prone)', 'Wren');
+    fireEvent.click(screen.getByRole('button', { name: 'Farther' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Sword/ }));
+    expect(onRoll).toHaveBeenLastCalledWith('2d20kl1+5', 'Sword Attack (Disadvantage: Target prone)', 'Wren');
+  });
+
+  it('a prone roller attacks at disadvantage, with its reason, without a tap', () => {
+    const onRoll = wrenWith(['prone']);
+    fireEvent.click(screen.getByRole('button', { name: /^Sword/ }));
+    expect(onRoll).toHaveBeenLastCalledWith('2d20kl1+5', 'Sword Attack (Disadvantage: Prone)', 'Wren');
+  });
+
+  it('auto: a Stunned roller\'s Dexterity save says it fails, and is logged as an automatic failure', () => {
+    const onRoll = wrenWith(['stunned']);
+    const row = screen.getByRole('button', { name: /^Dexterity Save/ });
+    expect(row).toHaveTextContent('fails · Stunned');
+    fireEvent.click(row);
+    expect(onRoll).toHaveBeenLastCalledWith('0', 'Dexterity Saving Throw (Automatic failure: Stunned)', 'Wren');
+  });
+
+  it('suggest: the save rolls, and Fail beside it logs the automatic failure, as the player chooses', () => {
+    const onRoll = wrenWith(['stunned'], { conditionsOnRolls: 'suggest' });
+    fireEvent.click(screen.getByRole('button', { name: /^Dexterity Save/ }));
+    expect(onRoll).toHaveBeenLastCalledWith('1d20+1', 'Dexterity Saving Throw (Normal, the rules say fails: Stunned)', 'Wren');
+    fireEvent.click(screen.getByRole('button', { name: 'Fail' }));
+    expect(onRoll).toHaveBeenLastCalledWith('0', 'Dexterity Saving Throw (Automatic failure: Stunned)', 'Wren');
+  });
+
+  it('manual: offers none of it', () => {
+    wrenWith(['frightened', 'stunned'], { conditionsOnRolls: 'manual' });
+    expect(screen.queryByRole('button', { name: 'Fear source in sight' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Within 5 ft' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Fail' })).toBeNull();
   });
 });
 

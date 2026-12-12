@@ -17,7 +17,7 @@ export const KIND_WORD: Record<RollKind, string> = {
 
 const MODE_SUFFIX = /\s*\((Advantage|Disadvantage|Fortune|Misfortune)\)\s*$/;
 // The mode the rules gave and why (rollModes.ts): "(Disadvantage: Poisoned)", "(Normal: Invisible, Poisoned cancel)". The pill shows the mode; the label keeps the reason.
-const RULED_SUFFIX = /\s*\((?:Advantage|Disadvantage|Fortune|Misfortune|Normal):\s*([^)]+)\)\s*$/;
+const RULED_SUFFIX = /\s*\((?:Advantage|Disadvantage|Fortune|Misfortune|Normal|Automatic failure):\s*([^)]+)\)\s*$/;
 const withoutMode = (purpose: string) => purpose.replace(MODE_SUFFIX, '').replace(RULED_SUFFIX, '');
 const reasonOf = (purpose: string) => purpose.match(RULED_SUFFIX)?.[1].trim();
 
@@ -82,6 +82,9 @@ export function rollMode(breakdown: DiceRollBreakdown | undefined): 'advantage' 
 export function displayExpression(expression: string, breakdown?: DiceRollBreakdown): string {
   return rollMode(breakdown) ? expression.replace(/^2d20k[hl]1/i, '1d20') : expression;
 }
+
+/** A roll a condition failed outright (rollModes.ts autoFailRoll): logged with no dice, its purpose naming why. */
+export const autoFailed = (purpose: string | null | undefined): boolean => /\(Automatic failure:[^)]*\)\s*$/.test(purpose ?? '');
 
 /**
  * The critical text under the total: only for one d20 (an advantage roll's
