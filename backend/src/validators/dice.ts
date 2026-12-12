@@ -13,6 +13,7 @@ export const ROLL_KINDS = ['attack', 'save', 'check', 'damage', 'initiative', 'h
 export type RollKind = (typeof ROLL_KINDS)[number];
 
 import { MAX_ROLL_CHARACTER_NAME_LENGTH, MAX_ROLL_PURPOSE_LENGTH } from './diceLimits';
+import { GRANT_DIE_SIDES, GRANTED_DICE_MAX, GRANTED_DIE_TEXT_MAX } from '../utils/rules/fifthEdition';
 
 export const DiceRollSchema = z.object(
   {
@@ -44,6 +45,34 @@ export const DiceRollSchema = z.object(
           value: z.number({ error: 'foretold.value must be a number' }).int({ error: 'foretold.value must be a whole number' }).min(1, { error: 'foretold.value must be from 1 to 20' }).max(20, { error: 'foretold.value must be from 1 to 20' }),
         },
         { error: 'foretold must be { characterId, value }' }
+      )
+      .nullish(),
+    // The 5E character the roll is made for: the server applies its features' reroll rules (services/dice.ts,
+    // rules/fifthEdition.ts). `weapon` marks a damage roll as a weapon's (Great Weapon Fighting).
+    characterId: z.string({ error: 'characterId must be text' }).min(1).max(100).nullish(),
+    weapon: z.boolean({ error: 'weapon must be true or false' }).optional(),
+    // A die granted to this character, added to the roll and spent from its sheet (utils/featureSpend.ts).
+    grantedDie: z
+      .object(
+        {
+          characterId: z.string({ error: 'grantedDie.characterId must be text' }).min(1).max(100),
+          index: z.number({ error: 'grantedDie.index must be a number' }).int().min(0).max(GRANTED_DICE_MAX - 1),
+          die: z.number({ error: 'grantedDie.die must be a number' }).refine((n) => GRANT_DIE_SIDES.includes(n), { error: `grantedDie.die must be one of ${GRANT_DIE_SIDES.join(', ')}` }),
+          from: z.string({ error: 'grantedDie.from must be text' }).min(1).max(GRANTED_DIE_TEXT_MAX),
+          featureName: z.string({ error: 'grantedDie.featureName must be text' }).min(1).max(GRANTED_DIE_TEXT_MAX),
+        },
+        { error: 'grantedDie must be { characterId, index, die, from, featureName }' }
+      )
+      .nullish(),
+    // One use of a feature with an extraD20 rule spent to roll another d20 with the roll's modifiers.
+    extraD20: z
+      .object(
+        {
+          characterId: z.string({ error: 'extraD20.characterId must be text' }).min(1).max(100),
+          featureIndex: z.number({ error: 'extraD20.featureIndex must be a number' }).int().min(0).max(1000),
+          featureName: z.string({ error: 'extraD20.featureName must be text' }).min(1).max(1000),
+        },
+        { error: 'extraD20 must be { characterId, featureIndex, featureName }' }
       )
       .nullish(),
   },

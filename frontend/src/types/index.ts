@@ -1296,6 +1296,8 @@ export interface DiceRollDetail {
   total?: number;
   kept?: number[];
   value?: number;
+  /** Dice a feature's reroll rule rolled again: which (in `results`), from what to what, and the feature's name. */
+  rerolls?: Array<{ index: number; from: number; to: number; reason: string }>;
 }
 
 // ============================================
@@ -1650,10 +1652,24 @@ export interface DiceRollEvent {
   mapId?: string;
   /** A foretold d20 of this character spent as the roll's d20: the server checks the sheet holds it and takes it out. */
   foretold?: { characterId: string; value: number };
+  /**
+   * The 5E character the roll is made for: the server applies the reroll
+   * rules of its features (rules/fifthEdition.ts RerollRule) and names them
+   * in the purpose. `weapon` marks a damage roll as a weapon's.
+   */
+  characterId?: string;
+  weapon?: boolean;
+  /** A die granted to this character (its sheet's `grantedDice[index]`, as it reads) added to the roll and spent. */
+  grantedDie?: { characterId: string; index: number; die: number; from: string; featureName: string };
+  /** One use of feature `featureIndex` (`featureName`) spent to roll an extra d20 with the same modifiers; the roll is that d20. */
+  extraD20?: { characterId: string; featureIndex: number; featureName: string };
 }
 
 /** The server's answer to a `dice.roll` sent with an acknowledgement: the stored roll's id, or why not. */
 export type DiceRollAck = { ok: true; id: string } | { ok: false; error: string };
+
+/** The server's answer to `character.die.grant`: the die added to the recipient's sheet, and a warning where a limit was passed. */
+export type GrantDieAck = { ok: true; die: { die: number; from: string; featureName: string }; warning?: string } | { ok: false; error: string };
 
 /** The server's answer to a request that returns nothing but whether it was done. */
 export type DoneAck = { ok: true } | { ok: false; error: string };

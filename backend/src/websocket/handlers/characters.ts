@@ -38,6 +38,8 @@ import { rollForMember } from '../../services/dice';
 import { dropProposal, propose, sendProposals, openProposals, takeProposal, type DeathSaveStep } from '../../services/deathSaveProposals';
 import { withConcentrationSave, withoutConcentration, type PendingConcentrationSave } from '../../utils/concentrationSaves';
 import { fifthEditionSaveBreakdown, formatModifier } from '../../utils/rules/fifthEdition';
+import { grantDie, grantRefusal } from '../../utils/featureSpend';
+import { ackFrom, refuseRequest } from '../ack';
 
 /** The largest change of hit points one event may make, either way. */
 const MAX_HP_DELTA = 100_000;
@@ -531,6 +533,58 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
     } catch (error) {
       logger.error('character.hitdice.spend failed', { err: error });
       socket.emit('error', { message: 'Failed to spend hit die' });
+    }
+  });
+
+  /**
+   * CHARACTER.DIE.GRANT: a 5E character's feature grants its die (Bardic
+   * Inspiration) to a character of the same campaign. Takes `{ fromCharacterId,
+   * featureIndex, featureName, toCharacterId }`, the feature as
+   * collectSheetFeatures lists it with its `grant` (rules/fifthEdition.ts). One use of
+   * the feature is spent (where it counts uses) and `{ die, from, featureName }`
+   * is added to the recipient's `grantedDice`, both rows under their locks
+   * in one transaction (utils/featureSpend.ts). The giver's owner or the GM,
+   * never a spectator; the recipient may be anyone's character in the
+   * campaign, the giver's own included. Answered through the acknowledgement
+   * when one is passed: `{ ok: true, die, warning? }` (a second die by the
+   * same feature and giver is added, with a warning) or `{ ok: false, error }`.
+   * Both sheets go out as `character.updated`.
+   */
+  socket.on('character.die.grant', async (data: unknown, ackArg?: unknown) => {
+    const ack = ackFrom(ackArg);
+    const refuse = (message: string) => refuseRequest(socket, ack, message);
+    try {
+      if (!socket.campaignId) {
+        refuse('Not authenticated to a campaign');
+        return;
+      }
+      if (!withinCeiling(socket, 'character.die.grant', ack)) return;
+      const { fromCharacterId, featureIndex, featureName, toCharacterId } = (data ?? {}) as Record<string, unknown>;
+      if (
+        typeof fromCharacterId !== 'string' || !fromCharacterId || typeof toCharacterId !== 'string' || !toCharacterId
+        || typeof featureName !== 'string' || !featureName || typeof featureIndex !== 'number' || !Number.isInteger(featureIndex) || featureIndex < 0
+      ) {
+        refuse('fromCharacterId, toCharacterId, featureName (strings) and featureIndex (a whole number) are required');
+        return;
+      }
+      const member = { campaignId: socket.campaignId, userId: socket.userId!, role: socket.role };
+      const refused = await grantRefusal(member, fromCharacterId, toCharacterId);
+      if (refused) {
+        refuse(refused.error);
+        return;
+      }
+      const granted = await grantDie(fromCharacterId, featureIndex, featureName, toCharacterId);
+      if (!granted.ok) {
+        refuse(granted.error);
+        return;
+      }
+      const fields = { userId: socket.userId, tokensChanged: false };
+      await emitCharacterUpdated(socket.campaignId, granted.giver, { ...fields, characterId: granted.giver.id });
+      if (granted.recipient.id !== granted.giver.id) await emitCharacterUpdated(socket.campaignId, granted.recipient, { ...fields, characterId: granted.recipient.id });
+      ack?.({ ok: true, die: granted.die, ...(granted.warning && { warning: granted.warning }) });
+    } catch (error) {
+      logger.error('character.die.grant failed', { err: error });
+      refuse('Failed to grant the die');
     }
   });
 
