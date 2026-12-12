@@ -61,10 +61,10 @@ export interface SheetActionsOptions {
   /** Rolls at the table (or the page's own log) and gives the total; null when it was not made or not heard. Omitted where the sheet cannot roll. */
   rollTotal?: (expression: string, purpose: string) => Promise<number | null>;
   /**
-   * Rolls a d20 test with foretold d20 `value` as its d20 (utils/foretold.ts); resolves where the value was spent: 'table' (the server took it out of
-   * the sheet), 'here' (the page rolled it, and the sheet takes it out), or null when the roll was not made. Omitted where the sheet cannot roll.
+   * Rolls a d20 test with foretold d20 `value` as its d20 (utils/foretold.ts) and spends the value, both checked by the server (at a table in the
+   * roll itself, elsewhere by `POST /characters/:id/foretold/spend` before the page rolls); true when it was spent and rolled, false when not. Omitted where the sheet cannot roll.
    */
-  rollForetold?: (value: number, expression: string, purpose: string) => Promise<'table' | 'here' | null>;
+  rollForetold?: (value: number, expression: string, purpose: string) => Promise<boolean>;
   /** Rolls `count` d20 for the owner and the GM alone (a secret roll at a table) and gives them; null when not rolled. Omitted where the sheet cannot roll. */
   rollForetoldDice?: (count: number) => Promise<number[] | null>;
   /** This client is the character's owner's: the one that rolls a concentration save by itself in auto mode (a GM who can roll for the character leaves it to the owner). */
@@ -238,20 +238,27 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   /** The total of a roll the log names, or null where nothing can be rolled. */
   const rolled = (expression: string, purpose: string) => (rollTotal ? rollTotal(expression, purpose).catch(() => null) : Promise.resolve(null));
 
-  // Foretold d20s (utils/foretold.ts). At a table the server spends the value as the roll is made; the page's own roll leaves that to the sheet.
+  // Foretold d20s (utils/foretold.ts). The server spends a value, under the character's row lock; the sheet shows it gone at once.
   const foretelling = foretoldFeature(sheetNow);
+  const shownSpent = (value: number) => setCharacter((previous) => { try { return { ...previous, data: spendForetold(previous.data as FifthEditionCharacterData, value) as unknown as Character['data'] }; } catch { return previous; } });
   const spendForetoldOnRoll = async (value: number, expression: string, purpose: string) => {
     if (!rollForetold) return;
     setSheetProblem(null);
-    const where = await rollForetold(value, expression, purpose).catch(() => null);
-    if (where === null) return;
-    const spend = (sheet: FifthEditionCharacterData) => spendForetold(sheet, value);
-    if (where === 'here') await move(spend, 'The foretold roll could not be saved.');
-    else setCharacter((previous) => { try { return { ...previous, data: spend(previous.data as FifthEditionCharacterData) as unknown as Character['data'] }; } catch { return previous; } });
+    if (await rollForetold(value, expression, purpose).catch(() => false)) shownSpent(value);
   };
   // A foretold d20 spent on someone else's roll: nothing is rolled, the table is told which d20 it replaces.
   const spendForetoldOnAnother = async (value: number) => {
-    if (await move((sheet) => spendForetold(sheet, value), 'The foretold roll could not be saved.')) await say(lineText('replaces the d20 with', String(value)));
+    setSheetProblem(null);
+    try {
+      const { character: saved } = await api.spendForetold(character.id, value);
+      keepOwner(saved);
+      onCharacterChanged?.(saved);
+    } catch (error) {
+      setSheetProblem(saveProblem(error, 'The foretold roll could not be spent.'));
+      reload();
+      return;
+    }
+    await say(lineText('replaces the d20 with', String(value)));
   };
   const foretellAgain = async () => {
     if (!foretelling || !rollForetoldDice) return;

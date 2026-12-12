@@ -19,6 +19,7 @@
  * list, which it leaves in the same locked step.
  */
 
+import type { Prisma } from '@prisma/client';
 import type { Server } from 'socket.io';
 import { prisma } from '../config/database';
 import { rollDice, parseDiceExpression, DiceParserError, type RollResult } from '../utils/dice-parser';
@@ -30,7 +31,7 @@ import { readTokens } from '../utils/prisma-json';
 import { filterTokensByRole, getSpiritVisibility } from '../utils/spirit-layer';
 import { characterRollPublicName } from '../utils/tokenDisplayName';
 import { canReadMap } from './permissions';
-import { FORETOLD_D20, firstDieIs, takeForetold, type Taken } from '../utils/foretold';
+import { FORETOLD_D20, firstDieIs, foretoldRefusal, removeForetold, type Taken } from '../utils/foretold';
 
 export interface DiceRoller {
   campaignId: string;
@@ -132,21 +133,20 @@ export async function rollForMember(
   });
   if (!user) return { ok: false, status: 404, error: 'User not found' };
 
-  // Everything else about the roll is checked before the value is spent. shortcut: a database failure storing the roll
-  // after that leaves the value spent; the owner can type it back in.
-  let spent: Taken | undefined;
+  // Everything else about the roll is checked before the value is spent, and the value is spent in the step that stores the roll:
+  // if storing it fails, the value stays in the list.
   if (foretold) {
     if (!FORETOLD_D20.test(expression.trim())) {
       return { ok: false, status: 400, error: 'A foretold roll replaces the d20 of a plain d20 test, not one with advantage or disadvantage' };
     }
-    spent = await takeForetold(roller, foretold.characterId, foretold.value);
-    if (!spent.ok) return spent;
+    const refused = await foretoldRefusal(roller, foretold.characterId);
+    if (refused) return refused;
   }
   const rollResult = rollDice(expression, foretold ? firstDieIs(foretold.value) : random);
 
   // SECURITY: Save ALL rolls to database (including secret rolls for audit)
   // Secret rolls are marked but still saved for GM oversight and dispute resolution
-  const diceRoll = await prisma.diceRoll.create({
+  const store = (db: Pick<Prisma.TransactionClient, 'diceRoll'>) => db.diceRoll.create({
     data: {
       campaignId: roller.campaignId,
       userId: roller.userId,
@@ -161,6 +161,19 @@ export async function rollForMember(
       secret, // Mark as secret for visibility filtering
     },
   });
+  let spent: Taken | undefined;
+  let diceRoll: Awaited<ReturnType<typeof store>>;
+  if (foretold) {
+    const both = await prisma.$transaction(async (tx) => {
+      const taken = await removeForetold(tx, foretold.characterId, foretold.value);
+      return taken.ok ? { taken, row: await store(tx) } : { taken };
+    });
+    if (!both.taken.ok) return both.taken;
+    spent = both.taken;
+    diceRoll = both.row!;
+  } else {
+    diceRoll = await store(prisma);
+  }
 
   // A roll is not a chat message, and no second row is written for it.
   //

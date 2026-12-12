@@ -76,6 +76,9 @@ beforeAll(async () => {
       { userId: other.id, campaignId, role: 'PLAYER', characterIds: [] },
     ],
   });
+  // A roll whose purpose says so fails to store, to see the spent value come back.
+  await prisma.$executeRawUnsafe(`CREATE OR REPLACE FUNCTION foretold_test_fail() RETURNS trigger AS $$ BEGIN IF NEW.purpose LIKE '%boom%' THEN RAISE EXCEPTION 'forced failure'; END IF; RETURN NEW; END $$ LANGUAGE plpgsql`);
+  await prisma.$executeRawUnsafe('CREATE TRIGGER foretold_test_fail BEFORE INSERT ON "DiceRoll" FOR EACH ROW EXECUTE FUNCTION foretold_test_fail()');
   server = await createWsTestServer();
   for (const who of [gm, owner, other]) who.cookie = await server.loginAs(who.id);
 });
@@ -85,6 +88,8 @@ afterEach(() => { for (const socket of sockets.splice(0)) socket.disconnect(); }
 
 afterAll(async () => {
   await server?.close();
+  await prisma.$executeRawUnsafe('DROP TRIGGER IF EXISTS foretold_test_fail ON "DiceRoll"');
+  await prisma.$executeRawUnsafe('DROP FUNCTION IF EXISTS foretold_test_fail()');
   await prisma.diceRoll.deleteMany({ where: { campaignId } });
   await prisma.character.deleteMany({ where: { userId: { in: userIds } } });
   await cleanupCampaigns(campaignIds);
@@ -122,6 +127,17 @@ describe('spending a foretold d20 in a roll', () => {
     expect(answer.ok).toBe(false);
     expect(await held()).toEqual([17, 17, 4]);
     expect(await prisma.diceRoll.count({ where: { campaignId } })).toBe(before);
+  });
+
+  it('gives the value back when storing the roll fails: spent and stored are one step', async () => {
+    const socket = await connect(owner);
+    const before = await prisma.diceRoll.count({ where: { campaignId } });
+    const answer = await spend(socket, 17, { purpose: 'Longsword boom' });
+    expect(answer.ok).toBe(false);
+    expect(await held()).toEqual([17, 17, 4]);
+    expect(await prisma.diceRoll.count({ where: { campaignId } })).toBe(before);
+    expect((await spend(socket, 17)).ok).toBe(true);
+    expect(await held()).toEqual([17, 4]);
   });
 
   it('refuses a value that is no d20', async () => {
@@ -174,6 +190,44 @@ describe('spending a foretold d20 in a roll', () => {
     const answer = await roll(socket, { foretold: { characterId: foreign.id, value: 12 } });
     expect(answer).toEqual({ ok: false, error: 'Character not found' });
     expect(((await prisma.character.findUniqueOrThrow({ where: { id: foreign.id } })).data as { foretoldRolls: number[] }).foretoldRolls).toEqual([12]);
+  });
+});
+
+describe('spending a value without a roll', () => {
+  const spendOver = (who: { agent: ReturnType<typeof request.agent> }, value: unknown, id = characterId) =>
+    who.agent.post(`/api/characters/${id}/foretold/spend`).set('X-Requested-With', 'XMLHttpRequest').send({ value });
+
+  it('takes one occurrence out of the list and sends the owner and the GM the rest', async () => {
+    const res = await spendOver(owner, 17);
+    expect(res.status).toBe(200);
+    expect(res.body.character.data.foretoldRolls).toEqual([17, 4]);
+    expect(await held()).toEqual([17, 4]);
+    expect((await spendOver(gm, 4)).status).toBe(200);
+    expect(await held()).toEqual([17]);
+  });
+
+  it('refuses a value the sheet does not hold, a value that is no d20, and anyone but the owner and the GM', async () => {
+    expect((await spendOver(owner, 9)).status).toBe(400);
+    for (const value of [0, 21, 1.5, '17', null]) expect((await spendOver(owner, value)).status).toBe(400);
+    expect((await spendOver(other, 17)).status).toBe(404);
+    expect(await held()).toEqual([17, 17, 4]);
+  });
+
+  it('lets two requests for a value held once spend it once', async () => {
+    await setHeld([9, 4]);
+    const answers = await Promise.all([spendOver(owner, 9), spendOver(owner, 9)]);
+    expect(answers.map((a) => a.status).sort()).toEqual([200, 400]);
+    expect(await held()).toEqual([4]);
+  });
+
+  it('serves a sheet with no campaign, to its owner alone', async () => {
+    const alone = await prisma.character.create({ data: { userId: owner.id, name: 'Alone', gameSystem: 'FIFTH_EDITION', data: toJson(sheet([12, 5])) } });
+    expect((await spendOver(other, 12, alone.id)).status).toBe(404);
+    expect((await spendOver(gm, 12, alone.id)).status).toBe(404);
+    expect((await spendOver(owner, 11, alone.id)).status).toBe(400);
+    const res = await spendOver(owner, 12, alone.id);
+    expect(res.status).toBe(200);
+    expect(res.body.character.data.foretoldRolls).toEqual([5]);
   });
 });
 

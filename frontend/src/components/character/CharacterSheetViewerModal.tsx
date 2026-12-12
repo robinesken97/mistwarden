@@ -212,10 +212,10 @@ export default function CharacterSheetViewerModal({
       : undefined,
     // A foretold d20 of this character as the roll's d20 (the server takes it out of the sheet), and the d20s of a long rest or a re-roll, secret to the owner and the GM.
     rollForetold: canRoll && socket
-      ? async (value, expression, purpose) => ((await tableRoll(
+      ? (value, expression, purpose) => tableRoll(
         { expression, purpose, characterName: publicName ?? character.name, ...rollToken, ...(secretRolls ? { secret: true } : {}), foretold: { characterId: character.id, value } },
         (id) => rollFeedback.made(id, purpose || expression),
-      )) ? 'table' : null)
+      )
       : undefined,
     rollForetoldDice: canRoll && socket
       ? async (count) => {

@@ -4,7 +4,7 @@
  *
  * The unused values are the owner's and the GM's to read: every other
  * member's copy of the sheet comes without them (`sheetHidingForetold`).
- * Spending one is the server's (`takeForetold`, under the row's lock), so a
+ * Spending one is the server's (`removeForetold`, under the row's lock), so a
  * value the sheet does not hold, or holds once and two tabs spend at the same
  * time, replaces nothing twice.
  */
@@ -45,20 +45,16 @@ export type Taken =
   | { ok: true; character: Character }
   | { ok: false; status: 400 | 404; error: string };
 
+const notHere = { ok: false, status: 404, error: 'Character not found' } as const;
+
 /**
- * Spend one foretold d20 `value` of character `characterId` for `roller`: the
- * character's owner or the campaign's GM, never a spectator, in this
- * campaign, a 5E sheet that holds the value. Removes one occurrence of it
- * from the stored list, read afresh under the row's lock, so two requests
- * for a value held once cannot both succeed. Call it after everything else
- * about the roll is checked: the value is gone once this answers ok.
+ * Why `roller` may not spend a foretold d20 of character `characterId` at their table, or null: the character's owner or
+ * the campaign's GM, never a spectator, in this campaign, a 5E sheet.
  */
-export async function takeForetold(
+export async function foretoldRefusal(
   roller: { campaignId: string; userId: string; role: string | undefined },
-  characterId: string,
-  value: number
-): Promise<Taken> {
-  const notHere = { ok: false, status: 404, error: 'Character not found' } as const;
+  characterId: string
+): Promise<Extract<Taken, { ok: false }> | null> {
   const found = await prisma.character.findUnique({ where: { id: characterId }, select: { userId: true, campaignId: true, gameSystem: true } });
   // Another table's character is answered as if it were not there.
   if (!found || found.campaignId !== roller.campaignId || !(await ownerStillIn(found.userId, roller.campaignId))) return notHere;
@@ -66,16 +62,22 @@ export async function takeForetold(
     return { ok: false, status: 400, error: 'You may spend foretold rolls of your own character only' };
   }
   if (found.gameSystem !== 'FIFTH_EDITION') return { ok: false, status: 400, error: 'Foretold rolls are for 5E characters only' };
+  return null;
+}
 
-  return prisma.$transaction(async (tx): Promise<Taken> => {
-    await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${characterId} FOR UPDATE`;
-    const fresh = await tx.character.findUnique({ where: { id: characterId } });
-    if (!fresh) return notHere;
-    const held = foretoldRollsOf(fresh.data);
-    const at = held.indexOf(value);
-    if (at === -1) return { ok: false, status: 400, error: `The character holds no foretold ${value}` };
-    const rest = held.filter((_, i) => i !== at);
-    const character = await tx.character.update({ where: { id: characterId }, data: { data: toJson({ ...(fresh.data as Record<string, unknown>), foretoldRolls: rest }) } });
-    return { ok: true, character };
-  });
+/**
+ * Removes one occurrence of `value` from the character's stored foretold list, read afresh under the row's lock, so two
+ * requests for a value held once cannot both succeed. Runs in the caller's transaction, so a step that fails after it
+ * (storing the roll) gives the value back. The caller has checked who may (foretoldRefusal).
+ */
+export async function removeForetold(tx: Prisma.TransactionClient, characterId: string, value: number): Promise<Taken> {
+  await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${characterId} FOR UPDATE`;
+  const fresh = await tx.character.findUnique({ where: { id: characterId } });
+  if (!fresh) return notHere;
+  const held = foretoldRollsOf(fresh.data);
+  const at = held.indexOf(value);
+  if (at === -1) return { ok: false, status: 400, error: `The character holds no foretold ${value}` };
+  const rest = held.filter((_, i) => i !== at);
+  const character = await tx.character.update({ where: { id: characterId }, data: { data: toJson({ ...(fresh.data as Record<string, unknown>), foretoldRolls: rest }) } });
+  return { ok: true, character };
 }

@@ -78,8 +78,8 @@ export interface PlayRolls {
   roll: SheetRollHandler;
   /** Rolls and resolves with the total (null: not made, or not heard in time); for a cast's damage, an item's roll, a concentration save. */
   rollTotal: (expression: string, purpose: string) => Promise<number | null>;
-  /** A d20 test with foretold d20 `value` as its d20: at the table the server takes the value out of the sheet ('table'), here the sheet does ('here'); null when not made. */
-  rollForetold: (value: number, expression: string, purpose: string) => Promise<'table' | 'here' | null>;
+  /** A d20 test with foretold d20 `value` as its d20, the value spent by the server: in the roll at a table, by its own request before the page rolls here (a value the sheet does not hold is refused and nothing is rolled); true when made. */
+  rollForetold: (value: number, expression: string, purpose: string) => Promise<boolean>;
   /** Rolls `count` d20 for the character's owner and the GM alone (secret at a table); null when not rolled. */
   rollForetoldDice: (count: number) => Promise<number[] | null>;
   /** A line of the page's own, such as a cast. */
@@ -160,9 +160,16 @@ export function usePlayRolls({ character, user, campaignId, socket, joined, join
 
   const rollForetold = async (value: number, expression: string, purpose: string) => {
     feedback.sent();
-    if (atTable) return (await tableRoll({ expression, purpose, characterName: character.name, foretold: { characterId: character.id, value } })) ? 'table' as const : null;
+    if (atTable) return tableRoll({ expression, purpose, characterName: character.name, foretold: { characterId: character.id, value } });
     const given = withForetoldD20(expression, value);
-    return given !== null && rollHere(given, `${purpose} (Foretold ${value})`) !== null ? 'here' as const : null;
+    if (given === null) return false;
+    try {
+      await api.spendForetold(character.id, value);
+    } catch (error) {
+      showToast(`Roll not made: ${errorSummary(error)}`, 'error');
+      return false;
+    }
+    return rollHere(given, `${purpose} (Foretold ${value})`) !== null;
   };
 
   const rollForetoldDice = async (count: number) => {

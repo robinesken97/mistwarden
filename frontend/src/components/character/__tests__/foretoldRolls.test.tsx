@@ -7,8 +7,8 @@ import type { Character } from '@/types';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { useSheetActions, type SheetActions } from '../useSheetActions';
 
-const mocks = vi.hoisted(() => ({ getCharacter: vi.fn(), updateCharacter: vi.fn() }));
-vi.mock('@/services/api', () => ({ api: { getCharacter: mocks.getCharacter, updateCharacter: mocks.updateCharacter } }));
+const mocks = vi.hoisted(() => ({ getCharacter: vi.fn(), updateCharacter: vi.fn(), spendForetold: vi.fn() }));
+vi.mock('@/services/api', () => ({ api: { getCharacter: mocks.getCharacter, updateCharacter: mocks.updateCharacter, spendForetold: mocks.spendForetold } }));
 
 const score = { score: 10, modifier: 0 };
 const sheet = (over: Partial<FifthEditionCharacterData> = {}): FifthEditionCharacterData => ({
@@ -32,6 +32,17 @@ function server(initial: FifthEditionCharacterData) {
     stored = { ...stored, data: body.data };
     return { character: { ...stored, updatedAt: `v${version}` } };
   });
+  // The spend endpoint: takes one occurrence out of the stored list, refuses a value not held (400).
+  mocks.spendForetold.mockImplementation(async (_id: string, value: number) => {
+    const data = stored.data as FifthEditionCharacterData;
+    const held = data.foretoldRolls ?? [];
+    const at = held.indexOf(value);
+    if (at === -1) throw Object.assign(new Error(`The character holds no foretold ${value}`), { response: { status: 400, data: { message: `The character holds no foretold ${value}` } } });
+    const rest = held.filter((_: number, i: number) => i !== at);
+    stored = { ...stored, data: { ...data, foretoldRolls: rest.length ? rest : undefined } };
+    version += 1;
+    return { character: { ...stored, updatedAt: `v${version}` } };
+  });
   return {
     data: () => stored.data as FifthEditionCharacterData,
     bump: (data: FifthEditionCharacterData) => { stored = { ...stored, data }; version += 1; },
@@ -49,17 +60,17 @@ function Harness(props: { srv: ReturnType<typeof server>; canEdit?: boolean; log
   return <>{actions.dialogs}</>;
 }
 
-function setup(opts: { data?: FifthEditionCharacterData; canEdit?: boolean; dice?: number[] | null; where?: 'table' | 'here' | null } = {}) {
+function setup(opts: { data?: FifthEditionCharacterData; canEdit?: boolean; dice?: number[] | null; made?: boolean } = {}) {
   const srv = server(opts.data ?? sheet());
   const logLine = vi.fn().mockResolvedValue(true);
   const rollForetoldDice = vi.fn().mockResolvedValue(opts.dice === undefined ? [14, 6] : opts.dice);
-  const rollForetold = vi.fn().mockResolvedValue(opts.where === undefined ? 'here' : opts.where);
+  const rollForetold = vi.fn().mockResolvedValue(opts.made === undefined ? true : opts.made);
   render(<Harness srv={srv} canEdit={opts.canEdit} logLine={logLine} rollForetold={rollForetold} rollForetoldDice={rollForetoldDice} />);
   return { srv, logLine, rollForetoldDice, rollForetold };
 }
 const flush = () => act(async () => { await new Promise((r) => setTimeout(r, 20)); });
 
-beforeEach(() => { mocks.getCharacter.mockReset(); mocks.updateCharacter.mockReset(); });
+beforeEach(() => { mocks.getCharacter.mockReset(); mocks.updateCharacter.mockReset(); mocks.spendForetold.mockReset(); });
 
 describe('a long rest', () => {
   it('rolls the new d20s, stores them in place of the old ones and tells the table how many, not which', async () => {
@@ -119,37 +130,31 @@ describe('re-rolling and typing in', () => {
 });
 
 describe('using a value', () => {
-  it('on a roll made here takes it out of the sheet, once of two equal ones', async () => {
-    const { srv, rollForetold } = setup({ data: sheet({ foretoldRolls: [17, 17, 4] }) });
+  it('on a roll shows it gone at once, the roll having spent it at the server', async () => {
+    const { rollForetold } = setup({ data: sheet({ foretoldRolls: [17, 17, 4] }) });
     act(() => actions.sheetProps.foretold!.use!(17, '1d20+5', 'Longsword Attack'));
-    await waitFor(() => expect(srv.data().foretoldRolls).toEqual([17, 4]));
+    await waitFor(() => expect(shown().foretoldRolls).toEqual([17, 4]));
     expect(rollForetold).toHaveBeenCalledWith(17, '1d20+5', 'Longsword Attack');
-  });
-
-  it('on a roll at the table leaves it to the server and shows it gone at once', async () => {
-    const { srv } = setup({ where: 'table' });
-    act(() => actions.sheetProps.foretold!.use!(17, '1d20+5', 'Longsword Attack'));
-    await waitFor(() => expect(shown().foretoldRolls).toEqual([3]));
     expect(mocks.updateCharacter).not.toHaveBeenCalled();
-    expect(srv.data().foretoldRolls).toEqual([3, 17]);
   });
 
   it('keeps it when the roll was not made', async () => {
-    const { srv } = setup({ where: null });
+    setup({ made: false });
     act(() => actions.sheetProps.foretold!.use!(17, '1d20+5', 'Longsword Attack'));
     await flush();
     expect(shown().foretoldRolls).toEqual([3, 17]);
-    expect(srv.data().foretoldRolls).toEqual([3, 17]);
   });
 
-  it('on someone else\'s roll takes it out and says which d20 it replaces', async () => {
+  it('on someone else\'s roll is spent by the server, then said in the log', async () => {
     const { srv, logLine } = setup();
     act(() => actions.sheetProps.foretold!.spend(17));
     await waitFor(() => expect(srv.data().foretoldRolls).toEqual([3]));
+    expect(mocks.spendForetold).toHaveBeenCalledWith('c1', 17);
+    expect(shown().foretoldRolls).toEqual([3]);
     expect(logLine.mock.calls).toEqual([['replaces the d20 with 17']]);
   });
 
-  it('is used once when two taps land together: the second finds it gone and says nothing', async () => {
+  it('is used once when two taps land together: the server refuses the second, which says nothing', async () => {
     const { srv, logLine } = setup({ data: sheet({ foretoldRolls: [17] }) });
     act(() => { actions.sheetProps.foretold!.spend(17); actions.sheetProps.foretold!.spend(17); });
     await flush();
@@ -158,12 +163,12 @@ describe('using a value', () => {
     expect(actions.sheetProblem).toMatch(/no foretold 17/);
   });
 
-  it('is applied again to what is stored when another client saved first', async () => {
-    const { srv } = setup();
-    srv.bump({ ...srv.data(), hp: { maximum: 20, current: 4, temporary: 0 } });
-    act(() => actions.sheetProps.foretold!.spend(3));
-    await waitFor(() => expect(srv.data().foretoldRolls).toEqual([17]));
-    expect(srv.data().hp?.current).toBe(4);
+  it('is refused for a value the sheet does not hold, with nothing in the log', async () => {
+    const { logLine } = setup();
+    act(() => actions.sheetProps.foretold!.spend(9));
+    await flush();
+    expect(actions.sheetProblem).toMatch(/no foretold 9/);
+    expect(logLine).not.toHaveBeenCalled();
   });
 });
 

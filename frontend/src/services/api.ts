@@ -1104,6 +1104,12 @@ class ApiClient {
     return response.data;
   }
 
+  /** Spends one foretold d20 of a 5E character, taken out of its stored list by the server (a value it does not hold is refused). */
+  async spendForetold(id: string, value: number): Promise<{ character: Character }> {
+    const response = await this.client.post(`/api/characters/${id}/foretold/spend`, { value });
+    return response.data;
+  }
+
   async copyCharacter(id: string): Promise<{ message: string; character: Character }> {
     const response = await this.client.post(`/api/characters/${id}/copy`);
     return response.data;
