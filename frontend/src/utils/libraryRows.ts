@@ -11,7 +11,52 @@ import { armorOf } from '@/utils/rules/fifthEdition';
 import type { ItemSummary } from '@/types/items';
 import type { SpellSummary } from '@/types/spells';
 
+/** Kinds that are worn or wielded; a ring, rod, staff, wand or wondrous item is only where it needs attunement or its name says it is worn. */
 const EQUIPPABLE = new Set(['weapon', 'armor', 'shield']);
+const MAGIC_KINDS = new Set(['ring', 'wondrous', 'rod', 'staff', 'wand']);
+const NOT_EQUIPPABLE = new Set(['gear', 'tool', 'mount', 'vehicle', 'trade', 'potion', 'scroll']);
+const WORN = /\b(rings?|cloak|cape|mantle|boots|gloves?|gauntlets|bracers|amulet|necklace|periapt|brooch|helm|helmet|circlet|headband|hat|goggles|lenses|belt|robes?|vest)\b/i;
+/** SRD 5.1, "Weapons": the names a hand-typed row is read by, a magic or plural form ("+1 longsword", "javelins") included. */
+const SRD_WEAPON = /\b(club|dagger|greatclub|handaxe|javelin|light hammer|mace|quarterstaff|sickle|spear|(light |hand |heavy )?crossbow|dart|shortbow|sling|battleaxe|flail|glaive|greataxe|greatsword|halberd|lance|longsword|maul|morningstar|pike|rapier|scimitar|shortsword|trident|war pick|warhammer|whip|blowgun|longbow|net)s?\b/i;
+const SRD_ARMOR = /\b(padded|leather|studded leather|hide|chain shirt|scale mail|breastplate|half plate|ring mail|chain mail|splint|plate|shield)( armou?r)?\b/i;
+const DAMAGE = /\b\d+d\d+(?:\s*[+-]\s*\d+)?\s+(?:slashing|piercing|bludgeoning|acid|cold|fire|force|lightning|necrotic|poison|psychic|radiant|thunder)\b/i;
+const ARMOR_CLASS = /\bAC\s+\d+(?:\s*\+\s*(?:Dex|Dexterity)\s+modifier(?:\s*\(max\s*\d+\))?)?/i;
+const RANGE = /\brange\s+(\d+(?:\/\d+)?)/i;
+
+/**
+ * Whether the row offers Equip. A flag the sheet carries (`equippable`, set by
+ * hand or by a library pick) is the player's and wins. Else: the library's
+ * kind (weapon, armor and shield; a ring or wondrous item that needs
+ * attunement or is named as worn), or, for a row with no library link, the
+ * armor data it carries, an attack of its name, an SRD weapon or armor name,
+ * or damage or an AC in its notes. A book, scroll, potion or piece of gear is
+ * not equipped.
+ */
+export function canEquip(row: Pick<FifthEditionInventoryItem, 'name' | 'equippable' | 'armor' | 'acBonus' | 'notes' | 'requiresAttunement' | 'attuned'>, linked?: ItemSummary | null, hasAttack = false): boolean {
+  if (typeof row.equippable === 'boolean') return row.equippable;
+  const kind = linked?.kind;
+  if (kind && EQUIPPABLE.has(kind)) return true;
+  if (kind && MAGIC_KINDS.has(kind)) return !!(row.requiresAttunement || row.attuned || linked?.requiresAttunement || WORN.test(row.name));
+  if (kind && NOT_EQUIPPABLE.has(kind) && !row.armor) return false;
+  const attunes = !!(row.requiresAttunement || row.attuned);
+  return !!(row.armor || row.acBonus || hasAttack || SRD_WEAPON.test(row.name) || SRD_ARMOR.test(row.name)
+    || DAMAGE.test(row.notes ?? '') || ARMOR_CLASS.test(row.notes ?? '') || (attunes && WORN.test(row.name)));
+}
+
+/** UI text has no semicolons: the library writes "1d8 slashing; Versatile (1d10)". */
+export const noSemicolons = (text: string) => text.replace(/\s*;\s*/g, ' · ');
+
+/**
+ * The grey line of a row: a weapon's damage and range ("1d8 piercing · 150/600 ft"), or an armor's AC. The other properties (ammunition,
+ * heavy, two-handed) are for the row's details. Text with neither (an item typed by hand, a plain item) is given back as written.
+ */
+export function shortLine(text: string): string {
+  const damage = DAMAGE.exec(text)?.[0];
+  const range = RANGE.exec(text)?.[1];
+  const ac = ARMOR_CLASS.exec(text)?.[0];
+  if (!damage && !ac) return noSemicolons(text);
+  return [damage ?? ac, damage && range ? `${range} ft` : null].filter(Boolean).join(' · ');
+}
 
 /** "1d8 slashing; Versatile (1d10)", "AC 11 + Dex modifier": what the row says without the library. */
 export function itemSummary(item: ItemSummary): string {
@@ -29,7 +74,7 @@ function itemFields(item: ItemSummary) {
     weight: item.weightLb ?? undefined,
     // The sheet's value is in gold pieces, the library's cost in copper.
     value: item.costCp !== null ? item.costCp / 100 : undefined,
-    equippable: EQUIPPABLE.has(item.kind),
+    equippable: canEquip({ name: item.name, requiresAttunement: item.requiresAttunement, armor: armorOf(item) }, item),
     requiresAttunement: item.requiresAttunement,
     ...(armorOf(item) ? { armor: armorOf(item) } : {}),
     libraryItemId: item.baseItemId ?? item.id,

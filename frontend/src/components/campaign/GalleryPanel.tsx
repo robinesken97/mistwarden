@@ -9,22 +9,21 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Images, Upload, Trash2, Pencil, Loader2, FolderInput, Eye, EyeOff } from 'lucide-react';
+import { Images, Upload, Trash2, Pencil, Loader2, FolderInput, Eye, EyeOff, Ellipsis } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import api from '@/services/api';
 import { apiErrorMessage } from '@/utils/errors';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import Modal from '@/components/ui/Modal';
-import { IconButton, ListRow, SectionHeader } from '@/components/ui';
+import { SectionHeader } from '@/components/ui';
+import { togglePillClass } from '@/components/ui/TogglePill';
+import type { MenuItem } from '@/components/ui/menu';
+import ScenesMenu from './ScenesMenu';
+import { cn } from '@/utils/cn';
 import { AssetScope, AssetType, type GalleryPicture } from '@/types';
 import { UPLOAD_EXTENSIONS } from '@/constants/uploadTypes';
 import { FIRST_LEVEL, pictureAddress } from './map/mapPictureLevel';
-
-const pill = (on: boolean) =>
-  `touch-hit px-u12 py-0.5 text-xs rounded-full border transition-colors ${
-    on ? 'border-brand bg-brand/15 text-brand-ink' : 'border-ink-muted/30 text-ink-secondary hover:bg-ink/5'
-  }`;
 
 const field =
   'px-u8 py-u4 text-sm border border-warm-amber/30 rounded-ui bg-parchment/60 focus:outline-hidden focus:ring-2 focus:ring-warm-amber';
@@ -233,48 +232,54 @@ export default function GalleryPanel() {
           <details key={folder || '(none)'} open className="group">
             {/* The folder's name as written, and its count in a pill of its own. */}
             <SectionHeader as="summary" title={folder || 'No folder'} count={pictures.filter((p) => (p.folder ?? '') === folder).length} />
-            <ul className="mt-u12 mb-5 flex flex-col gap-5">
-              {pictures.filter((p) => (p.folder ?? '') === folder).map((p) => (
-                // Beside the picture and as tall as it: the name row at its top, the pills at its
-                // foot, evenly apart; on a touch screen the pills go under both (ListRow).
-                <ListRow
-                  key={p.id}
-                  thumbnail={thumb(p)}
-                  title={<span title={p.name}>{p.name}</span>}
-                  actions={<>
-                    <IconButton icon={Pencil} onClick={() => rename(p)} label={`Rename ${p.name}`} title="Rename" />
-                    <IconButton icon={FolderInput} onClick={() => refile(p)} label={`Move ${p.name} to another folder`} title="Move to folder" />
-                    <IconButton icon={Trash2} tone="danger" onClick={() => setRemoving(p)} label={`Remove ${p.name}`} title="Remove" />
-                  </>}
-                  // Who sees it now, said plainly; the pills under it are what changes it.
-                  meta={sharedWith(p) === 0 ? (
-                    <span className="inline-flex items-center gap-u4 text-ink-muted"><EyeOff className="w-3.5 h-3.5" aria-hidden="true" />Hidden from players</span>
-                  ) : (
-                    <span className="inline-flex items-center gap-u4 font-medium text-accent-ink"><Eye className="w-3.5 h-3.5" aria-hidden="true" />{p.shownToAll ? 'Shown to everyone' : `Shown to ${sharedWith(p)} ${sharedWith(p) === 1 ? 'player' : 'players'}`}</span>
-                  )}
-                  footer={
-                    // A chip group (decision 04.12.): pills at their own width, left-aligned, the last line ragged;
-                    // wrapped lines start under the first pill, not under the label.
-                    <div className="flex items-start gap-1.5">
-                    {/* py-[3px]: the pill's 2-px padding plus its 1-px border, so the label sits on the first pill line. */}
-                    <span className="shrink-0 py-[3px] text-xs text-ink-muted">Show to</span>
-                    <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={`Who sees ${p.name}`} data-sweep="chips">
-                      <button type="button" aria-pressed={!!p.shownToAll} onClick={() => toggleAll(p)} className={pill(!!p.shownToAll)}>
-                        Everyone
-                      </button>
-                      {players.map((m) => {
-                        const on = !!p.shownToAll || (p.shownTo ?? []).includes(m.userId);
-                        return (
-                          <button key={m.userId} type="button" aria-pressed={on} onClick={() => togglePlayer(p, m.userId)} className={pill(on)}>
-                            {m.user?.displayName ?? 'Player'}
-                          </button>
-                        );
-                      })}
-                    </div>
-                    </div>
-                  }
-                />
-              ))}
+            {/* Library rows: picture | name over its grey line | who sees it (one pill, a fixed slot) | the ⋯ menu (a fixed slot). The same at every width. */}
+            <ul className="mt-u12 mb-5">
+              {pictures.filter((p) => (p.folder ?? '') === folder).map((p) => {
+                const count = sharedWith(p);
+                const label = p.shownToAll ? 'Everyone' : count === 0 ? 'Hidden' : `${count} ${count === 1 ? 'player' : 'players'}`;
+                const names = players.filter((m) => (p.shownTo ?? []).includes(m.userId)).map((m) => m.user?.displayName ?? 'Player');
+                return (
+                  <li key={p.id} className="grid grid-cols-[auto_minmax(0,1fr)_6rem_2.5rem] items-center gap-x-u8 border-t border-ink/8 py-u12 pointer-coarse:grid-cols-[auto_minmax(0,1fr)_6rem_2.75rem]">
+                    {thumb(p)}
+                    <span className="min-w-0">
+                      <span className="block break-words text-sm leading-[1.2] font-semibold text-ink">{p.name}</span>
+                      <span className="mt-1.5 block break-words text-xs leading-[1.3] text-ink-secondary">
+                        {p.shownToAll ? 'All players' : count === 0 ? 'Only you see it' : names.join(', ')}
+                      </span>
+                    </span>
+                    {/* Tapping the pill opens the choice: everyone, or players one by one (each choice leaves the menu open). */}
+                    <ScenesMenu
+                      label={`Who sees ${p.name}, ${label}`}
+                      sheetTitle={`Who sees ${p.name}`}
+                      title="Choose who sees it"
+                      caption="Show to"
+                      items={[
+                        { kind: 'command', id: 'all', label: 'Everyone', icon: p.shownToAll ? Eye : EyeOff, tone: p.shownToAll ? 'brand' : 'plain', keepsOpen: true, run: () => toggleAll(p) },
+                        ...players.map((m): MenuItem => {
+                          const on = !!p.shownToAll || (p.shownTo ?? []).includes(m.userId);
+                          return { kind: 'command', id: m.userId, label: m.user?.displayName ?? 'Player', icon: on ? Eye : EyeOff, tone: on ? 'brand' : 'plain', keepsOpen: true, run: () => togglePlayer(p, m.userId) };
+                        }),
+                      ]}
+                      buttonClassName={cn(togglePillClass(count > 0 || !!p.shownToAll), 'w-full px-u8')}
+                    >
+                      <span className="[text-box:trim-both_cap_alphabetic]">{label}</span>
+                    </ScenesMenu>
+                    <ScenesMenu
+                      label={`More for ${p.name}`}
+                      sheetTitle={p.name}
+                      title="More"
+                      items={[
+                        { kind: 'command', id: 'rename', label: 'Rename', icon: Pencil, run: () => rename(p) },
+                        { kind: 'command', id: 'move', label: 'Move to folder', icon: FolderInput, run: () => refile(p) },
+                        { kind: 'command', id: 'remove', label: 'Remove', icon: Trash2, tone: 'danger', run: () => setRemoving(p) },
+                      ]}
+                      buttonClassName="inline-flex size-10 pointer-coarse:size-11 shrink-0 items-center justify-center justify-self-end rounded-xl border border-transparent text-stone-gray hover:bg-ink/5 hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand aria-expanded:bg-brand/20 aria-expanded:text-brand-ink aria-expanded:border-brand"
+                    >
+                      <Ellipsis className="size-5" aria-hidden="true" />
+                    </ScenesMenu>
+                  </li>
+                );
+              })}
             </ul>
           </details>
         ))}

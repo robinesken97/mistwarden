@@ -343,6 +343,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     followSheet: (stat) => void move((sheet) => followSheet(sheet, stat), 'The change could not be saved.'),
     setPrepared: (index, name, on) => void move((sheet) => setPrepared(sheet, index, name, on), 'The prepared spell could not be saved.'),
     drinkItem: (index, name) => itemUsed(index, name, (sheet) => consumeNamedItem(sheet, index, name), 'drinks'),
+    useUpItem: (index, name) => itemUsed(index, name, (sheet) => consumeNamedItem(sheet, index, name), 'uses'),
     changeCoins: (coin, delta) => void move((sheet) => changeCoins(sheet, coin, delta), 'The coins could not be saved.'),
     toggleCondition: (condition) => void move((sheet) => toggleCondition(sheet, condition), 'The condition could not be saved.'),
     changeExhaustion: (delta) => void move((sheet) => changeExhaustion(sheet, delta), 'The exhaustion could not be saved.'),

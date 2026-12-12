@@ -182,6 +182,9 @@ describe('inventory', () => {
     expect(l.toggleItemStatus).toHaveBeenLastCalledWith(0, 'Dagger', 'equip');
     // The ring is worn and not attuned: two pills, each showing its own state.
     expect(screen.getByRole('button', { name: /^Ring of Warmth: Equipped/ })).toHaveAttribute('aria-pressed', 'true');
+    // Attune waits behind the chevron: the row's one slot holds Equip.
+    expect(screen.queryByRole('button', { name: /^Ring of Warmth: Attune \(/ })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Details of Ring of Warmth' }));
     expect(screen.getByRole('button', { name: /^Ring of Warmth: Attune \(/ })).toHaveAttribute('aria-pressed', 'false');
     await userEvent.click(screen.getByRole('button', { name: /^Ring of Warmth: Attune \(/ }));
     expect(l.toggleItemStatus).toHaveBeenLastCalledWith(1, 'Ring of Warmth', 'attune');
@@ -195,6 +198,7 @@ describe('inventory', () => {
     const onRoll = vi.fn();
     const withDagger = fifthEditionCharacter({ inventory: [{ name: 'Dagger', quantity: 1, equipped: true }], attacks: [{ name: 'Dagger', attackBonus: 5, damageRoll: '1d4+3' }] });
     render(<FifthEditionCharacterView character={withDagger} live={live()} onRoll={onRoll} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Details of Dagger' }));
     await userEvent.click(screen.getByRole('button', { name: 'Attack with Dagger' }));
     expect(onRoll).toHaveBeenCalledWith('1d20+5', 'Dagger Attack');
   });
@@ -220,7 +224,7 @@ describe('conditions and exhaustion', () => {
   it('toggles a condition and steps exhaustion', async () => {
     const l = live();
     render(<FifthEditionCharacterView character={fifthEditionCharacter({ conditions: ['Prone'], exhaustionLevel: 2 })} live={l} />);
-    const section = screen.getByRole('heading', { name: 'Proficiencies & Senses' }).parentElement!;
+    const section = screen.getByRole('heading', { name: /^Proficiencies & Senses/ }).parentElement!;
     await userEvent.click(within(section).getByRole('button', { name: 'Edit' }));
     expect(within(section).getByRole('button', { name: 'Prone' })).toHaveAttribute('aria-pressed', 'true');
     await userEvent.click(within(section).getByRole('button', { name: 'Poisoned' }));

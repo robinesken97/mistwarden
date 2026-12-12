@@ -8,7 +8,7 @@
  * stat block writes them.
  */
 import { describe, it, expect } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { InventoryList } from '../components/InventoryList';
 import { AttacksList } from '../components/AttacksList';
 
@@ -24,8 +24,9 @@ describe('the inventory', () => {
       />
     );
     expect(screen.getByText('0 / 3 attuned').parentElement).toHaveTextContent('0 / 3 attuned · 9 lb');
-    expect(screen.getByText('×2 · 2 lb')).toBeInTheDocument();
-    expect(screen.getByText('×1 · 7 lb')).toBeInTheDocument();
+    expect(screen.getAllByText(/^×/).map((q) => q.textContent)).toEqual(['×1', '×2', '×1']);
+    fireEvent.click(screen.getByRole('button', { name: 'Details of Torch' }));
+    expect(screen.getByText('2 lb')).toBeInTheDocument();
   });
 
   it('says past three attuned items in a warning tone with a hint, and refuses nothing', () => {
@@ -40,14 +41,22 @@ describe('the inventory', () => {
     expect(screen.queryByText('Fine if your GM allows it')).toBeNull();
   });
 
-  it('shows the count and no weight for an item without one, on a grey line under the name at every width', () => {
-    render(<InventoryList inventory={[{ name: 'Rope' }]} />);
-    const count = screen.getByText(/^×1/);
-    expect(count.textContent).toBe('×1');
-    expect(count.textContent).not.toMatch(/lb|—/);
-    // A second line of the name's cell, no column of its own.
-    expect(count.parentElement).toContainElement(screen.getByText('Rope'));
-    expect(count).toHaveClass('block');
+  it('shows the count in a column of its own at every width, and no weight for an item without one', () => {
+    render(<InventoryList inventory={[{ name: 'Rope' }, { name: 'Torch', quantity: 12 }]} />);
+    const counts = [...document.querySelectorAll('[data-item-qty]')];
+    expect(counts.map((c) => c.textContent)).toEqual(['×1', '×12']);
+    expect(counts[0].textContent).not.toMatch(/lb|—/);
+    // A cell of the row's grid, after the name's, with figures that line up.
+    expect(counts[0].parentElement).toContainElement(screen.getByText('Rope'));
+    expect(counts[0]).toHaveClass('tabular-nums', 'lining-nums');
+  });
+
+  it('puts the weapon damage and range on the grey line and the other properties behind the chevron, with no semicolon', () => {
+    render(<InventoryList inventory={[{ name: 'Longbow', quantity: 1, notes: '1d8 piercing; Ammunition (range 150/600), heavy, two-handed' }]} />);
+    expect(screen.getByText('1d8 piercing · 150/600 ft')).toBeInTheDocument();
+    expect(screen.queryByText(/;/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Details of Longbow' }));
+    expect(screen.getByText(/Ammunition \(range 150\/600\), heavy, two-handed/)).toBeInTheDocument();
   });
 
   it('groups the equipped items before the backpack, and marks them', () => {

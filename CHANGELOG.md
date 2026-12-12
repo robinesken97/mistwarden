@@ -4,6 +4,12 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (phone fixes: one layout at every size)
+- Inventory rows have the same columns at every width: symbol, name over a short grey line (a weapon's damage and range, an armor's AC), the quantity in a column of its own, one action slot, the chevron. Equip is offered for what is worn or wielded only (the library kind, armor data, an attack of its name, an SRD weapon or armor name, or a worn magic item), Use for items with charges, Drink or Use for what is used up; a flag on the row (`equippable`) still decides. Attune, Attack and Equip on a charged item moved behind the chevron, with the weight and the other weapon properties.
+- Gallery rows: picture, name over a grey line naming who sees it, one status pill (Hidden, Everyone, 2 players) that opens the choice of players, and one ⋯ menu (Rename, Move to folder, Remove), at every size.
+- The conditions Edit button sits in the header of Proficiencies & Senses.
+- A feature the sheet holds back ("See School of Evocation in the class library.", "See Elf in the character options.") has a link for the name that opens the library's text under it.
+
 ### Added (rules at the table: crits at 0, stored proposals, concentration saves, one-taps)
 - A critical hit on a 5E character at 0 hit points: `character.hp.update` takes `critical: true` with damage (two death save failures, through the campaign's death save mode: auto applies, suggest proposes, manual says what to mark). The sheet's hit point panel and the roster's stepper show a **Crit** pill at 0 hit points, pre-set when the newest damage roll in the log followed a natural 20 attack by the same roller.
 - Death save proposals of the suggest mode are stored (`DeathSaveProposal`, migration `death_save_proposals`), so a restart keeps them, and go to the character's owner and the GM alone (`deathSave.proposals`, asked for on every join); they keep their ten-minute limit.
