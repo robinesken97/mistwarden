@@ -66,6 +66,47 @@ export default function LibraryRow({ symbol, name, source, type, line, expanded,
   );
 }
 
+export interface StaticLibraryRowProps extends Omit<React.LiHTMLAttributes<HTMLLIElement>, 'children'> {
+  symbol: ReactNode;
+  name: string;
+  /** Line 2, grey; one short cell. */
+  line: string;
+  /** The role slot: a RowPill or a Select (class `library-row-pill`). */
+  pill: ReactNode;
+  /** The first and the second icon slot; empty when nobody fills them, so each kind keeps its column. */
+  slot1?: ReactNode;
+  slot2?: ReactNode;
+}
+
+/**
+ * A library row that is not a button: the symbol, the name over line 2 and
+ * controls in fixed slots at the right (index.css, .library-row-static). For
+ * lists whose rows carry actions: the campaign settings' members and invitations.
+ */
+export function StaticLibraryRow({ symbol, name, line, pill, slot1, slot2, className, ...li }: StaticLibraryRowProps) {
+  return (
+    <li className={cn('border-t border-ink/12', className)} {...li}>
+      <div className="library-row library-row-static">
+        <span className="library-row-symbol">{symbol}</span>
+        <span className="library-row-name text-base leading-5 font-bold">{name}</span>
+        <span className={LINE_2}><span>{line}</span></span>
+        {pill}
+        {slot1 && <span className="library-row-slot library-row-slot-1">{slot1}</span>}
+        {slot2 && <span className="library-row-slot library-row-slot-2">{slot2}</span>}
+      </div>
+    </li>
+  );
+}
+
+/** A role or state in the role slot: 28 px, grey, or tinted in the brand colour when `on`; the words centred on their cap height. */
+export function RowPill({ on, children }: { on?: boolean; children: ReactNode }) {
+  return (
+    <span className={cn('library-row-source library-row-pill grid h-7 place-items-center text-xs font-medium', on && 'border-brand/55! bg-brand/15 text-ink!')}>
+      <span className="[text-box:trim-both_cap_alphabetic]">{children}</span>
+    </span>
+  );
+}
+
 /** Where a tab's sort is kept, per device. */
 export const librarySortKey = (tab: string) => `mistwarden.librarySort.${tab}`;
 
