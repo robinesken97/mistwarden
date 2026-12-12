@@ -3070,7 +3070,11 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
                       const kind = e.target.value as NonNullable<typeof item.armor>['kind'] | '';
                       updateField(`inventory.${index}.armor`, kind ? { ...item.armor, kind, base: item.armor?.base ?? ARMOR_BASE_DEFAULT[kind] } : undefined);
                       // The row is worn or carried; nothing else about it changes.
-                      if (kind) updateField(`inventory.${index}.equippable`, true);
+                      if (kind) {
+                        updateField(`inventory.${index}.equippable`, true);
+                        // An armor row has its own magic bonus: a flat AC bonus on top would count twice.
+                        updateField(`inventory.${index}.acBonus`, undefined);
+                      }
                     }}
                     className="w-full px-2 py-1 border border-ink/20 rounded-sm bg-paper focus:outline-hidden focus:ring-2 focus:ring-brand"
                   >
