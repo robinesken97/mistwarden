@@ -27,13 +27,17 @@ interface MoveToFolderDialogProps {
   /** Moves it; resolves with null once done, or with a message to show. */
   onSubmit: (folder: string | null) => Promise<string | null>;
   onClose: () => void;
+  /** The empty choice's name, "No folder" unless the place has a default (Documents: its top-level folder). */
+  noneLabel?: string;
+  /** The hint under the path box, where its default differs. */
+  hint?: string;
 }
 
 const PILL =
   'inline-flex min-h-10 pointer-coarse:min-h-11 max-w-full items-center rounded-full border px-4 text-sm transition-colors ' +
   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand';
 
-export default function MoveToFolderDialog({ itemName, current, folders, onSubmit, onClose }: MoveToFolderDialogProps) {
+export default function MoveToFolderDialog({ itemName, current, folders, onSubmit, onClose, noneLabel = 'No folder', hint }: MoveToFolderDialogProps) {
   const [path, setPath] = useState(current ?? '');
   /** No folder is marked only when picked, never because the box starts empty. */
   const [pickedNone, setPickedNone] = useState(false);
@@ -85,9 +89,9 @@ export default function MoveToFolderDialog({ itemName, current, folders, onSubmi
       <form onSubmit={(e) => { e.preventDefault(); void submit(); }} className="flex flex-col gap-u12">
         <div role="group" aria-label="Folders" className="flex max-h-48 flex-wrap gap-2 overflow-y-auto">
           {folders.map((f) => pill(f, f))}
-          {pill('', 'No folder')}
+          {pill('', noneLabel)}
         </div>
-        <Field label="Folder" hint="Pick one above or type a new one. Use / for a folder inside another, as in Act I/Arc C. Empty means no folder." error={error}>
+        <Field label="Folder" hint={hint ?? 'Pick one above or type a new one. Use / for a folder inside another, as in Act I/Arc C. Empty means no folder.'} error={error}>
           {(props) => (
             <Input {...props} value={path} onChange={(e) => { setPath(e.target.value); setPickedNone(false); }} maxLength={MAX_PATH} placeholder="New folder" autoComplete="off" />
           )}

@@ -62,12 +62,12 @@ const WIDE_TAB_SUBTITLES: Record<WideTab, string | { gm: string; player: string 
   initiative: 'Turn order of the encounter',
   dice: 'Rolls and the roll log',
   chat: 'Messages at the table',
-  // PersonalNotes: private to their writer; the GM may share lore.
-  notes: { gm: 'Your notes, lore and sessions', player: "Your notes and the GM's lore" },
+  // PersonalNotes: private to their writer. What everyone reads, the GM's lore included, is on the Documents tab.
+  notes: 'Your notes and sessions',
   gallery: { gm: 'Pictures to show the table', player: 'Pictures the GM shows you' },
   scenes: 'Maps of this campaign',
   library: "Your campaign's collection",
-  documents: 'Documents shared with the table',
+  documents: { gm: 'Lore, handouts and rules', player: 'What the GM shares with the table' },
   // The time of day for everyone, the session controls the GM's alone, the recaps everyone's.
   session: { gm: 'Time of day, sessions and recaps', player: 'Time of day and session recaps' },
 };

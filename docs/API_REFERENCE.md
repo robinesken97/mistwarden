@@ -510,6 +510,20 @@ saying so; that stops a document shared into one campaign from being passed on
 by a member of it who runs another. An admin may share anything. Sharing the
 same document twice is a no-op, not an error.
 
+The list also gives each document its `folder` (a path, `Handouts` until the
+GM moves it; `POST` files a global document under `Rules`) and `hidden`. A
+hidden document is in the GM's list only. A player's list, its file, the asset
+list and the pictures it names leave it out, so nothing, not even a count,
+tells a player it exists.
+
+### `PATCH /api/campaigns/:campaignId/documents/:assetId`
+
+File a document in a folder (`folder`, `null` for the default), hide it from the
+players or show it again (`hidden`). **Requires GM role.** Either field alone
+is an edit. The document must belong to the campaign, shared into it or its
+own, or the answer is `404`; a campaign's own document gets a link row to hold
+the folder and the flag.
+
 ### `DELETE /api/campaigns/:campaignId/documents/:assetId`
 
 Stop sharing a document with the campaign. **Requires GM role.** The document
