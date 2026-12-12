@@ -24,16 +24,19 @@ const ARMOR_CLASS = /\bAC\s+\d+(?:\s*\+\s*(?:Dex|Dexterity)\s+modifier(?:\s*\(ma
 const RANGE = /\brange\s+(\d+(?:\/\d+)?)/i;
 
 /**
- * Whether the row offers Equip. A flag the sheet carries (`equippable`, set by
- * hand or by a library pick) is the player's and wins. Else: the library's
- * kind (weapon, armor and shield; a ring or wondrous item that needs
+ * Whether the row offers Equip. A row already equipped always does. A row
+ * with no library link keeps the `equippable` flag it carries (a template's or
+ * the editor's). Else: the library's kind (weapon, armor and shield; a ring or wondrous item that needs
  * attunement or is named as worn), or, for a row with no library link, the
  * armor data it carries, an attack of its name, an SRD weapon or armor name,
  * or damage or an AC in its notes. A book, scroll, potion or piece of gear is
  * not equipped.
  */
 export function canEquip(row: Pick<FifthEditionInventoryItem, 'name' | 'equippable' | 'armor' | 'acBonus' | 'notes' | 'requiresAttunement' | 'attuned'>, linked?: ItemSummary | null, hasAttack = false): boolean {
-  if (typeof row.equippable === 'boolean') return row.equippable;
+  // Worn or wielded now: it can always be taken off. The flag of a row linked to the library was written by the pick (or the server's give) from
+  // the kind alone, so it is read again from the kind; the flag of a row with no link (a template's, the editor's) is kept.
+  if (row.equipped) return true;
+  if (!linked && typeof row.equippable === 'boolean') return row.equippable;
   const kind = linked?.kind;
   if (kind && EQUIPPABLE.has(kind)) return true;
   if (kind && MAGIC_KINDS.has(kind)) return !!(row.requiresAttunement || row.attuned || linked?.requiresAttunement || WORN.test(row.name));

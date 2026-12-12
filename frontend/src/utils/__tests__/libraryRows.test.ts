@@ -127,9 +127,13 @@ describe('canEquip: only what is worn or wielded offers Equip', () => {
     expect(canEquip(row('Odd thing', { notes: 'AC 12 + Dex modifier' }))).toBe(true);
     expect(canEquip(row('Odd thing', { armor: { kind: 'light', base: 11 } }))).toBe(true);
   });
-  it('lets a flag on the row decide', () => {
+  it('keeps the flag of a row with no link, reads the kind again for a linked one, and never traps an equipped row', () => {
     expect(canEquip(row('Longbow', { equippable: false }))).toBe(false);
     expect(canEquip(row('Book', { equippable: true }))).toBe(true);
+    // written by the library pick or the server's give from the kind alone, so it goes by the kind now
+    expect(canEquip(row('Book', { equippable: true }), item({ kind: 'gear' }))).toBe(false);
+    expect(canEquip(row('Cloak of Moths', { equippable: false, requiresAttunement: true }), item({ kind: 'wondrous', requiresAttunement: true }))).toBe(true);
+    expect(canEquip(row('Clothes, common', { equipped: true }), item({ kind: 'gear' }))).toBe(true);
   });
 });
 
