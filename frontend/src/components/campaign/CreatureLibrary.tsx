@@ -125,14 +125,17 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
   const [sort, nextSort] = useLibrarySort('creatures');
   /** Every import's source this campaign may list, for the source filter (the list's own pages may not hold them all). */
   const [importedSources, setImportedSources] = useState<string[]>([]);
-  // Every CR, so the next page or a search leaves line 2's columns where they are; none for a system without ratings.
-  const rowsRef = useLibraryColumns<HTMLDivElement>({ line2: [creatureModel(campaignSystem) === 'printed' ? [] : CR_WORDS] });
 
   // ── Data state ──
   const [creatures, setCreatures] = useState<CreatureTemplate[]>([]);
   const [total, setTotal] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Every CR, so the next page or a search leaves line 2's columns where they are; none for a system without ratings. The source pills' slot is as wide as the widest tag of the loaded creatures and the imports.
+  const rowsRef = useLibraryColumns<HTMLDivElement>({
+    line2: [creatureModel(campaignSystem) === 'printed' ? [] : CR_WORDS],
+    sources: [...new Set([...creatures.map(creatureSource), ...importedSources.map((source) => creatureSource({ source, campaignId: null }))].filter((src) => !src.own).map((src) => src.label))],
+  });
   const [offset, setOffset] = useState(0);
   const LIMIT = 30;
 

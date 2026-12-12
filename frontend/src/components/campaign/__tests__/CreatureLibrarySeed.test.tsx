@@ -70,7 +70,7 @@ describe('the SRD import in an empty library', () => {
     expect(await screen.findByText('api.open5e.com did not answer within 15 seconds.')).toBeInTheDocument();
 
     const loadsBefore = api.listCreatures.mock.calls.length;
-    await userEvent.type(screen.getByPlaceholderText('Search creatures...'), 'gob');
+    await userEvent.type(screen.getByPlaceholderText('Search creatures'), 'gob');
     await waitFor(() => expect(api.listCreatures.mock.calls.length).toBeGreaterThan(loadsBefore), { timeout: 2000 });
     expect(screen.getByText('api.open5e.com did not answer within 15 seconds.')).toBeInTheDocument();
   });
@@ -94,7 +94,7 @@ describe('loading the library', () => {
     await waitForDialogFocus();
     await waitFor(() => expect(api.listCreatures).toHaveBeenCalledTimes(1));
 
-    await userEvent.type(screen.getByPlaceholderText('Search creatures...'), 'gob');
+    await userEvent.type(screen.getByPlaceholderText('Search creatures'), 'gob');
     await waitFor(() => expect(api.listCreatures).toHaveBeenLastCalledWith('campaign-1', expect.objectContaining({ search: 'gob' })), { timeout: 2000 });
   });
 });

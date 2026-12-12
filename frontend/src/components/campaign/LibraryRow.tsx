@@ -8,16 +8,18 @@
 // centred on the name and line 2. The campaign's own entries have no source
 // pill (a screen reader still hears "Campaign"); on Creatures and Tokens
 // their name and line 2 then run on to the right edge, on Spells and Items
-// the column stays so the type pills line up. Line 2: the bold value, then
-// the facts, each column as wide as the widest value the tab may show
-// (useLibraryColumns), the rest of the line for what is left. Nothing is cut
-// off. Layout: index.css, .library-row. Content per tab:
-// utils/libraryRowContent.ts.
+// the column stays so the type pills line up. Line 2: grey, regular weight,
+// the value then the facts, each column as wide as the widest value the tab
+// may show (useLibraryColumns), the rest of the line for what is left, a
+// hairline in front of a column only where a value stands to its left
+// (separators). Layout: index.css, .library-row. Content per tab:
+// utils/libraryRowContent.ts and utils/libraryRowMeta.ts.
 // ============================================
 
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { ArrowDown01, ArrowDown10, ArrowDownAZ } from 'lucide-react';
 import { importedSourceOptions, LIBRARY_SORTS, type LibrarySort, type RowLine, type RowSource, type RowType } from '@/utils/libraryRowContent';
+import { separators } from '@/utils/libraryRowMeta';
 import IconButton from '@/components/ui/IconButton';
 import { Select, type SelectProps } from '@/components/ui/Input';
 import { LIBRARY_SQUARE } from './LibraryScroll';
@@ -26,10 +28,10 @@ import { cn } from '@/utils/cn';
 
 /** The most cells a line 2 has (index.css sets a flex for each), and the gap between them in px. */
 const MAX_CELLS = 5;
-const CELL_GAP = 14;
-const LINE_2 = 'library-row-l2 text-[12.5px] leading-[18px]';
+const CELL_GAP = 16;
+const LINE_2 = 'library-row-l2 text-[13px] leading-[18px]';
 const TYPE_PILL = 'library-row-type text-[10.5px] leading-4 font-semibold tracking-[.02em]';
-const SOURCE_PILL = 'library-row-source text-xs leading-[18px]';
+const SOURCE_PILL = 'library-row-source text-xs leading-[26px]';
 
 export interface LibraryRowProps {
   symbol: ReactNode;
@@ -46,16 +48,17 @@ export interface LibraryRowProps {
 }
 
 export default function LibraryRow({ symbol, name, source, type, line, expanded, onToggle, children, className }: LibraryRowProps) {
+  const cells = [line.value, ...line.facts];
+  const lines = separators(cells);
   return (
     <li className={cn('border-t border-ink/12 first:border-t-0', className)}>
       <button type="button" aria-expanded={expanded} onClick={onToggle} className={cn('library-row', source.own && 'library-row-own')}>
         <span className="library-row-symbol">{symbol}</span>
-        <span className="library-row-name text-sm leading-5 font-semibold">{name}</span>
+        <span className="library-row-name text-base leading-5 font-bold">{name}</span>
         {type && <span className={TYPE_PILL} style={{ '--type': type.color } as CSSProperties}>{type.label}</span>}
         {source.own ? <span className="sr-only">{source.label}</span> : <span className={SOURCE_PILL}>{source.label}</span>}
         <span className={LINE_2}>
-          <b>{line.value}</b>
-          {line.facts.map((fact, i) => <span key={i}>{fact}</span>)}
+          {cells.map((cell, i) => <span key={i} data-sep={lines[i] || undefined}>{cell}</span>)}
         </span>
       </button>
       {children}
@@ -167,9 +170,9 @@ export function useLibraryColumns<T extends HTMLElement>(columns: LibraryColumns
     const widest = (className: string, values: string[], cell?: number) => Math.max(0, ...values.map((value) => {
       const box = probe.appendChild(document.createElement('span'));
       box.className = className;
-      // A line 2 with the value in its own cell, so the cell's own rules (bold, right-aligned) apply.
-      const text = cell === undefined ? box : box.appendChild(document.createElement(cell === 0 ? 'b' : 'span'));
-      if (cell) box.prepend(...Array.from({ length: cell - 1 }, () => document.createElement('span')), document.createElement('b'));
+      // A line 2 with the value in its own cell, at its place (the cell's own rules, e.g. an item's price in figures of one width, apply).
+      const text = cell === undefined ? box : box.appendChild(document.createElement('span'));
+      if (cell) box.prepend(...Array.from({ length: cell }, () => document.createElement('span')));
       text.textContent = value;
       return Math.ceil(text.getBoundingClientRect().width);
     }));
@@ -177,7 +180,7 @@ export function useLibraryColumns<T extends HTMLElement>(columns: LibraryColumns
     const type = widest(TYPE_PILL, columns.types ?? []);
     const source = widest(SOURCE_PILL, columns.sources ?? []);
     probe.remove();
-    // Each cell's flex: the measured ones fixed (a cell after the first carries its 14 px gap as padding, for the hairline), the one after them
+    // Each cell's flex: the measured ones fixed (a cell after the first carries its 16 px gap as padding, for the hairline), the one after them
     // the rest, at least 6em. Cells that do not fit wrap to a clipped second line, so trailing columns drop whole (index.css, .library-row-l2).
     for (let i = 0; i <= MAX_CELLS; i++) {
       const flex = i < line2.length ? `0 0 ${line2[i] + (i > 0 ? CELL_GAP : 0)}px` : i === line2.length ? '1 1 6em' : null;
