@@ -41,6 +41,7 @@ vi.mock('@/contexts/WebSocketContext', async () => {
   };
 });
 vi.mock('@/hooks/useInitiativeSync', () => ({ useInitiativeSync: () => undefined }));
+vi.mock('@/hooks/useEffectsSync', () => ({ useEffectsSync: () => undefined }));
 vi.mock('@/hooks/useOnRejoin', () => ({ useOnRejoin: () => undefined }));
 vi.mock('@/hooks/useAccessRevoked', () => ({ useAccessRevoked: () => undefined }));
 vi.mock('@/hooks/queries', async (importOriginal) => ({

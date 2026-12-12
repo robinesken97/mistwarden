@@ -40,6 +40,7 @@ import { withConcentrationSave, withoutConcentration, type PendingConcentrationS
 import { fifthEditionSaveBreakdown, formatModifier } from '../../utils/rules/fifthEdition';
 import { grantDie, grantRefusal } from '../../utils/featureSpend';
 import { ackFrom, refuseRequest } from '../ack';
+import { endConcentration, resendEffects } from '../../services/effects';
 
 /** The largest change of hit points one event may make, either way. */
 const MAX_HP_DELTA = 100_000;
@@ -266,6 +267,42 @@ async function applyDeathSave(
     await tx.character.update({ where: { id: characterId }, data: { data: toJson({ ...sheet, hp: { ...sheet.hp, current }, deathSaves: deathSave.proposed }) } });
     return { hp: { current, max, temp }, deathSave, step };
   });
+}
+
+/**
+ * A character's hit points changed by `delta` with no one acting at the table
+ * (a turn hook of an effect, services/effectClock.ts): the same change as
+ * `character.hp.update` makes, under the row's lock, with the death save rules
+ * the campaign's `deathSaves` mode gives, a concentration save owed for damage,
+ * and the same sends. False when the character has no hit points to change.
+ */
+export async function changeCharacterHitPoints(io: Server, campaignId: string, characterId: string, delta: number): Promise<boolean> {
+  const character = await prisma.character.findFirst({ where: { id: characterId, campaignId } });
+  if (!character) return false;
+  const mode = character.gameSystem === 'FIFTH_EDITION' ? await campaignDeathSavesMode(campaignId) : 'manual';
+  const outcome = await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${characterId} FOR UPDATE`;
+    const fresh = await tx.character.findUnique({ where: { id: characterId }, select: { data: true } });
+    if (!fresh) return null;
+    const read = sheetAsRead(character.gameSystem, fresh.data);
+    const applied = applyHpDelta(character.gameSystem, read, delta, mode);
+    if ('error' in applied) return null;
+    const data = character.gameSystem === 'FIFTH_EDITION' ? withConcentrationSave(read, applied.data) : applied.data;
+    const updated = await tx.character.update({ where: { id: characterId }, data: { data: toJson(data) } });
+    return { ...applied, updated, owesSave: data !== applied.data };
+  });
+  if (!outcome) return false;
+  io.to(campaignId).emit('character.hp.updated', {
+    characterId,
+    hp: outcome.hp,
+    ...(outcome.deathSave && { deathSaves: outcome.data.deathSaves, deathSave: { ...outcome.deathSave, mode } }),
+  });
+  if (outcome.deathSave && mode === 'suggest' && !outcome.deathSave.applied) {
+    await propose(campaignId, characterId, { kind: 'hp', reason: outcome.deathSave.reason as 'damage' | 'critical' | 'healed' }, outcome.deathSave);
+    await sendProposals(io, campaignId, characterId);
+  }
+  if (outcome.owesSave) await emitCharacterUpdated(campaignId, outcome.updated, { characterId, tokensChanged: false });
+  return true;
 }
 
 /** The campaign's `deathSaves` automation mode. */
@@ -861,13 +898,17 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       const total = rolled.roll.result;
       const passed = total >= taken.save.dc;
       const ends = !passed && await campaignConcentrationMode(socket.campaignId) === 'auto';
+      let effectsEnded = 0;
       const updated = await prisma.$transaction(async (tx) => {
         await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${characterId} FOR UPDATE`;
         const fresh = await tx.character.findUniqueOrThrow({ where: { id: characterId } });
         // Ended only while it still holds the spell the save was for.
         if (!ends || (fresh.data as ConcentrationSheet)?.concentration?.spell !== taken.spell) return fresh;
+        // The effects the concentration held, on every character and token, go in the same transaction.
+        effectsEnded = await endConcentration(socket.campaignId!, characterId, tx);
         return tx.character.update({ where: { id: characterId }, data: { data: toJson(withoutConcentration(fresh.data)) } });
       });
+      if (effectsEnded > 0) await resendEffects(socket.campaignId, io);
       await emitCharacterUpdated(socket.campaignId, updated, { characterId, userId: socket.userId, tokensChanged: false });
       const result = { characterId, spell: taken.spell, dc: taken.save.dc, damage: taken.save.damage, total, passed, ended: ends };
       for (const s of stillInCampaign(await campaignSockets(io, socket.campaignId), socket.campaignId)) {

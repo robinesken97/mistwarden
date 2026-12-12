@@ -15,7 +15,8 @@ import type { ReactNode } from 'react';
 import { ScrollText, X } from 'lucide-react';
 import type { Position, Token } from '@/types';
 import type { CharacterHpInfo } from '@/utils/characterHp';
-import { useTokenInitiative, useCharacterIcons } from '@/stores/gameStore';
+import { useTokenInitiative, useCharacterIcons, useEffectsOfToken } from '@/stores/gameStore';
+import { effectMeta } from '@/utils/effectView';
 import TokenSymbol from './TokenSymbol';
 import { tokenIcon } from './map/tokenSymbols';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
@@ -68,6 +69,13 @@ interface TokenDetailsCardProps {
   onStatBlock?: () => void;
   statBlockLabel?: string;
   statBlockIconOnly?: boolean;
+  /**
+   * What the buttons of the effects list do (the card that stays open only):
+   * end or decline an effect, and the GM's accept of a proposal. Without them
+   * the list has no buttons.
+   */
+  onEndEffect?: (id: string) => void;
+  onAcceptEffect?: (id: string) => void;
 }
 
 /** The card's box in the compact layout's dock. */
@@ -85,7 +93,47 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove, onClose, docked = false, above, onStatBlock, statBlockLabel = 'Stat block', statBlockIconOnly = false }: TokenDetailsCardProps) {
+/** The most effects the card lists; the rest are counted in a line under them. */
+const EFFECTS_SHOWN = 6;
+/** A label set on its cap height, as the sheet's buttons are. */
+const CAP = '[text-box:trim-both_cap_alphabetic]';
+const EFFECT_BUTTON = 'pointer-events-auto inline-flex h-8.5 pointer-coarse:h-11 w-full items-center justify-center rounded-ui border border-ink/20 bg-ink/[.03] px-1 text-[13.5px] pointer-coarse:text-base font-medium text-ink hover:bg-ink/10 focus-visible:outline-2 focus-visible:outline-brand';
+
+/**
+ * The effects on what the token stands for (the table's ActiveEffect rows):
+ * the name over its grey line (rounds left, source), and, in the card that
+ * stays open, an End where this viewer may end it and an Accept where a
+ * player's proposal waits for the GM. A name is never cut off.
+ */
+function TokenEffects({ token, onEnd, onAccept }: { token: Token; onEnd?: (id: string) => void; onAccept?: (id: string) => void }) {
+  const effects = useEffectsOfToken(token);
+  if (effects.length === 0) return null;
+  const shown = effects.slice(0, EFFECTS_SHOWN);
+  const accept = !!onAccept && shown.some((v) => v.canAccept);
+  const end = !!onEnd && shown.some((v) => v.canEnd);
+  const columns = accept ? 'grid-cols-[minmax(0,1fr)_4.5rem_4rem]' : end ? 'grid-cols-[minmax(0,1fr)_4rem]' : 'grid-cols-1';
+  return (
+    <ul aria-label="Effects" className="mt-1.5 w-full">
+      {shown.map((view) => (
+        <li key={view.id} className={`grid min-h-11 items-center gap-x-2 border-t border-ink/10 py-1 first:border-t-0 ${columns}`}>
+          <span className="min-w-0">
+            <span className="block text-sm leading-tight font-semibold text-brand-ink wrap-break-word">{view.effect.name}</span>
+            <span className="mt-1 block text-xs leading-tight text-ink-muted wrap-break-word">{effectMeta(view)}</span>
+          </span>
+          {accept && (view.canAccept
+            ? <button type="button" className={EFFECT_BUTTON} aria-label={`Accept ${view.effect.name}`} onClick={() => onAccept?.(view.id)}><span className={CAP}>Accept</span></button>
+            : <span />)}
+          {end && (view.canEnd
+            ? <button type="button" className={EFFECT_BUTTON} aria-label={`${view.pending ? 'Decline' : 'End'} ${view.effect.name}`} onClick={() => onEnd?.(view.id)}><span className={CAP}>End</span></button>
+            : <span />)}
+        </li>
+      ))}
+      {effects.length > shown.length && <li className="pt-1 text-xs text-ink-muted">and {effects.length - shown.length} more</li>}
+    </ul>
+  );
+}
+
+export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove, onClose, docked = false, above, onStatBlock, statBlockLabel = 'Stat block', statBlockIconOnly = false, onEndEffect, onAcceptEffect }: TokenDetailsCardProps) {
   // `undefined` means "not in the turn order": the row is left out rather
   // than shown blank. `null` means it is, but nothing has rolled.
   const initiative = useTokenInitiative(token.id);
@@ -152,6 +200,7 @@ export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove,
               ))}
             </div>
           )}
+          <TokenEffects token={token} onEnd={onClose ? onEndEffect : undefined} onAccept={onClose ? onAcceptEffect : undefined} />
         </div>
         {onStatBlock && (
           <button
@@ -234,6 +283,8 @@ export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove,
                 </Row>
               )}
             </div>
+
+            <TokenEffects token={token} onEnd={onClose ? onEndEffect : undefined} onAccept={onClose ? onAcceptEffect : undefined} />
 
             {!mayMove && (
               <div className="mt-1.5 text-xs text-warm-gray italic">

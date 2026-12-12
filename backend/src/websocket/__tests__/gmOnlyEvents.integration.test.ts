@@ -40,6 +40,8 @@ const tokenA = randomUUID();
 const tokenB = randomUUID();
 /** On the map and not in the fight, so the GM can add it. */
 const tokenC = randomUUID();
+/** A player's proposed effect waiting for the GM, made fresh before each test (the GM's accept uses it up). */
+let pendingEffectId = '';
 const wall = { id: wallId, x1: 100, y1: 100, x2: 200, y2: 100, type: 'wall' };
 const light = { id: lightId, x: 300, y: 300, brightRadius: 2, dimRadius: 4, color: '#ffcc66', enabled: true };
 const token = (id: string) => ({ id, name: id, x: 1, y: 1, size: 1, imageUrl: '', type: 'npc', visible: true });
@@ -62,6 +64,7 @@ const PAYLOADS: Record<string, () => unknown> = {
   'atmosphere.effect.set': () => ({ effect: 'rain' }),
   'dice.clearHistory': () => undefined,
   'drawing:clear': () => ({ mapId, layer: 'MARKUP' }),
+  'effect.accept': () => ({ id: pendingEffectId }),
   'exploration:reset': () => ({ mapId }),
   'fog:operation': () => ({ mapId, operation: { op: 'reveal_all' } }),
   'initiative.add': () => ({ tokenId: tokenC, mapId }),
@@ -79,6 +82,7 @@ const PAYLOADS: Record<string, () => unknown> = {
   'spirit_layer.style_change': () => ({ style: 'ethereal' }),
   'spirit_layer.toggle': () => ({ visible: true }),
   'spirit_layer.token.toggle': () => ({ mapId, tokenId: tokenA, visible: false }),
+  'time.pass': () => ({ minutes: 1 }),
   'vibe.update': () => ({ period: 'night' }),
   'wall:add': () => ({ mapId, segment: { ...wall, id: randomUUID(), x2: 250 } }),
   'wall:remove': () => ({ mapId, segmentId: wallId }),
@@ -95,6 +99,7 @@ const REACHES_TABLE_AS: Record<string, string> = {
   'atmosphere.effect.set': 'atmosphere.effect.updated',
   'dice.clearHistory': 'dice.historyCleared',
   'drawing:clear': 'drawings:cleared',
+  'effect.accept': 'effects.state',
   'exploration:reset': 'exploration:state',
   'fog:operation': 'fog:cells',
   'initiative.add': 'initiative.state',
@@ -112,6 +117,7 @@ const REACHES_TABLE_AS: Record<string, string> = {
   'spirit_layer.style_change': 'spirit_layer.style_changed',
   'spirit_layer.toggle': 'spirit_layer.toggled',
   'spirit_layer.token.toggle': 'map.changed',
+  'time.pass': 'effects.state',
   'vibe.update': 'vibe.updated',
   'wall:add': 'wall:added',
   'wall:remove': 'wall:removed',
@@ -177,6 +183,10 @@ beforeEach(async () => {
   // One drawing for everyone, which only the GM may clear.
   await prisma.mapDrawing.deleteMany({ where: { mapId } });
   await prisma.mapDrawing.create({ data: { mapId, authorId: null, kind: 'line', color: '#1a1a1a', width: 2, points: [[0, 0], [50, 50]] } });
+  await prisma.activeEffect.deleteMany({ where: { campaignId } });
+  pendingEffectId = (await prisma.activeEffect.create({
+    data: { campaignId, targetTokenId: tokenA, pending: true, effect: { name: 'Bane', source: { kind: 'spell', name: 'Bane' }, modifiers: [] } },
+  })).id;
   clearState(campaignId);
   setState(campaignId, { active: true, round: 1, currentTokenId: tokenA, combatants: [entry(tokenA, 15), entry(tokenB, 10)] });
 });

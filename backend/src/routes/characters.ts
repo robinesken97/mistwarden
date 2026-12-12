@@ -22,6 +22,7 @@ import {
 } from '../validators/game-systems';
 import { inspirationCount } from '../validators/game-systems/fifthEdition.schema';
 import { CreateCharacterSchema, UpdateCharacterSchema } from '../validators/characters';
+import { afterLifecycle, endConcentration, endEffectsOfCharacter } from '../services/effects';
 import { dropLinksOnMove, dropUnknownLinks, refuseUnknownLinks, withoutHiddenLinks } from '../services/itemLinks';
 import { TOKEN_IMAGE_NOT_A_TOKEN_PICTURE_MESSAGE, TokenSightRadiusSchema } from '../validators/tokens';
 import { broadcastToCampaign, emitCharacterUpdated, getSocketInstance } from '../websocket/utils';
@@ -930,6 +931,14 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       });
     }
 
+    // A concentration the sheet no longer holds ends every effect it held, on every character and token (services/effects.ts).
+    if (sheetSystem === 'FIFTH_EDITION' && data !== undefined && updatedCharacter.campaignId) {
+      const concentrating = (sheet: unknown) => !!(sheet as { concentration?: unknown } | null)?.concentration;
+      if (concentrating(character.data) && !concentrating(sheetData)) {
+        await afterLifecycle(updatedCharacter.campaignId, 'concentration ended', await endConcentration(updatedCharacter.campaignId, id));
+      }
+    }
+
     // A map token stores its own COPY of the character's image, taken when it
     // was placed — there is no Token table, tokens live as JSON on the map. So
     // changing the sheet's token image left every placed token showing the old
@@ -1406,10 +1415,12 @@ router.post('/:id/assign', authenticated, async (req: AuthenticatedRequest, res:
     if (unassigning) {
       // Out of the campaign the character is in as it stands under its lock,
       // and off the owner's list there, whoever asked.
-      const { updatedCharacter, leftCampaignId } = await prisma.$transaction(async (tx) => {
+      const { updatedCharacter, leftCampaignId, effectsEnded } = await prisma.$transaction(async (tx) => {
         const held = await holdCharacter(tx, id);
         const leftCampaignId = held?.campaignId ?? null;
         if (leftCampaignId) await removeFromMemberCharacters(tx, ownerId, leftCampaignId, id);
+        // What was on it, and what it cast, belongs to the campaign it leaves.
+        const effectsEnded = leftCampaignId ? await endEffectsOfCharacter(id, leftCampaignId, tx) : 0;
         const updatedCharacter = await tx.character.update({
           where: { id },
           data: { campaignId: null, levelUpApproved: false },
@@ -1423,10 +1434,11 @@ router.post('/:id/assign', authenticated, async (req: AuthenticatedRequest, res:
             },
           },
         });
-        return { updatedCharacter, leftCampaignId };
+        return { updatedCharacter, leftCampaignId, effectsEnded };
       });
 
       if (leftCampaignId) announceCharacter(leftCampaignId, 'character.unassigned', id, ownerId);
+      if (leftCampaignId) await afterLifecycle(leftCampaignId, 'character unassigned', effectsEnded);
 
       return res.status(200).json({
         message: 'Character unassigned from campaign successfully',
@@ -1485,10 +1497,11 @@ router.post('/:id/assign', authenticated, async (req: AuthenticatedRequest, res:
     // from another campaign, or from none, it leaves the GM's Notes
     // behind: they are the last GM's, and the owner may be this
     // campaign's GM.
-    const { updatedCharacter, fromCampaignId } = await prisma.$transaction(async (tx) => {
+    const { updatedCharacter, fromCampaignId, effectsEnded } = await prisma.$transaction(async (tx) => {
       const held = await holdCharacter(tx, id);
       const fromCampaignId = held?.campaignId ?? null;
       if (fromCampaignId && fromCampaignId !== campaignId) await removeFromMemberCharacters(tx, userId, fromCampaignId, id);
+      const effectsEnded = fromCampaignId && fromCampaignId !== campaignId ? await endEffectsOfCharacter(id, fromCampaignId, tx) : 0;
       await addToMemberCharacters(tx, userId, campaignId, id);
       if (fromCampaignId !== campaignId) {
         await clearGmNotes(tx, id);
@@ -1507,11 +1520,12 @@ router.post('/:id/assign', authenticated, async (req: AuthenticatedRequest, res:
           },
         },
       });
-      return { updatedCharacter, fromCampaignId };
+      return { updatedCharacter, fromCampaignId, effectsEnded };
     });
 
     // Both campaigns' open pages follow: the one it left, and the one it joined.
     if (fromCampaignId && fromCampaignId !== campaignId) announceCharacter(fromCampaignId, 'character.unassigned', id, userId);
+    if (fromCampaignId && fromCampaignId !== campaignId) await afterLifecycle(fromCampaignId, 'character moved', effectsEnded);
     announceCharacter(campaignId, 'character.assigned', id, userId);
     // Mistwarden, 2026-12-05: tokens of it already on the campaign's maps
     // and its sheet now share their conditions (utils/sheetConditions.ts).
