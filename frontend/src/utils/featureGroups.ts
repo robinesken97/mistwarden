@@ -3,14 +3,16 @@
  * The 5E sheet's features grouped by where they came from, for display only:
  * nothing is stored. A feature's origin is the one it was written with
  * (`origin`, the effects mapping) or else the library row a held-back text
- * points at ("See Wizard in the class library."). A feature with neither
- * (typed by hand, or an SRD text copied into the sheet) is in "Other". Feats
+ * points at ("See Wizard in the class library."), else the owner its SRD
+ * mapping names where the sheet has that class, subclass, species or
+ * background. A feature with none of these (typed by hand, or an SRD text
+ * without a mapping) is in "Other". Feats
  * are one group, "Feats", before it: a feat is its own origin, so a header per
  * feat would only repeat its name.
  */
 
 import type { FeatureEntry } from './featureEntries';
-import type { FeatureKind } from './rules/effects/srdFeatures';
+import { SRD_FEATURES, baseFeatureName, mappingKeyParts, type FeatureKind } from './rules/effects/srdFeatures';
 import { parseFeaturePointer } from './levelUp';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 
@@ -37,6 +39,33 @@ const STORED: Partial<Record<FeatureKind, { kind: OriginKind; library: Library }
   species: { kind: 'Species', library: 'character options' }, background: { kind: 'Background', library: 'character options' },
 };
 
+const slug = (s: string | undefined) => (s ?? '').trim().toLowerCase().replace(/\s+/g, '-');
+
+/**
+ * A mapped SRD feature's origin from the sheet alone: the owner of the one SRD_FEATURES key of its name that the sheet has
+ * (a "*" class owner counts for a sheet with a single class). Two owners, or none, leave it in "Other".
+ * shortcut: only the mapped features, as the library is not read here; the others take the origin the level-up, builder or re-sync writes.
+ */
+function srdOrigin(name: string, data: FifthEditionCharacterData): { kind: OriginKind; name: string; library: Library } | null {
+  const base = baseFeatureName(name.replace(/^fighting style:\s*/i, ''));
+  const classes = (data.classes ?? []).length ? data.classes! : data.class ? [{ name: data.class, subclass: undefined }] : [];
+  const found = new Map<string, { kind: OriginKind; name: string; library: Library }>();
+  for (const key of Object.keys(SRD_FEATURES)) {
+    const { kind, owner, name: mapped } = mappingKeyParts(key);
+    if (mapped !== base) continue;
+    const add = (k: OriginKind, n: string, library: Library) => found.set(`${k}:${slug(n)}`, { kind: k, name: n, library });
+    if (kind === 'class') {
+      const cls = owner === '*' ? (classes.length === 1 ? classes[0] : undefined) : classes.find((c) => slug(c.name) === owner);
+      if (cls) add('Class', cls.name, 'class library');
+    } else if (kind === 'subclass') {
+      const cls = classes.find((c) => slug(c.subclass) === owner);
+      if (cls?.subclass) add('Subclass', cls.subclass, 'class library');
+    } else if (kind === 'species' && data.race && slug(data.race).includes(owner)) add('Species', data.race, 'character options');
+    else if (kind === 'background' && slug(data.background) === owner) add('Background', data.background!, 'character options');
+  }
+  return found.size === 1 ? [...found.values()][0] : null;
+}
+
 /** The origin of one feature, or null for none. */
 function originOf(feature: FeatureEntry, data: FifthEditionCharacterData): { kind: OriginKind; name: string; library?: Library } | null {
   const stored = feature.origin;
@@ -44,7 +73,7 @@ function originOf(feature: FeatureEntry, data: FifthEditionCharacterData): { kin
   const hit = stored && STORED[stored.kind];
   if (stored && hit) return { ...hit, name: stored.owner };
   const pointer = parseFeaturePointer(feature.description);
-  if (!pointer) return null;
+  if (!pointer) return srdOrigin(feature.name, data);
   if (pointer.library === 'class library') {
     return { kind: (data.classes ?? []).some((c) => same(c.name, pointer.owner)) || same(data.class, pointer.owner) ? 'Class' : 'Subclass', name: pointer.owner, library: pointer.library };
   }

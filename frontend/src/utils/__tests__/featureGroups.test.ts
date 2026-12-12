@@ -64,4 +64,19 @@ describe('groupFeatures', () => {
     expect(names(groupFeatures(sheet(), [{ name: 'Darkvision', description: 'You see in the dark.' }, { name: 'Keen Senses' }]))).toEqual([['Other', 'Other', undefined, ['Darkvision', 'Keen Senses']]]);
     expect(groupFeatures(sheet(), [])).toEqual([]);
   });
+
+  it('places a mapped SRD feature with no origin under the sheet\'s own owner, and leaves an ambiguous or foreign one in Other', () => {
+    const rage = { name: 'Rage', description: 'Copied text.' };
+    const lucky = { name: 'Lucky (Halfling)', description: 'Copied text.' };
+    const extra = { name: 'Great Weapon Fighting', description: 'Copied text.' };
+    // Rage is the Barbarian's: no Barbarian on the sheet, no group.
+    expect(names(groupFeatures(sheet(), [rage]))).toEqual([['Other', 'Other', undefined, ['Rage']]]);
+    const barb = sheet({ class: 'Barbarian', race: 'Lightfoot Halfling', classes: [{ name: 'Barbarian', level: 3 }] });
+    expect(names(groupFeatures(barb, [rage, lucky, extra]))).toEqual([
+      ['Species', 'Lightfoot Halfling', undefined, ['Lucky (Halfling)']], ['Class', 'Barbarian', 3, ['Rage', 'Great Weapon Fighting']],
+    ]);
+    expect(groupFeatures(barb, [rage])[0].library).toBe('class library');
+    // A "*" owner is a single class's only; two classes leave it in Other, a stored origin still wins.
+    expect(names(groupFeatures(sheet({ classes: [{ name: 'Fighter', level: 2 }, { name: 'Barbarian', level: 1 }] }), [extra]))).toEqual([['Other', 'Other', undefined, ['Great Weapon Fighting']]]);
+  });
 });
