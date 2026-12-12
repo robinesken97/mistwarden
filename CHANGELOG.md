@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (Documents: the row highlight)
+- A Documents row under the pointer gets a rounded fill that sits inside the row's own space: 6 px in front of the icon and from the folder's guide line, 6 px past the ⋯ slot and 4 px in from the top and bottom, instead of a fill that ran to the panel's edge. Nothing in the row moves. Rows in a folder sit 4 px further from the guide line to make room.
+
 ### Changed (Notes is what you write, Documents is what everyone reads)
 - **Notes** has two tabs, Notes and Sessions, both private to their writer. The Lore tab is gone. A lore note a player wrote is listed under their Notes, as it is private; no data changed, and the MCP tools (`list_notes` and the others) are unchanged.
 - **Documents** is one folder list of everything the table reads: the GM's lore notes (`kind: 'lore'`, edited in place with the Notes editor), the campaign's documents (handouts, uploads) and the rulebooks of the server Library added to the campaign. The folders Lore, Handouts and Rules are always there for the GM; a player sees only the folders with something shared in them. Existing lore notes keep their folders and show inside Lore (no folder is Lore, "The Harbour Town" is Lore/The Harbour Town, a folder that already starts with Lore, Handouts or Rules stays where it says); documents shared before folders existed read as Handouts, and a Library document added from now on goes to Rules.

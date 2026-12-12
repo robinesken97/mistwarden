@@ -281,8 +281,8 @@ export default function CampaignDocumentsPanel({ isOpen, onClose, campaignId, is
     const busy = busyKey === entry.key;
     return (
       <li key={entry.key} className="border-t border-ink/10 first:border-t-0">
-        {/* The hover fill spans the whole row, from the folder's guide line to the panel's edge, over the list's own 16 px padding (the negative margins and the padding cancel, so nothing moves). */}
-        <div className={cn('-ml-2 -mr-8 grid min-h-16 items-center gap-x-2 rounded-xl py-2.5 pr-8 pl-2 hover:bg-ink/5', isGM ? ROW_GM : ROW_PLAYER)}>
+        {/* The hover fill is a pseudo-element behind the row: 6 px in front of the ring (and 6 px from the folder's guide line), 6 px past the ⋯ slot, 4 px in from the row's top and bottom. It takes no room, so nothing moves. */}
+        <div className={cn("relative isolate grid min-h-16 items-center gap-x-2 py-2.5 before:absolute before:inset-y-1 before:-right-1.5 before:-left-1.5 before:-z-10 before:rounded-xl before:bg-ink/5 before:opacity-0 before:content-[''] hover:before:opacity-100", isGM ? ROW_GM : ROW_PLAYER)}>
           <button
             type="button"
             onClick={() => open(entry)}
@@ -375,7 +375,7 @@ export default function CampaignDocumentsPanel({ isOpen, onClose, campaignId, is
         return [
           folderRow(path),
           ...(inside.length > 0 || sub.length > 0 ? [
-            <div key={`in:${path}`} className="ml-[9px] flex flex-col border-l border-ink/10 pl-2">
+            <div key={`in:${path}`} className="ml-[9px] flex flex-col border-l border-ink/10 pl-3">
               {inside.length > 0 && <ul>{inside.map((e) => row(e))}</ul>}
               {sub}
             </div>,
