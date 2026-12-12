@@ -39,7 +39,7 @@ import {
 } from '@/utils/libraryRowContent';
 import { CASTER_WORDS, classPrimary, featMeta, speciesSize, speciesSpecial } from '@/utils/libraryRowMeta';
 import type { CharacterOptions, FeatRow, SpeciesRow } from '@/types/characterOptions';
-import { groupSpecies, subraceAbilities, subraceKeyTrait, type Subrace } from '@/utils/speciesGroups';
+import { groupSpecies, subraceAbilities, subraceKeyTrait, subraceTotals, type Subrace } from '@/utils/speciesGroups';
 import { traitUnder } from '@/utils/characterBuilder';
 import type { ClassListRow } from '@/types/classes';
 import LibraryRow, { FilterSelect, ImportedSourceOptions, useLibraryColumns } from './LibraryRow';
@@ -343,9 +343,9 @@ function SubraceList({ subraces, species }: { subraces: Subrace[]; species?: Spe
         {subraces.map((r) => {
           const key = `${r.row.id}:${r.sub.name}`;
           const source = optionSource(r.row);
-          // A subrace that changes nothing (a book's "as in the species" entry) shows the species' own bonuses.
-          const plain = !subraceAbilities(r.sub) && !subraceKeyTrait(r.sub) && species;
-          const ability = subraceAbilities(plain ? { ...species.data, name: species.name, abilityBonuses: [...species.data.abilityBonuses].sort((a, b) => b.value - a.value) } : r.sub);
+          // The bonuses a character of this subrace gets in all (species plus subrace); one that changes nothing says so.
+          const plain = !subraceAbilities(r.sub) && !subraceKeyTrait(r.sub);
+          const ability = subraceAbilities(subraceTotals(r.sub, species?.data));
           const trait = plain ? 'As the species' : subraceKeyTrait(r.sub);
           return (
             <li key={key}>

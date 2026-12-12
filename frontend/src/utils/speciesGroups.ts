@@ -53,6 +53,17 @@ export function groupSpecies(all: readonly SpeciesRow[], shown: readonly Species
   });
 }
 
+/**
+ * What a character of this subrace gets in all: the species' ability bonuses plus the subrace's (summed per ability),
+ * or the subrace's alone where they stand in place of the species' (`replacesAbilityBonuses`). Largest first.
+ */
+export function subraceTotals(sub: Subspecies, species: SpeciesData | undefined): Subspecies {
+  const sums = new Map<string, number>();
+  for (const b of [...(sub.replacesAbilityBonuses ? [] : species?.abilityBonuses ?? []), ...(sub.abilityBonuses ?? [])]) sums.set(b.ability, (sums.get(b.ability) ?? 0) + b.value);
+  const abilityBonuses = [...sums].map(([ability, value]) => ({ ability, value }) as Subspecies['abilityBonuses'][number]).sort((a, b) => b.value - a.value);
+  return { ...sub, abilityBonuses };
+}
+
 /** Traits that are numbers on the sheet (the sheet shows their effect), not the trait a subrace is known by. */
 const NUMBER_TRAIT = /^(ability score increase|age|alignment|size|speed|languages?|subraces?|creature type)$/i;
 
