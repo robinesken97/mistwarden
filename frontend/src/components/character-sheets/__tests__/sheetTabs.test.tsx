@@ -198,15 +198,16 @@ describe("the 5E sheet's two tabs", () => {
     expect(document.querySelector('[data-slot-strip]')).not.toBeNull();
   });
 
-  it('lays the chips out in three equal columns up to 60 rem and in one left-aligned row of natural widths from there, at any count', () => {
+  it('lays the chips out as left-aligned, wrapping chips of natural width at every width', () => {
     const nine = Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8, 9].map((l) => [String(l), { total: 4, expended: l % 2 }]));
     render(<FifthEditionCharacterView character={fifthEditionCharacter({ spellcasting: { ability: 'intelligence', slots: nine, spells: [] } })} />);
     const strip = document.querySelector('[data-slot-strip]')!;
     // Under the tabs, a row of its own, the same structure at every width.
     expect(strip.parentElement!.className).not.toContain('grid-cols-[minmax(0,1fr)_auto]');
     const chips = strip.querySelector('[role=group]')!;
-    expect(chips.className.split(' ')).toEqual(expect.arrayContaining(['grid', 'grid-cols-3', 'gap-2', '@min-[60rem]:flex', '@min-[60rem]:flex-nowrap']));
+    expect(chips.className.split(' ')).toEqual(expect.arrayContaining(['flex', 'flex-wrap', 'gap-2']));
     expect(chips.className).not.toContain('justify-between');
+    expect(chips.className).not.toContain('grid');
     expect(strip.querySelectorAll('[data-slot-chip]')).toHaveLength(9);
     for (const chip of strip.querySelectorAll('[data-slot-chip]')) {
       expect(chip.className.split(' ')).toEqual(expect.arrayContaining(['h-11', 'rounded-full', 'border', 'justify-start']));
