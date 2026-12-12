@@ -1,0 +1,102 @@
+/**
+ * Features & Traits on the 5E sheet, grouped by origin: one header per origin
+ * with its link, a 44-px row per feature with a counter where it has one, and
+ * the row tapped open to its text, uses and foretold d20s. SRD names only.
+ */
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { FifthEditionCharacterView } from '../FifthEditionCharacterView';
+import { fifthEditionCharacter } from './fifthEditionFixture';
+import { featureCounter } from '../components/FeatureGroups';
+
+vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: undefined }) }));
+vi.mock('@/services/api', () => ({
+  default: {
+    listCampaignClasses: vi.fn().mockResolvedValue({ classes: [{ id: 'w', name: 'Wizard', source: 'srd' }], subclasses: [] }),
+    getCampaignClass: vi.fn().mockResolvedValue({ description: 'A scholar of magic.', featureTexts: { 'Arcane Recovery': 'You regain slots.' }, subclasses: [] }),
+    listCampaignCharacterOptions: vi.fn().mockResolvedValue({ species: [{ name: 'Elf', source: 'srd', description: 'Graceful.', featureTexts: {} }], backgrounds: [], feats: [] }),
+  },
+}));
+
+const see = (owner: string, library = 'class library') => `See ${owner} in the ${library}.`;
+const FEATURES = [
+  { name: 'Keen Senses', description: see('Elf', 'character options') },
+  { name: 'Spellcasting', description: see('Wizard') },
+  { name: 'Arcane Recovery', description: see('Wizard'), uses: { max: 1, used: 0, recharge: 'long' } },
+  { name: 'Foreseer', description: see('School of Evocation'), foretold: { count: 2 } },
+  { name: 'Keen Eye', description: 'Spots hidden doors.' },
+];
+const show = (over: Record<string, unknown> = {}, props: Record<string, unknown> = {}) => {
+  const character = { ...fifthEditionCharacter({ race: 'Elf', class: 'Wizard', level: 7, classes: [{ name: 'Wizard', level: 7, subclass: 'School of Evocation' }], featuresAndTraits: FEATURES, foretoldRolls: [], ...over }), campaignId: 'c1' };
+  return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><FifthEditionCharacterView character={character} {...props} /></QueryClientProvider>);
+};
+const section = () => screen.getByRole('heading', { name: 'Features & Traits' }).parentElement!;
+
+describe('the groups', () => {
+  it('has one header per origin with its kind, the class with its level, and the hand-entered in Other', () => {
+    show();
+    expect(within(section()).getAllByRole('group').map((g) => g.getAttribute('aria-label'))).toEqual(['Species: Elf', 'Class: Wizard', 'Subclass: School of Evocation', 'Other features']);
+    const wizard = within(section()).getByRole('group', { name: 'Class: Wizard' });
+    expect(within(wizard).getByRole('button', { name: /^Wizard: description/ })).toHaveTextContent('Wizard 7');
+    expect(wizard).toHaveTextContent('Class');
+    // The repeated sentences are gone: the link is once per group.
+    expect(section()).not.toHaveTextContent('in the class library');
+  });
+
+  it('opens the origin\'s description under its header', async () => {
+    show();
+    await userEvent.click(screen.getByRole('button', { name: /^Wizard: description/ }));
+    expect(await screen.findByText('A scholar of magic.')).toBeInTheDocument();
+  });
+
+  it('puts the Edit button in the section header', async () => {
+    const onEdit = vi.fn();
+    show({}, { onEdit });
+    await userEvent.click(within(screen.getByRole('heading', { name: /^Features & Traits/ })).getByRole('button', { name: 'Edit features and traits' }));
+    expect(onEdit).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the counter', () => {
+  it('says the uses left of the most, and the foretold d20s held of the most', () => {
+    show({ foretoldRolls: [12] });
+    expect(screen.getByRole('button', { name: 'Arcane Recovery, 1 of 1' })).toHaveTextContent('1 of 1');
+    expect(screen.getByRole('button', { name: 'Foreseer, 1 of 2' })).toHaveTextContent('1 of 2');
+    // A feature with neither has none.
+    expect(screen.getByRole('button', { name: 'Spellcasting' })).not.toHaveTextContent('of');
+  });
+
+  it('counts spent uses and no foretold d20s as nothing left', () => {
+    expect(featureCounter({ name: 'A', uses: { max: 3, used: 3, recharge: 'long' } }, 0)).toBe('0 of 3');
+    expect(featureCounter({ name: 'B', foretold: { count: 2 } }, 0)).toBe('0 of 2');
+    expect(featureCounter({ name: 'C', foretold: { count: 2 } }, 5)).toBe('2 of 2');
+    expect(featureCounter({ name: 'D' }, 0)).toBeNull();
+  });
+});
+
+describe('opening a row', () => {
+  it('shows the feature\'s library text, its uses and its foretold d20s only once its row is tapped', async () => {
+    show({ foretoldRolls: [17, 4] }, { onSetFeatureUses: vi.fn() });
+    expect(screen.queryByText('You regain slots.')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Arcane Recovery: use/ })).toBeNull();
+    const row = screen.getByRole('button', { name: 'Arcane Recovery, 1 of 1' });
+    expect(row).toHaveAttribute('aria-expanded', 'false');
+    await userEvent.click(row);
+    expect(row).toHaveAttribute('aria-expanded', 'true');
+    expect(await screen.findByText('You regain slots.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Arcane Recovery: use 1 of 1' })).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Foreseer foretold rolls' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Foreseer, 2 of 2' }));
+    expect(screen.getByRole('group', { name: 'Foreseer foretold rolls' })).toHaveTextContent('17');
+    await userEvent.click(row);
+    expect(screen.queryByText('You regain slots.')).toBeNull();
+  });
+
+  it('shows a hand-entered text as written', async () => {
+    show();
+    await userEvent.click(screen.getByRole('button', { name: 'Keen Eye' }));
+    expect(screen.getByText('Spots hidden doors.')).toBeInTheDocument();
+  });
+});
