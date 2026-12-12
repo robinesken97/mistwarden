@@ -306,6 +306,9 @@
         "max": 3,
         "used": 1,
         "recharge": "long"
+      },
+      "foretold": {
+        "count": 2
       }
     }
   ],
@@ -449,5 +452,9 @@
       "acBonus": 2,
       "acBase": 13
     }
+  ],
+  "foretoldRolls": [
+    3,
+    17
   ]
 }

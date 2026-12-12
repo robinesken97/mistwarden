@@ -12,19 +12,26 @@
  * goes under the placeholder, with the token's own name stored as
  * `realName` and sent to GMs only. A roll for a hidden token (visible:
  * false) is secret unless the request says otherwise.
+ *
+ * A roll that carries `foretold` spends one of that character's foretold d20s
+ * as its first d20 (utils/foretold.ts): a plain d20 test only, never one
+ * rolled with advantage or disadvantage, and the value must be in the stored
+ * list, which it leaves in the same locked step.
  */
 
+import type { Prisma } from '@prisma/client';
 import type { Server } from 'socket.io';
 import { prisma } from '../config/database';
 import { rollDice, parseDiceExpression, DiceParserError, type RollResult } from '../utils/dice-parser';
 import { toJson } from '../utils/prisma-json';
-import { campaignSockets } from '../websocket/utils';
+import { campaignSockets, emitCharacterUpdated } from '../websocket/utils';
 import type { AuthenticatedSocket } from '../websocket/auth';
 import { DiceRollSchema } from '../validators/dice';
 import { readTokens } from '../utils/prisma-json';
 import { filterTokensByRole, getSpiritVisibility } from '../utils/spirit-layer';
 import { characterRollPublicName } from '../utils/tokenDisplayName';
 import { canReadMap } from './permissions';
+import { FORETOLD_D20, firstDieIs, foretoldRefusal, removeForetold, type Taken } from '../utils/foretold';
 
 export interface DiceRoller {
   campaignId: string;
@@ -92,7 +99,7 @@ export async function rollForMember(
   if (!parsed.success) {
     return { ok: false, status: 400, error: parsed.error.issues[0]?.message ?? 'Dice expression required' };
   }
-  const { expression, tokenId, mapId } = parsed.data;
+  const { expression, tokenId, mapId, foretold } = parsed.data;
   const kind = parsed.data.kind ?? null;
 
   // Validate expression syntax (without rolling)
@@ -114,13 +121,11 @@ export async function rollForMember(
   // The purpose and label are sent to the table too: a client that put the
   // kept name into them ("Goblin Initiative") gets the placeholder there.
   const redact = (text: string | null | undefined) => (text && realName ? text.split(realName).join(masked) : text) || null;
-  const purpose = redact(parsed.data.purpose);
+  const purpose = redact(foretold ? `${parsed.data.purpose ?? 'Roll'} (Foretold ${foretold.value})` : parsed.data.purpose);
   const label = redact(parsed.data.label);
   // A hidden token's roll would tell the table something hidden acts: secret
   // unless the roller said otherwise (Mistwarden, 2026-12-04).
   const secret = parsed.data.secret ?? token?.visible === false;
-
-  const rollResult = rollDice(expression, random);
 
   const user = await prisma.user.findUnique({
     where: { id: roller.userId },
@@ -128,9 +133,20 @@ export async function rollForMember(
   });
   if (!user) return { ok: false, status: 404, error: 'User not found' };
 
+  // Everything else about the roll is checked before the value is spent, and the value is spent in the step that stores the roll:
+  // if storing it fails, the value stays in the list.
+  if (foretold) {
+    if (!FORETOLD_D20.test(expression.trim())) {
+      return { ok: false, status: 400, error: 'A foretold roll replaces the d20 of a plain d20 test, not one with advantage or disadvantage' };
+    }
+    const refused = await foretoldRefusal(roller, foretold.characterId);
+    if (refused) return refused;
+  }
+  const rollResult = rollDice(expression, foretold ? firstDieIs(foretold.value) : random);
+
   // SECURITY: Save ALL rolls to database (including secret rolls for audit)
   // Secret rolls are marked but still saved for GM oversight and dispute resolution
-  const diceRoll = await prisma.diceRoll.create({
+  const store = (db: Pick<Prisma.TransactionClient, 'diceRoll'>) => db.diceRoll.create({
     data: {
       campaignId: roller.campaignId,
       userId: roller.userId,
@@ -145,6 +161,19 @@ export async function rollForMember(
       secret, // Mark as secret for visibility filtering
     },
   });
+  let spent: Taken | undefined;
+  let diceRoll: Awaited<ReturnType<typeof store>>;
+  if (foretold) {
+    const both = await prisma.$transaction(async (tx) => {
+      const taken = await removeForetold(tx, foretold.characterId, foretold.value);
+      return taken.ok ? { taken, row: await store(tx) } : { taken };
+    });
+    if (!both.taken.ok) return both.taken;
+    spent = both.taken;
+    diceRoll = both.row!;
+  } else {
+    diceRoll = await store(prisma);
+  }
 
   // A roll is not a chat message, and no second row is written for it.
   //
@@ -210,5 +239,7 @@ export async function rollForMember(
       s.emit('dice.rolled', copyFor((s as unknown as AuthenticatedSocket).role));
     }
   }
+  // The pills of the sheets open on it show the spent value gone.
+  if (spent?.ok) await emitCharacterUpdated(roller.campaignId, spent.character, { characterId: spent.character.id, userId: roller.userId, tokensChanged: false });
   return { ok: true, roll: copyFor(roller.role) };
 }

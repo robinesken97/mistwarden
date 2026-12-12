@@ -461,7 +461,7 @@ export interface FantasyD20CharacterData extends SheetChrome {
    * Class features: a name with optional rules text. Strings are still read,
    * meaning a feature with no description. See utils/featureEntries.
    */
-  classFeatures?: Array<string | Omit<FeatureEntry, 'uses'>>;
+  classFeatures?: Array<string | Omit<FeatureEntry, 'uses' | 'foretold'>>;
   spellcasting?: FantasyD20Spellcasting;
   appearance?: FantasyD20Appearance;
   personality?: FantasyD20Personality;

@@ -7426,6 +7426,59 @@ paths:
             caller may not read is answered the same way as an id that names
             nothing.
 
+  /api/characters/{id}/foretold/spend:
+    post:
+      tags:
+        - Characters
+      summary: Spend one foretold d20 outside a table roll
+      description: |
+        A 5E sheet whose feature foretells d20s (`foretold: { count }`) keeps
+        the unused results in `foretoldRolls`. This takes one occurrence of
+        `value` out of that list, read afresh under the character's row lock,
+        so a value held once is spent once whatever tabs ask. For a sheet with
+        no table, and for a value spent on someone else's roll; a roll made at
+        a table spends its value through `dice.roll` instead. The owner, or
+        the GM of the character's campaign; a spectator and anyone else is
+        answered 404. A value the sheet does not hold answers 400 and changes
+        nothing. The campaign's members are sent `character.updated`; the list
+        itself goes to the owner and the GM only.
+      operationId: spendForetoldRoll
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [value]
+              properties:
+                value:
+                  type: integer
+                  minimum: 1
+                  maximum: 20
+      responses:
+        '200':
+          description: The value was spent; the character as the caller may read it.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  character:
+                    $ref: '#/components/schemas/Character'
+        '400':
+          description: '`value` is not a whole number from 1 to 20, the sheet is not a 5E one, or the sheet holds no such foretold d20.'
+        '404':
+          description: No character with this id that the caller may change.
+
   /api/characters/{id}/validate:
     get:
       tags:
