@@ -55,6 +55,17 @@ export const GridOffsetSchema = z
   .min(-MAP_LIMITS.maxGridOffset, GRID_OFFSET_MESSAGE)
   .max(MAP_LIMITS.maxGridOffset, GRID_OFFSET_MESSAGE);
 
+const PICTURE_SIDE_MESSAGE = `The picture's width and height must be numbers from 1 to ${MAX_COORDINATE} pixels, both or neither`;
+/**
+ * One side of the picture's size in map pixels (Map.pictureWidth and
+ * pictureHeight): the picture laid from the frame's corner, not stretched.
+ */
+export const PictureSideSchema = z
+  .number(PICTURE_SIDE_MESSAGE)
+  .finite(PICTURE_SIDE_MESSAGE)
+  .min(1, PICTURE_SIDE_MESSAGE)
+  .max(MAX_COORDINATE, PICTURE_SIDE_MESSAGE);
+
 const FEET_MESSAGE = between('Feet per square', MAP_LIMITS.minFeetPerSquare, MAP_LIMITS.maxFeetPerSquare, '');
 /** Feet per grid square. */
 export const FeetPerSquareSchema = z
@@ -129,6 +140,16 @@ export const MapDimensionsSchema = z.object({
 export function dimensionProblem(schema: z.ZodType, value: unknown): string | null {
   const parsed = schema.safeParse(value);
   return parsed.success ? null : (parsed.error.issues[0]?.message ?? 'Invalid map size');
+}
+
+/**
+ * The picture's size as the map routes take it: both sides, or both null for
+ * the picture stretched across the frame. One alone is refused. Null when fine.
+ */
+export function pictureSizeProblem(width: unknown, height: unknown): string | null {
+  if (width === undefined && height === undefined) return null;
+  if (width === null && height === null) return null;
+  return dimensionProblem(PictureSideSchema, width) ?? dimensionProblem(PictureSideSchema, height);
 }
 
 // ── Where walls and lights may be ───────────────────────────────────────────

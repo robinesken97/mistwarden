@@ -971,6 +971,9 @@ export interface CampaignMap {
   /** Where the grid starts, in map pixels from the frame's top-left corner. Absent means 0. */
   gridOffsetX?: number;
   gridOffsetY?: number;
+  /** The picture's size in map pixels, laid from the frame's corner and not stretched; null or absent is stretched across the frame (utils/gridCalibration.ts). */
+  pictureWidth?: number | null;
+  pictureHeight?: number | null;
   feetPerSquare: number;
   diagonalRule: 'flat' | 'alternating';
   /** Tokens stand on whole squares. Off lets anyone stop one between squares; a hex map always snaps. Absent on older payloads means on. */
@@ -983,6 +986,8 @@ export interface CampaignMap {
   gridOpacity?: number;
   /** The grid's line width on screen: 1 thin, 2 medium, 3 thick pixels. Absent on older payloads means 2. */
   gridLineWidth?: 1 | 2 | 3;
+  /** The picture has a grid of its own: the overlay is hidden for everyone, snapping and measuring go on. Absent on older payloads means shown. */
+  gridLinesHidden?: boolean;
   /** A scene template: never the current map, so only the GM is sent one. Absent on older payloads means false. */
   isTemplate?: boolean;
   /** The folder the GM files it in ("Act I/Arc C"), null at the top level. The GM's alone: null or absent for anyone else. */
@@ -1457,6 +1462,8 @@ export interface CreateMapRequest {
   gridType?: GridType;
   gridOffsetX?: number;
   gridOffsetY?: number;
+  pictureWidth?: number | null;
+  pictureHeight?: number | null;
   feetPerSquare?: number;
   diagonalRule?: 'flat' | 'alternating';
   snapTokens?: boolean;
@@ -1474,6 +1481,8 @@ export interface UpdateMapRequest {
   gridType?: GridType;
   gridOffsetX?: number;
   gridOffsetY?: number;
+  pictureWidth?: number | null;
+  pictureHeight?: number | null;
   feetPerSquare?: number;
   diagonalRule?: 'flat' | 'alternating';
   imageUrl?: string;
@@ -1487,6 +1496,7 @@ export interface UpdateMapRequest {
   gridColor?: string;
   gridOpacity?: number;
   gridLineWidth?: 1 | 2 | 3;
+  gridLinesHidden?: boolean;
   /** Move it to this folder (null or '' the top level)… */
   folder?: string | null;
   /** …or to this place in its folder, 0 first. */
