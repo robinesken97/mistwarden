@@ -116,12 +116,9 @@ export function toggleEquip(sheet: Sheet, index: number): Sheet {
   return withItem(sheet, index, { ...row, equipped: !row.equipped });
 }
 
-/** The sheet with the item attuned, or no longer. Throws on attuning a fourth. */
+/** The sheet with the item attuned, or no longer. Past ATTUNEMENT_MAX is the table's call: the sheet warns, nothing refuses. */
 export function toggleAttune(sheet: Sheet, index: number): Sheet {
   const row = item(sheet, index);
-  if (!row.attuned && (sheet.inventory ?? []).filter((r) => r.attuned).length >= ATTUNEMENT_MAX) {
-    throw new Error(`A character can be attuned to at most ${ATTUNEMENT_MAX} items.`);
-  }
   return withItem(sheet, index, { ...row, attuned: !row.attuned });
 }
 

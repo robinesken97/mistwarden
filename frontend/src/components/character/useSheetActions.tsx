@@ -215,7 +215,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   };
 
   // One tap: shown at once; the stored sheet follows (the move applied to it as stored now), or is loaded
-  // again if the save is refused. A move the sheet cannot make (a fourth attunement) is said without saving.
+  // again if the save is refused. A move the sheet cannot make (a row changed meanwhile) is said without saving.
   const move = (change: (sheet: FifthEditionCharacterData) => FifthEditionCharacterData, failed: string): Promise<boolean> => {
     setSheetProblem(null);
     try { change(character.data as FifthEditionCharacterData); } catch (error) {

@@ -1,0 +1,179 @@
+// Added for Mistwarden on 2026-12-12.
+/**
+ * Concentration saves owed, from the server's side:
+ * - damage on a concentrating 5E character (character.hp.update, or a whole
+ *   sheet saved with fewer hit points) notes a save on the sheet, DC 10 or
+ *   half the damage, with no sheet open anywhere;
+ * - `concentration.roll` takes the oldest off, rolls it once (a second
+ *   request finds none), logs the roll, and in `auto` a failure ends the
+ *   concentration; `concentration.result` reaches the owner and the GM only;
+ * - `concentration.dismiss` takes one off unrolled; another player can do
+ *   neither.
+ *
+ * Requires PostgreSQL at DATABASE_URL.
+ */
+
+import { randomUUID } from 'crypto';
+import type { Socket as ClientSocket } from 'socket.io-client';
+import request from 'supertest';
+import { prisma } from '../../config/database';
+import { createWsTestServer, expectNoEvent, waitForEvent, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
+import { createTestApp } from '../../__tests__/helpers/test-app';
+import { TEST_PASSWORD, createTestUser } from '../../__tests__/helpers/db';
+import { getBlankCharacterTemplate } from '../../validators/game-systems';
+import { GameSystem } from '../../game-systems';
+import { toJson } from '../../utils/prisma-json';
+
+jest.setTimeout(20000);
+
+const runId = randomUUID().slice(0, 8);
+let server: WsTestServer;
+let gmId: string;
+let ownerId: string;
+let otherId: string;
+let ownerEmail: string;
+let campaignId: string;
+let characterId: string;
+const cookies: Record<string, string> = {};
+const open: ClientSocket[] = [];
+
+type Owed = { dc: number; damage: number };
+type Sheet = { hp: { current: number }; concentration: { spell: string; pendingSaves?: Owed[] } | null; activeEffects?: Array<{ name: string }> };
+const blank = getBlankCharacterTemplate(GameSystem.FIFTH_EDITION) as Record<string, unknown>;
+// Constitution 10 and no proficiency: the save is the d20 alone.
+const sheet = (current: number, pendingSaves?: Owed[]) => ({
+  ...blank, hp: { current, maximum: 40, temporary: 0 },
+  concentration: { spell: 'Bless', ...(pendingSaves && { pendingSaves }) },
+  activeEffects: [{ id: 'e1', name: 'Bless', until: 'concentration' }],
+});
+const stored = async () => (await prisma.character.findUniqueOrThrow({ where: { id: characterId } })).data as unknown as Sheet;
+const setSheet = (data: unknown) => prisma.character.update({ where: { id: characterId }, data: { data: toJson(data) } });
+const setMode = (concentration: 'auto' | 'suggest' | 'manual') => prisma.campaign.update({ where: { id: campaignId }, data: { automation: { concentration } } });
+const connect = async (who: string) => {
+  const socket = await server.connectAndAuth(cookies[who], campaignId);
+  open.push(socket);
+  return socket;
+};
+/** Wait until `done` holds, checking every 20 ms, for at most 3 s. */
+const until = async (done: () => Promise<boolean>) => {
+  for (let i = 0; i < 150 && !(await done()); i++) await new Promise((r) => setTimeout(r, 20));
+};
+
+beforeAll(async () => {
+  const owner = await createTestUser({ email: `conc-owner-${runId}@test.mistwarden.local`, displayName: 'CS owner' });
+  ownerId = owner.id;
+  ownerEmail = owner.email;
+  const users = await Promise.all(['gm', 'other'].map((name) =>
+    prisma.user.create({ data: { email: `conc-${name}-${runId}@test.mistwarden.local`, passwordHash: 'x', displayName: `CS ${name}` } })));
+  [gmId, otherId] = users.map((u) => u.id);
+  campaignId = (await prisma.campaign.create({ data: { name: `Concentration ${runId}`, ownerId: gmId, vibeSettings: {} } })).id;
+  characterId = (await prisma.character.create({
+    data: { userId: ownerId, campaignId, name: 'Liora', gameSystem: 'FIFTH_EDITION', data: toJson(sheet(30)) },
+  })).id;
+  await prisma.campaignMembership.createMany({
+    data: [
+      { userId: gmId, campaignId, role: 'GM', characterIds: [] },
+      { userId: ownerId, campaignId, role: 'PLAYER', characterIds: [characterId] },
+      { userId: otherId, campaignId, role: 'PLAYER', characterIds: [] },
+    ],
+  });
+  server = await createWsTestServer();
+  cookies.gm = await server.loginAs(gmId);
+  cookies.owner = await server.loginAs(ownerId);
+  cookies.other = await server.loginAs(otherId);
+});
+
+beforeEach(async () => {
+  await setMode('suggest');
+  await setSheet(sheet(30));
+});
+
+afterEach(() => {
+  for (const socket of open.splice(0)) socket.disconnect();
+});
+
+afterAll(async () => {
+  await server?.close();
+  await prisma.diceRoll.deleteMany({ where: { campaignId } });
+  await prisma.character.deleteMany({ where: { id: characterId } });
+  await prisma.campaign.deleteMany({ where: { id: campaignId } });
+  await prisma.user.deleteMany({ where: { id: { in: [gmId, ownerId, otherId] } } });
+});
+
+describe('a save owed for damage', () => {
+  it('is noted on the sheet by character.hp.update, with no sheet open, and sent as a sheet change', async () => {
+    const gm = await connect('gm');
+    const changed = waitForEvent<{ characterId: string; character: { data: Sheet } }>(gm, 'character.updated');
+    gm.emit('character.hp.update', { characterId, delta: -24 });
+    expect((await changed).character.data.concentration?.pendingSaves).toEqual([{ dc: 12, damage: 24 }]);
+    expect((await stored()).concentration?.pendingSaves).toEqual([{ dc: 12, damage: 24 }]);
+  });
+
+  it('is noted for a whole sheet saved with fewer hit points (the sheet\'s own Damage, the editor)', async () => {
+    const agent = request.agent(createTestApp());
+    expect((await agent.post('/api/auth/login').send({ email: ownerEmail, password: TEST_PASSWORD })).status).toBe(200);
+    const res = await agent.put(`/api/characters/${characterId}`).send({ data: { ...sheet(30), hp: { current: 25, maximum: 40, temporary: 0 } } });
+    expect(res.status).toBe(200);
+    expect((await stored()).concentration?.pendingSaves).toEqual([{ dc: 10, damage: 5 }]);
+  });
+});
+
+describe('concentration.roll', () => {
+  it('rolls the oldest once, logs it, and says the result to the owner and the GM only', async () => {
+    await setSheet(sheet(30, [{ dc: 10, damage: 4 }]));
+    const [owner, tab, other] = [await connect('owner'), await connect('owner'), await connect('other')];
+    const result = waitForEvent<{ characterId: string; dc: number; total: number; passed: boolean; ended: boolean }>(owner, 'concentration.result');
+    const notOther = expectNoEvent(other, 'concentration.result');
+    owner.emit('concentration.roll', { characterId });
+    tab.emit('concentration.roll', { characterId });
+    const said = await result;
+    expect(said).toMatchObject({ characterId, dc: 10, passed: said.total >= 10, ended: false });
+    await notOther;
+    expect((await stored()).concentration?.pendingSaves).toEqual([]);
+    await until(async () => (await prisma.diceRoll.count({ where: { campaignId } })) > 0);
+    expect(await prisma.diceRoll.count({ where: { campaignId, purpose: 'Constitution Save (Concentration)' } })).toBe(1);
+  });
+
+  it('auto: a failure ends the concentration and the effects on it', async () => {
+    await setMode('auto');
+    // A DC no d20 reaches.
+    await setSheet(sheet(30, [{ dc: 40, damage: 80 }]));
+    const owner = await connect('owner');
+    const result = waitForEvent<{ passed: boolean; ended: boolean }>(owner, 'concentration.result');
+    owner.emit('concentration.roll', { characterId });
+    expect(await result).toMatchObject({ passed: false, ended: true });
+    const after = await stored();
+    expect(after.concentration).toBeNull();
+    expect(after.activeEffects).toEqual([]);
+  });
+
+  it('suggest: a failure leaves the concentration for the player to end', async () => {
+    await setSheet(sheet(30, [{ dc: 40, damage: 80 }]));
+    const gm = await connect('gm');
+    const result = waitForEvent<{ passed: boolean; ended: boolean }>(gm, 'concentration.result');
+    gm.emit('concentration.roll', { characterId });
+    expect(await result).toMatchObject({ passed: false, ended: false });
+    expect((await stored()).concentration?.spell).toBe('Bless');
+  });
+
+  it('refuses another player, and leaves the save owed', async () => {
+    await setSheet(sheet(30, [{ dc: 10, damage: 4 }]));
+    const other = await connect('other');
+    const refused = waitForEvent<{ message: string }>(other, 'error');
+    other.emit('concentration.roll', { characterId });
+    expect((await refused).message).toMatch(/permission/i);
+    expect((await stored()).concentration?.pendingSaves).toHaveLength(1);
+  });
+});
+
+describe('concentration.dismiss', () => {
+  it('takes the oldest off unrolled, for the owner or the GM', async () => {
+    await setSheet(sheet(30, [{ dc: 10, damage: 4 }, { dc: 11, damage: 22 }]));
+    const rolls = await prisma.diceRoll.count({ where: { campaignId } });
+    const owner = await connect('owner');
+    const changed = waitForEvent<{ character: { data: Sheet } }>(owner, 'character.updated');
+    owner.emit('concentration.dismiss', { characterId });
+    expect((await changed).character.data.concentration?.pendingSaves).toEqual([{ dc: 11, damage: 22 }]);
+    expect(await prisma.diceRoll.count({ where: { campaignId } })).toBe(rolls);
+  });
+});

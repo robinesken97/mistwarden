@@ -23,9 +23,21 @@ describe('the inventory', () => {
         ]}
       />
     );
-    expect(screen.getByText(/^attuned/)).toHaveTextContent('attuned 0 / 3 · 9 lb');
+    expect(screen.getByText('0 / 3 attuned').parentElement).toHaveTextContent('0 / 3 attuned · 9 lb');
     expect(screen.getByText('×2 · 2 lb')).toBeInTheDocument();
     expect(screen.getByText('×1 · 7 lb')).toBeInTheDocument();
+  });
+
+  it('says past three attuned items in a warning tone with a hint, and refuses nothing', () => {
+    render(<InventoryList inventory={[1, 2, 3, 4].map((n) => ({ name: `Ring ${n}`, requiresAttunement: true, attuned: true }))} />);
+    expect(screen.getByText('4 / 3 attuned')).toHaveClass('text-warning-ink');
+    expect(screen.getByText('Fine if your GM allows it')).toBeInTheDocument();
+  });
+
+  it('gives no hint at three', () => {
+    render(<InventoryList inventory={[1, 2, 3].map((n) => ({ name: `Ring ${n}`, requiresAttunement: true, attuned: true }))} />);
+    expect(screen.getByText('3 / 3 attuned')).not.toHaveClass('text-warning-ink');
+    expect(screen.queryByText('Fine if your GM allows it')).toBeNull();
   });
 
   it('shows the count and no weight for an item without one, on a grey line under the name at every width', () => {
