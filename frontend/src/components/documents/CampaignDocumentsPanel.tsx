@@ -281,13 +281,14 @@ export default function CampaignDocumentsPanel({ isOpen, onClose, campaignId, is
     const busy = busyKey === entry.key;
     return (
       <li key={entry.key} className="border-t border-ink/10 first:border-t-0">
-        <div className={cn('grid min-h-16 items-center gap-x-2 py-2.5', isGM ? ROW_GM : ROW_PLAYER)}>
+        {/* The hover fill spans the whole row, from the folder's guide line to the panel's edge, over the list's own 16 px padding (the negative margins and the padding cancel, so nothing moves). */}
+        <div className={cn('-ml-2 -mr-8 grid min-h-16 items-center gap-x-2 rounded-xl py-2.5 pr-8 pl-2 hover:bg-ink/5', isGM ? ROW_GM : ROW_PLAYER)}>
           <button
             type="button"
             onClick={() => open(entry)}
             aria-label={`Open ${entry.name}`}
             className={cn(
-              'grid min-h-11 min-w-0 grid-cols-subgrid items-center rounded-xl text-left hover:bg-ink/5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand',
+              'grid min-h-11 min-w-0 grid-cols-subgrid items-center rounded-xl text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand',
               isGM ? 'col-span-2' : 'col-span-3',
             )}
           >
@@ -403,7 +404,7 @@ export default function CampaignDocumentsPanel({ isOpen, onClose, campaignId, is
               <div className={cn('grid gap-2', isGM ? 'grid-cols-[minmax(0,1fr)_2.75rem]' : 'grid-cols-1')}>
                 <div className="relative min-w-0">
                   <Search className="pointer-events-none absolute left-3 top-1/2 z-10 size-[18px] -translate-y-1/2 text-stone-gray" aria-hidden="true" />
-                  <Input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search documents..." aria-label="Search documents" className="h-11 pl-10 text-sm" />
+                  <Input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search documents" aria-label="Search documents" className="h-11 pl-10 text-sm" />
                 </div>
                 {isGM && (
                   <ScenesMenu label="Add" title="Add" items={plusItems} buttonClassName={PLUS_BUTTON}>
@@ -415,7 +416,7 @@ export default function CampaignDocumentsPanel({ isOpen, onClose, campaignId, is
             <LibraryScroll className="scroll-py-u8 px-4 py-2">
               {error && <p className="pb-2 text-xs text-danger-ink" role="alert">{error}</p>}
               {loading && entries.length === 0 ? (
-                <div className="flex items-center gap-2 text-xs text-stone-gray"><Loader2 className="size-4 animate-spin" />Loading…</div>
+                <div className="flex items-center gap-2 text-xs text-stone-gray"><Loader2 className="size-4 animate-spin" />Loading</div>
               ) : query ? (
                 hits.length === 0
                   ? <LibraryEmpty icon={BookOpen} title="Nothing is named like that." />
@@ -457,7 +458,7 @@ export default function CampaignDocumentsPanel({ isOpen, onClose, campaignId, is
           />
           <Modal open={pickerOpen} onClose={() => setPickerOpen(false)} title="Add from library" icon={Library} size="md" footer={<Button type="button" variant="secondary" onClick={() => setPickerOpen(false)}>Done</Button>}>
             {mine === null ? (
-              <div className="flex items-center gap-2 text-xs text-stone-gray"><Loader2 className="size-4 animate-spin" />Loading…</div>
+              <div className="flex items-center gap-2 text-xs text-stone-gray"><Loader2 className="size-4 animate-spin" />Loading</div>
             ) : addable.length === 0 ? (
               <p className="text-sm text-stone-gray">Everything you can add is already here. Upload a rulebook to the Library from Documents on your dashboard.</p>
             ) : (

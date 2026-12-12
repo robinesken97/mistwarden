@@ -279,7 +279,7 @@ describe('PersonalNotes autosave', () => {
     expect(screen.getByText('Saved')).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText('Note content'), { target: { value: 'typing' } });
-    expect(screen.getByText('Unsaved changes…')).toBeInTheDocument();
+    expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1200);

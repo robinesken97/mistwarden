@@ -654,7 +654,7 @@ export default function PersonalNotes({ only }: { only?: OnlyNote } = {}) {
       <div className="flex items-center gap-u8">
         <div className="relative min-w-0 flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 z-10 size-[18px] -translate-y-1/2 text-stone-gray" aria-hidden="true" />
-          <Input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search notes..." aria-label={`Search ${kindLabel.toLowerCase()}`} className="h-10 pl-10 text-sm" />
+          <Input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search notes" aria-label={`Search ${kindLabel.toLowerCase()}`} className="h-10 pl-10 text-sm" />
         </div>
         <IconButton icon={Plus} label="New note" title={newNoteFolder ? `New note in ${folderName(newNoteFolder)}` : 'New note'} onClick={() => { void handleCreate(); }} className="size-10! pointer-coarse:size-11!" />
       </div>
@@ -773,7 +773,7 @@ export default function PersonalNotes({ only }: { only?: OnlyNote } = {}) {
       {!readOnly && (
         <div className="flex items-center justify-between text-xs text-warm-gray">
           <span aria-live="polite">
-            {saving ? 'Saving…' : unsaved ? 'Unsaved changes…' : 'Saved'}
+            {saving ? 'Saving' : unsaved ? 'Unsaved changes' : 'Saved'}
           </span>
           <span className={nearLimit ? 'text-danger-ink font-semibold' : ''}>
             {content.length.toLocaleString()} / {MAX_CONTENT.toLocaleString()}
