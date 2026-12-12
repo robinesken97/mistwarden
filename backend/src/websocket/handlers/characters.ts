@@ -31,7 +31,6 @@ import {
 } from '../../utils/rules/hitPoints';
 import { CharacterTemporaryHpSchema, TEMPORARY_HP_PAYLOAD_REFUSAL } from '../../validators/characters';
 import { rollForMember } from '../../services/dice';
-import { readTokens } from '../../utils/prisma-json';
 
 /** The largest change of hit points one event may make, either way. */
 const MAX_HP_DELTA = 100_000;
@@ -215,15 +214,6 @@ function noDeathSaveNeeded(stored: unknown): string | null {
   if (dead) return 'No death save: the character is dead';
   if (stable) return 'No death save: the character is stable';
   return null;
-}
-
-/** The character's token on the map the table is showing, if any: a roll for a hidden one is secret (services/dice.ts). */
-async function tokenOnTable(campaignId: string, characterId: string): Promise<{ tokenId: string; mapId: string } | null> {
-  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } });
-  if (!campaign?.currentMapId) return null;
-  const map = await prisma.map.findUnique({ where: { id: campaign.currentMapId }, select: { tokens: true } });
-  const token = map && readTokens(map.tokens).find((t) => t.characterId === characterId);
-  return token ? { tokenId: token.id, mapId: campaign.currentMapId } : null;
 }
 
 /** The campaign's `deathSaves` automation mode. */
@@ -448,9 +438,9 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
 
   /**
    * DEATHSAVE.ROLL: a 5E character at 0 hit points makes a death saving
-   * throw. Without `result` the server rolls the d20, logged as any roll is
-   * (services/dice.ts; secret when the character's token on the table is
-   * hidden). With `result` it is the d20 the player rolled by hand, and
+   * throw. Without `result` the server rolls the d20, logged as a public
+   * roll (services/dice.ts), as the counters it changes are sent to the
+   * whole campaign anyway. With `result` it is the d20 the player rolled by hand, and
    * nothing is logged. Either way the outcome is the same function's
    * (utils/rules/hitPoints.ts deathSaveRoll), applied under the row's lock
    * as hit points are. Rolling is the choice, so it applies in every
@@ -495,7 +485,6 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       } else {
         const rolled = await rollForMember(io, { campaignId: socket.campaignId, userId: socket.userId!, role: socket.role }, {
           expression: '1d20', characterName: character.name, purpose: 'Death Saving Throw', kind: 'save', label: 'Death Save',
-          ...(await tokenOnTable(socket.campaignId, characterId)),
         }, socket);
         if (!rolled.ok) {
           socket.emit('error', { message: rolled.error });
