@@ -17,32 +17,24 @@ import ConfirmDialog from '@/components/common/ConfirmDialog';
 import CheckChip from '@/components/ui/CheckChip';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { RuleParameterRows, RulesetSegments } from '@/components/campaign/RulesetControls';
+import {
+  AUTOMATION_GROUPS, AUTOMATION_LIVE, AUTOMATION_PRESETS, AUTOMATION_PRESET_NOTES, AUTOMATION_PRESET_OPTIONS, deriveAutomationPreset, withAutomationDefaults,
+} from '@/constants/automation';
 import { CONTENT_POLICY_NOTES, CONTENT_POLICY_OPTIONS, RULESET_PRESETS, derivePreset, withDefaults } from '@/constants/ruleset';
 import { sourceName } from '@/components/character/builder/NewCharacterChooser';
 import { apiErrorMessage } from '@/utils/errors';
 import { cn } from '@/utils/cn';
 import type { AbilityMethod, UpdateCampaignRequest } from '@/types';
-import type { AutomationMode, AutomationRule, CampaignLibrarySource, CampaignLibrarySources, ContentPolicy, LibraryEdition } from '@/types/librarySources';
+import type { CampaignLibrarySource, CampaignLibrarySources, ContentPolicy, LibraryEdition } from '@/types/librarySources';
 
 const ABILITY_METHODS: ReadonlyArray<readonly [AbilityMethod, string]> = [
   ['standard', 'Standard array'], ['pointBuy', 'Point buy'], ['roll', 'Roll'], ['manual', 'Manual'],
 ];
 
-const AUTOMATION_RULES: ReadonlyArray<readonly [AutomationRule, string]> = [
-  ['attackDamage', 'Attack and damage'], ['conditionsOnRolls', 'Conditions on rolls'], ['concentration', 'Concentration saves'],
-  ['deathSaves', 'Death saves'], ['slotsOnCast', 'Spell slots on cast'], ['ammoCharges', 'Ammunition and charges'],
-];
-
-/** What a rule the campaign never set does. */
-export const AUTOMATION_DEFAULTS: Record<AutomationRule, AutomationMode> = {
-  attackDamage: 'suggest', conditionsOnRolls: 'auto', concentration: 'suggest', deathSaves: 'auto', slotsOnCast: 'auto', ammoCharges: 'manual',
-};
-
-/** The rules the table already follows (death saves on the server's hit point changes); the others arrive with the rules build and say so on their row. */
-const AUTOMATION_LIVE: ReadonlySet<AutomationRule> = new Set<AutomationRule>(['slotsOnCast', 'concentration', 'deathSaves', 'conditionsOnRolls']);
 const LEVELING_OPTIONS = [['milestone', 'Milestone'], ['xp', 'XP']] as const;
 
-const AUTOMATION_MODES = [['auto', 'Automatic'], ['suggest', 'Suggest'], ['manual', 'By hand']] as const;
+const AUTOMATION_MODES = [['auto', 'Auto'], ['suggest', 'Suggest'], ['manual', 'By hand']] as const;
+const DICE_OPTIONS = [['app', 'In app'], ['table', 'At the table']] as const;
 
 const CARD = 'rounded-[14px] border border-ink/10 bg-surface p-4 md:px-5 xl:px-[22px] xl:py-5';
 const CARD_TITLE = 'flex items-center gap-2.5 font-body text-[19px] font-semibold text-ink';
@@ -54,6 +46,7 @@ const ROW = 'flex min-h-[52px] items-center justify-between gap-4 border-t borde
 const SEG_ROW = 'flex flex-col gap-2.5 border-t border-ink/10 py-3 text-[15px] text-ink md:min-h-[52px] md:flex-row md:items-center md:justify-between md:gap-4 md:py-0';
 /** The boards' darker, outlined track. */
 const TRACK = 'bg-canvas! ring-1 ring-inset ring-ink/10';
+const TILE_SEG = '[&_[role=radiogroup]]:bg-canvas [&_[role=radiogroup]]:ring-1 [&_[role=radiogroup]]:ring-inset [&_[role=radiogroup]]:ring-ink/10';
 const SEG = cn('w-full md:w-[336px] md:shrink-0', '[&_[role=radiogroup]]:bg-canvas [&_[role=radiogroup]]:ring-1 [&_[role=radiogroup]]:ring-inset [&_[role=radiogroup]]:ring-ink/10');
 
 type CampaignPatch = UpdateCampaignRequest;
@@ -181,7 +174,8 @@ export default function RulesSettings() {
   const policy: ContentPolicy = shown.contentPolicy ?? campaign.contentPolicy ?? (edition === '2024' ? '2024-legacy-fallback' : '2014-only');
   const advancement = shown.advancement ?? campaign.advancement ?? 'milestone';
   const methods = shown.abilityMethods ?? campaign.abilityMethods ?? ABILITY_METHODS.map(([m]) => m);
-  const automation = { ...AUTOMATION_DEFAULTS, ...campaign.automation, ...shown.automation };
+  const automation = withAutomationDefaults({ ...campaign.automation, ...shown.automation });
+  const automationPreset = deriveAutomationPreset(automation);
 
   const toggleMethod = (method: AbilityMethod, on: boolean) => {
     const next = ABILITY_METHODS.map(([m]) => m).filter((m) => (m === method ? on : methods.includes(m)));
@@ -313,26 +307,47 @@ export default function RulesSettings() {
 
         <section className={cn(CARD, 'xl:col-span-2')} aria-labelledby="rules-automation">
           <h2 id="rules-automation" className={CARD_TITLE}>Automation</h2>
-          <p className={CARD_SUB}>For each rule: Automatic applies it, Suggest asks first, By hand leaves it to the table. A number can always be typed over, for real dice.</p>
-          <div className="mt-3">
-            {AUTOMATION_RULES.map(([rule, label]) => (
-              <div key={rule} className={SEG_ROW}>
-                <span className="flex flex-wrap items-center gap-2.5">
-                  {label}
-                  {!AUTOMATION_LIVE.has(rule) && <span className="inline-flex h-[22px] items-center rounded-full border border-warning/50 px-2.5 text-[12.5px] font-semibold text-warning-ink">With the rules build</span>}
-                </span>
-                <ChoiceSegments
-                  label={label}
-                  hideLabel
-                  value={automation[rule]}
-                  // The whole map each time: the server stores what it is sent.
-                  onChange={(mode) => void save({ automation: { ...automation, [rule]: mode } }, 'Could not change the automation')}
-                  options={AUTOMATION_MODES}
-                  className={SEG}
-                />
-              </div>
-            ))}
+          <p className={CARD_SUB}>What the table does for you, and what stays with the players and the GM. A number can always be typed over, for real dice.</p>
+          <div className="mt-3.5">
+            <div className={SUB_LINE}>Preset</div>
+            <ChoiceSegments
+              label="Preset"
+              hideLabel
+              value={automationPreset}
+              // A preset saves every setting at once; Custom is only what the tiles make.
+              onChange={(p) => { if (p !== 'custom') void save({ automation: AUTOMATION_PRESETS[p] }, 'Could not change the automation'); }}
+              options={AUTOMATION_PRESET_OPTIONS}
+              disabledValues={automationPreset === 'custom' ? [] : ['custom']}
+              className={cn('mt-2', TILE_SEG)}
+            />
+            <p className={cn(SUB_LINE, 'mt-2')}>{AUTOMATION_PRESET_NOTES[automationPreset]}</p>
           </div>
+          {AUTOMATION_GROUPS.map(({ title, rules }) => (
+            <div key={title} role="group" aria-label={title}>
+              <h3 className="mb-2 mt-5 flex h-4 items-center text-xs font-semibold uppercase tracking-[0.1em] text-brand-ink">{title}</h3>
+              <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:grid-cols-3">
+                {rules.map(({ key, label, note }) => (
+                  <div key={key} className="relative flex flex-col rounded-xl border border-ink/10 p-3">
+                    <span className={cn('min-h-5 text-[15px] font-semibold text-ink', !AUTOMATION_LIVE.has(key) && 'pr-20')}>{label}</span>
+                    {!AUTOMATION_LIVE.has(key) && <span className="absolute right-2.5 top-2.5 inline-flex h-5 items-center rounded-full border border-warning/50 px-2 text-[11px] font-semibold uppercase tracking-[0.06em] text-warning-ink">Coming</span>}
+                    <p className={cn(SUB_LINE, 'mt-1.5 flex-1')}>{note}</p>
+                    {key === 'dice' ? (
+                      <ChoiceSegments
+                        label={label} hideLabel value={automation.dice} options={DICE_OPTIONS} className={cn('mt-2.5', TILE_SEG)}
+                        onChange={(dice) => void save({ automation: { ...automation, dice } }, 'Could not change the automation')}
+                      />
+                    ) : (
+                      <ChoiceSegments
+                        label={label} hideLabel value={automation[key]} options={AUTOMATION_MODES} className={cn('mt-2.5', TILE_SEG)}
+                        // The whole map each time: the server stores what it is sent.
+                        onChange={(mode) => void save({ automation: { ...automation, [key]: mode } }, 'Could not change the automation')}
+                      />
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
         </section>
 
         <section className={cn(CARD, 'xl:col-span-2')} aria-labelledby="rules-books">

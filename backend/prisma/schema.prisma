@@ -271,10 +271,14 @@ model Campaign {
 
   // Mistwarden, 2026-12-11: how far the table automates each rule, a map of
   // attackDamage, conditionsOnRolls, concentration, deathSaves, slotsOnCast,
-  // ammoCharges to "auto", "suggest" or "manual" (validators/campaigns.ts).
+  // ammoCharges, effectClock, damageDefenses, opportunityAttacks, reactions,
+  // effects to "auto", "suggest" or "manual", and dice to "app" or "table"
+  // (validators/campaigns.ts). A key left out has its default (the Rules tab's
+  // constants/automation.ts), so no migration was needed for the new keys.
   // Read: slotsOnCast and concentration (the 5E sheet, utils/sheetMechanics.ts),
   // deathSaves (utils/rules/hitPoints.ts, on the server and the sheet) and
-  // conditionsOnRolls (utils/rules/fifthEdition.ts, utils/rollModes.ts).
+  // conditionsOnRolls (utils/rules/fifthEdition.ts, utils/rollModes.ts). The
+  // rest are stored and shown only so far.
   automation Json @default("{}")
 
   // Mistwarden, 2026-12-11: the ability score methods the character builder

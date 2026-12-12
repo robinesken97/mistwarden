@@ -21,6 +21,7 @@ const showToast = vi.hoisted(() => vi.fn());
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast }) }));
 
 import RulesSettings from '../RulesSettings';
+import { AUTOMATION_DEFAULTS, AUTOMATION_PRESETS } from '@/constants/automation';
 
 const source = (tag: string, name: string | null, more: Partial<CampaignLibrarySource> = {}): CampaignLibrarySource => ({
   tag, name, edition: '2014', builtIn: false, importedAt: '2026-12-01T00:00:00.000Z', allowed: true, isDefault: true,
@@ -157,22 +158,64 @@ describe('the automation', () => {
   it('shows the defaults and saves the whole map with one rule changed', async () => {
     show([SRD], { automation: { deathSaves: 'manual' } });
     expect(within(group('Attack and damage')).getByRole('radio', { name: 'Suggest' })).toBeChecked();
-    expect(within(group('Conditions on rolls')).getByRole('radio', { name: 'Automatic' })).toBeChecked();
+    expect(within(group('Conditions on rolls')).getByRole('radio', { name: 'Auto' })).toBeChecked();
     expect(within(group('Ammunition and charges')).getByRole('radio', { name: 'By hand' })).toBeChecked();
     expect(within(group('Death saves')).getByRole('radio', { name: 'By hand' })).toBeChecked();
 
-    fireEvent.click(within(group('Attack and damage')).getByRole('radio', { name: 'Automatic' }));
+    fireEvent.click(within(group('Attack and damage')).getByRole('radio', { name: 'Auto' }));
 
     await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { automation: {
-      attackDamage: 'auto', conditionsOnRolls: 'auto', concentration: 'suggest', deathSaves: 'manual', slotsOnCast: 'auto', ammoCharges: 'manual',
+      ...AUTOMATION_DEFAULTS, attackDamage: 'auto', deathSaves: 'manual',
     } }));
+  });
+
+  const preset = (name: string) => within(group('Preset')).getByRole('radio', { name });
+
+  it('reads Custom for a campaign that never set the new rules, and says which rules are coming', async () => {
+    show([SRD]);
+    expect(preset('Custom')).toBeChecked();
+    expect(within(group('Rolls')).getByRole('radio', { name: 'In app' })).toBeChecked();
+    expect(within(group('Reactions')).getByRole('radio', { name: 'Suggest' })).toBeChecked();
+    // Spell slots are read by the sheet, reactions by nothing yet.
+    expect(group('Spell slots on cast').closest('.relative')).not.toHaveTextContent('Coming');
+    expect(group('Reactions').closest('.relative')).toHaveTextContent('Coming');
+  });
+
+  it('saves every setting of a preset at once, and reads the preset back from the values', async () => {
+    // The save stays open, so the choice shows as the campaign would after it.
+    updateCampaign.mockReturnValueOnce(new Promise(() => {}));
+    show([SRD]);
+    expect(preset('Digital')).toBeEnabled();
+    expect(preset('Custom')).toBeEnabled();
+    fireEvent.click(preset('Hybrid'));
+    await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { automation: AUTOMATION_PRESETS.hybrid }));
+    expect(preset('Hybrid')).toBeChecked();
+    expect(screen.getByText(/^Hybrid: dice at the table/)).toBeInTheDocument();
+    expect(within(group('Rolls')).getByRole('radio', { name: 'At the table' })).toBeChecked();
+    // Custom is only what the tiles make, so a preset locks it.
+    expect(preset('Custom')).toBeDisabled();
+  });
+
+  it('reads a campaign saved with a preset as that preset, and Custom after one tile changes', async () => {
+    updateCampaign.mockReturnValueOnce(new Promise(() => {}));
+    show([SRD], { automation: AUTOMATION_PRESETS.table });
+    expect(preset('Table')).toBeChecked();
+    fireEvent.click(within(group('Reactions')).getByRole('radio', { name: 'Suggest' }));
+    await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { automation: { ...AUTOMATION_PRESETS.table, reactions: 'suggest' } }));
+    await waitFor(() => expect(preset('Custom')).toBeChecked());
+  });
+
+  it('saves where dice are rolled with the other settings', async () => {
+    show([SRD]);
+    fireEvent.click(within(group('Rolls')).getByRole('radio', { name: 'At the table' }));
+    await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { automation: { ...AUTOMATION_DEFAULTS, dice: 'table' } }));
   });
 
   it('goes back as it was, saying why, when the save fails', async () => {
     updateCampaign.mockRejectedValueOnce(Object.assign(new Error('nope'), { response: { data: { message: 'The server is busy' } } }));
     show([SRD]);
     fireEvent.click(within(group('Death saves')).getByRole('radio', { name: 'Suggest' }));
-    await waitFor(() => expect(within(group('Death saves')).getByRole('radio', { name: 'Automatic' })).toBeChecked());
+    await waitFor(() => expect(within(group('Death saves')).getByRole('radio', { name: 'Auto' })).toBeChecked());
     expect(showToast).toHaveBeenCalledWith('The server is busy', 'error');
   });
 });

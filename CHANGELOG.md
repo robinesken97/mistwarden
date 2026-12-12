@@ -4,6 +4,11 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (Rules tab: automation presets and rule tiles)
+- The Automation card opens with a preset: Digital (every rule Auto, dice in the app), Hybrid (dice at the table, slots, ammunition and durations Auto, combat rules Suggest, conditions and death saves Auto) and Table (every rule By hand, dice at the table). A preset saves every setting at once; the preset shown is derived from the stored values, and any single change reads Custom. A campaign that never chose reads Custom with its old defaults unchanged.
+- The rules sit in groups (Dice, Bookkeeping, Combat, Effects) as tiles with a one-line note, the segments under the text and a "Coming" tag on rules nothing reads yet; 1, 2 or 3 columns by width.
+- `Campaign.automation` accepts `effectClock`, `damageDefenses`, `opportunityAttacks`, `reactions` and `effects` (auto, suggest, manual) and `dice` (app, table), all optional. Stored and shown only so far; no migration (the field is JSON).
+
 ### Added (sheet: effect core, definitions and evaluation)
 - One effect model for 5E in `utils/rules/effects/` (a duplicated directory, byte-identical in backend and frontend, one parity test over it): an `Effect` is a name, a source and modifiers (`bonus`, `set`, `roll`, and the kinds later steps evaluate: `minRoll`, `resist`, `conditionImmunity`, `proficiency`, `sense`, `spell`, `rider`, `reroll`), with formulas over class levels, ability modifiers, the proficiency bonus and the total level. The server checks them (`validators/effects.ts`).
 - One SRD mapping table (`SRD_FEATURES`, keyed `kind:owner:name`, SRD 5.1 names only) replaces the two name-keyed tables: the uses a known feature starts with (`knownFeatureUses`) and the blocks offered for a feature (`srdFeatureBlocks`) now read from it, with the same results.
