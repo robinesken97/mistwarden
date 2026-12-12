@@ -19,7 +19,7 @@ import {
 } from '../rules/fifthEdition';
 import { applyRollMode, autoFailRoll } from '../rollModes';
 import { getCharacterRolls, rollConditionsOf } from '../characterRolls';
-import { AUTOMATION_DEFAULTS } from '@/components/campaign/RulesSettings';
+import { AUTOMATION_DEFAULTS } from '@/constants/automation';
 
 const score = { score: 10, modifier: 0 };
 function sheet(over: Partial<FifthEditionCharacterData> = {}): FifthEditionCharacterData {
