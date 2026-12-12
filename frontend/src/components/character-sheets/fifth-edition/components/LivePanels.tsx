@@ -11,7 +11,7 @@ import { Minus, Plus } from 'lucide-react';
 import { FIFTH_EDITION_CONDITIONS } from '@/utils/conditions';
 import { cn } from '@/utils/cn';
 import { CAP, SHEET_CHIP, SHEET_FIELD, SHEET_PILL, SHEET_PILL_OFF, SHEET_PILL_ON, TILE_LABEL } from '../sheetStyle';
-import type { SheetLive } from '../sheetLive';
+import type { ConcentrationCheck, PendingHeal, SheetLive } from '../sheetLive';
 
 /** A whole number typed into a field, or null for anything else. */
 export const wholeNumber = (text: string): number | null => (/^\s*\d{1,6}\s*$/.test(text) ? Number(text) : null);
@@ -99,5 +99,46 @@ export function XpAward({ live, onClose }: { live: SheetLive; onClose: () => voi
       <button type="button" className={SHEET_CHIP} onClick={award}><span className={CAP}>Award</span></button>
       {problem && <span role="alert" className="text-sm text-danger-ink">{problem}</span>}
     </span>
+  );
+}
+
+/**
+ * Damage came in while concentrating: the save that keeps it (SRD 5.1, DC 10
+ * or half the damage), the roll button, and once rolled how it went. A failed
+ * save only offers to end the concentration, unless the campaign's rule is
+ * auto, which has already ended it. Added for Mistwarden on 2026-12-11.
+ */
+export function ConcentrationHint({ check, live, holding }: { check: ConcentrationCheck; live: SheetLive; /** The sheet still concentrates (a failed save has not ended it). */ holding: boolean }) {
+  const { result } = check;
+  return (
+    <div role="status" data-concentration-hint className="@container flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-(--sheet-accent)/40 bg-surface-light px-3.5 py-3 text-sm text-ink shadow-lg">
+      <p className="min-w-0 flex-1 basis-60">
+        <b className="font-semibold">{check.damage} damage</b> while concentrating on <b className="font-semibold italic">{check.spell}</b>.{' '}
+        {result
+          ? <span className={result.passed ? undefined : 'text-danger-ink'}>
+            <b className="font-semibold">{result.passed ? 'Held' : 'Broken'}</b> · Constitution save {result.total} against DC {check.dc}
+            {!result.passed && live.concentrationMode === 'auto' ? ', concentration ended.' : '.'}
+          </span>
+          : <span className="text-ink-secondary">Constitution save, DC {check.dc}.</span>}
+      </p>
+      <span className="inline-grid grid-flow-col gap-2">
+        {!result && live.rollConSave && <button type="button" className={cn(SHEET_CHIP, 'border-(--sheet-accent) bg-(--sheet-accent-bg) font-semibold')} onClick={live.rollConSave}><span className={CAP}>Roll CON save</span></button>}
+        {result && !result.passed && holding && live.concentrationMode !== 'auto' && <button type="button" className={SHEET_CHIP} onClick={live.endConcentration}><span className={CAP}>End concentration</span></button>}
+        <button type="button" className={SHEET_CHIP} title="Close this without rolling: for a save rolled at the table" onClick={live.dismissConcentrationCheck}><span className={CAP}>Dismiss</span></button>
+      </span>
+    </div>
+  );
+}
+
+/** A healing item's roll waiting to be added to the hit points: "Heal 8" adds it (never above the maximum), Dismiss leaves it. */
+export function HealHint({ heal, live }: { heal: PendingHeal; live: SheetLive }) {
+  return (
+    <div role="status" data-heal-hint className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-(--sheet-accent)/40 bg-surface-light px-3.5 py-3 text-sm text-ink shadow-lg">
+      <p className="min-w-0 flex-1 basis-60"><b className="font-semibold">{heal.item}</b> rolled <b className="font-semibold tabular-nums">{heal.amount}</b>.</p>
+      <span className="inline-grid grid-flow-col gap-2">
+        <button type="button" className={cn(SHEET_CHIP, 'border-(--sheet-accent) bg-(--sheet-accent-bg) font-semibold')} onClick={live.applyHeal}><span className={CAP}>Heal {heal.amount}</span></button>
+        <button type="button" className={SHEET_CHIP} onClick={live.dismissHeal}><span className={CAP}>Dismiss</span></button>
+      </span>
+    </div>
   );
 }

@@ -130,4 +130,7 @@ export const SHEET_PILL = 'inline-flex min-h-8.5 items-center justify-center rou
 export const SHEET_PILL_ON = 'border-(--sheet-accent) bg-(--sheet-accent-bg) font-semibold text-ink';
 export const SHEET_PILL_OFF = 'border-ink/20 font-medium text-ink-secondary hover:bg-ink/5';
 /** A list row's action button (Attack, Drink): fills its 62 px slot, 28 px high with a mouse and 44 px on a touch screen. */
-export const ROW_ACTION = 'inline-flex min-h-7 w-full items-center justify-center rounded-full border border-ink/25 px-1 text-xs font-semibold text-ink whitespace-nowrap hover:bg-(--sheet-accent-bg) pointer-coarse:min-h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)';
+export const ROW_ACTION = 'inline-flex min-h-7 w-full items-center justify-center rounded-full border border-ink/25 px-1 text-xs font-semibold text-ink whitespace-nowrap hover:bg-(--sheet-accent-bg) pointer-coarse:min-h-11 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)';
+
+/** The small button in a tile's note line (End, Recover): 26 px with a mouse, 44 px on a touch screen. */
+export const TILE_PILL = 'inline-flex h-6.5 items-center justify-center rounded-full border border-(--sheet-accent)/60 bg-(--sheet-accent-bg) px-2.5 text-xs font-semibold text-ink whitespace-nowrap hover:bg-(--sheet-accent)/25 pointer-coarse:h-11 pointer-coarse:min-w-11 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)';

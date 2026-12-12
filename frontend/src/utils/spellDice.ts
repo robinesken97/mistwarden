@@ -1,0 +1,82 @@
+// Added for Mistwarden on 2026-12-11.
+/**
+ * A spell's damage dice as the sheet rolls them: the library's `damage`
+ * ("8d6 fire", several joined by "; ") grown by `higherLevel` when the spell
+ * is cast with a higher slot, or, for a cantrip, at character level 5, 11
+ * and 17. Pure; the formats are the backend's services/spellMechanics.ts:
+ *
+ *   higherLevel  "1d6" per slot level above the spell's, "1d8/2" per two
+ *                levels (rounded down), "cantrip:1d10" per cantrip step.
+ *                Anything else is text, and changes no dice.
+ *
+ * shortcut: with several damage entries only the first one grows; the
+ * library does not say which entry its higher-level dice belong to.
+ */
+
+export interface DamagePart {
+  /** A dice expression the parser rolls: "9d6", "2d4+1". */
+  expression: string;
+  /** "fire"; empty when the library names none. */
+  type: string;
+  /** Grown by higher-level dice. */
+  scaled: boolean;
+}
+
+export type HigherLevel =
+  | { kind: 'slot'; dice: string; every: 1 | 2 }
+  | { kind: 'cantrip'; dice: string };
+
+const DICE = /^(\d+)d(\d+)([+-]\d+)?$/i;
+
+/** The step a library's `higherLevel` describes, or null when it is text (or empty). */
+export function readHigherLevel(text: string | null | undefined): HigherLevel | null {
+  const raw = (text ?? '').trim().toLowerCase();
+  const cantrip = raw.match(/^cantrip:(\d+d\d+)$/);
+  if (cantrip) return { kind: 'cantrip', dice: cantrip[1] };
+  const slot = raw.match(/^(\d+d\d+)(?:\/(2))?$/);
+  return slot ? { kind: 'slot', dice: slot[1], every: slot[2] ? 2 : 1 } : null;
+}
+
+/** Cantrip damage steps at a character level: one each at 5, 11 and 17. */
+export const cantripSteps = (characterLevel: number): number => [5, 11, 17].filter((level) => characterLevel >= level).length;
+
+/** `times` more of `extra` ("1d6") on `base` ("8d6", "1d4+1"); same dice merge, others are added after. */
+export function addDice(base: string, extra: string, times: number): string {
+  const b = base.replace(/\s+/g, '').match(DICE);
+  const e = extra.match(DICE);
+  if (!b || !e || times < 1) return base;
+  const count = Number(e[1]) * times;
+  if (b[2] === e[2]) return `${Number(b[1]) + count}d${b[2]}${b[3] ?? ''}`;
+  return `${b[1]}d${b[2]}${b[3] ?? ''}+${count}d${e[2]}`;
+}
+
+/** The entries of a library's `damage`: "8d6 fire; 1d8 radiant". */
+export function damageParts(damage: string | null | undefined): DamagePart[] {
+  return (damage ?? '').split(';').flatMap((entry) => {
+    const [expression, ...type] = entry.trim().split(/\s+/);
+    return expression && DICE.test(expression) ? [{ expression: expression.toLowerCase(), type: type.join(' '), scaled: false }] : [];
+  });
+}
+
+export interface SpellDamageInput {
+  damage: string | null | undefined;
+  higherLevel: string | null | undefined;
+  spellLevel: number;
+  /** The slot it is cast with; leave out for the spell at its own level. */
+  slotLevel?: number | null;
+  /** The character's total level, for a cantrip's steps. */
+  characterLevel: number;
+}
+
+/** The damage a cast rolls: the library's, the first entry grown by the slot above the spell's level or the cantrip's steps. */
+export function spellDamage({ damage, higherLevel, spellLevel, slotLevel, characterLevel }: SpellDamageInput): DamagePart[] {
+  const parts = damageParts(damage);
+  const step = readHigherLevel(higherLevel);
+  if (parts.length === 0 || !step) return parts;
+  let times = 0;
+  if (spellLevel === 0 && step.kind === 'cantrip') times = cantripSteps(characterLevel);
+  else if (spellLevel > 0 && step.kind === 'slot' && slotLevel != null && slotLevel > spellLevel) times = Math.floor((slotLevel - spellLevel) / step.every);
+  if (times < 1) return parts;
+  const grown = addDice(parts[0].expression, step.dice, times);
+  return [{ ...parts[0], expression: grown, scaled: grown !== parts[0].expression }, ...parts.slice(1)];
+}

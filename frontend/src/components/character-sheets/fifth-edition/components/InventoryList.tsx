@@ -12,7 +12,8 @@
 import React, { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import type { FifthEditionInventoryItem as InventoryItem, FifthEditionCurrency as Currency, FifthEditionAttack as Attack } from '@/types/game-systems';
-import { ATTUNEMENT_MAX } from '@/utils/sheetMechanics';
+import { ATTUNEMENT_MAX, chargesLine } from '@/utils/sheetMechanics';
+import { readFeatureUses } from '@/utils/featureEntries';
 import { attackPurpose } from '@/utils/rollPurposes';
 import { Minus, Plus } from 'lucide-react';
 import type { ItemSummary } from '@/types/items';
@@ -111,6 +112,22 @@ const Coins: React.FC<{ currency: Currency; live?: SheetLive }> = ({ currency, l
   );
 };
 
+/** An item's charges by hand, one at a time as the slot gems are: spend one, or get one back (a mistaken Use undone). Each tap is saved. */
+const ChargesEditor: React.FC<{ name: string; index: number; uses: { max: number; used: number }; live: SheetLive; onClose: () => void }> = ({ name, index, uses, live, onClose }) => {
+  const left = uses.max - uses.used;
+  return (
+    <div role="group" aria-label={`Change charges of ${name}`} data-charges-editor
+      className="mb-1.5 flex flex-wrap items-center gap-2 rounded-xl border border-(--sheet-accent)/40 bg-(--sheet-accent-bg) px-3.5 py-3"
+      onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
+      <span className="mr-1 text-sm font-semibold text-ink">Charges</span>
+      <button type="button" className={STEP} aria-label={`Spend one charge of ${name}`} disabled={left <= 0} onClick={() => live.setCharges(index, name, uses.used + 1)}><Minus className="size-4" aria-hidden="true" /></button>
+      <span className="min-w-16 text-center text-base font-semibold text-ink tabular-nums" aria-live="polite"><span className={CAP}>{left} / {uses.max}</span></span>
+      <button type="button" className={STEP} aria-label={`Get one charge of ${name} back`} disabled={uses.used <= 0} onClick={() => live.setCharges(index, name, uses.used - 1)}><Plus className="size-4" aria-hidden="true" /></button>
+      <button type="button" className={cn(SHEET_CHIP, 'ml-auto min-h-9')} onClick={onClose}><span className={CAP}>Done</span></button>
+    </div>
+  );
+};
+
 /** An on/off pill showing the current state: accent border and tint when on, grey border and muted text when off. */
 const StatusPill: React.FC<{ on: boolean; onLabel: string; offLabel: string; name: string; hint: string; onClick: () => void }> = ({ on, onLabel, offLabel, name, hint, onClick }) => (
   <button type="button" onClick={onClick} aria-pressed={on} aria-label={`${name}: ${on ? onLabel : offLabel} (${hint})`}
@@ -127,11 +144,19 @@ const StatusPill: React.FC<{ on: boolean; onLabel: string; offLabel: string; nam
  */
 const ItemRow: React.FC<{ item: InventoryItem; index: number; linked: ItemSummary | null; campaignId?: string | null; attack?: Attack; onRollAttack?: InventoryListProps['onRollAttack']; live?: SheetLive }> = ({ item, index, linked, campaignId, attack, onRollAttack, live }) => {
   const [open, setOpen] = useState(false);
+  const [editingCharges, setEditingCharges] = useState(false);
   const symbol = linked ? itemSymbol(linked.kind, linked.rarity) : itemSymbol('', null);
-  const line = (linked && itemSummary(linked)) || item.notes;
+  const charges = readFeatureUses(item.charges);
+  // "5 / 7 charges" leads the grey line, as the mockup writes it.
+  const chargeCount = chargesLine(item);
+  const restLine = (linked && itemSummary(linked)) || item.notes || '';
+  const line = [chargeCount, restLine].filter(Boolean).join(' · ');
   const quantity = item.quantity ?? 1;
   const weight = item.weight != null ? `${pounds(item.weight * quantity)} lb` : null;
   const details = [
+    charges && item.charges && charges.recharge !== 'none'
+      ? `Regains ${item.charges.rechargeRoll ? `${item.charges.rechargeRoll} charges` : 'all its charges'} at ${charges.recharge === 'dawn' ? 'dawn' : `a ${charges.recharge} rest`}`
+      : null,
     item.value != null ? `Value ${item.value} gp` : null,
     item.requiresAttunement && !item.attuned ? 'Requires attunement' : null,
     linked && item.notes ? item.notes : null,
@@ -145,6 +170,8 @@ const ItemRow: React.FC<{ item: InventoryItem; index: number; linked: ItemSummar
   const attunes = editable && (!!item.requiresAttunement || !!item.attuned);
   const drinks = !!live && quantity >= 1 && (item.consumable || /\b(potion|elixir)\b/i.test(item.name) || linked?.kind === 'potion');
   const attacks = !!onRollAttack && !!attack && !!item.equipped;
+  // One control in the action slot: Attack first, then Use (an item with charges), then Drink.
+  const uses = !!live && !!charges;
 
   return (
     <li className="border-t border-ink/8">
@@ -153,7 +180,16 @@ const ItemRow: React.FC<{ item: InventoryItem; index: number; linked: ItemSummar
         <SymbolDisc {...symbol} className="size-10" />
         <span className="min-w-0">
           <span className={cn(ROW_NAME, 'block', linked?.rarity && 'italic')}>{item.name}</span>
-          {line && <span className={cn(ROW_META, 'block')}>{line}</span>}
+          {(line || chargeCount) && (
+            <span className={cn(ROW_META, 'block')}>
+              {chargeCount && (live
+                // The count is a button: it opens the charges by hand. Its touch area reaches past the words without growing the line.
+                ? <button type="button" aria-expanded={editingCharges} aria-label={`Change charges of ${item.name}, ${chargeCount}`} onClick={() => setEditingCharges(!editingCharges)}
+                  className="relative cursor-pointer text-ink underline decoration-dotted underline-offset-2 hover:decoration-solid pointer-coarse:after:absolute pointer-coarse:after:-inset-x-1 pointer-coarse:after:-inset-y-3.5 pointer-coarse:after:content-[''] focus-visible:outline-2 focus-visible:outline-(--sheet-accent)">{chargeCount}</button>
+                : chargeCount)}
+              {chargeCount && restLine ? ' · ' : ''}{restLine}
+            </span>
+          )}
           <span className={cn(ROW_META, 'block', line && 'mt-1')}>×{quantity}{weight ? ` · ${weight}` : ''}</span>
         </span>
         <span aria-hidden="true" className="h-7 w-px justify-self-center bg-ink/15" />
@@ -169,6 +205,9 @@ const ItemRow: React.FC<{ item: InventoryItem; index: number; linked: ItemSummar
           {attacks ? (
             <button type="button" className={ROW_ACTION} aria-label={`Attack with ${item.name}`}
               onClick={() => onRollAttack!(`1d20${attack!.attackBonus >= 0 ? '+' : ''}${attack!.attackBonus}`, attackPurpose(attack!.name))}><span className={CAP}>Attack</span></button>
+          ) : uses ? (
+            <button type="button" className={ROW_ACTION} disabled={charges!.used >= charges!.max} aria-label={`Use ${item.name}${item.useRoll ? `, rolls ${item.useRoll}` : ''}, ${charges!.max - charges!.used} charges left`}
+              onClick={() => live!.useItem(index, item.name)}><span className={CAP}>Use</span></button>
           ) : drinks ? (
             <button type="button" className={ROW_ACTION} aria-label={`Drink ${item.name}`} onClick={() => live!.drinkItem(index, item.name)}><span className={CAP}>Drink</span></button>
           ) : <span aria-hidden="true" className="hidden @min-[30rem]:block" />}
@@ -185,6 +224,7 @@ const ItemRow: React.FC<{ item: InventoryItem; index: number; linked: ItemSummar
           </button>
         )}
       </div>
+      {live && charges && editingCharges && <ChargesEditor name={item.name} index={index} uses={charges} live={live} onClose={() => setEditingCharges(false)} />}
       {open && (
         <div className="mb-3 space-y-1.5 rounded-xl border border-(--sheet-accent)/40 bg-(--sheet-accent-bg) px-3.5 py-3 text-sm text-ink">
           {details.length > 0 && <p className="text-ink-secondary">{details.join(' · ')}</p>}

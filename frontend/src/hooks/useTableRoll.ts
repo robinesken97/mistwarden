@@ -6,7 +6,7 @@ import { useCallback } from 'react';
 import { useToast } from '@/contexts/ToastContext';
 import { diceExpressionProblem } from '@/utils/diceExpression';
 import { rollKindLabel } from '@/utils/rollKinds';
-import type { DiceRollEvent } from '@/types';
+import type { DiceRollEvent, DiceRolledEvent } from '@/types';
 import type socketClient from '@/services/socket';
 
 /**
@@ -51,4 +51,44 @@ function withKind(roll: DiceRollEvent, purpose: string): DiceRollEvent {
  */
 export function tokenRollFields(tokenId: string | null | undefined, mapId: string | null | undefined): Pick<DiceRollEvent, 'tokenId' | 'mapId'> {
   return tokenId && mapId ? { tokenId, mapId } : {};
+}
+
+/** How long a roll's result is waited for after the server took it. */
+const TOTAL_WAIT_MS = 3000;
+
+/**
+ * Rolls at the table and resolves with the total, or null when the roll was
+ * not made or its result did not come back in time (the log then names the
+ * dice alone). The server answers only with the stored roll's id and sends
+ * the result as `dice.rolled`, which may arrive before the answer does, so
+ * the page listens from before the roll is sent. Added for Mistwarden on 2026-12-11.
+ */
+export async function rollForTotal(
+  socket: Pick<typeof socketClient, 'on' | 'off'>,
+  tableRoll: (roll: DiceRollEvent, onMade?: (id: string) => void) => Promise<boolean>,
+  roll: DiceRollEvent
+): Promise<number | null> {
+  const heard = new Map<string, number>();
+  let id: string | null = null;
+  let wake: (() => void) | null = null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const on = (event: DiceRolledEvent) => {
+    if (!event.id) return;
+    heard.set(event.id, event.result);
+    if (event.id === id) wake?.();
+  };
+  socket.on('dice.rolled', on);
+  try {
+    const made = await tableRoll(roll, (made) => { id = made; });
+    if (!made || id === null) return null;
+    // A result that never comes (a dropped event) gives up after TOTAL_WAIT_MS: the cast or the save goes on without the total.
+    if (!heard.has(id)) await new Promise<void>((resolve) => { wake = resolve; timer = setTimeout(resolve, TOTAL_WAIT_MS); });
+    return heard.get(id) ?? null;
+  } catch {
+    // The roll was refused or the connection dropped; the roll itself says why where it was made.
+    return null;
+  } finally {
+    clearTimeout(timer);
+    socket.off('dice.rolled', on);
+  }
 }

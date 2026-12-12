@@ -12,7 +12,7 @@
 
 import Markdown from '@/components/common/Markdown';
 import '@/styles/note-markdown.css';
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { BookOpen, Pencil, Sparkles, Trash2 } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
@@ -25,7 +25,7 @@ import SlideOver, { SlideOverHeader } from '@/components/ui/SlideOver';
 import CheckChip from '@/components/ui/CheckChip';
 import NoticeText from '@/components/common/NoticeText';
 import { SRD_ATTRIBUTION, SRD_MODIFIED } from '@/constants/gameContentNotices';
-import { FILTER_SCOPES, SPELL_SCOPE_LABELS, areaInWords, levelInWords, spellRangeKind, spellScope } from '@/utils/spells';
+import { FILTER_SCOPES, SPELL_SCOPE_LABELS, areaInWords, levelInWords, spellRangeKind, spellScope, withoutHigherLevels } from '@/utils/spells';
 import { LEVEL_WORDS, SCHOOL_WORDS, SCOPE_WORDS, shortSourceFilter, sortLibrary, spellLine, spellSource, spellSymbol, spellType } from '@/utils/libraryRowContent';
 import LibraryRow, { FilterSelect, ImportedSourceOptions, LibrarySortButton, useLibraryColumns, useLibrarySort } from './LibraryRow';
 import { SymbolDisc } from './TokenSymbol';
@@ -301,7 +301,7 @@ function SpellLibraryContent() {
 }
 
 /** A listed spell opened (here, or a sheet's linked spell row): its particulars, and its description read from the server. */
-export function SpellDetails({ campaignId, spell, children }: { campaignId: string | null; spell: SpellSummary; children?: ReactNode }) {
+export function SpellDetails({ campaignId, spell, children, withoutHigherLevelText = false }: { campaignId: string | null; spell: SpellSummary; children?: ReactNode; /** A sheet that says the higher levels in a line of its own leaves the description's paragraph out. */ withoutHigherLevelText?: boolean }) {
   const full = useQuery({ queryKey: ['campaign-spell', campaignId, spell.id], queryFn: () => api.getCampaignSpell(campaignId, spell.id) });
   const facts: Array<[string, string | null]> = [
     ['Casting time', spell.castingTime], ['Range', spell.range], ['Components', spell.components], ['Duration', spell.duration],
@@ -311,14 +311,14 @@ export function SpellDetails({ campaignId, spell, children }: { campaignId: stri
     <div className="px-4 pb-3 space-y-2 text-sm">
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs">
         {facts.filter(([, v]) => v).map(([k, v]) => (
-          <div key={k} className="contents"><dt className="text-ink-muted">{k}</dt><dd className="text-ink">{v}</dd></div>
+          <Fragment key={k}><dt className="text-ink-muted">{k}</dt><dd className="text-ink">{v}</dd></Fragment>
         ))}
         {(spell.concentration || spell.ritual) && (
-          <div className="contents"><dt className="text-ink-muted">Also</dt><dd className="text-ink">{[spell.concentration && 'Concentration', spell.ritual && 'Ritual'].filter(Boolean).join(', ')}</dd></div>
+          <><dt className="text-ink-muted">Also</dt><dd className="text-ink">{[spell.concentration && 'Concentration', spell.ritual && 'Ritual'].filter(Boolean).join(', ')}</dd></>
         )}
       </dl>
       {full.isLoading && <p className="text-xs text-stone-gray">Loading description...</p>}
-      {full.data?.description && <div className="prose-notes text-xs text-ink"><Markdown>{full.data.description}</Markdown></div>}
+      {full.data?.description && <div className="prose-notes text-xs text-ink"><Markdown>{withoutHigherLevelText ? withoutHigherLevels(full.data.description) : full.data.description}</Markdown></div>}
       {full.data && full.data.description === null && <p className="text-xs text-stone-gray italic">{campaignId ? 'Description available to the GM' : 'Description available to an administrator'}</p>}
       {children}
     </div>

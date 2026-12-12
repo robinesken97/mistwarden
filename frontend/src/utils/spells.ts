@@ -127,3 +127,13 @@ export function requestSpellArea(aoe: SpellAoE): void {
  * is not shown.
  */
 export const SpellAreaCampaign = createContext<string | null>(null);
+
+/**
+ * A spell's description without its higher-level paragraph, bold or not ("At Higher Levels." of SRD 5.1, "Using a Higher-Level Spell Slot."
+ * or "Cantrip Upgrade." of 5.2): a sheet that says it in a line of its own shows the description without it. Capitals only, so prose that says
+ * "at higher levels" in passing keeps its words (as the server's spellMechanics.ts reads them).
+ */
+export function withoutHigherLevels(description: string): string {
+  const at = /[*_]*\s*(?:At Higher Levels|Using a Higher-Level Spell Slot|Cantrip Upgrade)\.?\s*[*_]*/.exec(description);
+  return (at ? description.slice(0, at.index) : description).trimEnd();
+}

@@ -266,7 +266,8 @@
         "rechargeRoll": "1d6+1"
       },
       "useRoll": "2d4+2",
-      "consumable": false
+      "consumable": false,
+      "heals": true
     }
   ],
   "proficiencies": {

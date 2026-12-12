@@ -203,6 +203,8 @@ export interface FifthEditionInventoryItem {
   useRoll?: string;
   /** Using it uses one up (utils/sheetMechanics.ts consumeItem). */
   consumable?: boolean;
+  /** What its `useRoll` rolls is healing: using it adds the roll to the hit points at once (the mark is the player's consent). A potion without it offers the roll as Heal n. */
+  heals?: boolean;
 }
 
 /** An item's charges: a feature's uses, plus the roll some items regain them by ("1d6+1"). */

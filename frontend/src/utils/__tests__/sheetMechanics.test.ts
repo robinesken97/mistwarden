@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { FifthEditionCharacterData, FifthEditionSpellSlots } from '@/types/game-systems/fifthEdition';
 import { takeRest } from '../featureUses';
 import {
-  consumeItem, remainingSlots, restoreSlots, spellCostKind, spendHitDie, spendSlot, startConcentration, toggleAttune, toggleEquip, useItemCharge,
+  consumeItem, remainingSlots, restoreSlots, spellCostKind, spendHitDie, spendSlot, startConcentration, toggleAttune, toggleEquip, spendItemCharge,
 } from '../sheetMechanics';
 
 const score = { score: 10, modifier: 0 };
@@ -68,10 +68,10 @@ describe('items', () => {
 
   it('spends charges, and refuses more than are left or an item without them', () => {
     const s = sheet({ inventory: [wand, potion] });
-    expect(useItemCharge(s, 0, 2).inventory?.[0].charges).toEqual({ ...wand.charges, used: 7 });
-    expect(() => useItemCharge(s, 0, 3)).toThrow('Wand has 2 charge(s) left.');
-    expect(() => useItemCharge(s, 1)).toThrow('has no charges');
-    expect(() => useItemCharge(s, 5)).toThrow('changed meanwhile');
+    expect(spendItemCharge(s, 0, 2).inventory?.[0].charges).toEqual({ ...wand.charges, used: 7 });
+    expect(() => spendItemCharge(s, 0, 3)).toThrow('Wand has 2 charge(s) left.');
+    expect(() => spendItemCharge(s, 1)).toThrow('has no charges');
+    expect(() => spendItemCharge(s, 5)).toThrow('changed meanwhile');
   });
 
   it('uses one up, and removes the row at none', () => {

@@ -12,7 +12,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useToast } from '@/contexts/ToastContext';
-import { useTableRoll } from '@/hooks/useTableRoll';
+import { rollForTotal, useTableRoll } from '@/hooks/useTableRoll';
 import { useRollFeedback } from '@/hooks/useRollFeedback';
 import api from '@/services/api';
 import { rollDice as rollExpression } from '@/utils/dice-parser';
@@ -74,6 +74,8 @@ export interface PlayRolls {
   entries: PlayLogEntry[];
   /** For the sheet's `onRoll`. */
   roll: SheetRollHandler;
+  /** Rolls and resolves with the total (null: not made, or not heard in time); for a cast's damage, an item's roll, a concentration save. */
+  rollTotal: (expression: string, purpose: string) => Promise<number | null>;
   /** A line of the page's own, such as a cast. */
   addLine: (text: string, who?: string) => void;
   clear: () => void;
@@ -112,13 +114,12 @@ export function usePlayRolls({ character, user, campaignId, socket, joined, join
     return () => { cancelled = true; socket.off('dice.rolled', add); };
   }, [campaignId, socket, joined, joinedEpoch, user.id]);
 
-  const roll: SheetRollHandler = async (expression, purpose) => {
-    feedback.sent();
-    if (atTable) return tableRoll({ expression, purpose, characterName: character.name });
+  /** Worked out here with the server's parser, and kept in the log; null when the parser refuses it. */
+  const rollHere = (expression: string, purpose: string): number | null => {
     const problem = diceExpressionProblem(expression);
     if (problem !== null) {
       showToast(`Roll not made: ${problem}`, 'error');
-      return false;
+      return null;
     }
     const { kind, label } = rollKindLabel({ purpose });
     const timestamp = new Date().toISOString();
@@ -137,13 +138,23 @@ export function usePlayRolls({ character, user, campaignId, socket, joined, join
       secret: false,
     };
     setEntries((prev) => merged(prev, [{ key: `local-${timestamp}-${counter.current++}`, kind: 'roll', roll: rolled }]));
-    return true;
+    return breakdown.total;
   };
+
+  const roll: SheetRollHandler = async (expression, purpose) => {
+    feedback.sent();
+    if (atTable) return tableRoll({ expression, purpose, characterName: character.name });
+    return rollHere(expression, purpose) !== null;
+  };
+
+  const rollTotal = (expression: string, purpose: string) => (atTable && socket
+    ? rollForTotal(socket, tableRoll, { expression, purpose, characterName: character.name })
+    : Promise.resolve(rollHere(expression, purpose)));
 
   const addLine = (text: string, who?: string) => {
     const timestamp = new Date().toISOString();
     setEntries((prev) => merged(prev, [{ key: `line-${timestamp}-${counter.current++}`, kind: 'line', text, timestamp, who }]));
   };
 
-  return { entries, roll, addLine, clear: () => setEntries([]), atTable, onClickCapture: feedback.onClickCapture };
+  return { entries, roll, rollTotal, addLine, clear: () => setEntries([]), atTable, onClickCapture: feedback.onClickCapture };
 }

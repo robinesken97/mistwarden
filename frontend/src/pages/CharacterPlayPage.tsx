@@ -12,6 +12,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { ArrowLeft, Loader2 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
+import { useToast } from '@/contexts/ToastContext';
 import { useOptionalWebSocket, WebSocketProvider } from '@/contexts/WebSocketContext';
 import characterService from '@/services/character.service';
 import campaignService from '@/services/campaign.service';
@@ -131,6 +132,8 @@ function PlayView({ initial, campaign }: { initial: Character; campaign: Campaig
     canEdit,
     isGm,
     hitDiceBySave: true,
+    rollTotal: canRoll ? rolls.rollTotal : undefined,
+    ownsCharacter: character.userId === me.id,
     // A cast is a line in the roll log, and at a campaign's table in its chat as well (never a roll).
     logLine: async (text) => {
       rolls.addLine(`${character.name} ${text}`, character.name);
@@ -144,6 +147,9 @@ function PlayView({ initial, campaign }: { initial: Character; campaign: Campaig
     },
   });
   const { sheetProps } = actions;
+  // A refused change is also said as a message where the user is, as well as in the roll log's bar.
+  const { showToast } = useToast();
+  useEffect(() => { if (actions.sheetProblem) showToast(actions.sheetProblem, 'error'); }, [actions.sheetProblem, showToast]);
   const data = character.data as FifthEditionCharacterData;
   const gmUserIds = useMemo(() => new Set((campaign?.memberships ?? []).filter((m) => m.role === 'GM').map((m) => m.userId)), [campaign?.memberships]);
   const where = campaignId

@@ -279,6 +279,8 @@ const inventoryItemSchema = z.object({
     .refine(...notOverspent).optional(),
   useRoll: z.string().max(FIFTH_EDITION_DAMAGE_ROLL_TEXT_MAX).optional(),
   consumable: z.boolean().optional(),
+  // Mistwarden (2026-12-11): what `useRoll` rolls is healing.
+  heals: z.boolean().optional(),
 });
 
 /**
