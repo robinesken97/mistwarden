@@ -157,6 +157,8 @@ function PlayView({ initial, campaign: loadedCampaign }: { initial: Character; c
     isGm,
     hitDiceBySave: true,
     rollTotal: canRoll ? rolls.rollTotal : undefined,
+    rollForetold: canRoll ? rolls.rollForetold : undefined,
+    rollForetoldDice: canRoll ? rolls.rollForetoldDice : undefined,
     ownsCharacter: character.userId === me.id,
     socket: canRoll && joined ? socket : null,
     // A cast is a line in the roll log, and at a campaign's table in its chat as well (never a roll).

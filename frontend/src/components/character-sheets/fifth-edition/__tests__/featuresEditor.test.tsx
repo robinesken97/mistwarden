@@ -238,3 +238,28 @@ describe("a feature's uses (Mistwarden, 2026-12-06)", () => {
     ]);
   });
 });
+
+describe("a feature's foretold rolls", () => {
+  it('are a count the owner sets by hand, never one the editor sets, kept with the d20s on save, and cleared with 0', async () => {
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    render(<FifthEditionCharacterEditor character={characterWith({ featuresAndTraits: ['Second Wind', { name: 'Foreseer', description: '', foretold: { count: 2 } }], foretoldRolls: [3, 17] })} onSave={onSave} onCancel={vi.fn()} />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Features' }));
+
+    expect(screen.getByLabelText('Feature 1 foretold rolls')).toHaveValue(0);
+    expect(screen.getByLabelText('Feature 2 foretold rolls')).toHaveValue(2);
+    fireEvent.change(screen.getByLabelText('Feature 2 foretold rolls'), { target: { value: '3' } });
+    fireEvent.blur(screen.getByLabelText('Feature 2 foretold rolls'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(onSave).toHaveBeenCalled());
+    let saved = onSave.mock.calls[0][0] as Record<string, unknown>;
+    expect(saved.featuresAndTraits).toEqual([{ name: 'Second Wind', description: '' }, { name: 'Foreseer', description: '', foretold: { count: 3 } }]);
+    expect(saved.foretoldRolls).toEqual([3, 17]);
+
+    fireEvent.change(screen.getByLabelText('Feature 2 foretold rolls'), { target: { value: '0' } });
+    fireEvent.blur(screen.getByLabelText('Feature 2 foretold rolls'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(2));
+    saved = onSave.mock.calls[1][0] as Record<string, unknown>;
+    expect(saved.featuresAndTraits).toEqual([{ name: 'Second Wind', description: '' }, { name: 'Foreseer', description: '' }]);
+  });
+});

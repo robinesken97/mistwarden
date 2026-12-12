@@ -3,6 +3,7 @@ import { AuthenticatedRequest } from '../middleware/rbac';
 import { authenticated } from '../middleware/compose';
 import { prisma } from '../config/database';
 import { ownerStillIn, mayReadCharacter } from '../utils/characterCampaign';
+import { removeForetold } from '../utils/foretold';
 import { holdCharacter, addToMemberCharacters, removeFromMemberCharacters, removeFromEveryMemberCharacters } from '../utils/memberCharacters';
 import type { Prisma } from '@prisma/client';
 import { normalizeAssetUrl } from '../utils/asset-urls';
@@ -516,7 +517,7 @@ router.get('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     if (character.campaignId && membership && (await ownerStillIn(character.userId, character.campaignId))) {
       // A link to a hidden library item reaches only whom it is shown (services/itemLinks.ts).
       const sent = isGm ? character : await withoutHiddenLinks(character.campaignId, character, userId);
-      return res.status(200).json({ character: characterForReader(sent, isGm) });
+      return res.status(200).json({ character: characterForReader(sent, isGm, userId) });
     }
 
     // Anyone else is answered as if it were not there.
@@ -1172,6 +1173,45 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       error: 'Internal Server Error',
       message: 'Failed to update character',
     });
+  }
+});
+
+/**
+ * POST /api/characters/:id/foretold/spend  { value }
+ * Spends one foretold d20 (utils/foretold.ts) outside a table roll: on someone else's roll, or by a sheet with no table.
+ * Takes one occurrence of `value` out of the stored list under the row's lock; refuses a value the sheet does not hold.
+ * Authorization: the character's owner, or the GM of its campaign; not a spectator; a 5E sheet.
+ */
+router.post('/:id/foretold/spend', authenticated, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const userId = req.session.userId!;
+    const value = (req.body as { value?: unknown } | undefined)?.value;
+    if (typeof value !== 'number' || !Number.isInteger(value) || value < 1 || value > 20) {
+      return res.status(400).json({ error: 'Validation Error', message: 'value must be a whole number from 1 to 20' });
+    }
+    const character = await prisma.character.findUnique({ where: { id: req.params.id }, select: { userId: true, campaignId: true, gameSystem: true } });
+    const membership = character?.campaignId
+      ? await prisma.campaignMembership.findUnique({ where: { userId_campaignId: { userId, campaignId: character.campaignId } } })
+      : null;
+    const mine = character?.userId === userId;
+    const gmOf = membership?.role === 'GM' && !!character?.campaignId && (await ownerStillIn(character.userId, character.campaignId));
+    // Anyone else is answered as if it were not there.
+    if (!character || (!mine && !gmOf) || membership?.role === 'SPECTATOR') {
+      return res.status(404).json({ error: 'Not Found', message: 'Character not found' });
+    }
+    if (character.gameSystem !== 'FIFTH_EDITION') {
+      return res.status(400).json({ error: 'Validation Error', message: 'Foretold rolls are for 5E characters only' });
+    }
+    const taken = await prisma.$transaction((tx) => removeForetold(tx, req.params.id, value));
+    if (!taken.ok) return res.status(taken.status).json({ error: taken.status === 404 ? 'Not Found' : 'Validation Error', message: taken.error });
+    const updated = taken.character;
+    if (updated.campaignId && (await ownerStillIn(updated.userId, updated.campaignId))) {
+      await emitCharacterUpdated(updated.campaignId, updated, { characterId: updated.id, userId, tokensChanged: false });
+    }
+    return res.status(200).json({ character: characterForReader(updated, membership?.role === 'GM', userId) });
+  } catch (error) {
+    logger.error('Error spending a foretold roll', { err: error });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to spend the foretold roll' });
   }
 });
 

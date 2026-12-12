@@ -20,6 +20,7 @@ import { isSupportedGameSystem, type GameSystem, type SupportedGameSystem } from
 import { prisma } from '../config/database';
 import { toJson } from './prisma-json';
 import { sheetAsRead } from '../legacy/sheetConversion';
+import { sheetHidingForetold } from './foretold';
 
 /** The sheet field that is the GM's alone, by game system. */
 const GM_ONLY_FIELD: Partial<Record<SupportedGameSystem, string>> = {
@@ -62,8 +63,15 @@ export function sheetKeepingGmNotes(gameSystem: GameSystem | null, incoming: unk
  */
 export function characterForReader<C extends { gameSystem: GameSystem | null; data: Prisma.JsonValue }>(
   stored: C,
-  isGm: boolean
+  isGm: boolean,
+  /** Who reads it, where a player may: the foretold d20s go to the owner and the GM alone (utils/foretold.ts). */
+  readerId?: string
 ): C {
+  const read = readAs(stored, isGm);
+  return readerId !== undefined && !isGm ? sheetHidingForetold(read, readerId) : read;
+}
+
+function readAs<C extends { gameSystem: GameSystem | null; data: Prisma.JsonValue }>(stored: C, isGm: boolean): C {
   // A sheet still in an older shape is sent converted (legacy/sheetConversion.ts).
   const data = sheetAsRead(stored.gameSystem, stored.data);
   const character = data === stored.data ? stored : { ...stored, data };

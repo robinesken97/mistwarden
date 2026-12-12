@@ -8,7 +8,8 @@ import { X, Shield, Play, User as UserIcon } from 'lucide-react';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { useAuth } from '@/contexts/AuthContext';
 import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
-import { rollForTotal, useTableRoll } from '@/hooks/useTableRoll';
+import { rollForResult, rollForTotal, useTableRoll } from '@/hooks/useTableRoll';
+import { foretoldFromRoll } from '@/utils/foretold';
 import { useToast } from '@/contexts/ToastContext';
 import { useRollFeedback } from '@/hooks/useRollFeedback';
 import { canEditCharacter, canEditCharacterIn, canRollAsCharacter } from '@/services/permissions';
@@ -207,6 +208,19 @@ export default function CharacterSheetViewerModal({
       ? async (expression, purpose) => {
         const total = await rollForTotal(socket, tableRoll, { expression, purpose, characterName: publicName ?? character.name, ...rollToken, ...(secretRolls ? { secret: true } : {}) });
         return secretRolls ? null : total;
+      }
+      : undefined,
+    // A foretold d20 of this character as the roll's d20 (the server takes it out of the sheet), and the d20s of a long rest or a re-roll, secret to the owner and the GM.
+    rollForetold: canRoll && socket
+      ? (value, expression, purpose) => tableRoll(
+        { expression, purpose, characterName: publicName ?? character.name, ...rollToken, ...(secretRolls ? { secret: true } : {}), foretold: { characterId: character.id, value } },
+        (id) => rollFeedback.made(id, purpose || expression),
+      )
+      : undefined,
+    rollForetoldDice: canRoll && socket
+      ? async (count) => {
+        const rolled = await rollForResult(socket, tableRoll, { expression: `${count}d20`, purpose: 'Foretold rolls', characterName: publicName ?? character.name, secret: true });
+        return rolled ? foretoldFromRoll(rolled.breakdown, count) : null;
       }
       : undefined,
     onCharacterChanged,

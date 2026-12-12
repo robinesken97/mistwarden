@@ -23,6 +23,7 @@ import ConfirmDialog from '@/components/common/ConfirmDialog';
 import LevelUpWizard from '../character-sheets/fifth-edition/levelUp/LevelUpWizard';
 import { undoLastLevelUp } from '@/utils/levelUp';
 import { setFeatureUsed, takeRest, type RestKind } from '@/utils/featureUses';
+import { foretoldFeature, foretoldRolled, spendForetold, withForetoldRolls } from '@/utils/foretold';
 import { adjustInspiration } from '@/utils/inspiration';
 import { applyRollMode } from '@/utils/rollModes';
 import { fifthEditionSaveBreakdown, formatModifier } from '@/utils/rules/fifthEdition';
@@ -34,6 +35,7 @@ import {
   followSheet, setPrepared, settleDerivedStats, toggleCondition, toggleDeathSave, toggleItemStatus, xpReachesNextLevel, type HandEffectUntil,
 } from '@/utils/sheetMechanics';
 import type { CastRequest, PendingHeal, SheetLive } from '../character-sheets/fifth-edition/sheetLive';
+import type { SheetForetold } from '../character-sheets/fifth-edition/components/ForetoldRolls';
 import type socketClient from '@/services/socket';
 import { changeHitPointsWithDeathSaves } from '@/utils/sheetMechanics';
 import { useDeathSaves, useSheetShowsDeathSaves } from './useDeathSaves';
@@ -58,6 +60,13 @@ export interface SheetActionsOptions {
   logLine?: (text: string) => Promise<boolean>;
   /** Rolls at the table (or the page's own log) and gives the total; null when it was not made or not heard. Omitted where the sheet cannot roll. */
   rollTotal?: (expression: string, purpose: string) => Promise<number | null>;
+  /**
+   * Rolls a d20 test with foretold d20 `value` as its d20 (utils/foretold.ts) and spends the value, both checked by the server (at a table in the
+   * roll itself, elsewhere by `POST /characters/:id/foretold/spend` before the page rolls); true when it was spent and rolled, false when not. Omitted where the sheet cannot roll.
+   */
+  rollForetold?: (value: number, expression: string, purpose: string) => Promise<boolean>;
+  /** Rolls `count` d20 for the owner and the GM alone (a secret roll at a table) and gives them; null when not rolled. Omitted where the sheet cannot roll. */
+  rollForetoldDice?: (count: number) => Promise<number[] | null>;
   /** This client is the character's owner's: the one that rolls a concentration save by itself in auto mode (a GM who can roll for the character leaves it to the owner). */
   ownsCharacter?: boolean;
   /** Told of each version of the character a change saved. */
@@ -89,6 +98,8 @@ export interface SheetActionProps {
   advancement?: Advancement;
   /** The campaign's automation and rule parameters, for conditions on rolls and exhaustion on speed, and the conditions on the character's tokens. */
   rollRules: { automation?: unknown; rules?: unknown; tokenConditions?: string[]; edition?: string };
+  /** The d20s a foretelling feature rolled: used on a roll, spent on another's, rolled again, typed in. For the owner and the GM. */
+  foretold?: SheetForetold;
 }
 
 export interface SheetActions {
@@ -111,7 +122,7 @@ const saveProblem = (error: unknown, fallback: string) =>
   apiErrorStatus(error) === 409 ? 'The character kept changing meanwhile, so this change was not saved. Try again.'
     : apiErrorMessage(error) ?? (error instanceof Error ? error.message : fallback);
 
-export function useSheetActions({ character, setCharacter, campaign, canEdit, isGm, spendHitDie, hitDiceBySave, logLine, rollTotal, ownsCharacter = false, onCharacterChanged, socket, rollContext }: SheetActionsOptions): SheetActions {
+export function useSheetActions({ character, setCharacter, campaign, canEdit, isGm, spendHitDie, hitDiceBySave, logLine, rollTotal, rollForetold, rollForetoldDice, ownsCharacter = false, onCharacterChanged, socket, rollContext }: SheetActionsOptions): SheetActions {
   // Mistwarden, 2026-12-06: the level-up assistant and undoing the last level-up.
   const [showLevelUp, setShowLevelUp] = useState(false);
   const [undoOpen, setUndoOpen] = useState(false);
@@ -226,6 +237,36 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   };
   /** The total of a roll the log names, or null where nothing can be rolled. */
   const rolled = (expression: string, purpose: string) => (rollTotal ? rollTotal(expression, purpose).catch(() => null) : Promise.resolve(null));
+
+  // Foretold d20s (utils/foretold.ts). The server spends a value, under the character's row lock; the sheet shows it gone at once.
+  const foretelling = foretoldFeature(sheetNow);
+  const shownSpent = (value: number) => setCharacter((previous) => { try { return { ...previous, data: spendForetold(previous.data as FifthEditionCharacterData, value) as unknown as Character['data'] }; } catch { return previous; } });
+  const spendForetoldOnRoll = async (value: number, expression: string, purpose: string) => {
+    if (!rollForetold) return;
+    setSheetProblem(null);
+    if (await rollForetold(value, expression, purpose).catch(() => false)) shownSpent(value);
+  };
+  // A foretold d20 spent on someone else's roll: nothing is rolled, the table is told which d20 it replaces.
+  const spendForetoldOnAnother = async (value: number) => {
+    setSheetProblem(null);
+    try {
+      const { character: saved } = await api.spendForetold(character.id, value);
+      keepOwner(saved);
+      onCharacterChanged?.(saved);
+    } catch (error) {
+      setSheetProblem(saveProblem(error, 'The foretold roll could not be spent.'));
+      reload();
+      return;
+    }
+    await say(lineText('replaces the d20 with', String(value)));
+  };
+  const foretellAgain = async () => {
+    if (!foretelling || !rollForetoldDice) return;
+    setSheetProblem(null);
+    const values = await rollForetoldDice(foretelling.count).catch(() => null);
+    if (!values) { setSheetProblem('The foretold rolls could not be rolled. Enter them by hand.'); return; }
+    if (await move((sheet) => withForetoldRolls(sheet, values), 'The foretold rolls could not be saved.')) await say(lineText('rolls', foretoldRolled(foretelling.count)));
+  };
 
   const cast = (request: CastRequest) => {
     const held = sheetNow.concentration ?? null;
@@ -375,6 +416,12 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     live,
     advancement,
     rollRules: { automation, rules, tokenConditions, edition: campaign?.edition },
+    foretold: canEdit && foretelling ? {
+      use: rollForetold ? (value, expression, purpose) => void spendForetoldOnRoll(value, expression, purpose) : undefined,
+      spend: (value) => void spendForetoldOnAnother(value),
+      reroll: rollForetoldDice ? () => void foretellAgain() : undefined,
+      set: (values) => void move((sheet) => withForetoldRolls(sheet, values), 'The foretold rolls could not be saved.'),
+    } : undefined,
   };
 
   const dialogs = (
@@ -433,7 +480,13 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
           onConfirm={() => {
             setResting(true);
             setSheetProblem(null);
-            void saveSheet((sheet) => takeRest(sheet, rest).sheet)
+            // A long rest rolls the foretelling feature's new d20s first, outside the saved change (it runs again on a retry); not rolled, the old ones stay.
+            void (async () => (rest === 'long' && foretelling && rollForetoldDice ? rollForetoldDice(foretelling.count).catch(() => null) : null))()
+              .then(async (values) => {
+                await saveSheet((sheet) => takeRest(sheet, rest, values ?? undefined).sheet);
+                if (values && foretelling) await say(lineText('rolls', foretoldRolled(foretelling.count)));
+                else if (rest === 'long' && foretelling) setSheetProblem('The foretold rolls were not rolled. Roll them again or enter them by hand.');
+              })
               .then(() => setRest(null))
               .catch((error: unknown) => setSheetProblem(saveProblem(error, 'The rest could not be saved.')))
               .finally(() => setResting(false));

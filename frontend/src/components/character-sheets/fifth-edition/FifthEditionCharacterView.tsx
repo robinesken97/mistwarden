@@ -25,6 +25,8 @@ import { HitPointPanel, ConditionsEditor, XpAward, ConcentrationHint, DeathSaveH
 import type { SheetLive } from './sheetLive';
 import { SpellcastingBlock, SpellSlotStrip, spellCounts } from './components/SpellcastingBlock';
 import { FeatureUsesTracker } from './components/FeatureUses';
+import { ForetoldRolls, type SheetForetold } from './components/ForetoldRolls';
+import { foretoldRolls } from '@/utils/foretold';
 import type { RestKind } from '@/utils/featureUses';
 import {
   passiveBreakdown,
@@ -104,6 +106,8 @@ interface FifthEditionCharacterViewProps {
   onSetFeatureUses?: (index: number, name: string, used: number) => void;
   /** Offers Short rest and Long rest, each confirmed before it changes anything. */
   onRest?: (kind: RestKind) => void;
+  /** What the owner and the GM do with the d20s a foretelling feature rolled; without it they are shown to nobody who may not read them. */
+  foretold?: SheetForetold;
   /** The campaign counts inspiration in points; off (or no campaign), it is shown as Yes/No. */
   inspirationAsPoints?: boolean;
   /** What spending inspiration does; with advantage, the roll menu offers "Advantage (use Inspiration)" to whoever may Use it. */
@@ -160,7 +164,7 @@ function phoneSpan(index: number, count: number): string {
 /**
  * FifthEditionCharacterView - Read-only 5E character sheet
  */
-export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps> = ({ character, onEdit, onRoll, rollMode = 'normal', onRollModeChange, onSpendHitDie, printable = false, onLevelUp, levelUpDisabled = false, levelUpHint, onUndoLevelUp, onSetFeatureUses, onRest, inspirationAsPoints = false, inspirationEffect = 'reroll', onUseInspiration, onAdjustInspiration, live, advancement, rollRules }) => {
+export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps> = ({ character, onEdit, onRoll, rollMode = 'normal', onRollModeChange, onSpendHitDie, printable = false, onLevelUp, levelUpDisabled = false, levelUpHint, onUndoLevelUp, onSetFeatureUses, onRest, foretold, inspirationAsPoints = false, inspirationEffect = 'reroll', onUseInspiration, onAdjustInspiration, live, advancement, rollRules }) => {
   const [hpOpen, setHpOpen] = useState(false);
   const [statOpen, setStatOpen] = useState<'ac' | 'speed' | null>(null);
   const [conditionsOpen, setConditionsOpen] = useState(false);
@@ -177,7 +181,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
   const rollConditions = [...(data.conditions ?? []), ...(rollRules?.tokenConditions ?? [])];
   const { roll: handleRoll, rollTest, rootProps: rollRoot, menu: rollMenu } = useSheetRolls(onRoll, character.gameSystem, rollMode, spendForAdvantage, {
     conditions: rollConditions, exhaustion: data.exhaustionLevel, automation: rollRules?.automation, rules: rollRules?.rules,
-  });
+  }, foretold?.use ? { values: foretoldRolls(data), use: foretold.use } : undefined);
   const rollAttack = (expression: string, purpose: string) => rollTest(expression, purpose, ATTACK);
   const rollCheck = (expression: string, purpose: string) => rollTest(expression, purpose, CHECK);
 
@@ -588,8 +592,8 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
             <h3 className={SECTION_HEADING}>Features &amp; Traits</h3>
             {features.length > 0 ? (
               <div className="space-y-2">
-                {features.map((feature, idx) => (feature.uses ? (
-                  // A feature with uses: its text, then its pips.
+                {features.map((feature, idx) => (feature.uses || feature.foretold ? (
+                  // A feature with uses or foretold d20s: its text, then its pips and its pills.
                   <div key={idx}>
                     {/* The text's first paragraph runs on from the name, as in a stat block. */}
                     <div className={cn(SHEET_LINE, 'prose-notes text-[14.5px]! [&>p:first-of-type]:inline')}>
@@ -597,9 +601,12 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
                       {feature.description && <Markdown>{feature.description}</Markdown>}
                     </div>
                     {/* The tracker reaches 12 px left of its first pip, for the target; kept inside the sheet. */}
-                    <div className={onSetFeatureUses ? 'pl-3' : undefined}>
-                      <FeatureUsesTracker name={feature.name} uses={feature.uses} onSet={onSetFeatureUses ? (used) => onSetFeatureUses(idx, feature.name, used) : undefined} />
-                    </div>
+                    {feature.uses && (
+                      <div className={onSetFeatureUses ? 'pl-3' : undefined}>
+                        <FeatureUsesTracker name={feature.name} uses={feature.uses} onSet={onSetFeatureUses ? (used) => onSetFeatureUses(idx, feature.name, used) : undefined} />
+                      </div>
+                    )}
+                    {feature.foretold && <ForetoldRolls name={feature.name} values={foretoldRolls(data)} actions={foretold} />}
                   </div>
                 ) : (
                   <p key={idx} className={cn(SHEET_LINE, 'whitespace-pre-wrap')}>

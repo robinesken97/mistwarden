@@ -31,7 +31,7 @@ import type {
 } from '../../../types/game-systems';
 import { apiErrorMessage, errorSummary } from '@/utils/errors';
 import { FIFTH_EDITION_CONDITIONS } from '@/utils/conditions';
-import { collectSheetFeatures, readFeatureEntriesForEditing, FEATURE_USES_MAX, type FeatureRecharge } from '@/utils/featureEntries';
+import { collectSheetFeatures, readFeatureEntriesForEditing, FEATURE_USES_MAX, FORETOLD_MAX, type FeatureRecharge } from '@/utils/featureEntries';
 import { useServerConfigQuery } from '@/hooks/queries';
 import { tokenPictureProblem, uploadTokenPicture } from '@/utils/tokenPicture';
 import NumberField from '../../ui/NumberField';
@@ -3343,6 +3343,27 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
                         <option value="dawn">Dawn</option>
                         <option value="none">By hand</option>
                       </select>
+                    </label>
+                    {/* d20s the feature rolls in advance after a long rest, to replace a d20 later (utils/foretold.ts). 0 or empty: none. Set by the owner, never by a rule. */}
+                    <label className="flex items-center gap-2">
+                      <span className="max-sm:min-w-16">Foretold rolls</span>
+                      <NumberField
+                        min={0}
+                        max={FORETOLD_MAX}
+                        value={feature.foretold?.count ?? 0}
+                        onChange={(count) =>
+                          updateField(
+                            'featuresAndTraits',
+                            featureRows.map((f, i) => {
+                              if (i !== index) return f;
+                              const { foretold: _none, ...rest } = f;
+                              return count > 0 ? { ...rest, foretold: { count } } : rest;
+                            })
+                          )
+                        }
+                        aria-label={`Feature ${index + 1} foretold rolls`}
+                        className="h-10 w-16 px-2 py-1 border border-ink/20 rounded-sm pointer-coarse:h-11 focus:outline-hidden focus:ring-2 focus:ring-brand"
+                      />
                     </label>
                   </div>
                   <textarea

@@ -13,7 +13,7 @@
 
 import { z } from 'zod';
 import { sheetLongTextSchema } from './sheetText';
-import { FEATURE_RECHARGES, FEATURE_USES_MAX, type FeatureRecharge } from '../../utils/featureEntries';
+import { FEATURE_RECHARGES, FEATURE_USES_MAX, FORETOLD_MAX, type FeatureRecharge } from '../../utils/featureEntries';
 
 /**
  * Accepts either shape.
@@ -53,5 +53,7 @@ export const fifthEditionFeatureEntrySchema = z.union([
   fromString,
   entryObject.extend({
     uses: z.object(featureUsesFields).refine(...notOverspent).optional(),
+    // A feature that foretells d20s after a long rest: how many (the sheet's `foretoldRolls` holds the results).
+    foretold: z.object({ count: z.number().int().min(1).max(FORETOLD_MAX) }).optional(),
   }),
 ]);

@@ -84,7 +84,7 @@ export async function emitCharacterUpdated<C extends { gameSystem: GameSystem | 
     const { role, userId } = s as unknown as AuthenticatedFields;
     const isGm = role === 'GM';
     const sent = hiding && !isGm ? { ...character, data: (await hiding(userId ?? '')) as Prisma.JsonValue } : character;
-    s.emit('character.updated', { ...fields, character: characterForReader(sent, isGm) });
+    s.emit('character.updated', { ...fields, character: characterForReader(sent, isGm, userId ?? '') });
   }
 }
 

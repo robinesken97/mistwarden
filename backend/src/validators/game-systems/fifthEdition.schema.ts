@@ -11,6 +11,7 @@ import {
   sheetLongTextSchema as longText,
 } from './sheetText';
 import { fifthEditionFeatureEntrySchema, featureUsesFields, notOverspent } from './featureEntry.schema';
+import { FORETOLD_MAX } from '../../utils/featureEntries';
 import { isExactAssetAddress } from '../../utils/asset-urls';
 import { alliesAndOrganizationsSchema } from './alliesAndOrganizations.schema';
 import {
@@ -598,6 +599,9 @@ export const fifthEditionCharacterDataSchema = z.object({
   levelUps: sheetList(levelUpEntrySchema, 20).optional(),
   concentration: concentrationSchema.nullable().optional(),
   activeEffects: sheetList(activeEffectSchema, FIFTH_EDITION_ACTIVE_EFFECTS_MAX).optional(),
+  // The unused d20 results a foretelling feature rolled after the last long rest; read by the owner and the GM
+  // alone (utils/foretold.ts). Each is spent by a roll that replaces its d20.
+  foretoldRolls: z.array(z.number().int().min(1).max(20)).max(FORETOLD_MAX).optional(),
 });
 
 /**
