@@ -424,23 +424,23 @@ export function SlotChip({ level, label, name, left, total, onToggle, onOpen, op
   const pips = drawsPips(total, label);
   return (
     <div data-slot-chip={label ?? level} {...(onToggle || onOpen ? {} : { role: 'img', 'aria-label': `${name} slots: ${left} of ${total} left` })}
-      className="flex h-11 min-w-0 items-center justify-start gap-1.5 rounded-full border border-ink/15 bg-ink/5 px-2.5">
+      className="flex h-11 min-w-0 items-center justify-start gap-1.5 rounded-full border border-ink/15 bg-ink/5 px-2.5 [--pip:clamp(8px,calc((100cqw_-_154px)/16),11px)] [--pgap:calc(var(--pip)*.45)]">
       {label ? (
         <PactTag level={level} left={left > 0} word={label.toUpperCase()} />
       ) : (
         <LevelGem level={level} left={left > 0} className="h-5 w-4.5" />
       )}
       {pips ? (
-        <span className="flex items-center gap-1.25">
+        <span className="flex shrink-0 items-center gap-(--pgap)">
           {Array.from({ length: total }, (_, i) => {
             const available = i < left;
-            const pip = <span aria-hidden="true" className={cn('block size-2.75 rounded-full border-[1.5px] border-(--sheet-accent)', available && 'bg-(--sheet-accent)')} />;
+            const pip = <span aria-hidden="true" className={cn('block size-(--pip) rounded-full border-[1.5px] border-(--sheet-accent)', available && 'bg-(--sheet-accent)')} />;
             return onToggle ? (
               // Spend the slot, or free it: the pip's target reaches past it to 44 px.
               <button key={i} type="button" onClick={() => onToggle(available)}
                 aria-label={`${name} slot ${i + 1}, ${available ? 'available' : 'spent'}`}
-                className="relative grid size-2.75 cursor-pointer place-items-center rounded-full after:absolute after:-inset-1 after:-inset-y-4 after:content-[''] focus-visible:outline-2 focus-visible:outline-(--sheet-accent)">{pip}</button>
-            ) : <span key={i} className="grid size-2.75 place-items-center">{pip}</span>;
+                className="relative grid size-(--pip) cursor-pointer place-items-center rounded-full after:absolute after:-inset-1 after:-inset-y-4 after:content-[''] focus-visible:outline-2 focus-visible:outline-(--sheet-accent)">{pip}</button>
+            ) : <span key={i} className="grid size-(--pip) place-items-center">{pip}</span>;
           })}
         </span>
       ) : onOpen ? (
