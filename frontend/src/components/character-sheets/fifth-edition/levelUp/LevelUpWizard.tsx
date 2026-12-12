@@ -27,7 +27,7 @@ import api from '@/services/api';
 import { apiErrorMessage, apiErrorStatus } from '@/utils/errors';
 import { cn } from '@/utils/cn';
 import { levelInWords } from '@/utils/spells';
-import { abilityModifier } from '@/utils/rules/fifthEdition';
+import { abilityModifier, slotChips } from '@/utils/rules/fifthEdition';
 import { hitDiceMaximum } from '@/utils/hitDice';
 import { settleDerivedStats } from '@/utils/sheetMechanics';
 import {
@@ -190,9 +190,11 @@ export interface LevelUpWizardProps {
   onClose: () => void;
   /** The character as saved with the new level. */
   onApplied: (character: Character) => void;
+  /** The campaign's edition, for the slot rules; 2014 where absent. */
+  edition?: string;
 }
 
-export default function LevelUpWizard({ character, onClose, onApplied }: LevelUpWizardProps) {
+export default function LevelUpWizard({ character, onClose, onApplied, edition }: LevelUpWizardProps) {
   const sheet = character.data as FifthEditionCharacterData;
   const campaignId = character.campaignId;
   const listQuery = useQuery({
@@ -253,6 +255,7 @@ export default function LevelUpWizard({ character, onClose, onApplied }: LevelUp
     ...(spells.length && !skipped.has('spells') ? { spells } : {}),
     ...(needsSplit ? { classes } : {}),
     library,
+    ...(edition ? { edition } : {}),
   } : null;
 
   // What the engine makes of the choices so far, for every step and the summary; cheap, so worked out each render.
@@ -474,14 +477,22 @@ export default function LevelUpWizard({ character, onClose, onApplied }: LevelUp
   );
 }
 
-/** The highest spell level the sheet has slots of; 0 for cantrips only. */
+/** The highest spell level the sheet has slots of, pact slots among them; 0 for cantrips only. */
 function highestSlot(data: FifthEditionCharacterData): number {
-  const slots = data.spellcasting?.slots ?? {};
-  return (Object.entries(slots) as Array<[string, { total: number }]>).reduce((top, [level, s]) => (s.total > 0 ? Math.max(top, Number(level)) : top), 0);
+  return slotChips(data).reduce((top, chip) => Math.max(top, chip.level), 0);
 }
 
 function slotTotal(data: FifthEditionCharacterData | null, level: number): number {
   return data?.spellcasting?.slots?.[String(level) as '1']?.total ?? 0;
+}
+
+/** The pact slots' tile, where either sheet keeps them apart: "Pact level 3". */
+function pactTile(before: FifthEditionCharacterData | null, after: FifthEditionCharacterData | null) {
+  const was = before?.spellcasting?.pactSlots;
+  const now = after?.spellcasting?.pactSlots;
+  if (!was && !now) return [];
+  const level = now?.level ?? was!.level;
+  return [{ key: 'slot-pact', label: `Pact level ${level}`, icon: Sparkles, was: was?.total ?? 0, now: now?.total ?? 0 }];
 }
 
 function SplitStep({ sheet, library, subclasses, classes, unmatched, total, onChange }: {
@@ -844,6 +855,7 @@ function SpellsStep({ before, after, preview, spells, onChange, onPick, maxLevel
   const dc = (d: FifthEditionCharacterData | null) => d?.spellcasting?.spellSaveDC;
   const tiles = [
     ...slotLevels.map((l) => ({ key: `slot-${l}`, label: `${levelInWords(l)} slots`, icon: Sparkles, was: slotTotal(before, l), now: slotTotal(after, l) })),
+    ...pactTile(before, after),
     ...(typeof dc(before) === 'number' ? [{ key: 'dc', label: 'Spell save DC', icon: Target, was: dc(before)!, now: dc(after) ?? '–' }] : []),
     // Known counts are sibling tiles in the same grid as the slots (board: Prepared as a tile).
     ...(preview?.cantripsKnown !== undefined ? [{ key: 'cantrips', label: 'Cantrips known', icon: WandSparkles, was: undefined, now: preview.cantripsKnown }] : []),
@@ -926,6 +938,7 @@ function SummaryStep({ sheet, prepared, skipped }: {
     ...Array.from({ length: 9 }, (_, i) => i + 1)
       .filter((l) => slotTotal(sheet, l) !== slotTotal(after, l))
       .map((l) => ({ key: `slot-${l}`, label: `${levelInWords(l)} slots`, icon: Sparkles, was: slotTotal(sheet, l), now: slotTotal(after, l) })),
+    ...pactTile(sheet, after).filter((t) => t.was !== t.now || sheet.spellcasting?.pactSlots?.level !== after.spellcasting?.pactSlots?.level),
   ];
   const lines = [
     ...(chosen.subclass ? [{ key: 'subclass', children: <>Subclass: {chosen.subclass}</> }] : []),

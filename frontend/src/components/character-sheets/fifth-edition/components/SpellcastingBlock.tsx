@@ -12,7 +12,7 @@
 
 import React, { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
-import { countsAsPrepared, fifthEditionPreparedMax, fifthEditionSpellSaveDCBreakdown, fifthEditionSpellAttackBreakdown, fifthEditionSpellSaveDC, fifthEditionSpellAttackBonus, isPrepared, type Breakdown } from '@/utils/rules/fifthEdition';
+import { countsAsPrepared, fifthEditionPreparedMax, slotChips, fifthEditionSpellSaveDCBreakdown, fifthEditionSpellAttackBreakdown, fifthEditionSpellSaveDC, fifthEditionSpellAttackBonus, isPrepared, type Breakdown } from '@/utils/rules/fifthEdition';
 import { SPELL_SLOTS_MAX } from '@/constants/sheetLimits';
 import { libraryChanged } from '@/utils/libraryRows';
 import { rangeInBrief, spellSymbol } from '@/utils/libraryRowContent';
@@ -78,14 +78,11 @@ const typedCantrips = (spellcasting: Spellcasting): string[] => (Array.isArray(s
 /** For the tab's label: how many spells, and the slots left of all slots. */
 export function spellCounts(spellcasting: Spellcasting | undefined): { spells: number; left: number; total: number } {
   if (!spellcasting) return { spells: 0, left: 0, total: 0 };
-  const slots = Object.values(spellcasting.slots ?? {}).flatMap((stored) => {
-    const slot = readSlot(stored);
-    return slot ? [slotCount(slot)] : [];
-  });
+  const chips = slotChips({ spellcasting });
   return {
     spells: spellRows(spellcasting).length + typedCantrips(spellcasting).length,
-    left: slots.reduce((sum, slot) => sum + slot.left, 0),
-    total: slots.reduce((sum, slot) => sum + slot.total, 0),
+    left: chips.reduce((sum, chip) => sum + chip.total - chip.expended, 0),
+    total: chips.reduce((sum, chip) => sum + chip.total, 0),
   };
 }
 
@@ -385,16 +382,16 @@ function Slots({ slot, level, live }: { slot: SpellSlot; level: number; live?: S
   );
 }
 
-/** The slot levels a sheet holds, lowest first, each with its count. */
+/** The slot pools a sheet holds (slotChips): each level lowest first, then the pact slots, each with its count. */
 function slotLevels(spellcasting: Spellcasting) {
-  return Object.entries(spellcasting.slots ?? {}).flatMap(([level, stored]) => {
-    const slot = readSlot(stored);
-    return slot && slot.total > 0 ? [{ level: Number(level), ...slotCount(slot) }] : [];
-  }).sort((a, b) => a.level - b.level);
+  return slotChips({ spellcasting }).map((chip) => ({
+    level: chip.level, pool: chip.label === 'Pact' ? 'pact' as const : chip.level, total: chip.total, left: chip.total - chip.expended,
+    name: chip.label === 'Pact' ? `Pact slots (level ${chip.level})` : `Level ${chip.level} slots`,
+  }));
 }
 
-/** A slot level's gem: its digit in a diamond, filled in the accent while a slot of it is left, an outline once none is. */
-function LevelGem({ level, left, soft = false }: { level: number; left: boolean; /** A level with none left, in the picker: a grey gem, so it carries the weight of the others' (and reads as switched off). */ soft?: boolean }) {
+/** A slot level's gem: its digit in a diamond (P for the pact slots), filled in the accent while a slot of it is left, an outline once none is. */
+function LevelGem({ level, left, soft = false }: { level: number | 'P'; left: boolean; /** A level with none left, in the picker: a grey gem, so it carries the weight of the others' (and reads as switched off). */ soft?: boolean }) {
   return (
     <svg viewBox="0 0 14 16" aria-hidden="true" className="h-5.5 w-4.75 shrink-0">
       <path d="M7 .8 13.2 5.4 7 15.2.8 5.4Z" strokeWidth=".9" strokeLinejoin="round"
@@ -422,7 +419,7 @@ export function SpellSlotStrip({ spellcasting, live }: { spellcasting: Spellcast
         {levels.map((slot) => {
           const gem = (
             <>
-              <LevelGem level={slot.level} left={slot.left > 0} />
+              <LevelGem level={slot.pool === 'pact' ? 'P' : slot.level} left={slot.left > 0} />
               <span className={cn(EX, 'text-[13px] whitespace-nowrap tabular-nums')}>
                 <b className="font-semibold text-ink">{slot.left}</b><span className="text-ink-secondary">/{slot.total}</span>
               </span>
@@ -431,11 +428,11 @@ export function SpellSlotStrip({ spellcasting, live }: { spellcasting: Spellcast
           const layout = 'flex flex-col items-center gap-1 @min-[46rem]:flex-row';
           // Tapped: a slot of the level is used, or, with none left, one is free again.
           return live ? (
-            <button key={slot.level} type="button" onClick={() => live.markSlot(slot.level, slot.left > 0)}
-              aria-label={`Level ${slot.level} slots: ${slot.left} of ${slot.total} left. ${slot.left > 0 ? 'Mark one used' : 'Free one'}`}
+            <button key={slot.pool} type="button" onClick={() => live.markSlot(slot.pool, slot.left > 0)}
+              aria-label={`${slot.name}: ${slot.left} of ${slot.total} left. ${slot.left > 0 ? 'Mark one used' : 'Free one'}`}
               className={cn(layout, 'rounded-lg px-1 py-1 hover:bg-(--sheet-accent-bg) pointer-coarse:min-h-11 focus-visible:outline-2 focus-visible:outline-(--sheet-accent)')}>{gem}</button>
           ) : (
-            <span key={slot.level} role="img" aria-label={`Level ${slot.level} slots: ${slot.left} of ${slot.total} left`} className={layout}>{gem}</span>
+            <span key={slot.pool} role="img" aria-label={`${slot.name}: ${slot.left} of ${slot.total} left`} className={layout}>{gem}</span>
           );
         })}
       </div>
@@ -445,7 +442,7 @@ export function SpellSlotStrip({ spellcasting, live }: { spellcasting: Spellcast
 
 const LEVEL_HEADING = 'mt-3 flex font-body min-h-10 flex-wrap items-center justify-between gap-x-3 border-b border-(--sheet-accent)/45 text-[13px] leading-[1.2] font-semibold tracking-[.06em] text-(--sheet-accent) uppercase';
 
-/** Arcane Recovery's picker: slots chosen one tap at a time from the spent ones of 5th level and below, within half the wizard level; Recover gives them back. */
+/** Arcane Recovery's (or Natural Recovery's) picker: slots chosen one tap at a time from the spent ones of 5th level and below, within half the class level; Recover gives them back. */
 function RecoverPanel({ recovery, live, onClose }: { recovery: NonNullable<ReturnType<typeof arcaneRecovery>>; live: SheetLive; onClose: () => void }) {
   const [chosen, setChosen] = useState<number[]>([]);
   const total = chosen.reduce((sum, level) => sum + level, 0);
@@ -526,7 +523,7 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
       </div>,
     }] : []),
     ...(recovery ? [{
-      key: 'recovery', label: 'Arcane Recovery', value: recovery.budget,
+      key: 'recovery', label: recovery.name, value: recovery.budget,
       note: <div className={cn(TILE_NOTE, noteLine)}>
         <span>{recovery.used ? 'used until long rest' : 'slot levels'}</span>
         {live && !recovery.used && <button type="button" className={TILE_PILL} aria-expanded={recovering} disabled={recovery.spent.length === 0} onClick={() => setRecovering(!recovering)}><span className={CAP}>Recover</span></button>}

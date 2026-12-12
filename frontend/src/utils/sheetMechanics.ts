@@ -30,12 +30,15 @@ export const ATTUNEMENT_MAX = 3;
 type Sheet = FifthEditionCharacterData;
 type SlotLevel = keyof NonNullable<NonNullable<Sheet['spellcasting']>['slots']>;
 
-const slotOf = (sheet: Pick<Sheet, 'spellcasting'>, level: number): FifthEditionSpellSlot | undefined =>
-  sheet.spellcasting?.slots?.[String(level) as SlotLevel];
+/** A pool of slots: a spell level's, or the pact slots kept apart (`spellcasting.pactSlots`). */
+export type SlotPool = number | 'pact';
 
-/** Slots of a level not yet spent; 0 for a level the sheet has none of. */
-export function remainingSlots(sheet: Pick<Sheet, 'spellcasting'>, level: number): number {
-  const slot = slotOf(sheet, level);
+const slotOf = (sheet: Pick<Sheet, 'spellcasting'>, pool: SlotPool): FifthEditionSpellSlot | undefined =>
+  pool === 'pact' ? sheet.spellcasting?.pactSlots : sheet.spellcasting?.slots?.[String(pool) as SlotLevel];
+
+/** Slots of a level (or the pact slots) not yet spent; 0 for a pool the sheet has none of. */
+export function remainingSlots(sheet: Pick<Sheet, 'spellcasting'>, pool: SlotPool): number {
+  const slot = slotOf(sheet, pool);
   return slot ? Math.max(0, slot.total - slot.expended) : 0;
 }
 
@@ -44,12 +47,21 @@ function withSlots(sheet: Sheet, changed: Record<string, FifthEditionSpellSlot>)
   return { ...sheet, spellcasting: { ...spellcasting, slots: { ...spellcasting.slots!, ...changed } } };
 }
 
-/** The sheet with one slot of the level spent. Throws when none is left. */
-export function spendSlot(sheet: Sheet, level: number): Sheet {
-  if (remainingSlots(sheet, level) < 1) throw new Error(`No level ${level} spell slot left.`);
-  const slot = slotOf(sheet, level)!;
-  return withSlots(sheet, { [level]: { ...slot, expended: slot.expended + 1 } });
+function withPool(sheet: Sheet, pool: SlotPool, expended: number): Sheet {
+  if (pool !== 'pact') return withSlots(sheet, { [pool]: { ...slotOf(sheet, pool)!, expended } });
+  return { ...sheet, spellcasting: { ...sheet.spellcasting!, pactSlots: { ...sheet.spellcasting!.pactSlots!, expended } } };
 }
+
+const poolName = (pool: SlotPool) => (pool === 'pact' ? 'pact' : `level ${pool}`);
+
+/** The sheet with one slot of the level (or one pact slot) spent. Throws when none is left. */
+export function spendSlot(sheet: Sheet, pool: SlotPool): Sheet {
+  if (remainingSlots(sheet, pool) < 1) throw new Error(`No ${poolName(pool)} spell slot left.`);
+  return withPool(sheet, pool, slotOf(sheet, pool)!.expended + 1);
+}
+
+/** The pact slots where they are of `level` and one is left: a cast at that level spends one of them first, as they come back on a short rest. */
+const pactAt = (sheet: Pick<Sheet, 'spellcasting'>, level: number) => sheet.spellcasting?.pactSlots?.level === level;
 
 /**
  * The sheet with one spent slot back for each level listed, as Arcane
@@ -193,12 +205,12 @@ export function changeHitPointsWithDeathSaves(
   return { sheet: deathSave?.applied ? { ...changed, deathSaves: deathSave.proposed } : changed, deathSave };
 }
 
-/** One slot of the level marked used (when `use`) or free again. A level the sheet lacks, or already at its limit, stays. */
-export function markSlot(sheet: Sheet, level: number, use: boolean): Sheet {
-  if (use) return spendSlot(sheet, level);
-  const slot = slotOf(sheet, level);
-  if (!slot) throw new Error(`This sheet has no level ${level} spell slots.`);
-  return slot.expended > 0 ? withSlots(sheet, { [level]: { ...slot, expended: slot.expended - 1 } }) : sheet;
+/** One slot of the level (or one pact slot) marked used (when `use`) or free again. A pool the sheet lacks, or already at its limit, stays. */
+export function markSlot(sheet: Sheet, pool: SlotPool, use: boolean): Sheet {
+  if (use) return spendSlot(sheet, pool);
+  const slot = slotOf(sheet, pool);
+  if (!slot) throw new Error(`This sheet has no ${poolName(pool)} spell slots.`);
+  return slot.expended > 0 ? withPool(sheet, pool, slot.expended - 1) : sheet;
 }
 
 /** What a cast spends. `suggest` asks the player first; `manual` leaves the slot to them. */
@@ -207,11 +219,17 @@ export type SlotAutomation = 'auto' | 'suggest' | 'manual';
 /** Campaign.automation.slotsOnCast; `auto` where the campaign never set it and for a sheet without a campaign. */
 export const slotsOnCastMode = (automation: { slotsOnCast?: SlotAutomation } | null | undefined): SlotAutomation => automation?.slotsOnCast ?? 'auto';
 
-/** The levels a spell can be cast at: its own and above, among the slot levels the sheet has. */
+/**
+ * The levels a spell can be cast at: its own and above, among the slot levels
+ * the sheet has, the pact slots counted at their level (either kind casts the
+ * other's spells: SRD 5.1 and 5.2, "Multiclassing", Pact Magic). A level
+ * above the spells the character has is an upcast, offered all the same.
+ */
 export function castLevels(sheet: Pick<Sheet, 'spellcasting'>, spellLevel: number): Array<{ level: number; left: number }> {
   const levels: Array<{ level: number; left: number }> = [];
   for (let level = Math.max(1, spellLevel); level <= 9; level++) {
-    if ((slotOf(sheet, level)?.total ?? 0) > 0) levels.push({ level, left: remainingSlots(sheet, level) });
+    const pact = pactAt(sheet, level) && (sheet.spellcasting!.pactSlots!.total ?? 0) > 0;
+    if ((slotOf(sheet, level)?.total ?? 0) > 0 || pact) levels.push({ level, left: remainingSlots(sheet, level) + (pact ? remainingSlots(sheet, 'pact') : 0) });
   }
   return levels.length ? levels : [{ level: Math.max(1, spellLevel), left: 0 }];
 }
@@ -221,9 +239,10 @@ export function castText(name: string, how: { level: number } | 'ritual' | null,
   return `casts ${name}${how === 'ritual' ? ' (ritual)' : how ? ` (${levelName(how.level)})` : ''}${roll ? ` · ${roll}` : ''}`;
 }
 
-/** The sheet after a cast at `level`: a slot of that level spent, or none when the mode leaves it (or the player declined). */
+/** The sheet after a cast at `level`: a pact slot of that level spent where one is left, else a slot of that level, or none when the mode leaves it (or the player declined). */
 export function sheetAfterCast(sheet: Sheet, level: number, spend: boolean): Sheet {
-  return spend ? spendSlot(sheet, level) : sheet;
+  if (!spend) return sheet;
+  return spendSlot(sheet, pactAt(sheet, level) && remainingSlots(sheet, 'pact') > 0 ? 'pact' : level);
 }
 
 /** What a cast does to the slot in each automation mode: spends it, asks first, or leaves it. */
@@ -384,55 +403,79 @@ export const ARCANE_RECOVERY = 'Arcane Recovery';
 /** The highest slot level Arcane Recovery gives back (SRD 5.1, Wizard). */
 export const ARCANE_RECOVERY_MAX_LEVEL = 5;
 
-/** The wizard levels of a sheet: from its class levels, else its one class line; 0 for none. */
-export function wizardLevel(sheet: Pick<Sheet, 'classes' | 'class' | 'level'>): number {
+/**
+ * The features that give spent slots back on a short rest, once a long rest,
+ * with the same limits: slot levels adding up to half the class level rounded
+ * up, none of 6th level or higher. SRD 5.1: Wizard, Arcane Recovery; Druid,
+ * Circle of the Land, Natural Recovery (from 2nd level). SRD 5.2: the same
+ * two, Natural Recovery from Druid level 6, its text with the same limits.
+ * Neither gives back pact slots here: they come back on the short rest itself.
+ */
+export const SLOT_RECOVERY_FEATURES: ReadonlyArray<{ name: string; className: string }> = [
+  { name: ARCANE_RECOVERY, className: 'wizard' },
+  { name: 'Natural Recovery', className: 'druid' },
+];
+
+/** The levels a sheet has in a class: from its class levels, else its one class line; 0 for none. */
+function classLevelOf(sheet: Pick<Sheet, 'classes' | 'class' | 'level'>, className: string): number {
   const classes = (sheet.classes ?? []).filter((c) => c?.name);
-  if (classes.length) return classes.filter((c) => /^wizard$/i.test(c.name.trim())).reduce((sum, c) => sum + c.level, 0);
-  return /^\s*wizard\b/i.test(sheet.class ?? '') ? sheet.level ?? 0 : 0;
+  if (classes.length) return classes.filter((c) => c.name.trim().toLowerCase() === className).reduce((sum, c) => sum + c.level, 0);
+  return new RegExp(`^\\s*${className}\\b`, 'i').test(sheet.class ?? '') ? sheet.level ?? 0 : 0;
 }
 
-/** The slot levels Arcane Recovery restores in all: half the wizard level, rounded up. */
+/** The wizard levels of a sheet: from its class levels, else its one class line; 0 for none. */
+export const wizardLevel = (sheet: Pick<Sheet, 'classes' | 'class' | 'level'>): number => classLevelOf(sheet, 'wizard');
+
+/** The slot levels Arcane Recovery (or Natural Recovery) restores in all: half the class level, rounded up. */
 export const arcaneRecoveryBudget = (level: number): number => Math.ceil(Math.max(0, level) / 2);
 
-const recoveryIndex = (sheet: Sheet) => collectSheetFeatures(sheet).findIndex((f) => f.name.trim().toLowerCase() === ARCANE_RECOVERY.toLowerCase());
+/** The sheet's slot recovery feature: the first it lists of its class, one not used up before one that is. */
+function recoveryFeature(sheet: Sheet): { name: string; level: number; at: number } | null {
+  const features = collectSheetFeatures(sheet);
+  const found = SLOT_RECOVERY_FEATURES.flatMap(({ name, className }) => {
+    const at = features.findIndex((f) => f.name.trim().toLowerCase() === name.toLowerCase());
+    const level = classLevelOf(sheet, className);
+    return at >= 0 && level >= 1 ? [{ name, level, at, used: !!features[at].uses && features[at].uses!.used >= features[at].uses!.max }] : [];
+  });
+  return found.find((f) => !f.used) ?? found[0] ?? null;
+}
 
 /**
- * Arcane Recovery on a sheet: what it can give back, and whether it is used
- * up until the long rest. Null for a sheet that is not a wizard's or does
- * not list the feature.
+ * Arcane Recovery (or a druid's Natural Recovery) on a sheet: its name, what
+ * it can give back, and whether it is used up until the long rest. Null for a
+ * sheet that lists neither with its class.
  */
-export function arcaneRecovery(sheet: Sheet): { budget: number; used: boolean; spent: Array<{ level: number; expended: number }> } | null {
-  const level = wizardLevel(sheet);
-  const at = recoveryIndex(sheet);
-  if (level < 1 || at < 0) return null;
-  const uses = collectSheetFeatures(sheet)[at].uses;
+export function arcaneRecovery(sheet: Sheet): { name: string; budget: number; used: boolean; spent: Array<{ level: number; expended: number }> } | null {
+  const feature = recoveryFeature(sheet);
+  if (!feature) return null;
+  const uses = collectSheetFeatures(sheet)[feature.at].uses;
   const spent = Object.entries(sheet.spellcasting?.slots ?? {})
     .map(([key, slot]) => ({ level: Number(key), expended: slot?.expended ?? 0 }))
     .filter((s) => s.level <= ARCANE_RECOVERY_MAX_LEVEL && s.expended > 0)
     .sort((a, b) => a.level - b.level);
-  return { budget: arcaneRecoveryBudget(level), used: !!uses && uses.used >= uses.max, spent };
+  return { name: feature.name, budget: arcaneRecoveryBudget(feature.level), used: !!uses && uses.used >= uses.max, spent };
 }
 
 /**
  * The sheet with one slot back for each level listed ([1, 1, 2]: two 1st, one
  * 2nd) and the feature's use marked, in one move. Throws when the levels are
- * none, add up to more than half the wizard level rounded up, include a
+ * none, add up to more than half the class level rounded up, include a
  * level above 5th or more slots than are spent, or the feature is used up.
  * A feature that keeps no uses gets one use a long rest.
  */
 export function recoverSlots(sheet: Sheet, levels: readonly number[]): Sheet {
   const state = arcaneRecovery(sheet);
-  if (!state) throw new Error('This sheet has no Arcane Recovery.');
-  if (state.used) throw new Error('Arcane Recovery is used until the next long rest.');
+  if (!state) throw new Error('This sheet has no Arcane Recovery or Natural Recovery.');
+  if (state.used) throw new Error(`${state.name} is used until the next long rest.`);
   if (levels.length === 0) throw new Error('Choose at least one slot to recover.');
-  if (levels.some((l) => !Number.isInteger(l) || l < 1 || l > ARCANE_RECOVERY_MAX_LEVEL)) throw new Error('Arcane Recovery gives back slots of 5th level or lower.');
-  if (levels.reduce((sum, l) => sum + l, 0) > state.budget) throw new Error(`Arcane Recovery gives back at most ${state.budget} slot levels in all.`);
+  if (levels.some((l) => !Number.isInteger(l) || l < 1 || l > ARCANE_RECOVERY_MAX_LEVEL)) throw new Error(`${state.name} gives back slots of 5th level or lower.`);
+  if (levels.reduce((sum, l) => sum + l, 0) > state.budget) throw new Error(`${state.name} gives back at most ${state.budget} slot levels in all.`);
   for (const { level, expended } of state.spent) {
     if (levels.filter((l) => l === level).length > expended) throw new Error(`Only ${expended} level ${level} slot(s) are spent.`);
   }
   if (levels.some((l) => !state.spent.some((s) => s.level === l))) throw new Error('Choose slots that are spent.');
   const features = collectSheetFeatures(sheet);
-  const at = recoveryIndex(sheet);
+  const at = recoveryFeature(sheet)!.at;
   const uses = features[at].uses ?? { max: 1, used: 0, recharge: 'long' as const };
   const out = restoreSlots(sheet, levels);
   out.featuresAndTraits = features.map((f, i) => (i === at ? { ...f, uses: { ...uses, used: uses.used + 1 } } : f));

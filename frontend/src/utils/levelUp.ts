@@ -28,6 +28,10 @@ import {
   fifthEditionSpellAttackBonus,
   fifthEditionSpellSaveDC,
   proficiencyBonusForLevel,
+  slotEditionOf,
+  spellSlotPools,
+  type CasterKind,
+  type SpellSlotPools,
 } from '@/utils/rules/fifthEdition';
 import { fifthEditionInitiativeModifier } from '@/utils/rules/initiative';
 import { hitDiceMaximum } from '@/utils/hitDice';
@@ -36,7 +40,7 @@ import { addFeaturesWithUses } from '@/utils/featureUses';
 import type { FeatureUses } from '@/utils/featureEntries';
 
 export type Ability = 'strength' | 'dexterity' | 'constitution' | 'intelligence' | 'wisdom' | 'charisma';
-export type CasterKind = 'full' | 'half' | 'third' | 'pact' | 'none';
+export type { CasterKind } from '@/utils/rules/fifthEdition';
 
 /** As backend validators/classes.ts ClassProgressionSchema. */
 export interface ClassProgression {
@@ -102,6 +106,8 @@ export interface LevelUpChoices {
   library?: LibraryClass[];
   /** When, for the entry; now by default. */
   at?: Date;
+  /** The campaign's edition, for the slot rules ("2014" or "2024"); 2014 where absent. */
+  edition?: string;
 }
 
 export const ASI_FEATURE = 'Ability Score Improvement';
@@ -111,49 +117,20 @@ export const MAX_LEVEL = 20;
 /** The most level-ups the sheet keeps, one per level. */
 export const MAX_LEVEL_UPS = 20;
 
-/** SRD 5.1 "Multiclass Spellcaster: Spell Slots per Spell Level", by caster level 1 to 20. */
-export const SPELL_SLOT_TABLE: readonly (readonly number[])[] = [
-  [2], [3], [4, 2], [4, 3], [4, 3, 2], [4, 3, 3], [4, 3, 3, 1], [4, 3, 3, 2], [4, 3, 3, 3, 1], [4, 3, 3, 3, 2],
-  [4, 3, 3, 3, 2, 1], [4, 3, 3, 3, 2, 1], [4, 3, 3, 3, 2, 1, 1], [4, 3, 3, 3, 2, 1, 1], [4, 3, 3, 3, 2, 1, 1, 1],
-  [4, 3, 3, 3, 2, 1, 1, 1], [4, 3, 3, 3, 2, 1, 1, 1, 1], [4, 3, 3, 3, 3, 1, 1, 1, 1], [4, 3, 3, 3, 3, 2, 1, 1, 1],
-  [4, 3, 3, 3, 3, 2, 2, 1, 1],
-];
-
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /**
- * The caster level for the slot table. One spellcasting class uses its own
- * table: a half caster's is the full table at half its level rounded up, from
- * 2nd level (the SRD's paladin and ranger tables). Several add up, half and
- * third casters rounded down (SRD 5.1, "Multiclassing", Spell Slots).
+ * The slots the classes give, in their pools (rules/fifthEdition.ts
+ * spellSlotPools): the Spellcasting feature's, Pact Magic's apart, and the
+ * Mystic Arcanum levels. A class the library does not know counts as none.
  */
-export function casterLevel(classes: Array<{ kind: CasterKind; level: number }>): number {
-  // A half or third caster has the Spellcasting feature from 2nd or 3rd level only.
-  const casters = classes.filter((c) => c.kind === 'full' || (c.kind === 'half' && c.level >= 2) || (c.kind === 'third' && c.level >= 3));
-  if (casters.length === 1) {
-    const { kind, level } = casters[0];
-    if (kind === 'full') return level;
-    // shortcut: the SRD has no third caster; its single-class table is assumed to follow the half caster's pattern from 3rd level.
-    const divisor = kind === 'half' ? 2 : 3;
-    return level < divisor ? 0 : Math.ceil(level / divisor);
-  }
-  return casters.reduce((sum, c) => sum + (c.kind === 'full' ? c.level : Math.floor(c.level / (c.kind === 'half' ? 2 : 3))), 0);
-}
-
-/**
- * Slots per spell level 1 to 9 (index 0 is 1st). Pact slots are added at
- * their level: the sheet has one set of slots, and the SRD lets either kind
- * cast the other's spells.
- */
-export function spellSlotsFor(classes: FifthEditionClassLevel[], progressionOf: (name: string) => ClassProgression | undefined): number[] {
-  const kinds = classes.map((c) => ({ kind: progressionOf(c.name)?.casterKind ?? 'none', level: c.level }));
-  const level = Math.min(casterLevel(kinds), MAX_LEVEL);
-  const slots = Array.from({ length: 9 }, (_, i) => (level > 0 ? SPELL_SLOT_TABLE[level - 1][i] ?? 0 : 0));
-  for (const c of classes) {
-    const pact = progressionOf(c.name)?.levels[c.level - 1]?.pactSlots;
-    if (pact) slots[pact.level - 1] += pact.count;
-  }
-  return slots;
+export function spellSlotsFor(
+  classes: FifthEditionClassLevel[], progressionOf: (name: string) => ClassProgression | undefined, edition?: string,
+): SpellSlotPools {
+  const pools = spellSlotPools(classes.map((c) => ({ kind: progressionOf(c.name)?.casterKind ?? 'none', level: c.level })), slotEditionOf(edition));
+  // The library's own pact column wins where it has one (a homebrew pact class's); the SRD warlock's is the same table.
+  const own = classes.map((c) => progressionOf(c.name)?.levels[c.level - 1]?.pactSlots).find((p) => p);
+  return own && pools.pact ? { ...pools, pact: { total: own.count, level: own.level } } : pools;
 }
 
 /** The fixed hit point value a level gives: the die's average rounded up (SRD 5.1, "Leveling Up"). */
@@ -444,20 +421,30 @@ export function prepareLevelUp(sheet: FifthEditionCharacterData, choices: LevelU
     usesAt(preview.classLevel - 1, sheet.stats.charisma.modifier), usesAt(preview.classLevel, out.stats.charisma.modifier));
   if (!equal(features, sheet.featuresAndTraits ?? [])) out.featuresAndTraits = features;
 
-  // Spell slots and spells.
+  // Spell slots and spells. Slots the player typed (`slotsMode` manual) are left as they are.
   const library = choices.library ?? [];
   const progressionOf = (name: string) => (sameName(name, cls.name) ? prog : library.find((c) => sameName(c.name, name))?.progression);
   // Slots only when every class is known: one counted as a non-caster would write too few.
-  const slots = out.classes.every((c) => progressionOf(c.name)) ? spellSlotsFor(out.classes, progressionOf) : [];
+  const slotPools = sheet.slotsMode !== 'manual' && out.classes.every((c) => progressionOf(c.name)) ? spellSlotsFor(out.classes, progressionOf, choices.edition) : null;
+  const slots = slotPools?.slots ?? [];
   const spells = choices.spells ?? [];
-  if (slots.some((n) => n > 0) || spells.length > 0) {
+  if (slots.some((n) => n > 0) || slotPools?.pact || spells.length > 0) {
     const spellcasting = addSpells(sheet.spellcasting, spells);
-    if (slots.some((n) => n > 0)) {
+    const stored = sheet.spellcasting?.slots;
+    // A sheet saved before pact slots were kept apart holds them among the others: what was spent of the old pact level beyond the new standard total is pact slots spent, kept spent.
+    const legacyPact = !sheet.spellcasting?.pactSlots && slotPools?.pact ? spellSlotsFor(before, progressionOf, choices.edition).pact : null;
+    if (slots.some((n) => n > 0) || (slotPools?.pact && stored)) {
       spellcasting.slots = Object.fromEntries(slots.map((total, i) => {
         const key = String(i + 1) as keyof NonNullable<typeof spellcasting.slots>;
-        const expended = Math.min(spellcasting.slots?.[key]?.expended ?? 0, total);
+        const expended = Math.min(stored?.[key]?.expended ?? 0, total);
         return [key, { total, expended }];
       })) as unknown as NonNullable<typeof spellcasting.slots>;
+    }
+    if (slotPools?.pact) {
+      const legacyKey = legacyPact && (String(legacyPact.level) as keyof NonNullable<typeof stored>);
+      const spent = sheet.spellcasting?.pactSlots?.expended
+        ?? (legacyKey ? Math.max(0, (stored?.[legacyKey]?.expended ?? 0) - slots[legacyPact!.level - 1]) : 0);
+      spellcasting.pactSlots = { ...slotPools.pact, expended: Math.min(spent, slotPools.pact.total) };
     }
     if (!spellcasting.ability && prog.spellcastingAbility && !sheet.spellcasting?.class) {
       spellcasting.class = cls.name;

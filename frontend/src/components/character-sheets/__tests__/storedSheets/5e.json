@@ -199,6 +199,7 @@
   "speedMode": "manual",
   "preparedMaxMode": "manual",
   "preparedMax": 31,
+  "slotsMode": "manual",
   "darkvisionFeet": 90,
   "portraitUrl": "/api/assets/tokens/5b0f6f3e-2c1a-4d8e-9f00-1a2b3c4d5e6f",
   "hp": {
@@ -354,12 +355,18 @@
         "expended": 14
       }
     },
+    "pactSlots": {
+      "total": 3,
+      "expended": 1,
+      "level": 4
+    },
     "spells": [
       {
         "level": 5,
         "name": "name 3146",
         "prepared": true,
         "alwaysPrepared": true,
+        "class": "class 3210",
         "ritual": false,
         "concentration": true,
         "description": "Stored spell description.",

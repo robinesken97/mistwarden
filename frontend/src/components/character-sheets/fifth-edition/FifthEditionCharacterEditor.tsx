@@ -28,6 +28,7 @@ import type {
   FifthEditionSkills,
   FifthEditionSpellcasting,
   FifthEditionSpellSlots,
+  FifthEditionPactSlots,
 } from '../../../types/game-systems';
 import { apiErrorMessage, errorSummary } from '@/utils/errors';
 import { FIFTH_EDITION_CONDITIONS } from '@/utils/conditions';
@@ -243,6 +244,15 @@ function withAllSlotLevels(stored: unknown): FifthEditionSpellSlots {
     return [level, { total, expended: count(slot.expended, total) }] as const;
   });
   return Object.fromEntries(levels) as unknown as FifthEditionSpellSlots;
+}
+
+/** The pact slots as the server stores them: none at a total of 0, no more used than the total, a level of 1 to 5. */
+function withPactSlots(stored: unknown): FifthEditionPactSlots | undefined {
+  const source = typeof stored === 'object' && stored !== null ? (stored as Record<string, unknown>) : {};
+  const count = (value: unknown, most: number) =>
+    typeof value === 'number' && Number.isFinite(value) ? Math.min(most, Math.max(0, Math.trunc(value))) : 0;
+  const total = count(source.total, SPELL_SLOTS_MAX);
+  return total > 0 ? { total, expended: count(source.expended, total), level: Math.max(1, count(source.level, 5)) } : undefined;
 }
 
 /**
@@ -1093,11 +1103,14 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
       // Slots too: a total lowered below the slots used leaves the used count
       // as it was while the player types, and it is brought down here.
       if (updatedData.spellcasting) {
+        const { pactSlots, ...spellcasting } = updatedData.spellcasting;
+        const pact = withPactSlots(pactSlots);
         updatedData.spellcasting = {
-          ...updatedData.spellcasting,
+          ...spellcasting,
           spells: filledIn(updatedData.spellcasting.spells, (row) => row.name),
           cantrips: parseCommaSeparated(updatedData.spellcasting.cantrips),
           slots: withAllSlotLevels(updatedData.spellcasting.slots),
+          ...(pact ? { pactSlots: pact } : {}),
         };
       }
 
@@ -2765,7 +2778,7 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
                       min={0}
                       max={SPELL_SLOTS_MAX}
                       value={slotData.total}
-                      onChange={(v: number) => updateField(`spellcasting.slots.${level}.total`, v)}
+                      onChange={(v: number) => { updateField(`spellcasting.slots.${level}.total`, v); updateField('slotsMode', 'manual'); }}
                       className="w-full px-2 py-1 border border-ink/20 rounded-sm text-center focus:outline-hidden focus:ring-2 focus:ring-brand"
                       fallback={0}
                     />
@@ -2789,6 +2802,39 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
               </div>
             );
           })}
+        </div>
+        {/* Pact Magic's slots, kept apart: all of one level, back on a short rest. A total of 0 stores none. */}
+        <div className="mt-3 bg-paper border border-ink/20 rounded-lg p-3">
+          <div className="text-sm font-semibold text-ink-secondary mb-2 text-center">Pact slots</div>
+          <div className="grid grid-cols-3 gap-2">
+            {([['total', 'Total', SPELL_SLOTS_MAX], ['expended', 'Used', formData.spellcasting?.pactSlots?.total ?? 0], ['level', 'Level', 5]] as const).map(([key, label, most]) => (
+              <div key={key}>
+                <label htmlFor={`pact-slots-${key}`} className="block text-xs text-ink-secondary mb-1">{label}</label>
+                <NumberField
+                  id={`pact-slots-${key}`}
+                  min={key === 'level' ? 1 : 0}
+                  max={most}
+                  value={key === 'level' ? formData.spellcasting?.pactSlots?.level ?? 1 : Math.min(formData.spellcasting?.pactSlots?.[key] ?? 0, key === 'expended' ? most : SPELL_SLOTS_MAX)}
+                  onChange={(v: number) => {
+                    updateField(`spellcasting.pactSlots.${key}`, v);
+                    if (key !== 'expended') updateField('slotsMode', 'manual');
+                  }}
+                  className="w-full px-2 py-1 border border-ink/20 rounded-sm text-center focus:outline-hidden focus:ring-2 focus:ring-brand"
+                  fallback={key === 'level' ? 1 : 0}
+                />
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className="mt-2 flex flex-wrap items-center gap-3">
+          <p className="text-xs text-ink-secondary">
+            {formData.slotsMode === 'manual'
+              ? 'Typed by hand: a level-up leaves the totals as they are.'
+              : 'A level-up sets the totals from your classes.'}
+          </p>
+          {formData.slotsMode === 'manual' && (
+            <Button variant="secondary" size="sm" onClick={() => updateField('slotsMode', 'computed')}>Follow my classes</Button>
+          )}
         </div>
       </div>
 

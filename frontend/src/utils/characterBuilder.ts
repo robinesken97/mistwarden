@@ -357,6 +357,8 @@ export interface BuildContext {
   subclass?: LibrarySubclass;
   library?: LibraryClass[];
   feats?: FeatRow[];
+  /** The campaign's edition, for the slot rules; 2014 where absent. */
+  edition?: string;
 }
 
 /** The chosen starting equipment as item names. */
@@ -457,6 +459,7 @@ export function buildCharacter(starter: FifthEditionCharacterData, state: Builde
         ...(improvement?.feat ? { feat: { ...feat(improvement.feat, ctx.feats), asi: featBonus(improvement.feat, ctx.feats) } } : {}),
         ...(i === level && state.spells.length ? { spells: state.spells } : {}),
         library: ctx.library,
+        ...(ctx.edition ? { edition: ctx.edition } : {}),
       };
       sheet = levelUp(sheet, choices).sheet;
     }

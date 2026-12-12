@@ -8,10 +8,11 @@
 import { describe, expect, it } from 'vitest';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import {
-  ASI_FEATURE, ClassSplitError, StaleLevelUpError, applyLevelUp, casterLevel, featureText, levelUp, prepareLevelUp, proposeClassSplit, sheetChanges, spellSlotsFor, undoLastLevelUp,
+  ASI_FEATURE, ClassSplitError, StaleLevelUpError, applyLevelUp, featureText, levelUp, prepareLevelUp, proposeClassSplit, sheetChanges, spellSlotsFor, undoLastLevelUp,
   type CasterKind, type ClassProgression, type LevelUpChoices, type LibraryClass, type LibrarySubclass,
 } from '../levelUp';
 import { sheetFormValues } from '../sheetForm/sheetFormFields';
+import { standardSpellSlots } from '../rules/fifthEdition';
 
 function progression(hitDie: number, casterKind: CasterKind, subclassLevel: number, features: Record<number, string[]>, extra: Partial<ClassProgression> = {}): ClassProgression {
   return {
@@ -76,30 +77,34 @@ function sheet(over: Partial<FifthEditionCharacterData> = {}): FifthEditionChara
 const AT = new Date('2026-12-06T12:00:00Z');
 
 describe('spell slots', () => {
+  const slots = (classes: Array<{ name: string; level: number }>, edition?: string) => spellSlotsFor(classes, progressionOf, edition).slots;
   it('follow the full caster table (Wizard 5: 4/3/2)', () => {
-    expect(spellSlotsFor([{ name: 'Wizard', level: 5 }], progressionOf).slice(0, 4)).toEqual([4, 3, 2, 0]);
+    expect(slots([{ name: 'Wizard', level: 5 }]).slice(0, 4)).toEqual([4, 3, 2, 0]);
   });
 
   it("give a lone half caster the full table at half its level, rounded up, from 2nd (Paladin's table)", () => {
-    expect(casterLevel([{ kind: 'half', level: 1 }])).toBe(0);
-    expect(spellSlotsFor([{ name: 'Paladin', level: 2 }], progressionOf).slice(0, 2)).toEqual([2, 0]);
-    expect(spellSlotsFor([{ name: 'Paladin', level: 5 }], progressionOf).slice(0, 3)).toEqual([4, 2, 0]);
-    expect(spellSlotsFor([{ name: 'Paladin', level: 9 }], progressionOf).slice(0, 4)).toEqual([4, 3, 2, 0]);
-    expect(spellSlotsFor([{ name: 'Paladin', level: 20 }], progressionOf).slice(0, 6)).toEqual([4, 3, 3, 3, 2, 0]);
+    expect(slots([{ name: 'Paladin', level: 1 }])[0]).toBe(0);
+    expect(slots([{ name: 'Paladin', level: 2 }]).slice(0, 2)).toEqual([2, 0]);
+    expect(slots([{ name: 'Paladin', level: 5 }]).slice(0, 3)).toEqual([4, 2, 0]);
+    expect(slots([{ name: 'Paladin', level: 9 }]).slice(0, 4)).toEqual([4, 3, 2, 0]);
+    expect(slots([{ name: 'Paladin', level: 20 }]).slice(0, 6)).toEqual([4, 3, 3, 3, 2, 0]);
   });
 
   it('add up a multiclass, half casters rounded down (the SRD ranger 4 / wizard 3 has 4/3/2)', () => {
-    expect(spellSlotsFor([{ name: 'Ranger', level: 4 }, { name: 'Wizard', level: 3 }], progressionOf).slice(0, 4)).toEqual([4, 3, 2, 0]);
-    expect(casterLevel([{ kind: 'half', level: 3 }, { kind: 'full', level: 1 }])).toBe(2);
+    expect(slots([{ name: 'Ranger', level: 4 }, { name: 'Wizard', level: 3 }]).slice(0, 4)).toEqual([4, 3, 2, 0]);
+    expect(standardSpellSlots([{ kind: 'half', level: 3 }, { kind: 'full', level: 1 }], '2014').slice(0, 2)).toEqual([3, 0]);
   });
 
   it('leave out a half caster below 2nd level, which has no Spellcasting yet (paladin 1 / ranger 3 uses the ranger table)', () => {
-    expect(casterLevel([{ kind: 'half', level: 1 }, { kind: 'half', level: 3 }])).toBe(2);
+    expect(standardSpellSlots([{ kind: 'half', level: 1 }, { kind: 'half', level: 3 }], '2014').slice(0, 2)).toEqual([3, 0]);
   });
 
-  it("put a warlock's pact slots at their level, beside any others", () => {
-    expect(spellSlotsFor([{ name: 'Warlock', level: 3 }], progressionOf).slice(0, 3)).toEqual([0, 2, 0]);
-    expect(spellSlotsFor([{ name: 'Warlock', level: 2 }, { name: 'Wizard', level: 1 }], progressionOf)[0]).toBe(4);
+  // Rewritten on 2026-12-12: pact slots used to be added onto their level; they are a pool of their own now.
+  it("keep a warlock's pact slots apart from the others", () => {
+    expect(spellSlotsFor([{ name: 'Warlock', level: 3 }], progressionOf)).toEqual({ slots: [0, 0, 0, 0, 0, 0, 0, 0, 0], pact: { total: 2, level: 2 }, arcanum: [] });
+    const both = spellSlotsFor([{ name: 'Warlock', level: 2 }, { name: 'Wizard', level: 1 }], progressionOf);
+    expect(both.slots[0]).toBe(2);
+    expect(both.pact).toEqual({ total: 2, level: 1 });
   });
 });
 
@@ -229,14 +234,16 @@ describe('levelUp', () => {
     expect(proposeClassSplit(sheet(), LIBRARY).classes).toEqual([{ name: 'Wizard', level: 1 }]);
   });
 
-  it("keeps a warlock's spent slots within the new totals, so the sheet still saves", () => {
+  // Rewritten on 2026-12-12: the pact slots move out of `slots` into a pool of their own, and stay spent.
+  it("moves a warlock's pact slots out of the others, keeping the spent ones spent, so the sheet still saves", () => {
     const warlock = sheet({
       class: 'Warlock', level: 2, classes: [{ name: 'Warlock', level: 2 }],
       spellcasting: { slots: { ...sheet().spellcasting!.slots!, '1': { total: 2, expended: 2 } } },
     });
     const { sheet: after } = levelUp(warlock, { cls: WARLOCK, hp: 'average', library: LIBRARY });
     expect(after.spellcasting?.slots?.['1']).toEqual({ total: 0, expended: 0 });
-    expect(after.spellcasting?.slots?.['2']).toEqual({ total: 2, expended: 0 });
+    expect(after.spellcasting?.slots?.['2']).toEqual({ total: 0, expended: 0 });
+    expect(after.spellcasting?.pactSlots).toEqual({ total: 2, level: 2, expended: 2 });
   });
 
   it('adds new cantrips to the cantrips and spells to the list, linked to the library', () => {
