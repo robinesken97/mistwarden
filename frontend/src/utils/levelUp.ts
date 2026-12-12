@@ -430,7 +430,7 @@ export function prepareLevelUp(sheet: FifthEditionCharacterData, choices: LevelU
     ...(choices.feat ? [{ kind: 'feat' as const, owner: choices.feat.name.trim() }] : []),
   ];
   const kept = (sheet.featuresAndTraits ?? []).length;
-  const features = counted.map((f, i) => (i < kept || typeof f !== 'object' ? f : mappedEntry(f as FeatureEntry, origins[i - kept], choices.mappings ?? [], out)));
+  const features = counted.map((f, i) => (i < kept || typeof f !== 'object' ? f : mappedEntry(f as FeatureEntry, origins[i - kept], choices.mappings ?? [], out, counted.slice(0, i))));
   if (!equal(features, sheet.featuresAndTraits ?? [])) out.featuresAndTraits = features;
 
   // Spell slots and spells. Slots the player typed (`slotsMode` manual) are left as they are.

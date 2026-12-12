@@ -108,6 +108,21 @@ describe('resyncFeatures', () => {
     expect(sneak.rider).toEqual({ bonus: 1 });
   });
 
+  it('gives the first entry of a tracker the blocks, counted as the highest of them, and a superseding one none', () => {
+    const origin = { kind: 'class', owner: 'Fighter', level: 2 };
+    const s = sheet({
+      classes: [{ name: 'Fighter', level: 17 }],
+      featuresAndTraits: [
+        { name: 'Action Surge (one use)', origin, uses: { max: 1, used: 1, recharge: 'short' }, blocksMode: { uses: 'computed' } },
+        { name: 'Action Surge (two uses)', origin: { ...origin, level: 17 } },
+      ],
+    });
+    const first = resyncFeatures(s, [], library);
+    expect(first.changes).toMatchObject([{ index: 0, key: 'uses', after: { max: 2, used: 1, recharge: 'short' } }]);
+    expect((first.sheet as { featuresAndTraits: unknown[] }).featuresAndTraits[1]).toEqual({ name: 'Action Surge (two uses)', origin: { ...origin, level: 17 } });
+    expect(resyncFeatures(first.sheet, [], library).changes).toEqual([]);
+  });
+
   it('lists an ambiguous or unknown feature and leaves it alone', () => {
     const entry = { name: 'Extra Attack', description: 'kept' };
     const s = sheet({ classes: [{ name: 'Fighter', level: 5 }, { name: 'Paladin', level: 5 }], featuresAndTraits: [entry, 'A trait I made up'] });

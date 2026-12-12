@@ -146,15 +146,23 @@ const sorted = (value: unknown): unknown => (Array.isArray(value)
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
 
 /**
- * The block `key` of `mapping` as the entry stores it, on this sheet: uses
- * counted (a count the name gives, else the formula), spent uses and pool
- * points kept. Undefined where the mapping has none.
+ * What one tracker stands for, as the level-up counts them (featureUses.ts):
+ * the base name, or the whole name for uses kept apart (`distinct`, "Mystic
+ * Arcanum (7th level)"). A later entry of the same tracker ("Action Surge
+ * (two uses)") raises the first one's count and carries no blocks of its own.
  */
-function blockFor(key: FeatureBlockKey, mapping: FeatureMapping, entry: FeatureEntry, sheet: unknown): unknown {
+export const trackerKey = (name: string, mapping: FeatureMapping): string => (mapping.uses?.distinct ? name.trim().toLowerCase() : baseFeatureName(name));
+
+/**
+ * The block `key` of `mapping` as the entry stores it, on this sheet: uses
+ * counted (`usesCount` where given, a count the name gives, else the
+ * formula), spent uses and pool points kept. Undefined where the mapping has none.
+ */
+function blockFor(key: FeatureBlockKey, mapping: FeatureMapping, entry: FeatureEntry, sheet: unknown, usesCount?: number): unknown {
   if (key === 'uses') {
     if (!mapping.uses) return undefined;
     // shortcut: a count read from a class table column (Rage) is its formula here, so "Unlimited" at 20th level reads 6; read the column when the library is passed in.
-    const max = Math.min(FEATURE_USES_MAX, namedUsesCount(entry.name) ?? formulaValue(mapping.uses.max, sheet));
+    const max = Math.min(FEATURE_USES_MAX, usesCount ?? namedUsesCount(entry.name) ?? formulaValue(mapping.uses.max, sheet));
     return max >= 1 ? { max, used: Math.min(entry.uses?.used ?? 0, max), recharge: mapping.uses.recharge } : undefined;
   }
   if (key === 'pool') return mapping.pool ? { ...copy(mapping.pool), used: entry.pool?.used ?? 0 } : undefined;
@@ -164,9 +172,13 @@ function blockFor(key: FeatureBlockKey, mapping: FeatureMapping, entry: FeatureE
 /**
  * `entry` with the blocks of `resolved` written where they are computed, and
  * each change. `ownBlocksManual` marks the blocks the entry already has as
- * manual first (a feature given its origin now: its blocks were set by hand).
+ * manual first (a feature given its origin now: its blocks were set by hand);
+ * `usesCount` is the count its later entries of the same tracker give.
  */
-export function applyMapping(entry: FeatureEntry, resolved: ResolvedMapping, sheet: unknown, ownBlocksManual = false): { entry: FeatureEntry; changed: Array<{ key: FeatureBlockKey; before: unknown; after: unknown }> } {
+export function applyMapping(
+  entry: FeatureEntry, resolved: ResolvedMapping, sheet: unknown, opts: { ownBlocksManual?: boolean; usesCount?: number } = {},
+): { entry: FeatureEntry; changed: Array<{ key: FeatureBlockKey; before: unknown; after: unknown }> } {
+  const ownBlocksManual = opts.ownBlocksManual === true;
   const modes: BlocksMode = { ...entry.blocksMode };
   if (ownBlocksManual) for (const key of FEATURE_BLOCK_KEYS) if (entry[key] !== undefined && !modes[key]) modes[key] = 'manual';
   const out: FeatureEntry = { ...entry };
@@ -174,7 +186,7 @@ export function applyMapping(entry: FeatureEntry, resolved: ResolvedMapping, she
   for (const key of FEATURE_BLOCK_KEYS) {
     if ((modes[key] ?? (entry[key] === undefined ? 'computed' : 'manual')) === 'manual') continue;
     if (key === 'effects' && resolved.from === 'srd') continue;
-    const after = blockFor(key, resolved.mapping, entry, sheet);
+    const after = blockFor(key, resolved.mapping, entry, sheet, opts.usesCount);
     // A block the mapping lacks may come from elsewhere in the library (a feat row's uses): left as it is.
     if (after === undefined) continue;
     if (!same(entry[key], after)) changed.push({ key, before: entry[key], after });
@@ -190,14 +202,18 @@ export function applyMapping(entry: FeatureEntry, resolved: ResolvedMapping, she
  * A feature the level-up or the builder adds, from `origin`: its mapping's
  * blocks written (the instance's `rows` before the SRD table), and every block
  * it carries computed, the ones it came with included (uses the level-up
- * counted, a library feat's): all are the library's.
+ * counted, a library feat's): all are the library's. One whose tracker an
+ * entry `before` it already holds gets its origin only.
  */
-export function mappedEntry(entry: FeatureEntry, origin: FeatureOrigin, rows: readonly MappingRow[], sheet: unknown): FeatureEntry {
+export function mappedEntry(entry: FeatureEntry, origin: FeatureOrigin, rows: readonly MappingRow[], sheet: unknown, before: readonly unknown[] = []): FeatureEntry {
   const modes: BlocksMode = { ...entry.blocksMode };
   for (const key of FEATURE_BLOCK_KEYS) if (entry[key] !== undefined) modes[key] ??= 'computed';
   const own: FeatureEntry = { ...entry, origin, ...(Object.keys(modes).length && { blocksMode: modes }) };
   const resolved = resolveMapping(origin, entry.name, rows);
-  return resolved ? applyMapping(own, resolved, sheet).entry : own;
+  if (!resolved) return own;
+  const key = trackerKey(entry.name, resolved.mapping);
+  if (readFeatureEntries(before).some((e) => trackerKey(e.name, resolved.mapping) === key)) return own;
+  return applyMapping(own, resolved, sheet).entry;
 }
 
 // ── The re-sync ──
@@ -255,7 +271,8 @@ export function resyncFeatures(data: unknown, rows: readonly MappingRow[], libra
   const changes: ResyncChange[] = [];
   const unmapped: ResyncUnmapped[] = [];
   const listed = new Map<string, number>();
-  for (const entry of readFeatureEntries(raw)) listed.set(baseFeatureName(entry.name), (listed.get(baseFeatureName(entry.name)) ?? 0) + 1);
+  const names = raw.map((stored) => readFeatureEntries([stored])[0]?.name);
+  for (const name of names) if (name) listed.set(baseFeatureName(name), (listed.get(baseFeatureName(name)) ?? 0) + 1);
   const next = raw.map((stored, index) => {
     const entry = readFeatureEntries([stored])[0];
     if (!entry) return stored;
@@ -270,10 +287,17 @@ export function resyncFeatures(data: unknown, rows: readonly MappingRow[], libra
       }
       origin = found.origin;
     }
-    const resolved = resolveMapping(origin, entry.name, rows);
     const inferred = !entry.origin;
+    let resolved = resolveMapping(origin, entry.name, rows);
+    // The same tracker as an earlier entry: that one carries the blocks, counted as the highest of them ("Action Surge (two uses)").
+    const tracker = resolved && trackerKey(entry.name, resolved.mapping);
+    const sameTracker = (name: string | undefined) => !!name && !!resolved && trackerKey(name, resolved.mapping) === tracker;
+    if (names.slice(0, index).some(sameTracker)) resolved = undefined;
+    const counts = names.filter(sameTracker).map((n) => namedUsesCount(n!)).filter((n): n is number => n !== undefined);
     if (!resolved && !inferred) return stored;
-    const applied = resolved ? applyMapping({ ...entry, origin }, resolved, sheet, inferred) : { entry: { ...entry, origin }, changed: [] };
+    const applied = resolved
+      ? applyMapping({ ...entry, origin }, resolved, sheet, { ownBlocksManual: inferred, usesCount: counts.length ? Math.max(...counts) : undefined })
+      : { entry: { ...entry, origin }, changed: [] };
     if (inferred) changes.push({ index, feature: entry.name, key: 'origin', before: undefined, after: origin });
     for (const c of applied.changed) changes.push({ index, feature: entry.name, ...c });
     if (!inferred && applied.changed.length === 0) return stored;

@@ -495,8 +495,8 @@ export function buildCharacter(starter: FifthEditionCharacterData, state: Builde
 
   // The species', background's and feats' features (after the starter's) carry their origin and their mapping's blocks, counted on the finished levels.
   const first = (starter.featuresAndTraits ?? []).length;
-  sheet.featuresAndTraits = sheet.featuresAndTraits?.map((f, i) => (i >= first && i < first + featureOrigins.length && typeof f === 'object'
-    ? mappedEntry(f as FeatureEntry, featureOrigins[i - first], ctx.mappings ?? [], sheet)
+  sheet.featuresAndTraits = sheet.featuresAndTraits?.map((f, i, all) => (i >= first && i < first + featureOrigins.length && typeof f === 'object'
+    ? mappedEntry(f as FeatureEntry, featureOrigins[i - first], ctx.mappings ?? [], sheet, all.slice(0, i))
     : f));
 
   // Without a library class no level-up has written the spells.

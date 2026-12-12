@@ -14,6 +14,7 @@ import {
   type BuilderState,
 } from '../characterBuilder';
 import { fifthEditionArmorClass } from '../rules/fifthEdition';
+import { resyncFeatures } from '../rules/effects';
 import { levelUp, type LibraryClass, type LibrarySubclass } from '../levelUp';
 
 const ELF: SpeciesRow = {
@@ -175,6 +176,8 @@ describe('buildCharacter', () => {
 
   it('writes a level 1 character as plain values, its class recorded for the level-up', () => {
     const sheet = buildCharacter(STARTER, choices, { species: ELF, background: ACOLYTE, cls: WIZARD, library: [WIZARD] });
+    // Every feature names its origin, so a re-sync of the new sheet finds nothing to do.
+    expect(resyncFeatures(sheet, [], {})).toMatchObject({ changes: [], unmapped: [] });
     expect(sheet).toMatchObject({
       characterName: 'Ilsa', race: 'High Elf', background: 'Acolyte', class: 'Wizard', level: 1, classes: [{ name: 'Wizard', level: 1 }],
       proficiencyBonus: 2, speed: 30, darkvisionFeet: 60,

@@ -13,6 +13,8 @@ import {
 } from '../levelUp';
 import { sheetFormValues } from '../sheetForm/sheetFormFields';
 import { standardSpellSlots } from '../rules/fifthEdition';
+import { resyncFeatures } from '../rules/effects';
+import type { FeatureEntry } from '../featureEntries';
 
 function progression(hitDie: number, casterKind: CasterKind, subclassLevel: number, features: Record<number, string[]>, extra: Partial<ClassProgression> = {}): ClassProgression {
   return {
@@ -315,6 +317,15 @@ describe('the features it adds carry their origin and mapping', () => {
     const kept = levelUp(sheet({ class: 'Paladin', classes: [], level: 0, hitDice: [], featuresAndTraits: [] }), { cls: { ...PALADIN, progression: progression(10, 'half', 3, { 1: ['Lay on Hands'] }) }, hp: { roll: 10 } }).sheet;
     const spent = { ...kept, featuresAndTraits: kept.featuresAndTraits!.map((f) => (typeof f === 'object' && f.pool ? { ...f, pool: { ...f.pool, used: 3 } } : f)) };
     expect(undoLastLevelUp(spent)!.sheet.featuresAndTraits).toEqual([]);
+  });
+  it('gives a superseding feature no second tracker, and a re-sync of what it wrote changes nothing', () => {
+    const fighter: LibraryClass = { ...FIGHTER, progression: progression(10, 'none', 3, { 1: ['Second Wind'], 2: ['Action Surge (one use)'], 17: ['Action Surge (two uses)'] }) };
+    let s = sheet({ class: 'Fighter', classes: [], level: 0, hitDice: [], featuresAndTraits: [] });
+    for (let i = 1; i <= 17; i++) s = levelUp(s, { cls: fighter, hp: i === 1 ? { roll: 10 } : 'average' }).sheet;
+    const withUses = (s.featuresAndTraits ?? []).filter((f) => typeof f === 'object' && f.uses);
+    expect(withUses.map((f) => [(f as FeatureEntry).name, (f as FeatureEntry).uses!.max])).toEqual([['Second Wind', 1], ['Action Surge (one use)', 2]]);
+    expect(s.featuresAndTraits![s.featuresAndTraits!.length - 1]).toEqual({ name: 'Action Surge (two uses)', description: '', origin: { kind: 'class', owner: 'Fighter', level: 17 } });
+    expect(resyncFeatures(s, [], {}).changes).toEqual([]);
   });
 });
 
