@@ -137,8 +137,8 @@ const ChargesEditor: React.FC<{ name: string; index: number; uses: { max: number
  */
 const StatusPill: React.FC<{ on: boolean; onLabel: string; offLabel: string; name: string; hint: string; warn?: string; onClick: () => void }> = ({ on, onLabel, offLabel, name, hint, warn, onClick }) => (
   <button type="button" onClick={onClick} aria-pressed={on} aria-label={`${name}: ${on ? (warn ? `${onLabel}, ${warn}` : onLabel) : offLabel} (${hint})`}
-    className={cn(on ? ROW_PILL : ROW_PILL_OFF, warn && on && 'relative border-warning-ink bg-warning/15 pl-5 text-warning-ink', 'w-full cursor-pointer pointer-coarse:min-h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)')}>
-    {warn && on && <TriangleAlert aria-hidden="true" className="absolute top-1/2 left-2 size-3 -translate-y-1/2" />}
+    className={cn(on ? ROW_PILL : ROW_PILL_OFF, warn && on && 'relative border-warning-ink bg-warning/15 pr-2 pl-4 text-warning-ink', 'w-full cursor-pointer pointer-coarse:min-h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)')}>
+    {warn && on && <TriangleAlert aria-hidden="true" className="absolute top-1/2 left-1.5 size-2.5 -translate-y-1/2" />}
     <span className={CAP}>{on ? onLabel : offLabel}</span>
   </button>
 );
@@ -229,7 +229,7 @@ const ItemRow: React.FC<{ item: InventoryItem; index: number; linked: ItemSummar
           {slot === 'equip' ? (
             <StatusPill on={!!item.equipped} onLabel="Equipped" offLabel="Equip" warn={unproficient ? 'not proficient' : undefined} name={item.name} hint={item.equipped ? 'tap to put it away' : 'tap to equip it'} onClick={() => live!.toggleItemStatus(index, item.name, 'equip')} />
           ) : slot === 'charge' ? chargeButton : slot === 'consume' ? consumeButton
-            : !live && status ? <span className={cn(ROW_PILL, 'w-full', unproficient && status === 'Equipped' && 'relative border-warning-ink bg-warning/15 pl-5 text-warning-ink')}>{unproficient && status === 'Equipped' && <TriangleAlert aria-hidden="true" className="absolute top-1/2 left-2 size-3 -translate-y-1/2" />}<span className={CAP}>{status}</span></span> : null}
+            : !live && status ? <span className={cn(ROW_PILL, 'w-full', unproficient && status === 'Equipped' && 'relative border-warning-ink bg-warning/15 pr-2 pl-4 text-warning-ink')}>{unproficient && status === 'Equipped' && <TriangleAlert aria-hidden="true" className="absolute top-1/2 left-1.5 size-2.5 -translate-y-1/2" />}<span className={CAP}>{status}</span></span> : null}
         </span>
         {opens && (
           <button
