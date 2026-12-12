@@ -4,6 +4,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (campaign settings: two tabs, one block)
+- Campaign settings has two tabs, Campaign and Rules. Campaign holds General, Chat, Export, Members, Invitations and Delete campaign as cards; everything saves at once (a refused save is put back with a toast), there are no Save buttons. Members and invitations are library-style rows with fixed slots: role (the Role picker, or a pill), Make GM, Remove or Withdraw.
+- `SettingsPage`, `SettingsCard`, `SettingsRow`, `SettingsSegRow` and `OnOff` (components/ui/SettingsBlocks) are the shared page, card and row; the Rules tab uses them too. On/Off pills and settings buttons are 44 px high.
+
 ### Changed (Rules tab: automation presets and rule tiles)
 - The Automation card opens with a preset: Digital (every rule Auto, dice in the app), Hybrid (dice at the table, slots, ammunition and durations Auto, combat rules Suggest, conditions and death saves Auto) and Table (every rule By hand, dice at the table). A preset saves every setting at once; the preset shown is derived from the stored values, and any single change reads Custom. A campaign that never chose reads Custom with its old defaults unchanged.
 - The rules sit in groups (Dice, Bookkeeping, Combat, Effects) as tiles with a one-line note, the segments under the text and a "Coming" tag on rules nothing reads yet; 1, 2 or 3 columns by width.
