@@ -42,6 +42,10 @@ describe('resolveMapping', () => {
     expect(resolveMapping({ kind: 'class', owner: 'Fighter' }, 'Fighting Style: Great Weapon Fighting', [])?.key).toBe('class:*:great weapon fighting');
     expect(resolveMapping({ kind: 'class', owner: 'Wizard' }, 'Arcane Recovery', [])).toBeUndefined();
   });
+  it('finds an item by its base name, as the evaluator does, so a trailing bracket does not hide it', () => {
+    const stone: MappingRow = { kind: 'item', owner: '*', name: 'stone of good luck', mapping: { effects: [] } };
+    expect(resolveMapping({ kind: 'item', owner: '*' }, 'Stone of Good Luck (Luckstone)', [stone])).toMatchObject({ from: 'instance', key: 'item:*:stone of good luck' });
+  });
 });
 
 describe('inferOrigin', () => {
