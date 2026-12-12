@@ -28,6 +28,8 @@ export interface ItemSummary {
   properties: string[];
   armorClass: string | null;
   strengthReq: number | null;
+  /** A magic item's bonus, -5 to +5 ("+1 Longsword"); null for none or not known. */
+  bonus: number | null;
   stealthDisadvantage: boolean;
   hidden: boolean;
   /** The server item this campaign item overrides in the campaign. */

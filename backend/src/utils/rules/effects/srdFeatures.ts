@@ -56,6 +56,20 @@ const SRD_OTHER_FEATURES: Record<string, FeatureMapping> = {
   'item:*:ring of protection': {
     effects: [{ name: 'Ring of Protection', source: { kind: 'item', name: 'Ring of Protection' }, modifiers: [{ kind: 'bonus', target: 'ac', amount: 1 }, { kind: 'bonus', target: 'save.all', amount: 1 }] }],
   },
+  // SRD 5.1, Magic Items. Each requires attunement: the row's own requiresAttunement decides, as for any item.
+  'item:*:cloak of protection': {
+    effects: [{ name: 'Cloak of Protection', source: { kind: 'item', name: 'Cloak of Protection' }, modifiers: [{ kind: 'bonus', target: 'ac', amount: 1 }, { kind: 'bonus', target: 'save.all', amount: 1 }] }],
+  },
+  'item:*:bracers of defense': {
+    effects: [{ name: 'Bracers of Defense', source: { kind: 'item', name: 'Bracers of Defense' }, modifiers: [{ kind: 'bonus', target: 'ac', amount: 2, when: ['noBodyArmor', 'noShield'] }] }],
+  },
+  'item:*:ioun stone of protection': {
+    effects: [{ name: 'Ioun Stone of Protection', source: { kind: 'item', name: 'Ioun Stone of Protection' }, modifiers: [{ kind: 'bonus', target: 'ac', amount: 1 }] }],
+  },
+  // Skill checks and saves; a plain ability check has no breakdown of its own to add to.
+  'item:*:stone of good luck': {
+    effects: [{ name: 'Stone of Good Luck', source: { kind: 'item', name: 'Stone of Good Luck' }, modifiers: [{ kind: 'bonus', target: 'check.all', amount: 1 }, { kind: 'bonus', target: 'save.all', amount: 1 }] }],
+  },
   'species:half-orc:relentless endurance': { uses: { max: 1, recharge: 'long' } },
   'species:halfling:lucky': { reroll: { type: 'reroll', on: ['attack', 'check', 'save'], atMost: 1 } },
 };

@@ -22,6 +22,7 @@
 // Evaluated at call time only: effects/ reads helpers from this module in turn.
 import { baseCandidates, sheetModifiers, statTerms, type SourcedModifier } from './effects/evaluate';
 import { srdMappingByName } from './effects/srdFeatures';
+import { magicNameBonus } from './effects/attacks';
 
 // ---------------------------------------------------------------------------
 // Abilities
@@ -1149,19 +1150,21 @@ export interface ItemArmor {
  * with an AC of "+2". Anything else gives nothing, and the row is then not
  * counted in the Armor Class: a magic armor or shield ("Armor (plate)", "rare
  * (+1)"), an AC with other text, a weight class that does not fit the AC.
- * The player sets those in the editor.
+ * The player sets those in the editor. The item's own magic `bonus`
+ * (ItemTemplate.bonus) comes along as the armor's bonus.
  */
-export function armorOf(item: { kind: string; subtype: string | null; armorClass: string | null; strengthReq: number | null }): ItemArmor | undefined {
+export function armorOf(item: { kind: string; subtype: string | null; armorClass: string | null; strengthReq: number | null; bonus?: number | null }): ItemArmor | undefined {
   const ac = item.armorClass?.trim() ?? '';
+  const magic = typeof item.bonus === 'number' && Number.isInteger(item.bonus) && item.bonus !== 0 ? { bonus: item.bonus } : {};
   if (item.kind === 'shield') {
     const bonus = /^\+(\d)$/.exec(ac);
-    return bonus ? { kind: 'shield', base: Number(bonus[1]) } : undefined;
+    return bonus ? { kind: 'shield', base: Number(bonus[1]), ...magic } : undefined;
   }
   const weight = item.kind === 'armor' ? /^(light|medium|heavy) armor$/i.exec(item.subtype?.trim() ?? '')?.[1].toLowerCase() : undefined;
   const shape = { light: /^(\d{1,2}) \+ Dex modifier$/i, medium: /^(\d{1,2}) \+ Dex modifier \(max 2\)$/i, heavy: /^(\d{1,2})$/ }[weight as 'light' | 'medium' | 'heavy'];
   const base = shape?.exec(ac);
   if (!weight || !base) return undefined;
-  return { kind: weight as ArmorKind, base: Number(base[1]), ...(item.strengthReq ? { strengthReq: item.strengthReq } : {}) };
+  return { kind: weight as ArmorKind, base: Number(base[1]), ...(item.strengthReq ? { strengthReq: item.strengthReq } : {}), ...magic };
 }
 
 function recOf(value: unknown): Record<string, unknown> {
@@ -1172,6 +1175,8 @@ interface WornArmor {
   name: string;
   kind: ArmorKind;
   value: number;
+  /** A "+N" in its name, where the row sets no bonus of its own (`armor.bonus`, `acBonus`). */
+  magic: number;
   strengthReq: number | null;
 }
 
@@ -1181,7 +1186,10 @@ function armorOfRow(row: Record<string, unknown>): WornArmor | null {
   if (!ARMOR_KINDS.includes(armor.kind as ArmorKind) || typeof armor.base !== 'number' || !Number.isFinite(armor.base)) return null;
   const bonus = typeof armor.bonus === 'number' && Number.isFinite(armor.bonus) ? armor.bonus : 0;
   const strengthReq = typeof armor.strengthReq === 'number' && armor.strengthReq > 0 ? armor.strengthReq : null;
-  return { name: typeof row.name === 'string' && row.name.trim() ? row.name.trim() : 'Armor', kind: armor.kind as ArmorKind, value: armor.base + bonus, strengthReq };
+  const name = typeof row.name === 'string' && row.name.trim() ? row.name.trim() : 'Armor';
+  // A bonus the row sets itself wins over its name's, so it is never counted twice.
+  const own = bonus !== 0 || (typeof row.acBonus === 'number' && row.acBonus !== 0);
+  return { name, kind: armor.kind as ArmorKind, value: armor.base + bonus, magic: own ? 0 : magicNameBonus(name), strengthReq };
 }
 
 /** The armor rows in use: equipped, and attuned where the item asks for it. */
@@ -1199,7 +1207,7 @@ function wornArmor(data: unknown): WornArmor[] {
 function bestWorn(worn: WornArmor[], kind: 'body' | 'shield'): WornArmor | null {
   return worn
     .filter((a) => (kind === 'shield') === (a.kind === 'shield'))
-    .reduce<WornArmor | null>((best, a) => (best === null || a.value > best.value ? a : best), null);
+    .reduce<WornArmor | null>((best, a) => (best === null || a.value + a.magic > best.value + best.magic ? a : best), null);
 }
 
 /** The body armor kind and whether a shield is in use, as the effect conditions read them (effects/evaluate.ts sheetTags). */
@@ -1268,7 +1276,11 @@ function levelIn(data: unknown, className: string): number {
  * modifier", target "isn't wearing armor"; a shield still adds). The bonuses
  * then add, each a term named after its source (statTerms): an active
  * effect's `acBonus`, an equipped item's own `acBonus` (attuned where it
- * asks), an item's SRD mapping (Ring of Protection).
+ * asks), an item's SRD mapping (Ring of Protection, Cloak of Protection).
+ * A worn armor's or shield's magic bonus is its `armor.bonus` (set by hand
+ * or from its library item); without one, and without an `acBonus` on the
+ * row, a "+N" in its name ("+1 Chain Mail") is a term of its own. A row
+ * with no `armor` data is no armor here, whatever its name.
  *
  * Unarmored Defense is data in the SRD mapping table (effects/srdFeatures.class.ts),
  * applied while the sheet has the class. `mods` defaults to the sheet's own
@@ -1285,6 +1297,7 @@ export function fifthEditionArmorClassBreakdown(data: unknown, mods: readonly So
   const terms: BreakdownTerm[] = [];
   if (body) {
     terms.push({ label: body.name, amount: body.value });
+    if (body.magic) terms.push({ label: `${body.name} (magic)`, amount: body.magic });
     if (body.kind === 'light') terms.push({ label: 'Dexterity', amount: dex });
     else if (body.kind === 'medium') terms.push({ label: dex > 2 ? 'Dexterity (max 2)' : 'Dexterity', amount: Math.min(2, dex) });
   } else {
@@ -1295,7 +1308,7 @@ export function fifthEditionArmorClassBreakdown(data: unknown, mods: readonly So
     const options = forced.length ? forced : [standard, ...candidates.map((c) => c.terms)];
     terms.push(...options.reduce((top, candidate) => (sum(candidate) > sum(top) ? candidate : top)));
   }
-  if (shield) terms.push({ label: shield.name, amount: shield.value });
+  if (shield) terms.push({ label: shield.name, amount: shield.value }, ...(shield.magic ? [{ label: `${shield.name} (magic)`, amount: shield.magic }] : []));
   terms.push(...statTerms(['ac'], mods, data));
   return breakdown(terms);
 }
