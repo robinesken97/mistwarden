@@ -77,6 +77,8 @@ export interface OptionEntry {
   halfFeat?: boolean;
   /** A species row's row, for merging the rows of one name. */
   species?: SpeciesRow;
+  /** The row of this species' name that holds its ability bonuses, from any source (a subrace that changes nothing shows them). */
+  speciesBase?: SpeciesRow;
   /** A merged species' subrace rows, drawn under its text while it is open. */
   subraces?: Subrace[];
   /** False where this reader may not read the row's text (an imported book's); it then yields to a readable SRD row of its name. */
@@ -150,6 +152,7 @@ export function speciesEntries(options: CharacterOptions | undefined, source: st
     const { main, subraces } = g;
     return {
       id: main.id, name: main.name.trim(), from: main, species: main, readable: main.description !== null,
+      speciesBase: [main, ...all.filter((r) => r.name.trim().toLowerCase() === main.name.trim().toLowerCase())].find((r) => r.data.abilityBonuses?.length),
       line: { value: g.size, facts: [g.speed ? `${g.speed} ft` : '', subraces.length ? `${subraces.length} ${subraces.length === 1 ? 'subrace' : 'subraces'}` : speciesSpecial(main.data, main.featureTexts)] },
       text: () => <OptionText description={main.description} featureTexts={main.featureTexts} omit={subraceKeys(main)} />,
       subraces,
@@ -278,7 +281,7 @@ function OptionsLibraryContent() {
                 symbol={<OptionIcon kind={kind} name={e.name} picture={e.picture} />}
               >
                 {openId === e.id && <div className="space-y-2 pb-3 pl-[68px] pr-4 text-sm"><div className="prose-notes text-xs text-ink">{e.text()}</div></div>}
-                {openId === e.id && e.subraces && e.subraces.length > 0 && <SubraceList subraces={e.subraces} />}
+                {openId === e.id && e.subraces && e.subraces.length > 0 && <SubraceList subraces={e.subraces} species={e.speciesBase} />}
               </LibraryRow>
             ))}
           </ul>
@@ -331,7 +334,7 @@ function ClassText({ campaignId, row }: { campaignId: string; row: ClassListRow 
  * pill column). The rows share one grid (index.css, .species-subs), so the ability column is as wide as the widest and the dots stand in one
  * column. A tap opens that subrace's own texts, one at a time.
  */
-function SubraceList({ subraces }: { subraces: Subrace[] }) {
+function SubraceList({ subraces, species }: { subraces: Subrace[]; species?: SpeciesRow }) {
   const [open, setOpen] = useState<string | null>(null);
   return (
     <div className="species-subraces">
@@ -340,8 +343,10 @@ function SubraceList({ subraces }: { subraces: Subrace[] }) {
         {subraces.map((r) => {
           const key = `${r.row.id}:${r.sub.name}`;
           const source = optionSource(r.row);
-          const ability = subraceAbilities(r.sub);
-          const trait = subraceKeyTrait(r.sub);
+          // A subrace that changes nothing (a book's "as in the species" entry) shows the species' own bonuses.
+          const plain = !subraceAbilities(r.sub) && !subraceKeyTrait(r.sub) && species;
+          const ability = subraceAbilities(plain ? { ...species.data, name: species.name, abilityBonuses: [...species.data.abilityBonuses].sort((a, b) => b.value - a.value) } : r.sub);
+          const trait = plain ? 'As the species' : subraceKeyTrait(r.sub);
           return (
             <li key={key}>
               <button type="button" aria-expanded={open === key} onClick={() => setOpen(open === key ? null : key)} className="species-sub">
