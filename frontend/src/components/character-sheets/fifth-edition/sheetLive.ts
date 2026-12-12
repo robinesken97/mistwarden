@@ -6,7 +6,7 @@
  * read-only, as for a player reading another's sheet.
  */
 import type { FifthEditionConcentration } from '@/types/game-systems/fifthEdition';
-import type { HandEffectUntil, SlotAutomation } from '@/utils/sheetMechanics';
+import type { HandEffectUntil, SlotAutomation, SlotPool } from '@/utils/sheetMechanics';
 
 export interface CastRequest {
   name: string;
@@ -55,7 +55,7 @@ export interface SheetLive {
   hitPoints: (kind: 'damage' | 'heal' | 'temp', amount: number, critical?: boolean) => void;
   setMaxHitPoints: (maximum: number) => void;
   toggleDeathSave: (kind: 'successes' | 'failures', index: number) => void;
-  markSlot: (level: number, use: boolean) => void;
+  markSlot: (pool: SlotPool, use: boolean) => void;
   cast: (request: CastRequest) => void;
   slotsOnCast: SlotAutomation;
   /** The campaign's concentration rule: auto, suggest (the default) or manual. */
@@ -81,7 +81,7 @@ export interface SheetLive {
   addEffect: (name: string, until: HandEffectUntil) => void;
   endEffect: (id: string) => void;
   /** Arcane Recovery: one slot back for each level listed, once until the long rest. */
-  recoverSlots: (levels: number[]) => void;
+  recoverSlots: (pools: SlotPool[]) => void;
   /** Equip or attune, each on its own: one tap never changes the other. */
   toggleItemStatus: (index: number, name: string, kind: 'equip' | 'attune') => void;
   /** Armor Class or speed follows the sheet again: the typed number is dropped for the one worked out (Mistwarden, 2026-12-12). */

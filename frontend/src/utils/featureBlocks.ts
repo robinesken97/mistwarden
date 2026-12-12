@@ -24,6 +24,7 @@ import {
   restoreToPool,
   riderDamage,
   setPoolRemaining,
+  slotEditionOf,
   spendFromPool,
   type DamageRider,
   type GrantedDie,
@@ -31,7 +32,8 @@ import {
   type RerollRollKind,
   type RiderDamage,
 } from '@/utils/rules/fifthEdition';
-import { remainingSlots, spendSlot } from '@/utils/sheetMechanics';
+import { castLevels, sheetAfterCast, spendSlot, type SlotPool } from '@/utils/sheetMechanics';
+import { SPELL_SLOTS_MAX } from '@/constants/sheetLimits';
 
 type Sheet = FifthEditionCharacterData;
 
@@ -155,7 +157,8 @@ export interface RiderOption extends Placed {
 export function damageRiderOptions(sheet: Sheet, options: { usedThisTurn?: readonly string[]; targetType?: string } = {}): RiderOption[] {
   return collectSheetFeatures(sheet).flatMap((f: FeatureEntry, index) => {
     if (!f.rider) return [];
-    const slotLevels = f.rider.slot ? [1, 2, 3, 4, 5, 6, 7, 8, 9].filter((l) => l >= f.rider!.slot!.fromLevel && remainingSlots(sheet, l) > 0) : [];
+    // Pact slots count at their level, as a cast spends them.
+    const slotLevels = f.rider.slot ? castLevels(sheet, f.rider.slot.fromLevel).filter((l) => l.left > 0).map((l) => l.level) : [];
     const slotLevel = slotLevels[0];
     const damage = f.rider.slot && slotLevel === undefined
       ? { problem: `${f.name} needs a spell slot, and none is left` }
@@ -174,10 +177,93 @@ export function damageRiderOptions(sheet: Sheet, options: { usedThisTurn?: reado
  */
 export function withRiders(sheet: Sheet, expression: string, purpose: string, riders: readonly RiderDamage[]): { expression: string; purpose: string; sheet: Sheet } {
   let out = sheet;
-  for (const r of riders) if (r.slotLevel !== undefined) out = spendSlot(out, r.slotLevel);
+  for (const r of riders) if (r.slotLevel !== undefined) out = sheetAfterCast(out, r.slotLevel, true);
   return {
     expression: `${expression.trim()}${riders.map((r) => r.expression).join('')}`,
     purpose: [purpose, ...riders.map((r) => r.label)].join(' + '),
     sheet: out,
   };
+}
+
+// --- Sorcery points and spell slots (Mistwarden, 2026-12-12) ----------------
+
+/**
+ * SRD 5.1 and 5.2, Sorcerer, Font of Magic, Creating Spell Slots: the sorcery
+ * point cost of a slot of 1st to 5th level (the same in both), and, in SRD 5.2
+ * only, the sorcerer level each needs.
+ */
+export const CREATED_SLOT_COST: readonly number[] = [2, 3, 5, 6, 7];
+export const CREATED_SLOT_MIN_LEVEL_2024: readonly number[] = [2, 3, 5, 7, 9];
+
+type CreatedLevel = '1' | '2' | '3' | '4' | '5';
+
+/** The pool feature by its place and name, as changeFeaturePool checks it. */
+function poolAt(sheet: Sheet, index: number, name: string) {
+  const feature = collectSheetFeatures(sheet)[index];
+  const pool = readFeaturePool(feature?.pool);
+  if (!pool || feature.name !== name) throw new Error('The features changed meanwhile. Open the sheet again.');
+  return pool;
+}
+
+const sorcererLevel = (sheet: Sheet) => (sheet.classes ?? []).filter((c) => /^sorcerer$/i.test(c.name?.trim() ?? '')).reduce((sum, c) => sum + c.level, 0);
+
+/**
+ * Sorcery points made into one spell slot of `level` (1st to 5th): the cost
+ * spent from the pool at `index` (named `name`), the slot added to that
+ * level's total and recorded in `spellcasting.createdSlots`, which a long rest
+ * takes away again. Throws when too few points are left, and under 2024 below
+ * the sorcerer level the slot needs.
+ */
+export function createSlotFromPoints(sheet: Sheet, index: number, name: string, level: number, edition?: string): Sheet {
+  if (!Number.isInteger(level) || level < 1 || level > 5) throw new Error('A created spell slot is of 1st to 5th level.');
+  const cost = CREATED_SLOT_COST[level - 1];
+  if (slotEditionOf(edition) === '2024' && sorcererLevel(sheet) < CREATED_SLOT_MIN_LEVEL_2024[level - 1]) throw new Error(`A level ${level} slot needs sorcerer level ${CREATED_SLOT_MIN_LEVEL_2024[level - 1]}.`);
+  if (poolRemaining(poolAt(sheet, index, name), sheet) < cost) throw new Error(`A level ${level} slot costs ${cost} ${name.toLowerCase()}.`);
+  const key = String(level) as CreatedLevel;
+  const slot = sheet.spellcasting?.slots?.[key] ?? { total: 0, expended: 0 };
+  if (slot.total >= SPELL_SLOTS_MAX) throw new Error(`Level ${level} holds no more than ${SPELL_SLOTS_MAX} slots.`);
+  const spent = changeFeaturePool(sheet, index, name, { spend: cost }).sheet;
+  const slots = { ...Object.fromEntries(['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((l) => [l, { total: 0, expended: 0 }])), ...spent.spellcasting?.slots };
+  const created = spent.spellcasting?.createdSlots ?? {};
+  return {
+    ...spent,
+    spellcasting: {
+      ...spent.spellcasting,
+      slots: { ...slots, [key]: { ...slot, total: slot.total + 1 } } as NonNullable<NonNullable<Sheet['spellcasting']>['slots']>,
+      createdSlots: { ...created, [key]: (created[key] ?? 0) + 1 },
+    },
+  };
+}
+
+/**
+ * A spell slot made into sorcery points: one slot of the level (or a pact
+ * slot) spent, and as many points as its level given back to the pool, never
+ * past its maximum. Throws when no slot is left, or the pool is full.
+ */
+export function slotToPoints(sheet: Sheet, index: number, name: string, slot: SlotPool): Sheet {
+  const pool = poolAt(sheet, index, name);
+  if (pool.used === 0) throw new Error(`${name} are full.`);
+  const level = slot === 'pact' ? sheet.spellcasting?.pactSlots?.level ?? 0 : slot;
+  return changeFeaturePool(spendSlot(sheet, slot), index, name, { restore: level }).sheet;
+}
+
+/**
+ * Created slots vanishing on a long rest (Font of Magic): each level's total
+ * less the slots created, the used count held to it, and the record gone.
+ * takeRest calls it on every long rest.
+ */
+export function vanishCreatedSlots(sheet: Sheet): { sheet: Sheet; vanished: number } {
+  const created = sheet.spellcasting?.createdSlots;
+  if (!created) return { sheet, vanished: 0 };
+  const slots = { ...sheet.spellcasting!.slots! };
+  let vanished = 0;
+  for (const [key, n] of Object.entries(created) as Array<[CreatedLevel, number]>) {
+    const slot = slots[key];
+    if (!slot || !n) continue;
+    const total = Math.max(0, slot.total - n);
+    vanished += slot.total - total;
+    slots[key] = { total, expended: Math.min(slot.expended, total) };
+  }
+  const { createdSlots: _gone, ...spellcasting } = sheet.spellcasting!;
+  return { sheet: { ...sheet, spellcasting: { ...spellcasting, slots } }, vanished };
 }
