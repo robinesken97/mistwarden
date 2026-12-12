@@ -55,6 +55,30 @@ describe('effect schemas', () => {
     expect(modifierSchema.safeParse(modifier).success).toBe(false);
   });
 
+  it.each([
+    ['a huge number', 1e9],
+    ['a string', '1+1'],
+    ['code in a string', 'process.exit(1)'],
+    ['an unknown identifier', { luck: 3 }],
+    ['an empty object', {}],
+    ['a class factor past its limit', { class: 'monk', times: 1e9 }],
+  ])('refuses a hostile formula: %s', (_name, formula) => {
+    expect(formulaSchema.safeParse(formula).success).toBe(false);
+  });
+
+  it('caps effects per feature, modifiers per effect and per active effect', () => {
+    const mod = { kind: 'bonus', target: 'ac', amount: 1 };
+    const effect = (n: number) => ({ name: 'E', source: { kind: 'manual', name: 'E' }, modifiers: Array.from({ length: n }, () => mod) });
+    expect(effectSchema.safeParse(effect(20)).success).toBe(true);
+    expect(effectSchema.safeParse(effect(21)).success).toBe(false);
+    const entry = (n: number) => ({ name: 'F', effects: Array.from({ length: n }, () => effect(1)) });
+    expect(fifthEditionFeatureEntrySchema.safeParse(entry(10)).success).toBe(true);
+    expect(fifthEditionFeatureEntrySchema.safeParse(entry(11)).success).toBe(false);
+    const active = (n: number) => ({ ...blank, activeEffects: [{ id: 'a', name: 'A', modifiers: Array.from({ length: n }, () => mod) }] });
+    expect(fifthEditionCharacterDataSchema.safeParse(active(20)).success).toBe(true);
+    expect(fifthEditionCharacterDataSchema.safeParse(active(21)).success).toBe(false);
+  });
+
   it('refuses an effect past its size', () => {
     const modifiers = Array.from({ length: 20 }, () => ({ kind: 'conditionImmunity', conditions: Array.from({ length: 15 }, () => 'x'.repeat(30)) }));
     expect(effectSchema.safeParse({ name: 'Big', source: { kind: 'manual', name: 'Big' }, modifiers }).success).toBe(false);

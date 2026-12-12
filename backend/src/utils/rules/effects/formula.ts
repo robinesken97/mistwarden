@@ -31,22 +31,31 @@ export function sheetTotalLevel(data: unknown): number {
   return classes > 0 ? classes : Math.max(0, whole(rec(data).level, 0));
 }
 
-/** What a formula gives on this sheet. Anything unreadable gives 0. */
+/** The largest value a formula gives either way; the server refuses a typed number past the same bounds. */
+export const FORMULA_VALUE_MAX = 999;
+const clamp = (n: number): number => Math.max(-FORMULA_VALUE_MAX, Math.min(FORMULA_VALUE_MAX, n));
+
+/**
+ * What a formula gives on this sheet. A walk over the JSON shapes of Formula,
+ * never evaluated as code. Anything unreadable gives 0; every value is held
+ * to ±FORMULA_VALUE_MAX, a sum reads at most four parts and FORMULA_DEPTH_MAX
+ * levels, so a hand-edited or hostile formula cannot grow a number without bound.
+ */
 export function formulaValue(formula: unknown, data: unknown, depth = 0): number {
-  if (typeof formula === 'number') return Number.isFinite(formula) ? formula : 0;
+  if (typeof formula === 'number') return Number.isFinite(formula) ? clamp(formula) : 0;
   const f = rec(formula);
   if (isAbilityKey(f.ability)) {
     const mod = abilityKeyModifier(data, f.ability);
-    return typeof f.min === 'number' ? Math.max(f.min, mod) : mod;
+    return clamp(typeof f.min === 'number' && Number.isFinite(f.min) ? Math.max(f.min, mod) : mod);
   }
-  if (f.proficiency === true) return sheetProficiencyBonus(data) * whole(f.times, 1);
+  if (f.proficiency === true) return clamp(sheetProficiencyBonus(data) * whole(f.times, 1));
   if (f.totalLevel === true) {
     const level = sheetTotalLevel(data);
-    return (f.divideUp ? Math.ceil(level / whole(f.divideUp, 1)) : level) * whole(f.times, 1);
+    return clamp((f.divideUp ? Math.ceil(level / Math.max(1, whole(f.divideUp, 1))) : level) * whole(f.times, 1));
   }
-  if (Array.isArray(f.sum)) return depth >= FORMULA_DEPTH_MAX ? 0 : f.sum.reduce((total: number, part) => total + formulaValue(part, data, depth + 1), 0);
+  if (Array.isArray(f.sum)) return depth >= FORMULA_DEPTH_MAX ? 0 : clamp(f.sum.slice(0, 4).reduce((total: number, part) => total + formulaValue(part, data, depth + 1), 0));
   const level = readLevelFormula(formula);
-  return level ? levelFormulaValue(level, data) : 0;
+  return level ? clamp(levelFormulaValue(level, data)) : 0;
 }
 
 /** Whether a formula reads an ability modifier anywhere. */

@@ -38,6 +38,28 @@ describe('formulaValue', () => {
     expect(formulaValue(deep, sheet)).toBe(4);
   });
 
+  // Stored formulas are user input: a walk over JSON, never code, bounded whatever it is given.
+  it.each([
+    ['a huge number', 1e12, 999],
+    ['a huge negative number', -1e12, -999],
+    ['infinity', Number.POSITIVE_INFINITY, 0],
+    ['a huge floor', { ability: 'str', min: 1e9 }, 999],
+    ['a huge factor', { proficiency: true, times: 1e9 }, 999],
+    ['a divisor of 0', { totalLevel: true, divideUp: 0 }, 9],
+    ['a class factor past its reader', { class: 'monk', times: 1e9 }, 0],
+    ['a sum past four parts', { sum: [1, 1, 1, 1, 1, 1] }, 4],
+    ['a sum of huge parts', { sum: [999, 999, 999, 999] }, 999],
+    ['a string', '1+1', 0],
+    ['code in a string', 'process.exit(1)', 0],
+    ['unknown identifiers', { luck: 3, constructor: 'x' }, 0],
+    // As stored JSON reads it: `__proto__` an own key, never the prototype.
+    ['a __proto__ key', JSON.parse('{"__proto__": {"ability": "wis"}}'), 0],
+    ['null', null, 0],
+    ['an array', [1, 2], 0],
+  ])('bounds hostile input: %s', (_name, formula, expected) => {
+    expect(formulaValue(formula, sheet)).toBe(expected);
+  });
+
   it('takes the level when the sheet keeps no classes', () => {
     expect(sheetTotalLevel({ level: 4 })).toBe(4);
     expect(sheetTotalLevel({})).toBe(0);
