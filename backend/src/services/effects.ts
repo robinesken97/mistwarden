@@ -20,7 +20,9 @@
  *   effect on a token they are not sent, or who applied what.
  *
  * Every read of what is in force goes through `inForce`, which leaves out
- * pending rows: they are neither evaluated nor ticked.
+ * pending rows: they are neither evaluated nor ticked. A pending row the GM
+ * has not accepted within PENDING_TTL_MS expires: it is deleted the next time
+ * the state is sent, a proposal is made or one is accepted (no timer).
  */
 
 import { randomUUID } from 'crypto';
@@ -43,6 +45,8 @@ import type { AuthenticatedFields } from '../websocket/auth';
 export const EFFECTS_PER_TARGET_MAX = 30;
 /** The most proposals of one player waiting for the GM. */
 export const PENDING_PER_USER_MAX = 10;
+/** How long a proposal waits for the GM before it expires. */
+export const PENDING_TTL_MS = 10 * 60 * 1000;
 
 /** What a send or a rule needs of the person acting: the campaign, who they are and their role. */
 export interface EffectMember {
@@ -56,6 +60,14 @@ const refuse = (error: string): { ok: false; error: string } => ({ ok: false, er
 
 /** The rows in force in a campaign: not waiting for the GM. */
 export const inForce = (campaignId: string): Prisma.ActiveEffectWhereInput => ({ campaignId, pending: false });
+
+/** The campaign's proposals older than PENDING_TTL_MS. */
+const expired = (campaignId: string): Prisma.ActiveEffectWhereInput => ({ campaignId, pending: true, createdAt: { lt: new Date(Date.now() - PENDING_TTL_MS) } });
+
+/** Delete the campaign's expired proposals; the count deleted. */
+export async function dropExpired(campaignId: string, tx: Prisma.TransactionClient | typeof prisma = prisma): Promise<number> {
+  return (await tx.activeEffect.deleteMany({ where: expired(campaignId) })).count;
+}
 
 // ── What a recipient is sent ──
 
@@ -219,6 +231,7 @@ export async function sendEffectsState(io: Server, campaignId: string, only?: Ef
   const overtaken = () => (sends.get(campaignId) ?? 0) !== sendNumber;
   const recipients: EffectsRecipient[] = only ?? (await campaignSockets(io, campaignId)).map((s) => s as unknown as EffectsRecipient);
   if (recipients.length === 0) return;
+  await dropExpired(campaignId);
   const rows = await prisma.activeEffect.findMany({ where: { campaignId }, orderBy: { createdAt: 'asc' } });
   if (overtaken()) return;
   const live = stillInCampaign(recipients, campaignId);
@@ -357,6 +370,8 @@ export async function applyEffect(io: Server, member: EffectMember, data: Effect
   const applied: string[] = [];
   const pending: string[] = [];
   const outcome = await prisma.$transaction(async (tx) => {
+    // Expired proposals count toward neither limit.
+    await dropExpired(member.campaignId, tx);
     for (const t of resolved.targets) {
       const where = 'characterId' in t ? { targetCharacterId: t.characterId } : { targetTokenId: t.tokenId };
       if ((await tx.activeEffect.count({ where: { campaignId: member.campaignId, ...where } })) >= EFFECTS_PER_TARGET_MAX) return refuse(`A creature carries at most ${EFFECTS_PER_TARGET_MAX} effects`);
@@ -418,6 +433,10 @@ export async function endEffect(io: Server, member: EffectMember, id: string): P
 /** The GM accepts a player's proposal: it is in force from now. */
 export async function acceptEffect(io: Server, member: EffectMember, id: string): Promise<EffectOutcome> {
   if (member.role !== 'GM') return refuse('Only the GM can accept an effect');
+  if ((await prisma.activeEffect.deleteMany({ where: { id, ...expired(member.campaignId) } })).count > 0) {
+    await resendEffects(member.campaignId, io);
+    return refuse('That proposal has expired.');
+  }
   const { count } = await prisma.activeEffect.updateMany({ where: { id, campaignId: member.campaignId, pending: true }, data: { pending: false } });
   if (count === 0) return refuse('That effect is not waiting for you');
   await resendEffects(member.campaignId, io);
