@@ -689,6 +689,18 @@ model Map {
   gridColor       String  @default("#000000")
   gridOpacity     Float   @default(0.4)
   gridLineWidth   Int     @default(2)
+  // The picture has a grid of its own: the overlay is hidden for everyone.
+  // Snapping, measuring and fog cells still use the grid. Separate from
+  // gridOpacity, whose floor is 0.1 and which keeps the look for when the
+  // lines come back.
+  gridLinesHidden Boolean @default(false)
+  // Mistwarden, 2026-12-12: the picture's size in map pixels, laid from the
+  // frame's top-left corner and not stretched. Null (every map until a grid
+  // is calibrated on the picture) is the picture stretched across the whole
+  // frame. A printed grid whose pitch is not a whole fraction of the picture
+  // can only lie on the drawn one this way (utils/gridCalibration.ts).
+  pictureWidth    Float?
+  pictureHeight   Float?
 
   // Mistwarden, 2026-11-28: a scene template, a map the GM copies scenes
   // from. Never the current map, so never sent to a player.

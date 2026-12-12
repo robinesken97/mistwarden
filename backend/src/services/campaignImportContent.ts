@@ -262,6 +262,9 @@ export function prepareMap(raw: unknown, ctx: MapContext): PreparedMap | null {
       gridType: grid.gridType,
       gridOffsetX: grid.gridOffsetX,
       gridOffsetY: grid.gridOffsetY,
+      // Both sides or neither: one alone is no size.
+      pictureWidth: typeof map.pictureWidth === 'number' && typeof map.pictureHeight === 'number' ? map.pictureWidth : null,
+      pictureHeight: typeof map.pictureWidth === 'number' && typeof map.pictureHeight === 'number' ? map.pictureHeight : null,
       feetPerSquare: map.feetPerSquare,
       diagonalRule: map.diagonalRule ?? 'flat',
       snapTokens,
@@ -270,6 +273,7 @@ export function prepareMap(raw: unknown, ctx: MapContext): PreparedMap | null {
       ...(map.gridColor !== undefined ? { gridColor: map.gridColor } : {}),
       ...(map.gridOpacity !== undefined ? { gridOpacity: map.gridOpacity } : {}),
       ...(map.gridLineWidth !== undefined ? { gridLineWidth: map.gridLineWidth } : {}),
+      ...(map.gridLinesHidden !== undefined ? { gridLinesHidden: map.gridLinesHidden } : {}),
       // Absent in archives from before scene templates: an ordinary scene.
       isTemplate: map.isTemplate ?? false,
       folder: map.folder ?? null,

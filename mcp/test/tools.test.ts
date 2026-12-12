@@ -386,7 +386,18 @@ describe('update_map_settings and the grid look', () => {
     const r = await h.call('update_map_settings', { campaignId: C, mapId: MAP, ...look });
     expect(r.isError).toBe(false);
     expect(h.sent(`PUT /api/campaigns/${C}/maps/${MAP}`)[0].body).toEqual(look);
-    expect(JSON.parse(r.text).gridLook).toEqual(look);
+    expect(JSON.parse(r.text).gridLook).toEqual({ ...look, gridLinesHidden: false });
+  });
+
+  it('hides the grid lines for a picture with a grid of its own', async () => {
+    const h = harness({ playerVisible: true }, {
+      [`PUT /api/campaigns/${C}/maps/${MAP}`]: (b) => ({ map: { id: MAP, name: 'Crypt', width: 10, height: 10, gridSize: 50, ...b } }),
+    });
+    await (await Manifest.load(dir, C)).add('map', [MAP]);
+    const r = await h.call('update_map_settings', { campaignId: C, mapId: MAP, gridLinesHidden: true });
+    expect(r.isError).toBe(false);
+    expect(h.sent(`PUT /api/campaigns/${C}/maps/${MAP}`)[0].body).toEqual({ gridLinesHidden: true });
+    expect(JSON.parse(r.text).gridLook.gridLinesHidden).toBe(true);
   });
 });
 

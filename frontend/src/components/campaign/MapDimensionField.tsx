@@ -44,7 +44,8 @@ export default function MapDimensionField({
         min={min}
         max={max}
         value={value}
-        onChange={(e) => onChange(parseInt(e.target.value))}
+        step={decimals ? 'any' : undefined}
+        onChange={(e) => onChange(decimals ? Math.round(parseFloat(e.target.value) * 100) / 100 : parseInt(e.target.value))}
         className="w-full mt-1.5 pointer-coarse:h-11 accent-moss-green cursor-pointer"
         aria-label={`${label} slider`}
       />

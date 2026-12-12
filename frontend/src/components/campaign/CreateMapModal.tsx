@@ -24,6 +24,7 @@ import { blankPicture, pictureToPng, releaseCanvas } from './map/paint/blankPict
 import { PAINT_COLOURS, pickedColour } from './map/paint/paintColours';
 import { DrawnPictureRefused, uploadDrawnPicture } from '@/services/drawnPicture';
 import MapGridPreview from './MapGridPreview';
+import GridAlign, { type AlignResult } from './GridAlign';
 import MapDimensionField from './MapDimensionField';
 import ChoiceSegments, { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
 import MapGridShapeFields from './MapGridShapeFields';
@@ -76,6 +77,11 @@ export default function CreateMapModal({
   const [gridType, setGridType] = useState<GridType>('square');
   const [gridOffsetX, setGridOffsetX] = useState(0);
   const [gridOffsetY, setGridOffsetY] = useState(0);
+  // The picture's size in map pixels where the grid was laid on it; null is stretched across the frame.
+  const [pictureWidth, setPictureWidth] = useState<number | null>(null);
+  const [pictureHeight, setPictureHeight] = useState<number | null>(null);
+  const [gridLinesHidden, setGridLinesHidden] = useState(false);
+  const [aligning, setAligning] = useState(false);
   const [feetPreset, setFeetPreset] = useState<'5' | '10' | 'custom'>('5');
   const [feetCustom, setFeetCustom] = useState(5);
   const [diagonalRule, setDiagonalRule] = useState<'flat' | 'alternating'>('flat');
@@ -112,6 +118,10 @@ export default function CreateMapModal({
       setGridType('square');
       setGridOffsetX(0);
       setGridOffsetY(0);
+      setPictureWidth(null);
+      setPictureHeight(null);
+      setGridLinesHidden(false);
+      setAligning(false);
       setFeetPreset('5');
       setFeetCustom(5);
       setDiagonalRule('flat');
@@ -143,11 +153,38 @@ export default function CreateMapModal({
 
   const handleMapAssetSelect = (asset: Asset | null) => {
     setMapAssetId(asset?.id ?? null);
+    setPictureWidth(null); // a size laid on the old picture is not the new one's
+    setPictureHeight(null);
     setPreviewZoom(1); // reset zoom when switching images
+  };
+
+  // A grid size typed or dragged rescales a picture held at its own size with the frame, as the server does.
+  const changeGridSize = (next: number) => {
+    if (pictureWidth !== null && pictureHeight !== null && gridSize > 0) {
+      setPictureWidth(Math.round(pictureWidth * (next / gridSize) * 100) / 100);
+      setPictureHeight(Math.round(pictureHeight * (next / gridSize) * 100) / 100);
+    }
+    setGridSize(next);
+  };
+
+  const applyAligned = (result: AlignResult) => {
+    setGridType(result.gridType);
+    setWidth(result.width);
+    setHeight(result.height);
+    setGridSize(result.gridSize);
+    setGridOffsetX(result.gridOffsetX);
+    setGridOffsetY(result.gridOffsetY);
+    setPictureWidth(result.pictureWidth);
+    setPictureHeight(result.pictureHeight);
+    setDetectedGrid(null);
+    setAligning(false);
   };
 
   const applyDetectedGrid = () => {
     if (!detectedGrid) return;
+    // A grid detected on the picture fits it whole squares: stretched across the frame, not at a size of its own.
+    setPictureWidth(null);
+    setPictureHeight(null);
     const fitted = detectedGridForMap(detectedGrid);
     setWidth(fitted.width);
     setHeight(fitted.height);
@@ -238,6 +275,8 @@ export default function CreateMapModal({
         gridType,
         gridOffsetX,
         gridOffsetY,
+        ...(pictureWidth !== null && pictureHeight !== null ? { pictureWidth, pictureHeight } : {}),
+        ...(gridLinesHidden ? { gridLinesHidden } : {}),
         feetPerSquare,
         diagonalRule,
         // A hex map always snaps; the server keeps it so whatever is sent.
@@ -287,9 +326,18 @@ export default function CreateMapModal({
   );
 
   return (
-    <Modal open={isOpen} onClose={handleClose} title={start === 'drawing' ? 'Blank scene' : 'Create scene'} icon={MapPin} size="xl" closeDisabled={isSubmitting} fitViewport footer={footer}>
+    <Modal open={isOpen} onClose={handleClose} title={start === 'drawing' ? 'Blank scene' : 'Create scene'} icon={MapPin} size="xl" closeDisabled={isSubmitting} fitViewport footer={aligning ? undefined : footer}>
+            {aligning && previewImageUrl && (
+              <GridAlign
+                imageUrl={previewImageUrl}
+                gridType={gridType}
+                cellsAcross={pictureWidth !== null && gridSize > 0 ? pictureWidth / gridSize : width}
+                onApply={applyAligned}
+                onCancel={() => setAligning(false)}
+              />
+            )}
             {/* Body: it scrolls, between the header and the Modal's footer */}
-            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-6">
+            <div className={aligning ? 'hidden' : 'flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-6'}>
               {/* Error */}
               {error && (
                 <div role="alert" className="p-3 bg-danger/10 border border-danger/20 rounded-lg text-danger-ink text-sm">
@@ -407,7 +455,7 @@ export default function CreateMapModal({
                         <MapDimensionField
                           label="Grid Size (px/square)"
                           value={gridSize}
-                          onChange={setGridSize}
+                          onChange={changeGridSize}
                           min={MAP_LIMITS.minGridSize}
                           max={MAP_LIMITS.maxGridSize}
                           decimals
@@ -478,6 +526,14 @@ export default function CreateMapModal({
 
                     {/* A drawn map is painted on its own squares, so only a picture's grid has a type and offset. */}
                     {!drawing && (
+                      <div>
+                        <Button type="button" variant="secondary" className="w-full" disabled={!previewImageUrl} onClick={() => setAligning(true)}>
+                          <span className="[text-box:trim-both_cap_alphabetic]">Align on map</span>
+                        </Button>
+                        <p className="text-xs text-stone-gray mt-1">Tap two cell centres on the picture to match a grid printed on it. Needed when the squares or hexes do not fit a whole number across.</p>
+                      </div>
+                    )}
+                    {!drawing && (
                       <MapGridShapeFields
                         gridType={gridType}
                         onGridType={setGridType}
@@ -486,6 +542,21 @@ export default function CreateMapModal({
                         onOffsetX={setGridOffsetX}
                         onOffsetY={setGridOffsetY}
                       />
+                    )}
+
+                    {!drawing && (
+                      <div>
+                        <ChoiceSegments
+                          label="Map has its own grid"
+                          value={gridLinesHidden ? 'on' : 'off'}
+                          onChange={(v) => setGridLinesHidden(v === 'on')}
+                          options={[['off', 'No'], ['on', 'Yes']]}
+                          describedBy="grid-lines-note-create"
+                        />
+                        <p id="grid-lines-note-create" className="text-xs text-stone-gray mt-1">
+                          Yes hides the drawn grid lines for everyone. Snapping, measuring and fog keep using the grid.
+                        </p>
+                      </div>
                     )}
 
                     {/* Grid Scale */}
@@ -620,6 +691,8 @@ export default function CreateMapModal({
                     gridType={gridType}
                     gridOffsetX={gridOffsetX}
                     gridOffsetY={gridOffsetY}
+                    pictureWidth={pictureWidth}
+                    pictureHeight={pictureHeight}
                   />
 
                   {/* Zoom control */}
