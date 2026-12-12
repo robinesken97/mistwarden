@@ -9,6 +9,9 @@
  */
 
 import { withAdvantage, withDisadvantage } from './characterRolls';
+import { ABILITY_KEYS, FIFTH_EDITION_ABILITY_NAMES, type AbilityKey } from './rules/fifthEdition';
+import { sheetRollReasons, type SourcedModifier } from './rules/effects/evaluate';
+import type { RollSelector } from './rules/effects/model';
 import {
   conditionsOnRollsMode,
   exhaustionRuleOf,
@@ -57,8 +60,12 @@ export interface RollConditions {
   /** Campaign.rules. */
   rules?: unknown;
   within5ft?: boolean;
-  /** What the table told in the roll menu: the fear source in sight, a prone target's distance. */
+  /** What the table told in the roll menu: the fear source in sight, a prone target's distance, the context tags that hold. */
   situation?: RollSituation;
+  /** What features give this roll (rules/effects): the sheet, its effect modifiers (sheetModifiers, plus the table's) and, for a skill's check, the skill's key. */
+  sheet?: unknown;
+  effects?: readonly SourcedModifier[];
+  skill?: string;
 }
 
 export interface RolledInMode {
@@ -100,6 +107,11 @@ export function applyRollMode(
   if (!conditions || gameSystem !== 'FIFTH_EDITION') return inMode(expression, purpose, mode, gameSystem);
   const automation = conditionsOnRollsMode(conditions.automation);
   if (automation === 'manual') return inMode(expression, purpose, mode, gameSystem);
+  // What features give this roll; a context tag the sheet cannot know makes a reason conditional, told only by the table.
+  const key = ABILITY_KEYS[FIFTH_EDITION_ABILITY_NAMES.findIndex((name) => name === conditions.ability)] as AbilityKey | undefined;
+  const selector: RollSelector = { kind: conditions.kind, ...(key && { ability: key }), ...(conditions.skill && { skill: conditions.skill }) };
+  const told = Object.fromEntries((conditions.situation?.context ?? []).map((tag) => [tag, true]));
+  const fromEffects = conditions.effects?.length ? sheetRollReasons(conditions.sheet, selector, conditions.effects, told) : [];
   const ruled = rollModeInSituation({
     kind: conditions.kind,
     ability: conditions.ability,
@@ -108,26 +120,30 @@ export function applyRollMode(
     chosenMode: mode,
     exhaustionRule: exhaustionRuleOf(conditions.rules),
     within5ft: conditions.within5ft,
+    extra: fromEffects,
   }, conditions.situation);
   const extra = { ruledMode: ruled.mode, reasons: ruled.reasons, autoFail: ruled.autoFail };
-  // The log line names what the rules did: "Sword Attack (Disadvantage: Poisoned)".
+  // The log line names what the rules did: "Sword Attack (Disadvantage: Poisoned)". A feature's reason that holds only in a context says so: "Advantage if the save is against magic: Gnome Cunning".
   const why = ruled.reasons.filter((r) => !r.conditional && r.label !== 'Chosen');
+  const ifs = ruled.reasons.filter((r) => r.conditional && fromEffects.includes(r));
   const labels = getModeLabels(gameSystem);
   const named = (rolledMode: RollMode, note: string) => (note ? `${purpose} (${note})` : inMode(expression, purpose, rolledMode, gameSystem).purpose);
   if (automation === 'suggest') {
     // What the player told with a tap is their own choice, as a picked mode is: it sets the mode rolled.
-    const told = conditions.situation ? rollModeInSituation({
+    const taken = conditions.situation ? rollModeInSituation({
       kind: conditions.kind, ability: conditions.ability, chosenMode: mode,
       conditions: (conditions.conditions ?? []).filter((c) => typeof c === 'string' && c.toLowerCase() === 'frightened'),
+      extra: conditions.situation.context?.length ? fromEffects : [],
     }, conditions.situation).mode : mode;
-    const differs = ruled.mode !== told || ruled.autoFail || ruled.modifier !== 0;
-    const note = differs && why.length ? `${labels[told]}, the rules say ${ruleNote(ruled, why, labels)}` : '';
-    return { ...inMode(expression, purpose, told, gameSystem), ...(note && { purpose: named(told, note) }), ...extra };
+    const differs = ruled.mode !== taken || ruled.autoFail || ruled.modifier !== 0;
+    const note = differs && why.length ? `${labels[taken]}, the rules say ${ruleNote(ruled, why, labels, ifs)}` : '';
+    return { ...inMode(expression, purpose, taken, gameSystem), ...(note && { purpose: named(taken, note) }), ...extra };
   }
   if (ruled.autoFail) return { ...autoFailRoll(purpose, ruled.reasons), ...extra };
   const penalised = ruled.modifier ? `${expression}${ruled.modifier}` : expression;
   const rolled = inMode(penalised, purpose, ruled.mode, gameSystem);
-  return { ...rolled, ...(why.length && { purpose: named(ruled.mode, ruleNote(ruled, why, labels)) }), ...extra };
+  const note = why.length || ifs.length ? ruleNote(ruled, why, labels, ifs) : '';
+  return { ...rolled, ...(note && { purpose: named(ruled.mode, note) }), ...extra };
 }
 
 /**
@@ -139,14 +155,30 @@ export function autoFailRoll(purpose: string, reasons: readonly RollModeReason[]
   return { expression: '0', purpose: `${purpose} (Automatic failure: ${why})` };
 }
 
-/** "Disadvantage: Poisoned", "Normal: Invisible, Poisoned cancel", "fails: Paralyzed", "Exhaustion 2 -4". */
-function ruleNote(ruled: { mode: RollMode; autoFail: boolean }, why: RollModeReason[], labels: Record<RollMode, string>): string {
+/**
+ * "Disadvantage: Poisoned", "Normal: Invisible, Poisoned cancel", "fails: Paralyzed", "Exhaustion 2 -4", and what features
+ * give: "no advantage: Elusive", "a d20 counts as at least 10: Reliable Talent", "total counts as at least 18: Indomitable Might",
+ * and, for a reason that holds in a context the sheet cannot know, "Advantage if the save is against magic: Gnome Cunning".
+ * A floor is told, not applied: the dice are rolled as they are.
+ */
+function ruleNote(ruled: { mode: RollMode; autoFail: boolean }, why: RollModeReason[], labels: Record<RollMode, string>, ifs: readonly RollModeReason[] = []): string {
   const names = (effects: RollModeReason['effect'][]) => why.filter((r) => effects.includes(r.effect)).map((r) => r.label);
   const parts: string[] = [];
   if (ruled.autoFail) parts.push(`fails: ${names(['fail']).join(', ')}`);
+  if (names(['success']).length) parts.push(`succeeds: ${names(['success']).join(', ')}`);
   const modes = names(['adv', 'dis']);
   if (modes.length) parts.push(ruled.mode === 'normal' ? `${labels.normal}: ${modes.join(', ')} cancel` : `${labels[ruled.mode]}: ${modes.join(', ')}`);
-  for (const r of why) if (r.effect === 'modifier') parts.push(`${r.label} ${r.amount}`);
+  if (names(['noAdv']).length) parts.push(`no advantage: ${names(['noAdv']).join(', ')}`);
+  for (const r of why) {
+    if (r.effect === 'modifier') parts.push(`${r.label} ${r.amount}`);
+    if (r.effect === 'min') parts.push(`a d20 counts as at least ${r.amount}: ${r.label}`);
+    if (r.effect === 'minTotal') parts.push(`total counts as at least ${r.amount}: ${r.label}`);
+  }
+  const outcome = (r: RollModeReason) => ({
+    adv: labels.advantage, dis: labels.disadvantage, fail: 'Automatic failure', success: 'Automatic success', noAdv: 'No advantage',
+    min: `A d20 counts as at least ${r.amount}`, minTotal: `The total counts as at least ${r.amount}`, modifier: `${r.amount}`,
+  })[r.effect];
+  for (const r of ifs) parts.push(`${outcome(r)} if ${r.conditional}: ${r.label}`);
   return parts.join(', ');
 }
 

@@ -20,7 +20,7 @@
  * A character's own passive features are never stored as instances: they are
  * evaluated from the sheet every time, so a corrected mapping applies at once.
  *
- * Only the kinds `bonus`, `set` and `roll` are evaluated so far (evaluate.ts);
+ * Only the kinds `bonus`, `set`, `roll`, `minRoll` and `proficiency` are evaluated so far (evaluate.ts);
  * the others are declared so stored data needs no migration when they are.
  */
 
@@ -63,11 +63,12 @@ export type RollSelector = { kind: (typeof ROLL_SELECTOR_KINDS)[number]; ability
 export const SHEET_TAGS = ['noBodyArmor', 'noHeavyArmor', 'noShield'] as const;
 export type SheetTag = (typeof SHEET_TAGS)[number];
 /** Roll context the evaluator cannot always know; an unknown one makes a roll reason `conditional`. */
-export const CONTEXT_TAGS = ['vsMagic', 'vsPoison', 'vsFrightened', 'vsCharmed', 'inDimLight', 'targetWithin5ft', 'allyNearTarget'] as const;
+export const CONTEXT_TAGS = ['vsMagic', 'vsPoison', 'vsFrightened', 'vsCharmed', 'vsSeenEffect', 'inDimLight', 'targetWithin5ft', 'allyNearTarget', 'movedHalfSpeed', 'withProficiency'] as const;
 export type ContextTag = (typeof CONTEXT_TAGS)[number];
 /** All listed tags must hold. Unarmored Defense (Monk) = ['noBodyArmor', 'noShield']; Fast Movement = ['noHeavyArmor']. */
 export type When = Array<SheetTag | ContextTag>;
 
+export const PROFICIENCY_LEVELS = ['half', 'halfUp', 'proficient', 'expertise'] as const;
 export const PROFICIENCY_WHATS = ['skill', 'save', 'tool', 'weapon', 'armor', 'language'] as const;
 export const SENSES = ['darkvision', 'blindsight', 'truesight', 'tremorsense'] as const;
 
@@ -75,11 +76,18 @@ export type Modifier =
   | { kind: 'bonus'; target: StatTarget; amount?: Formula; dice?: DiceFormula; when?: When }
   /** A base of its own (Mage Armor: AC 13 + Dexterity without body armor); `ifHigher` only where it beats the usual one. */
   | { kind: 'set'; target: StatTarget; value: Formula; plusAbility?: AbilityKey; ifHigher?: true; when?: When }
-  | { kind: 'roll'; on: RollSelector; mode: 'adv' | 'dis' | 'fail' | 'success'; when?: When }
-  | { kind: 'minRoll'; on: RollSelector; value: number }
+  /** `noAdv`: no advantage on the roll (Elusive: attack rolls against the creature). */
+  | { kind: 'roll'; on: RollSelector; mode: 'adv' | 'dis' | 'fail' | 'success' | 'noAdv'; when?: When }
+  /** A floor on the roll: `value` is the least a d20 counts as (Reliable Talent: 10); `ofScore` the ability score the total may not fall below (Indomitable Might). */
+  | { kind: 'minRoll'; on: RollSelector; value?: number; ofScore?: AbilityKey; when?: When }
   | { kind: 'resist'; damage: DamageType[]; level: 'resistance' | 'immunity' | 'vulnerability'; nonmagical?: true }
   | { kind: 'conditionImmunity'; conditions: string[] }
-  | { kind: 'proficiency'; what: (typeof PROFICIENCY_WHATS)[number]; key: string; level: 'half' | 'proficient' | 'expertise' }
+  /**
+   * A proficiency the feature gives. A `skill` key is a skill ("stealth"), an ability ("dex": its skills and its
+   * plain checks, initiative with Dexterity) or `*` (all); a `save` key is an ability or `*`. `half` rounds down
+   * and `halfUp` up, and counts only where the creature is not proficient already.
+   */
+  | { kind: 'proficiency'; what: (typeof PROFICIENCY_WHATS)[number]; key: string; level: (typeof PROFICIENCY_LEVELS)[number] }
   | { kind: 'sense'; sense: (typeof SENSES)[number]; feet: number }
   | { kind: 'spell'; spell: string; noSlot: true; uses?: { max: Formula; recharge: FeatureRecharge }; ability?: AbilityKey }
   | { kind: 'rider'; rider: DamageRider }

@@ -46,15 +46,19 @@ import {
   exhaustionHitPointMaximum,
   exhaustionRuleOf,
   conditionsOnRollsMode,
+  ABILITY_KEYS,
+  FIFTH_EDITION_ABILITY_NAMES,
+  FIFTH_EDITION_SKILLS,
+  breakdown,
   type EffectiveStat,
 } from '../../../utils/rules/fifthEdition';
-import { fifthEditionInitiativeAdvantage, fifthEditionInitiativeBreakdown } from '../../../utils/rules/initiative';
+import { fifthEditionInitiativeAdvantage, fifthEditionInitiativeBreakdown, INITIATIVE_ROLL } from '../../../utils/rules/initiative';
 import { breakdownText } from '@/utils/breakdownText';
 import { collectSheetFeatures } from '../../../utils/featureEntries';
 import { readProficiencyGroups } from '../../../utils/proficiencies';
 import { nextLevelXp } from '@/utils/sheetMechanics';
 import { useEffectsOfCharacter } from '@/stores/gameStore';
-import { collectModifiers } from '@/utils/rules/effects';
+import { checkTerms, collectModifiers } from '@/utils/rules/effects';
 import type { Advancement } from '@/types/librarySources';
 import { SheetTabs, sheetTabPanel, type SheetTab } from '../SheetTabs';
 import { rollTarget, sheetRoll, useSheetRolls, type RollTest, type SheetRollHandler } from '../useSheetRolls';
@@ -228,10 +232,14 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     });
   });
   const { roll: handleRoll, rollTest, rootProps: rollRoot, menu: rollMenu } = useSheetRolls(watchedRoll, character.gameSystem, rollMode, spendForAdvantage, {
-    conditions: rollConditions, exhaustion: data.exhaustionLevel, automation: rollRules?.automation, rules: rollRules?.rules,
+    conditions: rollConditions, exhaustion: data.exhaustionLevel, automation: rollRules?.automation, rules: rollRules?.rules, sheet: data, effects: tableMods,
   }, foretold?.use ? { values: foretoldRolls(data), use: foretold.use } : undefined);
   const rollAttack = (expression: string, purpose: string) => rollTest(expression, purpose, ATTACK);
-  const rollCheck = (expression: string, purpose: string) => rollTest(expression, purpose, CHECK);
+  // A skill's check names its skill and ability, for what features give it (Reliable Talent, Supreme Sneak).
+  const rollCheck = (expression: string, purpose: string) => {
+    const skill = FIFTH_EDITION_SKILLS.find((s) => `${s.label} Check` === purpose);
+    return rollTest(expression, purpose, skill ? { kind: 'check', ability: FIFTH_EDITION_ABILITY_NAMES[ABILITY_KEYS.indexOf(skill.ability)], skill: skill.key } : CHECK);
+  };
 
   // A hit die is spent once its roll is made: a roll refused (too many rolls,
   // no connection) used to take the die anyway.
@@ -395,7 +403,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
       // rolled; the advantage note follows the rule the roll uses, so a level
       // of exhaustion or the poisoned condition that cancels it shows.
       const advantage = fifthEditionInitiativeAdvantage(data);
-      const initiative = fifthEditionInitiativeBreakdown(data);
+      const initiative = fifthEditionInitiativeBreakdown(data, tableMods);
       const note = advantage === 'advantage' ? 'With advantage' : advantage === 'cancelled' ? 'Advantage cancelled' : onRoll ? 'roll' : undefined;
       tiles.push({ ...tile('init', 'Initiative', formatModifier(initiative.total), note), key: 'init' });
     }
@@ -430,14 +438,14 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
             const cls = cn(SHEET_TILE, spanOf(t));
             if (t.key === 'init' && onRoll) {
               const advantage = fifthEditionInitiativeAdvantage(data);
-              const bonus = fifthEditionInitiativeBreakdown(data);
+              const bonus = fifthEditionInitiativeBreakdown(data, tableMods);
               const expr = `1d20${formatModifier(bonus.total)}`;
               // Advantage on initiative is the character's own; it and a Disadvantage mode cancel.
               // With conditions counted (auto), the box is plain advantage and the conditions cancel it in the rules (rollModeFor).
               const counted = conditionsOnRollsMode(rollRules?.automation) === 'auto';
               const own = counted ? advantage !== 'none' : advantage === 'advantage';
               const mode: RollMode = own ? (rollMode === 'disadvantage' ? 'normal' : 'advantage') : rollMode;
-              const test = { kind: 'check' as const, ability: 'dexterity' as const, conditions: rollConditions, exhaustion: data.exhaustionLevel, automation: rollRules?.automation, rules: rollRules?.rules };
+              const test = { kind: 'check' as const, ability: 'dexterity' as const, skill: INITIATIVE_ROLL.skill, sheet: data, effects: tableMods, conditions: rollConditions, exhaustion: data.exhaustionLevel, automation: rollRules?.automation, rules: rollRules?.rules };
               return (
                 <button key={t.key} type="button" className={cn(cls, ROLLABLE)}
                   onClick={() => { const inMode = applyRollMode(expr, 'Initiative', mode, character.gameSystem, test); void handleRoll(inMode.expression, inMode.purpose); }}
@@ -548,11 +556,14 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
           {ABILITIES.map(([label, fullName, key]) => {
             const stat = data.stats[key];
             if (!stat) return null;
-            const check = `1d20${formatModifier(stat.modifier)}`;
+            // The stored modifier plus what features add to a check of this ability (a half proficiency, a bonus to all checks).
+            const abilityKey = ABILITY_KEYS[FIFTH_EDITION_ABILITY_NAMES.indexOf(key)];
+            const checkWorked = breakdown([{ label: fullName, amount: stat.modifier }, ...checkTerms(data, abilityKey, tableMods)]);
+            const check = `1d20${formatModifier(checkWorked.total)}`;
             const save = data.savingThrows?.[key];
             // Worked out from the scores plus the other bonus, as the dice roll
             // it, so a stored total gone stale is not shown.
-            const worked = save ? fifthEditionSaveBreakdown(data, key) : null;
+            const worked = save ? fifthEditionSaveBreakdown(data, key, tableMods) : null;
             const saveExpr = worked ? `1d20${formatModifier(worked.total)}` : '';
             // The pill shows "Save +3" under its ability; a screen reader hears the whole of it.
             const saveName = worked ? `${fullName} Save ${formatModifier(worked.total)}${save?.proficient ? ' (proficient)' : ''}` : '';
@@ -576,7 +587,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
               <div key={key} className="flex min-w-0 flex-col gap-2.5">
                 {onRoll ? (
                   <button type="button" className={cn('flex flex-col items-center gap-0.5 rounded-lg py-1.5', ROLLABLE)}
-                    onClick={() => rollTest(check, `${fullName} Check`, { kind: 'check', ability: key })} {...rollTarget(check, `${fullName} Check`, character.gameSystem)}>
+                    onClick={() => rollTest(check, `${fullName} Check`, { kind: 'check', ability: key })} {...rollTarget(check, `${fullName} Check`, character.gameSystem, checkWorked.terms.length > 1 ? breakdownText(checkWorked) : undefined)}>
                     {ability}
                   </button>
                 ) : (
@@ -604,7 +615,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
   const renderOverviewTab = () => {
     const proficiencies = readProficiencyGroups(data);
     const features = collectSheetFeatures(data);
-    const passive = (skill: string, bonus = 0) => passiveBreakdown(fifthEditionSkillBreakdown(data, skill), bonus);
+    const passive = (skill: string, bonus = 0) => passiveBreakdown(fifthEditionSkillBreakdown(data, skill, tableMods), bonus);
     const perception = passive('perception', data.passivePerceptionBonus ?? 0);
     const darkvision = data.darkvisionFeet ?? 0;
     const exhaustion = exhaustionLevel(data.exhaustionLevel);
@@ -612,7 +623,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     const skills = data.skills
       ? Object.fromEntries(Object.entries(data.skills).map(([key, skill]) => {
         // Each total worked out as the dice roll it: from the scores, plus the skill's other bonus.
-        const worked = fifthEditionSkillBreakdown(data, key);
+        const worked = fifthEditionSkillBreakdown(data, key, tableMods);
         return [key, { ...skill, bonus: worked.total, breakdown: breakdownText(worked) }];
       }))
       : null;

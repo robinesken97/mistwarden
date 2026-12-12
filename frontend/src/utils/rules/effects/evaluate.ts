@@ -13,15 +13,20 @@
  */
 
 import {
+  ABILITY_KEYS,
   ABILITY_LABELS,
+  FIFTH_EDITION_ABILITY_NAMES,
   fifthEditionWornArmor,
+  readLevelFormula,
   sheetClassLevel,
   sheetHasClass,
+  sheetProficiencyBonus,
+  type AbilityKey,
   type BreakdownTerm,
   type RollModeReason,
 } from '../fifthEdition';
 import { abilityKeyModifier, formulaTerms, formulaValue, isAbilityKey } from './formula';
-import { readEffects, type ContextTag, type Effect, type EffectSource, type Modifier, type RollSelector, type SheetTag, type StatTarget, type When } from './model';
+import { CONTEXT_TAGS, readEffects, type ContextTag, type Effect, type EffectSource, type Modifier, type RollSelector, type SheetTag, type StatTarget, type When } from './model';
 import { SRD_FEATURES, baseFeatureName, mappingKeyParts, readBlocksMode, srdMappingByName } from './srdFeatures';
 
 /** One modifier with the effect and source it comes from. */
@@ -158,32 +163,153 @@ export function baseCandidates(target: StatTarget, mods: readonly SourcedModifie
   });
 }
 
-/** How a roll-context tag reads in the roll menu, for a reason that holds only some of the time. */
-const CONTEXT_WORDS: Record<ContextTag, string> = {
-  vsMagic: 'against magic',
-  vsPoison: 'against poison',
-  vsFrightened: 'against being frightened',
-  vsCharmed: 'against being charmed',
-  inDimLight: 'in dim light',
-  targetWithin5ft: 'when the target is within 5 feet',
-  allyNearTarget: 'when an ally is near the target',
+/** How a roll-context tag reads after "if" in a roll's note: "Advantage if the save is against magic (Gnome Cunning)". */
+export const CONTEXT_WORDS: Record<ContextTag, string> = {
+  vsMagic: 'the save is against magic',
+  vsPoison: 'the save is against poison',
+  vsFrightened: 'the save is against being frightened',
+  vsCharmed: 'the save is against being charmed',
+  vsSeenEffect: 'it is against an effect you can see',
+  inDimLight: 'you are in dim light',
+  targetWithin5ft: 'the target is within 5 feet',
+  allyNearTarget: 'an ally is near the target',
+  movedHalfSpeed: 'you moved no more than half your speed',
+  withProficiency: 'the check includes your proficiency bonus',
+};
+
+/** The same tags as the short labels of the roll menu's one-taps: "Against magic". */
+export const CONTEXT_LABELS: Record<ContextTag, string> = {
+  vsMagic: 'Against magic',
+  vsPoison: 'Against poison',
+  vsFrightened: 'Against being frightened',
+  vsCharmed: 'Against being charmed',
+  vsSeenEffect: 'Against an effect you see',
+  inDimLight: 'In dim light',
+  targetWithin5ft: 'Target within 5 ft',
+  allyNearTarget: 'Ally near the target',
+  movedHalfSpeed: 'Moved half speed or less',
+  withProficiency: 'With proficiency',
+};
+
+/** Whether a modifier's selector names this roll: the same kind, and its ability and skill where it names them. */
+const matches = (sel: RollSelector, on: RollSelector): boolean => on.kind === sel.kind && (!on.ability || on.ability === sel.ability) && (!on.skill || on.skill === sel.skill);
+
+const scoreOf = (data: unknown, key: AbilityKey): number | undefined => {
+  const score = rec(rec(rec(data).stats)[FIFTH_EDITION_ABILITY_NAMES[ABILITY_KEYS.indexOf(key)]]).score;
+  return typeof score === 'number' && Number.isFinite(score) ? score : undefined;
 };
 
 /**
- * The reasons `roll` modifiers give a roll: advantage, disadvantage or an
- * automatic failure. `ctx` says which tags hold; one it leaves out makes the
- * reason conditional (shown, not counted), as rollModeFor does for a prone
- * target. A tag it says does not hold drops the reason. An automatic success
- * has no place in a roll mode yet and is left out.
+ * The reasons roll modifiers give a roll: advantage, disadvantage, no advantage,
+ * an automatic failure or success, and a floor (a d20 counted as at least a
+ * value, or a total of at least an ability score; `data` is read for the
+ * score). `ctx` says which tags hold; one it leaves out makes the reason
+ * conditional (shown, not counted), as rollModeFor does for a prone target,
+ * with `conditional` reading after "if" (CONTEXT_WORDS). A tag it says does not
+ * hold drops the reason.
  */
-export function rollReasons(sel: RollSelector, mods: readonly SourcedModifier[], ctx: Partial<Record<SheetTag | ContextTag, boolean>>): RollModeReason[] {
-  return mods.flatMap(({ source, modifier: m }) => {
-    if (m.kind !== 'roll' || m.mode === 'success' || m.on.kind !== sel.kind) return [];
-    if ((m.on.ability && m.on.ability !== sel.ability) || (m.on.skill && m.on.skill !== sel.skill)) return [];
+export function rollReasons(sel: RollSelector, mods: readonly SourcedModifier[], ctx: Partial<Record<SheetTag | ContextTag, boolean>>, data?: unknown): RollModeReason[] {
+  return mods.flatMap(({ source, modifier: m }): RollModeReason[] => {
+    if ((m.kind !== 'roll' && m.kind !== 'minRoll') || !matches(sel, m.on)) return [];
     const when = m.when ?? [];
     if (when.some((tag) => ctx[tag] === false)) return [];
     const unknown = when.filter((tag) => ctx[tag] === undefined);
-    const conditional = unknown.map((tag) => CONTEXT_WORDS[tag as ContextTag] ?? tag).join(', ');
-    return [{ label: source.name, effect: m.mode, ...(conditional && { conditional }) }];
+    const conditional = unknown.map((tag) => CONTEXT_WORDS[tag as ContextTag] ?? tag).join(' and ');
+    const note = { label: source.name, ...(conditional && { conditional }) };
+    if (m.kind === 'roll') return [{ ...note, effect: m.mode }];
+    if (typeof m.value === 'number') return [{ ...note, effect: 'min', amount: m.value }];
+    const score = m.ofScore ? scoreOf(data, m.ofScore) : undefined;
+    return score === undefined ? [] : [{ ...note, effect: 'minTotal', amount: score }];
   });
+}
+
+/** What the sheet itself tells holds for a roll: no body armor, no shield; a skill it is proficient in includes the proficiency bonus, a plain check or a save does not. */
+function sheetRollContext(data: unknown, sel: RollSelector): Partial<Record<SheetTag | ContextTag, boolean>> {
+  const entry = rec(rec(rec(data).skills)[sel.skill ?? '']);
+  return { ...sheetTags(data), withProficiency: sel.kind === 'check' && sel.skill !== undefined && (entry.proficient === true || entry.expertise === true) };
+}
+
+/**
+ * `rollReasons` for a roll the sheet makes: what the sheet tells is counted
+ * (sheetRollContext), `ctx` adds what the table told, and the rest stays conditional.
+ */
+export function sheetRollReasons(data: unknown, sel: RollSelector, mods: readonly SourcedModifier[], ctx: Partial<Record<SheetTag | ContextTag, boolean>> = {}): RollModeReason[] {
+  return rollReasons(sel, mods, { ...sheetRollContext(data, sel), ...ctx }, data);
+}
+
+/** The context tags the roll modifiers leave open for this roll, which neither the sheet nor `ctx` tells: what the roll menu offers to tell. */
+export function openContextTags(data: unknown, sel: RollSelector, mods: readonly SourcedModifier[], ctx: Partial<Record<SheetTag | ContextTag, boolean>> = {}): ContextTag[] {
+  const known = { ...sheetRollContext(data, sel), ...ctx };
+  const tags = mods.flatMap(({ modifier: m }) => (m.kind === 'roll' || m.kind === 'minRoll') && matches(sel, m.on) ? (m.when ?? []) : []);
+  return [...new Set(tags)].filter((tag): tag is ContextTag => (CONTEXT_TAGS as readonly string[]).includes(tag) && known[tag] === undefined);
+}
+
+// ---------------------------------------------------------------------------
+// Proficiency, ability checks, hit points and ability scores
+// ---------------------------------------------------------------------------
+
+const PROFICIENCY_WORTH = { none: () => 0, half: (p: number) => Math.floor(p / 2), halfUp: (p: number) => Math.ceil(p / 2), proficient: (p: number) => p, expertise: (p: number) => 2 * p } as const;
+
+/** What a proficiency bonus is worth with a level of proficiency. */
+export const proficiencyWorth = (level: keyof typeof PROFICIENCY_WORTH, bonus: number): number => PROFICIENCY_WORTH[level](bonus);
+
+/** A roll the proficiency modifiers read: a save by its ability, or a skill (null for a plain ability check, initiative with Dexterity) by its ability. */
+export type ProficiencySubject = { what: 'save'; ability: AbilityKey } | { what: 'skill'; skill: string | null; ability: AbilityKey | null };
+
+/**
+ * The term the proficiency modifiers add to a save or a skill: what the best
+ * of them is worth beyond what the sheet already has (`have`), named after its
+ * source ("Jack of All Trades +1"). One term at most: proficiencies do not stack.
+ * A skill's key is a skill, its ability or `*`; a save's key is its ability or `*`.
+ */
+export function grantedProficiencyTerms(subject: ProficiencySubject, have: 'none' | 'proficient' | 'expertise', mods: readonly SourcedModifier[], data: unknown): BreakdownTerm[] {
+  const bonus = sheetProficiencyBonus(data);
+  const held = proficiencyWorth(have, bonus);
+  let best: BreakdownTerm | undefined;
+  for (const { source, modifier: m } of mods) {
+    if (m.kind !== 'proficiency' || m.what !== subject.what) continue;
+    const key = m.key.trim().toLowerCase();
+    const hits = key === '*' || key === subject.ability || (subject.what === 'skill' && !!subject.skill && key === subject.skill.toLowerCase());
+    const gain = hits ? proficiencyWorth(m.level, bonus) - held : 0;
+    if (gain > 0 && (!best || gain > best.amount)) best = { label: source.name, amount: gain };
+  }
+  return best ? [best] : [];
+}
+
+/**
+ * What effects add to a plain ability check, or to initiative with Dexterity
+ * (`also: ['initiative']`): bonuses to this ability's checks and to all, and
+ * the half proficiency a feature gives where none is held (Jack of All Trades).
+ */
+export function checkTerms(data: unknown, ability: AbilityKey, mods: readonly SourcedModifier[], also: readonly StatTarget[] = []): BreakdownTerm[] {
+  return [
+    ...grantedProficiencyTerms({ what: 'skill', skill: null, ability }, 'none', mods, data),
+    ...statTerms([`check.${ability}`, 'check.all', ...also], mods, data),
+  ];
+}
+
+/**
+ * What a level taken adds to the hit point maximum beyond the die and
+ * Constitution: the `hpMaxPerLevel` bonuses (Draconic Resilience, Dwarven
+ * Toughness). One that counts a class's levels counts only for a level in that
+ * class (`takenClass`). Applied when a level is taken, never read back as a
+ * term: the maximum is stored.
+ */
+export function hpMaxPerLevelBonus(data: unknown, mods: readonly SourcedModifier[], takenClass?: string): number {
+  return mods.reduce((total, { modifier: m }) => {
+    if (m.kind !== 'bonus' || m.target !== 'hpMaxPerLevel' || m.amount === undefined) return total;
+    const owner = readLevelFormula(m.amount)?.class;
+    if (owner && takenClass !== undefined && owner.toLowerCase() !== takenClass.trim().toLowerCase()) return total;
+    return total + formulaValue(m.amount, data);
+  }, 0);
+}
+
+/**
+ * What `ability.<key>` bonuses raise a score by (Primal Champion: +4 Strength
+ * and Constitution at 20th level). The score is stored, so this is applied
+ * once when the level that gives it is taken (levelUp.ts), by the difference
+ * between the sheet after and before; it is never added to a stored score on read.
+ */
+export function abilityScoreBonus(data: unknown, key: AbilityKey): number {
+  return statTerms([`ability.${key}`], sheetModifiers(data), data).reduce((total, term) => total + term.amount, 0);
 }

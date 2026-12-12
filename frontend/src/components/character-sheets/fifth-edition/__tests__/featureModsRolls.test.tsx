@@ -1,0 +1,46 @@
+// Added for Mistwarden on 2026-12-12.
+/**
+ * What an SRD feature gives the read-only sheet: a term in a skill's breakdown
+ * with the feature's name, advantage on the initiative roll, and the note of a
+ * roll that holds only in a context the sheet cannot know.
+ */
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen, fireEvent } from '@testing-library/react';
+import { FifthEditionCharacterView } from '../FifthEditionCharacterView';
+import { fifthEditionCharacter } from './fifthEditionFixture';
+
+const view = (overrides: Record<string, unknown>) => {
+  const onRoll = vi.fn();
+  render(<FifthEditionCharacterView character={fifthEditionCharacter(overrides)} onRoll={onRoll} rollRules={{ automation: {}, rules: {}, tokenConditions: [] }} />);
+  return onRoll;
+};
+const bard = { class: 'Bard', level: 5, proficiencyBonus: 3, classes: [{ name: 'Bard', level: 5 }] };
+
+describe('a skill row', () => {
+  it('rolls and explains the half proficiency of Jack of All Trades by name', () => {
+    view(bard);
+    const row = screen.getByText('Perception', { selector: 'span' }).closest('[data-roll]') as HTMLElement;
+    expect(row).toHaveAttribute('data-roll', '1d20+1');
+    expect(row.getAttribute('title')).toContain('Jack of All Trades +1');
+  });
+
+  it('shows no such term without the feature', () => {
+    view({ ...bard, class: 'Fighter', classes: [{ name: 'Fighter', level: 5 }] });
+    const row = screen.getByText('Perception', { selector: 'span' }).closest('[data-roll]') as HTMLElement;
+    expect(row).toHaveAttribute('data-roll', '1d20+0');
+  });
+});
+
+describe('the rolls', () => {
+  it('Initiative rolls with advantage from Feral Instinct and says so', () => {
+    const onRoll = view({ class: 'Barbarian', level: 7, classes: [{ name: 'Barbarian', level: 7 }] });
+    fireEvent.click(screen.getByText('Initiative', { selector: '[data-tile-label]' }).closest('button')!);
+    expect(onRoll).toHaveBeenCalledWith('2d20kh1+0', 'Initiative (Advantage: Feral Instinct)');
+  });
+
+  it('a save a feature helps in a context the sheet cannot know rolls as it is and notes the "if"', () => {
+    const onRoll = view({ featuresAndTraits: [{ name: 'Brave', description: '' }] });
+    fireEvent.click(screen.getByRole('button', { name: /^Wisdom Save/ }));
+    expect(onRoll).toHaveBeenCalledWith('1d20+0', 'Wisdom Save (Advantage if the save is against being frightened: Brave)');
+  });
+});
