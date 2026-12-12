@@ -99,6 +99,7 @@ const TESTED: Record<string, string> = {
   'DELETE /api/campaigns/:campaignId/macros/:macroId': 'routes/__tests__/diceMacros.e2e.test.ts',
   'GET /api/campaigns/:campaignId/documents': 'routes/__tests__/campaignDocuments.e2e.test.ts',
   'POST /api/campaigns/:campaignId/documents': 'routes/__tests__/campaignDocuments.e2e.test.ts',
+  'PATCH /api/campaigns/:campaignId/documents/:assetId': 'routes/__tests__/campaignDocumentsTab.e2e.test.ts',
   'DELETE /api/campaigns/:campaignId/documents/:assetId': 'routes/__tests__/campaignDocuments.e2e.test.ts',
   'GET /api/campaigns/:campaignId/gallery': 'routes/__tests__/campaignGallery.e2e.test.ts',
   'POST /api/campaigns/:campaignId/gallery': 'routes/__tests__/campaignGallery.e2e.test.ts',

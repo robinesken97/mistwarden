@@ -5595,7 +5595,12 @@ paths:
         campaign by the GM, and the campaign's own, created or uploaded at
         CAMPAIGN scope. Either way, appearing here means members may read it
         through `GET /api/assets/documents/{id}`. Each says in `canEdit`
-        whether the caller may rewrite its text.
+        whether the caller may rewrite its text, in `folder` where the
+        Documents tab files it (a path, `Handouts` unless the GM moved it), and
+        in `hidden` whether the GM keeps it from the players. A hidden document
+        is in the GM's list only: a player's list, its file
+        (`GET /api/assets/documents/{id}` answers 404), the asset list and the
+        pictures it names leave it out, so nothing tells a player it exists.
       operationId: listCampaignDocuments
       security:
         - cookieAuth: []
@@ -5651,6 +5656,16 @@ paths:
                 assetId:
                   type: string
                   format: uuid
+                folder:
+                  type: string
+                  nullable: true
+                  description: >-
+                    Where the Documents tab files it, a path such as
+                    `Rules/Core`. Left out, a global document goes to `Rules`
+                    and any other to `Handouts`.
+                hidden:
+                  type: boolean
+                  description: Keep it from the players, as `PATCH` does. Default false.
       responses:
         '201':
           description: Shared
@@ -5687,6 +5702,65 @@ paths:
           $ref: '#/components/responses/NotFound'
 
   /api/campaigns/{campaignId}/documents/{assetId}:
+    patch:
+      tags:
+        - Documents
+      summary: File a campaign document, hide it from the players or show it
+      description: >-
+        GM only. Either field alone is an edit; `folder: null` puts it back
+        under `Handouts`. The document must belong to the campaign, shared
+        into it or its own (created or uploaded at CAMPAIGN scope for it),
+        otherwise 404. A campaign's own document gets a link row here to hold
+        the folder and the flag, and stays its own (`shared: false`).
+      operationId: updateCampaignDocument
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CampaignId'
+        - name: assetId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                folder:
+                  type: string
+                  nullable: true
+                hidden:
+                  type: boolean
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  link:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                        format: uuid
+                      folder:
+                        type: string
+                      hidden:
+                        type: boolean
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
     delete:
       tags:
         - Documents
@@ -18701,6 +18775,13 @@ components:
             True when the document was shared into the campaign by link and the
             GM can stop sharing it. False when it is the campaign's own, created
             or uploaded at CAMPAIGN scope, where there is no link to remove.
+        folder:
+          type: string
+          description: Where the Documents tab files it, a path. `Handouts` until the GM moves it.
+          example: Rules/Core
+        hidden:
+          type: boolean
+          description: Whether the GM keeps it from the players. Only the GM's list carries a true.
         canEdit:
           type: boolean
           description: >-
