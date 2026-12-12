@@ -37,6 +37,7 @@ import { useMemo } from 'react';
 import { create } from 'zustand';
 import { useStoreWithEqualityFn } from 'zustand/traditional';
 import type { CombatState, Position, Token } from '@/types';
+import type { EffectView } from '@/types/effects';
 import type { GridFrame } from '@/utils/tokenCentre';
 import type { CharacterHpInfo } from '@/utils/characterHp';
 import type { TokenIcon } from '@/utils/tokenIcons';
@@ -109,6 +110,12 @@ interface GameState {
    * tracker (the list) and the map canvas (the active-token ring).
    */
   combat: CombatState;
+  /**
+   * The table's effects (ActiveEffect rows) this member is sent, mirrored
+   * from `effects.state` and replaced wholesale. Read by the sheet's Active
+   * Effects and the token card.
+   */
+  effects: EffectView[];
   /**
    * Cross-highlight pointer: the token the user is currently pointing at,
    * wherever they're pointing at it. Hovering an initiative row lights the
@@ -215,6 +222,8 @@ interface GameState {
   replaceToken: (token: Token, mapId?: string) => void;
   /** `initiative.state` — wholesale replace of the combat snapshot. */
   setCombatState: (combat: CombatState) => void;
+  /** `effects.state` — wholesale replace of the table's effects. */
+  setEffects: (effects: EffectView[]) => void;
   /** Point at a token from either side; pass null to clear. */
   setPeekToken: (tokenId: string | null, source: 'tracker' | 'map') => void;
   /** Select a token on the map, or nothing. */
@@ -280,6 +289,7 @@ export const useGameStore = create<GameState>((set, get) => ({
   heldTokenEvents: [],
   tokenOrder: [],
   combat: EMPTY_COMBAT,
+  effects: [],
   peekTokenId: null,
   peekSource: null,
   selectedTokenId: null,
@@ -394,6 +404,8 @@ export const useGameStore = create<GameState>((set, get) => ({
 
   setCombatState: (combat) => set({ combat }),
 
+  setEffects: (effects) => set({ effects }),
+
   setPeekToken: (tokenId, source) => {
     const s = get();
     // Ignore a clear arriving from the side that isn't currently pointing —
@@ -469,7 +481,7 @@ export const useGameStore = create<GameState>((set, get) => ({
   clearGameState: () =>
     set({
       tokens: {}, tokensMapId: null, loadingTokensOf: null, heldTokenEvents: [],
-      tokenOrder: [], heldAt: {}, combat: EMPTY_COMBAT, peekTokenId: null, peekSource: null, selectedTokenId: null, selectedTokenIds: [],
+      tokenOrder: [], heldAt: {}, combat: EMPTY_COMBAT, effects: [], peekTokenId: null, peekSource: null, selectedTokenId: null, selectedTokenIds: [],
       characterHp: {}, characterIcons: {}, onlineUserIds: new Set(), drawings: [], drawingsMapId: null,
       sessionTab: storedSessionTab(), unreadChat: 0,
     }),
@@ -557,6 +569,27 @@ export function useOnlineUserIds(): ReadonlySet<string> {
 /** The whole combat snapshot — for the initiative tracker, which renders it all. */
 export function useCombatState(): CombatState {
   return useGameStore((s) => s.combat);
+}
+
+/** The effects on a character, proposals waiting for the GM included (`pending`: they count in no number). */
+export function useEffectsOfCharacter(characterId: string | null | undefined): EffectView[] {
+  const effects = useGameStore((s) => s.effects);
+  return useMemo(() => (characterId ? effects.filter((e) => e.targetCharacterId === characterId) : []), [effects, characterId]);
+}
+
+/**
+ * The effects on what a token stands for: those on its character, and on the
+ * token itself where it has none. Proposals waiting for the GM are listed
+ * too (`pending`), so the list can say so.
+ */
+export function useEffectsOfToken(token: { id: string; characterId?: string | null } | null | undefined): EffectView[] {
+  const effects = useGameStore((s) => s.effects);
+  const id = token?.id;
+  const characterId = token?.characterId;
+  return useMemo(
+    () => (id ? effects.filter((e) => (characterId ? e.targetCharacterId === characterId : e.targetTokenId === id)) : []),
+    [effects, id, characterId],
+  );
 }
 
 /**

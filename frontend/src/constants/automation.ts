@@ -20,7 +20,7 @@ export const AUTOMATION_DEFAULTS: AutomationValues = {
 };
 
 /** The rules the table already follows; the others say "Coming" on their tile. Only what code reads counts. */
-export const AUTOMATION_LIVE: ReadonlySet<AutomationKey> = new Set<AutomationKey>(['slotsOnCast', 'concentration', 'deathSaves', 'conditionsOnRolls']);
+export const AUTOMATION_LIVE: ReadonlySet<AutomationKey> = new Set<AutomationKey>(['slotsOnCast', 'concentration', 'deathSaves', 'conditionsOnRolls', 'effects']);
 
 export const AUTOMATION_GROUPS: ReadonlyArray<{ title: string; rules: ReadonlyArray<{ key: AutomationKey; label: string; note: string }> }> = [
   { title: 'Dice', rules: [

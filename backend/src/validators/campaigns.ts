@@ -147,7 +147,7 @@ const COOLDOWN_MESSAGE = 'chatCooldownSeconds must be an integer between 1 and 3
 export const INSPIRATION_EFFECTS = ['advantage', 'reroll', 'both'] as const;
 export type InspirationEffect = (typeof INSPIRATION_EFFECTS)[number];
 
-/** The rules each automation setting covers (Campaign.automation), and how far the table automates it. slotsOnCast, concentration, deathSaves and conditionsOnRolls are read (schema.prisma says where). */
+/** The rules each automation setting covers (Campaign.automation), and how far the table automates it. slotsOnCast, concentration, deathSaves, conditionsOnRolls and effects are read (schema.prisma says where). */
 export const AUTOMATION_RULES = ['attackDamage', 'conditionsOnRolls', 'concentration', 'deathSaves', 'slotsOnCast', 'ammoCharges', 'effectClock', 'damageDefenses', 'opportunityAttacks', 'reactions', 'effects'] as const;
 /** Where dice are rolled (automation.dice): in the app, or at the table. Stored only so far. */
 export const AUTOMATION_DICE = ['app', 'table'] as const;

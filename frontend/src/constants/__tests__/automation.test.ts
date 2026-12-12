@@ -45,5 +45,8 @@ describe('the automation defaults', () => {
     const keys = AUTOMATION_GROUPS.flatMap((g) => g.rules.map((r) => r.key));
     expect([...keys].sort()).toEqual(Object.keys(AUTOMATION_DEFAULTS).sort());
     for (const live of AUTOMATION_LIVE) expect(keys).toContain(live);
+    // The effect store reads effects; nothing reads dice or reactions yet.
+    expect([...AUTOMATION_LIVE].sort()).toEqual(['concentration', 'conditionsOnRolls', 'deathSaves', 'effects', 'slotsOnCast']);
+    expect([AUTOMATION_PRESETS.digital.effects, AUTOMATION_PRESETS.hybrid.effects, AUTOMATION_PRESETS.table.effects]).toEqual(['auto', 'suggest', 'manual']);
   });
 });

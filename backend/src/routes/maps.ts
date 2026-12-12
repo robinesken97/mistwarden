@@ -57,6 +57,7 @@ import { currentMapChanged } from '../websocket/handlers/drawings';
 import { readTokens, toJson } from '../utils/prisma-json';
 import { drawingsFor, resendDrawings, scaleDrawings } from '../services/mapDrawings';
 import { areasFor, resendAreas, scaleAreas, addArea, removeArea, clearAreas, AREA_MAP_NOT_FOUND, AREA_NOT_FOUND, type AreaActor } from '../services/mapAreas';
+import { afterLifecycle, endEffectsOfTokens } from '../services/effects';
 import { AreaAddEventSchema, AreaRemoveEventSchema, AreaClearEventSchema, AREA_SHARE_FULL } from '../validators/areas';
 import { resetExploration } from '../websocket/handlers/exploration';
 import { gmActionLimiter } from '../middleware/gmActionLimiter';
@@ -1648,6 +1649,9 @@ router.delete('/:id', campaignGM, async (req: AuthenticatedRequest, res: Respons
       });
     }
 
+    // The effects on its tokens go with them.
+    await afterLifecycle(campaignId, 'map deleted', await endEffectsOfTokens(campaignId, readTokens(map.tokens).map((t) => t.id)));
+
     // Combatants that stood on it leave the order with it.
     if (removeCombatants(campaignId, (c) => c.mapId === id)) {
       await resendInitiative(campaignId, { evenWhenEmpty: true });
@@ -2688,6 +2692,9 @@ router.delete('/:id/tokens/:tokenId', campaignGM, async (req: AuthenticatedReque
       return tx.map.update({ where: { id: mapId }, data: { tokens: toJson(untangleMounts(readTokens(fresh.tokens).filter((t) => t.id !== tokenId))) } });
     });
     resendSoonIfCurrent(campaignId, mapId);
+
+    // The effects on it, and those its concentration held, go with it.
+    await afterLifecycle(campaignId, 'token deleted', await endEffectsOfTokens(campaignId, [tokenId]));
 
     // The entry goes with the token, and the order is sent again without it.
     // Any other token's deletion can move its controller between planes (a

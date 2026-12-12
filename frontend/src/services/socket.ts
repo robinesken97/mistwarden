@@ -3,6 +3,7 @@ import type { ManagerOptions, SocketOptions } from 'socket.io-client';
 import { socketTarget } from '@/utils/socketTarget';
 import { api } from '@/services/api';
 import { apiErrorStatus, errorMessage } from '@/utils/errors';
+import type { EffectHookEvent, EffectsStateEvent, TimePassRequest } from '@/types/effects';
 import type {
   CampaignMap,
   TokenMoveStartEvent,
@@ -813,6 +814,38 @@ class SocketClient {
   /** Takes the oldest concentration save owed off unrolled. */
   emitConcentrationDismiss(data: { characterId: string }) {
     this.socket?.emit('concentration.dismiss', data);
+  }
+
+  // ============================================
+  // Effects at the table
+  // ============================================
+
+  /** End an effect, or decline a proposal; the answer comes as `effects.state`. */
+  emitEffectEnd(id: string) {
+    this.socket?.emit('effect.end', { id });
+  }
+
+  /** The GM puts a player's proposed effect in force. */
+  emitEffectAccept(id: string) {
+    this.socket?.emit('effect.accept', { id });
+  }
+
+  /** The GM lets time pass: minutes, or a rest. */
+  emitTimePass(request: TimePassRequest) {
+    this.socket?.emit('time.pass', request);
+  }
+
+  emitEffectsRequestState() {
+    this.socket?.emit('effects.request_state');
+  }
+
+  onEffectsState(callback: EventCallback<EffectsStateEvent>) {
+    this.addListener('effects.state', callback);
+  }
+
+  /** What a turn hook of an effect says: sent to the GM and the target's owner. */
+  onEffectHook(callback: EventCallback<EffectHookEvent>) {
+    this.addListener('effect.hook', callback);
   }
 
   /** Their turn began at 0 hit points: sent to the character's owner and the GM. */

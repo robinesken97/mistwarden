@@ -1,0 +1,179 @@
+// Added for Mistwarden on 2026-12-12.
+/**
+ * What ends the table's effects with the thing they hang on
+ * (services/effects.ts): a sheet that stops concentrating, a deleted token,
+ * a deleted map, a character taken out of or moved between campaigns. A
+ * character copied, or a campaign exported and imported, carries no row: they
+ * are live table state, like the initiative order.
+ *
+ * Requires PostgreSQL at DATABASE_URL.
+ */
+
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+
+const SCRATCH = fs.mkdtempSync(path.join(os.tmpdir(), 'cozyvtt-effects-life-'));
+process.env.UPLOAD_DIR = path.join(SCRATCH, 'uploads');
+
+import { randomUUID } from 'crypto';
+import request from 'supertest';
+import { createTestApp } from '../../__tests__/helpers/test-app';
+import { prisma, createTestUser, createTestCampaign, cleanupCampaigns, cleanupUsers, TEST_PASSWORD } from '../../__tests__/helpers/db';
+import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
+import { getBlankCharacterTemplate } from '../../validators/game-systems';
+import { GameSystem } from '../../game-systems';
+import { prepareCampaignExport } from '../../services/campaignExporter';
+import { importCampaign } from '../../services/campaignImporter';
+import { toJson } from '../../utils/prisma-json';
+
+jest.setTimeout(60000);
+
+const app = createTestApp();
+let gmId: string;
+let playerId: string;
+let campaignId: string;
+let otherCampaignId: string;
+let mapId: string;
+let spareMapId: string;
+let caster: string;
+let ally: string;
+let player: ReturnType<typeof request.agent>;
+let gm: ReturnType<typeof request.agent>;
+let server: WsTestServer;
+const imported: string[] = [];
+
+const blank = () => getBlankCharacterTemplate(GameSystem.FIFTH_EDITION) as Record<string, unknown>;
+const tok = (id: string) => ({
+  id, name: id, imageUrl: '', position: { x: 1, y: 1 }, size: { width: 1, height: 1 }, layer: 'token', rotation: 0,
+  conditions: [], metadata: {}, visible: true, controlledBy: null, characterId: null, type: 'npc',
+});
+const effect = { name: 'Bless', source: { kind: 'spell', name: 'Bless' }, modifiers: [{ kind: 'bonus', target: 'ac', amount: 1 }] };
+const row = (extra: Record<string, unknown>) => prisma.activeEffect.create({ data: { campaignId, effect: toJson(effect), ...extra } });
+const count = (where: Record<string, unknown> = {}) => prisma.activeEffect.count({ where: { campaignId, ...where } });
+
+beforeAll(async () => {
+  const stamp = randomUUID().slice(0, 8);
+  const g = await createTestUser({ email: `fx-life-gm-${stamp}@test.mistwarden.local`, displayName: 'GM' });
+  const p = await createTestUser({ email: `fx-life-pl-${stamp}@test.mistwarden.local`, displayName: 'Player' });
+  [gmId, playerId] = [g.id, p.id];
+  campaignId = (await createTestCampaign(gmId, { name: `Effects life ${stamp}`, gameSystem: GameSystem.FIFTH_EDITION })).id;
+  otherCampaignId = (await createTestCampaign(gmId, { name: `Effects other ${stamp}`, gameSystem: GameSystem.FIFTH_EDITION })).id;
+  await prisma.campaignMembership.createMany({ data: [
+    { userId: gmId, campaignId, role: 'GM', characterIds: [] },
+    { userId: playerId, campaignId, role: 'PLAYER', characterIds: [] },
+    { userId: gmId, campaignId: otherCampaignId, role: 'GM', characterIds: [] },
+    { userId: playerId, campaignId: otherCampaignId, role: 'PLAYER', characterIds: [] },
+  ] });
+  caster = (await prisma.character.create({ data: { userId: playerId, campaignId, name: 'Caster', gameSystem: 'FIFTH_EDITION', data: toJson({ ...blank(), concentration: { spell: 'Bless' } }) } })).id;
+  ally = (await prisma.character.create({ data: { userId: gmId, campaignId, name: 'Ally', gameSystem: 'FIFTH_EDITION', data: toJson(blank()) } })).id;
+  mapId = (await prisma.map.create({ data: { campaignId, name: 'Crypt', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 10, height: 10, gridSize: 50, annotations: [], tokens: toJson([tok('gob'), tok('ogre')]) } })).id;
+  spareMapId = (await prisma.map.create({ data: { campaignId, name: 'Spare', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 10, height: 10, gridSize: 50, annotations: [], tokens: toJson([tok('troll')]) } })).id;
+  await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
+  gm = request.agent(app);
+  player = request.agent(app);
+  expect((await gm.post('/api/auth/login').send({ email: g.email, password: TEST_PASSWORD })).status).toBe(200);
+  expect((await player.post('/api/auth/login').send({ email: p.email, password: TEST_PASSWORD })).status).toBe(200);
+  server = await createWsTestServer();
+});
+
+beforeEach(async () => {
+  await prisma.activeEffect.deleteMany({ where: { campaignId } });
+});
+
+afterAll(async () => {
+  await server?.close();
+  await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: null } });
+  await prisma.map.deleteMany({ where: { campaignId: { in: [campaignId, ...imported] } } });
+  await prisma.character.deleteMany({ where: { userId: { in: [gmId, playerId] } } });
+  await cleanupCampaigns([campaignId, otherCampaignId, ...imported]);
+  await cleanupUsers([gmId, playerId]);
+  fs.rmSync(SCRATCH, { recursive: true, force: true });
+});
+
+describe('a sheet that stops concentrating', () => {
+  const put = (data: object) => player.put(`/api/characters/${caster}`).send({ data });
+
+  it('ends every effect its concentration held, and no other', async () => {
+    const held = [await row({ targetCharacterId: ally, concentrationOf: caster }), await row({ targetTokenId: 'gob', concentrationOf: caster })];
+    const keep = [await row({ targetTokenId: 'gob', sourceCharacterId: caster }), await row({ targetTokenId: 'ogre', concentrationOf: 'someone-else' })];
+    const res = await put({ ...blank(), concentration: null });
+    expect(res.status).toBe(200);
+    expect(await count({ id: { in: held.map((r) => r.id) } })).toBe(0);
+    expect(await count({ id: { in: keep.map((r) => r.id) } })).toBe(2);
+  });
+
+  it('leaves them while the sheet still concentrates, and when it never did', async () => {
+    const held = await row({ targetTokenId: 'gob', concentrationOf: caster });
+    expect((await put({ ...blank(), concentration: { spell: 'Bless' }, characterName: 'Caster again' })).status).toBe(200);
+    expect(await count({ id: held.id })).toBe(1);
+    await prisma.character.update({ where: { id: caster }, data: { data: toJson(blank()) } });
+    expect((await put({ ...blank(), characterName: 'Caster once more' })).status).toBe(200);
+    expect(await count({ id: held.id })).toBe(1);
+  });
+});
+
+describe('tokens and maps', () => {
+  it('a deleted token takes the effects on it, and those its concentration held', async () => {
+    await row({ targetTokenId: 'gob' });
+    await row({ targetCharacterId: ally, concentrationOf: 'gob' });
+    const keep = await row({ targetTokenId: 'ogre' });
+    expect((await gm.delete(`/api/campaigns/${campaignId}/maps/${mapId}/tokens/gob`)).status).toBe(200);
+    expect(await count()).toBe(1);
+    expect(await count({ id: keep.id })).toBe(1);
+  });
+
+  it('a deleted map takes the effects on its tokens', async () => {
+    await row({ targetTokenId: 'troll' });
+    const keep = await row({ targetTokenId: 'ogre' });
+    expect((await gm.delete(`/api/campaigns/${campaignId}/maps/${spareMapId}`)).status).toBe(200);
+    expect(await count()).toBe(1);
+    expect(await count({ id: keep.id })).toBe(1);
+  });
+});
+
+describe('a character that leaves the campaign', () => {
+  const body = (id: string | null) => ({ campaignId: id });
+
+  it('takes what was on it, what it cast and what its concentration held, when it is unassigned', async () => {
+    const mine = await prisma.character.create({ data: { userId: playerId, campaignId, name: 'Leaver', gameSystem: 'FIFTH_EDITION', data: toJson(blank()) } });
+    await row({ targetCharacterId: mine.id });
+    await row({ targetTokenId: 'ogre', sourceCharacterId: mine.id });
+    await row({ targetTokenId: 'ogre', concentrationOf: mine.id });
+    const keep = await row({ targetCharacterId: ally });
+    expect((await player.post(`/api/characters/${mine.id}/assign`).send(body(null))).status).toBe(200);
+    expect(await count()).toBe(1);
+    expect(await count({ id: keep.id })).toBe(1);
+  });
+
+  it('takes them when it moves to another campaign, and stays put when assigned to the one it is in', async () => {
+    const mine = await prisma.character.create({ data: { userId: playerId, campaignId, name: 'Mover', gameSystem: 'FIFTH_EDITION', data: toJson(blank()) } });
+    await row({ targetCharacterId: mine.id });
+    expect((await player.post(`/api/characters/${mine.id}/assign`).send(body(campaignId))).status).toBe(200);
+    expect(await count()).toBe(1);
+    expect((await player.post(`/api/characters/${mine.id}/assign`).send(body(otherCampaignId))).status).toBe(200);
+    expect(await count()).toBe(0);
+  });
+});
+
+describe('copies and archives', () => {
+  it('a copied character carries no row', async () => {
+    await row({ targetCharacterId: caster });
+    const res = await player.post(`/api/characters/${caster}/copy`).send({});
+    expect([200, 201]).toContain(res.status);
+    const copyId = (res.body.character?.id ?? res.body.id) as string;
+    expect(await prisma.activeEffect.count({ where: { OR: [{ targetCharacterId: copyId }, { sourceCharacterId: copyId }] } })).toBe(0);
+  });
+
+  it('an exported and imported campaign carries none', async () => {
+    await row({ targetTokenId: 'gob', clockTokenId: 'ogre', remainingRounds: 4 });
+    await row({ targetCharacterId: ally, concentrationOf: caster });
+    const file = path.join(SCRATCH, 'effects.cozyvtt');
+    const prepared = await prepareCampaignExport(campaignId, { userId: gmId, isAdmin: false });
+    await prepared.writeTo(fs.createWriteStream(file));
+    const { campaignId: copy } = await importCampaign(file, gmId);
+    imported.push(copy);
+    expect(await prisma.activeEffect.count({ where: { campaignId: copy } })).toBe(0);
+    expect(await count()).toBe(2);
+  });
+});

@@ -179,6 +179,8 @@ describe('the automation', () => {
     // Spell slots are read by the sheet, reactions by nothing yet.
     expect(group('Spell slots on cast').closest('.relative')).not.toHaveTextContent('Coming');
     expect(group('Reactions').closest('.relative')).toHaveTextContent('Coming');
+    // Effects on others is read by the server's effect store.
+    expect(group('Effects on others').closest('.relative')).not.toHaveTextContent('Coming');
   });
 
   it('saves every setting of a preset at once, and reads the preset back from the values', async () => {
