@@ -728,12 +728,10 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
       {renderTiles()}
       {renderAbilities()}
       {renderDeathSaves()}
-      {/* The slots strip sits beside the tabs from 46 rem, under them on a phone. */}
+      {/* The tabs, and under them on a row of its own the slots strip: chips, the same structure at every width. */}
       <div className="@container">
-        <div className="@min-[46rem]:grid @min-[46rem]:grid-cols-[minmax(0,1fr)_auto]">
-          <SheetTabs id={sheetTabsId} tabs={tabs} active={shownTab} onSelect={setActiveTab} variant="sheet" />
-          {hasSpellcasting(data) && data.spellcasting && <SpellSlotStrip spellcasting={data.spellcasting} live={live} />}
-        </div>
+        <SheetTabs id={sheetTabsId} tabs={tabs} active={shownTab} onSelect={setActiveTab} variant="sheet" />
+        {hasSpellcasting(data) && data.spellcasting && <SpellSlotStrip spellcasting={data.spellcasting} live={live} />}
       </div>
       {/* The container the open tab lays out against (`@min-[…]:`). Not the
           root's: a container holds position: fixed descendants, and the roll

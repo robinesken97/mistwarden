@@ -11,7 +11,7 @@
  */
 
 import React, { useState } from 'react';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, Minus, Plus } from 'lucide-react';
 import { countsAsPrepared, fifthEditionPreparedMax, fifthEditionSpellSaveDCBreakdown, fifthEditionSpellAttackBreakdown, fifthEditionSpellSaveDC, fifthEditionSpellAttackBonus, isPrepared, type Breakdown } from '@/utils/rules/fifthEdition';
 import { SPELL_SLOTS_MAX } from '@/constants/sheetLimits';
 import { libraryChanged } from '@/utils/libraryRows';
@@ -394,9 +394,9 @@ function slotLevels(spellcasting: Spellcasting) {
 }
 
 /** A slot level's gem: its digit in a diamond, filled in the accent while a slot of it is left, an outline once none is. */
-function LevelGem({ level, left, soft = false }: { level: number; left: boolean; /** A level with none left, in the picker: a grey gem, so it carries the weight of the others' (and reads as switched off). */ soft?: boolean }) {
+function LevelGem({ level, left, soft = false, className = 'h-5.5 w-4.75' }: { level: number; left: boolean; className?: string; /** A level with none left, in the picker: a grey gem, so it carries the weight of the others' (and reads as switched off). */ soft?: boolean }) {
   return (
-    <svg viewBox="0 0 14 16" aria-hidden="true" className="h-5.5 w-4.75 shrink-0">
+    <svg viewBox="0 0 14 16" aria-hidden="true" className={cn(className, 'shrink-0')}>
       <path d="M7 .8 13.2 5.4 7 15.2.8 5.4Z" strokeWidth=".9" strokeLinejoin="round"
         className={left ? `fill-(--sheet-accent) ${GEM_EDGE}` : soft ? 'fill-ink/30 stroke-ink/50' : 'fill-none stroke-ink/40'} />
       <text x="7" y="8" textAnchor="middle" dominantBaseline="central" fontSize="7.5" fontWeight="700"
@@ -405,43 +405,89 @@ function LevelGem({ level, left, soft = false }: { level: number; left: boolean;
   );
 }
 
+/** The most pips a chip draws (pact slots added to a level, or a total typed by hand); more are the number, with a stepper. */
+const SLOT_PIPS_MAX = 8;
+
 /**
- * The slots left at a glance, on either tab: per level its gem and
- * "left/total", on one line at every width for all nine levels. Beside the
- * tabs from 46 rem (the label too from 62.5 rem); on a phone a row of its own
- * under them, each level's count under its gem. With `live` a level is a button: tapped,
- * it marks a slot used, or frees one when none is left.
+ * One chip of the strip: the gem with the level's number (or, with `label`, that word in its place: "Pact"), then a pip per slot, up to
+ * eight; more are "5/9" in the same chip, which `onOpen` makes a button (it opens the stepper). `onToggle` makes the pips buttons: it is
+ * told whether the slot tapped is available (spend it) or spent (free it).
  */
-export function SpellSlotStrip({ spellcasting, live }: { spellcasting: Spellcasting; live?: SheetLive }) {
-  const levels = slotLevels(spellcasting);
-  if (levels.length === 0) return null;
+export function SlotChip({ level, label, name, left, total, onToggle, onOpen, open = false }: { level: number; label?: string; name: string; left: number; total: number; onToggle?: (spend: boolean) => void; onOpen?: () => void; open?: boolean }) {
+  const pips = total <= SLOT_PIPS_MAX;
   return (
-    <div data-slot-strip className="py-2.5 @min-[46rem]:flex @min-[46rem]:items-center @min-[46rem]:border-b @min-[46rem]:border-ink/10 @min-[46rem]:py-0 @min-[46rem]:pl-4">
-      <div className="flex flex-nowrap items-center justify-between gap-1 @min-[46rem]:justify-end @min-[46rem]:gap-2.5">
-        <span className={cn(TILE_LABEL, CAP, 'mr-1.5 hidden @min-[62.5rem]:block')}>Spell slots</span>
-        {levels.map((slot) => {
-          const gem = (
-            <>
-              <LevelGem level={slot.level} left={slot.left > 0} />
-              <span className={cn(EX, 'text-[13px] whitespace-nowrap tabular-nums')}>
-                <b className="font-semibold text-ink">{slot.left}</b><span className="text-ink-secondary">/{slot.total}</span>
-              </span>
-            </>
-          );
-          const layout = 'flex flex-col items-center gap-1 @min-[46rem]:flex-row';
-          // Tapped: a slot of the level is used, or, with none left, one is free again.
-          return live ? (
-            <button key={slot.level} type="button" onClick={() => live.markSlot(slot.level, slot.left > 0)}
-              aria-label={`Level ${slot.level} slots: ${slot.left} of ${slot.total} left. ${slot.left > 0 ? 'Mark one used' : 'Free one'}`}
-              className={cn(layout, 'rounded-lg px-1 py-1 hover:bg-(--sheet-accent-bg) pointer-coarse:min-h-11 focus-visible:outline-2 focus-visible:outline-(--sheet-accent)')}>{gem}</button>
-          ) : (
-            <span key={slot.level} role="img" aria-label={`Level ${slot.level} slots: ${slot.left} of ${slot.total} left`} className={layout}>{gem}</span>
-          );
-        })}
-      </div>
+    <div data-slot-chip={label ?? level} {...(onToggle || onOpen ? {} : { role: 'img', 'aria-label': `${name} slots: ${left} of ${total} left` })}
+      // Up to four pips fit a column of the phone's grid; five to eight take two.
+      className={cn('flex h-11 min-w-0 items-center justify-start gap-1.5 rounded-full border border-ink/15 bg-ink/5 px-2.5', pips && total > 4 && 'col-span-2')}>
+      {label ? (
+        <span className={cn(CAP, 'text-[13px] font-semibold text-(--sheet-accent)')}>{label}</span>
+      ) : (
+        <LevelGem level={level} left={left > 0} className="h-5 w-4.5" />
+      )}
+      {pips ? (
+        <span className="flex items-center gap-1.25">
+          {Array.from({ length: total }, (_, i) => {
+            const available = i < left;
+            const pip = <span aria-hidden="true" className={cn('block size-2.75 rounded-full border-[1.5px] border-(--sheet-accent)', available && 'bg-(--sheet-accent)')} />;
+            return onToggle ? (
+              // Spend the slot, or free it: the pip's target reaches past it to 44 px.
+              <button key={i} type="button" onClick={() => onToggle(available)}
+                aria-label={`${name} slot ${i + 1}, ${available ? 'available' : 'spent'}`}
+                className="relative grid size-2.75 cursor-pointer place-items-center rounded-full after:absolute after:-inset-1 after:-inset-y-4 after:content-[''] focus-visible:outline-2 focus-visible:outline-(--sheet-accent)">{pip}</button>
+            ) : <span key={i} className="grid size-2.75 place-items-center">{pip}</span>;
+          })}
+        </span>
+      ) : onOpen ? (
+        <button type="button" onClick={onOpen} aria-expanded={open} aria-label={`${name} slots: ${left} of ${total} left. Change them`}
+          className="relative text-[13px] whitespace-nowrap lining-nums tabular-nums after:absolute after:-inset-x-1 after:-inset-y-4 after:content-[''] focus-visible:outline-2 focus-visible:outline-(--sheet-accent)">
+          <span className={CAP}><b className="font-semibold text-ink">{left}</b><span className="text-ink-secondary">/{total}</span></span>
+        </button>
+      ) : (
+        <span className="text-[13px] whitespace-nowrap lining-nums tabular-nums"><span className={CAP}><b className="font-semibold text-ink">{left}</b><span className="text-ink-secondary">/{total}</span></span></span>
+      )}
     </div>
   );
 }
+
+/**
+ * The slots left at a glance, on either tab: a chip per level (44 px, card
+ * colour, a 1 px border) holding the level's gem and a pip per slot, filled in
+ * the accent while the slot is left and a ring once it is spent. Under 60 rem
+ * the chips are a grid of three equal columns at any count, so the rows line
+ * up (4 levels are 3 and 1, 9 levels are 3 rows of 3); from 60 rem one row of
+ * natural widths, left-aligned, 8 px apart. With `live` each pip is a button:
+ * a slot left is marked used, a spent one is free again. A level of more than
+ * eight slots is its number "5/9" in the chip, opening a stepper. The strip
+ * sits on a row of its own under the tabs.
+ */
+export function SpellSlotStrip({ spellcasting, live }: { spellcasting: Spellcasting; live?: SheetLive }) {
+  const levels = slotLevels(spellcasting);
+  const [stepping, setStepping] = useState<number | null>(null);
+  if (levels.length === 0) return null;
+  const open = live ? levels.find((slot) => slot.level === stepping && slot.total > SLOT_PIPS_MAX) : undefined;
+  return (
+    <div data-slot-strip className="@container pt-3">
+      <div role="group" aria-label="Spell slots" className="grid grid-cols-3 gap-2 @min-[60rem]:flex @min-[60rem]:flex-nowrap">
+        {levels.map((slot) => (
+          <SlotChip key={slot.level} level={slot.level} name={`Level ${slot.level}`} left={slot.left} total={slot.total}
+            onToggle={live && slot.total <= SLOT_PIPS_MAX ? (spend) => live.markSlot(slot.level, spend) : undefined}
+            onOpen={live && slot.total > SLOT_PIPS_MAX ? () => setStepping(stepping === slot.level ? null : slot.level) : undefined} open={stepping === slot.level} />
+        ))}
+      </div>
+      {live && open && (
+        <div role="group" aria-label={`Change level ${open.level} slots`} data-slots-stepper className="mt-2 flex flex-wrap items-center gap-2 rounded-xl border border-(--sheet-accent)/40 bg-(--sheet-accent-bg) px-3.5 py-2">
+          <span className="mr-1 text-sm font-semibold text-ink">Level {open.level}</span>
+          <button type="button" className={STEP_SLOT} aria-label={`Spend a level ${open.level} slot`} disabled={open.left === 0} onClick={() => live.markSlot(open.level, true)}><Minus className="size-4" aria-hidden="true" /></button>
+          <span className="min-w-12 text-center font-heading text-xl font-semibold tabular-nums text-ink" aria-live="polite">{open.left}/{open.total}</span>
+          <button type="button" className={STEP_SLOT} aria-label={`Get a level ${open.level} slot back`} disabled={open.left >= open.total} onClick={() => live.markSlot(open.level, false)}><Plus className="size-4" aria-hidden="true" /></button>
+          <button type="button" className={cn(SHEET_CHIP, 'ml-auto min-h-9')} onClick={() => setStepping(null)}><span className={CAP}>Done</span></button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const STEP_SLOT = 'grid size-11 shrink-0 place-items-center rounded-[10px] border border-ink/12 bg-surface-light text-ink hover:bg-ink/10 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-(--sheet-accent)';
 
 const LEVEL_HEADING = 'mt-3 flex font-body min-h-10 flex-wrap items-center justify-between gap-x-3 border-b border-(--sheet-accent)/45 text-[13px] leading-[1.2] font-semibold tracking-[.06em] text-(--sheet-accent) uppercase';
 

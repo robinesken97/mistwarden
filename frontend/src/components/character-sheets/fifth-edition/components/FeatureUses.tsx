@@ -1,70 +1,74 @@
 // Added for Mistwarden on 2026-12-06.
 /**
- * A feature's uses on the 5E sheet: one pip per use, a ticked pip spent. Each
- * pip is a 44-px target; on a phone a feature with more than five has a
- * compact − n/max + stepper instead. Without `onSet` (a reader who may not
- * edit) the pips are drawn small and only show the count.
+ * A feature's uses on the 5E sheet: one 22-px pip per use, filled while it is
+ * available and a ring once spent, then a small tag saying when they come
+ * back. Each pip is a 44-px target; on a phone a feature with more than five
+ * has a compact − n/max + stepper instead. Without `onSet` (a reader who may
+ * not edit) the same pips are drawn, not tappable.
  */
 
-import { Check, Minus, Plus } from 'lucide-react';
+import { Minus, Plus } from 'lucide-react';
 import { cn } from '@/utils/cn';
 import type { FeatureUses } from '@/utils/featureEntries';
-import { EX_LIFTED } from '../sheetStyle';
+import { CAP } from '../sheetStyle';
 
-const RECHARGE: Record<FeatureUses['recharge'], string> = { short: 'short rest', long: 'long rest', dawn: 'dawn', none: '' };
+const RECHARGE: Record<FeatureUses['recharge'], string> = { short: 'Short rest', long: 'Long rest', dawn: 'Dawn', none: '' };
 const STEP_BUTTON = 'grid size-11 shrink-0 place-items-center rounded-[10px] border border-ink/12 bg-surface-light text-ink hover:bg-ink/10 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-(--sheet-accent)';
 
-function Pip({ spent, small }: { spent: boolean; small?: boolean }) {
-  return (
-    <span aria-hidden="true" className={cn('grid shrink-0 place-items-center rounded-full border-2 border-(--sheet-accent)', small ? 'size-4' : 'size-5', spent && 'border-(--sheet-fill) bg-(--sheet-fill)')}>
-      {spent && <Check className={cn('text-(--sheet-on-fill)', small ? 'size-2.5' : 'size-3')} strokeWidth={3.5} />}
+/** A use: 22 px, filled in the accent while it is available, a ring once it is spent. */
+function Pip({ available }: { available: boolean }) {
+  return <span aria-hidden="true" className={cn('block size-5.5 shrink-0 rounded-full border-2 border-(--sheet-accent)', available && 'bg-(--sheet-accent)')} />;
+}
+
+/** When the uses come back, a small grey pill: "Long rest". The words are centred on their cap height. Nothing for uses that do not come back. */
+export function RechargeTag({ recharge }: { recharge: FeatureUses['recharge'] }) {
+  return RECHARGE[recharge] ? (
+    <span data-recharge-tag className="inline-flex h-7 shrink-0 items-center rounded-full border border-ink/15 px-2.5 text-sm whitespace-nowrap text-ink-secondary">
+      <span className={CAP}>{RECHARGE[recharge]}</span>
     </span>
+  ) : null;
+}
+
+/**
+ * One pip per use, the available ones first, then the tag. Tapped (with `onSet`, which takes the number spent) a pip sets
+ * the uses left to count up to it: an available pip spends it and those after it, a spent one gives it back. Each pip is a
+ * 44-px target. Used for a feature's uses and for an item's charges alike. More than five go to a stepper (the number, for a reader).
+ */
+export function UsePips({ name, uses, onSet, noun = 'use' }: { name: string; uses: FeatureUses; onSet?: (used: number) => void; noun?: string }) {
+  const left = uses.max - uses.used;
+  // Pips do not scale: from six on, the number, with the stepper for whoever may change it.
+  const compact = uses.max > 5;
+  const pips = Array.from({ length: uses.max }, (_, i) => i < left);
+  return (
+    <div className="flex flex-wrap items-center gap-x-1 gap-y-1" role={onSet ? 'group' : 'img'} aria-label={onSet ? `${name} ${noun}s` : `${name}: ${left} of ${uses.max} ${noun}s left`}>
+      {compact ? (
+        onSet ? (
+          <div className="flex items-center gap-2">
+            <button type="button" className={STEP_BUTTON} aria-label={`Spend a ${noun} of ${name}`} disabled={left === 0} onClick={() => onSet(uses.used + 1)}>
+              <Minus className="size-[18px]" aria-hidden="true" />
+            </button>
+            <span className="min-w-12 text-center font-heading text-xl font-semibold tabular-nums text-ink" aria-live="polite">{left}/{uses.max}</span>
+            <button type="button" className={STEP_BUTTON} aria-label={`Get a ${noun} of ${name} back`} disabled={uses.used === 0} onClick={() => onSet(uses.used - 1)}>
+              <Plus className="size-[18px]" aria-hidden="true" />
+            </button>
+          </div>
+        ) : <span className="min-w-12 text-center font-heading text-xl font-semibold tabular-nums text-ink">{left}/{uses.max}</span>
+      ) : (
+        <div className={cn('flex flex-wrap items-center', onSet ? '-ml-3' : 'gap-1.5')}>
+          {pips.map((available, i) => onSet ? (
+            <button key={i} type="button" aria-pressed={!available} aria-label={`${name}: ${noun} ${i + 1} of ${uses.max}`}
+              onClick={() => onSet(available ? uses.max - i : uses.max - i - 1)}
+              className="grid size-11 place-items-center rounded-[10px] hover:bg-(--sheet-accent-bg) focus-visible:outline-2 focus-visible:outline-(--sheet-accent)">
+              <Pip available={available} />
+            </button>
+          ) : <Pip key={i} available={available} />)}
+        </div>
+      )}
+      <RechargeTag recharge={uses.recharge} />
+    </div>
   );
 }
 
 export function FeatureUsesTracker({ name, uses, onSet }: { name: string; uses: FeatureUses; onSet?: (used: number) => void }) {
-  const left = uses.max - uses.used;
-  const note = `${left}/${uses.max}${RECHARGE[uses.recharge] ? ` · ${RECHARGE[uses.recharge]}` : ' left'}`;
-  const pips = Array.from({ length: uses.max }, (_, i) => i < uses.used);
-
-  if (!onSet) {
-    return (
-      <div className="flex min-h-6 flex-wrap items-center gap-1.5">
-        {pips.map((spent, i) => <Pip key={i} spent={spent} small />)}
-        <span className={cn('ml-1 whitespace-nowrap text-sm text-ink-secondary', EX_LIFTED)}>{note}</span>
-      </div>
-    );
-  }
-
-  const compact = uses.max > 5;
-  return (
-    <div className="flex items-center" role="group" aria-label={`${name} uses`}>
-      {/* The first pip's ring lines up with the text above it: the target reaches 12 px past it. */}
-      <div className={cn('-ml-3 flex flex-wrap items-center', compact && 'max-sm:hidden')}>
-        {pips.map((spent, i) => (
-          <button key={i} type="button" aria-pressed={spent} aria-label={`${name}: use ${i + 1} of ${uses.max}`}
-            onClick={() => onSet(i < uses.used ? i : i + 1)}
-            className="grid size-11 place-items-center rounded-[10px] hover:bg-(--sheet-accent-bg) focus-visible:outline-2 focus-visible:outline-(--sheet-accent)">
-            <Pip spent={spent} />
-          </button>
-        ))}
-      </div>
-      {compact && (
-        <div className="flex items-center gap-2 sm:hidden">
-          <button type="button" className={STEP_BUTTON} aria-label={`Spend a use of ${name}`} disabled={left === 0} onClick={() => onSet(uses.used + 1)}>
-            <Minus className="size-[18px]" aria-hidden="true" />
-          </button>
-          <span className="min-w-12 text-center font-heading text-xl font-semibold tabular-nums text-ink" aria-live="polite">{left}/{uses.max}</span>
-          <button type="button" className={STEP_BUTTON} aria-label={`Get a use of ${name} back`} disabled={uses.used === 0} onClick={() => onSet(uses.used - 1)}>
-            <Plus className="size-[18px]" aria-hidden="true" />
-          </button>
-        </div>
-      )}
-      {/* One width for every feature's note, so sibling rows' pips end on one line: "99/99 · short rest" from sm up; a phone shows at most "5/5 · short rest" (more uses take the stepper). */}
-      {/* Words beside the round marks: centred on the x-height band, as the marks are. */}
-      <span className={cn('ml-1 inline-block w-24 shrink-0 sm:w-[7.25rem] whitespace-nowrap text-sm tabular-nums text-ink-secondary', EX_LIFTED, compact && 'max-sm:ml-2')}>
-        {compact ? <><span className="sm:hidden">{RECHARGE[uses.recharge]}</span><span className="max-sm:hidden">{note}</span></> : note}
-      </span>
-    </div>
-  );
+  return <UsePips name={name} uses={uses} onSet={onSet} />;
 }

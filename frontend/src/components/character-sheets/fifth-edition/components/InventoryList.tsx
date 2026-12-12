@@ -13,7 +13,8 @@ import React, { useState } from 'react';
 import { ChevronDown, TriangleAlert } from 'lucide-react';
 import type { FifthEditionInventoryItem as InventoryItem, FifthEditionCurrency as Currency, FifthEditionAttack as Attack } from '@/types/game-systems';
 import { ATTUNEMENT_MAX, chargesLine } from '@/utils/sheetMechanics';
-import { readFeatureUses } from '@/utils/featureEntries';
+import { readFeatureUses, type FeatureUses } from '@/utils/featureEntries';
+import { UsePips } from './FeatureUses';
 import { attackPurpose } from '@/utils/rollPurposes';
 import { Minus, Plus } from 'lucide-react';
 import type { ItemSummary } from '@/types/items';
@@ -116,20 +117,16 @@ const Coins: React.FC<{ currency: Currency; live?: SheetLive }> = ({ currency, l
 };
 
 /** An item's charges by hand, one at a time as the slot gems are: spend one, or get one back (a mistaken Use undone). Each tap is saved. */
-const ChargesEditor: React.FC<{ name: string; index: number; uses: { max: number; used: number }; live: SheetLive; onClose: () => void }> = ({ name, index, uses, live, onClose }) => {
-  const left = uses.max - uses.used;
-  return (
-    <div role="group" aria-label={`Change charges of ${name}`} data-charges-editor
-      className="mb-1.5 flex flex-wrap items-center gap-2 rounded-xl border border-(--sheet-accent)/40 bg-(--sheet-accent-bg) px-3.5 py-3"
-      onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
-      <span className="mr-1 text-sm font-semibold text-ink">Charges</span>
-      <button type="button" className={STEP} aria-label={`Spend one charge of ${name}`} disabled={left <= 0} onClick={() => live.setCharges(index, name, uses.used + 1)}><Minus className="size-4" aria-hidden="true" /></button>
-      <span className="min-w-16 text-center text-base font-semibold text-ink tabular-nums" aria-live="polite"><span className={CAP}>{left} / {uses.max}</span></span>
-      <button type="button" className={STEP} aria-label={`Get one charge of ${name} back`} disabled={uses.used <= 0} onClick={() => live.setCharges(index, name, uses.used - 1)}><Plus className="size-4" aria-hidden="true" /></button>
-      <button type="button" className={cn(SHEET_CHIP, 'ml-auto min-h-9')} onClick={onClose}><span className={CAP}>Done</span></button>
-    </div>
-  );
-};
+const ChargesEditor: React.FC<{ name: string; index: number; uses: { max: number; used: number; recharge: FeatureUses['recharge'] }; live: SheetLive; onClose: () => void }> = ({ name, index, uses, live, onClose }) => (
+  <div role="group" aria-label={`Change charges of ${name}`} data-charges-editor
+    className="mb-1.5 flex flex-wrap items-center gap-2 rounded-xl border border-(--sheet-accent)/40 bg-(--sheet-accent-bg) px-3.5 py-1.5"
+    onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
+    <span className="mr-1 text-sm font-semibold text-ink">Charges</span>
+    {/* The same pips and tag as a feature's uses; a tap spends it or gives it back, each saved. */}
+    <UsePips name={name} uses={uses} noun="charge" onSet={(used) => live.setCharges(index, name, used)} />
+    <button type="button" className={cn(SHEET_CHIP, 'ml-auto min-h-9')} onClick={onClose}><span className={CAP}>Done</span></button>
+  </div>
+);
 
 /**
  * An on/off pill showing the current state: accent border and tint when on, grey border and muted text when off. `warn` (on only): the

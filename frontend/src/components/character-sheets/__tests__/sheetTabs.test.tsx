@@ -185,11 +185,11 @@ describe("the 5E sheet's two tabs", () => {
   it('count the spells on the Spells tab, and show the slots left in a strip of their own on either tab', () => {
     render(<FifthEditionCharacterView character={caster()} />);
     expect(screen.getByRole('tab', { name: /^Spells/ })).toHaveTextContent(/^Spells2$/);
-    const strip = document.querySelector('[data-slot-strip]')!;
-    expect(strip).toHaveTextContent('Spell slots');
     const first = screen.getByRole('img', { name: 'Level 1 slots: 3 of 4 left' });
-    expect(first).toHaveTextContent('13/4');
-    expect(first.querySelector('b')).toHaveTextContent('3');
+    // A chip: the gem with the level, then a pip per slot, filled while the slot is left and a ring once spent.
+    expect(first).toHaveTextContent('1');
+    const pips = [...first.querySelectorAll('span[aria-hidden]')];
+    expect(pips.map((p) => p.className.includes('bg-(--sheet-accent)'))).toEqual([true, true, true, false]);
     // The gem is filled while a slot of its level is left, an outline once none is.
     const gem = (name: string) => screen.getByRole('img', { name }).querySelector('path')!.getAttribute('class');
     expect(gem('Level 1 slots: 3 of 4 left')).toContain('fill-(--sheet-accent)');
@@ -198,14 +198,20 @@ describe("the 5E sheet's two tabs", () => {
     expect(document.querySelector('[data-slot-strip]')).not.toBeNull();
   });
 
-  it('keep the strip on one line: beside the tabs once the sheet has room, its label only where it is wide, a row under them on a phone', () => {
-    render(<FifthEditionCharacterView character={caster()} />);
+  it('lays the chips out in three equal columns up to 60 rem and in one left-aligned row of natural widths from there, at any count', () => {
+    const nine = Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8, 9].map((l) => [String(l), { total: 4, expended: l % 2 }]));
+    render(<FifthEditionCharacterView character={fifthEditionCharacter({ spellcasting: { ability: 'intelligence', slots: nine, spells: [] } })} />);
     const strip = document.querySelector('[data-slot-strip]')!;
-    expect(strip.parentElement!.className).toContain('@min-[46rem]:grid-cols-[minmax(0,1fr)_auto]');
-    expect(strip.firstElementChild!.className.split(' ')).toEqual(expect.arrayContaining(['flex', 'flex-nowrap', 'justify-between', '@min-[46rem]:justify-end']));
-    expect(screen.getByText('Spell slots').className).toContain('hidden @min-[62.5rem]:block');
-    // On a phone each level's count sits under its gem.
-    expect(screen.getByRole('img', { name: /^Level 1/ }).className.split(' ')).toEqual(expect.arrayContaining(['flex-col', '@min-[46rem]:flex-row']));
+    // Under the tabs, a row of its own, the same structure at every width.
+    expect(strip.parentElement!.className).not.toContain('grid-cols-[minmax(0,1fr)_auto]');
+    const chips = strip.querySelector('[role=group]')!;
+    expect(chips.className.split(' ')).toEqual(expect.arrayContaining(['grid', 'grid-cols-3', 'gap-2', '@min-[60rem]:flex', '@min-[60rem]:flex-nowrap']));
+    expect(chips.className).not.toContain('justify-between');
+    expect(strip.querySelectorAll('[data-slot-chip]')).toHaveLength(9);
+    for (const chip of strip.querySelectorAll('[data-slot-chip]')) {
+      expect(chip.className.split(' ')).toEqual(expect.arrayContaining(['h-11', 'rounded-full', 'border', 'justify-start']));
+      expect(chip.querySelectorAll('span[aria-hidden]')).toHaveLength(4);
+    }
   });
 
   it('leave the count off for a character who casts nothing', () => {

@@ -247,10 +247,12 @@ describe('charges by hand', () => {
     render(<FifthEditionCharacterView character={wizard()} live={l} />);
     await userEvent.click(screen.getByRole('button', { name: /^Change charges of Wand of Fire, 5 \/ 7 charges/ }));
     const editor = document.querySelector('[data-charges-editor]') as HTMLElement;
-    expect(editor).toHaveTextContent('5 / 7');
-    await userEvent.click(within(editor).getByRole('button', { name: 'Spend one charge of Wand of Fire' }));
+    // More than five: the number and a stepper, with the recharge as a tag.
+    expect(editor).toHaveTextContent('5/7');
+    expect(within(editor).getByText('Dawn')).toBeInTheDocument();
+    await userEvent.click(within(editor).getByRole('button', { name: 'Spend a charge of Wand of Fire' }));
     expect(l.setCharges).toHaveBeenLastCalledWith(0, 'Wand of Fire', 3);
-    await userEvent.click(within(editor).getByRole('button', { name: 'Get one charge of Wand of Fire back' }));
+    await userEvent.click(within(editor).getByRole('button', { name: 'Get a charge of Wand of Fire back' }));
     expect(l.setCharges).toHaveBeenLastCalledWith(0, 'Wand of Fire', 1);
     await userEvent.click(within(editor).getByRole('button', { name: 'Done' }));
     expect(document.querySelector('[data-charges-editor]')).toBeNull();
@@ -260,7 +262,11 @@ describe('charges by hand', () => {
     const { unmount } = render(<FifthEditionCharacterView character={wizard()} live={l} />);
     await userEvent.click(screen.getByRole('button', { name: /^Change charges of Empty Rod/ }));
     const editor = document.querySelector('[data-charges-editor]') as HTMLElement;
-    expect(within(editor).getByRole('button', { name: 'Spend one charge of Empty Rod' })).toBeDisabled();
+    // Two charges, both spent: pips like a feature's uses, each a ring; one tapped gives it back.
+    const pips = within(editor).getAllByRole('button', { name: /^Empty Rod: charge/ });
+    expect(pips.map((p) => p.getAttribute('aria-pressed'))).toEqual(['true', 'true']);
+    await userEvent.click(pips[0]);
+    expect(l.setCharges).toHaveBeenLastCalledWith(1, 'Empty Rod', 1);
     unmount();
     render(<FifthEditionCharacterView character={wizard()} />);
     expect(screen.queryByRole('button', { name: /^Change charges/ })).toBeNull();

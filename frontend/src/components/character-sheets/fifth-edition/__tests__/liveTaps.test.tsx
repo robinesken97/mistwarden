@@ -96,8 +96,44 @@ describe('spell slots', () => {
     expect(l.markSlot).toHaveBeenLastCalledWith(1, true);
     await userEvent.click(screen.getByRole('button', { name: 'Level 1 slot 2 of 2, used: free it' }));
     expect(l.markSlot).toHaveBeenLastCalledWith(1, false);
-    await userEvent.click(screen.getByRole('button', { name: /^Level 3 slots: 0 of 2 left/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Level 3 slot 1, spent' }));
     expect(l.markSlot).toHaveBeenLastCalledWith(3, false);
+  });
+});
+
+describe('the slots strip: chips with pips, a number past eight', () => {
+  const edge = (totals: number[]) => fifthEditionCharacter({
+    spellcasting: { ability: 'intelligence', spells: [], slots: Object.fromEntries(totals.map((total, i) => [String(i + 1), { total, expended: 1 }])) },
+  });
+  const chip = (level: number) => document.querySelector(`[data-slot-chip="${level}"]`)!;
+
+  it('draws a pip per slot up to eight, the wide ones across two columns of the phone grid', () => {
+    render(<FifthEditionCharacterView character={edge([1, 4, 6, 8])} />);
+    expect([1, 2, 3, 4].map((l) => chip(l).querySelectorAll('span[aria-hidden]').length)).toEqual([1, 4, 6, 8]);
+    expect([1, 2, 3, 4].map((l) => chip(l).className.includes('col-span-2'))).toEqual([false, false, true, true]);
+  });
+
+  it('shows more than eight as the number in the same chip, a tap opening a stepper that spends and frees', async () => {
+    const l = live();
+    render(<FifthEditionCharacterView character={edge([4, 12])} live={l} />);
+    expect(chip(2).querySelectorAll('span[aria-hidden]')).toHaveLength(0);
+    expect(chip(2)).toHaveTextContent('11/12');
+    await userEvent.click(screen.getByRole('button', { name: 'Level 2 slots: 11 of 12 left. Change them' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Spend a level 2 slot' }));
+    expect(l.markSlot).toHaveBeenLastCalledWith(2, true);
+    await userEvent.click(screen.getByRole('button', { name: 'Get a level 2 slot back' }));
+    expect(l.markSlot).toHaveBeenLastCalledWith(2, false);
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(document.querySelector('[data-slots-stepper]')).toBeNull();
+  });
+
+  it('names each pip, and spends or frees through the sheet', async () => {
+    const l = live();
+    render(<FifthEditionCharacterView character={edge([4])} live={l} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Level 1 slot 1, available' }));
+    expect(l.markSlot).toHaveBeenLastCalledWith(1, true);
+    await userEvent.click(screen.getByRole('button', { name: 'Level 1 slot 4, spent' }));
+    expect(l.markSlot).toHaveBeenLastCalledWith(1, false);
   });
 });
 
