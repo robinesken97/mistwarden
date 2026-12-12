@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Added for Mistwarden on 2026-12-12. Mockup only: the Party overview (GmCharacterOverviewModal) after the design fix, above a screenshot of the current state at the same width. Invented characters, SRD classes and conditions only. -->
+<!-- Added for Mistwarden on 2026-12-12. Mockup only: the Party overview (GmCharacterOverviewModal) after the design fix. The current state is in the pull request. Invented characters, SRD classes and conditions only. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -16,22 +16,17 @@
   * { box-sizing: border-box; margin: 0; }
   body { background: rgb(10 10 11); color: var(--ink); font: 16px/1.4 var(--sans); padding: 24px 16px 48px; }
   .cap { text-box: trim-both cap alphabetic; }
+  .ex { text-box: trim-both ex alphabetic; }
   .num { font-variant-numeric: lining-nums tabular-nums; }
 
   .doc { max-width: 72rem; margin: 0 auto; }
-  .doc h1 { font: 700 1.25rem/1.3 var(--heading); }
-  .doc p.lead { color: var(--ink-muted); font-size: 0.9375rem; margin-top: 4px; max-width: 46rem; }
-  .doc h2 { font: 700 0.75rem/1 var(--sans); letter-spacing: 0.06em; text-transform: uppercase; color: var(--brand-ink); margin: 32px 0 12px; }
-  .doc ul.changes { color: var(--ink-muted); font-size: 0.9375rem; padding-left: 1.2rem; margin-top: 12px; max-width: 46rem; }
-  .doc ul.changes li { margin-top: 4px; }
-  .current img { display: block; width: 100%; max-width: 100%; height: auto; border-radius: 16px; }
 
   /* The modal panel */
   .panel { background: rgb(46 44 51 / 0.95); border: 1px solid rgb(169 155 224 / 0.2); border-radius: 20px; padding: 24px; }
   .head { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; gap: 8px; }
   .head-title { text-align: center; min-width: 0; }
   .head-title h3 { font: 700 1.625rem/1.2 var(--heading); }
-  .meta { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .meta { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
   .tag { display: inline-flex; align-items: center; height: 28px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line-strong); font-size: 0.875rem; color: var(--ink-muted); white-space: nowrap; }
   .tag.brand { border-color: rgb(169 155 224 / 0.4); background: rgb(169 155 224 / 0.12); color: var(--brand-ink); }
   .close { grid-column: 3; width: 44px; height: 44px; border-radius: 12px; border: 2px solid var(--brand); background: none; color: var(--ink); display: grid; place-items: center; }
@@ -42,18 +37,20 @@
 
   /* Equal-height cards: every card spans the same five rows of its grid row. */
   .card { display: grid; grid-row: span 5; grid-template-rows: subgrid; row-gap: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px; min-width: 0; }
-  .who { display: flex; align-items: center; gap: 12px; min-height: 44px; min-width: 0; }
+  /* The whole row opens the sheet: one 44 px target. The two lines are trimmed to their cap height, so the block centres on the avatar. */
+  .who { display: flex; align-items: center; gap: 12px; min-height: 44px; min-width: 0; width: 100%; padding: 0; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; border-radius: 10px; }
   .avatar { width: 44px; height: 44px; flex: none; border-radius: 50%; border: 1px solid rgb(169 155 224 / 0.25); background: rgb(169 155 224 / 0.1); display: grid; place-items: center; font: 700 1rem var(--heading); color: var(--brand-ink); }
-  .who-text { min-width: 0; flex: 1; }
-  .name { display: flex; align-items: center; min-height: 44px; margin: -10px 0 -10px; width: 100%; background: none; border: 0; padding: 0; color: var(--ink); font: 700 1.0625rem/1.2 var(--heading); text-align: left; cursor: pointer; }
-  .name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .who-text { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 9px; }
+  .name { font: 700 1.0625rem/1.2 var(--heading); color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .sub { font-size: 0.875rem; color: var(--ink-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* The trimmed box ends at the baseline: symmetric padding keeps descenders out of the overflow clip without moving the centre. */
+  .name, .sub { padding-block: 0.3em; margin-block: -0.3em; }
 
   .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .tile { background: var(--canvas); border: 1px solid var(--line); border-radius: 14px; height: 92px; padding: 12px 8px 10px; display: grid; grid-template-rows: 12px 1fr 16px; justify-items: center; align-items: end; min-width: 0; }
   .label { font: 700 0.75rem/1 var(--sans); letter-spacing: 0.04em; text-transform: uppercase; color: var(--brand-ink); white-space: nowrap; align-self: start; }
   .value { font: 700 1.625rem/1 var(--heading); white-space: nowrap; align-self: center; }
-  .value small { font-size: 1.125rem; color: var(--ink-muted); margin: 0 3px; }
+  .value .slash { color: var(--ink-muted); margin: 0 2px; }
   .note { font-size: 0.8125rem; line-height: 16px; color: var(--ink-muted); white-space: nowrap; }
 
   .section { border-top: 1px solid rgb(236 235 232 / 0.1); padding-top: 12px; min-width: 0; }
@@ -81,31 +78,17 @@
 
   @media (max-width: 639px) {
     body { padding: 16px 0 32px; }
-    .doc > :not(.panel):not(.current) { padding: 0 16px; }
     .panel { border-radius: 20px 20px 0 0; padding: 16px; }
     .head-title h3 { font-size: 1.375rem; }
-    .current img { border-radius: 0; }
   }
 </style>
 </head>
 <body>
 <main class="doc">
-  <h1>Party overview, design fix</h1>
-  <p class="lead">Mockup for the existing GM overview. Same data and same features, no new routes. Above: after the fix. Below: a screenshot of today’s modal at the same width.</p>
-  <ul class="changes">
-    <li>Pill text is centred on its cap height, as in TogglePill and CheckChip, so it sits in the middle in every font and browser.</li>
-    <li>Inspiration and Approve level are TogglePills: 44 px high, 16 px text on touch. The name is a 44 px target that opens the sheet.</li>
-    <li>The Yes or No pill beside the name is gone. The Inspiration pill shows the same state.</li>
-    <li>“4 PCs” and “Approval on” sit on their own line under the title at every width, so the phone shows them too.</li>
-    <li>Values use one size, lining and tabular figures, on one baseline in every tile. Labels sit on one top line.</li>
-    <li>Spell slots use the sheet’s read-only pips, one row per level.</li>
-  </ul>
-
-  <h2>After</h2>
   <section class="panel" aria-label="Party overview after the fix">
     <div class="head">
       <div class="head-title" style="grid-column: 2">
-        <h3>Party overview</h3>
+        <h3 class="cap">Party overview</h3>
         <div class="meta">
           <span class="tag num"><span class="cap">4 PCs</span></span>
           <span class="tag brand"><span class="cap">Approval on</span></span>
@@ -119,21 +102,13 @@
       <span class="label">Variant: Inspiration as points</span>
       <div class="actions" style="border: 0; padding-top: 10px; max-width: 26rem">
         <button class="pill step" aria-label="Take one inspiration"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14"/></svg></button>
-        <span class="count num" style="align-self: center">2</span>
+        <span class="count num"><span class="cap">2</span></span>
         <button class="pill step" aria-label="Give one inspiration"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg></button>
         <button class="pill"><span class="cap">Approve level</span></button>
       </div>
     </div>
   </section>
 
-  <h2>Current state</h2>
-  <div class="current">
-    <picture>
-      <source media="(min-width: 1280px)" srcset="gm-overview/current-1440.png">
-      <source media="(min-width: 640px)" srcset="gm-overview/current-820.png">
-      <img src="gm-overview/current-390.png" alt="Party overview as it is today">
-    </picture>
-  </div>
 </main>
 
 <script>
@@ -148,16 +123,16 @@
     { name: 'Ilvy Thorn', line: 'Level 4 Rogue · Sami', hp: [27, 27, 0], ac: 15, pp: 17, hd: [4, 4, 'd8'], cond: [], exh: 0, slots: [], insp: true, ok: false },
   ]
   const tile = (label, value, note) => `<div class="tile"><span class="label">${label}</span><span class="value num">${value}</span><span class="note">${note}</span></div>`
-  const frac = (a, b) => `${a}<small>/</small>${b}`
+  const frac = (a, b) => `${a}<span class="slash">/</span>${b}`
   document.getElementById('cards').innerHTML = party.map((c) => `
     <article class="card">
-      <div class="who">
-        <div class="avatar" aria-hidden="true">${c.name[0]}</div>
-        <div class="who-text">
-          <button class="name"><span>${c.name}</span></button>
-          <div class="sub">${c.line}</div>
-        </div>
-      </div>
+      <button class="who" aria-label="Open the sheet of ${c.name}">
+        <span class="avatar" aria-hidden="true"><span class="cap">${c.name[0]}</span></span>
+        <span class="who-text">
+          <span class="name cap">${c.name}</span>
+          <span class="sub cap">${c.line}</span>
+        </span>
+      </button>
       <div class="tiles">
         ${tile('HP', frac(c.hp[0], c.hp[1]), c.hp[2] ? `+${c.hp[2]} temp` : 'Hit points')}
         ${tile('AC', c.ac, 'Armor class')}
@@ -170,7 +145,7 @@
       </div>
       <div class="section">
         <span class="label">Spell slots</span>
-        ${c.slots.length ? `<div class="slots">${c.slots.map(([left, total], i) => `<span class="slot-level">${ord[i]}</span><span class="pips" role="img" aria-label="${ord[i]} level, ${left} of ${total} left">${Array.from({ length: total }, (_, k) => `<span class="pip${k < left ? ' on' : ''}"></span>`).join('')}</span>`).join('')}</div>` : '<span class="none">None</span>'}
+        ${c.slots.length ? `<div class="slots">${c.slots.map(([left, total], i) => `<span class="slot-level"><span class="ex">${ord[i]}</span></span><span class="pips" role="img" aria-label="${ord[i]} level, ${left} of ${total} left">${Array.from({ length: total }, (_, k) => `<span class="pip${k < left ? ' on' : ''}"></span>`).join('')}</span>`).join('')}</div>` : '<span class="none">No spell slots</span>'}
       </div>
       <div class="actions">
         <button class="pill${c.insp ? ' on' : ''}" aria-pressed="${c.insp}">${star(c.insp)}<span class="cap">${c.insp ? 'Inspired' : 'Inspiration'}</span></button>
