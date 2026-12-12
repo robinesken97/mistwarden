@@ -173,34 +173,83 @@ describe('GmCharacterOverviewModal', () => {
     const fighterCard = await screen.findByTestId('overview-card-char-1');
     expect(within(fighterCard).getByText('Bram')).toBeInTheDocument();
     expect(within(fighterCard).getByText('Level 5 Fighter · Alex')).toBeInTheDocument();
-    expect(within(fighterCard).getByText('36 / 44')).toBeInTheDocument();
-    expect(within(fighterCard).getByText('+5 temp')).toBeInTheDocument();
-    expect(within(fighterCard).getByText('18')).toBeInTheDocument();
+    const tile = (card: HTMLElement, label: string) => within(card).getByText(label).parentElement as HTMLElement;
+    expect(tile(fighterCard, 'HP')).toHaveTextContent('HP36/44+5 temp');
+    expect(tile(fighterCard, 'AC')).toHaveTextContent('AC18Armor class');
     // Passive Perception = 10 + (WIS +2 + PB +3) = 15
-    expect(within(fighterCard).getByText('15')).toBeInTheDocument();
-    expect(within(fighterCard).getByText('3 / 5')).toBeInTheDocument();
+    expect(tile(fighterCard, 'Perception')).toHaveTextContent('Perception15Passive');
+    expect(tile(fighterCard, 'Hit dice')).toHaveTextContent('Hit dice3/5d10');
     expect(within(fighterCard).getByText('Poisoned')).toBeInTheDocument();
     expect(within(fighterCard).getByText('Exhaustion 2')).toBeInTheDocument();
     expect(within(fighterCard).getByText('No spell slots')).toBeInTheDocument();
-    expect(within(fighterCard).getByText('No')).toBeInTheDocument();
     // Approval button is hidden when campaign setting is off
     expect(within(fighterCard).queryByRole('button', { name: /approve level-up/i })).toBeNull();
 
     const wizardCard = screen.getByTestId('overview-card-char-2');
     expect(within(wizardCard).getByText('Mira')).toBeInTheDocument();
     expect(within(wizardCard).getByText('Level 5 Wizard · Sam')).toBeInTheDocument();
-    expect(within(wizardCard).getByText('Yes')).toBeInTheDocument();
-    expect(within(wizardCard).getByText('L1')).toBeInTheDocument();
-    expect(within(wizardCard).getByText('3/4')).toBeInTheDocument();
-    expect(within(wizardCard).getByText('L2')).toBeInTheDocument();
-    expect(within(wizardCard).getByText('1/3')).toBeInTheDocument();
+    expect(within(wizardCard).getByText('None')).toBeInTheDocument();
+    // The sheet's slot strip, read-only: a chip per level that has slots, and no buttons in it.
+    expect(within(wizardCard).getByRole('img', { name: 'Level 1 slots: 3 of 4 left' })).toBeInTheDocument();
+    expect(within(wizardCard).getByRole('img', { name: 'Level 2 slots: 1 of 3 left' })).toBeInTheDocument();
+    expect(within(wizardCard).getByRole('img', { name: 'Level 3 slots: 2 of 2 left' })).toBeInTheDocument();
+    expect(within(wizardCard).queryByRole('img', { name: /Level 4 slots/ })).toBeNull();
     // Pact slots kept apart: their own chip, with their level.
-    expect(within(wizardCard).getByText('Pact L3')).toBeInTheDocument();
-    expect(within(wizardCard).getByText('1/2')).toBeInTheDocument();
-    expect(within(wizardCard).getByText('L3')).toBeInTheDocument();
-    expect(within(wizardCard).getByText('2/2')).toBeInTheDocument();
-    // Levels with total 0 are not rendered
-    expect(within(wizardCard).queryByText('L4')).toBeNull();
+    expect(within(wizardCard).getByRole('img', { name: 'Pact level 3 slots: 1 of 2 left' })).toBeInTheDocument();
+    const strip = within(wizardCard).getByRole('group', { name: 'Spell slots' });
+    expect(within(strip).queryAllByRole('button')).toHaveLength(0);
+  });
+
+  it('shows the pact chip, not "No spell slots", for a pure warlock', async () => {
+    const base = makeCharacter({ id: 'char-3', name: 'Vex' });
+    const warlock: GmOverviewCharacter = {
+      ...base,
+      data: { ...(base.data as Record<string, unknown>), class: 'Warlock', spellcasting: { ability: 'Charisma', slots: {}, pactSlots: { total: 2, expended: 0, level: 1 } } },
+    };
+    getCampaignCharacterOverview.mockResolvedValue({ characters: [warlock] });
+    render(<GmCharacterOverviewModal open campaignId="camp-1" onClose={() => undefined} />);
+    const card = await screen.findByTestId('overview-card-char-3');
+    expect(within(card).queryByText('No spell slots')).toBeNull();
+    expect(within(card).getByRole('img', { name: 'Pact level 1 slots: 2 of 2 left' })).toBeInTheDocument();
+  });
+
+  it('gives every card the same rows, with "No spell slots" and "None" where there is nothing', async () => {
+    getCampaignCharacterOverview.mockResolvedValue({ characters: [makeCharacter(), makeWizard()] });
+    render(<GmCharacterOverviewModal open campaignId="camp-1" onClose={() => undefined} />);
+
+    const cards = [await screen.findByTestId('overview-card-char-1'), screen.getByTestId('overview-card-char-2')];
+    for (const card of cards) {
+      expect(card.children).toHaveLength(5);
+      for (const label of ['HP', 'AC', 'Perception', 'Hit dice', 'Conditions', 'Spell slots']) {
+        expect(within(card).getByText(label)).toBeInTheDocument();
+      }
+    }
+  });
+
+  it('shows the count and "Approval on" on the line under the title, and no ellipsis while loading', async () => {
+    let resolve: (value: { characters: GmOverviewCharacter[] }) => void = () => undefined;
+    getCampaignCharacterOverview.mockReturnValue(new Promise((r) => { resolve = r; }));
+    const { rerender } = render(<GmCharacterOverviewModal open campaignId="camp-1" requireLevelUpApproval onClose={() => undefined} />);
+
+    expect(screen.getByText('Loading party overview')).toBeInTheDocument();
+    expect(document.body.textContent).not.toContain('…');
+
+    await act(async () => resolve({ characters: [makeCharacter(), makeWizard()] }));
+    expect(screen.getByText('2 PCs')).toBeInTheDocument();
+    expect(screen.getByText('Approval on')).toBeInTheDocument();
+
+    rerender(<GmCharacterOverviewModal open campaignId="camp-1" requireLevelUpApproval={false} onClose={() => undefined} />);
+    expect(screen.queryByText('Approval on')).toBeNull();
+  });
+
+  it('opens the sheet from the whole name row', async () => {
+    const user = userEvent.setup();
+    const onOpenCharacter = vi.fn();
+    getCampaignCharacterOverview.mockResolvedValue({ characters: [makeCharacter()] });
+    render(<GmCharacterOverviewModal open campaignId="camp-1" onClose={() => undefined} onOpenCharacter={onOpenCharacter} />);
+
+    await user.click(await screen.findByRole('button', { name: 'Open the sheet of Bram' }));
+    expect(onOpenCharacter).toHaveBeenCalledWith('char-1');
   });
 
   it('toggles inspiration through the existing character update path', async () => {
@@ -225,8 +274,11 @@ describe('GmCharacterOverviewModal', () => {
     );
 
     const card = await screen.findByTestId('overview-card-char-1');
+    // Without "Inspiration as points": a pill, no count.
+    expect(within(card).queryByTestId('inspiration-count')).toBeNull();
     const toggle = within(card).getByRole('button', { name: /give inspiration to bram/i });
     expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    expect(toggle).toHaveTextContent('Inspiration');
 
     await user.click(toggle);
 
@@ -242,10 +294,10 @@ describe('GmCharacterOverviewModal', () => {
         'true',
       );
     });
-    expect(within(card).getByText('Yes')).toBeInTheDocument();
+    expect(within(card).getByRole('button', { name: /remove inspiration from bram/i })).toHaveTextContent('Inspired');
   });
 
-  it('with inspiration as points: shows the count, gives one and takes one back', async () => {
+  it('with inspiration as points: shows the count with − and +, gives one and takes one back', async () => {
     const user = userEvent.setup();
     const bram = makeCharacter();
     const mira = makeWizard(); // legacy `inspiration: true` reads as 1
@@ -259,9 +311,11 @@ describe('GmCharacterOverviewModal', () => {
     render(<GmCharacterOverviewModal open campaignId="camp-1" inspirationAsPoints onClose={() => undefined} />);
 
     const card = await screen.findByTestId('overview-card-char-1');
-    const pill = (c: HTMLElement) => within(c).getByTestId('inspiration-pill');
-    expect(pill(screen.getByTestId('overview-card-char-2'))).toHaveTextContent('Inspiration: 1');
-    expect(pill(card)).toHaveTextContent('Inspiration: 0');
+    const count = (c: HTMLElement) => within(c).getByTestId('inspiration-count');
+    expect(count(screen.getByTestId('overview-card-char-2'))).toHaveTextContent('Inspiration: 1');
+    expect(count(card)).toHaveTextContent('Inspiration: 0');
+    // No on/off pill in this mode.
+    expect(within(card).queryByRole('button', { pressed: false, name: /inspiration/i })).toBeNull();
     const take = within(card).getByRole('button', { name: /take one inspiration from bram/i });
     expect(take).toBeDisabled();
 
@@ -270,7 +324,7 @@ describe('GmCharacterOverviewModal', () => {
       data: expect.objectContaining({ inspiration: 1 }),
       updatedAt: bram.updatedAt,
     }));
-    await waitFor(() => expect(pill(card)).toHaveTextContent('Inspiration: 1'));
+    await waitFor(() => expect(count(card)).toHaveTextContent('Inspiration: 1'));
     expect(take).toBeEnabled();
 
     await user.click(take);
@@ -300,6 +354,7 @@ describe('GmCharacterOverviewModal', () => {
 
     const card = await screen.findByTestId('overview-card-char-1');
     const approveBtn = within(card).getByRole('button', { name: /approve level-up for bram/i });
+    expect(approveBtn).toHaveTextContent('Approve level');
     await user.click(approveBtn);
 
     await waitFor(() =>
@@ -311,6 +366,7 @@ describe('GmCharacterOverviewModal', () => {
         'true',
       ),
     );
+    expect(within(card).getByRole('button', { name: /revoke level-up approval for bram/i })).toHaveTextContent('Approved');
 
     // Live update from socket clears approval after level-up and updates level
     act(() => {

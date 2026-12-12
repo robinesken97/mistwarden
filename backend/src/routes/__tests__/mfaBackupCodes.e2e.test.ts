@@ -15,6 +15,9 @@ import { generateSync } from 'otplib';
 import { createTestApp } from '../../__tests__/helpers/test-app';
 import { prisma, createTestUser, cleanupUsers, TEST_PASSWORD } from '../../__tests__/helpers/db';
 
+// About 25 Argon2id hashes and verifies (64 MB each): correct but slow, over 5 s on a loaded CI runner.
+jest.setTimeout(30000);
+
 const app = createTestApp();
 
 let userId: string;

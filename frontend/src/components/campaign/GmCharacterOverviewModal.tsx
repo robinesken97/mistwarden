@@ -1,37 +1,31 @@
-// Added for Mistwarden on 2026-12-06.
+// Added for Mistwarden on 2026-12-06. Restyled on 2026-12-12 to docs/mockups/gm-overview.html.
 /**
  * GM Character Overview Modal
  *
  * Side-by-side overview of all characters in the campaign for the GM:
  * name, class + level, HP (+ temp), AC, passive Perception, hit dice,
- * conditions and exhaustion, spell slots (only levels that exist),
- * inspiration (a toggle, or Give/− with Campaign.inspirationAsPoints; saved via
+ * conditions and exhaustion, spell slots (the sheet's slot strip, read-only),
+ * inspiration (a pill, or − count + with Campaign.inspirationAsPoints; saved via
  * the existing character update path), and
  * per-character level-up approval when Campaign.requireLevelUpApproval is on.
+ *
+ * Every card has the same five rows, so cards side by side are equally tall and
+ * their rows line up. Text in a row is trimmed to its cap height, so it sits in
+ * the middle of its pill. Safari 17 has no text-box: there the line box is
+ * centred instead, a pixel lower at most.
  *
  * Stays in sync via the same WebSocket events as the character sheet and
  * roster (`character.updated`, `character.hp.updated`, `roster.updated`).
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  Activity,
-  Check,
-  ChevronsUp,
-  Dices,
-  Eye,
-  Heart,
-  Loader2,
-  Minus,
-  Shield,
-  Sparkles,
-  Star,
-  Users,
-  type LucideIcon,
-} from 'lucide-react';
+import { Loader2, Users } from 'lucide-react';
 import Modal from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
+import { togglePillClass } from '@/components/ui/TogglePill';
 import FramedPicture from '@/components/assets/FramedPicture';
+import { SpellSlotStrip } from '@/components/character-sheets/fifth-edition/components/SpellcastingBlock';
+import { sheetAccentVariables } from '@/components/character-sheets/fifth-edition/sheetStyle';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useToast } from '@/contexts/ToastContext';
 import { useCharacterHp } from '@/stores/gameStore';
@@ -55,103 +49,98 @@ export interface GmCharacterOverviewModalProps {
   open: boolean;
   campaignId: string;
   requireLevelUpApproval?: boolean;
-  /** Inspiration is a count the GM gives one at a time; off, a yes/no toggle. */
+  /** Inspiration is a count the GM gives one at a time; off, a yes/no pill. */
   inspirationAsPoints?: boolean;
   onClose: () => void;
   /** Optional click handler to inspect a character's full sheet. */
   onOpenCharacter?: (characterId: string) => void;
 }
 
-// Styles aligned with LevelUpWizard.tsx (CARD, CAP, LABEL_ICON, PILL).
-const CAP = 'text-xs leading-4 font-bold tracking-[0.04em] uppercase text-brand-ink';
-const LABEL_ICON = 'size-3.5 shrink-0 text-ink-muted';
-const CARD = 'rounded-[0.875rem] border border-ink/12 bg-canvas';
+/** Text trimmed to its cap height, so it centres on what is drawn. */
+const TRIM = '[text-box:trim-both_cap_alphabetic]';
+/** A label on the top line: small capitals. */
+const LABEL = 'text-xs leading-3 font-bold tracking-[0.04em] uppercase whitespace-nowrap';
 const PANEL = 'rounded-[0.875rem] border border-ink/12 bg-surface';
-const PILL =
-  'inline-flex h-[1.625rem] shrink-0 items-center whitespace-nowrap rounded-full border px-[0.6875rem] text-[0.8125rem]';
-const ACTION_BUTTON =
-  'inline-flex h-11 min-w-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-[0.625rem] border px-3 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand';
+const SECTION = 'min-w-0 border-t border-ink/10 pt-u12';
+/** A status on the line under the title, or a condition: shown, not pressed. */
+const TAG = 'inline-flex h-7 shrink-0 items-center whitespace-nowrap rounded-full border px-3 text-sm';
+/** − and + beside the count: round, the pill's border, 36 px with a mouse and 44 px on a touch screen. */
+const STEP =
+  'inline-flex size-9 shrink-0 items-center justify-center rounded-full border border-ink/20 text-ink-muted transition-colors hover:text-ink pointer-coarse:size-11 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand';
 
-// ACTION_BUTTON at a fixed 44 px square: cn does not merge, so flex-1 and px-3 are left out rather than overridden.
-const TAKE_BUTTON =
-  'inline-flex size-11 shrink-0 items-center justify-center rounded-[0.625rem] border transition-colors disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand';
+/**
+ * The pills' icons. Every glyph is drawn from y 4 to y 20 of its 24-unit box,
+ * so the icons of neighbouring pills share top and bottom and centre on the
+ * label's cap height. A minus has no height of its own: an unstroked guide over
+ * the same span gives it the plus's box.
+ */
+const GLYPHS = {
+  star: 'M12 4 L14.61 9.31 L20.42 10.15 L16.21 14.27 L17.22 20 L12 17.31 L6.78 20 L7.79 14.27 L3.58 10.15 L9.39 9.31Z',
+  levelUp: 'M18.67 10.67 12 4 5.33 10.67M18.67 20 12 13.33 5.33 20',
+  check: 'M3 12.5 9 20 21 4',
+  plus: 'M12 4v16M4 12h16',
+  minus: 'M4 12h16',
+} as const;
 
-interface SpellSlotSummary {
-  /** "L3", or "Pact L3" for the pact slots kept apart. */
-  label: string;
-  remaining: number;
-  total: number;
+function Glyph({ name, filled = false }: { name: keyof typeof GLYPHS; filled?: boolean }) {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" className="size-4.5 shrink-0" fill={filled ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d={GLYPHS[name]} />
+      {name === 'minus' && <path d="M12 4v16" stroke="none" />}
+    </svg>
+  );
 }
 
-function readSpellSlots(data: FifthEditionCharacterData): SpellSlotSummary[] {
-  return slotChips(data).map((chip) => ({ label: chip.label === 'Pact' ? `Pact L${chip.level}` : `L${chip.level}`, remaining: chip.total - chip.expended, total: chip.total }));
+/** A number pair, "36/44": one size, the slash muted. */
+function Pair({ left, right }: { left: number; right: number }) {
+  return (
+    <>
+      {left}
+      <span className="mx-0.5 text-ink-muted">/</span>
+      {right}
+    </>
+  );
 }
 
-function readHitDiceSummary(data: FifthEditionCharacterData): {
-  value: string;
-  note: string;
-} {
+function readHitDice(data: FifthEditionCharacterData): { remaining: number; maximum: number; dice: string } | null {
   const pools = Array.isArray(data.hitDice) ? data.hitDice : [];
-  if (pools.length === 0) return { value: '—', note: 'None' };
+  if (pools.length === 0) return null;
 
   let remaining = 0;
   let maximum = 0;
   const diceTypes: string[] = [];
 
   for (const pool of pools) {
-    const poolMax = hitDiceMaximum(pool) ?? 0;
-    const poolRem = typeof pool.remaining === 'number' && Number.isFinite(pool.remaining)
+    maximum += hitDiceMaximum(pool) ?? 0;
+    remaining += typeof pool.remaining === 'number' && Number.isFinite(pool.remaining)
       ? Math.max(0, pool.remaining)
       : 0;
-    remaining += poolRem;
-    maximum += poolMax;
     const dieLabel = pool.die?.trim() || pool.total?.replace(/^\d+/, '').trim();
-    if (dieLabel && !diceTypes.includes(dieLabel)) {
-      diceTypes.push(dieLabel);
-    }
+    if (dieLabel && !diceTypes.includes(dieLabel)) diceTypes.push(dieLabel);
   }
 
-  return {
-    value: `${remaining} / ${maximum}`,
-    note: diceTypes.length > 0 ? diceTypes.join(', ') : 'Hit dice',
-  };
+  return { remaining, maximum, dice: diceTypes.length > 0 ? diceTypes.join(', ') : 'Hit dice' };
 }
 
-function StatTile({
-  label,
-  icon: Icon,
-  value,
-  note,
-}: {
-  label: string;
-  icon: LucideIcon;
-  value: React.ReactNode;
-  note?: React.ReactNode;
-}) {
-  const text = typeof value === 'string' || typeof value === 'number' ? String(value) : '';
-  const compact = text.length > 7;
+/** A number on a tile: the label on the top line, the value in one size on the middle line, a note under it. */
+function StatTile({ label, value, note }: { label: string; value: React.ReactNode; note: string }) {
   return (
-    <div
-      className={cn(
-        CARD,
-        'flex h-[5.75rem] min-w-0 flex-col items-center justify-between px-u8 py-2.5 text-center',
-      )}
-    >
-      <div className={cn(CAP, 'flex min-w-0 max-w-full items-center justify-center gap-1')}>
-        <Icon className={LABEL_ICON} aria-hidden="true" />
-        <span className="truncate">{label}</span>
-      </div>
-      <div
-        className={cn(
-          'whitespace-nowrap font-heading font-bold leading-none text-ink',
-          compact ? 'text-xl' : 'text-[1.625rem]',
-        )}
-      >
+    <div className="grid h-[5.75rem] min-w-0 grid-rows-[0.75rem_1fr_1rem] justify-items-center rounded-[0.875rem] border border-ink/12 bg-canvas px-u8 pt-3 pb-2.5 text-center">
+      <span className={cn(LABEL, 'text-brand-ink')}>{label}</span>
+      <span className="self-center whitespace-nowrap font-heading text-[1.625rem] leading-none font-bold text-ink lining-nums tabular-nums">
         {value}
-      </div>
-      <div className="h-4 max-w-full truncate text-xs leading-4 text-ink-muted">
-        {note ?? '\u00A0'}
-      </div>
+      </span>
+      <span className="max-w-full truncate text-[0.8125rem] leading-4 text-ink-muted">{note}</span>
+    </div>
+  );
+}
+
+/** A section's label on the top line, its content under it. */
+function Section({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className={SECTION}>
+      <span className={cn(LABEL, 'block text-ink-muted')}>{label}</span>
+      {children}
     </div>
   );
 }
@@ -290,14 +279,15 @@ export default function GmCharacterOverviewModal({
   };
 
   const countLabel = `${characters.length} ${characters.length === 1 ? 'PC' : 'PCs'}`;
-  const titleAside = (
+  // On a line of their own under the title, at every width.
+  const titleBelow = (
     <>
-      <span className={cn(PILL, 'border-ink/15 bg-surface text-ink-muted')}>
-        {countLabel}
+      <span className={cn(TAG, 'border-ink/20 text-ink-muted lining-nums tabular-nums')}>
+        <span className={TRIM}>{countLabel}</span>
       </span>
       {requireLevelUpApproval && (
-        <span className={cn(PILL, 'max-sm:hidden border-brand/40 bg-brand/12 text-brand-ink')}>
-          Approval on
+        <span className={cn(TAG, 'border-brand/40 bg-brand/12 text-brand-ink')}>
+          <span className={TRIM}>Approval on</span>
         </span>
       )}
     </>
@@ -308,7 +298,7 @@ export default function GmCharacterOverviewModal({
       open={open}
       onClose={onClose}
       title="Party overview"
-      titleAside={titleAside}
+      titleBelow={titleBelow}
       phoneSheet
       // Opened from the Party sheet on a phone, whose handle stays the only one.
       phoneSheetHandle={false}
@@ -319,7 +309,7 @@ export default function GmCharacterOverviewModal({
         {loading && characters.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-u8 py-12 text-ink-muted">
             <Loader2 className="size-6 animate-spin text-brand-ink" aria-hidden="true" />
-            <p className="text-sm">Loading party overview…</p>
+            <p className="text-sm">Loading party overview</p>
           </div>
         ) : loadFailed && characters.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-u12 py-12 text-center">
@@ -344,6 +334,7 @@ export default function GmCharacterOverviewModal({
                 : isGameSystem(character.gameSystem)
                   ? GAME_SYSTEM_SHORT_LABELS[character.gameSystem]
                   : 'Character';
+              const subLine = `${classLine}${character.owner ? ` · ${character.owner.displayName}` : ''}`;
 
               // Live HP: prefer WebSocket HP cache if present, fall back to sheet HP.
               const cachedHp = characterHpCache[character.id];
@@ -352,7 +343,7 @@ export default function GmCharacterOverviewModal({
               const hpTemp = cachedHp?.temp ?? sheet?.hp?.temporary ?? 0;
               const hpValue =
                 typeof hpCurrent === 'number' && typeof hpMax === 'number'
-                  ? `${hpCurrent} / ${hpMax}`
+                  ? <Pair left={hpCurrent} right={hpMax} />
                   : '—';
               const hpNote = hpTemp > 0 ? `+${hpTemp} temp` : 'Hit points';
 
@@ -366,7 +357,7 @@ export default function GmCharacterOverviewModal({
                   )
                 : '—';
 
-              const hitDice = sheet ? readHitDiceSummary(sheet) : { value: '—', note: '—' };
+              const hitDice = sheet ? readHitDice(sheet) : null;
 
               const conditions =
                 sheet && Array.isArray(sheet.conditions)
@@ -374,173 +365,127 @@ export default function GmCharacterOverviewModal({
                   : [];
               const exhaustion = sheet ? exhaustionLevel(sheet.exhaustionLevel) : 0;
 
-              const spellSlots = sheet ? readSpellSlots(sheet) : [];
+              const hasSlots = sheet?.spellcasting ? slotChips(sheet).length > 0 : false;
               const inspiration = inspirationCount(sheet?.inspiration);
               const inspired = inspiration > 0;
               const approved = Boolean(character.levelUpApproved);
               const savingInspiration = Boolean(busyInspiration[character.id]);
               const savingApproval = Boolean(busyApproval[character.id]);
 
+              const identity = (
+                <>
+                  {character.tokenImageUrl ? (
+                    <FramedPicture
+                      src={character.tokenImageUrl}
+                      alt=""
+                      className="size-11 shrink-0 rounded-full border border-ink/15 object-cover"
+                    />
+                  ) : (
+                    <span
+                      className="grid size-11 shrink-0 place-items-center rounded-full border border-brand/25 bg-brand/10 font-heading text-base font-bold text-brand-ink"
+                      aria-hidden="true"
+                    >
+                      <span className={TRIM}>{displayName.charAt(0).toUpperCase()}</span>
+                    </span>
+                  )}
+                  {/* Both lines trimmed to their cap height, so the pair centres on the avatar. Symmetric padding keeps descenders out of the truncation's clip. */}
+                  <span className="flex min-w-0 flex-1 flex-col gap-[0.5625rem] text-left">
+                    <span className={cn(TRIM, 'truncate py-[0.3em] -my-[0.3em] font-heading text-[1.0625rem] leading-tight font-bold text-ink')}>
+                      {displayName}
+                    </span>
+                    <span className={cn(TRIM, 'truncate py-[0.3em] -my-[0.3em] text-sm text-ink-muted')}>{subLine}</span>
+                  </span>
+                </>
+              );
+
               return (
                 <article
                   key={character.id}
                   data-testid={`overview-card-${character.id}`}
-                  className={cn(
-                    PANEL,
-                    'grid row-span-5 grid-rows-subgrid gap-y-u12 p-u16',
-                  )}
+                  className={cn(PANEL, 'grid row-span-5 grid-rows-subgrid gap-y-u12 p-u16')}
                 >
-                  {/* Row 1: Identity & inspiration status */}
-                  <div className="flex items-center gap-u12 min-w-0">
-                    {character.tokenImageUrl ? (
-                      <FramedPicture
-                        src={character.tokenImageUrl}
-                        alt={displayName}
-                        className="size-11 shrink-0 rounded-full border border-ink/15 object-cover"
-                      />
-                    ) : (
-                      <div
-                        className="grid size-11 shrink-0 place-items-center rounded-full border border-brand/25 bg-brand/10 font-heading text-base font-bold text-brand-ink"
-                        aria-hidden="true"
-                      >
-                        {displayName.charAt(0).toUpperCase()}
-                      </div>
-                    )}
-                    <div className="min-w-0 flex-1">
-                      {onOpenCharacter ? (
-                        <button
-                          type="button"
-                          onClick={() => onOpenCharacter(character.id)}
-                          className="block max-w-full truncate text-left font-heading text-base font-bold leading-5 text-ink hover:text-brand-ink focus-visible:outline-2 focus-visible:outline-brand"
-                        >
-                          {displayName}
-                        </button>
-                      ) : (
-                        <h3 className="truncate font-heading text-base font-bold leading-5 text-ink">
-                          {displayName}
-                        </h3>
-                      )}
-                      <p className="mt-0.5 truncate text-xs leading-4 text-ink-muted">
-                        {classLine}
-                        {character.owner ? ` · ${character.owner.displayName}` : ''}
-                      </p>
-                    </div>
-                    <span
-                      data-testid="inspiration-pill"
-                      className={cn(
-                        PILL,
-                        'text-xs gap-1',
-                        inspired
-                          ? 'border-brand/50 bg-brand/15 font-semibold text-brand-ink'
-                          : 'border-ink/12 bg-canvas text-ink-muted',
-                      )}
+                  {/* Row 1: who. The whole row opens the sheet, one 44 px target. */}
+                  {onOpenCharacter ? (
+                    <button
+                      type="button"
+                      onClick={() => onOpenCharacter(character.id)}
+                      aria-label={`Open the sheet of ${displayName}`}
+                      className="flex min-h-11 min-w-0 items-center gap-u12 rounded-[0.625rem] text-ink hover:text-brand-ink focus-visible:outline-2 focus-visible:outline-brand"
                     >
-                      <Star
-                        className={cn('size-3 shrink-0', inspired && 'fill-current')}
-                        aria-hidden="true"
-                      />
-                      <span className="sr-only">Inspiration: </span>
-                      <span>{inspirationAsPoints ? inspiration : inspired ? 'Yes' : 'No'}</span>
-                    </span>
-                  </div>
+                      {identity}
+                    </button>
+                  ) : (
+                    <div className="flex min-h-11 min-w-0 items-center gap-u12">{identity}</div>
+                  )}
 
-                  {/* Row 2: 2x2 Stat tiles (HP, AC, Passive Perception, Hit Dice) */}
+                  {/* Row 2: HP, AC, passive Perception and hit dice */}
                   <div className="grid grid-cols-2 gap-u8">
-                    <StatTile label="HP" icon={Heart} value={hpValue} note={hpNote} />
-                    <StatTile label="AC" icon={Shield} value={acValue} note="Armor class" />
-                    <StatTile
-                      label="Passive Perc."
-                      icon={Eye}
-                      value={passiveValue}
-                      note="Perception"
-                    />
+                    <StatTile label="HP" value={hpValue} note={hpNote} />
+                    <StatTile label="AC" value={acValue} note="Armor class" />
+                    <StatTile label="Perception" value={passiveValue} note="Passive" />
                     <StatTile
                       label="Hit dice"
-                      icon={Dices}
-                      value={hitDice.value}
-                      note={hitDice.note}
+                      value={hitDice ? <Pair left={hitDice.remaining} right={hitDice.maximum} /> : '—'}
+                      note={hitDice?.dice ?? 'None'}
                     />
                   </div>
 
-                  {/* Row 3: Conditions & Exhaustion */}
-                  <div className="border-t border-ink/10 pt-u8 min-w-0">
-                    <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.04em] text-ink-muted">
-                      <Activity className={LABEL_ICON} aria-hidden="true" />
-                      <span className="truncate">Conditions &amp; Exhaustion</span>
-                    </div>
-                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5 min-h-6">
-                      {exhaustion > 0 && (
-                        <span className="inline-flex h-6 items-center whitespace-nowrap rounded-full border border-danger-ink/40 bg-danger-ink/12 px-2 text-xs font-semibold text-danger-ink">
-                          Exhaustion {exhaustion}
-                        </span>
-                      )}
-                      {conditions.map((condition) => (
-                        <span
-                          key={condition}
-                          className="inline-flex h-6 items-center whitespace-nowrap rounded-full border border-ink/15 bg-canvas px-2 text-xs font-medium text-ink"
-                        >
-                          {condition}
-                        </span>
-                      ))}
-                      {exhaustion === 0 && conditions.length === 0 && (
-                        <span className="text-xs text-ink-muted">None</span>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Row 4: Spell slots (only levels that exist) */}
-                  <div className="border-t border-ink/10 pt-u8 min-w-0">
-                    <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.04em] text-ink-muted">
-                      <Sparkles className={LABEL_ICON} aria-hidden="true" />
-                      <span className="truncate">Spell slots</span>
-                    </div>
-                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5 min-h-6">
-                      {spellSlots.length > 0 ? (
-                        spellSlots.map((slot) => (
-                          <span
-                            key={slot.label}
-                            className="inline-flex h-6 items-center gap-1 whitespace-nowrap rounded-md border border-ink/12 bg-canvas px-2 text-xs tabular-nums text-ink"
-                          >
-                            <span className="font-semibold text-ink-muted">{slot.label}</span>
-                            <span className="font-bold">
-                              {slot.remaining}/{slot.total}
-                            </span>
+                  {/* Row 3: conditions and exhaustion */}
+                  <Section label="Conditions">
+                    {exhaustion > 0 || conditions.length > 0 ? (
+                      <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                        {exhaustion > 0 && (
+                          <span className={cn(TAG, 'border-danger-ink/40 bg-danger-ink/12 font-semibold text-danger-ink')}>
+                            <span className={TRIM}>Exhaustion {exhaustion}</span>
                           </span>
-                        ))
-                      ) : (
-                        <span className="text-xs text-ink-muted">No spell slots</span>
-                      )}
-                    </div>
-                  </div>
+                        )}
+                        {conditions.map((condition) => (
+                          <span key={condition} className={cn(TAG, 'border-ink/20 bg-canvas text-ink')}>
+                            <span className={TRIM}>{condition}</span>
+                          </span>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="mt-2.5 text-sm text-ink-muted">None</p>
+                    )}
+                  </Section>
 
-                  {/* Row 5: GM actions (Inspiration + optional Level-up approval) */}
-                  <div className="flex items-center gap-u8 border-t border-ink/10 pt-u12">
+                  {/* Row 4: spell slots, the sheet's strip read-only in the character's colour */}
+                  <Section label="Spell slots">
+                    {hasSlots && sheet?.spellcasting ? (
+                      <div style={sheetAccentVariables(sheet.themeColor)}>
+                        <SpellSlotStrip spellcasting={sheet.spellcasting} />
+                      </div>
+                    ) : (
+                      <p className="mt-2.5 text-sm text-ink-muted">No spell slots</p>
+                    )}
+                  </Section>
+
+                  {/* Row 5: the GM's actions */}
+                  <div className="flex min-w-0 items-center gap-u8 border-t border-ink/10 pt-u12">
                     {inspirationAsPoints ? (
-                      // Give and − share the toggle's slot, so Approve level keeps its width.
-                      <div className="flex min-w-0 flex-1 gap-u8">
-                        <button
-                          type="button"
-                          disabled={!is5e || savingInspiration || inspiration >= INSPIRATION_MAX}
-                          aria-label={`Give inspiration to ${displayName}`}
-                          onClick={() => void handleAdjustInspiration(character, 1)}
-                          className={cn(ACTION_BUTTON, 'border-ink/15 bg-canvas text-ink hover:bg-ink/5')}
-                        >
-                          {savingInspiration ? (
-                            <Loader2 className="size-4 shrink-0 animate-spin" aria-hidden="true" />
-                          ) : (
-                            <Star className="size-4 shrink-0" aria-hidden="true" />
-                          )}
-                          {/* Beside Approve level the slot is about 100 px: the short label. */}
-                          <span>{requireLevelUpApproval ? 'Give' : 'Give inspiration'}</span>
-                        </button>
+                      <div className="flex shrink-0 items-center gap-u8" role="group" aria-label={`Inspiration of ${displayName}`}>
                         <button
                           type="button"
                           disabled={!is5e || savingInspiration || inspiration === 0}
                           aria-label={`Take one inspiration from ${displayName}`}
                           onClick={() => void handleAdjustInspiration(character, -1)}
-                          className={cn(TAKE_BUTTON, 'border-ink/15 bg-canvas text-ink hover:bg-ink/5')}
+                          className={STEP}
                         >
-                          <Minus className="size-4 shrink-0" aria-hidden="true" />
+                          <Glyph name="minus" />
+                        </button>
+                        <span data-testid="inspiration-count" aria-live="polite" className="min-w-8 text-center text-base font-bold text-ink lining-nums tabular-nums">
+                          <span className="sr-only">Inspiration: </span>
+                          <span className={TRIM}>{inspiration}</span>
+                        </span>
+                        <button
+                          type="button"
+                          disabled={!is5e || savingInspiration || inspiration >= INSPIRATION_MAX}
+                          aria-label={`Give inspiration to ${displayName}`}
+                          onClick={() => void handleAdjustInspiration(character, 1)}
+                          className={STEP}
+                        >
+                          <Glyph name="plus" />
                         </button>
                       </div>
                     ) : (
@@ -548,28 +493,12 @@ export default function GmCharacterOverviewModal({
                         type="button"
                         disabled={!is5e || savingInspiration}
                         aria-pressed={inspired}
-                        aria-label={
-                          inspired
-                            ? `Remove inspiration from ${displayName}`
-                            : `Give inspiration to ${displayName}`
-                        }
+                        aria-label={inspired ? `Remove inspiration from ${displayName}` : `Give inspiration to ${displayName}`}
                         onClick={() => void handleAdjustInspiration(character, inspired ? -1 : 1)}
-                        className={cn(
-                          ACTION_BUTTON,
-                          inspired
-                            ? 'border-brand bg-brand/15 text-brand-ink hover:bg-brand/20'
-                            : 'border-ink/15 bg-canvas text-ink hover:bg-ink/5',
-                        )}
+                        className={cn(togglePillClass(inspired), 'min-w-0 flex-1 gap-2 disabled:opacity-50')}
                       >
-                        {savingInspiration ? (
-                          <Loader2 className="size-4 shrink-0 animate-spin" aria-hidden="true" />
-                        ) : (
-                          <Star
-                            className={cn('size-4 shrink-0', inspired && 'fill-current')}
-                            aria-hidden="true"
-                          />
-                        )}
-                        <span>{inspired ? 'Inspired' : 'Inspiration'}</span>
+                        {savingInspiration ? <Loader2 className="size-4.5 shrink-0 animate-spin" aria-hidden="true" /> : <Glyph name="star" filled={inspired} />}
+                        <span className={TRIM}>{inspired ? 'Inspired' : 'Inspiration'}</span>
                       </button>
                     )}
 
@@ -578,27 +507,12 @@ export default function GmCharacterOverviewModal({
                         type="button"
                         disabled={!is5e || savingApproval}
                         aria-pressed={approved}
-                        aria-label={
-                          approved
-                            ? `Revoke level-up approval for ${displayName}`
-                            : `Approve level-up for ${displayName}`
-                        }
+                        aria-label={approved ? `Revoke level-up approval for ${displayName}` : `Approve level-up for ${displayName}`}
                         onClick={() => void handleToggleLevelUpApproval(character)}
-                        className={cn(
-                          ACTION_BUTTON,
-                          approved
-                            ? 'border-success bg-success/15 text-success-ink hover:bg-success/20'
-                            : 'border-ink/15 bg-canvas text-ink hover:bg-ink/5',
-                        )}
+                        className={cn(togglePillClass(approved), 'min-w-0 flex-1 gap-2 disabled:opacity-50')}
                       >
-                        {savingApproval ? (
-                          <Loader2 className="size-4 shrink-0 animate-spin" aria-hidden="true" />
-                        ) : approved ? (
-                          <Check className="size-4 shrink-0" aria-hidden="true" />
-                        ) : (
-                          <ChevronsUp className="size-4 shrink-0" aria-hidden="true" />
-                        )}
-                        <span>{approved ? 'Level approved' : 'Approve level'}</span>
+                        {savingApproval ? <Loader2 className="size-4.5 shrink-0 animate-spin" aria-hidden="true" /> : <Glyph name={approved ? 'check' : 'levelUp'} />}
+                        <span className={TRIM}>{approved ? 'Approved' : 'Approve level'}</span>
                       </button>
                     )}
                   </div>
