@@ -107,13 +107,12 @@ describe('the slots strip: chips with pips, a number past eight', () => {
   });
   const chip = (level: number) => document.querySelector(`[data-slot-chip="${level}"]`)!;
 
-  // Changed on 2026-12-12: five to eight pips are two rows in one column, so the phone grid keeps no holes.
-  it('draws a pip per slot up to eight, five or more in two rows of one chip', () => {
+  // Changed on 2026-12-12: more than four slots are the number form, so every chip is one column with 44 px pip targets.
+  it('draws a pip per slot up to four, more as the number', () => {
     render(<FifthEditionCharacterView character={edge([1, 4, 6, 8])} />);
-    expect([1, 2, 3, 4].map((l) => chip(l).querySelectorAll('span[aria-hidden]').length)).toEqual([1, 4, 6, 8]);
+    expect([1, 2, 3, 4].map((l) => chip(l).querySelectorAll('span[aria-hidden]').length)).toEqual([1, 4, 0, 0]);
+    expect(chip(3)).toHaveTextContent('5/6');
     expect([1, 2, 3, 4].map((l) => chip(l).className.includes('col-span-2'))).toEqual([false, false, false, false]);
-    const columns = (l: number) => (chip(l).querySelector('span.grid') as HTMLElement).style.gridTemplateColumns;
-    expect([1, 2, 3, 4].map(columns)).toEqual(['repeat(1, 0.6875rem)', 'repeat(4, 0.6875rem)', 'repeat(3, 0.6875rem)', 'repeat(4, 0.6875rem)']);
   });
 
   it('shows the pact slots as a Pact chip after the levels, its pips marking the pact pool', async () => {
@@ -122,6 +121,16 @@ describe('the slots strip: chips with pips, a number past eight', () => {
     render(<FifthEditionCharacterView character={warlock} live={l} />);
     expect([...document.querySelectorAll('[data-slot-chip]')].map((c) => c.getAttribute('data-slot-chip'))).toEqual(['1', 'Pact']);
     await userEvent.click(screen.getByRole('button', { name: 'Pact slot 1, available' }));
+    expect(l.markSlot).toHaveBeenLastCalledWith('pact', true);
+  });
+
+  it('shows more than two pact slots as the number beside the tag, its stepper spending pact slots', async () => {
+    const l = live();
+    const warlock = fifthEditionCharacter({ spellcasting: { ability: 'charisma', spells: [], slots: Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => [String(n), { total: 0, expended: 0 }])), pactSlots: { total: 4, level: 5, expended: 1 } } });
+    render(<FifthEditionCharacterView character={warlock} live={l} />);
+    expect(document.querySelector('[data-slot-chip="Pact"]')).toHaveTextContent('PACT3/4');
+    await userEvent.click(screen.getByRole('button', { name: 'Pact slots: 3 of 4 left. Change them' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Spend a pact slot' }));
     expect(l.markSlot).toHaveBeenLastCalledWith('pact', true);
   });
 

@@ -385,7 +385,7 @@ function Slots({ slot, level, live }: { slot: SpellSlot; level: number; live?: S
 /** The slot pools a sheet holds (slotChips): each level lowest first, then the pact slots, each with its count. */
 function slotLevels(spellcasting: Spellcasting) {
   return slotChips({ spellcasting }).map((chip) => ({
-    level: chip.level, pool: chip.label === 'Pact' ? 'pact' as const : chip.level, total: chip.total, left: chip.total - chip.expended,
+    level: chip.level, pool: chip.label === 'Pact' ? 'pact' as const : chip.level, label: chip.label === 'Pact' ? 'Pact' : undefined, total: chip.total, left: chip.total - chip.expended,
     name: chip.label === 'Pact' ? `Pact slots (level ${chip.level})` : `Level ${chip.level} slots`,
   }));
 }
@@ -403,41 +403,37 @@ function LevelGem({ level, left, soft = false, className = 'h-5.5 w-4.75' }: { l
   );
 }
 
-/** The most pips a chip draws (pact slots added to a level, or a total typed by hand); more are the number, with a stepper. */
-const SLOT_PIPS_MAX = 8;
-
-/** Pips in a row of a chip at most: four beside a gem, two beside the wider "Pact". */
-const pipsPerRow = (label: string | undefined) => (label ? 2 : 4);
+/** Whether a chip draws its slots as pips: one row of 44 px targets that fits a column of the phone's grid, four beside a gem and two beside the wider Pact tag. More are the number, with a stepper. */
+const drawsPips = (total: number, label?: string) => total <= (label ? 2 : 4);
 
 /**
- * One chip of the strip: the gem with the level's number (or, with `label`, that word in its place: "Pact"), then a pip per slot, up to
- * eight; more are "5/9" in the same chip, which `onOpen` makes a button (it opens the stepper). `onToggle` makes the pips buttons: it is
- * told whether the slot tapped is available (spend it) or spent (free it). More pips than a row holds go in two rows, the first the
- * longer, so a chip is one column of the phone's grid at any count.
+ * One chip of the strip: the gem with the level's number (or, with `label`, that word in the gem's place: "Pact"), then a pip per slot,
+ * up to four (two beside "Pact"); more are "5/6" in the same chip, which `onOpen` makes a button (it opens the stepper). `onToggle` makes the pips buttons:
+ * it is told whether the slot tapped is available (spend it) or spent (free it).
  */
 export function SlotChip({ level, label, name, left, total, onToggle, onOpen, open = false }: { level: number; label?: string; name: string; left: number; total: number; onToggle?: (spend: boolean) => void; onOpen?: () => void; open?: boolean }) {
-  const pips = total <= SLOT_PIPS_MAX;
-  const twoRows = total > pipsPerRow(label);
-  const columns = twoRows ? Math.ceil(total / 2) : total;
+  const pips = drawsPips(total, label);
   return (
     <div data-slot-chip={label ?? level} {...(onToggle || onOpen ? {} : { role: 'img', 'aria-label': `${name} slots: ${left} of ${total} left` })}
       className="flex h-11 min-w-0 items-center justify-start gap-1.5 rounded-full border border-ink/15 bg-ink/5 px-2.5">
       {label ? (
-        <span className={cn(CAP, 'text-[13px] font-semibold text-(--sheet-accent)')}>{label}</span>
+        // In the gem's place, a tag as tall as the gem and drawn like it (filled while a slot is left, an outline once none is), the word cap-trimmed in its middle.
+        <span className={cn('grid h-5 shrink-0 place-items-center rounded-[5px] border px-1', left > 0 ? 'border-(--sheet-accent) bg-(--sheet-accent) text-(--sheet-on-fill)' : 'border-ink/40 text-ink-secondary')}>
+          <span className={cn(CAP, 'text-[10.5px] font-bold tracking-[.06em]')}>{label.toUpperCase()}</span>
+        </span>
       ) : (
         <LevelGem level={level} left={left > 0} className="h-5 w-4.5" />
       )}
       {pips ? (
-        <span className="grid gap-x-1.25 gap-y-1" style={{ gridTemplateColumns: `repeat(${columns}, 0.6875rem)` }}>
+        <span className="flex items-center gap-1.25">
           {Array.from({ length: total }, (_, i) => {
             const available = i < left;
             const pip = <span aria-hidden="true" className={cn('block size-2.75 rounded-full border-[1.5px] border-(--sheet-accent)', available && 'bg-(--sheet-accent)')} />;
-            // The pip's target reaches past it to the chip's edge: 44 px in one row, the upper or lower half of the chip in two.
-            const reach = !twoRows ? 'after:-inset-y-4' : i < columns ? 'after:-top-2 after:-bottom-0.5' : 'after:-top-0.5 after:-bottom-2';
             return onToggle ? (
+              // Spend the slot, or free it: the pip's target reaches past it to 44 px.
               <button key={i} type="button" onClick={() => onToggle(available)}
                 aria-label={`${name} slot ${i + 1}, ${available ? 'available' : 'spent'}`}
-                className={cn(`relative grid size-2.75 cursor-pointer place-items-center rounded-full after:absolute after:-inset-x-1 after:content-[''] focus-visible:outline-2 focus-visible:outline-(--sheet-accent)`, reach)}>{pip}</button>
+                className="relative grid size-2.75 cursor-pointer place-items-center rounded-full after:absolute after:-inset-1 after:-inset-y-4 after:content-[''] focus-visible:outline-2 focus-visible:outline-(--sheet-accent)">{pip}</button>
             ) : <span key={i} className="grid size-2.75 place-items-center">{pip}</span>;
           })}
         </span>
@@ -461,29 +457,29 @@ export function SlotChip({ level, label, name, left, total, onToggle, onOpen, op
  * up (4 levels are 3 and 1, 9 levels are 3 rows of 3); from 60 rem one row of
  * natural widths, left-aligned, 8 px apart. With `live` each pip is a button:
  * a slot left is marked used, a spent one is free again. A level of more than
- * eight slots is its number "5/9" in the chip, opening a stepper. The strip
+ * four slots is its number "5/6" in the chip, opening a stepper. The strip
  * sits on a row of its own under the tabs.
  */
 export function SpellSlotStrip({ spellcasting, live }: { spellcasting: Spellcasting; live?: SheetLive }) {
   const levels = slotLevels(spellcasting);
   const [stepping, setStepping] = useState<SlotPool | null>(null);
   if (levels.length === 0) return null;
-  const open = live ? levels.find((slot) => slot.pool === stepping && slot.total > SLOT_PIPS_MAX) : undefined;
+  const open = live ? levels.find((slot) => slot.pool === stepping && !drawsPips(slot.total, slot.label)) : undefined;
   return (
     <div data-slot-strip className="@container pt-3">
       <div role="group" aria-label="Spell slots" className="grid grid-cols-3 gap-2 @min-[60rem]:flex @min-[60rem]:flex-nowrap">
         {levels.map((slot) => (
-          <SlotChip key={slot.pool} level={slot.level} {...(slot.pool === 'pact' ? { label: 'Pact' } : {})} name={slot.pool === 'pact' ? 'Pact' : `Level ${slot.level}`} left={slot.left} total={slot.total}
-            onToggle={live && slot.total <= SLOT_PIPS_MAX ? (spend) => live.markSlot(slot.pool, spend) : undefined}
-            onOpen={live && slot.total > SLOT_PIPS_MAX ? () => setStepping(stepping === slot.pool ? null : slot.pool) : undefined} open={stepping === slot.pool} />
+          <SlotChip key={slot.pool} level={slot.level} {...(slot.label ? { label: slot.label } : {})} name={slot.label ?? `Level ${slot.level}`} left={slot.left} total={slot.total}
+            onToggle={live && drawsPips(slot.total, slot.label) ? (spend) => live.markSlot(slot.pool, spend) : undefined}
+            onOpen={live && !drawsPips(slot.total, slot.label) ? () => setStepping(stepping === slot.pool ? null : slot.pool) : undefined} open={stepping === slot.pool} />
         ))}
       </div>
       {live && open && (
-        <div role="group" aria-label={`Change level ${open.level} slots`} data-slots-stepper className="mt-2 flex flex-wrap items-center gap-2 rounded-xl border border-(--sheet-accent)/40 bg-(--sheet-accent-bg) px-3.5 py-2">
-          <span className="mr-1 text-sm font-semibold text-ink">Level {open.level}</span>
-          <button type="button" className={STEP_SLOT} aria-label={`Spend a level ${open.level} slot`} disabled={open.left === 0} onClick={() => live.markSlot(open.pool, true)}><Minus className="size-4" aria-hidden="true" /></button>
+        <div role="group" aria-label={`Change ${open.pool === 'pact' ? 'pact' : `level ${open.level}`} slots`} data-slots-stepper className="mt-2 flex flex-wrap items-center gap-2 rounded-xl border border-(--sheet-accent)/40 bg-(--sheet-accent-bg) px-3.5 py-2">
+          <span className="mr-1 text-sm font-semibold text-ink">{open.pool === 'pact' ? 'Pact' : `Level ${open.level}`}</span>
+          <button type="button" className={STEP_SLOT} aria-label={`Spend a ${open.pool === 'pact' ? 'pact' : `level ${open.level}`} slot`} disabled={open.left === 0} onClick={() => live.markSlot(open.pool, true)}><Minus className="size-4" aria-hidden="true" /></button>
           <span className="min-w-12 text-center font-heading text-xl font-semibold tabular-nums text-ink" aria-live="polite">{open.left}/{open.total}</span>
-          <button type="button" className={STEP_SLOT} aria-label={`Get a level ${open.level} slot back`} disabled={open.left >= open.total} onClick={() => live.markSlot(open.pool, false)}><Plus className="size-4" aria-hidden="true" /></button>
+          <button type="button" className={STEP_SLOT} aria-label={`Get a ${open.pool === 'pact' ? 'pact' : `level ${open.level}`} slot back`} disabled={open.left >= open.total} onClick={() => live.markSlot(open.pool, false)}><Plus className="size-4" aria-hidden="true" /></button>
           <button type="button" className={cn(SHEET_CHIP, 'ml-auto min-h-9')} onClick={() => setStepping(null)}><span className={CAP}>Done</span></button>
         </div>
       )}
