@@ -167,12 +167,14 @@ function CastPicker({ spell, spellcasting, live, held, build, cantrip, onClose }
               const dice = build(level, false, false).damage?.expression;
               return (
                 <button key={level} type="button" disabled={blocked} onClick={() => choose(level)}
+                  title={blocked ? 'No slot left' : undefined}
                   aria-label={`Cast at ${levelName(level)}${mode === 'leave' ? '' : left === 0 ? ', no slot left' : `, ${left} left`}${dice ? `, rolls ${dice} damage` : ''}`}
                   className="flex min-h-11 min-w-0 flex-col items-center justify-center gap-1 rounded-lg border py-1 enabled:border-(--sheet-accent)/40 enabled:hover:bg-(--sheet-accent-bg) disabled:cursor-not-allowed disabled:border-dashed disabled:border-ink/25 disabled:bg-ink/[.04] @min-[34rem]:flex-row @min-[34rem]:gap-1.5 focus-visible:outline-2 focus-visible:outline-(--sheet-accent)">
-                  <LevelGem level={level} left={mode === 'leave' || left > 0} />
-                  {/* A level with no slot left: muted gem and words (colours, not opacity, so the contrast stays) and "no slot" where there is room. */}
-                  {mode !== 'leave' && <span className={cn(EX, 'text-[13px] whitespace-nowrap tabular-nums')}><b className={cn('font-semibold', blocked ? 'text-ink-muted' : 'text-ink')}>{left}</b></span>}
-                  {blocked && <span className="text-[11px] leading-none whitespace-nowrap text-ink-muted">no slot</span>}
+                  <LevelGem level={level} left={mode === 'leave' || left > 0} soft />
+                  {/* A level with no slot left: muted gem and count in colour (not opacity, so the contrast stays), and a dashed edge. The words "no slot" are in the label and the title, not drawn: they did not fit the nine narrow columns, and beside the gem at the wide ones they sat off its line. */}
+                  {mode !== 'leave' && <span className={cn(EX, 'text-[13px] whitespace-nowrap tabular-nums')}>
+                    <b className={cn('font-semibold', blocked ? 'text-ink-muted' : 'text-ink')}>{left}</b>
+                  </span>}
                 </button>
               );
             })}
@@ -199,8 +201,8 @@ function CastPicker({ spell, spellcasting, live, held, build, cantrip, onClose }
   );
 }
 
-/** A chip that only shows (the save DC, or a roll the sheet cannot make): the button chip's shape, without its hover. */
-const STATIC_CHIP = 'inline-flex min-h-8.5 items-center justify-center rounded-[9px] border border-ink/20 px-3 text-[13.5px] font-medium text-ink-secondary';
+/** What only shows (the save DC, or a roll the sheet cannot make): plain text in the chips' row, with no border, so it is not taken for a button. */
+const STATIC_CHIP = 'inline-flex min-h-8.5 items-center px-1 text-[13.5px] font-medium text-ink-secondary';
 
 /**
  * The dice a spell offers in its detail: the spell attack to roll, the save DC it sets (nothing to roll, so
@@ -219,7 +221,7 @@ function SpellChips({ spell, linked, attackBonus, saveDC, characterLevel, onRoll
       {linked?.attackType && (onRollAttack
         ? <button type="button" className={cn(SHEET_CHIP, chip)} aria-label={`Roll spell attack for ${spell.name}, ${bonus}`} onClick={() => void onRollAttack(`1d20${bonus}`, attackPurpose(spell.name))} {...sheetRoll}><span className={CAP}>Attack {bonus}</span></button>
         : <span className={STATIC_CHIP}><span className={CAP}>Attack {bonus}</span></span>)}
-      {linked?.saveAbility && saveDC !== undefined && <span className={STATIC_CHIP}><span className={CAP}>DC {saveDC} {linked.saveAbility.slice(0, 3).toUpperCase()}</span></span>}
+      {linked?.saveAbility && saveDC !== undefined && <span className={STATIC_CHIP}><span className={CAP}>Save DC {saveDC} {linked.saveAbility.slice(0, 3).toUpperCase()}</span></span>}
       {damage.map((part) => {
         const text = `Damage ${part.expression}${part.type ? ` ${part.type}` : ''}`;
         return onRollDamage
@@ -328,7 +330,7 @@ const SpellRow: React.FC<Row & RowContext> = ({ spell, linked, campaignId, live,
           {higher && <p className="text-ink-secondary">{higher}</p>}
           {spell.description && <p className="whitespace-pre-wrap">{spell.description}</p>}
           {linked && libraryChanged(spell, linked) && <LibraryChangedNotice name={spell.name} />}
-          {linked && <div className="-mx-3.5 -mb-3"><SpellDetails campaignId={campaignId ?? null} spell={linked} /></div>}
+          {linked && <div className="-mx-3.5 -mb-3"><SpellDetails campaignId={campaignId ?? null} spell={linked} withoutHigherLevelText={!!higher} /></div>}
           {!spell.description && !linked && <p className="text-ink-muted">No description.</p>}
           <PlaceSpellArea name={spell.name} spellId={spell.librarySpellId} resolved={linked} />
         </div>
@@ -380,11 +382,11 @@ function slotLevels(spellcasting: Spellcasting) {
 }
 
 /** A slot level's gem: its digit in a diamond, filled in the accent while a slot of it is left, an outline once none is. */
-function LevelGem({ level, left }: { level: number; left: boolean }) {
+function LevelGem({ level, left, soft = false }: { level: number; left: boolean; /** A level with none left, in the picker: a grey gem, so it carries the weight of the others' (and reads as switched off). */ soft?: boolean }) {
   return (
     <svg viewBox="0 0 14 16" aria-hidden="true" className="h-5.5 w-4.75 shrink-0">
       <path d="M7 .8 13.2 5.4 7 15.2.8 5.4Z" strokeWidth=".9" strokeLinejoin="round"
-        className={left ? `fill-(--sheet-accent) ${GEM_EDGE}` : 'fill-none stroke-ink/40'} />
+        className={left ? `fill-(--sheet-accent) ${GEM_EDGE}` : soft ? 'fill-ink/30 stroke-ink/50' : 'fill-none stroke-ink/40'} />
       <text x="7" y="8" textAnchor="middle" dominantBaseline="central" fontSize="7.5" fontWeight="700"
         className={left ? 'fill-(--sheet-on-fill)' : 'fill-ink-secondary'}>{level}</text>
     </svg>

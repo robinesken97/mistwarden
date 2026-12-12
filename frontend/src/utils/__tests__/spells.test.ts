@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { areaInWords, resolveSpellByName, spellAoE, spellRangeKind, withFallbackArea } from '../spells';
+import { areaInWords, resolveSpellByName, spellAoE, spellRangeKind, withFallbackArea, withoutHigherLevels } from '../spells';
 import type { SpellArea } from '@/types/spells';
 import type { AreaElement } from '@/constants/areaLimits';
 
@@ -73,5 +73,18 @@ describe('spellRangeKind', () => {
 
   it('gives a spell with no range no kind', () => {
     expect([null, undefined, '', '  '].map(spellRangeKind)).toEqual([null, null, null, null]);
+  });
+});
+
+describe('withoutHigherLevels', () => {
+  it('cuts the higher-level paragraph, bold or plain, of SRD 5.1 and 5.2', () => {
+    expect(withoutHigherLevels('It deals 8d6 fire damage.\n\n**At Higher Levels.** When you cast this spell using a slot of 4th level or higher, 1d6 more.')).toBe('It deals 8d6 fire damage.');
+    expect(withoutHigherLevels('A bolt.\n\nUsing a Higher-Level Spell Slot. The damage rises by 1d6.')).toBe('A bolt.');
+    expect(withoutHigherLevels('A mote of fire.\n\n_At Higher Levels._ The damage grows at 5th level.')).toBe('A mote of fire.');
+    expect(withoutHigherLevels('Cantrip text. Cantrip Upgrade. Grows at 5th level.')).toBe('Cantrip text.');
+  });
+  it('keeps a description that only says it in passing, or not at all', () => {
+    expect(withoutHigherLevels('It works at higher levels too, as it grows.')).toBe('It works at higher levels too, as it grows.');
+    expect(withoutHigherLevels('')).toBe('');
   });
 });

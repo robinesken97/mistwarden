@@ -120,6 +120,13 @@ describe('concentration', () => {
     expect(hint).toHaveTextContent('DC 15');
     await userEvent.click(screen.getByRole('button', { name: 'Roll CON save' }));
     expect(roll).toHaveBeenCalled();
+    // a save rolled at the table: Dismiss closes the hint without rolling
+    const dismiss = vi.fn();
+    const { unmount } = render(<FifthEditionCharacterView character={holding()} live={live({ concentrationCheck: check, rollConSave: roll, dismissConcentrationCheck: dismiss })} />);
+    await userEvent.click(screen.getAllByRole('button', { name: 'Dismiss' }).slice(-1)[0]);
+    expect(dismiss).toHaveBeenCalledTimes(1);
+    expect(roll).toHaveBeenCalledTimes(1);
+    unmount();
     const l = live({ concentrationCheck: { ...check, result: { total: 9, passed: false } }, rollConSave: roll });
     rerender(<FifthEditionCharacterView character={holding()} live={l} />);
     expect(screen.queryByRole('button', { name: 'Roll CON save' })).toBeNull();
@@ -261,14 +268,15 @@ describe('charges by hand', () => {
 });
 
 describe('cast picker with a spent level', () => {
-  it('reads as disabled: the count 0 and "no slot", a dashed edge, and cannot be chosen', async () => {
+  it('reads as disabled: the count 0, a dashed edge, a title and the label saying no slot, and cannot be chosen', async () => {
     const l = live();
     render(<FifthEditionCharacterView character={wizard({ spellcasting: { ability: 'intelligence', slots: { '3': { total: 3, expended: 3 }, '4': { total: 2, expended: 0 } }, spells: [{ name: 'Fly', level: 3, prepared: true, ritual: false, concentration: true }] } })} live={l} />);
     await spellsTab();
     await userEvent.click(screen.getByRole('button', { name: 'Cast Fly' }));
     const spent = screen.getByRole('button', { name: 'Cast at 3rd level, no slot left' });
     expect(spent).toBeDisabled();
-    expect(spent).toHaveTextContent('0no slot');
+    expect(spent).toHaveTextContent('0');
+    expect(spent).toHaveAttribute('title', 'No slot left');
     expect(spent.className).toContain('disabled:border-dashed');
     expect(spent.className).not.toMatch(/opacity/);
     expect(screen.getByRole('button', { name: 'Cast at 4th level, 2 left' })).toBeEnabled();

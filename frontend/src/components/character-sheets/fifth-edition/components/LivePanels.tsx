@@ -124,7 +124,7 @@ export function ConcentrationHint({ check, live, holding }: { check: Concentrati
       <span className="inline-grid grid-flow-col gap-2">
         {!result && live.rollConSave && <button type="button" className={cn(SHEET_CHIP, 'border-(--sheet-accent) bg-(--sheet-accent-bg) font-semibold')} onClick={live.rollConSave}><span className={CAP}>Roll CON save</span></button>}
         {result && !result.passed && holding && live.concentrationMode !== 'auto' && <button type="button" className={SHEET_CHIP} onClick={live.endConcentration}><span className={CAP}>End concentration</span></button>}
-        <button type="button" className={SHEET_CHIP} onClick={live.dismissConcentrationCheck}><span className={CAP}>Dismiss</span></button>
+        <button type="button" className={SHEET_CHIP} title="Close this without rolling: for a save rolled at the table" onClick={live.dismissConcentrationCheck}><span className={CAP}>Dismiss</span></button>
       </span>
     </div>
   );
