@@ -128,6 +128,11 @@ describe('two-weapon fighting on the sheet', () => {
     expect(section.getAllByRole('button', { name: /Damage 1d4\+3$/ })).toHaveLength(1);
   });
 
+  it('gets no Off-hand row while a shield is equipped (it takes a hand)', () => {
+    render(<FifthEditionCharacterView character={pair({ inventory: [{ name: 'Shortsword', equipped: true }, { name: 'Dagger', equipped: true }, { name: 'Shield', equipped: true }] })} />);
+    expect(within(actions()).queryByText(/Off-hand/)).not.toBeInTheDocument();
+  });
+
   it('is no Opportunity Attack', () => {
     render(<FifthEditionCharacterView character={pair()} />);
     expect(screen.getByText(/Opportunity Attack\./).closest('p')!.textContent).toContain('Shortsword, Dagger, when');

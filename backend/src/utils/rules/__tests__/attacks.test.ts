@@ -164,6 +164,13 @@ describe('deriveAttacks', () => {
       expect(derive(sheet([equipped('Shortsword'), { name: 'Dagger', equipped: false }])).map((r) => r.name)).toEqual(['Shortsword']);
     });
 
+    it('a shield in use takes a hand: no Off-hand row', () => {
+      expect(derive(sheet([...pair, equipped('Shield')])).map((r) => r.name)).toEqual(['Shortsword', 'Dagger']);
+      expect(derive(sheet([...pair, { name: 'Shield', equipped: false }])).map((r) => r.name)).toEqual(['Shortsword', 'Dagger', 'Dagger (Off-hand)']);
+      const library: Array<LibraryWeapon | null> = [null, null, { id: 'lib-s', kind: 'shield', subtype: null, damage: null, properties: [] }];
+      expect(derive(sheet([...pair, equipped('Buckler of the Watch')]), undefined, library).map((r) => r.name)).toEqual(['Shortsword', 'Dagger']);
+    });
+
     it('a stored row stands for the off-hand row by name or origin, and apart from the main row', () => {
       const named = sheet(pair, { attacks: [{ name: 'dagger (off-hand)', attackBonus: 1 }] });
       expect(derive(named).map((r) => r.name)).toEqual(['Shortsword', 'Dagger']);

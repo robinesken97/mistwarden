@@ -27,7 +27,7 @@ import {
   type BreakdownTerm,
   type RiderDamage,
 } from '../fifthEdition';
-import { statTerms, type SourcedModifier } from './evaluate';
+import { sheetTags, statTerms, type SourcedModifier } from './evaluate';
 import { abilityKeyModifier, formulaValue, isAbilityKey } from './formula';
 import { DICE_SIDES, type DamageType, type Formula } from './model';
 
@@ -379,7 +379,12 @@ export function deriveAttacks(sheet: unknown, mods: readonly SourcedModifier[], 
   const riders = ridersOf(mods, sheet);
   const out: DerivedAttack[] = [];
 
-  // The inventory marks no hand, so the first two equipped light melee weapons are taken for one in each hand.
+  // The inventory marks no hand, so the first two equipped light melee weapons are taken for one in each hand,
+  // and a shield in use (worn as the Armor Class reads it, or a library shield) takes one of them.
+  const shield = !sheetTags(sheet).noShield || list(data.inventory).some((raw, i) => {
+    const row = rec(raw);
+    return row.equipped && !(row.requiresAttunement && !row.attuned) && library?.[i]?.kind === 'shield';
+  });
   const twoWeapon = mods.some(({ modifier: m }) => m.kind === 'offhandAbility');
   let lightMelee = 0;
   list(data.inventory).forEach((raw, index) => {
@@ -412,7 +417,7 @@ export function deriveAttacks(sheet: unknown, mods: readonly SourcedModifier[], 
     });
     if (!storedFor(stored, name, origin)) out.push(build(of(name, origin), mods, sheet, riders));
     // The second light melee weapon also gives the bonus-action attack.
-    if (stats.ranged || !stats.properties.includes('light') || ++lightMelee !== 2) return;
+    if (shield || stats.ranged || !stats.properties.includes('light') || ++lightMelee !== 2) return;
     const offName = `${name} (${OFF_HAND})`;
     const offOrigin: AttackOrigin = { ...origin, feature: OFF_HAND };
     if (storedFor(stored, offName, offOrigin)) return;
