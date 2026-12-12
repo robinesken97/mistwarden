@@ -8,15 +8,33 @@
  * absent player from the sheet.
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { createPortal } from 'react-dom';
 import { api } from '@/services/api';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useCombatState } from '@/stores/gameStore';
 import type { Character } from '@/types';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
-import { useDeathSaves } from '@/components/character/useDeathSaves';
+import { useDeathSaves, useDeathSavesOnASheet } from '@/components/character/useDeathSaves';
+import FloatingLayer from '@/components/ui/FloatingLayer';
 import { DeathSaveHint } from '@/components/character-sheets/fifth-edition/components/LivePanels';
 import { sheetAccentVariables } from '@/components/character-sheets/fifth-edition/sheetStyle';
+
+// ── The open dock panel's slot (DesktopTable): on a phone or a tablet the prompt goes in the panel, under its header ──
+
+let panelSlot: HTMLElement | null = null;
+const slotListeners = new Set<() => void>();
+
+/** The ref of the slot in the dock panel, given only while the panel is open. */
+export function setDeathSaveNoticeSlot(element: HTMLElement | null) {
+  if (panelSlot === element) return;
+  panelSlot = element;
+  for (const listener of slotListeners) listener();
+}
+
+function usePanelSlot(): HTMLElement | null {
+  return useSyncExternalStore((listener) => { slotListeners.add(listener); return () => { slotListeners.delete(listener); }; }, () => panelSlot);
+}
 
 export function DeathSaveTurnNotice({ userId, mine }: { userId: string; /** Ids of this user's characters in the campaign. */ mine: ReadonlySet<string> }) {
   const { socket } = useWebSocket();
@@ -40,14 +58,30 @@ export function DeathSaveTurnNotice({ userId, mine }: { userId: string; /** Ids 
   const shown = character && character.id === characterId && character.userId === userId && character.gameSystem === 'FIFTH_EDITION' ? character : null;
   const data = shown?.data as FifthEditionCharacterData | undefined;
   const deathSaves = useDeathSaves({ socket, characterId: shown?.id ?? '', data, mayRoll: !!shown });
-  if (!shown || !(deathSaves.due || deathSaves.pending)) return null;
+  // A sheet of the character open at the table says it in its own notice bar.
+  const onASheet = useDeathSavesOnASheet(shown?.id);
+  const slot = usePanelSlot();
+  if (!shown || onASheet || !(deathSaves.due || deathSaves.pending)) return null;
+  // An open panel on a phone or a tablet covers the screen: the prompt goes in it, above its content, so it hides nothing.
+  if (slot) {
+    return createPortal(
+      <div data-death-save-notice className="px-3 pt-3" style={sheetAccentVariables(data?.themeColor)}>
+        <DeathSaveHint name={shown.name} deathSave={deathSaves} />
+      </div>,
+      slot,
+    );
+  }
+  // On the body, as the compact layout's panels are (compact/BottomSheet.tsx): mounted after an open panel, so it is in front of it;
+  // a dialog opened later is in front of it.
   return (
+    <FloatingLayer>
     // Compact: under the header, clear of the bottom bar. Wide: at the foot of the map, clear of the panel, its chat field and the toasts at the top right.
-    <div data-death-save-notice className="pointer-events-none fixed inset-x-0 top-[calc(3.5rem+env(safe-area-inset-top))] z-40 flex justify-center px-3 min-[1024px]:top-auto min-[1024px]:bottom-[max(1rem,env(safe-area-inset-bottom))] min-[1024px]:justify-end min-[1024px]:pr-[4.75rem]"
+    <div data-death-save-notice className="pointer-events-none fixed inset-x-0 top-[calc(3.5rem+env(safe-area-inset-top))] z-50 flex justify-center px-3 min-[1024px]:top-auto min-[1024px]:bottom-[max(1rem,env(safe-area-inset-bottom))] min-[1024px]:justify-end min-[1024px]:pr-[4.75rem]"
       style={sheetAccentVariables(data?.themeColor)}>
       <div className="pointer-events-auto w-full max-w-[48rem] min-[1024px]:max-w-[min(48rem,calc(100vw-36rem))]">
         <DeathSaveHint name={shown.name} deathSave={deathSaves} />
       </div>
     </div>
+    </FloatingLayer>
   );
 }

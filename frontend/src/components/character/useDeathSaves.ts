@@ -15,7 +15,7 @@
  *   change made, by `acceptLocal`.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import type socketClient from '@/services/socket';
 import { useCombatState } from '@/stores/gameStore';
 import type { CharacterHpUpdatedBroadcast, DeathSaveResultEvent } from '@/types';
@@ -101,4 +101,32 @@ export function useDeathSaves({ socket, characterId, data, mayRoll }: {
     dismiss: () => setPending(null),
     proposeLocal,
   };
+}
+
+// ── Sheets open on a character: the table's notice gives way to the sheet's own ──
+
+const openSheets = new Map<string, number>();
+const sheetListeners = new Set<() => void>();
+const sheetsChanged = () => { for (const listener of sheetListeners) listener(); };
+
+/** A sheet at the table that shows this character's death saves itself, while mounted. */
+export function useSheetShowsDeathSaves(characterId: string, shows: boolean) {
+  useEffect(() => {
+    if (!shows) return;
+    openSheets.set(characterId, (openSheets.get(characterId) ?? 0) + 1);
+    sheetsChanged();
+    return () => {
+      const left = (openSheets.get(characterId) ?? 1) - 1;
+      if (left > 0) openSheets.set(characterId, left); else openSheets.delete(characterId);
+      sheetsChanged();
+    };
+  }, [characterId, shows]);
+}
+
+/** Whether a sheet of this character shows its death saves now. */
+export function useDeathSavesOnASheet(characterId: string | null | undefined): boolean {
+  return useSyncExternalStore(
+    (listener) => { sheetListeners.add(listener); return () => { sheetListeners.delete(listener); }; },
+    () => !!characterId && openSheets.has(characterId),
+  );
 }

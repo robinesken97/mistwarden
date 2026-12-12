@@ -305,6 +305,38 @@ describe('deathSave.prompt', () => {
     expect(deathSaveRolledNow(campaignId)).toBe(false);
   });
 
+  it('applies one save a turn: a second request (another tab, the sheet and the table) is refused and logs no roll', async () => {
+    setState(campaignId, { active: true, round: 2, currentTokenId: 'seen', combatants: [entry('goblin'), entry('seen')] });
+    const [owner, tab] = [await connect('owner'), await connect('owner')];
+    const refused = Promise.race([waitForEvent<{ message: string }>(owner, 'error'), waitForEvent<{ message: string }>(tab, 'error')]);
+    owner.emit('deathSave.roll', { characterId, result: 5 });
+    tab.emit('deathSave.roll', { characterId, result: 5 });
+    expect((await refused).message).toBe('The death save for this turn is already made');
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect((await stored()).deathSaves).toEqual({ successes: 0, failures: 1 });
+    const again = waitForEvent<{ message: string }>(owner, 'error');
+    owner.emit('deathSave.roll', { characterId });
+    expect((await again).message).toBe('The death save for this turn is already made');
+  });
+
+  it('tells no player of a save made on a hidden combatant\'s turn: neither the turn nor the mark', async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([token('seen', false), { ...token('goblin'), characterId: null, controlledBy: null, type: 'npc' }]) } });
+    try {
+      setState(campaignId, { active: true, round: 2, currentTokenId: 'seen', combatants: [entry('goblin'), entry('seen')] });
+      const [gm, other] = [await connect('gm'), await connect('other')];
+      const toGm = waitForEvent<{ deathSaveRolled?: boolean }>(gm, 'initiative.state');
+      const toOther = waitForEvent<{ deathSaveRolled?: boolean; currentTokenId: string | null; combatants: Array<{ tokenId: string }> }>(other, 'initiative.state');
+      gm.emit('deathSave.roll', { characterId, result: 12 });
+      expect((await toGm).deathSaveRolled).toBe(true);
+      const seen = await toOther;
+      expect(seen.deathSaveRolled).toBeUndefined();
+      expect(seen.currentTokenId).toBeNull();
+      expect(seen.combatants.map((c) => c.tokenId)).toEqual(['goblin']);
+    } finally {
+      await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([token('seen'), { ...token('goblin'), characterId: null, controlledBy: null, type: 'npc' }]) } });
+    }
+  });
+
   it('is sent to nobody for a hidden token', async () => {
     await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([token('seen', false), { ...token('goblin'), characterId: null, controlledBy: null, type: 'npc' }]) } });
     try {

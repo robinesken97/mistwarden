@@ -32,7 +32,7 @@ import {
 } from '../../utils/rules/hitPoints';
 import { CharacterTemporaryHpSchema, TEMPORARY_HP_PAYLOAD_REFUSAL } from '../../validators/characters';
 import { resendInitiativeState } from '../../services/initiative';
-import { markDeathSaveRolled } from '../initiativeState';
+import { markDeathSaveRolled, unmarkDeathSaveRolled } from '../initiativeState';
 import { rollForMember } from '../../services/dice';
 
 /** The largest change of hit points one event may make, either way. */
@@ -545,6 +545,13 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         return;
       }
 
+      // One save a turn: the turn is claimed before the roll, with no wait between the check and the claim, so a second
+      // request (the sheet's prompt and the table's, two tabs) is refused and logs no roll. Off its turn, a save is not counted.
+      const turn = markDeathSaveRolled(socket.campaignId, characterId);
+      if (turn === 'already') {
+        socket.emit('error', { message: 'The death save for this turn is already made' });
+        return;
+      }
       let d20: number;
       if (typeof byHand === 'number') {
         d20 = byHand;
@@ -553,6 +560,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
           expression: '1d20', characterName: character.name, purpose: 'Death Saving Throw', kind: 'save', label: 'Death Save',
         }, socket);
         if (!rolled.ok) {
+          if (turn === 'marked') unmarkDeathSaveRolled(socket.campaignId);
           socket.emit('error', { message: rolled.error });
           return;
         }
@@ -561,7 +569,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
 
       const byHandRoll = typeof byHand === 'number';
       // Made this turn, in every mode: the prompt is not offered again until the turn moves.
-      if (markDeathSaveRolled(socket.campaignId, characterId)) await resendInitiativeState(io, socket.campaignId);
+      if (turn === 'marked') await resendInitiativeState(io, socket.campaignId);
       const mode = await campaignDeathSavesMode(socket.campaignId);
       if (mode !== 'auto') {
         // Manual: the roll is logged and the counters stay the player's to

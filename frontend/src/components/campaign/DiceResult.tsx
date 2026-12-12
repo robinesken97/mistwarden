@@ -4,7 +4,7 @@ import { StatusPill } from '@/components/ui';
 import { useCompactLayout } from '@/contexts/LayoutContext';
 import type { DiceRollDetail, DiceRolledEvent } from '@/types';
 import { cn } from '@/utils/cn';
-import { rollKindLabel, rollMode, displayExpression, critText, KIND_WORD, type RollKind } from '@/utils/rollKinds';
+import { rollKindLabel, rollMode, displayExpression, critText, splitReason, KIND_WORD, type RollKind } from '@/utils/rollKinds';
 
 // Whole class names, so Tailwind finds them. Initiative, hit die and custom keep the neutral edge.
 export const KIND_INK: Partial<Record<RollKind, { edge: string; text: string }>> = {
@@ -148,6 +148,7 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
    */
   if (dense) {
     const { kind, label } = rollKindLabel(roll);
+    const what = splitReason(label, roll.purpose);
     const mode = rollMode(breakdown);
     const crit = critText(kind, breakdown);
     const ink = kind ? KIND_INK[kind] : null;
@@ -170,7 +171,7 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
       >
         <div className="flex min-w-0 flex-1 flex-col">
           {/* Line 1: who; the Secret pill in the 20-px line box (align-top). */}
-          <div data-dice-line="name" className="text-base leading-5 font-semibold text-ink [overflow-wrap:anywhere]">
+          <div data-dice-line="name" className="text-base leading-5 font-semibold text-brand-ink [overflow-wrap:anywhere]">
             {subject}
             {hiddenMark}
             {secret && (
@@ -189,7 +190,8 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
           {/* Line 2: kind word, label and mode, one run of text. */}
           <div data-dice-line="what" className="mt-u4 text-sm leading-5 text-ink [overflow-wrap:anywhere]">
             <span className={cn('text-xs font-bold uppercase tracking-[.05em]', ink ? ink.text : 'text-ink-muted')}>{kind ? KIND_WORD[kind] : 'Roll'}</span>
-            {label && <> <span className="font-medium">{label}</span></>}
+            {/* Who in the accent, what in bold ink, the rules' reason muted (log lines, ui-design-rules). */}
+            {label && <> <span className="font-bold">{what.what}</span>{what.reason && <span className="text-ink-muted">{` · ${what.reason}`}</span>}</>}
             {mode && (
               <>
                 {' '}

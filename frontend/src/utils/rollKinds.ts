@@ -31,6 +31,15 @@ const SUFFIXES: Array<[RegExp, RollKind]> = [
   [/^(.+?)\s+Initiative()$/, 'initiative'],
 ];
 
+/**
+ * A label in its parts: what was rolled, and the rules' reason the label keeps after " · " ("Quarterstaff · Poisoned"),
+ * for a log to show the reason muted. The reason is taken only where the purpose names it.
+ */
+export function splitReason(label: string, purpose?: string | null): { what: string; reason?: string } {
+  const reason = reasonOf((purpose ?? '').trim());
+  return reason && label.endsWith(` · ${reason}`) ? { what: label.slice(0, -(reason.length + 3)), reason } : { what: label };
+}
+
 /** The kind and label a roll shows: its own, else read off its purpose. */
 export function rollKindLabel(roll: { kind?: string | null; label?: string | null; purpose?: string | null }): { kind: RollKind | null; label: string } {
   const purpose = (roll.purpose ?? '').trim();

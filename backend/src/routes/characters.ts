@@ -27,6 +27,7 @@ import {
   characterForReader, clearGmNotes, hasGmNotes, isGmOf, sheetKeepingGmNotes, sheetWithoutGmNotes,
 } from '../utils/gmNotes';
 import { resendInitiative } from '../websocket/handlers/initiative';
+import { markDeathSaveRolled } from '../websocket/initiativeState';
 import logger from '../utils/logger';
 import { cutText } from '../utils/cutText';
 import { readTokens, toJson, readJsonObject, sheetPortrait } from '../utils/prisma-json';
@@ -1081,6 +1082,14 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
         // The sheet is saved, as the token sync above.
         logger.error('Failed to sync token conditions after character update', { err: error });
       }
+    }
+
+    // A death save counted by hand on the pips, on the character's own turn, is that turn's save: the prompt goes.
+    if (data !== undefined && updatedCharacter.campaignId && updatedCharacter.gameSystem === 'FIFTH_EDITION') {
+      const counts = (sheet: unknown) => (sheet as { deathSaves?: DeathSaves } | null)?.deathSaves;
+      const [was, now] = [counts(character.data), counts(updatedCharacter.data)];
+      const added = (now?.successes ?? 0) > (was?.successes ?? 0) || (now?.failures ?? 0) > (was?.failures ?? 0);
+      if (added && markDeathSaveRolled(updatedCharacter.campaignId, updatedCharacter.id) === 'marked') campaignsWithChangedTokens.add(updatedCharacter.campaignId);
     }
 
     // A combatant bound to this character shows the token's picture, which

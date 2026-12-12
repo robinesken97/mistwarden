@@ -36,7 +36,7 @@ import {
 import type { CastRequest, ConcentrationCheck, PendingHeal, SheetLive } from '../character-sheets/fifth-edition/sheetLive';
 import type socketClient from '@/services/socket';
 import { changeHitPointsWithDeathSaves } from '@/utils/sheetMechanics';
-import { useDeathSaves } from './useDeathSaves';
+import { useDeathSaves, useSheetShowsDeathSaves } from './useDeathSaves';
 import { useTokenConditions } from '@/stores/gameStore';
 
 export interface SheetActionsOptions {
@@ -144,6 +144,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   const nextXp = nextLevelXp(sheetNow.level);
   // Death saves at the table: the turn's prompt worked out from the order, and the outcomes the server says back.
   const deathSaves = useDeathSaves({ socket, characterId: character.id, data: sheetNow, mayRoll: canEdit });
+  useSheetShowsDeathSaves(character.id, !!socket && canEdit);
 
   // Hit points that fall while concentrating, whoever dealt the damage (this sheet's panel, the GM's roster, a second tab): the hint
   // is worked out from the change, as the damage dealt (temporary hit points included). A lowered maximum is no damage.

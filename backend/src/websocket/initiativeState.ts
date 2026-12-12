@@ -125,15 +125,29 @@ export function setState(campaignId: string, state: CombatState): void {
 const deathSaveTurns = new Map<string, string>();
 const turnKey = (state: CombatState) => `${state.round}/${state.currentTokenId}`;
 
-export function markDeathSaveRolled(campaignId: string, characterId: string): boolean {
+/**
+ * Marks the death save of the acting combatant's character as made this
+ * turn: 'marked'; 'already' where it was made this turn (a second tab, the
+ * sheet's prompt and the table's); 'notTurn' where it is not that
+ * character's turn. Synchronous, so of two requests only one is 'marked'.
+ */
+export function markDeathSaveRolled(campaignId: string, characterId: string): 'marked' | 'already' | 'notTurn' {
   const state = campaignStates.get(campaignId);
-  if (!state?.active || deathSaveRolledNow(campaignId)) return false;
+  if (!state?.active) return 'notTurn';
   const acting = state.combatants.find((c) => c.tokenId === state.currentTokenId);
-  if (acting?.characterId !== characterId) return false;
+  if (acting?.characterId !== characterId) return 'notTurn';
+  if (deathSaveRolledNow(campaignId)) return 'already';
   deathSaveTurns.set(campaignId, turnKey(state));
   bump(campaignId);
   scheduleWrite(campaignId);
-  return true;
+  return 'marked';
+}
+
+/** Undoes a mark whose roll was refused, so the turn's save can still be made. */
+export function unmarkDeathSaveRolled(campaignId: string): void {
+  if (!deathSaveTurns.delete(campaignId)) return;
+  bump(campaignId);
+  scheduleWrite(campaignId);
 }
 
 /** Whether the acting combatant's death save is made in the turn now. */

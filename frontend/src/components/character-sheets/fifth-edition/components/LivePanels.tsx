@@ -196,13 +196,12 @@ export function DeathSaveHint({ name, deathSave }: { name: string; deathSave: De
           {due && pending && ' '}
           {pending && <span data-death-save-outcome className={due ? 'text-ink-secondary' : undefined}>{pending.text}</span>}
         </p>
-        {/* Equal heights throughout (h-9), so boxes share their edges and the words their cap line; one row of columns when wide. */}
-        <div className="grid grid-cols-2 gap-2 @min-[40rem]:grid-flow-col @min-[40rem]:grid-cols-none">
+        <div className="grid grid-cols-2 gap-2 @min-[40rem]:flex @min-[40rem]:items-center">
           {due && deathSave.roll && <button type="button" className={cn(chip, main, 'col-span-2')} onClick={deathSave.roll}><span className={CAP}>Roll death save</span></button>}
           {due && deathSave.rollByHand && (
-            <form className="col-span-2 grid grid-cols-[4.5rem_1fr] gap-2 @min-[40rem]:grid-cols-[4.5rem_auto]" onSubmit={(event) => { event.preventDefault(); if (valid) { deathSave.rollByHand!(d20); setByHand(''); } }}>
+            <form className="col-span-2 grid grid-cols-[4.5rem_1fr] gap-2 @min-[40rem]:flex" onSubmit={(event) => { event.preventDefault(); if (valid) { deathSave.rollByHand!(d20); setByHand(''); } }}>
               <input inputMode="numeric" autoComplete="off" maxLength={2} value={byHand} onChange={(event) => setByHand(event.target.value)}
-                aria-label="d20 rolled by hand" placeholder="d20" className={cn(SHEET_FIELD, 'w-full text-center')} />
+                aria-label="d20 rolled by hand" placeholder="d20" className={cn(SHEET_FIELD, 'w-full text-center @min-[40rem]:w-[4.5rem]')} />
               <button type="submit" className={chip} disabled={!valid}><span className={CAP}>I rolled it</span></button>
             </form>
           )}

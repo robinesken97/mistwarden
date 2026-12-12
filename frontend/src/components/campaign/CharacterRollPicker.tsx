@@ -18,6 +18,7 @@ import { Dices, X, ChevronDown } from 'lucide-react';
 import { api } from '@/services/api';
 import type { Character } from '@/types';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
+import { conditionsOnRollsMode } from '@/utils/rules/fifthEdition';
 import { useTokenConditions } from '@/stores/gameStore';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import {
@@ -90,7 +91,7 @@ interface CharacterRollPickerProps {
 interface SectionProps {
   title: string;
   rolls: RollOption[];
-  mode: RollMode;
+  mode: RollMode | 'rules';
   onRoll: (option: RollOption) => void;
   /** Rows a finger can press, in the compact layout's sheet. */
   compact?: boolean;
@@ -99,6 +100,9 @@ interface SectionProps {
 /** A roll's row; in the compact layout's sheet, 44 px tall or more. */
 const ROLL_ROW = 'w-full flex items-center gap-2 px-3 py-1.5 text-sm text-stone-gray hover:bg-moss-green/10 transition-colors text-left';
 const rollRow = (compact: boolean) => `${ROLL_ROW}${compact ? ' min-h-11' : ''}`;
+
+/** The choice that rolls in the mode the character's conditions give. */
+const RULES_LABEL = 'As the rules say';
 
 const Section: React.FC<SectionProps> = ({ title, rolls, mode: _mode, onRoll, compact = false }) => {
   if (rolls.length === 0) return null;
@@ -145,7 +149,8 @@ export default function CharacterRollPicker({
   const [rolls, setRolls] = useState<CharacterRolls | null>(null);
   const [loading, setLoading] = useState(!initialCharacter);
   const [error, setError] = useState<string | null>(null);
-  const [mode, setMode] = useState<RollMode>('normal');
+  // 'rules': the mode the character's conditions give (conditionsOnRolls on auto); a mode picked is rolled as picked.
+  const [mode, setMode] = useState<RollMode | 'rules'>('rules');
   const [modeOpen, setModeOpen] = useState(false);
 
   // Fetch character if not provided
@@ -211,11 +216,14 @@ export default function CharacterRollPicker({
   // The character's conditions, its tokens' too, and the campaign's rules on them (rollModes.ts).
   const campaign = useOptionalCampaign()?.campaign;
   const tokenConditions = useTokenConditions(character?.id);
+  const rulesChoice = character?.gameSystem === 'FIFTH_EDITION' && conditionsOnRollsMode(campaign?.automation) === 'auto';
+  const chosen = mode === 'rules' && !rulesChoice ? 'normal' : mode;
   const handleRollOption = (opt: RollOption) => {
     const sheet = character?.data as FifthEditionCharacterData | undefined;
     const ruled = rollConditionsOf(opt, sheet && { ...sheet, conditions: [...(sheet.conditions ?? []), ...tokenConditions] }, campaign);
+    // Suggest and manual read the conditions themselves (a note, or nothing); on auto only "As the rules say" applies them.
     const { expression, purpose } = opt.supportsAdvantage
-      ? applyRollMode(opt.expression, opt.purpose, mode, character?.gameSystem ?? null, ruled)
+      ? applyRollMode(opt.expression, opt.purpose, chosen === 'rules' ? 'normal' : chosen, character?.gameSystem ?? null, chosen === 'rules' || !rulesChoice ? ruled : undefined)
       : opt;
 
     const made = onRoll(expression, purpose, publicName ?? character?.name);
@@ -261,22 +269,22 @@ export default function CharacterRollPicker({
               onClick={() => setModeOpen((o) => !o)}
               className={`w-full flex items-center justify-between px-2 py-1.5 rounded-sm border border-moss-green/30 bg-paper/60 text-sm text-ink-secondary hover:bg-paper/80 transition-colors${compact ? ' min-h-11' : ''}`}
             >
-              <span className={mode !== 'normal' ? 'text-warning-ink font-medium' : ''}>
-                {modeLabels[mode]}
+              <span className={chosen !== 'normal' && chosen !== 'rules' ? 'text-warning-ink font-medium' : ''}>
+                {chosen === 'rules' ? RULES_LABEL : modeLabels[chosen]}
               </span>
               <ChevronDown className="w-3.5 h-3.5 text-warm-gray" />
             </button>
             {modeOpen && (
               <div className="absolute left-0 right-0 mt-1 bg-paper border border-ink-muted/20 rounded-lg shadow-lg z-10">
-                {ROLL_MODES.map((m) => (
+                {(rulesChoice ? (['rules', ...ROLL_MODES] as const) : ROLL_MODES).map((m) => (
                   <button
                     key={m}
                     onClick={() => { setMode(m); setModeOpen(false); }}
                     className={`w-full text-left px-3 py-2 text-sm hover:bg-moss-green/10 transition-colors first:rounded-t-lg last:rounded-b-lg${compact ? ' min-h-11' : ''} ${
-                      mode === m ? 'font-semibold text-brand-ink' : 'text-stone-gray'
+                      chosen === m ? 'font-semibold text-brand-ink' : 'text-stone-gray'
                     }`}
                   >
-                    {modeLabels[m]}
+                    {m === 'rules' ? RULES_LABEL : modeLabels[m]}
                   </button>
                 ))}
               </div>

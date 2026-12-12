@@ -433,11 +433,13 @@ export async function rollInitiative(
     // must not read that sheet.
     const character = await prisma.character.findFirst({
       where: { id: token.characterId, campaignId: actor.campaignId },
-      select: { gameSystem: true, data: true },
+      select: { gameSystem: true, data: true, campaign: { select: { automation: true, rules: true } } },
     });
     if (character) {
-      // A sheet still in an older shape is read converted, nothing written.
-      resolution = resolveCharacterInitiative(character.gameSystem, sheetAsRead(character.gameSystem, character.data));
+      // A sheet still in an older shape is read converted, nothing written. Its conditions and the token's count as on the sheet's own roll.
+      resolution = resolveCharacterInitiative(character.gameSystem, sheetAsRead(character.gameSystem, character.data), {
+        automation: character.campaign?.automation, rules: character.campaign?.rules, tokenConditions: Array.isArray(token.conditions) ? token.conditions : [],
+      });
     }
   }
   if (!resolution && token.statBlock) {

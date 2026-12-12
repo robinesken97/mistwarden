@@ -14,6 +14,7 @@ import { prisma, createTestUser, createTestCampaign, cleanupCampaigns, cleanupUs
 import { getBlankCharacterTemplate } from '../../validators/game-systems';
 import { GameSystem } from '../../game-systems';
 import { toJson } from '../../utils/prisma-json';
+import { clearState, deathSaveRolledNow, setState } from '../../websocket/initiativeState';
 
 jest.setTimeout(30000);
 
@@ -71,6 +72,21 @@ it('leaves them in suggest and manual mode', async () => {
     expect(await saves()).toEqual({ successes: 2, failures: 2 });
   }
   await prisma.campaign.update({ where: { id: campaignId }, data: { automation: {} } });
+});
+
+it('marks the turn\'s death save as made when a pip is added on the character\'s own turn, and not off it', async () => {
+  const entry = (tokenId: string, id: string | null) => ({ tokenId, mapId: 'm', name: tokenId, imageUrl: '', initiative: 10, hp: null, type: 'player' as const, disposition: null, characterId: id });
+  try {
+    await prisma.character.update({ where: { id: characterId }, data: { data: toJson(sheet(0, { successes: 0, failures: 0 })) } });
+    setState(campaignId, { active: true, round: 1, currentTokenId: 'g', combatants: [entry('g', null), entry('l', characterId)] });
+    expect((await put(sheet(0, { successes: 0, failures: 1 }))).status).toBe(200);
+    expect(deathSaveRolledNow(campaignId)).toBe(false);
+    setState(campaignId, { active: true, round: 1, currentTokenId: 'l', combatants: [entry('g', null), entry('l', characterId)] });
+    expect((await put(sheet(0, { successes: 1, failures: 1 }))).status).toBe(200);
+    expect(deathSaveRolledNow(campaignId)).toBe(true);
+  } finally {
+    clearState(campaignId);
+  }
 });
 
 describe('attunement on a save', () => {

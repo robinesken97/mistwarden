@@ -377,3 +377,19 @@ describe('NPC stat blocks', () => {
       .toMatchObject({ expression: '1d20+2' });
   });
 });
+
+describe('5E initiative with the table\'s rules (the tracker\'s roll)', () => {
+  const at = (extra: Record<string, unknown>) => ({ ...fifthEdition(14), ...extra });
+  const table = (more: Record<string, unknown> = {}) => ({ automation: {}, rules: {}, ...more });
+
+  it('takes the mode the rules give, from the sheet\'s conditions and the token\'s', () => {
+    expect(resolveCharacterInitiative('FIFTH_EDITION', at({ conditions: ['poisoned'] }), table())).toMatchObject({ expression: '2d20kl1+2' });
+    expect(resolveCharacterInitiative('FIFTH_EDITION', at({}), table({ tokenConditions: ['Poisoned'] }))).toMatchObject({ expression: '2d20kl1+2' });
+    expect(resolveCharacterInitiative('FIFTH_EDITION', at({ initiativeAdvantage: true, conditions: ['poisoned'] }), table())).toMatchObject({ expression: '1d20+2' });
+    expect(resolveCharacterInitiative('FIFTH_EDITION', at({ exhaustionLevel: 2 }), table({ rules: { exhaustion: '2024-stacking' } }))).toMatchObject({ expression: '1d20-2' });
+  });
+
+  it('leaves conditions out when conditionsOnRolls is not auto', () => {
+    expect(resolveCharacterInitiative('FIFTH_EDITION', at({ conditions: ['poisoned'] }), table({ automation: { conditionsOnRolls: 'manual' } }))).toMatchObject({ expression: '1d20+2' });
+  });
+});
