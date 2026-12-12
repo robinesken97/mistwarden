@@ -15,6 +15,7 @@
 import { useId } from 'react';
 import { ChevronLeft } from 'lucide-react';
 import CheckChip from '@/components/ui/CheckChip';
+import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
 import { cn } from '@/utils/cn';
 
 /** The page's side padding: a 1360 px column from 1360 px up. */
@@ -35,7 +36,7 @@ export const EX = '[text-box:trim-both_ex_alphabetic]';
 // The last block ends P above the card's bottom edge. Hairlines have the same space above and below. ui-check SPACING reads all of it.
 export const CARD = 'rounded-[14px] border border-ink/10 bg-surface p-4 md:p-5';
 export const HEAD = 'flex h-11 min-h-11 items-center justify-between gap-3';
-const CARD_TITLE = 'flex items-center gap-2.5 font-body text-[19px] font-semibold text-ink';
+const CARD_TITLE = 'flex items-center gap-2.5';
 export const CARD_SUB = 'text-sm text-ink-muted';
 export const SUB_LINE = 'text-[13px] text-ink-muted';
 const BODY = { control: '', list: 'mt-0.5 -mb-2.5' } as const;
@@ -142,7 +143,7 @@ export function SettingsCard({ title, note, noteId, action, tone = 'default', bo
   return (
     <section data-card="" className={cn(CARD, 'flex flex-col', tone === 'danger' && 'border-danger/45', className)} aria-labelledby={titleId}>
       <div className={HEAD}>
-        <h2 id={titleId} className={cn(CARD_TITLE, tone === 'danger' && 'text-danger-ink')}><span className={EX}>{title}</span></h2>
+        <h2 id={titleId} className={cn(CARD_TITLE, tone === 'danger' ? CARD_TITLE_CLASS.replace('text-brand-ink', 'text-danger-ink') : CARD_TITLE_CLASS)}><span className={EX}>{title}</span></h2>
         {action}
       </div>
       {note && <p id={noteId} className={cn(CARD_SUB, 'mt-1.5')}>{note}</p>}
