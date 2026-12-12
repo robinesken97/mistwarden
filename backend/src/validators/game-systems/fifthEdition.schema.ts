@@ -234,6 +234,13 @@ const attackSchema = z.object({
   properties: z.array(z.string().max(FIFTH_EDITION_WEAPON_PROPERTY_LENGTH_MAX)).max(FIFTH_EDITION_WEAPON_PROPERTIES_MAX).optional(),
   notes: longText.optional(),
   additionalDamage: z.array(additionalDamageSchema).max(FIFTH_EDITION_ATTACK_DAMAGE_ROLLS_MAX).optional(),
+  // A row made manual from a worked-out attack (utils/rules/effects/attacks.ts): where it came from, so that one is not shown twice.
+  derivedFrom: z.object({
+    inventoryIndex: z.number().int().min(0).max(10000).optional(),
+    libraryItemId: z.string().max(100).optional(),
+    feature: shortText.max(100).optional(),
+  }).strict().optional(),
+  mode: z.literal('manual').optional(),
 });
 
 /**
