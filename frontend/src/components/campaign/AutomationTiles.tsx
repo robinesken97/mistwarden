@@ -30,9 +30,9 @@ export function AutomationPresetControl({ values, onPick }: { values: Automation
         onChange={(p) => { if (p !== 'custom') onPick(AUTOMATION_PRESETS[p]); }}
         options={AUTOMATION_PRESET_OPTIONS}
         disabledValues={preset === 'custom' ? [] : ['custom']}
-        className={cn('mt-2', TILE_SEG)}
+        className={cn('mt-1.5', TILE_SEG)}
       />
-      <p className={cn(SUB_LINE, 'mt-2')}>{AUTOMATION_PRESET_NOTES[preset]}</p>
+      <p className={cn(SUB_LINE, 'mt-1.5')}>{AUTOMATION_PRESET_NOTES[preset]}</p>
     </div>
   );
 }
@@ -45,13 +45,13 @@ export function AutomationRuleTile({ ruleKey, label, note, values, onChange }: {
   return (
     <div className="relative flex flex-col rounded-xl border border-ink/10 p-3">
       <span className={cn('min-h-5 text-[15px] font-semibold text-ink', coming && 'pr-20')}>{label}</span>
-      {coming && <span className="absolute right-2.5 top-2.5 inline-flex h-5 items-center rounded-full border border-warning/50 px-2 text-[11px] font-semibold uppercase tracking-[0.06em] text-warning-ink">Coming</span>}
+      {coming && <span className="absolute right-3 top-3 inline-flex h-5 items-center rounded-full border border-warning/50 px-2 text-[11px] font-semibold uppercase tracking-[0.06em] text-warning-ink">Coming</span>}
       <p className={cn(SUB_LINE, 'mt-1.5 flex-1')}>{note}</p>
       {ruleKey === 'dice' ? (
-        <ChoiceSegments label={label} hideLabel value={values.dice} options={DICE_OPTIONS} className={cn('mt-2.5', TILE_SEG)} onChange={(dice) => onChange({ ...values, dice })} />
+        <ChoiceSegments label={label} hideLabel value={values.dice} options={DICE_OPTIONS} className={cn('mt-3', TILE_SEG)} onChange={(dice) => onChange({ ...values, dice })} />
       ) : (
         // The whole map each time: the server stores what it is sent.
-        <ChoiceSegments label={label} hideLabel value={values[ruleKey]} options={AUTOMATION_MODES} className={cn('mt-2.5', TILE_SEG)} onChange={(mode) => onChange({ ...values, [ruleKey]: mode })} />
+        <ChoiceSegments label={label} hideLabel value={values[ruleKey]} options={AUTOMATION_MODES} className={cn('mt-3', TILE_SEG)} onChange={(mode) => onChange({ ...values, [ruleKey]: mode })} />
       )}
     </div>
   );
@@ -64,7 +64,7 @@ export function AutomationGroups({ values, onChange }: { values: AutomationValue
       {AUTOMATION_GROUPS.map(({ title, rules }) => (
         <div key={title} role="group" aria-label={title}>
           <h3 className="mb-2 mt-5 flex h-4 items-center text-xs font-semibold uppercase tracking-[0.1em] text-brand-ink">{title}</h3>
-          <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
             {rules.map(({ key, label, note }) => <AutomationRuleTile key={key} ruleKey={key} label={label} note={note} values={values} onChange={onChange} />)}
           </div>
         </div>

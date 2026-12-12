@@ -25,7 +25,7 @@ import type { AccessRevoked, AssignableCampaignRole, CampaignMembership, Campaig
 import Button from '@/components/ui/Button';
 import IconButton from '@/components/ui/IconButton';
 import { Input, Select, Textarea } from '@/components/ui/Input';
-import { CAP, EX, FIELD, OnOff, ROW, SettingsCard, SettingsPage, SettingsRow, SUB_LINE } from '@/components/ui/SettingsBlocks';
+import { CAP, EX, FIELD, OnOff, ROW, SettingsCard, SettingsField, SettingsPage, SettingsRow, SettingsSplitRow, SUB_LINE } from '@/components/ui/SettingsBlocks';
 import { apiErrorMessage } from '@/utils/errors';
 import { formatRelativeTime } from '@/utils/format';
 import { CAMPAIGN_ROLE_LABEL, isCampaignOwner } from '@/utils/campaignRoles';
@@ -55,8 +55,6 @@ const ROLE_CHOICES = [CampaignRole.PLAYER, CampaignRole.SPECTATOR] as const sati
 const roleChoice = (value: string): AssignableCampaignRole | undefined => ROLE_CHOICES.find((role) => role === value);
 
 const MAX_COOLDOWN = 300;
-/** A text beside a button 240 px wide, from the tablet up. */
-const WIDE_SLOT = 'md:grid-cols-[minmax(0,1fr)_240px]';
 /** An icon slot's button: 44 px, no outline. */
 const SLOT_BUTTON = 'size-11! pointer-coarse:size-11! border-transparent!';
 
@@ -70,7 +68,7 @@ function memberLine(membership: CampaignMembership, isSelf: boolean): string {
 
 function Avatar({ name }: { name: string }) {
   return (
-    <span aria-hidden="true" className="grid size-10 place-items-center rounded-full bg-brand/18 font-bold text-brand-ink">
+    <span aria-hidden="true" className="grid size-full place-items-center rounded-full bg-brand/18 font-bold text-brand-ink">
       <span className={cn(CAP, 'uppercase')}>{name[0] ?? '?'}</span>
     </span>
   );
@@ -426,37 +424,38 @@ export default function CampaignSettings({ onClose, onDeleted }: CampaignSetting
         {tab === 'rules' && <RulesSettings />}
 
         {tab === 'campaign' && (
-          <div className="grid items-stretch gap-4 md:grid-cols-2 xl:gap-5">
+          <div className="grid items-stretch gap-4 md:grid-cols-2 md:gap-5">
             {isGmViewer && (
               <>
                 {/* ════ GENERAL ════ */}
                 <SettingsCard title="General">
-                  <label htmlFor="cs-name" className="mb-2 flex h-3.5 items-center text-sm text-ink-muted"><span className={EX}>Name</span></label>
-                  <Input
-                    id="cs-name"
-                    type="text"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    onBlur={commitGeneral}
-                    onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
-                    maxLength={CAMPAIGN_LIMITS.maxNameLength}
-                    className={FIELD}
-                    placeholder="My Campaign"
-                  />
-                  <label htmlFor="cs-description" className="mb-2 mt-4 flex h-3.5 items-center text-sm text-ink-muted"><span className={EX}>Description</span></label>
-                  <Textarea
-                    id="cs-description"
-                    value={description}
-                    onChange={(e) => setDescription(e.target.value)}
-                    onBlur={commitGeneral}
-                    maxLength={CAMPAIGN_LIMITS.maxDescriptionLength}
-                    className={cn(FIELD, 'min-h-[11.25rem] flex-1 leading-normal')}
-                    placeholder="Describe your campaign"
-                  />
-                  <p className="mt-1.5 text-right text-xs text-ink-muted">{description.length} of {CAMPAIGN_LIMITS.maxDescriptionLength}</p>
+                  <SettingsField label="Name" htmlFor="cs-name">
+                    <Input
+                      id="cs-name"
+                      type="text"
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      onBlur={commitGeneral}
+                      onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+                      maxLength={CAMPAIGN_LIMITS.maxNameLength}
+                      className={FIELD}
+                      placeholder="My Campaign"
+                    />
+                  </SettingsField>
+                  <SettingsField label="Description" htmlFor="cs-description" grow hint={<span className="block text-right">{description.length} of {CAMPAIGN_LIMITS.maxDescriptionLength}</span>}>
+                    <Textarea
+                      id="cs-description"
+                      value={description}
+                      onChange={(e) => setDescription(e.target.value)}
+                      onBlur={commitGeneral}
+                      maxLength={CAMPAIGN_LIMITS.maxDescriptionLength}
+                      className={cn(FIELD, 'min-h-[11.25rem] flex-1 leading-normal')}
+                      placeholder="Describe your campaign"
+                    />
+                  </SettingsField>
                 </SettingsCard>
 
-                <div className="flex flex-col gap-4 xl:gap-5">
+                <div className="flex flex-col gap-4 md:gap-5">
                   {/* ════ CHAT ════ */}
                   <SettingsCard title="Chat" note="A cooldown stops players from sending messages too quickly.">
                     <SettingsRow label="Message cooldown">
@@ -505,7 +504,7 @@ export default function CampaignSettings({ onClose, onDeleted }: CampaignSetting
             )}
 
             {/* ════ MEMBERS ════ */}
-            <SettingsCard title="Members" action={isGmViewer ? inviteButton : undefined} className={cn(!isGmViewer && 'md:col-span-2')}>
+            <SettingsCard title="Members" body="list" action={isGmViewer ? inviteButton : undefined} className={cn(!isGmViewer && 'md:col-span-2')}>
               <ul ref={memberListRef}>
                 {memberships.map((membership) => {
                   const isSelf = membership.userId === user?.id;
@@ -577,9 +576,13 @@ export default function CampaignSettings({ onClose, onDeleted }: CampaignSetting
 
             {/* ════ INVITATIONS: who has been asked, and since when ════ */}
             {isGmViewer && (
-              <SettingsCard title="Invitations">
+              <SettingsCard
+                title="Invitations"
+                body="list"
+                action={<Button type="button" variant="secondary" onClick={() => void loadInvitations()} className="h-11 px-4 text-sm"><span className={CAP}>Reload</span></Button>}
+              >
                 {invitations.length === 0 ? (
-                  <p className="border-t border-ink/10 py-3 text-sm text-ink-muted">No open invitations</p>
+                  <div className="py-2.5"><p className="flex h-11 items-center text-sm text-ink-muted">No open invitations</p></div>
                 ) : (
                   <ul>
                     {invitations.map((invitation) => (
@@ -617,21 +620,35 @@ export default function CampaignSettings({ onClose, onDeleted }: CampaignSetting
                 note="Removes maps, tokens, chat and sessions for good. Characters and uploads stay with their owners."
               >
                 {isGmViewer && campaign.isPractice && (
-                  <div className={cn('grid items-center gap-3 border-t border-ink/10 py-2', WIDE_SLOT)}>
+                  <SettingsSplitRow
+                    action={
+                      <Button type="button" variant="secondary" onClick={() => setShowResetConfirm(true)} disabled={resettingPractice} className="h-11 w-full">
+                        <RotateCcw className="mr-2 inline-block size-4" aria-hidden="true" />
+                        <span className={CAP}>Reset practice campaign</span>
+                      </Button>
+                    }
+                  >
                     <p className={cn(SUB_LINE, 'text-sm')}>
                       Puts the scenes, tokens, fog, notes, gallery, past sessions, token templates, campaign items and spells, atmosphere, handbook, chat, dice log and initiative order back as they were. Members and their characters stay. Invite a second account first, and the reset gives that player tokens, a picture and a whisper to try.
                     </p>
-                    <Button type="button" variant="secondary" onClick={() => setShowResetConfirm(true)} disabled={resettingPractice} className="h-11 w-full">
-                      <RotateCcw className="mr-2 inline-block size-4" aria-hidden="true" />
-                      <span className={CAP}>Reset practice campaign</span>
-                    </Button>
-                  </div>
+                  </SettingsSplitRow>
                 )}
-                <div className={cn('grid items-end gap-3 border-t border-ink/10 py-2', WIDE_SLOT)}>
-                  <div>
-                    <label htmlFor="cs-delete-confirm" className="mb-2 flex min-h-3.5 items-center text-sm text-ink-muted">
-                      <span className={EX}>Type <b className="font-semibold text-ink">{campaign.name}</b> to confirm</span>
-                    </label>
+                <SettingsSplitRow
+                  align="end"
+                  action={
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={() => setShowDeleteConfirm(true)}
+                      disabled={!deleteNameMatches || deletingCampaign}
+                      className="h-12 w-full border-danger/60! text-danger-ink! hover:bg-danger/10! hover:text-danger-ink!"
+                    >
+                      <Trash2 className="mr-2 inline-block size-4" aria-hidden="true" />
+                      <span className={CAP}>{deletingCampaign ? 'Deleting' : 'Delete campaign'}</span>
+                    </Button>
+                  }
+                >
+                  <SettingsField label={`Type ${campaign.name} to confirm`} htmlFor="cs-delete-confirm">
                     <Input
                       id="cs-delete-confirm"
                       type="text"
@@ -641,18 +658,8 @@ export default function CampaignSettings({ onClose, onDeleted }: CampaignSetting
                       placeholder={campaign.name}
                       autoComplete="off"
                     />
-                  </div>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    onClick={() => setShowDeleteConfirm(true)}
-                    disabled={!deleteNameMatches || deletingCampaign}
-                    className="h-12 w-full border-danger/60! text-danger-ink! hover:bg-danger/10! hover:text-danger-ink!"
-                  >
-                    <Trash2 className="mr-2 inline-block size-4" aria-hidden="true" />
-                    <span className={CAP}>{deletingCampaign ? 'Deleting' : 'Delete campaign'}</span>
-                  </Button>
-                </div>
+                  </SettingsField>
+                </SettingsSplitRow>
               </SettingsCard>
             )}
           </div>

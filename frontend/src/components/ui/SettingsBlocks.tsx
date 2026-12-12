@@ -24,20 +24,37 @@ export const CAP = '[text-box:trim-both_cap_alphabetic]';
 /** Mixed-case words beside a pill, a dot or an icon: the lowercase body centred. */
 export const EX = '[text-box:trim-both_ex_alphabetic]';
 
-export const CARD = 'rounded-[14px] border border-ink/10 bg-surface px-4 pb-4 pt-1.5 md:px-5 xl:px-[22px] xl:pb-5';
+// The spacing scale, in px: 4 / 6 / 8 / 12 / 16 / 20 / 24. Nothing in a card uses another value. Taken from the approved automation tile, library row and settings card.
+//   P      the card's padding on all four sides: 16 px, 20 px from the tablet up (p-4 md:p-5)
+//   head   a 44 px row at the top (HEAD): the title at the left, the action (a 44 px button) P from the top and P from the right
+//   note   6 px under the head
+//   rule   a hairline 12 px under the head or note, and the first block 12 px under the hairline
+//   row    52 px (ROW: 44 px control + 4 px above and below) with a hairline between rows; blocks of other heights use BLOCK_ROW, the same 52 px minimum and 4 px
+//   field  SettingsField: label, 6 px, control, 6 px, hint; the next field 12 px below
+//   list   library rows keep their 10 px padding: the body opens with mt-0.5 and closes with -mb-2.5, which puts their content 12 px under the hairline and P above the card's edge
+// The last block ends P above the card's bottom edge. Hairlines have the same space above and below. ui-check SPACING reads all of it.
+export const CARD = 'rounded-[14px] border border-ink/10 bg-surface p-4 md:p-5';
+export const HEAD = 'flex h-11 min-h-11 items-center justify-between gap-3';
 const CARD_TITLE = 'flex items-center gap-2.5 font-body text-[19px] font-semibold text-ink';
 export const CARD_SUB = 'text-sm text-ink-muted';
 export const SUB_LINE = 'text-[13px] text-ink-muted';
-/** A row with a control at its right, 52 px high with a top border. */
-export const ROW = 'flex min-h-[52px] items-center justify-between gap-4 border-t border-ink/10 text-[15px] text-ink';
-/** A row whose control sits at its right from the tablet up, under its label on a phone. */
-export const SEG_ROW = 'flex flex-col gap-2.5 border-t border-ink/10 py-3 text-[15px] text-ink md:min-h-[52px] md:flex-row md:items-center md:justify-between md:gap-4 md:py-0';
+const BODY = { control: '', list: 'mt-0.5 -mb-2.5' } as const;
+/** A row with a control at its right: 52 px, 4 px around a 44 px control, a hairline above (none on the first). */
+export const ROW = 'flex min-h-[52px] items-center justify-between gap-4 border-t border-ink/10 py-1 text-[15px] text-ink first:border-t-0';
+/** A row of any other content (a ruleset picker, a heading): 52 px at least, 4 px, a hairline above. */
+export const BLOCK_ROW = 'flex min-h-[52px] flex-col justify-center border-t border-ink/10 py-1 first:border-t-0';
+/** A row whose control sits at its right from the tablet up, under its label (6 px) on a phone. */
+export const SEG_ROW = 'flex min-h-[52px] flex-col gap-1.5 border-t border-ink/10 py-1 text-[15px] text-ink first:border-t-0 md:flex-row md:items-center md:justify-between md:gap-4';
+/** A row whose control wraps under its label until 1280 px (four chips beside a label need that width), then sits at its right. */
+export const SEG_ROW_XL = 'flex min-h-[52px] flex-col gap-1.5 border-t border-ink/10 py-1 text-[15px] text-ink first:border-t-0 xl:flex-row xl:items-center xl:justify-between xl:gap-4';
 /** The boards' darker, outlined track for segments. */
 export const TRACK = 'bg-canvas! ring-1 ring-inset ring-ink/10';
-/** The same track on a segment control inside a tile or row. */
+/** The same track on a segment control inside a tile or row, 44 px high in a row. */
 export const TRACK_SEG = '[&_[role=radiogroup]]:bg-canvas [&_[role=radiogroup]]:ring-1 [&_[role=radiogroup]]:ring-inset [&_[role=radiogroup]]:ring-ink/10';
 /** A segment control in a SettingsSegRow: 336 px wide from the tablet up, the row's width on a phone. */
-export const SEG = cn('w-full md:w-[336px] md:shrink-0', TRACK_SEG);
+/** A segment control's track 44 px high, so a row around it is 52 px with 4 px. */
+export const SEG_44 = '[&_[role=radiogroup]]:h-11 [&_[role=radiogroup]]:items-center';
+export const SEG = cn('w-full md:w-[336px] md:shrink-0', SEG_44, TRACK_SEG);
 /** A text box in a settings card: 48 px high. */
 export const FIELD = 'min-h-12 w-full bg-canvas! text-base';
 
@@ -110,25 +127,50 @@ interface SettingsCardProps {
   note?: React.ReactNode;
   /** The note's id, for a control it describes. */
   noteId?: string;
-  /** At the right of the title row (an Invite button); the row is 44 px high with or without it. */
+  /** At the right of the head (an Invite button): a 44 px control, P from the top and the right. */
   action?: React.ReactNode;
   tone?: 'default' | 'danger';
+  /** What the body holds: rows and fields (default) or library rows (their own 10 px padding). */
+  body?: keyof typeof BODY;
   className?: string;
   children?: React.ReactNode;
 }
 
-/** A card: a 44 px title row, a note, then rows. Its body is a column that fills what is left of a tall card. */
-export function SettingsCard({ title, note, noteId, action, tone = 'default', className, children }: SettingsCardProps) {
+/** A card: head, note, a hairline, then the body. Its body is a column that fills what is left of a tall card. */
+export function SettingsCard({ title, note, noteId, action, tone = 'default', body = 'control', className, children }: SettingsCardProps) {
   const titleId = useId();
   return (
-    <section className={cn(CARD, 'flex flex-col', tone === 'danger' && 'border-danger/45', className)} aria-labelledby={titleId}>
-      <div className="flex min-h-11 items-center justify-between gap-3">
-        <h2 id={titleId} className={cn(CARD_TITLE, tone === 'danger' && 'text-danger-ink')}><span className={CAP}>{title}</span></h2>
+    <section data-card="" className={cn(CARD, 'flex flex-col', tone === 'danger' && 'border-danger/45', className)} aria-labelledby={titleId}>
+      <div className={HEAD}>
+        <h2 id={titleId} className={cn(CARD_TITLE, tone === 'danger' && 'text-danger-ink')}><span className={EX}>{title}</span></h2>
         {action}
       </div>
       {note && <p id={noteId} className={cn(CARD_SUB, 'mt-1.5')}>{note}</p>}
-      <div className="mt-3 flex flex-1 flex-col">{children}</div>
+      <hr className="my-3 border-0 border-t border-ink/10" />
+      <div className={cn('flex flex-1 flex-col', BODY[body])}>{children}</div>
     </section>
+  );
+}
+
+interface SettingsFieldProps {
+  label: string;
+  htmlFor: string;
+  /** A grey line under the control. */
+  hint?: React.ReactNode;
+  /** Fills what is left of a tall card (a description box). */
+  grow?: boolean;
+  className?: string;
+  children: React.ReactNode;
+}
+
+/** Label, control and hint: label 6 px over the control, hint 6 px under it, the next field 12 px below. */
+export function SettingsField({ label, htmlFor, hint, grow, className, children }: SettingsFieldProps) {
+  return (
+    <div className={cn('flex flex-col [&+&]:mt-3', grow && 'flex-1', className)}>
+      <label htmlFor={htmlFor} className="mb-1.5 flex items-center text-sm text-ink-muted"><span className={EX}>{label}</span></label>
+      {children}
+      {hint && <p className="mt-1.5 text-xs text-ink-muted">{hint}</p>}
+    </div>
   );
 }
 
@@ -143,9 +185,19 @@ interface SettingsRowProps {
 /** A label at the left and its control at the right. */
 export function SettingsRow({ label, hint, className, children }: SettingsRowProps) {
   return (
-    <div className={cn(ROW, hint && 'min-h-[60px]', className)}>
+    <div className={cn(ROW, className)}>
       {hint ? <span className="flex flex-col gap-1">{label}<span className={SUB_LINE}>{hint}</span></span> : <span className={EX}>{label}</span>}
       {children}
+    </div>
+  );
+}
+
+/** A row with a text or field at the left and a 240 px action (a button) at the right from the tablet up, under it on a phone; the same hairline and 4 px as every row. */
+export function SettingsSplitRow({ children, action, align = 'center' }: { children: React.ReactNode; action: React.ReactNode; align?: 'center' | 'end' }) {
+  return (
+    <div className={cn('grid min-h-[52px] gap-3 border-t border-ink/10 py-1 first:border-t-0 md:grid-cols-[minmax(0,1fr)_240px]', align === 'end' ? 'items-end' : 'items-center')}>
+      {children}
+      {action}
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { OnOff, SettingsCard, SettingsPage, SettingsRow } from '../SettingsBlocks';
+import { OnOff, SettingsCard, SettingsField, SettingsPage, SettingsRow, SettingsSplitRow } from '../SettingsBlocks';
 
 describe('SettingsBlocks', () => {
   it('draws a card with its title, action, note and rows', () => {
@@ -38,5 +38,24 @@ describe('SettingsBlocks', () => {
     expect(onTab).toHaveBeenCalledWith('b');
     expect(screen.getByRole('button', { name: 'Campaign' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('heading', { level: 1, name: 'Campaign' })).toBeTruthy();
+  });
+
+  it('draws a card as one block: a 44 px head, a hairline, then the body', () => {
+    const { container } = render(<SettingsCard title="General" note="Who it is"><p>body</p></SettingsCard>);
+    const card = container.querySelector('[data-card]')!;
+    expect(card.className).toContain('p-4');
+    expect(card.querySelector('h2')!.parentElement!.className).toContain('h-11');
+    expect(card.querySelector('hr')).not.toBeNull();
+  });
+
+  it('ties a field label to its control and shows its hint', () => {
+    render(<SettingsField label="Name" htmlFor="n" hint="Shown to everyone"><input id="n" /></SettingsField>);
+    expect(screen.getByLabelText('Name')).toBeTruthy();
+    expect(screen.getByText('Shown to everyone')).toBeTruthy();
+  });
+
+  it('puts a text and its action in one 52 px row', () => {
+    render(<SettingsSplitRow action={<button type="button">Reset</button>}><p>Puts things back</p></SettingsSplitRow>);
+    expect(screen.getByRole('button', { name: 'Reset' }).parentElement!.className).toContain('min-h-[52px]');
   });
 });

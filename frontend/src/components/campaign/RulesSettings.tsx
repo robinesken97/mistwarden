@@ -15,7 +15,7 @@ import api from '@/services/api';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import CheckChip from '@/components/ui/CheckChip';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
-import { OnOff, SEG, SettingsCard, SettingsRow, SettingsSegRow, SUB_LINE, TRACK } from '@/components/ui/SettingsBlocks';
+import { BLOCK_ROW, OnOff, ROW, SEG, SEG_ROW_XL, SettingsCard, SettingsRow, SettingsSegRow, SUB_LINE, TRACK } from '@/components/ui/SettingsBlocks';
 import { useCampaignSave } from './useCampaignSave';
 import { RuleParameterRows, RulesetSegments } from '@/components/campaign/RulesetControls';
 import { AutomationGroups, AutomationPresetControl } from '@/components/campaign/AutomationTiles';
@@ -49,16 +49,16 @@ function BookRow({ source, disabled, onToggle }: { source: CampaignLibrarySource
   const name = shownName(source);
   const ring = source.builtIn ? RING.builtIn : source.edition === '2024' ? RING.next : RING.imported;
   return (
-    <div className="grid min-h-[60px] grid-cols-[40px_minmax(0,1fr)_1px_80px] items-center gap-x-3.5 border-t border-ink/10 py-2">
+    <div className="grid min-h-[52px] grid-cols-[40px_minmax(0,1fr)_1px_80px] items-center gap-x-3 border-t border-ink/10 py-1">
       <span className={cn('grid size-10 place-items-center rounded-full bg-surface-light text-brand-ink ring-2 ring-inset', ring)}>
         <Book className="size-5" aria-hidden="true" />
       </span>
-      <span className="flex min-w-0 flex-col gap-1">
+      <span className="flex min-w-0 flex-col gap-1.5">
         <b className="line-clamp-2 text-[15px] leading-[19px] font-semibold text-ink">{name}</b>
         <span className="text-[13.5px] text-ink-muted">{source.builtIn ? 'Built in' : sourceName(source.tag)}</span>
       </span>
       <span aria-hidden="true" className="h-7 w-px justify-self-center bg-ink/15" />
-      <OnOff label={`Allow ${name}`} checked={source.allowed} disabled={disabled} onChange={onToggle} />
+      <span><OnOff label={`Allow ${name}`} checked={source.allowed} disabled={disabled} onChange={onToggle} /></span>
     </div>
   );
 }
@@ -70,12 +70,14 @@ function BookGroup({ title, note, sources, disabled, onToggle }: {
   const n = sources.length;
   return (
     <div role="group" aria-label={title}>
-      <div className="flex h-11 items-baseline gap-3 border-t border-ink/10 pt-3">
-        <b className="text-base font-semibold text-ink">{title}</b>
-        <span className="text-[13.5px] text-ink-muted">{note}</span>
+      <div className={ROW}>
+        <span className="flex items-baseline gap-3">
+          <b className="text-base font-semibold text-ink">{title}</b>
+          <span className="text-[13.5px] text-ink-muted">{note}</span>
+        </span>
       </div>
       <div
-        className="mb-2 grid grid-flow-col grid-rows-[repeat(var(--rows-1),auto)] gap-x-8 md:grid-cols-2 md:grid-rows-[repeat(var(--rows-2),auto)] xl:grid-cols-3 xl:grid-rows-[repeat(var(--rows-3),auto)]"
+        className="grid grid-flow-col grid-rows-[repeat(var(--rows-1),auto)] gap-x-8 md:grid-cols-2 md:grid-rows-[repeat(var(--rows-2),auto)] xl:grid-cols-3 xl:grid-rows-[repeat(var(--rows-3),auto)]"
         style={{ '--rows-1': n, '--rows-2': Math.ceil(n / 2), '--rows-3': Math.ceil(n / 3) } as React.CSSProperties}
       >
         {sources.map((s) => <BookRow key={s.tag} source={s} disabled={disabled} onToggle={(allowed) => onToggle(s.tag, allowed)} />)}
@@ -175,9 +177,9 @@ export default function RulesSettings() {
           noteId="rules-ruleset-note"
           note="Which edition the builder, sheets and Library follow. A ruleset sets the rule parameters below too. Change any of them and it reads Custom. Switching asks first."
         >
-          <div className="border-t border-ink/10 py-3">
+          <div className={BLOCK_ROW}>
             <RulesetSegments value={ruleset} onPick={pickRuleset} customLocked disabled2024={editionDisabled('2024')} className={TRACK} describedBy="rules-ruleset-note" />
-            {editionDisabled('2024') && <p id="rules-2024-hint" className="mt-2 text-[13px] text-warning-ink">2024 rules arrive with the 2024 build</p>}
+            {editionDisabled('2024') && <p id="rules-2024-hint" className="mt-1.5 text-[13px] text-warning-ink">2024 rules arrive with the 2024 build</p>}
           </div>
           <SettingsSegRow label="Inspiration effect">
             <ChoiceSegments
@@ -214,13 +216,13 @@ export default function RulesSettings() {
         </SettingsCard>
 
         <SettingsCard title="Character builder" note="How players create and level their characters in this campaign. Without a campaign, every way is open." className="xl:col-span-2">
-          <div role="group" aria-label="Ability scores" className="flex flex-col gap-2.5 border-t border-ink/10 py-3 text-[15px] text-ink xl:min-h-[60px] xl:flex-row xl:items-center xl:justify-between xl:gap-4 xl:py-2">
+          <div role="group" aria-label="Ability scores" className={SEG_ROW_XL}>
             <span className="xl:flex xl:flex-col xl:gap-1">
               Ability scores
               <span className={cn(SUB_LINE, 'xl:hidden')}> · ways players may choose from</span>
               <span className={cn(SUB_LINE, 'hidden xl:inline')}>Ways players may choose from</span>
             </span>
-            <div className="grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-[repeat(4,148px)]">
+            <div className="grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-[repeat(4,9.25rem)]">
               {ABILITY_METHODS.map(([m, label]) => (
                 <CheckChip key={m} checked={methods.includes(m)} onChange={(e) => toggleMethod(m, e.target.checked)} className="min-h-11! w-full">{label}</CheckChip>
               ))}
@@ -256,8 +258,8 @@ export default function RulesSettings() {
           <SettingsSegRow label="Content policy" hint={CONTENT_POLICY_NOTES[policy]}>
             <ChoiceSegments label="Content policy" hideLabel value={policy} onChange={(v) => void changePolicy(v)} options={CONTENT_POLICY_OPTIONS} className={SEG} />
           </SettingsSegRow>
-          {sourcesQuery.isError && <p className="border-t border-ink/10 py-3 text-sm text-danger-ink">{apiErrorMessage(sourcesQuery.error) ?? 'The books could not be loaded.'}</p>}
-          {sourcesQuery.isPending && <p className="border-t border-ink/10 py-3 text-sm text-ink-muted">Loading the books</p>}
+          {sourcesQuery.isError && <p className={cn(BLOCK_ROW, 'text-sm text-danger-ink')}>{apiErrorMessage(sourcesQuery.error) ?? 'The books could not be loaded.'}</p>}
+          {sourcesQuery.isPending && <p className={cn(BLOCK_ROW, 'text-sm text-ink-muted')}>Loading the books</p>}
           {books2014.length > 0 && <BookGroup title="2014 books" note={allowedNote(books2014)} sources={books2014} disabled={false} onToggle={onSource} />}
           {books2024.length > 0 && (
             <BookGroup title="2024 books" note={policy === '2014-only' ? 'Not with 2014 only' : allowedNote(books2024)} sources={books2024} disabled={policy === '2014-only'} onToggle={onSource} />
