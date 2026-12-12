@@ -4,6 +4,12 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Fixed (small fixes: touch chips, party overview, feature groups, expired proposals)
+- 5E sheet chips (roll chips, the attack "Auto" tag, rest and edit buttons) set their text at 16 px on a touch screen (`pointer: coarse`), as well as the 44 px height they had; a mouse sees them as before. One change in the shared `SHEET_CHIP` class.
+- GM party overview: a long name or a multiclass line ("Wizard 5 / Cleric 2 / ...") wraps in its card instead of being cut off; the cards of a row keep their rows aligned.
+- Features & Traits: a mapped SRD feature with no stored origin and no library pointer (Rage, Sneak Attack, Lucky ...) is grouped under the sheet's own class, subclass, species or background that the SRD mapping names, instead of "Other". Two possible owners, or none, still leave it in "Other".
+- An expired effect proposal that is deleted by a state request or by a refused apply now sends the updated effects to the whole campaign, not only to whoever asked.
+
 ### Added (sheet: attacks worked out, critical hits)
 - The 5E sheet's Actions list shows a row for each equipped weapon (attuned where it asks) beside the stored attack rows, in the same layout: its dice, damage type and properties from its Item Library item, or without one from the SRD 5.1 weapon table by name (`srdWeaponByName`, "Crossbow, light" and plurals read). Strength in melee and for a thrown weapon, Dexterity at range, the higher of the two with finesse; the proficiency bonus unless the equip check says not proficient; a magic bonus in the name ("+1 Longsword"); the effects' `attack.*` and `damage.*` bonuses. A versatile weapon shows its two-handed damage as a further damage line. Bless's dice are named, never counted in the number; riders are named and offered as today, never added. Pure, in `utils/rules/effects/attacks.ts` (`deriveAttacks`, byte-identical on both sides).
 - Worked-out rows are shown live and never stored. An equipped weapon that already has a stored attack row (by its name, or made manual from it) shows that row only, so an existing sheet looks the same unless it holds an equipped weapon with no attack row. No migration.

@@ -388,12 +388,12 @@ export default function GmCharacterOverviewModal({
                       <span className={TRIM}>{displayName.charAt(0).toUpperCase()}</span>
                     </span>
                   )}
-                  {/* Both lines trimmed to their cap height, so the pair centres on the avatar. Symmetric padding keeps descenders out of the truncation's clip. */}
-                  <span className="flex min-w-0 flex-1 flex-col gap-[0.5625rem] text-left">
-                    <span className={cn(TRIM, 'truncate py-[0.3em] -my-[0.3em] font-heading text-[1.0625rem] leading-tight font-bold text-ink')}>
+                  {/* Both lines trimmed to their cap height, so the pair centres on the avatar when it is short (7 px above and below). Avatar and text start at the row's top, so a wrapped line in one card does not move the others'. A long name or class line wraps, never clips. */}
+                  <span className="mt-[0.4375rem] flex min-w-0 flex-1 flex-col gap-[0.5625rem] pb-[0.4375rem] text-left">
+                    <span className={cn(TRIM, 'break-words font-heading text-[1.0625rem] leading-tight font-bold text-ink')}>
                       {displayName}
                     </span>
-                    <span className={cn(TRIM, 'truncate py-[0.3em] -my-[0.3em] text-sm text-ink-muted')}>{subLine}</span>
+                    <span className={cn(TRIM, 'break-words text-sm text-ink-muted')}>{subLine}</span>
                   </span>
                 </>
               );
@@ -410,12 +410,12 @@ export default function GmCharacterOverviewModal({
                       type="button"
                       onClick={() => onOpenCharacter(character.id)}
                       aria-label={`Open the sheet of ${displayName}`}
-                      className="flex min-h-11 min-w-0 items-center gap-u12 rounded-[0.625rem] text-ink hover:text-brand-ink focus-visible:outline-2 focus-visible:outline-brand"
+                      className="flex min-h-11 min-w-0 items-start gap-u12 self-start rounded-[0.625rem] text-ink hover:text-brand-ink focus-visible:outline-2 focus-visible:outline-brand"
                     >
                       {identity}
                     </button>
                   ) : (
-                    <div className="flex min-h-11 min-w-0 items-center gap-u12">{identity}</div>
+                    <div className="flex min-h-11 min-w-0 items-start gap-u12 self-start">{identity}</div>
                   )}
 
                   {/* Row 2: HP, AC, passive Perception and hit dice */}
