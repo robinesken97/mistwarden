@@ -1,0 +1,158 @@
+// Added for Mistwarden on 2026-12-12.
+/**
+ * Feature re-sync (rules/effects/resync.ts): origins found from the library,
+ * mappings resolved instance first, blocks written only where computed,
+ * counters kept, hand-set blocks left byte for byte, a second run changing
+ * nothing. SRD 5.1 names only.
+ */
+import { inferOrigin, otherConflicts, resolveMapping, resyncFeatures, type MappingRow, type OriginLibrary } from '../effects';
+
+const stat = (score: number) => ({ score, modifier: Math.floor((score - 10) / 2) });
+const sheet = (extra: Record<string, unknown>) => ({
+  level: 5,
+  proficiencyBonus: 3,
+  stats: { strength: stat(10), dexterity: stat(14), constitution: stat(12), intelligence: stat(10), wisdom: stat(10), charisma: stat(16) },
+  ...extra,
+});
+
+const library: OriginLibrary = {
+  classes: [
+    { name: 'Rogue', features: [{ name: 'Sneak Attack', level: 1 }, { name: 'Cunning Action', level: 2 }] },
+    { name: 'Fighter', features: [{ name: 'Second Wind', level: 1 }, { name: 'Extra Attack', level: 5 }] },
+    { name: 'Paladin', features: [{ name: 'Lay on Hands', level: 1 }, { name: 'Extra Attack', level: 5 }] },
+    { name: 'Bard', features: [{ name: 'Bardic Inspiration', level: 1 }] },
+    { name: 'Monk', features: [{ name: 'Ki', level: 2 }] },
+    { name: 'Barbarian', features: [{ name: 'Unarmored Defense', level: 1 }] },
+  ],
+  subclasses: [{ name: 'Thief', features: [{ name: 'Fast Hands', level: 3 }] }],
+  species: [{ name: 'Halfling', traits: ['Lucky', 'Brave'], subspecies: [{ name: 'Lightfoot', traits: ['Naturally Stealthy'] }] }],
+  backgrounds: [{ name: 'Acolyte', feature: 'Shelter of the Faithful' }],
+  feats: ['Grappler'],
+};
+
+describe('resolveMapping', () => {
+  const rider = (count: number) => ({ rider: { dice: { count, sides: 6 as const } } });
+  it('takes the instance row for the owner, then for any owner, then the SRD table', () => {
+    const origin = { kind: 'class' as const, owner: 'Rogue' };
+    expect(resolveMapping(origin, 'Sneak Attack (2d6)', [])).toMatchObject({ from: 'srd', key: 'class:rogue:sneak attack' });
+    const any: MappingRow = { kind: 'class', owner: '*', name: 'sneak attack', mapping: rider(1) };
+    const own: MappingRow = { kind: 'class', owner: 'rogue', name: 'sneak attack', mapping: rider(2) };
+    expect(resolveMapping(origin, 'Sneak Attack', [any])).toMatchObject({ from: 'instance', key: 'class:*:sneak attack' });
+    expect(resolveMapping(origin, 'Sneak Attack', [any, own])?.mapping).toEqual(rider(2));
+    expect(resolveMapping({ kind: 'class', owner: 'Fighter' }, 'Fighting Style: Great Weapon Fighting', [])?.key).toBe('class:*:great weapon fighting');
+    expect(resolveMapping({ kind: 'class', owner: 'Wizard' }, 'Arcane Recovery', [])).toBeUndefined();
+  });
+});
+
+describe('inferOrigin', () => {
+  it('finds a class feature up to the class level, a subclass, a species, a subspecies, a background and a feat', () => {
+    const s = sheet({ classes: [{ name: 'Rogue', level: 3, subclass: 'Thief' }], race: 'Lightfoot Halfling', background: 'Acolyte' });
+    expect(inferOrigin(s, 'Sneak Attack (2d6)', library)).toEqual({ origin: { kind: 'class', owner: 'Rogue', level: 1 } });
+    expect(inferOrigin(s, 'Fast Hands', library)).toEqual({ origin: { kind: 'subclass', owner: 'Thief', level: 3 } });
+    expect(inferOrigin(s, 'Lucky', library)).toEqual({ origin: { kind: 'species', owner: 'Halfling' } });
+    expect(inferOrigin(s, 'Naturally Stealthy', library)).toEqual({ origin: { kind: 'species', owner: 'Lightfoot' } });
+    expect(inferOrigin({ ...s, race: 'Lightfoot' }, 'Brave', library)).toEqual({ origin: { kind: 'species', owner: 'Halfling' } });
+    expect(inferOrigin(s, 'Shelter of the Faithful', library)).toEqual({ origin: { kind: 'background', owner: 'Acolyte' } });
+    expect(inferOrigin(s, 'Grappler', library)).toEqual({ origin: { kind: 'feat', owner: 'Grappler' } });
+    // Not yet at the level, or a class the sheet does not have.
+    expect(inferOrigin({ ...s, classes: [{ name: 'Rogue', level: 1 }] }, 'Cunning Action', library)).toEqual({ none: true });
+    expect(inferOrigin(s, 'Second Wind', library)).toEqual({ none: true });
+  });
+
+  it('calls a name two owners give ambiguous, and the same owner twice one hit', () => {
+    const s = sheet({ classes: [{ name: 'Fighter', level: 5 }, { name: 'Paladin', level: 5 }] });
+    expect(inferOrigin(s, 'Extra Attack', library)).toEqual({ ambiguous: [{ kind: 'class', owner: 'Fighter', level: 5 }, { kind: 'class', owner: 'Paladin', level: 5 }] });
+    const twice: OriginLibrary = { classes: [...library.classes!, { name: 'fighter', features: [{ name: 'Second Wind', level: 1 }] }] };
+    expect(inferOrigin(s, 'Second Wind', twice)).toEqual({ origin: { kind: 'class', owner: 'Fighter', level: 1 } });
+  });
+});
+
+describe('resyncFeatures', () => {
+  it('gives an unmapped feature its origin and the SRD blocks, computed', () => {
+    const s = sheet({ classes: [{ name: 'Rogue', level: 3 }], featuresAndTraits: [{ name: 'Sneak Attack (2d6)', description: 'x' }] });
+    const { sheet: out, changes } = resyncFeatures(s, [], library);
+    expect(changes.map((c) => c.key)).toEqual(['origin', 'rider']);
+    const entry = (out as { featuresAndTraits: Array<Record<string, unknown>> }).featuresAndTraits[0];
+    expect(entry).toMatchObject({ name: 'Sneak Attack (2d6)', description: 'x', origin: { kind: 'class', owner: 'Rogue', level: 1 }, blocksMode: { rider: 'computed' } });
+    expect(entry.rider).toEqual({ dice: { count: { class: 'rogue', divideUp: 2 }, sides: 6 }, oncePer: 'turn' });
+  });
+
+  it('keeps a block set by hand byte for byte, and marks it manual so a second run keeps it too', () => {
+    const pool = { used: 3, recharge: 'long', max: 7 };
+    const s = sheet({ classes: [{ name: 'Paladin', level: 2 }], featuresAndTraits: [{ name: 'Lay on Hands', description: '', pool }] });
+    const first = resyncFeatures(s, [], library);
+    const entry = (first.sheet as { featuresAndTraits: Array<Record<string, unknown>> }).featuresAndTraits[0];
+    expect(JSON.stringify(entry.pool)).toBe(JSON.stringify(pool));
+    expect(entry.blocksMode).toEqual({ pool: 'manual' });
+    expect(first.changes.map((c) => c.key)).toEqual(['origin']);
+    const second = resyncFeatures(first.sheet, [], library);
+    expect(second.changes).toEqual([]);
+    expect(second.sheet).toBe(first.sheet);
+  });
+
+  it('keeps an explicitly manual block, and the counters of a computed one', () => {
+    const origin = (owner: string) => ({ kind: 'class', owner, level: 1 });
+    const s = sheet({
+      classes: [{ name: 'Bard', level: 5 }, { name: 'Monk', level: 4 }, { name: 'Rogue', level: 1 }],
+      featuresAndTraits: [
+        { name: 'Bardic Inspiration', origin: origin('Bard'), uses: { max: 2, used: 1, recharge: 'long' }, blocksMode: { uses: 'computed', grant: 'computed' } },
+        { name: 'Ki', origin: origin('Monk'), pool: { max: 2, used: 2, recharge: 'short' }, blocksMode: { pool: 'computed' } },
+        { name: 'Sneak Attack', origin: origin('Rogue'), rider: { bonus: 1 }, blocksMode: { rider: 'manual' } },
+      ],
+    });
+    const { sheet: out } = resyncFeatures(s, [], library);
+    const [bardic, ki, sneak] = (out as { featuresAndTraits: Array<Record<string, unknown>> }).featuresAndTraits;
+    // Charisma +3: three uses, one still spent.
+    expect(bardic.uses).toEqual({ max: 3, used: 1, recharge: 'long' });
+    expect(ki.pool).toEqual({ max: { class: 'monk', fromLevel: 2 }, used: 2, recharge: 'short' });
+    expect(sneak.rider).toEqual({ bonus: 1 });
+  });
+
+  it('lists an ambiguous or unknown feature and leaves it alone', () => {
+    const entry = { name: 'Extra Attack', description: 'kept' };
+    const s = sheet({ classes: [{ name: 'Fighter', level: 5 }, { name: 'Paladin', level: 5 }], featuresAndTraits: [entry, 'A trait I made up'] });
+    const result = resyncFeatures(s, [], library);
+    expect(result.changes).toEqual([]);
+    expect(result.sheet).toBe(s);
+    expect(result.unmapped).toEqual([
+      { index: 0, feature: 'Extra Attack', reason: 'ambiguous', candidates: [{ kind: 'class', owner: 'Fighter', level: 5 }, { kind: 'class', owner: 'Paladin', level: 5 }] },
+      { index: 1, feature: 'A trait I made up', reason: 'none', candidates: [] },
+    ]);
+  });
+
+  it('leaves a name listed twice alone: which entry is which cannot be told', () => {
+    const s = sheet({ race: 'Lightfoot', featuresAndTraits: ['Lucky', { name: 'Lucky', uses: { max: 3, used: 0, recharge: 'long' } }] });
+    const result = resyncFeatures(s, [], library);
+    expect(result.sheet).toBe(s);
+    expect(result.unmapped.map((u) => u.reason)).toEqual(['repeated', 'repeated']);
+    expect(result.unmapped[0].candidates).toEqual([{ kind: 'species', owner: 'Halfling' }]);
+  });
+
+  it('copies an instance mapping\'s effects, never the SRD\'s, and is idempotent', () => {
+    const effect = { name: 'Defense', source: { kind: 'feature', name: 'Defense' }, modifiers: [{ kind: 'bonus', target: 'ac', amount: 1 }] };
+    const rows: MappingRow[] = [{ kind: 'feat', owner: '*', name: 'grappler', mapping: { effects: [effect] as never } }];
+    const s = sheet({
+      classes: [{ name: 'Barbarian', level: 1 }], race: 'Lightfoot',
+      features: [{ name: 'Unarmored Defense', description: '' }, { name: 'Grappler', description: '' }, { name: 'Lucky', description: '' }],
+    });
+    const first = resyncFeatures(s, rows, library);
+    const out = first.sheet as Record<string, unknown> & { featuresAndTraits: Array<Record<string, unknown>> };
+    expect(out.features).toBeUndefined();
+    expect(out.featuresAndTraits[0].effects).toBeUndefined();
+    expect(out.featuresAndTraits[1].effects).toEqual([effect]);
+    expect(out.featuresAndTraits[2].reroll).toEqual({ type: 'reroll', on: ['attack', 'check', 'save'], atMost: 1 });
+    const second = resyncFeatures(first.sheet, rows, library);
+    expect(second.changes).toEqual([]);
+    expect(second.sheet).toBe(first.sheet);
+  });
+
+  it('lists a save or skill where an effect term meets a typed Other', () => {
+    const s = sheet({
+      inventory: [{ name: 'Ring of Protection', equipped: true, requiresAttunement: true, attuned: true }],
+      savingThrows: { dexterity: { proficient: false, otherBonus: 1 }, wisdom: { proficient: false, otherBonus: 0 } },
+      skills: { stealth: { proficient: false, otherBonus: 2 } },
+    });
+    expect(otherConflicts(s)).toEqual([{ kind: 'save', key: 'dexterity', other: 1, effects: ['Ring of Protection'] }]);
+    expect(resyncFeatures(s, [], library).otherConflicts).toHaveLength(1);
+  });
+});

@@ -128,8 +128,8 @@ describe("a background's skill choice", () => {
     const kin = { ...ELF, data: { ...ELF.data, traits: ['Darkvision', 'Relentless Endurance'] } };
     const sheet = buildCharacter(STARTER, state({ species: { name: 'Elf', id: 'elf' } }), { species: kin });
     expect(sheet.featuresAndTraits).toEqual([
-      { name: 'Darkvision', description: '' },
-      { name: 'Relentless Endurance', description: '', uses: { max: 1, used: 0, recharge: 'long' } },
+      { name: 'Darkvision', description: '', origin: { kind: 'species', owner: 'Elf' } },
+      { name: 'Relentless Endurance', description: '', uses: { max: 1, used: 0, recharge: 'long' }, origin: { kind: 'species', owner: 'Elf' }, blocksMode: { uses: 'computed' } },
     ]);
   });
 
@@ -191,8 +191,8 @@ describe('buildCharacter', () => {
     expect(sheet.inventory?.map((i) => i.name)).toEqual(['Dagger', 'Component pouch', 'Spellbook', 'A holy symbol', 'Vestments', 'Rope']);
     expect(sheet.proficienciesAndLanguages).toEqual(expect.arrayContaining(['Daggers', 'Light crossbows', 'Longsword, shortsword, shortbow, and longbow', 'Common', 'Elvish', 'Draconic']));
     expect(sheet.featuresAndTraits).toEqual(expect.arrayContaining([
-      { name: 'Keen Senses', description: 'You have proficiency in the Perception skill.' },
-      { name: 'Shelter of the Faithful', description: 'As an acolyte, you command respect.' },
+      { name: 'Keen Senses', description: 'You have proficiency in the Perception skill.', origin: { kind: 'species', owner: 'Elf' } },
+      { name: 'Shelter of the Faithful', description: 'As an acolyte, you command respect.', origin: { kind: 'background', owner: 'Acolyte' } },
       expect.objectContaining({ name: 'Arcane Recovery' }),
     ]));
     expect(sheet.spellcasting).toMatchObject({ class: 'Wizard', ability: 'Intelligence', cantrips: ['Fire Bolt'], spells: [expect.objectContaining({ name: 'Magic Missile', librarySpellId: 'mm' })] });
@@ -216,7 +216,7 @@ describe('buildCharacter', () => {
       base: { strength: 10, dexterity: 10, constitution: 14, intelligence: 10, wisdom: 10, charisma: 10 },
     }), { species: imported });
     expect(sheet).toMatchObject({ class: 'Lamplighter', level: 2, classes: [{ name: 'Lamplighter', level: 2 }], background: 'Wick-trimmer', hp: { maximum: 10 + 7 } });
-    expect(sheet.featuresAndTraits).toContainEqual({ name: 'Keen Senses', description: 'See Elf in the character options.' });
+    expect(sheet.featuresAndTraits).toContainEqual({ name: 'Keen Senses', description: 'See Elf in the character options.', origin: { kind: 'species', owner: 'Elf' } });
   });
 
   it('leaves the class empty when the step was skipped', () => {
@@ -333,9 +333,10 @@ describe('improvements and feats', () => {
     });
     const { featuresAndTraits } = buildCharacter(STARTER, s, { cls: FIGHTER, feats });
     expect(featuresAndTraits).toEqual([
-      { name: 'Grappler', description: 'You hold on.' },
-      { name: 'Candle Friend', description: 'Moths like you.' },
-      { name: 'Lamp Keeper', description: 'See Lamp Keeper in the character options.', uses: { max: 3, used: 0, recharge: 'long' } },
+      { name: 'Grappler', description: 'You hold on.', origin: { kind: 'feat', owner: 'Grappler' } },
+      { name: 'Candle Friend', description: 'Moths like you.', origin: { kind: 'feat', owner: 'Candle Friend' } },
+      // The level-up's feat: a library feat's uses are the library's, so computed.
+      { name: 'Lamp Keeper', description: 'See Lamp Keeper in the character options.', uses: { max: 3, used: 0, recharge: 'long' }, origin: { kind: 'feat', owner: 'Lamp Keeper' }, blocksMode: { uses: 'computed' } },
     ]);
     // A class of the player's own has no slots, the extra feats stay.
     expect(buildCharacter(STARTER, { ...s, cls: { name: 'Tinker', level: 4, hitDie: 8 } }, { feats }).featuresAndTraits).toHaveLength(2);
@@ -393,7 +394,7 @@ describe('improvements and feats', () => {
       const s = fighter(1, { species: { name: 'Folk', subspecies: 'Odd Folk' }, speciesChoices: ['strength', 'wisdom'], speciesFeats: [hearty, whistler('dexterity')] });
       const sheet = built(s, VARIANT);
       expect(sheet.stats).toMatchObject({ strength: { score: 16 }, dexterity: { score: 14 }, constitution: { score: 14 }, wisdom: { score: 11 }, charisma: { score: 8 } });
-      expect(sheet.featuresAndTraits).toContainEqual({ name: 'Hearty Supper', description: 'You hold on.' });
+      expect(sheet.featuresAndTraits).toContainEqual({ name: 'Hearty Supper', description: 'You hold on.', origin: { kind: 'feat', owner: 'Hearty Supper' } });
       const elf = built({ ...s, species: { name: 'Elf' } }, ELF);
       expect(elf.stats.constitution.score).toBe(13);
       expect(elf.featuresAndTraits!.map((f) => (f as { name: string }).name)).not.toContain('Hearty Supper');

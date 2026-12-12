@@ -121,9 +121,10 @@ describe('levelUp', () => {
     });
     expect(after.featuresAndTraits).toEqual([
       { name: 'Spellcasting', description: '' },
-      { name: 'Arcane Tradition', description: 'When you reach 2nd level, you choose an arcane tradition.' },
-      { name: 'Evocation Savant', description: '' },
-      { name: 'Sculpt Spells', description: 'Beginning at 2nd level, you can create pockets of relative safety.' },
+      // Each new feature names where it came from (rules/effects/resync.ts).
+      { name: 'Arcane Tradition', description: 'When you reach 2nd level, you choose an arcane tradition.', origin: { kind: 'class', owner: 'Wizard', level: 2 } },
+      { name: 'Evocation Savant', description: '', origin: { kind: 'subclass', owner: 'School of Evocation', level: 2 } },
+      { name: 'Sculpt Spells', description: 'Beginning at 2nd level, you can create pockets of relative safety.', origin: { kind: 'subclass', owner: 'School of Evocation', level: 2 } },
     ]);
     expect(after.spellcasting?.slots?.['1']).toEqual({ total: 3, expended: 0 });
     expect(entry).toMatchObject({ at: AT.toISOString(), className: 'Wizard', classLevel: 2, level: 2, hpGain: 6, choices: { hp: 'average', subclass: 'School of Evocation' } });
@@ -299,6 +300,24 @@ describe('undoLastLevelUp', () => {
   });
 });
 
+describe('the features it adds carry their origin and mapping', () => {
+  it('writes the SRD blocks computed, an instance mapping before them, and undo still finds the entry once a pool is spent', () => {
+    // Paladin 2: Divine Smite (an SRD rider); Paladin 1 in the sheet already, Lay on Hands set by hand.
+    const paladin = sheet({ class: 'Paladin', classes: [{ name: 'Paladin', level: 1 }], hitDice: [{ class: 'Paladin', die: 'd10', maximum: 1, remaining: 1 }], featuresAndTraits: [] });
+    const { sheet: after } = levelUp(paladin, { cls: PALADIN, hp: 'average' });
+    const smite = after.featuresAndTraits!.find((f) => typeof f === 'object' && f.name === 'Divine Smite') as unknown as Record<string, unknown>;
+    expect(smite).toMatchObject({ origin: { kind: 'class', owner: 'Paladin', level: 2 }, blocksMode: { rider: 'computed' }, rider: { dice: { count: 2, sides: 8 } } });
+
+    const rows = [{ kind: 'class', owner: 'paladin', name: 'divine smite', mapping: { rider: { bonus: 1 } } }];
+    const mapped = levelUp(paladin, { cls: PALADIN, hp: 'average', mappings: rows }).sheet;
+    expect((mapped.featuresAndTraits!.find((f) => typeof f === 'object' && f.name === 'Divine Smite') as unknown as Record<string, unknown>).rider).toEqual({ bonus: 1 });
+
+    const kept = levelUp(sheet({ class: 'Paladin', classes: [], level: 0, hitDice: [], featuresAndTraits: [] }), { cls: { ...PALADIN, progression: progression(10, 'half', 3, { 1: ['Lay on Hands'] }) }, hp: { roll: 10 } }).sheet;
+    const spent = { ...kept, featuresAndTraits: kept.featuresAndTraits!.map((f) => (typeof f === 'object' && f.pool ? { ...f, pool: { ...f.pool, used: 3 } } : f)) };
+    expect(undoLastLevelUp(spent)!.sheet.featuresAndTraits).toEqual([]);
+  });
+});
+
 describe('sheetChanges and featureText', () => {
   it('records a list that only grew as what was added, and any other change by leaf', () => {
     expect(sheetChanges({ a: [1, 2], b: { c: 1 } }, { a: [1, 2, 3], b: { c: 2, d: 1 } })).toEqual([
@@ -313,16 +332,16 @@ describe('sheetChanges and featureText', () => {
     const { sheet: after } = levelUp(sheet({ class: 'Lamplighter', classes: [{ name: 'Lamplighter', level: 1 }], hitDice: [] }), { cls: book, subclass: bookOrder, hp: 'average' });
     expect(after.featuresAndTraits).toEqual([
       { name: 'Spellcasting', description: '' },
-      { name: 'Arcane Tradition', description: 'See Lamplighter in the class library.' },
-      { name: 'Evocation Savant', description: 'See Wick Order in the class library.' },
-      { name: 'Sculpt Spells', description: 'See Wick Order in the class library.' },
+      { name: 'Arcane Tradition', description: 'See Lamplighter in the class library.', origin: { kind: 'class', owner: 'Lamplighter', level: 2 } },
+      { name: 'Evocation Savant', description: 'See Wick Order in the class library.', origin: { kind: 'subclass', owner: 'Wick Order', level: 2 } },
+      { name: 'Sculpt Spells', description: 'See Wick Order in the class library.', origin: { kind: 'subclass', owner: 'Wick Order', level: 2 } },
     ]);
     expect(JSON.stringify(after)).not.toContain('Made-up imported text');
     // A book's subclass of the SRD's class: the class's text, the subclass's pointer.
     const mixed = levelUp(sheet(), { cls: WIZARD, subclass: bookOrder, hp: 'average' }).sheet;
     expect(mixed.featuresAndTraits?.slice(1, 3)).toEqual([
-      { name: 'Arcane Tradition', description: 'When you reach 2nd level, you choose an arcane tradition.' },
-      { name: 'Evocation Savant', description: 'See Wick Order in the class library.' },
+      { name: 'Arcane Tradition', description: 'When you reach 2nd level, you choose an arcane tradition.', origin: { kind: 'class', owner: 'Wizard', level: 2 } },
+      { name: 'Evocation Savant', description: 'See Wick Order in the class library.', origin: { kind: 'subclass', owner: 'Wick Order', level: 2 } },
     ]);
   });
 

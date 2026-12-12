@@ -1,0 +1,296 @@
+// Added for Mistwarden on 2026-12-12. Duplicated directory: see model.ts.
+/**
+ * Bringing a sheet's features up to the mappings: the instance's own
+ * (`FeatureMapping` rows, book data that never enters the repository) before
+ * the SRD table in code.
+ *
+ * - `resolveMapping`: a feature's mapping by where it came from and its name.
+ *   The instance's row for `kind:owner:name`, then for `kind:*:name`, then the
+ *   SRD table in the same order: instance data always beats code.
+ * - `inferOrigin`: where a feature without `origin` came from, read off the
+ *   sheet and the library: its classes' features up to their levels, their
+ *   subclasses', its species' traits, its background's feature, the feats.
+ *   One hit is the origin; none or several leave the feature alone.
+ * - `resyncFeatures`: every feature with an origin gets its mapping's blocks
+ *   (uses, pool, grant, reroll, rider, effects), each block only where it is
+ *   `computed`. A `manual` block is kept as it is. Without a mode, a block the
+ *   entry has counts as manual (its owner set it) and a missing one as
+ *   computed; a block it writes is marked computed, and where it gives a
+ *   feature its origin, the blocks already there are marked manual, so a
+ *   second run keeps them too. Counters (`uses.used`, `pool.used`) are kept.
+ *   A block the mapping does not have is left as it is.
+ * - `mappedEntry`: a feature the level-up or the builder adds, with its
+ *   origin and its mapping's blocks, every block it writes computed.
+ *
+ * SRD effects are not copied onto the sheet: the evaluation reads them from
+ * the SRD table (evaluate.ts), so a corrected SRD mapping applies at once.
+ * An instance mapping's effects are copied, since the evaluation reads no
+ * instance rows.
+ */
+
+import { FIFTH_EDITION_ABILITY_NAMES, FIFTH_EDITION_SKILLS, fifthEditionSaveBreakdown, fifthEditionSkillBreakdown, sheetClassLevels, type Breakdown } from '../fifthEdition';
+import { collectSheetFeatures, readFeatureEntries, FEATURE_USES_MAX, type FeatureEntry } from '../../featureEntries';
+import { formulaValue } from './formula';
+import { FEATURE_BLOCK_KEYS, SRD_FEATURES, baseFeatureName, type BlocksMode, type FeatureBlockKey, type FeatureMapping, type FeatureOrigin } from './srdFeatures';
+
+/** One of the instance's mappings (the FeatureMapping table): kind, owner ("*" for any) and name, lower case. */
+export interface MappingRow { kind: string; owner: string; name: string; mapping: FeatureMapping }
+
+/** A feature's name as a mapping key holds it: "Sneak Attack (2d6)" and "Fighting Style: Great Weapon Fighting" read "sneak attack", "great weapon fighting". */
+export const mappingName = (name: string): string => baseFeatureName(name.replace(/^fighting style:\s*/i, ''));
+
+export interface ResolvedMapping { mapping: FeatureMapping; key: string; from: 'instance' | 'srd' }
+
+/** The mapping of a feature from `origin` named `name`: the instance's row first, then the SRD table; the owner's own before any owner's. */
+export function resolveMapping(origin: FeatureOrigin, name: string, rows: readonly MappingRow[]): ResolvedMapping | undefined {
+  const n = mappingName(name);
+  const keys = [`${origin.kind}:${origin.owner.trim().toLowerCase()}:${n}`, `${origin.kind}:*:${n}`];
+  for (const key of keys) {
+    const row = rows.find((r) => `${r.kind}:${r.owner}:${r.name}`.toLowerCase() === key);
+    if (row) return { mapping: row.mapping, key, from: 'instance' };
+  }
+  for (const key of keys) if (SRD_FEATURES[key]) return { mapping: SRD_FEATURES[key], key, from: 'srd' };
+  return undefined;
+}
+
+// ── Where a feature came from ──
+
+export interface LibraryFeature { name: string; level: number }
+/** What inferOrigin reads of the library: the rows of the names the sheet holds (others are never matched). */
+export interface OriginLibrary {
+  classes?: Array<{ name: string; features: LibraryFeature[] }>;
+  subclasses?: Array<{ name: string; features: LibraryFeature[] }>;
+  species?: Array<{ name: string; traits: string[]; subspecies?: Array<{ name: string; traits: string[] }> }>;
+  backgrounds?: Array<{ name: string; feature?: string }>;
+  feats?: string[];
+}
+
+export type InferredOrigin = { origin: FeatureOrigin } | { ambiguous: FeatureOrigin[] } | { none: true };
+
+const lower = (s: unknown): string => (typeof s === 'string' ? s.trim().toLowerCase() : '');
+/** The library's name for a feature matches the sheet's: the same base name, or "Fighting Style: Archery" under "Fighting Style". */
+const matches = (sheetName: string, libraryName: string): boolean => {
+  const a = baseFeatureName(sheetName);
+  const b = baseFeatureName(libraryName);
+  return !!b && (a === b || a.startsWith(`${b}:`));
+};
+
+/** The sheet's subclasses, each with the level of its class. */
+function sheetSubclasses(sheet: Record<string, unknown>): Array<{ name: string; level: number }> {
+  return (Array.isArray(sheet.classes) ? sheet.classes : []).flatMap((raw) => {
+    const c = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+    return typeof c.subclass === 'string' && c.subclass.trim() && typeof c.level === 'number' ? [{ name: c.subclass.trim(), level: c.level }] : [];
+  });
+}
+
+/**
+ * Where the feature `name` on `sheet` came from, by the library: each hit is
+ * a class (up to the sheet's level in it), a subclass, the species (a trait
+ * of the species itself is the species', one of the subspecies the sheet's
+ * race names is the subspecies'), the background or a feat. The same owner
+ * twice (two book versions of a class, a feature at two levels) is one hit.
+ */
+export function inferOrigin(data: unknown, name: string, library: OriginLibrary): InferredOrigin {
+  const sheet = data && typeof data === 'object' ? (data as Record<string, unknown>) : {};
+  const hits: FeatureOrigin[] = [];
+  const hit = (origin: FeatureOrigin) => {
+    const same = hits.find((h) => h.kind === origin.kind && lower(h.owner) === lower(origin.owner));
+    if (!same) hits.push(origin);
+    else if (origin.level !== undefined && (same.level === undefined || origin.level < same.level)) same.level = origin.level;
+  };
+  const leveled = (kind: 'class' | 'subclass', owner: string, upTo: number, features: LibraryFeature[]) => {
+    for (const f of features) if (f.level <= upTo && matches(name, f.name)) hit({ kind, owner, level: f.level });
+  };
+  for (const c of sheetClassLevels(sheet)) {
+    for (const row of library.classes ?? []) if (lower(row.name) === lower(c.name)) leveled('class', c.name, c.level, row.features);
+  }
+  for (const s of sheetSubclasses(sheet)) {
+    for (const row of library.subclasses ?? []) if (lower(row.name) === lower(s.name)) leveled('subclass', s.name, s.level, row.features);
+  }
+  const race = lower(sheet.race);
+  if (race) {
+    for (const row of library.species ?? []) {
+      const sub = (row.subspecies ?? []).find((x) => race === lower(x.name) || race === `${lower(x.name)} ${lower(row.name)}`);
+      if (!sub && race !== lower(row.name) && !race.endsWith(` ${lower(row.name)}`)) continue;
+      if (row.traits.some((t) => matches(name, t))) hit({ kind: 'species', owner: row.name });
+      if (sub?.traits.some((t) => matches(name, t))) hit({ kind: 'species', owner: sub.name });
+    }
+  }
+  for (const row of library.backgrounds ?? []) {
+    if (lower(row.name) === lower(sheet.background) && row.feature && matches(name, row.feature)) hit({ kind: 'background', owner: row.name });
+  }
+  for (const feat of library.feats ?? []) if (matches(name, feat)) hit({ kind: 'feat', owner: feat });
+  if (hits.length === 1) return { origin: hits[0] };
+  return hits.length ? { ambiguous: hits } : { none: true };
+}
+
+// ── The blocks ──
+
+const WORDS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5 };
+
+/** The count a name's parenthesis gives: "Channel Divinity (2/rest)", "Action Surge (two uses)". */
+export function namedUsesCount(name: string): number | undefined {
+  const inside = /\(([^)]*)\)\s*$/.exec(name)?.[1].trim().toLowerCase();
+  if (!inside) return undefined;
+  const m = /^(\d+)\s*\/\s*rest$/.exec(inside) ?? /^(\w+) uses?$/.exec(inside);
+  return m ? (Number(m[1]) || WORDS[m[1]]) : undefined;
+}
+
+const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
+/** Equal as JSON, keys in any order. */
+const sorted = (value: unknown): unknown => (Array.isArray(value)
+  ? value.map(sorted)
+  : value && typeof value === 'object'
+    ? Object.fromEntries(Object.keys(value).sort().map((k) => [k, sorted((value as Record<string, unknown>)[k])]))
+    : value);
+const same = (a: unknown, b: unknown): boolean => JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
+
+/**
+ * The block `key` of `mapping` as the entry stores it, on this sheet: uses
+ * counted (a count the name gives, else the formula), spent uses and pool
+ * points kept. Undefined where the mapping has none.
+ */
+function blockFor(key: FeatureBlockKey, mapping: FeatureMapping, entry: FeatureEntry, sheet: unknown): unknown {
+  if (key === 'uses') {
+    if (!mapping.uses) return undefined;
+    // shortcut: a count read from a class table column (Rage) is its formula here, so "Unlimited" at 20th level reads 6; read the column when the library is passed in.
+    const max = Math.min(FEATURE_USES_MAX, namedUsesCount(entry.name) ?? formulaValue(mapping.uses.max, sheet));
+    return max >= 1 ? { max, used: Math.min(entry.uses?.used ?? 0, max), recharge: mapping.uses.recharge } : undefined;
+  }
+  if (key === 'pool') return mapping.pool ? { ...copy(mapping.pool), used: entry.pool?.used ?? 0 } : undefined;
+  return mapping[key] === undefined ? undefined : copy(mapping[key]);
+}
+
+/**
+ * `entry` with the blocks of `resolved` written where they are computed, and
+ * each change. `ownBlocksManual` marks the blocks the entry already has as
+ * manual first (a feature given its origin now: its blocks were set by hand).
+ */
+export function applyMapping(entry: FeatureEntry, resolved: ResolvedMapping, sheet: unknown, ownBlocksManual = false): { entry: FeatureEntry; changed: Array<{ key: FeatureBlockKey; before: unknown; after: unknown }> } {
+  const modes: BlocksMode = { ...entry.blocksMode };
+  if (ownBlocksManual) for (const key of FEATURE_BLOCK_KEYS) if (entry[key] !== undefined && !modes[key]) modes[key] = 'manual';
+  const out: FeatureEntry = { ...entry };
+  const changed: Array<{ key: FeatureBlockKey; before: unknown; after: unknown }> = [];
+  for (const key of FEATURE_BLOCK_KEYS) {
+    if ((modes[key] ?? (entry[key] === undefined ? 'computed' : 'manual')) === 'manual') continue;
+    if (key === 'effects' && resolved.from === 'srd') continue;
+    const after = blockFor(key, resolved.mapping, entry, sheet);
+    // A block the mapping lacks may come from elsewhere in the library (a feat row's uses): left as it is.
+    if (after === undefined) continue;
+    if (!same(entry[key], after)) changed.push({ key, before: entry[key], after });
+    (out as unknown as Record<string, unknown>)[key] = after;
+    modes[key] = 'computed';
+  }
+  if (Object.keys(modes).length) out.blocksMode = modes;
+  else delete out.blocksMode;
+  return { entry: out, changed };
+}
+
+/**
+ * A feature the level-up or the builder adds, from `origin`: its mapping's
+ * blocks written (the instance's `rows` before the SRD table), and every block
+ * it carries computed, the ones it came with included (uses the level-up
+ * counted, a library feat's): all are the library's.
+ */
+export function mappedEntry(entry: FeatureEntry, origin: FeatureOrigin, rows: readonly MappingRow[], sheet: unknown): FeatureEntry {
+  const modes: BlocksMode = { ...entry.blocksMode };
+  for (const key of FEATURE_BLOCK_KEYS) if (entry[key] !== undefined) modes[key] ??= 'computed';
+  const own: FeatureEntry = { ...entry, origin, ...(Object.keys(modes).length && { blocksMode: modes }) };
+  const resolved = resolveMapping(origin, entry.name, rows);
+  return resolved ? applyMapping(own, resolved, sheet).entry : own;
+}
+
+// ── The re-sync ──
+
+export interface ResyncChange { index: number; feature: string; key: FeatureBlockKey | 'origin'; before: unknown; after: unknown }
+/**
+ * A feature left alone, without an origin: none found, several (`candidates`),
+ * or its name listed more than once on the sheet (which entry is which cannot
+ * be told: a species trait and a feat of one name).
+ */
+export interface ResyncUnmapped { index: number; feature: string; reason: 'none' | 'ambiguous' | 'repeated'; candidates: FeatureOrigin[] }
+/** A save or skill where an effect term is counted beside a typed "Other" that may already hold it. */
+export interface OtherConflict { kind: 'save' | 'skill'; key: string; other: number; effects: string[] }
+export interface ResyncResult {
+  /** The sheet as it would be: the same object where nothing changes. */
+  sheet: unknown;
+  changes: ResyncChange[];
+  unmapped: ResyncUnmapped[];
+  otherConflicts: OtherConflict[];
+}
+
+/** The terms after a non-zero "Other" (the effect terms, which withTerms puts last), or none. */
+function afterOther(b: Breakdown): { other: number; effects: string[] } | null {
+  const i = b.terms.findIndex((t) => t.label === 'Other');
+  return i >= 0 && b.terms[i].amount !== 0 && i < b.terms.length - 1 ? { other: b.terms[i].amount, effects: b.terms.slice(i + 1).map((t) => t.label) } : null;
+}
+
+/** Every save and skill where an effect term meets a non-zero "Other" on this sheet. */
+export function otherConflicts(sheet: unknown): OtherConflict[] {
+  const out: OtherConflict[] = [];
+  for (const key of FIFTH_EDITION_ABILITY_NAMES) {
+    const hit = afterOther(fifthEditionSaveBreakdown(sheet, key));
+    if (hit) out.push({ kind: 'save', key, ...hit });
+  }
+  for (const { key } of FIFTH_EDITION_SKILLS) {
+    const hit = afterOther(fifthEditionSkillBreakdown(sheet, key));
+    if (hit) out.push({ kind: 'skill', key, ...hit });
+  }
+  return out;
+}
+
+/**
+ * The sheet's features brought up to the mappings (the file's head), with
+ * what changed, what was left unmapped, and the saves and skills where an
+ * effect term meets a typed "Other". Pure; a second run on its result changes
+ * nothing. Where something changes, the features are written as the editor
+ * writes them (`featuresAndTraits`, the templates' `features` folded in); an
+ * entry nothing changes in is kept as stored.
+ */
+export function resyncFeatures(data: unknown, rows: readonly MappingRow[], library: OriginLibrary): ResyncResult {
+  const sheet = data && typeof data === 'object' ? (data as Record<string, unknown>) : {};
+  const raw: unknown[] = sheet.features !== undefined
+    ? collectSheetFeatures(sheet)
+    : Array.isArray(sheet.featuresAndTraits) ? sheet.featuresAndTraits : readFeatureEntries(sheet.featuresAndTraits);
+  const changes: ResyncChange[] = [];
+  const unmapped: ResyncUnmapped[] = [];
+  const listed = new Map<string, number>();
+  for (const entry of readFeatureEntries(raw)) listed.set(baseFeatureName(entry.name), (listed.get(baseFeatureName(entry.name)) ?? 0) + 1);
+  const next = raw.map((stored, index) => {
+    const entry = readFeatureEntries([stored])[0];
+    if (!entry) return stored;
+    let origin = entry.origin;
+    if (!origin) {
+      const found = inferOrigin(sheet, entry.name, library);
+      const repeated = (listed.get(baseFeatureName(entry.name)) ?? 0) > 1;
+      if (repeated || !('origin' in found)) {
+        const candidates = 'origin' in found ? [found.origin] : 'ambiguous' in found ? found.ambiguous : [];
+        unmapped.push({ index, feature: entry.name, reason: repeated ? 'repeated' : 'ambiguous' in found ? 'ambiguous' : 'none', candidates });
+        return stored;
+      }
+      origin = found.origin;
+    }
+    const resolved = resolveMapping(origin, entry.name, rows);
+    const inferred = !entry.origin;
+    if (!resolved && !inferred) return stored;
+    const applied = resolved ? applyMapping({ ...entry, origin }, resolved, sheet, inferred) : { entry: { ...entry, origin }, changed: [] };
+    if (inferred) changes.push({ index, feature: entry.name, key: 'origin', before: undefined, after: origin });
+    for (const c of applied.changed) changes.push({ index, feature: entry.name, ...c });
+    if (!inferred && applied.changed.length === 0) return stored;
+    // An entry stored as an object keeps its other fields; a typed name becomes one.
+    const base = stored && typeof stored === 'object' ? (stored as Record<string, unknown>) : { name: entry.name, description: '' };
+    const merged: Record<string, unknown> = { ...base };
+    // Only the blocks written change: one kept stays as stored, byte for byte.
+    for (const key of [...applied.changed.map((c) => c.key), 'origin', 'blocksMode'] as const) {
+      if (applied.entry[key] === undefined) delete merged[key];
+      else merged[key] = applied.entry[key];
+    }
+    return merged;
+  });
+  let out: unknown = data;
+  if (changes.length) {
+    const { features: _templates, ...rest } = sheet;
+    out = { ...rest, featuresAndTraits: next };
+  }
+  return { sheet: out, changes, unmapped, otherConflicts: otherConflicts(out) };
+}

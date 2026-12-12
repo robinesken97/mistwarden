@@ -206,6 +206,14 @@ describe('instance imports', () => {
     expect(JSON.parse(r.text)).toEqual({ tag: 'custom:mcp-test', deleted: { spells: 2 } });
     expect(h.sent('DELETE /api/admin/library/custom%3Amcp-test')).toHaveLength(1);
   });
+
+  it('writes and lists the instance\'s feature mappings', async () => {
+    const h = harness({}, { 'PUT /api/admin/feature-mappings': () => ({ mapping: { kind: 'class', owner: 'rogue', name: 'sneak attack' } }), 'GET /api/admin/feature-mappings': () => ({ mappings: [] }) });
+    const mapping = { rider: { dice: { count: 1, sides: 6 } } };
+    await h.call('set_feature_mapping', { kind: 'class', owner: 'rogue', name: 'sneak attack', mapping });
+    expect(h.sent('PUT /api/admin/feature-mappings').map((c) => c.body)).toEqual([{ kind: 'class', owner: 'rogue', name: 'sneak attack', mapping }]);
+    expect(JSON.parse((await h.call('list_feature_mappings', {})).text)).toEqual({ mappings: [] });
+  });
 });
 
 describe('items', () => {
