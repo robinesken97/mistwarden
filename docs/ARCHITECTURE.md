@@ -590,6 +590,23 @@ erDiagram
         datetime expiresAt
     }
 
+    ActiveEffect {
+        string id PK
+        string campaignId FK
+        string targetCharacterId FK
+        string targetTokenId
+        string sourceCharacterId
+        string sourceTokenId
+        string appliedById FK
+        string concentrationOf
+        string clockTokenId
+        int remainingRounds
+        bool hidden
+        bool pending
+        json effect
+        datetime createdAt
+    }
+
     MapExploration {
         string id PK
         string mapId FK
@@ -913,6 +930,9 @@ erDiagram
     Campaign ||--o{ Session : "has"
     Campaign ||--o{ DeathSaveProposal : "has"
     Character ||--o{ DeathSaveProposal : "has"
+    Campaign ||--o{ ActiveEffect : "has"
+    Character ||--o{ ActiveEffect : "carries"
+    User ||--o{ ActiveEffect : "applies"
     Campaign ||--o{ PersonalNote : "has"
     User ||--o{ PersonalNote : "writes"
     Campaign ||--o{ DiceMacro : "has"

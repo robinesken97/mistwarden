@@ -162,3 +162,38 @@ export const featureEffectFields = {
   origin: z.object({ kind: z.enum(FEATURE_KINDS), owner: shortText.trim().min(1).max(100), level: whole(1, 20).optional() }).optional(),
   blocksMode: z.partialRecord(z.enum(FEATURE_BLOCK_KEYS), z.enum(['computed', 'manual'])).optional(),
 };
+
+// ── The table's effect events (websocket/handlers/effects.ts) ──
+
+const id = z.string().min(1).max(100);
+
+/** The most targets one effect.apply names. */
+export const EFFECT_TARGETS_MAX = 20;
+
+/** `effect.apply`: one effect put on up to EFFECT_TARGETS_MAX characters or tokens. */
+export const EffectApplySchema = z.object({
+  targets: z.array(z.union([z.object({ characterId: id }).strict(), z.object({ tokenId: id }).strict()])).min(1).max(EFFECT_TARGETS_MAX),
+  effect: effectSchema,
+  /** Who it came from: a character (a player's own) or, for the GM, a token. */
+  sourceCharacterId: id.optional(),
+  sourceTokenId: id.optional(),
+  /** The GM's pick of whose turn start ticks a round-counted effect; the caster's where left out. */
+  clockTokenId: id.optional(),
+  /** Held by the source's concentration: ended with it. */
+  concentration: z.boolean().optional(),
+  /** GM only: never sent to a player. */
+  hidden: z.boolean().optional(),
+}).strict();
+export type EffectApply = z.infer<typeof EffectApplySchema>;
+
+/** `effect.end` and `effect.accept`. */
+export const EffectIdSchema = z.object({ id }).strict();
+
+/** The longest stretch `time.pass` moves in one go: a day. */
+export const TIME_PASS_MINUTES_MAX = 1440;
+/** `time.pass`: minutes, or a rest (an hour, or eight). */
+export const TimePassSchema = z.union([
+  z.object({ minutes: whole(1, TIME_PASS_MINUTES_MAX) }).strict(),
+  z.object({ rest: z.enum(['short', 'long']) }).strict(),
+]);
+export type TimePass = z.infer<typeof TimePassSchema>;

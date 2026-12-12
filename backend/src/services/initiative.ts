@@ -51,6 +51,7 @@ import {
 import { bestEffort, campaignSockets, getSocketInstance, stillInCampaign } from '../websocket/utils';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { promptDeathSave } from './deathSavePrompt';
+import { onTurnChange } from './effectClock';
 
 /** What a send needs of a socket; a connected one and a fetched one both have it. */
 export type Recipient = Pick<AuthenticatedFields, 'userId' | 'role'> & {
@@ -320,11 +321,14 @@ export async function removeCombatant(io: Server, actor: InitiativeActor, data: 
 
   // The turn passes on, and an emptied order ends the fight, as when a
   // combatant's token is deleted (withoutCombatants).
-  const before = getCombatState(actor.campaignId).currentTokenId;
+  const { currentTokenId: before, round: roundBefore } = getCombatState(actor.campaignId);
   const next = withoutCombatants(getCombatState(actor.campaignId), (c) => c.tokenId === tokenId);
   if (next) setCombatState(actor.campaignId, next);
   await broadcastInitiativeState(io, actor.campaignId);
-  if (next && next.currentTokenId !== before) await promptDeathSave(io, actor.campaignId);
+  if (next && next.currentTokenId !== before) {
+    await onTurnChange(io, actor.campaignId, { prev: before, next: next.currentTokenId, roundWrapped: next.round > roundBefore });
+    await promptDeathSave(io, actor.campaignId);
+  }
   return { ok: true, removed: next !== null };
 }
 
@@ -632,6 +636,7 @@ export async function startCombat(io: Server, actor: InitiativeActor): Promise<I
   state.currentTokenId = state.combatants[0].tokenId;
   setCombatState(actor.campaignId, state);
   await broadcastInitiativeState(io, actor.campaignId);
+  await onTurnChange(io, actor.campaignId, { prev: null, next: state.currentTokenId, roundWrapped: false });
   await promptDeathSave(io, actor.campaignId);
   logger.info('initiative.start', { campaignId: actor.campaignId, first: state.combatants[0].name });
   return { ok: true };
@@ -642,6 +647,7 @@ export async function nextTurn(io: Server, actor: InitiativeActor): Promise<Init
   const state = getCombatState(actor.campaignId);
   if (!state.active || state.combatants.length === 0) return refuse(409, 'Combat is not active');
 
+  const { currentTokenId: prev, round: roundBefore } = state;
   const currentIndex = state.combatants.findIndex((c) => c.tokenId === state.currentTokenId);
   const nextIndex = currentIndex + 1;
 
@@ -655,6 +661,7 @@ export async function nextTurn(io: Server, actor: InitiativeActor): Promise<Init
 
   setCombatState(actor.campaignId, state);
   await broadcastInitiativeState(io, actor.campaignId);
+  await onTurnChange(io, actor.campaignId, { prev, next: state.currentTokenId, roundWrapped: state.round > roundBefore });
   await promptDeathSave(io, actor.campaignId);
   logger.debug('initiative.next', { round: state.round, current: state.currentTokenId, campaignId: actor.campaignId });
   return { ok: true };

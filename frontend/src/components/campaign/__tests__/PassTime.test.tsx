@@ -1,0 +1,38 @@
+// Added for Mistwarden on 2026-12-12.
+/** The GM's Pass time control: five buttons in two rows that each fill the width, every one sending its own `time.pass`. */
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import PassTime from '../PassTime';
+
+const emitTimePass = vi.fn();
+vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ socket: { emitTimePass } }) }));
+
+describe('PassTime', () => {
+  it.each([
+    ['1 minute', { minutes: 1 }],
+    ['10 minutes', { minutes: 10 }],
+    ['1 hour', { minutes: 60 }],
+    ['Short rest', { rest: 'short' }],
+    ['Long rest', { rest: 'long' }],
+  ])('%s sends %o', async (label, request) => {
+    emitTimePass.mockClear();
+    const { container } = render(<PassTime />);
+    await userEvent.click(screen.getByRole('button', { name: label }));
+    expect(emitTimePass).toHaveBeenCalledWith(request);
+    expect(container.querySelector('[data-pass-time-said]')!.textContent).not.toBe('');
+  });
+
+  it('fills the width in each row, with 44 px buttons and no wrapping text', () => {
+    render(<PassTime />);
+    const buttons = screen.getAllByRole('button');
+    expect(buttons.map((b) => b.className.match(/col-span-\d/)?.[0])).toEqual(['col-span-2', 'col-span-2', 'col-span-2', 'col-span-3', 'col-span-3']);
+    for (const b of buttons) expect(b.className).toContain('h-11');
+    expect(buttons[0].parentElement!.className).toContain('grid-cols-6');
+  });
+
+  it('says nothing in its text with a semicolon or an ellipsis', () => {
+    const { container } = render(<PassTime />);
+    expect(container.textContent).not.toMatch(/[;…]|\.\.\./);
+  });
+});

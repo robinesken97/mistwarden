@@ -7,7 +7,7 @@ through the `pg` driver (`src/config/prismaClient.ts`).
 
 ## Models
 
-The schema is in [`schema.prisma`](./schema.prisma) — 39 models grouped by domain:
+The schema is in [`schema.prisma`](./schema.prisma) — 40 models grouped by domain:
 
 **User & auth**
 - `User` — accounts with optional MFA, which an administrator must turn on within 7 days
@@ -20,6 +20,7 @@ The schema is in [`schema.prisma`](./schema.prisma) — 39 models grouped by dom
 - `CampaignInvitation` — pending/accepted/declined invites
 - `Session` — live game sessions with full state snapshots
 - `DeathSaveProposal` — a death save outcome the suggest mode proposes for a 5E character at 0 hit points, kept until the owner or the GM accepts or declines it, or 10 minutes pass (`services/deathSaveProposals.ts`); sent only to the owner and the GM
+- `ActiveEffect` — an effect on one character or one unbound token that ends by itself or involves a second creature: a round clock (`remainingRounds`, counted at the turn start of `clockTokenId`), a concentration link (`concentrationOf`), a source (`sourceCharacterId`, `sourceTokenId`), `hidden` (GM only) and `pending` (a player's proposal for the GM, neither evaluated nor counted). Never on the sheet, so a sheet save cannot touch it; it goes with its character or campaign, and with its token or map (`services/effects.ts`). Not in a campaign archive. Sent per recipient as `effects.state`
 
 **Game content**
 - `Character` — flexible JSON-backed character sheets, optionally bound to a campaign + game system

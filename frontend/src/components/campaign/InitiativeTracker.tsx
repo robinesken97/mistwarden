@@ -50,6 +50,7 @@ import CharacterContextMenu from '@/components/campaign/CharacterContextMenu';
 import type { FlatMenuItem } from '@/components/ui/menu';
 import CharacterRollPicker from '@/components/campaign/CharacterRollPicker';
 import NpcRollPicker from '@/components/campaign/NpcRollPicker';
+import PassTime from '@/components/campaign/PassTime';
 import CharacterSheetViewerModal from '@/components/character/CharacterSheetViewerModal';
 
 import type { Character, CombatantEntry, Token } from '@/types';
@@ -972,6 +973,11 @@ export default function InitiativeTracker() {
                     )}
                   </div>
                 )}
+
+                {/* Time outside a fight: counts the rounds of the table's effects */}
+                <div className="border-t border-moss-green/10 pt-3">
+                  <PassTime />
+                </div>
               </div>
             )}
 

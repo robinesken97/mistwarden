@@ -10,7 +10,7 @@
  * opens the roll menu on a right-click or a press and hold.
  */
 
-import React, { useId, useState } from 'react';
+import React, { useId, useMemo, useState } from 'react';
 import { Box, Minus, Pencil, Plus } from 'lucide-react';
 import { hitDieExpression, hitDiceMaximum, spendRoll, canSpendHitDie } from '@/utils/hitDice';
 import { Character, type InspirationEffect } from '../../../types';
@@ -53,6 +53,8 @@ import { breakdownText } from '@/utils/breakdownText';
 import { collectSheetFeatures } from '../../../utils/featureEntries';
 import { readProficiencyGroups } from '../../../utils/proficiencies';
 import { nextLevelXp } from '@/utils/sheetMechanics';
+import { useEffectsOfCharacter } from '@/stores/gameStore';
+import { collectModifiers } from '@/utils/rules/effects';
 import type { Advancement } from '@/types/librarySources';
 import { SheetTabs, sheetTabPanel, type SheetTab } from '../SheetTabs';
 import { rollTarget, sheetRoll, useSheetRolls, type RollTest, type SheetRollHandler } from '../useSheetRolls';
@@ -197,6 +199,13 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
   const data = character.data as FifthEditionCharacterData;
   const spendForAdvantage = inspirationEffect !== 'reroll' && inspirationCount(data.inspiration) > 0 ? onUseInspiration : undefined;
   const exhaustionRule = exhaustionRuleOf(rollRules?.rules);
+  // The table's effects on this character (put on it by someone else, counted in rounds). Those in force count in the Armor Class and the speed; a
+  // proposal waiting for the GM is only listed. Saves, skills and rolls follow the sheet's own numbers until the roll steps read them too.
+  const tableEffects = useEffectsOfCharacter(character.id);
+  const tableMods = useMemo(
+    () => collectModifiers({ sheet: data, applied: tableEffects.filter((e) => !e.pending && !e.effect.off).map((e) => e.effect) }),
+    [data, tableEffects],
+  );
   // The sheet's conditions and its tokens' (rollModeFor counts each name once).
   const rollConditions = [...(data.conditions ?? []), ...(rollRules?.tokenConditions ?? [])];
   // The attack whose last roll was a natural 20: its damage chips roll the critical hit until one of them is rolled.
@@ -351,8 +360,8 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     });
 
     // Armor Class and speed as the sheet shows them: worked out, or the number typed (Mistwarden, 2026-12-12).
-    const ac = fifthEditionArmorClass(data);
-    const speed = fifthEditionSpeed(data, exhaustionRule);
+    const ac = fifthEditionArmorClass(data, tableMods);
+    const speed = fifthEditionSpeed(data, exhaustionRule, tableMods);
     const statNote = (stat: EffectiveStat) => (!stat.computed ? undefined : stat.incomplete ? (stat.mode === 'computed' ? 'armor data missing' : 'manual') : stat.mode === 'computed' ? 'computed' : `manual · computed ${stat.computed.total}`);
     if ((data.armorClass !== undefined || data.acMode === 'computed') && ac.value !== undefined) tiles.push(tile('ac', 'Armor Class', ac.value, statNote(ac)));
     if (data.hp) {
@@ -693,7 +702,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
               </ol>
             )}
           </section>
-          <ActiveEffects effects={data.activeEffects ?? []} live={live} />
+          <ActiveEffects effects={data.activeEffects ?? []} live={live} applied={tableEffects} />
         </div>
       </div>
     );
