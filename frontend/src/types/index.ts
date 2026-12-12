@@ -1947,7 +1947,8 @@ export interface HitDiceSpendEvent {
 }
 
 /** `character.hp.update`: `delta` changes the hit points (damage takes temporary ones first); `current` sets them. */
-export type CharacterHpUpdateEvent = { characterId: string; delta: number; current?: never } | { characterId: string; current: number; delta?: never };
+/** `critical`: the damage is a critical hit, two death save failures at 0 hit points (5E, `delta` only). */
+export type CharacterHpUpdateEvent = { characterId: string; delta: number; current?: never; critical?: boolean } | { characterId: string; current: number; delta?: never };
 
 /** `character.hp.temporary`: the character takes `temporary`, from 1 to 99,999, in place of any it has. */
 export interface CharacterTemporaryHpEvent {
@@ -1960,17 +1961,33 @@ export interface CharacterHpUpdatedBroadcast {
   hp: { current: number; max: number; temp: number };
   /** A 5E character's death save counters as stored, when the change or a death save touched them. */
   deathSaves?: DeathSaves;
-  /** What the change did to them: applied, or only proposed (`suggest`, with the id deathSave.accept takes); for `deathSave.roll`, the d20 too. */
-  deathSave?: DeathSaveChange & { d20?: number; byHand?: boolean; proposalId?: string };
+  /** What the change did to them: applied (auto), proposed (suggest: the proposal itself is `deathSave.proposals`) or only said (manual); for `deathSave.roll`, the d20 too. */
+  deathSave?: DeathSaveChange & { d20?: number; byHand?: boolean; mode?: 'auto' | 'suggest' | 'manual' };
 }
 
-/** `deathSave.result`: a death save was rolled, applied (auto), proposed (suggest, with a proposalId) or only reported (manual). */
+/** `deathSave.result`: a death save was rolled, applied (auto), proposed (suggest: the proposal itself is `deathSave.proposals`) or only reported (manual). */
 export interface DeathSaveResultEvent extends DeathSaveChange {
   characterId: string;
   d20: number;
   byHand: boolean;
   mode: 'auto' | 'suggest' | 'manual';
-  proposalId?: string;
+}
+
+/** `deathSave.proposals`: a character's open suggest proposals, oldest first; to its owner and the GM only. */
+export interface DeathSaveProposalsEvent {
+  characterId: string;
+  proposals: Array<{ id: string; characterId: string; d20?: number; change: DeathSaveChange; expiresAt: string }>;
+}
+
+/** `concentration.result`: a concentration save owed was rolled; to the owner and the GM only. `ended`: the campaign's auto mode ended it. */
+export interface ConcentrationResultEvent {
+  characterId: string;
+  spell: string;
+  dc: number;
+  damage: number;
+  total: number;
+  passed: boolean;
+  ended: boolean;
 }
 
 /** `deathSave.prompt`: the turn of a 5E character at 0 hit points began; sent to its owner and the GM only. */

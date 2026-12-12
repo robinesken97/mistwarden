@@ -255,9 +255,11 @@ const InventoryBody: React.FC<InventoryListProps & { rows: InventoryItem[]; link
       <h3 className={SECTION_HEADING}>
         <span>Inventory</span>
         <span className={SECTION_NOTE} title={capacity ? `Push, drag or lift ${capacity.pushDragLift} lb` : undefined}>
-          attuned {attuned} / {MAX_ATTUNEMENT} · {pounds(totalWeight)}{capacity ? ` / ${capacity.carry}` : ''} lb
+          <span className={attuned > MAX_ATTUNEMENT ? 'font-semibold text-warning-ink' : undefined}>{attuned} / {MAX_ATTUNEMENT} attuned</span> · {pounds(totalWeight)}{capacity ? ` / ${capacity.carry}` : ''} lb
         </span>
       </h3>
+      {/* Past the limit is the table's call (Mistwarden, 2026-12-12): said, never refused. */}
+      {attuned > MAX_ATTUNEMENT && <p data-attunement-hint className="-mt-1 mb-2 text-[12.5px] text-warning-ink">Fine if your GM allows it</p>}
       {currency && <Coins currency={currency} live={live} />}
       {groups.length === 0 ? (
         <p className="py-4 text-center text-ink-muted">No items</p>

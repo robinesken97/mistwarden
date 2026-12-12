@@ -13,7 +13,7 @@
 // ============================================
 
 import { useState, useEffect, useMemo, lazy, Suspense } from 'react';
-import { DeathSaveTurnNotice } from '@/components/campaign/DeathSaveTurnNotice';
+import { TableCharacterNotices, TableNoticeHost } from '@/components/campaign/DeathSaveTurnNotice';
 import { isCampaignOwner } from '@/utils/campaignRoles';
 import { useAuth } from '@/contexts/AuthContext';
 import { useNavigate } from 'react-router';
@@ -371,8 +371,9 @@ function CampaignPageContent() {
       {/* What the server refuses, shown as a message */}
       <TableRefusals />
 
-      {/* A character of this user's at 0 hit points on its turn: the death save prompt, with no sheet open */}
-      {user && <DeathSaveTurnNotice userId={user.id} mine={myCharacterIds} />}
+      {/* A character of this user's: the death save prompt on its turn at 0 hit points, a concentration save owed; with no sheet open */}
+      <TableNoticeHost />
+      {user && <TableCharacterNotices userId={user.id} mine={myCharacterIds} isGm={userRole === 'GM'} />}
 
       {/* Mistwarden, 2026-11-28: the guided tour, started from its Tour button. */}
       <TableTour

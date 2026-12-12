@@ -20,6 +20,8 @@
 import { useState, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import { useLongPress } from '@/hooks/useLongPress';
 import { applyRollMode, getModeLabels, type RollConditions, type RollMode } from '@/utils/rollModes';
+import { rollKindLabel } from '@/utils/rollKinds';
+import { conditionsOnRollsMode, type RollSituation } from '@/utils/rules/fifthEdition';
 import { FORETOLD_D20 } from '@/utils/foretold';
 import { SheetRollPopup, type RollPoint } from './SheetRollPopup';
 
@@ -154,6 +156,20 @@ export function useSheetRolls(
     },
   } : {};
 
+  // The one-taps of the roll menu where the rules count (not manual): the fear source in sight for a frightened
+  // character's attack or check, a prone target's distance for an attack. Each rolls as the rules make it.
+  const situations = (() => {
+    if (!open || !conditions || gameSystem !== 'FIFTH_EDITION' || conditionsOnRollsMode(conditions.automation) === 'manual') return [];
+    const { kind } = rollKindLabel({ purpose: open.purpose });
+    if (kind !== 'attack' && kind !== 'check') return [];
+    const frightened = (conditions.conditions ?? []).some((c) => typeof c === 'string' && c.toLowerCase() === 'frightened');
+    const told: Array<[string, RollSituation]> = [
+      ...(frightened ? [['Fear source in sight', { fearSourceInSight: true }] as [string, RollSituation]] : []),
+      ...(kind === 'attack' ? [['Prone target within 5 ft', { targetProne: 'within5ft' }], ['Prone target farther', { targetProne: 'farther' }]] as Array<[string, RollSituation]> : []),
+    ];
+    return told.map(([label, situation]) => ({ label, ...applyRollMode(open.expression, open.purpose, 'normal', gameSystem, { ...conditions, kind, situation }) }));
+  })();
+
   const menu = open && onRoll ? (
     <SheetRollPopup
       at={open.at}
@@ -162,6 +178,7 @@ export function useSheetRolls(
       breakdown={open.breakdown}
       gameSystem={gameSystem}
       onRoll={(expression, purpose) => { void roll(expression, purpose); }}
+      situations={situations}
       foretold={foretold && foretold.values.length > 0 && FORETOLD_D20.test(open.expression.trim()) ? foretold.values : undefined}
       onForetold={(value) => { setOpen(null); foretold?.use(value, open.expression, open.purpose); }}
       onInspiredAdvantage={spendInspiration ? (expression, purpose) => {

@@ -25,7 +25,7 @@ vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: () => 
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'owner', platformRole: 'USER' } }) }));
 vi.mock('@/contexts/WebSocketContext', () => ({
   useOptionalWebSocket: () => (atTheTable
-    ? { socket: { rollDice, emitHitDiceSpend: vi.fn(), on: vi.fn(), off: vi.fn() } }
+    ? { socket: { rollDice, emitHitDiceSpend: vi.fn(), emitDeathSaveProposalsRequest: vi.fn(), on: vi.fn(), off: vi.fn() } }
     : undefined),
 }));
 vi.mock('@/services/api', () => ({ api: {} }));

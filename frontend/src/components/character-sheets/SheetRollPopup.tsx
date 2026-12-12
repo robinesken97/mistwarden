@@ -35,6 +35,8 @@ export interface SheetRollPopupProps {
   breakdown?: string;
   gameSystem: string | null;
   onRoll: (expression: string, purpose: string) => void;
+  /** One-tap situations (Mistwarden, 2026-12-12): each rolls at once as the rules make it, "Fear source in sight" and the like. */
+  situations?: ReadonlyArray<{ label: string; expression: string; purpose: string }>;
   /** The character's unused foretold d20s, for a plain d20 test: each one is a pill that uses it as the d20, as Normal (advantage does not apply). */
   foretold?: readonly number[];
   onForetold?: (value: number) => void;
@@ -60,7 +62,7 @@ export function placeRollPopup(at: RollPoint, size: Size, screen: Size): { left:
   return { left: along(at.clientX, size.width, screen.width), top: along(at.clientY, size.height, screen.height) };
 }
 
-export function SheetRollPopup({ at, expression, purpose, breakdown, gameSystem, onRoll, foretold, onForetold, onInspiredAdvantage, onClose }: SheetRollPopupProps) {
+export function SheetRollPopup({ at, expression, purpose, breakdown, gameSystem, onRoll, situations, foretold, onForetold, onInspiredAdvantage, onClose }: SheetRollPopupProps) {
   const ref = useFocusTrap(true, onClose);
   const breakdownId = useId();
   const [place, setPlace] = useState<{ left: number; top: number } | null>(null);
@@ -137,6 +139,16 @@ export function SheetRollPopup({ at, expression, purpose, breakdown, gameSystem,
             </button>
           );
         })}
+        {situations && situations.length > 0 && (
+          <div data-roll-situation className="flex flex-wrap gap-2 px-3 py-2 border-t border-ink/10">
+            {situations.map((s) => (
+              <button key={s.label} type="button" role="menuitem" title={s.purpose} onClick={() => { onRoll(s.expression, s.purpose); onClose(); }}
+                className="inline-flex h-9 shrink-0 items-center justify-center whitespace-nowrap rounded-full border border-ink/20 px-3 text-sm font-medium text-ink-secondary transition-colors hover:border-brand hover:bg-brand/15 hover:text-brand-ink pointer-coarse:h-11 pointer-coarse:text-base focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand">
+                <span className="[text-box:trim-both_cap_alphabetic]">{s.label}</span>
+              </button>
+            ))}
+          </div>
+        )}
         {foretold && foretold.length > 0 && onForetold && (
           <div data-roll-foretold className="flex items-center gap-2 border-t border-ink/10 px-3 py-2">
             <span className="text-sm text-ink-secondary">Foretold</span>

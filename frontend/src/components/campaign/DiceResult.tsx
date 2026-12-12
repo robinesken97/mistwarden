@@ -4,7 +4,7 @@ import { StatusPill } from '@/components/ui';
 import { useCompactLayout } from '@/contexts/LayoutContext';
 import type { DiceRollDetail, DiceRolledEvent } from '@/types';
 import { cn } from '@/utils/cn';
-import { rollKindLabel, rollMode, displayExpression, critText, splitReason, KIND_WORD, type RollKind } from '@/utils/rollKinds';
+import { rollKindLabel, rollMode, displayExpression, critText, splitReason, autoFailed, KIND_WORD, type RollKind } from '@/utils/rollKinds';
 
 // Whole class names, so Tailwind finds them. Initiative, hit die and custom keep the neutral edge.
 export const KIND_INK: Partial<Record<RollKind, { edge: string; text: string }>> = {
@@ -252,6 +252,7 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
           {crit && (
             <span className={cn('whitespace-pre-line text-xs leading-4 font-bold', crit.tone === 'success' ? 'text-success-ink' : 'text-danger-ink')}>{crit.text}</span>
           )}
+          {autoFailed(roll.purpose) && <span data-dice-autofail className="whitespace-pre-line text-xs leading-4 font-bold text-danger-ink">{'Automatic\nfailure'}</span>}
         </div>
       </motion.div>
     );

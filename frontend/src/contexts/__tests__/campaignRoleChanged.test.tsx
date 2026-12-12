@@ -22,7 +22,8 @@ vi.mock('@/services/api', () => ({
 const onMemberRoleChanged = vi.hoisted(() => vi.fn<(callback: (data: MemberRoleChangedBroadcast) => void) => void>());
 vi.mock('@/services/socket', () => ({
   default: {
-    onCharacterHpUpdated: vi.fn(), onGmTransferred: vi.fn(), onMemberRoleChanged,
+    onCharacterHpUpdated: vi.fn(),
+    onDiceRolled: vi.fn(), onGmTransferred: vi.fn(), onMemberRoleChanged,
     on: vi.fn(), off: vi.fn(), connect: vi.fn(), disconnect: vi.fn(), getSocket: vi.fn().mockReturnValue(null),
   },
 }));

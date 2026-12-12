@@ -204,3 +204,25 @@ describe('the rows', () => {
     expect(document.querySelectorAll('[data-roll]').length).toBeGreaterThanOrEqual(6 + 6 + 18);
   });
 });
+
+describe('the one-tap situations of the roll menu (5E)', () => {
+  it('a frightened character\'s attack: fear source in sight, prone target near or far, each rolled at once', () => {
+    const onRoll = fifthEdition(vi.fn(), { conditions: ['frightened'], attacks: [spear] });
+    fireEvent.contextMenu(screen.getAllByRole('button', { name: 'To hit +4' })[0], at(40, 20));
+    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(
+      ['Normal', 'Advantage', 'Disadvantage', 'Fear source in sight', 'Prone target within 5 ft', 'Prone target farther'],
+    );
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Fear source in sight' }));
+    expect(onRoll).toHaveBeenLastCalledWith('2d20kl1+4', 'Spear Attack (Disadvantage: Frightened)');
+    expect(menu()).toBeNull();
+  });
+
+  it('a prone target within 5 ft is advantage, and a save offers none', () => {
+    const onRoll = fifthEdition(vi.fn(), { attacks: [spear] });
+    fireEvent.contextMenu(screen.getAllByRole('button', { name: 'To hit +4' })[0], at(40, 20));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Prone target within 5 ft' }));
+    expect(onRoll).toHaveBeenLastCalledWith('2d20kh1+4', 'Spear Attack (Advantage: Target prone)');
+    fireEvent.contextMenu(screen.getByRole('button', { name: /^Dexterity Save/ }), at(40, 20));
+    expect(screen.queryByRole('menuitem', { name: /Prone|Fear/ })).toBeNull();
+  });
+});

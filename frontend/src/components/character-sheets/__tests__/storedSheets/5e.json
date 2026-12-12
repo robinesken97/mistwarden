@@ -428,7 +428,13 @@
     "spell": "name 3193",
     "librarySpellId": "0a1b2c3d-0000-4000-8000-000000003194",
     "startedAt": "2026-12-11T12:00:00.000Z",
-    "duration": "duration 3195"
+    "duration": "duration 3195",
+    "pendingSaves": [
+      {
+        "dc": 12,
+        "damage": 25
+      }
+    ]
   },
   "activeEffects": [
     {

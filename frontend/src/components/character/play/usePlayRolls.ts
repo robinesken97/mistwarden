@@ -11,6 +11,7 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
+import { noteRoll } from '@/utils/critDamage';
 import { useToast } from '@/contexts/ToastContext';
 import { rollForResult, rollForTotal, useTableRoll } from '@/hooks/useTableRoll';
 import { useRollFeedback } from '@/hooks/useRollFeedback';
@@ -110,6 +111,7 @@ export function usePlayRolls({ character, user, campaignId, socket, joined, join
     let cancelled = false;
     const add = (roll: DiceRolledEvent) => {
       if (!mayDisplayRoll(roll, user.id, false)) return;
+      noteRoll(roll);
       setEntries((prev) => merged(prev, [{ key: rollKey(roll), kind: 'roll', roll }]));
     };
     socket.on('dice.rolled', add);

@@ -41,7 +41,7 @@ function server(initial: FifthEditionCharacterData) {
 let actions: SheetActions;
 let shown: () => FifthEditionCharacterData;
 
-function Harness(props: { srv: ReturnType<typeof server>; canEdit?: boolean; logLine: () => Promise<boolean>; rollForetold?: never } & Record<string, unknown>) {
+function Harness(props: { srv: ReturnType<typeof server>; canEdit?: boolean; logLine: () => Promise<boolean> } & Record<string, unknown>) {
   const { srv, canEdit = true, logLine, ...rest } = props;
   const [held, setCharacter] = useState(() => character(srv.data()));
   shown = () => held.data as FifthEditionCharacterData;
