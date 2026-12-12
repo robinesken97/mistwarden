@@ -26,6 +26,8 @@ import {
 import { fifthEditionInitiativeModifier } from '@/utils/rules/initiative';
 import { IMPORTED_SPELL_PREFIX } from '@/utils/spells';
 import { addFeaturesWithUses } from '@/utils/featureUses';
+import type { FeatureEntry } from '@/utils/featureEntries';
+import { mappedEntry, type FeatureOrigin, type MappingRow } from '@/utils/rules/effects';
 import { ASI_FEATURE, addSpells, averageHitDie, featureText, levelUp, raisedScore, type Ability, type ClassProgression, type LevelUpChoices, type LibraryClass, type LibrarySubclass } from '@/utils/levelUp';
 
 export const ABILITIES: Ability[] = ['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'];
@@ -359,6 +361,8 @@ export interface BuildContext {
   feats?: FeatRow[];
   /** The campaign's edition, for the slot rules; 2014 where absent. */
   edition?: string;
+  /** The instance's feature mappings (rules/effects/resync.ts), read before the SRD table; the SRD table alone where absent. */
+  mappings?: MappingRow[];
 }
 
 /** The chosen starting equipment as item names. */
@@ -398,10 +402,18 @@ export function buildCharacter(starter: FifthEditionCharacterData, state: Builde
   const ownerOf = (trait: string) => (sub?.from && sub.traits.includes(trait) ? sub.from : species);
   const background = ctx.background;
 
+  const feats = [...chosenSpeciesFeats(state, numbers), ...chosenExtraFeats(state)].map((f) => feat(f, ctx.feats));
   const features = [
     ...numbers.traits.map((name) => ({ name, description: textFor(ownerOf(name), name, 'character options') })),
     ...(background?.data.feature ? [{ name: background.data.feature, description: textFor(background, background.data.feature, 'character options') }] : []),
-    ...[...chosenSpeciesFeats(state, numbers), ...chosenExtraFeats(state)].map((f) => feat(f, ctx.feats)),
+    ...feats,
+  ];
+  // Where each came from, in the same order: a species' own trait is the species', a subspecies' its own.
+  const ownTraits = species?.data.traits.length ?? 0;
+  const featureOrigins: FeatureOrigin[] = [
+    ...numbers.traits.map((_, i) => ({ kind: 'species' as const, owner: i < ownTraits || !sub ? species!.name : sub.name })),
+    ...(background?.data.feature ? [{ kind: 'background' as const, owner: background.name }] : []),
+    ...feats.map((f) => ({ kind: 'feat' as const, owner: f.name })),
   ];
   const languages = [...new Set([
     ...numbers.languages, ...(background?.data.languages ?? []), ...state.languages,
@@ -460,6 +472,7 @@ export function buildCharacter(starter: FifthEditionCharacterData, state: Builde
         ...(i === level && state.spells.length ? { spells: state.spells } : {}),
         library: ctx.library,
         ...(ctx.edition ? { edition: ctx.edition } : {}),
+        ...(ctx.mappings ? { mappings: ctx.mappings } : {}),
       };
       sheet = levelUp(sheet, choices).sheet;
     }
@@ -479,6 +492,12 @@ export function buildCharacter(starter: FifthEditionCharacterData, state: Builde
   } else {
     sheet = { ...sheet, level: 1, classes: undefined };
   }
+
+  // The species', background's and feats' features (after the starter's) carry their origin and their mapping's blocks, counted on the finished levels.
+  const first = (starter.featuresAndTraits ?? []).length;
+  sheet.featuresAndTraits = sheet.featuresAndTraits?.map((f, i, all) => (i >= first && i < first + featureOrigins.length && typeof f === 'object'
+    ? mappedEntry(f as FeatureEntry, featureOrigins[i - first], ctx.mappings ?? [], sheet, all.slice(0, i))
+    : f));
 
   // Without a library class no level-up has written the spells.
   if (!(ctx.cls && state.cls) && state.spells.length) sheet.spellcasting = addSpells(sheet.spellcasting, state.spells);

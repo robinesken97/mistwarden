@@ -79,7 +79,9 @@ describe('a level-up', () => {
     let s = levelUp(fighter, { cls: FIGHTER, hp: { roll: 10 } }).sheet;
     s = levelUp(s, { cls: FIGHTER, hp: 'average' }).sheet;
     s = setFeatureUsed(s, 1, 'Action Surge (one use)', 1);
-    expect(undoLastLevelUp(s)!.sheet.featuresAndTraits).toEqual([{ name: 'Second Wind', description: '', uses: { max: 1, used: 0, recharge: 'short' } }]);
+    expect(undoLastLevelUp(s)!.sheet.featuresAndTraits).toEqual([
+      { name: 'Second Wind', description: '', uses: { max: 1, used: 0, recharge: 'short' }, origin: { kind: 'class', owner: 'Fighter', level: 1 }, blocksMode: { uses: 'computed' } },
+    ]);
   });
 
   it('gives a superseding feature no second tracker, and raises the first', () => {

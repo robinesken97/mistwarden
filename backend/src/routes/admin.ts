@@ -58,6 +58,8 @@ import { forgetSetupComplete } from '../middleware/setup';
 import { backupsInProgress } from '../services/backupsInProgress';
 import { uploadsDiskUsage } from '../services/uploadsDisk';
 import { adminLibrary, deleteLibrarySource, updateLibrarySource } from '../services/librarySources';
+import { listFeatureMappings, setFeatureMapping } from '../services/featureMappings';
+import { FeatureMappingWriteSchema } from '../validators/featureMappings';
 import logger from '../utils/logger';
 import { clearAllState as clearCombatStates, loadCombatStates } from '../websocket/initiativeState';
 
@@ -760,6 +762,42 @@ router.delete('/library/:tag', async (req, res) => {
   } catch (error) {
     logger.error('Error deleting a library source', { err: error });
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to delete the library source' });
+  }
+});
+
+// ============================================
+// GET /api/admin/feature-mappings
+// The instance's own feature and item mappings (services/featureMappings.ts).
+// ============================================
+router.get('/feature-mappings', async (_req, res) => {
+  try {
+    return res.json({ mappings: await listFeatureMappings() });
+  } catch (error) {
+    logger.error('Error listing the feature mappings', { err: error });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to list the feature mappings' });
+  }
+});
+
+// ============================================
+// PUT /api/admin/feature-mappings
+// Body: { kind, owner, name, source?, mapping } (validators/featureMappings.ts):
+// writes one mapping, or deletes it with mapping null.
+// ============================================
+router.put('/feature-mappings', async (req, res) => {
+  try {
+    const parsed = FeatureMappingWriteSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: 'Validation Error', message: parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ') });
+    }
+    const outcome = await setFeatureMapping(parsed.data);
+    if (outcome.status === 200) {
+      const { kind, owner, name } = parsed.data;
+      await writeAdminLog(req.session.userId!, `${parsed.data.mapping ? 'Set' : 'Deleted'} feature mapping ${kind}:${owner}:${name}`, 'INFO');
+    }
+    return res.status(outcome.status).json(outcome.body);
+  } catch (error) {
+    logger.error('Error writing a feature mapping', { err: error });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to write the feature mapping' });
   }
 });
 

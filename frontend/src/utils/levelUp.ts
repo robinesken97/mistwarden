@@ -37,7 +37,8 @@ import { fifthEditionInitiativeModifier } from '@/utils/rules/initiative';
 import { hitDiceMaximum } from '@/utils/hitDice';
 import { IMPORTED_SPELL_PREFIX } from '@/utils/spells';
 import { addFeaturesWithUses } from '@/utils/featureUses';
-import type { FeatureUses } from '@/utils/featureEntries';
+import type { FeatureEntry, FeatureUses } from '@/utils/featureEntries';
+import { mappedEntry, type FeatureOrigin, type MappingRow } from '@/utils/rules/effects';
 
 export type Ability = 'strength' | 'dexterity' | 'constitution' | 'intelligence' | 'wisdom' | 'charisma';
 export type { CasterKind } from '@/utils/rules/fifthEdition';
@@ -108,6 +109,8 @@ export interface LevelUpChoices {
   at?: Date;
   /** The campaign's edition, for the slot rules ("2014" or "2024"); 2014 where absent. */
   edition?: string;
+  /** The instance's feature mappings (rules/effects/resync.ts), read before the SRD table; the SRD table alone where absent. */
+  mappings?: MappingRow[];
 }
 
 export const ASI_FEATURE = 'Ability Score Improvement';
@@ -418,8 +421,16 @@ export function prepareLevelUp(sheet: FifthEditionCharacterData, choices: LevelU
   ];
   // Known features counted (utils/featureUses.ts), and the counts of those already there following the level.
   const usesAt = (classLevel: number, charismaModifier: number) => ({ className: cls.name, classLevel, columns: prog.levels[classLevel - 1]?.columns, charismaModifier });
-  const features = addFeaturesWithUses(sheet.featuresAndTraits ?? [], newFeatures,
+  const counted = addFeaturesWithUses(sheet.featuresAndTraits ?? [], newFeatures,
     usesAt(preview.classLevel - 1, sheet.stats.charisma.modifier), usesAt(preview.classLevel, out.stats.charisma.modifier));
+  // The new ones (appended in order) carry where they came from and their mapping's blocks, computed (rules/effects/resync.ts).
+  const origins: FeatureOrigin[] = [
+    ...preview.features.map(() => ({ kind: 'class' as const, owner: levelled.name, level: preview.classLevel })),
+    ...subclassFeatures.map((f) => ({ kind: 'subclass' as const, owner: choices.subclass!.name, level: f.level })),
+    ...(choices.feat ? [{ kind: 'feat' as const, owner: choices.feat.name.trim() }] : []),
+  ];
+  const kept = (sheet.featuresAndTraits ?? []).length;
+  const features = counted.map((f, i) => (i < kept || typeof f !== 'object' ? f : mappedEntry(f as FeatureEntry, origins[i - kept], choices.mappings ?? [], out, counted.slice(0, i))));
   if (!equal(features, sheet.featuresAndTraits ?? [])) out.featuresAndTraits = features;
 
   // Spell slots and spells. Slots the player typed (`slotsMode` manual) are left as they are.
@@ -476,11 +487,18 @@ export function prepareLevelUp(sheet: FifthEditionCharacterData, choices: LevelU
   return entry;
 }
 
-/** An entry with its spent uses left out, for matching a feature however many are ticked. */
+/** An entry with its spent uses and pool points left out, for matching a feature however many are spent. */
 function withoutUsed(value: unknown): unknown {
-  if (!isObject(value) || !isObject(value.uses)) return value;
-  const { used: _used, ...uses } = value.uses;
-  return { ...value, uses };
+  if (!isObject(value)) return value;
+  const out = { ...value };
+  for (const key of ['uses', 'pool'] as const) {
+    const block = out[key];
+    if (isObject(block)) {
+      const { used: _used, ...rest } = block;
+      out[key] = rest;
+    }
+  }
+  return out;
 }
 
 /** A sheet the level-up no longer fits: a field it writes changed since it was prepared. */
