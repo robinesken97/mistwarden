@@ -12,6 +12,8 @@ import {
   exhaustionHitPointMaximum,
   exhaustionRuleOf,
   exhaustionSpeed,
+  fifthEditionSpeed,
+  fifthEditionSpeedBreakdown,
   rollModeFor,
 } from '../rules/fifthEdition';
 import { applyRollMode } from '../rollModes';
@@ -125,6 +127,20 @@ describe('rollModeFor', () => {
     expect(exhaustionHitPointMaximum(31, 4, '2024-stacking')).toBe(31);
     expect(exhaustionRuleOf({ exhaustion: '2024-stacking' })).toBe('2024-stacking');
     expect(exhaustionRuleOf(undefined)).toBe('2014-levels');
+  });
+});
+
+describe('exhaustion in the computed speed', () => {
+  it('adds a term to the breakdown: 2014 halves at level 2 and stops at 5, 2024 takes 5 feet a level', () => {
+    expect(fifthEditionSpeedBreakdown(sheet({ baseSpeed: 30, exhaustionLevel: 1 }))).toEqual({ total: 30, terms: [{ label: 'Base', amount: 30 }] });
+    expect(fifthEditionSpeedBreakdown(sheet({ baseSpeed: 30, exhaustionLevel: 2 }))).toEqual({ total: 15, terms: [{ label: 'Base', amount: 30 }, { label: 'Exhaustion 2', amount: -15 }] });
+    expect(fifthEditionSpeedBreakdown(sheet({ baseSpeed: 30, exhaustionLevel: 5 }))?.total).toBe(0);
+    expect(fifthEditionSpeedBreakdown(sheet({ baseSpeed: 30, exhaustionLevel: 2 }), '2024-stacking')?.total).toBe(20);
+  });
+
+  it('reaches the speed the sheet shows when it is computed, never a typed one', () => {
+    expect(fifthEditionSpeed(sheet({ baseSpeed: 30, speedMode: 'computed', exhaustionLevel: 2 }))?.value).toBe(15);
+    expect(fifthEditionSpeed(sheet({ baseSpeed: 30, speed: 30, exhaustionLevel: 2 }))?.value).toBe(30);
   });
 });
 

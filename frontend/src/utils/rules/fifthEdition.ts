@@ -1205,17 +1205,23 @@ export function fifthEditionArmorClassBreakdown(data: unknown): Breakdown {
 /**
  * The speed the sheet works out: the species' base speed (`baseSpeed`) less
  * 10 feet in body armor whose Strength requirement the character does not
- * meet (SRD 5.1, "Armor"). Null where the sheet keeps no base speed. Not
+ * meet (SRD 5.1, "Armor"), then exhaustion by the campaign's rule
+ * (exhaustionSpeed: 2014 halves it at level 2 and makes it 0 at level 5, 2024
+ * takes 5 feet a level). Null where the sheet keeps no base speed. Not
  * worked out, as the sheet holds no structured data for them: class movement
- * (Fast Movement, Unarmored Movement), exhaustion, conditions, spells.
+ * (Fast Movement, Unarmored Movement), conditions, spells.
  */
-export function fifthEditionSpeedBreakdown(data: unknown): Breakdown | null {
+export function fifthEditionSpeedBreakdown(data: unknown, exhaustionRule: ExhaustionRule = '2014-levels'): Breakdown | null {
   const base = recOf(data).baseSpeed;
   if (typeof base !== 'number' || !Number.isFinite(base)) return null;
   const strength = recOf(recOf(recOf(data).stats).strength).score;
   const body = bestWorn(wornArmor(data), 'body');
   const short = !!body?.strengthReq && typeof strength === 'number' && strength < body.strengthReq;
-  return breakdown([{ label: 'Base', amount: base }, ...(short && body ? [{ label: `${body.name} (Strength ${body.strengthReq})`, amount: -10 }] : [])]);
+  const terms = [{ label: 'Base', amount: base }, ...(short && body ? [{ label: `${body.name} (Strength ${body.strengthReq})`, amount: -10 }] : [])];
+  const before = sum(terms);
+  const level = exhaustionLevel(recOf(data).exhaustionLevel);
+  const slowed = exhaustionSpeed(Math.max(0, before), level, exhaustionRule) - Math.max(0, before);
+  return breakdown(slowed ? [...terms, { label: `Exhaustion ${level}`, amount: slowed }] : terms);
 }
 
 /**
@@ -1256,8 +1262,8 @@ export function fifthEditionArmorClass(data: unknown): EffectiveStat {
   return effectiveStat(sheet.acMode, sheet.armorClass, fifthEditionArmorClassBreakdown(data), fifthEditionArmorDataMissing(data));
 }
 
-/** The speed as the sheet shows it: worked out, or the number typed. */
-export function fifthEditionSpeed(data: unknown): EffectiveStat {
+/** The speed as the sheet shows it: worked out (with exhaustion by the campaign's rule), or the number typed. */
+export function fifthEditionSpeed(data: unknown, exhaustionRule: ExhaustionRule = '2014-levels'): EffectiveStat {
   const sheet = recOf(data);
-  return effectiveStat(sheet.speedMode, sheet.speed, fifthEditionSpeedBreakdown(data), fifthEditionArmorDataMissing(data));
+  return effectiveStat(sheet.speedMode, sheet.speed, fifthEditionSpeedBreakdown(data, exhaustionRule), fifthEditionArmorDataMissing(data));
 }
