@@ -993,10 +993,10 @@ select:not([multiple], [size]) {
 }
 /* A static library row (StaticLibraryRow: members and invitations in the campaign settings): the same grid, symbol,
    name and line 2 as .library-row, but a div with controls in fixed slots instead of one button. After the name: the pill
-   or role picker (6.25 rem), then two icon slots (2.25 rem each; a 44 px button is centred on its slot and overlaps the next by 4 px); a slot nobody fills stays empty, so every kind lines up
+   or role picker (6.75 rem), then two icon slots (2.25 rem each; a 44 px button is centred on its slot and overlaps the next by 4 px); a slot nobody fills stays empty, so every kind lines up
    in its own column across rows. The card gives the side padding, the list the hairlines. */
 .library-row-static {
-  grid-template-columns: 40px minmax(0, 1fr) 6.25rem 2.25rem 2.25rem;
+  grid-template-columns: 40px minmax(0, 1fr) 6.75rem 2.25rem 2.25rem;
   column-gap: 0;
   padding: 10px 0;
   align-content: center;

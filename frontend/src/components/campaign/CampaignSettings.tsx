@@ -450,7 +450,7 @@ export default function CampaignSettings({ onClose, onDeleted }: CampaignSetting
                     onChange={(e) => setDescription(e.target.value)}
                     onBlur={commitGeneral}
                     maxLength={CAMPAIGN_LIMITS.maxDescriptionLength}
-                    className={cn(FIELD, 'min-h-[180px] flex-1 leading-normal')}
+                    className={cn(FIELD, 'min-h-[11.25rem] flex-1 leading-normal')}
                     placeholder="Describe your campaign"
                   />
                   <p className="mt-1.5 text-right text-xs text-ink-muted">{description.length} of {CAMPAIGN_LIMITS.maxDescriptionLength}</p>
