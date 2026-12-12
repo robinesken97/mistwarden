@@ -284,6 +284,12 @@ about; the list is not exhaustive.
   on each campaign whose edition is 2024, so it also lists 2014 books where no
   2024 book has the name; it runs by itself with the other migrations. An earlier release ignores both
   columns.
+- `20261212100000_campaign_combat_state` - Adds `Campaign.combatState`, the
+  initiative tracker's state (round, whose turn, the combatants, which of them a
+  player has rolled for), so a restart keeps the fight. The backend writes it a
+  moment after each change and reads it at start; null is no fight. It only adds
+  a nullable column: no row changes, and an earlier release ignores it (and keeps
+  the fight in memory only, as before).
 
 ## Data migrations (one-off scripts)
 

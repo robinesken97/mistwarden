@@ -5,10 +5,19 @@ import type { CharacterData } from '@/types';
 import { hitDieExpression, hitDiceMaximum, spendRoll, canSpendHitDie } from './hitDice';
 import { isValidDiceExpression } from './diceExpression';
 import { attackPurpose, damagePurpose, strikePurpose } from './rollPurposes';
+import type { RollConditions } from './rollModes';
 
 // Re-exported so the many callers that reach for it here keep working.
 export { isValidDiceExpression };
-import { readCustomSkills, fifthEditionCustomSkillBonus, fifthEditionSkillBonus, fifthEditionSaveBonus } from '@/utils/rules/fifthEdition';
+import {
+  readCustomSkills,
+  fifthEditionCustomSkillBonus,
+  fifthEditionSkillBonus,
+  fifthEditionSaveBonus,
+  fifthEditionSkillAbility,
+  type D20RollKind,
+  type FifthEditionAbilityName,
+} from '@/utils/rules/fifthEdition';
 import { fantasyD20PerceptionTotal, fantasyD20SaveTotal, fantasyD20SkillTotal } from '@/utils/rules/fantasyD20';
 import {
   HORROR_D100_CHARACTERISTIC_ROLLS,
@@ -57,6 +66,9 @@ export interface RollOption {
    * server-side rather than trusted from whoever rolled.
    */
   hitDiceIndex?: number;
+  /** 5E d20 rolls: what the roll is and its ability, for the conditions that change it (rollConditionsOf). */
+  kind?: Exclude<D20RollKind, 'attackAgainst'>;
+  ability?: FifthEditionAbilityName;
 }
 
 export interface CharacterRolls {
@@ -98,6 +110,28 @@ export function withAdvantage(expr: string): string {
  */
 export function withDisadvantage(expr: string): string {
   return expr.replace(LEADING_D20, '2d20kl1');
+}
+
+/**
+ * What applyRollMode needs to count a 5E character's conditions and
+ * exhaustion on `option`: its kind and ability, the sheet's conditions and
+ * exhaustion level, and the campaign's automation and rule parameters.
+ * Undefined for a roll that is not a 5E d20 test.
+ */
+export function rollConditionsOf(
+  option: Pick<RollOption, 'kind' | 'ability'>,
+  data: Pick<FifthEditionCharacterData, 'conditions' | 'exhaustionLevel'> | null | undefined,
+  campaign: { automation?: unknown; rules?: unknown } | null | undefined,
+): RollConditions | undefined {
+  if (!option.kind || !data) return undefined;
+  return {
+    kind: option.kind,
+    ability: option.ability,
+    conditions: data.conditions,
+    exhaustion: data.exhaustionLevel,
+    automation: campaign?.automation,
+    rules: campaign?.rules,
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -150,6 +184,8 @@ function extractFifthEditionRolls(data: FifthEditionCharacterData): CharacterRol
         expression:        expr,
         purpose:           `${name} Check`,
         supportsAdvantage: true,
+        kind:              'check',
+        ability:           key as FifthEditionAbilityName,
       });
     }
   }
@@ -168,6 +204,8 @@ function extractFifthEditionRolls(data: FifthEditionCharacterData): CharacterRol
         expression:        expr,
         purpose:           `${name} Saving Throw`,
         supportsAdvantage: true,
+        kind:              'save',
+        ability:           key as FifthEditionAbilityName,
       });
     }
   }
@@ -179,11 +217,14 @@ function extractFifthEditionRolls(data: FifthEditionCharacterData): CharacterRol
       if (!skill) continue;
       const bonus = fifthEditionSkillBonus(data, key);
       const expr = `1d20${fmt(bonus)}`;
+      const ability = fifthEditionSkillAbility(key);
       skills.push({
         label:             `${name} ${fmt(bonus)}`,
         expression:        expr,
         purpose:           `${name} Check`,
         supportsAdvantage: true,
+        kind:              'check',
+        ...(ability && { ability }),
       });
     }
   }
@@ -198,6 +239,8 @@ function extractFifthEditionRolls(data: FifthEditionCharacterData): CharacterRol
       expression:        `1d20${fmt(bonus)}`,
       purpose:           `${custom.name} Check`,
       supportsAdvantage: true,
+      kind:              'check',
+      ability:           custom.ability,
     });
   }
 
@@ -213,6 +256,7 @@ function extractFifthEditionRolls(data: FifthEditionCharacterData): CharacterRol
         expression:        atkExpr,
         purpose:           attackPurpose(atk.name),
         supportsAdvantage: true,
+        kind:              'attack',
       });
       // Damage roll — only if the field is a valid dice expression
       if (atk.damageRoll && isValidDiceExpression(atk.damageRoll)) {

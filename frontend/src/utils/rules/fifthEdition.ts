@@ -634,6 +634,165 @@ export function exhaustionEffects(level: unknown): string[] {
 }
 
 // ---------------------------------------------------------------------------
+// Conditions and exhaustion on d20 rolls (Mistwarden, 2026-12-12)
+// ---------------------------------------------------------------------------
+
+/** A d20 roll a condition can change: the creature's own attack, save or check, or an attack made against it. */
+export type D20RollKind = 'attack' | 'save' | 'check' | 'attackAgainst';
+/** Advantage, disadvantage, or an automatic failure. */
+export type ConditionRollEffectMode = 'adv' | 'dis' | 'fail';
+
+export interface ConditionRollEffect {
+  applies: D20RollKind;
+  mode: ConditionRollEffectMode;
+  /** Only saves with these abilities. */
+  abilities?: readonly FifthEditionAbilityName[];
+  /** Only an attacker within 5 feet (true) or farther away (false); applied only when the caller knows which. */
+  within5ft?: boolean;
+  /** When the rule holds only some of the time: what the sheet cannot tell. Reported, never applied. */
+  conditional?: string;
+}
+
+const STR_DEX: readonly FifthEditionAbilityName[] = ['strength', 'dexterity'];
+const FEAR = 'while the source of its fear is in sight';
+
+/**
+ * What each 2014 condition does to d20 rolls (SRD 5.1, "Conditions"), by the
+ * lower-case name the sheet's condition boxes write. Checks that need sight
+ * (Blinded) and critical hits within 5 feet (Paralyzed, Unconscious) are not
+ * roll modes and are left out.
+ */
+export const CONDITION_ROLL_EFFECTS: Readonly<Record<string, readonly ConditionRollEffect[]>> = {
+  blinded: [{ applies: 'attack', mode: 'dis' }, { applies: 'attackAgainst', mode: 'adv' }],
+  frightened: [{ applies: 'attack', mode: 'dis', conditional: FEAR }, { applies: 'check', mode: 'dis', conditional: FEAR }],
+  invisible: [{ applies: 'attack', mode: 'adv' }, { applies: 'attackAgainst', mode: 'dis' }],
+  paralyzed: [{ applies: 'save', mode: 'fail', abilities: STR_DEX }, { applies: 'attackAgainst', mode: 'adv' }],
+  petrified: [{ applies: 'save', mode: 'fail', abilities: STR_DEX }, { applies: 'attackAgainst', mode: 'adv' }],
+  poisoned: [{ applies: 'attack', mode: 'dis' }, { applies: 'check', mode: 'dis' }],
+  prone: [
+    { applies: 'attack', mode: 'dis' },
+    { applies: 'attackAgainst', mode: 'adv', within5ft: true },
+    { applies: 'attackAgainst', mode: 'dis', within5ft: false },
+  ],
+  restrained: [{ applies: 'attack', mode: 'dis' }, { applies: 'attackAgainst', mode: 'adv' }, { applies: 'save', mode: 'dis', abilities: ['dexterity'] }],
+  stunned: [{ applies: 'save', mode: 'fail', abilities: STR_DEX }, { applies: 'attackAgainst', mode: 'adv' }],
+  unconscious: [{ applies: 'save', mode: 'fail', abilities: STR_DEX }, { applies: 'attackAgainst', mode: 'adv' }],
+};
+
+/** How exhaustion works in a campaign (Campaign.rules.exhaustion). */
+export type ExhaustionRule = '2014-levels' | '2024-stacking';
+
+/** Campaign.rules.exhaustion; the 2014 levels where the campaign never set it. */
+export const exhaustionRuleOf = (rules: unknown): ExhaustionRule =>
+  (rules as { exhaustion?: unknown } | null | undefined)?.exhaustion === '2024-stacking' ? '2024-stacking' : '2014-levels';
+
+/** How far the table automates a rule (Campaign.automation), as utils/rules/hitPoints.ts names it. */
+export type RulesAutomationMode = 'auto' | 'suggest' | 'manual';
+
+/** Campaign.automation.conditionsOnRolls; `auto` where the campaign never set it (the Rules tab's default). */
+export function conditionsOnRollsMode(automation: unknown): RulesAutomationMode {
+  const mode = (automation as { conditionsOnRolls?: unknown } | null | undefined)?.conditionsOnRolls;
+  return mode === 'suggest' || mode === 'manual' ? mode : 'auto';
+}
+
+/** One thing that changes a roll, as the roll menu can name it. */
+export interface RollModeReason {
+  /** "Poisoned", "Exhaustion 3", "Chosen". */
+  label: string;
+  effect: 'adv' | 'dis' | 'fail' | 'modifier';
+  /** For `modifier`: what is added to the roll. */
+  amount?: number;
+  /** Set when the rule holds only some of the time; such a reason does not change the mode. */
+  conditional?: string;
+}
+
+export interface RollModeInput {
+  kind: D20RollKind;
+  /** The ability the roll uses; a save's decides the conditions that fail or hinder it. */
+  ability?: FifthEditionAbilityName | null;
+  conditions?: readonly string[] | null;
+  exhaustion?: unknown;
+  /** The mode the player picked. */
+  chosenMode?: 'normal' | 'advantage' | 'disadvantage';
+  exhaustionRule?: ExhaustionRule;
+  /** For an attack against a prone creature: whether the attacker is within 5 feet. */
+  within5ft?: boolean;
+}
+
+export interface RollModeResult {
+  mode: 'normal' | 'advantage' | 'disadvantage';
+  /** A condition fails the roll outright (a Paralyzed creature's Strength save). */
+  autoFail: boolean;
+  /** Added to the roll: the 2024 exhaustion penalty. */
+  modifier: number;
+  reasons: RollModeReason[];
+}
+
+/**
+ * The mode a d20 roll is made in once conditions and exhaustion are counted,
+ * with the reasons. Any number of advantages and disadvantages together
+ * cancel to a normal roll (SRD 5.1, "Advantage and Disadvantage"). 2014
+ * exhaustion: level 1 checks, level 3 attacks and saves at disadvantage.
+ * 2024 exhaustion: each level takes 2 from every d20 test and gives no
+ * disadvantage. A sheet that still records "exhausted" as a condition counts
+ * as level 1.
+ */
+export function rollModeFor(input: RollModeInput): RollModeResult {
+  const reasons: RollModeReason[] = [];
+  const own = input.kind !== 'attackAgainst';
+  if (input.chosenMode === 'advantage') reasons.push({ label: 'Chosen', effect: 'adv' });
+  if (input.chosenMode === 'disadvantage') reasons.push({ label: 'Chosen', effect: 'dis' });
+
+  const names = (input.conditions ?? []).filter((c): c is string => typeof c === 'string').map((c) => c.toLowerCase());
+  for (const name of new Set(names)) {
+    for (const effect of CONDITION_ROLL_EFFECTS[name] ?? []) {
+      if (effect.applies !== input.kind) continue;
+      if (effect.abilities && !(input.ability && effect.abilities.includes(input.ability))) continue;
+      const label = name.charAt(0).toUpperCase() + name.slice(1);
+      if (effect.within5ft !== undefined) {
+        if (input.within5ft === undefined) {
+          reasons.push({ label, effect: effect.mode, conditional: effect.within5ft ? 'when the attacker is within 5 feet' : 'when the attacker is farther than 5 feet' });
+          continue;
+        }
+        if (effect.within5ft !== input.within5ft) continue;
+      }
+      reasons.push({ label, effect: effect.mode, ...(effect.conditional && { conditional: effect.conditional }) });
+    }
+  }
+
+  const level = Math.max(exhaustionLevel(input.exhaustion), names.includes('exhausted') ? 1 : 0);
+  let modifier = 0;
+  if (level > 0 && own) {
+    const label = `Exhaustion ${level}`;
+    if (input.exhaustionRule === '2024-stacking') {
+      modifier = -2 * level;
+      reasons.push({ label, effect: 'modifier', amount: modifier });
+    } else if ((input.kind === 'check' && level >= 1) || ((input.kind === 'attack' || input.kind === 'save') && level >= 3)) {
+      reasons.push({ label, effect: 'dis' });
+    }
+  }
+
+  const firm = reasons.filter((r) => !r.conditional);
+  const adv = firm.some((r) => r.effect === 'adv');
+  const dis = firm.some((r) => r.effect === 'dis');
+  const mode = adv && !dis ? 'advantage' : dis && !adv ? 'disadvantage' : 'normal';
+  return { mode, autoFail: firm.some((r) => r.effect === 'fail'), modifier, reasons };
+}
+
+/** Speed with exhaustion counted: 2014 halves it at level 2 and makes it 0 at level 5; 2024 takes 5 feet a level. */
+export function exhaustionSpeed(speed: number, exhaustion: unknown, rule: ExhaustionRule = '2014-levels'): number {
+  const level = exhaustionLevel(exhaustion);
+  if (rule === '2024-stacking') return Math.max(0, speed - 5 * level);
+  if (level >= 5) return 0;
+  return level >= 2 ? Math.floor(speed / 2) : speed;
+}
+
+/** Hit point maximum with exhaustion counted: 2014 halves it at level 4; 2024 leaves it. */
+export function exhaustionHitPointMaximum(maximum: number, exhaustion: unknown, rule: ExhaustionRule = '2014-levels'): number {
+  return rule === '2014-levels' && exhaustionLevel(exhaustion) >= 4 ? Math.floor(maximum / 2) : maximum;
+}
+
+// ---------------------------------------------------------------------------
 // Skills of the player's own
 // ---------------------------------------------------------------------------
 
@@ -1046,17 +1205,25 @@ export function fifthEditionArmorClassBreakdown(data: unknown): Breakdown {
 /**
  * The speed the sheet works out: the species' base speed (`baseSpeed`) less
  * 10 feet in body armor whose Strength requirement the character does not
- * meet (SRD 5.1, "Armor"). Null where the sheet keeps no base speed. Not
+ * meet (SRD 5.1, "Armor"), then exhaustion by the campaign's rule
+ * (exhaustionSpeed: 2014 halves it at level 2 and makes it 0 at level 5, 2024
+ * takes 5 feet a level). Without a rule, exhaustion is left out: the speed
+ * stored, printed and edited is the character's own, and only the sheet
+ * shown at the table applies the passing state. Null where the sheet keeps no base speed. Not
  * worked out, as the sheet holds no structured data for them: class movement
- * (Fast Movement, Unarmored Movement), exhaustion, conditions, spells.
+ * (Fast Movement, Unarmored Movement), conditions, spells.
  */
-export function fifthEditionSpeedBreakdown(data: unknown): Breakdown | null {
+export function fifthEditionSpeedBreakdown(data: unknown, exhaustionRule?: ExhaustionRule): Breakdown | null {
   const base = recOf(data).baseSpeed;
   if (typeof base !== 'number' || !Number.isFinite(base)) return null;
   const strength = recOf(recOf(recOf(data).stats).strength).score;
   const body = bestWorn(wornArmor(data), 'body');
   const short = !!body?.strengthReq && typeof strength === 'number' && strength < body.strengthReq;
-  return breakdown([{ label: 'Base', amount: base }, ...(short && body ? [{ label: `${body.name} (Strength ${body.strengthReq})`, amount: -10 }] : [])]);
+  const terms = [{ label: 'Base', amount: base }, ...(short && body ? [{ label: `${body.name} (Strength ${body.strengthReq})`, amount: -10 }] : [])];
+  const before = sum(terms);
+  const level = exhaustionLevel(recOf(data).exhaustionLevel);
+  const slowed = exhaustionRule ? exhaustionSpeed(Math.max(0, before), level, exhaustionRule) - Math.max(0, before) : 0;
+  return breakdown(slowed ? [...terms, { label: `Exhaustion ${level}`, amount: slowed }] : terms);
 }
 
 /**
@@ -1097,8 +1264,8 @@ export function fifthEditionArmorClass(data: unknown): EffectiveStat {
   return effectiveStat(sheet.acMode, sheet.armorClass, fifthEditionArmorClassBreakdown(data), fifthEditionArmorDataMissing(data));
 }
 
-/** The speed as the sheet shows it: worked out, or the number typed. */
-export function fifthEditionSpeed(data: unknown): EffectiveStat {
+/** The speed as the sheet shows it: worked out (with exhaustion by the campaign's rule, where one is given), or the number typed. */
+export function fifthEditionSpeed(data: unknown, exhaustionRule?: ExhaustionRule): EffectiveStat {
   const sheet = recOf(data);
-  return effectiveStat(sheet.speedMode, sheet.speed, fifthEditionSpeedBreakdown(data), fifthEditionArmorDataMissing(data));
+  return effectiveStat(sheet.speedMode, sheet.speed, fifthEditionSpeedBreakdown(data, exhaustionRule), fifthEditionArmorDataMissing(data));
 }

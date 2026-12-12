@@ -9,6 +9,14 @@
  */
 
 import { withAdvantage, withDisadvantage } from './characterRolls';
+import {
+  conditionsOnRollsMode,
+  exhaustionRuleOf,
+  rollModeFor,
+  type D20RollKind,
+  type FifthEditionAbilityName,
+  type RollModeReason,
+} from './rules/fifthEdition';
 
 export type RollMode = 'normal' | 'advantage' | 'disadvantage';
 
@@ -34,6 +42,34 @@ export function systemSupportsAdvantage(gameSystem: string | null): boolean {
 }
 
 /**
+ * What the sheet knows that can change a 5E d20 roll: the roll's kind and
+ * ability, the character's conditions and exhaustion, and the campaign's
+ * `conditionsOnRolls` mode and exhaustion rule.
+ */
+export interface RollConditions {
+  kind: D20RollKind;
+  ability?: FifthEditionAbilityName | null;
+  conditions?: readonly string[] | null;
+  exhaustion?: unknown;
+  /** Campaign.automation. */
+  automation?: unknown;
+  /** Campaign.rules. */
+  rules?: unknown;
+  within5ft?: boolean;
+}
+
+export interface RolledInMode {
+  expression: string;
+  purpose: string;
+  /** With `conditions`, in `auto` and `suggest`: the mode the rules give (the one rolled in `auto`). */
+  ruledMode?: RollMode;
+  /** With `conditions`, in `auto` and `suggest`: what changed it. */
+  reasons?: RollModeReason[];
+  /** A condition fails the roll outright. */
+  autoFail?: boolean;
+}
+
+/**
  * A d20 test (an ability check, a save, a skill, an attack) as it is rolled
  * in `mode`. 5E's advantage and disadvantage, and Fantasy d20's fortune
  * and misfortune, roll the d20 twice and keep the higher or the lower, so a
@@ -42,13 +78,59 @@ export function systemSupportsAdvantage(gameSystem: string | null): boolean {
  * (a Horror d100 roll is always one d100), and a roll
  * that does not begin with one d20 come back as they were. The caller decides
  * what is a test: a damage roll or a hit die is never passed here.
+ *
+ * With `conditions` on a 5E roll, the character's conditions and exhaustion
+ * count as the campaign's `conditionsOnRolls` says (rules/fifthEdition.ts
+ * rollModeFor): `auto` rolls in the mode they give, with the 2024 exhaustion
+ * penalty added; `suggest` rolls in `mode` and returns the reasons; `manual`
+ * is as without them.
  */
 export function applyRollMode(
   expression: string,
   purpose: string,
   mode: RollMode,
-  gameSystem: string | null
-): { expression: string; purpose: string } {
+  gameSystem: string | null,
+  conditions?: RollConditions,
+): RolledInMode {
+  if (!conditions || gameSystem !== 'FIFTH_EDITION') return inMode(expression, purpose, mode, gameSystem);
+  const automation = conditionsOnRollsMode(conditions.automation);
+  if (automation === 'manual') return inMode(expression, purpose, mode, gameSystem);
+  const ruled = rollModeFor({
+    kind: conditions.kind,
+    ability: conditions.ability,
+    conditions: conditions.conditions,
+    exhaustion: conditions.exhaustion,
+    chosenMode: mode,
+    exhaustionRule: exhaustionRuleOf(conditions.rules),
+    within5ft: conditions.within5ft,
+  });
+  const extra = { ruledMode: ruled.mode, reasons: ruled.reasons, autoFail: ruled.autoFail };
+  // The log line names what the rules did: "Sword Attack (Disadvantage: Poisoned)".
+  const why = ruled.reasons.filter((r) => !r.conditional && r.label !== 'Chosen');
+  const labels = getModeLabels(gameSystem);
+  const named = (rolledMode: RollMode, note: string) => (note ? `${purpose} (${note})` : inMode(expression, purpose, rolledMode, gameSystem).purpose);
+  if (automation === 'suggest') {
+    const differs = ruled.mode !== mode || ruled.autoFail || ruled.modifier !== 0;
+    const note = differs && why.length ? `${labels[mode]}, the rules say ${ruleNote(ruled, why, labels)}` : '';
+    return { ...inMode(expression, purpose, mode, gameSystem), ...(note && { purpose: named(mode, note) }), ...extra };
+  }
+  const penalised = ruled.modifier ? `${expression}${ruled.modifier}` : expression;
+  const rolled = inMode(penalised, purpose, ruled.mode, gameSystem);
+  return { ...rolled, ...(why.length && { purpose: named(ruled.mode, ruleNote(ruled, why, labels)) }), ...extra };
+}
+
+/** "Disadvantage: Poisoned", "Normal: Invisible, Poisoned cancel", "fails: Paralyzed", "Exhaustion 2 -4". */
+function ruleNote(ruled: { mode: RollMode; autoFail: boolean }, why: RollModeReason[], labels: Record<RollMode, string>): string {
+  const names = (effects: RollModeReason['effect'][]) => why.filter((r) => effects.includes(r.effect)).map((r) => r.label);
+  const parts: string[] = [];
+  if (ruled.autoFail) parts.push(`fails: ${names(['fail']).join(', ')}`);
+  const modes = names(['adv', 'dis']);
+  if (modes.length) parts.push(ruled.mode === 'normal' ? `${labels.normal}: ${modes.join(', ')} cancel` : `${labels[ruled.mode]}: ${modes.join(', ')}`);
+  for (const r of why) if (r.effect === 'modifier') parts.push(`${r.label} ${r.amount}`);
+  return parts.join(', ');
+}
+
+function inMode(expression: string, purpose: string, mode: RollMode, gameSystem: string | null): { expression: string; purpose: string } {
   if (mode === 'normal' || !systemSupportsAdvantage(gameSystem)) return { expression, purpose };
   const rolled = mode === 'advantage' ? withAdvantage(expression) : withDisadvantage(expression);
   if (rolled === expression) return { expression, purpose };

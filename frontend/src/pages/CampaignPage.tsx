@@ -12,7 +12,8 @@
 // slot or a sheet), and the token quick editor.
 // ============================================
 
-import { useState, useEffect, lazy, Suspense } from 'react';
+import { useState, useEffect, useMemo, lazy, Suspense } from 'react';
+import { DeathSaveTurnNotice } from '@/components/campaign/DeathSaveTurnNotice';
 import { isCampaignOwner } from '@/utils/campaignRoles';
 import { useAuth } from '@/contexts/AuthContext';
 import { useNavigate } from 'react-router';
@@ -86,6 +87,7 @@ function CampaignPageContent() {
    * route to it, the new GM had the route and no permission.
    */
   const isOwner = isCampaignOwner(campaign, user?.id);
+  const myCharacterIds = useMemo(() => new Set((campaign?.characters ?? []).filter((c) => c.userId === user?.id).map((c) => c.id)), [campaign?.characters, user?.id]);
   const { socket, joinedEpoch, status } = useWebSocket();
 
   // Mirror combat/initiative state into the game store. Owned here rather than
@@ -368,6 +370,9 @@ function CampaignPageContent() {
 
       {/* What the server refuses, shown as a message */}
       <TableRefusals />
+
+      {/* A character of this user's at 0 hit points on its turn: the death save prompt, with no sheet open */}
+      {user && <DeathSaveTurnNotice userId={user.id} mine={myCharacterIds} />}
 
       {/* Mistwarden, 2026-11-28: the guided tour, started from its Tour button. */}
       <TableTour

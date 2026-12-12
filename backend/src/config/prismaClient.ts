@@ -139,8 +139,9 @@ export function createPrismaClient(url: string | undefined = process.env.DATABAS
     // campaign and membership rows are sent whole to every member in many
     // places. Left out of every read, so none of them can carry one; a query
     // that needs one selects it. The types still list them: read them only
-    // through such a select.
-    omit: { campaign: { sceneFolderOrder: true }, campaignMembership: { noteFolderOrder: true } },
+    // through such a select. Mistwarden, 2026-12-12: so is the combat
+    // state, which holds hidden combatants.
+    omit: { campaign: { sceneFolderOrder: true, combatState: true }, campaignMembership: { noteFolderOrder: true } },
     log: [
       ...(process.env.NODE_ENV === 'development' ? [{ emit: 'stdout' as const, level: 'query' as const }] : []),
       { emit: 'event', level: 'error' },

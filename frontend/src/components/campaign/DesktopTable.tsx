@@ -49,6 +49,7 @@ import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useGameStore } from '@/stores/gameStore';
 import { useAtmosphereStore } from '@/stores/atmosphereStore';
 import { closeLibrary, fitLibraryToRole, libraryTabPanel, openLibrary, useTableChrome } from '@/stores/tableChromeStore';
+import { setDeathSaveNoticeSlot } from '@/components/campaign/DeathSaveTurnNotice';
 import { SHEET_WIDTH, useSheet } from '@/components/campaign/compact/BottomSheet';
 import { DisplaySettings, DISPLAY_SETTINGS_LABEL } from '@/components/campaign/DisplaySettings';
 import { startTour } from '@/components/campaign/tour/tourSteps';
@@ -542,6 +543,8 @@ export default function DesktopTable({
     >
       {grip}
       {panelHeader}
+      {/* The death save prompt's place while the panel is open (DeathSaveTurnNotice): in flow, so it covers nothing. */}
+      <div ref={panel.open ? setDeathSaveNoticeSlot : undefined} className="shrink-0 empty:hidden" />
       {panelBody}
     </section>
   );

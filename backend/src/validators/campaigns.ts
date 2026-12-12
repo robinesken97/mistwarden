@@ -14,7 +14,8 @@ import { EditionSchema } from './librarySources';
 
 /**
  * The rule parameters of a campaign's ruleset (Campaign.rules). A parameter
- * left out has its 2014 value (RULE_DEFAULTS). Stored and shown only so far.
+ * left out has its 2014 value (RULE_DEFAULTS). `exhaustion` is read by the
+ * roll rules (utils/rules/fifthEdition.ts); the rest are stored and shown only.
  */
 export const RulesSchema = z.object({
   exhaustion: z.enum(['2014-levels', '2024-stacking'], { error: 'exhaustion must be 2014-levels or 2024-stacking' }).optional(),
@@ -146,7 +147,7 @@ const COOLDOWN_MESSAGE = 'chatCooldownSeconds must be an integer between 1 and 3
 export const INSPIRATION_EFFECTS = ['advantage', 'reroll', 'both'] as const;
 export type InspirationEffect = (typeof INSPIRATION_EFFECTS)[number];
 
-/** The rules each automation setting covers (Campaign.automation), and how far the table automates it. Only slotsOnCast is read so far, by the 5E sheet. */
+/** The rules each automation setting covers (Campaign.automation), and how far the table automates it. slotsOnCast, concentration, deathSaves and conditionsOnRolls are read (schema.prisma says where). */
 export const AUTOMATION_RULES = ['attackDamage', 'conditionsOnRolls', 'concentration', 'deathSaves', 'slotsOnCast', 'ammoCharges'] as const;
 export const AUTOMATION_MODES = ['auto', 'suggest', 'manual'] as const;
 const automationMode = z.enum(AUTOMATION_MODES, { error: 'An automation setting must be auto, suggest or manual' });

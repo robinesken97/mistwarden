@@ -16,6 +16,10 @@ export const KIND_WORD: Record<RollKind, string> = {
 };
 
 const MODE_SUFFIX = /\s*\((Advantage|Disadvantage|Fortune|Misfortune)\)\s*$/;
+// The mode the rules gave and why (rollModes.ts): "(Disadvantage: Poisoned)", "(Normal: Invisible, Poisoned cancel)". The pill shows the mode; the label keeps the reason.
+const RULED_SUFFIX = /\s*\((?:Advantage|Disadvantage|Fortune|Misfortune|Normal):\s*([^)]+)\)\s*$/;
+const withoutMode = (purpose: string) => purpose.replace(MODE_SUFFIX, '').replace(RULED_SUFFIX, '');
+const reasonOf = (purpose: string) => purpose.match(RULED_SUFFIX)?.[1].trim();
 
 // Old rows (and other clients) carry only the purpose: read its kind word,
 // which ends it or comes before a variant ("(Two-handed)", " 2").
@@ -27,13 +31,27 @@ const SUFFIXES: Array<[RegExp, RollKind]> = [
   [/^(.+?)\s+Initiative()$/, 'initiative'],
 ];
 
+/**
+ * A label in its parts: what was rolled, and the rules' reason the label keeps after " · " ("Quarterstaff · Poisoned"),
+ * for a log to show the reason muted. The reason is taken only where the purpose names it.
+ */
+export function splitReason(label: string, purpose?: string | null): { what: string; reason?: string } {
+  const reason = reasonOf((purpose ?? '').trim());
+  return reason && label.endsWith(` · ${reason}`) ? { what: label.slice(0, -(reason.length + 3)), reason } : { what: label };
+}
+
 /** The kind and label a roll shows: its own, else read off its purpose. */
 export function rollKindLabel(roll: { kind?: string | null; label?: string | null; purpose?: string | null }): { kind: RollKind | null; label: string } {
   const purpose = (roll.purpose ?? '').trim();
   if (roll.kind && (ROLL_KINDS as readonly string[]).includes(roll.kind)) {
-    return { kind: roll.kind as RollKind, label: roll.label?.trim() || purpose.replace(MODE_SUFFIX, '') };
+    return { kind: roll.kind as RollKind, label: roll.label?.trim() || withoutMode(purpose) };
   }
-  const bare = purpose.replace(MODE_SUFFIX, '');
+  const reason = reasonOf(purpose);
+  const read = labelOf(withoutMode(purpose));
+  return reason ? { ...read, label: `${read.label} · ${reason}` } : read;
+}
+
+function labelOf(bare: string): { kind: RollKind | null; label: string } {
   // A percentile skill or weapon roll: "Climb — target: 45%", "Rifle Attack — Firearms target: 50%".
   const pct = bare.match(/^(.+?)\s+—\s+(?:.*?\s+)?target:\s*(\d+)%$/);
   if (pct) {

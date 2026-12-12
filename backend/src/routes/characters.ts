@@ -17,7 +17,7 @@ import {
   applyIdentityToSheet,
   sheetNameFor,
 } from '../validators/game-systems';
-import { inspirationCount } from '../validators/game-systems/fifthEdition.schema';
+import { attunementRefusal, inspirationCount } from '../validators/game-systems/fifthEdition.schema';
 import { CreateCharacterSchema, UpdateCharacterSchema } from '../validators/characters';
 import { dropLinksOnMove, dropUnknownLinks, refuseUnknownLinks, withoutHiddenLinks } from '../services/itemLinks';
 import { TOKEN_IMAGE_NOT_A_TOKEN_PICTURE_MESSAGE, TokenSightRadiusSchema } from '../validators/tokens';
@@ -27,10 +27,12 @@ import {
   characterForReader, clearGmNotes, hasGmNotes, isGmOf, sheetKeepingGmNotes, sheetWithoutGmNotes,
 } from '../utils/gmNotes';
 import { resendInitiative } from '../websocket/handlers/initiative';
+import { markDeathSaveRolled } from '../websocket/initiativeState';
 import logger from '../utils/logger';
 import { cutText } from '../utils/cutText';
 import { readTokens, toJson, readJsonObject, sheetPortrait } from '../utils/prisma-json';
 import { extractCharacterHp, sameCharacterHp } from '../utils/characterHp';
+import { deathSavesAfterHitPoints, deathSavesMode, type DeathSaves } from '../utils/rules/hitPoints';
 import { migrateLegacySheetFields } from '../utils/sheetFieldMigrations';
 import { withMapsLocked } from '../utils/mapTokens';
 import { reconcileSheetConditions, sameConditions, sheetConditions, tokensFollowSheetConditions } from '../utils/sheetConditions';
@@ -148,7 +150,7 @@ const CHARACTER_SUMMARY_SELECT = {
   createdAt: true,
   updatedAt: true,
   // The sheet viewer opened from the gallery reads the campaign's inspiration rule here.
-  campaign: { select: { id: true, name: true, inspirationAsPoints: true, inspirationEffect: true, advancement: true, automation: true } },
+  campaign: { select: { id: true, name: true, inspirationAsPoints: true, inspirationEffect: true, advancement: true, automation: true, rules: true } },
 } as const;
 
 
@@ -298,6 +300,9 @@ router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response)
     if (!(await isTokenPicture(normalizedTokenImageUrl))) {
       return res.status(400).json({ error: 'Validation Error', message: TOKEN_IMAGE_NOT_A_TOKEN_PICTURE_MESSAGE });
     }
+    // At most three attuned items (SRD 5.1, "Attunement").
+    const attunement = finalGameSystem === 'FIFTH_EDITION' ? attunementRefusal(null, sheetData) : null;
+    if (attunement) return res.status(400).json({ error: 'Validation Error', message: attunement });
     // The sheet's portrait is checked the same way.
     const portrait = sheetPortrait(sheetData);
     if (!(await canReferenceAsset(portrait, req.session.userId!))) {
@@ -464,6 +469,7 @@ router.get('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
             inspirationEffect: true,
             advancement: true,
             automation: true,
+            rules: true,
           },
         },
         user: {
@@ -771,6 +777,12 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
         updateData.levelUpApproved = false;
       }
     }
+    // At most three attuned items. A sheet already past it (saved before the
+    // limit was checked) still saves while the save adds none.
+    if (sheetSystem === 'FIFTH_EDITION' && data !== undefined) {
+      const attunement = attunementRefusal(character.data, sheetData);
+      if (attunement) return res.status(400).json({ error: 'Validation Error', message: attunement });
+    }
     // Inspiration is stored as a count (Mistwarden, 2026-12-07). Without the
     // campaign's "Inspiration as points" (or outside a campaign) every write,
     // the GM's too, is clamped to one, the rules default.
@@ -783,6 +795,26 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
           select: { inspirationAsPoints: true },
         }))?.inspirationAsPoints === true;
         sheet.inspiration = asPoints ? count : Math.min(count, 1);
+      }
+    }
+    // Healing from 0 resets the death saves (utils/rules/hitPoints.ts), for a
+    // save that sets hit points as a whole (the editor, update_character).
+    // Only when the save leaves the counters as stored: a sheet that applied
+    // the rule itself, or set them by hand, is kept as sent. Damage at 0 is
+    // 0 to 0 here, which a whole sheet cannot tell from no change, so it is
+    // the socket's and the sheet's own.
+    if (sheetSystem === 'FIFTH_EDITION' && data !== undefined && character.campaignId !== null) {
+      type Saves = { hp?: { current?: unknown }; deathSaves?: DeathSaves };
+      const sheet = sheetData as Saves;
+      const storedSheet = readJsonObject(character.data) as Saves;
+      const before = storedSheet.hp?.current;
+      const after = sheet.hp?.current;
+      const same = (sheet.deathSaves?.successes ?? 0) === (storedSheet.deathSaves?.successes ?? 0)
+        && (sheet.deathSaves?.failures ?? 0) === (storedSheet.deathSaves?.failures ?? 0);
+      if (typeof before === 'number' && typeof after === 'number' && before <= 0 && after > 0 && same) {
+        const campaign = await prisma.campaign.findUnique({ where: { id: character.campaignId }, select: { automation: true } });
+        const reset = deathSavesAfterHitPoints({ before, after, damageThrough: 0 }, sheet.deathSaves, deathSavesMode(campaign?.automation));
+        if (reset?.applied) sheet.deathSaves = reset.proposed;
       }
     }
     if (name !== undefined) updateData.name = name;
@@ -845,7 +877,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       if (linkRefusal) return res.status(400).json({ error: 'Validation Error', message: linkRefusal });
     }
 
-    const withCampaign = { campaign: { select: { id: true, name: true, requireLevelUpApproval: true, inspirationAsPoints: true, inspirationEffect: true, advancement: true, automation: true } } } as const;
+    const withCampaign = { campaign: { select: { id: true, name: true, requireLevelUpApproval: true, inspirationAsPoints: true, inspirationEffect: true, advancement: true, automation: true, rules: true } } } as const;
     let updatedCharacter;
     if (loadedAt !== undefined) {
       // Saved only if the character is still the version the caller loaded.
@@ -1050,6 +1082,14 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
         // The sheet is saved, as the token sync above.
         logger.error('Failed to sync token conditions after character update', { err: error });
       }
+    }
+
+    // A death save counted by hand on the pips, on the character's own turn, is that turn's save: the prompt goes.
+    if (data !== undefined && updatedCharacter.campaignId && updatedCharacter.gameSystem === 'FIFTH_EDITION') {
+      const counts = (sheet: unknown) => (sheet as { deathSaves?: DeathSaves } | null)?.deathSaves;
+      const [was, now] = [counts(character.data), counts(updatedCharacter.data)];
+      const added = (now?.successes ?? 0) > (was?.successes ?? 0) || (now?.failures ?? 0) > (was?.failures ?? 0);
+      if (added && markDeathSaveRolled(updatedCharacter.campaignId, updatedCharacter.id) === 'marked') campaignsWithChangedTokens.add(updatedCharacter.campaignId);
     }
 
     // A combatant bound to this character shows the token's picture, which

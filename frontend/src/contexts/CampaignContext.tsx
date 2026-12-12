@@ -18,7 +18,7 @@ import campaignService from '@/services/campaign.service';
 import api from '@/services/api';
 import { useAuth } from '@/contexts/AuthContext';
 import { useGameStore } from '@/stores/gameStore';
-import type { Advancement, CampaignAutomation } from '@/types/librarySources';
+import type { Advancement, CampaignAutomation, RuleParams } from '@/types/librarySources';
 import type { Campaign, CampaignRole, CampaignStatus, CampaignMap, VibeSettings, CharacterHpUpdatedBroadcast, GmTransferredBroadcast, MemberRoleChangedBroadcast, VibeSettingsUpdatedBroadcast, CampaignSettingsUpdatedBroadcast } from '@/types';
 import socketClient from '@/services/socket';
 import { apiErrorMessage, apiErrorStatus, errorSummary } from '@/utils/errors';
@@ -665,13 +665,14 @@ export function CampaignProvider({ children }: CampaignProviderProps) {
   }, [updateVibeSettings]);
 
   // The GM saved Campaign Settings. A player at the table takes them without a
-  // reload: the chat box's cooldown, the campaign's name and description, and
-  // whether they may draw on the map.
+  // reload: the chat box's cooldown, the campaign's name and description,
+  // whether they may draw on the map, and the automation modes and rule
+  // parameters an open sheet rolls and applies hit points by.
   useEffect(() => {
     const handleSettings = (data: CampaignSettingsUpdatedBroadcast) => {
       if (shownCampaignId.current !== data?.campaignId) return;
-      const { name, description, gameSystem, chatCooldownEnabled, chatCooldownSeconds, playersMayDraw, requireLevelUpApproval, inspirationAsPoints, inspirationEffect, advancement, automation } = data;
-      setCampaign((prev) => (prev ? { ...prev, name, description, gameSystem, chatCooldownEnabled, chatCooldownSeconds, playersMayDraw, requireLevelUpApproval, inspirationAsPoints, inspirationEffect, advancement: advancement as Advancement, automation: automation as CampaignAutomation } : null));
+      const { name, description, gameSystem, chatCooldownEnabled, chatCooldownSeconds, playersMayDraw, requireLevelUpApproval, inspirationAsPoints, inspirationEffect, advancement, automation, rules } = data;
+      setCampaign((prev) => (prev ? { ...prev, name, description, gameSystem, chatCooldownEnabled, chatCooldownSeconds, playersMayDraw, requireLevelUpApproval, inspirationAsPoints, inspirationEffect, advancement: advancement as Advancement, automation: automation as CampaignAutomation, rules: rules as Partial<RuleParams> } : null));
     };
     socketClient.on('campaign.settings.updated', handleSettings);
     return () => {
@@ -1140,4 +1141,9 @@ export function useCampaign() {
   }
 
   return context;
+}
+
+/** The campaign where a provider is above, else undefined: for parts also shown outside the table (and in tests). */
+export function useOptionalCampaign() {
+  return useContext(CampaignContext);
 }

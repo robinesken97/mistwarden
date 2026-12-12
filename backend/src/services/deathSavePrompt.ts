@@ -1,0 +1,85 @@
+// Added for Mistwarden on 2026-12-12.
+/**
+ * The turn prompt for a death saving throw: when the turn passes to a
+ * combatant whose token is bound to a 5E character at 0 hit points, neither
+ * dead nor stable, `deathSave.prompt { characterId, tokenId, round }` goes
+ * to that character's owner's sockets and to the GM's. No other player is
+ * told.
+ *
+ * Only for a token the owner is sent: on the map the table is showing, and
+ * kept for them by the role filter (visible, on their plane). For a token
+ * hidden from its owner nobody is prompted, the GM included, so nothing
+ * about a hidden combatant goes out. Sent in every `deathSaves` mode: in
+ * `manual` the roll is still made and logged, and the player marks the pips.
+ * The roll itself is `deathSave.roll` (websocket/handlers/characters.ts).
+ */
+
+import type { Server } from 'socket.io';
+import { prisma } from '../config/database';
+import { readTokens } from '../utils/prisma-json';
+import { filterTokensByRole, getSpiritVisibility } from '../utils/spirit-layer';
+import { makesDeathSave as sheetMakesDeathSave, type DeathSaves } from '../utils/rules/hitPoints';
+import { getState as getCombatState } from '../websocket/initiativeState';
+import { bestEffort, campaignSockets, stillInCampaign } from '../websocket/utils';
+import type { AuthenticatedFields } from '../websocket/auth';
+
+export interface DeathSavePrompt {
+  characterId: string;
+  tokenId: string;
+  round: number;
+}
+
+/** Whether a stored 5E sheet makes a death save: at 0 hit points, neither dead nor stable. */
+export function makesDeathSave(sheet: unknown): boolean {
+  const s = sheet as { hp?: { current?: unknown; maximum?: unknown }; deathSaves?: DeathSaves } | null;
+  return sheetMakesDeathSave(s?.hp, s?.deathSaves);
+}
+
+/** The prompt for the combatant whose turn it is now, and who gets it; null when there is none to send. */
+async function promptForTurn(campaignId: string): Promise<{ prompt: DeathSavePrompt; ownerId: string } | null> {
+  const state = getCombatState(campaignId);
+  if (!state.active || !state.currentTokenId) return null;
+  const entry = state.combatants.find((c) => c.tokenId === state.currentTokenId);
+  if (!entry) return null;
+
+  const [map, campaign] = await Promise.all([
+    prisma.map.findUnique({ where: { id: entry.mapId }, select: { campaignId: true, tokens: true } }),
+    prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } }),
+  ]);
+  if (!map || map.campaignId !== campaignId || !campaign || campaign.currentMapId !== entry.mapId) return null;
+  const token = readTokens(map.tokens).find((t) => t.id === entry.tokenId);
+  if (!token?.characterId) return null;
+
+  // Only a character of this campaign, as rollInitiative reads it.
+  const character = await prisma.character.findFirst({
+    where: { id: token.characterId, campaignId },
+    select: { id: true, userId: true, gameSystem: true, data: true },
+  });
+  if (!character || character.gameSystem !== 'FIFTH_EDITION' || !makesDeathSave(character.data)) return null;
+
+  const owner = await prisma.campaignMembership.findFirst({ where: { campaignId, userId: character.userId }, select: { role: true } });
+  if (!owner || owner.role === 'SPECTATOR') return null;
+  if (owner.role !== 'GM') {
+    const spiritVisible = await getSpiritVisibility(campaignId, character.userId);
+    if (filterTokensByRole([token], owner.role, spiritVisible, character.userId).length === 0) return null;
+  }
+  return { prompt: { characterId: character.id, tokenId: token.id, round: state.round }, ownerId: character.userId };
+}
+
+/**
+ * Send the death save prompt for the turn just begun, if it calls for one.
+ * After a turn change has been made and sent; a failure here is logged and
+ * the change stands. A prompt overtaken by a later turn change is dropped.
+ */
+export async function promptDeathSave(io: Server, campaignId: string): Promise<void> {
+  await bestEffort('deathSave.prompt', async () => {
+    const found = await promptForTurn(campaignId);
+    if (!found) return;
+    const now = getCombatState(campaignId);
+    if (now.currentTokenId !== found.prompt.tokenId || now.round !== found.prompt.round) return;
+    for (const s of stillInCampaign(await campaignSockets(io, campaignId), campaignId)) {
+      const { role, userId } = s as unknown as AuthenticatedFields;
+      if (role === 'GM' || userId === found.ownerId) s.emit('deathSave.prompt', found.prompt);
+    }
+  });
+}

@@ -38,8 +38,8 @@ export const AUTOMATION_DEFAULTS: Record<AutomationRule, AutomationMode> = {
   attackDamage: 'suggest', conditionsOnRolls: 'auto', concentration: 'suggest', deathSaves: 'auto', slotsOnCast: 'auto', ammoCharges: 'manual',
 };
 
-/** The rules the sheet already follows; the others arrive with the rules build and say so on their row. */
-const AUTOMATION_LIVE: ReadonlySet<AutomationRule> = new Set<AutomationRule>(['slotsOnCast', 'concentration']);
+/** The rules the table already follows (death saves on the server's hit point changes); the others arrive with the rules build and say so on their row. */
+const AUTOMATION_LIVE: ReadonlySet<AutomationRule> = new Set<AutomationRule>(['slotsOnCast', 'concentration', 'deathSaves', 'conditionsOnRolls']);
 const LEVELING_OPTIONS = [['milestone', 'Milestone'], ['xp', 'XP']] as const;
 
 const AUTOMATION_MODES = [['auto', 'Automatic'], ['suggest', 'Suggest'], ['manual', 'By hand']] as const;

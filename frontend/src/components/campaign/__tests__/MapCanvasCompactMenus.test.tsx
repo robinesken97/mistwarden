@@ -68,6 +68,7 @@ vi.mock('@/contexts/CampaignContext', async () => {
     get maps() { return h.state.maps; },
   };
   return {
+    useOptionalCampaign: () => ({ campaign }),
     useCampaign: () => {
       useSyncExternalStore(h.subscribe, h.snapshot);
       return {

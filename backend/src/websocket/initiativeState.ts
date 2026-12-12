@@ -1,14 +1,20 @@
 /**
  * Initiative State Manager
- * In-memory store for per-campaign combat state.
+ * Per-campaign combat state, kept in memory and in the database.
  *
- * Why in-memory instead of DB?
- * Initiative order is ephemeral combat data that resets between combats.
- * Token initiative *values* are persisted via the token.initiative field in the
- * Map.tokens JSON (updated through the existing token update path).
- * The round counter and active combatant are transient and intentionally lost
- * on server restart — the GM can simply start a new combat.
+ * Every read is from memory, so the order is read without waiting. Each
+ * change is written to Campaign.combatState a moment later (WRITE_DELAY_MS,
+ * several changes in one write), and the server loads every stored fight at
+ * start (loadCombatStates), so a restart keeps the round, whose turn it is,
+ * the combatants and which of them a player has rolled for. Ending the fight
+ * stores null. Token initiative *values* are kept on the map tokens as
+ * before.
  */
+
+import { Prisma } from '@prisma/client';
+import { prisma } from '../config/database';
+import { inBackgroundAfter, type WaitingWork } from '../utils/backgroundWork';
+import logger from '../utils/logger';
 
 export interface CombatantEntry {
   tokenId: string;
@@ -33,6 +39,8 @@ export interface CombatState {
   currentTokenId: string | null;
   /** Ordered list of combatants (descending by initiative) */
   combatants: CombatantEntry[];
+  /** Only on a projected copy: the acting combatant's death save is made this turn (deathSaveRolledNow). */
+  deathSaveRolled?: boolean;
 }
 
 const campaignStates = new Map<string, CombatState>();
@@ -94,6 +102,7 @@ export function getState(campaignId: string): CombatState {
 export function setState(campaignId: string, state: CombatState): void {
   campaignStates.set(campaignId, state);
   bump(campaignId);
+  scheduleWrite(campaignId);
   // A combatant that has left the order may be rolled for again when it
   // comes back.
   const rolled = playerRolls.get(campaignId);
@@ -104,17 +113,70 @@ export function setState(campaignId: string, state: CombatState): void {
   }
 }
 
-/** Forget every campaign's combat state, after a restore replaces the database under it. */
+/**
+ * Marks the death save of the acting combatant's character as made this
+ * turn. False where it is not that character's turn, or already marked.
+ */
+/**
+ * The turn ("round/tokenId") of each campaign whose character made its death
+ * save: the prompt is not offered again in it. A key rather than a flag, as
+ * the turn moves by changing the state in place.
+ */
+const deathSaveTurns = new Map<string, string>();
+const turnKey = (state: CombatState) => `${state.round}/${state.currentTokenId}`;
+
+/**
+ * Marks the death save of the acting combatant's character as made this
+ * turn: 'marked'; 'already' where it was made this turn (a second tab, the
+ * sheet's prompt and the table's); 'notTurn' where it is not that
+ * character's turn. Synchronous, so of two requests only one is 'marked'.
+ */
+export function markDeathSaveRolled(campaignId: string, characterId: string): 'marked' | 'already' | 'notTurn' {
+  const state = campaignStates.get(campaignId);
+  if (!state?.active) return 'notTurn';
+  const acting = state.combatants.find((c) => c.tokenId === state.currentTokenId);
+  if (acting?.characterId !== characterId) return 'notTurn';
+  if (deathSaveRolledNow(campaignId)) return 'already';
+  deathSaveTurns.set(campaignId, turnKey(state));
+  bump(campaignId);
+  scheduleWrite(campaignId);
+  return 'marked';
+}
+
+/** Undoes a mark whose roll was refused, so the turn's save can still be made. */
+export function unmarkDeathSaveRolled(campaignId: string): void {
+  if (!deathSaveTurns.delete(campaignId)) return;
+  bump(campaignId);
+  scheduleWrite(campaignId);
+}
+
+/** Whether the acting combatant's death save is made in the turn now. */
+export function deathSaveRolledNow(campaignId: string): boolean {
+  const state = campaignStates.get(campaignId);
+  return !!state?.active && deathSaveTurns.get(campaignId) === turnKey(state);
+}
+
+/**
+ * Forget every campaign's combat state in memory, after a restore replaces
+ * the database under it. Writes still waiting are dropped, so the state from
+ * before the restore never lands in the restored database; the stored one
+ * is read again by loadCombatStates.
+ */
 export function clearAllState(): void {
   for (const campaignId of campaignStates.keys()) bump(campaignId);
+  for (const waiting of pendingWrites.values()) waiting.cancel();
+  pendingWrites.clear();
   campaignStates.clear();
   playerRolls.clear();
+  deathSaveTurns.clear();
 }
 
 export function clearState(campaignId: string): void {
   campaignStates.delete(campaignId);
   playerRolls.delete(campaignId);
+  deathSaveTurns.delete(campaignId);
   bump(campaignId);
+  scheduleWrite(campaignId);
 }
 
 /**
@@ -141,6 +203,132 @@ export function markPlayerRolled(campaignId: string, tokenId: string, rolled = t
   }
   if (rolled) marks.add(tokenId);
   else marks.delete(tokenId);
+  scheduleWrite(campaignId);
+}
+
+// ---------------------------------------------------------------------------
+// Kept in the database
+// ---------------------------------------------------------------------------
+
+/** How long after a change its campaign's state is written; changes meanwhile go in the same write. Well under the shutdown's wait for background work. */
+export const WRITE_DELAY_MS = 200;
+
+/** The write waiting to start, per campaign. */
+const pendingWrites = new Map<string, WaitingWork>();
+/** Each campaign's writes, one after another, so an older one never lands after a newer one. */
+const writeChains = new Map<string, Promise<void>>();
+
+/** What is stored: the state and the player-roll marks, or null when there is no fight. */
+interface StoredCombat extends CombatState {
+  playerRolls: string[];
+  /** deathSaveTurns' key, where the turn's death save is made. */
+  deathSaveTurn?: string;
+}
+
+function stored(campaignId: string): StoredCombat | null {
+  const state = campaignStates.get(campaignId);
+  const rolls = [...(playerRolls.get(campaignId) ?? [])];
+  if (!state && rolls.length === 0) return null;
+  const turn = deathSaveTurns.get(campaignId);
+  return { ...(state ?? defaultState()), playerRolls: rolls, ...(turn && { deathSaveTurn: turn }) };
+}
+
+/** Write the campaign's state as it is now, after the writes before it. A campaign deleted meanwhile is skipped. */
+function writeNow(campaignId: string): Promise<void> {
+  // Raw, so the write leaves Campaign.updatedAt alone: a turn passing is no
+  // change to the campaign's settings.
+  const write = async () => {
+    const value = stored(campaignId);
+    const json = value ? JSON.stringify(value) : null;
+    await prisma.$executeRaw`UPDATE "Campaign" SET "combatState" = ${json}::jsonb WHERE id = ${campaignId}`;
+  };
+  const chain = (writeChains.get(campaignId) ?? Promise.resolve()).then(write, write);
+  writeChains.set(campaignId, chain);
+  void chain.finally(() => {
+    if (writeChains.get(campaignId) === chain) writeChains.delete(campaignId);
+  }).catch(() => undefined);
+  return chain;
+}
+
+function scheduleWrite(campaignId: string): void {
+  if (pendingWrites.has(campaignId)) return;
+  pendingWrites.set(campaignId, inBackgroundAfter('initiative state written', WRITE_DELAY_MS, async () => {
+    pendingWrites.delete(campaignId);
+    await writeNow(campaignId);
+  }));
+}
+
+/** Write every waiting change now, and wait for the writes. */
+export async function flushCombatStates(): Promise<void> {
+  const waiting = [...pendingWrites.keys()];
+  for (const campaignId of waiting) {
+    pendingWrites.get(campaignId)?.cancel();
+    pendingWrites.delete(campaignId);
+  }
+  await Promise.all([...waiting.map(writeNow), ...writeChains.values()]);
+}
+
+/** Whether a stored value has the shape this file writes. */
+function isStoredCombat(value: unknown): value is StoredCombat {
+  const v = value as Partial<StoredCombat> | null;
+  return typeof v === 'object' && v !== null
+    && typeof v.active === 'boolean' && typeof v.round === 'number'
+    && (v.currentTokenId === null || typeof v.currentTokenId === 'string')
+    && Array.isArray(v.combatants)
+    && v.combatants.every((c) => typeof c?.tokenId === 'string' && typeof c?.mapId === 'string')
+    && (v.playerRolls === undefined || (Array.isArray(v.playerRolls) && v.playerRolls.every((id) => typeof id === 'string')))
+    && (v.deathSaveTurn === undefined || typeof v.deathSaveTurn === 'string');
+}
+
+/** "mapId/tokenId" of every token on those of `mapIds` that are maps of the campaign. */
+async function tokensOnMaps(campaignId: string, mapIds: string[]): Promise<Set<string>> {
+  const maps = await prisma.map.findMany({ where: { id: { in: mapIds }, campaignId }, select: { id: true, tokens: true } });
+  const there = new Set<string>();
+  for (const map of maps) {
+    for (const token of Array.isArray(map.tokens) ? map.tokens : []) {
+      const id = (token as { id?: unknown } | null)?.id;
+      if (typeof id === 'string') there.add(`${map.id}/${id}`);
+    }
+  }
+  return there;
+}
+
+/**
+ * Read every stored fight into memory, at start (server.ts). A value that is
+ * not one this file wrote is logged and left out. Returns how many were read.
+ */
+export async function loadCombatStates(): Promise<number> {
+  const rows = await prisma.campaign.findMany({
+    where: { combatState: { not: Prisma.DbNull } },
+    select: { id: true, combatState: true },
+  });
+  let loaded = 0;
+  for (const row of rows) {
+    try {
+      const value: unknown = row.combatState;
+      if (!isStoredCombat(value)) {
+        logger.warn('Stored initiative state not read: not in the shape written', { campaignId: row.id });
+        continue;
+      }
+      const { playerRolls: rolls = [], deathSaveTurn, ...stored } = value;
+      if (deathSaveTurn) deathSaveTurns.set(row.id, deathSaveTurn);
+      else deathSaveTurns.delete(row.id);
+      // A combatant whose token or map is gone (deleted, or a restore of an
+      // older backup) is left out, and the turn passes on as a removal does.
+      const there = await tokensOnMaps(row.id, [...new Set(stored.combatants.map((c) => c.mapId))]);
+      const state = withoutCombatants(stored, (c) => !there.has(`${c.mapId}/${c.tokenId}`)) ?? stored;
+      campaignStates.set(row.id, state);
+      const kept = rolls.filter((id) => state.combatants.some((c) => c.tokenId === id));
+      if (kept.length) playerRolls.set(row.id, new Set(kept));
+      else playerRolls.delete(row.id);
+      bump(row.id);
+      if (state !== stored) scheduleWrite(row.id);
+      loaded += 1;
+    } catch (err) {
+      logger.error('Stored initiative state not read', { campaignId: row.id, err });
+    }
+  }
+  return loaded;
 }
 
 /**
@@ -225,7 +413,9 @@ export interface CombatantSource {
 export function projectCombatState(
   state: CombatState,
   tokens: ReadonlyMap<string, CombatantSource>,
-  isGM: boolean
+  isGM: boolean,
+  /** deathSaveRolledNow for the campaign. */
+  deathSaveRolled = false
 ): CombatState {
   const combatants: CombatantEntry[] = [];
   for (const entry of state.combatants) {
@@ -247,5 +437,5 @@ export function projectCombatState(
     });
   }
   const currentTokenId = combatants.some((c) => c.tokenId === state.currentTokenId) ? state.currentTokenId : null;
-  return { active: state.active, round: state.round, currentTokenId, combatants };
+  return { active: state.active, round: state.round, currentTokenId, combatants, ...(deathSaveRolled && currentTokenId && { deathSaveRolled: true }) };
 }

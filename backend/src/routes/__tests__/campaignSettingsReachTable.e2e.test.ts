@@ -89,6 +89,13 @@ it('sends the leveling mode and the automation, which the sheet reads', async ()
   expect((await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId } })).advancement).toBe('xp');
 });
 
+// A rule change reaches an open sheet without a reload (Mistwarden, 2026-12-12).
+it('sends the rule parameters, on a save that changes only them', async () => {
+  const saved = waitForEvent<SettingsSaved & { rules: unknown; automation: unknown }>(player, 'campaign.settings.updated');
+  expect((await gmRest.put(`/api/campaigns/${campaignId}`).send({ rules: { exhaustion: '2024-stacking' } })).status).toBe(200);
+  expect(await saved).toMatchObject({ campaignId, rules: { exhaustion: '2024-stacking' } });
+});
+
 it('refuses a leveling mode that is neither, and a player setting one', async () => {
   expect((await gmRest.put(`/api/campaigns/${campaignId}`).send({ advancement: 'levels' })).status).toBe(400);
   const playerRest = request.agent(app);

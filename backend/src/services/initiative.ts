@@ -6,7 +6,7 @@
  * and REST alike: add, remove, set, roll, reorder, start, next, end, and the
  * sends of the order that follow each.
  *
- * The order lives in memory (websocket/initiativeState.ts), and every path
+ * The order lives in memory, kept in the database too (websocket/initiativeState.ts), and every path
  * reads and writes it through these functions, so a change over REST and one
  * over the socket act on the same order and are sent in the same sequence
  * (startSend/latestSend). Each function reads the state itself and keeps it
@@ -39,6 +39,7 @@ import {
   sortCombatants,
   withoutCombatants,
   projectCombatState,
+  deathSaveRolledNow,
   getVersion,
   startSend,
   latestSend,
@@ -49,6 +50,7 @@ import {
 } from '../websocket/initiativeState';
 import { bestEffort, campaignSockets, getSocketInstance, stillInCampaign } from '../websocket/utils';
 import { sheetAsRead } from '../legacy/sheetConversion';
+import { promptDeathSave } from './deathSavePrompt';
 
 /** What a send needs of a socket; a connected one and a fetched one both have it. */
 export type Recipient = Pick<AuthenticatedFields, 'userId' | 'role'> & {
@@ -126,7 +128,7 @@ export async function sendInitiativeState(io: Server, campaignId: string, only?:
   if (state.combatants.length === 0) {
     const nothing = new Map<string, CombatantSource>();
     for (const r of stillInCampaign(recipients, campaignId)) {
-      r.emit('initiative.state', projectCombatState(state, nothing, r.role === 'GM'));
+      r.emit('initiative.state', projectCombatState(state, nothing, r.role === 'GM', deathSaveRolledNow(campaignId)));
     }
     return;
   }
@@ -154,12 +156,12 @@ export async function sendInitiativeState(io: Server, campaignId: string, only?:
   const forGM = byId(tokens);
   for (const r of stillInCampaign(recipients, campaignId)) {
     if (r.role === 'GM') {
-      r.emit('initiative.state', projectCombatState(state, forGM, true));
+      r.emit('initiative.state', projectCombatState(state, forGM, true, deathSaveRolledNow(campaignId)));
       continue;
     }
     if (!r.userId) continue;
     const forRole = tokensForOrder(shown, r.role ?? 'PLAYER', spiritVisibility.get(r.userId) ?? false, r.userId);
-    r.emit('initiative.state', projectCombatState(state, byId(forRole), false));
+    r.emit('initiative.state', projectCombatState(state, byId(forRole), false, deathSaveRolledNow(campaignId)));
   }
 }
 
@@ -318,9 +320,11 @@ export async function removeCombatant(io: Server, actor: InitiativeActor, data: 
 
   // The turn passes on, and an emptied order ends the fight, as when a
   // combatant's token is deleted (withoutCombatants).
+  const before = getCombatState(actor.campaignId).currentTokenId;
   const next = withoutCombatants(getCombatState(actor.campaignId), (c) => c.tokenId === tokenId);
   if (next) setCombatState(actor.campaignId, next);
   await broadcastInitiativeState(io, actor.campaignId);
+  if (next && next.currentTokenId !== before) await promptDeathSave(io, actor.campaignId);
   return { ok: true, removed: next !== null };
 }
 
@@ -429,11 +433,13 @@ export async function rollInitiative(
     // must not read that sheet.
     const character = await prisma.character.findFirst({
       where: { id: token.characterId, campaignId: actor.campaignId },
-      select: { gameSystem: true, data: true },
+      select: { gameSystem: true, data: true, campaign: { select: { automation: true, rules: true } } },
     });
     if (character) {
-      // A sheet still in an older shape is read converted, nothing written.
-      resolution = resolveCharacterInitiative(character.gameSystem, sheetAsRead(character.gameSystem, character.data));
+      // A sheet still in an older shape is read converted, nothing written. Its conditions and the token's count as on the sheet's own roll.
+      resolution = resolveCharacterInitiative(character.gameSystem, sheetAsRead(character.gameSystem, character.data), {
+        automation: character.campaign?.automation, rules: character.campaign?.rules, tokenConditions: Array.isArray(token.conditions) ? token.conditions : [],
+      });
     }
   }
   if (!resolution && token.statBlock) {
@@ -626,6 +632,7 @@ export async function startCombat(io: Server, actor: InitiativeActor): Promise<I
   state.currentTokenId = state.combatants[0].tokenId;
   setCombatState(actor.campaignId, state);
   await broadcastInitiativeState(io, actor.campaignId);
+  await promptDeathSave(io, actor.campaignId);
   logger.info('initiative.start', { campaignId: actor.campaignId, first: state.combatants[0].name });
   return { ok: true };
 }
@@ -648,6 +655,7 @@ export async function nextTurn(io: Server, actor: InitiativeActor): Promise<Init
 
   setCombatState(actor.campaignId, state);
   await broadcastInitiativeState(io, actor.campaignId);
+  await promptDeathSave(io, actor.campaignId);
   logger.debug('initiative.next', { round: state.round, current: state.currentTokenId, campaignId: actor.campaignId });
   return { ok: true };
 }

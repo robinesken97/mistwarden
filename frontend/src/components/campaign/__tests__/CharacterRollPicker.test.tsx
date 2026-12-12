@@ -140,10 +140,28 @@ describe('the initiative entry', () => {
   // does not reach it.
   it('sends no roll of its own, whatever the roll mode', () => {
     const onRollInitiative = openFor(wren({ initiativeAdvantage: true }));
-    fireEvent.click(screen.getByRole('button', { name: 'Normal' }));
+    fireEvent.click(screen.getByRole('button', { name: 'As the rules say' }));
     fireEvent.click(screen.getByRole('button', { name: 'Disadvantage' }));
     fireEvent.click(screen.getByRole('button', { name: /Roll Initiative/ }));
     expect(onRollInitiative).toHaveBeenCalledWith();
+  });
+});
+
+describe('a 5E character\'s conditions (conditionsOnRolls on auto, outside a campaign\'s settings)', () => {
+  const poisoned: Character = {
+    ...maren, gameSystem: 'FIFTH_EDITION' as GameSystem, name: 'Wren',
+    data: { characterName: 'Wren', stats: { strength: { score: 14, modifier: 2 } }, conditions: ['poisoned'] } as unknown as CharacterData,
+  };
+
+  it('rolls as the rules say by default, and as picked when the player picks Normal', () => {
+    const onRoll = vi.fn();
+    render(<CharacterRollPicker character={poisoned} onRoll={onRoll} onClose={() => undefined} anchorX={0} anchorY={0} />);
+    fireEvent.click(screen.getByRole('button', { name: /^STR / }));
+    expect(onRoll).toHaveBeenLastCalledWith('2d20kl1+2', 'Strength Check (Disadvantage: Poisoned)', 'Wren');
+    fireEvent.click(screen.getByRole('button', { name: 'As the rules say' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Normal' }));
+    fireEvent.click(screen.getByRole('button', { name: /^STR / }));
+    expect(onRoll).toHaveBeenLastCalledWith('1d20+2', 'Strength Check', 'Wren');
   });
 });
 

@@ -73,3 +73,111 @@ export function grantTemporaryHitPoints(current: number, granted: number, system
   const held = Math.max(0, current);
   return { keep: held > 0 && held !== granted ? held : null, take: granted };
 }
+
+// ---------------------------------------------------------------------------
+// Death saving throws (5E)
+// ---------------------------------------------------------------------------
+//
+// SRD 5.1, "Death Saving Throws". The sheet stores only the two counters;
+// dead and stable are read from them (deathSaveStatus), never stored.
+
+/** A 5E sheet's death save counters, 0 to 3 each. */
+export interface DeathSaves {
+  successes: number;
+  failures: number;
+}
+
+/** How far the table automates a rule (Campaign.automation). */
+export type AutomationMode = 'auto' | 'suggest' | 'manual';
+
+/** Campaign.automation.deathSaves; `auto` where the campaign never set it (the Rules tab's default). */
+export function deathSavesMode(automation: unknown): AutomationMode {
+  const mode = (automation as { deathSaves?: unknown } | null | undefined)?.deathSaves;
+  return mode === 'suggest' || mode === 'manual' ? mode : 'auto';
+}
+
+/** Three failures: dead. Three successes (and not dead): stable. */
+export function deathSaveStatus(saves: DeathSaves | null | undefined): { dead: boolean; stable: boolean } {
+  const dead = (saves?.failures ?? 0) >= 3;
+  return { dead, stable: !dead && (saves?.successes ?? 0) >= 3 };
+}
+
+/** Whether a sheet with these hit points and counters makes death saves: at 0, neither dead nor stable. */
+export function makesDeathSave(hp: { current?: unknown; maximum?: unknown } | null | undefined, saves: DeathSaves | null | undefined): boolean {
+  if (typeof hp?.maximum !== 'number' || hp.current !== 0) return false;
+  const { dead, stable } = deathSaveStatus(saves);
+  return !dead && !stable;
+}
+
+/** Why the counters change. */
+export type DeathSaveReason = 'damage' | 'critical' | 'healed' | 'nat1' | 'failure' | 'success' | 'nat20';
+
+/** What a hit point change or a death save does to the counters. */
+export interface DeathSaveChange {
+  /** The counters the rules give. */
+  proposed: DeathSaves;
+  reason: DeathSaveReason;
+  /** Stored (`auto`, and every roll), or only proposed (`suggest`). */
+  applied: boolean;
+  /** Read from `proposed`. */
+  dead: boolean;
+  stable: boolean;
+  /** A natural 20: the creature regains 1 hit point. */
+  regainsHitPoint?: boolean;
+}
+
+const counters = (saves: DeathSaves | null | undefined): DeathSaves => ({
+  successes: Math.min(3, Math.max(0, saves?.successes ?? 0)),
+  failures: Math.min(3, Math.max(0, saves?.failures ?? 0)),
+});
+
+const change = (proposed: DeathSaves, reason: DeathSaveReason, applied: boolean, regainsHitPoint = false): DeathSaveChange => ({
+  proposed, reason, applied, ...deathSaveStatus(proposed), ...(regainsHitPoint && { regainsHitPoint }),
+});
+
+/**
+ * What a change of current hit points from `before` to `after` does to the
+ * counters, or null when it does nothing (or the mode is `manual`).
+ * `damageThrough` is the damage that got past temporary hit points: damage
+ * they absorb whole is no failure.
+ *
+ * - Damage at 0 hit points is one failure, two for a critical hit (only when
+ *   the caller says it was one). A stable creature that takes damage stops
+ *   being stable, so its successes start over. A dead one changes no more.
+ * - Healing from 0 to above it resets both counters.
+ * - Dropping to 0 from above it is no failure.
+ */
+export function deathSavesAfterHitPoints(
+  hp: { before: number; after: number; damageThrough: number },
+  saves: DeathSaves | null | undefined,
+  mode: AutomationMode,
+  critical = false,
+): DeathSaveChange | null {
+  if (mode === 'manual') return null;
+  const now = counters(saves);
+  if (hp.before <= 0 && hp.after > 0) {
+    if (now.successes === 0 && now.failures === 0) return null;
+    return change({ successes: 0, failures: 0 }, 'healed', mode === 'auto');
+  }
+  if (hp.before <= 0 && hp.after <= 0 && hp.damageThrough > 0) {
+    const { dead, stable } = deathSaveStatus(now);
+    if (dead) return null;
+    const proposed = { successes: stable ? 0 : now.successes, failures: Math.min(3, now.failures + (critical ? 2 : 1)) };
+    return change(proposed, critical ? 'critical' : 'damage', mode === 'auto');
+  }
+  return null;
+}
+
+/**
+ * A death saving throw of `d20` (the die alone, 1 to 20): a natural 1 is two
+ * failures, 2 to 9 one, 10 to 19 one success, a natural 20 regains 1 hit
+ * point and resets both counters. The same for a roll the app made and one
+ * rolled by hand. A roll is always applied: rolling it is the choice.
+ */
+export function deathSaveRoll(saves: DeathSaves | null | undefined, d20: number): DeathSaveChange {
+  if (!Number.isInteger(d20) || d20 < 1 || d20 > 20) throw new RangeError('A death save is a d20: a whole number from 1 to 20.');
+  const now = counters(saves);
+  if (d20 === 20) return change({ successes: 0, failures: 0 }, 'nat20', true, true);
+  if (d20 >= 10) return change({ ...now, successes: Math.min(3, now.successes + 1) }, 'success', true);
+  return change({ ...now, failures: Math.min(3, now.failures + (d20 === 1 ? 2 : 1)) }, d20 === 1 ? 'nat1' : 'failure', true);
+}

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { rollKindLabel, rollMode, displayExpression, critText } from '../rollKinds';
+import { rollKindLabel, rollMode, displayExpression, critText, splitReason } from '../rollKinds';
 import type { DiceRollBreakdown } from '@/types';
 
 const d = (notation: string, sides: number, results: number[], kept?: number[]): DiceRollBreakdown => ({
@@ -61,5 +61,20 @@ describe('rollKindLabel', () => {
   it('leaves anything else a plain roll', () => {
     expect(rollKindLabel({ purpose: 'Free roll' })).toEqual({ kind: null, label: 'Free roll' });
     expect(rollKindLabel({ purpose: null })).toEqual({ kind: null, label: '' });
+  });
+});
+
+describe('rollKindLabel with the rules\' reason', () => {
+  it('keeps the reason in the label and leaves the mode to the pill', () => {
+    expect(rollKindLabel({ purpose: 'Longsword Attack (Disadvantage: Poisoned)' })).toEqual({ kind: 'attack', label: 'Longsword · Poisoned' });
+    expect(rollKindLabel({ purpose: 'Longsword Attack (Normal: Invisible, Poisoned cancel)' })).toEqual({ kind: 'attack', label: 'Longsword · Invisible, Poisoned cancel' });
+    expect(rollKindLabel({ purpose: 'Longsword Attack (Disadvantage)' })).toEqual({ kind: 'attack', label: 'Longsword' });
+  });
+});
+
+describe('splitReason', () => {
+  it('parts what was rolled from the rules\' reason, only where the purpose names one', () => {
+    expect(splitReason('Quarterstaff · Poisoned', 'Quarterstaff Attack (Disadvantage: Poisoned)')).toEqual({ what: 'Quarterstaff', reason: 'Poisoned' });
+    expect(splitReason('Climb · target 45 %', 'Climb — target: 45%')).toEqual({ what: 'Climb · target 45 %' });
   });
 });

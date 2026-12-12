@@ -132,6 +132,9 @@ export const FIFTH_EDITION_DAMAGE_ROLL_TEXT_MAX = 60;
  */
 export const FIFTH_EDITION_ACTIVE_EFFECTS_MAX = 50;
 
+/** 5E: magic items attuned at once (SRD 5.1, "Attunement"). */
+export const FIFTH_EDITION_ATTUNEMENT_MAX = 3;
+
 /** 5E: a further damage line's damage type. */
 export const FIFTH_EDITION_DAMAGE_TYPE_MAX = 40;
 

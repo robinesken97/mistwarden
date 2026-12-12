@@ -40,6 +40,7 @@ vi.mock('@/contexts/WebSocketContext', () => ({
   WebSocketProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
   useOptionalWebSocket: () => mocks.ws.current,
 }));
+vi.mock('@/hooks/useInitiativeSync', () => ({ useInitiativeSync: () => undefined }));
 
 import CharacterPlayPage from '../CharacterPlayPage';
 

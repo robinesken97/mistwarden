@@ -272,7 +272,9 @@ model Campaign {
   // Mistwarden, 2026-12-11: how far the table automates each rule, a map of
   // attackDamage, conditionsOnRolls, concentration, deathSaves, slotsOnCast,
   // ammoCharges to "auto", "suggest" or "manual" (validators/campaigns.ts).
-  // Only slotsOnCast is read so far (by the 5E sheet, utils/sheetMechanics.ts).
+  // Read: slotsOnCast and concentration (the 5E sheet, utils/sheetMechanics.ts),
+  // deathSaves (utils/rules/hitPoints.ts, on the server and the sheet) and
+  // conditionsOnRolls (utils/rules/fifthEdition.ts, utils/rollModes.ts).
   automation Json @default("{}")
 
   // Mistwarden, 2026-12-11: the ability score methods the character builder
@@ -288,7 +290,8 @@ model Campaign {
   // Mistwarden, 2026-12-11: the rule parameters of the ruleset, a map of
   // exhaustion, surprise, grapple, oneSlotPerTurn, heroicInspiration, bloodied
   // (validators/campaigns.ts). A parameter left out has its 2014 value.
-  // Stored and shown only so far; no table mechanic reads them yet.
+  // `exhaustion` is read by the roll rules (utils/rules/fifthEdition.ts);
+  // the others are stored and shown only so far.
   rules Json @default("{}")
 
   // Mistwarden, 2026-12-11: which books' content the campaign lists:
@@ -315,6 +318,14 @@ model Campaign {
   // omits it from every read (config/prismaClient.ts), so a campaign sent to
   // a player never carries it; only a query that selects it reads it.
   sceneFolderOrder Json @default("[]")
+
+  // Mistwarden, 2026-12-12: the initiative tracker's state (round, whose
+  // turn, the combatants, which a player has rolled for), as
+  // websocket/initiativeState.ts keeps it in memory, so a restart keeps the
+  // fight. Null: no fight. Written a moment after each change, read at
+  // start. Holds hidden combatants, so the Prisma client omits it from
+  // every read (config/prismaClient.ts) like sceneFolderOrder.
+  combatState Json?
 
   // Metadata
   createdAt    DateTime  @default(now())

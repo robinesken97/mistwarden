@@ -678,7 +678,7 @@ router.put('/:campaignId/characters/:characterId/level-up-approval', campaignGM,
       data: { levelUpApproved: parsed.data.approved },
       include: {
         campaign: {
-          select: { id: true, name: true, requireLevelUpApproval: true, inspirationAsPoints: true, inspirationEffect: true, advancement: true, automation: true },
+          select: { id: true, name: true, requireLevelUpApproval: true, inspirationAsPoints: true, inspirationEffect: true, advancement: true, automation: true, rules: true },
         },
       },
     });
@@ -723,6 +723,7 @@ export interface CampaignSettingsUpdatedBroadcast {
   inspirationEffect: InspirationEffect;
   advancement: string;
   automation: unknown;
+  rules: unknown;
 }
 
 /**
@@ -806,7 +807,7 @@ router.put('/:campaignId', campaignGM, async (req: AuthenticatedRequest, res: Re
     // without a reload: the chat box's cooldown, the campaign's name, whether
     // they may draw. The change is saved either way, so a failed broadcast is
     // only logged.
-    if ([name, description, gameSystem, chatCooldownEnabled, chatCooldownSeconds, playersMayDraw, requireLevelUpApproval, inspirationAsPoints, inspirationEffect, advancement, automation].some((value) => value !== undefined)) {
+    if ([name, description, gameSystem, chatCooldownEnabled, chatCooldownSeconds, playersMayDraw, requireLevelUpApproval, inspirationAsPoints, inspirationEffect, advancement, automation, rules].some((value) => value !== undefined)) {
       try {
         const settings: CampaignSettingsUpdatedBroadcast = {
           campaignId,
@@ -821,6 +822,7 @@ router.put('/:campaignId', campaignGM, async (req: AuthenticatedRequest, res: Re
           inspirationEffect: campaign.inspirationEffect as InspirationEffect,
           advancement: campaign.advancement,
           automation: campaign.automation,
+          rules: campaign.rules,
         };
         broadcastToCampaign(campaignId, 'campaign.settings.updated', settings);
       } catch (error) {

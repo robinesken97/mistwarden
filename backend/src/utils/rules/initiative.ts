@@ -30,7 +30,7 @@
  *                 There is NO initiative roll. See the note on HORROR_D100.
  */
 
-import { abilityModifier, breakdown, exhaustionLevel, formatModifier, type Breakdown } from './fifthEdition';
+import { abilityModifier, breakdown, conditionsOnRollsMode, exhaustionLevel, exhaustionRuleOf, formatModifier, rollModeFor, type Breakdown } from './fifthEdition';
 import { fantasyD20PerceptionTotal, fantasyD20SkillTotal } from './fantasyD20';
 import { normaliseGameSystem } from '../../legacy/gameSystemAliases';
 
@@ -290,13 +290,35 @@ function horrorD100Dexterity(data: unknown): number {
  */
 export function resolveCharacterInitiative(
   gameSystem: string | null | undefined,
-  data: unknown
+  data: unknown,
+  /**
+   * The campaign's automation and rules, and the conditions on the
+   * character's token: with conditionsOnRolls on auto (the default), a 5E
+   * roll takes the mode the rules give (rollModeFor), as the sheet's own
+   * Initiative tile does. Absent, the sheet's advantage alone, as before.
+   */
+  table?: { automation?: unknown; rules?: unknown; tokenConditions?: readonly string[] }
 ): InitiativeResolution | null {
   if (!data) return null;
 
   switch (gameSystem) {
-    case 'FIFTH_EDITION':
-      return d20With(fifthEditionInitiativeModifier(data), fifthEditionInitiativeAdvantage(data) === 'advantage');
+    case 'FIFTH_EDITION': {
+      if (!table || conditionsOnRollsMode(table.automation) !== 'auto') {
+        return d20With(fifthEditionInitiativeModifier(data), fifthEditionInitiativeAdvantage(data) === 'advantage');
+      }
+      const d = rec(data);
+      const ruled = rollModeFor({
+        kind: 'check',
+        ability: 'dexterity',
+        conditions: [...(Array.isArray(d?.conditions) ? d.conditions : []), ...(table.tokenConditions ?? [])],
+        exhaustion: d?.exhaustionLevel,
+        exhaustionRule: exhaustionRuleOf(table.rules),
+        chosenMode: d?.initiativeAdvantage === true ? 'advantage' : undefined,
+      });
+      const die = ruled.mode === 'advantage' ? '2d20kh1' : ruled.mode === 'disadvantage' ? '2d20kl1' : '1d20';
+      const expression = `${die}${formatModifier(fifthEditionInitiativeModifier(data) + ruled.modifier)}`;
+      return { kind: 'roll', expression, label: expression };
+    }
 
     case 'FANTASY_D20':
       return d20With(fantasyD20InitiativeBonus(data));

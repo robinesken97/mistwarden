@@ -12,7 +12,7 @@ import { ChevronDown, Trash2 } from 'lucide-react';
 import { CAP } from '@/components/character-sheets/fifth-edition/sheetStyle';
 import { KIND_INK } from '@/components/campaign/DiceResult';
 import { cn } from '@/utils/cn';
-import { KIND_WORD, rollKindLabel, rollMode } from '@/utils/rollKinds';
+import { KIND_WORD, rollKindLabel, rollMode, splitReason } from '@/utils/rollKinds';
 import { logParts } from '@/utils/logLine';
 import type { DiceRolledEvent } from '@/types';
 import type { PlayLogEntry } from './usePlayRolls';
@@ -60,6 +60,7 @@ function LogRow({ entry, userId, gmUserIds }: { entry: PlayLogEntry; userId: str
   const ink = kind ? KIND_INK[kind] : null;
   const mode = rollMode(roll.breakdown);
   const who = roll.characterName || roll.userName || 'A deleted account';
+  const name = splitReason(rollName(roll), roll.purpose);
   const by = roll.userId === userId ? null : roll.userId !== null && gmUserIds?.has(roll.userId) ? 'GM' : roll.userName;
   return (
     <li className={cn(row, ink ? ink.edge : 'border-l-ink-muted/40')}>
@@ -69,7 +70,8 @@ function LogRow({ entry, userId, gmUserIds }: { entry: PlayLogEntry; userId: str
           {by && by !== who && <span className="text-ink-muted">{` · ${by}`}</span>}
         </span>
         <span className="block text-sm leading-5">
-          <span className="font-bold text-ink">{rollName(roll)}</span>
+          <span className="font-bold text-ink">{name.what}</span>
+          {name.reason && <span className="text-ink-muted">{` · ${name.reason}`}</span>}
           {mode && <span className="text-ink-muted">{mode === 'advantage' ? ' · Advantage' : ' · Disadvantage'}</span>}
         </span>
       </span>
