@@ -9,9 +9,9 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { FifthEditionCharacterView } from '../FifthEditionCharacterView';
 import { fifthEditionCharacter } from './fifthEditionFixture';
 
-const view = (overrides: Record<string, unknown>) => {
+const view = (overrides: Record<string, unknown>, automation: unknown = {}) => {
   const onRoll = vi.fn();
-  render(<FifthEditionCharacterView character={fifthEditionCharacter(overrides)} onRoll={onRoll} rollRules={{ automation: {}, rules: {}, tokenConditions: [] }} />);
+  render(<FifthEditionCharacterView character={fifthEditionCharacter(overrides)} onRoll={onRoll} rollRules={{ automation, rules: {}, tokenConditions: [] }} />);
   return onRoll;
 };
 const bard = { class: 'Bard', level: 5, proficiencyBonus: 3, classes: [{ name: 'Bard', level: 5 }] };
@@ -41,8 +41,22 @@ describe('the rolls', () => {
   it('a save a feature helps in a context the sheet cannot know rolls as it is, and its breakdown says the "if"', () => {
     const onRoll = view({ featuresAndTraits: [{ name: 'Brave', description: '' }] });
     const save = screen.getByRole('button', { name: /^Wisdom Save/ });
-    expect(save.getAttribute('data-roll-breakdown')).toContain('Advantage if the save is against being frightened: Brave');
+    expect(save.getAttribute('data-roll-breakdown')).toContain('Advantage against being frightened: Brave');
     fireEvent.click(save);
     expect(onRoll).toHaveBeenCalledWith('1d20+0', 'Wisdom Save');
+  });
+});
+
+describe('a campaign that keeps conditions on rolls by hand (Table)', () => {
+  const manual = { conditionsOnRolls: 'manual' };
+  it('rolls initiative as one d20 whatever Feral Instinct says', () => {
+    const onRoll = view({ class: 'Barbarian', level: 7, classes: [{ name: 'Barbarian', level: 7 }] }, manual);
+    fireEvent.click(screen.getByText('Initiative', { selector: '[data-tile-label]' }).closest('button')!);
+    expect(onRoll).toHaveBeenCalledWith('1d20+0', 'Initiative');
+  });
+
+  it('says nothing of a feature in the breakdown of a save, and still shows the number terms', () => {
+    view({ featuresAndTraits: [{ name: 'Brave', description: '' }] }, manual);
+    expect(screen.getByRole('button', { name: /^Wisdom Save/ }).getAttribute('data-roll-breakdown')).not.toContain('Brave');
   });
 });

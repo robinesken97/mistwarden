@@ -135,6 +135,37 @@ describe('what a level taken adds', () => {
   });
 });
 
+describe('Stone of Good Luck: +1 to ability checks and saving throws (SRD 5.1, Luckstone)', () => {
+  const data = base({ inventory: [{ name: 'Stone of Good Luck (Luckstone)', equipped: true, requiresAttunement: true, attuned: true }], customSkills: [{ name: 'Dice Set', ability: 'wisdom' }] });
+  it.each([
+    ['a skill check', fifthEditionSkillBreakdown(data, 'perception').terms],
+    ['a plain ability check', checkTerms(data, 'str', sheetModifiers(data))],
+    ['initiative', fifthEditionInitiativeBreakdown(data).terms],
+    ['a saving throw', fifthEditionSaveBreakdown(data, 'wisdom').terms],
+  ])('adds 1 to %s', (_what, terms) => {
+    expect(terms.find((t) => t.label === 'Stone of Good Luck (Luckstone)' || t.label === 'Stone of Good Luck')).toMatchObject({ amount: 1 });
+  });
+  it('adds 1 to a custom skill and nothing to an attack or the armor class', () => {
+    expect(fifthEditionCustomSkillBonus(data, { name: 'Dice Set', ability: 'wisdom' })).toBe(1 + 1 + 1);
+    expect(fifthEditionArmorClassBreakdown(data).terms.some((t) => t.label.startsWith('Stone'))).toBe(false);
+  });
+});
+
+describe('hit points per level are added once', () => {
+  const dwarf = (over: Partial<FifthEditionCharacterData> = {}) => sheetOf({ class: 'Sorcerer', level: 1, classes: [{ name: 'Sorcerer', level: 1 }], hitDice: [{ class: 'Sorcerer', die: 'd6', maximum: 1, remaining: 1 }], ...over });
+  it('a feature listed twice, or in both lists the sheet keeps, counts once; three levels give +1 each', () => {
+    const twice = dwarf({ featuresAndTraits: [{ name: 'Dwarven Toughness', description: '' }, { name: 'Dwarven Toughness (Hill Dwarf)', description: '' }] });
+    let sheet = twice;
+    for (let i = 0; i < 3; i++) sheet = levelUp(sheet, { cls: SORCERER, hp: 'average' }).sheet;
+    expect(sheet.hp?.maximum).toBe(20 + 3 * (4 + 2 + 1));
+  });
+  it('a feature with its own effects replaces the mapping, it does not add to it', () => {
+    const own = [{ name: 'Dwarven Toughness', source: { kind: 'feature', name: 'Dwarven Toughness' }, modifiers: [{ kind: 'bonus', target: 'hpMaxPerLevel', amount: 2 }] }];
+    const sheet = levelUp(dwarf({ featuresAndTraits: [{ name: 'Dwarven Toughness', description: '', effects: own }] as never }), { cls: SORCERER, hp: 'average' }).sheet;
+    expect(sheet.hp?.maximum).toBe(20 + 4 + 2 + 2);
+  });
+});
+
 describe('a built and levelled Bard counts Jack of All Trades once', () => {
   it('keeps the stored initiative free of effects through a level-up', () => {
     const bard = sheetOf({ class: 'Bard', level: 1, classes: [{ name: 'Bard', level: 1 }], initiative: 2, hitDice: [{ class: 'Bard', die: 'd8', maximum: 1, remaining: 1 }] });
@@ -152,7 +183,7 @@ describe('roll reasons from features', () => {
   it('Danger Sense: advantage on Dexterity saves that waits for "an effect you can see", counted only once told', () => {
     const barbarian = base({ class: 'Barbarian', classes: [{ name: 'Barbarian', level: 2 }], level: 2 });
     const asked = reasons(barbarian, sel({ kind: 'save', ability: 'dex' }));
-    expect(asked).toEqual([{ label: 'Danger Sense', effect: 'adv', conditional: 'it is against an effect you can see' }]);
+    expect(asked).toEqual([{ label: 'Danger Sense', effect: 'adv', conditional: 'against effects you can see' }]);
     expect(rollModeFor({ kind: 'save', ability: 'dexterity', extra: asked }).mode).toBe('normal');
     const told = sheetRollReasons(barbarian, sel({ kind: 'save', ability: 'dex' }), sheetModifiers(barbarian), { vsSeenEffect: true });
     expect(rollModeFor({ kind: 'save', ability: 'dexterity', extra: told }).mode).toBe('advantage');
@@ -194,16 +225,16 @@ describe('roll reasons from features', () => {
 
   it('Supreme Sneak waits for "moved half speed or less"', () => {
     const thief = rogue(9, { featuresAndTraits: [{ name: 'Supreme Sneak' }] });
-    expect(reasons(thief, sel({ kind: 'check', ability: 'dex', skill: 'stealth' }))).toEqual([{ label: 'Supreme Sneak', effect: 'adv', conditional: 'you moved no more than half your speed' }]);
+    expect(reasons(thief, sel({ kind: 'check', ability: 'dex', skill: 'stealth' }))).toEqual([{ label: 'Supreme Sneak', effect: 'adv', conditional: 'when you moved no more than half your speed' }]);
     expect(reasons(thief, sel({ kind: 'check', ability: 'dex', skill: 'acrobatics' }))).toEqual([]);
   });
 
   it.each<[string, string, RollSelector, string]>([
-    ['Brave', 'Brave', { kind: 'save', ability: 'wis' }, 'the save is against being frightened'],
-    ['Fey Ancestry', 'Fey Ancestry', { kind: 'save', ability: 'cha' }, 'the save is against being charmed'],
-    ['Dwarven Resilience', 'Dwarven Resilience', { kind: 'save', ability: 'con' }, 'the save is against poison'],
-    ['Gnome Cunning', 'Gnome Cunning', { kind: 'save', ability: 'wis' }, 'the save is against magic'],
-  ])('%s: advantage on the save, shown as an "if" and not counted until told', (_n, feature, on, conditional) => {
+    ['Brave', 'Brave', { kind: 'save', ability: 'wis' }, 'against being frightened'],
+    ['Fey Ancestry', 'Fey Ancestry', { kind: 'save', ability: 'cha' }, 'against being charmed'],
+    ['Dwarven Resilience', 'Dwarven Resilience', { kind: 'save', ability: 'con' }, 'against poison'],
+    ['Gnome Cunning', 'Gnome Cunning', { kind: 'save', ability: 'wis' }, 'against magic'],
+  ])('%s: advantage on the save, said against its context and not counted until told', (_n, feature, on, conditional) => {
     const data = base({ featuresAndTraits: [{ name: feature }] });
     expect(reasons(data, on)).toEqual([{ label: feature, effect: 'adv', conditional }]);
     expect(rollModeFor({ kind: 'save', extra: reasons(data, on) }).mode).toBe('normal');
@@ -233,14 +264,14 @@ describe('custom skills (tools)', () => {
 
   it('leave "includes the proficiency bonus" open for a check that names neither ability nor skill', () => {
     const rogue = base({ class: 'Rogue', classes: [{ name: 'Rogue', level: 11 }], level: 11 });
-    expect(sheetRollReasons(rogue, { kind: 'check' }, sheetModifiers(rogue))).toEqual([{ label: 'Reliable Talent', effect: 'min', amount: 10, conditional: 'the check includes your proficiency bonus' }]);
+    expect(sheetRollReasons(rogue, { kind: 'check' }, sheetModifiers(rogue))).toEqual([{ label: 'Reliable Talent', effect: 'min', amount: 10, conditional: 'when the check includes your proficiency bonus' }]);
   });
 });
 
 describe('the notes a roll shows with its breakdown', () => {
   it('says what waits on a context, a floor and no advantage, never counting them', () => {
     const rogue = base({ class: 'Rogue', classes: [{ name: 'Rogue', level: 18 }], level: 18, featuresAndTraits: [{ name: 'Brave' }] });
-    expect(rollNotes(rogue, { kind: 'save', ability: 'wis' }, sheetModifiers(rogue))).toEqual(['Advantage if the save is against being frightened: Brave']);
+    expect(rollNotes(rogue, { kind: 'save', ability: 'wis' }, sheetModifiers(rogue))).toEqual(['Advantage against being frightened: Brave']);
     expect(rollNotes(rogue, { kind: 'check', ability: 'dex', skill: 'acrobatics' }, sheetModifiers(rogue))).toEqual(['A d20 counts as at least 10: Reliable Talent']);
     expect(rollNotes(rogue, { kind: 'attackAgainst' }, sheetModifiers(rogue))).toEqual(['No advantage: Elusive']);
     expect(rollNotes(rogue, { kind: 'check', ability: 'str' }, sheetModifiers(rogue))).toEqual([]);
@@ -260,7 +291,7 @@ describe('applyRollMode with features', () => {
 
   it('rolls as it was where a feature waits on a context, keeping its reason for the sheet to show', () => {
     const rolled = applyRollMode('1d20+1', 'Wisdom Saving Throw', 'normal', 'FIFTH_EDITION', conditions(gnome));
-    expect(rolled).toMatchObject({ expression: '1d20+1', purpose: 'Wisdom Saving Throw', reasons: [{ label: 'Gnome Cunning', effect: 'adv', conditional: 'the save is against magic' }] });
+    expect(rolled).toMatchObject({ expression: '1d20+1', purpose: 'Wisdom Saving Throw', reasons: [{ label: 'Gnome Cunning', effect: 'adv', conditional: 'against magic' }] });
   });
 
   it('rolls in the mode once the table says the context holds', () => {

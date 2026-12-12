@@ -242,7 +242,8 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     return rollTest(expression, purpose, skill ? { kind: 'check', ability: FIFTH_EDITION_ABILITY_NAMES[ABILITY_KEYS.indexOf(skill.ability)], skill: skill.key } : custom ? { kind: 'check', ability: custom.ability, skill: custom.name } : CHECK);
   };
   /** A roll's breakdown with what its features say that the dice do not take: a floor, a reason that waits on a context (rollNotes). */
-  const withNotes = (text: string, on: RollSelector) => [text, ...rollNotes(data, on, tableMods)].filter(Boolean).join('. ');
+  // Not where the campaign keeps conditions on rolls by hand: a Table campaign counts and says nothing of features.
+  const withNotes = (text: string, on: RollSelector) => [text, ...(conditionsOnRollsMode(rollRules?.automation) === 'manual' ? [] : rollNotes(data, on, tableMods))].filter(Boolean).join('\n');
 
   // A hit die is spent once its roll is made: a roll refused (too many rolls,
   // no connection) used to take the die anyway.

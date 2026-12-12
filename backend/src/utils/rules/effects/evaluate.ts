@@ -163,18 +163,18 @@ export function baseCandidates(target: StatTarget, mods: readonly SourcedModifie
   });
 }
 
-/** How a roll-context tag reads after "if" in a roll's note: "Advantage if the save is against magic (Gnome Cunning)". */
+/** How a roll-context tag reads after the outcome in a roll's note, as the SRD words it: "Advantage against magic: Gnome Cunning". */
 export const CONTEXT_WORDS: Record<ContextTag, string> = {
-  vsMagic: 'the save is against magic',
-  vsPoison: 'the save is against poison',
-  vsFrightened: 'the save is against being frightened',
-  vsCharmed: 'the save is against being charmed',
-  vsSeenEffect: 'it is against an effect you can see',
-  inDimLight: 'you are in dim light',
-  targetWithin5ft: 'the target is within 5 feet',
-  allyNearTarget: 'an ally is near the target',
-  movedHalfSpeed: 'you moved no more than half your speed',
-  withProficiency: 'the check includes your proficiency bonus',
+  vsMagic: 'against magic',
+  vsPoison: 'against poison',
+  vsFrightened: 'against being frightened',
+  vsCharmed: 'against being charmed',
+  vsSeenEffect: 'against effects you can see',
+  inDimLight: 'in dim light',
+  targetWithin5ft: 'when the target is within 5 feet',
+  allyNearTarget: 'when an ally is near the target',
+  movedHalfSpeed: 'when you moved no more than half your speed',
+  withProficiency: 'when the check includes your proficiency bonus',
 };
 
 /** Whether a modifier's selector names this roll: the same kind, and its ability and skill where it names them. */
@@ -231,14 +231,14 @@ export function sheetRollReasons(data: unknown, sel: RollSelector, mods: readonl
 }
 
 /**
- * What a roll's features say that the dice do not take: the reasons that wait on a context ("Advantage if the save
- * is against magic: Gnome Cunning"), a floor ("a d20 counts as at least 10: Reliable Talent") and no advantage. They
+ * What a roll's features say that the dice do not take: the reasons that wait on a context ("Advantage against
+ * magic: Gnome Cunning"), a floor ("a d20 counts as at least 10: Reliable Talent") and no advantage. They
  * are shown with the roll's breakdown, before it is made, and never counted.
  */
 export function rollNotes(data: unknown, sel: RollSelector, mods: readonly SourcedModifier[]): string[] {
   return sheetRollReasons(data, sel, mods).flatMap((r) => {
     const outcome = { adv: 'Advantage', dis: 'Disadvantage', fail: 'Automatic failure', success: 'Automatic success', noAdv: 'No advantage', min: `A d20 counts as at least ${r.amount}`, minTotal: `The total counts as at least ${r.amount}`, modifier: '' }[r.effect];
-    if (r.conditional) return [`${outcome} if ${r.conditional}: ${r.label}`];
+    if (r.conditional) return [`${outcome} ${r.conditional}: ${r.label}`];
     return r.effect === 'min' || r.effect === 'minTotal' || r.effect === 'noAdv' ? [`${outcome}: ${r.label}`] : [];
   });
 }

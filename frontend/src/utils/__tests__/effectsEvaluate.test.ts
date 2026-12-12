@@ -153,7 +153,7 @@ describe('rollReasons and rollModeFor', () => {
     ['not on another kind', roll('adv', { kind: 'save' }), { kind: 'check' }, {}, []],
     ['only its ability', roll('dis', { kind: 'check', ability: 'str' }), { kind: 'check', ability: 'dex' }, {}, []],
     ['an automatic failure', roll('fail', { kind: 'save', ability: 'str' }), { kind: 'save', ability: 'str' }, {}, [{ label: 'Test', effect: 'fail' }]],
-    ['an unknown context: conditional', roll('adv', { kind: 'save' }, ['vsMagic']), { kind: 'save' }, {}, [{ label: 'Test', effect: 'adv', conditional: 'the save is against magic' }]],
+    ['an unknown context: conditional', roll('adv', { kind: 'save' }, ['vsMagic']), { kind: 'save' }, {}, [{ label: 'Test', effect: 'adv', conditional: 'against magic' }]],
     ['a context that holds', roll('adv', { kind: 'save' }, ['vsMagic']), { kind: 'save' }, { vsMagic: true }, [{ label: 'Test', effect: 'adv' }]],
     ['a context that does not hold', roll('adv', { kind: 'save' }, ['vsMagic']), { kind: 'save' }, { vsMagic: false }, []],
     ['an automatic success', roll('success', { kind: 'death' }), { kind: 'death' }, {}, [{ label: 'Test', effect: 'success' }]],
