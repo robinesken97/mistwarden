@@ -2040,6 +2040,8 @@ export interface CombatState {
   round: number;
   currentTokenId: string | null;
   combatants: CombatantEntry[];
+  /** The acting combatant's character has made its death save this turn. */
+  deathSaveRolled?: boolean;
 }
 
 export interface InitiativeAddEvent    { tokenId: string; mapId: string; }

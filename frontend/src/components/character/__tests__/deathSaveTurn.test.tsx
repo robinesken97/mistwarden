@@ -41,6 +41,8 @@ describe('useDeathSaves', () => {
     expect(renderHook(() => useDeathSaves({ socket: socket as never, characterId: 'c2', data: down, mayRoll: true })).result.current.due).toBe(false);
     useGameStore.getState().setCombatState(combat(null, 'c1'));
     expect(due(down)).toBe(false);
+    useGameStore.getState().setCombatState({ ...combat('t1', 'c1'), deathSaveRolled: true });
+    expect(due(down)).toBe(false);
   });
 
   it('rolls on the server or by hand, and accepts a proposal through deathSave.accept', () => {
@@ -79,7 +81,7 @@ describe('DeathSaveHint', () => {
     const rollByHand = vi.fn();
     render(<DeathSaveHint name="Liora" deathSave={{ due: true, roll: vi.fn(), rollByHand, pending: null, dismiss: vi.fn() }} />);
     expect(screen.getByRole('status')).toHaveTextContent('Liora is at 0 hit points. Roll a death save.');
-    const field = screen.getByRole('spinbutton', { name: 'd20 rolled by hand' });
+    const field = screen.getByRole('textbox', { name: 'd20 rolled by hand' });
     const button = screen.getByRole('button', { name: 'I rolled it' });
     fireEvent.change(field, { target: { value: '21' } });
     expect(button).toBeDisabled();

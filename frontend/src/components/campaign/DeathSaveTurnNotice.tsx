@@ -42,9 +42,10 @@ export function DeathSaveTurnNotice({ userId, mine }: { userId: string; /** Ids 
   const deathSaves = useDeathSaves({ socket, characterId: shown?.id ?? '', data, mayRoll: !!shown });
   if (!shown || !(deathSaves.due || deathSaves.pending)) return null;
   return (
-    <div data-death-save-notice className="pointer-events-none fixed inset-x-0 bottom-[max(1rem,env(safe-area-inset-bottom))] z-40 flex justify-center px-3"
+    // Compact: under the header, clear of the bottom bar. Wide: at the foot of the map, clear of the panel, its chat field and the toasts at the top right.
+    <div data-death-save-notice className="pointer-events-none fixed inset-x-0 top-[calc(3.5rem+env(safe-area-inset-top))] z-40 flex justify-center px-3 min-[1024px]:top-auto min-[1024px]:bottom-[max(1rem,env(safe-area-inset-bottom))] min-[1024px]:justify-end min-[1024px]:pr-[4.75rem]"
       style={sheetAccentVariables(data?.themeColor)}>
-      <div className="pointer-events-auto w-full max-w-[40rem]">
+      <div className="pointer-events-auto w-full max-w-[48rem] min-[1024px]:max-w-[min(48rem,calc(100vw-36rem))]">
         <DeathSaveHint name={shown.name} deathSave={deathSaves} />
       </div>
     </div>

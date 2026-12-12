@@ -31,6 +31,8 @@ import {
   type DeathSaves,
 } from '../../utils/rules/hitPoints';
 import { CharacterTemporaryHpSchema, TEMPORARY_HP_PAYLOAD_REFUSAL } from '../../validators/characters';
+import { resendInitiativeState } from '../../services/initiative';
+import { markDeathSaveRolled } from '../initiativeState';
 import { rollForMember } from '../../services/dice';
 
 /** The largest change of hit points one event may make, either way. */
@@ -558,6 +560,8 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       }
 
       const byHandRoll = typeof byHand === 'number';
+      // Made this turn, in every mode: the prompt is not offered again until the turn moves.
+      if (markDeathSaveRolled(socket.campaignId, characterId)) await resendInitiativeState(io, socket.campaignId);
       const mode = await campaignDeathSavesMode(socket.campaignId);
       if (mode !== 'auto') {
         // Manual: the roll is logged and the counters stay the player's to

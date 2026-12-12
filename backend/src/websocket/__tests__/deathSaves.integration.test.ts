@@ -18,7 +18,7 @@ import type { Socket as ClientSocket } from 'socket.io-client';
 import { prisma } from '../../config/database';
 import { createWsTestServer, expectNoEvent, waitForEvent, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { toJson } from '../../utils/prisma-json';
-import { clearState, setState, type CombatantEntry } from '../initiativeState';
+import { clearState, deathSaveRolledNow, setState, type CombatantEntry } from '../initiativeState';
 
 jest.setTimeout(20000);
 
@@ -289,6 +289,20 @@ describe('deathSave.prompt', () => {
     const prompt = waitForEvent(owner, 'deathSave.prompt');
     gm.emit('initiative.next');
     await prompt;
+  });
+
+  it('marks the save made this turn in the order, in every mode, until the turn moves', async () => {
+    await setMode('manual');
+    setState(campaignId, { active: true, round: 2, currentTokenId: 'seen', combatants: [entry('goblin'), entry('seen')] });
+    const [gm, owner] = [await connect('gm'), await connect('owner')];
+    const marked = waitForEvent<{ deathSaveRolled?: boolean; currentTokenId: string }>(owner, 'initiative.state');
+    owner.emit('deathSave.roll', { characterId, result: 12 });
+    expect(await marked).toMatchObject({ currentTokenId: 'seen', deathSaveRolled: true });
+    expect(deathSaveRolledNow(campaignId)).toBe(true);
+    const moved = waitForEvent<{ deathSaveRolled?: boolean }>(owner, 'initiative.state');
+    gm.emit('initiative.next');
+    expect((await moved).deathSaveRolled).toBeUndefined();
+    expect(deathSaveRolledNow(campaignId)).toBe(false);
   });
 
   it('is sent to nobody for a hidden token', async () => {

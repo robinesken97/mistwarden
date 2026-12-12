@@ -39,6 +39,8 @@ export interface CombatState {
   currentTokenId: string | null;
   /** Ordered list of combatants (descending by initiative) */
   combatants: CombatantEntry[];
+  /** Only on a projected copy: the acting combatant's death save is made this turn (deathSaveRolledNow). */
+  deathSaveRolled?: boolean;
 }
 
 const campaignStates = new Map<string, CombatState>();
@@ -112,6 +114,35 @@ export function setState(campaignId: string, state: CombatState): void {
 }
 
 /**
+ * Marks the death save of the acting combatant's character as made this
+ * turn. False where it is not that character's turn, or already marked.
+ */
+/**
+ * The turn ("round/tokenId") of each campaign whose character made its death
+ * save: the prompt is not offered again in it. A key rather than a flag, as
+ * the turn moves by changing the state in place.
+ */
+const deathSaveTurns = new Map<string, string>();
+const turnKey = (state: CombatState) => `${state.round}/${state.currentTokenId}`;
+
+export function markDeathSaveRolled(campaignId: string, characterId: string): boolean {
+  const state = campaignStates.get(campaignId);
+  if (!state?.active || deathSaveRolledNow(campaignId)) return false;
+  const acting = state.combatants.find((c) => c.tokenId === state.currentTokenId);
+  if (acting?.characterId !== characterId) return false;
+  deathSaveTurns.set(campaignId, turnKey(state));
+  bump(campaignId);
+  scheduleWrite(campaignId);
+  return true;
+}
+
+/** Whether the acting combatant's death save is made in the turn now. */
+export function deathSaveRolledNow(campaignId: string): boolean {
+  const state = campaignStates.get(campaignId);
+  return !!state?.active && deathSaveTurns.get(campaignId) === turnKey(state);
+}
+
+/**
  * Forget every campaign's combat state in memory, after a restore replaces
  * the database under it. Writes still waiting are dropped, so the state from
  * before the restore never lands in the restored database; the stored one
@@ -123,11 +154,13 @@ export function clearAllState(): void {
   pendingWrites.clear();
   campaignStates.clear();
   playerRolls.clear();
+  deathSaveTurns.clear();
 }
 
 export function clearState(campaignId: string): void {
   campaignStates.delete(campaignId);
   playerRolls.delete(campaignId);
+  deathSaveTurns.delete(campaignId);
   bump(campaignId);
   scheduleWrite(campaignId);
 }
@@ -174,13 +207,16 @@ const writeChains = new Map<string, Promise<void>>();
 /** What is stored: the state and the player-roll marks, or null when there is no fight. */
 interface StoredCombat extends CombatState {
   playerRolls: string[];
+  /** deathSaveTurns' key, where the turn's death save is made. */
+  deathSaveTurn?: string;
 }
 
 function stored(campaignId: string): StoredCombat | null {
   const state = campaignStates.get(campaignId);
   const rolls = [...(playerRolls.get(campaignId) ?? [])];
   if (!state && rolls.length === 0) return null;
-  return { ...(state ?? defaultState()), playerRolls: rolls };
+  const turn = deathSaveTurns.get(campaignId);
+  return { ...(state ?? defaultState()), playerRolls: rolls, ...(turn && { deathSaveTurn: turn }) };
 }
 
 /** Write the campaign's state as it is now, after the writes before it. A campaign deleted meanwhile is skipped. */
@@ -226,7 +262,8 @@ function isStoredCombat(value: unknown): value is StoredCombat {
     && (v.currentTokenId === null || typeof v.currentTokenId === 'string')
     && Array.isArray(v.combatants)
     && v.combatants.every((c) => typeof c?.tokenId === 'string' && typeof c?.mapId === 'string')
-    && (v.playerRolls === undefined || (Array.isArray(v.playerRolls) && v.playerRolls.every((id) => typeof id === 'string')));
+    && (v.playerRolls === undefined || (Array.isArray(v.playerRolls) && v.playerRolls.every((id) => typeof id === 'string')))
+    && (v.deathSaveTurn === undefined || typeof v.deathSaveTurn === 'string');
 }
 
 /** "mapId/tokenId" of every token on those of `mapIds` that are maps of the campaign. */
@@ -259,7 +296,9 @@ export async function loadCombatStates(): Promise<number> {
         logger.warn('Stored initiative state not read: not in the shape written', { campaignId: row.id });
         continue;
       }
-      const { playerRolls: rolls = [], ...stored } = value;
+      const { playerRolls: rolls = [], deathSaveTurn, ...stored } = value;
+      if (deathSaveTurn) deathSaveTurns.set(row.id, deathSaveTurn);
+      else deathSaveTurns.delete(row.id);
       // A combatant whose token or map is gone (deleted, or a restore of an
       // older backup) is left out, and the turn passes on as a removal does.
       const there = await tokensOnMaps(row.id, [...new Set(stored.combatants.map((c) => c.mapId))]);
@@ -360,7 +399,9 @@ export interface CombatantSource {
 export function projectCombatState(
   state: CombatState,
   tokens: ReadonlyMap<string, CombatantSource>,
-  isGM: boolean
+  isGM: boolean,
+  /** deathSaveRolledNow for the campaign. */
+  deathSaveRolled = false
 ): CombatState {
   const combatants: CombatantEntry[] = [];
   for (const entry of state.combatants) {
@@ -382,5 +423,5 @@ export function projectCombatState(
     });
   }
   const currentTokenId = combatants.some((c) => c.tokenId === state.currentTokenId) ? state.currentTokenId : null;
-  return { active: state.active, round: state.round, currentTokenId, combatants };
+  return { active: state.active, round: state.round, currentTokenId, combatants, ...(deathSaveRolled && currentTokenId && { deathSaveRolled: true }) };
 }

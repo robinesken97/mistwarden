@@ -66,7 +66,8 @@ export function useDeathSaves({ socket, characterId, data, mayRoll }: {
   const combat = useCombatState();
   const [pending, setPending] = useState<DeathSavePending | null>(null);
   const acting = combat.active ? combat.combatants.find((c) => c.tokenId === combat.currentTokenId) : undefined;
-  const due = !!acting && acting.characterId === characterId && makesDeathSave(data?.hp, data?.deathSaves);
+  // Once made this turn (the server marks it in the order), not offered again until the turn moves.
+  const due = !!acting && acting.characterId === characterId && !combat.deathSaveRolled && makesDeathSave(data?.hp, data?.deathSaves);
 
   useEffect(() => {
     if (!socket) return;

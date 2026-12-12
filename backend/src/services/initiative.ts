@@ -39,6 +39,7 @@ import {
   sortCombatants,
   withoutCombatants,
   projectCombatState,
+  deathSaveRolledNow,
   getVersion,
   startSend,
   latestSend,
@@ -127,7 +128,7 @@ export async function sendInitiativeState(io: Server, campaignId: string, only?:
   if (state.combatants.length === 0) {
     const nothing = new Map<string, CombatantSource>();
     for (const r of stillInCampaign(recipients, campaignId)) {
-      r.emit('initiative.state', projectCombatState(state, nothing, r.role === 'GM'));
+      r.emit('initiative.state', projectCombatState(state, nothing, r.role === 'GM', deathSaveRolledNow(campaignId)));
     }
     return;
   }
@@ -155,12 +156,12 @@ export async function sendInitiativeState(io: Server, campaignId: string, only?:
   const forGM = byId(tokens);
   for (const r of stillInCampaign(recipients, campaignId)) {
     if (r.role === 'GM') {
-      r.emit('initiative.state', projectCombatState(state, forGM, true));
+      r.emit('initiative.state', projectCombatState(state, forGM, true, deathSaveRolledNow(campaignId)));
       continue;
     }
     if (!r.userId) continue;
     const forRole = tokensForOrder(shown, r.role ?? 'PLAYER', spiritVisibility.get(r.userId) ?? false, r.userId);
-    r.emit('initiative.state', projectCombatState(state, byId(forRole), false));
+    r.emit('initiative.state', projectCombatState(state, byId(forRole), false, deathSaveRolledNow(campaignId)));
   }
 }
 

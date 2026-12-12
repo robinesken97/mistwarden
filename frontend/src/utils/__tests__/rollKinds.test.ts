@@ -63,3 +63,11 @@ describe('rollKindLabel', () => {
     expect(rollKindLabel({ purpose: null })).toEqual({ kind: null, label: '' });
   });
 });
+
+describe('rollKindLabel with the rules\' reason', () => {
+  it('keeps the reason in the label and leaves the mode to the pill', () => {
+    expect(rollKindLabel({ purpose: 'Longsword Attack (Disadvantage: Poisoned)' })).toEqual({ kind: 'attack', label: 'Longsword · Poisoned' });
+    expect(rollKindLabel({ purpose: 'Longsword Attack (Normal: Invisible, Poisoned cancel)' })).toEqual({ kind: 'attack', label: 'Longsword · Invisible, Poisoned cancel' });
+    expect(rollKindLabel({ purpose: 'Longsword Attack (Disadvantage)' })).toEqual({ kind: 'attack', label: 'Longsword' });
+  });
+});
