@@ -72,6 +72,8 @@ export interface SheetLive {
   recoverSlots: (levels: number[]) => void;
   /** Equip or attune, each on its own: one tap never changes the other. */
   toggleItemStatus: (index: number, name: string, kind: 'equip' | 'attune') => void;
+  /** Armor Class or speed follows the sheet again: the typed number is dropped for the one worked out (Mistwarden, 2026-12-12). */
+  followSheet: (stat: 'armorClass' | 'speed') => void;
   drinkItem: (index: number, name: string) => void;
   changeCoins: (coin: 'cp' | 'sp' | 'ep' | 'gp' | 'pp', delta: number) => void;
   toggleCondition: (condition: string) => void;

@@ -29,6 +29,7 @@ import { cn } from '@/utils/cn';
 import { levelInWords } from '@/utils/spells';
 import { abilityModifier } from '@/utils/rules/fifthEdition';
 import { hitDiceMaximum } from '@/utils/hitDice';
+import { settleDerivedStats } from '@/utils/sheetMechanics';
 import {
   ASI_FEATURE,
   ClassSplitError,
@@ -297,7 +298,7 @@ export default function LevelUpWizard({ character, onClose, onApplied }: LevelUp
       const { character: fresh } = await api.getCharacter(character.id);
       const freshSheet = fresh.data as FifthEditionCharacterData;
       const entry = prepareLevelUp(freshSheet, needsSplit && freshSheet.classes?.length ? { ...choices, classes: undefined } : choices);
-      const data = applyLevelUp(freshSheet, entry);
+      const data = settleDerivedStats(applyLevelUp(freshSheet, entry));
       const { character: saved } = await api.updateCharacter(character.id, { data, updatedAt: fresh.updatedAt });
       onApplied(saved);
     } catch (err) {

@@ -282,6 +282,16 @@ const inventoryItemSchema = z.object({
   consumable: z.boolean().optional(),
   // Mistwarden (2026-12-11): what `useRoll` rolls is healing.
   heals: z.boolean().optional(),
+  // Mistwarden (2026-12-12): what the sheet needs to work out Armor Class and
+  // speed from the worn armor: its weight class (a shield counts as its own
+  // kind), its base (a shield's is what it adds), a magic bonus on top, and the
+  // Strength it asks for. Absent on any item that is not armor.
+  armor: z.object({
+    kind: z.enum(['light', 'medium', 'heavy', 'shield']),
+    base: z.number().int().min(0).max(30),
+    bonus: z.number().int().min(-5).max(10).optional(),
+    strengthReq: z.number().int().min(1).max(30).optional(),
+  }).optional(),
 });
 
 /**
@@ -478,6 +488,11 @@ export const fifthEditionCharacterDataSchema = z.object({
   // skill, and kept for exports.
   passivePerceptionBonus: manualBonusSchema.optional(),
   armorClass: z.number().int().min(1).optional(),
+  // Mistwarden (2026-12-12): whether Armor Class follows from the worn armor
+  // ('computed', with `armorClass` kept in step for exports) or was typed
+  // ('manual'). Absent on a sheet saved before: the stored number is then typed,
+  // and only `computed` follows the sheet (utils/rules/fifthEdition.ts).
+  acMode: z.enum(['computed', 'manual']).optional(),
   initiative: z.number().int().optional(),
   // Bonuses to initiative that are not Dexterity: a feat's flat +5,
   // Jack of All Trades / Remarkable Athlete, subclasses that add another
@@ -491,6 +506,10 @@ export const fifthEditionCharacterDataSchema = z.object({
   // utils/rules/initiative.ts).
   initiativeAdvantage: z.boolean().optional(),
   speed: z.number().int().min(0).optional(),
+  // Mistwarden (2026-12-12): the species' speed, which armor can lower, and
+  // whether `speed` follows from it ('computed') or was typed ('manual'); as acMode.
+  baseSpeed: z.number().int().min(0).max(200).optional(),
+  speedMode: z.enum(['computed', 'manual']).optional(),
   // Darkvision in feet; 0 or absent is none. A token bound to the character
   // takes it as its sight when the GM saves a changed value (routes/characters.ts).
   darkvisionFeet: z.number().int().min(0).max(FIFTH_EDITION_DARKVISION_FEET_MAX).optional(),

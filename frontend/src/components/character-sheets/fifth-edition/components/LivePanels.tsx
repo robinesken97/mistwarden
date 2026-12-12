@@ -12,6 +12,7 @@ import { FIFTH_EDITION_CONDITIONS } from '@/utils/conditions';
 import { cn } from '@/utils/cn';
 import { CAP, SHEET_CHIP, SHEET_FIELD, SHEET_PILL, SHEET_PILL_OFF, SHEET_PILL_ON, TILE_LABEL } from '../sheetStyle';
 import type { ConcentrationCheck, PendingHeal, SheetLive } from '../sheetLive';
+import type { Breakdown, EffectiveStat } from '@/utils/rules/fifthEdition';
 
 /** A whole number typed into a field, or null for anything else. */
 export const wholeNumber = (text: string): number | null => (/^\s*\d{1,6}\s*$/.test(text) ? Number(text) : null);
@@ -56,6 +57,35 @@ export function HitPointPanel({ max, live, onClose }: { max: number; live: Sheet
       </div>
       <button type="button" className={cn(SHEET_CHIP, 'min-h-9 ml-auto')} onClick={onClose}><span className={CAP}>Done</span></button>
       {problem && <p role="alert" className="basis-full text-sm text-danger-ink">{problem}</p>}
+    </div>
+  );
+}
+
+/** "Base 10 + Dexterity 2 + Shield 2 = 15": a worked-out Armor Class or speed, term by term. */
+export const statLine = (b: Breakdown): string =>
+  `${b.terms.map((t, i) => (i === 0 ? `${t.label} ${t.amount}` : `${t.amount < 0 ? '−' : '+'} ${t.label} ${Math.abs(t.amount)}`)).join(' ')} = ${b.total}`;
+
+/**
+ * How Armor Class or speed is worked out, opened from its tile (Mistwarden,
+ * 2026-12-12). A number typed by hand shows beside what the sheet works out,
+ * with Use computed for whoever may edit.
+ */
+export function StatPanel({ label, stat, statKey, live, onClose }: { label: string; stat: EffectiveStat; statKey: 'armorClass' | 'speed'; live?: SheetLive; onClose: () => void }) {
+  const computed = stat.computed;
+  if (!computed) return null;
+  return (
+    <div role="group" aria-label={`How ${label} is worked out`} data-stat-panel
+      className="flex flex-wrap items-center gap-x-4 gap-y-2.5 rounded-xl border border-(--sheet-accent)/40 bg-(--sheet-accent-bg) px-3.5 py-3 text-left"
+      onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); onClose(); } }}>
+      <p className="min-w-0 flex-1 basis-60 text-[14.5px] text-ink wrap-break-word">
+        {stat.mode === 'manual' && <><span className={cn(TILE_LABEL, 'mr-1.5')}>Typed by hand</span>{' '}{stat.value}<br /></>}
+        <span className={cn(TILE_LABEL, 'mr-1.5')}>{stat.mode === 'manual' ? 'Worked out' : label}</span>{' '}{statLine(computed)}
+      </p>
+      {stat.incomplete && <p className="basis-full text-[13px] text-ink-secondary">Armor in use has no armor data, so the sum leaves it out. Set the armor on the item in the editor.</p>}
+      {stat.mode === 'manual' && live && !stat.incomplete && (
+        <button type="button" className={cn(SHEET_CHIP, 'min-h-9')} onClick={() => live.followSheet(statKey)}><span className={CAP}>Use computed {computed.total}</span></button>
+      )}
+      <button type="button" className={cn(SHEET_CHIP, 'min-h-9 ml-auto')} onClick={onClose}><span className={CAP}>Done</span></button>
     </div>
   );
 }

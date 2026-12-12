@@ -54,6 +54,8 @@ import {
   FIFTH_EDITION_ABILITY_NAMES,
   MIN_BONUS_OVERRIDE,
   MAX_BONUS_OVERRIDE,
+  fifthEditionArmorClass,
+  fifthEditionSpeed,
 } from '@/utils/rules/fifthEdition';
 import {
   fifthEditionInitiativeModifier,
@@ -92,6 +94,7 @@ import { SheetTabs, sheetTabPanel, type SheetTab } from '../SheetTabs';
 import { SHEET_BOX, SHEET_BOX_HEADING, SHEET_BOX_TITLE, sheetAccentVariables } from './sheetStyle';
 import { ItemPicker, RefreshLibraryLists, SpellPicker } from './components/LibraryPicker';
 import { LinkedItem, LinkedSpell } from './components/LibraryLink';
+import { settleDerivedStats } from '@/utils/sheetMechanics';
 import { appliedItem, appliedSpell, withLibraryItem, withLibrarySpell } from '@/utils/libraryRows';
 import { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
 import { inspirationCount } from '@/utils/inspiration';
@@ -141,6 +144,9 @@ function tabOfError(key: string): TabId | null {
  * picture are not about a box, and the colour's is shown in the colour picker,
  * which Save opens.
  */
+/** What a new armor row starts from, by kind: the SRD's leather, scale mail, chain mail and shield. */
+const ARMOR_BASE_DEFAULT = { light: 11, medium: 14, heavy: 16, shield: 2 } as const;
+
 const NOT_IN_SUMMARY = new Set(['submit', 'tokenImage', 'portrait', 'themeColor']);
 
 /**
@@ -1119,7 +1125,7 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
       }
 
       // Pass the tokenImageUrl as a separate parameter if it was uploaded
-      await onSave(updatedData, true, newTokenImageUrl);
+      await onSave(settleDerivedStats(updatedData as FifthEditionCharacterData), true, newTokenImageUrl);
       markClean();
     } catch (error) {
       console.error('Error saving character:', errorSummary(error));
@@ -1938,8 +1944,8 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
           <NumberField
             id="fifth-edition-armor-class"
             min={1}
-            value={formData.armorClass}
-            onChange={(v: number) => updateField('armorClass', v)}
+            value={fifthEditionArmorClass(formData).value ?? formData.armorClass}
+            onChange={(v: number) => { updateField('armorClass', v); updateField('acMode', 'manual'); }}
             className="w-full px-3 py-2 border border-ink/20 rounded-lg text-center text-xl font-bold focus:outline-hidden focus:ring-2 focus:ring-brand"
           fallback={10}
           />
@@ -1966,8 +1972,8 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
           <NumberField
             id="fifth-edition-speed"
             min={0}
-            value={formData.speed}
-            onChange={(v: number) => updateField('speed', v)}
+            value={fifthEditionSpeed(formData).value ?? formData.speed}
+            onChange={(v: number) => { updateField('speed', v); updateField('speedMode', 'manual'); }}
             className="w-full px-3 py-2 border border-ink/20 rounded-lg text-center text-xl font-bold focus:outline-hidden focus:ring-2 focus:ring-brand"
           fallback={30}
           />
@@ -2023,6 +2029,19 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
             onChange={(v: number) => updateField('darkvisionFeet', v)}
             className="w-full px-3 py-2 border border-ink/20 rounded-lg text-center text-lg font-bold focus:outline-hidden focus:ring-2 focus:ring-brand"
             fallback={0}
+          />
+        </div>
+        <div>
+          <label htmlFor="fifth-edition-base-speed" className="block text-sm font-semibold text-ink-secondary mb-1">Base speed (ft)</label>
+          <NumberField
+            id="fifth-edition-base-speed"
+            min={0}
+            max={200}
+            value={formData.baseSpeed}
+            // A speed typed by hand stays: the tile then shows what the base works out to, beside it.
+            onChange={(v: number) => updateField('baseSpeed', v)}
+            className="w-full px-3 py-2 border border-ink/20 rounded-lg text-center text-lg font-bold focus:outline-hidden focus:ring-2 focus:ring-brand"
+            fallback={null}
           />
         </div>
       </div>
@@ -3004,6 +3023,53 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
                   placeholder="Item description or notes"
                   className="w-full px-2 py-1 border border-ink/20 rounded-sm focus:outline-hidden focus:ring-2 focus:ring-brand"
                 />
+              </div>
+              {/* What the sheet works out Armor Class and speed from: the weight class, what it gives, a magic bonus, the Strength it asks for. */}
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <div>
+                  <label htmlFor={`item-${index}-armor-kind`} className="block text-xs font-semibold text-ink-secondary mb-1">Armor</label>
+                  <select
+                    id={`item-${index}-armor-kind`}
+                    value={item.armor?.kind ?? ''}
+                    onChange={(e) => {
+                      const kind = e.target.value as NonNullable<typeof item.armor>['kind'] | '';
+                      updateField(`inventory.${index}.armor`, kind ? { ...item.armor, kind, base: item.armor?.base ?? ARMOR_BASE_DEFAULT[kind] } : undefined);
+                      // The row is worn or carried; nothing else about it changes.
+                      if (kind) updateField(`inventory.${index}.equippable`, true);
+                    }}
+                    className="w-full px-2 py-1 border border-ink/20 rounded-sm bg-paper focus:outline-hidden focus:ring-2 focus:ring-brand"
+                  >
+                    <option value="">None</option>
+                    <option value="light">Light</option>
+                    <option value="medium">Medium</option>
+                    <option value="heavy">Heavy</option>
+                    <option value="shield">Shield</option>
+                  </select>
+                </div>
+                {item.armor && (
+                  <>
+                    <div>
+                      <label htmlFor={`item-${index}-armor-base`} className="block text-xs font-semibold text-ink-secondary mb-1">{item.armor.kind === 'shield' ? 'Adds' : 'Base AC'}</label>
+                      <NumberField id={`item-${index}-armor-base`} min={0} max={30} value={item.armor.base}
+                        onChange={(v: number) => updateField(`inventory.${index}.armor.base`, v)}
+                        className="w-full h-10 px-2 border border-ink/20 rounded-sm text-center focus:outline-hidden focus:ring-2 focus:ring-brand" fallback={0} />
+                    </div>
+                    <div>
+                      <label htmlFor={`item-${index}-armor-bonus`} className="block text-xs font-semibold text-ink-secondary mb-1">Magic bonus</label>
+                      <NumberField id={`item-${index}-armor-bonus`} min={-5} max={10} value={item.armor.bonus ?? 0}
+                        onChange={(v: number) => updateField(`inventory.${index}.armor.bonus`, v === 0 ? undefined : v)}
+                        className="w-full h-10 px-2 border border-ink/20 rounded-sm text-center focus:outline-hidden focus:ring-2 focus:ring-brand" fallback={0} />
+                    </div>
+                    {item.armor.kind !== 'shield' && (
+                      <div>
+                        <label htmlFor={`item-${index}-armor-str`} className="block text-xs font-semibold text-ink-secondary mb-1">Strength needed</label>
+                        <NumberField id={`item-${index}-armor-str`} min={0} max={30} value={item.armor.strengthReq ?? 0}
+                          onChange={(v: number) => updateField(`inventory.${index}.armor.strengthReq`, v === 0 ? undefined : v)}
+                          className="w-full h-10 px-2 border border-ink/20 rounded-sm text-center focus:outline-hidden focus:ring-2 focus:ring-brand" fallback={0} />
+                      </div>
+                    )}
+                  </>
+                )}
               </div>
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm sm:flex-nowrap">
                 <CheckChip checked={item.equipped || false} onChange={(e) => updateField(`inventory.${index}.equipped`, e.target.checked)}>

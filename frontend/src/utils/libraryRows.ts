@@ -7,6 +7,7 @@
 // ============================================
 
 import type { FifthEditionInventoryItem, FifthEditionSpell } from '@/types/game-systems';
+import { armorOf } from '@/utils/rules/fifthEdition';
 import type { ItemSummary } from '@/types/items';
 import type { SpellSummary } from '@/types/spells';
 
@@ -30,6 +31,7 @@ function itemFields(item: ItemSummary) {
     value: item.costCp !== null ? item.costCp / 100 : undefined,
     equippable: EQUIPPABLE.has(item.kind),
     requiresAttunement: item.requiresAttunement,
+    ...(armorOf(item) ? { armor: armorOf(item) } : {}),
     libraryItemId: item.baseItemId ?? item.id,
     libraryAppliedId: item.id,
     librarySyncedAt: item.updatedAt,
@@ -45,7 +47,11 @@ export function withLibraryItem(inventory: readonly FifthEditionInventoryItem[],
 }
 
 /** The row with the library's fields copied again; quantity, equipped, attuned and notes stay the player's. */
-export const appliedItem = (row: FifthEditionInventoryItem, item: ItemSummary): FifthEditionInventoryItem => ({ ...row, ...itemFields(item) });
+export const appliedItem = (row: FifthEditionInventoryItem, item: ItemSummary): FifthEditionInventoryItem => {
+  const fields = itemFields(item);
+  // The magic bonus is the player's: the library's text does not carry one.
+  return { ...row, ...fields, ...(fields.armor && row.armor?.bonus ? { armor: { ...fields.armor, bonus: row.armor.bonus } } : {}) };
+};
 
 /**
  * The library row an inventory row links to, as the campaign's list shows

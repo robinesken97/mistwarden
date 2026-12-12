@@ -25,6 +25,8 @@ import {
   hasSpellcasting,
   passiveScore,
   readCustomSkills,
+  fifthEditionArmorClass,
+  fifthEditionSpeed,
 } from '@/utils/rules/fifthEdition';
 import { fifthEditionInitiativeModifier } from '@/utils/rules/initiative';
 import { collectSheetFeatures } from '@/utils/featureEntries';
@@ -211,9 +213,9 @@ export function sheetFormValues(data: FifthEditionCharacterData): SheetFormValue
   }
 
   put('ProfBonus', formatModifier(data.proficiencyBonus));
-  put('AC', data.armorClass);
+  put('AC', data.armorClass === undefined ? undefined : fifthEditionArmorClass(data).value);
   if (data.stats?.dexterity) put('Initiative', formatModifier(fifthEditionInitiativeModifier(data)));
-  if (data.speed !== undefined) put('Speed', `${data.speed} ft`);
+  if (data.speed !== undefined) put('Speed', `${fifthEditionSpeed(data).value ?? data.speed} ft`);
   if (data.hp) {
     put('HPMax', data.hp.maximum);
     put('HPCurrent', data.hp.current);

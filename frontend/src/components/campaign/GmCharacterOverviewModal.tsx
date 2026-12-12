@@ -42,6 +42,7 @@ import {
   exhaustionLevel,
   fifthEditionSkillBonus,
   passiveScore,
+  fifthEditionArmorClass,
 } from '@/utils/rules/fifthEdition';
 import { hitDiceMaximum } from '@/utils/hitDice';
 import { adjustInspiration, inspirationCount, INSPIRATION_MAX } from '@/utils/inspiration';
@@ -372,7 +373,7 @@ export default function GmCharacterOverviewModal({
               const hpNote = hpTemp > 0 ? `+${hpTemp} temp` : 'Hit points';
 
               const acValue =
-                sheet && typeof sheet.armorClass === 'number' ? sheet.armorClass : '—';
+                sheet && typeof sheet.armorClass === 'number' ? (fifthEditionArmorClass(sheet).value ?? sheet.armorClass) : '—';
 
               const passiveValue = sheet
                 ? passiveScore(

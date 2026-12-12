@@ -205,6 +205,16 @@ export interface FifthEditionInventoryItem {
   consumable?: boolean;
   /** What its `useRoll` rolls is healing: using it adds the roll to the hit points at once (the mark is the player's consent). A potion without it offers the roll as Heal n. */
   heals?: boolean;
+  /** Armor or a shield, for the Armor Class and speed the sheet works out (Mistwarden, 2026-12-12). */
+  armor?: FifthEditionItemArmor;
+}
+
+/** What worn armor gives: its weight class, its base (a shield's is what it adds), a magic bonus and the Strength it asks for. */
+export interface FifthEditionItemArmor {
+  kind: 'light' | 'medium' | 'heavy' | 'shield';
+  base: number;
+  bonus?: number;
+  strengthReq?: number;
 }
 
 /** An item's charges: a feature's uses, plus the roll some items regain them by ("1d6+1"). */
@@ -346,6 +356,8 @@ export interface FifthEditionCharacterData extends SheetChrome {
   /** Non-skill additions to passive Perception (a feat, items). */
   passivePerceptionBonus?: number;
   armorClass?: number;
+  /** Whether Armor Class follows from the worn armor ('computed') or was typed ('manual'); absent on an older sheet (see utils/rules/fifthEdition.ts). */
+  acMode?: 'computed' | 'manual';
   /** Total initiative modifier: Dexterity modifier plus `initiativeBonus`. */
   initiative?: number;
   /** Non-Dexterity initiative bonuses (a feat, Jack of All Trades, subclasses). */
@@ -357,6 +369,10 @@ export interface FifthEditionCharacterData extends SheetChrome {
    */
   initiativeAdvantage?: boolean;
   speed?: number;
+  /** The species' speed, which armor can lower. */
+  baseSpeed?: number;
+  /** As acMode, for speed. */
+  speedMode?: 'computed' | 'manual';
   /** Darkvision in feet; 0 or absent is none. Linked tokens follow it when the GM changes it. */
   darkvisionFeet?: number;
   /** The sheet's portrait, an uploaded picture's address. The token picture stands in without one. */

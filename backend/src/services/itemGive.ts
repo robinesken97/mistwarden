@@ -17,6 +17,7 @@ import { sheetAsRead } from '../legacy/sheetConversion';
 import { migrateLegacySheetFields } from '../utils/sheetFieldMigrations';
 import { ownerStillIn } from '../utils/characterCampaign';
 import { toJson } from '../utils/prisma-json';
+import { armorOf } from '../utils/rules/fifthEdition';
 import { gmItem, ITEM_NOT_FOUND } from './itemLibrary';
 
 /** The most one gift adds, and the most a row it adds to may hold. */
@@ -41,6 +42,7 @@ function summary(item: ItemTemplate): string {
 /** The sheet's new inventory row, copied from the row applied, linked to the root. */
 export function inventoryRowFrom(item: ItemTemplate, quantity: number) {
   const notes = summary(item);
+  const armor = armorOf(item);
   return {
     name: item.name,
     quantity,
@@ -52,6 +54,7 @@ export function inventoryRowFrom(item: ItemTemplate, quantity: number) {
     equipped: false,
     requiresAttunement: item.requiresAttunement,
     attuned: false,
+    ...(armor && { armor }),
     libraryItemId: item.baseItemId ?? item.id,
     libraryAppliedId: item.id,
     librarySyncedAt: item.updatedAt.toISOString(),

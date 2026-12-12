@@ -13,6 +13,7 @@ import {
   traitUnder, withClassFields,
   type BuilderState,
 } from '../characterBuilder';
+import { fifthEditionArmorClass } from '../rules/fifthEdition';
 import { levelUp, type LibraryClass, type LibrarySubclass } from '../levelUp';
 
 const ELF: SpeciesRow = {
@@ -150,6 +151,17 @@ describe('buildCharacter', () => {
     items: [{ name: 'Rope', quantity: 1, libraryItemId: 'rope' }],
     spells: [{ name: 'Fire Bolt', level: 0 }, { name: 'Magic Missile', level: 1, librarySpellId: 'mm' }],
     name: '  Ilsa  ',
+  });
+
+  it('starts Armor Class and speed following the sheet, unless the gear holds armor the sheet has no data for', () => {
+    const plain = buildCharacter(STARTER, choices, { species: ELF, background: ACOLYTE, cls: WIZARD, library: [WIZARD] });
+    expect(plain).toMatchObject({ acMode: 'computed', armorClass: 13, baseSpeed: 30, speedMode: 'computed' });
+    const armored = { ...WIZARD, progression: { ...WIZARD.progression, startingEquipment: [['Chain mail'], ['Shield']] } };
+    const fighter = buildCharacter(STARTER, choices, { species: ELF, background: ACOLYTE, cls: armored, library: [armored] });
+    // Gear added by name has no armor data: the starter's typed number stays, and the sheet does not call 10 + Dexterity computed.
+    expect(fighter.acMode).toBeUndefined();
+    expect(fighter.armorClass).toBeUndefined();
+    expect(fifthEditionArmorClass(fighter).mode).toBe('manual');
   });
 
   it('writes a level 1 character as plain values, its class recorded for the level-up', () => {
