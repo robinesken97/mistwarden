@@ -103,10 +103,6 @@ describe('SRD magic items with fixed bonuses', () => {
     expect(ac([attuned('Bracers of Defense'), worn('Shield', { armor: shield })]).total).toBe(14);
   });
 
-  it('Ioun Stone of Protection: +1 AC', () => {
-    expect(ac([attuned('Ioun Stone of Protection')]).total).toBe(13);
-  });
-
   it('Stone of Good Luck (Luckstone): +1 to skill checks and saves, by its SRD name', () => {
     const inv = [attuned('Stone of Good Luck (Luckstone)')];
     expect(fifthEditionSaveBreakdown(sheet(inv), 'dexterity').terms).toContainEqual({ label: 'Stone of Good Luck', amount: 1 });

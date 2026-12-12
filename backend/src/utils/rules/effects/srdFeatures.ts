@@ -63,9 +63,6 @@ const SRD_OTHER_FEATURES: Record<string, FeatureMapping> = {
   'item:*:bracers of defense': {
     effects: [{ name: 'Bracers of Defense', source: { kind: 'item', name: 'Bracers of Defense' }, modifiers: [{ kind: 'bonus', target: 'ac', amount: 2, when: ['noBodyArmor', 'noShield'] }] }],
   },
-  'item:*:ioun stone of protection': {
-    effects: [{ name: 'Ioun Stone of Protection', source: { kind: 'item', name: 'Ioun Stone of Protection' }, modifiers: [{ kind: 'bonus', target: 'ac', amount: 1 }] }],
-  },
   // Skill checks and saves; a plain ability check has no breakdown of its own to add to.
   'item:*:stone of good luck': {
     effects: [{ name: 'Stone of Good Luck', source: { kind: 'item', name: 'Stone of Good Luck' }, modifiers: [{ kind: 'bonus', target: 'check.all', amount: 1 }, { kind: 'bonus', target: 'save.all', amount: 1 }] }],
