@@ -27,6 +27,7 @@ const FEATURES = [
   { name: 'Arcane Recovery', description: see('Wizard'), uses: { max: 1, used: 0, recharge: 'long' } },
   { name: 'Foreseer', description: see('School of Evocation'), foretold: { count: 2 } },
   { name: 'Keen Eye', description: 'Spots hidden doors.' },
+  { name: 'Alert', description: see('Alert', 'character options') },
 ];
 const show = (over: Record<string, unknown> = {}, props: Record<string, unknown> = {}) => {
   const character = { ...fifthEditionCharacter({ race: 'Elf', class: 'Wizard', level: 7, classes: [{ name: 'Wizard', level: 7, subclass: 'School of Evocation' }], featuresAndTraits: FEATURES, foretoldRolls: [], ...over }), campaignId: 'c1' };
@@ -37,7 +38,7 @@ const section = () => screen.getByRole('heading', { name: 'Features & Traits' })
 describe('the groups', () => {
   it('has one header per origin with its kind, the class with its level, and the hand-entered in Other', () => {
     show();
-    expect(within(section()).getAllByRole('group').map((g) => g.getAttribute('aria-label'))).toEqual(['Species: Elf', 'Class: Wizard', 'Subclass: School of Evocation', 'Other features']);
+    expect(within(section()).getAllByRole('group').map((g) => g.getAttribute('aria-label'))).toEqual(['Species: Elf', 'Class: Wizard', 'Subclass: School of Evocation', 'Feats', 'Other features']);
     const wizard = within(section()).getByRole('group', { name: 'Class: Wizard' });
     expect(within(wizard).getByRole('button', { name: /^Wizard: description/ })).toHaveTextContent('Wizard 7');
     expect(wizard).toHaveTextContent('Class');

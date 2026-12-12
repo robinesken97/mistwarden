@@ -109,7 +109,7 @@ export function FeatureGroups({ groups, campaignId, foretoldValues, foretold, on
   return (
     <div>
       {groups.map((group) => (
-        <div key={group.key} role="group" aria-label={group.kind === 'Other' ? 'Other features' : `${group.kind}: ${group.name}`} className="border-b border-ink/10 py-2.5 last:border-b-0">
+        <div key={group.key} role="group" aria-label={group.kind === 'Other' ? 'Other features' : group.kind === 'Feat' ? 'Feats' : `${group.kind}: ${group.name}`} className="border-b border-ink/10 py-2.5 last:border-b-0">
           <GroupHeader group={group} campaignId={campaignId} />
           <div className="mt-1">
             {group.items.map(({ feature, index }) => (

@@ -11,7 +11,7 @@
  */
 
 import React, { useId, useState } from 'react';
-import { Box, Minus, Plus } from 'lucide-react';
+import { Box, Minus, Pencil, Plus } from 'lucide-react';
 import { hitDieExpression, hitDiceMaximum, spendRoll, canSpendHitDie } from '@/utils/hitDice';
 import { Character, type InspirationEffect } from '../../../types';
 import type { FifthEditionCharacterData } from '../../../types/game-systems';
@@ -610,10 +610,11 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
           <section>
             <h3 className={cn(SECTION_HEADING, 'items-center')}>
               <span>Features &amp; Traits</span>
-              {/* The section's one action sits in its header, at the right, as a small chip. */}
+              {/* The section's one action sits in its header, at the right: a round pen, 44 px (the mock). It is named for the section, so it is no second "Edit" beside the header's. */}
               {onEdit && (
-                <button type="button" className={cn(SHEET_CHIP, 'my-[-0.25rem] min-h-7 shrink-0 text-xs tracking-normal normal-case')} onClick={onEdit} aria-label="Edit features and traits">
-                  <span className={CAP}>Edit</span>
+                <button type="button" onClick={onEdit} aria-label="Edit features and traits" title="Edit features and traits"
+                  className="grid size-11 shrink-0 place-items-center rounded-full border border-ink/20 text-ink-secondary tracking-normal hover:bg-(--sheet-accent-bg) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)">
+                  <Pencil className="size-[18px]" aria-hidden="true" />
                 </button>
               )}
             </h3>
