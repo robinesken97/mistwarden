@@ -12,10 +12,10 @@ import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEditio
 import { collectSheetFeatures, readFeatureUses, type FeatureRecharge, type FeatureUses } from '@/utils/featureEntries';
 import { hitDiceMaximum } from '@/utils/hitDice';
 import { exhaustionLevel, poolAfterRest, poolMaximum, readFeaturePool } from '@/utils/rules/fifthEdition';
-import { baseFeatureName, formulaReadsAbility, formulaValue, mappingKeyParts, namedUsesCount, srdMappingByName } from '@/utils/rules/effects';
+import { baseFeatureName, formulaReadsAbility, formulaValue, mappingKeyParts, namedUsesCount, restHealDice, restHooks, srdMappingByName } from '@/utils/rules/effects';
 import { endConcentration } from '@/utils/sheetMechanics';
 import { foretoldFeature } from '@/utils/foretold';
-import { vanishCreatedSlots } from '@/utils/featureBlocks';
+import { changeFeaturePool, vanishCreatedSlots } from '@/utils/featureBlocks';
 
 /** What a known feature's count is read from: the class gaining a level, its table row, the Charisma modifier. */
 export interface UsesContext {
@@ -196,7 +196,24 @@ export function takeRest(
     changes.push(`Effects ended: ${ended.map((e) => e.name).join(', ')}`);
     out.activeEffects = sheet.activeEffects!.filter((e) => !ending(e.until));
   }
-  if (kind === 'short') return { sheet: out, changes };
+  if (kind === 'short') {
+    // Song of Rest and its like: each creature that spends Hit Dice rolls the die once, as a roll the sheet cannot make for the others.
+    const healing = restHealDice(sheet);
+    if (healing.length) changes.push(`Roll for extra healing, once for each creature that spent Hit Dice: ${healing.map((h) => `${h.name} (${h.expression})`).join(', ')}`);
+    // Points a feature gives back in a short rest (Sorcerous Restoration), into the pool it names.
+    for (const { name, hook } of restHooks(sheet, 'regain')) {
+      const features = collectSheetFeatures(out);
+      const names = [hook.pool].flat().map(baseFeatureName);
+      const at = features.findIndex((f) => f.pool && names.includes(baseFeatureName(f.name)));
+      const pool = at >= 0 ? readFeaturePool(features[at].pool) : undefined;
+      const amount = Math.min(formulaValue(hook.amount, sheet), pool?.used ?? 0);
+      if (!pool || amount < 1) continue;
+      Object.assign(out, changeFeaturePool(out, at, features[at].name, { restore: amount }).sheet);
+      delete (out as unknown as Record<string, unknown>).features; // folded into featuresAndTraits, as the editor saves them
+      changes.push(`${name}: ${features[at].name} back ${amount}`);
+    }
+    return { sheet: out, changes };
+  }
 
   const concentration = endConcentration(out);
   if (concentration.dropped) {

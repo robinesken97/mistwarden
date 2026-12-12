@@ -21,6 +21,7 @@ import { applyHitPointChange } from '@/utils/rules/hitPoints';
 import { XP_BY_LEVEL } from '@/utils/characterBuilder';
 
 import { fifthEditionArmorClass, fifthEditionSpeed, type EffectiveStat } from '@/utils/rules/fifthEdition';
+import { formulaValue, restHooks } from '@/utils/rules/effects';
 
 export { spellCostKind, type SpellCostKind } from '@/utils/rules/fifthEdition';
 
@@ -399,22 +400,8 @@ export function endEffect(sheet: Sheet, id: string): Sheet {
   return { ...sheet, activeEffects: (sheet.activeEffects ?? []).filter((e) => e.id !== id) };
 }
 
-export const ARCANE_RECOVERY = 'Arcane Recovery';
-/** The highest slot level Arcane Recovery gives back (SRD 5.1, Wizard). */
+/** The highest slot level Arcane Recovery gives back (SRD 5.1, Wizard); a slots hook (effects/rest.ts) sets its own. */
 export const ARCANE_RECOVERY_MAX_LEVEL = 5;
-
-/**
- * The features that give spent slots back on a short rest, once a long rest,
- * with the same limits: slot levels adding up to half the class level rounded
- * up, none of 6th level or higher. SRD 5.1: Wizard, Arcane Recovery; Druid,
- * Circle of the Land, Natural Recovery (from 2nd level). SRD 5.2: the same
- * two, Natural Recovery from Druid level 6, its text with the same limits.
- * Neither gives back pact slots here: they come back on the short rest itself.
- */
-export const SLOT_RECOVERY_FEATURES: ReadonlyArray<{ name: string; className: string }> = [
-  { name: ARCANE_RECOVERY, className: 'wizard' },
-  { name: 'Natural Recovery', className: 'druid' },
-];
 
 /** The levels a sheet has in a class: from its class levels, else its one class line; 0 for none. */
 function classLevelOf(sheet: Pick<Sheet, 'classes' | 'class' | 'level'>, className: string): number {
@@ -429,21 +416,30 @@ export const wizardLevel = (sheet: Pick<Sheet, 'classes' | 'class' | 'level'>): 
 /** The slot levels Arcane Recovery (or Natural Recovery) restores in all: half the class level, rounded up. */
 export const arcaneRecoveryBudget = (level: number): number => Math.ceil(Math.max(0, level) / 2);
 
-/** The sheet's slot recovery feature: the first it lists of its class, one not used up before one that is. */
-function recoveryFeature(sheet: Sheet): { name: string; level: number; at: number } | null {
+/**
+ * The features that give spent slots back by an action, once until a long
+ * rest: the sheet's `slots` hooks (effects/rest.ts), listed on the sheet.
+ * SRD 5.1: Wizard, Arcane Recovery; Druid, Circle of the Land, Natural
+ * Recovery (slot levels adding up to half the class level rounded up, none
+ * above 5th); Warlock, Eldritch Master (every Pact Magic slot). The first
+ * listed wins, one not used up before one that is.
+ */
+function recoveryFeature(sheet: Sheet): { name: string; budget: number; maxLevel: number; only?: 'pact'; at: number } | null {
   const features = collectSheetFeatures(sheet);
-  const found = SLOT_RECOVERY_FEATURES.flatMap(({ name, className }) => {
+  const found = restHooks(sheet, 'slots').flatMap(({ name, hook }) => {
     const at = features.findIndex((f) => f.name.trim().toLowerCase() === name.toLowerCase());
-    const level = classLevelOf(sheet, className);
-    return at >= 0 && level >= 1 ? [{ name, level, at, used: !!features[at].uses && features[at].uses!.used >= features[at].uses!.max }] : [];
+    if (at < 0) return [];
+    const budget = hook.budget === 'all' ? Infinity : formulaValue(hook.budget, sheet);
+    return budget >= 1 ? [{ name, budget, maxLevel: hook.maxLevel, ...(hook.only && { only: hook.only }), at, used: !!features[at].uses && features[at].uses!.used >= features[at].uses!.max }] : [];
   });
   return found.find((f) => !f.used) ?? found[0] ?? null;
 }
 
 /**
- * Arcane Recovery (or a druid's Natural Recovery) on a sheet: its name, what
- * it can give back, and whether it is used up until the long rest. Null for a
- * sheet that lists neither with its class.
+ * Arcane Recovery (or Natural Recovery, Eldritch Master) on a sheet: its
+ * name, what it can give back, and whether it is used up until the long
+ * rest. Null for a sheet that lists none with its class. A feature that gives
+ * back all (Eldritch Master) has the spent slots' levels as its budget.
  */
 export function arcaneRecovery(sheet: Sheet): { name: string; budget: number; used: boolean; spent: Array<{ pool: SlotPool; level: number; expended: number }> } | null {
   const feature = recoveryFeature(sheet);
@@ -452,12 +448,13 @@ export function arcaneRecovery(sheet: Sheet): { name: string; budget: number; us
   const pact = sheet.spellcasting?.pactSlots;
   // Pact slots are spell slots too (the SRD's recovery text excludes none), spent apart and listed after the levels.
   const spent = [
-    ...Object.entries(sheet.spellcasting?.slots ?? {})
+    ...(feature.only === 'pact' ? [] : Object.entries(sheet.spellcasting?.slots ?? {})
       .map(([key, slot]) => ({ pool: Number(key) as SlotPool, level: Number(key), expended: slot?.expended ?? 0 }))
-      .sort((a, b) => a.level - b.level),
+      .sort((a, b) => a.level - b.level)),
     ...(pact ? [{ pool: 'pact' as const, level: pact.level, expended: pact.expended }] : []),
-  ].filter((s) => s.level <= ARCANE_RECOVERY_MAX_LEVEL && s.expended > 0);
-  return { name: feature.name, budget: arcaneRecoveryBudget(feature.level), used: !!uses && uses.used >= uses.max, spent };
+  ].filter((s) => s.level <= feature.maxLevel && s.expended > 0);
+  const budget = Number.isFinite(feature.budget) ? feature.budget : spent.reduce((sum, s) => sum + s.level * s.expended, 0);
+  return { name: feature.name, budget, used: !!uses && uses.used >= uses.max, spent };
 }
 
 /**
@@ -473,14 +470,14 @@ export function recoverSlots(sheet: Sheet, pools: readonly SlotPool[]): Sheet {
   if (state.used) throw new Error(`${state.name} is used until the next long rest.`);
   if (pools.length === 0) throw new Error('Choose at least one slot to recover.');
   const levels = pools.map((p) => (p === 'pact' ? sheet.spellcasting?.pactSlots?.level ?? 0 : p));
-  if (levels.some((l) => !Number.isInteger(l) || l < 1 || l > ARCANE_RECOVERY_MAX_LEVEL)) throw new Error(`${state.name} gives back slots of 5th level or lower.`);
+  const { maxLevel, at } = recoveryFeature(sheet)!;
+  if (levels.some((l) => !Number.isInteger(l) || l < 1 || l > maxLevel)) throw new Error(`${state.name} gives back slots of ${maxLevel === 5 ? '5th level or lower' : `level ${maxLevel} or lower`}.`);
   if (levels.reduce((sum, l) => sum + l, 0) > state.budget) throw new Error(`${state.name} gives back at most ${state.budget} slot levels in all.`);
   for (const { pool, level, expended } of state.spent) {
     if (pools.filter((p) => p === pool).length > expended) throw new Error(`Only ${expended} ${pool === 'pact' ? 'pact' : `level ${level}`} slot(s) are spent.`);
   }
   if (pools.some((p) => !state.spent.some((s) => s.pool === p))) throw new Error('Choose slots that are spent.');
   const features = collectSheetFeatures(sheet);
-  const at = recoveryFeature(sheet)!.at;
   const uses = features[at].uses ?? { max: 1, used: 0, recharge: 'long' as const };
   const pact = pools.filter((p) => p === 'pact').length;
   const standard = restoreSlots(sheet, pools.filter((p): p is number => p !== 'pact'));

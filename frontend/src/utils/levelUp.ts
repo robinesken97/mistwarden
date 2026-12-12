@@ -38,7 +38,7 @@ import { hitDiceMaximum } from '@/utils/hitDice';
 import { IMPORTED_SPELL_PREFIX } from '@/utils/spells';
 import { addFeaturesWithUses } from '@/utils/featureUses';
 import type { FeatureEntry, FeatureUses } from '@/utils/featureEntries';
-import { mappedEntry, type FeatureOrigin, type MappingRow } from '@/utils/rules/effects';
+import { mappedEntry, resolveMapping, type FeatureOrigin, type LearnSpells, type MappingRow } from '@/utils/rules/effects';
 
 export type Ability = 'strength' | 'dexterity' | 'constitution' | 'intelligence' | 'wisdom' | 'charisma';
 export type { CasterKind } from '@/utils/rules/fifthEdition';
@@ -66,6 +66,13 @@ export interface ClassProgression {
 
 export interface SubclassProgression {
   features: Array<{ level: number; name: string }>;
+  /** As backend validators/classes.ts SubclassProgressionSchema: a subclass that casts where its class does not. */
+  spellcasting?: {
+    casterKind: CasterKind;
+    spellcastingAbility?: Ability;
+    /** By class level, 1 to 20. */
+    levels?: Array<{ cantripsKnown?: number; spellsKnown?: number }>;
+  };
 }
 
 /** A class as the library serves it; texts are null for a reader without the right. */
@@ -105,6 +112,8 @@ export interface LevelUpChoices {
   classes?: FifthEditionClassLevel[];
   /** Every class the character has, for the spell slots of a multiclass; the levelled one may be left out. */
   library?: LibraryClass[];
+  /** The subclasses the character has, for their casting (a third caster beyond the level it was chosen at, or beside another class); the library's rows by name. */
+  subclasses?: LibrarySubclass[];
   /** When, for the entry; now by default. */
   at?: Date;
   /** The campaign's edition, for the slot rules ("2014" or "2024"); 2014 where absent. */
@@ -213,6 +222,26 @@ export function proposeClassSplit(sheet: FifthEditionCharacterData, library: Lib
   });
   const total = classes.reduce((sum, c) => sum + c.level, 0);
   return { classes, unmatched, complete: classes.length > 0 && total === sheet.level && classes.every((c) => c.level > 0) };
+}
+
+/**
+ * The class as its subclass makes it cast: a class with no casting of its own
+ * (Fighter, Rogue) takes the subclass's caster kind, ability and spell counts,
+ * so slots, spells known and the highest spell level follow the same tables as
+ * any class's. A class that casts is returned as it is.
+ */
+export function withSubclassCasting(cls: LibraryClass, subclass?: LibrarySubclass): LibraryClass {
+  const casting = subclass?.progression.spellcasting;
+  if (!casting || cls.progression.casterKind !== 'none' || casting.casterKind === 'none') return cls;
+  return {
+    ...cls,
+    progression: {
+      ...cls.progression,
+      casterKind: casting.casterKind,
+      ...(casting.spellcastingAbility && { spellcastingAbility: casting.spellcastingAbility }),
+      levels: cls.progression.levels.map((row, i) => ({ ...row, ...casting.levels?.[i] })),
+    },
+  };
 }
 
 /** What the level about to be gained brings, for the assistant's steps; `classes` as LevelUpChoices.classes. */
@@ -348,6 +377,40 @@ export interface LevelUpResult {
  */
 export type PendingLevelUp = LevelUpEntry;
 
+/** The features this level gains with where each comes from: the class's, the subclass's (all up to it when chosen now), a feat. */
+function gainedFeatures(choices: LevelUpChoices, preview: ReturnType<typeof levelPreview>, className: string, subclassHeld: boolean) {
+  const subclassFeatures = choices.subclass
+    ? choices.subclass.progression.features.filter((f) => (subclassHeld ? f.level === preview.classLevel : f.level <= preview.classLevel))
+    : [];
+  return {
+    subclassFeatures,
+    origins: [
+      ...preview.features.map((name) => ({ name, origin: { kind: 'class' as const, owner: className, level: preview.classLevel } })),
+      ...subclassFeatures.map((f) => ({ name: f.name, origin: { kind: 'subclass' as const, owner: choices.subclass!.name, level: f.level } })),
+      ...(choices.feat ? [{ name: choices.feat.name.trim(), origin: { kind: 'feat' as const, owner: choices.feat.name.trim() } }] : []),
+    ] as Array<{ name: string; origin: FeatureOrigin }>,
+  };
+}
+
+/** Spells a feature gained at this level lets the character learn (a mapping's `learn`), with the feature's name. */
+export interface LearnOffer extends LearnSpells { feature: string }
+
+/**
+ * What this level's new features let the character learn: bonus cantrips
+ * given outright, and spells to pick (count, level, class list), read from the
+ * instance's mappings before the SRD table. The level-up gives the cantrips
+ * itself; the spell step offers the picks.
+ */
+export function learnOffers(sheet: FifthEditionCharacterData, choices: LevelUpChoices): LearnOffer[] {
+  const { cls } = choices;
+  const held = sheetClasses(sheet, choices.classes).find((c) => sameName(c.name, cls.name));
+  const gained = gainedFeatures(choices, levelPreview(sheet, cls, choices.classes), held?.name ?? cls.name, !!held?.subclass);
+  return gained.origins.flatMap(({ name, origin }) => {
+    const learn = resolveMapping(origin, name, choices.mappings ?? [])?.mapping.learn;
+    return learn ? [{ feature: name, ...learn }] : [];
+  });
+}
+
 /**
  * One level up in `choices.cls`, as a pending level-up for `sheet`. Throws a
  * ClassSplitError without a confirmed class split (sheetClasses), and throws at
@@ -356,7 +419,9 @@ export type PendingLevelUp = LevelUpEntry;
  */
 export function prepareLevelUp(sheet: FifthEditionCharacterData, choices: LevelUpChoices): PendingLevelUp {
   if (sheet.level >= MAX_LEVEL) throw new Error(`A character's level is at most ${MAX_LEVEL}.`);
-  const { cls } = choices;
+  // A subclass that casts where its class does not (a third caster) makes the class a caster: the one chosen now, or the one the sheet has.
+  const heldSubclass = sheetClasses(sheet, choices.classes).find((c) => sameName(c.name, choices.cls.name))?.subclass;
+  const cls = withSubclassCasting(choices.cls, choices.subclass ?? (choices.subclasses ?? []).find((s) => heldSubclass && sameName(s.name, heldSubclass)));
   const prog = cls.progression;
   const preview = levelPreview(sheet, cls, choices.classes);
   const out: FifthEditionCharacterData = { ...sheet, level: preview.level, proficiencyBonus: proficiencyBonusForLevel(preview.level) };
@@ -409,9 +474,8 @@ export function prepareLevelUp(sheet: FifthEditionCharacterData, choices: LevelU
   }
 
   // Features: the class's at its new level, the subclass's at it (all up to it, when chosen now), a feat.
-  const subclassFeatures = choices.subclass
-    ? choices.subclass.progression.features.filter((f) => (existing?.subclass ? f.level === preview.classLevel : f.level <= preview.classLevel))
-    : [];
+  const gained = gainedFeatures(choices, preview, levelled.name, !!existing?.subclass);
+  const { subclassFeatures } = gained;
   // Trimmed as the editor saves them (utils/featureEntries.ts), so undo still finds them as written.
   const feature = (name: string, description: string | undefined) => ({ name: name.trim(), description: (description ?? '').trim() });
   const newFeatures = [
@@ -424,22 +488,29 @@ export function prepareLevelUp(sheet: FifthEditionCharacterData, choices: LevelU
   const counted = addFeaturesWithUses(sheet.featuresAndTraits ?? [], newFeatures,
     usesAt(preview.classLevel - 1, sheet.stats.charisma.modifier), usesAt(preview.classLevel, out.stats.charisma.modifier));
   // The new ones (appended in order) carry where they came from and their mapping's blocks, computed (rules/effects/resync.ts).
-  const origins: FeatureOrigin[] = [
-    ...preview.features.map(() => ({ kind: 'class' as const, owner: levelled.name, level: preview.classLevel })),
-    ...subclassFeatures.map((f) => ({ kind: 'subclass' as const, owner: choices.subclass!.name, level: f.level })),
-    ...(choices.feat ? [{ kind: 'feat' as const, owner: choices.feat.name.trim() }] : []),
-  ];
+  const origins = gained.origins.map((o) => o.origin);
   const kept = (sheet.featuresAndTraits ?? []).length;
   const features = counted.map((f, i) => (i < kept || typeof f !== 'object' ? f : mappedEntry(f as FeatureEntry, origins[i - kept], choices.mappings ?? [], out, counted.slice(0, i))));
   if (!equal(features, sheet.featuresAndTraits ?? [])) out.featuresAndTraits = features;
 
   // Spell slots and spells. Slots the player typed (`slotsMode` manual) are left as they are.
   const library = choices.library ?? [];
-  const progressionOf = (name: string) => (sameName(name, cls.name) ? prog : library.find((c) => sameName(c.name, name))?.progression);
+  // Another class of the character casts by its own subclass too, where the caller gives it (`subclasses`).
+  const progressionOf = (name: string) => {
+    if (sameName(name, cls.name)) return prog;
+    const other = library.find((c) => sameName(c.name, name));
+    const subclassName = out.classes?.find((c) => sameName(c.name, name))?.subclass;
+    return other && withSubclassCasting(other, (choices.subclasses ?? []).find((s) => subclassName && sameName(s.name, subclassName))).progression;
+  };
   // Slots only when every class is known: one counted as a non-caster would write too few.
   const slotPools = sheet.slotsMode !== 'manual' && out.classes.every((c) => progressionOf(c.name)) ? spellSlotsFor(out.classes, progressionOf, choices.edition) : null;
   const slots = slotPools?.slots ?? [];
-  const spells = choices.spells ?? [];
+  // Cantrips a new feature gives outright (a mapping's `learn`), unless the sheet knows them or the player chose them.
+  const knownCantrips = new Set([
+    ...(sheet.spellcasting?.cantrips ?? []), ...(sheet.spellcasting?.spells ?? []).filter((s) => s.level === 0).map((s) => s.name), ...(choices.spells ?? []).map((s) => s.name),
+  ].map((n) => n.trim().toLowerCase()));
+  const given = [...new Set(learnOffers(sheet, choices).flatMap((o) => o.cantrips ?? []))].filter((n) => !knownCantrips.has(n.trim().toLowerCase()));
+  const spells = [...(choices.spells ?? []), ...given.map((name) => ({ name, level: 0 }))];
   if (slots.some((n) => n > 0) || slotPools?.pact || spells.length > 0) {
     const spellcasting = addSpells(sheet.spellcasting, spells, levelled.name);
     const stored = sheet.spellcasting?.slots;
