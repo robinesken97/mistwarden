@@ -1,0 +1,153 @@
+// Added for Mistwarden on 2026-12-12.
+/**
+ * The effect model (utils/rules/effects/model.ts) as zod schemas: what a
+ * sheet may store as a feature's `effects` and an active effect's
+ * `modifiers`. Mirrors the types; the blocks that already have a reader
+ * (a level formula, a damage rider, a reroll rule) are checked by it, so the
+ * limits live in one place.
+ */
+
+import { z } from 'zod';
+import { sheetShortTextSchema as shortText } from './game-systems/sheetText';
+import {
+  ABILITY_KEYS,
+  FEATURE_RECHARGES,
+  readDamageRider,
+  readLevelFormula,
+  readRerollRule,
+  type AbilityKey,
+  type FeatureRecharge,
+} from '../utils/rules/fifthEdition';
+import {
+  CONTEXT_TAGS,
+  DAMAGE_TYPES,
+  DICE_SIDES,
+  EFFECT_SOURCE_KINDS,
+  EFFECT_UNTIL,
+  EFFECTS_PER_SOURCE_MAX,
+  MODIFIERS_PER_EFFECT_MAX,
+  PROFICIENCY_WHATS,
+  ROLL_SELECTOR_KINDS,
+  SENSES,
+  SHEET_TAGS,
+  SPEED_KINDS,
+  type Effect,
+  type Formula,
+  type Modifier,
+  type StatTarget,
+} from '../utils/rules/effects/model';
+import { FORMULA_DEPTH_MAX } from '../utils/rules/effects/formula';
+import { FEATURE_BLOCK_KEYS, FEATURE_KINDS } from '../utils/rules/effects/srdFeatures';
+
+/** A value a reader accepts, as the reader returns it; anything else is an issue. */
+function fromReader<T>(reader: (raw: unknown) => T | undefined, what: string) {
+  return z.unknown().transform((raw, ctx) => {
+    const read = reader(raw);
+    if (read === undefined) {
+      ctx.addIssue({ code: 'custom', message: `Not a valid ${what}` });
+      return z.NEVER;
+    }
+    return read;
+  });
+}
+
+const abilityKey = z.enum(ABILITY_KEYS as unknown as [AbilityKey, ...AbilityKey[]]);
+const recharge = z.enum(FEATURE_RECHARGES as [FeatureRecharge, ...FeatureRecharge[]]);
+const whole = (min: number, max: number) => z.number().int().min(min).max(max);
+
+/** A level formula's fields (rules/fifthEdition.ts LevelFormula); its reader ignores any other, this refuses them. */
+const LEVEL_FORMULA_KEYS = ['class', 'times', 'divideUp', 'plus', 'fromLevel', 'steps'];
+
+/** A formula whose sums nest at most FORMULA_DEPTH_MAX deep, as formulaValue reads them: built level by level, so a deeper one is refused before it is walked. */
+function formulaAt(depth: number): z.ZodType<Formula> {
+  return z.union([
+    whole(-100, 999),
+    z.object({ ability: abilityKey, min: whole(-10, 30).optional() }).strict(),
+    z.object({ proficiency: z.literal(true), times: whole(1, 4).optional() }).strict(),
+    z.object({ totalLevel: z.literal(true), times: whole(1, 10).optional(), divideUp: whole(1, 20).optional() }).strict(),
+    ...(depth < FORMULA_DEPTH_MAX ? [z.object({ sum: z.array(formulaAt(depth + 1)).min(2).max(4) }).strict()] : []),
+    fromReader((raw) => (!!raw && typeof raw === 'object' && Object.keys(raw).every((k) => LEVEL_FORMULA_KEYS.includes(k)) ? readLevelFormula(raw) : undefined), 'level formula'),
+  ]) as unknown as z.ZodType<Formula>;
+}
+export const formulaSchema = formulaAt(0);
+
+const diceFormula = z.object({ count: formulaSchema, sides: z.number().refine((n) => (DICE_SIDES as readonly number[]).includes(n), { message: `sides must be one of ${DICE_SIDES.join(', ')}` }) });
+
+const ABILITY = ABILITY_KEYS.join('|');
+const STAT_TARGET = new RegExp(
+  `^(ac|initiative|hpMax|hpMaxPerLevel|spellDC|spellAttack|carry|attunementMax|passive\\.perception`
+  + `|speed\\.(${SPEED_KINDS.join('|')})|ability\\.(${ABILITY})|(save|check)\\.(${ABILITY}|all)|skill\\.[A-Za-z]{1,40}`
+  + `|(attack|damage)\\.(melee|ranged|spell|all))$`,
+);
+const statTarget = z.string().regex(STAT_TARGET, 'Not a stat an effect can change').transform((s) => s as StatTarget);
+const when = z.array(z.enum([...SHEET_TAGS, ...CONTEXT_TAGS])).min(1).max(3);
+const rollSelector = z.object({ kind: z.enum(ROLL_SELECTOR_KINDS), ability: abilityKey.optional(), skill: shortText.max(40).optional() });
+const damageType = z.enum(DAMAGE_TYPES);
+
+export const modifierSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('bonus'), target: statTarget, amount: formulaSchema.optional(), dice: diceFormula.optional(), when: when.optional() })
+    .refine((m) => m.amount !== undefined || m.dice !== undefined, { message: 'A bonus adds an amount, dice, or both' }),
+  z.object({ kind: z.literal('set'), target: statTarget, value: formulaSchema, plusAbility: abilityKey.optional(), ifHigher: z.literal(true).optional(), when: when.optional() }),
+  z.object({ kind: z.literal('roll'), on: rollSelector, mode: z.enum(['adv', 'dis', 'fail', 'success']), when: when.optional() }),
+  z.object({ kind: z.literal('minRoll'), on: rollSelector, value: whole(2, 20) }),
+  z.object({ kind: z.literal('resist'), damage: z.array(damageType).min(1).max(DAMAGE_TYPES.length), level: z.enum(['resistance', 'immunity', 'vulnerability']), nonmagical: z.literal(true).optional() }),
+  z.object({ kind: z.literal('conditionImmunity'), conditions: z.array(shortText.min(1)).min(1).max(15) }),
+  z.object({ kind: z.literal('proficiency'), what: z.enum(PROFICIENCY_WHATS), key: shortText.min(1), level: z.enum(['half', 'proficient', 'expertise']) }),
+  z.object({ kind: z.literal('sense'), sense: z.enum(SENSES), feet: whole(5, 300) }),
+  z.object({ kind: z.literal('spell'), spell: shortText.min(1), noSlot: z.literal(true), uses: z.object({ max: formulaSchema, recharge }).optional(), ability: abilityKey.optional() }),
+  z.object({ kind: z.literal('rider'), rider: fromReader(readDamageRider, 'damage rider') }),
+  z.object({ kind: z.literal('reroll'), rule: fromReader(readRerollRule, 'reroll rule') }),
+]) as unknown as z.ZodType<Modifier>;
+
+const hookAction = z.union([
+  z.object({ heal: z.union([formulaSchema, diceFormula]) }).strict(),
+  z.object({ damage: diceFormula, type: damageType }).strict(),
+  z.object({ save: z.object({ ability: abilityKey, dc: z.union([formulaSchema, z.literal('sourceSpellDC')]) }), onSuccess: z.enum(['end', 'none']) }).strict(),
+  z.object({ prompt: shortText.min(1) }).strict(),
+]);
+const turnHook = z.object({ at: z.enum(['turnStart', 'turnEnd']), of: z.enum(['target', 'source']), action: hookAction });
+const trigger = z.object({
+  on: z.enum(['hit', 'damaged', 'zeroHp', 'castSpell', 'enterArea', 'startTurnInArea']),
+  reaction: z.boolean().optional(),
+  action: z.union([hookAction, z.object({ modifiers: z.array(modifierSchema).max(MODIFIERS_PER_EFFECT_MAX) }).strict()]),
+});
+
+/** The most characters one effect may take as JSON, so a sheet cannot grow without bound through its effects. */
+export const EFFECT_JSON_MAX = 8000;
+
+export const effectSchema = z.object({
+  name: shortText.min(1),
+  source: z.object({ kind: z.enum(EFFECT_SOURCE_KINDS), name: shortText.min(1), id: z.string().max(100).optional() }),
+  modifiers: z.array(modifierSchema).max(MODIFIERS_PER_EFFECT_MAX),
+  duration: z.union([z.object({ rounds: whole(1, 14400) }).strict(), z.object({ until: z.enum(EFFECT_UNTIL) }).strict()]).optional(),
+  concentration: z.boolean().optional(),
+  hooks: z.array(turnHook).max(4).optional(),
+  trigger: trigger.optional(),
+  off: z.literal(true).optional(),
+}).refine((e) => JSON.stringify(e).length <= EFFECT_JSON_MAX, { message: 'Effect too large' }) as unknown as z.ZodType<Effect>;
+
+/**
+ * A schema checked in full but stored as one value. The effect model is
+ * recursive (a Formula holds Formulas) and wide (eleven kinds of modifier),
+ * so on a sheet each effect or modifier is one value: the sheet-schema walk
+ * (__tests__/helpers/sheetSchemaWalk.ts) stops at it, and the stored-sheet
+ * fixtures hold one of each rather than every field of every kind. Its limits
+ * are its own: every string and list above has a maximum and formulas nest at
+ * most FORMULA_DEPTH_MAX deep, so a modifier is bounded; an effect is also at
+ * most EFFECT_JSON_MAX characters.
+ */
+export function asOneValue<T>(schema: z.ZodType<T>) {
+  return z.unknown().transform((raw, ctx): T => {
+    const result = schema.safeParse(raw);
+    if (result.success) return result.data;
+    for (const issue of result.error.issues) ctx.addIssue({ code: 'custom', message: issue.message, path: issue.path });
+    return z.NEVER;
+  });
+}
+
+/** A feature entry's effects, origin and block modes (FeatureEntry in utils/featureEntries.ts). */
+export const featureEffectFields = {
+  effects: z.array(asOneValue(effectSchema)).max(EFFECTS_PER_SOURCE_MAX).optional(),
+  origin: z.object({ kind: z.enum(FEATURE_KINDS), owner: shortText.trim().min(1).max(100), level: whole(1, 20).optional() }).optional(),
+  blocksMode: z.partialRecord(z.enum(FEATURE_BLOCK_KEYS), z.enum(['computed', 'manual'])).optional(),
+};

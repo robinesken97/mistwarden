@@ -1,0 +1,6 @@
+// Added for Mistwarden on 2026-12-12. Duplicated directory: see model.ts.
+/** The effect core: the model, formulas, the SRD mapping table and the evaluation. */
+export * from './model';
+export * from './formula';
+export * from './srdFeatures';
+export * from './evaluate';

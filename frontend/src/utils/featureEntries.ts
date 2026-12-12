@@ -42,6 +42,8 @@ import {
   type FeatureRecharge,
   type RerollRule,
 } from './rules/fifthEdition';
+import { readEffects, type Effect } from './rules/effects/model';
+import { readBlocksMode, readFeatureOrigin, type BlocksMode, type FeatureOrigin } from './rules/effects/srdFeatures';
 
 /**
  * When a feature's uses come back (Mistwarden, 2026-12-06): a short rest, a
@@ -88,6 +90,12 @@ export interface FeatureEntry {
   reroll?: RerollRule;
   /** Damage the roll menu adds to a damage roll with one tap. */
   rider?: DamageRider;
+  /** What the feature does to numbers and rolls (rules/effects); a copy that beats the SRD mapping of the same name. */
+  effects?: Effect[];
+  /** Where the feature came from (class, subclass, species, ...), for finding its mapping. */
+  origin?: FeatureOrigin;
+  /** Per block: filled from the mapping (computed) or edited by hand (manual). */
+  blocksMode?: BlocksMode;
 }
 
 /**
@@ -110,18 +118,24 @@ export function readForetold(raw: unknown): ForetoldFeature | undefined {
 }
 
 /**
- * `{ uses, foretold, pool, grant, reroll, rider }` for whichever the record
+ * `{ uses, foretold, pool, grant, reroll, rider, effects, origin, blocksMode }` for whichever the record
  * has in usable form, else nothing, so an entry without them is written as it
  * always was. One that does not read (a hand-edited file) is left out.
  */
-function usesOf(record: Record<string, unknown>): Pick<FeatureEntry, 'uses' | 'foretold' | 'pool' | 'grant' | 'reroll' | 'rider'> {
+function usesOf(record: Record<string, unknown>): Pick<FeatureEntry, 'uses' | 'foretold' | 'pool' | 'grant' | 'reroll' | 'rider' | 'effects' | 'origin' | 'blocksMode'> {
   const uses = readFeatureUses(record.uses);
   const foretold = readForetold(record.foretold);
   const pool = record.pool === undefined ? undefined : readFeaturePool(record.pool);
   const grant = record.grant === undefined ? undefined : readFeatureGrant(record.grant);
   const reroll = record.reroll === undefined ? undefined : readRerollRule(record.reroll);
   const rider = record.rider === undefined ? undefined : readDamageRider(record.rider);
-  return { ...(uses && { uses }), ...(foretold && { foretold }), ...(pool && { pool }), ...(grant && { grant }), ...(reroll && { reroll }), ...(rider && { rider }) };
+  const effects = readEffects(record.effects);
+  const origin = readFeatureOrigin(record.origin);
+  const blocksMode = readBlocksMode(record.blocksMode);
+  return {
+    ...(uses && { uses }), ...(foretold && { foretold }), ...(pool && { pool }), ...(grant && { grant }), ...(reroll && { reroll }), ...(rider && { rider }),
+    ...(effects && { effects }), ...(origin && { origin }), ...(blocksMode && { blocksMode }),
+  };
 }
 
 /** How the editor has always split its comma-separated textbox. */

@@ -1,0 +1,110 @@
+// Added for Mistwarden on 2026-12-12.
+/** The effect schemas: every SRD mapping passes them as it is, and what they refuse. */
+import { effectSchema, formulaSchema, modifierSchema } from '../effects';
+import { fifthEditionFeatureEntrySchema } from '../game-systems/featureEntry.schema';
+import { fifthEditionCharacterDataSchema } from '../game-systems/fifthEdition.schema';
+import { SRD_FEATURES } from '../../utils/rules/effects/srdFeatures';
+import { readFileSync } from 'fs';
+import path from 'path';
+
+/** The blank sheet the frontend's stored-sheet tests use. */
+const blank = JSON.parse(readFileSync(path.resolve(__dirname, '../../../../frontend/src/components/character-sheets/__tests__/storedSheets/minimal/5e.json'), 'utf8'));
+
+describe('effect schemas', () => {
+  it.each(Object.entries(SRD_FEATURES).filter(([, m]) => m.effects))('%s: its effects round-trip unchanged', (_key, mapping) => {
+    for (const effect of mapping.effects!) expect(effectSchema.parse(effect)).toEqual(effect);
+  });
+
+  it.each(Object.entries(SRD_FEATURES).filter(([, m]) => m.uses))('%s: its uses maximum is a formula', (_key, mapping) => {
+    expect(formulaSchema.parse(mapping.uses!.max)).toEqual(mapping.uses!.max);
+  });
+
+  it.each([
+    ['a number', 3],
+    ['an ability with a floor', { ability: 'cha', min: 1 }],
+    ['the proficiency bonus twice', { proficiency: true, times: 2 }],
+    ['half the total level', { totalLevel: true, divideUp: 2 }],
+    ['a class formula', { class: 'monk', steps: [{ level: 2, value: 10 }] }],
+    ['a sum', { sum: [10, { ability: 'con' }] }],
+    ['sums nested four deep', { sum: [1, { sum: [1, { sum: [1, { sum: [1, 1] }] }] }] }],
+  ])('takes a formula: %s', (_name, formula) => {
+    expect(formulaSchema.parse(formula)).toEqual(formula);
+  });
+
+  it.each([
+    ['a fraction', 1.5],
+    ['nothing', null],
+    ['an unknown ability', { ability: 'luck' }],
+    ['an ability mixed with a class', { ability: 'con', class: 'monk' }],
+    ['a sum of one', { sum: [1] }],
+    ['a sum of five', { sum: [1, 1, 1, 1, 1] }],
+    ['sums nested five deep', { sum: [1, { sum: [1, { sum: [1, { sum: [1, { sum: [1, 1] }] }] }] }] }],
+    ['steps out of order', { class: 'monk', steps: [{ level: 5, value: 1 }, { level: 2, value: 2 }] }],
+  ])('refuses a formula: %s', (_name, formula) => {
+    expect(formulaSchema.safeParse(formula).success).toBe(false);
+  });
+
+  it.each([
+    ['a stat no effect can change', { kind: 'bonus', target: 'luck', amount: 1 }],
+    ['a bonus of nothing', { kind: 'bonus', target: 'ac' }],
+    ['an unknown condition tag', { kind: 'set', target: 'ac', value: 13, when: ['indoors'] }],
+    ['an unknown kind', { kind: 'teleport' }],
+    ['a rider without dice or bonus', { kind: 'rider', rider: {} }],
+    ['an unknown damage type', { kind: 'resist', damage: ['sonic'], level: 'resistance' }],
+  ])('refuses a modifier: %s', (_name, modifier) => {
+    expect(modifierSchema.safeParse(modifier).success).toBe(false);
+  });
+
+  it.each([
+    ['a huge number', 1e9],
+    ['a string', '1+1'],
+    ['code in a string', 'process.exit(1)'],
+    ['an unknown identifier', { luck: 3 }],
+    ['an empty object', {}],
+    ['a class factor past its limit', { class: 'monk', times: 1e9 }],
+  ])('refuses a hostile formula: %s', (_name, formula) => {
+    expect(formulaSchema.safeParse(formula).success).toBe(false);
+  });
+
+  it('caps effects per feature, modifiers per effect and per active effect', () => {
+    const mod = { kind: 'bonus', target: 'ac', amount: 1 };
+    const effect = (n: number) => ({ name: 'E', source: { kind: 'manual', name: 'E' }, modifiers: Array.from({ length: n }, () => mod) });
+    expect(effectSchema.safeParse(effect(20)).success).toBe(true);
+    expect(effectSchema.safeParse(effect(21)).success).toBe(false);
+    const entry = (n: number) => ({ name: 'F', effects: Array.from({ length: n }, () => effect(1)) });
+    expect(fifthEditionFeatureEntrySchema.safeParse(entry(10)).success).toBe(true);
+    expect(fifthEditionFeatureEntrySchema.safeParse(entry(11)).success).toBe(false);
+    const active = (n: number) => ({ ...blank, activeEffects: [{ id: 'a', name: 'A', modifiers: Array.from({ length: n }, () => mod) }] });
+    expect(fifthEditionCharacterDataSchema.safeParse(active(20)).success).toBe(true);
+    expect(fifthEditionCharacterDataSchema.safeParse(active(21)).success).toBe(false);
+  });
+
+  it('refuses an effect past its size', () => {
+    const modifiers = Array.from({ length: 20 }, () => ({ kind: 'conditionImmunity', conditions: Array.from({ length: 15 }, () => 'x'.repeat(30)) }));
+    expect(effectSchema.safeParse({ name: 'Big', source: { kind: 'manual', name: 'Big' }, modifiers }).success).toBe(false);
+  });
+
+  it('keeps a feature entry\'s effects, origin and block modes', () => {
+    const entry = {
+      name: 'Unarmored Defense', description: '',
+      effects: SRD_FEATURES['class:monk:unarmored defense'].effects,
+      origin: { kind: 'class', owner: 'Monk', level: 1 },
+      blocksMode: { effects: 'manual' },
+    };
+    expect(fifthEditionFeatureEntrySchema.parse(entry)).toEqual(entry);
+    expect(fifthEditionFeatureEntrySchema.safeParse({ ...entry, blocksMode: { effects: 'typed' } }).success).toBe(false);
+    expect(fifthEditionFeatureEntrySchema.safeParse({ ...entry, origin: { kind: 'deity', owner: 'X' } }).success).toBe(false);
+  });
+
+  it("keeps an active effect's modifiers and an item's effectsOff", () => {
+    const sheet = {
+      ...blank,
+      activeEffects: [{ id: 'a', name: 'Bless', modifiers: [{ kind: 'bonus', target: 'save.all', dice: { count: 1, sides: 4 } }] }],
+      inventory: [{ name: 'Ring of Protection', effectsOff: true }],
+    };
+    const parsed = fifthEditionCharacterDataSchema.parse(sheet) as typeof sheet;
+    expect(parsed.activeEffects).toEqual(sheet.activeEffects);
+    expect(parsed.inventory[0]).toMatchObject({ effectsOff: true });
+    expect(fifthEditionCharacterDataSchema.safeParse({ ...blank, activeEffects: [{ id: 'a', name: 'X', modifiers: [{ kind: 'bonus', target: 'nope', amount: 1 }] }] }).success).toBe(false);
+  });
+});

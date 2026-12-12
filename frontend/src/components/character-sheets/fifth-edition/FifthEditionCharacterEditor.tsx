@@ -48,7 +48,7 @@ import {
   exhaustionLevel,
   exhaustionEffects,
   fifthEditionCustomSkillBonus,
-  fifthEditionSkillBonus,
+  fifthEditionSkillBreakdown,
   fifthEditionBackfilledSkillOtherBonus,
   fifthEditionBackfilledSaveOtherBonus,
   proficiencyBonusForLevel,
@@ -298,7 +298,8 @@ function numbersBroughtWithinRange(sheet: FifthEditionFormData): string[] {
     'passive Perception other bonus',
     sheet.passivePerceptionBonus ??
       (typeof sheet.passivePerception === 'number'
-        ? sheet.passivePerception - passiveScore(fifthEditionSkillBonus(sheet, 'perception'))
+        // Without effects ([]): the stored total never held them, and they are counted on top.
+        ? sheet.passivePerception - passiveScore(fifthEditionSkillBreakdown(sheet, 'perception', []).total)
         : null)
   );
   if (sheet.spellcasting) {

@@ -1,0 +1,136 @@
+// Added for Mistwarden on 2026-12-12.
+/**
+ * One effect model for 5E: what a feature, spell or item does to the numbers
+ * and rolls of the creature that has it.
+ *
+ * ---------------------------------------------------------------------------
+ * DUPLICATED DIRECTORY — every file in utils/rules/effects/ exists in
+ *   backend/src/utils/rules/effects/
+ *   frontend/src/utils/rules/effects/
+ * byte for byte. backend/src/utils/rules/__tests__/effectsParity.test.ts
+ * compares the two directories and fails on any difference.
+ * ---------------------------------------------------------------------------
+ *
+ * Definitions and instances share one shape, `Effect`:
+ * - A definition says what a thing does: an SRD mapping in srdFeatures.ts, or
+ *   a copy on a sheet's feature entry (`FeatureEntry.effects`).
+ * - An instance says what is on a creature now: the sheet's `activeEffects`
+ *   (hand-managed, read through an adapter in evaluate.ts). A table store with
+ *   a round clock comes later.
+ * A character's own passive features are never stored as instances: they are
+ * evaluated from the sheet every time, so a corrected mapping applies at once.
+ *
+ * Only the kinds `bonus`, `set` and `roll` are evaluated so far (evaluate.ts);
+ * the others are declared so stored data needs no migration when they are.
+ */
+
+import type { AbilityKey, DamageRider, FeatureRecharge, LevelFormula, RerollRule } from '../fifthEdition';
+
+export type { AbilityKey };
+
+export const DAMAGE_TYPES = ['acid', 'bludgeoning', 'cold', 'fire', 'force', 'lightning', 'necrotic', 'piercing', 'poison', 'psychic', 'radiant', 'slashing', 'thunder'] as const;
+export type DamageType = (typeof DAMAGE_TYPES)[number];
+
+/**
+ * A number on a sheet: typed, a class-level formula, an ability modifier, the
+ * proficiency bonus, the total level, or a sum of up to four of these.
+ * Divine Sense: { sum: [1, { ability: 'cha' }] }.
+ */
+export type Formula =
+  | number
+  | LevelFormula
+  | { ability: AbilityKey; min?: number }
+  | { proficiency: true; times?: number }
+  | { totalLevel: true; times?: number; divideUp?: number }
+  | { sum: Formula[] };
+export const DICE_SIDES = [4, 6, 8, 10, 12, 20] as const;
+export type DiceFormula = { count: Formula; sides: (typeof DICE_SIDES)[number] };
+
+export const SPEED_KINDS = ['walk', 'fly', 'swim', 'climb', 'burrow'] as const;
+/** What a numeric modifier lands on. One string union, so a breakdown is a filter over targets. */
+export type StatTarget =
+  | 'ac' | 'initiative' | 'hpMax' | 'hpMaxPerLevel' | 'spellDC' | 'spellAttack' | 'carry' | 'attunementMax'
+  | `speed.${(typeof SPEED_KINDS)[number]}`
+  | `ability.${AbilityKey}` | `save.${AbilityKey | 'all'}` | `check.${AbilityKey | 'all'}`
+  | `skill.${string}` | 'passive.perception'
+  | `attack.${'melee' | 'ranged' | 'spell' | 'all'}` | `damage.${'melee' | 'ranged' | 'spell' | 'all'}`;
+
+export const ROLL_SELECTOR_KINDS = ['attack', 'save', 'check', 'attackAgainst', 'death'] as const;
+export type RollSelector = { kind: (typeof ROLL_SELECTOR_KINDS)[number]; ability?: AbilityKey; skill?: string };
+
+/** Sheet state the evaluator reads off the sheet itself (worn armor, shield). */
+export const SHEET_TAGS = ['noBodyArmor', 'noHeavyArmor', 'noShield'] as const;
+export type SheetTag = (typeof SHEET_TAGS)[number];
+/** Roll context the evaluator cannot always know; an unknown one makes a roll reason `conditional`. */
+export const CONTEXT_TAGS = ['vsMagic', 'vsPoison', 'vsFrightened', 'vsCharmed', 'inDimLight', 'targetWithin5ft', 'allyNearTarget'] as const;
+export type ContextTag = (typeof CONTEXT_TAGS)[number];
+/** All listed tags must hold. Unarmored Defense (Monk) = ['noBodyArmor', 'noShield']; Fast Movement = ['noHeavyArmor']. */
+export type When = Array<SheetTag | ContextTag>;
+
+export const PROFICIENCY_WHATS = ['skill', 'save', 'tool', 'weapon', 'armor', 'language'] as const;
+export const SENSES = ['darkvision', 'blindsight', 'truesight', 'tremorsense'] as const;
+
+export type Modifier =
+  | { kind: 'bonus'; target: StatTarget; amount?: Formula; dice?: DiceFormula; when?: When }
+  /** A base of its own (Mage Armor: AC 13 + Dexterity without body armor); `ifHigher` only where it beats the usual one. */
+  | { kind: 'set'; target: StatTarget; value: Formula; plusAbility?: AbilityKey; ifHigher?: true; when?: When }
+  | { kind: 'roll'; on: RollSelector; mode: 'adv' | 'dis' | 'fail' | 'success'; when?: When }
+  | { kind: 'minRoll'; on: RollSelector; value: number }
+  | { kind: 'resist'; damage: DamageType[]; level: 'resistance' | 'immunity' | 'vulnerability'; nonmagical?: true }
+  | { kind: 'conditionImmunity'; conditions: string[] }
+  | { kind: 'proficiency'; what: (typeof PROFICIENCY_WHATS)[number]; key: string; level: 'half' | 'proficient' | 'expertise' }
+  | { kind: 'sense'; sense: (typeof SENSES)[number]; feet: number }
+  | { kind: 'spell'; spell: string; noSlot: true; uses?: { max: Formula; recharge: FeatureRecharge }; ability?: AbilityKey }
+  | { kind: 'rider'; rider: DamageRider }
+  | { kind: 'reroll'; rule: RerollRule };
+export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'proficiency', 'sense', 'spell', 'rider', 'reroll'];
+
+export type HookAction =
+  | { heal: Formula | DiceFormula }
+  | { damage: DiceFormula; type: DamageType }
+  | { save: { ability: AbilityKey; dc: Formula | 'sourceSpellDC' }; onSuccess: 'end' | 'none' }
+  | { prompt: string };
+export interface TurnHook { at: 'turnStart' | 'turnEnd'; of: 'target' | 'source'; action: HookAction }
+
+/** Declared now so stored data needs no migration later; not evaluated yet. */
+export interface Trigger { on: 'hit' | 'damaged' | 'zeroHp' | 'castSpell' | 'enterArea' | 'startTurnInArea'; reaction?: boolean; action: HookAction | { modifiers: Modifier[] } }
+
+export const EFFECT_SOURCE_KINDS = ['feature', 'spell', 'item', 'condition', 'manual'] as const;
+export interface EffectSource { kind: (typeof EFFECT_SOURCE_KINDS)[number]; name: string; id?: string }
+export const EFFECT_UNTIL = ['short', 'long', 'dawn', 'manual', 'concentration'] as const;
+export type EffectDuration = { rounds: number } | { until: (typeof EFFECT_UNTIL)[number] };
+
+/** The one shape. Definitions omit an id and a target; instances will carry them. */
+export interface Effect {
+  name: string;
+  source: EffectSource;
+  modifiers: Modifier[];
+  duration?: EffectDuration;
+  concentration?: boolean;
+  hooks?: TurnHook[];
+  trigger?: Trigger;
+  /** Kept but not evaluated: the owner's per-source switch. */
+  off?: true;
+}
+
+export const EFFECTS_PER_SOURCE_MAX = 10;
+export const MODIFIERS_PER_EFFECT_MAX = 20;
+
+const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
+
+/**
+ * Effects as stored on a sheet, or undefined for none: each a named object
+ * with a known source kind and a list of modifiers of known kinds. The server
+ * checks the rest on save (validators/effects.ts), and the evaluator reads
+ * every value defensively, so a hand-edited file shows nothing rather than
+ * throwing. A copy, so a caller's edit never reaches the stored sheet.
+ */
+export function readEffects(raw: unknown): Effect[] | undefined {
+  if (!Array.isArray(raw) || raw.length === 0) return undefined;
+  const effects = raw.slice(0, EFFECTS_PER_SOURCE_MAX).filter((e): e is Effect =>
+    isRecord(e) && typeof e.name === 'string' && e.name.trim() !== '' && isRecord(e.source)
+    && (EFFECT_SOURCE_KINDS as readonly unknown[]).includes(e.source.kind) && typeof e.source.name === 'string'
+    && Array.isArray(e.modifiers) && e.modifiers.length <= MODIFIERS_PER_EFFECT_MAX
+    && e.modifiers.every((m) => isRecord(m) && (MODIFIER_KINDS as readonly unknown[]).includes(m.kind)));
+  return effects.length ? (JSON.parse(JSON.stringify(effects)) as Effect[]) : undefined;
+}

@@ -1,0 +1,98 @@
+// Added for Mistwarden on 2026-12-12. Duplicated directory: see model.ts.
+/**
+ * The one SRD mapping table: what an SRD feature, trait or item does, as
+ * data. It replaces two name-keyed tables, the uses a known feature starts
+ * with (featureUses.ts) and the building blocks offered for a feature
+ * (`srdFeatureBlocks`), which now read from here.
+ *
+ * Key: `${kind}:${owner}:${name}`, lower case. The owner is the class,
+ * subclass, species or background it comes from; `*` where the name is the
+ * same feature under several owners ("Channel Divinity"). The name alone is
+ * ambiguous in general ("Divine Strike" under eight domains), so lookups by
+ * name only answer for a name that one key holds.
+ *
+ * SRD 5.1 names only: this is a public repository. A book's mappings belong
+ * to an instance's database, never here.
+ *
+ * When a mapping applies to a sheet (evaluate.ts):
+ * - a class feature with a named class: while the sheet has that class, from
+ *   `level` where given (the class line or class levels, as the Armor Class
+ *   and speed always read them), whether or not the feature is listed;
+ * - anything else: while the sheet lists a feature (or, for an item, holds an
+ *   equipped row, attuned where it asks) of that name.
+ */
+
+import type { FeatureBlocks, FeatureRecharge, StatMode } from '../fifthEdition';
+import type { Effect, Formula } from './model';
+import { SRD_CLASS_FEATURES } from './srdFeatures.class';
+
+export const FEATURE_KINDS = ['class', 'subclass', 'species', 'background', 'feat', 'item'] as const;
+export type FeatureKind = (typeof FEATURE_KINDS)[number];
+
+/** Where a sheet's feature came from: "Cleric" level 2, "Life Domain", "Hill Dwarf". */
+export interface FeatureOrigin { kind: FeatureKind; owner: string; level?: number }
+
+/** The blocks of a feature entry that a mapping can fill, each computed (from the mapping) or manual (edited by hand). */
+export const FEATURE_BLOCK_KEYS = ['uses', 'pool', 'grant', 'reroll', 'rider', 'effects'] as const;
+export type FeatureBlockKey = (typeof FEATURE_BLOCK_KEYS)[number];
+export type BlocksMode = Partial<Record<FeatureBlockKey, StatMode>>;
+
+/**
+ * The uses a feature starts with. `column` reads the count from the class
+ * table the level-up reads instead (Rage: "Rages"), and only for that class;
+ * `distinct` keeps one tracker per full name ("Mystic Arcanum (7th level)").
+ */
+export interface MappingUses { max: Formula; recharge: FeatureRecharge; column?: string; distinct?: true }
+
+export interface FeatureMapping extends FeatureBlocks {
+  uses?: MappingUses;
+  effects?: Effect[];
+  /** For a class feature: the class level it comes at. Absent: whenever the sheet has the class. */
+  level?: number;
+}
+
+const SRD_OTHER_FEATURES: Record<string, FeatureMapping> = {
+  // Applies while equipped, and attuned where the row asks, as an item's own acBonus does.
+  'item:*:ring of protection': {
+    effects: [{ name: 'Ring of Protection', source: { kind: 'item', name: 'Ring of Protection' }, modifiers: [{ kind: 'bonus', target: 'ac', amount: 1 }, { kind: 'bonus', target: 'save.all', amount: 1 }] }],
+  },
+  'species:half-orc:relentless endurance': { uses: { max: 1, recharge: 'long' } },
+  'species:halfling:lucky': { reroll: { type: 'reroll', on: ['attack', 'check', 'save'], atMost: 1 } },
+};
+
+export const SRD_FEATURES: Readonly<Record<string, FeatureMapping>> = { ...SRD_CLASS_FEATURES, ...SRD_OTHER_FEATURES };
+
+/** A key's parts: `class:monk:ki` → kind class, owner monk, name ki. */
+export function mappingKeyParts(key: string): { kind: FeatureKind; owner: string; name: string } {
+  const [kind, owner, ...name] = key.split(':');
+  return { kind: kind as FeatureKind, owner, name: name.join(':') };
+}
+
+/** "Channel Divinity (2/rest)" → "channel divinity". */
+export const baseFeatureName = (name: string): string => name.replace(/\s*\([^)]*\)\s*$/, '').trim().toLowerCase();
+
+/** The SRD mapping for a name, as a base name ("Sneak Attack (2d6)" → "sneak attack"), where exactly one key holds that name. */
+export function srdMappingByName(name: string, kinds: readonly FeatureKind[] = FEATURE_KINDS): { key: string; mapping: FeatureMapping } | undefined {
+  const base = baseFeatureName(name);
+  const hits = Object.keys(SRD_FEATURES).filter((key) => {
+    const parts = mappingKeyParts(key);
+    return parts.name === base && kinds.includes(parts.kind);
+  });
+  return hits.length === 1 ? { key: hits[0], mapping: SRD_FEATURES[hits[0]] } : undefined;
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
+
+/** A feature's origin as stored, or undefined. */
+export function readFeatureOrigin(raw: unknown): FeatureOrigin | undefined {
+  if (!isRecord(raw) || !(FEATURE_KINDS as readonly unknown[]).includes(raw.kind) || typeof raw.owner !== 'string' || !raw.owner.trim()) return undefined;
+  const level = typeof raw.level === 'number' && Number.isInteger(raw.level) && raw.level >= 1 && raw.level <= 20 ? raw.level : undefined;
+  return { kind: raw.kind as FeatureKind, owner: raw.owner.trim(), ...(level !== undefined && { level }) };
+}
+
+/** A feature's block modes as stored, or undefined for none: only known blocks with a known mode. */
+export function readBlocksMode(raw: unknown): BlocksMode | undefined {
+  if (!isRecord(raw)) return undefined;
+  const modes = Object.fromEntries(FEATURE_BLOCK_KEYS.flatMap((key) => (raw[key] === 'computed' || raw[key] === 'manual' ? [[key, raw[key]]] : [])));
+  return Object.keys(modes).length ? (modes as BlocksMode) : undefined;
+}
