@@ -252,6 +252,7 @@ function extractFifthEditionRolls(data: FifthEditionCharacterData): CharacterRol
       supportsAdvantage: true,
       kind:              'check',
       ability:           custom.ability,
+      skill:             custom.name,
     });
   }
 

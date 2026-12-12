@@ -123,9 +123,8 @@ export function applyRollMode(
     extra: fromEffects,
   }, conditions.situation);
   const extra = { ruledMode: ruled.mode, reasons: ruled.reasons, autoFail: ruled.autoFail };
-  // The log line names what the rules did: "Sword Attack (Disadvantage: Poisoned)". A feature's reason that holds only in a context says so: "Advantage if the save is against magic: Gnome Cunning".
-  const why = ruled.reasons.filter((r) => !r.conditional && r.label !== 'Chosen');
-  const ifs = ruled.reasons.filter((r) => r.conditional && fromEffects.includes(r));
+  // The log line names what the rules did: "Sword Attack (Disadvantage: Poisoned)". A floor is no mode and a reason that waits on a context is not counted: both are in the roll's breakdown (rollNotes), not here.
+  const why = ruled.reasons.filter((r) => !r.conditional && r.label !== 'Chosen' && r.effect !== 'min' && r.effect !== 'minTotal');
   const labels = getModeLabels(gameSystem);
   const named = (rolledMode: RollMode, note: string) => (note ? `${purpose} (${note})` : inMode(expression, purpose, rolledMode, gameSystem).purpose);
   if (automation === 'suggest') {
@@ -136,13 +135,13 @@ export function applyRollMode(
       extra: conditions.situation.context?.length ? fromEffects : [],
     }, conditions.situation).mode : mode;
     const differs = ruled.mode !== taken || ruled.autoFail || ruled.modifier !== 0;
-    const note = differs && why.length ? `${labels[taken]}, the rules say ${ruleNote(ruled, why, labels, ifs)}` : '';
+    const note = differs && why.length ? `${labels[taken]}, the rules say ${ruleNote(ruled, why, labels)}` : '';
     return { ...inMode(expression, purpose, taken, gameSystem), ...(note && { purpose: named(taken, note) }), ...extra };
   }
   if (ruled.autoFail) return { ...autoFailRoll(purpose, ruled.reasons), ...extra };
   const penalised = ruled.modifier ? `${expression}${ruled.modifier}` : expression;
   const rolled = inMode(penalised, purpose, ruled.mode, gameSystem);
-  const note = why.length || ifs.length ? ruleNote(ruled, why, labels, ifs) : '';
+  const note = why.length ? ruleNote(ruled, why, labels) : '';
   return { ...rolled, ...(note && { purpose: named(ruled.mode, note) }), ...extra };
 }
 
@@ -155,13 +154,8 @@ export function autoFailRoll(purpose: string, reasons: readonly RollModeReason[]
   return { expression: '0', purpose: `${purpose} (Automatic failure: ${why})` };
 }
 
-/**
- * "Disadvantage: Poisoned", "Normal: Invisible, Poisoned cancel", "fails: Paralyzed", "Exhaustion 2 -4", and what features
- * give: "no advantage: Elusive", "a d20 counts as at least 10: Reliable Talent", "total counts as at least 18: Indomitable Might",
- * and, for a reason that holds in a context the sheet cannot know, "Advantage if the save is against magic: Gnome Cunning".
- * A floor is told, not applied: the dice are rolled as they are.
- */
-function ruleNote(ruled: { mode: RollMode; autoFail: boolean }, why: RollModeReason[], labels: Record<RollMode, string>, ifs: readonly RollModeReason[] = []): string {
+/** "Disadvantage: Poisoned", "Normal: Invisible, Poisoned cancel", "fails: Paralyzed", "no advantage: Elusive", "Exhaustion 2 -4". */
+function ruleNote(ruled: { mode: RollMode; autoFail: boolean }, why: RollModeReason[], labels: Record<RollMode, string>): string {
   const names = (effects: RollModeReason['effect'][]) => why.filter((r) => effects.includes(r.effect)).map((r) => r.label);
   const parts: string[] = [];
   if (ruled.autoFail) parts.push(`fails: ${names(['fail']).join(', ')}`);
@@ -169,16 +163,7 @@ function ruleNote(ruled: { mode: RollMode; autoFail: boolean }, why: RollModeRea
   const modes = names(['adv', 'dis']);
   if (modes.length) parts.push(ruled.mode === 'normal' ? `${labels.normal}: ${modes.join(', ')} cancel` : `${labels[ruled.mode]}: ${modes.join(', ')}`);
   if (names(['noAdv']).length) parts.push(`no advantage: ${names(['noAdv']).join(', ')}`);
-  for (const r of why) {
-    if (r.effect === 'modifier') parts.push(`${r.label} ${r.amount}`);
-    if (r.effect === 'min') parts.push(`a d20 counts as at least ${r.amount}: ${r.label}`);
-    if (r.effect === 'minTotal') parts.push(`total counts as at least ${r.amount}: ${r.label}`);
-  }
-  const outcome = (r: RollModeReason) => ({
-    adv: labels.advantage, dis: labels.disadvantage, fail: 'Automatic failure', success: 'Automatic success', noAdv: 'No advantage',
-    min: `A d20 counts as at least ${r.amount}`, minTotal: `The total counts as at least ${r.amount}`, modifier: `${r.amount}`,
-  })[r.effect];
-  for (const r of ifs) parts.push(`${outcome(r)} if ${r.conditional}: ${r.label}`);
+  for (const r of why) if (r.effect === 'modifier') parts.push(`${r.label} ${r.amount}`);
   return parts.join(', ');
 }
 

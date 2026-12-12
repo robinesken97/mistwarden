@@ -26,7 +26,7 @@ import {
   type RollModeReason,
 } from '../fifthEdition';
 import { abilityKeyModifier, formulaTerms, formulaValue, isAbilityKey } from './formula';
-import { CONTEXT_TAGS, readEffects, type ContextTag, type Effect, type EffectSource, type Modifier, type RollSelector, type SheetTag, type StatTarget, type When } from './model';
+import { readEffects, type ContextTag, type Effect, type EffectSource, type Modifier, type RollSelector, type SheetTag, type StatTarget, type When } from './model';
 import { SRD_FEATURES, baseFeatureName, mappingKeyParts, readBlocksMode, srdMappingByName } from './srdFeatures';
 
 /** One modifier with the effect and source it comes from. */
@@ -177,20 +177,6 @@ export const CONTEXT_WORDS: Record<ContextTag, string> = {
   withProficiency: 'the check includes your proficiency bonus',
 };
 
-/** The same tags as the short labels of the roll menu's one-taps: "Against magic". */
-export const CONTEXT_LABELS: Record<ContextTag, string> = {
-  vsMagic: 'Against magic',
-  vsPoison: 'Against poison',
-  vsFrightened: 'Against being frightened',
-  vsCharmed: 'Against being charmed',
-  vsSeenEffect: 'Against an effect you see',
-  inDimLight: 'In dim light',
-  targetWithin5ft: 'Target within 5 ft',
-  allyNearTarget: 'Ally near the target',
-  movedHalfSpeed: 'Moved half speed or less',
-  withProficiency: 'With proficiency',
-};
-
 /** Whether a modifier's selector names this roll: the same kind, and its ability and skill where it names them. */
 const matches = (sel: RollSelector, on: RollSelector): boolean => on.kind === sel.kind && (!on.ability || on.ability === sel.ability) && (!on.skill || on.skill === sel.skill);
 
@@ -223,10 +209,17 @@ export function rollReasons(sel: RollSelector, mods: readonly SourcedModifier[],
   });
 }
 
-/** What the sheet itself tells holds for a roll: no body armor, no shield; a skill it is proficient in includes the proficiency bonus, a plain check or a save does not. */
+/**
+ * What the sheet itself tells holds for a roll: no body armor, no shield; whether
+ * a check includes the proficiency bonus (a skill or a custom skill it is proficient
+ * in, but not a plain ability check, a save or initiative). A check that names neither
+ * an ability nor a skill may be a tool's, so that stays open.
+ */
 function sheetRollContext(data: unknown, sel: RollSelector): Partial<Record<SheetTag | ContextTag, boolean>> {
-  const entry = rec(rec(rec(data).skills)[sel.skill ?? '']);
-  return { ...sheetTags(data), withProficiency: sel.kind === 'check' && sel.skill !== undefined && (entry.proficient === true || entry.expertise === true) };
+  const held = (e: Record<string, unknown>) => e.proficient === true || e.expertise === true;
+  const custom = list(rec(data).customSkills).map(rec).find((c) => typeof c.name === 'string' && c.name.toLowerCase() === sel.skill?.toLowerCase());
+  const withProficiency = sel.kind !== 'check' ? false : !sel.skill ? (sel.ability ? false : undefined) : held(custom ?? rec(rec(rec(data).skills)[sel.skill]));
+  return { ...sheetTags(data), withProficiency };
 }
 
 /**
@@ -237,11 +230,17 @@ export function sheetRollReasons(data: unknown, sel: RollSelector, mods: readonl
   return rollReasons(sel, mods, { ...sheetRollContext(data, sel), ...ctx }, data);
 }
 
-/** The context tags the roll modifiers leave open for this roll, which neither the sheet nor `ctx` tells: what the roll menu offers to tell. */
-export function openContextTags(data: unknown, sel: RollSelector, mods: readonly SourcedModifier[], ctx: Partial<Record<SheetTag | ContextTag, boolean>> = {}): ContextTag[] {
-  const known = { ...sheetRollContext(data, sel), ...ctx };
-  const tags = mods.flatMap(({ modifier: m }) => (m.kind === 'roll' || m.kind === 'minRoll') && matches(sel, m.on) ? (m.when ?? []) : []);
-  return [...new Set(tags)].filter((tag): tag is ContextTag => (CONTEXT_TAGS as readonly string[]).includes(tag) && known[tag] === undefined);
+/**
+ * What a roll's features say that the dice do not take: the reasons that wait on a context ("Advantage if the save
+ * is against magic: Gnome Cunning"), a floor ("a d20 counts as at least 10: Reliable Talent") and no advantage. They
+ * are shown with the roll's breakdown, before it is made, and never counted.
+ */
+export function rollNotes(data: unknown, sel: RollSelector, mods: readonly SourcedModifier[]): string[] {
+  return sheetRollReasons(data, sel, mods).flatMap((r) => {
+    const outcome = { adv: 'Advantage', dis: 'Disadvantage', fail: 'Automatic failure', success: 'Automatic success', noAdv: 'No advantage', min: `A d20 counts as at least ${r.amount}`, minTotal: `The total counts as at least ${r.amount}`, modifier: '' }[r.effect];
+    if (r.conditional) return [`${outcome} if ${r.conditional}: ${r.label}`];
+    return r.effect === 'min' || r.effect === 'minTotal' || r.effect === 'noAdv' ? [`${outcome}: ${r.label}`] : [];
+  });
 }
 
 // ---------------------------------------------------------------------------

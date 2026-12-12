@@ -16,14 +16,14 @@ export const SRD_SUBCLASS_FEATURES: Record<string, FeatureMapping> = {
       modifiers: [{ kind: 'proficiency', what: 'skill', key: 'str', level: 'halfUp' }, { kind: 'proficiency', what: 'skill', key: 'dex', level: 'halfUp' }, { kind: 'proficiency', what: 'skill', key: 'con', level: 'halfUp' }],
     }],
   },
-  // Draconic Resilience (Draconic Bloodline, Sorcerer): +1 hit point maximum per sorcerer level (added as each level is taken), and 13 + Dexterity as the Armor Class without armor.
+  // Draconic Resilience (Draconic Bloodline, Sorcerer): +1 hit point maximum per sorcerer level (added as each level is taken), and 13 + Dexterity as the Armor Class "when you aren't wearing armor" (a shield adds as it does to any base).
   'subclass:draconic bloodline:draconic resilience': {
     effects: [{
       name: 'Draconic Resilience',
       source: { kind: 'feature', name: 'Draconic Resilience' },
       modifiers: [
         { kind: 'bonus', target: 'hpMaxPerLevel', amount: { class: 'sorcerer', steps: [{ level: 1, value: 1 }] } },
-        { kind: 'set', target: 'ac', value: 13, plusAbility: 'dex', ifHigher: true, when: ['noBodyArmor', 'noShield'] },
+        { kind: 'set', target: 'ac', value: 13, plusAbility: 'dex', ifHigher: true, when: ['noBodyArmor'] },
       ],
     }],
   },

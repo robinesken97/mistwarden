@@ -2016,8 +2016,8 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
             fallback={0}
           />
           <p className="mt-1 text-xs text-ink-muted">
-            A feat that adds to initiative, Jack of All Trades, Remarkable Athlete,
-            and anything else beyond your Dexterity modifier.
+            A feat that adds to initiative and anything else beyond your Dexterity modifier.
+            Jack of All Trades and Remarkable Athlete are worked out from your features: do not type them here.
           </p>
         </div>
         <div className="sm:col-span-2 sm:pt-7">

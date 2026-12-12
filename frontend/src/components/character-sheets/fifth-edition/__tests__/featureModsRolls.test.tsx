@@ -38,9 +38,11 @@ describe('the rolls', () => {
     expect(onRoll).toHaveBeenCalledWith('2d20kh1+0', 'Initiative (Advantage: Feral Instinct)');
   });
 
-  it('a save a feature helps in a context the sheet cannot know rolls as it is and notes the "if"', () => {
+  it('a save a feature helps in a context the sheet cannot know rolls as it is, and its breakdown says the "if"', () => {
     const onRoll = view({ featuresAndTraits: [{ name: 'Brave', description: '' }] });
-    fireEvent.click(screen.getByRole('button', { name: /^Wisdom Save/ }));
-    expect(onRoll).toHaveBeenCalledWith('1d20+0', 'Wisdom Save (Advantage if the save is against being frightened: Brave)');
+    const save = screen.getByRole('button', { name: /^Wisdom Save/ });
+    expect(save.getAttribute('data-roll-breakdown')).toContain('Advantage if the save is against being frightened: Brave');
+    fireEvent.click(save);
+    expect(onRoll).toHaveBeenCalledWith('1d20+0', 'Wisdom Save');
   });
 });

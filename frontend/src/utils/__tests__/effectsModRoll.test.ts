@@ -7,8 +7,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
-import { abilityScoreBonus, checkTerms, hpMaxPerLevelBonus, openContextTags, rollReasons, sheetModifiers, sheetRollReasons, type RollSelector } from '../rules/effects';
-import { fifthEditionArmorClassBreakdown, fifthEditionSaveBreakdown, fifthEditionSkillBreakdown, rollModeFor } from '../rules/fifthEdition';
+import { abilityScoreBonus, checkTerms, hpMaxPerLevelBonus, rollNotes, rollReasons, sheetModifiers, sheetRollReasons, type RollSelector } from '../rules/effects';
+import { fifthEditionArmorClassBreakdown, fifthEditionCustomSkillBonus, fifthEditionSaveBreakdown, fifthEditionSkillBreakdown, rollModeFor } from '../rules/fifthEdition';
 import { fifthEditionInitiativeBreakdown, fifthEditionInitiativeModifier, INITIATIVE_ROLL, resolveCharacterInitiative } from '../rules/initiative';
 import { applyRollMode } from '../rollModes';
 import { levelUp, type ClassProgression, type LibraryClass } from '../levelUp';
@@ -87,9 +87,9 @@ describe('Draconic Resilience', () => {
   it('is 13 + Dexterity without armor, where that beats 10 + Dexterity', () => {
     expect(fifthEditionArmorClassBreakdown(sorcerer()).terms).toEqual([{ label: 'Draconic Resilience', amount: 13 }, { label: 'Dexterity', amount: 2 }]);
   });
-  it('is not used in armor or with a shield', () => {
+  it('is not used in armor, and a shield adds to it as to any base', () => {
     expect(labelled(fifthEditionArmorClassBreakdown(sorcerer({ inventory: [armor('medium', 'Scale mail')] })), 'Draconic Resilience')).toBeUndefined();
-    expect(labelled(fifthEditionArmorClassBreakdown(sorcerer({ inventory: [armor('shield', 'Shield')] })), 'Draconic Resilience')).toBeUndefined();
+    expect(fifthEditionArmorClassBreakdown(sorcerer({ inventory: [armor('shield', 'Shield')] })).total).toBe(13 + 2 + 2);
   });
   it('adds one hit point per sorcerer level taken, and for no other class', () => {
     const data = sorcerer();
@@ -157,7 +157,6 @@ describe('roll reasons from features', () => {
     const told = sheetRollReasons(barbarian, sel({ kind: 'save', ability: 'dex' }), sheetModifiers(barbarian), { vsSeenEffect: true });
     expect(rollModeFor({ kind: 'save', ability: 'dexterity', extra: told }).mode).toBe('advantage');
     expect(reasons(barbarian, sel({ kind: 'save', ability: 'str' }))).toEqual([]);
-    expect(openContextTags(barbarian, sel({ kind: 'save', ability: 'dex' }), sheetModifiers(barbarian))).toEqual(['vsSeenEffect']);
   });
 
   it('Feral Instinct: advantage on initiative only, in the roll the server makes too', () => {
@@ -222,6 +221,32 @@ describe('roll reasons from features', () => {
   });
 });
 
+describe('custom skills (tools)', () => {
+  it('take half the proficiency bonus without proficiency, and tell Reliable Talent a proficient one includes it', () => {
+    const data = base({ customSkills: [{ name: "Thieves' Tools", ability: 'dexterity', proficient: true }, { name: 'Dice Set', ability: 'wisdom', proficient: false }] });
+    expect(fifthEditionCustomSkillBonus(data, { name: 'Dice Set', ability: 'wisdom' })).toBe(1 + 1);
+    expect(fifthEditionCustomSkillBonus(data, { name: "Thieves' Tools", ability: 'dexterity', proficient: true })).toBe(2 + 3);
+    const rogue = { ...data, class: 'Rogue', classes: [{ name: 'Rogue', level: 11 }], level: 11 };
+    expect(sheetRollReasons(rogue, { kind: 'check', ability: 'dex', skill: "Thieves' Tools" }, sheetModifiers(rogue))).toEqual([{ label: 'Reliable Talent', effect: 'min', amount: 10 }]);
+    expect(sheetRollReasons(rogue, { kind: 'check', ability: 'wis', skill: 'Dice Set' }, sheetModifiers(rogue))).toEqual([]);
+  });
+
+  it('leave "includes the proficiency bonus" open for a check that names neither ability nor skill', () => {
+    const rogue = base({ class: 'Rogue', classes: [{ name: 'Rogue', level: 11 }], level: 11 });
+    expect(sheetRollReasons(rogue, { kind: 'check' }, sheetModifiers(rogue))).toEqual([{ label: 'Reliable Talent', effect: 'min', amount: 10, conditional: 'the check includes your proficiency bonus' }]);
+  });
+});
+
+describe('the notes a roll shows with its breakdown', () => {
+  it('says what waits on a context, a floor and no advantage, never counting them', () => {
+    const rogue = base({ class: 'Rogue', classes: [{ name: 'Rogue', level: 18 }], level: 18, featuresAndTraits: [{ name: 'Brave' }] });
+    expect(rollNotes(rogue, { kind: 'save', ability: 'wis' }, sheetModifiers(rogue))).toEqual(['Advantage if the save is against being frightened: Brave']);
+    expect(rollNotes(rogue, { kind: 'check', ability: 'dex', skill: 'acrobatics' }, sheetModifiers(rogue))).toEqual(['A d20 counts as at least 10: Reliable Talent']);
+    expect(rollNotes(rogue, { kind: 'attackAgainst' }, sheetModifiers(rogue))).toEqual(['No advantage: Elusive']);
+    expect(rollNotes(rogue, { kind: 'check', ability: 'str' }, sheetModifiers(rogue))).toEqual([]);
+  });
+});
+
 describe('applyRollMode with features', () => {
   const barbarian = base({ class: 'Barbarian', classes: [{ name: 'Barbarian', level: 7 }], level: 7 });
   const gnome = base({ featuresAndTraits: [{ name: 'Gnome Cunning' }] });
@@ -233,10 +258,9 @@ describe('applyRollMode with features', () => {
     expect(rolled.purpose).toBe('Initiative (Advantage: Feral Instinct)');
   });
 
-  it('notes the context a feature waits on in the log line, without rolling in its mode', () => {
+  it('rolls as it was where a feature waits on a context, keeping its reason for the sheet to show', () => {
     const rolled = applyRollMode('1d20+1', 'Wisdom Saving Throw', 'normal', 'FIFTH_EDITION', conditions(gnome));
-    expect(rolled.expression).toBe('1d20+1');
-    expect(rolled.purpose).toBe('Wisdom Saving Throw (Advantage if the save is against magic: Gnome Cunning)');
+    expect(rolled).toMatchObject({ expression: '1d20+1', purpose: 'Wisdom Saving Throw', reasons: [{ label: 'Gnome Cunning', effect: 'adv', conditional: 'the save is against magic' }] });
   });
 
   it('rolls in the mode once the table says the context holds', () => {
@@ -245,11 +269,10 @@ describe('applyRollMode with features', () => {
     expect(rolled.purpose).toBe('Wisdom Saving Throw (Advantage: Gnome Cunning)');
   });
 
-  it('names a floor in the log line and rolls the dice as they are', () => {
+  it('rolls the dice as they are under a floor: it is told with the breakdown, not applied', () => {
     const rogue = base({ class: 'Rogue', classes: [{ name: 'Rogue', level: 11 }], level: 11 });
     const rolled = applyRollMode('1d20+6', 'Acrobatics Check', 'normal', 'FIFTH_EDITION', conditions(rogue, { kind: 'check', ability: 'dexterity', skill: 'acrobatics' }));
-    expect(rolled.expression).toBe('1d20+6');
-    expect(rolled.purpose).toBe('Acrobatics Check (a d20 counts as at least 10: Reliable Talent)');
+    expect(rolled).toMatchObject({ expression: '1d20+6', purpose: 'Acrobatics Check' });
   });
 
   it('counts nothing where the campaign keeps conditions on rolls manual', () => {

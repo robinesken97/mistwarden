@@ -58,7 +58,7 @@ import { collectSheetFeatures } from '../../../utils/featureEntries';
 import { readProficiencyGroups } from '../../../utils/proficiencies';
 import { nextLevelXp } from '@/utils/sheetMechanics';
 import { useEffectsOfCharacter } from '@/stores/gameStore';
-import { checkTerms, collectModifiers } from '@/utils/rules/effects';
+import { checkTerms, collectModifiers, rollNotes, type RollSelector } from '@/utils/rules/effects';
 import type { Advancement } from '@/types/librarySources';
 import { SheetTabs, sheetTabPanel, type SheetTab } from '../SheetTabs';
 import { rollTarget, sheetRoll, useSheetRolls, type RollTest, type SheetRollHandler } from '../useSheetRolls';
@@ -235,11 +235,14 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     conditions: rollConditions, exhaustion: data.exhaustionLevel, automation: rollRules?.automation, rules: rollRules?.rules, sheet: data, effects: tableMods,
   }, foretold?.use ? { values: foretoldRolls(data), use: foretold.use } : undefined);
   const rollAttack = (expression: string, purpose: string) => rollTest(expression, purpose, ATTACK);
-  // A skill's check names its skill and ability, for what features give it (Reliable Talent, Supreme Sneak).
+  // A skill's check names its skill and ability, for what features give it (Reliable Talent, Supreme Sneak); a custom skill (a tool) its name.
   const rollCheck = (expression: string, purpose: string) => {
     const skill = FIFTH_EDITION_SKILLS.find((s) => `${s.label} Check` === purpose);
-    return rollTest(expression, purpose, skill ? { kind: 'check', ability: FIFTH_EDITION_ABILITY_NAMES[ABILITY_KEYS.indexOf(skill.ability)], skill: skill.key } : CHECK);
+    const custom = skill ? undefined : readCustomSkills(data).find((c) => `${c.name} Check` === purpose);
+    return rollTest(expression, purpose, skill ? { kind: 'check', ability: FIFTH_EDITION_ABILITY_NAMES[ABILITY_KEYS.indexOf(skill.ability)], skill: skill.key } : custom ? { kind: 'check', ability: custom.ability, skill: custom.name } : CHECK);
   };
+  /** A roll's breakdown with what its features say that the dice do not take: a floor, a reason that waits on a context (rollNotes). */
+  const withNotes = (text: string, on: RollSelector) => [text, ...rollNotes(data, on, tableMods)].filter(Boolean).join('. ');
 
   // A hit die is spent once its roll is made: a roll refused (too many rolls,
   // no connection) used to take the die anyway.
@@ -449,7 +452,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
               return (
                 <button key={t.key} type="button" className={cn(cls, ROLLABLE)}
                   onClick={() => { const inMode = applyRollMode(expr, 'Initiative', mode, character.gameSystem, test); void handleRoll(inMode.expression, inMode.purpose); }}
-                  {...rollTarget(expr, 'Initiative', character.gameSystem, breakdownText(bonus))}>
+                  {...rollTarget(expr, 'Initiative', character.gameSystem, withNotes(breakdownText(bonus), INITIATIVE_ROLL))}>
                   {t.node}
                 </button>
               );
@@ -587,7 +590,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
               <div key={key} className="flex min-w-0 flex-col gap-2.5">
                 {onRoll ? (
                   <button type="button" className={cn('flex flex-col items-center gap-0.5 rounded-lg py-1.5', ROLLABLE)}
-                    onClick={() => rollTest(check, `${fullName} Check`, { kind: 'check', ability: key })} {...rollTarget(check, `${fullName} Check`, character.gameSystem, checkWorked.terms.length > 1 ? breakdownText(checkWorked) : undefined)}>
+                    onClick={() => rollTest(check, `${fullName} Check`, { kind: 'check', ability: key })} {...rollTarget(check, `${fullName} Check`, character.gameSystem, withNotes(checkWorked.terms.length > 1 ? breakdownText(checkWorked) : '', { kind: 'check', ability: abilityKey }) || undefined)}>
                     {ability}
                   </button>
                 ) : (
@@ -596,7 +599,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
                 {worked && (onRoll ? (
                   // A button where it rolls, so Enter and Space roll it too.
                   <button type="button" aria-label={saveName} className={cn(pill, ROLLABLE)} onClick={() => rollTest(saveExpr, `${fullName} Save`, { kind: 'save', ability: key })}
-                    {...rollTarget(saveExpr, `${fullName} Save`, character.gameSystem, breakdownText(worked))}>
+                    {...rollTarget(saveExpr, `${fullName} Save`, character.gameSystem, withNotes(breakdownText(worked), { kind: 'save', ability: abilityKey }))}>
                     {saveContent}
                   </button>
                 ) : <div role="group" aria-label={saveName} className={pill}>{saveContent}</div>)}
@@ -624,7 +627,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
       ? Object.fromEntries(Object.entries(data.skills).map(([key, skill]) => {
         // Each total worked out as the dice roll it: from the scores, plus the skill's other bonus.
         const worked = fifthEditionSkillBreakdown(data, key, tableMods);
-        return [key, { ...skill, bonus: worked.total, breakdown: breakdownText(worked) }];
+        return [key, { ...skill, bonus: worked.total, breakdown: withNotes(breakdownText(worked), { kind: 'check', ability: FIFTH_EDITION_SKILLS.find((s) => s.key === key)?.ability, skill: key }) }];
       }))
       : null;
     // Derived here too: the bonus follows the character's ability scores and level rather than being stored and going stale.
@@ -632,7 +635,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
       name: custom.name,
       proficient: custom.proficient === true,
       expertise: custom.expertise === true,
-      bonus: fifthEditionCustomSkillBonus(data, custom),
+      bonus: fifthEditionCustomSkillBonus(data, custom, tableMods),
     }));
     const proficientSkills = [
       ...Object.keys(SKILL_NAMES).filter((key) => skills?.[key]?.proficient || skills?.[key]?.expertise).map((key) => `${SKILL_NAMES[key]} ${formatModifier(skills![key].bonus)}`),
