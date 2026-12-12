@@ -89,6 +89,8 @@ export interface SheetLive {
   /** A spell prepared or not, by its place in the list and its name (a save applied again after a conflict sets the same state). */
   setPrepared: (index: number, name: string, on: boolean) => void;
   drinkItem: (index: number, name: string) => void;
+  /** Uses one of an item up that is not drunk (a scroll): as drinkItem, said as "uses". Absent, drinkItem does it. */
+  useUpItem?: (index: number, name: string) => void;
   changeCoins: (coin: 'cp' | 'sp' | 'ep' | 'gp' | 'pp', delta: number) => void;
   toggleCondition: (condition: string) => void;
   changeExhaustion: (delta: number) => void;
