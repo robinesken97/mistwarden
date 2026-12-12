@@ -68,13 +68,13 @@
   .pip.on { background: var(--brand); }
 
   /* GM actions: TogglePill at its touch size, 44 px and 16 px text. */
-  .actions { display: flex; gap: 8px; border-top: 1px solid rgb(236 235 232 / 0.1); padding-top: 12px; }
+  .actions { display: flex; align-items: center; gap: 8px; border-top: 1px solid rgb(236 235 232 / 0.1); padding-top: 12px; }
   .pill { flex: 1 1 0; min-width: 0; height: 44px; border-radius: 999px; border: 1px solid var(--line-strong); background: none; color: var(--ink-muted); font: 500 1rem var(--sans); display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; padding: 0 14px; cursor: pointer; }
   .pill svg { width: 18px; height: 18px; flex: none; }
   .pill.on { border-color: var(--brand); background: rgb(169 155 224 / 0.15); color: var(--brand-ink); font-weight: 600; }
   .pill.ok { border-color: var(--success); background: rgb(34 139 68 / 0.15); color: var(--success-ink); font-weight: 600; }
   .step { flex: none; width: 44px; padding: 0; }
-  .count { flex: none; min-width: 2.5rem; text-align: center; font: 700 1.25rem/1 var(--heading); }
+  .count { flex: none; min-width: 2.5rem; text-align: center; font: 700 1rem/1 var(--sans); }
 
   @media (max-width: 639px) {
     body { padding: 16px 0 32px; }
@@ -101,9 +101,10 @@
     <div class="section" style="margin-top: 20px">
       <span class="label">Variant: Inspiration as points</span>
       <div class="actions" style="border: 0; padding-top: 10px; max-width: 26rem">
-        <button class="pill step" aria-label="Take one inspiration"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14"/></svg></button>
+        <!-- A minus has no height of its own: the invisible guide from y 4 to y 20 gives it the same glyph box as the plus. -->
+        <button class="pill step" aria-label="Take one inspiration"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12h16"/><path d="M12 4v16" stroke="none"/></svg></button>
         <span class="count num"><span class="cap">2</span></span>
-        <button class="pill step" aria-label="Give one inspiration"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg></button>
+        <button class="pill step" aria-label="Give one inspiration"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4v16M4 12h16"/></svg></button>
         <button class="pill"><span class="cap">Approve level</span></button>
       </div>
     </div>
@@ -112,9 +113,10 @@
 </main>
 
 <script>
-  const star = (filled) => `<svg viewBox="0 0 24 24" fill="${filled ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2"><path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/></svg>`
-  const up = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m17 11-5-5-5 5M17 18l-5-5-5 5"/></svg>`
-  const check = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg>`
+  // Every leading glyph is drawn from y 4 to y 20 of its 24-unit box, so the icons of neighbouring pills share top and bottom.
+  const star = (filled) => `<svg viewBox="0 0 24 24" fill="${filled ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2"><path d="M12.00 4.00 L14.61 9.31 L20.42 10.15 L16.21 14.27 L17.22 20.00 L12.00 17.31 L6.78 20.00 L7.79 14.27 L3.58 10.15 L9.39 9.31Z"/></svg>`
+  const up = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18.67 10.67 12 4 5.33 10.67M18.67 20 12 13.33 5.33 20"/></svg>`
+  const check = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12.5 9 20 21 4"/></svg>`
   const ord = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th']
   const party = [
     { name: 'Tamsin Reed', line: 'Level 5 Fighter · Jonas', hp: [36, 44, 5], ac: 18, pp: 13, hd: [3, 5, 'd10'], cond: ['Poisoned'], exh: 2, slots: [], insp: false, ok: false },
