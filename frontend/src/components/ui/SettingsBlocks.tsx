@@ -154,7 +154,7 @@ export function SettingsCard({ title, note, noteId, action, tone = 'default', bo
 }
 
 interface SettingsFieldProps {
-  label: string;
+  label: React.ReactNode;
   htmlFor: string;
   /** A grey line under the control. */
   hint?: React.ReactNode;

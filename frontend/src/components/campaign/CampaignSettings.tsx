@@ -576,11 +576,7 @@ export default function CampaignSettings({ onClose, onDeleted }: CampaignSetting
 
             {/* ════ INVITATIONS: who has been asked, and since when ════ */}
             {isGmViewer && (
-              <SettingsCard
-                title="Invitations"
-                body="list"
-                action={<Button type="button" variant="secondary" onClick={() => void loadInvitations()} className="h-11 px-4 text-sm"><span className={CAP}>Reload</span></Button>}
-              >
+              <SettingsCard title="Invitations" body="list">
                 {invitations.length === 0 ? (
                   <div className="py-2.5"><p className="flex h-11 items-center text-sm text-ink-muted">No open invitations</p></div>
                 ) : (
@@ -648,7 +644,7 @@ export default function CampaignSettings({ onClose, onDeleted }: CampaignSetting
                     </Button>
                   }
                 >
-                  <SettingsField label={`Type ${campaign.name} to confirm`} htmlFor="cs-delete-confirm">
+                  <SettingsField label={<>Type <b className="font-semibold text-ink">{campaign.name}</b> to confirm</>} htmlFor="cs-delete-confirm">
                     <Input
                       id="cs-delete-confirm"
                       type="text"
