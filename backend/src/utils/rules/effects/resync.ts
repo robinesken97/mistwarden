@@ -29,6 +29,7 @@
  */
 
 import { FIFTH_EDITION_ABILITY_NAMES, FIFTH_EDITION_SKILLS, fifthEditionSaveBreakdown, fifthEditionSkillBreakdown, sheetClassLevels, type Breakdown } from '../fifthEdition';
+import { fifthEditionInitiativeBreakdown } from '../initiative';
 import { collectSheetFeatures, readFeatureEntries, FEATURE_USES_MAX, type FeatureEntry } from '../../featureEntries';
 import { formulaValue } from './formula';
 import { FEATURE_BLOCK_KEYS, SRD_FEATURES, baseFeatureName, type BlocksMode, type FeatureBlockKey, type FeatureMapping, type FeatureOrigin } from './srdFeatures';
@@ -226,7 +227,7 @@ export interface ResyncChange { index: number; feature: string; key: FeatureBloc
  */
 export interface ResyncUnmapped { index: number; feature: string; reason: 'none' | 'ambiguous' | 'repeated'; candidates: FeatureOrigin[] }
 /** A save or skill where an effect term is counted beside a typed "Other" that may already hold it. */
-export interface OtherConflict { kind: 'save' | 'skill'; key: string; other: number; effects: string[] }
+export interface OtherConflict { kind: 'save' | 'skill' | 'initiative'; key: string; other: number; effects: string[] }
 export interface ResyncResult {
   /** The sheet as it would be: the same object where nothing changes. */
   sheet: unknown;
@@ -241,9 +242,10 @@ function afterOther(b: Breakdown): { other: number; effects: string[] } | null {
   return i >= 0 && b.terms[i].amount !== 0 && i < b.terms.length - 1 ? { other: b.terms[i].amount, effects: b.terms.slice(i + 1).map((t) => t.label) } : null;
 }
 
-/** Every save and skill where an effect term meets a non-zero "Other" on this sheet. */
+/** Every save and skill, and initiative, where an effect term meets a non-zero "Other" on this sheet. */
 export function otherConflicts(sheet: unknown): OtherConflict[] {
   const out: OtherConflict[] = [];
+
   for (const key of FIFTH_EDITION_ABILITY_NAMES) {
     const hit = afterOther(fifthEditionSaveBreakdown(sheet, key));
     if (hit) out.push({ kind: 'save', key, ...hit });
@@ -252,6 +254,8 @@ export function otherConflicts(sheet: unknown): OtherConflict[] {
     const hit = afterOther(fifthEditionSkillBreakdown(sheet, key));
     if (hit) out.push({ kind: 'skill', key, ...hit });
   }
+  const initiative = afterOther(fifthEditionInitiativeBreakdown(sheet));
+  if (initiative) out.push({ kind: 'initiative', key: 'initiative', ...initiative });
   return out;
 }
 

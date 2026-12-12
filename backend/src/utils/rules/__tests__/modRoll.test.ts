@@ -3,6 +3,7 @@
 import { resolveCharacterInitiative } from '../initiative';
 import { sheetModifiers } from '../effects';
 import { fifthEditionSaveBreakdown } from '../fifthEdition';
+import { otherConflicts } from '../effects';
 
 const stat = (score: number) => ({ score, modifier: Math.floor((score - 10) / 2) });
 const sheet = (over: Record<string, unknown> = {}) => ({
@@ -34,5 +35,12 @@ describe('the breakdowns the server reads', () => {
     const rogue = sheet({ class: 'Rogue', classes: [{ name: 'Rogue', level: 15 }], level: 15, proficiencyBonus: 5 });
     expect(fifthEditionSaveBreakdown(rogue, 'wisdom').terms).toEqual([{ label: 'Wisdom', amount: 0 }, { label: 'Slippery Mind', amount: 5 }]);
     expect(sheetModifiers(rogue).map((m) => m.source.name)).toEqual(['Reliable Talent', 'Slippery Mind']);
+  });
+});
+
+describe('the re-sync dry run', () => {
+  it('lists initiative where a feature term meets a typed other bonus: Jack of All Trades typed by hand counts twice', () => {
+    const bard = sheet({ class: 'Bard', classes: [{ name: 'Bard', level: 5 }], level: 5, initiativeBonus: 1 });
+    expect(otherConflicts(bard)).toEqual([{ kind: 'initiative', key: 'initiative', other: 1, effects: ['Jack of All Trades'] }]);
   });
 });
