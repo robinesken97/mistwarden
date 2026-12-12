@@ -54,6 +54,12 @@ export interface ModalProps {
    * title and pills side by side, never stacked (Mistwarden, 2026-12-06).
    */
   titleAside?: React.ReactNode;
+  /**
+   * A line under the centred title (status pills on a line of their own),
+   * the same at every width (Mistwarden, 2026-12-12). Gives the header of
+   * titleAside even without it.
+   */
+  titleBelow?: React.ReactNode;
   /** Below 640 px, a sheet from the bottom edge, full width, with a grab handle, instead of a window. */
   phoneSheet?: boolean;
   /** Off for a phone sheet opened over another sheet (the Party dock), which already shows its grab handle. */
@@ -108,6 +114,7 @@ export default function Modal({
   phoneSheetHandle = true,
   fitContent = false,
   panelClassName,
+  titleBelow,
 }: ModalProps) {
   const titleId = useId();
   const dialogExit = useMotionExit({ opacity: 0, scale: 0.95, y: 20 });
@@ -171,15 +178,16 @@ export default function Modal({
                   centred on. Its icon ends on the right padding edge, where
                   the footer's buttons end, as the title starts on the left
                   one (the box's 8 px of padding hang past it). */}
-              {titleAside != null ? (
+              {titleAside != null || titleBelow != null ? (
                 // One centred row: a spacer as wide as the X keeps the title on the dialog's middle.
                 <div className="flex items-center gap-u8 sm:gap-u12 mb-u16 shrink-0">
                   <span className="w-11 shrink-0" aria-hidden="true" />
-                  <div className="flex-1 min-w-0 flex justify-center">
+                  <div className="flex-1 min-w-0 flex flex-col items-center">
                     <div className="inline-flex items-center gap-u8 sm:gap-[0.625rem] min-w-0 max-w-full">
                       <h2 id={titleId} className="shrink-0 whitespace-nowrap text-xl sm:text-2xl leading-[1.625rem] font-bold text-ink font-heading">{title}</h2>
-                      <div className="inline-flex items-center gap-u8 sm:gap-[0.625rem] min-w-0 overflow-hidden whitespace-nowrap">{titleAside}</div>
+                      {titleAside != null && <div className="inline-flex items-center gap-u8 sm:gap-[0.625rem] min-w-0 overflow-hidden whitespace-nowrap">{titleAside}</div>}
                     </div>
+                    {titleBelow != null && <div className="mt-u8 flex max-w-full flex-wrap items-center justify-center gap-u8">{titleBelow}</div>}
                   </div>
                   <button
                     type="button"

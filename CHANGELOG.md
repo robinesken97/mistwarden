@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (Party overview)
+- The GM's **Party overview** follows `docs/mockups/gm-overview.html`. Inspiration and Approve level are pills (TogglePill's look: 44 px and 16 px text on a touch screen), their text centred on its cap height and their icons drawn at one height. With the campaign's **Inspiration as points** the card shows the count between − and +, saved through the same character update as before. The whole name row (44 px) opens the sheet. The yes/no pill beside the name is gone, since the Inspiration pill shows the same. "4 PCs" and "Approval on" sit on a line of their own under the title at every width, so a phone shows them too (Modal's new `titleBelow`). Values are one size with lining figures ("36/44"), labels on one top line. Spell slots are the sheet's slot strip, read-only, in the character's colour. Every card has the same rows, with "None" and "No spell slots" where there is nothing, so cards side by side line up. No route or stored data changed.
+
 ### Added (sheet: feature building blocks, rules and server)
 - Four kinds of data a 5E feature may carry, set by its owner (or offered for an SRD feature by `srdFeatureBlocks`), each with pure functions in `rules/fifthEdition.ts` (both copies). Nothing writes them onto a stored sheet. Every number can be typed by hand: a typed number wins over a formula.
   - A **level formula** (`{ class, times?, divideUp?, plus?, fromLevel?, steps? }`) for a number that follows a class's level: Lay on Hands 5 × paladin level, ki and sorcery points the class level from 2nd, Sneak Attack ceil(rogue level / 2) d6, the Bardic Inspiration die d6/d8/d10/d12 at 1/5/10/15, the Rage bonus +2/+3/+4 at 1/9/16.
