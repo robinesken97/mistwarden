@@ -73,7 +73,7 @@ export function useDeathSaves({ socket, characterId, data, mayRoll }: {
   const combat = useCombatState();
   const [report, setPending] = useState<DeathSavePending | null>(null);
   const [proposals, setProposals] = useState<DeathSaveProposalsEvent['proposals']>([]);
-  // Proposals passed over here; they lapse on the server on their own.
+  // Proposals dismissed here, hidden at once; the server drops them too.
   const [dismissed, setDismissed] = useState<ReadonlySet<string>>(new Set());
   const acting = combat.active ? combat.combatants.find((c) => c.tokenId === combat.currentTokenId) : undefined;
   // Once made this turn (the server marks it in the order), not offered again until the turn moves.
@@ -129,7 +129,12 @@ export function useDeathSaves({ socket, characterId, data, mayRoll }: {
     roll: can ? () => { setPending(null); socket!.emitDeathSaveRoll({ characterId }); } : undefined,
     rollByHand: can ? (d20) => { setPending(null); socket!.emitDeathSaveRoll({ characterId, result: d20 }); } : undefined,
     pending,
-    dismiss: () => { if (open) setDismissed((was) => new Set(was).add(open.id)); else setPending(null); },
+    // A proposal dismissed is declined on the server too, so it does not come back on a reload.
+    dismiss: () => {
+      if (!open) { setPending(null); return; }
+      setDismissed((was) => new Set(was).add(open.id));
+      if (can) socket!.emitDeathSaveDismiss({ characterId, proposalId: open.id });
+    },
     proposeLocal,
   };
 }

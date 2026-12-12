@@ -13,8 +13,7 @@
 // ============================================
 
 import { useState, useEffect, useMemo, lazy, Suspense } from 'react';
-import { DeathSaveTurnNotice, TableNoticeHost } from '@/components/campaign/DeathSaveTurnNotice';
-import { ConcentrationNotice } from '@/components/campaign/ConcentrationNotice';
+import { TableCharacterNotices, TableNoticeHost } from '@/components/campaign/DeathSaveTurnNotice';
 import { isCampaignOwner } from '@/utils/campaignRoles';
 import { useAuth } from '@/contexts/AuthContext';
 import { useNavigate } from 'react-router';
@@ -374,8 +373,7 @@ function CampaignPageContent() {
 
       {/* A character of this user's: the death save prompt on its turn at 0 hit points, a concentration save owed; with no sheet open */}
       <TableNoticeHost />
-      {user && <DeathSaveTurnNotice userId={user.id} mine={myCharacterIds} />}
-      {user && <ConcentrationNotice userId={user.id} mine={myCharacterIds} />}
+      {user && <TableCharacterNotices userId={user.id} mine={myCharacterIds} isGm={userRole === 'GM'} />}
 
       {/* Mistwarden, 2026-11-28: the guided tour, started from its Tour button. */}
       <TableTour

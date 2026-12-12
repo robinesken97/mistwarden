@@ -156,6 +156,28 @@ describe('concentration.roll', () => {
     expect((await stored()).concentration?.spell).toBe('Bless');
   });
 
+  it('goes as the character\'s hidden token rolls: secret, so another player hears nothing of it', async () => {
+    const mapId = (await prisma.map.create({
+      data: {
+        campaignId, name: 'Crypt', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 10, height: 10, gridSize: 50, annotations: [],
+        tokens: toJson([{ id: 'hid', name: 'Hooded Figure', imageUrl: '', position: { x: 1, y: 1 }, size: { width: 1, height: 1 }, layer: 'token', rotation: 0, conditions: [], metadata: {}, visible: false, characterId, type: 'player' }]),
+      },
+    })).id;
+    try {
+      await setSheet(sheet(30, [{ dc: 10, damage: 4 }]));
+      const [gm, other] = [await connect('gm'), await connect('other')];
+      const result = waitForEvent(gm, 'concentration.result');
+      const nothing = expectNoEvent(other, 'dice.rolled', 600);
+      gm.emit('concentration.roll', { characterId, tokenId: 'hid', mapId });
+      await result;
+      await nothing;
+      const roll = await prisma.diceRoll.findFirstOrThrow({ where: { campaignId }, orderBy: { rolledAt: 'desc' } });
+      expect(roll.secret).toBe(true);
+    } finally {
+      await prisma.map.deleteMany({ where: { id: mapId } });
+    }
+  });
+
   it('refuses another player, and leaves the save owed', async () => {
     await setSheet(sheet(30, [{ dc: 10, damage: 4 }]));
     const other = await connect('other');

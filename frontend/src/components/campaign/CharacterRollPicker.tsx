@@ -142,7 +142,7 @@ const Section: React.FC<SectionProps> = ({ title, rolls, mode: _mode, onRoll, co
           <div key={i} className="flex items-center">
             {row}
             <button type="button" data-autofail-button onClick={fails.fail} title={`Log an automatic failure: ${fails.reason}`}
-              className={`mr-3 inline-flex shrink-0 items-center rounded-full border border-danger/50 px-2.5 text-xs font-semibold text-danger-ink hover:bg-danger/10 ${compact ? 'min-h-11 pointer-coarse:text-base' : 'min-h-7'}`}>
+              className={`mr-3 inline-flex shrink-0 items-center rounded-full border border-danger/50 px-2.5 text-xs font-semibold text-danger-ink hover:bg-danger/10 ${compact ? 'min-h-11' : 'min-h-7'} pointer-coarse:min-h-11 pointer-coarse:text-base`}>
               <span className="[text-box:trim-both_cap_alphabetic]">Fail</span>
             </button>
           </div>

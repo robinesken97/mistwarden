@@ -785,13 +785,18 @@ class SocketClient {
     this.socket?.emit('deathSave.proposals.request', data);
   }
 
+  /** Declines an open death save proposal: dropped unapplied, for the owner and the GM alike. */
+  emitDeathSaveDismiss(data: { characterId: string; proposalId: string }) {
+    this.socket?.emit('deathSave.dismiss', data);
+  }
+
   /** Keeps what the sheet's own hit point change proposes in suggest mode, as the server keeps its own. */
   emitDeathSavePropose(data: { characterId: string; reason: 'damage' | 'critical' | 'healed' }) {
     this.socket?.emit('deathSave.propose', data);
   }
 
   /** Rolls the oldest concentration save the character owes, on the server; said back as `concentration.result`. */
-  emitConcentrationRoll(data: { characterId: string; mode?: 'normal' | 'advantage' | 'disadvantage' }) {
+  emitConcentrationRoll(data: { characterId: string; mode?: 'normal' | 'advantage' | 'disadvantage'; tokenId?: string; mapId?: string; secret?: boolean }) {
     this.socket?.emit('concentration.roll', data);
   }
 

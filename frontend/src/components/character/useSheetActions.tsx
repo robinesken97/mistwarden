@@ -64,6 +64,8 @@ export interface SheetActionsOptions {
   onCharacterChanged?: (character: Character) => void;
   /** The joined table's socket: death saves rolled and accepted there. Omitted where none is joined. */
   socket?: typeof socketClient | null;
+  /** The token a roll the server makes is for, and a secret roll: as the page's own rolls go (the concentration save). */
+  rollContext?: { tokenId?: string; mapId?: string; secret?: boolean };
 }
 
 /** The view props these actions fill. */
@@ -109,7 +111,7 @@ const saveProblem = (error: unknown, fallback: string) =>
   apiErrorStatus(error) === 409 ? 'The character kept changing meanwhile, so this change was not saved. Try again.'
     : apiErrorMessage(error) ?? (error instanceof Error ? error.message : fallback);
 
-export function useSheetActions({ character, setCharacter, campaign, canEdit, isGm, spendHitDie, hitDiceBySave, logLine, rollTotal, ownsCharacter = false, onCharacterChanged, socket }: SheetActionsOptions): SheetActions {
+export function useSheetActions({ character, setCharacter, campaign, canEdit, isGm, spendHitDie, hitDiceBySave, logLine, rollTotal, ownsCharacter = false, onCharacterChanged, socket, rollContext }: SheetActionsOptions): SheetActions {
   // Mistwarden, 2026-12-06: the level-up assistant and undoing the last level-up.
   const [showLevelUp, setShowLevelUp] = useState(false);
   const [undoOpen, setUndoOpen] = useState(false);
@@ -257,7 +259,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   // Auto rolls it on the owner's page and ends the concentration on a failure; suggest and manual prompt. Without a joined table the
   // page rolls it in its own log and saves the change itself.
   const concentrationSave = useConcentrationSave({
-    socket, characterId: character.id, concentration: sheetNow.concentration, mayRoll: canEdit, ownsCharacter, mode: concentrationRule, rollMode,
+    socket, characterId: character.id, concentration: sheetNow.concentration, mayRoll: canEdit, ownsCharacter, mode: concentrationRule, rollMode, rollContext,
     local: {
       roll: rollTotal && (async (save) => {
         const worked = fifthEditionSaveBreakdown(sheetNow, 'constitution');

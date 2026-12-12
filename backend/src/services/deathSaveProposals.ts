@@ -72,9 +72,9 @@ export async function openProposals(campaignId: string, characterId: string): Pr
     : []));
 }
 
-/** Drop every open proposal of the character in the campaign: its counters were set some other way, or it is no longer at 0. */
-export async function dropProposals(campaignId: string, characterId: string): Promise<number> {
-  return (await prisma.deathSaveProposal.deleteMany({ where: { campaignId, characterId } })).count;
+/** Drop the open proposal `id` of the character unapplied (declined); whether there was one. */
+export async function dropProposal(campaignId: string, characterId: string, id: string): Promise<boolean> {
+  return (await prisma.deathSaveProposal.deleteMany({ where: { id, campaignId, characterId } })).count === 1;
 }
 
 /**

@@ -207,6 +207,14 @@ describe('applyRollMode with the character\'s conditions', () => {
     expect(applyRollMode('1d20+5', 'Wisdom Save', 'normal', 'FIFTH_EDITION', { kind: 'save', ability: 'wisdom', conditions: ['frightened'], situation: { fearSourceInSight: true } }).expression).toBe('1d20+5');
   });
 
+  it('suggest: rolls in the mode a one-tap told, as a mode the player picked', () => {
+    const suggest = { automation: { conditionsOnRolls: 'suggest' } };
+    expect(applyRollMode('1d20+5', 'Sword Attack', 'normal', 'FIFTH_EDITION', { kind: 'attack', conditions: ['frightened'], situation: { fearSourceInSight: true }, ...suggest }))
+      .toMatchObject({ expression: '2d20kl1+5', purpose: 'Sword Attack (Disadvantage)' });
+    expect(applyRollMode('1d20+5', 'Sword Attack', 'normal', 'FIFTH_EDITION', { kind: 'attack', conditions: ['poisoned'], situation: { targetProne: 'within5ft' }, ...suggest }))
+      .toMatchObject({ expression: '2d20kh1+5', purpose: 'Sword Attack (Advantage, the rules say Normal: Poisoned, Target prone cancel)' });
+  });
+
   it('suggest: rolls as chosen and returns the reasons', () => {
     const out = applyRollMode('1d20+5', 'Sword Attack', 'normal', 'FIFTH_EDITION', { ...poisoned, automation: { conditionsOnRolls: 'suggest' } });
     expect(out).toMatchObject({ expression: '1d20+5', ruledMode: 'disadvantage', reasons: [{ label: 'Poisoned', effect: 'dis' }] });

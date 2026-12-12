@@ -206,6 +206,13 @@ describe('what only the table knows, one tap each, and automatic failures', () =
     expect(onRoll).toHaveBeenLastCalledWith('2d20kl1+5', 'Sword Attack (Disadvantage: Target prone)', 'Wren');
   });
 
+  it('suggest: a tap sets the mode rolled, as the player\'s own choice', () => {
+    const onRoll = wrenWith(['frightened'], { conditionsOnRolls: 'suggest' });
+    fireEvent.click(screen.getByRole('button', { name: 'Fear source in sight' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Sword/ }));
+    expect(onRoll).toHaveBeenLastCalledWith('2d20kl1+5', 'Sword Attack (Disadvantage)', 'Wren');
+  });
+
   it('a prone roller attacks at disadvantage, with its reason, without a tap', () => {
     const onRoll = wrenWith(['prone']);
     fireEvent.click(screen.getByRole('button', { name: /^Sword/ }));

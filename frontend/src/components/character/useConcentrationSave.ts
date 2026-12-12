@@ -33,7 +33,7 @@ export interface ConcentrationSave {
   dismiss: () => void;
 }
 
-export function useConcentrationSave({ socket, characterId, concentration, mayRoll, ownsCharacter, mode, rollMode = 'normal', local }: {
+export function useConcentrationSave({ socket, characterId, concentration, mayRoll, ownsCharacter, mode, rollMode = 'normal', rollContext, local }: {
   socket?: typeof socketClient | null;
   characterId: string;
   concentration: FifthEditionConcentration | null | undefined;
@@ -43,6 +43,8 @@ export function useConcentrationSave({ socket, characterId, concentration, mayRo
   ownsCharacter: boolean;
   mode: 'auto' | 'suggest' | 'manual';
   rollMode?: RollMode;
+  /** The token the roll is made for (the server masks or hides it as the token says), and a secret roll. */
+  rollContext?: { tokenId?: string; mapId?: string; secret?: boolean };
   /** Without a joined table: rolls the save in the page's own log and saves the sheet (no `roll` where nothing can roll), or takes it off. */
   local?: { roll?: (save: { dc: number; damage: number }, spell: string) => Promise<{ total: number; passed: boolean } | null>; dismiss: () => void };
 }): ConcentrationSave {
@@ -62,7 +64,7 @@ export function useConcentrationSave({ socket, characterId, concentration, mayRo
   }, [socket, characterId]);
 
   const roll = table
-    ? () => { setResult(null); socket!.emitConcentrationRoll({ characterId, mode: rollMode }); }
+    ? () => { setResult(null); socket!.emitConcentrationRoll({ characterId, mode: rollMode, ...rollContext }); }
     : local?.roll && mayRoll && owed
       ? () => { void local.roll!(owed, spell).then((rolled) => { if (rolled) setResult({ ...owed, spell, result: rolled }); }); }
       : undefined;

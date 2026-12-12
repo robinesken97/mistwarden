@@ -35,7 +35,7 @@ import { CharacterTemporaryHpSchema, TEMPORARY_HP_PAYLOAD_REFUSAL } from '../../
 import { resendInitiativeState } from '../../services/initiative';
 import { markDeathSaveRolled, unmarkDeathSaveRolled } from '../initiativeState';
 import { rollForMember } from '../../services/dice';
-import { propose, sendProposals, openProposals, takeProposal, type DeathSaveStep } from '../../services/deathSaveProposals';
+import { dropProposal, propose, sendProposals, openProposals, takeProposal, type DeathSaveStep } from '../../services/deathSaveProposals';
 import { withConcentrationSave, withoutConcentration, type PendingConcentrationSave } from '../../utils/concentrationSaves';
 import { fifthEditionSaveBreakdown, formatModifier } from '../../utils/rules/fifthEdition';
 
@@ -697,6 +697,31 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
   });
 
   /**
+   * DEATHSAVE.DISMISS: an open proposal (`proposalId`) declined: dropped
+   * unapplied, for the owner and the GM alike. The owner or the GM.
+   */
+  socket.on('deathSave.dismiss', async (data: { characterId?: unknown; proposalId?: unknown }) => {
+    try {
+      if (!socket.campaignId) {
+        socket.emit('error', { message: 'Not authenticated to a campaign' });
+        return;
+      }
+      if (!withinCeiling(socket, 'character.hp.update')) return;
+      const { characterId, proposalId } = data ?? {};
+      if (typeof characterId !== 'string' || typeof proposalId !== 'string') {
+        socket.emit('error', { message: 'characterId and proposalId (strings) are required' });
+        return;
+      }
+      const character = await characterToChange(socket, socket.campaignId, characterId, 'You do not have permission to change this character\'s death saves');
+      if (!character) return;
+      if (await dropProposal(socket.campaignId, characterId, proposalId)) await sendProposals(io, socket.campaignId, characterId);
+    } catch (error) {
+      logger.error('deathSave.dismiss failed', { err: error });
+      socket.emit('error', { message: 'Failed to dismiss the death save proposal' });
+    }
+  });
+
+  /**
    * DEATHSAVE.PROPOSE: the sheet changed the hit points itself (a save, not
    * character.hp.update) in `suggest` mode, and this keeps what that change
    * proposes, as character.hp.update keeps its own: `reason` damage or
@@ -736,14 +761,16 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
    * CONCENTRATION.ROLL: the oldest Constitution save the 5E character owes
    * for damage taken while concentrating (utils/concentrationSaves.ts),
    * rolled on the server and logged as any roll: 1d20 plus the sheet's
-   * Constitution save, in `mode` (the roller's pick). It is taken off the
+   * Constitution save, in `mode` (the roller's pick), for the token
+   * `tokenId` on `mapId` where given (masked or secret as that token's own
+   * rolls are, services/dice.ts) and secret with `secret`. It is taken off the
    * sheet first, under the row's lock, so a second request (another tab, the
    * sheet and the table, the owner's auto roll) finds none and does nothing.
    * A failure ends the concentration in the campaign's `auto` mode; in
    * `suggest` and `manual` the owner decides. `concentration.result` goes to
    * the owner and the GM. The owner or the GM; counts against the dice budget.
    */
-  socket.on('concentration.roll', async (data: { characterId?: unknown; mode?: unknown }) => {
+  socket.on('concentration.roll', async (data: { characterId?: unknown; mode?: unknown; tokenId?: unknown; mapId?: unknown; secret?: unknown }) => {
     try {
       if (!socket.campaignId) {
         socket.emit('error', { message: 'Not authenticated to a campaign' });
@@ -766,6 +793,8 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         purpose: `Constitution Save (Concentration)${mode === 'advantage' ? ' (Advantage)' : mode === 'disadvantage' ? ' (Disadvantage)' : ''}`,
         kind: 'save',
         label: `Concentration · DC ${taken.save.dc}`,
+        // Checked by the roll's own schema (validators/dice.ts), as any roll's are.
+        tokenId: data.tokenId, mapId: data.mapId, secret: data.secret,
       }, socket);
       if (!rolled.ok) {
         await takeConcentrationSave(characterId, taken.save);

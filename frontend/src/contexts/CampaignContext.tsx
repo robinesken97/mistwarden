@@ -3,6 +3,7 @@
 // Manages campaign state and data
 // ============================================
 
+import { noteRoll } from '@/utils/critDamage';
 import {
   createContext,
   useContext,
@@ -911,6 +912,13 @@ export function CampaignProvider({ children }: CampaignProviderProps) {
     return () => {
       socketClient.off('character.hp.updated', handleHpUpdated);
     };
+  }, []);
+
+  // Every roll at the table, in order, for the damage controls' Crit pre-set (utils/critDamage.ts):
+  // heard here, where it is always mounted, not in the Dice panel, which may be closed.
+  useEffect(() => {
+    socketClient.onDiceRolled(noteRoll);
+    return () => { socketClient.off('dice.rolled', noteRoll); };
   }, []);
 
   /**

@@ -115,9 +115,14 @@ export function applyRollMode(
   const labels = getModeLabels(gameSystem);
   const named = (rolledMode: RollMode, note: string) => (note ? `${purpose} (${note})` : inMode(expression, purpose, rolledMode, gameSystem).purpose);
   if (automation === 'suggest') {
-    const differs = ruled.mode !== mode || ruled.autoFail || ruled.modifier !== 0;
-    const note = differs && why.length ? `${labels[mode]}, the rules say ${ruleNote(ruled, why, labels)}` : '';
-    return { ...inMode(expression, purpose, mode, gameSystem), ...(note && { purpose: named(mode, note) }), ...extra };
+    // What the player told with a tap is their own choice, as a picked mode is: it sets the mode rolled.
+    const told = conditions.situation ? rollModeInSituation({
+      kind: conditions.kind, ability: conditions.ability, chosenMode: mode,
+      conditions: (conditions.conditions ?? []).filter((c) => typeof c === 'string' && c.toLowerCase() === 'frightened'),
+    }, conditions.situation).mode : mode;
+    const differs = ruled.mode !== told || ruled.autoFail || ruled.modifier !== 0;
+    const note = differs && why.length ? `${labels[told]}, the rules say ${ruleNote(ruled, why, labels)}` : '';
+    return { ...inMode(expression, purpose, told, gameSystem), ...(note && { purpose: named(told, note) }), ...extra };
   }
   if (ruled.autoFail) return { ...autoFailRoll(purpose, ruled.reasons), ...extra };
   const penalised = ruled.modifier ? `${expression}${ruled.modifier}` : expression;

@@ -20,6 +20,7 @@ function fakeSocket() {
     emitDeathSaveAccept: vi.fn(),
     emitDeathSaveProposalsRequest: vi.fn(),
     emitDeathSavePropose: vi.fn(),
+    emitDeathSaveDismiss: vi.fn(),
   };
 }
 
@@ -74,8 +75,9 @@ describe('useDeathSaves', () => {
     expect(result.current.pending?.text).toBe('Critical hit at 0 hit points: mark 2 failures by hand');
     act(() => socket.handlers.get('deathSave.proposals')!({ characterId: 'c1', proposals: [{ id: 'p2', characterId: 'c1', change: { ...proposal, reason: 'damage' }, expiresAt: '' }] } as never));
     expect(result.current.pending?.text).toBe('Hit at 0 hit points: 1 failure. Apply it?');
-    // Passed over here; it lapses on the server.
+    // Declined: hidden here, and dropped on the server.
     act(() => result.current.dismiss());
+    expect(socket.emitDeathSaveDismiss).toHaveBeenCalledWith({ characterId: 'c1', proposalId: 'p2' });
     expect(result.current.pending?.text).toBe('Critical hit at 0 hit points: mark 2 failures by hand');
   });
 

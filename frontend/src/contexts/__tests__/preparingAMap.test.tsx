@@ -25,7 +25,8 @@ const roleChanged = vi.fn();
 const socketOn = vi.fn();
 vi.mock('@/services/socket', () => ({
   default: {
-    onCharacterHpUpdated: vi.fn(), onGmTransferred: vi.fn(),
+    onCharacterHpUpdated: vi.fn(),
+    onDiceRolled: vi.fn(), onGmTransferred: vi.fn(),
     onMemberRoleChanged: (cb: (d: unknown) => void) => roleChanged(cb),
     on: (...a: unknown[]) => socketOn(...a), off: vi.fn(), connect: vi.fn(), disconnect: vi.fn(), getSocket: vi.fn().mockReturnValue(null),
   },

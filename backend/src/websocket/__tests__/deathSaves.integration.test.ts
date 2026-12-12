@@ -299,6 +299,23 @@ describe('deathSave.roll', () => {
     expect((await applied).deathSaves).toEqual({ successes: 1, failures: 0 });
   });
 
+  it('suggest: a dismissed proposal is dropped for everyone told, and can no longer be accepted', async () => {
+    await setMode('suggest');
+    const owner = await connect('owner');
+    const proposals = waitForEvent<Proposals>(owner, 'deathSave.proposals');
+    owner.emit('deathSave.roll', { characterId, result: 3 });
+    const proposalId = (await proposals).proposals[0].id;
+    const gm = await connect('gm');
+    const emptied = waitForEvent<Proposals>(gm, 'deathSave.proposals');
+    owner.emit('deathSave.dismiss', { characterId, proposalId });
+    expect((await emptied).proposals).toEqual([]);
+    expect(await prisma.deathSaveProposal.count({ where: { id: proposalId } })).toBe(0);
+    const other = await connect('other');
+    const refused = waitForEvent<{ message: string }>(other, 'error');
+    other.emit('deathSave.dismiss', { characterId, proposalId });
+    expect((await refused).message).toMatch(/permission/i);
+  });
+
   it('suggest: a proposal past its time is neither listed nor accepted', async () => {
     await setMode('suggest');
     const owner = await connect('owner');
