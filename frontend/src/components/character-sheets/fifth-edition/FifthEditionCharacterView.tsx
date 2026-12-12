@@ -21,7 +21,7 @@ import { SkillsList, SKILL_NAMES } from './components/SkillsList';
 import { AttacksList } from './components/AttacksList';
 import { InventoryList } from './components/InventoryList';
 import { ActiveEffects } from './components/ActiveEffects';
-import { HitPointPanel, ConditionsEditor, XpAward, ConcentrationHint, HealHint } from './components/LivePanels';
+import { HitPointPanel, ConditionsEditor, XpAward, ConcentrationHint, HealHint, StatPanel } from './components/LivePanels';
 import type { SheetLive } from './sheetLive';
 import { SpellcastingBlock, SpellSlotStrip, spellCounts } from './components/SpellcastingBlock';
 import { FeatureUsesTracker } from './components/FeatureUses';
@@ -36,6 +36,9 @@ import {
   fifthEditionSaveBreakdown,
   fifthEditionSkillBreakdown,
   formatModifier,
+  fifthEditionArmorClass,
+  fifthEditionSpeed,
+  type EffectiveStat,
 } from '../../../utils/rules/fifthEdition';
 import { fifthEditionInitiativeAdvantage, fifthEditionInitiativeBreakdown } from '../../../utils/rules/initiative';
 import { breakdownText } from '@/utils/breakdownText';
@@ -150,6 +153,7 @@ function phoneSpan(index: number, count: number): string {
  */
 export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps> = ({ character, onEdit, onRoll, rollMode = 'normal', onRollModeChange, onSpendHitDie, printable = false, onLevelUp, levelUpDisabled = false, levelUpHint, onUndoLevelUp, onSetFeatureUses, onRest, inspirationAsPoints = false, inspirationEffect = 'reroll', onUseInspiration, onAdjustInspiration, live, advancement }) => {
   const [hpOpen, setHpOpen] = useState(false);
+  const [statOpen, setStatOpen] = useState<'ac' | 'speed' | null>(null);
   const [conditionsOpen, setConditionsOpen] = useState(false);
   const [xpOpen, setXpOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<TabId>('overview');
@@ -278,7 +282,11 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
       node: <><div data-tile-label className={TILE_LABEL}>{label}</div><div data-tile-value className={TILE_VALUE}>{value}</div>{note ? <div className={TILE_NOTE}>{note}</div> : null}</>,
     });
 
-    if (data.armorClass !== undefined) tiles.push(tile('ac', 'Armor Class', data.armorClass));
+    // Armor Class and speed as the sheet shows them: worked out, or the number typed (Mistwarden, 2026-12-12).
+    const ac = fifthEditionArmorClass(data);
+    const speed = fifthEditionSpeed(data);
+    const statNote = (stat: EffectiveStat) => (!stat.computed ? undefined : stat.incomplete ? (stat.mode === 'computed' ? 'armor data missing' : 'manual') : stat.mode === 'computed' ? 'computed' : `manual · computed ${stat.computed.total}`);
+    if ((data.armorClass !== undefined || data.acMode === 'computed') && ac.value !== undefined) tiles.push(tile('ac', 'Armor Class', ac.value, statNote(ac)));
     if (data.hp) {
       const max = Math.max(0, data.hp.maximum);
       const share = max > 0 ? Math.min(100, Math.max(0, (data.hp.current / max) * 100)) : 0;
@@ -299,7 +307,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
         ),
       });
     }
-    if (data.speed !== undefined) tiles.push(tile('speed', 'Speed', data.speed));
+    if ((data.speed !== undefined || data.speedMode === 'computed') && speed.value !== undefined) tiles.push(tile('speed', 'Speed', speed.value, statNote(speed)));
     if (data.stats?.dexterity !== undefined) {
       // Derived from Dexterity and the sheet's other-bonus field rather than
       // read from the stored total, so this matches the editor and what is
@@ -353,6 +361,14 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
                 </button>
               );
             }
+            if ((t.key === 'ac' || t.key === 'speed') && (t.key === 'ac' ? ac : speed).computed) {
+              return (
+                <button key={t.key} type="button" className={cn(cls, 'h-full w-full', ROLLABLE)} aria-expanded={statOpen === t.key} title="Show how it is worked out"
+                  onClick={() => setStatOpen(statOpen === t.key ? null : t.key as 'ac' | 'speed')}>
+                  {t.node}
+                </button>
+              );
+            }
             if (t.key === 'hp' && live) {
               return (
                 <button key={t.key} type="button" className={cn(cls, 'h-full w-full', ROLLABLE)} aria-expanded={hpOpen} title="Change hit points" onClick={() => setHpOpen(!hpOpen)}>
@@ -393,6 +409,11 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
             return <div key={t.key} className={cls}>{t.node}</div>;
           })}
           {/* Under the HP tile on a phone, under the whole row from 45 rem: pushes the sheet down, covers nothing. */}
+          {statOpen && (
+            <div className="order-last col-span-full">
+              <StatPanel label={statOpen === 'ac' ? 'Armor Class' : 'Speed'} stat={statOpen === 'ac' ? ac : speed} live={live} statKey={statOpen === 'ac' ? 'armorClass' : 'speed'} onClose={() => setStatOpen(null)} />
+            </div>
+          )}
           {hpOpen && live && (
             <div className="order-first col-span-6 @min-[45rem]:order-last @min-[45rem]:col-span-full">
               <HitPointPanel max={data.hp?.maximum ?? 1} live={live} onClose={() => setHpOpen(false)} />

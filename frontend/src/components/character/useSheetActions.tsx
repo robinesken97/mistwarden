@@ -31,7 +31,7 @@ import { lineText, rollText } from '@/utils/logLine';
 import {
   addEffect, awardXp, castText, changeCoins, changeExhaustion, changeHitPoints, concentrationMode, concentrationSaveDc, consumeNamedItem, endConcentration, endEffect,
   levelName, markSlot, nextLevelXp, recoverSlots, setMaxHitPoints, sheetAfterCast, slotsOnCastMode, spendHitDie as spendHitDieOnSheet, setItemCharges, spendNamedItemCharge, startConcentration,
-  toggleCondition, toggleDeathSave, toggleItemStatus, xpReachesNextLevel, type HandEffectUntil,
+  followSheet, settleDerivedStats, toggleCondition, toggleDeathSave, toggleItemStatus, xpReachesNextLevel, type HandEffectUntil,
 } from '@/utils/sheetMechanics';
 import type { CastRequest, ConcentrationCheck, PendingHeal, SheetLive } from '../character-sheets/fifth-edition/sheetLive';
 
@@ -152,6 +152,9 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   // at through the normal character update (the server checks owner or GM).
   // `change` runs again on every retry, so it must be a pure function of the
   // sheet it is given: no dice, no log, no state. Side effects go after the save.
+  // The change, then Armor Class and speed worked out again where they follow the sheet.
+  const settled = (sheet: FifthEditionCharacterData, change: (sheet: FifthEditionCharacterData) => FifthEditionCharacterData) =>
+    settleDerivedStats(change(sheet));
   const saveSheet = (change: (sheet: FifthEditionCharacterData) => FifthEditionCharacterData) => {
     const run = saves.current.then(async () => {
       // Another client saved between the read and the write (the server answers 409): the change is applied
@@ -159,7 +162,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
       for (let attempt = 0; ; attempt++) {
         const { character: fresh } = await api.getCharacter(character.id);
         try {
-          const { character: saved } = await api.updateCharacter(character.id, { data: change(fresh.data as FifthEditionCharacterData), updatedAt: fresh.updatedAt });
+          const { character: saved } = await api.updateCharacter(character.id, { data: settled(fresh.data as FifthEditionCharacterData, change), updatedAt: fresh.updatedAt });
           keepOwner(saved);
           onCharacterChanged?.(saved);
           return;
@@ -205,7 +208,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
       return Promise.resolve(false);
     }
     setCharacter((previous) => {
-      try { return { ...previous, data: change(previous.data as FifthEditionCharacterData) as unknown as Character['data'] }; } catch { return previous; }
+      try { return { ...previous, data: settled(previous.data as FifthEditionCharacterData, change) as unknown as Character['data'] }; } catch { return previous; }
     });
     return saveSheet(change).then(() => true, (error: unknown) => {
       setSheetProblem(saveProblem(error, failed));
@@ -329,6 +332,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     recoverSlots: recover,
     setCharges: (index, name, used) => void move((sheet) => setItemCharges(sheet, index, name, used), 'The charges could not be saved.'),
     toggleItemStatus: (index, name, kind) => void move((sheet) => toggleItemStatus(sheet, index, name, kind), 'The item could not be saved.'),
+    followSheet: (stat) => void move((sheet) => followSheet(sheet, stat), 'The change could not be saved.'),
     drinkItem: (index, name) => itemUsed(index, name, (sheet) => consumeNamedItem(sheet, index, name), 'drinks'),
     changeCoins: (coin, delta) => void move((sheet) => changeCoins(sheet, coin, delta), 'The coins could not be saved.'),
     toggleCondition: (condition) => void move((sheet) => toggleCondition(sheet, condition), 'The condition could not be saved.'),
@@ -386,7 +390,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
               .then(async ({ character: fresh }) => {
                 const undone = undoLastLevelUp(fresh.data as FifthEditionCharacterData);
                 if (!undone) throw new Error('This character has no level-up to undo.');
-                const { character: saved } = await api.updateCharacter(character.id, { data: undone.sheet, updatedAt: fresh.updatedAt });
+                const { character: saved } = await api.updateCharacter(character.id, { data: settleDerivedStats(undone.sheet), updatedAt: fresh.updatedAt });
                 keepOwner(saved);
                 onCharacterChanged?.(saved);
                 setUndoOpen(false);

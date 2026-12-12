@@ -896,3 +896,209 @@ export function spellCostKind(castingTime: string | null | undefined): SpellCost
   if (/^\s*(?:1|one)\s+action\b/.test(text)) return 'action';
   return 'other';
 }
+
+// ---------------------------------------------------------------------------
+// Armor Class and speed (Mistwarden, 2026-12-12)
+// ---------------------------------------------------------------------------
+
+/** How an armor row counts: body armor by weight, or a shield. */
+export type ArmorKind = 'light' | 'medium' | 'heavy' | 'shield';
+export const ARMOR_KINDS: readonly ArmorKind[] = ['light', 'medium', 'heavy', 'shield'];
+
+/**
+ * Whether a number follows from the sheet or was typed. Only a sheet that
+ * says `computed` follows it: a number typed by hand is typed from then on,
+ * and a sheet saved before this existed has its stored numbers as typed.
+ */
+export type StatMode = 'computed' | 'manual';
+
+/** A stat as the sheet shows it: the number, whose it is, and what the sheet works out (null where it cannot). */
+export interface EffectiveStat {
+  value: number | undefined;
+  mode: StatMode;
+  computed: Breakdown | null;
+  /** Armor in use has no armor data, so `computed` leaves it out. */
+  incomplete: boolean;
+}
+
+/** What an inventory row holds as armor (`armor` on the sheet's item). */
+export interface ItemArmor {
+  kind: ArmorKind;
+  base: number;
+  bonus?: number;
+  strengthReq?: number;
+}
+
+/**
+ * What a library armor or shield gives the sheet, read only from the formats
+ * the Item Library holds for plain armor: kind "armor" with the subtype
+ * "Light Armor", "Medium Armor" or "Heavy Armor" and an AC that fits it
+ * ("11 + Dex modifier", "14 + Dex modifier (max 2)", "16"), or kind "shield"
+ * with an AC of "+2". Anything else gives nothing, and the row is then not
+ * counted in the Armor Class: a magic armor or shield ("Armor (plate)", "rare
+ * (+1)"), an AC with other text, a weight class that does not fit the AC.
+ * The player sets those in the editor.
+ */
+export function armorOf(item: { kind: string; subtype: string | null; armorClass: string | null; strengthReq: number | null }): ItemArmor | undefined {
+  const ac = item.armorClass?.trim() ?? '';
+  if (item.kind === 'shield') {
+    const bonus = /^\+(\d)$/.exec(ac);
+    return bonus ? { kind: 'shield', base: Number(bonus[1]) } : undefined;
+  }
+  const weight = item.kind === 'armor' ? /^(light|medium|heavy) armor$/i.exec(item.subtype?.trim() ?? '')?.[1].toLowerCase() : undefined;
+  const shape = { light: /^(\d{1,2}) \+ Dex modifier$/i, medium: /^(\d{1,2}) \+ Dex modifier \(max 2\)$/i, heavy: /^(\d{1,2})$/ }[weight as 'light' | 'medium' | 'heavy'];
+  const base = shape?.exec(ac);
+  if (!weight || !base) return undefined;
+  return { kind: weight as ArmorKind, base: Number(base[1]), ...(item.strengthReq ? { strengthReq: item.strengthReq } : {}) };
+}
+
+function recOf(value: unknown): Record<string, unknown> {
+  return value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
+}
+
+interface WornArmor {
+  name: string;
+  kind: ArmorKind;
+  value: number;
+  strengthReq: number | null;
+}
+
+/** What an inventory row gives as armor, or null for a row without usable `armor` data. */
+function armorOfRow(row: Record<string, unknown>): WornArmor | null {
+  const armor = recOf(row.armor);
+  if (!ARMOR_KINDS.includes(armor.kind as ArmorKind) || typeof armor.base !== 'number' || !Number.isFinite(armor.base)) return null;
+  const bonus = typeof armor.bonus === 'number' && Number.isFinite(armor.bonus) ? armor.bonus : 0;
+  const strengthReq = typeof armor.strengthReq === 'number' && armor.strengthReq > 0 ? armor.strengthReq : null;
+  return { name: typeof row.name === 'string' && row.name.trim() ? row.name.trim() : 'Armor', kind: armor.kind as ArmorKind, value: armor.base + bonus, strengthReq };
+}
+
+/** The armor rows in use: equipped, and attuned where the item asks for it. */
+function wornArmor(data: unknown): WornArmor[] {
+  const inventory = recOf(data).inventory;
+  if (!Array.isArray(inventory)) return [];
+  return inventory.flatMap((raw) => {
+    const row = recOf(raw);
+    const worn = row.equipped && !(row.requiresAttunement && !row.attuned) ? armorOfRow(row) : null;
+    return worn ? [worn] : [];
+  });
+}
+
+/** The best worn shield, or the best worn body armor (light, medium or heavy). */
+function bestWorn(worn: WornArmor[], kind: 'body' | 'shield'): WornArmor | null {
+  return worn
+    .filter((a) => (kind === 'shield') === (a.kind === 'shield'))
+    .reduce<WornArmor | null>((best, a) => (best === null || a.value > best.value ? a : best), null);
+}
+
+/** Class names on the sheet: the class levels where it keeps them, else its class line. */
+function classNames(data: unknown): string[] {
+  const sheet = recOf(data);
+  const classes = Array.isArray(sheet.classes) ? sheet.classes.map((c) => recOf(c).name).filter((n): n is string => typeof n === 'string') : [];
+  const names = classes.length > 0 ? classes : typeof sheet.class === 'string' ? [sheet.class] : [];
+  return names.map((n) => n.trim().toLowerCase());
+}
+
+/**
+ * The Armor Class the sheet works out from what it holds, with its terms.
+ *
+ * SRD 5.1, "Armor and Shields": body armor gives its base AC, plus the
+ * Dexterity modifier for light armor, the modifier up to +2 for medium and
+ * none for heavy; a shield adds its value (2). Without armor, 10 plus
+ * Dexterity. Unarmored Defense adds Constitution for a Barbarian and Wisdom
+ * for a Monk (not with a shield), the higher where both apply. Active effects
+ * with an `acBonus` add.
+ *
+ * Not worked out, as the sheet holds no structured data for them: Mage Armor
+ * and other spells that set the base, a magic item's flat bonus outside its
+ * own armor row, Draconic Resilience, the Defense fighting style.
+ */
+export function fifthEditionArmorClassBreakdown(data: unknown): Breakdown {
+  const worn = wornArmor(data);
+  const body = bestWorn(worn, 'body');
+  const shield = bestWorn(worn, 'shield');
+  const dex = sheetAbilityModifier(data, 'dexterity');
+  const terms: BreakdownTerm[] = [];
+  if (body) {
+    terms.push({ label: body.name, amount: body.value });
+    if (body.kind === 'light') terms.push({ label: 'Dexterity', amount: dex });
+    else if (body.kind === 'medium') terms.push({ label: dex > 2 ? 'Dexterity (max 2)' : 'Dexterity', amount: Math.min(2, dex) });
+  } else {
+    const classes = classNames(data);
+    const options = [
+      { label: 'Unarmored Defense (Constitution)', amount: sheetAbilityModifier(data, 'constitution'), on: classes.includes('barbarian') },
+      { label: 'Unarmored Defense (Wisdom)', amount: sheetAbilityModifier(data, 'wisdom'), on: classes.includes('monk') && !shield },
+    ].filter((o) => o.on);
+    terms.push({ label: 'Base', amount: 10 }, { label: 'Dexterity', amount: dex });
+    const best = options.reduce<(typeof options)[number] | null>((b, o) => (b === null || o.amount > b.amount ? o : b), null);
+    if (best && best.amount > 0) terms.push({ label: best.label, amount: best.amount });
+  }
+  if (shield) terms.push({ label: shield.name, amount: shield.value });
+  const effects = recOf(data).activeEffects;
+  if (Array.isArray(effects)) {
+    for (const raw of effects) {
+      const effect = recOf(raw);
+      if (typeof effect.acBonus === 'number' && effect.acBonus !== 0) terms.push({ label: typeof effect.name === 'string' && effect.name ? effect.name : 'Effect', amount: effect.acBonus });
+    }
+  }
+  return breakdown(terms);
+}
+
+/**
+ * The speed the sheet works out: the species' base speed (`baseSpeed`) less
+ * 10 feet in body armor whose Strength requirement the character does not
+ * meet (SRD 5.1, "Armor"). Null where the sheet keeps no base speed. Not
+ * worked out, as the sheet holds no structured data for them: class movement
+ * (Fast Movement, Unarmored Movement), exhaustion, conditions, spells.
+ */
+export function fifthEditionSpeedBreakdown(data: unknown): Breakdown | null {
+  const base = recOf(data).baseSpeed;
+  if (typeof base !== 'number' || !Number.isFinite(base)) return null;
+  const strength = recOf(recOf(recOf(data).stats).strength).score;
+  const body = bestWorn(wornArmor(data), 'body');
+  const short = !!body?.strengthReq && typeof strength === 'number' && strength < body.strengthReq;
+  return breakdown([{ label: 'Base', amount: base }, ...(short && body ? [{ label: `${body.name} (Strength ${body.strengthReq})`, amount: -10 }] : [])]);
+}
+
+/**
+ * Whether the armor in use is one the sheet has no armor data for: an
+ * equipped row (attuned where it asks) with no `armor` that reads as armor,
+ * by an "AC" in the notes a library item brings or by its name (the SRD's
+ * armor and shield names). The numbers worked out then leave it out, so they
+ * are not to be trusted or offered. Only ever a warning, never a term.
+ */
+const ARMOR_NAME = /\b(padded|leather|studded|hide|chain shirt|scale mail|breastplate|half plate|ring mail|chain mail|splint|plate|shield|armou?r)\b/i;
+export function fifthEditionLooksLikeArmor(row: Record<string, unknown>): boolean {
+  return /\bAC\b/.test(typeof row.notes === 'string' ? row.notes : '') || ARMOR_NAME.test(typeof row.name === 'string' ? row.name : '');
+}
+
+export function fifthEditionArmorDataMissing(data: unknown): boolean {
+  const inventory = recOf(data).inventory;
+  if (!Array.isArray(inventory)) return false;
+  return inventory.some((raw) => {
+    const row = recOf(raw);
+    if (!row.equipped || (row.requiresAttunement && !row.attuned) || armorOfRow(row)) return false;
+    return fifthEditionLooksLikeArmor(row);
+  });
+}
+
+/** Typed unless the sheet says computed (and can work it out): a number a player typed is theirs from then on, and a sheet saved before the mode existed is all typed. */
+function statMode(mode: unknown, computed: Breakdown | null): StatMode {
+  return mode === 'computed' && computed ? 'computed' : 'manual';
+}
+
+function effectiveStat(mode: unknown, stored: unknown, computed: Breakdown | null, incomplete: boolean): EffectiveStat {
+  const resolved = statMode(mode, computed);
+  return { value: resolved === 'computed' ? computed?.total : typeof stored === 'number' ? stored : undefined, mode: resolved, computed, incomplete };
+}
+
+/** The Armor Class as the sheet shows it: worked out, or the number typed. */
+export function fifthEditionArmorClass(data: unknown): EffectiveStat {
+  const sheet = recOf(data);
+  return effectiveStat(sheet.acMode, sheet.armorClass, fifthEditionArmorClassBreakdown(data), fifthEditionArmorDataMissing(data));
+}
+
+/** The speed as the sheet shows it: worked out, or the number typed. */
+export function fifthEditionSpeed(data: unknown): EffectiveStat {
+  const sheet = recOf(data);
+  return effectiveStat(sheet.speedMode, sheet.speed, fifthEditionSpeedBreakdown(data), fifthEditionArmorDataMissing(data));
+}

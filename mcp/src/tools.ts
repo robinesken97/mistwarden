@@ -1257,7 +1257,9 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     const savedTo = path.join(ctx.settings.backupDir, 'characters', campaignId, `${characterId}-${stamp}.json`);
     await writePrivateJson(savedTo, character);
     const sheet = character.data && typeof character.data === 'object' && !Array.isArray(character.data) ? character.data as Record<string, unknown> : {};
-    const data = fields ? { ...sheet, ...fields } : undefined;
+    // An armorClass or speed named here is typed: a sheet whose number followed the sheet (acMode, speedMode computed) would otherwise ignore it.
+    const typed = fields ? Object.fromEntries([['armorClass', 'acMode'], ['speed', 'speedMode']].filter(([n, m]) => n in fields && !(m in fields) && sheet[m] === 'computed').map(([, m]) => [m, 'manual'])) : {};
+    const data = fields ? { ...sheet, ...fields, ...typed } : undefined;
     const { character: saved } = await ctx.api.json<{ character: unknown }>('PUT', `/api/characters/${characterId}`, { json: { name, data, updatedAt } });
     return { character: saved, changedFields: Object.keys(fields ?? {}), previousSheetSavedTo: savedTo };
   });
