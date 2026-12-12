@@ -203,6 +203,7 @@ function PlayView({ initial, campaign: loadedCampaign }: { initial: Character; c
               printable
               onEdit={canEdit ? () => navigate(`/characters/${character.id}/edit`) : undefined}
               onRoll={canRoll ? rolls.roll : undefined}
+              onRollForResult={canRoll ? rolls.rollForResult : undefined}
               {...sheetProps}
               onRollModeChange={canRoll && systemSupportsAdvantage(character.gameSystem) ? actions.setRollMode : undefined}
               // A sheet without a campaign tracks XP when it holds some; its owner may add to it.

@@ -97,6 +97,17 @@ export const modifierSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('spell'), spell: shortText.min(1), noSlot: z.literal(true), uses: z.object({ max: formulaSchema, recharge }).optional(), ability: abilityKey.optional() }),
   z.object({ kind: z.literal('rider'), rider: fromReader(readDamageRider, 'damage rider') }),
   z.object({ kind: z.literal('reroll'), rule: fromReader(readRerollRule, 'reroll rule') }),
+  // A feature's attack (effects/attacks.ts FeatureAttack): its die's sides may follow a class table, so both are formulas.
+  z.object({
+    kind: z.literal('attack'),
+    attack: z.object({
+      name: shortText.min(1).max(60),
+      abilities: z.array(abilityKey).min(1).max(ABILITY_KEYS.length),
+      die: z.object({ count: formulaSchema, sides: formulaSchema }),
+      damageType,
+      range: whole(5, 1000).optional(),
+    }),
+  }),
 ]) as unknown as z.ZodType<Modifier>;
 
 const hookAction = z.union([

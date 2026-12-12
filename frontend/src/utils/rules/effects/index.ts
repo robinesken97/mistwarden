@@ -4,4 +4,5 @@ export * from './model';
 export * from './formula';
 export * from './srdFeatures';
 export * from './evaluate';
+export * from './attacks';
 export * from './npcStat';

@@ -31,6 +31,14 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
   },
   'class:fighter:action surge': { uses: { max: 1, recharge: 'short' } },
   'class:fighter:second wind': { uses: { max: 1, recharge: 'short' } },
+  // Martial Arts: an unarmed strike with Dexterity or Strength, whichever is higher, and the Monk table's Martial Arts die.
+  'class:monk:martial arts': {
+    effects: [{
+      name: 'Martial Arts',
+      source: { kind: 'feature', name: 'Martial Arts' },
+      modifiers: [{ kind: 'attack', attack: { name: 'Unarmed Strike', abilities: ['str', 'dex'], die: { count: 1, sides: { class: 'monk', steps: [{ level: 1, value: 4 }, { level: 5, value: 6 }, { level: 11, value: 8 }, { level: 17, value: 10 }] } }, damageType: 'bludgeoning' } }],
+    }],
+  },
   'class:monk:ki': { uses: { max: { class: 'monk' }, recharge: 'short' }, pool: { max: { class: 'monk', fromLevel: 2 }, used: 0, recharge: 'short' } },
   // Unarmored Defense: 10 + DEX + WIS "while you are wearing no armor and not wielding a shield".
   'class:monk:unarmored defense': {

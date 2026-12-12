@@ -16,7 +16,11 @@ import { hitDieExpression, hitDiceMaximum, spendRoll, canSpendHitDie } from '@/u
 import { Character, type InspirationEffect } from '../../../types';
 import type { FifthEditionCharacterData } from '../../../types/game-systems';
 import { SkillsList, SKILL_NAMES } from './components/SkillsList';
-import { AttacksList } from './components/AttacksList';
+import { SheetAttacksList } from './components/AttacksList';
+import { deriveAttacks, sheetModifiers } from '@/utils/rules/effects';
+import { attackPurpose } from '@/utils/rollPurposes';
+import { critText } from '@/utils/rollKinds';
+import type { DiceRolledEvent } from '@/types';
 import { InventoryList } from './components/InventoryList';
 import { ActiveEffects } from './components/ActiveEffects';
 import { HitPointPanel, ConditionsEditor, XpAward, ConcentrationHint, DeathSaveHint, HealHint, StatPanel } from './components/LivePanels';
@@ -84,6 +88,12 @@ interface FifthEditionCharacterViewProps {
   onEdit?: () => void;
   /** Called when the user clicks a rollable stat. Omit outside campaign context. */
   onRoll?: SheetRollHandler;
+  /**
+   * Rolls at the table and gives back whether the roll was made and its
+   * result: an attack is rolled through it, so a natural 20 turns its damage
+   * chips into the critical hit's. Without it attacks roll through `onRoll`.
+   */
+  onRollForResult?: (expression: string, purpose: string) => Promise<{ made: boolean; result: DiceRolledEvent | null }>;
   /** The sheet's Roll mode, for every d20 test a click rolls. Normal without one. */
   rollMode?: RollMode;
   /** Changes the Roll mode; given, the header offers Normal, Advantage and Disadvantage. */
@@ -176,7 +186,7 @@ function phoneSpan(index: number, count: number): string {
 /**
  * FifthEditionCharacterView - Read-only 5E character sheet
  */
-export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps> = ({ character, onEdit, onRoll, rollMode = 'normal', onRollModeChange, onSpendHitDie, printable = false, onLevelUp, levelUpDisabled = false, levelUpHint, onUndoLevelUp, onSetFeatureUses, onRest, foretold, inspirationAsPoints = false, inspirationEffect = 'reroll', onUseInspiration, onAdjustInspiration, live, advancement, rollRules }) => {
+export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps> = ({ character, onEdit, onRoll, onRollForResult, rollMode = 'normal', onRollModeChange, onSpendHitDie, printable = false, onLevelUp, levelUpDisabled = false, levelUpHint, onUndoLevelUp, onSetFeatureUses, onRest, foretold, inspirationAsPoints = false, inspirationEffect = 'reroll', onUseInspiration, onAdjustInspiration, live, advancement, rollRules }) => {
   const [hpOpen, setHpOpen] = useState(false);
   const [statOpen, setStatOpen] = useState<'ac' | 'speed' | null>(null);
   const [conditionsOpen, setConditionsOpen] = useState(false);
@@ -198,7 +208,26 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
   );
   // The sheet's conditions and its tokens' (rollModeFor counts each name once).
   const rollConditions = [...(data.conditions ?? []), ...(rollRules?.tokenConditions ?? [])];
-  const { roll: handleRoll, rollTest, rootProps: rollRoot, menu: rollMenu } = useSheetRolls(onRoll, character.gameSystem, rollMode, spendForAdvantage, {
+  // The attack whose last roll was a natural 20: its damage chips roll the critical hit until one of them is rolled.
+  // Its name is one stored, an equipped item's (a weapon worked out from the sheet), or a feature's attack.
+  const [critFor, setCritFor] = useState<string | null>(null);
+  const attackNames = [
+    ...(data.attacks ?? []).map((a) => a.name),
+    ...(data.inventory ?? []).filter((row) => row.equipped).map((row) => row.name),
+    ...deriveAttacks(data, sheetModifiers(data)).map((a) => a.name),
+  ];
+  const watchedRoll: SheetRollHandler | undefined = onRoll && ((expression, purpose) => {
+    const name = attackNames.find((n) => purpose === attackPurpose(n) || purpose.startsWith(`${attackPurpose(n)} (`));
+    if (critFor !== null && /\bcritical\)$/i.test(purpose) && purpose.startsWith(`${critFor} Damage (`)) setCritFor(null);
+    if (!name) return onRoll(expression, purpose);
+    setCritFor(null);
+    if (!onRollForResult) return onRoll(expression, purpose);
+    return onRollForResult(expression, purpose).then(({ made, result }) => {
+      if (result && critText('attack', result.breakdown)?.face === 20) setCritFor(name);
+      return made;
+    });
+  });
+  const { roll: handleRoll, rollTest, rootProps: rollRoot, menu: rollMenu } = useSheetRolls(watchedRoll, character.gameSystem, rollMode, spendForAdvantage, {
     conditions: rollConditions, exhaustion: data.exhaustionLevel, automation: rollRules?.automation, rules: rollRules?.rules,
   }, foretold?.use ? { values: foretoldRolls(data), use: foretold.use } : undefined);
   const rollAttack = (expression: string, purpose: string) => rollTest(expression, purpose, ATTACK);
@@ -615,7 +644,8 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
         </div>
 
         <div className={COLUMN}>
-          <AttacksList attacks={data.attacks ?? []} inventory={data.inventory} onRollAttack={onRoll ? rollAttack : undefined} onRollDamage={onRoll ? handleRoll : undefined} />
+          <SheetAttacksList data={data} campaignId={character.campaignId ?? null} attacks={data.attacks ?? []} inventory={data.inventory} onRollAttack={onRoll ? rollAttack : undefined} onRollDamage={onRoll ? handleRoll : undefined}
+            onMakeManual={live?.makeAttackManual} critFor={critFor} />
           <section>
             <h3 className={cn(SECTION_HEADING, 'items-center')}>
               <span>Features &amp; Traits</span>

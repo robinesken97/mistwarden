@@ -7,6 +7,7 @@
  */
 import type { FifthEditionConcentration } from '@/types/game-systems/fifthEdition';
 import type { HandEffectUntil, SlotAutomation, SlotPool } from '@/utils/sheetMechanics';
+import type { DerivedAttack } from '@/utils/rules/effects';
 
 export interface CastRequest {
   name: string;
@@ -84,6 +85,8 @@ export interface SheetLive {
   recoverSlots: (pools: SlotPool[]) => void;
   /** Equip or attune, each on its own: one tap never changes the other. */
   toggleItemStatus: (index: number, name: string, kind: 'equip' | 'attune') => void;
+  /** A worked-out attack written into the sheet's attacks as a manual row (utils/sheetAttacks.ts); absent, Make manual is not offered. */
+  makeAttackManual?: (attack: DerivedAttack) => void;
   /** Armor Class or speed follows the sheet again: the typed number is dropped for the one worked out (Mistwarden, 2026-12-12). */
   followSheet: (stat: 'armorClass' | 'speed') => void;
   /** A spell prepared or not, by its place in the list and its name (a save applied again after a conflict sets the same state). */
