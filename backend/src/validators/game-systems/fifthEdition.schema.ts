@@ -292,6 +292,8 @@ const inventoryItemSchema = z.object({
     bonus: z.number().int().min(-5).max(10).optional(),
     strengthReq: z.number().int().min(1).max(30).optional(),
   }).optional(),
+  // Mistwarden (2026-12-12): a flat Armor Class bonus outside an armor row (a ring, a cloak).
+  acBonus: manualBonusSchema.optional(),
 });
 
 /**
@@ -332,6 +334,8 @@ const spellSchema = z.object({
   level: z.number().int().min(0).max(9),
   name: shortText.min(1),
   prepared: z.boolean(),
+  // Mistwarden (2026-12-12): a domain, oath or subclass spell, always prepared and not counted toward the maximum.
+  alwaysPrepared: z.boolean().optional(),
   ritual: z.boolean(),
   concentration: z.boolean(),
   // A spell of the player's own: what it does (Mistwarden, 2026-12-08).
@@ -414,6 +418,8 @@ const activeEffectSchema = z.object({
   until: z.enum(['short', 'long', 'dawn', 'manual', 'concentration']).optional(),
   note: longText.optional(),
   acBonus: manualBonusSchema.optional(),
+  // Mistwarden (2026-12-12): the base Armor Class it sets without body armor (Mage Armor, 13).
+  acBase: z.number().int().min(0).max(30).optional(),
 });
 
 /** One class and its level (Mistwarden, 2026-12-06). */
@@ -529,6 +535,9 @@ export const fifthEditionCharacterDataSchema = z.object({
   // whether `speed` follows from it ('computed') or was typed ('manual'); as acMode.
   baseSpeed: z.number().int().min(0).max(200).optional(),
   speedMode: z.enum(['computed', 'manual']).optional(),
+  // Mistwarden (2026-12-12): whether the most spells that can be prepared follows the classes (computed, also where absent) or was typed; as acMode. No refine: over the maximum is allowed.
+  preparedMaxMode: z.enum(['computed', 'manual']).optional(),
+  preparedMax: z.number().int().min(0).max(99).optional(),
   // Darkvision in feet; 0 or absent is none. A token bound to the character
   // takes it as its sight when the GM saves a changed value (routes/characters.ts).
   darkvisionFeet: z.number().int().min(0).max(FIFTH_EDITION_DARKVISION_FEET_MAX).optional(),

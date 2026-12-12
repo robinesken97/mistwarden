@@ -197,6 +197,8 @@
   "speed": 76,
   "baseSpeed": 30,
   "speedMode": "manual",
+  "preparedMaxMode": "manual",
+  "preparedMax": 31,
   "darkvisionFeet": 90,
   "portraitUrl": "/api/assets/tokens/5b0f6f3e-2c1a-4d8e-9f00-1a2b3c4d5e6f",
   "hp": {
@@ -276,7 +278,8 @@
         "base": 16,
         "bonus": 1,
         "strengthReq": 13
-      }
+      },
+      "acBonus": 3
     }
   ],
   "proficiencies": {
@@ -353,6 +356,7 @@
         "level": 5,
         "name": "name 3146",
         "prepared": true,
+        "alwaysPrepared": true,
         "ritual": false,
         "concentration": true,
         "description": "Stored spell description.",
@@ -430,7 +434,8 @@
       "source": "source 3191",
       "until": "concentration",
       "note": "note 3192",
-      "acBonus": 2
+      "acBonus": 2,
+      "acBase": 13
     }
   ]
 }

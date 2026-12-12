@@ -153,15 +153,24 @@ describe('buildCharacter', () => {
     name: '  Ilsa  ',
   });
 
-  it('starts Armor Class and speed following the sheet, unless the gear holds armor the sheet has no data for', () => {
+  it('starts Armor Class and speed following the sheet, with the SRD armor and shield read by name and worn', () => {
     const plain = buildCharacter(STARTER, choices, { species: ELF, background: ACOLYTE, cls: WIZARD, library: [WIZARD] });
     expect(plain).toMatchObject({ acMode: 'computed', armorClass: 13, baseSpeed: 30, speedMode: 'computed' });
     const armored = { ...WIZARD, progression: { ...WIZARD.progression, startingEquipment: [['Chain mail'], ['Shield']] } };
     const fighter = buildCharacter(STARTER, choices, { species: ELF, background: ACOLYTE, cls: armored, library: [armored] });
-    // Gear added by name has no armor data: the starter's typed number stays, and the sheet does not call 10 + Dexterity computed.
-    expect(fighter.acMode).toBeUndefined();
-    expect(fighter.armorClass).toBeUndefined();
-    expect(fifthEditionArmorClass(fighter).mode).toBe('manual');
+    const rows = fighter.inventory ?? [];
+    expect(rows.find((r) => r.name === 'Chain mail')).toMatchObject({ armor: { kind: 'heavy', base: 16, strengthReq: 13 }, equipped: true });
+    expect(rows.find((r) => r.name === 'Shield')).toMatchObject({ armor: { kind: 'shield', base: 2 }, equipped: true });
+    // 16 for the chain mail, no Dexterity, 2 for the shield.
+    expect(fighter).toMatchObject({ acMode: 'computed', armorClass: 18 });
+    expect(fifthEditionArmorClass(fighter)).toMatchObject({ mode: 'computed', value: 18, incomplete: false });
+  });
+
+  it('keeps a typed Armor Class where the gear holds armor the SRD table does not name', () => {
+    const magic = { ...WIZARD, progression: { ...WIZARD.progression, startingEquipment: [['Armor (plate)']] } };
+    const sheet = buildCharacter(STARTER, choices, { species: ELF, background: ACOLYTE, cls: magic, library: [magic] });
+    expect(sheet.acMode).toBeUndefined();
+    expect(fifthEditionArmorClass(sheet).mode).toBe('manual');
   });
 
   it('writes a level 1 character as plain values, its class recorded for the level-up', () => {

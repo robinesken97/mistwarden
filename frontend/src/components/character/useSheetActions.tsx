@@ -31,7 +31,7 @@ import { lineText, rollText } from '@/utils/logLine';
 import {
   addEffect, awardXp, castText, changeCoins, changeExhaustion, changeHitPoints, concentrationMode, concentrationSaveDc, consumeNamedItem, endConcentration, endEffect,
   levelName, markSlot, nextLevelXp, recoverSlots, setMaxHitPoints, sheetAfterCast, slotsOnCastMode, spendHitDie as spendHitDieOnSheet, setItemCharges, spendNamedItemCharge, startConcentration,
-  followSheet, settleDerivedStats, toggleCondition, toggleDeathSave, toggleItemStatus, xpReachesNextLevel, type HandEffectUntil,
+  followSheet, setPrepared, settleDerivedStats, toggleCondition, toggleDeathSave, toggleItemStatus, xpReachesNextLevel, type HandEffectUntil,
 } from '@/utils/sheetMechanics';
 import type { CastRequest, ConcentrationCheck, PendingHeal, SheetLive } from '../character-sheets/fifth-edition/sheetLive';
 import type socketClient from '@/services/socket';
@@ -84,7 +84,7 @@ export interface SheetActionProps {
   /** How the campaign levels; absent for a sheet without one, which shows its XP as it always did. */
   advancement?: Advancement;
   /** The campaign's automation and rule parameters, for conditions on rolls and exhaustion on speed, and the conditions on the character's tokens. */
-  rollRules: { automation?: unknown; rules?: unknown; tokenConditions?: string[] };
+  rollRules: { automation?: unknown; rules?: unknown; tokenConditions?: string[]; edition?: string };
 }
 
 export interface SheetActions {
@@ -355,6 +355,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     setCharges: (index, name, used) => void move((sheet) => setItemCharges(sheet, index, name, used), 'The charges could not be saved.'),
     toggleItemStatus: (index, name, kind) => void move((sheet) => toggleItemStatus(sheet, index, name, kind), 'The item could not be saved.'),
     followSheet: (stat) => void move((sheet) => followSheet(sheet, stat), 'The change could not be saved.'),
+    setPrepared: (index, name, on) => void move((sheet) => setPrepared(sheet, index, name, on), 'The prepared spell could not be saved.'),
     drinkItem: (index, name) => itemUsed(index, name, (sheet) => consumeNamedItem(sheet, index, name), 'drinks'),
     changeCoins: (coin, delta) => void move((sheet) => changeCoins(sheet, coin, delta), 'The coins could not be saved.'),
     toggleCondition: (condition) => void move((sheet) => toggleCondition(sheet, condition), 'The condition could not be saved.'),
@@ -387,7 +388,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     onAdjustInspiration: canEdit && isGm ? adjustInspirationBy : undefined,
     live,
     advancement,
-    rollRules: { automation, rules, tokenConditions },
+    rollRules: { automation, rules, tokenConditions, edition: campaign?.edition },
   };
 
   const dialogs = (
