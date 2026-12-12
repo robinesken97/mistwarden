@@ -18,7 +18,7 @@ describe('the inventory', () => {
   it("shows an item's value when its row is opened", () => {
     render(<InventoryList inventory={[{ name: 'Silvered dagger', quantity: 1, weight: 1, value: 102.5 }]} />);
     fireEvent.click(screen.getByRole('button', { name: 'Details of Silvered dagger' }));
-    expect(screen.getByText('Value 102.5 gp')).toBeInTheDocument();
+    expect(screen.getByText(/Value 102.5 gp/)).toBeInTheDocument();
   });
 
   it('weighs the load against the carrying capacity Strength gives, and names push, drag or lift', () => {

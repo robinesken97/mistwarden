@@ -6,7 +6,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import {
-  appliedItem, appliedSpell, libraryChanged, linkedItem, linkedSpell, withLibraryItem, withLibrarySpell,
+  appliedItem, appliedSpell, canEquip, libraryChanged, linkedItem, linkedSpell, withLibraryItem, withLibrarySpell, shortLine,
 } from '../libraryRows';
 import type { ItemSummary } from '@/types/items';
 import type { SpellSummary } from '@/types/spells';
@@ -102,5 +102,50 @@ describe('a spell picked from the library', () => {
     expect(linkedSpell([spell({ id: 'x' }), changed], prepared)).toBe(changed);
     expect(libraryChanged(prepared, changed)).toBe(true);
     expect(appliedSpell(prepared, changed)).toEqual({ ...row, prepared: true, level: 3, ritual: true, librarySyncedAt: '2026-12-04T00:00:00.000Z' });
+  });
+});
+
+describe('canEquip: only what is worn or wielded offers Equip', () => {
+  const row = (name: string, over: Record<string, unknown> = {}) => ({ name, ...over });
+  it('reads the library kind: weapons, armor and shields, and worn magic items', () => {
+    expect(canEquip(row('Ironwood Staff'), item())).toBe(true);
+    expect(canEquip(row('Hat'), item({ kind: 'armor', armorClass: '11' }))).toBe(true);
+    expect(canEquip(row('Moth Lamp'), item({ kind: 'wondrous', requiresAttunement: true }))).toBe(true);
+    expect(canEquip(row('Cloak of Moths'), item({ kind: 'wondrous' }))).toBe(true);
+    expect(canEquip(row('Bag of Moths'), item({ kind: 'wondrous' }))).toBe(false);
+    for (const kind of ['gear', 'potion', 'scroll', 'tool']) expect(canEquip(row('Thing'), item({ kind }))).toBe(false);
+  });
+  it('reads a row with no link by its armor data, an attack, an SRD name, or damage and AC in its notes', () => {
+    expect(canEquip(row('Clothes, common'))).toBe(false);
+    expect(canEquip(row('Book'))).toBe(false);
+    expect(canEquip(row('Potion of Healing'))).toBe(false);
+    expect(canEquip(row('Ring mail'))).toBe(true);
+    expect(canEquip(row('Longbow'))).toBe(true);
+    expect(canEquip(row('+1 Longsword'))).toBe(true);
+    expect(canEquip(row('Hammer'), null, true)).toBe(true);
+    expect(canEquip(row('Odd thing', { notes: '1d6 slashing' }))).toBe(true);
+    expect(canEquip(row('Odd thing', { notes: 'AC 12 + Dex modifier' }))).toBe(true);
+    expect(canEquip(row('Odd thing', { armor: { kind: 'light', base: 11 } }))).toBe(true);
+  });
+  it('keeps the flag of a row with no link, reads the kind again for a linked one, and never traps an equipped row', () => {
+    expect(canEquip(row('Longbow', { equippable: false }))).toBe(false);
+    expect(canEquip(row('Book', { equippable: true }))).toBe(true);
+    // written by the library pick or the server's give from the kind alone, so it goes by the kind now
+    expect(canEquip(row('Book', { equippable: true }), item({ kind: 'gear' }))).toBe(false);
+    expect(canEquip(row('Cloak of Moths', { equippable: false, requiresAttunement: true }), item({ kind: 'wondrous', requiresAttunement: true }))).toBe(true);
+    expect(canEquip(row('Clothes, common', { equipped: true }), item({ kind: 'gear' }))).toBe(true);
+  });
+});
+
+describe('shortLine: damage and range, or AC, no semicolon', () => {
+  it('keeps damage and range of a weapon, and an armor\'s AC', () => {
+    expect(shortLine('1d8 piercing; Ammunition (range 150/600), heavy, two-handed')).toBe('1d8 piercing · 150/600 ft');
+    expect(shortLine('1d6 bludgeoning; Versatile (1d8)')).toBe('1d6 bludgeoning');
+    expect(shortLine('AC 11 + Dex modifier')).toBe('AC 11 + Dex modifier');
+    expect(shortLine('AC 14')).toBe('AC 14');
+  });
+  it('gives other text back as written, with its semicolons set apart', () => {
+    expect(shortLine('Bought in the market; a gift')).toBe('Bought in the market · a gift');
+    expect(shortLine('')).toBe('');
   });
 });

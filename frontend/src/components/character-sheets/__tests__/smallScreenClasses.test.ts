@@ -98,8 +98,8 @@ const KEEP_ON_A_PHONE: Record<string, string> = {
     "The 5E sheet's vital tiles. Six tracks so that a row of three tiles spans two each and a row of two spans three; Hit Points takes all six, so a phone shows at most three to a row.",
   '/src/components/character-sheets/fifth-edition/components/InventoryList.tsx grid-cols-5':
     "The five coins, PP to CP. Each tile holds a two-letter disc, a number and a word up to 'electrum' (about 50 px at 12 px), which fits the 64 px a 360 px phone leaves each.",
-  '/src/components/character-sheets/fifth-edition/components/InventoryList.tsx grid-cols-[2.5rem_minmax(0,1fr)_1px_6rem_var(--chev)]':
-    "An inventory row on a phone: symbol, name and its two grey lines, a short separator, the pill, and the open button's column (--chev: 44 px on a touch screen). The fixed tracks and gaps take about 230 px, leaving the name about 100 px on a 360 px phone, where it wraps.",
+  '/src/components/character-sheets/fifth-edition/components/InventoryList.tsx grid-cols-[2.5rem_minmax(0,1fr)_2.25rem_1px_5.25rem_var(--chev)]':
+    "An inventory row at every width, a phone included: symbol, name and its grey line, the quantity, a short separator, the one action slot, and the open button's column (--chev: 44 px on a touch screen). The fixed tracks and gaps take about 260 px, leaving the name about 100 px on a 360 px phone, where it wraps.",
   '/src/components/character-sheets/fifth-edition/components/SpellcastingBlock.tsx grid-cols-[2.5rem_minmax(0,1fr)_1px_6rem_var(--chev)]':
     "A spell row on a phone for whoever may cast: symbol, name and its grey line, a short separator, the 96 px Cast button and the open button's column (--chev: 44 px on a touch screen). The fixed tracks and gaps take about 230 px, leaving the name about 100 px on a 360 px phone, where it wraps.",
   '/src/components/character-sheets/fifth-edition/components/SkillsList.tsx grid-cols-[0.875rem_minmax(0,1fr)_1rem_2.25rem]':
