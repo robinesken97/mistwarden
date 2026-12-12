@@ -73,8 +73,8 @@ export function sheetAccentVariables(themeColor: string | undefined): CSSPropert
 export const SECTION_HEADING = 'mb-2 flex font-body items-baseline justify-between gap-3 border-b border-(--sheet-accent)/45 pb-1 text-[13px] leading-[1.2] font-semibold tracking-[.08em] text-(--sheet-accent) uppercase';
 /** What a heading says on its right, in plain text: "1 / 3 attuned · 38 / 120 lb". */
 export const SECTION_NOTE = 'text-[12.5px] font-normal tracking-normal text-ink-secondary normal-case';
-/** A sheet button: 34 px with a mouse, 44 px on a touch screen. */
-export const SHEET_CHIP = 'inline-flex min-h-8.5 items-center justify-center gap-1.5 rounded-[9px] border border-ink/20 bg-ink/[.03] px-3 text-[13.5px] font-medium text-ink transition-colors hover:bg-(--sheet-accent-bg) pointer-coarse:min-h-11 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)';
+/** A sheet button: 34 px with a mouse, 44 px and 16 px text on a touch screen. */
+export const SHEET_CHIP = 'inline-flex min-h-8.5 items-center justify-center gap-1.5 rounded-[9px] border border-ink/20 bg-ink/[.03] px-3 text-[13.5px] font-medium text-ink transition-colors hover:bg-(--sheet-accent-bg) pointer-coarse:min-h-11 pointer-coarse:text-base disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)';
 /**
  * A number tile: at least 96 px, as tall as the others in its row, its label,
  * value and note pinned to the top so the labels of a row share one line.
@@ -95,9 +95,9 @@ export const LINE_LABEL = 'font-semibold text-(--sheet-accent)';
 export const PIP = 'inline-block size-3 shrink-0 rounded-full border-[1.5px] border-(--sheet-accent)';
 export const PIP_ON = 'bg-(--sheet-accent)';
 /** A display pill on a list row (Attuned, Equipped, Action). */
-export const ROW_PILL = 'inline-flex min-h-7 items-center justify-center rounded-full border border-(--sheet-accent) bg-(--sheet-accent-bg) px-2.5 text-xs font-semibold text-ink whitespace-nowrap';
+export const ROW_PILL = 'inline-flex min-h-7 items-center justify-center rounded-full border border-(--sheet-accent) bg-(--sheet-accent-bg) px-2.5 text-xs pointer-coarse:text-base font-semibold text-ink whitespace-nowrap';
 /** The same pill when off: grey border, muted text, no fill. */
-export const ROW_PILL_OFF = 'inline-flex min-h-7 items-center justify-center rounded-full border border-ink/20 px-2.5 text-xs font-medium text-ink-secondary whitespace-nowrap';
+export const ROW_PILL_OFF = 'inline-flex min-h-7 items-center justify-center rounded-full border border-ink/20 px-2.5 text-xs pointer-coarse:text-base font-medium text-ink-secondary whitespace-nowrap';
 /** A list row's short separator: 28 px, centred in its 1 px column. */
 export const ROW_SEPARATOR = 'hidden h-7 w-px justify-self-center bg-ink/15';
 /** A list row's expand button: 32 px with a mouse, 44 px on a touch screen (the row's `--chev` column is as wide). */
@@ -126,11 +126,11 @@ export const EX_LIFTED = `${EX} not-supports-[text-box:trim-both_ex_alphabetic]:
 /** A number field on the sheet: 16 px text, so iOS does not zoom into it, 36 px high with a mouse and 44 px on a touch screen. */
 export const SHEET_FIELD = 'h-9 w-24 rounded-[9px] border border-ink/20 bg-surface-light px-3 text-base text-ink tabular-nums pointer-coarse:h-11 focus-visible:outline-2 focus-visible:outline-(--sheet-accent)';
 /** A toggle pill: on has the accent border and tint, off a grey border and muted text. */
-export const SHEET_PILL = 'inline-flex min-h-8.5 items-center justify-center rounded-full border px-3 text-[13.5px] pointer-coarse:min-h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)';
+export const SHEET_PILL = 'inline-flex min-h-8.5 items-center justify-center rounded-full border px-3 text-[13.5px] pointer-coarse:text-base pointer-coarse:min-h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)';
 export const SHEET_PILL_ON = 'border-(--sheet-accent) bg-(--sheet-accent-bg) font-semibold text-ink';
 export const SHEET_PILL_OFF = 'border-ink/20 font-medium text-ink-secondary hover:bg-ink/5';
 /** A list row's action button (Attack, Drink): fills its 62 px slot, 28 px high with a mouse and 44 px on a touch screen. */
-export const ROW_ACTION = 'inline-flex min-h-7 w-full items-center justify-center rounded-full border border-ink/25 px-1 text-xs font-semibold text-ink whitespace-nowrap hover:bg-(--sheet-accent-bg) pointer-coarse:min-h-11 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)';
+export const ROW_ACTION = 'inline-flex min-h-7 w-full items-center justify-center rounded-full border border-ink/25 px-1 text-xs pointer-coarse:text-base font-semibold text-ink whitespace-nowrap hover:bg-(--sheet-accent-bg) pointer-coarse:min-h-11 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)';
 
 /** The small button in a tile's note line (End, Recover): 26 px with a mouse, 44 px on a touch screen. */
-export const TILE_PILL = 'inline-flex h-6.5 items-center justify-center rounded-full border border-(--sheet-accent)/60 bg-(--sheet-accent-bg) px-2.5 text-xs font-semibold text-ink whitespace-nowrap hover:bg-(--sheet-accent)/25 pointer-coarse:h-11 pointer-coarse:min-w-11 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)';
+export const TILE_PILL = 'inline-flex h-6.5 items-center justify-center rounded-full border border-(--sheet-accent)/60 bg-(--sheet-accent-bg) px-2.5 text-xs pointer-coarse:text-base font-semibold text-ink whitespace-nowrap hover:bg-(--sheet-accent)/25 pointer-coarse:h-11 pointer-coarse:min-w-11 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)';

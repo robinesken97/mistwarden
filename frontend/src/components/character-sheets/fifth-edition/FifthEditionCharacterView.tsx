@@ -577,7 +577,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
                 <span className="text-lg leading-[1.2] text-ink lining-nums tabular-nums">{stat.score} <span className="text-ink-secondary">({formatModifier(stat.modifier)})</span></span>
               </>
             );
-            const pill = cn('flex min-h-9 w-full items-center justify-center gap-1.5 rounded-[9px] border px-1 text-sm whitespace-nowrap tabular-nums pointer-coarse:min-h-11',
+            const pill = cn('flex min-h-9 w-full items-center justify-center gap-1.5 rounded-[9px] border px-1 text-sm whitespace-nowrap tabular-nums pointer-coarse:min-h-11 pointer-coarse:text-base',
               save?.proficient ? 'border-(--sheet-accent) font-semibold text-ink' : 'border-ink/15 text-ink');
             const saveContent = worked && (
               <>
