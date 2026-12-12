@@ -119,6 +119,14 @@ describe('damage riders', () => {
     expect(damageRiderOptions(none)[0].damage).toEqual({ problem: 'Divine Smite needs a spell slot, and none is left' });
   });
 
+  it('counts pact slots at their level and spends one of them first', () => {
+    const pact = sheet({ spellcasting: { slots: { 1: { total: 4, expended: 4 } }, pactSlots: { total: 2, expended: 0, level: 3 } } } as Partial<FifthEditionCharacterData>);
+    const [smite] = damageRiderOptions(pact);
+    expect(smite).toMatchObject({ slotLevel: 3, slotLevels: [3], damage: { expression: '+4d8', slotLevel: 3 } });
+    if ('problem' in smite.damage) throw new Error('expected damage');
+    expect(withRiders(pact, '1d8', 'Longsword Damage', [smite.damage]).sheet.spellcasting?.pactSlots).toEqual({ total: 2, expended: 1, level: 3 });
+  });
+
   it('adds riders to a damage roll, names them, and spends the slot', () => {
     const [smiteOption, sneakOption] = damageRiderOptions(sheet());
     const [smite, sneak] = [smiteOption.damage, sneakOption.damage];

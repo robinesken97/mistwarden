@@ -282,8 +282,12 @@ export function sheetFormValues(data: FifthEditionCharacterData): SheetFormValue
     put('SpellcastingAbility 2', data.spellcasting?.ability);
     put('SpellSaveDC 2', fifthEditionSpellSaveDC(data));
     put('SpellAtkBonus 2', formatModifier(fifthEditionSpellAttackBonus(data)));
+    // The common form has no box for pact slots: they are counted in their level's, as a player writes them on paper.
+    const pact = data.spellcasting?.pactSlots;
     for (const level of range(1, 9)) {
-      const slot = data.spellcasting?.slots?.[String(level) as keyof NonNullable<NonNullable<typeof data.spellcasting>['slots']>];
+      const stored = data.spellcasting?.slots?.[String(level) as keyof NonNullable<NonNullable<typeof data.spellcasting>['slots']>];
+      const withPact = pact && pact.level === level && pact.total > 0;
+      const slot = withPact ? { total: (stored?.total ?? 0) + pact.total, expended: (stored?.expended ?? 0) + pact.expended } : stored;
       if (!slot || !(slot.total > 0)) continue;
       put(`SlotsTotal ${18 + level}`, slot.total);
       // The field's name says remaining, but the common form prints it as "slots expended".

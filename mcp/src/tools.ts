@@ -1229,7 +1229,7 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     return character;
   };
 
-  tool('get_character', 'One character of the campaign with its whole sheet (data) and updatedAt, which update_character needs.', {
+  tool('get_character', 'One character of the campaign with its whole sheet (data) and updatedAt, which update_character needs. A 5E sheet keeps its spell slots by level in data.spellcasting.slots and a warlock\'s pact slots apart in data.spellcasting.pactSlots ({ total, expended, level }): count both.', {
     campaignId: campaignIdArg, characterId: id('Character id (from list_characters).'),
   }, async ({ campaignId, characterId }) => {
     await campaignAsGm(ctx, campaignId);

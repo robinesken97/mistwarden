@@ -249,6 +249,16 @@ export interface FifthEditionSpellSlots {
 }
 
 /**
+ * Pact Magic's slots, kept apart from the others: all of one level, back on a
+ * short or a long rest (Mistwarden, 2026-12-12). A sheet saved before keeps
+ * its pact slots among `slots`, as they were written.
+ */
+export interface FifthEditionPactSlots extends FifthEditionSpellSlot {
+  /** The level every pact slot is, 1 to 5. */
+  level: number;
+}
+
+/**
  * Individual spell entry
  */
 export interface FifthEditionSpell {
@@ -257,6 +267,8 @@ export interface FifthEditionSpell {
   prepared: boolean;
   /** Always prepared (a domain, oath or subclass spell): shown prepared, locked, and not counted toward the maximum. Cantrips never count (Mistwarden, 2026-12-12). */
   alwaysPrepared?: boolean;
+  /** The class the spell is prepared or known for, by name; counts toward that class's own maximum (Mistwarden, 2026-12-12). */
+  class?: string;
   ritual: boolean;
   concentration: boolean;
   /** What a spell of the player's own does; a library spell's text is read from the library. */
@@ -289,6 +301,9 @@ export interface FifthEditionSpellcasting {
   spellAttackOtherBonus?: number;
   cantrips?: string[];
   slots?: FifthEditionSpellSlots;
+  pactSlots?: FifthEditionPactSlots;
+  /** Slots of 1st to 5th level made from sorcery points, by level: counted in `slots` and taken away again by a long rest (Mistwarden, 2026-12-12). */
+  createdSlots?: Partial<Record<'1' | '2' | '3' | '4' | '5', number>>;
   spells?: FifthEditionSpell[];
 }
 
@@ -382,6 +397,8 @@ export interface FifthEditionCharacterData extends SheetChrome {
   preparedMaxMode?: 'computed' | 'manual';
   /** The typed maximum of prepared spells, used in manual mode. */
   preparedMax?: number;
+  /** Whether a level-up sets the spell slot totals from the classes ('computed', also where absent) or leaves the typed ones ('manual'). Nothing else recomputes them. */
+  slotsMode?: 'computed' | 'manual';
   /** Darkvision in feet; 0 or absent is none. Linked tokens follow it when the GM changes it. */
   darkvisionFeet?: number;
   /** The sheet's portrait, an uploaded picture's address. The token picture stands in without one. */

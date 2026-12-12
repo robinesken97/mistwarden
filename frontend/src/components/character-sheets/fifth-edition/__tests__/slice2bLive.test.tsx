@@ -155,6 +155,18 @@ describe('Arcane Recovery', () => {
     await userEvent.click(within(panel).getByRole('button', { name: 'Recover' }));
     expect(l.recoverSlots).toHaveBeenCalledWith([2, 2, 1]);
   });
+  it('offers spent pact slots too, at their level', async () => {
+    const l = live();
+    const pact = wizard({ spellcasting: { ability: 'intelligence', spells: [], slots, pactSlots: { total: 2, level: 2, expended: 1 } } });
+    render(<FifthEditionCharacterView character={pact} live={l} />);
+    await spellsTab();
+    await userEvent.click(within(document.querySelector('[data-spell-tile=recovery]') as HTMLElement).getByRole('button', { name: 'Recover' }));
+    const panel = document.querySelector('[data-recover-picker]') as HTMLElement;
+    await userEvent.click(within(panel).getByRole('button', { name: 'Recover a pact slot (level 2), 0 of 1 spent chosen' }));
+    expect(panel).toHaveTextContent('2 of 5 slot levels');
+    await userEvent.click(within(panel).getByRole('button', { name: 'Recover' }));
+    expect(l.recoverSlots).toHaveBeenCalledWith(['pact']);
+  });
   it('is shown used, without the button, once spent; and not at all for another class', async () => {
     const used = wizard({ featuresAndTraits: [{ name: 'Arcane Recovery', uses: { max: 1, used: 1, recharge: 'long' } }] });
     const { unmount } = render(<FifthEditionCharacterView character={used} live={live()} />);

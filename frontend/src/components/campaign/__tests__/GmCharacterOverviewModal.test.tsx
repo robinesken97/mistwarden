@@ -141,6 +141,7 @@ function makeWizard(): GmOverviewCharacter {
           '8': { total: 0, expended: 0 },
           '9': { total: 0, expended: 0 },
         },
+        pactSlots: { total: 2, expended: 1, level: 3 },
       },
     },
   };
@@ -193,6 +194,9 @@ describe('GmCharacterOverviewModal', () => {
     expect(within(wizardCard).getByText('3/4')).toBeInTheDocument();
     expect(within(wizardCard).getByText('L2')).toBeInTheDocument();
     expect(within(wizardCard).getByText('1/3')).toBeInTheDocument();
+    // Pact slots kept apart: their own chip, with their level.
+    expect(within(wizardCard).getByText('Pact L3')).toBeInTheDocument();
+    expect(within(wizardCard).getByText('1/2')).toBeInTheDocument();
     expect(within(wizardCard).getByText('L3')).toBeInTheDocument();
     expect(within(wizardCard).getByText('2/2')).toBeInTheDocument();
     // Levels with total 0 are not rendered
