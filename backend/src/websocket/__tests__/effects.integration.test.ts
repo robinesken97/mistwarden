@@ -21,7 +21,7 @@ import { prisma } from '../../config/database';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { toJson } from '../../utils/prisma-json';
 import { clearState } from '../initiativeState';
-import { PENDING_TTL_MS, type EffectView } from '../../services/effects';
+import { EFFECTS_PER_TARGET_MAX, PENDING_TTL_MS, type EffectView } from '../../services/effects';
 
 jest.setTimeout(30000);
 
@@ -257,6 +257,27 @@ describe('a player applies', () => {
     // A fresh one is still accepted.
     const fresh = (await prisma.activeEffect.findFirst({ where: { campaignId, pending: true } }))!.id;
     expect(await call(gm.socket, 'effect.accept', { id: fresh })).toMatchObject({ ok: true });
+  });
+
+  it('expired proposals dropped on a state request or a refused apply are dropped for the whole campaign', async () => {
+    const old = new Date(Date.now() - PENDING_TTL_MS - 1000);
+    // A state request: p2 asks, the GM and the proposer are sent the state without it.
+    const [gm, p1, p2] = [await seat('gm'), await seat('p1'), await seat('p2')];
+    const [stale] = (await call(p1.socket, 'effect.apply', { targets: [{ tokenId: 'gob' }], effect: effect('Bane'), sourceCharacterId: charA })).pending!;
+    await eventually(() => [gm.state().length, p1.state().length], (n) => n[0] === 1 && n[1] === 1);
+    await prisma.activeEffect.update({ where: { id: stale }, data: { createdAt: old } });
+    p2.socket.emit('effects.request_state');
+    await eventually(() => [gm.state().length, p1.state().length], (n) => n[0] === 0 && n[1] === 0);
+
+    // A refused apply: the target is full but for one expired proposal, rows added behind the GM's back. The drop commits with the refusal and the GM is sent the state.
+    const base = { campaignId, targetTokenId: 'gob', appliedById: gmId, effect: toJson(effect('Bless')) };
+    await prisma.activeEffect.createMany({ data: Array.from({ length: EFFECTS_PER_TARGET_MAX }, () => base) });
+    await prisma.activeEffect.create({ data: { ...base, appliedById: p1Id, pending: true, createdAt: old } });
+    expect(gm.state()).toHaveLength(0);
+    expect(await call(p1.socket, 'effect.apply', { targets: [{ tokenId: 'gob' }], effect: effect('Bane'), sourceCharacterId: charA }))
+      .toMatchObject({ ok: false, error: expect.stringContaining('at most') });
+    await eventually(() => gm.state().length, (n) => n === EFFECTS_PER_TARGET_MAX);
+    expect(await prisma.activeEffect.count({ where: { campaignId } })).toBe(EFFECTS_PER_TARGET_MAX);
   });
 });
 
