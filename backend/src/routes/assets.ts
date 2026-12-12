@@ -317,7 +317,12 @@ router.get('/', authenticated, async (req: AuthenticatedRequest, res: Response) 
     // asks too). Only campaign assets: a member's own personal upload is
     // theirs wherever it is used.
     const hideMapPictures = async (memberCampaignIds: string[]) => {
-      const hidden = await mapPictureAssetIdsHiddenFrom(userId, memberCampaignIds);
+      // Mistwarden, 2026-12-12: and the documents the GM has hidden from the Documents tab.
+      const [pictures, hiddenDocs] = await Promise.all([
+        mapPictureAssetIdsHiddenFrom(userId, memberCampaignIds),
+        prisma.campaignDocument.findMany({ where: { campaignId: { in: memberCampaignIds }, hidden: true }, select: { assetId: true } }),
+      ]);
+      const hidden = [...pictures, ...hiddenDocs.map((link) => link.assetId)];
       if (hidden.length > 0) conditions.push({ OR: [{ scope: { not: 'CAMPAIGN' } }, { id: { notIn: hidden } }] });
     };
 

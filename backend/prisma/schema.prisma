@@ -519,6 +519,16 @@ model CampaignDocument {
   linkedById String
   linkedBy   User   @relation(fields: [linkedById], references: [id], onDelete: Cascade)
 
+  /// Mistwarden, 2026-12-12: the folder it is filed in on the Documents tab, a
+  /// path ("Rules/Core"). Null reads as "Handouts", so what was shared before
+  /// folders existed needs no rewrite.
+  folder String?
+
+  /// Mistwarden, 2026-12-12: the GM keeps the document from the players while
+  /// true. It stays in the list for the GM, and a player's list, reads and
+  /// the pictures it names leave it out (services/permissions.ts).
+  hidden Boolean @default(false)
+
   createdAt DateTime @default(now())
 
   /// A document is shared with a campaign once or not at all.

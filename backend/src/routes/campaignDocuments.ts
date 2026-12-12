@@ -10,21 +10,32 @@ import { AuthenticatedRequest } from '../middleware/rbac';
 import { campaignMember, campaignGM } from '../middleware/compose';
 import { prisma } from '../config/database';
 import { canReadAsset, mayChangeAsset } from '../services/permissions';
-import { LinkDocumentSchema } from '../validators/campaignDocuments';
+import { LinkDocumentSchema, UpdateDocumentLinkSchema } from '../validators/campaignDocuments';
 import logger from '../utils/logger';
 
 const router = Router();
 
+/** Where a document with no folder of its own reads as filed (what was shared before folders existed). */
+const DEFAULT_FOLDER = 'Handouts';
+/** Where a document taken from the server's Library goes when added without a folder. */
+const LIBRARY_FOLDER = 'Rules';
+
 /**
  * GET /api/campaigns/:campaignId/documents
- * The documents shared with this campaign, each with `canEdit`: whether the
- * caller may rewrite it, by the rule the edit route applies (mayChangeAsset),
- * so the page offers Edit exactly when a save would be taken.
+ * The documents of this campaign, each with `canEdit`: whether the caller may
+ * rewrite it, by the rule the edit route applies (mayChangeAsset), so the page
+ * offers Edit exactly when a save would be taken. Each also has its `folder`
+ * and whether the GM keeps it `hidden` from the players.
  * Requires: Campaign membership (any role)
+ *
+ * SECURITY: a hidden document is left out of a player's list altogether, so
+ * nothing, not even a count, tells a player it exists; the file is refused
+ * to them as well (canReadAsset). The GM's list holds everything.
  */
 router.get('/:campaignId/documents', campaignMember, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { campaignId } = req.params;
+    const isGM = req.campaignMembership?.role === 'GM';
     const assetFields = {
       id: true,
       name: true,
@@ -63,25 +74,31 @@ router.get('/:campaignId/documents', campaignMember, async (req: AuthenticatedRe
       }),
     ]);
 
-    const linkedIds = new Set(links.map((l) => l.assetId));
+    // The campaign's own documents have a link row only once the GM has filed
+    // or hidden one; it is not a share (there is no link to remove).
+    const linkOf = new Map(links.map((l) => [l.assetId, l]));
     const listed = [
       ...links.map((link) => ({
         ...link.asset,
         linkedAt: link.createdAt,
         linkedBy: link.linkedBy,
+        folder: link.folder ?? DEFAULT_FOLDER,
+        hidden: link.hidden,
         // Shared in from elsewhere: the GM can stop sharing it.
-        shared: true,
+        shared: !(link.asset.scope === 'CAMPAIGN' && link.asset.campaignId === campaignId),
       })),
       ...own
-        .filter((a) => !linkedIds.has(a.id))
+        .filter((a) => !linkOf.has(a.id))
         .map((a) => ({
           ...a,
           linkedAt: a.createdAt,
           linkedBy: a.uploadedBy,
+          folder: DEFAULT_FOLDER,
+          hidden: false,
           // The campaign's own document: there is no link to remove.
           shared: false,
         })),
-    ];
+    ].filter((doc) => isGM || !doc.hidden);
     const userId = req.session.userId!;
     const isAdmin = req.session.platformRole === 'ADMIN';
     const documents = await Promise.all(
@@ -123,7 +140,7 @@ router.post('/:campaignId/documents', campaignGM, async (req: AuthenticatedReque
 
     const { campaignId } = req.params;
     const userId = req.session.userId!;
-    const { assetId } = parsed.data;
+    const { assetId, folder, hidden } = parsed.data;
 
     const asset = await prisma.asset.findUnique({
       where: { id: assetId },
@@ -150,7 +167,12 @@ router.post('/:campaignId/documents', campaignGM, async (req: AuthenticatedReque
 
     const link = await prisma.campaignDocument.upsert({
       where: { campaignId_assetId: { campaignId, assetId } },
-      create: { campaignId, assetId, linkedById: userId },
+      create: {
+        campaignId, assetId, linkedById: userId,
+        // A document of the server's Library is a rulebook until the GM files it elsewhere.
+        folder: folder ?? (asset.scope === 'GLOBAL' ? LIBRARY_FOLDER : null),
+        ...(hidden ? { hidden } : {}),
+      },
       // Already shared: nothing to change, and not an error worth surfacing.
       update: {},
     });
@@ -163,6 +185,43 @@ router.post('/:campaignId/documents', campaignGM, async (req: AuthenticatedReque
 });
 
 /**
+ * PATCH /api/campaigns/:campaignId/documents/:assetId
+ * File a document of this campaign in a folder, hide it from the players or
+ * show it again. Requires: Campaign GM role
+ *
+ * The document must belong to the campaign: shared with it by link, or its
+ * own (created or uploaded at CAMPAIGN scope for it), which gets a link row
+ * here to hold the folder and the flag. Anything else is a 404.
+ */
+router.patch('/:campaignId/documents/:assetId', campaignGM, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const parsed = UpdateDocumentLinkSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      return res.status(400).json({ error: 'Validation Error', message: parsed.error.issues[0]?.message ?? 'Invalid request' });
+    }
+    const { campaignId, assetId } = req.params;
+    const { folder, hidden } = parsed.data;
+
+    const belongs = (await prisma.campaignDocument.count({ where: { campaignId, assetId } })) > 0
+      || (await prisma.asset.count({ where: { id: assetId, type: 'DOCUMENT', scope: 'CAMPAIGN', campaignId } })) > 0;
+    if (!belongs) {
+      return res.status(404).json({ error: 'Not Found', message: 'That document is not in this campaign' });
+    }
+
+    const link = await prisma.campaignDocument.upsert({
+      where: { campaignId_assetId: { campaignId, assetId } },
+      create: { campaignId, assetId, linkedById: req.session.userId!, ...(folder !== undefined ? { folder } : {}), ...(hidden !== undefined ? { hidden } : {}) },
+      update: { ...(folder !== undefined ? { folder } : {}), ...(hidden !== undefined ? { hidden } : {}) },
+    });
+
+    return res.status(200).json({ link: { id: link.id, folder: link.folder ?? DEFAULT_FOLDER, hidden: link.hidden } });
+  } catch (error) {
+    logger.error('Error updating campaign document', { err: error });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to update document' });
+  }
+});
+
+/**
  * DELETE /api/campaigns/:campaignId/documents/:assetId
  * Stop sharing a document with this campaign. Requires: Campaign GM role
  *
@@ -170,8 +229,10 @@ router.post('/:campaignId/documents', campaignGM, async (req: AuthenticatedReque
  */
 router.delete('/:campaignId/documents/:assetId', campaignGM, async (req: AuthenticatedRequest, res: Response) => {
   try {
+    const { campaignId, assetId } = req.params;
+    // Not a campaign's own document, which has a link row only to hold its folder and flag: that goes with the asset.
     const { count } = await prisma.campaignDocument.deleteMany({
-      where: { campaignId: req.params.campaignId, assetId: req.params.assetId },
+      where: { campaignId, assetId, asset: { NOT: { scope: 'CAMPAIGN', campaignId } } },
     });
 
     if (count === 0) {

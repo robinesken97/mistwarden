@@ -341,8 +341,10 @@ export async function picturesInSharedDocuments(
       where: { type: 'DOCUMENT', scope: 'CAMPAIGN', campaignId: { in: [...gmsOf.keys()] }, uploadedById: { in: gmIds } },
       select,
     }),
-    prisma.campaignDocument.findMany({ where: { campaignId: { in: [...gmsOf.keys()] } }, select: { campaignId: true, assetId: true } }),
+    prisma.campaignDocument.findMany({ where: { campaignId: { in: [...gmsOf.keys()] } }, select: { campaignId: true, assetId: true, hidden: true } }),
   ]);
+  // Mistwarden, 2026-12-12: a document the GM has hidden from the players lends them none of its pictures.
+  const hiddenIn = new Set(links.filter((link) => link.hidden).map((link) => `${link.campaignId}:${link.assetId}`));
   const linkedDocs = links.length === 0 ? [] : await prisma.asset.findMany({
     where: { id: { in: [...new Set(links.map((link) => link.assetId))] }, type: 'DOCUMENT', uploadedById: { in: gmIds } },
     select,
@@ -350,12 +352,12 @@ export async function picturesInSharedDocuments(
   const counts = new Map<string, Set<string>>();
   const count = (docId: string, campaignId: string) => counts.set(docId, (counts.get(docId) ?? new Set<string>()).add(campaignId));
   for (const doc of written) {
-    if (doc.campaignId && countsFor(doc, doc.campaignId, gmsOf.get(doc.campaignId) ?? new Set(), false)) count(doc.id, doc.campaignId);
+    if (doc.campaignId && !hiddenIn.has(`${doc.campaignId}:${doc.id}`) && countsFor(doc, doc.campaignId, gmsOf.get(doc.campaignId) ?? new Set(), false)) count(doc.id, doc.campaignId);
   }
   const byId = new Map(linkedDocs.map((doc) => [doc.id, doc]));
   for (const link of links) {
     const doc = byId.get(link.assetId);
-    if (doc && countsFor(doc, link.campaignId, gmsOf.get(link.campaignId) ?? new Set(), true)) count(doc.id, link.campaignId);
+    if (doc && !link.hidden && countsFor(doc, link.campaignId, gmsOf.get(link.campaignId) ?? new Set(), true)) count(doc.id, link.campaignId);
   }
   if (counts.size === 0) return result;
 
