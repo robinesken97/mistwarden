@@ -334,6 +334,20 @@ export const SOCKET_CEILINGS = {
     windows: [{ limit: 5, windowMs: 10 * SECOND }],
     refusal: 'Too many clears of the areas at once. Wait a few seconds, then try again.',
   },
+  // Effects at the table (Mistwarden, 2026-12-12): a tap each in the web client, a tool call each from the bridge.
+  'effect.apply': {
+    windows: [{ limit: 20, windowMs: SECOND }],
+    refusal: 'Too many effects applied at once. Wait a moment, then try again.',
+  },
+  'effect.end': {
+    windows: [{ limit: 30, windowMs: SECOND }],
+    refusal: 'Too many effects ended at once. Wait a moment, then try again.',
+  },
+  'effect.accept': {
+    windows: [{ limit: 30, windowMs: SECOND }],
+    refusal: 'Too many effects accepted at once. Wait a moment, then try again.',
+  },
+  'time.pass': gmEvent('time passes'),
   // A check that the connection still answers, which the web client never
   // sends; each is answered with a `pong` to the sender.
   ping: {
@@ -372,7 +386,7 @@ export const SOCKET_EVENTS_PER_SECOND = 500;
  */
 export const REJOIN_EVENTS: ReadonlySet<string> = new Set([
   'authenticate', 'walls:request', 'lights:request', 'fog:request_state', 'exploration:request', 'drawings:request', 'areas:request',
-  'presence.request', 'initiative.request_state',
+  'presence.request', 'initiative.request_state', 'effects.request_state',
 ]);
 /** What a socket past it is told, once in REFUSAL_NOTICE_MS. */
 export const TOO_MANY_SOCKET_EVENTS =
