@@ -7,6 +7,7 @@
 // Players act on their own characters; the GM may act on any of them.
 // ============================================
 
+import { randomUUID } from 'crypto';
 import { Server } from 'socket.io';
 import type { Character } from '@prisma/client';
 import { AuthenticatedSocket } from '../auth';
@@ -216,6 +217,62 @@ function noDeathSaveNeeded(stored: unknown): string | null {
   return null;
 }
 
+/** A death save outcome to apply: a d20 rolled, or what a hit point change does at 0. */
+type DeathSaveStep = { kind: 'roll'; d20: number } | { kind: 'hp'; reason: 'damage' | 'critical' | 'healed' };
+
+/** How long a `suggest` proposal can be accepted. */
+export const PROPOSAL_TTL_MS = 10 * 60_000;
+const proposals = new Map<string, { campaignId: string; characterId: string; step: DeathSaveStep; expires: number }>();
+
+/** Keep `step` for deathSave.accept; its id. Kept in memory: a restart drops open proposals. */
+function propose(campaignId: string, characterId: string, step: DeathSaveStep): string {
+  const now = Date.now();
+  for (const [id, p] of proposals) if (p.expires < now) proposals.delete(id);
+  const id = randomUUID();
+  proposals.set(id, { campaignId, characterId, step, expires: now + PROPOSAL_TTL_MS });
+  return id;
+}
+
+/** The open proposal `id` for this character, taken (it is used once); null when there is none. */
+function takeProposal(campaignId: string, characterId: string, id: string): DeathSaveStep | null {
+  const p = proposals.get(id);
+  if (!p || p.campaignId !== campaignId || p.characterId !== characterId || p.expires < Date.now()) return null;
+  proposals.delete(id);
+  return p.step;
+}
+
+/**
+ * Apply `step` to the 5E character's death saves under the row's lock, from
+ * the counters as they are now: a roll (a natural 20 brings back 1 hit
+ * point), or the failure or reset a hit point change gives.
+ */
+async function applyDeathSave(characterId: string, step: DeathSaveStep): Promise<Refusal | { hp: { current: number; max: number; temp: number }; deathSave: DeathSaveChange }> {
+  return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${characterId} FOR UPDATE`;
+    const fresh = await tx.character.findUnique({ where: { id: characterId }, select: { data: true } });
+    if (!fresh) return { error: 'Character not found' };
+    const sheet = fresh.data as CharacterHpData;
+    if (typeof sheet?.hp?.maximum !== 'number') return { error: 'Character does not have HP tracking' };
+    const max = sheet.hp.maximum;
+    const before = typeof sheet.hp.current === 'number' ? sheet.hp.current : max;
+    const temp = typeof sheet.hp.temporary === 'number' ? Math.max(0, sheet.hp.temporary) : 0;
+    let deathSave: DeathSaveChange | null;
+    if (step.kind === 'roll') {
+      const notNow = noDeathSaveNeeded(sheet);
+      if (notNow) return { error: notNow };
+      deathSave = deathSaveRoll(sheet.deathSaves, step.d20);
+    } else if (step.reason === 'healed') {
+      deathSave = deathSavesAfterHitPoints({ before: 0, after: before, damageThrough: 0 }, sheet.deathSaves, 'auto');
+    } else {
+      deathSave = deathSavesAfterHitPoints({ before, after: before, damageThrough: 1 }, sheet.deathSaves, 'auto', step.reason === 'critical');
+    }
+    if (!deathSave) return { error: 'Nothing to apply: the character has moved on since' };
+    const current = deathSave.regainsHitPoint ? 1 : before;
+    await tx.character.update({ where: { id: characterId }, data: { data: toJson({ ...sheet, hp: { ...sheet.hp, current }, deathSaves: deathSave.proposed }) } });
+    return { hp: { current, max, temp }, deathSave };
+  });
+}
+
 /** The campaign's `deathSaves` automation mode. */
 export async function campaignDeathSavesMode(campaignId: string): Promise<AutomationMode> {
   const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { automation: true } });
@@ -312,7 +369,12 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       io.to(socket.campaignId!).emit('character.hp.updated', {
         characterId,
         hp: { current, max, temp },
-        ...(outcome.deathSave && { deathSaves: outcome.data.deathSaves, deathSave: outcome.deathSave }),
+        ...(outcome.deathSave && {
+          deathSaves: outcome.data.deathSaves,
+          deathSave: outcome.deathSave.applied
+            ? outcome.deathSave
+            : { ...outcome.deathSave, proposalId: propose(socket.campaignId!, characterId, { kind: 'hp', reason: outcome.deathSave.reason as 'damage' | 'critical' | 'healed' }) },
+        }),
       });
 
     } catch (error) {
@@ -443,9 +505,11 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
    * whole campaign anyway. With `result` it is the d20 the player rolled by hand, and
    * nothing is logged. Either way the outcome is the same function's
    * (utils/rules/hitPoints.ts deathSaveRoll), applied under the row's lock
-   * as hit points are. Rolling is the choice, so it applies in every
-   * automation mode. The character's owner, or the GM; the d20 counts
-   * against the dice budget.
+   * as hit points are, as the campaign's `deathSaves` mode says: `auto`
+   * applies it, `suggest` sends the outcome with a proposalId for
+   * deathSave.accept, `manual` only reports it (the player marks the pips).
+   * `deathSave.result` tells the campaign either way. The character's
+   * owner, or the GM; the d20 counts against the dice budget.
    */
   socket.on('deathSave.roll', async (data: { characterId?: unknown; result?: unknown }) => {
     try {
@@ -493,22 +557,63 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         d20 = rolled.roll.result;
       }
 
-      // Under the row's lock and read afresh, for the reason given for hit points above.
-      const outcome = await prisma.$transaction(async (tx) => {
-        await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${characterId} FOR UPDATE`;
-        const fresh = await tx.character.findUnique({ where: { id: characterId }, select: { data: true } });
-        if (!fresh) return { error: 'Character not found' } as const;
-        const sheet = fresh.data as CharacterHpData;
-        const notNow = noDeathSaveNeeded(sheet);
-        if (notNow) return { error: notNow } as const;
-        const deathSave = deathSaveRoll(sheet.deathSaves, d20);
-        const max = sheet.hp!.maximum as number;
-        const current = deathSave.regainsHitPoint ? 1 : 0;
-        const temp = typeof sheet.hp!.temporary === 'number' ? Math.max(0, sheet.hp!.temporary) : 0;
-        const next = { ...sheet, hp: { ...sheet.hp, current }, deathSaves: deathSave.proposed };
-        await tx.character.update({ where: { id: characterId }, data: { data: toJson(next) } });
-        return { hp: { current, max, temp }, deathSave };
+      const byHandRoll = typeof byHand === 'number';
+      const mode = await campaignDeathSavesMode(socket.campaignId);
+      if (mode !== 'auto') {
+        // Manual: the roll is logged and the counters stay the player's to
+        // mark. Suggest: the outcome is proposed, and deathSave.accept applies it.
+        const deathSave = deathSaveRoll((character.data as CharacterHpData).deathSaves, d20);
+        const proposalId = mode === 'suggest' ? propose(socket.campaignId, characterId, { kind: 'roll', d20 }) : undefined;
+        io.to(socket.campaignId).emit('deathSave.result', {
+          characterId, d20, byHand: byHandRoll, mode, ...deathSave, applied: false, ...(proposalId && { proposalId }),
+        });
+        return;
+      }
+      const outcome = await applyDeathSave(characterId, { kind: 'roll', d20 });
+      if ('error' in outcome) {
+        socket.emit('error', { message: outcome.error });
+        return;
+      }
+      io.to(socket.campaignId).emit('deathSave.result', { characterId, d20, byHand: byHandRoll, mode, ...outcome.deathSave });
+      io.to(socket.campaignId).emit('character.hp.updated', {
+        characterId,
+        hp: outcome.hp,
+        deathSaves: outcome.deathSave.proposed,
+        deathSave: { ...outcome.deathSave, d20, byHand: byHandRoll },
       });
+    } catch (error) {
+      logger.error('deathSave.roll failed', { err: error });
+      socket.emit('error', { message: 'Failed to roll the death save' });
+    }
+  });
+
+  /**
+   * DEATHSAVE.ACCEPT: apply a death save outcome the server proposed in
+   * `suggest` mode (`proposalId`, from `deathSave.result` or the
+   * `character.hp.updated` of a hit point change). Worked out again from the
+   * counters as they are now, under the row's lock. The owner or the GM; a
+   * proposal is used once, and lapses after PROPOSAL_TTL_MS.
+   */
+  socket.on('deathSave.accept', async (data: { characterId?: unknown; proposalId?: unknown }) => {
+    try {
+      if (!socket.campaignId) {
+        socket.emit('error', { message: 'Not authenticated to a campaign' });
+        return;
+      }
+      if (!withinCeiling(socket, 'character.hp.update')) return;
+      const { characterId, proposalId } = data ?? {};
+      if (typeof characterId !== 'string' || typeof proposalId !== 'string') {
+        socket.emit('error', { message: 'characterId and proposalId (strings) are required' });
+        return;
+      }
+      const character = await characterToChange(socket, socket.campaignId, characterId, 'You do not have permission to change this character\'s death saves');
+      if (!character) return;
+      const proposal = takeProposal(socket.campaignId, characterId, proposalId);
+      if (!proposal) {
+        socket.emit('error', { message: 'That proposal is no longer open' });
+        return;
+      }
+      const outcome = await applyDeathSave(characterId, proposal);
       if ('error' in outcome) {
         socket.emit('error', { message: outcome.error });
         return;
@@ -517,11 +622,11 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         characterId,
         hp: outcome.hp,
         deathSaves: outcome.deathSave.proposed,
-        deathSave: { ...outcome.deathSave, d20, byHand: typeof byHand === 'number' },
+        deathSave: { ...outcome.deathSave, ...(proposal.kind === 'roll' && { d20: proposal.d20 }) },
       });
     } catch (error) {
-      logger.error('deathSave.roll failed', { err: error });
-      socket.emit('error', { message: 'Failed to roll the death save' });
+      logger.error('deathSave.accept failed', { err: error });
+      socket.emit('error', { message: 'Failed to apply the death save' });
     }
   });
 }

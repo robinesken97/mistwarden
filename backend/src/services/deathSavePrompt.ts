@@ -9,8 +9,8 @@
  * Only for a token the owner is sent: on the map the table is showing, and
  * kept for them by the role filter (visible, on their plane). For a token
  * hidden from its owner nobody is prompted, the GM included, so nothing
- * about a hidden combatant goes out. Nothing in `manual` mode
- * (Campaign.automation.deathSaves), where the table keeps them by hand.
+ * about a hidden combatant goes out. Sent in every `deathSaves` mode: in
+ * `manual` the roll is still made and logged, and the player marks the pips.
  * The roll itself is `deathSave.roll` (websocket/handlers/characters.ts).
  */
 
@@ -18,7 +18,7 @@ import type { Server } from 'socket.io';
 import { prisma } from '../config/database';
 import { readTokens } from '../utils/prisma-json';
 import { filterTokensByRole, getSpiritVisibility } from '../utils/spirit-layer';
-import { deathSavesMode, deathSaveStatus, type DeathSaves } from '../utils/rules/hitPoints';
+import { deathSaveStatus, type DeathSaves } from '../utils/rules/hitPoints';
 import { getState as getCombatState } from '../websocket/initiativeState';
 import { bestEffort, campaignSockets, stillInCampaign } from '../websocket/utils';
 import type { AuthenticatedFields } from '../websocket/auth';
@@ -46,10 +46,9 @@ async function promptForTurn(campaignId: string): Promise<{ prompt: DeathSavePro
 
   const [map, campaign] = await Promise.all([
     prisma.map.findUnique({ where: { id: entry.mapId }, select: { campaignId: true, tokens: true } }),
-    prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true, automation: true } }),
+    prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } }),
   ]);
   if (!map || map.campaignId !== campaignId || !campaign || campaign.currentMapId !== entry.mapId) return null;
-  if (deathSavesMode(campaign.automation) === 'manual') return null;
   const token = readTokens(map.tokens).find((t) => t.id === entry.tokenId);
   if (!token?.characterId) return null;
 

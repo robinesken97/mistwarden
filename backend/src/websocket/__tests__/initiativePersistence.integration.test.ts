@@ -19,27 +19,35 @@ import {
 const runId = randomUUID().slice(0, 8);
 let gmId: string;
 let campaignId: string;
+let mapId: string;
 
-const fight: CombatState = {
+let fight: CombatState;
+const makeFight = (): CombatState => ({
   active: true,
   round: 3,
   currentTokenId: 'b',
   combatants: [
-    { tokenId: 'a', mapId: 'm', name: 'Ogre', imageUrl: '', initiative: 17, hp: { current: 40, max: 59, temp: 0 }, type: 'npc', disposition: 'hostile', characterId: null },
-    { tokenId: 'b', mapId: 'm', name: 'Liora', imageUrl: '', initiative: 12, hp: null, type: 'player', disposition: 'friendly', characterId: 'c1' },
+    { tokenId: 'a', mapId, name: 'Ogre', imageUrl: '', initiative: 17, hp: { current: 40, max: 59, temp: 0 }, type: 'npc', disposition: 'hostile', characterId: null },
+    { tokenId: 'b', mapId, name: 'Liora', imageUrl: '', initiative: 12, hp: null, type: 'player', disposition: 'friendly', characterId: 'c1' },
   ],
-};
+});
+const token = (id: string) => ({ id, name: id, imageUrl: '', position: { x: 1, y: 1 }, size: { width: 1, height: 1 }, layer: 'token', rotation: 0, conditions: [], metadata: {}, visible: true });
 const storedValue = async () =>
   (await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId }, select: { combatState: true } })).combatState;
 
 beforeAll(async () => {
   gmId = (await prisma.user.create({ data: { email: `initpersist-${runId}@test.mistwarden.local`, passwordHash: 'x', displayName: 'GM' } })).id;
   campaignId = (await prisma.campaign.create({ data: { name: `Persist ${runId}`, ownerId: gmId, vibeSettings: {} } })).id;
+  mapId = (await prisma.map.create({
+    data: { campaignId, name: 'Keep', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 10, height: 10, gridSize: 50, annotations: [], tokens: [token('a'), token('b')] },
+  })).id;
+  fight = makeFight();
 });
 
 afterAll(async () => {
   clearState(campaignId);
   await flushCombatStates();
+  await prisma.map.deleteMany({ where: { campaignId } });
   await prisma.campaign.deleteMany({ where: { id: campaignId } });
   await prisma.user.deleteMany({ where: { id: gmId } });
 });
@@ -101,6 +109,33 @@ it('drops a pending write when the memory is dropped, so it never lands in a res
   await new Promise((resolve) => setTimeout(resolve, WRITE_DELAY_MS * 3));
   expect(await storedValue()).toMatchObject({ round: 3 });
   await loadCombatStates();
+  clearState(campaignId);
+  await flushCombatStates();
+});
+
+it('leaves out a combatant whose token or map is gone, passes the turn on, and does not crash', async () => {
+  const otherMap = (await prisma.map.create({
+    data: { campaignId, name: 'Gone', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 10, height: 10, gridSize: 50, annotations: [], tokens: [token('c')] },
+  })).id;
+  const c = { ...makeFight().combatants[0], tokenId: 'c', mapId: otherMap, name: 'Wight', initiative: 5 };
+  setState(campaignId, { ...structuredClone(fight), currentTokenId: 'b', combatants: [...structuredClone(fight).combatants, c] });
+  markPlayerRolled(campaignId, 'b');
+  await flushCombatStates();
+  // While the server is down: token b is deleted, and the map holding c.
+  await prisma.map.update({ where: { id: mapId }, data: { tokens: [token('a')] } });
+  await prisma.map.delete({ where: { id: otherMap } });
+
+  clearAllState();
+  await expect(loadCombatStates()).resolves.toBeGreaterThanOrEqual(1);
+  const state = getState(campaignId);
+  expect(state.combatants.map((x) => x.tokenId)).toEqual(['a']);
+  expect(state.currentTokenId).toBe('a');
+  expect(state.round).toBe(4);
+  expect(playerHasRolled(campaignId, 'b')).toBe(false);
+  await flushCombatStates();
+  expect(((await storedValue()) as { combatants: unknown[] }).combatants).toHaveLength(1);
+
+  await prisma.map.update({ where: { id: mapId }, data: { tokens: [token('a'), token('b')] } });
   clearState(campaignId);
   await flushCombatStates();
 });

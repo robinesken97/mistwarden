@@ -229,6 +229,19 @@ function isStoredCombat(value: unknown): value is StoredCombat {
     && (v.playerRolls === undefined || (Array.isArray(v.playerRolls) && v.playerRolls.every((id) => typeof id === 'string')));
 }
 
+/** "mapId/tokenId" of every token on those of `mapIds` that are maps of the campaign. */
+async function tokensOnMaps(campaignId: string, mapIds: string[]): Promise<Set<string>> {
+  const maps = await prisma.map.findMany({ where: { id: { in: mapIds }, campaignId }, select: { id: true, tokens: true } });
+  const there = new Set<string>();
+  for (const map of maps) {
+    for (const token of Array.isArray(map.tokens) ? map.tokens : []) {
+      const id = (token as { id?: unknown } | null)?.id;
+      if (typeof id === 'string') there.add(`${map.id}/${id}`);
+    }
+  }
+  return there;
+}
+
 /**
  * Read every stored fight into memory, at start (server.ts). A value that is
  * not one this file wrote is logged and left out. Returns how many were read.
@@ -240,17 +253,27 @@ export async function loadCombatStates(): Promise<number> {
   });
   let loaded = 0;
   for (const row of rows) {
-    const value: unknown = row.combatState;
-    if (!isStoredCombat(value)) {
-      logger.warn('Stored initiative state not read: not in the shape written', { campaignId: row.id });
-      continue;
+    try {
+      const value: unknown = row.combatState;
+      if (!isStoredCombat(value)) {
+        logger.warn('Stored initiative state not read: not in the shape written', { campaignId: row.id });
+        continue;
+      }
+      const { playerRolls: rolls = [], ...stored } = value;
+      // A combatant whose token or map is gone (deleted, or a restore of an
+      // older backup) is left out, and the turn passes on as a removal does.
+      const there = await tokensOnMaps(row.id, [...new Set(stored.combatants.map((c) => c.mapId))]);
+      const state = withoutCombatants(stored, (c) => !there.has(`${c.mapId}/${c.tokenId}`)) ?? stored;
+      campaignStates.set(row.id, state);
+      const kept = rolls.filter((id) => state.combatants.some((c) => c.tokenId === id));
+      if (kept.length) playerRolls.set(row.id, new Set(kept));
+      else playerRolls.delete(row.id);
+      bump(row.id);
+      if (state !== stored) scheduleWrite(row.id);
+      loaded += 1;
+    } catch (err) {
+      logger.error('Stored initiative state not read', { campaignId: row.id, err });
     }
-    const { playerRolls: rolls = [], ...state } = value;
-    campaignStates.set(row.id, state);
-    if (rolls.length) playerRolls.set(row.id, new Set(rolls));
-    else playerRolls.delete(row.id);
-    bump(row.id);
-    loaded += 1;
   }
   return loaded;
 }

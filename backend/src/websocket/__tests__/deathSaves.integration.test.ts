@@ -5,7 +5,8 @@
  *   the campaign's `deathSaves` mode says: stored in auto, proposed in
  *   suggest, untouched in manual.
  * - `deathSave.roll` rolls the d20 on the server, or takes one rolled by
- *   hand, and applies the same outcome. The owner or the GM only.
+ *   hand: applied in auto, proposed for `deathSave.accept` in suggest, only
+ *   reported in manual. The owner or the GM only.
  * - `deathSave.prompt` reaches the owner of a downed character and the GM
  *   when its turn begins, no other player, and nobody for a hidden token.
  *
@@ -159,8 +160,7 @@ describe('deathSave.roll', () => {
     expect(await stored()).toMatchObject({ hp: { current: hp }, deathSaves: saves });
   });
 
-  it('rolls the d20 on the server, logged as a roll, and applies it in manual mode too', async () => {
-    await setMode('manual');
+  it('rolls the d20 on the server, logged as a roll, and applies it in auto mode', async () => {
     const owner = await connect('owner');
     const rolled = waitForEvent<{ expression: string; result: number; purpose: string }>(owner, 'dice.rolled');
     const updated = waitForEvent<HpUpdated>(owner, 'character.hp.updated');
@@ -170,6 +170,52 @@ describe('deathSave.roll', () => {
     expect((await updated).deathSave).toMatchObject({ d20: roll.result, byHand: false });
     const saves = (await stored()).deathSaves;
     expect(saves.successes + saves.failures).toBeGreaterThanOrEqual(roll.result === 20 ? 0 : 1);
+  });
+
+  it('manual: logs the roll and reports it, and leaves the counters to the player', async () => {
+    await setMode('manual');
+    const owner = await connect('owner');
+    const rolled = waitForEvent<{ result: number }>(owner, 'dice.rolled');
+    const result = waitForEvent<{ d20: number; applied: boolean; proposalId?: string; mode: string }>(owner, 'deathSave.result');
+    owner.emit('deathSave.roll', { characterId });
+    const roll = await rolled;
+    expect(await result).toMatchObject({ d20: roll.result, applied: false, mode: 'manual' });
+    expect((await result).proposalId).toBeUndefined();
+    expect(await stored()).toMatchObject({ hp: { current: 0 }, deathSaves: { successes: 0, failures: 0 } });
+  });
+
+  it('suggest: proposes the outcome, and deathSave.accept applies it once, for the owner or the GM only', async () => {
+    await setMode('suggest');
+    const [owner, other] = [await connect('owner'), await connect('other')];
+    const result = waitForEvent<{ proposalId: string; proposed: Saves; applied: boolean }>(owner, 'deathSave.result');
+    owner.emit('deathSave.roll', { characterId, result: 4 });
+    const proposal = await result;
+    expect(proposal).toMatchObject({ proposed: { successes: 0, failures: 1 }, applied: false });
+    expect((await stored()).deathSaves).toEqual({ successes: 0, failures: 0 });
+
+    const refused = waitForEvent<{ message: string }>(other, 'error');
+    other.emit('deathSave.accept', { characterId, proposalId: proposal.proposalId });
+    expect((await refused).message).toMatch(/permission/i);
+
+    const applied = waitForEvent<HpUpdated>(owner, 'character.hp.updated');
+    owner.emit('deathSave.accept', { characterId, proposalId: proposal.proposalId });
+    expect((await applied).deathSaves).toEqual({ successes: 0, failures: 1 });
+    expect((await stored()).deathSaves).toEqual({ successes: 0, failures: 1 });
+
+    const again = waitForEvent<{ message: string }>(owner, 'error');
+    owner.emit('deathSave.accept', { characterId, proposalId: proposal.proposalId });
+    expect((await again).message).toMatch(/no longer open/);
+  });
+
+  it('suggest: the failure a hit at 0 proposes can be accepted too', async () => {
+    await setMode('suggest');
+    const gm = await connect('gm');
+    const updated = waitForEvent<HpUpdated & { deathSave: { proposalId: string } }>(gm, 'character.hp.updated');
+    gm.emit('character.hp.update', { characterId, delta: -3 });
+    const { proposalId } = (await updated).deathSave;
+    const applied = waitForEvent<HpUpdated>(gm, 'character.hp.updated');
+    gm.emit('deathSave.accept', { characterId, proposalId });
+    expect((await applied).deathSaves).toEqual({ successes: 0, failures: 1 });
   });
 
   it('lets the GM roll for the character', async () => {
@@ -225,21 +271,24 @@ describe('deathSave.prompt', () => {
     await notOther;
   });
 
-  it('is not sent for a character with hit points, nor in manual mode', async () => {
+  it('is not sent for a character with hit points', async () => {
     await setSheet(3);
     await startOn('seen');
     const owner = await connect('owner');
     const gm = await connect('gm');
-    let none = expectNoEvent(owner, 'deathSave.prompt', 600);
+    const none = expectNoEvent(owner, 'deathSave.prompt', 600);
     gm.emit('initiative.next');
     await none;
+  });
 
-    await setSheet(0);
+  it('is sent in manual mode too, where the roll is still made', async () => {
     await setMode('manual');
     await startOn('seen');
-    none = expectNoEvent(owner, 'deathSave.prompt', 600);
+    const owner = await connect('owner');
+    const gm = await connect('gm');
+    const prompt = waitForEvent(owner, 'deathSave.prompt');
     gm.emit('initiative.next');
-    await none;
+    await prompt;
   });
 
   it('is sent to nobody for a hidden token', async () => {

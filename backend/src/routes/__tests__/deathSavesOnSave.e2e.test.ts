@@ -72,3 +72,20 @@ it('leaves them in suggest and manual mode', async () => {
   }
   await prisma.campaign.update({ where: { id: campaignId }, data: { automation: {} } });
 });
+
+describe('attunement on a save', () => {
+  const ringed = (n: number) => ({ ...sheet(5, { successes: 0, failures: 0 }), inventory: Array.from({ length: n }, (_, i) => ({ name: `Ring ${i}`, requiresAttunement: true, attuned: true })) });
+
+  it('refuses a save that attunes a fourth item, and stores nothing', async () => {
+    await prisma.character.update({ where: { id: characterId }, data: { data: toJson(ringed(3)) } });
+    const res = await put(ringed(4));
+    expect(res.status).toBe(400);
+    expect(res.body.message).toMatch(/^At most 3 items can be attuned at once/);
+  });
+
+  it('still saves hit points and pips on a sheet already past it', async () => {
+    await prisma.character.update({ where: { id: characterId }, data: { data: toJson(ringed(4)) } });
+    expect((await put({ ...ringed(4), hp: { current: 2, maximum: 20, temporary: 0 }, deathSaves: { successes: 1, failures: 0 } })).status).toBe(200);
+    expect((await put(ringed(5))).status).toBe(400);
+  });
+});

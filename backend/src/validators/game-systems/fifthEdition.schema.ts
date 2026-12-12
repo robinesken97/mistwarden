@@ -453,6 +453,25 @@ const levelUpEntrySchema = z.object({
  * - All other fields can be omitted and added progressively
  */
 /** Inspiration as a count: legacy `true` is 1, `false` or missing 0, numbers clamped to 0-99. */
+/**
+ * Items attuned on a 5E sheet. The routes refuse a save that raises the count
+ * past FIFTH_EDITION_ATTUNEMENT_MAX (SRD 5.1, "Attunement"); a sheet already
+ * past it, from before the limit was checked, still saves while it does not
+ * add one.
+ */
+export function attunedCount(sheet: unknown): number {
+  const inventory = (sheet as { inventory?: unknown } | null)?.inventory;
+  return Array.isArray(inventory) ? inventory.filter((item) => (item as { attuned?: unknown } | null)?.attuned === true).length : 0;
+}
+
+/** Why a save of `next` over `stored` adds an attunement past the limit, or null. */
+export function attunementRefusal(stored: unknown, next: unknown): string | null {
+  const count = attunedCount(next);
+  return count > FIFTH_EDITION_ATTUNEMENT_MAX && count > attunedCount(stored)
+    ? `At most ${FIFTH_EDITION_ATTUNEMENT_MAX} items can be attuned at once. End an attunement first`
+    : null;
+}
+
 export function inspirationCount(value: unknown): number {
   if (value === true) return 1;
   if (typeof value !== 'number' || !Number.isFinite(value)) return 0;
@@ -528,13 +547,7 @@ export const fifthEditionCharacterDataSchema = z.object({
   deathSaves: deathSavesSchema.optional(),
   attacks: sheetList(attackSchema).optional(),
   currency: currencySchema.optional(),
-  // At most three attuned at once; the sheet refuses a fourth, and so does a
-  // save that sends one (update_character, a hand-made sheet).
-  inventory: sheetList(inventoryItemSchema)
-    .refine((items) => items.filter((item) => item.attuned === true).length <= FIFTH_EDITION_ATTUNEMENT_MAX, {
-      message: `At most ${FIFTH_EDITION_ATTUNEMENT_MAX} items can be attuned at once. End an attunement first`,
-    })
-    .optional(),
+  inventory: sheetList(inventoryItemSchema).optional(),
   // The four proficiency boxes as the player typed them: armour, weapons,
   // tools and languages, each free text.
   //
