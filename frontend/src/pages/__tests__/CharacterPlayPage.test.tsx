@@ -41,6 +41,7 @@ vi.mock('@/contexts/WebSocketContext', () => ({
   useOptionalWebSocket: () => mocks.ws.current,
 }));
 vi.mock('@/hooks/useInitiativeSync', () => ({ useInitiativeSync: () => undefined }));
+vi.mock('@/hooks/useEffectsSync', () => ({ useEffectsSync: () => undefined }));
 
 import CharacterPlayPage from '../CharacterPlayPage';
 

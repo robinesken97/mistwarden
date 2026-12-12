@@ -1,0 +1,112 @@
+// Added for Mistwarden on 2026-12-12.
+/**
+ * The table's effects on the sheet (ActiveEffects, the Armor Class tile): each
+ * listed under the hand effects with the rounds it has left and an End, a
+ * proposal waiting for the GM said so and counting in no number, Accept in a
+ * slot of its own for the GM. Where the sheet is read outside a table there
+ * are no buttons.
+ */
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, within, cleanup } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { FifthEditionCharacterView } from '../FifthEditionCharacterView';
+import { fifthEditionCharacter } from './fifthEditionFixture';
+import { useGameStore } from '@/stores/gameStore';
+import type { EffectView } from '@/types/effects';
+
+const socket = { emitEffectEnd: vi.fn(), emitEffectAccept: vi.fn() };
+let connected = true;
+vi.mock('@/contexts/WebSocketContext', () => ({ useOptionalWebSocket: () => (connected ? { socket } : undefined) }));
+
+const shield: EffectView = {
+  id: 'fx-shield', targetCharacterId: 'char-1', remainingRounds: 10, pending: false, concentration: false, canEnd: true, canAccept: false,
+  effect: { name: 'Shield of Faith', source: { kind: 'spell', name: 'Shield of Faith' }, modifiers: [{ kind: 'bonus', target: 'ac', amount: 2 }], duration: { rounds: 10 } },
+};
+const proposal: EffectView = {
+  id: 'fx-bane', targetCharacterId: 'char-1', remainingRounds: null, pending: true, concentration: false, canEnd: true, canAccept: true,
+  effect: { name: 'Haste', source: { kind: 'spell', name: 'Haste' }, modifiers: [{ kind: 'bonus', target: 'ac', amount: 2 }, { kind: 'bonus', target: 'speed.walk', amount: 30 }] },
+};
+const tile = (label: string) => screen.getByText(label, { selector: '[data-tile-label]' }).parentElement as HTMLElement;
+const character = () => fifthEditionCharacter({ armorClass: 10, acMode: 'computed', speedMode: 'computed', baseSpeed: 30 });
+const list = () => screen.getByText('Active Effects').closest('section')!;
+
+beforeEach(() => {
+  cleanup();
+  connected = true;
+  socket.emitEffectEnd.mockClear();
+  socket.emitEffectAccept.mockClear();
+  useGameStore.getState().clearGameState();
+});
+
+describe('the list', () => {
+  it('shows each table effect with its rounds left, and ends one on its End', async () => {
+    useGameStore.setState({ effects: [shield] });
+    render(<FifthEditionCharacterView character={character()} />);
+    const row = within(list()).getByText('Shield of Faith').closest('li')!;
+    expect(row.textContent).toContain('10 rounds left');
+    await userEvent.click(within(row).getByRole('button', { name: 'End Shield of Faith' }));
+    expect(socket.emitEffectEnd).toHaveBeenCalledWith('fx-shield');
+  });
+
+  it('puts every row\'s End in one column, the hand effects\' too', () => {
+    useGameStore.setState({ effects: [shield] });
+    const hand = fifthEditionCharacter({ activeEffects: [{ id: 'h1', name: 'Mage Armor', until: 'long' }] });
+    render(<FifthEditionCharacterView character={hand} live={{ endEffect: vi.fn(), addEffect: vi.fn() } as never} />);
+    const rows = [...list().querySelectorAll('li')];
+    expect(rows).toHaveLength(2);
+    expect(new Set(rows.map((li) => li.className.match(/grid-cols-\[[^\]]+\]/)?.[0])).size).toBe(1);
+  });
+
+  it('says a proposal waits for the GM, lets the GM accept it in a slot of its own, and lists no button where the sheet is read outside a table', async () => {
+    useGameStore.setState({ effects: [proposal] });
+    const { unmount } = render(<FifthEditionCharacterView character={character()} />);
+    const row = within(list()).getByText('Haste').closest('li')!;
+    expect(row.textContent).toContain('Waiting for the GM');
+    await userEvent.click(within(row).getByRole('button', { name: 'Accept Haste' }));
+    expect(socket.emitEffectAccept).toHaveBeenCalledWith('fx-bane');
+    await userEvent.click(within(row).getByRole('button', { name: 'Decline Haste' }));
+    expect(socket.emitEffectEnd).toHaveBeenCalledWith('fx-bane');
+    unmount();
+
+    connected = false;
+    render(<FifthEditionCharacterView character={character()} />);
+    expect(within(list()).getByText('Haste')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Haste/ })).toBeNull();
+  });
+
+  it('shows no End where the viewer may not end it', () => {
+    useGameStore.setState({ effects: [{ ...shield, canEnd: false }] });
+    render(<FifthEditionCharacterView character={character()} />);
+    expect(screen.queryByRole('button', { name: 'End Shield of Faith' })).toBeNull();
+  });
+
+  it('is not shown for another character\'s effects', () => {
+    useGameStore.setState({ effects: [{ ...shield, targetCharacterId: 'someone-else' }] });
+    render(<FifthEditionCharacterView character={character()} />);
+    expect(screen.queryByText('Shield of Faith')).toBeNull();
+  });
+});
+
+describe('the numbers', () => {
+  it('counts an effect in force in the Armor Class and the speed, named after its source', async () => {
+    useGameStore.setState({ effects: [shield, { ...proposal, id: 'fx-haste', pending: false }] });
+    render(<FifthEditionCharacterView character={character()} />);
+    expect(within(tile('Armor Class')).getByText('14')).toBeTruthy();
+    expect(within(tile('Speed')).getByText('60')).toBeTruthy();
+    await userEvent.click(tile('Armor Class'));
+    expect(screen.getByRole('group', { name: 'How Armor Class is worked out' }).textContent).toContain('Shield of Faith 2');
+  });
+
+  it('counts a proposal waiting for the GM in nothing', () => {
+    useGameStore.setState({ effects: [proposal] });
+    render(<FifthEditionCharacterView character={character()} />);
+    expect(within(tile('Armor Class')).getByText('10')).toBeTruthy();
+    expect(within(tile('Speed')).getByText('30')).toBeTruthy();
+  });
+
+  it('leaves out an effect the owner switched off', () => {
+    useGameStore.setState({ effects: [{ ...shield, effect: { ...shield.effect, off: true } }] });
+    render(<FifthEditionCharacterView character={character()} />);
+    expect(within(tile('Armor Class')).getByText('10')).toBeTruthy();
+  });
+});

@@ -119,6 +119,7 @@ vi.mock('@/contexts/WebSocketContext', () => ({
   useWebSocket: () => ({ socket: sock.client, joinedEpoch: 1, status: 'connected' }),
 }));
 vi.mock('@/hooks/useInitiativeSync', () => ({ useInitiativeSync: () => undefined }));
+vi.mock('@/hooks/useEffectsSync', () => ({ useEffectsSync: () => undefined }));
 vi.mock('@/hooks/usePresenceSync', () => ({ usePresenceSync: () => undefined }));
 vi.mock('@/hooks/useOnRejoin', () => ({ useOnRejoin: () => undefined }));
 vi.mock('@/hooks/useAccessRevoked', () => ({ useAccessRevoked: () => undefined }));
