@@ -7,7 +7,7 @@ through the `pg` driver (`src/config/prismaClient.ts`).
 
 ## Models
 
-The schema is in [`schema.prisma`](./schema.prisma) — 38 models grouped by domain:
+The schema is in [`schema.prisma`](./schema.prisma) — 39 models grouped by domain:
 
 **User & auth**
 - `User` — accounts with optional MFA, which an administrator must turn on within 7 days
@@ -19,6 +19,7 @@ The schema is in [`schema.prisma`](./schema.prisma) — 38 models grouped by dom
 - `CampaignMembership` — join table with role (`GM`, `PLAYER` or `SPECTATOR`)
 - `CampaignInvitation` — pending/accepted/declined invites
 - `Session` — live game sessions with full state snapshots
+- `DeathSaveProposal` — a death save outcome the suggest mode proposes for a 5E character at 0 hit points, kept until the owner or the GM accepts or declines it, or 10 minutes pass (`services/deathSaveProposals.ts`); sent only to the owner and the GM
 
 **Game content**
 - `Character` — flexible JSON-backed character sheets, optionally bound to a campaign + game system
