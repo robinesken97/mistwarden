@@ -107,13 +107,15 @@ describe('manual wins', () => {
 });
 
 describe('armor in use without armor data', () => {
-  const chain = [{ name: 'Chain mail', equipped: true, notes: 'AC 16' }];
+  // Not an SRD armor name: a "Chain mail" row without data now reads as the SRD's (srdArmorByName).
+  const chain = [{ name: 'Mithral Armor', equipped: true, notes: 'AC 16' }];
   it('is flagged, by the name or the AC in the notes, only while worn', () => {
     expect(fifthEditionArmorClass(sheet({ inventory: chain })).incomplete).toBe(true);
     expect(fifthEditionArmorClass(sheet({ inventory: [{ name: 'Mystery', equipped: true, notes: 'AC 14 + Dex modifier' }] })).incomplete).toBe(true);
     expect(fifthEditionArmorClass(sheet({ inventory: [{ ...chain[0], equipped: false }] })).incomplete).toBe(false);
     expect(fifthEditionArmorClass(sheet({ inventory: [{ name: 'Rope', equipped: true }] })).incomplete).toBe(false);
     expect(fifthEditionArmorClass(sheet({ inventory: [worn('Chain mail', { kind: 'heavy', base: 16 })] })).incomplete).toBe(false);
+    expect(fifthEditionArmorClass(sheet({ inventory: [{ name: 'Chain mail', equipped: true, notes: 'AC 16' }] }))).toMatchObject({ incomplete: false, computed: { total: 16 } });
   });
   it('refuses Use computed', () => {
     expect(() => followSheet(sheet({ inventory: chain, armorClass: 16, acMode: 'manual' }), 'armorClass')).toThrow(/no armor data/);
