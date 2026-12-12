@@ -13,7 +13,6 @@ import { useGameStore } from '@/stores/gameStore';
 import TokenDetailsCard from '../TokenDetailsCard';
 
 const socket = { emitEffectEnd: vi.fn(), emitEffectAccept: vi.fn() };
-vi.mock('@/contexts/WebSocketContext', () => ({ useOptionalWebSocket: () => ({ socket }) }));
 
 const token = (extra: Partial<Token> = {}) => ({
   id: 'tok-wolf', name: 'Dire Wolf', imageUrl: '', position: { x: 4, y: 19 }, size: { width: 1, height: 1 },
@@ -24,7 +23,7 @@ const effect = (id: string, name: string, extra: Partial<EffectView> = {}): Effe
   effect: { name, source: { kind: 'spell', name }, modifiers: [] }, ...extra,
 });
 const show = (t: Token, props: { onClose?: () => void; docked?: boolean } = {}) =>
-  render(<TokenDetailsCard token={t} square={t.position} hp={null} mayMove {...props} />);
+  render(<TokenDetailsCard token={t} square={t.position} hp={null} mayMove onEndEffect={socket.emitEffectEnd} onAcceptEffect={socket.emitEffectAccept} {...props} />);
 
 beforeEach(() => {
   cleanup();
