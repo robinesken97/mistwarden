@@ -29,7 +29,8 @@ const SRD_PRIMARY: Record<string, Ability[]> = {
 
 /** A class's primary abilities: the SRD's own by name, else its spellcasting ability, else none (an empty column). */
 export function classPrimary(row: { name: string; source: string; progression: { spellcastingAbility?: Ability } }): string {
-  const srd = row.source === 'srd' ? SRD_PRIMARY[row.name.trim().toLowerCase()] : undefined;
+  // By name from any source, as the class icons are: a book's Fighter has the SRD Fighter's abilities.
+  const srd = SRD_PRIMARY[row.name.trim().toLowerCase()];
   return formatAbilities(srd ?? (row.progression.spellcastingAbility ? [row.progression.spellcastingAbility] : []));
 }
 

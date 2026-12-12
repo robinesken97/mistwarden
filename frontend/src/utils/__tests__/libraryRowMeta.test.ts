@@ -50,8 +50,13 @@ describe('classPrimary', () => {
     expect(classPrimary({ name: 'Barbarian', source: 'srd', progression })).toBe('STR');
   });
 
+  it('knows them by name from an imported book too', () => {
+    expect(classPrimary({ name: 'Fighter', source: 'custom:tome', progression })).toBe(`STR${ABILITY_SEPARATOR}DEX`);
+    expect(classPrimary({ name: 'Paladin', source: 'custom:tome', progression: { spellcastingAbility: 'wisdom' } })).toBe(`STR${ABILITY_SEPARATOR}CHA`);
+  });
+
   it('falls back on the spellcasting ability for any other class, else leaves it empty', () => {
-    expect(classPrimary({ name: 'Paladin', source: 'custom:tome', progression: { spellcastingAbility: 'wisdom' } })).toBe('WIS');
+    expect(classPrimary({ name: 'Inventor', source: 'custom:tome', progression: { spellcastingAbility: 'intelligence' } })).toBe('INT');
     expect(classPrimary({ name: 'Brawler', source: 'custom', progression })).toBe('');
   });
 
