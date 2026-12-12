@@ -263,17 +263,16 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
                 {live?.awardXp && advancement === 'xp' && (xpOpen
                   ? <XpAward live={live} onClose={() => setXpOpen(false)} />
                   : <button type="button" className={SMALL_BUTTON} onClick={() => setXpOpen(true)} aria-label="Award XP"><span className={CAP}>+ XP</span></button>)}
-                {undoable && (
-                  <button type="button" onClick={onUndoLevelUp} className="touch-target ml-1 text-[13px] text-ink-secondary underline-offset-2 hover:text-ink hover:underline">
-                    Undo last level-up
-                  </button>
-                )}
               </div>
             </div>
           </div>
-          {(buttons.length > 0 || onRollModeChange) && (
+          {(buttons.length > 0 || undoable || onRollModeChange) && (
             <div className="grid shrink-0 grid-cols-3 gap-2 @min-[40rem]:w-[22rem]">
               {buttons}
+              {/* Rare, so one chip across the grid under the others, the same at every width. */}
+              {undoable && (
+                <button type="button" onClick={onUndoLevelUp} className={cn(SHEET_CHIP, 'col-span-3')}><span className={CAP}>Undo last level-up</span></button>
+              )}
               {onRollModeChange && (
                 <RollModeControl mode={rollMode} onChange={onRollModeChange} gameSystem={character.gameSystem} sheet className="col-span-3" />
               )}
