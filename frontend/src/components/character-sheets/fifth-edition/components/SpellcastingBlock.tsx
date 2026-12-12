@@ -424,23 +424,23 @@ export function SlotChip({ level, label, name, left, total, onToggle, onOpen, op
   const pips = drawsPips(total, label);
   return (
     <div data-slot-chip={label ?? level} {...(onToggle || onOpen ? {} : { role: 'img', 'aria-label': `${name} slots: ${left} of ${total} left` })}
-      className="flex h-11 min-w-0 items-center justify-start gap-1.5 rounded-full border border-ink/15 bg-ink/5 px-2.5 [--pip:clamp(8px,calc((100cqw_-_154px)/16),11px)] [--pgap:calc(var(--pip)*.45)]">
+      className="flex h-11 shrink-0 items-center justify-start gap-1.5 rounded-full border border-ink/15 bg-ink/5 px-2.5">
       {label ? (
         <PactTag level={level} left={left > 0} word={label.toUpperCase()} />
       ) : (
         <LevelGem level={level} left={left > 0} className="h-5 w-4.5" />
       )}
       {pips ? (
-        <span className="flex shrink-0 items-center gap-(--pgap)">
+        <span className="flex shrink-0 items-center gap-1.25">
           {Array.from({ length: total }, (_, i) => {
             const available = i < left;
-            const pip = <span aria-hidden="true" className={cn('block size-(--pip) rounded-full border-[1.5px] border-(--sheet-accent)', available && 'bg-(--sheet-accent)')} />;
+            const pip = <span aria-hidden="true" className={cn('block size-2.75 rounded-full border-[1.5px] border-(--sheet-accent)', available && 'bg-(--sheet-accent)')} />;
             return onToggle ? (
               // Spend the slot, or free it: the pip's target reaches past it to 44 px.
               <button key={i} type="button" onClick={() => onToggle(available)}
                 aria-label={`${name} slot ${i + 1}, ${available ? 'available' : 'spent'}`}
-                className="relative grid size-(--pip) cursor-pointer place-items-center rounded-full after:absolute after:-inset-1 after:-inset-y-4 after:content-[''] focus-visible:outline-2 focus-visible:outline-(--sheet-accent)">{pip}</button>
-            ) : <span key={i} className="grid size-(--pip) place-items-center">{pip}</span>;
+                className="relative grid size-2.75 cursor-pointer place-items-center rounded-full after:absolute after:-inset-1 after:-inset-y-4 after:content-[''] focus-visible:outline-2 focus-visible:outline-(--sheet-accent)">{pip}</button>
+            ) : <span key={i} className="grid size-2.75 place-items-center">{pip}</span>;
           })}
         </span>
       ) : onOpen ? (
@@ -458,10 +458,9 @@ export function SlotChip({ level, label, name, left, total, onToggle, onOpen, op
 /**
  * The slots left at a glance, on either tab: a chip per level (44 px, card
  * colour, a 1 px border) holding the level's gem and a pip per slot, filled in
- * the accent while the slot is left and a ring once it is spent. Under 60 rem
- * the chips are a grid of three equal columns at any count, so the rows line
- * up (4 levels are 3 and 1, 9 levels are 3 rows of 3); from 60 rem one row of
- * natural widths, left-aligned, 8 px apart. With `live` each pip is a button:
+ * the accent while the slot is left and a ring once it is spent. The chips are natural
+ * widths (gem plus the level's pips, 10 px padding each side), left-aligned and wrapping, 8 px apart.
+ With `live` each pip is a button:
  * a slot left is marked used, a spent one is free again. A level of more than
  * four slots is its number "5/6" in the chip, opening a stepper. The strip
  * sits on a row of its own under the tabs.
@@ -473,7 +472,7 @@ export function SpellSlotStrip({ spellcasting, live }: { spellcasting: Spellcast
   const open = live ? levels.find((slot) => slot.pool === stepping && !drawsPips(slot.total, slot.label)) : undefined;
   return (
     <div data-slot-strip className="@container pt-3">
-      <div role="group" aria-label="Spell slots" className="grid grid-cols-3 gap-2 @min-[60rem]:flex @min-[60rem]:flex-nowrap">
+      <div role="group" aria-label="Spell slots" className="flex flex-wrap gap-2">
         {levels.map((slot) => (
           <SlotChip key={slot.pool} level={slot.level} {...(slot.label ? { label: slot.label } : {})} name={slot.label ? `${slot.label} level ${slot.level}` : `Level ${slot.level}`} left={slot.left} total={slot.total}
             onToggle={live && drawsPips(slot.total, slot.label) ? (spend) => live.markSlot(slot.pool, spend) : undefined}
