@@ -296,3 +296,27 @@ describe('a change that alters what players can see', () => {
     client.disconnect();
   });
 });
+
+// Mistwarden, 2026-12-12: a calibrated grid carries the fog along, and the table is told.
+describe('a grid calibrated on the picture while a player is at the table', () => {
+  it('sends the map, then the fog on the new grid, the player getting what is revealed there', async () => {
+    const map = await createMap();
+    // The left 3 of 10 columns revealed.
+    await prisma.map.update({
+      where: { id: map.id },
+      data: { fogEnabled: true, fogData: { fogCols: 10, fogRows: 10, cellPx: 50, revealed: Array.from({ length: 100 }, (_, i) => i % 10 < 3) } },
+    });
+    const playerClient = await server.connectAndAuth(await server.loginAs(playerId), campaignId);
+    const changed = waitForEvent<{ mapData: { width: number; gridSize: number; pictureWidth: number | null } }>(playerClient, 'map.changed');
+    const cells = waitForEvent<{ mapId: string; revealedCells: number[] }>(playerClient, 'fog:cells');
+    // The picture lies at twice its size over 5 cells of 100 px each way, so the left 3 of 10 become the left 3 of 5.
+    const res = await agent.put(`/api/campaigns/${campaignId}/maps/${map.id}`).send({ width: 5, height: 5, gridSize: 100, pictureWidth: 1000, pictureHeight: 1000 });
+    expect(res.status).toBe(200);
+    expect(await changed).toMatchObject({ mapData: { width: 5, gridSize: 100, pictureWidth: 1000 } });
+    const seen = await cells;
+    expect(seen.mapId).toBe(map.id);
+    // The old reach (150 of 500 px) is 300 px on the new frame: the centres 50, 150 and 250 of each row are under it, 350 and 450 are not.
+    expect(seen.revealedCells.sort((a, b) => a - b)).toEqual(Array.from({ length: 15 }, (_, i) => (i % 3) + Math.floor(i / 3) * 5));
+    playerClient.disconnect();
+  });
+});

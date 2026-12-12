@@ -62,7 +62,7 @@ import { resetExploration } from '../websocket/handlers/exploration';
 import { gmActionLimiter } from '../middleware/gmActionLimiter';
 import { Prisma, type Character, type Map as MapRow } from '@prisma/client';
 import { cellOnMap, isHexGrid } from '../utils/tokenCentre';
-import { loadFogState, applyWsFogOperation, broadcastFogState, type Token, broadcastMapData, resendSightAfterChange, fogFits, FogTooLargeError } from '../websocket/shared';
+import { loadFogState, applyWsFogOperation, broadcastFogState, broadcastExplorationState, revealedCellIndices, type Token, broadcastMapData, resendSightAfterChange, fogFits, FogTooLargeError } from '../websocket/shared';
 import { FolderOrderSchema, FolderPlaceSchema } from '../validators/folders';
 import { inFolderOrder, mapSiblings, orderedFolders, placement, type FolderPlace } from '../utils/folders';
 import { MapSideSchema, pictureSizeProblem, GridSizeSchema, GridTypeSchema, GridOffsetSchema, GRID_FRAME_SELECT, FeetPerSquareSchema, DrawnBackgroundSchema, DuplicateMapSchema, GridColorSchema, GridOpacitySchema, GridLineWidthSchema, MAP_LIMITS, MAP_NAME_TOO_LONG_MESSAGE, MAP_IMAGE_NOT_A_MAP_PICTURE_MESSAGE, SPIRIT_LAYER_NOT_A_MAP_PICTURE_MESSAGE, NIGHT_PICTURE_NOT_A_MAP_PICTURE_MESSAGE, dimensionProblem, wallOutsideMap, lightOutsideMap, geometryRegion, WALL_OUTSIDE_MAP_MESSAGE, LIGHT_OUTSIDE_MAP_MESSAGE, GEOMETRY_MARGIN_SQUARES, tooManyTokensMessage, MAX_PINNED_SCENES } from '../validators/maps';
@@ -1445,7 +1445,11 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
     // and a form sending back the old grid size left them doubled. `before`
     // is that row, for what this edit changed; existingMap stays the check
     // of what was sent.
+    // What the lock moved of the fog and of each player's explored ground, to tell the table once it is saved.
+    const fogMoved: { fog: boolean; explored: Array<{ userId: string; cells: number[] }> } = { fog: false, explored: [] };
     const { updatedMap, before, moved } = await withMapsLocked([id], async (tx) => {
+      fogMoved.fog = false;
+      fogMoved.explored = [];
       const current = await tx.map.findUniqueOrThrow({ where: { id }, select: MAP_EDIT_LOCKED_READ });
       Object.assign(updateData, await placement(existingMap, place.data, (to) => mapSiblings(tx, existingMap, to)));
       if (pinned !== undefined) updateData.pinnedAt = await pinnedAtAfter(tx, campaignId, id, pinned);
@@ -1502,11 +1506,17 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
         if (fogFits(grid)) {
           const remapped = fogData === null ? null : remapFog(fogData, current, grid, kx, ky);
           if (remapped) updateData.fogData = toJson(remapped);
-          const explored = await tx.mapExploration.findMany({ where: { mapId: id }, select: { id: true, explored: true } });
+          fogMoved.fog = true;
+          const explored = await tx.mapExploration.findMany({ where: { mapId: id }, select: { id: true, userId: true, explored: true } });
           for (const row of explored) {
             const next = remapFog(row.explored, current, grid, kx, ky);
-            if (next) await tx.mapExploration.update({ where: { id: row.id }, data: { explored: toJson(next) } });
-            else await tx.mapExploration.delete({ where: { id: row.id } });
+            if (next) {
+              await tx.mapExploration.update({ where: { id: row.id }, data: { explored: toJson(next) } });
+              fogMoved.explored.push({ userId: row.userId, cells: revealedCellIndices(next) });
+            } else {
+              await tx.mapExploration.delete({ where: { id: row.id } });
+              fogMoved.explored.push({ userId: row.userId, cells: [] });
+            }
           }
         }
       }
@@ -1566,6 +1576,18 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
       // Only for the map the table is on. A map being edited in the library is
       // nobody's canvas, and map.changed would put every client onto it.
       await resendIfCurrent(campaignId, updatedMap);
+    }
+
+    // Fog and explored ground that followed the picture: a page holds the grid of squares it was sent, which no longer fits.
+    if (fogMoved.fog && updatedMap.fogEnabled) {
+      try {
+        await broadcastFogState(getSocketInstance(), campaignId, id, loadFogState(updatedMap, updatedMap.fogData as FogState | null));
+      } catch { /* non-fatal */ }
+    }
+    for (const { userId, cells } of fogMoved.explored) {
+      try {
+        await broadcastExplorationState(getSocketInstance(), campaignId, id, userId, cells);
+      } catch { /* non-fatal */ }
     }
 
     return res.status(200).json({ map: updatedMap });

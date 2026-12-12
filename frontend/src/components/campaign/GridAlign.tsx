@@ -70,6 +70,8 @@ export default function GridAlign({
   const [cells, setCells] = useState(1);
   const cellsTyped = useRef(false);
   const [step, setStep] = useState<(typeof OFFSET_STEPS)[number]>(OFFSET_STEPS[0]);
+  // The pink grid can be put away to see the printed one bare.
+  const [overlay, setOverlay] = useState(true);
   const dpr = typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1;
 
   // The picture, whole on a device that holds it, else the 8192 copy; only ratios matter after that.
@@ -137,7 +139,7 @@ export default function GridAlign({
     ctx.setTransform(scale * view.k, 0, 0, scale * view.k, scale * view.tx, scale * view.ty);
     ctx.imageSmoothingEnabled = view.k < 2;
     ctx.drawImage(image, 0, 0);
-    if (calibration) {
+    if (calibration && overlay) {
       // The grid lives in map pixels; a picture pixel is `s` of them.
       const s = calibration.gridSize / calibration.pitch;
       ctx.save();
@@ -149,7 +151,7 @@ export default function GridAlign({
         minX: (-view.tx / view.k) * s, minY: (-view.ty / view.k) * s,
         maxX: ((size.w - view.tx) / view.k) * s, maxY: ((size.h - view.ty) / view.k) * s,
       };
-      drawGrid(ctx, { color: GRID_COLOUR, opacity: 1, lineWidth: 2, visible }, {
+      drawGrid(ctx, { color: GRID_COLOUR, opacity: 1, lineWidth: 1, visible }, {
         zoom: view.k / s, panOffset: { x: 0, y: 0 }, gridSize: calibration.gridSize, mapWidth: calibration.width, mapHeight: calibration.height,
         gridType, gridOffsetX: calibration.gridOffsetX, gridOffsetY: calibration.gridOffsetY,
       });
@@ -173,7 +175,7 @@ export default function GridAlign({
       ctx.textAlign = 'left';
       ctx.fillText(String(i + 1), x + 18, y - 14);
     });
-  }, [view, image, calibration, points, gridType, scale, size.w, size.h, imgW, imgH]);
+  }, [view, image, calibration, overlay, points, gridType, scale, size.w, size.h, imgW, imgH]);
 
   // ── Pan, zoom, points ────────────────────────────────────────────────────
   // The picture never leaves the box: it is centred where it is smaller than the box, and its edges stop at the box's where it is larger.
@@ -301,10 +303,8 @@ export default function GridAlign({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
-      <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
-        <div className="min-w-0 flex-1 basis-72">
-          <ChoiceSegments label="Grid type" hideLabel value={gridType} options={TYPES} onChange={setGridType} />
-        </div>
+      <ChoiceSegments label="Grid type" hideLabel value={gridType} options={TYPES} onChange={setGridType} />
+      <div className="flex items-center justify-between gap-3">
         <label className="flex items-center gap-2 text-sm text-ink-muted">
           <Cap>Cells apart</Cap>
           <input
@@ -359,7 +359,8 @@ export default function GridAlign({
         />
       </div>
 
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1" role="group" aria-label="Fine tune">
+      <div className="flex flex-col gap-1" role="group" aria-label="Fine tune">
+        <div className="flex items-center gap-3">
         <div className="flex items-center gap-1" role="group" aria-label="Move the grid">
           <button type="button" className={NUDGE_BUTTON} disabled={!ready} aria-label="Grid left" onClick={() => nudgeOffset(-1, 0)}><ArrowLeft className="size-4" aria-hidden="true" /></button>
           <button type="button" className={NUDGE_BUTTON} disabled={!ready} aria-label="Grid up" onClick={() => nudgeOffset(0, -1)}><ArrowUp className="size-4" aria-hidden="true" /></button>
@@ -382,10 +383,25 @@ export default function GridAlign({
             </button>
           ))}
         </div>
+        </div>
+        <div className="flex items-center gap-3">
         <div className="flex items-center gap-1" role="group" aria-label="Grid size">
           <button type="button" className={NUDGE_BUTTON} disabled={!ready} aria-label="Smaller by 0.05 px" onClick={() => nudgeSize(-1)}><Minus className="size-4" aria-hidden="true" /></button>
           <span className="w-16 text-center text-sm text-ink-muted"><Cap>0.05 px</Cap></span>
           <button type="button" className={NUDGE_BUTTON} disabled={!ready} aria-label="Larger by 0.05 px" onClick={() => nudgeSize(1)}><Plus className="size-4" aria-hidden="true" /></button>
+        </div>
+        <button
+          type="button"
+          aria-pressed={overlay}
+          disabled={!calibration}
+          onClick={() => setOverlay((on) => !on)}
+          className={cn(
+            'inline-flex h-11 items-center justify-center rounded-lg border px-3 text-sm disabled:cursor-not-allowed disabled:opacity-50',
+            overlay ? 'border-brand bg-brand/15 font-semibold text-brand-ink' : 'border-ink/20 text-ink-muted',
+          )}
+        >
+          <Cap>{overlay ? 'Overlay on' : 'Overlay off'}</Cap>
+        </button>
         </div>
       </div>
 

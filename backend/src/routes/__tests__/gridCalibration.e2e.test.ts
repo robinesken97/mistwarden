@@ -169,6 +169,55 @@ describe('calibrating a scene that holds tokens, walls, lights and fog', () => {
   });
 });
 
+// Robin's travel map: a picture of one shape stretched over a frame of another (64 by 41 squares of 50 px
+// for a picture 3200 by 2400), nothing stored about the picture's own size. Each thing sits on one printed
+// feature, a point 30 % across and 55 % down the picture, and must still sit on it once a grid is calibrated.
+describe('an old map whose picture is stretched over a frame of another shape', () => {
+  const PICTURE = { w: 3200, h: 2400 };
+  const feature = { fx: 0.3, fy: 0.55 };
+
+  it('keeps a token, a wall, a light and revealed fog on the same printed feature', async () => {
+    const oldFrame = { w: 64 * 50, h: 41 * 50 };
+    const spot = { x: feature.fx * oldFrame.w, y: feature.fy * oldFrame.h };
+    // The token stands on the square under the feature, fog is revealed in the 3 by 3 around it.
+    const col = Math.floor(spot.x / 50);
+    const rowFromTop = Math.floor(spot.y / 50);
+    const revealed = Array.from({ length: 64 * 41 }, (_, i) => Math.abs((i % 64) - col) <= 1 && Math.abs(Math.floor(i / 64) - rowFromTop) <= 1);
+    const map = await prisma.map.create({
+      data: {
+        campaignId, name: 'Travel map', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x',
+        width: 64, height: 41, gridSize: 50, annotations: [], fogEnabled: true,
+        tokens: toJson([token({ position: { x: col, y: 41 - 1 - rowFromTop } })]),
+        wallSegments: toJson([{ id: 'w', x1: Math.round(spot.x), y1: Math.round(spot.y - 100), x2: Math.round(spot.x), y2: Math.round(spot.y + 100), type: 'wall' }]),
+        lights: toJson([{ id: 'l', x: Math.round(spot.x), y: Math.round(spot.y), brightRadius: 4, dimRadius: 8, color: '#ffcc66', enabled: true }]),
+        fogData: toJson({ fogCols: 64, fogRows: 41, cellPx: 50, revealed }),
+      },
+    });
+    expect(map).toMatchObject({ pictureWidth: null, pictureHeight: null });
+
+    // Calibrated: 40 px cells, 80 by 60 of them, the picture laid at its own size.
+    expect((await gm.put(at(`/${map.id}`)).send({ width: 80, height: 60, gridSize: 40, pictureWidth: PICTURE.w, pictureHeight: PICTURE.h })).status).toBe(200);
+    const after = await stored(map.id);
+    const printed = { x: feature.fx * PICTURE.w, y: feature.fy * PICTURE.h };
+
+    const [wall] = after.wallSegments as Array<{ x1: number; y1: number; x2: number; y2: number }>;
+    expect(Math.abs(wall.x1 - printed.x)).toBeLessThanOrEqual(1.5); // whole pixels, rounded once going in and once coming out
+    expect(Math.abs((wall.y1 + wall.y2) / 2 - printed.y)).toBeLessThanOrEqual(1.5); // whole pixels, rounded once going in and once coming out
+    const [light] = after.lights as Array<{ x: number; y: number }>;
+    expect(Math.abs(light.x - printed.x)).toBeLessThanOrEqual(1.5); // whole pixels, rounded once going in and once coming out
+    expect(Math.abs(light.y - printed.y)).toBeLessThanOrEqual(1.5); // whole pixels, rounded once going in and once coming out
+    // A token stands on a square: the one nearest where it stood, so within the square's half diagonal of the feature.
+    const centre = tokenCentre(readTokens(after.tokens)[0], after);
+    expect(Math.hypot(centre.x - printed.x, centre.y - printed.y)).toBeLessThanOrEqual(40 * Math.SQRT1_2 + 8);
+    // The new square under the feature is revealed, the far corner is not.
+    const fog = after.fogData as { fogCols: number; revealed: boolean[] };
+    expect(fog.fogCols).toBe(80);
+    expect(fog.revealed[Math.floor(printed.y / 40) * 80 + Math.floor(printed.x / 40)]).toBe(true);
+    expect(fog.revealed[0]).toBe(false);
+    expect(fog.revealed.filter(Boolean).length).toBeGreaterThan(0);
+  });
+});
+
 describe('remapFog', () => {
   const frame = (width: number, gridSize: number, gridOffsetX = 0, gridOffsetY = 0) => ({ width, height: width, gridSize, gridOffsetX, gridOffsetY });
   const fog = (cols: number, size: number, revealed: boolean[]) => ({ fogCols: cols, fogRows: cols, cellPx: size, revealed });
