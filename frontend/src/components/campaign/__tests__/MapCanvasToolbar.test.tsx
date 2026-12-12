@@ -250,7 +250,7 @@ describe("the rail's names", () => {
       }
 
       expect(within(openPopover('Grid')).getAllByRole('radiogroup').map((g) => g.getAttribute('aria-label')))
-        .toEqual(['Grid', 'Markers', 'Place freely', 'Line colour', 'Line width', 'Snap tokens']);
+        .toEqual(['Grid', 'Markers', 'Place freely', 'Line colour', 'Line width', 'Grid lines', 'Snap tokens']);
       fireEvent.keyDown(document, { key: 'Escape' });
       fireEvent.click(within(rail()).getByRole('button', { name: 'Spirit Layer' }));
       expect(radio('Spirit tokens', 'Shown')).toBeChecked();

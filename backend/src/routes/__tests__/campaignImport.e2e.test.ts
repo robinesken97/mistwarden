@@ -22,7 +22,7 @@ process.env.UPLOAD_DIR = UPLOAD_DIR;
 import request from 'supertest';
 import { createTestApp } from '../../__tests__/helpers/test-app';
 import { prisma, createTestUser, createTestCampaign, cleanupUsers, TEST_PASSWORD } from '../../__tests__/helpers/db';
-import { writeZip, renameEntry, claimZip64Field } from '../../__tests__/helpers/zipFixtures';
+import { writeZip, renameEntry, claimZip64Field, readZip } from '../../__tests__/helpers/zipFixtures';
 import * as importContent from '../../services/campaignImportContent';
 
 const app = createTestApp();
@@ -182,6 +182,23 @@ describe('POST /api/campaigns/import', () => {
     expect(campaign.maps[0].imageUrl).toBe(`/api/assets/maps/${campaign.assets[0].id}`);
     expect(campaign.maps[0]).toMatchObject({ gridColor: '#ffffff', gridOpacity: 0.75, gridLineWidth: 3 });
     expect(tempFiles()).toEqual([]);
+  });
+
+  // An archive made before a map could hold its picture's size or hide its grid lines has none of those keys.
+  it('imports an archive made before the picture size and hidden grid lines existed, its maps stretched and shown', async () => {
+    const withoutNew = path.join(SCRATCH, 'made-on-main.cozyvtt');
+    const entries = (await readZip(exported)).filter((e) => e.type === 'File').map((e) => {
+      if (!/^maps\/map-\d+\.json$/.test(e.path)) return { name: e.path, data: e.data };
+      const map = JSON.parse(e.data.toString('utf8')) as Record<string, unknown>;
+      expect(map).toHaveProperty('pictureWidth');
+      for (const key of ['pictureWidth', 'pictureHeight', 'gridLinesHidden']) delete map[key];
+      return { name: e.path, data: JSON.stringify(map) };
+    });
+    await writeZip(withoutNew, entries);
+    const res = await player.post('/api/campaigns/import').field('campaignName', 'Old Export').attach('file', withoutNew);
+    expect(res.status).toBe(201);
+    const campaign = await prisma.campaign.findUniqueOrThrow({ where: { id: res.body.campaignId }, include: { maps: true } });
+    expect(campaign.maps[0]).toMatchObject({ pictureWidth: null, pictureHeight: null, gridLinesHidden: false, width: 20, height: 15, gridSize: 50 });
   });
 
   it('refuses a campaign name over 200 characters, leaving nothing behind', async () => {

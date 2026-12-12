@@ -20,6 +20,8 @@ import { diagonalStepCosts } from '@/utils/geometry';
 import { Button, Modal } from '@/components/ui';
 import { extractAssetId } from '@/utils/assetUrl';
 import MapGridPreview from './MapGridPreview';
+import GridAlign, { type AlignResult } from './GridAlign';
+import { gridChangeNotice } from './gridChangeNotice';
 import MapDimensionField from './MapDimensionField';
 import ChoiceSegments, { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
 import { RADIO_MARK } from '@/components/ui/CheckChip';
@@ -50,6 +52,9 @@ interface OpenedValues {
   gridType: GridType;
   gridOffsetX: number;
   gridOffsetY: number;
+  pictureWidth: number | null;
+  pictureHeight: number | null;
+  gridLinesHidden: boolean;
   feetPerSquare: number;
   diagonalRule: 'flat' | 'alternating';
   snapTokens: boolean;
@@ -70,6 +75,9 @@ function openedValues(map: CampaignMap): OpenedValues {
     gridType: map.gridType ?? 'square',
     gridOffsetX: map.gridOffsetX ?? 0,
     gridOffsetY: map.gridOffsetY ?? 0,
+    pictureWidth: map.pictureWidth ?? null,
+    pictureHeight: map.pictureHeight ?? null,
+    gridLinesHidden: map.gridLinesHidden ?? false,
     feetPerSquare: map.feetPerSquare ?? 5,
     diagonalRule: (map.diagonalRule as 'flat' | 'alternating') ?? 'flat',
     snapTokens: map.snapTokens ?? true,
@@ -85,6 +93,11 @@ function changedFields(opened: OpenedValues | null, current: OpenedValues): Upda
   const changed: UpdateMapRequest = {};
   for (const key of Object.keys(current) as (keyof OpenedValues)[]) {
     if (!opened || opened[key] !== current[key]) Object.assign(changed, { [key]: current[key] });
+  }
+  // The picture's size travels as a pair: one side alone is no size.
+  if ('pictureWidth' in changed || 'pictureHeight' in changed) {
+    changed.pictureWidth = current.pictureWidth;
+    changed.pictureHeight = current.pictureHeight;
   }
   return changed;
 }
@@ -112,6 +125,11 @@ export default function EditMapModal({
   const [gridType, setGridType] = useState<GridType>('square');
   const [gridOffsetX, setGridOffsetX] = useState(0);
   const [gridOffsetY, setGridOffsetY] = useState(0);
+  // The picture's size in map pixels where the grid was laid on it; null is stretched across the frame.
+  const [pictureWidth, setPictureWidth] = useState<number | null>(null);
+  const [pictureHeight, setPictureHeight] = useState<number | null>(null);
+  const [gridLinesHidden, setGridLinesHidden] = useState(false);
+  const [aligning, setAligning] = useState(false);
   const [feetPreset, setFeetPreset] = useState<'5' | '10' | 'custom'>('5');
   const [feetCustom, setFeetCustom] = useState(5);
   const [diagonalRule, setDiagonalRule] = useState<'flat' | 'alternating'>('flat');
@@ -131,6 +149,9 @@ export default function EditMapModal({
   const [isDetecting, setIsDetecting] = useState(false);
 
   const feetPerSquare = feetPreset === 'custom' ? feetCustom : parseInt(feetPreset);
+
+  // How many cells of the grid now set the picture spans across.
+  const cellsAcross = pictureWidth !== null && gridSize > 0 ? pictureWidth / gridSize : width;
 
   // What the form opened with, so a save sends only what the GM changed: a
   // field sent unchanged from a list entry that lacks it, or from an older
@@ -154,6 +175,10 @@ export default function EditMapModal({
       setGridType(map.gridType ?? 'square');
       setGridOffsetX(map.gridOffsetX ?? 0);
       setGridOffsetY(map.gridOffsetY ?? 0);
+      setPictureWidth(map.pictureWidth ?? null);
+      setPictureHeight(map.pictureHeight ?? null);
+      setGridLinesHidden(map.gridLinesHidden ?? false);
+      setAligning(false);
       setMapAssetId(extractAssetId(map.imageUrl));
       setSpiritAssetId(extractAssetId(map.spiritLayerUrl));
       setNightAssetId(extractAssetId(map.nightImageUrl));
@@ -199,11 +224,16 @@ export default function EditMapModal({
 
   const handleMapAssetSelect = (asset: Asset | null) => {
     setMapAssetId(asset?.id ?? null);
+    setPictureWidth(null); // a size laid on the old picture is not the new one's
+    setPictureHeight(null);
     setPreviewZoom(1); // reset zoom when switching images
   };
 
   const applyDetectedGrid = () => {
     if (!detectedGrid) return;
+    // A grid detected on the picture fits it in whole squares: stretched across the frame, not at a size of its own.
+    setPictureWidth(null);
+    setPictureHeight(null);
     const fitted = detectedGridForMap(detectedGrid);
     setWidth(fitted.width);
     setHeight(fitted.height);
@@ -211,6 +241,28 @@ export default function EditMapModal({
     setGridOffsetX(fitted.gridOffsetX);
     setGridOffsetY(fitted.gridOffsetY);
     setDetectedGrid(null);
+  };
+
+  // A grid size typed or dragged rescales a picture held at its own size with the frame, as the server does.
+  const changeGridSize = (next: number) => {
+    if (pictureWidth !== null && pictureHeight !== null && gridSize > 0) {
+      setPictureWidth(Math.round(pictureWidth * (next / gridSize) * 100) / 100);
+      setPictureHeight(Math.round(pictureHeight * (next / gridSize) * 100) / 100);
+    }
+    setGridSize(next);
+  };
+
+  const applyAligned = (result: AlignResult) => {
+    setGridType(result.gridType);
+    setWidth(result.width);
+    setHeight(result.height);
+    setGridSize(result.gridSize);
+    setGridOffsetX(result.gridOffsetX);
+    setGridOffsetY(result.gridOffsetY);
+    setPictureWidth(result.pictureWidth);
+    setPictureHeight(result.pictureHeight);
+    setDetectedGrid(null);
+    setAligning(false);
   };
 
   const handleSpiritAssetSelect = (asset: Asset | null) => {
@@ -221,6 +273,12 @@ export default function EditMapModal({
   const canSubmit = !!mapAssetId && name.trim().length > 0 && !isSubmitting;
 
   const handleClose = useCallback(() => onClose(), [onClose]);
+
+  const notice = gridChangeNotice(
+    opened.current && { gridSize: opened.current.gridSize, gridType: opened.current.gridType, gridOffsetX: opened.current.gridOffsetX, gridOffsetY: opened.current.gridOffsetY, pictureWidth: opened.current.pictureWidth, pictureHeight: opened.current.pictureHeight },
+    { gridSize, gridType, gridOffsetX, gridOffsetY, pictureWidth, pictureHeight },
+    map.tokens?.length,
+  );
 
   const handleSubmit = async () => {
     if (!canSubmit || !mapAssetId) return;
@@ -237,6 +295,9 @@ export default function EditMapModal({
         gridType,
         gridOffsetX,
         gridOffsetY,
+        pictureWidth,
+        pictureHeight,
+        gridLinesHidden,
         feetPerSquare,
         diagonalRule,
         snapTokens,
@@ -290,9 +351,18 @@ export default function EditMapModal({
   );
 
   return (
-    <Modal open={isOpen} onClose={handleClose} title="Edit scene" icon={MapPin} size="xl" closeDisabled={isSubmitting} fitViewport footer={footer}>
+    <Modal open={isOpen} onClose={handleClose} title="Edit scene" icon={MapPin} size="xl" closeDisabled={isSubmitting} fitViewport footer={aligning ? undefined : footer}>
+            {aligning && previewImageUrl && (
+              <GridAlign
+                imageUrl={previewImageUrl}
+                gridType={gridType}
+                cellsAcross={cellsAcross}
+                onApply={applyAligned}
+                onCancel={() => setAligning(false)}
+              />
+            )}
             {/* Body: it scrolls, between the header and the Modal's footer */}
-            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-6">
+            <div className={aligning ? 'hidden' : 'flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-6'}>
               <p className="text-xs text-ink-muted -mt-4 truncate">{map.name}</p>
               {error && (
                 <div role="alert" className="p-3 bg-danger/10 border border-danger/20 rounded-lg text-danger-ink text-sm">
@@ -377,7 +447,7 @@ export default function EditMapModal({
                       <MapDimensionField
                         label="Grid Size (px/square)"
                         value={gridSize}
-                        onChange={setGridSize}
+                        onChange={changeGridSize}
                         min={MAP_LIMITS.minGridSize}
                         max={MAP_LIMITS.maxGridSize}
                         decimals
@@ -392,6 +462,13 @@ export default function EditMapModal({
                   <div ref={gridSection} className="border border-moss-green/20 rounded-lg p-4 space-y-4 bg-moss-green/5">
                     <h3 className="text-sm font-medium text-brand-ink">Grid Settings</h3>
 
+                    <div>
+                      <Button type="button" variant="secondary" className="w-full" disabled={!previewImageUrl} onClick={() => setAligning(true)}>
+                        <span className="[text-box:trim-both_cap_alphabetic]">Align on map</span>
+                      </Button>
+                      <p className="text-xs text-stone-gray mt-1">Tap two cell centres on the picture to match a grid printed on it. Needed when the squares or hexes do not fit a whole number across.</p>
+                    </div>
+
                     <MapGridShapeFields
                       gridType={gridType}
                       onGridType={setGridType}
@@ -400,6 +477,19 @@ export default function EditMapModal({
                       onOffsetX={setGridOffsetX}
                       onOffsetY={setGridOffsetY}
                     />
+
+                    <div>
+                      <ChoiceSegments
+                        label="Map has its own grid"
+                        value={gridLinesHidden ? 'on' : 'off'}
+                        onChange={(v) => setGridLinesHidden(v === 'on')}
+                        options={[['off', 'No'], ['on', 'Yes']]}
+                        describedBy="grid-lines-note-edit"
+                      />
+                      <p id="grid-lines-note-edit" className="text-xs text-stone-gray mt-1">
+                        Yes hides the drawn grid lines for everyone. Snapping, measuring and fog keep using the grid.
+                      </p>
+                    </div>
 
                     {/* Grid Scale */}
                     <div>
@@ -493,6 +583,9 @@ export default function EditMapModal({
                           : 'Off, anyone can stop a token between squares. On, tokens stand on whole squares; the GM can still place one freely by holding Alt.'}
                       </p>
                     </div>
+                    {notice && (
+                      <p role="status" className="text-xs text-warning-ink" data-testid="grid-change-notice">{notice}</p>
+                    )}
                   </div>
                 </div>
 
@@ -520,6 +613,8 @@ export default function EditMapModal({
                     gridType={gridType}
                     gridOffsetX={gridOffsetX}
                     gridOffsetY={gridOffsetY}
+                    pictureWidth={pictureWidth}
+                    pictureHeight={pictureHeight}
                   />
 
                   {/* Zoom control */}
