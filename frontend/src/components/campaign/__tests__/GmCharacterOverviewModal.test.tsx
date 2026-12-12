@@ -141,6 +141,7 @@ function makeWizard(): GmOverviewCharacter {
           '8': { total: 0, expended: 0 },
           '9': { total: 0, expended: 0 },
         },
+        pactSlots: { total: 2, expended: 1, level: 3 },
       },
     },
   };
@@ -193,8 +194,23 @@ describe('GmCharacterOverviewModal', () => {
     expect(within(wizardCard).getByRole('img', { name: 'Level 2 slots: 1 of 3 left' })).toBeInTheDocument();
     expect(within(wizardCard).getByRole('img', { name: 'Level 3 slots: 2 of 2 left' })).toBeInTheDocument();
     expect(within(wizardCard).queryByRole('img', { name: /Level 4 slots/ })).toBeNull();
+    // Pact slots kept apart: their own chip, with their level.
+    expect(within(wizardCard).getByRole('img', { name: 'Pact level 3 slots: 1 of 2 left' })).toBeInTheDocument();
     const strip = within(wizardCard).getByRole('group', { name: 'Spell slots' });
     expect(within(strip).queryAllByRole('button')).toHaveLength(0);
+  });
+
+  it('shows the pact chip, not "No spell slots", for a pure warlock', async () => {
+    const base = makeCharacter({ id: 'char-3', name: 'Vex' });
+    const warlock: GmOverviewCharacter = {
+      ...base,
+      data: { ...(base.data as Record<string, unknown>), class: 'Warlock', spellcasting: { ability: 'Charisma', slots: {}, pactSlots: { total: 2, expended: 0, level: 1 } } },
+    };
+    getCampaignCharacterOverview.mockResolvedValue({ characters: [warlock] });
+    render(<GmCharacterOverviewModal open campaignId="camp-1" onClose={() => undefined} />);
+    const card = await screen.findByTestId('overview-card-char-3');
+    expect(within(card).queryByText('No spell slots')).toBeNull();
+    expect(within(card).getByRole('img', { name: 'Pact level 1 slots: 2 of 2 left' })).toBeInTheDocument();
   });
 
   it('gives every card the same rows, with "No spell slots" and "None" where there is nothing', async () => {

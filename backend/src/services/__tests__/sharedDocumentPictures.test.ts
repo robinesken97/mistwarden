@@ -413,6 +413,27 @@ describe('a document of another campaign the GM runs', () => {
   });
 });
 
+describe('a document the GM has hidden from the players', () => {
+  it('lends the table none of its pictures until it is shown again', async () => {
+    const [picture] = await pictures(1);
+    const filename = `hidden-${randomUUID()}.md`;
+    const filePath = path.join(DIR, filename);
+    fs.writeFileSync(filePath, address(picture));
+    const doc = await prisma.asset.create({
+      data: {
+        type: 'DOCUMENT', scope: 'USER', campaignId: null, uploadedById: gmId, filename, originalName: filename,
+        mimeType: 'text/markdown', fileSize: 60, filePath, name: filename,
+      },
+    });
+    docIds.push(doc.id);
+    const link = await prisma.campaignDocument.create({ data: { campaignId, assetId: doc.id, linkedById: gmId, hidden: true } });
+    await recordDocumentPictures(doc.id, new Set([picture]));
+    expect((await picturesInSharedDocuments([campaignId], new Set([picture]))).get(campaignId)?.has(picture) ?? false).toBe(false);
+    await prisma.campaignDocument.update({ where: { id: link.id }, data: { hidden: false } });
+    expect((await picturesInSharedDocuments([campaignId], new Set([picture]))).get(campaignId)?.has(picture)).toBe(true);
+  });
+});
+
 describe("a document from before that no campaign's handouts hold", () => {
   it("is read by a delete's check, which asks for any, and not by a player's request", async () => {
     const [picture] = await pictures(1);

@@ -34,13 +34,14 @@ import { CONDITION_TEXTS } from '@/constants/conditionTexts';
 import { FIFTH_EDITION_CONDITIONS } from '@/utils/conditions';
 import { FILTER_SCOPES, SPELL_SCOPE_LABELS, spellScope } from '@/utils/spells';
 import {
-  SCOPE_WORDS, classSymbol, featType, optionSource, optionSymbol, partsLine, shortSourceFilter,
-  type OptionKind, type RowLine, type RowSource, type RowType,
+  SCOPE_WORDS, classPicture, optionSource, shortSourceFilter,
+  type OptionKind, type RowLine, type RowSource,
 } from '@/utils/libraryRowContent';
+import { CASTER_WORDS, classPrimary, featMeta, speciesSize, speciesSpecial } from '@/utils/libraryRowMeta';
 import type { CharacterOptions, FeatRow } from '@/types/characterOptions';
 import type { ClassListRow } from '@/types/classes';
 import LibraryRow, { FilterSelect, ImportedSourceOptions, useLibraryColumns } from './LibraryRow';
-import { SymbolDisc } from './TokenSymbol';
+import OptionIcon from './OptionIcon';
 import { LibraryScroll } from './LibraryScroll';
 import { LibraryEmpty, LibraryFilterRow, LibrarySearchRow, LibrarySegments, libraryPanelId } from './LibraryControls';
 
@@ -60,7 +61,6 @@ const NOUNS: Record<OptionSegment, { noun: string; singular: string; kind: Optio
   conditions: { noun: 'conditions', singular: 'condition', kind: 'condition' },
 };
 
-const CASTERS = { full: 'Full caster', half: 'Half caster', third: 'Third caster', pact: 'Pact caster', none: '' } as const;
 const FEAT_TYPES = [['feat', 'Feat'], ['half', 'Half-feat']] as const;
 
 /** One listed option, as a row draws it; `text` is made only while the row is open. */
@@ -70,8 +70,8 @@ export interface OptionEntry {
   /** Where it comes from; none (the SRD's own conditions) is drawn as the SRD. */
   from: { source: string; campaignId: string | null };
   line: RowLine;
-  type: RowType | null;
-  symbol: { src: string; ring: string };
+  /** A picture that replaces the line icon (an administrator's pick for a class). */
+  picture?: string;
   halfFeat?: boolean;
   /** False where this reader may not read the row's text (an imported book's); it then yields to a readable SRD row of its name. */
   readable: boolean;
@@ -83,12 +83,12 @@ const isHalfFeat = (f: FeatRow) => !!f.data.abilityBonus;
 
 /** Rows for a segment from what the routes sent. */
 export function optionEntries(segment: OptionSegment, options: CharacterOptions | undefined, classes: ClassListRow[] | undefined, campaignId: string, readsImported = true): OptionEntry[] {
-  const kind = NOUNS[segment].kind;
   switch (segment) {
     case 'species':
       return (options?.species ?? []).map((r) => ({
-        id: r.id, name: r.name, from: r, type: null, symbol: optionSymbol(kind), readable: r.description !== null,
-        line: partsLine(r.data.size, r.data.speed ? `${r.data.speed} ft` : ''),
+        id: r.id, name: r.name, from: r, readable: r.description !== null,
+        // Size | speed | special; an empty speed or special leaves its column empty.
+        line: { value: speciesSize(r.data.size), facts: [r.data.speed ? `${r.data.speed} ft` : '', speciesSpecial(r.data, r.featureTexts)] },
         text: () => <OptionText description={r.description} featureTexts={r.featureTexts} />,
       }));
     case 'backgrounds':
@@ -96,7 +96,7 @@ export function optionEntries(segment: OptionSegment, options: CharacterOptions 
         const choices = r.data.skillChoices;
         const skills = list(r.data.skills) || (choices ? `${choices.count} ${choices.count === 1 ? 'skill' : 'skills'}` : '');
         return {
-          id: r.id, name: r.name, from: r, type: null, symbol: optionSymbol(kind), readable: r.description !== null, line: partsLine(skills),
+          id: r.id, name: r.name, from: r, readable: r.description !== null, line: { value: skills, facts: [] },
           text: () => <OptionText description={r.description} featureTexts={r.featureTexts} />,
         };
       });
@@ -104,20 +104,21 @@ export function optionEntries(segment: OptionSegment, options: CharacterOptions 
       return (options?.feats ?? []).map((r) => {
         const half = isHalfFeat(r);
         return {
-          id: r.id, name: r.name, from: r, type: featType(half), halfFeat: half, readable: r.description !== null, symbol: optionSymbol(kind, half), line: partsLine(r.data.prerequisite),
+          id: r.id, name: r.name, from: r, halfFeat: half, readable: r.description !== null, line: { value: featMeta(r.data), facts: [] },
           text: () => <OptionText description={r.description} featureTexts={r.featureTexts} />,
         };
       });
     case 'classes':
       return (classes ?? []).map((r) => ({
-        id: r.id, name: r.name, from: r, type: null, symbol: classSymbol(r), readable: readsImported || !r.source.startsWith('custom:'),
-        line: partsLine(`d${r.progression.hitDie} hit die`, r.progression.savingThrows.map((a) => a.charAt(0).toUpperCase() + a.slice(1, 3).toLowerCase()).join(' · '), CASTERS[r.progression.casterKind]),
+        id: r.id, name: r.name, from: r, picture: classPicture(r), readable: readsImported || !r.source.startsWith('custom:'),
+        // Hit die | caster kind | primary abilities: the abilities (one to three) last, in the column that takes the rest, so no gap opens before them and no hairline trails.
+        line: { value: `d${r.progression.hitDie}`, facts: [CASTER_WORDS[r.progression.casterKind], classPrimary(r)] },
         text: () => <ClassText campaignId={campaignId} row={r} />,
       }));
     case 'conditions':
       return FIFTH_EDITION_CONDITIONS.map((name) => ({
-        id: name, name, from: { source: 'srd', campaignId: null }, type: null, symbol: optionSymbol(kind), readable: true,
-        line: partsLine(CONDITION_TEXTS[name]?.summary),
+        id: name, name, from: { source: 'srd', campaignId: null }, readable: true,
+        line: { value: CONDITION_TEXTS[name]?.summary ?? '', facts: [] },
         text: () => <Markdown>{CONDITION_TEXTS[name]?.text ?? ''}</Markdown>,
       }));
   }
@@ -177,15 +178,14 @@ function OptionsLibraryContent() {
 
   const scopes = FILTER_SCOPES.filter((k) => entries.some((e) => spellScope(e.from) === k));
   const sources = entries.map(optionSourceOf);
-  const typed = segment === 'feats';
-  // Every value the columns may show, so a search leaves them where they are.
+  const feats = segment === 'feats';
+  // Every value the columns may show, so a search leaves them where they are; the last column takes the rest of the line.
   const fixed = Math.max(0, ...entries.map((e) => e.line.facts.length));
   const rowsRef = useLibraryColumns<HTMLDivElement>({
     line2: Array.from({ length: fixed }, (_, i) => [...new Set(entries.map((e) => (i === 0 ? e.line.value : e.line.facts[i - 1] ?? '')))]),
-    types: typed ? FEAT_TYPES.map(([, label]) => label) : undefined,
     sources: [...new Set(sources.filter((src) => !src.own).map((src) => src.label))],
   });
-  const { noun, singular } = NOUNS[segment];
+  const { noun, singular, kind } = NOUNS[segment];
   const loading = query?.isLoading ?? false;
 
   return (
@@ -197,7 +197,7 @@ function OptionsLibraryContent() {
       <LibraryScroll>
         <LibrarySegments label="Character options" id={id} value={segment} options={OPTION_SEGMENTS} onChange={setSegment} />
         <LibraryFilterRow>
-          {typed && (
+          {feats && (
             <FilterSelect aria-label="Type" short={typeFilter === '' ? 'Type' : typeFilter === 'half' ? 'Half-feat' : 'Feat'} value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}>
               <option value="">All types</option>
               {FEAT_TYPES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
@@ -216,7 +216,7 @@ function OptionsLibraryContent() {
           id={libraryPanelId(id)}
           role="tabpanel"
           aria-label={OPTION_SEGMENTS.find(([v]) => v === segment)![1]}
-          className={`library-rows-wrap border-t border-moss-green/10 ${typed ? 'library-rows-typed' : ''}`}
+          className="library-rows-wrap border-t border-moss-green/10"
         >
           {loading && <p className="px-4 py-6 text-sm text-stone-gray">Loading {noun}...</p>}
           {query?.isError && <p className="px-4 py-6 text-sm text-danger-ink">{apiErrorMessage(query.error) ?? `Could not load the ${noun}.`}</p>}
@@ -230,11 +230,10 @@ function OptionsLibraryContent() {
                 key={e.id}
                 name={e.name}
                 source={optionSourceOf(e)}
-                type={e.type}
                 line={e.line}
                 expanded={openId === e.id}
                 onToggle={() => setOpenId(openId === e.id ? null : e.id)}
-                symbol={<SymbolDisc {...e.symbol} className="size-10" />}
+                symbol={<OptionIcon kind={kind} name={e.name} picture={e.picture} />}
               >
                 {openId === e.id && <div className="space-y-2 pb-3 pl-[68px] pr-4 text-sm"><div className="prose-notes text-xs text-ink">{e.text()}</div></div>}
               </LibraryRow>

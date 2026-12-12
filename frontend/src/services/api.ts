@@ -858,9 +858,19 @@ class ApiClient {
     return response.data;
   }
 
-  /** Share a document with a campaign. GM only; the GM must already be able to read it. */
-  async linkCampaignDocument(campaignId: string, assetId: string): Promise<{ link: { id: string } }> {
-    const response = await this.client.post(`/api/campaigns/${campaignId}/documents`, { assetId });
+  /** Share a document with a campaign. GM only; the GM must already be able to read it. A global one files under Rules, the rest under Handouts, unless `folder` says. */
+  async linkCampaignDocument(campaignId: string, assetId: string, opts: { folder?: string | null; hidden?: boolean } = {}): Promise<{ link: { id: string } }> {
+    const response = await this.client.post(`/api/campaigns/${campaignId}/documents`, { assetId, ...opts });
+    return response.data;
+  }
+
+  /** File a campaign document in a folder, hide it from the players or show it again. GM only. */
+  async updateCampaignDocument(
+    campaignId: string,
+    assetId: string,
+    patch: { folder?: string | null; hidden?: boolean },
+  ): Promise<{ link: { id: string; folder: string; hidden: boolean } }> {
+    const response = await this.client.patch(`/api/campaigns/${campaignId}/documents/${assetId}`, patch);
     return response.data;
   }
 

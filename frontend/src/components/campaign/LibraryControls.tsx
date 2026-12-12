@@ -49,7 +49,7 @@ export function LibrarySearchRow({ noun, value, onChange, lead, add, imports, ch
       <div className="flex gap-2">
         <div className="relative min-w-0 flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 z-10 size-[18px] -translate-y-1/2 text-stone-gray" aria-hidden="true" />
-          <Input type="search" value={value} onChange={(e) => onChange(e.target.value)} placeholder={`Search ${noun}...`} aria-label={`Search ${noun}`} className="h-10 pl-10 text-sm" />
+          <Input type="search" value={value} onChange={(e) => onChange(e.target.value)} placeholder={`Search ${noun}`} aria-label={`Search ${noun}`} className="h-10 pl-10 text-sm" />
         </div>
         {lead}
         <LibraryActions add={add} imports={imports} />

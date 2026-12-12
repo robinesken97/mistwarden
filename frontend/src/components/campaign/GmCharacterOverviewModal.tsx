@@ -37,6 +37,7 @@ import {
   fifthEditionSkillBonus,
   passiveScore,
   fifthEditionArmorClass,
+  slotChips,
 } from '@/utils/rules/fifthEdition';
 import { hitDiceMaximum } from '@/utils/hitDice';
 import { adjustInspiration, inspirationCount, INSPIRATION_MAX } from '@/utils/inspiration';
@@ -364,10 +365,7 @@ export default function GmCharacterOverviewModal({
                   : [];
               const exhaustion = sheet ? exhaustionLevel(sheet.exhaustionLevel) : 0;
 
-              const hasSlots = Boolean(
-                sheet?.spellcasting?.slots &&
-                  Object.values(sheet.spellcasting.slots).some((slot) => typeof slot?.total === 'number' && slot.total > 0),
-              );
+              const hasSlots = sheet?.spellcasting ? slotChips(sheet).length > 0 : false;
               const inspiration = inspirationCount(sheet?.inspiration);
               const inspired = inspiration > 0;
               const approved = Boolean(character.levelUpApproved);

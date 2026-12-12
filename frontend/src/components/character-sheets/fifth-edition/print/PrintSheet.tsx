@@ -23,6 +23,7 @@ import {
   countsAsPrepared,
   fifthEditionArmorClass,
   fifthEditionPreparedMax,
+  slotChips,
   fifthEditionSpeed,
 } from '@/utils/rules/fifthEdition';
 import { fifthEditionInitiativeModifier } from '@/utils/rules/initiative';
@@ -58,9 +59,7 @@ export function PrintSheet({ character }: { character: Character }) {
   const currency = data.currency;
   const caster = hasSpellcasting(data);
   const preparedLimit = fifthEditionPreparedMax(data);
-  const slots = Object.entries(data.spellcasting?.slots ?? {})
-    .filter(([, slot]) => slot && typeof slot.total === 'number' && slot.total > 0)
-    .map(([level, slot]) => [level, slot.total] as const);
+  const slots = slotChips(data).map((chip) => [chip.label === 'Pact' ? `Pact (${chip.level})` : chip.label, chip.total] as const);
   const looks = (['age', 'height', 'weight', 'eyes', 'skin', 'hair'] as const)
     .filter((key) => data.appearance?.[key] != null && String(data.appearance[key]).trim() !== '')
     .map((key) => `${key.charAt(0).toUpperCase()}${key.slice(1)}: ${data.appearance![key]}`);

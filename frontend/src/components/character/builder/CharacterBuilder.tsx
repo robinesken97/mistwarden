@@ -136,7 +136,7 @@ export default function CharacterBuilder({ campaign, join = true, onClose, onCre
       const portraitUrl = pictureFile ? await uploadTokenPicture(pictureFile, state.name || 'Character', joins ? campaignId : null) : undefined;
       const subclass = detail?.subclasses.find((s) => s.name === state.cls?.subclass);
       const data = buildCharacter(starter, { ...state, portraitUrl }, {
-        species: speciesRow, background: backgroundRow, cls: detail, subclass, library: classRows, feats: optionsQuery.data?.feats,
+        species: speciesRow, background: backgroundRow, cls: detail, subclass, library: classRows, feats: optionsQuery.data?.feats, edition: campaign?.edition,
       });
       const { character } = await api.createCharacter({ name: data.characterName, campaignId: joins ? campaignId : undefined, gameSystem: GameSystem.FIFTH_EDITION, data: data as unknown as import('@/types').CharacterData });
       onCreated(character);
@@ -250,7 +250,7 @@ export default function CharacterBuilder({ campaign, join = true, onClose, onCre
                   )}
                   {step.id === 'skills' && <SkillsStep state={state} set={set} numbers={numbers} speciesName="" background={backgroundRow} prog={prog} />}
                   {step.id === 'equipment' && <EquipmentStep state={state} set={set} campaignId={campaignId} prog={prog} className={state.cls?.name ?? ''} background={backgroundRow} />}
-                  {step.id === 'spells' && <SpellsStep state={state} set={set} campaignId={campaignId} prog={prog} className={state.cls?.name ?? ''} />}
+                  {step.id === 'spells' && <SpellsStep state={state} set={set} campaignId={campaignId} prog={prog} className={state.cls?.name ?? ''} edition={campaign?.edition} />}
                   {step.id === 'details' && <DetailsStep state={state} set={set} picture={picture} onPicture={setPictureFile} summary={summary} />}
                 </div>
               )}

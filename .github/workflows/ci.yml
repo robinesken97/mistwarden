@@ -82,10 +82,10 @@ jobs:
           fi
           exit $status
 
-  backend:
-    name: Backend
+  backend-checks:
+    name: Backend checks
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: backend
@@ -135,11 +135,59 @@ jobs:
       - run: npx prisma migrate deploy
       - run: npx tsc --noEmit
       - run: npm run lint
-      # Coverage is collected as a report, shown in the job summary, with no
-      # threshold yet.
-      - run: npx jest --coverage --coverageReporters=text-summary --coverageReporters=json-summary
+
+  # Mistwarden, 2026-12-12: the suite took 27 of 30 minutes in one job, so it
+  # runs in three shards, each with its own PostgreSQL. Type check, lint and the
+  # schema comparison run once, in backend-checks. Coverage is a report per
+  # shard, with no merge, as it has no threshold.
+  backend-tests:
+    name: Backend tests (${{ matrix.shard }}/3)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend
+    # The suite talks to a real PostgreSQL rather than a mock, so CI provides
+    # one on the port the tests expect.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_USER: cozyvtt
+          POSTGRES_PASSWORD: cozyvtt
+          POSTGRES_DB: cozyvtt_test
+        ports:
+          - 55433:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://cozyvtt:cozyvtt@localhost:55433/cozyvtt_test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      - run: npx prisma generate
+      - run: npx prisma migrate deploy
+      - run: npx jest --shard=${{ matrix.shard }}/3 --coverage --coverageReporters=text-summary --coverageReporters=json-summary
       - name: Coverage summary
-        run: python3 ../scripts/coverage-summary.py Backend coverage/coverage-summary.json >> "$GITHUB_STEP_SUMMARY"
+        run: python3 ../scripts/coverage-summary.py "Backend ${{ matrix.shard }}/3" coverage/coverage-summary.json >> "$GITHUB_STEP_SUMMARY"
 
   # Mistwarden, 2026-11-27: the MCP server in mcp/, which runs on the GM's
   # own computer. Its scene-building test against a live stack runs in the

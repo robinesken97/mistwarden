@@ -31,8 +31,8 @@ import { randomId } from '@/utils/uuid';
 import { lineText, rollText } from '@/utils/logLine';
 import {
   addEffect, awardXp, castText, changeCoins, changeExhaustion, changeHitPoints, concentrationMode, consumeNamedItem, dropConcentrationSave, endConcentration, endEffect,
-  levelName, markSlot, nextLevelXp, recoverSlots, setMaxHitPoints, sheetAfterCast, slotsOnCastMode, spendHitDie as spendHitDieOnSheet, setItemCharges, spendNamedItemCharge, startConcentration,
-  followSheet, setPrepared, settleDerivedStats, toggleCondition, toggleDeathSave, toggleItemStatus, xpReachesNextLevel, type HandEffectUntil,
+  arcaneRecovery, levelName, markSlot, nextLevelXp, recoverSlots, setMaxHitPoints, sheetAfterCast, slotsOnCastMode, spendHitDie as spendHitDieOnSheet, setItemCharges, spendNamedItemCharge, startConcentration,
+  followSheet, setPrepared, settleDerivedStats, toggleCondition, toggleDeathSave, toggleItemStatus, xpReachesNextLevel, type HandEffectUntil, type SlotPool,
 } from '@/utils/sheetMechanics';
 import type { CastRequest, PendingHeal, SheetLive } from '../character-sheets/fifth-edition/sheetLive';
 import type { SheetForetold } from '../character-sheets/fifth-edition/components/ForetoldRolls';
@@ -343,9 +343,14 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     void move((sheet) => addEffect(sheet, effect), 'The effect could not be saved.');
   };
 
-  const recover = (levels: number[]) => void move((sheet) => recoverSlots(sheet, levels), 'Arcane Recovery could not be saved.').then(async (done) => {
-    if (done) await say(lineText('uses', 'Arcane Recovery', `slots back: ${[...levels].sort().map((l) => levelName(l).replace(' level', '')).join(', ')}`));
-  });
+  const recover = (pools: SlotPool[]) => {
+    const name = arcaneRecovery(sheetNow)?.name ?? 'Arcane Recovery';
+    const pactLevel = sheetNow.spellcasting?.pactSlots?.level ?? 0;
+    const said = [...pools].sort().map((p) => (p === 'pact' ? `pact (${levelName(pactLevel).replace(' level', '')})` : levelName(p).replace(' level', '')));
+    void move((sheet) => recoverSlots(sheet, pools), `${name} could not be saved.`).then(async (done) => {
+      if (done) await say(lineText('uses', name, `slots back: ${said.join(', ')}`));
+    });
+  };
 
   const live: SheetLive | undefined = canEdit ? {
     hitPoints: (kind, amount, critical = false) => {
@@ -430,6 +435,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
       {showLevelUp && (
         <LevelUpWizard
           character={character}
+          edition={campaign?.edition}
           onClose={() => setShowLevelUp(false)}
           onApplied={(saved) => {
             setShowLevelUp(false);

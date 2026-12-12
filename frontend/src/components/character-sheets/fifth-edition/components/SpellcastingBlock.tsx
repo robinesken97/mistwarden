@@ -12,13 +12,13 @@
 
 import React, { useState } from 'react';
 import { ChevronDown, Minus, Plus } from 'lucide-react';
-import { countsAsPrepared, fifthEditionPreparedMax, fifthEditionSpellSaveDCBreakdown, fifthEditionSpellAttackBreakdown, fifthEditionSpellSaveDC, fifthEditionSpellAttackBonus, isPrepared, type Breakdown } from '@/utils/rules/fifthEdition';
+import { countsAsPrepared, fifthEditionPreparedMax, slotChips, fifthEditionSpellSaveDCBreakdown, fifthEditionSpellAttackBreakdown, fifthEditionSpellSaveDC, fifthEditionSpellAttackBonus, isPrepared, type Breakdown } from '@/utils/rules/fifthEdition';
 import { SPELL_SLOTS_MAX } from '@/constants/sheetLimits';
 import { libraryChanged } from '@/utils/libraryRows';
 import { rangeInBrief, spellSymbol } from '@/utils/libraryRowContent';
 import { areaInWords } from '@/utils/spells';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
-import { arcaneRecovery, castLevels, concentrationOnCast, levelName, spendsOnCast } from '@/utils/sheetMechanics';
+import { arcaneRecovery, castLevels, type SlotPool, concentrationOnCast, levelName, spendsOnCast } from '@/utils/sheetMechanics';
 import { attackPurpose, damagePurpose } from '@/utils/rollPurposes';
 import { readHigherLevel, spellDamage } from '@/utils/spellDice';
 import type { SheetRollHandler } from '../../useSheetRolls';
@@ -78,14 +78,11 @@ const typedCantrips = (spellcasting: Spellcasting): string[] => (Array.isArray(s
 /** For the tab's label: how many spells, and the slots left of all slots. */
 export function spellCounts(spellcasting: Spellcasting | undefined): { spells: number; left: number; total: number } {
   if (!spellcasting) return { spells: 0, left: 0, total: 0 };
-  const slots = Object.values(spellcasting.slots ?? {}).flatMap((stored) => {
-    const slot = readSlot(stored);
-    return slot ? [slotCount(slot)] : [];
-  });
+  const chips = slotChips({ spellcasting });
   return {
     spells: spellRows(spellcasting).length + typedCantrips(spellcasting).length,
-    left: slots.reduce((sum, slot) => sum + slot.left, 0),
-    total: slots.reduce((sum, slot) => sum + slot.total, 0),
+    left: chips.reduce((sum, chip) => sum + chip.total - chip.expended, 0),
+    total: chips.reduce((sum, chip) => sum + chip.total, 0),
   };
 }
 
@@ -365,32 +362,32 @@ export function SlotGem({ left, slotMark = false }: { left: boolean; slotMark?: 
 }
 
 /** One gem per slot up to the most a sheet saves; a total above that, stored before the limit, as a count alone. */
-const gems = (total: number, left: number, slotMark = false, onTap?: (use: boolean) => void, level?: number) =>
+const gems = (total: number, left: number, slotMark = false, onTap?: (use: boolean) => void, name?: string) =>
   total <= SPELL_SLOTS_MAX ? Array.from({ length: total }, (_, i) => (onTap ? (
     // A gem to tap: a slot left is marked used, a used one is free again. 28 px with a mouse, 44 px on a touch screen.
-    <button key={i} type="button" onClick={() => onTap(i < left)} aria-label={`Level ${level} slot ${i + 1} of ${total}, ${i < left ? 'left: mark it used' : 'used: free it'}`}
+    <button key={i} type="button" onClick={() => onTap(i < left)} aria-label={`${name} slot ${i + 1} of ${total}, ${i < left ? 'left: mark it used' : 'used: free it'}`}
       className="grid size-7 place-items-center rounded-lg hover:bg-(--sheet-accent-bg) pointer-coarse:size-11 focus-visible:outline-2 focus-visible:outline-(--sheet-accent)">
       <SlotGem left={i < left} slotMark={slotMark} />
     </button>
   ) : <SlotGem key={i} left={i < left} slotMark={slotMark} />)) : null;
 
-function Slots({ slot, level, live }: { slot: SpellSlot; level: number; live?: SheetLive }) {
+function Slots({ slot, pool, live }: { slot: SpellSlot; pool: SlotPool; live?: SheetLive }) {
   const { total, left } = slotCount(slot);
   return (
     <span className={cn('inline-flex flex-wrap items-center justify-end', live ? 'gap-0' : 'gap-1')}>
-      {gems(total, left, true, live && ((use) => live.markSlot(level, use)), level)}
+      {gems(total, left, true, live && ((use) => live.markSlot(pool, use)), pool === 'pact' ? 'Pact' : `Level ${pool}`)}
       {/* Not x-height trimmed: the gem's mass is in its upper half, and the line box puts the words where the mockup does, on the gem's. */}
-      <span className="ml-1.5 text-[12.5px] leading-[1.2] font-normal tracking-normal text-ink-secondary normal-case tabular-nums">{left} of {total} left</span>
+      <span className="ml-1.5 text-[12.5px] leading-[1.2] font-normal tracking-normal text-ink-secondary normal-case tabular-nums">{left} of {total}{pool === 'pact' ? ' pact' : ''} left</span>
     </span>
   );
 }
 
-/** The slot levels a sheet holds, lowest first, each with its count. */
+/** The slot pools a sheet holds (slotChips): each level lowest first, then the pact slots, each with its count. */
 function slotLevels(spellcasting: Spellcasting) {
-  return Object.entries(spellcasting.slots ?? {}).flatMap(([level, stored]) => {
-    const slot = readSlot(stored);
-    return slot && slot.total > 0 ? [{ level: Number(level), ...slotCount(slot) }] : [];
-  }).sort((a, b) => a.level - b.level);
+  return slotChips({ spellcasting }).map((chip) => ({
+    level: chip.level, pool: chip.label === 'Pact' ? 'pact' as const : chip.level, label: chip.label === 'Pact' ? 'Pact' : undefined, total: chip.total, left: chip.total - chip.expended,
+    name: chip.label === 'Pact' ? `Pact slots (level ${chip.level})` : `Level ${chip.level} slots`,
+  }));
 }
 
 /** A slot level's gem: its digit in a diamond, filled in the accent while a slot of it is left, an outline once none is. */
@@ -399,28 +396,37 @@ function LevelGem({ level, left, soft = false, className = 'h-5.5 w-4.75' }: { l
     <svg viewBox="0 0 14 16" aria-hidden="true" className={cn(className, 'shrink-0')}>
       <path d="M7 .8 13.2 5.4 7 15.2.8 5.4Z" strokeWidth=".9" strokeLinejoin="round"
         className={left ? `fill-(--sheet-accent) ${GEM_EDGE}` : soft ? 'fill-ink/30 stroke-ink/50' : 'fill-none stroke-ink/40'} />
-      <text x="7" y="8" textAnchor="middle" dominantBaseline="central" fontSize="7.5" fontWeight="700"
+      {/* At 7, not the box's middle (8): the point below makes the middle look low, so the number sits on the kite's wide upper body. */}
+      <text x="7" y="7" textAnchor="middle" dominantBaseline="central" fontSize="7.5" fontWeight="700"
         className={left ? 'fill-(--sheet-on-fill)' : 'fill-ink-secondary'}>{level}</text>
     </svg>
   );
 }
 
-/** The most pips a chip draws (pact slots added to a level, or a total typed by hand); more are the number, with a stepper. */
-const SLOT_PIPS_MAX = 8;
+/** In the gem's place for the pact slots: a tag as tall as the gem and drawn like it (filled while a slot is left, an outline once none is), "PACT 3" cap-trimmed in its middle. */
+function PactTag({ level, left, word = 'PACT' }: { level: number; left: boolean; word?: string }) {
+  return (
+    <span className={cn('grid h-5 shrink-0 place-items-center rounded-[5px] border px-1', left ? 'border-(--sheet-accent) bg-(--sheet-accent) text-(--sheet-on-fill)' : 'border-ink/40 text-ink-secondary')}>
+      <span className={cn(CAP, 'text-[10.5px] font-bold tracking-[.04em] whitespace-nowrap lining-nums tabular-nums')}>{word} {level}</span>
+    </span>
+  );
+}
+
+/** Whether a chip draws its slots as pips: one row of 44 px targets that fits a column of the phone's grid, four beside a gem and two beside the wider Pact tag. More are the number, with a stepper. */
+const drawsPips = (total: number, label?: string) => total <= (label ? 2 : 4);
 
 /**
- * One chip of the strip: the gem with the level's number (or, with `label`, that word in its place: "Pact"), then a pip per slot, up to
- * eight; more are "5/9" in the same chip, which `onOpen` makes a button (it opens the stepper). `onToggle` makes the pips buttons: it is
- * told whether the slot tapped is available (spend it) or spent (free it).
+ * One chip of the strip: the gem with the level's number (or, with `label`, that word in the gem's place: "Pact"), then a pip per slot,
+ * up to four (two beside "Pact"); more are "5/6" in the same chip, which `onOpen` makes a button (it opens the stepper). `onToggle` makes the pips buttons:
+ * it is told whether the slot tapped is available (spend it) or spent (free it).
  */
 export function SlotChip({ level, label, name, left, total, onToggle, onOpen, open = false }: { level: number; label?: string; name: string; left: number; total: number; onToggle?: (spend: boolean) => void; onOpen?: () => void; open?: boolean }) {
-  const pips = total <= SLOT_PIPS_MAX;
+  const pips = drawsPips(total, label);
   return (
     <div data-slot-chip={label ?? level} {...(onToggle || onOpen ? {} : { role: 'img', 'aria-label': `${name} slots: ${left} of ${total} left` })}
-      // Up to four pips fit a column of the phone's grid; five to eight take two.
-      className={cn('flex h-11 min-w-0 items-center justify-start gap-1.5 rounded-full border border-ink/15 bg-ink/5 px-2.5', pips && total > 4 && 'col-span-2')}>
+      className="flex h-11 min-w-0 items-center justify-start gap-1.5 rounded-full border border-ink/15 bg-ink/5 px-2.5">
       {label ? (
-        <span className={cn(CAP, 'text-[13px] font-semibold text-(--sheet-accent)')}>{label}</span>
+        <PactTag level={level} left={left > 0} word={label.toUpperCase()} />
       ) : (
         <LevelGem level={level} left={left > 0} className="h-5 w-4.5" />
       )}
@@ -457,29 +463,29 @@ export function SlotChip({ level, label, name, left, total, onToggle, onOpen, op
  * up (4 levels are 3 and 1, 9 levels are 3 rows of 3); from 60 rem one row of
  * natural widths, left-aligned, 8 px apart. With `live` each pip is a button:
  * a slot left is marked used, a spent one is free again. A level of more than
- * eight slots is its number "5/9" in the chip, opening a stepper. The strip
+ * four slots is its number "5/6" in the chip, opening a stepper. The strip
  * sits on a row of its own under the tabs.
  */
 export function SpellSlotStrip({ spellcasting, live }: { spellcasting: Spellcasting; live?: SheetLive }) {
   const levels = slotLevels(spellcasting);
-  const [stepping, setStepping] = useState<number | null>(null);
+  const [stepping, setStepping] = useState<SlotPool | null>(null);
   if (levels.length === 0) return null;
-  const open = live ? levels.find((slot) => slot.level === stepping && slot.total > SLOT_PIPS_MAX) : undefined;
+  const open = live ? levels.find((slot) => slot.pool === stepping && !drawsPips(slot.total, slot.label)) : undefined;
   return (
     <div data-slot-strip className="@container pt-3">
       <div role="group" aria-label="Spell slots" className="grid grid-cols-3 gap-2 @min-[60rem]:flex @min-[60rem]:flex-nowrap">
         {levels.map((slot) => (
-          <SlotChip key={slot.level} level={slot.level} name={`Level ${slot.level}`} left={slot.left} total={slot.total}
-            onToggle={live && slot.total <= SLOT_PIPS_MAX ? (spend) => live.markSlot(slot.level, spend) : undefined}
-            onOpen={live && slot.total > SLOT_PIPS_MAX ? () => setStepping(stepping === slot.level ? null : slot.level) : undefined} open={stepping === slot.level} />
+          <SlotChip key={slot.pool} level={slot.level} {...(slot.label ? { label: slot.label } : {})} name={slot.label ? `${slot.label} level ${slot.level}` : `Level ${slot.level}`} left={slot.left} total={slot.total}
+            onToggle={live && drawsPips(slot.total, slot.label) ? (spend) => live.markSlot(slot.pool, spend) : undefined}
+            onOpen={live && !drawsPips(slot.total, slot.label) ? () => setStepping(stepping === slot.pool ? null : slot.pool) : undefined} open={stepping === slot.pool} />
         ))}
       </div>
       {live && open && (
-        <div role="group" aria-label={`Change level ${open.level} slots`} data-slots-stepper className="mt-2 flex flex-wrap items-center gap-2 rounded-xl border border-(--sheet-accent)/40 bg-(--sheet-accent-bg) px-3.5 py-2">
-          <span className="mr-1 text-sm font-semibold text-ink">Level {open.level}</span>
-          <button type="button" className={STEP_SLOT} aria-label={`Spend a level ${open.level} slot`} disabled={open.left === 0} onClick={() => live.markSlot(open.level, true)}><Minus className="size-4" aria-hidden="true" /></button>
+        <div role="group" aria-label={`Change ${open.pool === 'pact' ? `pact level ${open.level}` : `level ${open.level}`} slots`} data-slots-stepper className="mt-2 flex flex-wrap items-center gap-2 rounded-xl border border-(--sheet-accent)/40 bg-(--sheet-accent-bg) px-3.5 py-2">
+          <span className="mr-1 text-sm font-semibold text-ink">{open.pool === 'pact' ? 'Pact' : `Level ${open.level}`}</span>
+          <button type="button" className={STEP_SLOT} aria-label={`Spend a ${open.pool === 'pact' ? 'pact' : `level ${open.level}`} slot`} disabled={open.left === 0} onClick={() => live.markSlot(open.pool, true)}><Minus className="size-4" aria-hidden="true" /></button>
           <span className="min-w-12 text-center font-heading text-xl font-semibold tabular-nums text-ink" aria-live="polite">{open.left}/{open.total}</span>
-          <button type="button" className={STEP_SLOT} aria-label={`Get a level ${open.level} slot back`} disabled={open.left >= open.total} onClick={() => live.markSlot(open.level, false)}><Plus className="size-4" aria-hidden="true" /></button>
+          <button type="button" className={STEP_SLOT} aria-label={`Get a ${open.pool === 'pact' ? 'pact' : `level ${open.level}`} slot back`} disabled={open.left >= open.total} onClick={() => live.markSlot(open.pool, false)}><Plus className="size-4" aria-hidden="true" /></button>
           <button type="button" className={cn(SHEET_CHIP, 'ml-auto min-h-9')} onClick={() => setStepping(null)}><span className={CAP}>Done</span></button>
         </div>
       )}
@@ -491,10 +497,11 @@ const STEP_SLOT = 'grid size-11 shrink-0 place-items-center rounded-[10px] borde
 
 const LEVEL_HEADING = 'mt-3 flex font-body min-h-10 flex-wrap items-center justify-between gap-x-3 border-b border-(--sheet-accent)/45 text-[13px] leading-[1.2] font-semibold tracking-[.06em] text-(--sheet-accent) uppercase';
 
-/** Arcane Recovery's picker: slots chosen one tap at a time from the spent ones of 5th level and below, within half the wizard level; Recover gives them back. */
+/** Arcane Recovery's (or Natural Recovery's) picker: slots chosen one tap at a time from the spent ones of 5th level and below, within half the class level; Recover gives them back. */
 function RecoverPanel({ recovery, live, onClose }: { recovery: NonNullable<ReturnType<typeof arcaneRecovery>>; live: SheetLive; onClose: () => void }) {
-  const [chosen, setChosen] = useState<number[]>([]);
-  const total = chosen.reduce((sum, level) => sum + level, 0);
+  const [chosen, setChosen] = useState<SlotPool[]>([]);
+  const levelOf = (pool: SlotPool) => recovery.spent.find((s) => s.pool === pool)?.level ?? 0;
+  const total = chosen.reduce<number>((sum, pool) => sum + levelOf(pool), 0);
   return (
     <div data-recover-picker className="@container mb-3.5 grid gap-2 rounded-xl border border-(--sheet-accent)/40 bg-(--sheet-accent-bg) px-3.5 py-3 text-sm text-ink">
       <div className="flex flex-wrap items-center gap-2">
@@ -503,14 +510,14 @@ function RecoverPanel({ recovery, live, onClose }: { recovery: NonNullable<Retur
         <button type="button" className={cn(SHEET_CHIP, 'ml-auto')} onClick={onClose}><span className={CAP}>Cancel</span></button>
       </div>
       <div className="grid auto-cols-fr grid-flow-col gap-1">
-        {recovery.spent.map(({ level, expended }) => {
-          const picked = chosen.filter((l) => l === level).length;
+        {recovery.spent.map(({ pool, level, expended }) => {
+          const picked = chosen.filter((p) => p === pool).length;
           const blocked = picked >= expended || total + level > recovery.budget;
           return (
-            <button key={level} type="button" disabled={blocked} onClick={() => setChosen([...chosen, level])}
-              aria-label={`Recover a level ${level} slot, ${picked} of ${expended} spent chosen`}
+            <button key={pool} type="button" disabled={blocked} onClick={() => setChosen([...chosen, pool])}
+              aria-label={`Recover a ${pool === 'pact' ? `pact slot (level ${level})` : `level ${level} slot`}, ${picked} of ${expended} spent chosen`}
               className="flex min-h-11 min-w-0 flex-col items-center justify-center gap-1 rounded-lg border py-1 enabled:border-(--sheet-accent)/40 enabled:hover:bg-(--sheet-accent-bg) disabled:cursor-not-allowed disabled:border-ink/15 @min-[34rem]:flex-row @min-[34rem]:gap-1.5 focus-visible:outline-2 focus-visible:outline-(--sheet-accent)">
-              <LevelGem level={level} left={!blocked || picked > 0} />
+              {pool === 'pact' ? <PactTag level={level} left={!blocked || picked > 0} /> : <LevelGem level={level} left={!blocked || picked > 0} />}
               <span className={cn(EX, 'text-[13px] whitespace-nowrap tabular-nums')}><b className="font-semibold text-ink">{picked}</b><span className="text-ink-secondary">/{expended}</span></span>
             </button>
           );
@@ -538,10 +545,14 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
     ...spells.map((spell, i) => ({ spell, linked: linked[i] ?? null, index: i })),
     ...typedCantrips(spellcasting).map((name) => ({ spell: { name, level: 0, prepared: true, ritual: false, concentration: false }, linked: null, index: -1 })),
   ];
-  const slots = new Map(Object.entries(spellcasting.slots ?? {}).flatMap(([level, stored]) => {
-    const slot = readSlot(stored);
-    return slot && slot.total > 0 ? [[Number(level), slot] as const] : [];
-  }));
+  // Each level's slots, and the pact slots at theirs (kept apart, spent apart).
+  const slots = new Map<number, Array<{ pool: SlotPool; slot: SpellSlot }>>();
+  const addSlots = (level: number, pool: SlotPool, slot: SpellSlot | null) => {
+    if (slot && slot.total > 0) slots.set(level, [...(slots.get(level) ?? []), { pool, slot }]);
+  };
+  for (const [level, stored] of Object.entries(spellcasting.slots ?? {})) addSlots(Number(level), Number(level), readSlot(stored));
+  const pactLevel = spellcasting.pactSlots?.level;
+  if (pactLevel) addSlots(pactLevel, 'pact', readSlot(spellcasting.pactSlots));
   const levels = [...new Set([...rows.map((row) => row.spell.level), ...slots.keys()])].sort((a, b) => a - b);
   const costs = rows.some((row) => spellCost(castingTimeOf(row)));
   const filters: Array<[Filter, string]> = [
@@ -572,7 +583,7 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
       </div>,
     }] : []),
     ...(recovery ? [{
-      key: 'recovery', label: 'Arcane Recovery', value: recovery.budget,
+      key: 'recovery', label: recovery.name, value: recovery.budget,
       note: <div className={cn(TILE_NOTE, noteLine)}>
         <span>{recovery.used ? 'used until long rest' : 'slot levels'}</span>
         {live && !recovery.used && <button type="button" className={TILE_PILL} aria-expanded={recovering} disabled={recovery.spent.length === 0} onClick={() => setRecovering(!recovering)}><span className={CAP}>Recover</span></button>}
@@ -633,13 +644,15 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
       </div>
       {levels.map((level) => {
         const shown = rows.filter((row) => row.spell.level === level && shows(row));
-        const slot = slots.get(level);
-        if (shown.length === 0 && (filter !== 'all' || !slot)) return null;
+        const pools = slots.get(level);
+        if (shown.length === 0 && (filter !== 'all' || !pools)) return null;
         return (
           <div key={level}>
             <h4 className={LEVEL_HEADING}>
               <span>{level === 0 ? 'Cantrips' : ordinal(level)}</span>
-              {level === 0 ? <span className="text-[12.5px] font-normal tracking-normal text-ink-secondary normal-case">at will</span> : slot && <Slots slot={slot} level={level} live={live} />}
+              {level === 0 ? <span className="text-[12.5px] font-normal tracking-normal text-ink-secondary normal-case">at will</span> : pools && (
+                <span className="inline-flex flex-wrap items-center justify-end gap-x-3">{pools.map(({ pool, slot }) => <Slots key={pool} slot={slot} pool={pool} live={live} />)}</span>
+              )}
             </h4>
             <ul>
               {shown.map((entry, index) => <SpellRow key={index} {...entry} {...ctx} />)}
