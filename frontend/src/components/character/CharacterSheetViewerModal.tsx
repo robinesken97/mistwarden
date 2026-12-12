@@ -256,6 +256,17 @@ export default function CharacterSheetViewerModal({
   // Characters page has no socket, so its sheets offer no rolls.
   const rollHandler = canRoll && socket ? handleRoll : undefined;
 
+  // An attack rolled for its result, so the 5E sheet can tell a natural 20 (its damage chips then roll the critical hit).
+  const rollForAttack = async (expression: string, purpose: string) => {
+    let made = false;
+    rollFeedback.sent();
+    const result = await rollForResult(socket!, async (roll, onMade) => {
+      made = await tableRoll(roll, (id) => { rollFeedback.made(id, purpose || expression); onMade?.(id); });
+      return made;
+    }, { expression, purpose, characterName: publicName ?? character.name, ...rollToken, ...(secretRolls ? { secret: true } : {}) });
+    return { made, result };
+  };
+
   // Offered wherever the sheet rolls and its system rolls a d20 twice for
   // advantage: 5E, and Fantasy d20's fortune and misfortune.
   const offersRollMode = !!rollHandler && systemSupportsAdvantage(character.gameSystem);
@@ -276,6 +287,7 @@ export default function CharacterSheetViewerModal({
             printable
             onEdit={canEdit ? handleEdit : undefined}
             onRoll={rollHandler}
+            onRollForResult={rollHandler ? rollForAttack : undefined}
             {...actions.sheetProps}
             // The 5E sheet draws Roll mode in its own header, where it rolls.
             onRollModeChange={offersRollMode ? setRollMode : undefined}

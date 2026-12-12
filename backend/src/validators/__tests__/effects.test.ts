@@ -51,6 +51,8 @@ describe('effect schemas', () => {
     ['an unknown kind', { kind: 'teleport' }],
     ['a rider without dice or bonus', { kind: 'rider', rider: {} }],
     ['an unknown damage type', { kind: 'resist', damage: ['sonic'], level: 'resistance' }],
+    ['an attack without a die', { kind: 'attack', attack: { name: 'Bite', abilities: ['str'], damageType: 'piercing' } }],
+    ['an attack with no ability', { kind: 'attack', attack: { name: 'Bite', abilities: [], die: { count: 1, sides: 6 }, damageType: 'piercing' } }],
   ])('refuses a modifier: %s', (_name, modifier) => {
     expect(modifierSchema.safeParse(modifier).success).toBe(false);
   });

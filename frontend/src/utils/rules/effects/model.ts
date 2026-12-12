@@ -24,6 +24,7 @@
  * the others are declared so stored data needs no migration when they are.
  */
 
+import type { FeatureAttack } from './attacks';
 import type { AbilityKey, DamageRider, FeatureRecharge, LevelFormula, RerollRule } from '../fifthEdition';
 
 export type { AbilityKey };
@@ -82,8 +83,10 @@ export type Modifier =
   | { kind: 'sense'; sense: (typeof SENSES)[number]; feet: number }
   | { kind: 'spell'; spell: string; noSlot: true; uses?: { max: Formula; recharge: FeatureRecharge }; ability?: AbilityKey }
   | { kind: 'rider'; rider: DamageRider }
-  | { kind: 'reroll'; rule: RerollRule };
-export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'proficiency', 'sense', 'spell', 'rider', 'reroll'];
+  | { kind: 'reroll'; rule: RerollRule }
+  /** An attack the feature gives, worked out with the weapons (attacks.ts deriveAttacks). */
+  | { kind: 'attack'; attack: FeatureAttack };
+export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack'];
 
 export type HookAction =
   | { heal: Formula | DiceFormula }
