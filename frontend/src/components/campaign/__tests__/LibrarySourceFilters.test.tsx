@@ -152,7 +152,7 @@ function item(over: Partial<ItemSummary>): ItemSummary {
   return {
     id: 'i1', name: 'Tin Whistle', source: 'custom', gameSystem: null, campaignId: null, kind: 'gear', subtype: null,
     rarity: null, requiresAttunement: false, attunementNote: null, costCp: 20, weightLb: 0.5, damage: null, properties: [],
-    armorClass: null, strengthReq: null, stealthDisadvantage: false, hidden: false, baseItemId: null,
+    armorClass: null, strengthReq: null, bonus: null, stealthDisadvantage: false, hidden: false, baseItemId: null,
     updatedAt: '2026-12-01T00:00:00.000Z', ...over,
   };
 }

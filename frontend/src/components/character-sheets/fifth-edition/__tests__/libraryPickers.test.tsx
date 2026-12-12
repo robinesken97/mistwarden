@@ -26,7 +26,7 @@ vi.mock('@/services/api', () => ({ api, default: api }));
 const item = (over: Partial<ItemSummary>): ItemSummary => ({
   id: 'staff', name: 'Ironwood Staff', source: 'custom', gameSystem: null, campaignId: null, kind: 'weapon',
   subtype: 'Simple melee', rarity: null, requiresAttunement: false, attunementNote: null, costCp: 250, weightLb: 4,
-  damage: '1d6 bludgeoning', properties: [], armorClass: null, strengthReq: null, stealthDisadvantage: false,
+  damage: '1d6 bludgeoning', properties: [], armorClass: null, strengthReq: null, bonus: null, stealthDisadvantage: false,
   hidden: false, baseItemId: null, updatedAt: '2026-12-01T10:00:00.000Z', ...over,
 });
 const spell = (over: Partial<SpellSummary>): SpellSummary => ({

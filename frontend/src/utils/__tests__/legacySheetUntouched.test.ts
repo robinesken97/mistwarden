@@ -28,7 +28,7 @@ describe('a sheet saved before the modes existed', () => {
   });
 
   it('keeps a stored number, and no armor row, whatever is equipped', () => {
-    const before = sheet({ armorClass: 16, speed: 25, inventory: [{ name: 'Chain mail', equippable: true, equipped: false, notes: 'AC 16' }] });
+    const before = sheet({ armorClass: 16, speed: 25, inventory: [{ name: 'Mithral Armor', equippable: true, equipped: false, notes: 'AC 16' }] });
     const after = settleDerivedStats(toggleEquip(before, 0));
     expect(after).toEqual(toggleEquip(before, 0));
     expect(after).not.toHaveProperty('armor');

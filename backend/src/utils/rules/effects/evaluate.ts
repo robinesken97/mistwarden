@@ -106,7 +106,8 @@ export function collectModifiers(input: { sheet?: unknown; applied?: readonly Ef
     const ownAc = typeof row.acBonus === 'number' && row.acBonus !== 0;
     if (ownAc) out.push({ source: { kind: 'item', name: rowName }, effectName: rowName, modifier: { kind: 'bonus', target: 'ac', amount: row.acBonus as number } });
     if (row.effectsOff === true) continue;
-    const mapping = SRD_FEATURES[`item:*:${rowName.toLowerCase()}`];
+    // By base name, so the SRD's "Stone of Good Luck (Luckstone)" finds its key.
+    const mapping = SRD_FEATURES[`item:*:${baseFeatureName(rowName)}`];
     out.push(...sourced(mapping?.effects, (m) => ownAc && m.kind === 'bonus' && m.target === 'ac'));
   }
   out.push(...sourced(input.applied));

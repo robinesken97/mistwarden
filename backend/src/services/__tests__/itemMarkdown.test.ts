@@ -181,6 +181,13 @@ describe('entries', () => {
       'Lantern of the Moss-King', 'Reed Blade, +1, +2, or +3', 'Bog Charm', 'Wobbling Barrel', 'Toad Shield',
     ]);
   });
+
+  it('reads a "+N" in the name as the bonus, none for a family of bonuses', () => {
+    const md = ['## +2 Reed Blade', '*Weapon (any sword), rare*', 'Sharp.', '', '## Toad Shield, +1', '*Armor (shield), uncommon*', 'It croaks.'].join('\n');
+    expect(items(md).map((r) => [r.name, r.item.bonus])).toEqual([['+2 Reed Blade', 2], ['Toad Shield, +1', 1]]);
+    expect(items(ENTRIES).find((r) => r.name === 'Reed Blade, +1, +2, or +3')!.item.bonus).toBeNull();
+    expect(items(ENTRIES).find((r) => r.name === 'Bog Charm')!.item.bonus).toBeNull();
+  });
 });
 
 describe('a book whose headings are all of one level', () => {
