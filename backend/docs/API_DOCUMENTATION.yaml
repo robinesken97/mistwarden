@@ -7479,6 +7479,65 @@ paths:
         '404':
           description: No character with this id that the caller may change.
 
+  /api/characters/{id}/granted-dice/spend:
+    post:
+      tags:
+        - Characters
+      summary: Spend one granted die outside a table roll
+      description: |
+        A 5E sheet keeps the dice other characters' features granted it
+        (Bardic Inspiration) in `grantedDice`, each `{ die, from, featureName }`.
+        This takes `grantedDice[index]` off the sheet when it is still that die,
+        read afresh under the character's row lock, so a die held once is spent
+        once whatever tabs ask. For a sheet with no table, which rolls the die
+        itself; a roll made at a table spends it through `dice.roll`
+        (`grantedDie`) instead. The owner, or the GM of the character's
+        campaign; a spectator and anyone else is answered 404. A die the sheet
+        does not hold at that index answers 400 and changes nothing. The
+        campaign's members are sent `character.updated`.
+      operationId: spendGrantedDie
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [index, die, from, featureName]
+              properties:
+                index:
+                  type: integer
+                  minimum: 0
+                die:
+                  type: integer
+                  enum: [4, 6, 8, 10, 12]
+                from:
+                  type: string
+                featureName:
+                  type: string
+      responses:
+        '200':
+          description: The die was spent; the character as the caller may read it.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  character:
+                    $ref: '#/components/schemas/Character'
+        '400':
+          description: The fields are missing or out of range, the sheet is not a 5E one, or the sheet holds no such die at that index.
+        '404':
+          description: No character with this id that the caller may change.
+
   /api/characters/{id}/validate:
     get:
       tags:

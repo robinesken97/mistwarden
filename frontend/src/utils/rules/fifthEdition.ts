@@ -1467,3 +1467,489 @@ export const countsAsPrepared = (spell: { level: number; prepared?: boolean; alw
 
 /** A spell that is prepared, whether chosen or always. */
 export const isPrepared = (spell: { prepared?: boolean; alwaysPrepared?: boolean }): boolean => spell.prepared === true || spell.alwaysPrepared === true;
+
+// ---------------------------------------------------------------------------
+// Feature building blocks (Mistwarden, 2026-12-12)
+// ---------------------------------------------------------------------------
+//
+// Data a 5E feature may carry, beside its uses, and the pure maths over it:
+//
+//   - a pool spent in any amount (`pool`), its maximum a number or a formula
+//     of a class's level;
+//   - a die it grants to another character (`grant`), who keeps it on their
+//     sheet (`grantedDice`) until a roll spends it;
+//   - a reroll rule (`reroll`) applied by the server as it rolls;
+//   - a damage rider (`rider`) the roll menu offers on a damage roll.
+//
+// Each is set on the feature by its owner (or offered by `srdFeatureBlocks`
+// for an SRD feature the player adds); nothing writes them onto a stored
+// sheet. Every number they give can be typed by hand instead: a typed pool
+// maximum is a number, and a typed number wins over a formula.
+//
+// Rules references: SRD 5.1 class features Bardic Inspiration, Rage, Sneak
+// Attack, Lay on Hands, Divine Smite, Ki, Font of Magic (sorcery points), the
+// Great Weapon Fighting style, and the halfling's Lucky trait.
+
+/** When a feature's uses or pool come back: a short rest, a long rest, dawn, or only by hand. */
+export type FeatureRecharge = 'short' | 'long' | 'dawn' | 'none';
+export const FEATURE_RECHARGES: readonly FeatureRecharge[] = ['short', 'long', 'dawn', 'none'];
+
+/** The rests that bring back what recharges on each. */
+const RECHARGED_BY: Record<'short' | 'long', readonly FeatureRecharge[]> = { short: ['short'], long: ['short', 'long', 'dawn'] };
+
+/** Whether a rest of `kind` brings back what recharges on `recharge`. */
+export const rechargesOn = (recharge: FeatureRecharge, kind: 'short' | 'long'): boolean => RECHARGED_BY[kind].includes(recharge);
+
+/** The highest class level a formula reads. */
+export const LEVEL_FORMULA_MAX_LEVEL = 20;
+/** The largest number a formula's factor or bonus may hold. */
+const FORMULA_NUMBER_MAX = 100;
+
+/**
+ * A number that follows the levels a sheet has in one class. With `steps`,
+ * the value of the last row whose level the class has reached (rows in
+ * rising order of level; 0 below the first). Otherwise the level,
+ * divided by `divideUp` and rounded up where given, times `times`, plus
+ * `plus`, and 0 below `fromLevel`.
+ *
+ *   Lay on Hands:          { class: 'paladin', times: 5 }
+ *   Ki, sorcery points:    { class: 'monk', fromLevel: 2 }
+ *   Sneak Attack dice:     { class: 'rogue', divideUp: 2 }
+ *   Bardic Inspiration die: { class: 'bard', steps: [{ level: 1, value: 6 }, { level: 5, value: 8 }, { level: 10, value: 10 }, { level: 15, value: 12 }] }
+ *   Rage damage:           { class: 'barbarian', steps: [{ level: 1, value: 2 }, { level: 9, value: 3 }, { level: 16, value: 4 }] }
+ */
+export interface LevelFormula {
+  class: string;
+  times?: number;
+  divideUp?: number;
+  plus?: number;
+  fromLevel?: number;
+  steps?: Array<{ level: number; value: number }>;
+}
+
+const wholeIn = (value: unknown, min: number, max: number): value is number =>
+  typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max;
+
+/** A formula as stored, or undefined when it is not one this reads: a class name, and whole numbers in range. */
+export function readLevelFormula(raw: unknown): LevelFormula | undefined {
+  const r = recOf(raw);
+  const className = typeof r.class === 'string' ? r.class.trim() : '';
+  if (!className || className.length > 100) return undefined;
+  // Every field kept as stored, so a save writes back what it read; `steps`, where given, decides the value.
+  const formula: LevelFormula = { class: className };
+  for (const [key, min] of [['times', 1], ['divideUp', 1], ['plus', -FORMULA_NUMBER_MAX], ['fromLevel', 1]] as const) {
+    if (r[key] === undefined) continue;
+    if (!wholeIn(r[key], min, key === 'fromLevel' ? LEVEL_FORMULA_MAX_LEVEL : FORMULA_NUMBER_MAX)) return undefined;
+    formula[key] = r[key] as number;
+  }
+  if (r.steps !== undefined) {
+    if (!Array.isArray(r.steps) || r.steps.length < 1 || r.steps.length > LEVEL_FORMULA_MAX_LEVEL) return undefined;
+    const steps = r.steps.map((raw) => {
+      const row = recOf(raw);
+      return wholeIn(row.level, 1, LEVEL_FORMULA_MAX_LEVEL) && wholeIn(row.value, 0, FORMULA_NUMBER_MAX * 10) ? { level: row.level, value: row.value } : null;
+    });
+    if (steps.some((s) => s === null) || steps.some((s, i) => i > 0 && s!.level <= steps[i - 1]!.level)) return undefined;
+    formula.steps = steps as Array<{ level: number; value: number }>;
+  }
+  return formula;
+}
+
+/** The levels the sheet has in a class, by name, case aside; 0 for none. */
+export function sheetClassLevel(data: unknown, className: string): number {
+  return levelIn(data, className.trim().toLowerCase());
+}
+
+/** What a formula gives on this sheet; never below 0. */
+export function levelFormulaValue(formula: LevelFormula, data: unknown): number {
+  const level = Math.min(LEVEL_FORMULA_MAX_LEVEL, sheetClassLevel(data, formula.class));
+  if (formula.steps) {
+    const reached = formula.steps.filter((step) => level >= step.level);
+    return reached.length ? reached[reached.length - 1].value : 0;
+  }
+  if (level < Math.max(1, formula.fromLevel ?? 1)) return 0;
+  const base = formula.divideUp ? Math.ceil(level / formula.divideUp) : level;
+  return Math.max(0, base * (formula.times ?? 1) + (formula.plus ?? 0));
+}
+
+/** A number typed by hand, or a formula's value on this sheet. */
+export const numberOrFormula = (value: number | LevelFormula, data: unknown): number => (typeof value === 'number' ? value : levelFormulaValue(value, data));
+
+/** A number or a formula as stored; undefined for anything else. `min`/`max` bound a typed number. */
+function readNumberOrFormula(raw: unknown, min: number, max: number): number | LevelFormula | undefined {
+  return typeof raw === 'number' ? (wholeIn(raw, min, max) ? raw : undefined) : readLevelFormula(raw);
+}
+
+// --- Pools -----------------------------------------------------------------
+
+/** The most a pool may hold or have spent (Lay on Hands at paladin 20 is 100). */
+export const FEATURE_POOL_MAX = 999;
+
+/**
+ * A pool spent in any amount: Lay on Hands' hit points, ki points, sorcery
+ * points. `max` is typed by hand (a number) or follows a class level (a
+ * formula); `used` is what is spent since it last came back.
+ */
+export interface FeaturePool {
+  max: number | LevelFormula;
+  used: number;
+  recharge: FeatureRecharge;
+}
+
+/** A pool as stored, or undefined: spent is held to 0–FEATURE_POOL_MAX and an unknown recharge reads as "none". */
+export function readFeaturePool(raw: unknown): FeaturePool | undefined {
+  const r = recOf(raw);
+  const max = readNumberOrFormula(r.max, 0, FEATURE_POOL_MAX);
+  if (max === undefined) return undefined;
+  const used = typeof r.used === 'number' && Number.isInteger(r.used) ? Math.min(FEATURE_POOL_MAX, Math.max(0, r.used)) : 0;
+  const recharge = FEATURE_RECHARGES.includes(r.recharge as FeatureRecharge) ? (r.recharge as FeatureRecharge) : 'none';
+  return { max, used, recharge };
+}
+
+/** The pool's maximum on this sheet. */
+export const poolMaximum = (pool: Pick<FeaturePool, 'max'>, data: unknown): number => Math.min(FEATURE_POOL_MAX, numberOrFormula(pool.max, data));
+
+/** What is left in the pool; 0 when more is spent than it holds. */
+export const poolRemaining = (pool: Pick<FeaturePool, 'max' | 'used'>, data: unknown): number => Math.max(0, poolMaximum(pool, data) - pool.used);
+
+/** A pool after a change, and a warning where it went past a limit (the change is kept: limits are soft). */
+export interface PoolChange {
+  pool: FeaturePool;
+  warning?: string;
+}
+
+/**
+ * Spends `amount` (a whole number, 1 or more) from the pool. More than is
+ * left is spent all the same, with a warning, as the sheet's limits are soft.
+ */
+export function spendFromPool(pool: FeaturePool, amount: number, data: unknown): PoolChange {
+  const n = Math.max(0, Math.floor(amount));
+  const left = poolRemaining(pool, data);
+  const out = { ...pool, used: Math.min(FEATURE_POOL_MAX, pool.used + n) };
+  return n > left ? { pool: out, warning: `Spent ${n}, but only ${left} ${left === 1 ? 'was' : 'were'} left` } : { pool: out };
+}
+
+/** Gives `amount` back to the pool, never below none spent. */
+export function restoreToPool(pool: FeaturePool, amount: number): PoolChange {
+  return { pool: { ...pool, used: Math.max(0, pool.used - Math.max(0, Math.floor(amount))) } };
+}
+
+/** The pool with `remaining` left, as typed by hand: over the maximum is kept, with a warning. */
+export function setPoolRemaining(pool: FeaturePool, remaining: number, data: unknown): PoolChange {
+  const max = poolMaximum(pool, data);
+  const left = Math.max(0, Math.floor(remaining));
+  if (left > max) return { pool: { ...pool, used: 0 }, warning: `${left} is more than the maximum of ${max}` };
+  return { pool: { ...pool, used: max - left } };
+}
+
+/** The pool as a rest of `kind` leaves it: full where it recharges on that rest, else as it was. */
+export const poolAfterRest = (pool: FeaturePool, kind: 'short' | 'long'): FeaturePool => (rechargesOn(pool.recharge, kind) ? { ...pool, used: 0 } : pool);
+
+// --- Granted dice ----------------------------------------------------------
+
+/** The dice a feature may grant. */
+export const GRANT_DIE_SIDES: readonly number[] = [4, 6, 8, 10, 12];
+/** The most granted dice a sheet holds at once. */
+export const GRANTED_DICE_MAX = 10;
+/** The longest `from` or `featureName` a granted die keeps. */
+export const GRANTED_DIE_TEXT_MAX = 100;
+
+/**
+ * A die a feature grants to another character: Bardic Inspiration's d6,
+ * rising with the bard's level. Each grant spends one of the feature's uses.
+ */
+export interface FeatureGrant {
+  die: number | LevelFormula;
+}
+
+/** A die granted to this sheet, kept until a roll spends it: its size, who gave it, and by which feature. */
+export interface GrantedDie {
+  die: number;
+  from: string;
+  featureName: string;
+}
+
+/** A grant as stored, or undefined: a typed die must be one of GRANT_DIE_SIDES. */
+export function readFeatureGrant(raw: unknown): FeatureGrant | undefined {
+  const die = recOf(raw).die;
+  if (typeof die === 'number') return GRANT_DIE_SIDES.includes(die) ? { die } : undefined;
+  const formula = readLevelFormula(die);
+  return formula ? { die: formula } : undefined;
+}
+
+/** The die a grant gives on the giver's sheet, or undefined when its formula gives no die (below the first level). */
+export function grantDieSides(grant: FeatureGrant, giver: unknown): number | undefined {
+  const sides = numberOrFormula(grant.die, giver);
+  return GRANT_DIE_SIDES.includes(sides) ? sides : undefined;
+}
+
+const grantText = (value: unknown): string | undefined => (typeof value === 'string' && value.trim() && value.length <= GRANTED_DIE_TEXT_MAX ? value.trim() : undefined);
+
+/** The granted dice a sheet holds, as it holds them; anything unreadable is left out. */
+export function readGrantedDice(data: unknown): GrantedDie[] {
+  const list = recOf(data).grantedDice;
+  if (!Array.isArray(list)) return [];
+  return list.flatMap((raw) => {
+    const r = recOf(raw);
+    const from = grantText(r.from);
+    const featureName = grantText(r.featureName);
+    return typeof r.die === 'number' && GRANT_DIE_SIDES.includes(r.die) && from && featureName ? [{ die: r.die, from, featureName }] : [];
+  });
+}
+
+/** The same granted die: size, giver and feature. */
+export const sameGrantedDie = (a: GrantedDie, b: GrantedDie): boolean => a.die === b.die && a.from === b.from && a.featureName === b.featureName;
+
+/**
+ * The sheet's granted dice with `die` added. Where it already holds one by
+ * the same feature from the same giver, or holds GRANTED_DICE_MAX, the die is
+ * still added (to the limit) and a warning says so: the rule that a creature
+ * holds one such die at a time is the table's to keep.
+ */
+export function addGrantedDie(held: readonly GrantedDie[], die: GrantedDie): { dice: GrantedDie[]; warning?: string } | { problem: string } {
+  if (held.length >= GRANTED_DICE_MAX) return { problem: `A sheet holds at most ${GRANTED_DICE_MAX} granted dice` };
+  const twice = held.some((d) => d.featureName.toLowerCase() === die.featureName.toLowerCase() && d.from === die.from);
+  return twice ? { dice: [...held, die], warning: `Already holds a ${die.featureName} die from ${die.from}` } : { dice: [...held, die] };
+}
+
+/** The granted dice without the one at `index`, when it is still `die`; a problem in words otherwise (spent elsewhere, or never held). */
+export function spendGrantedDie(held: readonly GrantedDie[], index: number, die: GrantedDie): { dice: GrantedDie[]; spent: GrantedDie } | { problem: string } {
+  const at = held[index];
+  if (!at || !sameGrantedDie(at, die)) return { problem: `The sheet holds no d${die.die} ${die.featureName} die from ${die.from} there` };
+  return { dice: held.filter((_, i) => i !== index), spent: at };
+}
+
+/** A roll's expression with a granted die added to its total: `1d20+5` and a d8 → `1d20+5+1d8`. */
+export const withGrantedDie = (expression: string, die: number): string => `${expression.trim()}+1d${die}`;
+
+// --- Rerolls ---------------------------------------------------------------
+
+/** What a reroll rule may apply to: the d20 of an attack, a check or a save, or the dice of a damage roll. */
+export type RerollRollKind = 'attack' | 'check' | 'save' | 'damage';
+export const REROLL_ROLL_KINDS: readonly RerollRollKind[] = ['attack', 'check', 'save', 'damage'];
+
+/**
+ * A rule on a feature about rolling dice again.
+ *
+ * `reroll`: a die showing `atMost` or less is rolled once more, and the new
+ * roll stands even if it is as low (once: a rerolled die is not rerolled).
+ * On an attack, check or save it is the d20 that is rerolled; on damage every
+ * die of the roll, and with `weaponOnly` only on a weapon's damage roll.
+ *   The halfling's Lucky trait: { type: 'reroll', on: ['attack', 'check', 'save'], atMost: 1 }
+ *   Great Weapon Fighting:      { type: 'reroll', on: ['damage'], atMost: 2, weaponOnly: true }
+ *
+ * `extraD20`: spending one of the feature's uses rolls one more d20 for an
+ * attack, check or save, beside the one rolled; the player picks.
+ */
+export interface RerollRule {
+  type: 'reroll' | 'extraD20';
+  on: RerollRollKind[];
+  atMost?: number;
+  weaponOnly?: boolean;
+}
+
+/** A reroll rule as stored, or undefined. `extraD20` takes d20 rolls only; `reroll` needs `atMost` from 1 to 19. */
+export function readRerollRule(raw: unknown): RerollRule | undefined {
+  const r = recOf(raw);
+  if (r.type !== 'reroll' && r.type !== 'extraD20') return undefined;
+  const on = Array.isArray(r.on) ? [...new Set(r.on.filter((k): k is RerollRollKind => REROLL_ROLL_KINDS.includes(k as RerollRollKind)))] : [];
+  if (!on.length || (r.atMost !== undefined && !wholeIn(r.atMost, 1, 19))) return undefined;
+  // What the rule does not use is kept as stored, so a save writes back what it read.
+  const kept = { ...(r.atMost !== undefined && { atMost: r.atMost as number }), ...(typeof r.weaponOnly === 'boolean' && { weaponOnly: r.weaponOnly }) };
+  if (r.type === 'extraD20') return on.includes('damage') ? undefined : { type: 'extraD20', on, ...kept };
+  return r.atMost === undefined ? undefined : { type: 'reroll', on, ...kept };
+}
+
+/** A reroll that applies to one roll: dice of these sides (20, or any for damage) showing `atMost` or less, and why. */
+export interface ApplicableReroll {
+  sides: number | 'any';
+  atMost: number;
+  reason: string;
+}
+
+/**
+ * The `reroll` rules of `features` (name and rule) that apply to a roll of
+ * `kind`; `weapon` says a damage roll is a weapon's. `extraD20` rules are
+ * spent, not applied, and are left out.
+ */
+export function rerollsFor(features: ReadonlyArray<{ name: string; reroll?: RerollRule }>, kind: string | null | undefined, weapon = false): ApplicableReroll[] {
+  return features.flatMap(({ name, reroll }): ApplicableReroll[] => {
+    if (!reroll || reroll.type !== 'reroll' || !reroll.atMost || !reroll.on.includes(kind as RerollRollKind)) return [];
+    if (kind === 'damage') return reroll.weaponOnly && !weapon ? [] : [{ sides: 'any', atMost: reroll.atMost, reason: name }];
+    return [{ sides: 20, atMost: reroll.atMost, reason: name }];
+  });
+}
+
+/**
+ * Whether a die showing `value` on `sides` is rolled again, and by which
+ * rule's reason; null for none. The first rule that applies is named.
+ */
+export function rerollReason(applicable: readonly ApplicableReroll[], sides: number, value: number): string | null {
+  return applicable.find((r) => (r.sides === 'any' || r.sides === sides) && value <= r.atMost)?.reason ?? null;
+}
+
+/** The dice of a roll as the log line lists the rerolled ones: "Lucky: 1 → 14; Great Weapon Fighting: 2 → 5". */
+export function rerollLogText(rerolls: ReadonlyArray<{ reason: string; from: number; to: number }>): string {
+  return rerolls.map((r) => `${r.reason}: ${r.from} → ${r.to}`).join('; ');
+}
+
+/** The first plain d20 of a d20 test (`1d20+5`, `2d20kh1+5`), as the extra d20 rolls it: one d20 with the same modifiers. */
+export function extraD20Expression(expression: string): string | null {
+  const m = /^(\d*)d20(k[hl]1)?(?=$|[+-])/i.exec(expression.trim());
+  if (!m) return null;
+  return `1d20${expression.trim().slice(m[0].length)}`;
+}
+
+// --- Damage riders ---------------------------------------------------------
+
+/** The most dice a rider may add. */
+export const RIDER_DICE_MAX = 40;
+/** The dice a rider may roll. */
+export const RIDER_DIE_SIDES: readonly number[] = [4, 6, 8, 10, 12];
+/** The creature types a rider may name. */
+export const CREATURE_TYPES: readonly string[] = [
+  'aberration', 'beast', 'celestial', 'construct', 'dragon', 'elemental', 'fey', 'fiend', 'giant', 'humanoid', 'monstrosity', 'ooze', 'plant', 'undead',
+];
+
+/**
+ * Damage a feature adds to a damage roll with one tap.
+ *
+ * `dice`: count (a number or a formula) of a die. `bonus`: a flat amount (a
+ * number or a formula). `slot`: the rider spends a spell slot of `fromLevel`
+ * or higher, and adds `perLevel` dice per slot level above it, the dice from
+ * the slot and `dice` together at most `maxDice`. `versus`: `dice` more
+ * against a target of one of `types`. `oncePer: 'turn'`: the roll menu offers
+ * it once a turn.
+ *
+ *   Sneak Attack:  { dice: { count: { class: 'rogue', divideUp: 2 }, sides: 6 }, oncePer: 'turn' }
+ *   Divine Smite:  { dice: { count: 2, sides: 8 }, slot: { fromLevel: 1, perLevel: 1, maxDice: 5 }, versus: { types: ['undead', 'fiend'], dice: 1 } }
+ *   Rage:          { bonus: { class: 'barbarian', steps: [{ level: 1, value: 2 }, { level: 9, value: 3 }, { level: 16, value: 4 }] } }
+ */
+export interface DamageRider {
+  dice?: { count: number | LevelFormula; sides: number };
+  bonus?: number | LevelFormula;
+  slot?: { fromLevel: number; perLevel: number; maxDice: number };
+  versus?: { types: string[]; dice: number };
+  oncePer?: 'turn';
+}
+
+/** A rider as stored, or undefined: it adds dice, a bonus, or both, and every part is in range. */
+export function readDamageRider(raw: unknown): DamageRider | undefined {
+  const r = recOf(raw);
+  const rider: DamageRider = {};
+  if (r.dice !== undefined) {
+    const d = recOf(r.dice);
+    const count = readNumberOrFormula(d.count, 1, RIDER_DICE_MAX);
+    if (count === undefined || typeof d.sides !== 'number' || !RIDER_DIE_SIDES.includes(d.sides)) return undefined;
+    rider.dice = { count, sides: d.sides };
+  }
+  if (r.bonus !== undefined) {
+    const bonus = readNumberOrFormula(r.bonus, 1, FORMULA_NUMBER_MAX);
+    if (bonus === undefined) return undefined;
+    rider.bonus = bonus;
+  }
+  if (!rider.dice && rider.bonus === undefined) return undefined;
+  if (r.slot !== undefined) {
+    const s = recOf(r.slot);
+    if (!rider.dice || !wholeIn(s.fromLevel, 1, 9) || !wholeIn(s.perLevel, 0, 10) || !wholeIn(s.maxDice, 1, RIDER_DICE_MAX)) return undefined;
+    rider.slot = { fromLevel: s.fromLevel, perLevel: s.perLevel, maxDice: s.maxDice };
+  }
+  if (r.versus !== undefined) {
+    const v = recOf(r.versus);
+    const types = Array.isArray(v.types) ? [...new Set(v.types.filter((t): t is string => typeof t === 'string' && CREATURE_TYPES.includes(t)))] : [];
+    if (!rider.dice || !types.length || !wholeIn(v.dice, 1, 10)) return undefined;
+    rider.versus = { types, dice: v.dice };
+  }
+  if (r.oncePer === 'turn') rider.oncePer = 'turn';
+  return rider;
+}
+
+/** What a rider adds to one damage roll: the expression to append ("+3d6", "+2"), its dice, and what it spends. */
+export interface RiderDamage {
+  /** Appended to the damage roll's expression; starts with "+". */
+  expression: string;
+  dice: number;
+  sides: number | null;
+  bonus: number;
+  /** The spell slot level it spends, where it spends one. */
+  slotLevel?: number;
+  /** For the log line: "Divine Smite (2nd-level slot, vs undead)". */
+  label: string;
+}
+
+const ORDINALS = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th'];
+
+/**
+ * What `rider` (on the feature `name`) adds on this sheet: `slotLevel` for a
+ * rider that spends a slot, `targetType` the target's creature type where it
+ * is known. A problem in words where it cannot be added: no slot level for a
+ * rider that spends one, a slot below its lowest, a formula that gives nothing
+ * yet. Whether a slot of that level is left is the sheet's to check
+ * (sheetMechanics.remainingSlots).
+ */
+export function riderDamage(
+  name: string,
+  rider: DamageRider,
+  data: unknown,
+  options: { slotLevel?: number; targetType?: string } = {},
+): RiderDamage | { problem: string } {
+  const notes: string[] = [];
+  let dice = rider.dice ? numberOrFormula(rider.dice.count, data) : 0;
+  if (rider.slot) {
+    const level = options.slotLevel;
+    if (level === undefined || !wholeIn(level, 1, 9)) return { problem: `${name} spends a spell slot: pick its level` };
+    if (level < rider.slot.fromLevel) return { problem: `${name} needs a slot of ${ORDINALS[rider.slot.fromLevel - 1]} level or higher` };
+    dice = Math.min(rider.slot.maxDice, dice + rider.slot.perLevel * (level - rider.slot.fromLevel));
+    notes.push(`${ORDINALS[level - 1]}-level slot`);
+  }
+  const target = options.targetType?.trim().toLowerCase();
+  if (rider.versus && target && rider.versus.types.includes(target)) {
+    dice += rider.versus.dice;
+    notes.push(`vs ${target}`);
+  }
+  dice = Math.min(RIDER_DICE_MAX, dice);
+  const bonus = rider.bonus === undefined ? 0 : numberOrFormula(rider.bonus, data);
+  if (dice <= 0 && bonus <= 0) return { problem: `${name} adds nothing at this level` };
+  const parts = [...(dice > 0 && rider.dice ? [`${dice}d${rider.dice.sides}`] : []), ...(bonus > 0 ? [String(bonus)] : [])];
+  return {
+    expression: `+${parts.join('+')}`,
+    dice: dice > 0 ? dice : 0,
+    sides: dice > 0 && rider.dice ? rider.dice.sides : null,
+    bonus,
+    ...(rider.slot && { slotLevel: options.slotLevel }),
+    label: notes.length ? `${name} (${notes.join(', ')})` : name,
+  };
+}
+
+// --- SRD defaults ----------------------------------------------------------
+
+/** The building blocks an SRD feature has by its rules, which the editor may offer when the player adds it. */
+export interface FeatureBlocks {
+  pool?: FeaturePool;
+  grant?: FeatureGrant;
+  reroll?: RerollRule;
+  rider?: DamageRider;
+}
+
+const SRD_FEATURE_BLOCKS: Record<string, FeatureBlocks> = {
+  'lay on hands': { pool: { max: { class: 'paladin', times: 5 }, used: 0, recharge: 'long' } },
+  ki: { pool: { max: { class: 'monk', fromLevel: 2 }, used: 0, recharge: 'short' } },
+  'sorcery points': { pool: { max: { class: 'sorcerer', fromLevel: 2 }, used: 0, recharge: 'long' } },
+  'font of magic': { pool: { max: { class: 'sorcerer', fromLevel: 2 }, used: 0, recharge: 'long' } },
+  'bardic inspiration': { grant: { die: { class: 'bard', steps: [{ level: 1, value: 6 }, { level: 5, value: 8 }, { level: 10, value: 10 }, { level: 15, value: 12 }] } } },
+  lucky: { reroll: { type: 'reroll', on: ['attack', 'check', 'save'], atMost: 1 } },
+  'great weapon fighting': { reroll: { type: 'reroll', on: ['damage'], atMost: 2, weaponOnly: true } },
+  'sneak attack': { rider: { dice: { count: { class: 'rogue', divideUp: 2 }, sides: 6 }, oncePer: 'turn' } },
+  'divine smite': { rider: { dice: { count: 2, sides: 8 }, slot: { fromLevel: 1, perLevel: 1, maxDice: 5 }, versus: { types: ['undead', 'fiend'], dice: 1 } } },
+  rage: { rider: { bonus: { class: 'barbarian', steps: [{ level: 1, value: 2 }, { level: 9, value: 3 }, { level: 16, value: 4 }] } } },
+};
+
+/**
+ * The building blocks of an SRD feature by name ("Fighting Style: Great
+ * Weapon Fighting" and "Sneak Attack (2d6)" read as their base name), as a
+ * fresh copy; undefined for any other. Offered, never written by itself.
+ */
+export function srdFeatureBlocks(name: string): FeatureBlocks | undefined {
+  const base = name.replace(/\s*\([^)]*\)\s*$/, '').replace(/^fighting style:\s*/i, '').trim().toLowerCase();
+  const blocks = SRD_FEATURE_BLOCKS[base];
+  return blocks ? (JSON.parse(JSON.stringify(blocks)) as FeatureBlocks) : undefined;
+}

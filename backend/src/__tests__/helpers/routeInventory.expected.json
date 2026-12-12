@@ -1338,6 +1338,22 @@
       ]
     },
     {
+      "method": "POST",
+      "path": "/api/characters/:id/foretold/spend",
+      "handlers": [
+        "requireAuth",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/characters/:id/granted-dice/spend",
+      "handlers": [
+        "requireAuth",
+        "<anonymous>"
+      ]
+    },
+    {
       "method": "DELETE",
       "path": "/api/characters/:id",
       "handlers": [

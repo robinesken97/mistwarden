@@ -303,6 +303,108 @@
       },
       "foretold": {
         "count": 2
+      },
+      "pool": {
+        "max": {
+          "class": "class 3300",
+          "times": 5,
+          "divideUp": 2,
+          "plus": 1,
+          "fromLevel": 2,
+          "steps": [
+            {
+              "level": 1,
+              "value": 6
+            },
+            {
+              "level": 5,
+              "value": 8
+            }
+          ]
+        },
+        "used": 3,
+        "recharge": "long"
+      },
+      "grant": {
+        "die": {
+          "class": "class 3301",
+          "times": 5,
+          "divideUp": 2,
+          "plus": 1,
+          "fromLevel": 2,
+          "steps": [
+            {
+              "level": 1,
+              "value": 6
+            },
+            {
+              "level": 5,
+              "value": 8
+            }
+          ]
+        }
+      },
+      "reroll": {
+        "type": "reroll",
+        "on": [
+          "attack",
+          "check",
+          "save"
+        ],
+        "atMost": 1,
+        "weaponOnly": true
+      },
+      "rider": {
+        "dice": {
+          "count": {
+            "class": "class 3302",
+            "times": 5,
+            "divideUp": 2,
+            "plus": 1,
+            "fromLevel": 2,
+            "steps": [
+              {
+                "level": 1,
+                "value": 6
+              },
+              {
+                "level": 5,
+                "value": 8
+              }
+            ]
+          },
+          "sides": 6
+        },
+        "bonus": {
+          "class": "class 3303",
+          "times": 5,
+          "divideUp": 2,
+          "plus": 1,
+          "fromLevel": 2,
+          "steps": [
+            {
+              "level": 1,
+              "value": 6
+            },
+            {
+              "level": 5,
+              "value": 8
+            }
+          ]
+        },
+        "slot": {
+          "fromLevel": 1,
+          "perLevel": 1,
+          "maxDice": 5
+        },
+        "versus": {
+          "types": [
+            "undead",
+            "fiend"
+          ],
+          "dice": 1
+        },
+        "oncePer": "turn"
       }
     }
   ],
@@ -450,5 +552,12 @@
   "foretoldRolls": [
     3,
     17
+  ],
+  "grantedDice": [
+    {
+      "die": 8,
+      "from": "from 3304",
+      "featureName": "featureName 3305"
+    }
   ]
 }
