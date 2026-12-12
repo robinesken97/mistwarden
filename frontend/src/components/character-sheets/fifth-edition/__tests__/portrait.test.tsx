@@ -91,3 +91,33 @@ describe('the portrait in the read-only header', () => {
     expect(picture()).toBeNull();
   });
 });
+
+describe('the portrait\'s place without a picture', () => {
+  const placeholder = (container: HTMLElement) => container.querySelector('[data-portrait-placeholder]')!;
+  const view = (data: Record<string, unknown>) => render(<FifthEditionCharacterView character={fifthEditionCharacter(data)} />);
+
+  it('shows the symbol of the class of the most levels', () => {
+    const { container } = view({ class: 'Fighter 2 / Wizard 5', level: 7, classes: [{ name: 'Fighter', level: 2 }, { name: 'Wizard', level: 5 }] });
+    const symbol = placeholder(container).querySelector('img[data-class-symbol]');
+    expect(symbol).not.toBeNull();
+    expect(placeholder(container).textContent).toBe('');
+    const fighter = view({ classes: [{ name: 'Fighter', level: 3 }, { name: 'Wizard', level: 1 }] }).container;
+    expect(placeholder(fighter).querySelector('img')!.getAttribute('src')).not.toBe(symbol!.getAttribute('src'));
+  });
+
+  it('reads the class line of a sheet with no class split', () => {
+    const { container } = view({ class: 'Wizard 7', classes: undefined });
+    expect(placeholder(container).querySelector('img[data-class-symbol]')).not.toBeNull();
+  });
+
+  it('keeps the initials for a class it has no symbol for', () => {
+    const { container } = view({ class: 'Homebrew Smith', classes: [{ name: 'Homebrew Smith', level: 3 }], characterName: 'Aldra Vane' });
+    expect(placeholder(container).querySelector('img')).toBeNull();
+    expect(placeholder(container).textContent).toBe('AV');
+  });
+
+  it('prefers the sheet\'s own picture to the symbol', () => {
+    const { container } = view({ portraitUrl: '/api/assets/tokens/own', classes: [{ name: 'Wizard', level: 7 }] });
+    expect(container.querySelector('[data-portrait-placeholder]')).toBeNull();
+  });
+});
