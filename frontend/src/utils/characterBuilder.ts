@@ -20,6 +20,7 @@ import {
   derivedBonus,
   fifthEditionArmorClassBreakdown,
   fifthEditionLooksLikeArmor,
+  srdArmorByName,
   proficiencyBonusForLevel,
 } from '@/utils/rules/fifthEdition';
 import { fifthEditionInitiativeModifier } from '@/utils/rules/initiative';
@@ -369,6 +370,20 @@ export function startingItems(state: BuilderState, cls: LibraryClass | undefined
 }
 
 /**
+ * The gear with the SRD's armor and shield read by name (a row that is exactly
+ * "Chain mail" or "Shield") given its armor data, and the best body armor and
+ * the best shield put on, so the Armor Class follows the sheet from the start.
+ * Any other name, a magic armor included, is left as it is.
+ */
+function withWornArmor(rows: FifthEditionInventoryItem[]): FifthEditionInventoryItem[] {
+  const read = rows.map((row) => ({ row, armor: row.armor ?? srdArmorByName(row.name) }));
+  const best = (shield: boolean) => read.filter((r) => r.armor && (r.armor.kind === 'shield') === shield)
+    .reduce<(typeof read)[number] | null>((top, r) => (top === null || r.armor!.base > top.armor!.base ? r : top), null);
+  const worn = new Set([best(false), best(true)]);
+  return read.map((r) => (r.armor ? { ...r.row, armor: r.armor, equippable: true, ...(worn.has(r) ? { equipped: true } : {}) } : r.row));
+}
+
+/**
  * The finished sheet: `starter` (the server's blank 5E sheet) with every
  * choice written as plain values.
  */
@@ -397,10 +412,10 @@ export function buildCharacter(starter: FifthEditionCharacterData, state: Builde
     ...state.extras.filter((e) => e.kind === 'tool').map((e) => e.name),
     ...languages,
   ])];
-  const inventory: FifthEditionInventoryItem[] = [
+  const inventory = withWornArmor([
     ...startingItems(state, ctx.cls, background).map((name) => ({ name, quantity: 1 })),
     ...state.items.map((i) => ({ name: i.name, quantity: i.quantity, ...(i.libraryItemId ? { libraryItemId: i.libraryItemId } : {}) })),
-  ];
+  ]);
   const gold = state.gold ?? background?.data.gold ?? starter.currency?.gp ?? 0;
 
   let sheet: FifthEditionCharacterData = {
@@ -485,9 +500,10 @@ export function buildCharacter(starter: FifthEditionCharacterData, state: Builde
   })) as unknown as FifthEditionCharacterData['skills'];
   sheet.passivePerception = 10 + (sheet.skills as unknown as Record<string, { bonus: number }>).perception.bonus;
   sheet.initiative = fifthEditionInitiativeModifier(sheet);
-  // Armor Class follows the sheet from the start, unless the gear holds armor: gear added by name carries no armor data, so the
-  // sum would read 10 + Dexterity as computed. Such a character keeps the starter's typed number, as before, until armor is set on the sheet.
-  if (!(sheet.inventory ?? []).some((row) => fifthEditionLooksLikeArmor(row as unknown as Record<string, unknown>))) {
+  // Armor Class follows the sheet from the start. The SRD's armor and shield, read by name, carry their data and are worn (withWornArmor).
+  // Gear that looks like armor but has none (a magic armor) would make the sum read 10 + Dexterity as computed: such a character keeps
+  // the starter's typed number until armor is set on the sheet.
+  if (!(sheet.inventory ?? []).some((row) => !row.armor && fifthEditionLooksLikeArmor(row as unknown as Record<string, unknown>))) {
     sheet.acMode = 'computed';
     sheet.armorClass = Math.max(1, fifthEditionArmorClassBreakdown(sheet).total);
   }

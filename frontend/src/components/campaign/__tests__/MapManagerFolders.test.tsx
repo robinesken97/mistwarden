@@ -115,7 +115,7 @@ it('moves a scene to a folder typed in Move to folder…', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'More for Tavern' }));
   fireEvent.click(within(screen.getByRole('menu', { name: 'More for Tavern' })).getByRole('menuitem', { name: 'Move to folder…' }));
   const dialog = await screen.findByRole('dialog', { name: 'Move Tavern' });
-  expect(within(dialog).getByRole('button', { name: 'Top level' })).toHaveAttribute('aria-pressed', 'true');
+  expect(within(dialog).getByRole('button', { name: 'No folder' })).toHaveAttribute('aria-pressed', 'false');
   fireEvent.change(within(dialog).getByLabelText('Folder'), { target: { value: ' Act III / Inns ' } });
   fireEvent.click(within(dialog).getByRole('button', { name: 'Move' }));
   await waitFor(() => expect(sent).toContainEqual({ method: 'put', url: '/api/campaigns/campaign-1/maps/loose', body: { folder: 'Act III/Inns' } }));

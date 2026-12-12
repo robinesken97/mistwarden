@@ -94,7 +94,8 @@ describe('active effects', () => {
   const effect = { id: 'e1', name: 'Mage Armor', source: 'Mira', until: 'long' as const };
   it('adds and ends by hand', () => {
     const added = addEffect(wizard(), effect);
-    expect(added.activeEffects).toEqual([effect]);
+    // Mage Armor is a known effect: it comes with its base Armor Class.
+    expect(added.activeEffects).toEqual([{ ...effect, acBase: 13 }]);
     expect(endEffect(added, 'e1').activeEffects).toEqual([]);
     expect(endEffect(wizard(), 'gone').activeEffects).toEqual([]);
   });

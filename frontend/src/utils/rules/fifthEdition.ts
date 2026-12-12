@@ -1189,6 +1189,49 @@ function classNames(data: unknown): string[] {
   return names.map((n) => n.trim().toLowerCase());
 }
 
+/** One class on the sheet with its level. */
+export interface ClassLevel {
+  name: string;
+  level: number;
+}
+
+/**
+ * The classes on the sheet with their levels: `classes` where the sheet keeps
+ * them, else the class line ("Wizard", or "Fighter 3 / Rogue 2"), a single
+ * class taking the sheet's level.
+ */
+export function sheetClassLevels(data: unknown): ClassLevel[] {
+  const sheet = recOf(data);
+  const kept = Array.isArray(sheet.classes)
+    ? sheet.classes.flatMap((raw) => {
+        const c = recOf(raw);
+        return typeof c.name === 'string' && c.name.trim() && typeof c.level === 'number' && c.level > 0 ? [{ name: c.name.trim(), level: Math.floor(c.level) }] : [];
+      })
+    : [];
+  if (kept.length > 0) return kept;
+  if (typeof sheet.class !== 'string' || !sheet.class.trim()) return [];
+  const level = typeof sheet.level === 'number' && sheet.level > 0 ? Math.floor(sheet.level) : 0;
+  const parts = sheet.class.split('/').map((part) => part.trim()).filter(Boolean);
+  return parts.flatMap((part) => {
+    const named = /^(.*?)\s+(\d{1,2})$/.exec(part);
+    const entry = named ? { name: named[1].trim(), level: Number(named[2]) } : { name: part, level: parts.length === 1 ? level : 0 };
+    return entry.level > 0 ? [entry] : [];
+  });
+}
+
+/** The levels the sheet has in a class, by name; 0 for none. */
+function levelIn(data: unknown, className: string): number {
+  return sheetClassLevels(data).filter((c) => c.name.toLowerCase() === className).reduce((total, c) => total + c.level, 0);
+}
+
+/** The active effects on the sheet, as records. */
+function effectsOf(data: unknown): Array<Record<string, unknown>> {
+  const effects = recOf(data).activeEffects;
+  return Array.isArray(effects) ? effects.map(recOf) : [];
+}
+
+const effectName = (effect: Record<string, unknown>): string => (typeof effect.name === 'string' && effect.name ? effect.name : 'Effect');
+
 /**
  * The Armor Class the sheet works out from what it holds, with its terms.
  *
@@ -1197,11 +1240,14 @@ function classNames(data: unknown): string[] {
  * none for heavy; a shield adds its value (2). Without armor, 10 plus
  * Dexterity. Unarmored Defense adds Constitution for a Barbarian and Wisdom
  * for a Monk (not with a shield), the higher where both apply. Active effects
- * with an `acBonus` add.
+ * with an `acBonus` add. An effect with an `acBase` sets the base without body
+ * armor when it is higher (SRD 5.1, Mage Armor: "base AC becomes 13 + its
+ * Dexterity modifier", target "isn't wearing armor"; a shield still adds). An
+ * equipped item (attuned where it asks) with an `acBonus` adds, outside its
+ * armor row.
  *
- * Not worked out, as the sheet holds no structured data for them: Mage Armor
- * and other spells that set the base, a magic item's flat bonus outside its
- * own armor row, Draconic Resilience, the Defense fighting style.
+ * Not worked out, as the sheet holds no structured data for them: Draconic
+ * Resilience, the Defense fighting style.
  */
 export function fifthEditionArmorClassBreakdown(data: unknown): Breakdown {
   const worn = wornArmor(data);
@@ -1219,16 +1265,22 @@ export function fifthEditionArmorClassBreakdown(data: unknown): Breakdown {
       { label: 'Unarmored Defense (Constitution)', amount: sheetAbilityModifier(data, 'constitution'), on: classes.includes('barbarian') },
       { label: 'Unarmored Defense (Wisdom)', amount: sheetAbilityModifier(data, 'wisdom'), on: classes.includes('monk') && !shield },
     ].filter((o) => o.on);
-    terms.push({ label: 'Base', amount: 10 }, { label: 'Dexterity', amount: dex });
+    const standard: BreakdownTerm[] = [{ label: 'Base', amount: 10 }, { label: 'Dexterity', amount: dex }];
     const best = options.reduce<(typeof options)[number] | null>((b, o) => (b === null || o.amount > b.amount ? o : b), null);
-    if (best && best.amount > 0) terms.push({ label: best.label, amount: best.amount });
+    if (best && best.amount > 0) standard.push({ label: best.label, amount: best.amount });
+    // An effect with an `acBase` (Mage Armor: 13) is a base of its own, used when it beats the one above.
+    const bases = effectsOf(data).flatMap((e) => (typeof e.acBase === 'number' && Number.isFinite(e.acBase) ? [[{ label: effectName(e), amount: e.acBase }, { label: 'Dexterity', amount: dex }]] : []));
+    terms.push(...[standard, ...bases].reduce((top, candidate) => (sum(candidate) > sum(top) ? candidate : top)));
   }
   if (shield) terms.push({ label: shield.name, amount: shield.value });
-  const effects = recOf(data).activeEffects;
-  if (Array.isArray(effects)) {
-    for (const raw of effects) {
-      const effect = recOf(raw);
-      if (typeof effect.acBonus === 'number' && effect.acBonus !== 0) terms.push({ label: typeof effect.name === 'string' && effect.name ? effect.name : 'Effect', amount: effect.acBonus });
+  for (const e of effectsOf(data)) {
+    if (typeof e.acBonus === 'number' && e.acBonus !== 0) terms.push({ label: effectName(e), amount: e.acBonus });
+  }
+  // A ring or cloak with a flat bonus, outside the armor rows: in use when equipped, and attuned where it asks.
+  for (const raw of Array.isArray(recOf(data).inventory) ? (recOf(data).inventory as unknown[]) : []) {
+    const row = recOf(raw);
+    if (row.equipped && !(row.requiresAttunement && !row.attuned) && typeof row.acBonus === 'number' && row.acBonus !== 0) {
+      terms.push({ label: typeof row.name === 'string' && row.name.trim() ? row.name.trim() : 'Item', amount: row.acBonus });
     }
   }
   return breakdown(terms);
@@ -1241,9 +1293,9 @@ export function fifthEditionArmorClassBreakdown(data: unknown): Breakdown {
  * (exhaustionSpeed: 2014 halves it at level 2 and makes it 0 at level 5, 2024
  * takes 5 feet a level). Without a rule, exhaustion is left out: the speed
  * stored, printed and edited is the character's own, and only the sheet
- * shown at the table applies the passing state. Null where the sheet keeps no base speed. Not
- * worked out, as the sheet holds no structured data for them: class movement
- * (Fast Movement, Unarmored Movement), conditions, spells.
+ * shown at the table applies the passing state. Null where the sheet keeps no base speed. Class
+ * movement is a term: Fast Movement and Unarmored Movement (SRD 5.1, Barbarian and Monk). Not
+ * worked out, as the sheet holds no structured data for them: conditions, spells.
  */
 export function fifthEditionSpeedBreakdown(data: unknown, exhaustionRule?: ExhaustionRule): Breakdown | null {
   const base = recOf(data).baseSpeed;
@@ -1251,7 +1303,13 @@ export function fifthEditionSpeedBreakdown(data: unknown, exhaustionRule?: Exhau
   const strength = recOf(recOf(recOf(data).stats).strength).score;
   const body = bestWorn(wornArmor(data), 'body');
   const short = !!body?.strengthReq && typeof strength === 'number' && strength < body.strengthReq;
-  const terms = [{ label: 'Base', amount: base }, ...(short && body ? [{ label: `${body.name} (Strength ${body.strengthReq})`, amount: -10 }] : [])];
+  const shield = bestWorn(wornArmor(data), 'shield');
+  const terms: BreakdownTerm[] = [{ label: 'Base', amount: base }, ...(short && body ? [{ label: `${body.name} (Strength ${body.strengthReq})`, amount: -10 }] : [])];
+  // SRD 5.1, Barbarian, Fast Movement: +10 feet from 5th level "while you aren't wearing heavy armor".
+  if (levelIn(data, 'barbarian') >= 5 && body?.kind !== 'heavy') terms.push({ label: 'Fast Movement', amount: 10 });
+  // SRD 5.1, Monk, Unarmored Movement: from 2nd level "while you are not wearing armor or wielding a shield".
+  const monk = levelIn(data, 'monk');
+  if (monk >= 2 && !body && !shield) terms.push({ label: 'Unarmored Movement', amount: monk >= 18 ? 30 : monk >= 14 ? 25 : monk >= 10 ? 20 : monk >= 6 ? 15 : 10 });
   const before = sum(terms);
   const level = exhaustionLevel(recOf(data).exhaustionLevel);
   const slowed = exhaustionRule ? exhaustionSpeed(Math.max(0, before), level, exhaustionRule) - Math.max(0, before) : 0;
@@ -1301,3 +1359,111 @@ export function fifthEditionSpeed(data: unknown, exhaustionRule?: ExhaustionRule
   const sheet = recOf(data);
   return effectiveStat(sheet.speedMode, sheet.speed, fifthEditionSpeedBreakdown(data, exhaustionRule), fifthEditionArmorDataMissing(data));
 }
+
+// ---------------------------------------------------------------------------
+// Armor by name: the SRD's armor table (Mistwarden, 2026-12-12)
+// ---------------------------------------------------------------------------
+
+/**
+ * SRD 5.1, "Armor": the armor and shield a character starts with, read by
+ * name. Matches the whole name only (an article and "armor" may be left out),
+ * so a magic armor ("+1 chain mail") or anything else gives nothing and keeps
+ * the Armor Class the player typed.
+ */
+const SRD_ARMOR: Array<[RegExp, ItemArmor]> = [
+  [/^padded( armou?r)?$/, { kind: 'light', base: 11 }],
+  [/^leather( armou?r)?$/, { kind: 'light', base: 11 }],
+  [/^studded leather( armou?r)?$/, { kind: 'light', base: 12 }],
+  [/^hide( armou?r)?$/, { kind: 'medium', base: 12 }],
+  [/^chain shirt$/, { kind: 'medium', base: 13 }],
+  [/^scale mail$/, { kind: 'medium', base: 14 }],
+  [/^breastplate$/, { kind: 'medium', base: 14 }],
+  [/^half plate( armou?r)?$/, { kind: 'medium', base: 15 }],
+  [/^ring mail$/, { kind: 'heavy', base: 14 }],
+  [/^chain mail$/, { kind: 'heavy', base: 16, strengthReq: 13 }],
+  [/^splint( armou?r)?$/, { kind: 'heavy', base: 17, strengthReq: 15 }],
+  [/^plate( armou?r)?$/, { kind: 'heavy', base: 18, strengthReq: 15 }],
+  [/^shield$/, { kind: 'shield', base: 2 }],
+];
+
+export function srdArmorByName(name: string): ItemArmor | undefined {
+  const plain = name.trim().toLowerCase().replace(/^(an?|the)\s+/, '');
+  const found = SRD_ARMOR.find(([pattern]) => pattern.test(plain));
+  return found ? { ...found[1] } : undefined;
+}
+
+// ---------------------------------------------------------------------------
+// Prepared spells (Mistwarden, 2026-12-12)
+// ---------------------------------------------------------------------------
+
+/**
+ * SRD 5.1, "Preparing and Casting Spells" in each class: the number of spells
+ * a prepared caster may prepare. Cleric and Druid: Wisdom modifier + class
+ * level; Wizard: Intelligence modifier + wizard level; Paladin: Charisma
+ * modifier + half the paladin level, rounded down. Each "(minimum of one
+ * spell)". Domain, oath and other always-prepared spells "don't count against"
+ * it, and a cantrip is never prepared.
+ */
+const PREPARED_CASTERS: Record<string, { name: string; ability: string; half: boolean }> = {
+  cleric: { name: 'Cleric', ability: 'wisdom', half: false },
+  druid: { name: 'Druid', ability: 'wisdom', half: false },
+  wizard: { name: 'Wizard', ability: 'intelligence', half: false },
+  paladin: { name: 'Paladin', ability: 'charisma', half: true },
+};
+
+/** SRD 5.1: these classes know their spells ("Spells Known") and prepare none; the Ranger's SRD text is the same. */
+const KNOWN_CASTERS = ['bard', 'sorcerer', 'warlock', 'ranger'];
+
+/** The maximum of prepared spells as the sheet shows it. */
+export interface PreparedMax {
+  /** The character prepares spells: a prepare control and a count are in order. False for a caster who knows its spells. */
+  prepares: boolean;
+  /** The number, or undefined where there is none (a hand maximum not typed yet, or a class the sheet has no formula for). */
+  max: number | undefined;
+  mode: StatMode;
+  /** What the sheet works out from the classes; null where it cannot (no prepared class, or the 2024 edition, which has no table here yet). */
+  computed: Breakdown | null;
+}
+
+/** The number of spells a class prepares, with its terms, minimum one. */
+function preparedByClass(data: unknown, className: string, level: number): BreakdownTerm[] {
+  const rule = PREPARED_CASTERS[className.toLowerCase()];
+  const terms: BreakdownTerm[] = [
+    { label: `${rule.half ? 'Half ' : ''}${rule.name} level`, amount: rule.half ? Math.floor(level / 2) : level },
+    { label: rule.ability[0].toUpperCase() + rule.ability.slice(1), amount: sheetAbilityModifier(data, rule.ability) },
+  ];
+  const total = sum(terms);
+  return total < 1 ? [...terms, { label: `Minimum of one (${rule.name})`, amount: 1 - total }] : terms;
+}
+
+/**
+ * How many spells the sheet may prepare. A sheet that never said (no
+ * `preparedMaxMode`) follows its classes; `manual` uses the typed
+ * `preparedMax`. Multiclass: each prepared class on its own, added up (spell
+ * rows keep no class). The 2024 edition has no table here yet: every caster
+ * prepares, and the maximum is the typed one. Over the maximum is allowed,
+ * which nothing here refuses.
+ */
+export function fifthEditionPreparedMax(data: unknown, edition?: string): PreparedMax {
+  const sheet = recOf(data);
+  const classes = sheetClassLevels(data);
+  const prepared = classes.filter((c) => c.name.toLowerCase() in PREPARED_CASTERS);
+  const known = classes.some((c) => KNOWN_CASTERS.includes(c.name.toLowerCase()));
+  const second = edition === '2024';
+  const computed = !second && prepared.length > 0 ? breakdown(prepared.flatMap((c) => preparedByClass(data, c.name, c.level))) : null;
+  const mode: StatMode = sheet.preparedMaxMode === 'manual' || !computed ? 'manual' : 'computed';
+  const typed = typeof sheet.preparedMax === 'number' && Number.isFinite(sheet.preparedMax) ? sheet.preparedMax : undefined;
+  return {
+    prepares: second || prepared.length > 0 || !known,
+    max: mode === 'computed' ? computed?.total : typed,
+    mode,
+    computed,
+  };
+}
+
+/** A spell that counts toward the maximum: a levelled spell marked prepared, not one that is always prepared. */
+export const countsAsPrepared = (spell: { level: number; prepared?: boolean; alwaysPrepared?: boolean }): boolean =>
+  spell.level > 0 && spell.prepared === true && spell.alwaysPrepared !== true;
+
+/** A spell that is prepared, whether chosen or always. */
+export const isPrepared = (spell: { prepared?: boolean; alwaysPrepared?: boolean }): boolean => spell.prepared === true || spell.alwaysPrepared === true;

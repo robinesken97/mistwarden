@@ -10,6 +10,7 @@
  */
 
 import type { FifthEditionCharacterData, FifthEditionSpell } from '@/types/game-systems';
+import { isPrepared } from '@/utils/rules/fifthEdition';
 
 export interface PrintSpellRow {
   name: string;
@@ -33,7 +34,8 @@ export function collectPrintSpells(data: FifthEditionCharacterData): PrintSpellR
     .map((spell) => ({
       name: spell.name.trim(),
       level: levelOf(spell.level),
-      prepared: spell.prepared === true,
+      // A spell that is always prepared prints as prepared.
+      prepared: isPrepared(spell),
       ritual: spell.ritual === true,
       concentration: spell.concentration === true,
       ...(spell.description ? { description: spell.description } : {}),

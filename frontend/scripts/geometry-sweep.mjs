@@ -472,17 +472,17 @@ const SURFACES = {
     },
   },
   Measure: { open: (page) => railCard(page, 'Measure') },
-  // The Notes tab with a note open (the longest title of the member's own).
+  // The Notes tab with a note open (the longest title of the member's own), rendered.
   NoteOpen: {
     open: async (page) => {
       await openTab(page, 'Notes');
-      const picker = page.getByRole('combobox', { name: 'Choose a note' });
       // A phone's dock is still rising.
-      await picker.waitFor();
+      const rows = page.locator('li > button:visible').filter({ has: page.locator('span.rounded-full') });
+      await rows.first().waitFor();
       await page.waitForTimeout(800);
-      const titles = await picker.locator('option:not([disabled])').allTextContents();
-      await picker.selectOption({ label: titles.reduce((a, b) => (b.length > a.length ? b : a)) });
-      await page.getByRole('textbox', { name: 'Note title' }).waitFor();
+      const titles = await rows.locator('span:nth-child(2) > span:first-child').allTextContents();
+      await rows.filter({ hasText: titles.reduce((a, b) => (b.length > a.length ? b : a)) }).first().click();
+      await page.getByRole('heading', { level: 3 }).first().waitFor();
       return page.locator('#wide-panel');
     },
   },

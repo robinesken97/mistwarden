@@ -2,9 +2,10 @@
 // ============================================
 // MoveToFolderDialog: Move to folder… for a scene or a note
 //
-// The folders there are as pills, the top level first, the one the item is
-// in marked; a pill fills the path box, where a new path can be typed too
-// ("Act I/Arc C" is Arc C inside Act I). Empty is the top level. The server
+// The folders there are as pills, the one the item is in marked, then No
+// folder; a pill fills the path box, where a new path can be typed too
+// ("Act I/Arc C" is Arc C inside Act I). Empty means no folder, which is
+// never preselected: it shows as chosen only once it is picked. The server
 // checks the path (validators/folders.ts) and its refusal shows here.
 // ============================================
 
@@ -34,6 +35,8 @@ const PILL =
 
 export default function MoveToFolderDialog({ itemName, current, folders, onSubmit, onClose }: MoveToFolderDialogProps) {
   const [path, setPath] = useState(current ?? '');
+  /** No folder is marked only when picked, never because the box starts empty. */
+  const [pickedNone, setPickedNone] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const chosen = path.split('/').map((p) => p.trim()).filter(Boolean).join('/');
@@ -53,9 +56,9 @@ export default function MoveToFolderDialog({ itemName, current, folders, onSubmi
     <button
       key={value || '(top)'}
       type="button"
-      aria-pressed={chosen === value}
-      onClick={() => setPath(value)}
-      className={cn(PILL, chosen === value ? 'border-brand bg-brand/10 font-medium text-brand-ink' : 'border-transparent bg-ink/5 text-ink hover:bg-ink/10')}
+      aria-pressed={chosen === value && (value !== '' || pickedNone)}
+      onClick={() => { setPath(value); setPickedNone(value === ''); }}
+      className={cn(PILL, chosen === value && (value !== '' || pickedNone) ? 'border-brand bg-brand/10 font-medium text-brand-ink' : 'border-transparent bg-ink/5 text-ink hover:bg-ink/10')}
     >
       <span className="truncate">{label}</span>
     </button>
@@ -81,12 +84,12 @@ export default function MoveToFolderDialog({ itemName, current, folders, onSubmi
     >
       <form onSubmit={(e) => { e.preventDefault(); void submit(); }} className="flex flex-col gap-u12">
         <div role="group" aria-label="Folders" className="flex max-h-48 flex-wrap gap-2 overflow-y-auto">
-          {pill('', 'Top level')}
           {folders.map((f) => pill(f, f))}
+          {pill('', 'No folder')}
         </div>
-        <Field label="Folder" hint="Pick one above or type a new one. Use / for a folder inside another, as in Act I/Arc C. Empty is the top level." error={error}>
+        <Field label="Folder" hint="Pick one above or type a new one. Use / for a folder inside another, as in Act I/Arc C. Empty means no folder." error={error}>
           {(props) => (
-            <Input {...props} value={path} onChange={(e) => setPath(e.target.value)} maxLength={MAX_PATH} placeholder="Top level" autoComplete="off" />
+            <Input {...props} value={path} onChange={(e) => { setPath(e.target.value); setPickedNone(false); }} maxLength={MAX_PATH} placeholder="New folder" autoComplete="off" />
           )}
         </Field>
       </form>

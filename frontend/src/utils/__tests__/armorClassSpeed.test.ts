@@ -141,3 +141,37 @@ describe('speed', () => {
     expect(followSheet(typed, 'speed')).toMatchObject({ speed: 30, speedMode: 'computed' });
   });
 });
+
+describe('a ring or cloak with a flat bonus', () => {
+  const ring = (extra: Record<string, unknown> = {}) => ({ name: 'Ring of Protection', equipped: true, acBonus: 1, ...extra });
+  it('adds while equipped, and attuned where it asks', () => {
+    expect(total(sheet({ inventory: [ring()] }))).toBe(14);
+    expect(total(sheet({ inventory: [ring({ equipped: false })] }))).toBe(13);
+    expect(total(sheet({ inventory: [ring({ requiresAttunement: true })] }))).toBe(13);
+    expect(total(sheet({ inventory: [ring({ requiresAttunement: true, attuned: true })] }))).toBe(14);
+  });
+  it('is a term of its own beside the armor', () => {
+    const terms = fifthEditionArmorClassBreakdown(sheet({ inventory: [worn('Leather', { kind: 'light', base: 11 }), ring()] })).terms;
+    expect(terms[terms.length - 1]).toEqual({ label: 'Ring of Protection', amount: 1 });
+  });
+});
+
+describe('class movement (SRD 5.1, Barbarian and Monk)', () => {
+  const base = { baseSpeed: 30 };
+  const speed = (over: Record<string, unknown>) => fifthEditionSpeedBreakdown(sheet({ ...base, ...over }))?.total;
+  it('gives a Barbarian 10 feet from 5th level, unless in heavy armor', () => {
+    expect(speed({ class: 'Barbarian', level: 4 })).toBe(30);
+    expect(speed({ class: 'Barbarian', level: 5 })).toBe(40);
+    expect(speed({ class: 'Barbarian', level: 5, inventory: [worn('Chain mail', { kind: 'heavy', base: 16 })] })).toBe(30);
+    expect(speed({ class: 'Barbarian', level: 5, inventory: [worn('Scale mail', { kind: 'medium', base: 14 })] })).toBe(40);
+  });
+  it('gives a Monk its table from 2nd level, only without armor or a shield', () => {
+    expect([1, 2, 5, 6, 10, 14, 17, 18, 20].map((level) => speed({ class: 'Monk', level }))).toEqual([30, 40, 40, 45, 50, 55, 55, 60, 60]);
+    expect(speed({ class: 'Monk', level: 6, inventory: [worn('Shield', { kind: 'shield', base: 2 })] })).toBe(30);
+    expect(speed({ class: 'Monk', level: 6, inventory: [worn('Leather', { kind: 'light', base: 11 })] })).toBe(30);
+  });
+  it('reads the level in a class from a multiclass sheet, and shows the term by its name', () => {
+    const data = { classes: [{ name: 'Fighter', level: 3 }, { name: 'Monk', level: 6 }], level: 9 };
+    expect(fifthEditionSpeedBreakdown(sheet({ ...base, ...data }))?.terms).toEqual([{ label: 'Base', amount: 30 }, { label: 'Unarmored Movement', amount: 15 }]);
+  });
+});
