@@ -849,10 +849,10 @@ function AsiStep({ sheet, mode, onMode, points, onPoints, placed, feat, onFeat }
   );
 }
 
-/** "Bonus Cantrip: choose 1 cantrip from the Druid list". */
+/** "Bonus Cantrip: add 1 cantrip, from the Druid list (the library does not filter by class yet)". */
 function offerLine(feature: string, pick: { count: number; level: number; list?: string }): string {
   const what = pick.level === 0 ? (pick.count === 1 ? 'cantrip' : 'cantrips') : `${pick.count === 1 ? 'spell' : 'spells'} up to ${levelInWords(pick.level).toLowerCase()}`;
-  return `${feature}: choose ${pick.count} ${what}${pick.list ? ` from the ${pick.list[0].toUpperCase()}${pick.list.slice(1)} list` : ''}`;
+  return `${feature}: add ${pick.count} ${what}${pick.list ? `, from the ${pick.list[0].toUpperCase()}${pick.list.slice(1)} list (the library does not filter by class yet)` : ''}`;
 }
 
 function SpellsStep({ before, after, preview, spells, onChange, onPick, maxLevel, offers }: {

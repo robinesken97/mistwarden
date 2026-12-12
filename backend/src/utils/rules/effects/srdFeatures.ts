@@ -98,7 +98,7 @@ export function mappingKeyParts(key: string): { kind: FeatureKind; owner: string
 }
 
 /** "Channel Divinity (2/rest)" → "channel divinity". */
-export const baseFeatureName = (name: string): string => name.replace(/\s*\([^)]*\)\s*$/, '').trim().toLowerCase();
+export const baseFeatureName = (name: string): string => name.replace(/\s*\([^)]*\)\s*$/, '').trim().replace(/\.+$/, '').trim().toLowerCase();
 
 /** The SRD mapping for a name, as a base name ("Sneak Attack (2d6)" → "sneak attack"), where exactly one key holds that name. */
 export function srdMappingByName(name: string, kinds: readonly FeatureKind[] = FEATURE_KINDS): { key: string; mapping: FeatureMapping } | undefined {

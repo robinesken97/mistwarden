@@ -13,7 +13,7 @@ import { collectSheetFeatures, readFeatureUses, type FeatureRecharge, type Featu
 import { hitDiceMaximum } from '@/utils/hitDice';
 import { exhaustionLevel, poolAfterRest, poolMaximum, readFeaturePool } from '@/utils/rules/fifthEdition';
 import { baseFeatureName, formulaReadsAbility, formulaValue, mappingKeyParts, namedUsesCount, restHealDice, restHooks, srdMappingByName } from '@/utils/rules/effects';
-import { endConcentration } from '@/utils/sheetMechanics';
+import { effectClockMode, endConcentration } from '@/utils/sheetMechanics';
 import { foretoldFeature } from '@/utils/foretold';
 import { changeFeaturePool, vanishCreatedSlots } from '@/utils/featureBlocks';
 
@@ -138,6 +138,7 @@ export type CreatedSlotsHook = (sheet: FifthEditionCharacterData) => { sheet: Fi
  */
 export function takeRest(
   sheet: FifthEditionCharacterData, kind: RestKind, foretold?: number[], createdSlots: CreatedSlotsHook = vanishCreatedSlots,
+  automation?: { effectClock?: 'auto' | 'suggest' | 'manual' } | null,
 ): { sheet: FifthEditionCharacterData; changes: string[] } {
   const out: FifthEditionCharacterData = { ...sheet };
   const changes: string[] = [];
@@ -197,9 +198,14 @@ export function takeRest(
     out.activeEffects = sheet.activeEffects!.filter((e) => !ending(e.until));
   }
   if (kind === 'short') {
-    // Song of Rest and its like: each creature that spends Hit Dice rolls the die once, as a roll the sheet cannot make for the others.
+    // What a rest's hooks do follows the campaign's durations and rests setting: only `auto` writes the sheet, the others say what to do by hand.
+    const automatic = effectClockMode(automation) === 'auto';
+    // Song of Rest and its like: each creature that spends Hit Dice rolls the die once, a roll the sheet cannot make for the others.
     const healing = restHealDice(sheet);
-    if (healing.length) changes.push(`Roll for extra healing, once for each creature that spent Hit Dice: ${healing.map((h) => `${h.name} (${h.expression})`).join(', ')}`);
+    if (healing.length) {
+      const dice = healing.map((h) => `${h.name} (${h.expression})`).join(', ');
+      changes.push(automatic ? `Roll for extra healing, once for each creature that spent Hit Dice: ${dice}` : `By hand: extra healing, once for each creature that spent Hit Dice: ${dice}`);
+    }
     // Points a feature gives back in a short rest (Sorcerous Restoration), into the pool it names.
     for (const { name, hook } of restHooks(sheet, 'regain')) {
       const features = collectSheetFeatures(out);
@@ -208,6 +214,10 @@ export function takeRest(
       const pool = at >= 0 ? readFeaturePool(features[at].pool) : undefined;
       const amount = Math.min(formulaValue(hook.amount, sheet), pool?.used ?? 0);
       if (!pool || amount < 1) continue;
+      if (!automatic) {
+        changes.push(`By hand: ${name} gives back ${amount} to ${features[at].name}`);
+        continue;
+      }
       Object.assign(out, changeFeaturePool(out, at, features[at].name, { restore: amount }).sheet);
       delete (out as unknown as Record<string, unknown>).features; // folded into featuresAndTraits, as the editor saves them
       changes.push(`${name}: ${features[at].name} back ${amount}`);

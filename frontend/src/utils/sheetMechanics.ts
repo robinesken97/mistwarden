@@ -21,7 +21,7 @@ import { applyHitPointChange } from '@/utils/rules/hitPoints';
 import { XP_BY_LEVEL } from '@/utils/characterBuilder';
 
 import { fifthEditionArmorClass, fifthEditionSpeed, type EffectiveStat } from '@/utils/rules/fifthEdition';
-import { formulaValue, restHooks } from '@/utils/rules/effects';
+import { baseFeatureName, formulaValue, restHooks } from '@/utils/rules/effects';
 
 export { spellCostKind, type SpellCostKind } from '@/utils/rules/fifthEdition';
 
@@ -219,6 +219,9 @@ export type SlotAutomation = 'auto' | 'suggest' | 'manual';
 
 /** Campaign.automation.slotsOnCast; `auto` where the campaign never set it and for a sheet without a campaign. */
 export const slotsOnCastMode = (automation: { slotsOnCast?: SlotAutomation } | null | undefined): SlotAutomation => automation?.slotsOnCast ?? 'auto';
+
+/** Campaign.automation.effectClock (durations, rests and passed time); `auto` where the campaign never set it and for a sheet without a campaign. */
+export const effectClockMode = (automation: { effectClock?: SlotAutomation } | null | undefined): SlotAutomation => automation?.effectClock ?? 'auto';
 
 /**
  * The levels a spell can be cast at: its own and above, among the slot levels
@@ -427,7 +430,7 @@ export const arcaneRecoveryBudget = (level: number): number => Math.ceil(Math.ma
 function recoveryFeature(sheet: Sheet): { name: string; budget: number; maxLevel: number; only?: 'pact'; at: number } | null {
   const features = collectSheetFeatures(sheet);
   const found = restHooks(sheet, 'slots').flatMap(({ name, hook }) => {
-    const at = features.findIndex((f) => f.name.trim().toLowerCase() === name.toLowerCase());
+    const at = features.findIndex((f) => baseFeatureName(f.name) === baseFeatureName(name));
     if (at < 0) return [];
     const budget = hook.budget === 'all' ? Infinity : formulaValue(hook.budget, sheet);
     return budget >= 1 ? [{ name, budget, maxLevel: hook.maxLevel, ...(hook.only && { only: hook.only }), at, used: !!features[at].uses && features[at].uses!.used >= features[at].uses!.max }] : [];
