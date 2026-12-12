@@ -44,7 +44,7 @@ describe('LibrarySearchRow', () => {
   it('names and sizes the field and the buttons the same on every tab', () => {
     render(<LibrarySearchRow noun="spells" value="" onChange={() => {}} lead={sort} add={{ label: 'New spell', run: vi.fn() }} />);
     const field = screen.getByRole('searchbox', { name: 'Search spells' });
-    expect(field).toHaveAttribute('placeholder', 'Search spells...');
+    expect(field).toHaveAttribute('placeholder', 'Search spells');
     expect(field).toHaveClass('h-10', 'pl-10', 'text-sm');
     for (const name of ['Sort: name, A to Z', 'New spell']) {
       // 40 px, 44 on a touch screen: the same box as the field beside it.

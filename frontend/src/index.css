@@ -897,7 +897,7 @@ select:not([multiple], [size]) {
 /* A Library row (components/campaign/LibraryRow.tsx), as the approved mockup
    draws it: the 40 px circle | the name over line 2 | on Spells and Items
    (.library-rows-typed) the type pill | the source pill. The name's line is
-   20 px, line 2's 18 px, 2 px apart, as tall as the circle; circle and pills
+   20 px, line 2's 18 px, 6 px apart; circle and pills
    are centred on the two, and on a row of three lines or more. The pill
    columns and line 2's are as wide as useLibraryColumns measures. The
    campaign's own rows have no source pill: on Creatures and Tokens their
@@ -905,11 +905,11 @@ select:not([multiple], [size]) {
    classes, which the touch rules can read (touchFormControls.test.ts). */
 .library-row {
   display: grid;
-  grid-template-columns: 40px minmax(0, 1fr) auto;
+  grid-template-columns: 40px minmax(0, 1fr) var(--library-source, auto);
   column-gap: 12px;
   align-items: start;
   width: 100%;
-  padding: 12px 14px 12px 16px;
+  padding: 10px 14px 10px 16px;
   text-align: left;
   transition: background-color 150ms;
 }
@@ -933,24 +933,28 @@ select:not([multiple], [size]) {
   border: 1px solid color-mix(in srgb, var(--type) 55%, transparent);
   background: color-mix(in srgb, var(--type) 14%, transparent);
 }
+/* The source pill: 28 px high, at least 48 px wide, grey; its column is as wide as the widest tag (useLibraryColumns). */
 .library-row-source {
   grid-column: 3;
-  padding: 0 8px;
-  border: 1px solid rgb(var(--rgb-brand) / 0.35);
-  color: var(--color-brand-ink);
+  box-sizing: border-box;
+  min-width: 48px;
+  padding: 0 10px;
+  letter-spacing: .04em;
+  border: 1px solid rgb(var(--rgb-ink) / 0.2);
+  color: var(--color-ink-muted);
 }
 .library-rows-typed .library-row-source { grid-column: 4; }
-/* Line 2: the columns useLibraryColumns measures, one row of cells until then. The cells are
+/* Line 2: grey, regular weight, the columns useLibraryColumns measures, one row of cells until then. The cells are
    flex items on one line (--library-l2-0, -1, ...: a flex each; a cell after the first carries
-   its 14 px gap as left padding, the hairline in it). A cell that does not fit wraps onto a
+   its 16 px gap as left padding, the hairline in it). A cell that does not fit wraps onto a
    second line the row clips, so trailing columns drop whole and never run under the pills; a
    cell alone on the line truncates with an ellipsis. */
 .library-row-l2 {
   grid-column: 2;
   grid-row: 2;
-  margin-top: 2px;
+  margin-top: 6px;
   display: flex;
-  column-gap: 14px;
+  column-gap: 16px;
   color: var(--color-ink-muted);
 }
 .library-row > .library-row-l2 {
@@ -959,9 +963,9 @@ select:not([multiple], [size]) {
   min-width: 0;
 }
 /* Clipped to one line; Options' one free-text cell may wrap instead (below). */
-.library-row > .library-row-l2:not(:has(> b:only-child)) { max-height: 18px; overflow: hidden; }
+.library-row > .library-row-l2:not(:has(> :only-child)) { max-height: 18px; overflow: hidden; }
 .library-row > .library-row-l2 > * { box-sizing: border-box; flex: 0 0 auto; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.library-row > .library-row-l2 > :not(:first-child) { padding-left: 14px; }
+.library-row > .library-row-l2 > :not(:first-child) { padding-left: 16px; }
 .library-row > .library-row-l2 > :nth-child(1) { flex: var(--library-l2-0, 0 0 auto); }
 .library-row > .library-row-l2 > :nth-child(2) { flex: var(--library-l2-1, 0 0 auto); }
 .library-row > .library-row-l2 > :nth-child(3) { flex: var(--library-l2-2, 0 0 auto); }
@@ -971,21 +975,20 @@ select:not([multiple], [size]) {
 .library-row-own .library-row-name, .library-row-own .library-row-l2 { grid-column: 2 / 4; }
 .library-rows-typed .library-row-own .library-row-name, .library-rows-typed .library-row-own .library-row-l2 { grid-column: 2; }
 /* No line 2: the name centred on the symbol. */
-.library-row:has(> .library-row-l2 > b:only-child:empty) > .library-row-name { grid-row: 1 / 3; align-self: center; }
-.library-row-l2 > b { font-weight: 700; color: var(--color-ink); white-space: nowrap; }
+.library-row:has(> .library-row-l2 > :only-child:empty) > .library-row-name { grid-row: 1 / 3; align-self: center; }
 /* Options: one line of free text (a prerequisite, skills) may wrap rather than run past the pills. */
-.library-rows-wrap .library-row > .library-row-l2 > b:only-child { white-space: normal; overflow: visible; }
+.library-rows-wrap .library-row > .library-row-l2 > :only-child { white-space: normal; overflow: visible; }
 /* Items' price: right-aligned with figures of one width, so the coins stack. */
 .library-rows-priced .library-row-l2 > :nth-child(2) { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
-/* A hairline between two cells with text, in the middle of the gap. */
-.library-row-l2 > :not(:empty) ~ :not(:empty) { position: relative; }
-.library-row-l2 > :not(:empty) ~ :not(:empty)::before {
+/* A hairline, 1 x 14 px, in the middle of the gap in front of a cell (LibraryRow marks it with data-sep, see separators). */
+.library-row-l2 > [data-sep] { position: relative; }
+.library-row-l2 > [data-sep]::before {
   content: '';
   position: absolute;
-  left: 6.5px;
-  top: 4px;
+  left: 7.5px;
+  top: 2px;
   width: 1px;
-  height: 10px;
+  height: 14px;
   background: rgb(var(--rgb-ink) / 0.18);
 }
 /* useLibraryColumns' hidden copy of the cells it measures. */

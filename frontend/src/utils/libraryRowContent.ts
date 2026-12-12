@@ -210,15 +210,14 @@ export function classSymbol(row: { name: string; icon?: string | null }): { src:
   return { ...generic, src: (key && ICON_URLS[`class-${key}`]) || generic.src };
 }
 
+/** The picture an administrator gave a class (its `icon` key's symbol), undefined for none or a key not known: the row then shows its line icon. */
+export function classPicture(icon: string | null | undefined): string | undefined {
+  return icon && (CLASS_ICON_KEYS as readonly string[]).includes(icon) ? ICON_URLS[`class-${icon}`] : undefined;
+}
+
 /** An option's symbol, ringed in its kind's colour (a feat's in its type's). */
 export function optionSymbol(kind: OptionKind, halfFeat = false): { src: string; ring: string } {
   return { src: ICON_URLS[`option-${kind}`] ?? ICON_URLS.item, ring: kind === 'feat' ? featType(halfFeat).color : OPTION_RINGS[kind] };
-}
-
-/** Line 2 from the parts that exist: the first bold, the rest as facts; no part leaves the name centred on the symbol. */
-export function partsLine(...parts: Array<string | false | null | undefined>): RowLine {
-  const [value = '', ...facts] = parts.filter((part): part is string => !!part);
-  return { value, facts };
 }
 
 // ── Every value a column may show, measured once for the tab (useLibraryColumns) ──

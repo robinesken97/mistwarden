@@ -1,7 +1,8 @@
 // Added for Mistwarden on 2026-12-11.
 /**
- * Library › Options: the segments in their order, a feat's type and source
- * pills (none for the campaign's own), a row's text read only when it opens,
+ * Library › Options: the segments in their order, a row's grey second line
+ * (a feat's prerequisite, a class's hit die, abilities and caster kind), its
+ * source pill (none for the campaign's own), a row's text read only when it opens,
  * and the Type and Source filters, for a player as for the GM.
  */
 
@@ -93,19 +94,27 @@ describe('Library › Options', () => {
     expect(await screen.findByRole('button', { name: /^Fighter/ })).toBeInTheDocument();
   });
 
-  it('draws a feat with its type and source pills, and none for the campaign’s own', async () => {
+  it('draws a feat with its prerequisite and source pill, and none for the campaign’s own', async () => {
     renderLibrary();
     await go('Feats');
     const grappler = await screen.findByRole('button', { name: /^Grappler/ });
-    expect(within(grappler).getByText('Feat')).toBeInTheDocument();
     expect(within(grappler).getByText('SRD')).toBeInTheDocument();
-    expect(within(grappler).getByText('Strength 13 or higher')).toBeInTheDocument();
+    expect(within(grappler).getByText('Requires STR 13')).toBeInTheDocument();
+    // A half-feat adds the score it raises.
     const keen = screen.getByRole('button', { name: /^Homebrew Feat/ });
-    expect(within(keen).getByText('Half-feat')).toBeInTheDocument();
+    expect(within(keen).getByText('No prerequisite · +1 INT')).toBeInTheDocument();
     expect(within(keen).getByText('ABC')).toBeInTheDocument();
     const own = screen.getByRole('button', { name: /^Lantern Lore/ });
-    expect(within(own).getByText('Feat')).toBeInTheDocument();
+    expect(within(own).getByText('No prerequisite')).toBeInTheDocument();
     expect(within(own).getByText('Campaign')).toHaveClass('sr-only');
+  });
+
+  it('draws a species as size, speed and its special, "Medium" for one without a size', async () => {
+    renderLibrary();
+    const dwarf = await screen.findByRole('button', { name: /^Dwarf/ });
+    expect(within(dwarf).getByText('Medium')).toBeInTheDocument();
+    expect(within(dwarf).getByText('25 ft')).toBeInTheDocument();
+    expect(screen.getAllByText('Small')).toHaveLength(1);
   });
 
   it('mounts a row’s text only while it is open', async () => {
@@ -130,9 +139,10 @@ describe('Library › Options', () => {
     renderLibrary();
     await go('Classes');
     const fighter = await screen.findByRole('button', { name: /^Fighter/ });
-    expect(within(fighter).getByText('d10 hit die')).toBeInTheDocument();
-    // The saves in the short form, in normal case.
-    expect(within(fighter).getByText('Str · Con')).toBeInTheDocument();
+    expect(within(fighter).getByText('d10')).toBeInTheDocument();
+    // The SRD's primary abilities, and the caster kind in words.
+    expect(within(fighter).getByText('STR · DEX')).toBeInTheDocument();
+    expect(within(fighter).getByText('No spells')).toBeInTheDocument();
     expect(api.getCampaignClass).not.toHaveBeenCalled();
     await userEvent.click(fighter);
     expect(await screen.findByText('A master of arms.')).toBeInTheDocument();
