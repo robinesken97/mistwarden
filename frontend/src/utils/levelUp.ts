@@ -581,3 +581,9 @@ export function undoLastLevelUp(sheet: FifthEditionCharacterData): { sheet: Fift
   }
   return { sheet: out, kept: [...new Set(kept)] };
 }
+
+/** The pointer a sheet holds in place of an imported book's feature text ("See Wick Order in the class library."), as `featureDescription` and the builder write it. */
+export function parseFeaturePointer(description: string | undefined): { owner: string; library: 'class library' | 'character options' } | null {
+  const hit = /^See (.+) in the (class library|character options)\.$/.exec(description?.trim() ?? '');
+  return hit ? { owner: hit[1], library: hit[2] as 'class library' | 'character options' } : null;
+}

@@ -149,7 +149,7 @@ describe('a linked row whose library row changed', () => {
     expect(screen.queryByText('Library changed — apply?')).toBeNull();
 
     expect((await save()).inventory[0]).toEqual({
-      name: 'Moth Lamp', quantity: 2, weight: 1, value: 50, notes: 'mine', equippable: false, equipped: true,
+      name: 'Moth Lamp', quantity: 2, weight: 1, value: 50, notes: 'mine', equippable: true, equipped: true,
       requiresAttunement: true, attuned: true, libraryItemId: 'lamp', libraryAppliedId: 'lamp', librarySyncedAt: '2026-12-01T10:00:00.000Z',
     });
   });

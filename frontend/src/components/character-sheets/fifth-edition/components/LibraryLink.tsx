@@ -20,7 +20,7 @@ import Button from '@/components/ui/Button';
 import { useCampaignItemsQuery, useCampaignSpellsQuery } from '@/hooks/queries';
 import api from '@/services/api';
 import { SpellDetails } from '@/components/campaign/SpellLibrary';
-import { libraryChanged, linkedItem, linkedSpell, itemSummary } from '@/utils/libraryRows';
+import { libraryChanged, linkedItem, linkedSpell, itemSummary, noSemicolons } from '@/utils/libraryRows';
 import { apiErrorStatus } from '@/utils/errors';
 import type { FifthEditionInventoryItem, FifthEditionSpell } from '@/types/game-systems';
 import type { ItemSummary } from '@/types/items';
@@ -167,7 +167,7 @@ export function ItemDetails({ campaignId, item }: { campaignId: string | null; i
   const facts: Array<[string, string | null]> = [
     ['Type', [item.subtype ?? item.kind, item.rarity].filter(Boolean).join(', ')],
     ['Attunement', item.requiresAttunement ? (item.attunementNote ? `Required (${item.attunementNote})` : 'Required') : null],
-    ['Stats', itemSummary(item) || null],
+    ['Stats', noSemicolons(itemSummary(item)) || null],
   ];
   return (
     <div className="pb-1 space-y-2 text-sm">
