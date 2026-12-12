@@ -20,7 +20,9 @@ import {
   hasSpellcasting,
   passiveScore,
   readCustomSkills,
+  countsAsPrepared,
   fifthEditionArmorClass,
+  fifthEditionPreparedMax,
   fifthEditionSpeed,
 } from '@/utils/rules/fifthEdition';
 import { fifthEditionInitiativeModifier } from '@/utils/rules/initiative';
@@ -55,6 +57,7 @@ export function PrintSheet({ character }: { character: Character }) {
   const inventory = (data.inventory ?? []).filter((item) => item && item.name);
   const currency = data.currency;
   const caster = hasSpellcasting(data);
+  const preparedLimit = fifthEditionPreparedMax(data);
   const slots = Object.entries(data.spellcasting?.slots ?? {})
     .filter(([, slot]) => slot && typeof slot.total === 'number' && slot.total > 0)
     .map(([level, slot]) => [level, slot.total] as const);
@@ -203,6 +206,7 @@ export function PrintSheet({ character }: { character: Character }) {
                     Ability {data.spellcasting?.ability || '—'}
                     {' · '}Save DC {fifthEditionSpellSaveDC(data)}
                     {' · '}Attack {formatModifier(fifthEditionSpellAttackBonus(data))}
+                    {preparedLimit.prepares && <>{' · '}Prepared {(data.spellcasting?.spells ?? []).filter(countsAsPrepared).length}{preparedLimit.max !== undefined ? ` / ${preparedLimit.max}` : ''}</>}
                   </p>
                   {slots.length > 0 && (
                     <p><strong>Slots </strong>{slots.map(([level, total]) => `${level}: ${'○'.repeat(Math.min(total, 9))}`).join('   ')}</p>

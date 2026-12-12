@@ -55,6 +55,7 @@ import {
   MIN_BONUS_OVERRIDE,
   MAX_BONUS_OVERRIDE,
   fifthEditionArmorClass,
+  fifthEditionPreparedMax,
   fifthEditionSpeed,
 } from '@/utils/rules/fifthEdition';
 import {
@@ -769,6 +770,7 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
   const exhaustion = exhaustionLevel(formData.exhaustionLevel);
   const spellAbilityModifier = spellcastingAbilityModifier(formData);
   const spellSaveDC = fifthEditionSpellSaveDC(formData);
+  const preparedLimit = fifthEditionPreparedMax(formData);
   // The server stores a DC, and a passive Perception, of at least 1, so each
   // other bonus stops where the rest would leave it at 1.
   const passiveOtherBonusMin = Math.max(MIN_BONUS_OVERRIDE, 1 - passiveScore(formData.skills?.perception?.bonus ?? 0));
@@ -2697,6 +2699,32 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
         Mage, a Robe of the Archmagi. They are separate because some items raise only one.
       </p>
 
+      {/* The most spells a prepared caster may prepare: worked out from the classes (SRD 5.1) or typed, as Armor Class is. A caster who knows its spells has none. */}
+      {preparedLimit.prepares && (
+        <div className="bg-ink/5 border border-ink/10 rounded-lg p-3">
+          <label htmlFor="fifth-edition-prepared-max" className="block text-sm font-semibold text-ink-secondary mb-1">Most spells you can prepare</label>
+          <div className="flex flex-wrap items-center gap-3">
+            <NumberField
+              id="fifth-edition-prepared-max"
+              min={0}
+              max={99}
+              value={preparedLimit.max}
+              onChange={(v: number) => { updateField('preparedMax', v); updateField('preparedMaxMode', 'manual'); }}
+              className="w-24 px-2 py-1 border border-ink/20 rounded-lg text-center text-xl font-bold focus:outline-hidden focus:ring-2 focus:ring-brand"
+              fallback={0}
+            />
+            {preparedLimit.mode === 'manual' && preparedLimit.computed && (
+              <Button variant="secondary" size="sm" onClick={() => updateField('preparedMaxMode', 'computed')}>Follow my classes</Button>
+            )}
+          </div>
+          <p className="mt-1 text-xs text-ink-secondary">
+            {preparedLimit.mode === 'computed' && preparedLimit.computed
+              ? `Worked out from your classes: ${preparedLimit.computed.terms.map((term) => `${term.label} ${term.amount}`).join(' + ')}.`
+              : 'Typed by hand. Going over it is allowed, and the sheet only says so.'}
+          </p>
+        </div>
+      )}
+
       {/* Cantrips */}
       <div className={SHEET_BOX}>
         <h3 className={SHEET_BOX_HEADING}>Cantrips</h3>
@@ -2824,6 +2852,13 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
                 title="Prepared"
               >
                 Prep
+              </CheckChip>
+              <CheckChip
+                checked={spell.alwaysPrepared || false}
+                onChange={(e) => updateField(`spellcasting.spells.${index}.alwaysPrepared`, e.target.checked || undefined)}
+                title="Always prepared: a domain, oath or subclass spell. It does not count toward the maximum."
+              >
+                Always
               </CheckChip>
               <CheckChip
                 checked={spell.ritual || false}
@@ -3046,6 +3081,18 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
                     <option value="shield">Shield</option>
                   </select>
                 </div>
+                {/* A flat Armor Class bonus from a row that is not armor (a ring, a cloak): counted while equipped, and attuned where it asks. */}
+                {!item.armor && (
+                  <div>
+                    <label htmlFor={`item-${index}-ac-bonus`} className="block text-xs font-semibold text-ink-secondary mb-1">AC bonus</label>
+                    <NumberField id={`item-${index}-ac-bonus`} min={MIN_BONUS_OVERRIDE} max={MAX_BONUS_OVERRIDE} value={item.acBonus ?? 0}
+                      onChange={(v: number) => {
+                        updateField(`inventory.${index}.acBonus`, v === 0 ? undefined : v);
+                        if (v !== 0) updateField(`inventory.${index}.equippable`, true);
+                      }}
+                      className="w-full h-10 px-2 border border-ink/20 rounded-sm text-center focus:outline-hidden focus:ring-2 focus:ring-brand" fallback={0} />
+                  </div>
+                )}
                 {item.armor && (
                   <>
                     <div>

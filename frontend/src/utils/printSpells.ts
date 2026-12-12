@@ -10,6 +10,7 @@
  */
 
 import type { FifthEditionCharacterData, FifthEditionSpell } from '@/types/game-systems';
+import { fifthEditionPreparedMax, isPrepared } from '@/utils/rules/fifthEdition';
 
 export interface PrintSpellRow {
   name: string;
@@ -28,12 +29,14 @@ const levelOf = (value: unknown) =>
 export function collectPrintSpells(data: FifthEditionCharacterData): PrintSpellRow[] {
   const spellcasting = data.spellcasting;
   const stored: FifthEditionSpell[] = Array.isArray(spellcasting?.spells) ? spellcasting.spells : [];
+  const prepares = fifthEditionPreparedMax(data).prepares;
   const rows: PrintSpellRow[] = stored
     .filter((spell) => spell && typeof spell.name === 'string' && spell.name.trim() !== '')
     .map((spell) => ({
       name: spell.name.trim(),
       level: levelOf(spell.level),
-      prepared: spell.prepared === true,
+      // A caster who knows its spells prepares none; a spell that is always prepared prints as prepared.
+      prepared: prepares && isPrepared(spell),
       ritual: spell.ritual === true,
       concentration: spell.concentration === true,
       ...(spell.description ? { description: spell.description } : {}),
