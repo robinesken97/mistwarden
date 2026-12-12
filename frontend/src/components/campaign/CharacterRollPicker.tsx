@@ -20,7 +20,7 @@
  * which closes itself: the popover's placing and closers are off there.
  */
 
-import React, { useEffect, useEffectEvent, useRef, useState } from 'react';
+import React, { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { Dices, X, ChevronDown } from 'lucide-react';
 import { api } from '@/services/api';
 import type { Character } from '@/types';
@@ -36,6 +36,10 @@ import {
   type CharacterRolls,
 } from '@/utils/characterRolls';
 import { resolveCharacterInitiative } from '@/utils/rules/initiative';
+import { sheetDerivedAttacks } from '@/utils/sheetAttacks';
+import type { DerivedAttack } from '@/utils/rules/effects';
+import { LinkedDerivedAttacks } from '@/components/character-sheets/fifth-edition/components/AttacksList';
+import { useLibraryReadable } from '@/components/character-sheets/fifth-edition/components/LibraryLink';
 import { applyRollMode, autoFailRoll, getModeLabels, ROLL_MODES, systemSupportsAdvantage, type RolledInMode, type RollMode } from '@/utils/rollModes';
 import CustomRollFooter from './CustomRollFooter';
 import FloatingLayer from '@/components/ui/FloatingLayer';
@@ -172,7 +176,8 @@ export default function CharacterRollPicker({
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
 
   const [character, setCharacter] = useState<Character | null>(initialCharacter ?? null);
-  const [rolls, setRolls] = useState<CharacterRolls | null>(null);
+  // The worked-out attacks join the stored ones in the list, as the sheet's Actions list has them; a weapon linked to the library is read through it.
+  const [libraryAttacks, setLibraryAttacks] = useState<DerivedAttack[] | null>(null);
   const [loading, setLoading] = useState(!initialCharacter);
   const [error, setError] = useState<string | null>(null);
   // 'rules': the mode the character's conditions give (conditionsOnRolls on auto); a mode picked is rolled as picked.
@@ -180,12 +185,20 @@ export default function CharacterRollPicker({
   const [modeOpen, setModeOpen] = useState(false);
   // What the table told with one tap: the fear source in sight, a prone target's distance.
   const [situation, setSituation] = useState<RollSituation>({});
+  const shown = initialCharacter ?? character;
+  const fifth = shown?.gameSystem === 'FIFTH_EDITION' ? (shown.data as FifthEditionCharacterData) : null;
+  const campaignId = shown?.campaignId ?? null;
+  const libraryLinked = useLibraryReadable(campaignId) && !!fifth?.inventory?.some((row) => row.libraryItemId || row.libraryAppliedId);
+  // Keyed by its content, so a list read again in the same state does not rebuild the rolls.
+  const derivedKey = JSON.stringify(fifth ? (libraryLinked && libraryAttacks) || sheetDerivedAttacks(fifth) : []);
+  const rolls: CharacterRolls | null = useMemo(
+    () => (shown ? getCharacterRolls(shown.gameSystem, shown.data, JSON.parse(derivedKey) as DerivedAttack[]) : null),
+    [shown, derivedKey],
+  );
 
   // Fetch character if not provided
   useEffect(() => {
     if (initialCharacter) {
-      const extracted = getCharacterRolls(initialCharacter.gameSystem, initialCharacter.data);
-      setRolls(extracted);
       setLoading(false);
       return;
     }
@@ -194,7 +207,6 @@ export default function CharacterRollPicker({
     api.getCharacter(characterId)
       .then(({ character: c }) => {
         setCharacter(c);
-        setRolls(getCharacterRolls(c.gameSystem, c.data));
       })
       .catch(() => setError('Failed to load character data'))
       .finally(() => setLoading(false));
@@ -421,6 +433,7 @@ export default function CharacterRollPicker({
         )}
       </div>
 
+      {libraryLinked && fifth && <LinkedDerivedAttacks data={fifth} campaignId={campaignId} onChange={setLibraryAttacks} />}
       {/* Not everything a character rolls comes off the sheet. Pinned below the
           list rather than inside it, so it is reachable without scrolling past
           a long skill list — the same place the creature picker keeps it.

@@ -85,8 +85,10 @@ export type Modifier =
   | { kind: 'rider'; rider: DamageRider }
   | { kind: 'reroll'; rule: RerollRule }
   /** An attack the feature gives, worked out with the weapons (attacks.ts deriveAttacks). */
-  | { kind: 'attack'; attack: FeatureAttack };
-export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack'];
+  | { kind: 'attack'; attack: FeatureAttack }
+  /** The ability modifier counts in the damage of the off-hand attack (Two-Weapon Fighting); without it only a negative one does. */
+  | { kind: 'offhandAbility' };
+export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility'];
 
 export type HookAction =
   | { heal: Formula | DiceFormula }

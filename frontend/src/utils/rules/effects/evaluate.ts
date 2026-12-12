@@ -84,7 +84,7 @@ export function collectModifiers(input: { sheet?: unknown; applied?: readonly Ef
   const entries = new Map<string, Record<string, unknown>>();
   for (const raw of [...list(sheet.featuresAndTraits), ...list(sheet.features)]) {
     const entry = rec(raw);
-    const name = typeof entry.name === 'string' ? baseFeatureName(entry.name) : '';
+    const name = typeof entry.name === 'string' ? baseFeatureName(entry.name.replace(/^fighting style:\s*/i, '')) : '';
     if (name && !entries.has(name)) entries.set(name, entry);
   }
   const own = (entry: Record<string, unknown> | undefined) => (entry ? readEffects(entry.effects) ?? (readBlocksMode(entry.blocksMode)?.effects === 'manual' ? [] : undefined) : undefined);

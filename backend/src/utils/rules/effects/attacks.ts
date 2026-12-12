@@ -11,7 +11,10 @@
  * Rules references: SRD 5.1, "Weapons" (the weapon table, Finesse, Thrown,
  * Versatile, Ammunition, Reach), "Making an Attack" (ability modifier and
  * proficiency bonus to hit, the ability modifier to damage), "Critical Hits"
- * (roll all of the attack's damage dice twice, then add any modifiers).
+ * (roll all of the attack's damage dice twice, then add any modifiers),
+ * "Two-Weapon Fighting" (a bonus-action attack with a second light melee
+ * weapon, without the ability modifier unless negative) and the Fighting
+ * Style of that name (the modifier is added).
  */
 
 import {
@@ -191,6 +194,9 @@ export interface FeatureAttack {
 // Derivation
 // ---------------------------------------------------------------------------
 
+/** The `feature` of the off-hand row's origin: it comes from an inventory row, and is not that row's main attack. */
+export const OFF_HAND = 'Off-hand';
+
 /** Where a worked-out row comes from: the inventory row (and its library item), or a feature. */
 export interface AttackOrigin {
   inventoryIndex?: number;
@@ -271,8 +277,8 @@ export function critExpression(damage: string): string {
 function storedFor(stored: readonly StoredAttackRow[], name: string, origin: AttackOrigin): boolean {
   return stored.some((row) => {
     const from = rec(row.derivedFrom);
-    if (origin.inventoryIndex !== undefined && from.inventoryIndex === origin.inventoryIndex) return true;
-    if (origin.feature && from.feature === origin.feature) return true;
+    // The same inventory row or feature; a weapon's off-hand row (feature OFF_HAND) is another row than its main one.
+    if ((origin.inventoryIndex !== undefined || origin.feature) && from.inventoryIndex === origin.inventoryIndex && from.feature === origin.feature) return true;
     return typeof row.name === 'string' && sameName(row.name, name);
   });
 }
@@ -310,6 +316,8 @@ interface Build {
   range: number;
   properties: string[];
   versatile?: string;
+  /** The off-hand attack: no ability modifier in the damage unless negative or `offhandAbility`. */
+  offHand?: { ability: boolean };
 }
 
 function build(b: Build, mods: readonly SourcedModifier[], data: unknown, riders: AttackRider[]): DerivedAttack {
@@ -321,7 +329,8 @@ function build(b: Build, mods: readonly SourcedModifier[], data: unknown, riders
     ...magicTerm,
     ...statTerms([`attack.${kind}`, 'attack.all'], mods, data),
   ]);
-  const damage = breakdown([abilityTerm(data, b.ability), ...magicTerm, ...statTerms([`damage.${kind}`, 'damage.all'], mods, data)]);
+  const abilityDamage = !b.offHand || b.offHand.ability || abilityKeyModifier(data, b.ability) < 0 ? [abilityTerm(data, b.ability)] : [];
+  const damage = breakdown([...abilityDamage, ...magicTerm, ...statTerms([`damage.${kind}`, 'damage.all'], mods, data)]);
   return {
     name: b.name,
     derivedFrom: b.origin,
@@ -364,6 +373,9 @@ export function deriveAttacks(sheet: unknown, mods: readonly SourcedModifier[], 
   const riders = ridersOf(mods, sheet);
   const out: DerivedAttack[] = [];
 
+  // The inventory marks no hand, so the first two equipped light melee weapons are taken for one in each hand.
+  const twoWeapon = mods.some(({ modifier: m }) => m.kind === 'offhandAbility');
+  let lightMelee = 0;
   list(data.inventory).forEach((raw, index) => {
     const row = rec(raw);
     const name = named(row.name);
@@ -374,13 +386,12 @@ export function deriveAttacks(sheet: unknown, mods: readonly SourcedModifier[], 
     if (!stats) return;
     const libraryItemId = typeof row.libraryItemId === 'string' && row.libraryItemId ? row.libraryItemId : undefined;
     const origin: AttackOrigin = { inventoryIndex: index, ...(libraryItemId && { libraryItemId }) };
-    if (storedFor(stored, name, origin)) return;
     const finesse = stats.properties.includes('finesse');
     const ability: AbilityKey = finesse ? bestAbility(sheet, ['str', 'dex']) : stats.ranged ? 'dex' : 'str';
     const reach = stats.properties.includes('reach') ? 10 : 5;
-    out.push(build({
-      name,
-      origin,
+    const of = (rowName: string, rowOrigin: AttackOrigin, more: Partial<Build> = {}): Build => ({
+      name: rowName,
+      origin: rowOrigin,
       source: fromLibrary ? 'library' : 'srd',
       ranged: stats.ranged,
       ability,
@@ -391,7 +402,16 @@ export function deriveAttacks(sheet: unknown, mods: readonly SourcedModifier[], 
       range: stats.ranged ? stats.range?.normal ?? reach : reach,
       properties: stats.range && !stats.ranged ? [...stats.properties.map((p) => (p === 'thrown' ? `thrown (${stats.range!.normal}/${stats.range!.long})` : p))] : stats.ranged && stats.range ? [...stats.properties, `range ${stats.range.normal}/${stats.range.long}`] : [...stats.properties],
       versatile: stats.versatile,
-    }, mods, sheet, riders));
+      ...more,
+    });
+    if (!storedFor(stored, name, origin)) out.push(build(of(name, origin), mods, sheet, riders));
+    // The second light melee weapon also gives the bonus-action attack.
+    if (stats.ranged || !stats.properties.includes('light') || ++lightMelee !== 2) return;
+    const offName = `${name} (${OFF_HAND})`;
+    const offOrigin: AttackOrigin = { ...origin, feature: OFF_HAND };
+    if (storedFor(stored, offName, offOrigin)) return;
+    const off = of(offName, offOrigin, { offHand: { ability: twoWeapon }, versatile: undefined });
+    out.push(build({ ...off, properties: [...off.properties, 'bonus action'] }, mods, sheet, riders));
   });
 
   for (const { source, modifier: m } of mods) {

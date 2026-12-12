@@ -185,6 +185,11 @@
   padding: 0.75mm 1mm;
   vertical-align: top;
 }
+/* A column of the table gives way before the page scrolls sideways on a phone. */
+.pp-table th,
+.pp-table td {
+  overflow-wrap: anywhere;
+}
 .pp-table tr {
   break-inside: avoid;
 }

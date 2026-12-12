@@ -11,6 +11,10 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
   // "Channel Divinity" exists for the Cleric and the Paladin, "Great Weapon Fighting" for the Fighter and the Paladin.
   'class:*:channel divinity': { uses: { max: 1, recharge: 'short' } },
   'class:*:great weapon fighting': { reroll: { type: 'reroll', on: ['damage'], atMost: 2, weaponOnly: true } },
+  // Two-Weapon Fighting: the ability modifier is added to the damage of the off-hand attack.
+  'class:*:two-weapon fighting': {
+    effects: [{ name: 'Two-Weapon Fighting', source: { kind: 'feature', name: 'Two-Weapon Fighting' }, modifiers: [{ kind: 'offhandAbility' }] }],
+  },
   // Fast Movement: +10 feet from 5th level "while you aren't wearing heavy armor".
   'class:barbarian:fast movement': {
     level: 5,

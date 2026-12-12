@@ -15,6 +15,9 @@ import Button from '@/components/ui/Button';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { PrintSheet } from '@/components/character-sheets/fifth-edition/print/PrintSheet';
 import { PrintSpellbook, usePrintSpells, type SpellbookLayout } from '@/components/character-sheets/fifth-edition/print/PrintSpellbook';
+import { useLinkedItems } from '@/components/character-sheets/fifth-edition/components/LibraryLink';
+import { sheetDerivedAttacks } from '@/utils/sheetAttacks';
+import type { DerivedAttack } from '@/utils/rules/effects';
 import { apiErrorMessage, errorMessage } from '@/utils/errors';
 import { useServerConfigQuery } from '@/hooks/queries';
 import { api } from '@/services/api';
@@ -60,7 +63,12 @@ function PrintView({ character }: { character: Character }) {
   const [params, setParams] = useSearchParams();
   const part = pick<Part>(params.get('show'), PARTS, 'sheet');
   const layout = pick<SpellbookLayout>(params.get('layout'), LAYOUTS, 'cards');
-  const { spells, ready } = usePrintSpells(character);
+  const { spells, ready: spellsReady } = usePrintSpells(character);
+  // The worked-out attacks, with the weapons' library items as the sheet reads them: printed and filled into the form as the Actions list shows them.
+  const data = character.data as FifthEditionCharacterData;
+  const { linked, loading: itemsLoading } = useLinkedItems(character.campaignId ?? null, data.inventory ?? []);
+  const derived = sheetDerivedAttacks(data, linked);
+  const ready = spellsReady && !itemsLoading;
   const set = (key: string, value: string) => setParams((p) => { p.set(key, value); return p; }, { replace: true });
   const formAvailable = useServerConfigQuery().data?.sheetForm?.available === true;
 
@@ -89,10 +97,10 @@ function PrintView({ character }: { character: Character }) {
         <p className="mt-2 text-xs text-ink-secondary">
           Choose “Save as PDF” as the printer. On an iPad: Share, then Print; in the print preview, Share again to save the PDF.
         </p>
-        {formAvailable && <FormPdf character={character} />}
+        {formAvailable && <FormPdf character={character} derived={derived} />}
       </div>
       <div className="print-root">
-        {part !== 'spells' && <PrintSheet character={character} />}
+        {part !== 'spells' && <PrintSheet character={character} derived={derived} />}
         {part !== 'sheet' && <PrintSpellbook character={character} spells={spells} layout={layout} />}
       </div>
     </main>
@@ -105,7 +113,7 @@ function PrintView({ character }: { character: Character }) {
  * saves the PDF). The tab is opened at the tap, before the form is read, as
  * Safari blocks a tab a script opens later; links stay for opening it again.
  */
-function FormPdf({ character }: { character: Character }) {
+function FormPdf({ character, derived }: { character: Character; derived: DerivedAttack[] }) {
   const [state, setState] = useState<{ busy: boolean; url?: string; error?: string }>({ busy: false });
   useEffect(() => () => { if (state.url) URL.revokeObjectURL(state.url); }, [state.url]);
   const fileName = `${(character.name || 'character').replace(/[^\w\- ]+/g, '').trim() || 'character'} - form.pdf`;
@@ -115,7 +123,7 @@ function FormPdf({ character }: { character: Character }) {
     setState({ busy: true });
     try {
       const [{ fillSheetForm }, form] = await Promise.all([import('@/utils/sheetForm/fillSheetForm'), api.getSheetForm()]);
-      const { bytes } = await fillSheetForm(form, character.data as FifthEditionCharacterData);
+      const { bytes } = await fillSheetForm(form, character.data as FifthEditionCharacterData, derived);
       const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'application/pdf' }));
       if (tab) tab.location.href = url;
       setState({ busy: false, url });

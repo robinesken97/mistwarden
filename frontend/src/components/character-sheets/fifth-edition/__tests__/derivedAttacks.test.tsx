@@ -91,6 +91,31 @@ describe('worked-out attacks on the sheet', () => {
   });
 });
 
+describe('two-weapon fighting on the sheet', () => {
+  const pair = (over: Record<string, unknown> = {}) => fighter({ inventory: [{ name: 'Shortsword', equipped: true }, { name: 'Dagger', equipped: true }], ...over });
+
+  it('lists an Off-hand row for the second light weapon: a bonus action, no Strength in the damage', () => {
+    render(<FifthEditionCharacterView character={pair()} onRoll={vi.fn()} />);
+    const section = within(actions());
+    expect(section.getByText(/Dagger \(Off-hand\)\./)).toBeInTheDocument();
+    expect(section.getByText(/finesse, light, thrown \(20\/60\), bonus action\./)).toBeInTheDocument();
+    // Strength 16 and proficiency +2: +5 to hit, and 1d4 with no +3.
+    expect(section.getByRole('button', { name: 'Auto: how Dagger (Off-hand) is worked out' }).title).toContain('Damage 1d4 = 1d4 + ');
+    expect(section.getAllByRole('button', { name: /Damage 1d4$/ })).toHaveLength(1);
+    expect(section.getAllByRole('button', { name: /Damage 1d4\+3$/ })).toHaveLength(1);
+  });
+
+  it('is no Opportunity Attack', () => {
+    render(<FifthEditionCharacterView character={pair()} />);
+    expect(screen.getByText(/Opportunity Attack\./).closest('p')!.textContent).toContain('Shortsword, Dagger, when');
+  });
+
+  it('adds the modifier with the Two-Weapon Fighting style', () => {
+    render(<FifthEditionCharacterView character={pair({ featuresAndTraits: [{ name: 'Fighting Style: Two-Weapon Fighting' }] })} onRoll={vi.fn()} />);
+    expect(within(actions()).getAllByRole('button', { name: /Damage 1d4\+3$/ })).toHaveLength(2);
+  });
+});
+
 describe('a stored sheet shown with worked-out attacks', () => {
   it.each([
     ['the full stored sheet', storedSheet],

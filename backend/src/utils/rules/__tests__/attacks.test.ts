@@ -131,6 +131,49 @@ describe('deriveAttacks', () => {
     expect(derive({ ...monk, attacks: [{ name: 'Unarmed Strike', attackBonus: 5 }] })).toEqual([]);
   });
 
+  describe('two-weapon fighting', () => {
+    const pair = [equipped('Shortsword'), equipped('Dagger')];
+    it('two equipped light melee weapons: the second also gives a bonus-action row, without the ability modifier', () => {
+      const rows = derive(sheet(pair));
+      expect(rows.map((r) => r.name)).toEqual(['Shortsword', 'Dagger', 'Dagger (Off-hand)']);
+      expect(rows[2]).toMatchObject({ attackBonus: 6, damageRoll: '1d4', damageType: 'piercing', derivedFrom: { inventoryIndex: 1, feature: 'Off-hand' } });
+      expect(rows[2].properties).toContain('bonus action');
+      expect(rows[2].damage.terms).toEqual([]);
+      expect(rows[1].damageRoll).toBe('1d4+3');
+    });
+
+    it('a negative modifier still counts, a magic bonus too', () => {
+      const weak = sheet([equipped('Club'), equipped('+1 Sickle')], { stats: scores(8, 8) });
+      const off = derive(weak).find((r) => r.name.endsWith('(Off-hand)'))!;
+      expect(off.damageRoll).toBe('1d4');
+      expect(off.attackBonus).toBe(3);
+      expect(off.damage.terms).toEqual([{ label: 'Strength', amount: -1 }, { label: '+1 Sickle (Off-hand)', amount: 1 }]);
+      const frail = sheet([equipped('Club'), equipped('Sickle')], { stats: scores(8, 8) });
+      expect(derive(frail)[2].damageRoll).toBe('1d4-1');
+    });
+
+    it('the Two-Weapon Fighting style adds the ability modifier', () => {
+      const styled = sheet(pair, { featuresAndTraits: [{ name: 'Fighting Style: Two-Weapon Fighting' }] });
+      expect(derive(styled)[2]).toMatchObject({ name: 'Dagger (Off-hand)', damageRoll: '1d4+3' });
+    });
+
+    it('needs two light melee weapons: not a ranged one, not a heavier one, not a third', () => {
+      expect(derive(sheet([equipped('Shortsword'), equipped('Longsword')])).map((r) => r.name)).toEqual(['Shortsword', 'Longsword']);
+      expect(derive(sheet([equipped('Shortsword'), equipped('Hand Crossbow')])).map((r) => r.name)).toEqual(['Shortsword', 'Hand Crossbow']);
+      expect(derive(sheet([equipped('Shortsword'), equipped('Dagger'), equipped('Handaxe')])).map((r) => r.name)).toEqual(['Shortsword', 'Dagger', 'Dagger (Off-hand)', 'Handaxe']);
+      expect(derive(sheet([equipped('Shortsword'), { name: 'Dagger', equipped: false }])).map((r) => r.name)).toEqual(['Shortsword']);
+    });
+
+    it('a stored row stands for the off-hand row by name or origin, and apart from the main row', () => {
+      const named = sheet(pair, { attacks: [{ name: 'dagger (off-hand)', attackBonus: 1 }] });
+      expect(derive(named).map((r) => r.name)).toEqual(['Shortsword', 'Dagger']);
+      const made = sheet(pair, { attacks: [{ name: 'Left', attackBonus: 1, derivedFrom: { inventoryIndex: 1, feature: 'Off-hand' }, mode: 'manual' }] });
+      expect(derive(made).map((r) => r.name)).toEqual(['Shortsword', 'Dagger']);
+      const main = sheet(pair, { attacks: [{ name: 'Right', attackBonus: 1, derivedFrom: { inventoryIndex: 1 }, mode: 'manual' }] });
+      expect(derive(main).map((r) => r.name)).toEqual(['Shortsword', 'Dagger (Off-hand)']);
+    });
+  });
+
   it('a manual row keeps its numbers and its origin', () => {
     const [row] = derive(sheet([equipped('Longsword', { libraryItemId: 'x' })]));
     expect(manualAttackRow(row)).toEqual({
