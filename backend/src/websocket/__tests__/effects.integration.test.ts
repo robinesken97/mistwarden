@@ -9,6 +9,7 @@
  *   not hidden; on a creature they do not control, as the campaign's `effects`
  *   automation says (suggest holds it for the GM, auto applies it, manual
  *   refuses it).
+ * - A proposal the GM leaves for ten minutes expires.
  * - Who may end one, and what a player is never sent.
  *
  * Requires PostgreSQL at DATABASE_URL.
@@ -20,7 +21,7 @@ import { prisma } from '../../config/database';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { toJson } from '../../utils/prisma-json';
 import { clearState } from '../initiativeState';
-import type { EffectView } from '../../services/effects';
+import { PENDING_TTL_MS, type EffectView } from '../../services/effects';
 
 jest.setTimeout(30000);
 
@@ -232,6 +233,30 @@ describe('a player applies', () => {
     for (let i = 0; i < 10; i += 1) expect((await call(p1.socket, 'effect.apply', { targets: [{ tokenId: 'gob' }], effect: effect(`Bane ${i}`), sourceCharacterId: charA })).ok).toBe(true);
     expect(await call(p1.socket, 'effect.apply', { targets: [{ tokenId: 'gob' }], effect: effect('One too many'), sourceCharacterId: charA }))
       .toMatchObject({ ok: false, error: expect.stringContaining('too many') });
+  });
+
+  it('a proposal the GM leaves for ten minutes expires: not sent, not accepted, not counted', async () => {
+    const [gm, p1] = [await seat('gm'), await seat('p1')];
+    const old = new Date(Date.now() - PENDING_TTL_MS - 1000);
+    const ids: string[] = [];
+    for (let i = 0; i < 10; i += 1) ids.push(...(await call(p1.socket, 'effect.apply', { targets: [{ tokenId: 'gob' }], effect: effect(`Bane ${i}`), sourceCharacterId: charA })).pending!);
+    await eventually(() => gm.state(), (rows) => rows.length === 10);
+    await prisma.activeEffect.updateMany({ where: { id: { in: ids.slice(0, 9) } }, data: { createdAt: old } });
+
+    // Accepting an expired one is refused, and it is gone.
+    expect(await call(gm.socket, 'effect.accept', { id: ids[0] })).toMatchObject({ ok: false, error: 'That proposal has expired.' });
+    expect(await prisma.activeEffect.count({ where: { id: ids[0] } })).toBe(0);
+    // The state sent leaves the expired ones out (and deletes them); the fresh one stays.
+    await eventually(() => gm.state(), (rows) => rows.length === 1 && rows[0].id === ids[9]);
+    expect(await prisma.activeEffect.count({ where: { campaignId } })).toBe(1);
+
+    // The player's count ignores expired rows: with nine more backdated, nine fresh proposals still fit.
+    await prisma.activeEffect.updateMany({ where: { id: ids[9] }, data: { createdAt: old } });
+    for (let i = 0; i < 10; i += 1) expect((await call(p1.socket, 'effect.apply', { targets: [{ tokenId: 'gob' }], effect: effect(`Bless ${i}`), sourceCharacterId: charA })).ok).toBe(true);
+    expect(await prisma.activeEffect.count({ where: { id: ids[9] } })).toBe(0);
+    // A fresh one is still accepted.
+    const fresh = (await prisma.activeEffect.findFirst({ where: { campaignId, pending: true } }))!.id;
+    expect(await call(gm.socket, 'effect.accept', { id: fresh })).toMatchObject({ ok: true });
   });
 });
 

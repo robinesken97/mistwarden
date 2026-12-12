@@ -1283,6 +1283,8 @@ model ItemTemplate {
   /// "11 + Dex modifier (max 2)"
   armorClass          String?
   strengthReq         Int?
+  /// A magic item's bonus, -5 to +5: "+1 Longsword" (the import reads it from the name); null for none
+  bonus               Int?
   stealthDisadvantage Boolean        @default(false)
   description         String         @default("")
   /// A campaign item players are not shown until a character of theirs holds it

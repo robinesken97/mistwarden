@@ -380,6 +380,7 @@ export async function prepareCampaignExport(
     properties: item.properties,
     armorClass: item.armorClass,
     strengthReq: item.strengthReq,
+    bonus: item.bonus,
     stealthDisadvantage: item.stealthDisadvantage,
     description: item.description,
     hidden: item.hidden,
