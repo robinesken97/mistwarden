@@ -109,6 +109,16 @@ describe('Documents tab', () => {
     });
   });
 
+  describe("stopping a share", () => {
+    it("never takes the folder and the flag off a campaign's own document: that has no share to remove", async () => {
+      const id = await written('Plan');
+      await gm.patch(url(`/${id}`)).send({ hidden: true, folder: 'Rules' });
+      expect((await gm.delete(url(`/${id}`))).status).toBe(404);
+      expect((await gm.get(url())).body.documents[0]).toMatchObject({ hidden: true, folder: 'Rules', shared: false });
+      expect((await player.get(url())).body.documents).toEqual([]);
+    });
+  });
+
   describe('a document linked from elsewhere', () => {
     const mine = async (scope: 'USER' | 'GLOBAL', name: string) => {
       const asset = await prisma.asset.create({

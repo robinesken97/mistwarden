@@ -1,36 +1,48 @@
 /**
- * The documents shared with a campaign, seen from inside it.
+ * Documents: the GM's lore, handouts and rulebooks in one folder list.
  *
- * Two things pinned. A player sees the shared list and nothing that would let
- * them change it: no share picker, no unshare button. The server refuses those
- * anyway, but offering controls that will be refused is its own kind of wrong.
- *
- * And the GM's picker offers only what is not already shared, so sharing is
- * never a no-op and the list cannot show duplicates.
+ * Pinned: a player sees what is shared, read-only, with no pill and no menu,
+ * and the server's list is all they have (a hidden item is not in it, so there
+ * is nothing to count). The GM sees everything, each row with a Shared or
+ * Hidden pill that toggles (a lore note's `shared`, a document's `hidden`), a
+ * ⋯ menu to open, edit, move and remove, and a "+" with the three ways in.
+ * Existing lore keeps its folders and shows inside Lore.
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import CampaignDocumentsPanel from '../CampaignDocumentsPanel';
-import type { Asset, CampaignDocument } from '@/types';
+import type { Asset, CampaignDocument, PersonalNoteSummary } from '@/types';
 import { AssetType, AssetScope } from '@/types';
 
-// Not under test here, and it needs a QueryClient of its own.
-vi.mock('@/components/assets/AssetUploadModal', () => ({ default: () => null }));
-// Opening a PDF here must not start the real PDF.js (its worker cannot load in jsdom).
-vi.mock('@/components/documents/PdfViewer', () => ({ default: () => null }));
-
-const auth = vi.hoisted(() => ({ platformRole: 'USER' }));
-vi.mock('@/contexts/AuthContext', () => ({
-  useAuth: () => ({ user: { id: 'dm', platformRole: auth.platformRole, globalAssetManager: false } }),
+// Not under test here: the upload form, the reader, and the Notes editor the lore opens in.
+vi.mock('@/components/assets/AssetUploadModal', () => ({ default: ({ isOpen }: { isOpen: boolean }) => (isOpen ? <div>Upload form</div> : null) }));
+vi.mock('@/components/documents/DocumentReader', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../DocumentReader')>()),
+  default: ({ isOpen, name }: { isOpen: boolean; name: string }) => (isOpen ? <div>Reading {name}</div> : null),
 }));
+vi.mock('@/components/campaign/PersonalNotes', () => ({
+  default: ({ only }: { only?: { noteId: string; edit?: boolean; onClose: () => void } }) => (
+    <div>
+      Note editor {only?.noteId} {only?.edit ? 'editing' : 'reading'}
+      <button type="button" onClick={only?.onClose}>Back to documents</button>
+    </div>
+  ),
+}));
+
+vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'dm', platformRole: 'USER', globalAssetManager: false } }) }));
 
 vi.mock('@/services/api', () => {
   const client = {
     listCampaignDocuments: vi.fn(),
+    listNotes: vi.fn(),
     listAssets: vi.fn(),
     linkCampaignDocument: vi.fn(),
     unlinkCampaignDocument: vi.fn(),
+    updateCampaignDocument: vi.fn(),
+    updateNote: vi.fn(),
+    createNote: vi.fn(),
+    deleteNote: vi.fn(),
     deleteAsset: vi.fn(),
     getDocumentUrl: (id: string) => `/api/assets/documents/${id}`,
   };
@@ -39,408 +51,280 @@ vi.mock('@/services/api', () => {
 
 import api from '@/services/api';
 
-const listCampaignDocuments = api.listCampaignDocuments as ReturnType<typeof vi.fn>;
-const listAssets = api.listAssets as ReturnType<typeof vi.fn>;
-const linkCampaignDocument = api.linkCampaignDocument as ReturnType<typeof vi.fn>;
-const unlinkCampaignDocument = api.unlinkCampaignDocument as ReturnType<typeof vi.fn>;
-const deleteAsset = api.deleteAsset as ReturnType<typeof vi.fn>;
+const m = (fn: unknown) => fn as ReturnType<typeof vi.fn>;
 
-/** Stored under its uploaded name's extension, as an ordinary upload is, unless `filename` says otherwise. */
-const shared = (id: string, name: string, originalName: string, filename = `${id}${originalName.slice(originalName.lastIndexOf('.'))}`): CampaignDocument => ({
-  id,
-  name,
-  description: null,
-  filename,
-  originalName,
-  mimeType: 'application/pdf',
-  fileSize: 1024,
-  createdAt: '2026-01-01T00:00:00.000Z',
-  uploadedBy: { id: 'dm', displayName: 'The GM' },
-  linkedAt: '2026-01-02T00:00:00.000Z',
-  linkedBy: { id: 'dm', displayName: 'The GM' },
-  shared: true,
-  canEdit: true,
+const doc = (id: string, name: string, extra: Partial<CampaignDocument> = {}): CampaignDocument => ({
+  id, name, description: null, filename: `${id}.pdf`, originalName: `${name}.pdf`, mimeType: 'application/pdf', fileSize: 2048,
+  createdAt: '2026-01-01T00:00:00.000Z', uploadedBy: { id: 'dm', displayName: 'The GM' }, linkedAt: '2026-01-02T00:00:00.000Z',
+  linkedBy: { id: 'dm', displayName: 'The GM' }, shared: true, folder: 'Handouts', hidden: false, canEdit: true, ...extra,
 });
 
-/** Uploaded into the campaign itself; "shared by" is its uploader. */
-const own = (id: string, name: string, originalName: string): CampaignDocument => ({
-  ...shared(id, name, originalName),
-  shared: false,
+const note = (id: string, title: string, extra: Partial<PersonalNoteSummary> = {}): PersonalNoteSummary => ({
+  id, title, kind: 'lore', folder: null, sortIndex: null, shared: true, createdAt: '2026-12-01T00:00:00.000Z', updatedAt: '2026-12-12T10:00:00.000Z', ...extra,
 });
 
-const mine = (id: string, name: string, originalName: string): Asset =>
-  ({
-    id,
-    name,
-    originalName,
-    type: AssetType.DOCUMENT,
-    scope: AssetScope.USER,
-    uploadedById: 'dm',
-    mimeType: 'application/pdf',
-    fileSize: 1024,
-    filename: `${id}${originalName.slice(originalName.lastIndexOf('.'))}`,
-    description: null,
-    tags: [],
-    createdAt: '2026-01-01T00:00:00.000Z',
-  }) as unknown as Asset;
+const asset = (id: string, name: string, extra: Partial<Asset> = {}): Asset => ({
+  id, name, originalName: `${name}.pdf`, type: AssetType.DOCUMENT, scope: AssetScope.USER, uploadedById: 'dm', mimeType: 'application/pdf',
+  fileSize: 1024, filename: `${id}.pdf`, description: null, tags: [], createdAt: '2026-01-01T00:00:00.000Z', ...extra,
+} as unknown as Asset);
+
+const renderPanel = (isGM: boolean) => render(<CampaignDocumentsPanel isOpen onClose={vi.fn()} campaignId="c1" isGM={isGM} />);
+const rowOf = (name: string) => screen.getByRole('button', { name: `Open ${name}` }).closest('li') as HTMLElement;
 
 beforeEach(() => {
   vi.clearAllMocks();
-  deleteAsset.mockReset();
-  listCampaignDocuments.mockResolvedValue({ documents: [shared('d1', 'Core Rules', 'rules.pdf')] });
-  listAssets.mockResolvedValue({
-    assets: [mine('d1', 'Core Rules', 'rules.pdf'), mine('d2', 'House Rules', 'house.md')],
-    pagination: { page: 1, limit: 100, total: 2 },
+  window.localStorage.clear();
+  m(api.listCampaignDocuments).mockResolvedValue({ documents: [doc('d1', 'Town map'), doc('d2', 'Rules handbook', { folder: 'Rules', hidden: true }), doc('d3', 'Guild draft', { folder: 'Handouts/Drafts' })] });
+  m(api.listNotes).mockResolvedValue({
+    notes: [
+      note('l1', 'History of the harbour', { folder: 'The Harbour Town' }),
+      note('l2', 'What the master hides', { shared: false }),
+      { ...note('n1', 'My private note'), kind: 'note' },
+    ],
+    folders: ['The Harbour Town'],
   });
+  m(api.listAssets).mockResolvedValue({ assets: [], pagination: { page: 1, limit: 100, total: 0, totalPages: 1 } });
 });
 
-describe('CampaignDocumentsPanel', () => {
-  describe('as a player', () => {
-    it('lists what is shared', async () => {
-      render(<CampaignDocumentsPanel isOpen onClose={vi.fn()} campaignId="c1" isGM={false} />);
-      expect(await screen.findByText('Core Rules')).toBeInTheDocument();
-      expect(screen.getByText(/shared by The GM/)).toBeInTheDocument();
-    });
-
-    // The server serves a document by its stored name, which the upload sets
-    // from what the bytes are; the name it was uploaded under can say otherwise.
-    it('labels a document as what it is stored as', async () => {
-      listCampaignDocuments.mockResolvedValue({ documents: [shared('d9', 'Handout', 'handout.txt', 'd9.pdf')] });
-      render(<CampaignDocumentsPanel isOpen onClose={vi.fn()} campaignId="c1" isGM={false} />);
-      expect(await screen.findByText(/^PDF · shared by The GM/)).toBeInTheDocument();
-    });
-
-    it('offers no way to share or unshare', async () => {
-      render(<CampaignDocumentsPanel isOpen onClose={vi.fn()} campaignId="c1" isGM={false} />);
-      await screen.findByText('Core Rules');
-      expect(screen.queryByText(/share a document/i)).not.toBeInTheDocument();
-      expect(screen.queryByLabelText(/stop sharing/i)).not.toBeInTheDocument();
-      // And does not even ask for the GM's private list.
-      expect(listAssets).not.toHaveBeenCalled();
-    });
-
-    // A deleted account's uploads stay, with no uploader.
-    it('lists a document whose uploader has deleted their account', async () => {
-      listCampaignDocuments.mockResolvedValue({ documents: [{ ...shared('d2', 'Old Handout', 'old.pdf'), uploadedBy: null }] });
-      render(<CampaignDocumentsPanel isOpen onClose={vi.fn()} campaignId="c1" isGM={false} />);
-      fireEvent.click(await screen.findByText('Old Handout'));
-      expect(await screen.findAllByText('Old Handout')).not.toHaveLength(0);
-    });
-
-    // An uploaded document names its uploader as the one who shared it, and
-    // a deleted account leaves none; the whole list used to fail on it.
-    it('lists a campaign document whose uploader has deleted their account', async () => {
-      listCampaignDocuments.mockResolvedValue({
-        documents: [{ ...own('d5', 'Orphaned Notes', 'notes.md'), uploadedBy: null, linkedBy: null }],
-      });
-      render(<CampaignDocumentsPanel isOpen onClose={vi.fn()} campaignId="c1" isGM={false} />);
-      expect(await screen.findByText('Orphaned Notes')).toBeInTheDocument();
-      expect(screen.getByText(/shared by a deleted account/)).toBeInTheDocument();
-    });
-
-    it('offers no way to delete a document', async () => {
-      listCampaignDocuments.mockResolvedValue({ documents: [own('d5', 'Campaign Notes', 'notes.md')] });
-      render(<CampaignDocumentsPanel isOpen onClose={vi.fn()} campaignId="c1" isGM={false} />);
-      await screen.findByText('Campaign Notes');
-      expect(screen.queryByLabelText(/^delete /i)).not.toBeInTheDocument();
-    });
-
-    it('offers a way to open each document in a new tab', async () => {
-      render(<CampaignDocumentsPanel isOpen onClose={vi.fn()} campaignId="c1" isGM={false} />);
-      await screen.findByText('Core Rules');
-      const link = screen.getByLabelText('Open Core Rules in a new tab');
-      expect(link).toHaveAttribute('href', '/api/assets/documents/d1');
-      expect(link).toHaveAttribute('target', '_blank');
-      expect(link).toHaveAttribute('rel', expect.stringContaining('noopener'));
-    });
-  });
-
-  describe('as the GM', () => {
-    // The share list fetched the newest 100 documents and no more.
-    it('offers a document from a later page of the library', async () => {
-      listAssets.mockImplementation(async (params: { page?: number }) => (params.page === 2
-        ? { assets: [mine('d7', 'Old Handout', 'old.md')], pagination: { page: 2, limit: 100, total: 101, totalPages: 2 } }
-        : { assets: [mine('d1', 'Core Rules', 'rules.pdf')], pagination: { page: 1, limit: 100, total: 101, totalPages: 2 } }));
-      render(<CampaignDocumentsPanel isOpen onClose={vi.fn()} campaignId="c1" isGM />);
-      await screen.findByText('Core Rules');
-      fireEvent.click(screen.getByRole('button', { name: /share existing/i }));
-      expect(await screen.findByText('Old Handout')).toBeInTheDocument();
-    });
-
-    it('offers only documents not already shared', async () => {
-      render(<CampaignDocumentsPanel isOpen onClose={vi.fn()} campaignId="c1" isGM />);
-      await screen.findByText('Core Rules');
-      fireEvent.click(screen.getByRole('button', { name: /share existing/i }));
-
-      // d1 is shared already; only d2 should be offered.
-      expect(screen.getByText('House Rules')).toBeInTheDocument();
-      const shareButtons = screen.getAllByRole('button', { name: /^share$/i });
-      expect(shareButtons).toHaveLength(1);
-    });
-
-    it('offers only what the GM may share: their own documents and global ones', async () => {
-      // The asset list also returns documents from other campaigns the GM is a
-      // member of, and documents other people uploaded. The server refuses to
-      // pass those on, so the picker must not offer them.
-      const theirs = { ...mine('d3', 'Someone Else\'s Handout', 'handout.md'), uploadedById: 'other', scope: AssetScope.CAMPAIGN } as Asset;
-      const global = { ...mine('d4', 'System Reference', 'srd.pdf'), uploadedById: 'admin', scope: AssetScope.GLOBAL } as Asset;
-      listAssets.mockResolvedValue({
-        assets: [mine('d2', 'House Rules', 'house.md'), theirs, global],
-        pagination: { page: 1, limit: 100, total: 3 },
-      });
-      render(<CampaignDocumentsPanel isOpen onClose={vi.fn()} campaignId="c1" isGM />);
-      await screen.findByText('Core Rules');
-      fireEvent.click(screen.getByRole('button', { name: /share existing/i }));
-
-      expect(screen.getByText('House Rules')).toBeInTheDocument();
-      expect(screen.getByText('System Reference')).toBeInTheDocument();
-      expect(screen.queryByText("Someone Else's Handout")).toBeNull();
-    });
-
-    it('offers a GM who is a server admin no one else\'s private document either', async () => {
-      // An admin can read every file, and the server still refuses to let an
-      // admin share someone else's private document into their table.
-      auth.platformRole = 'ADMIN';
-      try {
-        const theirs = { ...mine('d3', 'Someone Else\'s Notes', 'notes.md'), uploadedById: 'other', scope: AssetScope.USER } as Asset;
-        listAssets.mockResolvedValue({
-          assets: [mine('d2', 'House Rules', 'house.md'), theirs],
-          pagination: { page: 1, limit: 100, total: 2 },
-        });
-        render(<CampaignDocumentsPanel isOpen onClose={vi.fn()} campaignId="c1" isGM />);
-        await screen.findByText('Core Rules');
-        fireEvent.click(screen.getByRole('button', { name: /share existing/i }));
-
-        expect(screen.getByText('House Rules')).toBeInTheDocument();
-        expect(screen.queryByText("Someone Else's Notes")).toBeNull();
-      } finally {
-        auth.platformRole = 'USER';
-      }
-    });
-
-    it('shares and refreshes the list', async () => {
-      linkCampaignDocument.mockResolvedValue({ link: { id: 'l1' } });
-      listCampaignDocuments
-        .mockResolvedValueOnce({ documents: [shared('d1', 'Core Rules', 'rules.pdf')] })
-        .mockResolvedValueOnce({
-          documents: [shared('d1', 'Core Rules', 'rules.pdf'), shared('d2', 'House Rules', 'house.md')],
-        });
-
-      render(<CampaignDocumentsPanel isOpen onClose={vi.fn()} campaignId="c1" isGM />);
-      await screen.findByText('Core Rules');
-      fireEvent.click(screen.getByRole('button', { name: /share existing/i }));
-      fireEvent.click(screen.getByRole('button', { name: /^share$/i }));
-
-      await waitFor(() => expect(linkCampaignDocument).toHaveBeenCalledWith('c1', 'd2'));
-      await waitFor(() => expect(listCampaignDocuments).toHaveBeenCalledTimes(2));
-    });
-
-    it('asks before unsharing, then unshares', async () => {
-      unlinkCampaignDocument.mockResolvedValue({ message: 'ok' });
-      render(<CampaignDocumentsPanel isOpen onClose={vi.fn()} campaignId="c1" isGM />);
-      await screen.findByText('Core Rules');
-
-      fireEvent.click(screen.getByLabelText('Stop sharing Core Rules'));
-      expect(unlinkCampaignDocument).not.toHaveBeenCalled();
-      expect(await screen.findByText(/players will no longer be able to read it/i)).toBeInTheDocument();
-
-      fireEvent.click(screen.getByRole('button', { name: /^stop sharing$/i }));
-      await waitFor(() => expect(unlinkCampaignDocument).toHaveBeenCalledWith('c1', 'd1'));
-      await waitFor(() => expect(screen.queryByText('Core Rules')).not.toBeInTheDocument());
-    });
-
-    // The server lets the GM delete the campaign's own assets; this is the one
-    // place the app offers it, and the only way to remove a document whose
-    // uploader has gone.
-    it('asks before deleting one of the campaign\'s own documents, then deletes it', async () => {
-      deleteAsset.mockResolvedValue({ message: 'ok' });
-      listCampaignDocuments.mockResolvedValue({
-        documents: [
-          shared('d1', 'Core Rules', 'rules.pdf'),
-          { ...own('d5', 'Orphaned Notes', 'notes.md'), uploadedBy: null, linkedBy: null },
-        ],
-      });
-      render(<CampaignDocumentsPanel isOpen onClose={vi.fn()} campaignId="c1" isGM />);
-      await screen.findByText('Orphaned Notes');
-      // A shared document is someone's own file: it is unshared, never deleted here.
-      expect(screen.queryByLabelText('Delete Core Rules')).not.toBeInTheDocument();
-
-      fireEvent.click(screen.getByLabelText('Delete Orphaned Notes'));
-      expect(deleteAsset).not.toHaveBeenCalled();
-      expect(await screen.findByText(/deleted for everyone/i)).toBeInTheDocument();
-
-      fireEvent.click(screen.getByRole('button', { name: /^delete$/i }));
-      await waitFor(() => expect(deleteAsset).toHaveBeenCalledWith('d5'));
-      await waitFor(() => expect(screen.queryByText('Orphaned Notes')).not.toBeInTheDocument());
-      expect(screen.getByText('Core Rules')).toBeInTheDocument();
-    });
-
-    it('shows where a document in use is used before deleting it anyway', async () => {
-      // Refused until the request says to force it.
-      deleteAsset.mockImplementation(async (_id: string, options?: { force?: boolean }) => {
-        if (options?.force) return { message: 'ok' };
-        throw {
-          response: {
-            status: 409,
-            data: {
-              code: 'ASSET_IN_USE',
-              message: 'This asset is still in use.',
-              usage: [{ kind: 'map', name: 'Library', campaignId: 'c1', campaignName: 'The Hollow Crown', count: 1 }],
-              omitted: 0,
-            },
-          },
-        };
-      });
-      listCampaignDocuments.mockResolvedValue({
-        documents: [{ ...own('d5', 'Orphaned Notes', 'notes.md'), uploadedBy: null, linkedBy: null }],
-      });
-      render(<CampaignDocumentsPanel isOpen onClose={vi.fn()} campaignId="c1" isGM />);
-      await screen.findByText('Orphaned Notes');
-
-      fireEvent.click(screen.getByLabelText('Delete Orphaned Notes'));
-      fireEvent.click(await screen.findByRole('button', { name: /^delete$/i }));
-
-      expect(await screen.findByText(/Map "Library" \(The Hollow Crown\)/)).toBeInTheDocument();
-      expect(deleteAsset).toHaveBeenCalledTimes(1);
-      expect(screen.getByText('Orphaned Notes', { selector: 'button' })).toBeInTheDocument();
-
-      fireEvent.click(screen.getByRole('button', { name: 'Delete anyway' }));
-      await waitFor(() => expect(deleteAsset).toHaveBeenLastCalledWith('d5', { force: true }));
-      await waitFor(() => expect(screen.queryByText('Orphaned Notes', { selector: 'button' })).not.toBeInTheDocument());
-    });
-
-    it('shows the reason when a document cannot be deleted', async () => {
-      deleteAsset.mockRejectedValue({ response: { status: 403, data: { message: 'Not yours to delete' } } });
-      listCampaignDocuments.mockResolvedValue({
-        documents: [{ ...own('d5', 'Orphaned Notes', 'notes.md'), uploadedBy: null, linkedBy: null }],
-      });
-      render(<CampaignDocumentsPanel isOpen onClose={vi.fn()} campaignId="c1" isGM />);
-      await screen.findByText('Orphaned Notes');
-
-      fireEvent.click(screen.getByLabelText('Delete Orphaned Notes'));
-      fireEvent.click(await screen.findByRole('button', { name: /^delete$/i }));
-
-      expect(await screen.findByRole('alert')).toHaveTextContent('Not yours to delete');
-    });
-
-    it('says so when there is nothing left to share', async () => {
-      listAssets.mockResolvedValue({
-        assets: [mine('d1', 'Core Rules', 'rules.pdf')],
-        pagination: { page: 1, limit: 100, total: 1 },
-      });
-      render(<CampaignDocumentsPanel isOpen onClose={vi.fn()} campaignId="c1" isGM />);
-      await screen.findByText('Core Rules');
-      fireEvent.click(screen.getByRole('button', { name: /share existing/i }));
-      expect(screen.getByText(/everything you can share is already shared/i)).toBeInTheDocument();
-    });
-
-    it('points at the Documents page when the GM has nothing at all', async () => {
-      listCampaignDocuments.mockResolvedValue({ documents: [] });
-      listAssets.mockResolvedValue({ assets: [], pagination: { page: 1, limit: 100, total: 0 } });
-      render(<CampaignDocumentsPanel isOpen onClose={vi.fn()} campaignId="c1" isGM />);
-      await screen.findByText(/nothing shared yet/i);
-      fireEvent.click(screen.getByRole('button', { name: /share existing/i }));
-      expect(screen.getByText(/upload one from documents on your dashboard/i)).toBeInTheDocument();
-    });
-  });
-
-  it('searches by name, with New document and Import document beside the field for the GM', async () => {
-    render(<CampaignDocumentsPanel isOpen onClose={vi.fn()} campaignId="c1" isGM />);
-    await screen.findByText('Core Rules');
-    const field = screen.getByRole('searchbox', { name: 'Search documents' });
-    const row = field.closest('.flex')!;
-    expect([...row.querySelectorAll('button')].map((b) => b.getAttribute('aria-label'))).toEqual(['New document', 'Import document']);
-    fireEvent.change(field, { target: { value: 'zzz' } });
-    expect(screen.queryByText('Core Rules')).not.toBeInTheDocument();
-    expect(screen.getByText('No documents match.')).toBeInTheDocument();
-  });
-
-  it('offers New document and Import document to the GM and not to a player', async () => {
-    const { unmount } = render(<CampaignDocumentsPanel isOpen onClose={vi.fn()} campaignId="c1" isGM />);
-    await screen.findByText('Core Rules');
-    expect(screen.getByRole('button', { name: 'New document' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Import document' })).toBeInTheDocument();
-    unmount();
-
-    render(<CampaignDocumentsPanel isOpen onClose={vi.fn()} campaignId="c1" isGM={false} />);
-    await screen.findByText('Core Rules');
-    expect(screen.queryByRole('button', { name: 'New document' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Import document' })).not.toBeInTheDocument();
-  });
-
-  it('does not offer to unshare the campaign\'s own document, which has no link', async () => {
-    listCampaignDocuments.mockResolvedValue({
-      documents: [{ ...shared('own', 'Table Notes', 'notes.txt'), shared: false }],
-    });
-    render(<CampaignDocumentsPanel isOpen onClose={vi.fn()} campaignId="c1" isGM />);
-    await screen.findByText('Table Notes');
-    expect(screen.queryByLabelText('Stop sharing Table Notes')).not.toBeInTheDocument();
-  });
-
-  it('surfaces the server\'s reason when sharing is refused', async () => {
-    linkCampaignDocument.mockRejectedValue({
-      isAxiosError: true,
-      response: { data: { error: 'Not Found', message: 'Document not found' } },
-    });
-    render(<CampaignDocumentsPanel isOpen onClose={vi.fn()} campaignId="c1" isGM />);
-    await screen.findByText('Core Rules');
-    fireEvent.click(screen.getByRole('button', { name: /share existing/i }));
-    fireEvent.click(screen.getByRole('button', { name: /^share$/i }));
-    expect(await screen.findByRole('alert')).toHaveTextContent(/document not found/i);
-  });
-});
-
-// Editing a document follows the rule for deleting it, which turns on facts
-// the page does not have (whether its uploader still manages global assets,
-// or is still in the campaign it was uploaded to), so the list says, for each
-// document, whether the server will take an edit from this user, and Edit is
-// offered on that alone. Each document below carries what the server says.
-describe('who is offered Edit', () => {
+describe('as a player', () => {
   beforeEach(() => {
-    vi.stubGlobal('fetch', vi.fn(async () => new Response('# Notes', { status: 200 })));
-  });
-  afterEach(() => {
-    vi.unstubAllGlobals();
-  });
-
-  const byCoHost = { id: 'cohost', displayName: 'Co-host' };
-
-  it('offers the GM Edit on the campaign\'s own document, whoever wrote it', async () => {
-    listCampaignDocuments.mockResolvedValue({ documents: [{ ...own('d6', 'Co-host Rules', 'rules.md'), uploadedBy: byCoHost }] });
-    render(<CampaignDocumentsPanel isOpen onClose={vi.fn()} campaignId="c1" isGM />);
-    fireEvent.click(await screen.findByText('Co-host Rules'));
-    expect(await screen.findByRole('button', { name: /^edit$/i })).toBeInTheDocument();
+    // What the server sends a player: nothing hidden, the GM's shared lore marked fromGm, their own notes among it.
+    m(api.listCampaignDocuments).mockResolvedValue({ documents: [doc('d1', 'Town map'), doc('d3', 'Guild draft', { folder: 'Handouts/Drafts' })] });
+    m(api.listNotes).mockResolvedValue({
+      notes: [note('g1', 'History of the harbour', { fromGm: true, folder: 'The Harbour Town' }), { ...note('n1', 'My private note'), kind: 'note' }, note('mine', 'My own lore', { shared: false })],
+      folders: [],
+    });
   });
 
-  it('does not offer the GM Edit on a document someone else shared in', async () => {
-    listCampaignDocuments.mockResolvedValue({ documents: [{ ...shared('d7', 'Linked Lore', 'lore.md'), uploadedBy: byCoHost, canEdit: false }] });
-    render(<CampaignDocumentsPanel isOpen onClose={vi.fn()} campaignId="c1" isGM />);
-    fireEvent.click(await screen.findByText('Linked Lore'));
-    await waitFor(() => expect(screen.getAllByText('Linked Lore').length).toBeGreaterThan(1));
-    expect(screen.queryByRole('button', { name: /^edit$/i })).not.toBeInTheDocument();
+  it('lists what is shared in the folders, without their own notes or lore, and without a count of anything else', async () => {
+    renderPanel(false);
+    expect(await screen.findByText('Town map')).toBeInTheDocument();
+    expect(screen.getByText('History of the harbour')).toBeInTheDocument();
+    expect(screen.queryByText('My private note')).toBeNull();
+    expect(screen.queryByText('My own lore')).toBeNull();
+    // Only folders with something in them: no empty Rules, no Hidden.
+    expect(screen.getByRole('button', { name: 'Lore, 1 item' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Handouts, 2 items' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Rules/ })).toBeNull();
+    expect(screen.queryByText(/hidden/i)).toBeNull();
   });
 
-  it('does not offer a player Edit on the campaign\'s own document', async () => {
-    listCampaignDocuments.mockResolvedValue({ documents: [{ ...own('d8', 'Table Rules', 'table.md'), uploadedBy: byCoHost, canEdit: false }] });
-    render(<CampaignDocumentsPanel isOpen onClose={vi.fn()} campaignId="c1" isGM={false} />);
-    fireEvent.click(await screen.findByText('Table Rules'));
-    await waitFor(() => expect(screen.getAllByText('Table Rules').length).toBeGreaterThan(1));
-    expect(screen.queryByRole('button', { name: /^edit$/i })).not.toBeInTheDocument();
+  it("is read-only: no pill, no menu, no plus, and does not ask for the GM's library", async () => {
+    renderPanel(false);
+    await screen.findByText('Town map');
+    expect(screen.queryByRole('button', { name: /: (Shared|Hidden)/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^More for/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Add' })).toBeNull();
+    expect(m(api.listAssets)).not.toHaveBeenCalled();
+    expect(screen.getByText('Note · from the GM')).toBeInTheDocument();
+    expect(screen.getAllByText('PDF · 2.0 KB')).toHaveLength(2);
   });
 
-  // The server answers 404 to such a save.
-  it('does not offer Edit on a global document to its uploader once they may no longer edit it', async () => {
-    listCampaignDocuments.mockResolvedValue({ documents: [{ ...shared('d9', 'Global Rules', 'global.md'), canEdit: false }] });
-    render(<CampaignDocumentsPanel isOpen onClose={vi.fn()} campaignId="c1" isGM />);
-    fireEvent.click(await screen.findByText('Global Rules'));
-    await waitFor(() => expect(screen.getAllByText('Global Rules').length).toBeGreaterThan(1));
-    expect(screen.queryByRole('button', { name: /^edit$/i })).not.toBeInTheDocument();
+  it('opens a document in the reader and a lore note read-only in the notes reader', async () => {
+    renderPanel(false);
+    fireEvent.click(await screen.findByRole('button', { name: 'Open Town map' }));
+    expect(screen.getByText('Reading Town map')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Open History of the harbour' }));
+    expect(screen.getByText('Note editor g1 reading')).toBeInTheDocument();
   });
 
-  it('offers Edit on a document someone else shared in when the server says this user may edit it', async () => {
-    listCampaignDocuments.mockResolvedValue({ documents: [{ ...shared('d10', 'Admin Copy', 'admin.md'), uploadedBy: byCoHost, canEdit: true }] });
-    render(<CampaignDocumentsPanel isOpen onClose={vi.fn()} campaignId="c1" isGM={false} />);
-    fireEvent.click(await screen.findByText('Admin Copy'));
-    expect(await screen.findByRole('button', { name: /^edit$/i })).toBeInTheDocument();
+  it('says so when nothing is shared yet', async () => {
+    m(api.listCampaignDocuments).mockResolvedValue({ documents: [] });
+    m(api.listNotes).mockResolvedValue({ notes: [], folders: [] });
+    renderPanel(false);
+    expect(await screen.findByText('The GM has not shared anything yet.')).toBeInTheDocument();
+  });
+
+  it('searches across the folders and names the folder of a hit', async () => {
+    renderPanel(false);
+    await screen.findByText('Town map');
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search documents' }), { target: { value: 'draft' } });
+    expect(within(screen.getByRole('list', { name: 'Search results' })).getByText(/Handouts\/Drafts/)).toBeInTheDocument();
+    expect(screen.queryByText('Town map')).toBeNull();
+  });
+});
+
+describe('as the GM', () => {
+  it('shows everything, with the three top-level folders, and files existing lore under Lore', async () => {
+    renderPanel(true);
+    expect(await screen.findByText('History of the harbour')).toBeInTheDocument();
+    for (const name of ['Lore', 'Handouts', 'Rules']) expect(screen.getByRole('button', { name: new RegExp(`^${name}, `) })).toBeInTheDocument();
+    // The old folder "The Harbour Town" is kept and shows inside Lore.
+    expect(screen.getByRole('button', { name: 'The Harbour Town, 1 item' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Lore, 2 items' })).toBeInTheDocument();
+    expect(screen.getByText('What the master hides')).toBeInTheDocument();
+    expect(screen.getByText('Rules handbook')).toBeInTheDocument();
+    expect(screen.queryByText('My private note')).toBeNull();
+  });
+
+  it('gives each row a Shared or Hidden pill', async () => {
+    renderPanel(true);
+    await screen.findByText('Town map');
+    expect(within(rowOf('Town map')).getByRole('button', { name: /^Town map: Shared/ })).toHaveTextContent('Shared');
+    expect(within(rowOf('Rules handbook')).getByRole('button', { name: /^Rules handbook: Hidden/ })).toHaveTextContent('Hidden');
+    expect(within(rowOf('What the master hides')).getByRole('button', { name: /: Hidden/ })).toBeInTheDocument();
+    expect(within(rowOf('History of the harbour')).getByRole('button', { name: /: Shared/ })).toBeInTheDocument();
+  });
+
+  it('toggles a document with hidden, and a lore note with shared', async () => {
+    m(api.updateCampaignDocument).mockResolvedValue({ link: { id: 'x', folder: 'Rules', hidden: false } });
+    m(api.updateNote).mockResolvedValue({ note: {} });
+    renderPanel(true);
+    await screen.findByText('Town map');
+    fireEvent.click(within(rowOf('Rules handbook')).getByRole('button', { name: /^Rules handbook: Hidden/ }));
+    await waitFor(() => expect(api.updateCampaignDocument).toHaveBeenCalledWith('c1', 'd2', { hidden: false }));
+    await waitFor(() => expect(within(rowOf('Rules handbook')).getByRole('button', { name: /: Shared/ })).toBeInTheDocument());
+
+    fireEvent.click(within(rowOf('Town map')).getByRole('button', { name: /^Town map: Shared/ }));
+    await waitFor(() => expect(api.updateCampaignDocument).toHaveBeenCalledWith('c1', 'd1', { hidden: true }));
+
+    fireEvent.click(within(rowOf('What the master hides')).getByRole('button', { name: /: Hidden/ }));
+    await waitFor(() => expect(api.updateNote).toHaveBeenCalledWith('c1', 'l2', { shared: true }));
+    fireEvent.click(within(rowOf('History of the harbour')).getByRole('button', { name: /: Shared/ }));
+    await waitFor(() => expect(api.updateNote).toHaveBeenCalledWith('c1', 'l1', { shared: false }));
+  });
+
+  it('keeps the pill as it was and says so when the server refuses', async () => {
+    m(api.updateCampaignDocument).mockRejectedValue({ response: { data: { message: 'Nope' } } });
+    renderPanel(true);
+    await screen.findByText('Town map');
+    fireEvent.click(within(rowOf('Town map')).getByRole('button', { name: /^Town map: Shared/ }));
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(within(rowOf('Town map')).getByRole('button', { name: /: Shared/ })).toBeInTheDocument();
+  });
+
+  const menu = (name: string) => {
+    fireEvent.click(screen.getByRole('button', { name: `More for ${name}` }));
+    return screen.getByRole('menu', { name: `More for ${name}` });
+  };
+
+  it('offers Edit for lore notes only, with Open, Move to folder and Remove or Delete', async () => {
+    renderPanel(true);
+    await screen.findByText('Town map');
+    expect(within(menu('History of the harbour')).getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Open', 'Edit', 'Move to folder…', 'Delete']);
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(within(menu('Town map')).getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Open', 'Move to folder…', 'Remove from campaign']);
+  });
+
+  it('opens a lore note in the editor from Edit, and reads it from Open', async () => {
+    renderPanel(true);
+    await screen.findByText('Town map');
+    fireEvent.click(within(menu('What the master hides')).getByRole('menuitem', { name: 'Edit' }));
+    expect(screen.getByText('Note editor l2 editing')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Back to documents' }));
+    expect(await screen.findByText('Town map')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Open What the master hides' }));
+    expect(screen.getByText('Note editor l2 reading')).toBeInTheDocument();
+  });
+
+  it('moves a document to a folder, and a lore note back to its stored folder', async () => {
+    m(api.updateCampaignDocument).mockResolvedValue({ link: {} });
+    m(api.updateNote).mockResolvedValue({ note: {} });
+    renderPanel(true);
+    await screen.findByText('Town map');
+
+    fireEvent.click(within(menu('Town map')).getByRole('menuitem', { name: 'Move to folder…' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Rules' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Move' }));
+    await waitFor(() => expect(api.updateCampaignDocument).toHaveBeenCalledWith('c1', 'd1', { folder: 'Rules' }));
+
+    fireEvent.click(within(menu('History of the harbour')).getByRole('menuitem', { name: 'Move to folder…' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Lore' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Move' }));
+    // Lore itself is stored as no folder, as before.
+    await waitFor(() => expect(api.updateNote).toHaveBeenCalledWith('c1', 'l1', { folder: null }));
+  });
+
+  it('puts a new folder typed for a document under Handouts', async () => {
+    m(api.updateCampaignDocument).mockResolvedValue({ link: {} });
+    renderPanel(true);
+    await screen.findByText('Town map');
+    fireEvent.click(within(menu('Town map')).getByRole('menuitem', { name: 'Move to folder…' }));
+    fireEvent.change(screen.getByLabelText('Folder'), { target: { value: 'Scenes' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Move' }));
+    await waitFor(() => expect(api.updateCampaignDocument).toHaveBeenCalledWith('c1', 'd1', { folder: 'Handouts/Scenes' }));
+  });
+
+  it('removes a shared document after asking, and deletes a lore note after asking', async () => {
+    m(api.unlinkCampaignDocument).mockResolvedValue({ message: 'ok' });
+    m(api.deleteNote).mockResolvedValue({ message: 'ok' });
+    renderPanel(true);
+    await screen.findByText('Town map');
+    fireEvent.click(within(menu('Town map')).getByRole('menuitem', { name: 'Remove from campaign' }));
+    expect(api.unlinkCampaignDocument).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    await waitFor(() => expect(api.unlinkCampaignDocument).toHaveBeenCalledWith('c1', 'd1'));
+    await waitFor(() => expect(screen.queryByText('Town map')).toBeNull());
+
+    fireEvent.click(within(menu('What the master hides')).getByRole('menuitem', { name: 'Delete' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(api.deleteNote).toHaveBeenCalledWith('c1', 'l2'));
+  });
+
+  it('deletes a document that belongs to the campaign through the asset', async () => {
+    m(api.listCampaignDocuments).mockResolvedValue({ documents: [doc('d5', 'Campaign notes', { shared: false })] });
+    m(api.deleteAsset).mockResolvedValue({ message: 'ok' });
+    renderPanel(true);
+    await screen.findByText('Campaign notes');
+    fireEvent.click(within(menu('Campaign notes')).getByRole('menuitem', { name: 'Delete' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(api.deleteAsset).toHaveBeenCalled());
+  });
+
+  describe('the plus', () => {
+    const plus = () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+      return screen.getByRole('menu', { name: 'Add' });
+    };
+
+    it('offers a new lore note, an upload and Add from library', async () => {
+      renderPanel(true);
+      await screen.findByText('Town map');
+      expect(within(plus()).getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['New lore note', 'Upload document', 'Add from library']);
+    });
+
+    it('starts a lore note in the editor', async () => {
+      m(api.createNote).mockResolvedValue({ note: { ...note('l9', 'Untitled lore', { shared: false }), content: '' } });
+      renderPanel(true);
+      await screen.findByText('Town map');
+      fireEvent.click(within(plus()).getByRole('menuitem', { name: 'New lore note' }));
+      await waitFor(() => expect(api.createNote).toHaveBeenCalledWith('c1', 'Untitled lore', '', null, 'lore'));
+      expect(await screen.findByText('Note editor l9 editing')).toBeInTheDocument();
+    });
+
+    it('opens the upload form', async () => {
+      renderPanel(true);
+      await screen.findByText('Town map');
+      fireEvent.click(within(plus()).getByRole('menuitem', { name: 'Upload document' }));
+      expect(screen.getByText('Upload form')).toBeInTheDocument();
+    });
+
+    it('offers from the library only what is not here yet and what the GM may share, across pages', async () => {
+      m(api.listAssets).mockImplementation(async (params: { page?: number }) => (params.page === 2
+        ? { assets: [asset('d7', 'Later handout')], pagination: { page: 2, limit: 100, total: 101, totalPages: 2 } }
+        : { assets: [asset('d1', 'Town map'), asset('d8', 'Global handbook', { scope: AssetScope.GLOBAL, uploadedById: 'admin' }), asset('d9', "Someone else's", { scope: AssetScope.CAMPAIGN, uploadedById: 'other' })], pagination: { page: 1, limit: 100, total: 101, totalPages: 2 } }));
+      m(api.linkCampaignDocument).mockResolvedValue({ link: { id: 'x' } });
+      renderPanel(true);
+      await screen.findByText('Town map');
+      fireEvent.click(within(plus()).getByRole('menuitem', { name: 'Add from library' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Add from library' });
+      expect(await within(dialog).findByText('Later handout')).toBeInTheDocument();
+      expect(within(dialog).getByText('Global handbook')).toBeInTheDocument();
+      expect(within(dialog).queryByText("Someone else's")).toBeNull();
+      expect(within(dialog).queryByText('Town map')).toBeNull();
+      fireEvent.click(within(within(dialog).getByText('Global handbook').closest('li') as HTMLElement).getByRole('button', { name: 'Add' }));
+      await waitFor(() => expect(api.linkCampaignDocument).toHaveBeenCalledWith('c1', 'd8'));
+    });
+  });
+
+  it('folds a folder and keeps it folded per device', async () => {
+    const { unmount } = renderPanel(true);
+    await screen.findByText('Town map');
+    fireEvent.click(screen.getByRole('button', { name: 'Handouts, 2 items' }));
+    expect(screen.queryByText('Town map')).toBeNull();
+    unmount();
+    renderPanel(true);
+    await screen.findByRole('button', { name: 'Handouts, 2 items' });
+    expect(screen.queryByText('Town map')).toBeNull();
   });
 });

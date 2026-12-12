@@ -36,6 +36,12 @@
  * siblings; "+" makes one in the folder last open or used (the first folder
  * if none yet, no folder only where there are none). The notes in no folder
  * come last, under "No folder", and only when there are any.
+ *
+ * Mistwarden, 2026-12-12: Notes is what you write yourself, so the Lore tab
+ * is gone: the GM's lore is read and edited on the Documents tab, which opens
+ * it here with `only` (the one note, in the editor or read-only, and "back" to
+ * the list it came from). A lore note a player wrote stays theirs and is listed
+ * with their notes, as it is private; the data is not changed.
  */
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
@@ -48,7 +54,6 @@ import { apiErrorMessage } from '@/utils/errors';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import { IconButton, Input, StatusPill, Textarea } from '@/components/ui';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
-import CheckChip from '@/components/ui/CheckChip';
 import { optionalStorage } from '@/utils/optionalStorage';
 import { useOpenNote } from './AiWriteCard';
 import ScenesMenu from './ScenesMenu';
@@ -65,8 +70,8 @@ const MAX_CONTENT = 100_000;
 /** How long to wait after the last keystroke before saving. */
 const SAVE_DEBOUNCE_MS = 1200;
 
-const KINDS: readonly (readonly [NoteKind, string])[] = [['note', 'Notes'], ['lore', 'Lore'], ['session', 'Sessions']];
-const KIND_ICON = { note: NotebookPen, lore: BookOpen, session: ScrollText } as const;
+const KINDS: readonly (readonly [NoteKind, string])[] = [['note', 'Notes'], ['session', 'Sessions']];
+const KIND_ICON = { note: NotebookPen, lore: ScrollText, session: ScrollText } as const;
 const NEW_TITLE: Record<NoteKind, string> = { note: 'Untitled note', lore: 'Untitled lore', session: '' };
 
 /** What a new session note starts with. */
@@ -81,7 +86,7 @@ export const sessionTitle = (existing: number, now = new Date()): string =>
 const kindKey = (campaignId: string) => `mistwarden.notes.kind.${campaignId}`;
 const storedKind = (campaignId: string | undefined): NoteKind => {
   const stored = campaignId ? optionalStorage.getItem(kindKey(campaignId)) : null;
-  return stored === 'lore' || stored === 'session' ? stored : 'note';
+  return stored === 'session' ? stored : 'note';
 };
 
 /** The note folders folded in a campaign's tab, kept per device. */
@@ -125,10 +130,15 @@ function isUnsaved(draft: NoteSnapshot | null, saved: NoteSnapshot | null): bool
   );
 }
 
-export default function PersonalNotes() {
+/** Opens one note and nothing else, as the Documents tab does: `edit` starts in the editor, `onClose` is "back". */
+export interface OnlyNote { noteId: string; edit?: boolean; onClose: () => void }
+
+export default function PersonalNotes({ only }: { only?: OnlyNote } = {}) {
   const { campaign, userRole } = useCampaign();
   const campaignId = campaign?.id;
   const isGm = userRole === 'GM';
+  const inOnly = only !== undefined;
+  const onlyEdit = only?.edit === true;
   const [kind, setKind] = useState<NoteKind>(() => storedKind(campaignId));
   useEffect(() => { setKind(storedKind(campaignId)); }, [campaignId]);
 
@@ -153,7 +163,8 @@ export default function PersonalNotes() {
   const [error, setError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   /** The GM's shared lore is read-only for the players it is shared with. */
-  const readOnly = notes.find((n) => n.id === selectedId)?.fromGm === true;
+  const [openFromGm, setOpenFromGm] = useState(false);
+  const readOnly = openFromGm || notes.find((n) => n.id === selectedId)?.fromGm === true;
 
   /** A note's text at a moment in time — what is in the editor, or what the server has. */
   const [savedSnapshot, setSavedSnapshot] = useState<NoteSnapshot | null>(null);
@@ -289,9 +300,10 @@ export default function PersonalNotes() {
       try {
         const { note } = await api.getNote(campaignId, noteId);
         setSelectedId(note.id);
-        rememberFolder(note.folder ?? null);
+        setOpenFromGm(note.fromGm === true);
+        if (!inOnly) rememberFolder(note.folder ?? null);
         // A note with text reads rendered; an empty one starts in the editor.
-        setEditing(!note.content.trim() && !note.fromGm);
+        setEditing((onlyEdit || !note.content.trim()) && !note.fromGm);
         setTitle(note.title);
         setContent(note.content);
         // What was just loaded is, by definition, what the server has. Setting
@@ -309,8 +321,15 @@ export default function PersonalNotes() {
         setTimeout(() => { loadingBodyRef.current = false; }, 0);
       }
     },
-    [campaignId, flush, rememberFolder]
+    [campaignId, flush, rememberFolder, inOnly, onlyEdit]
   );
+
+  // On the Documents tab one note is opened at once, and nothing else is listed.
+  const onlyId = only?.noteId;
+  useEffect(() => {
+    if (onlyId) void openNote(onlyId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per note asked for; openNote changes with the campaign
+  }, [onlyId]);
 
   // Autosave after a pause in typing. A note is long-form writing; making
   // someone press Save is how work gets lost.
@@ -453,17 +472,6 @@ export default function PersonalNotes() {
     }
   };
 
-  /** The GM's switch: whether the players can read the open lore note. */
-  const share = async (shared: boolean) => {
-    if (!campaignId || !selectedId) return;
-    try {
-      await api.updateNote(campaignId, selectedId, { shared });
-      setNotes((prev) => prev.map((n) => (n.id === selectedId ? { ...n, shared } : n)));
-    } catch (err) {
-      setError(apiErrorMessage(err) ?? 'Could not change who can read that note.');
-    }
-  };
-
   const handleDelete = async () => {
     if (!campaignId || !selectedId) return;
     setConfirmDelete(false);
@@ -501,7 +509,8 @@ export default function PersonalNotes() {
 
   if (!campaignId) return null;
 
-  const inKind = notes.filter((n) => (n.kind ?? 'note') === kind);
+  // The GM's lore is on the Documents tab; a player's own lore note is theirs, so it is listed with their notes.
+  const inKind = notes.filter((n) => !n.fromGm && (kind === 'session' ? n.kind === 'session' : (n.kind ?? 'note') === 'note' || (n.kind === 'lore' && !isGm)));
   const kindFolders = folders.filter((path) => inKind.some((n) => n.folder === path || n.folder?.startsWith(`${path}/`)));
   // Where "+" puts a note: the folder last open or used while it holds a note, else the first one; no folder only where there are none.
   const newNoteFolder = lastFolder !== null && kindFolders.includes(lastFolder) ? lastFolder : (kindFolders.find((f) => !f.includes('/')) ?? null);
@@ -521,7 +530,7 @@ export default function PersonalNotes() {
   ];
 
   /** Back to the list: the draft is written first, as on a tab change. */
-  const closeNote = () => { flush(); deselect(); };
+  const closeNote = () => { flush(); deselect(); only?.onClose(); };
 
   const toggleFolder = (path: string) => {
     const next = new Set(folded);
@@ -661,9 +670,6 @@ export default function PersonalNotes() {
           <div className="flex flex-col items-center px-4 pt-6 text-center">
             <Icon className="w-9 h-9 text-warm-gray/40 mb-2" aria-hidden="true" />
             <p className="text-xs text-warm-gray">
-              {kind === 'lore' && (isGm
-                ? 'The world as you know it. Only you can read it, until you share a note with the players.'
-                : 'The world as you know it. Only you can read your own; the GM may share some with you.')}
               {kind === 'session' && 'One note per session: what happened and what is still open. Only you can read them.'}
               {kind === 'note' && 'Notes only you can read. Write in Markdown — headings, lists, links — and read them laid out.'}
             </p>
@@ -689,7 +695,7 @@ export default function PersonalNotes() {
           className="touch-hit inline-flex min-h-10 pointer-coarse:min-h-11 min-w-0 flex-1 items-center gap-2 rounded-xl px-1 text-left text-sm font-medium text-ink hover:bg-ink/5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
         >
           <ArrowLeft className="size-4 shrink-0 text-stone-gray" aria-hidden="true" />
-          All {kindLabel.toLowerCase()}
+          {only ? 'Back to documents' : `All ${kindLabel.toLowerCase()}`}
         </button>
         {readOnly ? (
           <StatusPill tone="brand" icon={BookOpen}>from the GM</StatusPill>
@@ -701,10 +707,14 @@ export default function PersonalNotes() {
               title={editing ? 'Preview' : 'Edit'}
               onClick={() => setEditing((on) => !on)}
             />
-            <ScenesMenu label={`More for ${title || 'this note'}`} sheetTitle={title || 'Note'} title="More for this note" items={noteMenu} buttonClassName={MORE_BUTTON}>
-              <Ellipsis className="size-4 shrink-0 pointer-coarse:size-[18px]" aria-hidden="true" />
-            </ScenesMenu>
-            <IconButton icon={Trash2} label="Delete note" title="Delete note" tone="danger" onClick={() => setConfirmDelete(true)} />
+            {!only && (
+              <>
+                <ScenesMenu label={`More for ${title || 'this note'}`} sheetTitle={title || 'Note'} title="More for this note" items={noteMenu} buttonClassName={MORE_BUTTON}>
+                  <Ellipsis className="size-4 shrink-0 pointer-coarse:size-[18px]" aria-hidden="true" />
+                </ScenesMenu>
+                <IconButton icon={Trash2} label="Delete note" title="Delete note" tone="danger" onClick={() => setConfirmDelete(true)} />
+              </>
+            )}
           </>
         )}
       </div>
@@ -731,14 +741,6 @@ export default function PersonalNotes() {
           )}
         </div>
       )}
-      {isGm && kind === 'lore' && !readOnly && (
-        <div>
-          <CheckChip checked={openSummary?.shared === true} onChange={(e) => { void share(e.target.checked); }}>
-            Shared with players
-          </CheckChip>
-        </div>
-      )}
-
       {loading ? (
         <div className="flex-1 flex items-center justify-center text-warm-gray">
           <Loader2 className="w-5 h-5 animate-spin" />
@@ -808,8 +810,8 @@ export default function PersonalNotes() {
       )}
 
       <div className="h-full flex flex-col gap-u8">
-        {!selectedId && <ChoiceSegments label="Kind of note" hideLabel value={kind} options={KINDS} onChange={chooseKind} />}
-        {selectedId ? noteView : listView}
+        {!selectedId && !only && <ChoiceSegments label="Kind of note" hideLabel value={kind} options={KINDS} onChange={chooseKind} />}
+        {selectedId || only ? noteView : listView}
       </div>
     </>
   );

@@ -229,8 +229,10 @@ router.patch('/:campaignId/documents/:assetId', campaignGM, async (req: Authenti
  */
 router.delete('/:campaignId/documents/:assetId', campaignGM, async (req: AuthenticatedRequest, res: Response) => {
   try {
+    const { campaignId, assetId } = req.params;
+    // Not a campaign's own document, which has a link row only to hold its folder and flag: that goes with the asset.
     const { count } = await prisma.campaignDocument.deleteMany({
-      where: { campaignId: req.params.campaignId, assetId: req.params.assetId },
+      where: { campaignId, assetId, asset: { NOT: { scope: 'CAMPAIGN', campaignId } } },
     });
 
     if (count === 0) {
