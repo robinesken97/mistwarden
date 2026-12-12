@@ -4,6 +4,8 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (Party overview)
+- The GM's **Party overview** follows `docs/mockups/gm-overview.html`. Inspiration and Approve level are pills (TogglePill's look: 44 px and 16 px text on a touch screen), their text centred on its cap height and their icons drawn at one height. With the campaign's **Inspiration as points** the card shows the count between − and +, saved through the same character update as before. The whole name row (44 px) opens the sheet. The yes/no pill beside the name is gone, since the Inspiration pill shows the same. "4 PCs" and "Approval on" sit on a line of their own under the title at every width, so a phone shows them too (Modal's new `titleBelow`). Values are one size with lining figures ("36/44"), labels on one top line. Spell slots are the sheet's slot strip, read-only, in the character's colour. Every card has the same rows, with "None" and "No spell slots" where there is nothing, so cards side by side line up. No route or stored data changed.
 ### Changed (Documents: the row highlight)
 - A Documents row under the pointer gets a rounded fill that sits inside the row's own space: 6 px in front of the icon and from the folder's guide line, 6 px past the ⋯ slot and 4 px in from the top and bottom, instead of a fill that ran to the panel's edge. Nothing in the row moves. Rows in a folder sit 4 px further from the guide line to make room.
 
