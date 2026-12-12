@@ -54,6 +54,7 @@ const TESTED: Record<string, string> = {
   'GET /api/campaigns/:campaignId/characters': 'routes/__tests__/characterCampaignAssignment.e2e.test.ts',
   'GET /api/campaigns/:campaignId/characters/overview': 'routes/__tests__/gmCharacterOverview.e2e.test.ts',
   'PUT /api/campaigns/:campaignId/characters/:characterId/level-up-approval': 'routes/__tests__/gmCharacterOverview.e2e.test.ts',
+  'POST /api/characters/:id/foretold/spend': 'routes/__tests__/foretoldRolls.e2e.test.ts',
   'PUT /api/campaigns/:campaignId': 'routes/__tests__/atmosphereTrackWrite.e2e.test.ts',
   'PUT /api/campaigns/:campaignId/vibe': 'routes/__tests__/atmosphereTrackWrite.e2e.test.ts',
   'DELETE /api/campaigns/:campaignId': 'routes/__tests__/campaignDeleteAssets.e2e.test.ts',
