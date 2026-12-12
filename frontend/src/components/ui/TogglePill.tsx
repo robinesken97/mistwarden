@@ -10,6 +10,9 @@ const PILL = 'inline-flex h-9 shrink-0 items-center justify-center whitespace-no
 const ON = 'border-brand bg-brand/15 font-semibold text-brand-ink';
 const OFF = 'border-ink/20 font-medium text-ink-muted hover:text-ink';
 
+/** The pill's classes for a control that is not a TogglePill itself (a menu's button): on or off, same size and colours. */
+export const togglePillClass = (on: boolean) => `${PILL} ${on ? ON : OFF}`;
+
 export default function TogglePill({ on, onToggle, title, className, children, ...data }: {
   on: boolean;
   onToggle: () => void;

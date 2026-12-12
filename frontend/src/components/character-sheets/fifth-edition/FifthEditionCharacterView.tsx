@@ -25,6 +25,8 @@ import { HitPointPanel, ConditionsEditor, XpAward, ConcentrationHint, DeathSaveH
 import type { SheetLive } from './sheetLive';
 import { SpellcastingBlock, SpellSlotStrip, spellCounts } from './components/SpellcastingBlock';
 import { FeatureUsesTracker } from './components/FeatureUses';
+import { FeaturePointer } from './components/FeaturePointer';
+import { parseFeaturePointer } from '@/utils/levelUp';
 import { ForetoldRolls, type SheetForetold } from './components/ForetoldRolls';
 import { foretoldRolls } from '@/utils/foretold';
 import type { RestKind } from '@/utils/featureUses';
@@ -265,17 +267,16 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
                 {live?.awardXp && advancement === 'xp' && (xpOpen
                   ? <XpAward live={live} onClose={() => setXpOpen(false)} />
                   : <button type="button" className={SMALL_BUTTON} onClick={() => setXpOpen(true)} aria-label="Award XP"><span className={CAP}>+ XP</span></button>)}
-                {undoable && (
-                  <button type="button" onClick={onUndoLevelUp} className="touch-target ml-1 text-[13px] text-ink-secondary underline-offset-2 hover:text-ink hover:underline">
-                    Undo last level-up
-                  </button>
-                )}
               </div>
             </div>
           </div>
-          {(buttons.length > 0 || onRollModeChange) && (
+          {(buttons.length > 0 || undoable || onRollModeChange) && (
             <div className="grid shrink-0 grid-cols-3 gap-2 @min-[40rem]:w-[22rem]">
               {buttons}
+              {/* Rare, so one chip across the grid under the others, the same at every width. */}
+              {undoable && (
+                <button type="button" onClick={onUndoLevelUp} className={cn(SHEET_CHIP, 'col-span-3')}><span className={CAP}>Undo last level-up</span></button>
+              )}
               {onRollModeChange && (
                 <RollModeControl mode={rollMode} onChange={onRollModeChange} gameSystem={character.gameSystem} sheet className="col-span-3" />
               )}
@@ -570,6 +571,14 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
       ...Object.keys(SKILL_NAMES).filter((key) => skills?.[key]?.proficient || skills?.[key]?.expertise).map((key) => `${SKILL_NAMES[key]} ${formatModifier(skills![key].bonus)}`),
       ...customSkills.filter((c) => c.proficient || c.expertise).map((c) => `${c.name} ${formatModifier(c.bonus)}`),
     ];
+    // A held-back text ("See X in the class library.") is a link that opens the library's text; any other is shown as written.
+    const featureBody = (description: string | undefined, name: string, markdown: boolean) => {
+      if (!description) return null;
+      const pointer = parseFeaturePointer(description);
+      // text-ink: the same colour in the row with uses (drawn as Markdown, which is tinted) as in the row without.
+      if (pointer) return <span className="text-ink"><FeaturePointer campaignId={character.campaignId ?? null} owner={pointer.owner} library={pointer.library} feature={name} sentence={description} /></span>;
+      return markdown ? <Markdown>{description}</Markdown> : description;
+    };
     const line = (label: string, value: React.ReactNode) => <p className={SHEET_LINE}><span className={LINE_LABEL}>{label}</span> {value}</p>;
     const COLUMN = 'flex min-w-0 flex-col gap-4.5';
 
@@ -583,7 +592,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
             </section>
           )}
           <InventoryList inventory={data.inventory} currency={data.currency} strengthScore={data.stats?.strength?.score} campaignId={character.campaignId ?? null}
-            attacks={data.attacks} onRollAttack={onRoll ? rollAttack : undefined} live={live} />
+            attacks={data.attacks} proficiencies={proficiencies} onRollAttack={onRoll ? rollAttack : undefined} live={live} />
         </div>
 
         <div className={COLUMN}>
@@ -598,7 +607,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
                     {/* The text's first paragraph runs on from the name, as in a stat block. */}
                     <div className={cn(SHEET_LINE, 'prose-notes text-[14.5px]! [&>p:first-of-type]:inline')}>
                       <span className={ENTRY_NAME}>{feature.name}{feature.description ? '. ' : ''}</span>
-                      {feature.description && <Markdown>{feature.description}</Markdown>}
+                      {featureBody(feature.description, feature.name, true)}
                     </div>
                     {/* The tracker reaches 12 px left of its first pip, for the target; kept inside the sheet. */}
                     {feature.uses && (
@@ -611,7 +620,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
                 ) : (
                   <p key={idx} className={cn(SHEET_LINE, 'whitespace-pre-wrap')}>
                     <span className={ENTRY_NAME}>{feature.name}{feature.description ? '.' : ''}</span>
-                    {feature.description && <> {feature.description}</>}
+                    {feature.description && <> {featureBody(feature.description, feature.name, false)}</>}
                   </p>
                 )))}
               </div>
@@ -620,7 +629,15 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
             )}
           </section>
           <section>
-            <h3 className={SECTION_HEADING}>Proficiencies &amp; Senses</h3>
+            <h3 className={cn(SECTION_HEADING, 'items-center')}>
+              <span>Proficiencies &amp; Senses</span>
+              {/* The section's one action sits in its header, at the right, as a small chip. */}
+              {live && (
+                <button type="button" className={cn(SHEET_CHIP, 'my-[-0.25rem] min-h-7 shrink-0 text-xs tracking-normal normal-case', conditionsOpen && 'border-(--sheet-accent) bg-(--sheet-accent-bg)')} aria-expanded={conditionsOpen} onClick={() => setConditionsOpen(!conditionsOpen)}>
+                  <span className={CAP}>{conditionsOpen ? 'Done' : 'Edit'}</span>
+                </button>
+              )}
+            </h3>
             {proficientSkills.length > 0 && line('Skills', proficientSkills.join(', '))}
             <p className={SHEET_LINE}>
               <span className={LINE_LABEL}>Senses</span>{' '}
@@ -637,18 +654,11 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
               </p>
             )}
             {proficiencies.tools.trim() && line('Tools', proficiencies.tools)}
-            <div className="flex items-start justify-between gap-3">
-              <p className={SHEET_LINE}>
-                <span className={LINE_LABEL}>Conditions</span>{' '}
-                {conditions.length > 0 ? <span className="capitalize">{conditions.join(', ')}</span> : 'none'}
-                {' · '}<span className={LINE_LABEL}>Exhaustion</span> {exhaustion}
-              </p>
-              {live && (
-                <button type="button" className={cn(SHEET_CHIP, 'shrink-0', conditionsOpen && 'border-(--sheet-accent) bg-(--sheet-accent-bg)')} aria-expanded={conditionsOpen} onClick={() => setConditionsOpen(!conditionsOpen)}>
-                  <span className={CAP}>{conditionsOpen ? 'Done' : 'Edit'}</span>
-                </button>
-              )}
-            </div>
+            <p className={SHEET_LINE}>
+              <span className={LINE_LABEL}>Conditions</span>{' '}
+              {conditions.length > 0 ? <span className="capitalize">{conditions.join(', ')}</span> : 'none'}
+              {' · '}<span className={LINE_LABEL}>Exhaustion</span> {exhaustion}
+            </p>
             {live && conditionsOpen && <ConditionsEditor conditions={conditions} exhaustion={exhaustion} live={live} />}
             {/* Six cumulative levels (SRD 5.1, "Exhaustion"): every level up to this one applies. */}
             {exhaustion > 0 && (
@@ -725,12 +735,10 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
       {renderTiles()}
       {renderAbilities()}
       {renderDeathSaves()}
-      {/* The slots strip sits beside the tabs from 46 rem, under them on a phone. */}
+      {/* The tabs, and under them on a row of its own the slots strip: chips, the same structure at every width. */}
       <div className="@container">
-        <div className="@min-[46rem]:grid @min-[46rem]:grid-cols-[minmax(0,1fr)_auto]">
-          <SheetTabs id={sheetTabsId} tabs={tabs} active={shownTab} onSelect={setActiveTab} variant="sheet" />
-          {hasSpellcasting(data) && data.spellcasting && <SpellSlotStrip spellcasting={data.spellcasting} live={live} />}
-        </div>
+        <SheetTabs id={sheetTabsId} tabs={tabs} active={shownTab} onSelect={setActiveTab} variant="sheet" />
+        {hasSpellcasting(data) && data.spellcasting && <SpellSlotStrip spellcasting={data.spellcasting} live={live} />}
       </div>
       {/* The container the open tab lays out against (`@min-[…]:`). Not the
           root's: a container holds position: fixed descendants, and the roll
