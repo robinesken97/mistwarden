@@ -12,6 +12,7 @@ import {
   type AbilityMethod, type BuilderExtra, type BuilderState, type Origin,
 } from '@/utils/characterBuilder';
 import type { Ability, ClassProgression } from '@/utils/levelUp';
+import { offerLabel, type GrantOffer } from '@/utils/profGrants';
 import type { BackgroundRow, FeatRow, SpeciesNumbers } from '@/types/characterOptions';
 import { ABILITY_ICONS, PREREQUISITES } from '@/components/character-sheets/fifth-edition/levelUp/LevelUpWizard';
 import { AddButton, CARD, CARD_TITLE, Dot, DotList, LABEL_ICON, ORIGIN_TINT, PICKABLE, RemoveButton, Segmented } from './ui';
@@ -192,10 +193,37 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
   );
 }
 
+/** One choice a feature gives (expertise, a subclass's skills): its options as pills, or a free line where the feature lists none. */
+function GrantOfferRow({ offer, onPick }: { offer: GrantOffer; onPick: (names: string[]) => void }) {
+  const full = offer.chosen.length >= offer.count;
+  const toggle = (name: string) => onPick(offer.chosen.includes(name) ? offer.chosen.filter((n) => n !== name) : full ? [...offer.chosen.slice(1), name] : [...offer.chosen, name]);
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="text-sm text-ink"><span className="font-semibold">{offer.feature}</span><span className="text-ink-muted"> · choose {offerLabel(offer)} ({offer.chosen.length} of {offer.count})</span></div>
+      {offer.from ? (
+        <div role="group" aria-label={`${offer.feature}: choose ${offerLabel(offer)}`} className="flex flex-wrap gap-1.5">
+          {offer.from.map((name) => {
+            const on = offer.chosen.includes(name);
+            return (
+              <button key={name} type="button" aria-pressed={on} onClick={() => toggle(name)}
+                className={cn('inline-flex h-11 items-center rounded-full border-2 px-3.5 text-base focus-visible:outline-2 focus-visible:outline-brand', on ? 'border-brand bg-brand/14 text-ink' : 'border-ink/12 text-ink-muted hover:border-ink/25')}>
+                {name}
+              </button>
+            );
+          })}
+        </div>
+      ) : (
+        <Input aria-label={`${offer.feature}: choose ${offerLabel(offer)}`} maxLength={100} placeholder={offer.count > 1 ? 'Names, separated by commas' : 'Name'} className="h-11 rounded-[10px]"
+          defaultValue={offer.chosen.join(', ')} onChange={(e) => onPick(e.target.value.split(',').map((n) => n.trim()).filter(Boolean))} />
+      )}
+    </div>
+  );
+}
+
 const LANGUAGES = ['Common', 'Dwarvish', 'Elvish', 'Giant', 'Gnomish', 'Goblin', 'Halfling', 'Orc', 'Abyssal', 'Celestial', 'Draconic', 'Deep Speech', 'Infernal', 'Primordial', 'Sylvan', 'Undercommon'];
 const LEGEND: Array<[Origin | 'pickable', string]> = [['background', 'background'], ['class', 'class'], ['species', 'species'], ['extra', 'extra with a source'], ['pickable', 'pickable from class']];
 
-export function SkillsStep({ state, set, numbers, background, prog }: StepProps & { background: BackgroundRow | undefined; prog: ClassProgression | undefined }) {
+export function SkillsStep({ state, set, numbers, background, prog, offers }: StepProps & { background: BackgroundRow | undefined; prog: ClassProgression | undefined; offers: GrantOffer[] }) {
   const origins = skillOrigins(state, numbers, background);
   const choice = prog?.skillChoices;
   const pickable = (label: string) => !!choice && (choice.from.length === 0 || choice.from.includes(label));
@@ -255,6 +283,12 @@ export function SkillsStep({ state, set, numbers, background, prog }: StepProps 
         <div className="flex flex-wrap gap-x-4 gap-y-2 text-[12.5px] text-ink-muted">
           {LEGEND.map(([origin, label]) => <span key={label} className="flex items-center gap-1.5"><Dot origin={origin} />{label}</span>)}
         </div>
+        {offers.length > 0 && (
+          <div className={cn(CARD, 'flex flex-col gap-2 p-3.5')}>
+            <div className={CARD_TITLE}>Given by features</div>
+            {offers.map((o) => <GrantOfferRow key={o.id} offer={o} onPick={(names) => set({ grantPicks: { ...state.grantPicks, [o.id]: names } })} />)}
+          </div>
+        )}
         <div className={cn(CARD, 'flex flex-col gap-2 p-3.5')}>
           <div className={CARD_TITLE}>Extras</div>
           <div className="grid grid-cols-1 items-center gap-x-4 gap-y-2 sm:grid-cols-2 lg:grid-cols-3">
