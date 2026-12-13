@@ -34,6 +34,7 @@ import type {
   TokenMovedEvent,
   CampaignMap,
   Position,
+  Size,
   SpiritLayerToggledBroadcast,
   SpiritLayerTokenToggledBroadcast,
   VibeUpdatedBroadcast,
@@ -123,7 +124,7 @@ import { AREA_ELEMENTS, AREA_LIMITS, type AreaElement } from '@/constants/areaLi
 import type { AoEAnchor } from './map/layers';
 import { labelFontSize } from './map/drawingGeometry';
 import { DRAWING_LIMITS } from '@/constants/drawingLimits';
-import { releaseHeldToken, carriedSquare, carriedDistance, heldDrawnAt, carryOffset, type Carrier } from './map/tokenHold';
+import { releaseHeldToken, carriedSquare, carriedDistance, heldDrawnAt, carryOffset, carrySnaps, type Carrier } from './map/tokenHold';
 import { gridDistanceLabel } from '@/utils/geometry';
 import type { DoorViewer } from './map/doorAccess';
 import { fogOrigin, mapPxToGridPoint, tokenFogCell } from './map/coords';
@@ -149,7 +150,7 @@ import { tokenMenuHasItems, tokenMenuItems, type TokenMenuActions, type TokenMen
 import { doorMenuItems } from './map/doorMenuItems';
 import { GRID_SWATCHES, GRID_WIDTHS, placeFreelyShown, RULER_COLOURS, shownRailCard, type MapControlsActions, type RailCardKey } from './map/mapControlItems';
 import { BesideRail, Binary, Caption, CardButton, CardSelect, CardTabs, ColourGrid, GroupHeading, Help, RailCard, Seg, Sep, Slider } from './map/cardParts';
-import { tokenCopyRequest, clampTokenPosition, copyController, mayPlaceFreely } from '@/utils/tokenCopy';
+import { tokenCopyRequest, clampTokenPosition, copyController, mayPlaceFreely, snapStepOf } from '@/utils/tokenCopy';
 import { apiErrorMessage, errorSummary } from '@/utils/errors';
 import { useRenderLoop, type MapLayer } from './map/useRenderLoop';
 import { applyViewport, clearLayer, drawSaved, effectiveDpr, resetLayer, sizeBackingStore } from './map/layerCanvas';
@@ -2153,7 +2154,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     if (!draggedToken || !carrierSquare || !dragOffset || !currentMap) return null;
     const stored = tokens.find((t) => t.id === draggedToken.id) ?? draggedToken;
     const square = carriedSquare({ square: carrierSquare, offset: dragOffset, free: freeCarry }, stored.size, currentMap);
-    const landing = carriedGroup ? groupLanding(tokens, carriedGroup, stored, square, currentMap, !freeCarry) : null;
+    const landing = carriedGroup ? groupLanding(tokens, carriedGroup, stored, square, currentMap, carrySnaps(freeCarry)) : null;
     return { token: stored, at: landing?.get(stored.id) ?? keepCoupledOnMap(tokens, stored, square, currentMap), landing };
   }, [draggedToken, carrierSquare, dragOffset, freeCarry, currentMap, tokens, carriedGroup]);
   // Where held tokens are drawn: others' drags as their frames place them,
@@ -3247,9 +3248,16 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
    */
   const placesFreely = (e: MapPointer): boolean =>
     !!currentMap && mayPlaceFreely(userRole === 'GM', currentMap) && (currentMap.snapTokens === false || e.altKey || placeFreely);
-  /** The free carry for a pointer at `gridPoint` holding a token by `pointOffset`, or null when it snaps. */
-  const freeCarryAt = (e: MapPointer, gridPoint: Position, pointOffset: Position): Carrier['free'] =>
-    (placesFreely(e) ? { point: gridPoint, offset: pointOffset } : null);
+  /**
+   * The free carry for a pointer at `gridPoint` holding a token of `size` by `pointOffset`, or null when it snaps
+   * to whole squares. A token under a square snaps to half squares, which a whole pointer square cannot name, so
+   * it carries the pointer's point with a step.
+   */
+  const freeCarryAt = (e: MapPointer, gridPoint: Position, pointOffset: Position, size: Size): Carrier['free'] => {
+    if (placesFreely(e)) return { point: gridPoint, offset: pointOffset };
+    const step = snapStepOf(size);
+    return step < 1 ? { point: gridPoint, offset: pointOffset, step } : null;
+  };
 
   const tokenTool: MapTool = {
     down({ e, via, gridCoords, gridPoint, mapPx }: PointerAt) {
@@ -3274,7 +3282,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           // A tap on the held token itself is a re-tap: it puts the token
           // down where it is and shows its card again, closed or not.
           if (tokenCoversCell(useGameStore.getState().tokens[draggedToken.id] ?? draggedToken, gridPoint.x, gridPoint.y, gridFrame(currentMap))) setSelectionDetailsClosedFor(null);
-          const free = freeCarryAt(e, gridPoint, dragPointOffsetRef.current);
+          const free = freeCarryAt(e, gridPoint, dragPointOffsetRef.current, draggedToken.size);
           putDown(draggedToken, carriedSquare({ square: gridCoords, offset: dragOffset, free }, draggedToken.size, currentMap));
           // A mouse's double-click: the first press took the token up, the
           // second puts it down where it was, and the GM gets its stat block
@@ -3377,9 +3385,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         // even before a render has caught up with the drag's pick-up.
         const token = useGameStore.getState().tokens[carry.tokenId];
         if (token && at && currentMap) {
-          const free = freeCarryAt(at.e, at.gridPoint, carry.pointOffset);
+          const free = freeCarryAt(at.e, at.gridPoint, carry.pointOffset, token.size);
           const square = carriedSquare({ square: at.gridCoords, offset: carry.offset, free }, token.size, currentMap);
-          if (carry.group) putDownGroup(token, carry.group, square, !free);
+          if (carry.group) putDownGroup(token, carry.group, square, carrySnaps(free));
           else putDown(token, square);
         }
         else cancelHold();
@@ -3448,7 +3456,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           : (draggedToken && dragOffset ? { token: draggedToken, offset: dragOffset, pointOffset: dragPointOffsetRef.current } : null);
         if (carried?.token) {
           const { token, offset, pointOffset } = carried;
-          const free = freeCarryAt(e, gridPoint, pointOffset);
+          const free = freeCarryAt(e, gridPoint, pointOffset, token.size);
           const square = keepCoupledOnMap(tokens, token, carriedSquare({ square: gridCoords, offset, free }, token.size, currentMap), currentMap);
 
           // Throttle move events to 60fps

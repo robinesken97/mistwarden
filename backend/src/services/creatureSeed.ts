@@ -13,6 +13,7 @@ import { normalizeSkillKey } from '../utils/rules/fifthEdition';
 import { NpcStatBlockSchema } from '../validators/statBlock';
 import { toJson } from '../utils/prisma-json';
 import logger from '../utils/logger';
+import { SIZE_FEET, REFERENCE_FEET_PER_SQUARE } from '../utils/tokenSize';
 import { recordLibrarySource } from './librarySources';
 
 // ─── Open5e API Types ───────────────────────────────────────────
@@ -63,14 +64,10 @@ interface Open5eMonster {
 
 // ─── Size mapping ───────────────────────────────────────────────
 
-export const SIZE_MAP: Record<string, { width: number; height: number }> = {
-  Tiny:       { width: 1, height: 1 },
-  Small:      { width: 1, height: 1 },
-  Medium:     { width: 1, height: 1 },
-  Large:      { width: 2, height: 2 },
-  Huge:       { width: 3, height: 3 },
-  Gargantuan: { width: 4, height: 4 },
-};
+/** Squares per side at 5 ft per square (utils/tokenSize.ts): Tiny is half a square, 2.5 ft. */
+export const SIZE_MAP: Record<string, { width: number; height: number }> = Object.fromEntries(
+  Object.entries(SIZE_FEET).map(([name, feet]) => [name, { width: feet / REFERENCE_FEET_PER_SQUARE, height: feet / REFERENCE_FEET_PER_SQUARE }]),
+);
 
 // ─── CR to XP lookup (SRD standard) ────────────────────────────
 
