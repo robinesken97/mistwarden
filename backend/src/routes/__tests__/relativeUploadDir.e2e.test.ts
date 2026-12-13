@@ -39,7 +39,7 @@ let stored: { filePath: string; thumbnailPath: string | null };
 
 beforeAll(async () => {
   expect(process.cwd()).toBe(SCRATCH);
-  const user = await createTestUser({ displayName: 'Relative Uploads GM' });
+  const user = await createTestUser({ displayName: 'Relative Uploads DM' });
   gmId = user.id;
   campaignId = (await createTestCampaign(gmId, { name: 'Relative uploads' })).id;
   await prisma.campaignMembership.create({ data: { userId: gmId, campaignId, role: 'GM', characterIds: [] } });

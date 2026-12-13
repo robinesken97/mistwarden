@@ -591,7 +591,7 @@ describe('PersonalNotes kinds', () => {
     await waitFor(() => expect(titles()).toEqual(['A note', 'The Mist']));
   });
 
-  it("leaves the GM's lore to the Documents tab, and lists no shared lore of the GM's to a player", async () => {
+  it("leaves the DM's lore to the Documents tab, and lists no shared lore of the DM's to a player", async () => {
     me.role = 'GM';
     const { unmount } = render(<PersonalNotes />);
     await waitFor(() => expect(titles()).toEqual(['A note']));
@@ -664,7 +664,7 @@ describe('PersonalNotes kinds', () => {
 describe('PersonalNotes only', () => {
   const lore = (id: string, extra: Partial<PersonalNote> = {}): PersonalNote => ({ ...full(id, 'The Mist', 'text of ' + id), kind: 'lore', folder: null, ...extra });
 
-  it("opens the GM's own lore note in the editor and writes it back, with no list and no tabs", async () => {
+  it("opens the DM's own lore note in the editor and writes it back, with no list and no tabs", async () => {
     me.role = 'GM';
     const onClose = vi.fn();
     listNotes.mockResolvedValue({ notes: [{ ...summary('l1', 'The Mist'), kind: 'lore' }], folders: [] });
@@ -682,12 +682,12 @@ describe('PersonalNotes only', () => {
     expect(onClose).toHaveBeenCalled();
   });
 
-  it("reads a lore note of the GM's to a player, marked from the GM, and never writes it back", async () => {
+  it("reads a lore note of the DM's to a player, marked from the DM, and never writes it back", async () => {
     getNote.mockResolvedValue({ note: lore('g1', { fromGm: true, shared: true }) });
     listNotes.mockResolvedValue({ notes: [], folders: [] });
     render(<PersonalNotes only={{ noteId: 'g1', onClose: vi.fn() }} />);
     expect(await screen.findByText('text of g1')).toBeInTheDocument();
-    expect(screen.getByText('from the GM')).toBeInTheDocument();
+    expect(screen.getByText('from the DM')).toBeInTheDocument();
     expect(screen.queryByLabelText('Note content')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Delete note' })).toBeNull();
     await act(async () => { await vi.advanceTimersByTimeAsync(5000); });

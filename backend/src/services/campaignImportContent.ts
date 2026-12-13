@@ -423,7 +423,7 @@ export type PreparedDrawing = Omit<Prisma.MapDrawingCreateManyInput, 'id' | 'map
 };
 
 /** A share by the name an import's warnings give it. */
-const SHARE_NAMES: Record<MarkupShare, string> = { GM: "the GM's share", PLAYERS: "the players' share" };
+const SHARE_NAMES: Record<MarkupShare, string> = { GM: "the DM's share", PLAYERS: "the players' share" };
 
 /**
  * A map's drawings, from its file's `drawings`, where an export writes

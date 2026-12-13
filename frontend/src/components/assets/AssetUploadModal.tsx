@@ -510,7 +510,7 @@ export default function AssetUploadModal({
                   <p className="mt-2 text-sm text-stone-gray">
                     {assetType === AssetType.TOKEN
                       ? 'You need to play in or run a campaign to upload tokens to it.'
-                      : 'You need to be a GM of a campaign to upload campaign assets.'}
+                      : 'You need to be a DM of a campaign to upload campaign assets.'}
                   </p>
                 )}
               </div>

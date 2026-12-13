@@ -76,7 +76,7 @@ afterAll(async () => {
 });
 
 describe('fog:request_state', () => {
-  it('answers the GM with an error saying why, and no grid', async () => {
+  it('answers the DM with an error saying why, and no grid', async () => {
     const gm = await server.connectAndAuth(gmCookie, campaignId);
     const noGrid = expectNoEvent(gm, 'fog:updated', 1000);
     const error = waitForEvent<ErrorEvent>(gm, 'error');

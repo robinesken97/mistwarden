@@ -101,7 +101,7 @@ afterAll(async () => {
 describe('Survivor, at the start of the turn', () => {
   const champion = (current: number) => ({ classes: [{ name: 'Fighter', level: 18 }], featuresAndTraits: [{ name: 'Survivor' }], hp: { current, maximum: 100, temporary: 0 } });
 
-  it('heals 5 + Constitution modifier at half hit points or less, and tells the GM and the owner', async () => {
+  it('heals 5 + Constitution modifier at half hit points or less, and tells the DM and the owner', async () => {
     await setSheet(champion(40));
     await start();
     expect((await stored()).hp.current).toBe(48);

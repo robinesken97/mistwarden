@@ -72,7 +72,7 @@ const END: TourStep = {
 export const GM_TOUR: readonly TourStep[] = [
   {
     id: 'intro',
-    title: 'The GM’s tour',
+    title: 'The DM’s tour',
     body: 'A short walk past the tools you run a game with. Next goes on, Back goes back, and End tour or Escape stops it.',
     task: 'This is the practice campaign, so each step also asks you to try the thing. Nothing here matters: Reset practice campaign in Campaign Settings puts it all back.',
     targets: [],
@@ -88,7 +88,7 @@ export const GM_TOUR: readonly TourStep[] = [
   {
     id: 'grid',
     title: 'The grid',
-    body: 'The Grid button on the map’s right edge opens the grid’s popover: show or hide the squares on your screen, and as GM set their colour, opacity, width and snapping for everyone on the scene. On a phone the Grid button is near the top of the rail too. Grid settings… there opens the scene’s square size.',
+    body: 'The Grid button on the map’s right edge opens the grid’s popover: show or hide the squares on your screen, and as DM set their colour, opacity, width and snapping for everyone on the scene. On a phone the Grid button is near the top of the rail too. Grid settings… there opens the scene’s square size.',
     task: 'Hide the grid, then show it again.',
     targets: ['grid'],
     openers: MAP,
@@ -179,7 +179,7 @@ export const PLAYER_TOUR: readonly TourStep[] = [
   {
     id: 'token',
     title: 'Your token',
-    body: 'Drag your token to move it; on a touch screen, press it and drag. Tokens move while the GM’s session is live.',
+    body: 'Drag your token to move it; on a touch screen, press it and drag. Tokens move while the DM’s session is live.',
     task: 'Drag your token a few squares.',
     needs: 'own-token',
     targets: ['map'],
@@ -214,8 +214,8 @@ export const PLAYER_TOUR: readonly TourStep[] = [
 
 export const TOURS: Record<TourKind, readonly TourStep[]> = { gm: GM_TOUR, player: PLAYER_TOUR };
 
-export const NO_TOKEN_HINT = 'No token on this map is yours yet. The GM gives you one; skip this step until then.';
-export const NOT_LIVE_HINT = 'Tokens wait for the GM to start the session; skip this step, or try it once the session is live.';
+export const NO_TOKEN_HINT = 'No token on this map is yours yet. The DM gives you one; skip this step until then.';
+export const NOT_LIVE_HINT = 'Tokens wait for the DM to start the session; skip this step, or try it once the session is live.';
 
 /** The line under a step's text: what to try (in the practice campaign), or why it cannot be tried yet. */
 export function stepNote(step: TourStep, context: TourContext): { kind: 'task' | 'hint'; text: string } | null {

@@ -107,7 +107,7 @@ afterAll(async () => {
 
 // At x = 10,000 px a wall or light fits the margin at a 50 px grid (26,000)
 // and not at a 10 px one (5,200).
-describe('an add while the GM cuts the grid size from 50 to 10', () => {
+describe('an add while the DM cuts the grid size from 50 to 10', () => {
   it('refuses a wall the new grid puts too far off the map', async () => {
     const mapId = await newMap();
     const res = await changeMapWhileWaiting(
@@ -133,7 +133,7 @@ describe('an add while the GM cuts the grid size from 50 to 10', () => {
   });
 });
 
-describe('a token added while the GM narrows the map from 20 squares to 5', () => {
+describe('a token added while the DM narrows the map from 20 squares to 5', () => {
   it('is refused past the new edge', async () => {
     const mapId = await newMap();
     const res = await changeMapWhileWaiting(

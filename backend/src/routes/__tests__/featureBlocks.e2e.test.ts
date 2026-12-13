@@ -172,7 +172,7 @@ describe('granting a die', () => {
     expect(await heldDice()).toEqual([INSPIRATION, INSPIRATION, INSPIRATION]);
   });
 
-  it('is the giver\'s owner\'s or the GM\'s to send: not the recipient\'s owner, not a spectator', async () => {
+  it('is the giver\'s owner\'s or the DM\'s to send: not the recipient\'s owner, not a spectator', async () => {
     expect((await grant(await connect(fighterOwner))).ok).toBe(false);
     expect((await grant(await connect(spectator))).ok).toBe(false);
     expect(await featureUsed(bardId, 1)).toBe(0);
@@ -257,7 +257,7 @@ describe('spending a granted die in a roll', () => {
     expect(await heldDice()).toEqual([INSPIRATION]);
   });
 
-  it('is the owner\'s or the GM\'s to spend, not another player\'s', async () => {
+  it('is the owner\'s or the DM\'s to spend, not another player\'s', async () => {
     expect((await spendDie(await connect(bardOwner))).ok).toBe(false);
     expect((await spendDie(await connect(spectator))).ok).toBe(false);
     expect(await heldDice()).toEqual([INSPIRATION]);

@@ -56,7 +56,7 @@ it("puts the sender and the time at the start of the message's own line", () => 
   expect(classes(row)).not.toContain('p-3');
 });
 
-it('keeps your own message, a system message and the GM\'s told apart', () => {
+it('keeps your own message, a system message and the DM\'s told apart', () => {
   const mine = draw(<ChatMessage message={message()} isCurrentUser />);
   expect(within(mine).getByText(/Mara/)).toHaveTextContent('Mara (You)');
 

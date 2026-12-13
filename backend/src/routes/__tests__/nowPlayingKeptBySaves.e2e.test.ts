@@ -61,7 +61,7 @@ async function playlist(name: string, assetIds: string[], inCampaign = campaignI
 }
 
 beforeAll(async () => {
-  const d = await createTestUser({ displayName: 'Saves GM' });
+  const d = await createTestUser({ displayName: 'Saves DM' });
   gmId = d.id;
   campaignId = (await createTestCampaign(gmId, { name: 'Saves' })).id;
   await prisma.campaignMembership.create({ data: { userId: gmId, campaignId, role: 'GM', characterIds: [] } });
@@ -108,7 +108,7 @@ describe('a save while a playlist plays', () => {
     expect((await stored()).pausedAt).not.toBeNull();
   });
 
-  it('racing the GM\'s controls never puts an older state back', async () => {
+  it('racing the DM\'s controls never puts an older state back', async () => {
     await playPlaylist(io, campaignId, gmId, await playlist('Crypt', [t.b, t.c]));
     let version = (await stored()).version;
     for (let i = 1; i <= 10; i++) {
@@ -191,7 +191,7 @@ describe('a practice reset while a playlist plays', () => {
     expect(await stored(practiceId)).toEqual(playing);
   });
 
-  it('leaves the GM\'s own playlist playing, theirs as before, and a mood naming it', async () => {
+  it('leaves the DM\'s own playlist playing, theirs as before, and a mood naming it', async () => {
     practiceId ??= (await openPracticeCampaign(gmId)).campaignId;
     const own = await prisma.asset.create({
       data: {

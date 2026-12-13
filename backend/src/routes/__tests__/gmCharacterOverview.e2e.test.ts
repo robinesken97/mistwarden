@@ -99,10 +99,10 @@ describe('GM character overview and level-up approval', () => {
   let gmId: string;
 
   beforeAll(async () => {
-    const gm = await createTestUser({ displayName: 'Overview GM' });
+    const gm = await createTestUser({ displayName: 'Overview DM' });
     const player = await createTestUser({ displayName: 'Overview Player' });
     const spectator = await createTestUser({ displayName: 'Overview Spectator' });
-    const otherGm = await createTestUser({ displayName: 'Other Campaign GM' });
+    const otherGm = await createTestUser({ displayName: 'Other Campaign DM' });
     users.push(gm.id, player.id, spectator.id, otherGm.id);
     gmId = gm.id;
 
@@ -157,7 +157,7 @@ describe('GM character overview and level-up approval', () => {
   });
 
   describe('GM-only route guards', () => {
-    it('rejects unauthenticated, player, spectator, and non-member GM on GET overview', async () => {
+    it('rejects unauthenticated, player, spectator, and non-member DM on GET overview', async () => {
       const unauth = await request(app).get(`/api/campaigns/${campaignId}/characters/overview`);
       expect(unauth.status).toBe(401);
 
@@ -171,7 +171,7 @@ describe('GM character overview and level-up approval', () => {
       expect(asOtherGm.status).toBe(403);
     });
 
-    it('returns campaign characters with sheet data and approval flag to the GM', async () => {
+    it('returns campaign characters with sheet data and approval flag to the DM', async () => {
       const res = await gmAgent.get(`/api/campaigns/${campaignId}/characters/overview`);
       expect(res.status).toBe(200);
       expect(res.body.characters).toHaveLength(1);
@@ -189,7 +189,7 @@ describe('GM character overview and level-up approval', () => {
       });
     });
 
-    it('rejects non-GM on PUT level-up-approval and 404s for characters outside the campaign', async () => {
+    it('rejects non-DM on PUT level-up-approval and 404s for characters outside the campaign', async () => {
       const asPlayer = await playerAgent
         .put(`/api/campaigns/${campaignId}/characters/${characterId}/level-up-approval`)
         .send({ approved: true });
@@ -213,7 +213,7 @@ describe('GM character overview and level-up approval', () => {
       return agent.put(`/api/characters/${characterId}`).send({ data: { ...current.data, inspiration }, updatedAt: current.updatedAt });
     };
 
-    it('setting off (default): stores a number, clamps any write to 1, GM included', async () => {
+    it('setting off (default): stores a number, clamps any write to 1, DM included', async () => {
       const campaignRes = await gmAgent.get(`/api/campaigns/${campaignId}`);
       expect(campaignRes.body.campaign.inspirationAsPoints).toBe(false);
       expect((await save(playerAgent, true)).body.character.data.inspiration).toBe(1);
@@ -266,7 +266,7 @@ describe('GM character overview and level-up approval', () => {
       expect(res.body.character.data.level).toBe(4);
     });
 
-    it('blocks player level-up when approval is on and missing, while allowing normal edits and GM level-ups', async () => {
+    it('blocks player level-up when approval is on and missing, while allowing normal edits and DM level-ups', async () => {
       // Turn on requireLevelUpApproval
       const toggleRes = await gmAgent
         .put(`/api/campaigns/${campaignId}`)
@@ -304,7 +304,7 @@ describe('GM character overview and level-up approval', () => {
       expect(gmLevelUp.body.character.data.level).toBe(5);
     });
 
-    it('allows player level-up once GM approves and clears the approval flag on apply', async () => {
+    it('allows player level-up once DM approves and clears the approval flag on apply', async () => {
       // GM approves character
       const approveRes = await gmAgent
         .put(`/api/campaigns/${campaignId}/characters/${characterId}/level-up-approval`)
@@ -372,7 +372,7 @@ describe('GM character overview and level-up approval', () => {
       expect(gmJump.status).toBe(200);
     });
 
-    it('lets only the GM take a character out of an approval-required campaign', async () => {
+    it('lets only the DM take a character out of an approval-required campaign', async () => {
       const byPlayer = await playerAgent
         .post(`/api/characters/${characterId}/assign`)
         .send({ campaignId: null });

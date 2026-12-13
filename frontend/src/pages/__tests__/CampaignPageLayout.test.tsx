@@ -361,7 +361,7 @@ describe('the tablet arrangement, below 1,024 px', () => {
     read.mockRestore();
   });
 
-  it("opens the GM's Scenes from its tab in the dock, as on the wide layout", async () => {
+  it("opens the DM's Scenes from its tab in the dock, as on the wide layout", async () => {
     screenWidth.state.compact = true;
     await openPage();
     openScenes();

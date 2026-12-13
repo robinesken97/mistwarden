@@ -139,10 +139,10 @@ describe('Library › Options', () => {
     expect(screen.queryByText('Stout and hardy.')).toBeNull();
   });
 
-  it('tells a player an imported book’s text is the GM’s to share', async () => {
+  it('tells a player an imported book’s text is the DM’s to share', async () => {
     renderLibrary();
     await userEvent.click(await screen.findByRole('button', { name: /^Moss Folk/ }));
-    expect(screen.getByText('Description available to the GM')).toBeInTheDocument();
+    expect(screen.getByText('Description available to the DM')).toBeInTheDocument();
   });
 
   it('reads a class’s text when its row opens', async () => {

@@ -132,7 +132,7 @@ export default function AtmospherePlayer() {
       className="fixed left-1/2 top-[66px] z-[60] flex -translate-x-1/2 items-center gap-2.5 rounded-full border border-brand/50 bg-paper/95 py-2 pl-3.5 pr-2 text-sm text-ink shadow-lg"
     >
       <VolumeX className="size-[18px] shrink-0 text-brand-ink" aria-hidden="true" />
-      <span>{userRole === 'GM' ? 'Music is playing' : 'The GM is playing music'}</span>
+      <span>{userRole === 'GM' ? 'Music is playing' : 'The DM is playing music'}</span>
       <button
         type="button"
         onClick={() => { void engineRef.current?.unlock().then((ok) => socket?.emitAtmosphereListening(ok)); }}

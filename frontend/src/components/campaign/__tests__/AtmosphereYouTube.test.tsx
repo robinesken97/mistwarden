@@ -81,7 +81,7 @@ describe('the YouTube player card', () => {
     act(() => useAtmosphereStore.getState().setNowPlaying(video, Date.now()));
     const card = screen.getByRole('complementary', { name: 'YouTube player' });
     expect(card).toHaveTextContent('Night rain');
-    expect(card).toHaveTextContent('YouTube · from the GM');
+    expect(card).toHaveTextContent('YouTube · from the DM');
     unmount();
   });
 
@@ -148,7 +148,7 @@ describe('the Music section\'s YouTube tab', () => {
     expect(socket.emitAtmosphereControl).toHaveBeenCalledWith({ action: 'youtube', videoId: 'Ab3_-xYz012', title: 'Night rain' });
   });
 
-  it('asks the GM for a title when YouTube could not be asked, and says why a link is refused', async () => {
+  it('asks the DM for a title when YouTube could not be asked, and says why a link is refused', async () => {
     lookupYouTube.mockResolvedValueOnce({ videoId: 'Ab3_-xYz012', title: null });
     render(<MusicSources campaignId="c1" userId="u1" />);
     fireEvent.click(screen.getByRole('tab', { name: 'YouTube' }));

@@ -75,7 +75,7 @@ describe('the worked examples in docs/API_REFERENCE.md', () => {
   let email: string;
 
   beforeAll(async () => {
-    const gmUser = await createTestUser({ displayName: 'Reference GM' });
+    const gmUser = await createTestUser({ displayName: 'Reference DM' });
     gmId = gmUser.id;
     email = gmUser.email;
     const player = await createTestUser({ displayName: 'Reference Player' });

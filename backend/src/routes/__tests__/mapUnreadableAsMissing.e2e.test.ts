@@ -32,7 +32,7 @@ const newMap = async (campaignId: string, name: string) => (await prisma.map.cre
 })).id;
 
 beforeAll(async () => {
-  const [d, p, other] = await Promise.all(['Maps GM', 'Maps Player', 'Other GM'].map((displayName) => createTestUser({ displayName })));
+  const [d, p, other] = await Promise.all(['Maps DM', 'Maps Player', 'Other DM'].map((displayName) => createTestUser({ displayName })));
   users.push(d.id, p.id, other.id);
   mine = (await createTestCampaign(d.id, { name: 'Mine' })).id;
   theirs = (await createTestCampaign(other.id, { name: 'Theirs' })).id;
@@ -89,7 +89,7 @@ const playerRoutes: Array<[string, Call]> = [
   ['GET lights', (a, id) => a.get(`${base()}/${id}/lights`)],
 ];
 
-it.each(playerRoutes)('%s the GM is preparing answers a player as an unknown id', async (_label, call) => {
+it.each(playerRoutes)('%s the DM is preparing answers a player as an unknown id', async (_label, call) => {
   const missing = await call(player, randomUUID());
   const prepared = await call(player, preparedMap);
   expect(missing.status).toBe(404);

@@ -139,7 +139,7 @@ describe('GET /api/campaigns/:campaignId/dice-rolls', () => {
   });
 
   describe('secret roll visibility', () => {
-    it('gives the GM every roll, including secret ones', async () => {
+    it('gives the DM every roll, including secret ones', async () => {
       await addRoll(gmId, 'dm-secret', true);
       await addRoll(playerId, 'player-secret', true);
       await addRoll(playerId, 'public', false);

@@ -126,7 +126,7 @@ describe('the turn clock', () => {
     expect(await rounds(id)).toBeUndefined();
   });
 
-  it('does not count a row that has no round clock, or a proposal waiting for the GM', async () => {
+  it('does not count a row that has no round clock, or a proposal waiting for the DM', async () => {
     const manual = await apply({ effect: effect('Bless', { duration: { until: 'manual' } }), sourceCharacterId: charA });
     const held = await prisma.activeEffect.create({ data: { campaignId, targetTokenId: 'gob', clockTokenId: 'tokA', remainingRounds: 2, pending: true, effect: effect('Bane', { duration: { rounds: 2 } }) } });
     await start();
@@ -157,7 +157,7 @@ describe('turn hooks', () => {
     expect(left).toBeLessThanOrEqual(7);
   });
 
-  it('a prompt and a save are said to the GM and the target\'s owner, a hook on a token to the GM', async () => {
+  it('a prompt and a save are said to the DM and the target\'s owner, a hook on a token to the DM', async () => {
     await call(gm, 'effect.apply', { targets: [{ characterId: charA }], effect: effect('Dread', { hooks: [hook('turnStart', { save: { ability: 'wis', dc: 13 }, onSuccess: 'end' })] }) });
     await call(gm, 'effect.apply', { targets: [{ tokenId: 'gob' }], effect: effect('Poisoned Wound', { hooks: [{ at: 'turnStart', of: 'target', action: { damage: { count: 1, sides: 4 }, type: 'poison' } }] }) });
     const [toOwner, toGm] = [waitForEvent<{ text: string }>(player, 'effect.hook'), waitForEvent<{ text: string }>(gm, 'effect.hook')];
@@ -171,9 +171,9 @@ describe('turn hooks', () => {
 });
 
 describe('time.pass', () => {
-  it('counts ten rounds a minute, for the GM alone', async () => {
+  it('counts ten rounds a minute, for the DM alone', async () => {
     const id = await apply({ effect: effect('Longstrider', { duration: { rounds: 25 } }) });
-    expect(await call(player, 'time.pass', { minutes: 1 })).toMatchObject({ ok: false, error: 'Only the GM can let time pass' });
+    expect(await call(player, 'time.pass', { minutes: 1 })).toMatchObject({ ok: false, error: 'Only the DM can let time pass' });
     expect(await rounds(id)).toBe(25);
     expect(await call(gm, 'time.pass', { minutes: 1 })).toMatchObject({ ok: true, ended: 0 });
     expect(await rounds(id)).toBe(15);

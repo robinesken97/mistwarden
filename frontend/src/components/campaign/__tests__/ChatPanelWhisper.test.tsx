@@ -53,7 +53,7 @@ const TWO_MARAS = [
 const LOOKALIKE_GM = [
   membership('me', 'Ash', CampaignRole.PLAYER),
   membership('dm', 'Dana', CampaignRole.GM),
-  membership('fake', 'Dana (GM)', CampaignRole.PLAYER),
+  membership('fake', 'Dana (DM)', CampaignRole.PLAYER),
 ];
 
 let memberships: CampaignMembership[] = TABLE;
@@ -117,29 +117,29 @@ beforeEach(() => {
   useGameStore.getState().clearGameState();
 });
 
-it('lists Everyone, the GM in a group of their own, then every other member by id, those in session first', async () => {
+it('lists Everyone, the DM in a group of their own, then every other member by id, those in session first', async () => {
   useGameStore.getState().setOnlineUserIds(['me', 'cole', 'mara']);
   await openPanel();
 
   const options = within(picker()).getAllByRole('option').map((o) => [(o as HTMLOptionElement).value, o.textContent]);
   expect(options).toEqual([['', 'Everyone'], ['dm', 'Dana'], ['cole', 'Cole'], ['mara', 'Mara'], ['maralee', 'Mara Lee']]);
-  expect(within(picker()).getAllByRole('group').map((g) => g.getAttribute('label'))).toEqual(['GM, not in session', 'In session', 'Not in session']);
+  expect(within(picker()).getAllByRole('group').map((g) => g.getAttribute('label'))).toEqual(['DM, not in session', 'In session', 'Not in session']);
   expect(picker().value).toBe('');
 
   act(() => useGameStore.getState().setOnlineUserIds(['dm']));
-  expect(within(picker()).getAllByRole('group')[0].getAttribute('label')).toBe('GM');
+  expect(within(picker()).getAllByRole('group')[0].getAttribute('label')).toBe('DM');
 });
 
-it('keeps the GM alone in the GM group, and shows the GM\'s shield beside the real GM alone', async () => {
+it('keeps the DM alone in the DM group, and shows the DM\'s shield beside the real DM alone', async () => {
   memberships = LOOKALIKE_GM;
   await openPanel();
 
   const groups = within(picker()).getAllByRole('group');
   expect(within(groups[0]).getAllByRole('option').map((o) => (o as HTMLOptionElement).value)).toEqual(['dm']);
-  expect(within(groups[1]).getAllByRole('option').map((o) => o.textContent)).toEqual(['Dana (GM)']);
+  expect(within(groups[1]).getAllByRole('option').map((o) => o.textContent)).toEqual(['Dana (DM)']);
 
   fireEvent.change(picker(), { target: { value: 'fake' } });
-  expect(screen.getByText('Only you and Dana (GM) can see this.').closest('p')!.querySelector('.lucide-shield')).toBeNull();
+  expect(screen.getByText('Only you and Dana (DM) can see this.').closest('p')!.querySelector('.lucide-shield')).toBeNull();
 
   fireEvent.change(picker(), { target: { value: 'dm' } });
   expect(screen.getByText('Only you and Dana can see this.').closest('p')!.querySelector('.lucide-shield')).not.toBeNull();
@@ -151,7 +151,7 @@ it('tells two members of one name apart by character or role', async () => {
   await openPanel();
 
   const names = within(picker()).getAllByRole('option').map((o) => o.textContent);
-  expect(names).toEqual(['Everyone', 'Dana', 'Mara (Player, Nesk)', 'mara (Spectator)']);
+  expect(names).toEqual(['Everyone', 'Dana', 'Mara (PC, Nesk)', 'mara (SP)']);
 });
 
 it('sends to the member chosen, and shows the message as a whisper while it goes', async () => {
@@ -225,7 +225,7 @@ it.each([
   ['/w Ma hi', TABLE, 'That name fits more than one person: Mara, Mara Lee. Choose one in the To list.'],
   ['/w Mara Lee Over here', TABLE, 'That name fits more than one person: Mara, Mara Lee. Choose one in the To list.'],
   ['/w Mara hi', TABLE, 'That name fits more than one person: Mara, Mara Lee. Choose one in the To list.'],
-  ['/w Mara hi', TWO_MARAS, 'That name fits more than one person: Mara (Player, Nesk), mara (Spectator). Choose one in the To list.'],
+  ['/w Mara hi', TWO_MARAS, 'That name fits more than one person: Mara (PC, Nesk), mara (SP). Choose one in the To list.'],
   ['/w Zed hi', TABLE, 'Nobody in this campaign is called "Zed".'],
   ['/w Mara', NO_MARA_LEE, 'Write your message after the name.'],
 ])('refuses %p itself, and sends it to no one', async (text, table, refusal) => {
@@ -268,9 +268,9 @@ it('names a member whose capital İ is two letters in lower case as their /w is 
   expect(screen.getByText('Only you and İlker can see this.')).toBeTruthy();
 });
 
-it('shows a whisper with the other person\'s name, a lock, and the GM\'s shield on the GM\'s', async () => {
+it('shows a whisper with the other person\'s name, a lock, and the DM\'s shield on the DM\'s', async () => {
   getMessages.mockResolvedValue(page([
-    stored({ id: 'w-3', content: 'From the GM', userId: 'dm', user: { id: 'dm', displayName: 'Dana' }, type: MessageType.WHISPER, recipientId: 'me', recipient: { id: 'me', displayName: 'Ash' } }),
+    stored({ id: 'w-3', content: 'From the DM', userId: 'dm', user: { id: 'dm', displayName: 'Dana' }, type: MessageType.WHISPER, recipientId: 'me', recipient: { id: 'me', displayName: 'Ash' } }),
     stored({ id: 'w-2', content: 'To Cole', type: MessageType.WHISPER, recipientId: 'cole', recipient: { id: 'cole', displayName: 'Cole' } }),
     stored({ id: 'w-1', content: 'From Mara', userId: 'mara', user: { id: 'mara', displayName: 'Mara' }, type: MessageType.WHISPER, recipientId: 'me', recipient: { id: 'me', displayName: 'Ash' } }),
   ]));
@@ -291,7 +291,7 @@ it('shows a whisper with the other person\'s name, a lock, and the GM\'s shield 
 // what is checked; the browser pass has the pictures.
 it('lets a whisper\'s name wrap from the left beside icons and a time that keep their size', async () => {
   getMessages.mockResolvedValue(page([
-    stored({ id: 'w-3', content: 'From the GM', userId: 'dm', user: { id: 'dm', displayName: 'Dana' }, type: MessageType.WHISPER, recipientId: 'me', recipient: { id: 'me', displayName: 'Ash' } }),
+    stored({ id: 'w-3', content: 'From the DM', userId: 'dm', user: { id: 'dm', displayName: 'Dana' }, type: MessageType.WHISPER, recipientId: 'me', recipient: { id: 'me', displayName: 'Ash' } }),
   ]));
   await openPanel();
 

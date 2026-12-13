@@ -1081,14 +1081,14 @@ export const HorrorD100CharacterEditor: React.FC<HorrorD100CharacterEditorProps>
           when the sheet arrived with the field. */}
       {gmNotesShown && (
         <div>
-          <h3 className="text-lg font-bold text-ink mb-1">GM&apos;s Notes</h3>
-          <p className="text-sm text-ink-secondary mb-3">Only you, as the GM, can see or change these.</p>
+          <h3 className="text-lg font-bold text-ink mb-1">DM&apos;s Notes</h3>
+          <p className="text-sm text-ink-secondary mb-3">Only you, as the DM, can see or change these.</p>
           <textarea
             rows={4}
             value={formData.notes ?? ''}
             onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
-            placeholder="Notes kept by the GM about this character"
-            aria-label="GM's Notes"
+            placeholder="Notes kept by the DM about this character"
+            aria-label="DM's Notes"
             maxLength={SHEET_LONG_TEXT_MAX}
             className="w-full bg-paper border border-ink/20 rounded-md p-3 text-sm focus:outline-hidden focus:ring-2 focus:ring-brand"
           />
@@ -1096,7 +1096,7 @@ export const HorrorD100CharacterEditor: React.FC<HorrorD100CharacterEditorProps>
       )}
 
       {/* The values the sheet held before it was rebuilt. Only the
-          character's owner and the GM can open this editor, and they are the
+          character's owner and the DM can open this editor, and they are the
           ones shown them. The record is saved back as it was sent. */}
       {formData.converted && <OriginalValues record={formData.converted} />}
     </div>

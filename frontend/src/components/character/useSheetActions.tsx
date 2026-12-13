@@ -442,7 +442,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     // The level-up assistant reads the campaign's class library: for the owner and the GM of a character in a campaign.
     onLevelUp: canEdit && character.campaignId ? () => setShowLevelUp(true) : undefined,
     levelUpDisabled: levelUpWaitingForGm || levelUpWaitingForXp,
-    levelUpHint: levelUpWaitingForXp ? `Needs ${nextXp?.toLocaleString('en-US') ?? 'more'} XP` : levelUpWaitingForGm ? 'Waiting for your GM' : undefined,
+    levelUpHint: levelUpWaitingForXp ? `Needs ${nextXp?.toLocaleString('en-US') ?? 'more'} XP` : levelUpWaitingForGm ? 'Waiting for your DM' : undefined,
     onUndoLevelUp: canEdit ? () => { setUndoProblem(null); setUndoOpen(true); } : undefined,
     onSetFeatureUses: canEdit ? setFeatureUses : undefined,
     onRest: canEdit ? (kind) => { setSheetProblem(null); setRest(kind); } : undefined,

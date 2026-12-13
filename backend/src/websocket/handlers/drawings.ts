@@ -64,7 +64,7 @@ export function currentMapChanged(campaignId: string): void {
 
 const MAP_NOT_FOUND = 'Map not found';
 const DRAWING_NOT_FOUND = 'Drawing not found';
-const CLEAR_GM_ONLY = 'Only the GM can clear the drawings';
+const CLEAR_GM_ONLY = 'Only the DM can clear the drawings';
 
 /**
  * How long a preview's decision, whether its sender may draw there and the

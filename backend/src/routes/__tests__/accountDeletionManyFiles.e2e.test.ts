@@ -38,7 +38,7 @@ afterAll(async () => {
 const tokens = (urls: string[]) => urls.map((imageUrl, i) => ({ id: randomUUID(), name: `Token ${i}`, x: i, y: 0, imageUrl }));
 
 it(`deletes an account with ${FILES} personal files in use, giving each to the campaign that uses it`, async () => {
-  const gm = await createTestUser({ displayName: 'Many Files GM' });
+  const gm = await createTestUser({ displayName: 'Many Files DM' });
   const leaver = await createTestUser({ displayName: 'Many Files Leaver' });
   userIds.push(gm.id, leaver.id);
   const campaign = await createTestCampaign(gm.id, { name: `Many files ${randomUUID().slice(0, 6)}` });

@@ -40,7 +40,7 @@ import TokenTransferConfirmation from './TokenTransferConfirmation';
 export function preparingEndedMessage(ended: PreparingEnded): string {
   return ended.reason === 'deleted'
     ? `${ended.mapName} was deleted, so you are back on the table's map.`
-    : "You are no longer the GM, so you are back on the table's map.";
+    : "You are no longer the DM, so you are back on the table's map.";
 }
 
 /**

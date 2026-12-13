@@ -35,7 +35,7 @@ describe('the prepared count', () => {
     render(<FifthEditionCharacterView character={wizard([spell('Shield', 1, { prepared: true }), spell('Sleep', 1, { prepared: true })])} live={live()} />);
     await spellsTab();
     expect(screen.getByRole('button', { name: /2 \/ 1 prepared/ })).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('Over your maximum. Fine if your GM allows it.');
+    expect(screen.getByRole('status')).toHaveTextContent('Over your maximum. Fine if your DM allows it.');
   });
 
   it('leaves out always-prepared spells and cantrips, which show as prepared', async () => {

@@ -84,7 +84,7 @@ describe('TokenDetailsCard', () => {
   });
 });
 
-it('offers the GM’s Stat block before Close, with its words from a tablet up and as an icon on a phone', () => {
+it('offers the DM’s Stat block before Close, with its words from a tablet up and as an icon on a phone', () => {
   const open = vi.fn();
   const { rerender } = render(<TokenDetailsCard token={wolf} square={wolf.position} hp={null} mayMove onClose={vi.fn()} onStatBlock={open} />);
   const button = screen.getByRole('button', { name: 'Stat block' });

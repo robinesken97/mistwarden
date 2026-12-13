@@ -103,7 +103,7 @@ it('leaves the panel its own title on the desktop, and to the sheet on the compa
   expect(logAndControls().box.previousElementSibling).toBeNull();
 });
 
-it("keeps Secret and the GM's Clear on the compact layout behind More options, under the controls", async () => {
+it("keeps Secret and the DM's Clear on the compact layout behind More options, under the controls", async () => {
   renderPanel(true);
   const { controls } = logAndControls();
   fireEvent.click(within(controls).getByRole('button', { name: /^More options/ }));

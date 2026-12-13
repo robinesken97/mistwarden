@@ -101,7 +101,7 @@ const SOURCES: Array<[string, string, string, (mapId: string) => Promise<unknown
     const wall = await withWall(mapId, wallFor());
     gm.emit('wall:remove', { mapId, segmentId: wall.id });
   }],
-  ["wall:update, the GM's door", 'wall:updated', 'GM', async (mapId) => {
+  ["wall:update, the DM's door", 'wall:updated', 'GM', async (mapId) => {
     const door = await withWall(mapId, doorFor());
     gm.emit('wall:update', { mapId, segment: { ...door, type: 'door-open' } });
   }],
@@ -132,7 +132,7 @@ const SOURCES: Array<[string, string, string, (mapId: string) => Promise<unknown
 describe.each(SOURCES)('%s', (_source, event, gmEvent, act) => {
   const gmHears = gmEvent === 'GM' ? event : gmEvent;
 
-  it('reaches no player for a prepared map, and reaches the GM', async () => {
+  it('reaches no player for a prepared map, and reaches the DM', async () => {
     const quiet = expectNoEvent(player, event, 800);
     const heard = waitForEvent<{ mapId: string }>(gm, gmHears);
     await act(preparedId);
@@ -150,7 +150,7 @@ describe.each(SOURCES)('%s', (_source, event, gmEvent, act) => {
 // A GM's other tab showing a map being prepared was told nothing when the
 // map was deleted, and every edit made there failed until a reload.
 describe('deleting a map the table is not on', () => {
-  it("tells the GM's sockets which map went, and no player", async () => {
+  it("tells the DM's sockets which map went, and no player", async () => {
     const doomed = (await prisma.map.create({
       data: {
         campaignId, name: 'Doomed', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x',

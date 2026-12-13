@@ -51,7 +51,7 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
     try {
       if (!socket.campaignId) { socket.emit('error', { message: 'Not authenticated to a campaign' }); return; }
       if (!withinCeiling(socket, 'initiative.add')) return;
-      if (socket.role !== 'GM') { socket.emit('error', { message: 'Only the GM can modify initiative' }); return; }
+      if (socket.role !== 'GM') { socket.emit('error', { message: 'Only the DM can modify initiative' }); return; }
       answer(await addCombatant(io, actor(), data));
     } catch (error) {
       logger.error('initiative.add failed', { err: error });
@@ -66,7 +66,7 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
     try {
       if (!socket.campaignId) { socket.emit('error', { message: 'Not authenticated to a campaign' }); return; }
       if (!withinCeiling(socket, 'initiative.remove')) return;
-      if (socket.role !== 'GM') { socket.emit('error', { message: 'Only the GM can modify initiative' }); return; }
+      if (socket.role !== 'GM') { socket.emit('error', { message: 'Only the DM can modify initiative' }); return; }
       answer(await removeCombatant(io, actor(), data));
     } catch (error) {
       logger.error('initiative.remove failed', { err: error });
@@ -81,7 +81,7 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
     try {
       if (!socket.campaignId) { socket.emit('error', { message: 'Not authenticated to a campaign' }); return; }
       if (!withinCeiling(socket, 'initiative.set')) return;
-      if (socket.role !== 'GM') { socket.emit('error', { message: 'Only the GM can modify initiative' }); return; }
+      if (socket.role !== 'GM') { socket.emit('error', { message: 'Only the DM can modify initiative' }); return; }
       answer(await setInitiative(io, actor(), data));
     } catch (error) {
       logger.error('initiative.set failed', { err: error });
@@ -142,11 +142,11 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
         // current combatant ends the round early and skips whoever was between
         // them. It would also be spammable until a good number came up. A GM can
         // still re-roll anyone, which is the case where it is a deliberate call.
-        if (state.active) return 'Combat has started — ask your GM to change your initiative';
+        if (state.active) return 'Combat has started — ask your DM to change your initiative';
         // Once each time the token joins the order, recorded now so a second
         // roll sent at the same moment is refused too.
         if (playerHasRolled(campaignId, token.id)) {
-          return 'You have rolled initiative for this fight already. Ask your GM to change it.';
+          return 'You have rolled initiative for this fight already. Ask your DM to change it.';
         }
         markPlayerRolled(campaignId, token.id);
         return null;
@@ -164,7 +164,7 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
     try {
       if (!socket.campaignId) { socket.emit('error', { message: 'Not authenticated to a campaign' }); return; }
       if (!withinCeiling(socket, 'initiative.reorder')) return;
-      if (socket.role !== 'GM') { socket.emit('error', { message: 'Only the GM can reorder initiative' }); return; }
+      if (socket.role !== 'GM') { socket.emit('error', { message: 'Only the DM can reorder initiative' }); return; }
       answer(await reorderCombatants(io, actor(), data));
     } catch (error) {
       logger.error('initiative.reorder failed', { err: error });
@@ -179,7 +179,7 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
     try {
       if (!socket.campaignId) { socket.emit('error', { message: 'Not authenticated to a campaign' }); return; }
       if (!withinCeiling(socket, 'initiative.start')) return;
-      if (socket.role !== 'GM') { socket.emit('error', { message: 'Only the GM can start combat' }); return; }
+      if (socket.role !== 'GM') { socket.emit('error', { message: 'Only the DM can start combat' }); return; }
       answer(await startCombat(io, actor()));
     } catch (error) {
       logger.error('initiative.start failed', { err: error });
@@ -194,7 +194,7 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
     try {
       if (!socket.campaignId) { socket.emit('error', { message: 'Not authenticated to a campaign' }); return; }
       if (!withinCeiling(socket, 'initiative.next')) return;
-      if (socket.role !== 'GM') { socket.emit('error', { message: 'Only the GM can advance the turn' }); return; }
+      if (socket.role !== 'GM') { socket.emit('error', { message: 'Only the DM can advance the turn' }); return; }
       answer(await nextTurn(io, actor()));
     } catch (error) {
       logger.error('initiative.next failed', { err: error });
@@ -209,7 +209,7 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
     try {
       if (!socket.campaignId) { socket.emit('error', { message: 'Not authenticated to a campaign' }); return; }
       if (!withinCeiling(socket, 'initiative.end')) return;
-      if (socket.role !== 'GM') { socket.emit('error', { message: 'Only the GM can end combat' }); return; }
+      if (socket.role !== 'GM') { socket.emit('error', { message: 'Only the DM can end combat' }); return; }
       answer(await endCombat(io, actor()));
     } catch (error) {
       logger.error('initiative.end failed', { err: error });

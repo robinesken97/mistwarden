@@ -119,7 +119,7 @@ describe('area:add', () => {
     leave(table);
   });
 
-  it('sends an area for the GM alone to the GM and to nobody else, and leaves it out of their lists', async () => {
+  it('sends an area for the DM alone to the DM and to nobody else, and leaves it out of their lists', async () => {
     const table = await seat();
     const nothing = (['p1', 'p2', 'spectator'] as const).map((who) => expectNoEvent(table[who], 'area:added', 800));
     const gmHears = waitForEvent<{ area: { audience: string } }>(table.gm, 'area:added');
@@ -158,7 +158,7 @@ describe('area:add', () => {
     gm.disconnect();
   });
 
-  it("holds each share to its room: the players' full never stops the GM", async () => {
+  it("holds each share to its room: the players' full never stops the DM", async () => {
     await prisma.mapArea.createMany({
       data: Array.from({ length: AREA_LIMITS.perShare }, () => ({ mapId: shownId, authorId: ids.p2, shape: 'sphere', anchorX: 10, anchorY: 10, sizeFt: 5 })),
     });
@@ -178,7 +178,7 @@ describe('area:add', () => {
 });
 
 describe('area:remove and area:clear', () => {
-  it("lets a player erase their own and not another's, and answers one for the GM alone as not there", async () => {
+  it("lets a player erase their own and not another's, and answers one for the DM alone as not there", async () => {
     const own = await stored(ids.p1);
     const others = await stored(ids.p2);
     const gmOnly = await stored(ids.gm, { audience: 'GM' });
@@ -198,7 +198,7 @@ describe('area:remove and area:clear', () => {
     leave(table);
   });
 
-  it("clears a player's own alone, and the GM's clear every one", async () => {
+  it("clears a player's own alone, and the DM's clear every one", async () => {
     await stored(ids.p1);
     await stored(ids.p2);
     await stored(ids.gm, { audience: 'GM' });
@@ -224,7 +224,7 @@ describe('the REST read and a resize', () => {
     return a;
   };
 
-  it('gives the GM every area and a player those for everyone', async () => {
+  it('gives the DM every area and a player those for everyone', async () => {
     await stored(ids.gm, { audience: 'GM' });
     await stored(ids.p1);
     const gm = await agent('gm');

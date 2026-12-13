@@ -59,7 +59,7 @@ beforeAll(async () => {
   // None of these are platform admins: an admin may read everything by design,
   // which would hide exactly the bug under test.
   const [d, p, o] = await Promise.all([
-    createTestUser({ email: `track-dm-${stamp}@test.mistwarden.local`, displayName: 'Track GM' }),
+    createTestUser({ email: `track-dm-${stamp}@test.mistwarden.local`, displayName: 'Track DM' }),
     createTestUser({ email: `track-player-${stamp}@test.mistwarden.local`, displayName: 'Track Player' }),
     createTestUser({ email: `track-outsider-${stamp}@test.mistwarden.local`, displayName: 'Track Outsider' }),
   ]);
@@ -96,7 +96,7 @@ beforeEach(() =>
   prisma.campaign.update({ where: { id: campaignId }, data: { vibeSettings: VIBE } })
 );
 
-describe('a GM writing the campaign settings', () => {
+describe('a DM writing the campaign settings', () => {
   it('cannot read a player\'s private document to begin with', async () => {
     expect((await readDoc(gm, privateDocId)).status).toBe(404);
   });

@@ -2033,7 +2033,7 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
 
       {/* In feet, as the rules give it. The GM's save puts it on the tokens
           bound to this character, converted to the map's squares; a player's
-          save stores it for the GM to apply, since a token's sight decides
+          save stores it for the DM to apply, since a token's sight decides
           what the server sends its player. */}
       <div className="grid grid-cols-3 gap-4">
         <div>

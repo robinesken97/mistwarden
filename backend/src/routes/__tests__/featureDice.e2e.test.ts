@@ -277,7 +277,7 @@ describe('who and what is refused', () => {
     for (const i of [0, 5, 9]) expect((await feature(i)).uses?.used).toBe(0);
   });
 
-  it('is the owner\'s or the GM\'s, not another player\'s, and answers a stranger as if the character were not there', async () => {
+  it('is the owner\'s or the DM\'s, not another player\'s, and answers a stranger as if the character were not there', async () => {
     expect((await act(await connect(other), 0, 'Edge')).ok).toBe(false);
     expect((await feature(0)).uses?.used).toBe(0);
     expect((await act(await connect(gm), 0, 'Edge')).ok).toBe(true);

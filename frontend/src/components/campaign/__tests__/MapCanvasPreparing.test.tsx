@@ -436,13 +436,13 @@ describe('on a map being prepared', () => {
     fireEvent.click(within(asPlayerSlot).getByRole('button', { name: 'View' }));
     const list = screen.getByRole('group', { name: 'View' });
     expect(within(list).getByText('Off while you prepare a scene the table is not on.')).toBeInTheDocument();
-    for (const row of within(list).getAllByRole('button').filter((b) => b.hasAttribute('data-menu-row') && b.getAttribute('aria-label') !== 'Nobody (GM view)')) {
+    for (const row of within(list).getAllByRole('button').filter((b) => b.hasAttribute('data-menu-row') && b.getAttribute('aria-label') !== 'Nobody (DM view)')) {
       expect(row).toBeDisabled();
     }
     expect(within(within(list).getByRole('radiogroup', { name: 'Hidden tokens' })).getByRole('radio', { name: 'Hidden' })).toBeEnabled();
   });
 
-  it("rolls from a token's Roll... for the GM alone", async () => {
+  it("rolls from a token's Roll... for the DM alone", async () => {
     render(<MapCanvas />);
     show(token('tok-lich', 0, 19));
     fireEvent.contextMenu(surface(), square(0, 19));
@@ -457,7 +457,7 @@ describe('a stat block card’s roll buttons', () => {
   /** The token card's Stat block (the token bar over the token has one too). */
   const cardStatBlock = () => screen.getAllByRole('button', { name: 'Stat block' }).find((b) => !b.closest('[role=toolbar]'))!;
 
-  it('roll as the token menu’s Roll... does, secret while the GM prepares', async () => {
+  it('roll as the token menu’s Roll... does, secret while the DM prepares', async () => {
     const [fromMenu, fromCard] = await biteBothWays();
     expect(fromCard).toEqual(fromMenu);
     expect(fromCard).toEqual(expect.objectContaining({ expression: '1d20+4', purpose: 'Bite Attack', characterName: 'Wolf', secret: true, tokenId: 'tok-wolf', mapId: 'map-prepared' }));

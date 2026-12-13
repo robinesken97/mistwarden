@@ -189,7 +189,7 @@ describe('the instance\'s own spells, /api/spells', () => {
 describe('a campaign\'s spells, /api/campaigns/:campaignId/spells', () => {
   let spellId: string;
 
-  it('are its GM\'s to add, change and delete; a player only reads', async () => {
+  it('are its DM\'s to add, change and delete; a player only reads', async () => {
     const made = await gm.agent.post(`/api/campaigns/${campaignId}/spells`).send({
       name: `Fireball ${run}`, level: 3, area: { shape: 'sphere', sizeFt: 30 }, element: 'water', description: 'Our table\'s bigger one.',
     });
@@ -221,7 +221,7 @@ describe('a campaign\'s spells, /api/campaigns/:campaignId/spells', () => {
     await admin.agent.delete(`/api/spells/${instance.body.id}`);
   });
 
-  it('never reach another campaign: its GM cannot read, change or delete them, nor see them listed', async () => {
+  it('never reach another campaign: its DM cannot read, change or delete them, nor see them listed', async () => {
     const list = await otherGm.agent.get(`/api/campaigns/${otherCampaignId}/spells`);
     expect(list.body.spells.some((s: { id: string }) => s.id === spellId)).toBe(false);
     expect(list.body.spells.some((s: { campaignId: string | null }) => s.campaignId === campaignId)).toBe(false);
@@ -233,7 +233,7 @@ describe('a campaign\'s spells, /api/campaigns/:campaignId/spells', () => {
     expect(await prisma.spellTemplate.findUnique({ where: { id: spellId } })).not.toBeNull();
   });
 
-  it('never let the GM change an SRD spell through the campaign', async () => {
+  it('never let the DM change an SRD spell through the campaign', async () => {
     const srd = await prisma.spellTemplate.findFirstOrThrow({ where: { source: 'srd', name: `Fireball ${run}` } });
     expect((await gm.agent.put(`/api/campaigns/${campaignId}/spells/${srd.id}`).send({ level: 9 })).status).toBe(404);
     expect((await gm.agent.delete(`/api/campaigns/${campaignId}/spells/${srd.id}`)).status).toBe(404);

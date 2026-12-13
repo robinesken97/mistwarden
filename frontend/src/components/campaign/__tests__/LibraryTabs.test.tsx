@@ -10,7 +10,7 @@ const chosen = (list: HTMLElement) => within(list).getAllByRole('tab').filter((t
 beforeEach(() => useTableChrome.setState({ library: 'tokens', libraryTab: 'tokens' }));
 
 describe('the Library tab’s sub-tabs', () => {
-  it('give the GM Tokens, Creatures, Spells, Items and Options, and under Tokens the Manager and Templates', () => {
+  it('give the DM Tokens, Creatures, Spells, Items and Options, and under Tokens the Manager and Templates', () => {
     render(<LibraryTabs isGM />);
     expect(names(screen.getByRole('tablist', { name: 'Library' }))).toEqual(['Tokens', 'Creatures', 'Spells', 'Items', 'Options']);
     expect(names(screen.getByRole('tablist', { name: 'Tokens' }))).toEqual(['Manager', 'Templates']);

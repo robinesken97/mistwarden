@@ -115,7 +115,7 @@ export function requireGM(req: AuthenticatedRequest, res: Response, next: NextFu
   if (req.campaignMembership.role !== 'GM') {
     return res.status(403).json({
       error: 'Forbidden',
-      message: 'This action requires the GM role',
+      message: 'This action requires the DM role',
     });
   }
 

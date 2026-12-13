@@ -110,7 +110,7 @@ describe('the tabs and their panel', () => {
     expect(['Initiative', 'Dice', 'Chat', 'Gallery', 'Library'].map(before)).toEqual(['tab', 'tab', 'tab', 'tab', 'tab']);
   });
 
-  it.each(['PLAYER', 'SPECTATOR'])('gives the Scenes tab to the GM only, not to %s', (role) => {
+  it.each(['PLAYER', 'SPECTATOR'])('gives the Scenes tab to the DM only, not to %s', (role) => {
     state.role = role;
     renderTable();
     expect(screen.getAllByRole('tab').map((t) => t.textContent))
@@ -241,12 +241,12 @@ describe('the panel header', () => {
     state.role = 'PLAYER';
     renderTable();
     fireEvent.click(tab('Gallery'));
-    expect(header()).toMatchObject({ title: 'Gallery', subtitle: 'Pictures the GM shows you' });
+    expect(header()).toMatchObject({ title: 'Gallery', subtitle: 'Pictures the DM shows you' });
   });
 });
 
 describe('the Library tabs', () => {
-  it('opens Tokens first for the GM, then the panel last shown, and closes on a second press', () => {
+  it('opens Tokens first for the DM, then the panel last shown, and closes on a second press', () => {
     renderTable();
     fireEvent.click(tab('Library'));
     expect(useTableChrome.getState().library).toBe('tokens');
@@ -262,7 +262,7 @@ describe('the Library tabs', () => {
     expect(useTableChrome.getState().library).toBe('templates');
   });
 
-  it("opens a player's Library on the Spells, whatever a GM chose on this device before", () => {
+  it("opens a player's Library on the Spells, whatever a DM chose on this device before", () => {
     state.role = 'PLAYER';
     useTableChrome.setState({ libraryTab: 'creatures' });
     renderTable();
@@ -270,7 +270,7 @@ describe('the Library tabs', () => {
     expect(useTableChrome.getState().library).toBe('spells');
   });
 
-  it("shows a player the Spells when this device last showed a GM's Creatures, after a reload", () => {
+  it("shows a player the Spells when this device last showed a DM's Creatures, after a reload", () => {
     state.role = 'PLAYER';
     window.localStorage.setItem(LIBRARY_KEY, JSON.stringify({ library: 'creatures', libraryTab: 'creatures' }));
     useTableChrome.setState(storedLibrary());
@@ -304,7 +304,7 @@ describe('the Library tabs', () => {
 });
 
 describe('the top bar buttons', () => {
-  it("gives the GM Atmosphere, Settings and Shortcuts in the bar on the wide layout, and none of them in ⋯", () => {
+  it("gives the DM Atmosphere, Settings and Shortcuts in the bar on the wide layout, and none of them in ⋯", () => {
     const props = renderTable();
     fireEvent.click(screen.getByRole('button', { name: 'Atmosphere' }));
     expect(props.onOpenTool).toHaveBeenCalledWith('atmosphere');
@@ -349,7 +349,7 @@ describe('the ⋯ list', () => {
   // Keyboard shortcuts is a button in the wide layout's bar.
   const everyone = ['Tour', 'Display on this device', 'Campaign info'];
 
-  it("gives the GM only everyone's rows on the wide layout, where the GM's are in the bar", () => {
+  it("gives the DM only everyone's rows on the wide layout, where the DM's are in the bar", () => {
     renderTable();
     expect(rowNames(openList('More'))).toEqual(everyone);
   });

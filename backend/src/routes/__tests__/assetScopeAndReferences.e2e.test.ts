@@ -89,7 +89,7 @@ async function makeAsset(type: 'MAP' | 'TOKEN' | 'DOCUMENT', scope: 'USER' | 'CA
 
 beforeAll(async () => {
   const stamp = Date.now();
-  const gmUser = await createTestUser({ email: `scope-dm-${stamp}@test.mistwarden.local`, displayName: 'Scope GM' });
+  const gmUser = await createTestUser({ email: `scope-dm-${stamp}@test.mistwarden.local`, displayName: 'Scope DM' });
   const playerUser = await createTestUser({ email: `scope-player-${stamp}@test.mistwarden.local`, displayName: 'Scope Player' });
   const spectatorUser = await createTestUser({ email: `scope-spec-${stamp}@test.mistwarden.local`, displayName: 'Scope Spectator' });
   gmId = gmUser.id;
@@ -139,7 +139,7 @@ describe('moving an asset into a campaign', () => {
     expect((await move(spectator, spectatorToken)).status).toBe(403);
   });
 
-  it('lets the GM move any of their own assets in', async () => {
+  it('lets the DM move any of their own assets in', async () => {
     const gmDoc = await makeAsset('DOCUMENT', 'USER', gmId, 'dm-handout');
     expect((await move(gm, gmDoc)).status).toBe(200);
   });
@@ -155,7 +155,7 @@ describe('placing token art at campaign scope', () => {
 
   it('tells a player who may place a map there', async () => {
     expect(await canPlaceAssetAtScope(playerId, 'MAP', 'CAMPAIGN', campaignId)).toEqual({
-      allowed: false, status: 403, message: 'Only the GM can upload campaign assets',
+      allowed: false, status: 403, message: 'Only the DM can upload campaign assets',
     });
   });
 });

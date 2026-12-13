@@ -96,7 +96,7 @@ describe('a spectator and the character they own', () => {
     spectator.disconnect();
   });
 
-  it('is still the GM\'s to change', async () => {
+  it('is still the DM\'s to change', async () => {
     const gm = await server.connectAndAuth(gmCookie, campaignId);
 
     const updated = waitForEvent<{ hp: { current: number } }>(gm, 'character.hp.updated');

@@ -56,7 +56,7 @@ describe('PUT /api/campaigns/:campaignId/gm', () => {
 
     const [owner, gm, player, spectator, admin, outsider] = await Promise.all([
       createTestUser({ email: emails.owner, displayName: 'Owner' }),
-      createTestUser({ email: emails.gm, displayName: 'Sitting GM' }),
+      createTestUser({ email: emails.gm, displayName: 'Sitting DM' }),
       createTestUser({ email: emails.player, displayName: 'Player' }),
       createTestUser({ email: emails.spectator, displayName: 'Spectator' }),
       createTestUser({ email: emails.admin, displayName: 'Admin', role: 'ADMIN' }),
@@ -105,12 +105,12 @@ describe('PUT /api/campaigns/:campaignId/gm', () => {
   }
 
   describe('the transfer itself', () => {
-    it('moves the seat and leaves exactly one GM', async () => {
+    it('moves the seat and leaves exactly one DM', async () => {
       const agent = await login(emails.gm);
       const res = await agent.put(`/api/campaigns/${campaignId}/gm`).send({ userId: playerId });
 
       expect(res.status).toBe(200);
-      expect(res.body.message).toBe('GM role transferred successfully');
+      expect(res.body.message).toBe('DM role transferred successfully');
 
       const roles = await rolesById();
       expect(roles[playerId]).toBe('GM');
@@ -155,7 +155,7 @@ describe('PUT /api/campaigns/:campaignId/gm', () => {
   });
 
   describe('who is allowed to do it', () => {
-    it('allows the sitting GM', async () => {
+    it('allows the sitting DM', async () => {
       const agent = await login(emails.gm);
       const res = await agent.put(`/api/campaigns/${campaignId}/gm`).send({ userId: playerId });
       expect(res.status).toBe(200);
@@ -215,12 +215,12 @@ describe('PUT /api/campaigns/:campaignId/gm', () => {
       expect((await rolesById())[gmId]).toBe('GM');
     });
 
-    it('rejects transferring to the current GM', async () => {
+    it('rejects transferring to the current DM', async () => {
       const agent = await login(emails.gm);
       const res = await agent.put(`/api/campaigns/${campaignId}/gm`).send({ userId: gmId });
 
       expect(res.status).toBe(400);
-      expect(res.body.message).toBe('That member is already the GM');
+      expect(res.body.message).toBe('That member is already the DM');
       expect((await rolesById())[gmId]).toBe('GM');
     });
 
@@ -244,8 +244,8 @@ describe('PUT /api/campaigns/:campaignId/gm', () => {
     });
   });
 
-  describe('the one-GM rule still holds elsewhere', () => {
-    it('the role endpoint still refuses to touch the GM', async () => {
+  describe('the one-DM rule still holds elsewhere', () => {
+    it('the role endpoint still refuses to touch the DM', async () => {
       const agent = await login(emails.gm);
       const res = await agent
         .put(`/api/campaigns/${campaignId}/members/${gmId}/role`)
@@ -254,18 +254,18 @@ describe('PUT /api/campaigns/:campaignId/gm', () => {
       // Transferring is the supported way to move the seat; the generic role
       // route must not become a second, non-atomic path to the same thing.
       expect(res.status).toBe(400);
-      expect(res.body.message).toBe("Cannot change the GM's role");
+      expect(res.body.message).toBe("Cannot change the DM's role");
       expect((await rolesById())[gmId]).toBe('GM');
     });
 
-    it('the role endpoint still refuses to mint a second GM', async () => {
+    it('the role endpoint still refuses to mint a second DM', async () => {
       const agent = await login(emails.gm);
       const res = await agent
         .put(`/api/campaigns/${campaignId}/members/${playerId}/role`)
         .send({ role: 'GM' });
 
       expect(res.status).toBe(400);
-      expect(res.body.message).toBe('Campaign already has a GM. Only one GM per campaign is allowed.');
+      expect(res.body.message).toBe('Campaign already has a DM. Only one DM per campaign is allowed.');
       expect(Object.values(await rolesById()).filter((r) => r === 'GM')).toHaveLength(1);
     });
   });

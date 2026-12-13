@@ -42,10 +42,10 @@ const startedIn = process.cwd();
 type Agent = ReturnType<typeof request.agent>;
 
 const UNREAD_REFUSAL = {
-  delete: "Some older documents have not yet been checked for the pictures they show, so for now only the campaign's GM can delete this asset. Try again later.",
-  move: "Some older documents have not yet been checked for the pictures they show, so for now only the campaign's GM can move this asset out of the campaign. Try again later.",
+  delete: "Some older documents have not yet been checked for the pictures they show, so for now only the campaign's DM can delete this asset. Try again later.",
+  move: "Some older documents have not yet been checked for the pictures they show, so for now only the campaign's DM can move this asset out of the campaign. Try again later.",
 };
-const USED_BY_OTHERS = "Others in the campaign use this asset, so only the campaign's GM can delete it";
+const USED_BY_OTHERS = "Others in the campaign use this asset, so only the campaign's DM can delete it";
 
 const userIds: string[] = [];
 const campaignIds: string[] = [];
@@ -180,7 +180,7 @@ afterAll(async () => {
   fs.rmSync(DIR, { recursive: true, force: true });
 });
 
-describe('a former GM, with an older handout of the new GM\'s showing their picture', () => {
+describe('a former DM, with an older handout of the new DM\'s showing their picture', () => {
   it('may not delete the picture, forced or not', async () => {
     const art = await picture();
     await storedBefore(`# The map they found\n\n![Map](${art.address})\n`);
@@ -198,7 +198,7 @@ describe('a former GM, with an older handout of the new GM\'s showing their pict
 
     const res = await formerGm.patch(`/api/assets/${art.id}/scope`).send({ scope: 'USER' });
     expect(res.status).toBe(403);
-    expect(res.body.message).toBe("Others in the campaign use this asset, so only the campaign's GM can move it out of the campaign");
+    expect(res.body.message).toBe("Others in the campaign use this asset, so only the campaign's DM can move it out of the campaign");
     expect(await stillThere(art.id)).toEqual({ scope: 'CAMPAIGN', campaignId });
   });
 
@@ -244,7 +244,7 @@ describe('a former GM, with an older handout of the new GM\'s showing their pict
   });
 });
 
-describe('which older documents a former GM\'s delete reads', () => {
+describe('which older documents a former DM\'s delete reads', () => {
   it('reads a co-member\'s document in their own library, and is refused when it shows the picture', async () => {
     const art = await picture();
     const doc = await storedBefore(`![Map](${art.address})`, { personal: true });
@@ -283,8 +283,8 @@ describe('which older documents a former GM\'s delete reads', () => {
   });
 });
 
-describe('the campaign\'s GM and an admin, with an older handout showing the picture', () => {
-  it('the GM deletes it with force as before, reading no document', async () => {
+describe('the campaign\'s DM and an admin, with an older handout showing the picture', () => {
+  it('the DM deletes it with force as before, reading no document', async () => {
     const art = await picture();
     const doc = await storedBefore(`![Map](${art.address})`);
 
@@ -295,7 +295,7 @@ describe('the campaign\'s GM and an admin, with an older handout showing the pic
     expect(await stillThere(art.id)).toBeNull();
   });
 
-  it('the GM moves it to another campaign they run as before, reading no document', async () => {
+  it('the DM moves it to another campaign they run as before, reading no document', async () => {
     const art = await picture();
     const doc = await storedBefore(`![Map](${art.address})`);
 

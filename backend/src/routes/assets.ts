@@ -779,7 +779,7 @@ router.post(
           where: { userId_campaignId: { userId, campaignId: decision.campaignId! } },
           select: { role: true },
         });
-        if (membership?.role !== 'GM') return refuse(403, 'Forbidden', "Only the GM can import into a campaign's library");
+        if (membership?.role !== 'GM') return refuse(403, 'Forbidden', "Only the DM can import into a campaign's library");
       }
       const metadata = parseUploadMetadata({ tags: req.body.tags });
       if (!metadata.ok) return refuse(400, 'Validation Error', metadata.message);
@@ -909,32 +909,32 @@ router.get('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
 const DELETE_REFUSALS: Record<AssetScopes, string> = {
   GLOBAL: 'Only admins or the uploading global asset manager can delete global assets',
   USER: 'Only the owner can delete personal assets',
-  CAMPAIGN: 'Only the uploader while a member of the campaign, its GM, or an admin can delete campaign assets',
+  CAMPAIGN: 'Only the uploader while a member of the campaign, its DM, or an admin can delete campaign assets',
 };
 
 /** Why a move out of the asset's scope was refused, by that scope. */
 const MOVE_REFUSALS: Record<AssetScopes, string> = {
   GLOBAL: 'Only admins or the uploading global asset manager can move a global asset out of the library',
   USER: 'Only the asset owner can move personal assets',
-  CAMPAIGN: 'Only the asset owner or campaign GM can move this asset',
+  CAMPAIGN: 'Only the asset owner or campaign DM can move this asset',
 };
 
 /** Why an uploader who does not run the campaign may not delete, or move, an asset others there use (mayRemoveAsset). */
 const USED_BY_OTHERS = {
-  delete: "Others in the campaign use this asset, so only the campaign's GM can delete it",
-  move: "Others in the campaign use this asset, so only the campaign's GM can move it out of the campaign",
+  delete: "Others in the campaign use this asset, so only the campaign's DM can delete it",
+  move: "Others in the campaign use this asset, so only the campaign's DM can move it out of the campaign",
 };
 
 /** The same, when the only such use is a character template, which everyone on the instance is offered. */
 const USED_BY_A_TEMPLATE = {
-  delete: "A character template uses this asset, so only the campaign's GM can delete it",
-  move: "A character template uses this asset, so only the campaign's GM can move it out of the campaign",
+  delete: "A character template uses this asset, so only the campaign's DM can delete it",
+  move: "A character template uses this asset, so only the campaign's DM can move it out of the campaign",
 };
 
 /** The same, while documents of the campaign's members stored before 1.6.0 are still to be read for the pictures they show (mayRemoveAsset). */
 const DOCUMENTS_UNREAD = {
-  delete: "Some older documents have not yet been checked for the pictures they show, so for now only the campaign's GM can delete this asset. Try again later.",
-  move: "Some older documents have not yet been checked for the pictures they show, so for now only the campaign's GM can move this asset out of the campaign. Try again later.",
+  delete: "Some older documents have not yet been checked for the pictures they show, so for now only the campaign's DM can delete this asset. Try again later.",
+  move: "Some older documents have not yet been checked for the pictures they show, so for now only the campaign's DM can move this asset out of the campaign. Try again later.",
 };
 
 /**
@@ -1324,7 +1324,7 @@ router.put(
         select: { role: true },
       });
       if (membership?.role !== 'GM') {
-        return res.status(403).json({ error: 'Forbidden', message: "Only the campaign's GM can save over its drawn pictures" });
+        return res.status(403).json({ error: 'Forbidden', message: "Only the campaign's DM can save over its drawn pictures" });
       }
       req.replacing = asset.id;
       req.assetType = 'MAP';
@@ -2105,7 +2105,7 @@ router.patch('/:id/framing', authenticated, async (req: AuthenticatedRequest, re
       return res.status(400).json({ error: 'Validation Error', message: 'Only a token picture has a framing' });
     }
     if (!(await mayChangeAsset(asset, userId, isAdmin))) {
-      return res.status(403).json({ error: 'Forbidden', message: "Only the picture's owner, its campaign's GM or an admin can change its framing" });
+      return res.status(403).json({ error: 'Forbidden', message: "Only the picture's owner, its campaign's DM or an admin can change its framing" });
     }
 
     const { focusX, focusY, zoom } = parsed.data;

@@ -70,10 +70,10 @@ it('loads the list once on opening, and leaves the message of a copy made soon a
 
 it('says why a copy was refused', async () => {
   api.copyTokenTemplateToCampaign.mockRejectedValue(Object.assign(new Error('Request failed'), {
-    response: { status: 403, data: { error: 'Forbidden', message: 'You must be a GM in the target campaign to copy templates there' } },
+    response: { status: 403, data: { error: 'Forbidden', message: 'You must be a DM in the target campaign to copy templates there' } },
   }));
   await userEvent.click(await openCopyMenu());
-  expect(await screen.findByText('You must be a GM in the target campaign to copy templates there')).toBeInTheDocument();
+  expect(await screen.findByText('You must be a DM in the target campaign to copy templates there')).toBeInTheDocument();
 });
 
 it('sends one copy at a time', async () => {

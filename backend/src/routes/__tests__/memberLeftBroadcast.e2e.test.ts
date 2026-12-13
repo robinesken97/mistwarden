@@ -65,7 +65,7 @@ async function tableHears(act: () => Promise<number>, userId: string, action: st
   table.disconnect();
 }
 
-it('tells the campaign when the GM removes a member', async () => {
+it('tells the campaign when the DM removes a member', async () => {
   const gone = await member('removed');
   await tableHears(async () => (await gm.delete(`/api/campaigns/${campaignId}/members/${gone.id}`)).status, gone.id, 'member.left');
 });

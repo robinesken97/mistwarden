@@ -334,7 +334,7 @@ describe('moving a token: press on it, drag, and let go', () => {
     expect(sentOf('token.move.end')).toEqual([]);
   });
 
-  it('lets the GM put a token down on another one', () => {
+  it('lets the DM put a token down on another one', () => {
     render(<MapCanvas />);
     show(goblin(), token('tok-wolf', 'Wolf', 3, 19));
 
@@ -393,7 +393,7 @@ describe('a right-click', () => {
   // The menu once offered Hide from Players only for objects, while every
   // other place a GM can hide a token offered it for every kind.
   it.each([TokenType.NPC, TokenType.PLAYER, TokenType.OBJECT])(
-    'offers the GM Hide from Players and Obscure Identity for a token of type %s',
+    'offers the DM Hide from Players and Obscure Identity for a token of type %s',
     (type) => {
       render(<MapCanvas />);
       show(token('tok-any', 'Anything', 0, 19, { type }));
@@ -407,7 +407,7 @@ describe('a right-click', () => {
 });
 
 describe('the bar beside the selected token', () => {
-  it("shows the GM the menu's commands as buttons, and H hides the token as the menu does", async () => {
+  it("shows the DM the menu's commands as buttons, and H hides the token as the menu does", async () => {
     render(<MapCanvas />);
     // On the map the hide is sent for, so the store takes its answer.
     act(() => { useGameStore.getState().setTokens([token('tok-any', 'Anything', 0, 19, { type: TokenType.NPC })], 'map-a'); });
@@ -463,7 +463,7 @@ describe('the card a hovered token shows', () => {
     expect(within(shown).getByText('prone')).toBeInTheDocument();
   });
 
-  it("shows a creature's own hit points to the GM, and to a player only once its HP bar is on", () => {
+  it("shows a creature's own hit points to the DM, and to a player only once its HP bar is on", () => {
     const wounded = (showHpBar: boolean) => token('tok-goblin', 'Goblin', 0, 19, { hp: { current: 5, max: 7, temp: 2 }, showHpBar });
     render(<MapCanvas />);
     show(wounded(false));

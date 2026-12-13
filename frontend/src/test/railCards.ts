@@ -5,15 +5,15 @@ import { fireEvent, screen, within } from '@testing-library/react';
 export type GmTab = 'Fog' | 'Walls' | 'Lights';
 
 /** The GM tools card's tab list, or null while the card is away. */
-export const gmTabs = () => screen.queryByRole('tablist', { name: 'GM tools' });
+export const gmTabs = () => screen.queryByRole('tablist', { name: 'DM tools' });
 
 /** The GM tools card (while it is open). */
-export const gmCard = () => screen.getByRole('region', { name: 'GM tools' });
+export const gmCard = () => screen.getByRole('region', { name: 'DM tools' });
 
 /** Open the GM tools card if it is away (the rail's GM tools), then the tab ("Walls" also finds "Walls (3)"). */
 export function openGmTab(tab: GmTab) {
-  if (!gmTabs()) fireEvent.click(screen.getByRole('button', { name: 'GM tools' }));
-  fireEvent.click(within(screen.getByRole('tablist', { name: 'GM tools' })).getByRole('tab', { name: new RegExp(`^${tab}( \\(\\d+\\))?$`) }));
+  if (!gmTabs()) fireEvent.click(screen.getByRole('button', { name: 'DM tools' }));
+  fireEvent.click(within(screen.getByRole('tablist', { name: 'DM tools' })).getByRole('tab', { name: new RegExp(`^${tab}( \\(\\d+\\))?$`) }));
 }
 
 /** The radio named `name` in the radio group named `group`, within `scope` (a card) where several cards have that group. */

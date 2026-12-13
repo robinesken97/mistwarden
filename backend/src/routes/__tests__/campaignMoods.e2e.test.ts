@@ -106,7 +106,7 @@ describe('the mood routes', () => {
     expect(await prisma.atmosphereMood.count({ where: { campaignId } })).toBe(0);
   });
 
-  it('are the GM\'s alone', async () => {
+  it('are the DM\'s alone', async () => {
     const id = (await gm.post(url()).send({ name: 'Mine', hue: '#112233' })).body.mood.id;
     expect((await player.get(url())).status).toBe(403);
     expect((await player.post(url()).send({ name: 'Mine', hue: '#112233' })).status).toBe(403);

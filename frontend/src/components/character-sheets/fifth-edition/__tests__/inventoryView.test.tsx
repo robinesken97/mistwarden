@@ -23,9 +23,9 @@ describe('the inventory: equipped without proficiency', () => {
     expect(screen.getByRole('button', { name: /^Longbow: Equipped, not proficient/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Dagger: Equipped \(/ })).not.toHaveClass('text-warning-ink');
     // No extra line in the row: the words are behind the chevron.
-    expect(screen.queryByText(/Fine if your GM allows it/)).toBeNull();
+    expect(screen.queryByText(/Fine if your DM allows it/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Details of Ring mail' }));
-    expect(screen.getByText('Not proficient. Fine if your GM allows it.')).toBeInTheDocument();
+    expect(screen.getByText('Not proficient. Fine if your DM allows it.')).toBeInTheDocument();
     expect(screen.getByText(/disadvantage on Strength and Dexterity checks, saves and attacks, and no spellcasting/)).toBeInTheDocument();
   });
   it('says nothing for an item in the backpack, or where the character is proficient', () => {
@@ -63,13 +63,13 @@ describe('the inventory', () => {
   it('says past three attuned items in a warning tone with a hint, and refuses nothing', () => {
     render(<InventoryList inventory={[1, 2, 3, 4].map((n) => ({ name: `Ring ${n}`, requiresAttunement: true, attuned: true }))} />);
     expect(screen.getByText('4 / 3 attuned')).toHaveClass('text-warning-ink');
-    expect(screen.getByText('Fine if your GM allows it')).toBeInTheDocument();
+    expect(screen.getByText('Fine if your DM allows it')).toBeInTheDocument();
   });
 
   it('gives no hint at three', () => {
     render(<InventoryList inventory={[1, 2, 3].map((n) => ({ name: `Ring ${n}`, requiresAttunement: true, attuned: true }))} />);
     expect(screen.getByText('3 / 3 attuned')).not.toHaveClass('text-warning-ink');
-    expect(screen.queryByText('Fine if your GM allows it')).toBeNull();
+    expect(screen.queryByText('Fine if your DM allows it')).toBeNull();
   });
 
   it('shows the count in a column of its own at every width, and no weight for an item without one', () => {

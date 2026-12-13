@@ -1,10 +1,13 @@
-"""No tracked guide calls the campaign's game master the DM.
+"""The user guides name the campaign roles the way the app does.
 
-The role is "game master" in prose and "GM" for short. This reads the prose
-of every tracked Markdown file: code spans and fenced blocks are left out,
-since they hold `DM`, the value older versions stored, and code that reads
-it. The changelog is read whole. Skipped: the page left at the guide's old
-path to point to its new one, and the API notes of released versions.
+Robin chose this wording on 13.12.: the role that runs a campaign is the
+"Dungeon Master" in prose and "DM" for short (badges also say PC and SP for
+the player and the spectator, and the spectator stays "Spectator" in prose).
+Until then this check held the opposite rule (no guide wrote DM).
+It now reads the prose of the user guides in USER_GUIDES: code spans and
+fenced blocks are left out, since they hold `GM` and `SPECTATOR`, the stored
+values, and the code that reads them. Pages for developers (API notes, the
+websocket and RBAC references) name the stored values and are not read.
 
     python3 -m unittest discover -s scripts/tests
 
@@ -18,19 +21,13 @@ import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-ROLE = re.compile(r"\bDMs?\b|DM['’]s")
+ROLE = re.compile(r"\bGMs?\b|GM['’]s|\b[Gg]ame[ -][Mm]asters?\b")
 FENCE = re.compile(r'^\s{0,3}(`{3,}|~{3,})')
 CODE_SPAN = re.compile(r'(`+)(?!`).*?(?<!`)\1(?!`)')
 # The page at the guide's old address, which says where it went.
 POINTER = 'docs/DM_GUIDE.md'
-# Released API notes, kept as written.
-RELEASED_API_NOTES = {
-    'docs/api-changes/1.5.1.md',
-    'docs/api-changes/1.5.2.md',
-    'docs/api-changes/1.5.3.md',
-    'docs/api-changes/1.5.4.md',
-    'docs/api-changes/1.6.0.md',
-}
+# The guides a person using the app reads.
+USER_GUIDES = ('README.md', 'docs/USER_GUIDE.md', 'docs/GM_GUIDE.md', 'docs/PLAYER_GUIDE.md')
 
 
 def tracked_markdown():
@@ -53,41 +50,35 @@ def prose(text):
         yield number, CODE_SPAN.sub('', line)
 
 
-def lines_calling_the_role_dm(name, text):
+def lines_with_an_old_role_name(name, text):
     return [f'{name}:{number}' for number, line in prose(text) if ROLE.search(line)]
 
 
-class GmWording(unittest.TestCase):
-    def test_no_doc_calls_the_role_dm(self):
+class RoleWording(unittest.TestCase):
+    def test_no_guide_uses_the_old_role_names(self):
         found = []
-        for name in tracked_markdown():
-            if name == POINTER or name in RELEASED_API_NOTES:
-                continue
+        for name in USER_GUIDES:
             with open(os.path.join(ROOT, name), encoding='utf-8') as f:
-                found += lines_calling_the_role_dm(name, f.read())
+                found += lines_with_an_old_role_name(name, f.read())
         self.assertEqual(found, [])
 
     def test_the_stored_role_in_code_is_not_counted(self):
-        text = 'The role `DM` is shown as GM.\n\n```ts\nif (role === "DM") {}\n```\n'
-        self.assertEqual(lines_calling_the_role_dm('x.md', text), [])
+        text = 'The role `GM` is shown as DM.\n\n```ts\nif (role === "GM") {}\n```\n'
+        self.assertEqual(lines_with_an_old_role_name('x.md', text), [])
 
-    def test_the_word_in_prose_is_counted(self):
-        for line in ['Ask your DM.', 'Only DMs see it.', "The DM's notes.", 'The DM’s notes.', 'DM-only']:
+    def test_the_old_names_in_prose_are_counted(self):
+        for line in ['Ask your GM.', "The GM's notes.", 'The game master.', 'GMs']:
             with self.subTest(line=line):
-                self.assertEqual(lines_calling_the_role_dm('x.md', line), ['x.md:1'])
+                self.assertEqual(lines_with_an_old_role_name('x.md', line), ['x.md:1'])
 
-    def test_a_name_that_holds_the_letters_is_not_counted(self):
-        for line in ['See [the guide](docs/DM_GUIDE.md).', 'The `isDM` flag.', 'An ADMIN.']:
+    def test_the_new_names_and_look_alikes_are_not_counted(self):
+        for line in ['Ask your DM.', 'The Dungeon Master.', 'See [the guide](docs/GM_GUIDE.md).', 'The `isGM` flag.']:
             with self.subTest(line=line):
-                self.assertEqual(lines_calling_the_role_dm('x.md', line), [])
+                self.assertEqual(lines_with_an_old_role_name('x.md', line), [])
 
-    def test_the_changelog_is_read_to_its_end(self):
-        text = '## [Unreleased]\n\nThe GM.\n\n## [1.6.0] - 2026-11-09\n\nThe DM.\n'
-        self.assertEqual(lines_calling_the_role_dm('CHANGELOG.md', text), ['CHANGELOG.md:7'])
-
-    def test_the_pointer_and_the_released_notes_are_files_that_exist(self):
+    def test_the_guides_and_the_pointer_are_files_that_exist(self):
         tracked = set(tracked_markdown())
-        for name in {POINTER} | RELEASED_API_NOTES:
+        for name in {POINTER, *USER_GUIDES}:
             with self.subTest(name=name):
                 self.assertIn(name, tracked)
 

@@ -280,7 +280,7 @@ describe('the Select tool', () => {
 
 describe('a selection of several tokens', () => {
   // The View menu's Hidden tokens off (map/gmView.ts): a hidden token is not there to click.
-  it('leaves out a hidden token while the GM has Hidden tokens off', () => {
+  it('leaves out a hidden token while the DM has Hidden tokens off', () => {
     window.localStorage.setItem('mistwarden.gmHiddenTokens', 'off');
     try {
       render(<MapCanvas />);

@@ -295,8 +295,8 @@ export default function RulesSettings() {
               />
             </div>
             <div className={ROW}>
-              <span>GM approves level-ups</span>
-              <OnOff label="GM approves level-ups" checked={requireLevelUpApproval} onChange={(v) => void save({ requireLevelUpApproval: v }, 'Could not change level-up approval',
+              <span>DM approves level-ups</span>
+              <OnOff label="DM approves level-ups" checked={requireLevelUpApproval} onChange={(v) => void save({ requireLevelUpApproval: v }, 'Could not change level-up approval',
                 v ? 'Players now need your approval before levelling up' : 'Players can level up freely now')} />
             </div>
           </div>
@@ -304,7 +304,7 @@ export default function RulesSettings() {
 
         <section className={cn(CARD, 'xl:col-span-2')} aria-labelledby="rules-automation">
           <h2 id="rules-automation" className={CARD_TITLE}>Automation</h2>
-          <p className={CARD_SUB}>What the table does for you, and what stays with the players and the GM. A number can always be typed over, for real dice.</p>
+          <p className={CARD_SUB}>What the table does for you, and what stays with the players and the DM. A number can always be typed over, for real dice.</p>
           <AutomationPresetControl values={automation} onPick={saveAutomation} />
           <AutomationGroups values={automation} onChange={saveAutomation} />
         </section>

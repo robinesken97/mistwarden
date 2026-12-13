@@ -69,7 +69,7 @@ afterAll(async () => {
 
 const operation = (body: object) => agent.post(`/api/campaigns/${campaignId}/maps/${mapId}/fog/operation`).send(body);
 
-it('a reveal over REST is broadcast: the GM gets the grid, a player gets revealed cells', async () => {
+it('a reveal over REST is broadcast: the DM gets the grid, a player gets revealed cells', async () => {
   const gm = await server.connectAndAuth(await server.loginAs(gmId), campaignId);
   const player = await server.connectAndAuth(await server.loginAs(playerId), campaignId);
 

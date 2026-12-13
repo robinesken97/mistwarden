@@ -200,7 +200,7 @@ beforeAll(async () => {
   player = await member('PLAYER', campaignId);
   spectator = await member('SPECTATOR', campaignId);
 
-  const elsewhereOwner = await createTestUser({ displayName: 'Other GM' });
+  const elsewhereOwner = await createTestUser({ displayName: 'Other DM' });
   users.push(elsewhereOwner.id);
   const elsewhere = await createTestCampaign(elsewhereOwner.id);
   campaigns.push(elsewhere.id);
@@ -281,12 +281,12 @@ describe('DELETE /api/campaigns/:campaignId, the owner\'s or an admin\'s alone,'
   });
 });
 
-describe.each(gmOnly.map((r) => [routeKey(r), r] as const))('%s, the GM\'s alone,', (_key, route) => {
+describe.each(gmOnly.map((r) => [routeKey(r), r] as const))('%s, the DM\'s alone,', (_key, route) => {
   it('refuses a player and a spectator', async () => {
     for (const agent of [player, spectator]) {
       const res = await send(agent, route);
       expect(res.status).toBe(403);
-      expect(res.body.message).toBe('This action requires the GM role');
+      expect(res.body.message).toBe('This action requires the DM role');
     }
   });
 

@@ -86,12 +86,12 @@ describe('Remove in the quick editor', () => {
   });
 
   it('says so when the server refuses', async () => {
-    api.deleteToken.mockRejectedValue({ response: { status: 403, data: { message: 'Only the GM can remove tokens' } } });
+    api.deleteToken.mockRejectedValue({ response: { status: 403, data: { message: 'Only the DM can remove tokens' } } });
     renderEditor();
     await userEvent.click(screen.getByRole('button', { name: 'Remove' }));
     await userEvent.click(within(await screen.findByRole('dialog', { name: 'Remove token' })).getByRole('button', { name: 'Remove' }));
 
-    await waitFor(() => expect(showToast).toHaveBeenCalledWith('Only the GM can remove tokens', 'error'));
+    await waitFor(() => expect(showToast).toHaveBeenCalledWith('Only the DM can remove tokens', 'error'));
     expect(onClose).not.toHaveBeenCalled();
   });
 });

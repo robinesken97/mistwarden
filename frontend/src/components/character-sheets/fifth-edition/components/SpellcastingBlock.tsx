@@ -612,7 +612,7 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
             : <span data-prepared-count className={cn('tabular-nums', over && 'font-semibold text-warning-ink')}>{countText}</span>)}
         </span>
       </h3>
-      {over && <p data-over-max role="status" className="mb-2 text-[12.5px] text-warning-ink">Over your maximum. Fine if your GM allows it.</p>}
+      {over && <p data-over-max role="status" className="mb-2 text-[12.5px] text-warning-ink">Over your maximum. Fine if your DM allows it.</p>}
       {preparingNow && (
         <div data-prepare-bar className="mb-3 flex items-center justify-between gap-3 rounded-xl border border-(--sheet-accent)/40 bg-(--sheet-accent-bg) px-3.5 py-2 text-sm text-ink">
           <span className="min-w-0">Tap a spell to prepare it or not.{limit.max !== undefined && maxWhy && <span className="block text-[12.5px] text-ink-secondary">Maximum {limit.max}: {maxWhy}</span>}</span>

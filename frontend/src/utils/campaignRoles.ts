@@ -19,19 +19,22 @@ import { CampaignRole } from '@/types';
 import type { Campaign, CampaignMembership } from '@/types';
 
 /**
- * Each role in a campaign by the name the page gives it: GM, the short form
- * of game master, Player and Spectator. Code compares the stored value,
- * never this label. Used on the dashboard's campaign cards and
- * invitations (CampaignCard, DashboardPage), beside a whisper's recipient
- * whose name another member shares (utils/chatWhisper.ts) and as the chat's
- * group for the GM (ChatPanel), on the Members tab's badges and Role
- * pickers, Remove's question and its toast (CampaignSettings), as the
- * roster's heading (CampaignRoster), in the invitation window
- * (InvitationModal), and for who runs the game and "Your role" in Campaign
- * Info (CampaignInfo).
+ * Each role in a campaign by its short name, for badges, pills and small
+ * labels: DM (Dungeon Master), PC (player character) and SP (spectator). The long names are
+ * Dungeon Master, Player and Spectator, in CAMPAIGN_ROLE_LABEL.
+ * Code compares the stored value (GM, PLAYER, SPECTATOR), never this label.
+ * Where only the short name shows, give the element CAMPAIGN_ROLE_LABEL as its
+ * title or aria-label. Sentences and headings use the long name.
  */
+export const CAMPAIGN_ROLE_SHORT: Record<CampaignRole, string> = {
+  [CampaignRole.GM]: 'DM',
+  [CampaignRole.PLAYER]: 'PC',
+  [CampaignRole.SPECTATOR]: 'SP',
+};
+
+/** Each role's long name, for sentences, headings, titles and aria-labels. */
 export const CAMPAIGN_ROLE_LABEL: Record<CampaignRole, string> = {
-  [CampaignRole.GM]: 'GM',
+  [CampaignRole.GM]: 'Dungeon Master',
   [CampaignRole.PLAYER]: 'Player',
   [CampaignRole.SPECTATOR]: 'Spectator',
 };

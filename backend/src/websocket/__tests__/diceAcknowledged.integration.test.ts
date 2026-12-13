@@ -105,7 +105,7 @@ describe('dice.roll with an acknowledgement', () => {
 });
 
 describe('dice.clearHistory with an acknowledgement', () => {
-  it('answers the GM', async () => {
+  it('answers the DM', async () => {
     const gm = await server.connectAndAuth(cookies.gm, campaignId);
     expect(await gm.timeout(3000).emitWithAck('dice.clearHistory')).toEqual({ ok: true });
   });
@@ -114,7 +114,7 @@ describe('dice.clearHistory with an acknowledgement', () => {
     const player = await server.connectAndAuth(cookies.player, campaignId);
     const noError = expectNoEvent(player, 'error');
 
-    expect(await player.timeout(3000).emitWithAck('dice.clearHistory')).toEqual({ ok: false, error: 'Only the GM can clear roll history' });
+    expect(await player.timeout(3000).emitWithAck('dice.clearHistory')).toEqual({ ok: false, error: 'Only the DM can clear roll history' });
     await noError;
   });
 });

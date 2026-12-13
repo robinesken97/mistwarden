@@ -75,7 +75,7 @@ function collect<T>(client: ClientSocket, event: string, count: number, timeoutM
 }
 
 beforeAll(async () => {
-  const gm = await prisma.user.create({ data: { email: `mel-dm-${runId}@test.mistwarden.local`, passwordHash: 'x', displayName: 'Lock GM' } });
+  const gm = await prisma.user.create({ data: { email: `mel-dm-${runId}@test.mistwarden.local`, passwordHash: 'x', displayName: 'Lock DM' } });
   const player = await prisma.user.create({ data: { email: `mel-pl-${runId}@test.mistwarden.local`, passwordHash: 'x', displayName: 'Lock Player' } });
   gmId = gm.id;
   playerId = player.id;
@@ -142,7 +142,7 @@ describe('walls', () => {
     gm.disconnect();
   });
 
-  it("keeps a player's door toggle made while the GM adds walls", async () => {
+  it("keeps a player's door toggle made while the DM adds walls", async () => {
     const door = wall(100, 200, 'door-closed');
     const mapId = await newMap({ wallSegments: [door] });
     const drawn = [wall(300, 400), wall(500, 600), wall(700, 800)];

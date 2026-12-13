@@ -95,7 +95,7 @@ beforeAll(async () => {
   const stamp = Date.now();
   const user = await createTestUser({
     email: `uvtt-dm-${stamp}@test.mistwarden.local`,
-    displayName: 'UVTT GM',
+    displayName: 'UVTT DM',
   });
   gmId = user.id;
   campaignId = (await createTestCampaign(gmId, { name: `UVTT ${stamp}` })).id;
@@ -168,7 +168,7 @@ describe('a UVTT carrying walls for its furniture', () => {
     expect(await mapCount()).toBe(0);
   });
 
-  it('leaves them out when the GM says no', async () => {
+  it('leaves them out when the DM says no', async () => {
     const res = await importUvtt(WITH_FURNITURE, 'furniture', {
       confirm: true,
       includeObjectWalls: false,
@@ -177,7 +177,7 @@ describe('a UVTT carrying walls for its furniture', () => {
     expect(res.body.totalSegments).toBe(4);
   });
 
-  it('brings them in when the GM says yes', async () => {
+  it('brings them in when the DM says yes', async () => {
     const res = await importUvtt(WITH_FURNITURE, 'furniture', {
       confirm: true,
       includeObjectWalls: true,
@@ -233,7 +233,7 @@ describe('whether dynamic lighting comes on', () => {
 });
 
 describe('who may import', () => {
-  it('refuses someone who is not the GM of this campaign', async () => {
+  it('refuses someone who is not the DM of this campaign', async () => {
     const stranger = await createTestUser({
       email: `uvtt-stranger-${Date.now()}@test.mistwarden.local`,
       displayName: 'UVTT Stranger',

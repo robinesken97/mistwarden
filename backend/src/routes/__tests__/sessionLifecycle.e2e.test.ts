@@ -110,7 +110,7 @@ describe('session lifecycle', () => {
   };
 
   beforeAll(async () => {
-    const gmUser = await createTestUser({ displayName: 'Lifecycle GM' });
+    const gmUser = await createTestUser({ displayName: 'Lifecycle DM' });
     gmId = gmUser.id;
     campaignId = (await createTestCampaign(gmId, { name: 'Lifecycle' })).id;
     await prisma.campaignMembership.create({ data: { userId: gmId, campaignId, role: 'GM', characterIds: [] } });

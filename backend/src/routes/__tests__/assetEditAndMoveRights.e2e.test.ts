@@ -61,7 +61,7 @@ afterAll(async () => {
 });
 
 describe('editing a campaign document', () => {
-  it('is refused to a former GM removed from the campaign, and open to the GM who runs it now', async () => {
+  it('is refused to a former DM removed from the campaign, and open to the DM who runs it now', async () => {
     const owner = await signedIn('Campaign Owner');
     const coHost = await signedIn('Former Co-host');
     const campaign = await createTestCampaign(owner.id);
@@ -98,7 +98,7 @@ describe('editing a campaign document', () => {
   });
 
   it('is refused to a player of the campaign who did not write it', async () => {
-    const gm = await signedIn('Handout GM');
+    const gm = await signedIn('Handout DM');
     const player = await signedIn('Handout Reader');
     const campaign = await createTestCampaign(gm.id);
     campaignIds.push(campaign.id);
@@ -151,7 +151,7 @@ describe('moving a global asset out of the library', () => {
 describe('moving a campaign asset with no campaign recorded', () => {
   it('is refused to anyone but an admin, so nobody can carry it into a campaign of their own', async () => {
     const uploader = await signedIn('Orphan Uploader');
-    const stranger = await signedIn('Stranger GM');
+    const stranger = await signedIn('Stranger DM');
     const theirs = await createTestCampaign(stranger.id);
     campaignIds.push(theirs.id);
     await prisma.campaignMembership.create({ data: { userId: stranger.id, campaignId: theirs.id, role: 'GM', characterIds: [] } });
@@ -239,7 +239,7 @@ describe('the asset list', () => {
 
   it('says of each document whether the caller may change it, matching what editing and deleting answer', async () => {
     const writer = await signedIn('Library Writer', true);
-    const gm = await signedIn('Library GM');
+    const gm = await signedIn('Library DM');
     const player = await signedIn('Library Player');
     const campaign = await createTestCampaign(gm.id);
     campaignIds.push(campaign.id);
@@ -283,7 +283,7 @@ describe('the asset list', () => {
 // sends; the move's reply carries it too, so the panel stays right afterwards.
 describe('a move\'s reply', () => {
   it('says whether the mover may still change the asset where it now is', async () => {
-    const gm = await signedIn('Move Reply GM');
+    const gm = await signedIn('Move Reply DM');
     const table = await createTestCampaign(gm.id);
     campaignIds.push(table.id);
     await prisma.campaignMembership.create({ data: { userId: gm.id, campaignId: table.id, role: 'GM', characterIds: [] } });
@@ -307,7 +307,7 @@ describe('a move\'s reply', () => {
 // a GM keeps the other moves the server allowed.
 describe('moving an asset to Personal', () => {
   async function playerArtAtTable() {
-    const gm = await signedIn('Personal Move GM');
+    const gm = await signedIn('Personal Move DM');
     const player = await signedIn('Personal Move Player');
     const table = await createTestCampaign(gm.id);
     campaignIds.push(table.id);
@@ -326,7 +326,7 @@ describe('moving an asset to Personal', () => {
     return { gm, player, table, art };
   }
 
-  it('is refused to the campaign\'s GM for a player\'s asset, which stays in the campaign', async () => {
+  it('is refused to the campaign\'s DM for a player\'s asset, which stays in the campaign', async () => {
     const { gm, table, art } = await playerArtAtTable();
     const res = await gm.agent.patch(`/api/assets/${art.id}/scope`).send({ scope: 'USER' });
     expect(res.status).toBe(403);

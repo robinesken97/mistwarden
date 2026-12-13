@@ -51,7 +51,7 @@ beforeEach(() => {
 /** The picture's one status pill: Hidden, Everyone or "2 players"; it opens the choice of who sees it. */
 const openChoice = (name: string, status: string) => fireEvent.click(screen.getByRole('button', { name: `Who sees ${name}, ${status}` }));
 
-describe('GalleryPanel for the GM', () => {
+describe('GalleryPanel for the DM', () => {
   it('files pictures under their folder and shows one to a chosen player', async () => {
     vi.mocked(api.listGallery).mockResolvedValue({ pictures: [picture()] });
     render(<GalleryPanel />);
@@ -109,7 +109,7 @@ describe('GalleryPanel for the GM', () => {
 });
 
 describe('GalleryPanel for a player', () => {
-  it('lists the pictures shown to them, without the GM controls', async () => {
+  it('lists the pictures shown to them, without the DM controls', async () => {
     role = 'PLAYER';
     vi.mocked(api.listGallery).mockResolvedValue({ pictures: [picture({ folder: undefined, shownTo: undefined, shownToAll: undefined })] });
     render(<GalleryPanel />);

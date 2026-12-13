@@ -151,7 +151,7 @@ it('offers no seventh pin', async () => {
   expect(screen.getByRole('menuitem', { name: 'Pin (6 pinned already)' })).toBeDisabled();
 });
 
-it('shows a pin made on another GM page as it is told', async () => {
+it('shows a pin made on another DM page as it is told', async () => {
   render(<MapManager isOpen onClose={() => {}} />);
   await card('Mill');
   act(() => h.listeners.get('map:pinned')?.({ mapId: 'mill', pinnedAt: '2026-12-05T13:00:00.000Z' }));

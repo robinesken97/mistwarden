@@ -79,7 +79,7 @@ describe('PointerText', () => {
   it('says so where the library holds the text back, and keeps the sentence in no campaign', async () => {
     vi.mocked(api.getCampaignClass).mockResolvedValue({ featureTexts: null, subclasses: [{ name: 'School of Evocation', featureTexts: null }] } as never);
     const { unmount } = show();
-    expect(await screen.findByText('The GM has not shared this text.')).toBeInTheDocument();
+    expect(await screen.findByText('The DM has not shared this text.')).toBeInTheDocument();
     unmount();
     show({ campaignId: null });
     expect(screen.getByText('See School of Evocation in the class library.')).toBeInTheDocument();

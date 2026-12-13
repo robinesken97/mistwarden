@@ -29,7 +29,7 @@ export interface PrintSpell {
   withheld: boolean;
 }
 
-export const TEXT_WITHHELD = 'Text available to the GM';
+export const TEXT_WITHHELD = 'Text available to the DM';
 
 /** The spells and their texts as this reader may read them; `ready` once every read settled. */
 export function usePrintSpells(character: Character): { spells: PrintSpell[]; ready: boolean } {

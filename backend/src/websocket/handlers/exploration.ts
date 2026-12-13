@@ -291,7 +291,7 @@ export function registerExplorationHandlers(io: Server, socket: AuthenticatedSoc
       if (!socket.campaignId) return;
       if (!withinCeiling(socket, 'exploration:reset')) return;
       if (socket.role !== 'GM') {
-        socket.emit('error', { message: 'Only GMs can reset explored areas' });
+        socket.emit('error', { message: 'Only DMs can reset explored areas' });
         return;
       }
       const mapId = typeof data?.mapId === 'string' ? data.mapId : null;

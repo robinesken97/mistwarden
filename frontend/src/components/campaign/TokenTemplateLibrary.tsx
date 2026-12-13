@@ -498,7 +498,7 @@ function TemplateRow({
               )}
               {showCopyMenu && gmCampaigns.length === 0 && (
                 <div className="absolute left-0 top-full mt-1 z-20 bg-paper-white border border-moss-green/20 rounded-ui shadow-lg p-3 min-w-[180px]">
-                  <p className="text-[10px] text-stone-gray">No other campaigns where you are GM.</p>
+                  <p className="text-[10px] text-stone-gray">No other campaigns where you are DM.</p>
                 </div>
               )}
             </div>

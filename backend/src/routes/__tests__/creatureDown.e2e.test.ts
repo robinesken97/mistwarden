@@ -178,7 +178,7 @@ describe('a token whose hit points a player is sent', () => {
     expect(tokenIn(asB, A_HERO)).not.toHaveProperty('hp');
   });
 
-  it('is the GM\'s whole, with no flag: their client works it out from the hit points', async () => {
+  it('is the DM\'s whole, with no flag: their client works it out from the hit points', async () => {
     const ogre = tokenIn(await fetchTokens(gm), OGRE);
     expect(ogre).toMatchObject({ hp: hp(0) });
     expect(ogre).not.toHaveProperty('down');
@@ -205,7 +205,7 @@ describe('a change of hit points', () => {
     }
   });
 
-  it('reaches each player in the initiative order, as down and with no hit points; the GM gets the numbers', async () => {
+  it('reaches each player in the initiative order, as down and with no hit points; the DM gets the numbers', async () => {
     const clients: ClientSocket[] = [];
     type Combatant = { tokenId: string; name: string; hp: unknown; down?: boolean };
     type State = { combatants: Combatant[] };

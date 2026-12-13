@@ -58,7 +58,7 @@ const framing = { focusX: 0.25, focusY: 0.7, zoom: 2.5 };
 
 beforeAll(async () => {
   fs.mkdirSync(UPLOAD_DIR, { recursive: true });
-  const g = await signedIn('Framing GM');
+  const g = await signedIn('Framing DM');
   const p = await signedIn('Framing Player');
   const s = await signedIn('Framing Stranger');
   const a = await signedIn('Framing Admin', 'ADMIN');
@@ -92,7 +92,7 @@ describe('PATCH /api/assets/:id/framing', () => {
     expect(await prisma.asset.findUniqueOrThrow({ where: { id } })).toMatchObject(framing);
   });
 
-  it('lets the campaign GM and an admin set it on a player upload', async () => {
+  it('lets the campaign DM and an admin set it on a player upload', async () => {
     const id = await picture('TOKEN', 'CAMPAIGN', playerId);
     expect((await gm.patch(`/api/assets/${id}/framing`).send(framing)).status).toBe(200);
     expect((await admin.patch(`/api/assets/${id}/framing`).send({ focusX: 0, focusY: 1, zoom: 4 })).status).toBe(200);

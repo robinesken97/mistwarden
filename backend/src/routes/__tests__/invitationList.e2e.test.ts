@@ -25,7 +25,7 @@ let gmAgent: ReturnType<typeof request.agent>;
 beforeAll(async () => {
   const [owner, gm, guest] = await Promise.all([
     createTestUser({ displayName: 'Olwen the Owner' }),
-    createTestUser({ displayName: 'Dara the GM' }),
+    createTestUser({ displayName: 'Dara the DM' }),
     createTestUser({ displayName: 'Ivo the Invitee' }),
   ]);
   [ownerId, gmId, inviteeId] = [owner.id, gm.id, guest.id];
@@ -59,7 +59,7 @@ it('names the member who runs the campaign, not only its owner', async () => {
 
   expect(res.status).toBe(200);
   expect(res.body).toHaveLength(1);
-  expect(res.body[0].campaign.gm).toEqual({ displayName: 'Dara the GM' });
+  expect(res.body[0].campaign.gm).toEqual({ displayName: 'Dara the DM' });
   expect(res.body[0].campaign.owner).toEqual({ displayName: 'Olwen the Owner' });
 });
 
@@ -80,13 +80,13 @@ describe('an invitation that has run out', () => {
     expect(res.body).toEqual([]);
   });
 
-  it('leaves the player in the GM\'s invite search', async () => {
+  it('leaves the player in the DM\'s invite search', async () => {
     const res = await gmAgent.get(`/api/campaigns/${campaignId}/invitable-users`).query({ search: 'Ivo' });
     expect(res.status).toBe(200);
     expect(res.body.users.map((u: { id: string }) => u.id)).toContain(inviteeId);
   });
 
-  it('lets the GM invite the player again', async () => {
+  it('lets the DM invite the player again', async () => {
     const res = await gmAgent.post(`/api/campaigns/${campaignId}/invite`).send({ userId: inviteeId });
     expect(res.status).toBe(201);
     const stored = await prisma.campaignInvitation.findUniqueOrThrow({ where: { userId_campaignId: { userId: inviteeId, campaignId } } });

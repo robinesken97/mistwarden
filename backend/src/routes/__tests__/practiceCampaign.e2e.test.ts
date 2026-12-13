@@ -185,7 +185,7 @@ describe('POST /api/campaigns/:campaignId/practice/reset', () => {
   });
 
   it('puts the content back, keeping members and their characters', async () => {
-    const gm = await signIn('Practice Reset GM');
+    const gm = await signIn('Practice Reset DM');
     const player = await signIn('Practice Reset Player');
     const campaignId = (await gm.agent.post('/api/campaigns/practice')).body.campaign.id as string;
     const before = await contentOf(campaignId);
@@ -232,7 +232,7 @@ describe('POST /api/campaigns/:campaignId/practice/reset', () => {
   });
 
   it('refuses a campaign that is not a practice campaign and changes nothing', async () => {
-    const gm = await signIn('Normal GM');
+    const gm = await signIn('Normal DM');
     const campaign = await createTestCampaign(gm.id);
     await prisma.campaignMembership.create({ data: { userId: gm.id, campaignId: campaign.id, role: 'GM', characterIds: [] } });
     await prisma.map.create({ data: { campaignId: campaign.id, name: 'Kept', imageUrl: '', baseLayerUrl: '', width: 5, height: 5, tokens: [], annotations: [] } });
@@ -245,7 +245,7 @@ describe('POST /api/campaigns/:campaignId/practice/reset', () => {
   });
 
   it('refuses a player of the practice campaign', async () => {
-    const gm = await signIn('Practice Guard GM');
+    const gm = await signIn('Practice Guard DM');
     const player = await signIn('Practice Guard Player');
     const campaignId = (await gm.agent.post('/api/campaigns/practice')).body.campaign.id as string;
     await prisma.campaignMembership.create({ data: { userId: player.id, campaignId, role: 'PLAYER', characterIds: [] } });

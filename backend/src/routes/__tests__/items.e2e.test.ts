@@ -123,7 +123,7 @@ describe('the Markdown import', () => {
     expect(after[1].costCp).toBe(30);
   });
 
-  it('keeps an imported item\'s description from a player, not from the GM', async () => {
+  it('keeps an imported item\'s description from a player, not from the DM', async () => {
     const asPlayer = await player.agent.get(`/api/campaigns/${campaignId}/items/${lanternId}`);
     expect(asPlayer.status).toBe(200);
     expect(asPlayer.body).toMatchObject({ kind: 'wondrous', rarity: 'uncommon', description: null });
@@ -132,7 +132,7 @@ describe('the Markdown import', () => {
 });
 
 describe('items written by hand', () => {
-  it('are an administrator\'s on the instance, which cannot hide one, and a GM\'s in the campaign', async () => {
+  it('are an administrator\'s on the instance, which cannot hide one, and a DM\'s in the campaign', async () => {
     const body = { name: `Tin Whistle ${run}`, kind: 'gear', costCp: 4, hidden: true };
     expect((await gm.agent.post('/api/items').send(body)).status).toBe(403);
     const made = await admin.agent.post('/api/items').send(body);
@@ -200,7 +200,7 @@ describe('a hidden item, and giving items', () => {
     return { listed: JSON.stringify(list.body).includes(secretId), status: one.status };
   };
 
-  it('is the GM\'s alone until a character holds it: never in a player\'s list, item or export', async () => {
+  it('is the DM\'s alone until a character holds it: never in a player\'s list, item or export', async () => {
     expect(await sees(gm.agent)).toEqual({ listed: true, status: 200 });
     expect(await sees(player.agent)).toEqual({ listed: false, status: 404 });
     expect((await player.agent.get(`/api/campaigns/${campaignId}/export`)).status).toBe(403);
@@ -246,7 +246,7 @@ describe('a hidden item, and giving items', () => {
     expect(lantern).toMatchObject({ name: 'Lantern', libraryItemId: lanternId });
   });
 
-  it('is given by the GM alone, to a character of the campaign, and more of it adds to the row', async () => {
+  it('is given by the DM alone, to a character of the campaign, and more of it adds to the row', async () => {
     const give = (agent: Agent, characterId: string, body: object) => agent.post(`/api/campaigns/${campaignId}/characters/${characterId}/inventory`).send(body);
     expect((await give(player.agent, hero.id, { itemId: secretId, quantity: 1 })).status).toBe(403);
     expect((await give(gm.agent, randomUUID(), { itemId: secretId, quantity: 1 })).status).toBe(404);

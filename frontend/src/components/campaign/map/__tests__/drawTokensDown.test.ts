@@ -60,11 +60,11 @@ describe('the down marker', () => {
     expect(drawn.letterAlpha).toBeCloseTo(DOWNED_TOKEN_ALPHA);
   });
 
-  it('crosses out a token the GM sees at 0 hit points, with no flag', () => {
+  it('crosses out a token the DM sees at 0 hit points, with no flag', () => {
     expect(draw(ogre({ hp: { current: 0, max: 20, temp: 0 } }), true).crossed).toBe(true);
   });
 
-  it('leaves a token still standing alone, for the GM and a player', () => {
+  it('leaves a token still standing alone, for the DM and a player', () => {
     expect(draw(ogre({ hp: { current: 5, max: 20, temp: 0 } }), true).crossed).toBe(false);
     expect(draw(ogre({}), false).crossed).toBe(false);
   });

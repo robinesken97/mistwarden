@@ -58,7 +58,7 @@ beforeEach(() => {
   useGameStore.getState().setTokens([goblin]);
 });
 
-describe('the Token Manager while the GM prepares a map', () => {
+describe('the Token Manager while the DM prepares a map', () => {
   it('removes a token from the map being prepared', async () => {
     render(<TokenManager isOpen onClose={() => {}} />);
     fireEvent.click(screen.getByRole('button', { name: /^(Goblin|Chest)/ })); // a token's actions open with its row

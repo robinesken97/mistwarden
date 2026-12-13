@@ -106,7 +106,7 @@ describe('Edit Map and the spirit layer', () => {
     expect(sent()).not.toHaveProperty('spiritLayerUrl');
   });
 
-  it('clears the spirit layer when the GM clears it', async () => {
+  it('clears the spirit layer when the DM clears it', async () => {
     open();
     await screen.findByText(`${SPIRIT}: spirit-asset`);
     fireEvent.click(screen.getByText(`Clear ${SPIRIT}`));
@@ -116,7 +116,7 @@ describe('Edit Map and the spirit layer', () => {
     expect(sent()).toEqual({ spiritLayerUrl: null });
   });
 
-  it('sends the picture the GM picks', async () => {
+  it('sends the picture the DM picks', async () => {
     open();
     await screen.findByText(`${SPIRIT}: spirit-asset`);
     fireEvent.click(screen.getByText(`Pick ${SPIRIT}`));
@@ -126,7 +126,7 @@ describe('Edit Map and the spirit layer', () => {
     expect(sent()).toEqual({ spiritLayerUrl: 'picked-asset' });
   });
 
-  it('sends the fields the GM changed, and only those', async () => {
+  it('sends the fields the DM changed, and only those', async () => {
     open();
     await screen.findByText(`${SPIRIT}: spirit-asset`);
     fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Fog of war' })).getByRole('radio', { name: 'Off' }));

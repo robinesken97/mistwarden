@@ -72,7 +72,7 @@ const make = async (tracks: string[], name = 'Night road', agent = owner): Promi
 };
 
 beforeAll(async () => {
-  const users = await Promise.all(['Owner', 'Other GM', 'Player A', 'Player B', 'Stranger'].map((n) => createTestUser({ displayName: `Own ${n}` })));
+  const users = await Promise.all(['Owner', 'Other DM', 'Player A', 'Player B', 'Stranger'].map((n) => createTestUser({ displayName: `Own ${n}` })));
   [ids.owner, ids.gm2, ids.p1, ids.pB, ids.stranger] = users.map((u) => u.id);
   camp.A = (await createTestCampaign(ids.owner, { name: 'Own A' })).id;
   camp.B = (await createTestCampaign(ids.owner, { name: 'Own B' })).id;
@@ -168,7 +168,7 @@ describe('the routes', () => {
 });
 
 describe('playing one at a table', () => {
-  it('plays in every campaign where its owner is the GM, and nowhere else', async () => {
+  it('plays in every campaign where its owner is the DM, and nowhere else', async () => {
     const id = await make([t.u1, t.u2, t.u3]);
     expect(await playPlaylist(io, camp.A, ids.owner, id)).toMatchObject({ ok: true, state: { playlistId: id, assetId: t.u1, nextAssetId: t.u2 } });
     expect(await playPlaylist(io, camp.B, ids.owner, id)).toMatchObject({ ok: true, state: { playlistId: id, assetId: t.u1 } });
@@ -218,12 +218,12 @@ describe('playing one at a table', () => {
     expect(await controlNowPlaying(io, camp.A, ids.owner, 'next')).toMatchObject({ ok: true, state: { playlistId: id, assetId: t.u1 } });
   });
 
-  it('refuses another GM (one handed the campaign) a shuffle of it, and says why', async () => {
+  it('refuses another DM (one handed the campaign) a shuffle of it, and says why', async () => {
     const id = await make([t.u1, t.u2, t.u3]);
     await playPlaylist(io, camp.A, ids.owner, id);
     // As a GM handover leaves it: C plays on what its old GM started.
     await prisma.campaign.update({ where: { id: camp.C }, data: { vibeSettings: { atmosphereAudio: await stored(camp.A) } as object } });
-    expect(await controlNowPlaying(io, camp.C, ids.gm2, 'shuffle', true)).toEqual({ ok: false, message: 'This playlist is another GM\'s own; only they can turn its shuffle on or off' });
+    expect(await controlNowPlaying(io, camp.C, ids.gm2, 'shuffle', true)).toEqual({ ok: false, message: 'This playlist is another DM\'s own; only they can turn its shuffle on or off' });
     expect((await prisma.atmospherePlaylist.findUniqueOrThrow({ where: { id } })).shuffle).toBe(false);
     expect(await stored(camp.A)).toMatchObject({ shuffle: false });
   });
@@ -283,7 +283,7 @@ describe('a change from the Dashboard while it plays at two tables', () => {
 });
 
 describe('a campaign\'s mood naming one', () => {
-  it('may name the GM\'s own playlist, and not another\'s', async () => {
+  it('may name the DM\'s own playlist, and not another\'s', async () => {
     const id = await make([t.u1]);
     expect((await owner.post(`/api/campaigns/${camp.A}/moods`).send({ name: 'Road', hue: '#334455', playlistId: id })).status).toBe(201);
     const res = await gm2.post(`/api/campaigns/${camp.C}/moods`).send({ name: 'Taken', hue: '#334455', playlistId: id });
@@ -299,12 +299,12 @@ describe('a campaign\'s mood naming one', () => {
     expect(out).not.toHaveProperty('notice');
   });
 
-  it('gives another GM (one handed the campaign) its tint and weather without the music, and says so', async () => {
+  it('gives another DM (one handed the campaign) its tint and weather without the music, and says so', async () => {
     const id = await make([t.u1, t.u2]);
     // As a GM handover leaves it: C's mood still names the owner's playlist.
     const mood = await prisma.atmosphereMood.create({ data: { campaignId: camp.C, name: 'Road', hue: '#334455', effect: 'rain', playlistId: id } });
     const out = await activateMood(io, camp.C, ids.gm2, mood.id);
-    expect(out).toEqual({ ok: true, state: expect.objectContaining({ mood: { id: mood.id, hue: '#334455' }, assetId: null }), notice: 'Road is in force without its music: its playlist is another GM\'s own.' });
+    expect(out).toEqual({ ok: true, state: expect.objectContaining({ mood: { id: mood.id, hue: '#334455' }, assetId: null }), notice: 'Road is in force without its music: its playlist is another DM\'s own.' });
     const after = (await prisma.campaign.findUniqueOrThrow({ where: { id: camp.C } })).vibeSettings as { atmosphereEffect?: string };
     expect(after.atmosphereEffect).toBe('rain');
 

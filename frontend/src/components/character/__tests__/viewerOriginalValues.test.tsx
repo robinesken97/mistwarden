@@ -61,13 +61,13 @@ it('are shown to the owner who watches the campaign as a spectator', () => {
   expect(screen.getByRole('region', { name: 'Original values' })).toBeInTheDocument();
 });
 
-it('are shown to the campaign\'s GM', () => {
+it('are shown to the campaign\'s DM', () => {
   viewer.id = 'the-gm';
   openStory({ membership: membership('GM') });
   expect(screen.getByRole('region', { name: 'Original values' })).toBeInTheDocument();
 });
 
-it('are shown to the GM where the page knows the role from the campaign', () => {
+it('are shown to the DM where the page knows the role from the campaign', () => {
   viewer.id = 'the-gm';
   openStory({ campaign: { id: 'camp-1', userRole: 'GM' } as unknown as Campaign });
   expect(screen.getByRole('region', { name: 'Original values' })).toBeInTheDocument();

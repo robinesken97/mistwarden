@@ -16,7 +16,7 @@ describe('rail cards', () => {
 
 describe('Place freely', () => {
   const square = { isGM: true, hasMap: true, snapTokens: true, hex: false, paintOn: false };
-  it('is offered to the GM on a snapping square grid', () => {
+  it('is offered to the DM on a snapping square grid', () => {
     expect(placeFreelyShown(square)).toBe(true);
     // Older payloads without snapTokens snap.
     expect(placeFreelyShown({ ...square, snapTokens: undefined })).toBe(true);

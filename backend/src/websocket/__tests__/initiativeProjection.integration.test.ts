@@ -139,7 +139,7 @@ describe('initiative.state as each member may see it', () => {
     spectator.disconnect();
   });
 
-  it('never lists a hidden token to a player, and lists everything to the GM', async () => {
+  it('never lists a hidden token to a player, and lists everything to the DM', async () => {
     const gm = await server.connectAndAuth(gmCookie, campaignId);
     const p1 = await server.connectAndAuth(p1Cookie, campaignId);
     // The last add is the hidden token: the broadcast it causes is what the
@@ -162,7 +162,7 @@ describe('initiative.state as each member may see it', () => {
     p1.disconnect();
   });
 
-  it('follows the token: hit points the GM changes reach the tracker on its next send', async () => {
+  it('follows the token: hit points the DM changes reach the tracker on its next send', async () => {
     const gm = await server.connectAndAuth(gmCookie, campaignId);
     const p1 = await server.connectAndAuth(p1Cookie, campaignId);
     await addAll(gm);
@@ -213,7 +213,7 @@ describe("an initiative roll's dice log entry", () => {
   it.each([
     ['a hidden token', HIDDEN, 'Ambusher'],
     ['a token on the spirit plane', SPIRIT, 'Wisp'],
-  ])('for %s reaches the GM by name and a player not at all', async (_what, tokenId, name) => {
+  ])('for %s reaches the DM by name and a player not at all', async (_what, tokenId, name) => {
     const gm = await server.connectAndAuth(gmCookie, campaignId);
     const p1 = await server.connectAndAuth(p1Cookie, campaignId);
     const added = waitForEvent<State>(gm, 'initiative.state');
@@ -254,7 +254,7 @@ describe("an initiative roll's dice log entry", () => {
 // table is not showing, or move one there mid-fight. A player is not sent that
 // map at all, so the order must not name what stands on it, nor its roll.
 describe('a combatant on a map the campaign is not showing', () => {
-  it('is listed to the GM and not to a player', async () => {
+  it('is listed to the DM and not to a player', async () => {
     const gm = await server.connectAndAuth(gmCookie, campaignId);
     const p1 = await server.connectAndAuth(p1Cookie, campaignId);
     const added = waitForEvent<State>(gm, 'initiative.state');
@@ -269,7 +269,7 @@ describe('a combatant on a map the campaign is not showing', () => {
     p1.disconnect();
   });
 
-  it("has its initiative roll reach the GM and not a player", async () => {
+  it("has its initiative roll reach the DM and not a player", async () => {
     const gm = await server.connectAndAuth(gmCookie, campaignId);
     const p1 = await server.connectAndAuth(p1Cookie, campaignId);
     const added = waitForEvent<State>(gm, 'initiative.state');

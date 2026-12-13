@@ -32,7 +32,7 @@ const longTrait = { ...statBlock, traits: [{ name: 'Nimble Escape', description:
 const tooLarge = { ...statBlock, traits: Array.from({ length: 20 }, (_, i) => ({ name: `Trait ${i}`, description: 'x'.repeat(4000) })) };
 
 beforeAll(async () => {
-  const user = await createTestUser({ displayName: 'Refusal GM' });
+  const user = await createTestUser({ displayName: 'Refusal DM' });
   gmId = user.id;
   campaignId = (await createTestCampaign(gmId, { name: 'Stat block refusals' })).id;
   await prisma.campaignMembership.create({ data: { userId: gmId, campaignId, role: 'GM', characterIds: [] } });

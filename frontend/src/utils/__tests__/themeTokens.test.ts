@@ -155,7 +155,7 @@ describe('themed surfaces use semantic tokens', () => {
   // not remap would stay light on the light panel. Two are labels on a fill
   // that stays as drawn: stone-900 on the lime, amber and warning fills,
   // white on the armed red Clear button.
-  it('turns every text colour of the GM tool panels dark on a light theme', () => {
+  it('turns every text colour of the DM tool panels dark on a light theme', () => {
     const block = /\[data-scheme='light'\] \.gm-panels \{([^}]*)\}/.exec(indexCss)?.[1] ?? '';
     const remapped = new Set([...block.matchAll(/--color-([a-z]+-\d+):/g)].map((m) => m[1]));
     const ON_A_FILL = new Set(['stone-900', 'white']);

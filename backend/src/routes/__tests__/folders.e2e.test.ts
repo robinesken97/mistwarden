@@ -109,7 +109,7 @@ describe('scenes in folders', () => {
     expect((await gm.put(`${mapsUrl()}/${room3.id}`).send({ folder: '' })).body.map.folder).toBeNull();
   });
 
-  it('keep the folder order the GM sets, siblings by it and new folders in natural order after', async () => {
+  it('keep the folder order the DM sets, siblings by it and new folders in natural order after', async () => {
     const res = await gm.put(`${mapsUrl()}/folders`).send({ folders: ['Act II', 'Act I'] });
     expect(res.status).toBe(200);
     expect(res.body.folders).toEqual(['Act II', 'Act I', 'Act I/Arc C']);
@@ -191,7 +191,7 @@ describe('what a player is sent', () => {
     expect((await player.get(`${mapsUrl()}/${shownId}`)).body.map).toMatchObject({ id: shownId, folder: null, sortIndex: null });
   });
 
-  it('never carries it on the socket: on joining, when the scene is shown, and when the GM files it', async () => {
+  it('never carries it on the socket: on joining, when the scene is shown, and when the DM files it', async () => {
     const cookie = await server.loginAs(playerId);
     const received: unknown[] = [];
     const socket: ClientSocket = await server.connectClient(cookie);
@@ -240,7 +240,7 @@ describe('notes in folders', () => {
     expect((await player.get(notesUrl())).body.folders).toEqual(['Archive', SECRET_NOTE_FOLDER]);
   });
 
-  it('reach no other member, the GM included, on any read', async () => {
+  it('reach no other member, the DM included, on any read', async () => {
     for (const agent of [other, gm]) {
       for (const url of ['/api/campaigns', `/api/campaigns/${campaignId}`, `/api/campaigns/${campaignId}/characters`, notesUrl()]) {
         const res = await agent.get(url);

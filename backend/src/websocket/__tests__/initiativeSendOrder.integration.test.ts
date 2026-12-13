@@ -143,7 +143,7 @@ it('drops an older send that a send started by a token change overtakes', async 
   expect(seen[seen.length - 1]).toBe(3);
 });
 
-it('does not bring back a fight the GM ended while a roll was in progress', async () => {
+it('does not bring back a fight the DM ended while a roll was in progress', async () => {
   setState(campaignId, { active: false, round: 0, currentTokenId: null, combatants: [entry(HERO, 'player')] });
   const player = await server.connectAndAuth(await server.loginAs(playerId), campaignId);
 
@@ -170,7 +170,7 @@ it('does not bring back a fight the GM ended while a roll was in progress', asyn
   player.disconnect();
 });
 
-it("does not bring back a combatant the GM removed while the GM's own roll for it was in progress", async () => {
+it("does not bring back a combatant the DM removed while the DM's own roll for it was in progress", async () => {
   setState(campaignId, { active: true, round: 1, currentTokenId: null, combatants: [entry(GOBLIN, 'npc'), entry(HERO, 'player')] });
 
   let release!: () => void;

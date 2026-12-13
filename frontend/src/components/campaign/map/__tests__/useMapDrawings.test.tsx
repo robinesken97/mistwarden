@@ -181,7 +181,7 @@ describe('what others draw and erase', () => {
 
   // A page whose member is no longer the GM keeps no drawing for the GM
   // alone, whatever arrives after (the server sends the list again too).
-  it('drops every drawing for the GM alone as soon as its role is not the GM’s', () => {
+  it('drops every drawing for the DM alone as soon as its role is not the DM’s', () => {
     const fake = fakeSocket();
     const view = mount(fake, { role: 'GM' });
     fake.fire('drawings:state', { mapId: 'map-a', drawings: [drawing({ id: 'secret', audience: 'GM' }), drawing({ id: 'open' })] });
@@ -234,7 +234,7 @@ describe('this page’s own add', () => {
     ]);
   });
 
-  it('for the GM alone is shown as the GM’s, and a player’s as everyone’s', () => {
+  it('for the DM alone is shown as the DM’s, and a player’s as everyone’s', () => {
     const fake = fakeSocket();
     const view = mount(fake, { role: 'PLAYER' });
 
@@ -279,7 +279,7 @@ describe('this page’s own erase and clears', () => {
     expect(view.onRefused).toHaveBeenCalledWith('Too many clears');
   });
 
-  it('clears one player’s drawings for everyone for the GM, at once, and asks for the list again if refused', async () => {
+  it('clears one player’s drawings for everyone for the DM, at once, and asks for the list again if refused', async () => {
     const fake = fakeSocket();
     const view = mount(fake, { role: 'GM', userId: 'dm' });
     fake.fire('drawings:state', {
@@ -298,7 +298,7 @@ describe('this page’s own erase and clears', () => {
     expect(view.onRefused).toHaveBeenCalledWith('Too many clears');
   });
 
-  it('clears every drawing for the GM', () => {
+  it('clears every drawing for the DM', () => {
     const fake = fakeSocket();
     const view = mount(fake, { role: 'GM', userId: 'dm' });
     fake.fire('drawings:state', { mapId: 'map-a', drawings: [drawing({ id: 'a' }), drawing({ id: 'b', audience: 'GM' })] });

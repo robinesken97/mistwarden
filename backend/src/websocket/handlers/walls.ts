@@ -106,7 +106,7 @@ export function registerWallHandlers(io: Server, socket: AuthenticatedSocket): v
         return;
       }
       if (socket.role !== 'GM') {
-        refuse('Only GMs can add wall segments');
+        refuse('Only DMs can add wall segments');
         return;
       }
 
@@ -158,7 +158,7 @@ export function registerWallHandlers(io: Server, socket: AuthenticatedSocket): v
       if (!socket.campaignId) return;
       if (!mapEditLimiter.check(limiterKey(socket), MAP_EDITS_PER_SECOND, 1000)) return; // flood ceiling, per user
       if (socket.role !== 'GM') {
-        socket.emit('error', { message: 'Only GMs can remove wall segments' });
+        socket.emit('error', { message: 'Only DMs can remove wall segments' });
         return;
       }
 
@@ -318,7 +318,7 @@ export function registerWallHandlers(io: Server, socket: AuthenticatedSocket): v
         return;
       }
       if (socket.role !== 'GM') {
-        refuse('Only GMs can replace wall segments');
+        refuse('Only DMs can replace wall segments');
         return;
       }
 

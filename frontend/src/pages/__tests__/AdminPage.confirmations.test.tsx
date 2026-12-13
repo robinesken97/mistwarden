@@ -41,7 +41,7 @@ const mapAsset: Asset = {
   description: null,
   tags: [],
   createdAt: '2026-01-01T00:00:00.000Z',
-  uploadedBy: { id: 'u-dm', displayName: 'Dana the GM' },
+  uploadedBy: { id: 'u-dm', displayName: 'Dana the DM' },
   campaign: { id: 'c-1', name: 'The Hollow Crown' },
 };
 
@@ -111,7 +111,7 @@ describe('the asset bin in the Admin Panel', () => {
 
     const dialog = await screen.findByRole('dialog');
     expect(dialog).toHaveTextContent('Goblin Cave');
-    expect(dialog).toHaveTextContent('Dana the GM');
+    expect(dialog).toHaveTextContent('Dana the DM');
     expect(dialog).toHaveTextContent('The Hollow Crown');
     expect(api.deleteAsset).not.toHaveBeenCalled();
 

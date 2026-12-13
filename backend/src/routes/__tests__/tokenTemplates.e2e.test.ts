@@ -72,7 +72,7 @@ async function login(email: string) {
 
 beforeAll(async () => {
   const stamp = Date.now();
-  const gmUser = await createTestUser({ email: `tt-dm-${stamp}@test.mistwarden.local`, displayName: 'Template GM' });
+  const gmUser = await createTestUser({ email: `tt-dm-${stamp}@test.mistwarden.local`, displayName: 'Template DM' });
   const playerUser = await createTestUser({ email: `tt-player-${stamp}@test.mistwarden.local`, displayName: 'Template Player' });
   const spectatorUser = await createTestUser({ email: `tt-spec-${stamp}@test.mistwarden.local`, displayName: 'Template Spectator' });
   gmId = gmUser.id;
@@ -117,7 +117,7 @@ afterAll(async () => {
 });
 
 describe('reading token templates', () => {
-  it('is open to the GM', async () => {
+  it('is open to the DM', async () => {
     const list = await gm.get(`/api/campaigns/${campaignId}/token-templates`);
     expect(list.status).toBe(200);
     expect(list.body.templates.map((t: { name: string }) => t.name)).toContain('Traitor Innkeeper');
@@ -182,15 +182,15 @@ describe.each([
 
 // The bodies above are ones the GM's own requests succeed with, so a refusal
 // is the role's doing and not the body's.
-describe('the GM, with the same requests', () => {
+describe('the DM, with the same requests', () => {
   it('saves a token as a template', async () => {
-    const res = await gm.post(`/api/campaigns/${campaignId}/token-templates/from-token`).send(fromToken('Saved by the GM'));
+    const res = await gm.post(`/api/campaigns/${campaignId}/token-templates/from-token`).send(fromToken('Saved by the DM'));
     expect(res.status).toBe(201);
-    expect(res.body).toMatchObject({ name: 'Saved by the GM', notes: 'Waits by the well', hp: { current: 9, max: 11, temp: 0 } });
+    expect(res.body).toMatchObject({ name: 'Saved by the DM', notes: 'Waits by the well', hp: { current: 9, max: 11, temp: 0 } });
   });
 
   it('makes a template', async () => {
-    const res = await gm.post(`/api/campaigns/${campaignId}/token-templates`).send(fromToken('Made by the GM'));
+    const res = await gm.post(`/api/campaigns/${campaignId}/token-templates`).send(fromToken('Made by the DM'));
     expect(res.status).toBe(201);
   });
 

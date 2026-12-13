@@ -74,7 +74,7 @@ async function storedMap(name: string, imageUrl: string, spiritLayerUrl: string 
 }
 
 beforeAll(async () => {
-  const user = await createTestUser({ displayName: 'Picture Type GM' });
+  const user = await createTestUser({ displayName: 'Picture Type DM' });
   gmId = user.id;
   campaignId = (await createTestCampaign(gmId, { name: 'Map picture types' })).id;
   await prisma.campaignMembership.create({ data: { userId: gmId, campaignId, role: 'GM', characterIds: [] } });

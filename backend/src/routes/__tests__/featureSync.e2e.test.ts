@@ -55,7 +55,7 @@ const sync = (who: Who, id: string, body: object = {}) => who.agent.post(`/api/c
 const stored = async (id: string) => (await prisma.character.findUniqueOrThrow({ where: { id } })).data;
 
 beforeAll(async () => {
-  [gm, owner, otherPlayer, spectator] = [await signedIn('Sync GM'), await signedIn('Sync owner'), await signedIn('Sync other'), await signedIn('Sync watcher')];
+  [gm, owner, otherPlayer, spectator] = [await signedIn('Sync DM'), await signedIn('Sync owner'), await signedIn('Sync other'), await signedIn('Sync watcher')];
   const campaign = await createTestCampaign(gm.id, { gameSystem: 'FIFTH_EDITION' });
   campaigns.push(campaign.id);
   rogueId = (await prisma.character.create({ data: { userId: owner.id, campaignId: campaign.id, name: 'Vex', gameSystem: 'FIFTH_EDITION', data: toJson(rogueSheet()) } })).id;
@@ -91,7 +91,7 @@ describe('who may', () => {
     expect((await sync(owner, rogueId, { dryRun: 'yes' })).status).toBe(400);
   });
 
-  it('lets the GM run it', async () => {
+  it('lets the DM run it', async () => {
     const res = await sync(gm, rogueId);
     expect(res.status).toBe(200);
     expect(res.body.changes.map((c: { key: string }) => c.key)).toEqual(['rider']);

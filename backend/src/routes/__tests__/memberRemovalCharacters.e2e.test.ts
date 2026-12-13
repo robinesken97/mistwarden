@@ -36,7 +36,7 @@ const sheet = (userId: string, name: string) =>
 
 beforeAll(async () => {
   const [gmUser, leaverUser, stayerUser] = await Promise.all([
-    createTestUser({ displayName: 'Removal GM' }),
+    createTestUser({ displayName: 'Removal DM' }),
     createTestUser({ displayName: 'Removal Leaver' }),
     createTestUser({ displayName: 'Removal Stayer' }),
   ]);
