@@ -43,6 +43,8 @@ function glyphParts(icon: StateIcon) {
  * own bounds sit in the middle (stateIconData.ts).
  */
 export function drawStateGlyph(ctx: CanvasRenderingContext2D, icon: StateIcon, cx: number, cy: number, size: number, colour: string, stroke = GLYPH_STROKE): void {
+  // No Path2D (jsdom, which the tests run in): no glyph, the rest is drawn.
+  if (typeof Path2D === 'undefined') return;
   const glyph = STATE_ICON_GLYPHS[icon];
   const k = size / 24;
   ctx.save();

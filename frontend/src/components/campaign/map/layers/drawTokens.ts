@@ -415,6 +415,8 @@ function drawLinks(ctx: CanvasRenderingContext2D, selectedId: string | null, pla
   ctx.restore();
 }
 
+const effectiveTypeOf = (token: Token) => token.type ?? (token.characterId ? TokenType.PLAYER : TokenType.NPC);
+
 /**
  * A Tiny token's compact display (mock card 9): its hit points as a thin ring
  * round the disc, the fill clockwise from the top and temporary hit points in
@@ -492,7 +494,7 @@ export function drawTokens(
   /** The name plates, drawn after every token so none is covered by a neighbour. */
   const plates: Array<{ x: number; y: number; name: string; marks: NamePlateMarks }> = [];
   /** HP bars, drawn after every token as the plates are, so a token below never covers one. */
-  const bars: Array<{ x: number; y: number; discPx: number; hp: { current: number; max: number; temp: number }; fill: string; alpha: number }> = [];
+  const bars: Array<{ x: number; y: number; discPx: number; hp: { current: number; max: number; temp: number }; fill: string; alpha: number; playersSee?: boolean }> = [];
   /** The state badges, over the bars and plates as the mock layers them. */
   const badgeRows: Array<{ x: number; y: number; box: number; radius: number; badges: StateBadge[] }> = [];
   /** Where each token this viewer is drawn stands, for the links between them. */
@@ -750,7 +752,9 @@ export function drawTokens(
       const discPx = (displayMode === 'full-art' ? tokenWidth : radius * 2) * zoom;
       const barTop = tokenTop - ((OVER_TOKEN_GAP + hpBarHeight(state.hpNumbers)) * scale) / zoom;
       // The mock fades a fallen creature's bar with it.
-      bars.push({ x: centerX, y: barTop, discPx, hp: hpSource, fill: hpFill, alpha: ctx.globalAlpha * (downed ? 0.6 : 1) });
+      // The GM is shown whether the players see a creature's hit points (Robin, 2026-12-13: real HP or nothing).
+      const playersSee = isGM && effectiveTypeOf(token) !== TokenType.PLAYER ? token.showHpBar === true : undefined;
+      bars.push({ x: centerX, y: barTop, discPx, hp: hpSource, fill: hpFill, alpha: ctx.globalAlpha * (downed ? 0.6 : 1), playersSee });
     }
     const badges = badgesOf(token, effects);
     if (compact) drawCompact(ctx, centerX, centerY, radius, zoom, scale, hpSource, hpFill, badges);
@@ -827,7 +831,7 @@ export function drawTokens(
     ctx.save();
     // A hidden, downed or held token's bar stays as faded as the token.
     ctx.globalAlpha = bar.alpha;
-    drawHpBar(ctx, bar.x, bar.y, zoom, bar.discPx, bar.hp, bar.fill, state.hpNumbers, scale);
+    drawHpBar(ctx, bar.x, bar.y, zoom, bar.discPx, bar.hp, bar.fill, state.hpNumbers, scale, bar.playersSee);
     ctx.restore();
   }
   for (const plate of plates) drawNamePlate(ctx, plate.x, plate.y, zoom, plate.name, plate.marks, scale);

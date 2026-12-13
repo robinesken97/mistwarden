@@ -246,6 +246,8 @@ const HP_TRACK = '#17161b';
 export const TEMP_HP_PILL = 'rgb(129, 170, 230)';
 const TEMP_HP_INK = 'rgb(27, 26, 29)';
 const TEMP_GAP = 3;
+/** The GM's eye left of a creature's bar: 12 px, its centre 10 px out from the bar. */
+const HP_EYE = 12;
 const TEMP_PAD = 4;
 
 /** The HP bar's height on screen at full size, with its numbers or without. */
@@ -262,11 +264,13 @@ const pill = (ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h:
  * as the token's disc (`discPx` on screen) and `scale` times its full size:
  * a dark track, the part left in `fill`, with `numbers` the current and
  * maximum written in it, and temporary hit points as "+x" in a pill of their
- * own after it (damage takes them first).
+ * own after it (damage takes them first). With `playersSee` (the GM's
+ * screen, a creature's bar), an eye left of the bar says whether the players
+ * are sent these hit points: green, or grey and struck through.
  */
 export function drawHpBar(
   ctx: CanvasRenderingContext2D, x: number, y: number, zoom: number, discPx: number,
-  hp: { current: number; max: number; temp: number }, fill: string, numbers: boolean, scale = 1,
+  hp: { current: number; max: number; temp: number }, fill: string, numbers: boolean, scale = 1, playersSee?: boolean,
 ): void {
   ctx.save();
   ctx.translate(x, y);
@@ -303,6 +307,9 @@ export function drawHpBar(
     ctx.strokeText(label, 0, baseline);
     ctx.fillStyle = '#ffffff';
     ctx.fillText(label, 0, baseline);
+  }
+  if (playersSee !== undefined) {
+    drawStateGlyph(ctx, playersSee ? 'eye' : 'eyeoff', left - 10, h / 2, HP_EYE, playersSee ? 'rgb(50, 203, 100)' : 'rgb(175, 171, 163)');
   }
   if (hp.temp > 0) {
     const label = `+${hp.temp}`;
