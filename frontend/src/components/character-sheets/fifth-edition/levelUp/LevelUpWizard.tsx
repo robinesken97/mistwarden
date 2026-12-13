@@ -770,11 +770,16 @@ function FeaturesStep({ cls, subclass, preview, existingSubclass, feat, loading,
     ...subFeatures.map((f) => ({ key: `s-${f.name}`, name: f.name, border: 'border-info-ink/60', text: featureDescription(sub!, f.name) })),
     ...(feat ? [{ key: 'feat', name: feat.name, border: 'border-warning-ink/60', text: feat.description }] : []),
   ];
+  // An offer sits in the card of the feature that gives it (the first card of that name not served yet); one with no card (a class's multiclass proficiencies) gets a card of its own.
+  const lowered = (n: string) => n.trim().toLowerCase();
+  const served = new Set<string>();
+  const withOffers = cards.map((c) => ({ ...c, offers: offers.filter((o) => !served.has(o.id) && lowered(o.feature) === lowered(c.name) && (served.add(o.id), true)) }));
+  const loose = offers.filter((o) => !served.has(o.id));
   if (loading) return <p className="text-sm text-ink-muted">Loading the feature texts...</p>;
   if (cards.length === 0 && offers.length === 0) return <p className="text-sm leading-5 text-ink-muted">No new features at this level{existingSubclass ? '' : ' from the class'}. Your subclass may add some; the sheet keeps what you write.</p>;
   return (
     <div className="flex flex-col gap-[0.625rem]">
-      {cards.map((c) => (
+      {withOffers.map((c) => (
         <article key={c.key} className={cn('rounded-[0.875rem] border-2 bg-canvas p-u16', c.border)}>
           <h4 className="font-heading text-[1.1875rem] font-bold leading-6 text-ink">{c.name}</h4>
           {/* Open5e texts are Markdown (bold, tables), shown as the notes show it. */}
@@ -782,23 +787,28 @@ function FeaturesStep({ cls, subclass, preview, existingSubclass, feat, loading,
             <Markdown>{c.text?.trim() || 'No text in the library; the sheet gets the name.'}</Markdown>
           </div>
           {'next' in c && <div className="mt-[0.375rem] text-[0.8125rem] leading-[1.125rem] text-brand-ink">Chosen in the next step.</div>}
+          {c.offers.map((o) => <GrantPicker key={o.id} offer={o} onPick={(names) => onPick(o.id, names)} />)}
         </article>
       ))}
-      {offers.map((o) => <GrantOfferCard key={o.id} offer={o} onPick={(names) => onPick(o.id, names)} />)}
+      {loose.map((o) => (
+        <article key={o.id} className="rounded-[0.875rem] border-2 border-info-ink/60 bg-canvas p-u16">
+          <h4 className="font-heading text-[1.1875rem] font-bold leading-6 text-ink">{o.feature}</h4>
+          <GrantPicker offer={o} onPick={(names) => onPick(o.id, names)} />
+        </article>
+      ))}
     </div>
   );
 }
 
-/** A choice of proficiencies a feature gives: the options as pills (a free line where the feature names none), as many as it allows. Leaving it empty grants nothing; the sheet can be edited by hand. */
-function GrantOfferCard({ offer, onPick }: { offer: GrantOffer; onPick: (names: string[]) => void }) {
+/** A choice of proficiencies a feature gives, inside the feature's own card: a hint line, then the options as pills (a free line where the feature names none), as many as it allows. Leaving it empty grants nothing; the sheet can be edited by hand. */
+function GrantPicker({ offer, onPick }: { offer: GrantOffer; onPick: (names: string[]) => void }) {
   const full = offer.chosen.length >= offer.count;
   const toggle = (name: string) => onPick(offer.chosen.includes(name) ? offer.chosen.filter((n) => n !== name) : full ? [...offer.chosen.slice(1), name] : [...offer.chosen, name]);
   return (
-    <article className="rounded-[0.875rem] border-2 border-info-ink/60 bg-canvas p-u16" aria-label={`${offer.feature}: choose ${offerLabel(offer)}`}>
-      <h4 className="font-heading text-[1.1875rem] font-bold leading-6 text-ink">{offer.feature}</h4>
-      <div className="mt-[0.375rem] text-sm leading-[1.3125rem] text-ink-muted">Choose {offerLabel(offer)} ({offer.chosen.length} of {offer.count}). Optional, you can also enter it on the sheet.</div>
+    <div className="mt-u12">
+      <div className="text-[0.8125rem] leading-[1.125rem] text-brand-ink">Choose {offerLabel(offer)} ({offer.chosen.length} of {offer.count}). Optional, you can also enter it on the sheet.</div>
       {offer.from ? (
-        <div role="group" aria-label={`Choose ${offerLabel(offer)}`} className="mt-u12 flex flex-wrap gap-u8">
+        <div role="group" aria-label={`${offer.feature}: choose ${offerLabel(offer)}`} className="mt-u8 flex flex-wrap gap-u8">
           {offer.from.map((name) => {
             const on = offer.chosen.includes(name);
             return (
@@ -810,10 +820,10 @@ function GrantOfferCard({ offer, onPick }: { offer: GrantOffer; onPick: (names: 
           })}
         </div>
       ) : (
-        <Input aria-label={`Choose ${offerLabel(offer)}`} className="mt-u12 h-11" maxLength={100} placeholder={offer.count > 1 ? 'Names, separated by commas' : 'Name'}
+        <Input aria-label={`${offer.feature}: choose ${offerLabel(offer)}`} className="mt-u8 h-11" maxLength={100} placeholder={offer.count > 1 ? 'Names, separated by commas' : 'Name'}
           defaultValue={offer.chosen.join(', ')} onChange={(e) => onPick(e.target.value.split(',').map((n) => n.trim()).filter(Boolean))} />
       )}
-    </article>
+    </div>
   );
 }
 

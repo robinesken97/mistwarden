@@ -124,7 +124,9 @@ describe('the level-up wizard', () => {
     await screen.findByRole('heading', { name: 'Class' });
     await waitFor(() => expect(api.listFeatureMappings).toHaveBeenCalled());
     await nextUntil('New features');
-    const group = await screen.findByRole('group', { name: 'Choose two skills' });
+    const group = await screen.findByRole('group', { name: 'Lantern Drill: choose two skills' });
+    // The picker sits in the feature's own card, not in a second one.
+    expect(screen.getAllByRole('heading', { name: 'Lantern Drill' })).toHaveLength(1);
     fireEvent.click(within(group).getByRole('button', { name: 'Arcana' }));
     fireEvent.click(within(group).getByRole('button', { name: 'History' }));
     expect(within(group).getByRole('button', { name: 'Arcana' })).toHaveAttribute('aria-pressed', 'true');
