@@ -102,9 +102,10 @@ describe('press and hold a stat', () => {
 
     const hold = (text: string | RegExp, pointerId: number) => {
       const finger = contact('touch', pointerId);
-      finger.down(screen.getByText(text), at(40, 20));
+      // The stored spear comes first; the sheet's own unarmed strike row has a To hit chip too.
+      finger.down(screen.getAllByText(text)[0], at(40, 20));
       wait(500);
-      finger.up(screen.getByText(text), at(40, 20));
+      finger.up(screen.getAllByText(text)[0], at(40, 20));
       const name = screen.getByRole('menu').getAttribute('aria-label');
       fireEvent.pointerDown(document.body);
       return name;

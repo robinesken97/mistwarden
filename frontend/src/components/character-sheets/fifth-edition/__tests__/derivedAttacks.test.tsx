@@ -22,10 +22,13 @@ import storedSheet from '../../__tests__/storedSheets/5e.json';
 import minimalSheet from '../../__tests__/storedSheets/minimal/5e.json';
 
 const ABILITIES = ['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'];
+/** Every sheet has an unarmed strike (deriveAttacks); a stored one keeps these weapon tests to the weapons. */
+const FIST = { name: 'Unarmed Strike', attackBonus: 1, damageRoll: '1', damageType: 'bludgeoning' };
 /** Strength 16, the rest 10, proficiency +2: a longsword hits at +5 for 1d8+3. */
 const fighter = (over: Record<string, unknown> = {}) => fifthEditionCharacter({
   stats: Object.fromEntries(ABILITIES.map((a) => [a, { score: a === 'strength' ? 16 : 10 }])),
   inventory: [{ name: 'Longsword', quantity: 1, equipped: true }],
+  attacks: [FIST],
   ...over,
 });
 const live = (over: Partial<SheetLive> = {}) => ({ makeAttackManual: vi.fn(), ...over }) as unknown as SheetLive;
@@ -65,7 +68,7 @@ describe('worked-out attacks on the sheet', () => {
   });
 
   it('shows a stored row named as the weapon in its place, as always', () => {
-    render(<FifthEditionCharacterView character={fighter({ attacks: [{ name: 'Longsword', attackBonus: 9, damageRoll: '1d8+7', damageType: 'slashing' }] })} />);
+    render(<FifthEditionCharacterView character={fighter({ attacks: [FIST, { name: 'Longsword', attackBonus: 9, damageRoll: '1d8+7', damageType: 'slashing' }] })} />);
     expect(screen.getByText(/\+9 to hit/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Auto/ })).not.toBeInTheDocument();
   });
@@ -88,10 +91,58 @@ describe('worked-out attacks on the sheet', () => {
     const data = fighter().data as unknown as FifthEditionCharacterData;
     const [row] = sheetDerivedAttacks(data, [null]);
     const after = addManualAttack(data, row);
-    expect(after.attacks).toEqual([expect.objectContaining({ name: 'Longsword', derivedFrom: { inventoryIndex: 0 }, mode: 'manual' })]);
+    expect(after.attacks).toEqual([FIST, expect.objectContaining({ name: 'Longsword', derivedFrom: { inventoryIndex: 0 }, mode: 'manual' })]);
     expect({ ...after, attacks: data.attacks }).toEqual(data);
     // Made manual, it is no longer worked out.
     expect(sheetDerivedAttacks(after, [null])).toEqual([]);
+  });
+});
+
+describe('the unarmed strike and Martial Arts rows', () => {
+  const monk = (level: number) => fifthEditionCharacter({
+    level,
+    classes: [{ name: 'Monk', level }],
+    stats: Object.fromEntries(ABILITIES.map((a) => [a, { score: a === 'dexterity' ? 16 : 10 }])),
+    inventory: [{ name: 'Shortsword', equipped: true }],
+    attacks: [],
+  });
+  /** The tags and classes a row is made of, without its words and without the "(equipped item)" tag only an item's row carries. */
+  const shape = (el: Element): string => `${el.tagName}.${el.className}(${[...el.children].filter((c) => c.textContent?.trim() !== '(equipped item)').map(shape).join(',')})`;
+
+  it('the unarmed strike row is built like a weapon row, to the last class', () => {
+    render(<FifthEditionCharacterView character={fighter({ attacks: [], inventory: [{ name: 'Mace', equipped: true }] })} onRoll={vi.fn()} />);
+    const rowOf = (text: RegExp) => within(actions()).getByText(text).closest('p')!.parentElement!;
+    expect(shape(rowOf(/Unarmed Strike\./))).toBe(shape(rowOf(/Mace\./)));
+  });
+
+  it('every sheet lists an unarmed strike like a weapon row: Auto tag, to hit, reach, damage chip, print and roll picker', async () => {
+    const character = fighter({ attacks: [], inventory: [] });
+    render(<FifthEditionCharacterView character={character} onRoll={vi.fn()} />);
+    const section = within(actions());
+    expect(section.getByText(/Unarmed Strike\./)).toBeInTheDocument();
+    expect(section.getByText(/\+5 to hit, reach 5 ft\./)).toBeInTheDocument();
+    expect(section.getByRole('button', { name: /Damage 4$/ })).toBeInTheDocument();
+    const auto = section.getByRole('button', { name: 'Auto: how Unarmed Strike is worked out' });
+    expect(auto.querySelector('span')).toHaveClass('[text-box:trim-both_cap_alphabetic]');
+    expect(auto.title).toContain('To hit +5 = Strength +3 + Proficiency +2');
+    expect(auto.title).toContain('Damage 4 = Unarmed Strike +1 + Strength +3');
+    expect(auto.title).not.toContain('Dice from');
+    cleanup();
+    const derived = sheetDerivedAttacks(character.data as unknown as FifthEditionCharacterData, []);
+    render(<PrintSheet character={character} derived={derived} />);
+    const row = within(screen.getByRole('heading', { name: 'Attacks' }).nextElementSibling as HTMLElement).getByText('Unarmed Strike').closest('tr')!;
+    expect([...row.querySelectorAll('td')].slice(1, 4).map((td) => td.textContent)).toEqual(['+5', '4 bludgeoning', '5 ft']);
+    expect(getCharacterRolls('FIFTH_EDITION', character.data, derived).combat.map((o) => o.label)).toEqual(['Unarmed Strike (Attack +5)', 'Unarmed Strike (Damage 4)']);
+  });
+
+  it('a monk gets the Martial Arts die on it, and on a monk weapon where it is higher', () => {
+    render(<FifthEditionCharacterView character={monk(11)} onRoll={vi.fn()} />);
+    const section = within(actions());
+    // Level 11: the die is 1d8, Dexterity 16 gives +3, for the unarmed strike and the shortsword (1d6) alike.
+    expect(section.getAllByRole('button', { name: /Damage 1d8\+3$/ })).toHaveLength(2);
+    expect(section.getByText(/Unarmed Strike\./)).toBeInTheDocument();
+    expect(section.getByText(/Shortsword/)).toBeInTheDocument();
+    expect(section.getByRole('button', { name: 'Auto: how Unarmed Strike is worked out' }).title).toContain('Dice from Martial Arts');
   });
 });
 
@@ -110,7 +161,7 @@ describe('a library weapon with a +1 bonus reads the same on the sheet, the prin
     const row = within(screen.getByRole('heading', { name: 'Attacks' }).nextElementSibling as HTMLElement).getByText('Dueling blade').closest('tr')!;
     expect([...row.querySelectorAll('td')].slice(1, 3).map((td) => td.textContent)).toEqual(['+6', '1d8+4 slashing']);
     const labels = getCharacterRolls('FIFTH_EDITION', character.data, derived).combat.map((o) => o.label);
-    expect(labels).toEqual(['Dueling blade (Attack +6)', 'Dueling blade (Damage 1d8+4)']);
+    expect(labels).toEqual(['Unarmed Strike (Attack +1)', 'Unarmed Strike (Damage 1)', 'Dueling blade (Attack +6)', 'Dueling blade (Damage 1d8+4)']);
   });
 });
 
