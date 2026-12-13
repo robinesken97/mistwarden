@@ -57,6 +57,8 @@ beforeAll(async () => {
     prisma.user.create({ data: { email: `clock-${name}-${runId}@test.mistwarden.local`, passwordHash: 'x', displayName: `Clock ${name}` } })));
   [gmId, playerId] = users.map((u) => u.id);
   campaignId = (await prisma.campaign.create({ data: { name: `Clock ${runId}`, ownerId: gmId, vibeSettings: {} } })).id;
+  // A mundane item (no rarity): its effect's damage is nonmagical.
+  await prisma.itemTemplate.create({ data: { name: 'Thorn Snare', campaignId } });
   charA = (await prisma.character.create({ data: { userId: playerId, campaignId, name: 'Aria', gameSystem: 'FIFTH_EDITION', data: toJson({ characterName: 'Aria', hp: { current: 10, maximum: 10, temporary: 0 } }) } })).id;
   await prisma.campaignMembership.createMany({ data: [
     { userId: gmId, campaignId, role: 'GM', characterIds: [] },
@@ -68,7 +70,7 @@ beforeAll(async () => {
   });
   mapId = (await prisma.map.create({ data: {
     campaignId, name: 'Crypt', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 10, height: 10, gridSize: 50, annotations: [],
-    tokens: toJson([tok('tokA', { characterId: charA, controlledBy: playerId, type: 'player' }), tok('gob'), tok('ogre'), tok('bystander')]),
+    tokens: toJson([tok('tokA', { characterId: charA, controlledBy: playerId, type: 'player' }), tok('gob'), tok('ogre', { statBlock: { damageImmunities: 'poison', damageResistances: 'bludgeoning, piercing, and slashing from nonmagical attacks' } }), tok('bystander')]),
   } })).id;
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
   server = await createWsTestServer();
@@ -167,6 +169,22 @@ describe('turn hooks', () => {
     const second = waitForEvent<{ text: string; tokenId: string }>(gm, 'effect.hook');
     await next(); // the goblin
     expect((await second).text).toMatch(/^Poisoned Wound: takes \d poison damage \(apply it by hand\)$/);
+  });
+
+  it.each([
+    ['an immunity of its stat block takes it all', 'spell', 'poison', /^Wound: takes 0 poison damage \(Immune: poison ×0 \(\d → 0\)\) \(apply it by hand\)$/],
+    ["a spell's damage gets through a resistance to nonmagical attacks", 'spell', 'slashing', /^Wound: takes \d slashing damage \(apply it by hand\)$/],
+    ["a feature's does not", 'feature', 'slashing', /^Wound: takes [0-2] slashing damage \(Resisted: slashing ×½ \(\d → [0-2]\)\) \(apply it by hand\)$/],
+    ["a mundane library item's does not", 'item:Thorn Snare', 'slashing', /^Wound: takes [0-2] slashing damage \(Resisted: slashing ×½ \(\d → [0-2]\)\) \(apply it by hand\)$/],
+    ['an item the library does not hold counts as magical', 'item:Ember Charm', 'slashing', /^Wound: takes \d slashing damage \(apply it by hand\)$/],
+  ] as const)('a damage hook on a token works out its stat block for the DM: %s', async (_name, from, type, text) => {
+    const [kind, name = 'Wound'] = from.split(':');
+    await call(gm, 'effect.apply', { targets: [{ tokenId: 'ogre' }], effect: { ...effect('Wound', { hooks: [hook('turnStart', { damage: { count: 1, sides: 4 }, type })] }), source: { kind, name } } });
+    await start();
+    await next(); // the goblin
+    const told = waitForEvent<{ text: string }>(gm, 'effect.hook');
+    await next(); // the ogre
+    expect((await told).text).toMatch(text);
   });
 });
 

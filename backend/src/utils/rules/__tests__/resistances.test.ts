@@ -5,8 +5,8 @@
  * class and subclass features, items, hand-added effects by name, the
  * table's effects on it).
  */
-import { collectModifiers, defendedDamage } from '../effects/evaluate';
-import { damageAfterDefenses, namedDefenseModifiers } from '../effects/res';
+import { collectModifiers, defendedDamage, defendedNpcHit } from '../effects/evaluate';
+import { damageAfterDefenses, defenseLines, hitAfterDefenses, namedDefenseModifiers, parseDefenseText, statBlockDefenses, weaponHitTraits } from '../effects/res';
 import type { Effect, Modifier } from '../effects/model';
 import { srdSpellEffect } from '../effects/srdSpells';
 import { effectSchema } from '../../../validators/effects';
@@ -148,5 +148,109 @@ describe('the defenses the SRD tables name', () => {
   it('collectModifiers gives the same list for the same sheet twice', () => {
     const data = sheet({ featuresAndTraits: named('Hellish Resistance'), activeEffects: [{ id: 'a', name: 'Rage' }] });
     expect(collectModifiers({ sheet: data })).toEqual(collectModifiers({ sheet: data }));
+  });
+});
+
+describe('stat block defense text (parseDefenseText)', () => {
+  const BPS = ['bludgeoning', 'piercing', 'slashing'];
+  it.each([
+    ['a plain list', 'fire, poison', [{ kind: 'resist', damage: ['fire', 'poison'], level: 'resistance' }], []],
+    ['nonmagical attacks', 'bludgeoning, piercing, and slashing from nonmagical attacks',
+      [{ kind: 'resist', damage: BPS, level: 'resistance', nonmagical: true }], []],
+    ['a plain part and a nonmagical part', 'acid, cold, fire, lightning, thunder; bludgeoning, piercing, and slashing from nonmagical attacks',
+      [{ kind: 'resist', damage: ['acid', 'cold', 'fire', 'lightning', 'thunder'], level: 'resistance' }, { kind: 'resist', damage: BPS, level: 'resistance', nonmagical: true }], []],
+    ["that aren't silvered", "cold; bludgeoning, piercing, and slashing from nonmagical attacks that aren't silvered",
+      [{ kind: 'resist', damage: ['cold'], level: 'resistance' }, { kind: 'resist', damage: BPS, level: 'resistance', nonmagical: true, except: 'silvered' }], []],
+    ['not made with silvered weapons', 'Bludgeoning, Piercing, and Slashing from Nonmagical Attacks not made with Silvered Weapons',
+      [{ kind: 'resist', damage: BPS, level: 'resistance', nonmagical: true, except: 'silvered' }], []],
+    ['that aren\u2019t adamantine (curly apostrophe)', 'bludgeoning, piercing, and slashing from nonmagical attacks that aren\u2019t adamantine',
+      [{ kind: 'resist', damage: BPS, level: 'resistance', nonmagical: true, except: 'adamantine' }], []],
+    ['no semicolon: only bludgeoning, piercing and slashing are nonmagical', 'fire, bludgeoning, piercing, and slashing from nonmagical weapons',
+      [{ kind: 'resist', damage: ['fire'], level: 'resistance' }, { kind: 'resist', damage: BPS, level: 'resistance', nonmagical: true }], []],
+    ['nonmagical first, a note in brackets', 'damage from spells; nonmagical bludgeoning, piercing, and slashing (from stoneskin)',
+      [{ kind: 'resist', damage: BPS, level: 'resistance', nonmagical: true }], ['damage from spells']],
+    ['a condition it does not know stays unread', 'piercing from magic weapons wielded by good creatures', [], ['piercing from magic weapons wielded by good creatures']],
+    ['nonmagical with no bludgeoning, piercing or slashing stays unread', 'fire from nonmagical attacks', [], ['fire from nonmagical attacks']],
+    ['silvered without nonmagical stays unread', 'slashing that is silvered', [], ['slashing that is silvered']],
+    ['that is nonmagical', 'poison; bludgeoning, piercing, and slashing that is nonmagical',
+      [{ kind: 'resist', damage: ['poison'], level: 'resistance' }, { kind: 'resist', damage: BPS, level: 'resistance', nonmagical: true }], []],
+    ['a condition among the damage types is left to the condition immunities', 'poison, charmed, poisoned', [{ kind: 'resist', damage: ['poison'], level: 'resistance' }], []],
+    ['only magic weapons stays unread', 'bludgeoning, piercing, and slashing from magic weapons', [], ['bludgeoning, piercing, and slashing from magic weapons']],
+    ['a light condition stays unread', 'bludgeoning, piercing, and slashing while in dim light or darkness', [], ['bludgeoning, piercing, and slashing while in dim light or darkness']],
+    ['nothing', undefined, [], []],
+  ] as const)('%s', (_name, text, modifiers, unread) => {
+    const read = parseDefenseText(text, 'resistance');
+    expect(read.modifiers).toEqual(modifiers);
+    expect(read.unread).toEqual(unread);
+    expect(effectSchema.parse({ name: 'Stat block', source: { kind: 'manual', name: 'Stat block' }, modifiers: read.modifiers.length ? read.modifiers : [resist(['fire'], 'resistance')] })).toBeTruthy();
+  });
+});
+
+describe('a hit on a creature with a stat block', () => {
+  const lycanthrope = { damageImmunities: "bludgeoning, piercing, and slashing from nonmagical attacks that aren't silvered" };
+  const golem = { damageImmunities: "fire, poison, psychic; bludgeoning, piercing, and slashing from nonmagical attacks that aren't adamantine" };
+  const taken = (block: unknown, type: 'slashing' | 'fire', hit?: Parameters<typeof damageAfterDefenses>[2], amount = 10) =>
+    damageAfterDefenses(amount, type, hit, statBlockDefenses(block).modifiers).amount;
+
+  it.each([
+    ['a plain weapon', undefined, 0],
+    ['a magical weapon gets through', { magical: true }, 10],
+    ['a silvered weapon gets through', { silvered: true }, 10],
+    ['an adamantine weapon does not', { adamantine: true }, 0],
+  ] as const)('immune unless silvered: %s', (_name, hit, expected) => {
+    expect(taken(lycanthrope, 'slashing', hit)).toBe(expected);
+  });
+
+  it.each([
+    ['a plain weapon', undefined, 0],
+    ['a magical weapon gets through', { magical: true }, 10],
+    ['an adamantine weapon gets through', { adamantine: true }, 10],
+    ['a silvered weapon does not', { silvered: true }, 0],
+  ] as const)('immune unless adamantine: %s', (_name, hit, expected) => {
+    expect(taken(golem, 'slashing', hit)).toBe(expected);
+  });
+
+  it('a magical hit of a plain immunity is still nothing', () => {
+    expect(taken(golem, 'fire', { magical: true })).toBe(0);
+  });
+
+  it('resistance halves (rounded down) and vulnerability doubles from the stat block', () => {
+    expect(taken({ damageResistances: 'fire' }, 'fire', undefined, 7)).toBe(3);
+    expect(taken({ damageVulnerabilities: 'fire' }, 'fire', undefined, 7)).toBe(14);
+    expect(taken({ damageResistances: 'fire', damageVulnerabilities: 'fire' }, 'fire', undefined, 7)).toBe(6);
+  });
+
+  it('several damage types in one hit: each type on its own, rounded down on its own, added up', () => {
+    const block = { damageResistances: 'fire; bludgeoning, piercing, and slashing from nonmagical attacks', damageVulnerabilities: 'cold' };
+    const hit = defendedNpcHit(block, undefined, [{ amount: 9, type: 'slashing' }, { amount: 7, type: 'fire' }, { amount: 3, type: 'cold' }, { amount: 2, type: null }]);
+    expect(hit.amount).toBe(4 + 3 + 6 + 2);
+    expect(hit.parts.map((p) => [p.type, p.amount, p.level])).toEqual([['slashing', 4, 'resistance'], ['fire', 3, 'resistance'], ['cold', 6, 'vulnerability'], [null, 2, null]]);
+    // Two parts of one type are added before the halving: 3 + 3 fire is 3, not 1 + 1.
+    expect(defendedNpcHit(block, undefined, [{ amount: 3, type: 'fire' }, { amount: 3, type: 'fire' }]).amount).toBe(3);
+  });
+
+  it("the table's effects on the creature count with its stat block, and unread text is named", () => {
+    const energy = srdEffect('Protection from Energy (Cold)');
+    const hit = defendedNpcHit({ damageResistances: 'damage from spells' }, [energy], [{ amount: 10, type: 'cold' }]);
+    expect(hit.amount).toBe(5);
+    expect(hit.unread).toEqual(['damage from spells']);
+  });
+
+  it('says what the defenses did, one line per changed type', () => {
+    const hit = hitAfterDefenses([{ amount: 10, type: 'piercing' }, { amount: 4, type: 'fire' }, { amount: 6, type: 'cold' }],
+      undefined, statBlockDefenses({ damageResistances: 'piercing', damageImmunities: 'fire' }).modifiers);
+    expect(defenseLines(hit.parts)).toEqual(['Resisted: piercing ×½ (10 → 5)', 'Immune: fire ×0 (4 → 0)']);
+  });
+});
+
+describe('what a weapon attack is made with (weaponHitTraits)', () => {
+  it.each([
+    ['Longsword', [], 0, { magical: false, silvered: false, adamantine: false }],
+    ['Silvered Longsword', [], 0, { magical: false, silvered: true, adamantine: false }],
+    ['Adamantine Greataxe', [], 0, { magical: false, silvered: false, adamantine: true }],
+    ['+1 Mace', [], 1, { magical: true, silvered: false, adamantine: false }],
+    ['Dagger', ['finesse', 'magical'], 0, { magical: true, silvered: false, adamantine: false }],
+  ] as const)('%s', (name, properties, magic, traits) => {
+    expect(weaponHitTraits(name, properties, magic)).toEqual(traits);
   });
 });

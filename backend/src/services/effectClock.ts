@@ -28,7 +28,10 @@ import { rollDice } from '../utils/dice-parser';
 import { ABILITY_LABELS } from '../utils/rules/fifthEdition';
 import { formulaValue } from '../utils/rules/effects/formula';
 import { tempHpValue } from '../utils/rules/effects/tempHp';
-import { readEffects, type DiceFormula, type Effect, type Formula, type TurnHook } from '../utils/rules/effects/model';
+import { readEffects, type DamageType, type DiceFormula, type Effect, type Formula, type TurnHook } from '../utils/rules/effects/model';
+import { defendedNpcHit } from '../utils/rules/effects/evaluate';
+import { defenseLines } from '../utils/rules/effects/res';
+import { readTokens } from '../utils/prisma-json';
 import type { TimePass } from '../validators/effects';
 import { getState as getCombatState, type CombatantEntry } from '../websocket/initiativeState';
 import { changeCharacterHitPoints, grantCharacterTemporaryHp } from '../websocket/handlers/characters';
@@ -131,16 +134,55 @@ async function runHook(io: Server, campaignId: string, { row, effect, hook }: Ho
   }
   const healing = 'heal' in a;
   const amount = amountOf(healing ? a.heal : a.damage, character?.data);
+  // A spell's or a magic item's damage is magical: a "nonmagical attacks" defense does not hold against it.
+  const magical = await sourceIsMagical(campaignId, effect.source);
   // With the campaign's `effectClock` on manual (the Table preset) the change is only said.
   const changed = character?.gameSystem === 'FIFTH_EDITION' && row.targetCharacterId && (await clockWritesSheets(campaignId))
-    ? await changeCharacterHitPoints(io, campaignId, row.targetCharacterId, healing ? amount : -amount, healing ? undefined : { type: a.type, magical: false })
+    ? await changeCharacterHitPoints(io, campaignId, row.targetCharacterId, healing ? amount : -amount, healing ? undefined : { type: a.type, magical })
     : false;
-  // A creature's defenses against the type change what it takes (utils/rules/effects/res.ts); the notice says so.
-  const defense = changed && changed.defense?.applied && !changed.secret ? ` (${changed.defense.level === 'both' ? 'resistance and vulnerability' : changed.defense.level}, ${amount} before)` : '';
+  if (healing) return tellIt(changed ? `heals ${amount}` : `heals ${amount} (apply it by hand)`);
+  if (!changed && row.targetTokenId) return tellIt(`${await npcDamageText(campaignId, row.targetTokenId, amount, a.type, magical)} (apply it by hand)`);
+  // A creature's defenses against the type change what it takes (utils/rules/effects/res.ts); the notice says so: "Resisted: fire ×½ (10 → 5)".
+  const defense = changed && changed.defense?.applied && !changed.secret ? defenseLines([{ type: a.type, level: changed.defense.level, from: amount, amount: changed.taken }]) : [];
   const taken = changed && changed.defense?.applied ? changed.taken : amount;
-  const verb = healing ? `heals ${amount}` : `takes ${taken} ${a.type} damage${defense}`;
+  const verb = `takes ${taken} ${a.type} damage${defense.length ? ` (${defense.join(', ')})` : ''}`;
   // A creature without a sheet to change is the GM's to change by hand.
   await tellIt(changed ? verb : `${verb} (apply it by hand)`);
+}
+
+/**
+ * Whether damage from this source is magical. A spell's is. An item's is
+ * when its library row (by id, else by name in this campaign or the
+ * instance) has a rarity or a magic bonus, and not when the row is mundane;
+ * an item the library does not hold counts as magical (an effect is mostly a
+ * magic item's). Features, conditions and hand-made effects are not.
+ */
+async function sourceIsMagical(campaignId: string, source: Effect['source']): Promise<boolean> {
+  if (source.kind === 'spell') return true;
+  if (source.kind !== 'item') return false;
+  const rows = await prisma.itemTemplate.findMany({
+    where: source.id ? { id: source.id, OR: [{ campaignId }, { campaignId: null }] } : { name: { equals: source.name, mode: 'insensitive' }, OR: [{ campaignId }, { campaignId: null }] },
+    select: { campaignId: true, rarity: true, bonus: true },
+  });
+  // The campaign's row stands in for the instance's.
+  const item = rows.find((r) => r.campaignId === campaignId) ?? rows[0];
+  return item ? item.rarity !== null || (item.bonus ?? 0) !== 0 : true;
+}
+
+/**
+ * "takes 5 fire damage (Resisted: fire ×½ (10 → 5))" for a token without a
+ * sheet: its stat block's defenses and the table's effects on it, worked out
+ * for the GM, who applies it. Stat block text the rules cannot read is named.
+ */
+async function npcDamageText(campaignId: string, tokenId: string, amount: number, type: DamageType, magical: boolean): Promise<string> {
+  const [maps, rows] = await Promise.all([
+    prisma.map.findMany({ where: { campaignId }, select: { tokens: true } }),
+    prisma.activeEffect.findMany({ where: { ...inForce(campaignId), targetTokenId: tokenId }, select: { effect: true } }),
+  ]);
+  const token = maps.flatMap((m) => readTokens(m.tokens)).find((t) => t.id === tokenId);
+  const hit = defendedNpcHit(token?.statBlock, rows.flatMap((r) => readEffects([r.effect]) ?? []), [{ amount, type }], magical);
+  const notes = [...defenseLines(hit.parts), ...(hit.unread.length ? [`check by hand: ${hit.unread.join('; ')}`] : [])];
+  return `takes ${hit.amount} ${type} damage${notes.length ? ` (${notes.join(', ')})` : ''}`;
 }
 
 async function runHooks(io: Server, campaignId: string, hooked: readonly Hooked[]): Promise<void> {
