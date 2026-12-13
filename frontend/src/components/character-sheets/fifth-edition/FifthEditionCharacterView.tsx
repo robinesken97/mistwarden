@@ -676,8 +676,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
           <SheetAttacksList data={data} campaignId={character.campaignId ?? null} attacks={data.attacks ?? []} inventory={data.inventory} onRollAttack={onRoll ? rollAttack : undefined} onRollDamage={onRoll ? handleRoll : undefined}
             onMakeManual={live?.makeAttackManual} critFor={critFor} />
           <section>
-            {/* mb-0: the first group's 24 px header row already carries the air above its text. */}
-            <h3 className={cn(SECTION_HEADING, 'mb-0! items-center')}>
+            <h3 className={cn(SECTION_HEADING, 'items-center')}>
               <span>Features &amp; Traits</span>
               {/* The section's one action sits in its header, at the right: a round pen, 44 px (the mock). It is named for the section, so it is no second "Edit" beside the header's. */}
               {onEdit && (
