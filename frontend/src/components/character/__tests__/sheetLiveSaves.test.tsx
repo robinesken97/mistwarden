@@ -33,12 +33,12 @@ function server(initial: FifthEditionCharacterData) {
   return { data: () => stored.data as FifthEditionCharacterData, bump: (data: FifthEditionCharacterData) => { stored = { ...stored, data }; version += 1; } };
 }
 
-function setup(opts: { data?: FifthEditionCharacterData; isGm?: boolean; campaign?: Record<string, unknown>; hitDiceBySave?: boolean } = {}) {
+function setup(opts: { data?: FifthEditionCharacterData; isGm?: boolean; campaign?: Record<string, unknown>; hitDiceBySave?: boolean; rollTotal?: (expression: string, purpose: string) => Promise<number | null> } = {}) {
   const logLine = vi.fn().mockResolvedValue(true);
   const srv = server(opts.data ?? sheet());
   const setCharacter = vi.fn();
   const hook = renderHook(() => useSheetActions({
-    character: character(srv.data()), setCharacter, canEdit: true, isGm: opts.isGm ?? false, logLine, hitDiceBySave: opts.hitDiceBySave,
+    character: character(srv.data()), setCharacter, canEdit: true, isGm: opts.isGm ?? false, logLine, hitDiceBySave: opts.hitDiceBySave, rollTotal: opts.rollTotal,
     campaign: { id: 'camp', ...opts.campaign } as never,
   }));
   return { hook, srv, logLine };
@@ -161,24 +161,46 @@ describe('leveling by XP', () => {
   });
 });
 
-describe('spending a hit die by a saved change (the play page)', () => {
-  const pools = () => sheet({ hitDice: [{ class: 'Wizard', die: 'd6', maximum: 3, remaining: 1 }] });
+describe('spending a hit die by a saved change (the play page off the table)', () => {
+  const pools = (current = 4) => sheet({ hp: { current, maximum: 10, temporary: 0 }, hitDice: [{ class: 'Wizard', die: 'd6', maximum: 3, remaining: 1 }] } as Partial<FifthEditionCharacterData>);
+  const roll = { expression: 'd6+0', purpose: 'Spend a Hit Die (Wizard)' };
 
-  it('takes one die from the sheet as stored now, and refuses when none is left', async () => {
-    const { hook, srv } = setup({ data: pools(), hitDiceBySave: true });
-    act(() => hook.result.current.sheetProps.onSpendHitDie!(0));
+  it('rolls the die on the page, then takes it and heals its total, and refuses when none is left', async () => {
+    const rollTotal = vi.fn().mockResolvedValue(5);
+    const { hook, srv } = setup({ data: pools(), hitDiceBySave: true, rollTotal });
+    act(() => hook.result.current.sheetProps.onSpendHitDie!(0, roll));
     await flush();
+    expect(rollTotal).toHaveBeenCalledWith('d6+0', 'Spend a Hit Die (Wizard)');
     expect(srv.data().hitDice?.[0].remaining).toBe(0);
-    act(() => hook.result.current.sheetProps.onSpendHitDie!(0));
+    expect(srv.data().hp?.current).toBe(9);
+    act(() => hook.result.current.sheetProps.onSpendHitDie!(0, roll));
     await flush();
     expect(srv.data().hitDice?.[0].remaining).toBe(0);
     expect(mocks.updateCharacter).toHaveBeenCalledTimes(1);
   });
 
-  it('is the table\'s socket emit otherwise', () => {
+  it('heals no further than the maximum', async () => {
+    const { hook, srv } = setup({ data: pools(8), hitDiceBySave: true, rollTotal: vi.fn().mockResolvedValue(6) });
+    act(() => hook.result.current.sheetProps.onSpendHitDie!(0, roll));
+    await flush();
+    expect(srv.data().hp?.current).toBe(10);
+  });
+
+  it('keeps the die when the roll is not made', async () => {
+    const { hook, srv } = setup({ data: pools(), hitDiceBySave: true, rollTotal: vi.fn().mockResolvedValue(null) });
+    act(() => hook.result.current.sheetProps.onSpendHitDie!(0, roll));
+    await flush();
+    expect(srv.data().hitDice?.[0].remaining).toBe(1);
+    expect(mocks.updateCharacter).not.toHaveBeenCalled();
+  });
+
+  it('is the table\'s spend wherever there is one, the play page at its table included', () => {
     const spend = vi.fn();
-    const hook = renderHook(() => useSheetActions({ character: character(pools()), setCharacter: vi.fn(), canEdit: true, isGm: false, spendHitDie: spend }));
-    hook.result.current.sheetProps.onSpendHitDie!(0);
-    expect(spend).toHaveBeenCalledWith(0);
+    for (const hitDiceBySave of [false, true]) {
+      const hook = renderHook(() => useSheetActions({ character: character(pools()), setCharacter: vi.fn(), canEdit: true, isGm: false, spendHitDie: spend, hitDiceBySave, rollTotal: vi.fn() }));
+      hook.result.current.sheetProps.onSpendHitDie!(0, roll);
+    }
+    expect(spend).toHaveBeenCalledTimes(2);
+    expect(spend).toHaveBeenCalledWith(0, roll);
   });
 });

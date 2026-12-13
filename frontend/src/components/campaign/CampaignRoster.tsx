@@ -4,6 +4,7 @@
  * Supports real-time updates via WebSocket
  */
 
+import { hitDieSpendAtTable } from '@/utils/hitDice';
 import { HP_HUES, hpTier, hueColour } from '@/utils/tokenColours';
 import { useState, useEffect, useEffectEvent, useRef } from 'react';
 import { useCampaign } from '@/contexts/CampaignContext';
@@ -475,8 +476,8 @@ export default function CampaignRoster() {
       {rollPicker && (
         <CharacterRollPicker
           characterId={rollPicker.characterId}
-          onSpendHitDie={(index) =>
-            socket?.emitHitDiceSpend({ characterId: rollPicker.characterId, index })
+          onSpendHitDie={(index, roll) =>
+            socket?.emitHitDiceSpend(hitDieSpendAtTable(rollPicker.characterId, index, { characterName: roll.characterName }))
           }
           anchorX={rollPicker.x}
           anchorY={rollPicker.y}

@@ -123,7 +123,7 @@ export async function giveTempHp(io: Server, campaignId: string, row: ActiveEffe
     ? await prisma.character.findFirst({ where: { id: row.targetCharacterId, campaignId }, select: { userId: true } })
     : null;
   const got = row.targetCharacterId && (await campaignEffectsMode(campaignId)) !== 'manual'
-    ? await grantCharacterTemporaryHp(io, campaignId, row.targetCharacterId, amount)
+    ? await grantCharacterTemporaryHp(io, campaignId, row.targetCharacterId, amount, row.id)
     : null;
   const text = got
     ? `gains ${amount} temporary hit points${got.kept ? `, and keeps the ${got.temp} it has, which is more` : ''}`
