@@ -324,11 +324,12 @@ const fixturePath = process.env.SHEET_FIXTURE;
   });
 
   it('is changed by no damage type: a typed hit leaves exactly what the same untyped hit leaves', async () => {
+    // The server takes 50 hit point changes a second, and the cases before this one made many: let the window clear.
+    await new Promise((resolve) => setTimeout(resolve, 1100));
     const sheet = read();
     const damage = -Math.max(2, Math.floor(sheet.hp.current / 2));
     const untyped = (await typedHit(sheet, damage, null, {})).sheet;
     for (const type of ['acid', 'bludgeoning', 'cold', 'fire', 'force', 'lightning', 'necrotic', 'piercing', 'poison', 'psychic', 'radiant', 'slashing', 'thunder']) {
-      await new Promise((resolve) => setTimeout(resolve, 40)); // the server takes 50 hit point changes a second
       const typed = await typedHit(sheet, damage, null, { damageType: type, magical: type === 'force' });
       expect(typed.sheet).toEqual(untyped);
       expect(typed.event.defense).toBeUndefined();
