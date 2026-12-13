@@ -173,7 +173,10 @@ export default function RulesSettings() {
 
   return (
     <>
-      <div className="grid gap-6 xl:grid-cols-2">
+      <div className="flex flex-col gap-6">
+        {/* Two columns from 1280 px, each its own flow, so a wrapped note in one never moves a row in the other. */}
+        <div className="grid gap-6 xl:grid-cols-2 xl:items-start">
+        <div className="flex flex-col gap-6">
         {is5e && (
           <SettingsCard
             title="Ruleset"
@@ -200,7 +203,7 @@ export default function RulesSettings() {
           </SettingsCard>
         )}
 
-        <SettingsCard title="At the table" note="What players may do and see in this campaign." className={cn(!is5e && 'xl:col-span-2')}>
+        <SettingsCard title="At the table" note="What players may do and see in this campaign.">
           <SettingsRow label="Players may draw">
             <OnOff label="Players may draw" checked={playersMayDraw} onChange={(v) => void save({ playersMayDraw: v }, 'Could not change who may draw on the map',
               v ? 'Players may draw on the map now' : 'Only you can draw on the map now')} />
@@ -219,7 +222,7 @@ export default function RulesSettings() {
           </SettingsRow>
         </SettingsCard>
 
-        <SettingsCard title="Character builder" note="How players create and level their characters in this campaign. Without a campaign, every way is open." className={cn(!is5e && 'xl:col-span-2')}>
+        <SettingsCard title="Character builder" note="How players create and level their characters in this campaign. Without a campaign, every way is open.">
           <div role="group" aria-label="Ability scores">
             <div className={BLOCK_ROW}><RowLabel label="Ability scores" hint="Ways players may choose from" /></div>
             {ABILITY_METHODS.map(([m, label]) => (
@@ -251,16 +254,19 @@ export default function RulesSettings() {
           </SettingsCard>
         )}
 
-        <SettingsCard title="Automation" note="What the table does for you, and what stays with the players and the DM. A number can always be typed over, for real dice." className="xl:col-span-2">
+        </div>
+        <div className="flex flex-col gap-6">
+        <SettingsCard title="Automation" note="What the table does for you, and what stays with the players and the DM. A number can always be typed over, for real dice.">
           <AutomationPresetControl values={automation} onPick={saveAutomation} />
           <AutomationGroups values={automation} onChange={saveAutomation} />
         </SettingsCard>
+        </div>
+        </div>
 
         {is5e && (
           <SettingsCard
             title="Books in this campaign"
             note="Only allowed books appear in this campaign's Library and builder. A new book is allowed automatically when the content policy lists its edition."
-            className="xl:col-span-2"
           >
             <SettingsSegRow label="Content policy" hint={CONTENT_POLICY_NOTES[policy]}>
               <ChoiceSegments label="Content policy" hideLabel value={policy} onChange={(v) => void changePolicy(v)} options={CONTENT_POLICY_OPTIONS} className={SEG} />

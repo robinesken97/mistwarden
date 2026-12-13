@@ -3,7 +3,7 @@
  * The Rules tab's automation pieces, exported so other boards can reuse them:
  * the preset control, one rule as a row (name, a "Coming" tag where nothing
  * reads the rule yet, the one-line note, the modes as segments at the right)
- * and a group of rows in 1 or 2 columns. They hold no state: the host saves
+ * and a group of rows. They hold no state: the host saves
  * what onChange hands over.
  */
 
@@ -58,14 +58,14 @@ export function AutomationRuleRow({ ruleKey, label, note, values, onChange }: {
   );
 }
 
-/** Every group of the automation, a heading over its rows (two columns from 1280 px). */
+/** Every group of the automation, a heading over its rows. */
 export function AutomationGroups({ values, onChange }: { values: AutomationValues; onChange: (next: AutomationValues) => void }) {
   return (
     <>
       {AUTOMATION_GROUPS.map(({ title, rules }) => (
         <div key={title} role="group" aria-label={title}>
           <h3 className="mb-1 mt-6 font-body text-sm font-semibold text-ink-muted">{title}</h3>
-          <div className="grid grid-cols-1 gap-x-6 xl:grid-cols-2 xl:[&>:nth-child(2)]:border-t-0">
+          <div>
             {rules.map(({ key, label, note }) => <AutomationRuleRow key={key} ruleKey={key} label={label} note={note} values={values} onChange={onChange} />)}
           </div>
         </div>

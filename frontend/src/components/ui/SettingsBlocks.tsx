@@ -44,11 +44,11 @@ export const BLOCK_ROW = 'flex flex-col justify-center border-t border-ink/10 py
 /** A row whose control sits at its right from the tablet up, under its label (12 px) on a phone. */
 export const SEG_ROW = 'flex flex-col gap-3 border-t border-ink/10 py-4 text-[1rem] leading-5 text-ink first:border-t-0 md:flex-row md:items-center md:justify-between md:gap-4';
 /** What a segment looks like in a settings row: the chosen one filled, the others plain on the track. */
-const SEG_FILLED = '[&_[role=radio]]:h-9 [&_[role=radio]]:min-h-9 [&_[role=radio]]:pointer-coarse:h-11 [&_[role=radio]]:pointer-coarse:min-h-11 [&_[role=radio]]:rounded-lg [&_[role=radio]]:text-ink-secondary [&_[role=radio][aria-checked=true]]:bg-ink/15 [&_[role=radio][aria-checked=true]]:text-ink [&_[role=radio][aria-checked=true]]:ring-0 [&_[role=radio][aria-checked=true]]:shadow-none';
+const SEG_FILLED = '[&_[role=radio]]:h-9 [&_[role=radio]]:min-h-9 [&_[role=radio]]:pointer-coarse:h-11 [&_[role=radio]]:pointer-coarse:min-h-11 [&_[role=radio]]:rounded-lg [&_[role=radio]]:text-ink-secondary [&_[role=radio][aria-checked=true]]:bg-ink/20 [&_[role=radio][aria-checked=true]]:text-ink [&_[role=radio][aria-checked=true]]:ring-0 [&_[role=radio][aria-checked=true]]:shadow-none';
 /** The filled track for a segment control that is the radiogroup itself (the ruleset picker). */
-export const TRACK = cn('bg-surface-light! rounded-[10px]! p-0.5! gap-0.5!', SEG_FILLED);
+export const TRACK = cn('bg-ink/10! rounded-[10px]! p-0.5! gap-0.5!', SEG_FILLED);
 /** The same track on a segment control inside a row: the wrapper's radiogroup. */
-export const TRACK_SEG = cn('[&_[role=radiogroup]]:bg-surface-light [&_[role=radiogroup]]:rounded-[10px] [&_[role=radiogroup]]:p-0.5 [&_[role=radiogroup]]:gap-0.5', SEG_FILLED);
+export const TRACK_SEG = cn('[&_[role=radiogroup]]:bg-ink/10 [&_[role=radiogroup]]:rounded-[10px] [&_[role=radiogroup]]:p-0.5 [&_[role=radiogroup]]:gap-0.5', SEG_FILLED);
 /** A segment control in a row: 336 px wide from the tablet up, the row's width on a phone. */
 export const SEG = cn('w-full md:w-[336px] md:shrink-0', TRACK_SEG);
 /** A text box in a settings card: 48 px high. */
@@ -172,7 +172,7 @@ export function SettingsField({ label, htmlFor, hint, grow, className, children 
 
 /** A small muted pill beside a label (Coming, Campaign). */
 export function Tag({ children }: { children: React.ReactNode }) {
-  return <span className="inline-flex h-5 shrink-0 items-center rounded-full bg-surface-light px-2 text-xs leading-5 text-ink-muted"><span className={CAP}>{children}</span></span>;
+  return <span className="inline-flex h-5 shrink-0 items-center rounded-full bg-ink/10 px-2 text-xs leading-5 text-ink-muted"><span className={CAP}>{children}</span></span>;
 }
 
 /** A row's label (16/20) with its grey line (14/20) 4 px under it and an optional tag beside the label. */
