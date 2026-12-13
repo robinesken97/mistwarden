@@ -58,9 +58,9 @@ const roleChoice = (value: string): AssignableCampaignRole | undefined => ROLE_C
 
 const MAX_COOLDOWN = 300;
 /** An icon slot's button: 44 px, no outline. */
-const SLOT_BUTTON = 'size-11! pointer-coarse:size-11! border-0!';
+const SLOT_BUTTON = 'size-11! pointer-coarse:size-11! border-transparent!';
 /** The ⋯ button of a member's row (opens Make DM / Remove): the same 44 px slot. */
-const MORE_BUTTON = 'inline-flex size-11 shrink-0 items-center justify-center rounded-[10px] text-ink-muted hover:bg-ink/5 hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand aria-expanded:bg-brand/20 aria-expanded:text-brand-ink';
+const MORE_BUTTON = 'inline-flex size-11 shrink-0 items-center justify-center rounded-[10px] border border-transparent text-ink-muted hover:bg-ink/5 hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand aria-expanded:border-brand aria-expanded:bg-brand/20 aria-expanded:text-brand-ink';
 
 /** What a member's line 2 says, short enough for a phone: "You", or how many character sheets they bring. The DM's pill says the rest. */
 function memberLine(membership: CampaignMembership, isSelf: boolean): string {
@@ -608,7 +608,7 @@ export default function CampaignSettings({ onClose, onDeleted }: CampaignSetting
                         name={invitation.user.displayName}
                         line={formatRelativeTime(invitation.createdAt, { words: true, dateAfterDays: 30 })}
                         title={invitation.expiresAt ? `Until ${new Date(invitation.expiresAt).toLocaleDateString()}` : undefined}
-                        pill={<RowPill pending>Invited</RowPill>}
+                        pill={<RowPill>Invited</RowPill>}
                         action={
                           <IconButton
                             icon={X}
