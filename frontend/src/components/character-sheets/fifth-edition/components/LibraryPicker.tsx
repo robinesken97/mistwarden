@@ -15,7 +15,7 @@ import { Input, Select } from '@/components/ui/Input';
 import { queryKeys, useCampaignItemsQuery, useCampaignSpellsQuery } from '@/hooks/queries';
 import { cn } from '@/utils/cn';
 import { apiErrorMessage } from '@/utils/errors';
-import { levelInWords } from '@/utils/spells';
+import { levelInWords, spellOnClassList } from '@/utils/spells';
 import { ROW, SpellDetails } from '@/components/campaign/SpellLibrary';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { itemSymbol, rangeInBrief, spellSymbol } from '@/utils/libraryRowContent';
@@ -108,11 +108,12 @@ export function ItemPicker({ campaignId, onClose, onPick }: PickerProps<ItemSumm
 }
 
 /** `maxLevel`: only spells up to that level, as a level-up may learn (Mistwarden, 2026-12-06). */
-export function SpellPicker({ campaignId, onClose, onPick, maxLevel = 9, initialLevel }: PickerProps<SpellSummary> & { maxLevel?: number; initialLevel?: number }) {
+/** `classLists`: only the spells on one of these classes' lists (spellOnClassList), as a feature's pick from a list (Bonus Cantrip) asks. */
+export function SpellPicker({ campaignId, onClose, onPick, maxLevel = 9, initialLevel, classLists }: PickerProps<SpellSummary> & { maxLevel?: number; initialLevel?: number; classLists?: readonly string[] }) {
   const query = useCampaignSpellsQuery(campaignId, true);
   const [search, setSearch] = useState('');
   const [level, setLevel] = useState(initialLevel === undefined ? '' : String(initialLevel));
-  const spells = useMemo(() => (query.data ?? []).filter((s) => s.level <= maxLevel), [query.data, maxLevel]);
+  const spells = useMemo(() => (query.data ?? []).filter((s) => s.level <= maxLevel && (!classLists?.length || classLists.some((c) => spellOnClassList(s, c)))), [query.data, maxLevel, classLists]);
   const shown = spells.filter((s) => contains(s.name, search) && (level === '' || s.level === Number(level)));
   return (
     <PickerDialog

@@ -17,6 +17,7 @@
 import type {
   FifthEditionCharacterData,
   FifthEditionClassLevel,
+  FifthEditionSpell,
   FifthEditionSpellcasting,
   LevelUpChange,
   LevelUpEntry,
@@ -26,6 +27,7 @@ import {
   type AbilityKey,
   FIFTH_EDITION_SKILLS,
   abilityModifier,
+  highestSpellLevelFor,
   fifthEditionSpellAttackBonus,
   fifthEditionSpellSaveDC,
   proficiencyBonusForLevel,
@@ -41,7 +43,7 @@ import { IMPORTED_SPELL_PREFIX } from '@/utils/spells';
 import { addFeaturesWithUses } from '@/utils/featureUses';
 import type { FeatureEntry, FeatureUses } from '@/utils/featureEntries';
 import { applyGrants, grantOffers, grantSources, multiclassSource, type GrantOffer, type GrantPicks } from '@/utils/profGrants';
-import { mappedEntry, resolveMapping, type FeatureOrigin, type LearnSpells, type MappingRow } from '@/utils/rules/effects';
+import { mappedEntry, readFeatureOrigin, resolveMapping, type FeatureOrigin, type LearnSpells, type MappingRow } from '@/utils/rules/effects';
 
 export type Ability = 'strength' | 'dexterity' | 'constitution' | 'intelligence' | 'wisdom' | 'charisma';
 export type { CasterKind } from '@/utils/rules/fifthEdition';
@@ -128,7 +130,12 @@ export interface LevelUpChoices {
    * (utils/profGrants.ts; the offers come from prepareLevelUpWithOffers). Fixed grants need none; a pick not made grants nothing.
    */
   grantPicks?: GrantPicks;
+  /** The campaign's spell library, read for the always-prepared spells a feature gives (alwaysPreparedSpells): their level, ritual and concentration. */
+  spellLibrary?: AlwaysSpellSource[];
 }
+
+/** What the level-up reads of a library spell for an always-prepared row. */
+export interface AlwaysSpellSource { id?: string; name: string; level: number; ritual?: boolean; concentration?: boolean }
 
 export const ASI_FEATURE = 'Ability Score Improvement';
 /** A score raised by `n`: capped at 20, never lowering one already above it. */
@@ -420,6 +427,47 @@ export function learnOffers(sheet: FifthEditionCharacterData, choices: LevelUpCh
 }
 
 /**
+ * The always-prepared spells (a mapping's `alwaysSpells`: Domain Spells, Oath
+ * Spells) of the levelled class's features as listed, its own or its
+ * subclass's by their origin, for every group up to the class's level: spell
+ * rows marked `alwaysPrepared`, the class's. A spell's level, ritual and
+ * concentration come from the library where it has the name; otherwise the
+ * level is the highest the class's own table gives at the group's level.
+ */
+export function alwaysPreparedSpells(
+  features: readonly unknown[],
+  cls: { name: string; subclass?: string; level: number; casterKind: CasterKind },
+  rows: readonly MappingRow[],
+  library: readonly AlwaysSpellSource[] = [],
+  edition?: string,
+): FifthEditionSpell[] {
+  const out: FifthEditionSpell[] = [];
+  const seen = new Set<string>();
+  for (const f of features) {
+    if (!isObject(f) || typeof f.name !== 'string') continue;
+    const origin = readFeatureOrigin(f.origin);
+    const ours = origin && ((origin.kind === 'class' && sameName(origin.owner, cls.name)) || (origin.kind === 'subclass' && !!cls.subclass && sameName(origin.owner, cls.subclass)));
+    if (!ours) continue;
+    for (const group of resolveMapping(origin, f.name, rows)?.mapping.alwaysSpells ?? []) {
+      if (group.level > cls.level) continue;
+      const tableLevel = Math.max(1, highestSpellLevelFor({ kind: cls.casterKind, level: group.level }, slotEditionOf(edition)));
+      for (const name of group.spells) {
+        const key = name.trim().toLowerCase();
+        if (!key || seen.has(key)) continue;
+        seen.add(key);
+        const lib = library.find((s) => sameName(s.name, name));
+        out.push({
+          level: lib?.level ?? tableLevel, name: lib?.name ?? name.trim(), prepared: false, alwaysPrepared: true,
+          ritual: lib?.ritual ?? false, concentration: lib?.concentration ?? false, class: cls.name,
+          ...(lib?.id ? { librarySpellId: lib.id } : {}),
+        });
+      }
+    }
+  }
+  return out;
+}
+
+/**
  * One level up in `choices.cls`, as a pending level-up for `sheet`. Throws a
  * ClassSplitError without a confirmed class split (sheetClasses), and throws at
  * level 20, or for an ability improvement that is not +2 to one score or +1
@@ -546,8 +594,13 @@ export function prepareLevelUpWithOffers(sheet: FifthEditionCharacterData, choic
   ].map((n) => n.trim().toLowerCase()));
   const given = [...new Set(learnOffers(sheet, choices).flatMap((o) => o.cantrips ?? []))].filter((n) => !knownCantrips.has(n.trim().toLowerCase()));
   const spells = [...(choices.spells ?? []), ...given.map((name) => ({ name, level: 0 }))];
-  if (slots.some((n) => n > 0) || slotPools?.pact || spells.length > 0) {
+  // Always-prepared spells of the class's features up to its new level (Domain Spells), unless the sheet or the player's choices have them already.
+  const known = new Set([...(sheet.spellcasting?.cantrips ?? []), ...(sheet.spellcasting?.spells ?? []).map((s) => s.name), ...spells.map((s) => s.name)].map((n) => n.trim().toLowerCase()));
+  const always = alwaysPreparedSpells(features, { name: levelled.name, subclass: subclassName, level: preview.classLevel, casterKind: prog.casterKind }, choices.mappings ?? [], choices.spellLibrary, choices.edition)
+    .filter((s) => !known.has(s.name.toLowerCase()));
+  if (slots.some((n) => n > 0) || slotPools?.pact || spells.length > 0 || always.length > 0) {
     const spellcasting = addSpells(sheet.spellcasting, spells, levelled.name);
+    if (always.length > 0) spellcasting.spells = [...(spellcasting.spells ?? []), ...always];
     const stored = sheet.spellcasting?.slots;
     // A sheet saved before pact slots were kept apart holds them among the others: what was spent of the old pact level beyond the new standard total is pact slots spent, kept spent.
     const legacyPact = !sheet.spellcasting?.pactSlots && slotPools?.pact ? spellSlotsFor(before, progressionOf, choices.edition).pact : null;

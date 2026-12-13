@@ -23,6 +23,7 @@ import {
   DAMAGE_TYPES,
   DICE_SIDES,
   EFFECT_SOURCE_KINDS,
+  EFFECT_TONES,
   EFFECT_UNTIL,
   EFFECTS_PER_SOURCE_MAX,
   MODIFIERS_PER_EFFECT_MAX,
@@ -175,6 +176,7 @@ export const effectSchema = z.object({
   hooks: z.array(turnHook).max(4).optional(),
   trigger: trigger.optional(),
   off: z.literal(true).optional(),
+  tone: z.enum(EFFECT_TONES).optional(),
 }).refine((e) => JSON.stringify(e).length <= EFFECT_JSON_MAX, { message: 'Effect too large' }) as unknown as z.ZodType<Effect>;
 
 /**
@@ -228,6 +230,9 @@ export type EffectApply = z.infer<typeof EffectApplySchema>;
 
 /** `effect.end` and `effect.accept`. */
 export const EffectIdSchema = z.object({ id }).strict();
+
+/** `effect.hide`: the GM marks an effect DM only (`hidden: true`) or shows it to the table again. */
+export const EffectHideSchema = z.object({ id, hidden: z.boolean() }).strict();
 
 /** The longest stretch `time.pass` moves in one go: a day. */
 export const TIME_PASS_MINUTES_MAX = 1440;
