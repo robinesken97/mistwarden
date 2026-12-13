@@ -1409,7 +1409,7 @@ _Who may send it is read from the shared permission predicates each handler call
 | `effect.accept` | GM only | the GM puts a player's proposed effect in force. |
 | `effect.apply` | Any member | put an effect on characters or tokens. |
 | `effect.end` | Any member | end an effect, or decline a player's proposal. |
-| `effect.hide` | GM only | mark an effect DM only (`hidden: true`), or show it to the table again. |
+| `effect.hide` | GM only | the GM marks an effect DM only, or shows it to the table again. |
 | `effects.request_state` | Any member | a client asks for the effects it may see. |
 | `exploration:request` | Any member | what this user has explored on a map. |
 | `exploration:reset` | GM only | GM forgets every player's explored areas on a map. |

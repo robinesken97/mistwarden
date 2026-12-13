@@ -98,6 +98,7 @@ export function registerEffectHandlers(io: Server, socket: AuthenticatedSocket):
     try {
       if (!socket.campaignId) return refuse('Not authenticated to a campaign');
       if (!withinCeiling(socket, 'effect.hide', ack)) return;
+      if (socket.role !== 'GM') { refuse('Only the GM can hide an effect'); return; }
       const parsed = EffectHideSchema.safeParse(data);
       if (!parsed.success) return refuse('id (string) and hidden (boolean) are required');
       const outcome = await setEffectHidden(io, member(), parsed.data.id, parsed.data.hidden);
