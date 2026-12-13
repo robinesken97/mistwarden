@@ -35,9 +35,9 @@ describe('critical range', () => {
 
   it('the off-hand row crits on the same range', () => {
     const data = fighter(3, ['Improved Critical'], [{ name: 'Shortsword', equipped: true }, { name: 'Scimitar', equipped: true }]);
-    const all = rows(data);
-    expect(all).toHaveLength(3);
-    expect(all.every((r) => r.critRange?.min === 19)).toBe(true);
+    const weapons = rows(data).filter((r) => r.derivedFrom.inventoryIndex !== undefined);
+    expect(weapons.map((r) => r.name)).toEqual(['Shortsword', 'Scimitar', 'Scimitar (Off-hand)']);
+    expect(weapons.every((r) => r.critRange?.min === 19)).toBe(true);
   });
 });
 
