@@ -53,7 +53,7 @@ interface Row {
 const CAP = '[text-box:trim-both_cap_alphabetic]';
 /** Mixed-case words beside an icon: their lowercase body centred on it (Alignment rules). */
 const EX = '[text-box:trim-both_ex_alphabetic]';
-/** The trim for words beside an icon: the x-height band for mixed case, the cap band for capitals and numbers. */
+/** The trim for the closed button's words beside its chevron: the x-height band for mixed case, the cap band for capitals and numbers. */
 const besideIcon = (words: string) => (/\p{Ll}/u.test(words) ? EX : CAP);
 
 /** The props that belong to the hidden native select; the rest go on the button. */
@@ -380,8 +380,8 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
                       row.disabled && 'cursor-not-allowed opacity-50'
                     )}
                   >
-                    {/* The row's words on their cap band; beside the check, as words beside an icon. */}
-                    <span className={cn('min-w-0', selected ? besideIcon(row.label) : CAP)}>{row.label}</span>
+                    {/* The row's words on its cap band, chosen or not: the check sits at the far end, not beside them. */}
+                    <span className={cn('min-w-0', CAP)}>{row.label}</span>
                     {selected && <Check aria-hidden="true" className="size-4 shrink-0 text-brand-ink" />}
                   </div>
                 </div>
