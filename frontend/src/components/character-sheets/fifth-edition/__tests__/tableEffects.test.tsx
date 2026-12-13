@@ -110,3 +110,21 @@ describe('the numbers', () => {
     expect(within(tile('Armor Class')).getByText('10')).toBeTruthy();
   });
 });
+
+describe('the hit point maximum (Mistwarden, 2026-12-13)', () => {
+  const aid: EffectView = {
+    id: 'fx-aid', targetCharacterId: 'char-1', remainingRounds: 4800, pending: false, concentration: false, canEnd: true, canAccept: false,
+    effect: { name: 'Aid', source: { kind: 'spell', name: 'Aid' }, modifiers: [{ kind: 'bonus', target: 'hpMax', amount: 5 }], duration: { rounds: 4800 } },
+  };
+  const hpTile = () => document.querySelector('[data-hit-points]') as HTMLElement;
+
+  it('shows the stored maximum plus Aid while it is in force, and the stored one without it', () => {
+    useGameStore.setState({ effects: [aid] });
+    const { unmount } = render(<FifthEditionCharacterView character={character()} />);
+    expect(hpTile().textContent).toContain('12 / 17');
+    unmount();
+    useGameStore.setState({ effects: [{ ...aid, pending: true }] });
+    render(<FifthEditionCharacterView character={character()} />);
+    expect(hpTile().textContent).toContain('12 / 12');
+  });
+});

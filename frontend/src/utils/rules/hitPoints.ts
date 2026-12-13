@@ -53,6 +53,26 @@ export function applyHitPointChange(hp: HitPoints, delta: number): HitPoints {
 }
 
 /**
+ * The hit point maximum with the effects in force: the stored one plus
+ * `bonus`, the sum of their `hpMax` bonuses (effects/evaluate.ts hpMaxBonus;
+ * Aid: +5). Never below 0. The stored maximum itself never changes.
+ */
+export function effectiveMaxHitPoints(storedMax: number, bonus: number): number {
+  return Math.max(0, storedMax + (Number.isFinite(bonus) ? bonus : 0));
+}
+
+/**
+ * `hp` as the effects in force read it: the maximum raised by `bonus`
+ * (effectiveMaxHitPoints), and current hit points no higher than that. With
+ * the bonus an effect gave gone (Aid ended), the same call caps current hit
+ * points at the stored maximum again. Temporary hit points are untouched.
+ */
+export function hitPointsWithMaxBonus(hp: HitPoints, bonus: number): HitPoints {
+  const max = effectiveMaxHitPoints(hp.max, bonus);
+  return { current: Math.min(hp.current, max), max, temp: hp.temp };
+}
+
+/**
  * `damage` (1 or more) meeting a buffer pool that has `left`: the pool takes
  * what it can, `through` is what goes on to temporary and current hit points.
  */

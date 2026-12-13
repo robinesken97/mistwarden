@@ -4,6 +4,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (effects: hit point maximum, sight, buff spells)
+- The `hpMax` effect target is read through: the sheet and the roster show the stored maximum plus the effects' bonus (Aid: +5), healing stops there, the stored maximum never changes, and when the effect ends current hit points above the stored maximum are capped to it.
+- A `sense` (darkvision) effect gives a token sight in the dark while it lasts: the token keeps a copy (`effectSightRadius`, never typed), the server sends by the farther of it and the token's own sight, the controller is sent that sight, and it goes when the effect ends.
+- SRD 5.1 spell rows: Aid, Bless, Darkvision, Haste (+2 AC, advantage on Dexterity saves), Longstrider, Mage Armor, Shield of Faith. Left out for want of an effect kind: Bane, Barkskin, Haste's doubled speed and extra action.
 ### Added (5E effects: crit range, Extra Attack, Fighting Styles, Divine Health, Ki-Empowered Strikes)
 - Effect kinds `critRange` (the lowest counts), `attackCount` (the highest counts, sources do not add up) and `magicStrikes`. Every worked-out attack row carries `critRange` where a feature lowers it, and each row made with the Attack action carries `attacksPerAction` (not the off-hand row); `isCriticalHit(d20, row.critRange)` is the check.
 - SRD rows: Improved Critical (19-20) and Superior Critical (18-20) for the Champion where listed; Extra Attack by class level (Fighter 2/3/4 at 5/11/20; Barbarian, Monk, Paladin, Ranger 2 at 5); Archery (+2 ranged attack), Defense (+1 AC while wearing armor), Dueling (+2 melee damage with one melee weapon and no other weapon); Divine Health (Paladin 3, immune to disease, listed by `conditionImmunities`); Ki-Empowered Strikes (Monk 6: the unarmed strike row lists "magical (Ki-Empowered Strikes)", so a nonmagical resistance does not hold against it).
