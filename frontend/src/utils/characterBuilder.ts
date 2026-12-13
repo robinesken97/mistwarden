@@ -521,7 +521,8 @@ export function buildCharacter(starter: FifthEditionCharacterData, state: Builde
     return [def.key, { proficient, expertise: false, bonus: derivedBonus(mod(ability), pb, proficient ? 'proficient' : 'none') }];
   })) as unknown as FifthEditionCharacterData['skills'];
   sheet.passivePerception = 10 + (sheet.skills as unknown as Record<string, { bonus: number }>).perception.bonus;
-  sheet.initiative = fifthEditionInitiativeModifier(sheet);
+  // Without effects: the stored total is read back as the Dexterity modifier plus the other bonus.
+  sheet.initiative = fifthEditionInitiativeModifier(sheet, []);
   // Armor Class follows the sheet from the start. The SRD's armor and shield, read by name, carry their data and are worn (withWornArmor).
   // Gear that looks like armor but has none (a magic armor) would make the sum read 10 + Dexterity as computed: such a character keeps
   // the starter's typed number until armor is set on the sheet.

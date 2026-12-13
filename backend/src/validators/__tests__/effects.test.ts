@@ -52,6 +52,10 @@ describe('effect schemas', () => {
     ['a rider without dice or bonus', { kind: 'rider', rider: {} }],
     ['an unknown damage type', { kind: 'resist', damage: ['sonic'], level: 'resistance' }],
     ['an attack without a die', { kind: 'attack', attack: { name: 'Bite', abilities: ['str'], damageType: 'piercing' } }],
+    ['a floor with both a die value and a score', { kind: 'minRoll', on: { kind: 'check' }, value: 10, ofScore: 'str' }],
+    ['a floor with neither', { kind: 'minRoll', on: { kind: 'check' } }],
+    ['a level of proficiency that is not one', { kind: 'proficiency', what: 'skill', key: '*', level: 'third' }],
+    ['a roll mode that is not one', { kind: 'roll', on: { kind: 'save' }, mode: 'always' }],
     ['an attack with no ability', { kind: 'attack', attack: { name: 'Bite', abilities: [], die: { count: 1, sides: 6 }, damageType: 'piercing' } }],
     ['a rest hook of an unknown kind', { kind: 'rest', hook: { do: 'sing' } }],
     ['slots back without a maximum level', { kind: 'rest', hook: { do: 'slots', budget: 3 } }],
@@ -59,6 +63,17 @@ describe('effect schemas', () => {
     ['a rest hook with a stray field', { kind: 'rest', hook: { do: 'regain', pool: 'Ki', amount: 2, extra: true } }],
   ])('refuses a modifier: %s', (_name, modifier) => {
     expect(modifierSchema.safeParse(modifier).success).toBe(false);
+  });
+
+  it.each([
+    ['advantage that waits for a context', { kind: 'roll', on: { kind: 'save', ability: 'wis' }, mode: 'adv', when: ['vsFrightened'] }],
+    ['no advantage on attacks against', { kind: 'roll', on: { kind: 'attackAgainst' }, mode: 'noAdv' }],
+    ['a d20 floor for a proficient check', { kind: 'minRoll', on: { kind: 'check' }, value: 10, when: ['withProficiency'] }],
+    ['a total floor of an ability score', { kind: 'minRoll', on: { kind: 'check', ability: 'str' }, ofScore: 'str' }],
+    ['half proficiency rounded up', { kind: 'proficiency', what: 'skill', key: 'str', level: 'halfUp' }],
+    ['a bonus per level taken', { kind: 'bonus', target: 'hpMaxPerLevel', amount: 1 }],
+  ])('takes a modifier: %s', (_name, modifier) => {
+    expect(modifierSchema.parse(modifier)).toEqual(modifier);
   });
 
   it.each([

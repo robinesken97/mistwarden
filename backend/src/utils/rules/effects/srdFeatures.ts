@@ -25,6 +25,8 @@
 import type { FeatureBlocks, FeatureRecharge, StatMode } from '../fifthEdition';
 import type { Effect, Formula } from './model';
 import { SRD_CLASS_FEATURES } from './srdFeatures.class';
+import { SRD_SPECIES_FEATURES } from './srdFeatures.species';
+import { SRD_SUBCLASS_FEATURES } from './srdFeatures.subclass';
 
 export const FEATURE_KINDS = ['class', 'subclass', 'species', 'background', 'feat', 'item'] as const;
 export type FeatureKind = (typeof FEATURE_KINDS)[number];
@@ -75,7 +77,7 @@ const SRD_OTHER_FEATURES: Record<string, FeatureMapping> = {
   'item:*:bracers of defense': {
     effects: [{ name: 'Bracers of Defense', source: { kind: 'item', name: 'Bracers of Defense' }, modifiers: [{ kind: 'bonus', target: 'ac', amount: 2, when: ['noBodyArmor', 'noShield'] }] }],
   },
-  // Skill checks and saves; a plain ability check has no breakdown of its own to add to.
+  // Ability checks (plain, skills, initiative) and saves.
   'item:*:stone of good luck': {
     effects: [{ name: 'Stone of Good Luck', source: { kind: 'item', name: 'Stone of Good Luck' }, modifiers: [{ kind: 'bonus', target: 'check.all', amount: 1 }, { kind: 'bonus', target: 'save.all', amount: 1 }] }],
   },
@@ -89,7 +91,7 @@ const SRD_OTHER_FEATURES: Record<string, FeatureMapping> = {
   },
 };
 
-export const SRD_FEATURES: Readonly<Record<string, FeatureMapping>> = { ...SRD_CLASS_FEATURES, ...SRD_OTHER_FEATURES };
+export const SRD_FEATURES: Readonly<Record<string, FeatureMapping>> = { ...SRD_CLASS_FEATURES, ...SRD_SPECIES_FEATURES, ...SRD_SUBCLASS_FEATURES, ...SRD_OTHER_FEATURES };
 
 /** A key's parts: `class:monk:ki` → kind class, owner monk, name ki. */
 export function mappingKeyParts(key: string): { kind: FeatureKind; owner: string; name: string } {
