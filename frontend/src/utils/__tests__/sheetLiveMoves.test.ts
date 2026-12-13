@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FifthEditionCharacterData, FifthEditionSpellSlots } from '@/types/game-systems/fifthEdition';
 import {
-  awardXp, castLevels, castText, changeCoins, changeExhaustion, changeHitPoints, markSlot, remainingSlots, setMaxHitPoints,
+  awardXp, castLevels, castText, changeCoins, changeExhaustion, changeHitPoints, changeHitPointsWithDeathSaves, markSlot, remainingSlots, setMaxHitPoints,
   sheetAfterCast, slotsOnCastMode, spendsOnCast, toggleItemStatus, toggleCondition, toggleDeathSave, xpReachesNextLevel, consumeNamedItem,
 } from '../sheetMechanics';
 
@@ -37,6 +37,34 @@ describe('hit point deltas', () => {
   it('applies to the sheet it is given, so a heal and a hit that cross both count', () => {
     const afterHeal = changeHitPoints(sheet(), 'heal', 4);
     expect(changeHitPoints(afterHeal, 'damage', 6).hp).toEqual({ maximum: 20, current: 15, temporary: 0 });
+  });
+  describe('a buffer pool (Arcane Ward)', () => {
+    const warded = (used: number) => sheet({
+      featuresAndTraits: [{
+        name: 'Arcane Ward', pool: { max: 10, used, recharge: 'long' },
+        effects: [{ name: 'Arcane Ward', source: { kind: 'feature', name: 'Arcane Ward' }, modifiers: [{ kind: 'absorb' }] }],
+      }],
+    } as unknown as Partial<FifthEditionCharacterData>);
+    const usedOf = (s: FifthEditionCharacterData) => (s as unknown as { featuresAndTraits: Array<{ pool: { used: number } }> }).featuresAndTraits[0].pool.used;
+
+    it('takes damage first when asked: the pool, then temporary hit points, then current', () => {
+      const hit = changeHitPoints(warded(2), 'damage', 12, true);
+      expect(usedOf(hit)).toBe(10);
+      expect(hit.hp).toEqual({ maximum: 20, current: 12, temporary: 1 });
+      expect(changeHitPoints(warded(0), 'damage', 19, true).hp).toEqual({ maximum: 20, current: 8, temporary: 0 });
+    });
+    it('is left alone without the flag, by healing and by temporary hit points', () => {
+      expect(usedOf(changeHitPoints(warded(2), 'damage', 4))).toBe(2);
+      expect(usedOf(changeHitPoints(warded(2), 'heal', 4, true))).toBe(2);
+      expect(usedOf(changeHitPoints(warded(2), 'temp', 9, true))).toBe(2);
+    });
+    it('owes no death save for damage it took, and every one for damage it did not', () => {
+      const down = (used: number) => ({ ...warded(used), hp: { maximum: 20, current: 0, temporary: 0 } }) as FifthEditionCharacterData;
+      expect(changeHitPointsWithDeathSaves(down(0), 'damage', 4, { deathSaves: 'auto' }).sheet.deathSaves).toBeUndefined();
+      expect(changeHitPointsWithDeathSaves(down(8), 'damage', 4, { deathSaves: 'auto' }).sheet.deathSaves).toEqual({ successes: 0, failures: 1 });
+      // The Table preset keeps effects by hand: the pool is the player's to spend.
+      expect(usedOf(changeHitPointsWithDeathSaves(down(0), 'damage', 4, { effects: 'manual' }).sheet)).toBe(0);
+    });
   });
   it('refuses an amount that is not a whole number of 1 or more', () => {
     expect(() => changeHitPoints(sheet(), 'damage', 0)).toThrow();

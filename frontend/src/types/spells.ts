@@ -47,6 +47,8 @@ export interface SpellSummary {
   higherLevel?: string | null;
   /** What casting it costs on a turn, from castingTime (utils/rules/fifthEdition.ts spellCostKind). */
   castingTimeKind?: SpellCostKind | null;
+  /** The class spell lists it is on ("Wizard"), for a class filter; empty where none is known. */
+  classes?: string[];
   /** When it last changed: a sheet's linked row compares it with its librarySyncedAt. */
   updatedAt: string;
 }
@@ -77,6 +79,7 @@ export interface SpellInput {
   saveAbility?: SpellSummary['saveAbility'];
   attackType?: SpellSummary['attackType'];
   higherLevel?: string | null;
+  classes?: string[];
 }
 
 /** What a Markdown spell import reports, per heading (backend services/spellImport.ts). */

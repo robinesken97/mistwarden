@@ -25,6 +25,10 @@
  * ones it has or takes the new ones. A Horror d100 sheet has no temporary
  * hit points: the open d100 rules give a character none of their own, so
  * its sheet keeps no pool a grant could add to.
+ *
+ * A buffer pool (Arcane Ward: effects/buffers.ts) meets damage before both:
+ * it takes what it can, and only the rest reaches temporary hit points and
+ * then current hit points. Healing never refills it.
  */
 
 export interface HitPoints {
@@ -46,6 +50,15 @@ export function applyHitPointChange(hp: HitPoints, delta: number): HitPoints {
     max: hp.max,
     temp: temp - absorbed,
   };
+}
+
+/**
+ * `damage` (1 or more) meeting a buffer pool that has `left`: the pool takes
+ * what it can, `through` is what goes on to temporary and current hit points.
+ */
+export function absorbIntoBuffer(left: number, damage: number): { absorbed: number; through: number } {
+  const absorbed = Math.max(0, Math.min(Math.floor(left), damage));
+  return { absorbed, through: damage - absorbed };
 }
 
 /** The most temporary hit points a grant may give, as a token's hit points are bounded. */
