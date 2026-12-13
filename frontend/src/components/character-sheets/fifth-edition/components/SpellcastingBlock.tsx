@@ -20,7 +20,8 @@ import { areaInWords } from '@/utils/spells';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { arcaneRecovery, castLevels, type SlotPool, concentrationOnCast, levelName, spendsOnCast } from '@/utils/sheetMechanics';
 import { attackPurpose, damagePurpose } from '@/utils/rollPurposes';
-import { readHigherLevel, spellDamage } from '@/utils/spellDice';
+import { readHigherLevel, spellDamage, type DamagePart } from '@/utils/spellDice';
+import { sheetModifiers, spellTermText, withSpellDamageMods, type SourcedModifier } from '@/utils/rules/effects';
 import type { SheetRollHandler } from '../../useSheetRolls';
 import { SpellDetails } from '@/components/campaign/SpellLibrary';
 import { cn } from '@/utils/cn';
@@ -208,10 +209,10 @@ const STATIC_CHIP = 'inline-flex min-h-8.5 items-center px-1 text-[13.5px] point
  * not a button), and each damage entry to roll, a cantrip's grown for the character's level. Each chip
  * rolls through the sheet's roll path; without one they are shown only.
  */
-function SpellChips({ spell, linked, attackBonus, saveDC, characterLevel, onRollAttack, onRollDamage }: {
-  spell: Spell; linked: SpellSummary | null; attackBonus: number; saveDC: number | undefined; characterLevel: number; onRollAttack?: SheetRollHandler; onRollDamage?: SheetRollHandler;
+function SpellChips({ spell, linked, attackBonus, saveDC, characterLevel, sheet, mods, onRollAttack, onRollDamage }: {
+  spell: Spell; linked: SpellSummary | null; attackBonus: number; saveDC: number | undefined; characterLevel: number; sheet?: FifthEditionCharacterData; mods: readonly SourcedModifier[]; onRollAttack?: SheetRollHandler; onRollDamage?: SheetRollHandler;
 }) {
-  const damage = spellDamage({ damage: linked?.damage, higherLevel: linked?.higherLevel, spellLevel: spell.level, characterLevel });
+  const damage = modifiedDamage(spellDamage({ damage: linked?.damage, higherLevel: linked?.higherLevel, spellLevel: spell.level, characterLevel }), spell, linked, spell.level, sheet, mods);
   if (!linked?.attackType && !linked?.saveAbility && damage.length === 0) return null;
   const bonus = `${attackBonus >= 0 ? '+' : ''}${attackBonus}`;
   const chip = 'min-h-8.5';
@@ -223,12 +224,18 @@ function SpellChips({ spell, linked, attackBonus, saveDC, characterLevel, onRoll
       {linked?.saveAbility && saveDC !== undefined && <span className={STATIC_CHIP}><span className={CAP}>Save DC {saveDC} {linked.saveAbility.slice(0, 3).toUpperCase()}</span></span>}
       {damage.map((part) => {
         const text = `Damage ${part.expression}${part.type ? ` ${part.type}` : ''}`;
+        const added = part.terms.map(spellTermText).join(', ');
         return onRollDamage
-          ? <button key={part.expression + part.type} type="button" className={cn(SHEET_CHIP, chip)} aria-label={`Roll ${text} for ${spell.name}`} onClick={() => void onRollDamage(part.expression, damagePurpose(spell.name))} {...sheetRoll}><span className={CAP}>{text}</span></button>
+          ? <button key={part.expression + part.type} type="button" className={cn(SHEET_CHIP, chip)} aria-label={`Roll ${text} for ${spell.name}`} title={added || undefined} onClick={() => void onRollDamage(part.expression, damagePurpose(spell.name, added || undefined))} {...sheetRoll}><span className={CAP}>{text}</span></button>
           : <span key={part.expression + part.type} className={STATIC_CHIP}><span className={CAP}>{text}</span></span>;
       })}
     </div>
   );
+}
+
+/** A spell's damage with the sheet's spell modifiers in it (Empowered Evocation, Elemental Affinity); each part names what it was given. */
+function modifiedDamage(parts: DamagePart[], spell: Spell, linked: SpellSummary | null, level: number, sheet: FifthEditionCharacterData | undefined, mods: readonly SourcedModifier[]) {
+  return withSpellDamageMods(parts, sheet, mods, { level, school: linked?.school ?? spell.school, classes: linked?.classes });
 }
 
 /** What the library says of a spell above its level or, for a cantrip, as the character grows: the dice, or its text when it is not dice. */
@@ -247,9 +254,9 @@ const CAST_BUTTON = 'inline-flex h-8 w-full items-center justify-center rounded-
 const PREPARE_PILL = cn(SHEET_PILL, 'w-full min-h-8 px-1 whitespace-nowrap');
 const SPELL_EXPAND = 'grid size-11 place-items-center rounded-[10px] text-ink-secondary hover:bg-ink/10 focus-visible:outline-2 focus-visible:outline-(--sheet-accent)';
 
-interface RowContext { /** The character prepares spells (a caster who knows its spells has none to prepare). */ prepares: boolean; /** Prepare mode: each levelled spell's cast slot is its prepare pill. */ preparing: boolean; campaignId?: string | null; live?: SheetLive; spellcasting: Spellcasting; held: FifthEditionConcentration | null; attackBonus: number; saveDC: number | undefined; characterLevel: number; onRollAttack?: SheetRollHandler; onRollDamage?: SheetRollHandler }
+interface RowContext { /** The character prepares spells (a caster who knows its spells has none to prepare). */ prepares: boolean; /** Prepare mode: each levelled spell's cast slot is its prepare pill. */ preparing: boolean; campaignId?: string | null; live?: SheetLive; spellcasting: Spellcasting; held: FifthEditionConcentration | null; attackBonus: number; saveDC: number | undefined; characterLevel: number; sheet?: FifthEditionCharacterData; mods: readonly SourcedModifier[]; onRollAttack?: SheetRollHandler; onRollDamage?: SheetRollHandler }
 
-const SpellRow: React.FC<Row & RowContext> = ({ spell, linked, index, prepares, preparing, campaignId, live, spellcasting, held, attackBonus, saveDC, characterLevel, onRollAttack, onRollDamage }) => {
+const SpellRow: React.FC<Row & RowContext> = ({ spell, linked, index, prepares, preparing, campaignId, live, spellcasting, held, attackBonus, saveDC, characterLevel, sheet, mods, onRollAttack, onRollDamage }) => {
   const [open, setOpen] = useState(false);
   const [picking, setPicking] = useState(false);
   const castingTime = castingTimeOf({ spell, linked });
@@ -271,11 +278,12 @@ const SpellRow: React.FC<Row & RowContext> = ({ spell, linked, index, prepares, 
 
   // The cast as the sheet is asked for it: a higher slot rolls the damage it grows to; a concentration spell carries what to concentrate on.
   const build = (slotLevel: number | null, spend: boolean, keepConcentration: boolean): CastRequest => {
-    const grown = slotLevel !== null && slotLevel > spell.level && linked?.damage
+    const raised = slotLevel !== null && slotLevel > spell.level && linked?.damage
       ? spellDamage({ damage: linked.damage, higherLevel: linked.higherLevel, spellLevel: spell.level, slotLevel, characterLevel })[0] : undefined;
+    const grown = raised && modifiedDamage([raised], spell, linked, slotLevel!, sheet, mods)[0];
     return {
       name: spell.name, spellLevel: spell.level, slotLevel, ritual: slotLevel === null && spell.level > 0, spend,
-      ...(grown ? { damage: { expression: grown.expression, purpose: damagePurpose(spell.name, levelName(slotLevel!)) } } : {}),
+      ...(grown ? { damage: { expression: grown.expression, purpose: damagePurpose(spell.name, [levelName(slotLevel!), ...grown.terms.map(spellTermText)].join(', ')) } } : {}),
       ...(spell.concentration ? { concentration: { spell: spell.name, ...(spell.librarySpellId ? { librarySpellId: spell.librarySpellId } : {}), ...(duration ? { duration } : {}) }, keepConcentration } : {}),
     };
   };
@@ -329,7 +337,7 @@ const SpellRow: React.FC<Row & RowContext> = ({ spell, linked, index, prepares, 
           {(spellCost(castingTime) || hasTags) && (
             <div className="flex items-center gap-2 @min-[40rem]:hidden"><CostPill castingTime={castingTime} /><Tags spell={spell} /></div>
           )}
-          <SpellChips spell={spell} linked={linked} attackBonus={attackBonus} saveDC={saveDC} characterLevel={characterLevel} onRollAttack={onRollAttack} onRollDamage={onRollDamage} />
+          <SpellChips spell={spell} linked={linked} attackBonus={attackBonus} saveDC={saveDC} characterLevel={characterLevel} sheet={sheet} mods={mods} onRollAttack={onRollAttack} onRollDamage={onRollDamage} />
           {/* By hand, in every rule mode: concentrate on the spell without casting it (a spell cast at another table, or the rule left to the player). */}
           {live && spell.concentration && (
             held?.spell === spell.name
@@ -584,7 +592,7 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
       action: live && !recovery.used && <button type="button" className={cn(TILE_PILL, 'w-full')} aria-expanded={recovering} disabled={recovery.spent.length === 0} onClick={() => setRecovering(!recovering)}><span className={CAP}>Recover</span></button>,
     }] : []),
   ];
-  const ctx = { prepares: limit.prepares, preparing: preparingNow, campaignId, live, spellcasting, held, attackBonus, saveDC, characterLevel: sheet?.level ?? 1, onRollAttack, onRollDamage };
+  const ctx = { prepares: limit.prepares, preparing: preparingNow, campaignId, live, spellcasting, held, attackBonus, saveDC, characterLevel: sheet?.level ?? 1, sheet, mods: sheet ? sheetModifiers(sheet) : [], onRollAttack, onRollDamage };
 
   return (
     <section>
