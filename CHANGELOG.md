@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (builder: ring of an own entry follows the theme)
+- The ring of an own (homebrew) class, species or background row in the builder was the default dark theme's brand colour written out as `rgb(169 155 224)`; it is now the theme's brand variable, so it follows the theme. Nothing changes on the default theme. This is the only colour in the frontend's components that bypassed the theme and is not data: the rest (class, school and rarity rings, coin discs, light, wall and grid presets, mood hues, theme defaults, canvas drawing, scrims) are colour data or drawing, and the Mapmaker, Fog, Walls and Lights panels are a documented fixed dark island (index.css `[data-scheme='light'] .gm-panels`, exempt in `themeTokens.test.ts`), so their stone and amber classes stay.
+
 ### Changed (type sizes on the scale)
 - Robin chose this on 13.12.: 15 px text is now 16 px, and the half-pixel sizes move to the type set (10 to 14, 16, 18, 20 and up). Rules: 15 px becomes 16 px; 12.5 px becomes 13 px; 13.5 px becomes 14 px; 14.5 px becomes 14 px, except the sheet's row name (`ROW_NAME`), which becomes 16 px (14 px below 375 px width, where a name such as "Quarterstaff" no longer fits its inventory column and broke mid-word); 11.5 px becomes 12 px; 10.5 px becomes 11 px; 9.5 px becomes 10 px. The rem forms (0.9375rem and so on) follow the same rules. 95 class strings in 29 files; below 1920 px no text changes size by more than 1 px. At 1920 px and up the 14 uses written `text-[15px]` had no rem rule and stayed at 15 px while the page scaled; as 1rem they scale like every other size (15 px becomes 20 px there, the rem ones 18.75 px become 20 px). The dead rem rules for the old sizes are gone from index.css and the touch-screen form-control rule lists the new rem sizes.
 

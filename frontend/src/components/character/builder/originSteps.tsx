@@ -81,7 +81,7 @@ const SPECIES_MARKS: Record<string, { icon: string; ring: string }> = {
   'yuan-ti pureblood': { icon: 'M5 20c7 1 13-1 13-5s-10-2-10-6c0-3 3-5 6-4M14 5l4 1-3 3', ring: SPECIES_RING },
   tiefling: { icon: 'M6 3c0 5 2 8 6 8s6-3 6-8M12 11v10M8 17h8', ring: SPECIES_RING },
 };
-const OWN_MARK = { icon: 'M12 5v14M5 12h14', ring: 'rgb(169 155 224)' };
+const OWN_MARK = { icon: 'M12 5v14M5 12h14', ring: 'rgb(var(--rgb-brand))' };
 /** Any library species without a mark of its own: the step tab's symbol in the species green. */
 const SPECIES_FALLBACK = { icon: 'M12 3c3 3 5 6 5 9a5 5 0 0 1-10 0c0-3 2-6 5-9z', ring: SPECIES_RING };
 // A scroll (lucide's scroll-text, ISC), in the background pink.
