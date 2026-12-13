@@ -60,6 +60,8 @@ export const DiceRollSchema = z.object(
           die: z.number({ error: 'grantedDie.die must be a number' }).refine((n) => GRANT_DIE_SIDES.includes(n), { error: `grantedDie.die must be one of ${GRANT_DIE_SIDES.join(', ')}` }),
           from: z.string({ error: 'grantedDie.from must be text' }).min(1).max(GRANTED_DIE_TEXT_MAX),
           featureName: z.string({ error: 'grantedDie.featureName must be text' }).min(1).max(GRANTED_DIE_TEXT_MAX),
+          // Roll the die alone (the roll menu's row, once the roll is seen) in place of adding it to this roll.
+          alone: z.boolean({ error: 'grantedDie.alone must be true or false' }).optional(),
         },
         { error: 'grantedDie must be { characterId, index, die, from, featureName }' }
       )

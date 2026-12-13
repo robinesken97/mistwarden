@@ -10,6 +10,7 @@
  * Requires PostgreSQL at DATABASE_URL.
  */
 
+import { randomUUID } from 'crypto';
 import { GameSystem } from '@prisma/client';
 import request from 'supertest';
 import type { Socket as ClientSocket } from 'socket.io-client';
@@ -34,7 +35,7 @@ const sheetWith = (over: { edgeUsed?: number; poolUsed?: number; bardicUsed?: nu
     { name: 'Peerless', description: '', die: { do: 'add', on: ['check'], die: { class: 'bard', steps: [{ level: 1, value: 6 }, { level: 5, value: 8 }] }, whose: 'own', from: 'Bardic Inspiration' } },
     { name: 'Bardic Inspiration', description: '', uses: { max: 3, used: over.bardicUsed ?? 0, recharge: 'long' } },
     { name: 'Cutting', description: '', die: { do: 'reduce', on: ['attack', 'check', 'damage'], die: 6, whose: 'other', from: 'Bardic Inspiration' } },
-    { name: 'Twenty', description: '', uses: { max: 1, used: 0, recharge: 'short' }, die: { do: 'set20', on: ['check'], whose: 'own', note: 'Or turn a miss into a hit.' } },
+    { name: 'Twenty', description: '', uses: { max: 1, used: 0, recharge: 'short' }, die: { do: 'set20', on: ['check'], whose: 'own' } },
     { name: 'Lucky', description: '', reroll: { type: 'reroll', on: ['attack', 'check', 'save'], atMost: 1 } },
     { name: 'Great Weapon Fighting', description: '', reroll: { type: 'reroll', on: ['damage'], atMost: 2, weaponOnly: true } },
     { name: 'Plain', description: '' },
@@ -55,6 +56,8 @@ let other: Who;
 let campaignId: string;
 let charId: string;
 let casterId: string;
+let admin: Who;
+const run = randomUUID().slice(0, 8);
 
 async function signedIn(displayName: string): Promise<Who> {
   const user = await createTestUser({ displayName });
@@ -87,6 +90,11 @@ function diceShow(...values: number[]) {
 
 beforeAll(async () => {
   [gm, owner, other] = [await signedIn('GM'), await signedIn('Owner'), await signedIn('Other')];
+  const adminUser = await createTestUser({ role: 'ADMIN', displayName: 'Admin' });
+  userIds.push(adminUser.id);
+  const adminAgent = request.agent(app);
+  expect((await adminAgent.post('/api/auth/login').send({ email: adminUser.email, password: TEST_PASSWORD })).status).toBe(200);
+  admin = { id: adminUser.id, agent: adminAgent, cookie: '' };
   const campaign = await createTestCampaign(gm.id, { gameSystem: 'FIFTH_EDITION' });
   campaignId = campaign.id;
   campaignIds.push(campaignId);
@@ -117,6 +125,7 @@ afterAll(async () => {
   await server?.close();
   await prisma.$executeRawUnsafe('DROP TRIGGER IF EXISTS feature_dice_test_fail ON "DiceRoll"');
   await prisma.$executeRawUnsafe('DROP FUNCTION IF EXISTS feature_dice_test_fail()');
+  await prisma.featureMapping.deleteMany({ where: { name: { endsWith: run } } });
   await prisma.diceRoll.deleteMany({ where: { campaignId } });
   await prisma.character.deleteMany({ where: { userId: { in: userIds } } });
   await cleanupCampaigns(campaignIds);
@@ -269,11 +278,11 @@ describe('over REST, for a sheet with no table', () => {
   });
 
   it('pays the extra d20 of a feature that has one', async () => {
-    await setSheet(sheetWith({ extra: { featuresAndTraits: [{ name: 'Second Chance', description: '', uses: { max: 1, used: 0, recharge: 'long' }, reroll: { type: 'extraD20', on: ['save'] } }] } }));
-    expect((await over(owner, { use: 'extraD20', featureIndex: 0, featureName: 'Second Chance', kind: 'attack' })).status).toBe(400);
-    expect((await over(owner, { use: 'extraD20', featureIndex: 0, featureName: 'Second Chance', kind: 'save' })).status).toBe(200);
+    await setSheet(sheetWith({ extra: { featuresAndTraits: [{ name: 'Spare Roll', description: '', uses: { max: 1, used: 0, recharge: 'long' }, reroll: { type: 'extraD20', on: ['save'] } }] } }));
+    expect((await over(owner, { use: 'extraD20', featureIndex: 0, featureName: 'Spare Roll', kind: 'attack' })).status).toBe(400);
+    expect((await over(owner, { use: 'extraD20', featureIndex: 0, featureName: 'Spare Roll', kind: 'save' })).status).toBe(200);
     expect((await feature(0)).uses?.used).toBe(1);
-    expect((await over(owner, { use: 'extraD20', featureIndex: 0, featureName: 'Second Chance', kind: 'save' })).status).toBe(400);
+    expect((await over(owner, { use: 'extraD20', featureIndex: 0, featureName: 'Spare Roll', kind: 'save' })).status).toBe(400);
   });
 });
 
@@ -304,5 +313,34 @@ describe('a cantrip that gives a die', () => {
     expect((await sheetOf(charId)).grantedDice).toHaveLength(1);
     expect((await spend(socket, {})).ok).toBe(true);
     expect((await sheetOf(charId)).grantedDice).toBeUndefined();
+  });
+
+  it('rolled alone, is a roll of its own: the die and nothing else', async () => {
+    await guide(await connect(other));
+    const socket = await connect(owner);
+    diceShow(0);
+    const heard = waitForEvent<Rolled>(socket, 'dice.rolled');
+    expect((await spend(socket, { characterId: charId, grantedDie: { characterId: charId, index: 0, die: 4, from: 'Cleo', featureName: 'Guidance', alone: true } })).ok).toBe(true);
+    const rolled = await heard;
+    expect(rolled.expression).toBe('1d4');
+    expect(rolled.purpose).toMatch(/^Athletics Check \(\+d4 Guidance from Cleo\)/);
+    expect(rolled.breakdown.rolls[0].rerolls ?? []).toEqual([]);
+    expect((await sheetOf(charId)).grantedDice).toBeUndefined();
+  });
+});
+
+describe('an instance mapping with a pool die', () => {
+  it('reaches the sheet through the feature re-sync, keeps its spent points, and rolls at the table', async () => {
+    const name = `Spark Reserve ${run}`;
+    const mapping = { pool: { max: 4, used: 0, recharge: 'short' }, die: { do: 'add', on: ['attack', 'check'], die: 8, whose: 'own', amount: 2 } };
+    const key = { kind: 'feat', owner: '*', name: name.toLowerCase() };
+    expect((await admin.agent.put('/api/admin/feature-mappings').send({ ...key, mapping: { ...mapping, die: { ...mapping.die, die: 7 } } })).status).toBe(400);
+    expect((await admin.agent.put('/api/admin/feature-mappings').send({ ...key, mapping })).status).toBe(200);
+    await setSheet({ ...blank(), characterName: 'Sera', classes: [{ name: 'Bard', level: 5 }], featuresAndTraits: [{ name, description: '', origin: { kind: 'feat', owner: 'Anything' }, pool: { max: 4, used: 1, recharge: 'short' }, blocksMode: { pool: 'manual' } }] });
+    const synced = await owner.agent.post(`/api/characters/${charId}/feature-sync`).send({});
+    expect(synced.status).toBe(200);
+    expect(((await sheetOf(charId)).featuresAndTraits as Array<Record<string, unknown>>)[0]).toMatchObject({ die: mapping.die, pool: { max: 4, used: 1 }, blocksMode: { die: 'computed', pool: 'manual' } });
+    expect((await act(await connect(owner), 0, name)).ok).toBe(true);
+    expect((await feature(0)).pool?.used).toBe(3);
   });
 });

@@ -16,7 +16,6 @@ import { sheetLongTextSchema } from './sheetText';
 import { FEATURE_RECHARGES, FEATURE_USES_MAX, FORETOLD_MAX, type FeatureRecharge } from '../../utils/featureEntries';
 import {
   CREATURE_TYPES,
-  DIE_NOTE_MAX,
   FEATURE_POOL_MAX,
   GRANT_DIE_SIDES,
   GRANTED_DIE_TEXT_MAX,
@@ -113,7 +112,6 @@ export const dieActionSchema = z
     whose: z.enum(['own', 'other']),
     from: z.string().trim().min(1).max(GRANTED_DIE_TEXT_MAX).optional(),
     amount: whole(1, FEATURE_POOL_MAX).optional(),
-    note: z.string().trim().min(1).max(DIE_NOTE_MAX).optional(),
   })
   .strict()
   .refine((a) => (a.do === 'set20' ? a.die === undefined && a.whose === 'own' && a.on.every((k) => k === 'check' || k === 'save') : a.die !== undefined), {

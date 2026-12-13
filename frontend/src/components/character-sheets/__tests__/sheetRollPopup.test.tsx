@@ -221,7 +221,8 @@ describe('where it is drawn', () => {
 describe('what a feature can add to the roll (Mistwarden, 2026-12-13)', () => {
   const luck = { name: "Dark One's Own Luck", description: '', uses: { max: 1, used: 0, recharge: 'short' }, die: { do: 'add', on: ['check', 'save'], die: 10, whose: 'own' } };
   const stroke = { name: 'Stroke of Luck', description: '', uses: { max: 1, used: 0, recharge: 'short' }, die: { do: 'set20', on: ['check'], whose: 'own' } };
-  const withFeatures = (rules: Record<string, unknown> = {}) => fifthEditionCharacter({ featuresAndTraits: [luck, stroke], grantedDice: [{ die: 4, from: 'Lia', featureName: 'Guidance', on: ['check'] }], ...rules });
+  const spare = { name: 'Spare Roll', description: '', uses: { max: 2, used: 1, recharge: 'long' }, reroll: { type: 'extraD20', on: ['check', 'save'] } };
+  const withFeatures = (rules: Record<string, unknown> = {}) => fifthEditionCharacter({ featuresAndTraits: [luck, stroke], grantedDice: [{ die: 4, from: 'Cleo', featureName: 'Guidance', on: ['check'] }], ...rules });
   const open = (character: Character, name: RegExp | string, rollRules?: Record<string, unknown>) => {
     const rollWithDie = vi.fn();
     render(<FifthEditionCharacterView character={character} onRoll={vi.fn()} rollWithDie={rollWithDie} rollRules={rollRules} />);
@@ -231,7 +232,7 @@ describe('what a feature can add to the roll (Mistwarden, 2026-12-13)', () => {
 
   it('lists the modes first and one row per feature, granted die and d20 that counts as 20 under them, in the menu\'s own style', () => {
     open(withFeatures(), 'Athletics');
-    expect(items()).toEqual(['Normal', 'Advantage', 'Disadvantage', "Add d10 (Dark One's Own Luck, 1 left)", 'The d20 counts as 20 (Stroke of Luck, 1 left)', 'Add d4 (Guidance from Lia)']);
+    expect(items()).toEqual(['Normal', 'Advantage', 'Disadvantage', "Add d10 (Dark One's Own Luck, 1 left)", 'The d20 counts as 20 (Stroke of Luck, 1 left)', 'Add d4 (Guidance from Cleo)']);
     const rows = document.querySelector('[data-roll-dice]')!;
     expect(rows.querySelectorAll('[role="menuitem"]')).toHaveLength(3);
     expect(rows.className).toContain('border-t');
@@ -259,15 +260,19 @@ describe('what a feature can add to the roll (Mistwarden, 2026-12-13)', () => {
     expect(items()).toEqual(['Normal', 'Advantage', 'Disadvantage']);
   });
 
-  it('is only a note where the campaign does not count rolls itself: a hint under the heading, no row', () => {
+  it('keeps the rows where the campaign suggests, and is only a note where it keeps conditions on rolls by hand: a hint for each kind of row, no row', () => {
     open(withFeatures(), 'Athletics', { automation: { conditionsOnRolls: 'suggest' } });
-    expect(items()).toEqual(['Normal', 'Advantage', 'Disadvantage']);
-    expect(screen.getByRole('menu')).toHaveAccessibleDescription(/Dark One's Own Luck: Add d10 to the roll \(1 left\)/);
-    expect(screen.getByRole('menu')).toHaveAccessibleDescription(/Stroke of Luck: The d20 counts as 20 \(1 left\)/);
+    expect(items()).toHaveLength(6);
     cleanup();
-    open(withFeatures(), 'Athletics', { automation: { conditionsOnRolls: 'manual' } });
+    open(withFeatures({ featuresAndTraits: [luck, stroke, spare] }), 'Athletics', { automation: { conditionsOnRolls: 'manual' } });
     expect(items()).toEqual(['Normal', 'Advantage', 'Disadvantage']);
-    expect(screen.getByRole('menu')).toHaveAccessibleDescription(/Dark One's Own Luck/);
+    const hints = [
+      "Dark One's Own Luck: Add d10 to the roll \\(1 left\\)",
+      'Stroke of Luck: The d20 counts as 20 \\(1 left\\)',
+      'Guidance from Cleo: Add d4 to the roll',
+      'Spare Roll: Roll an extra d20 \\(1 left\\)',
+    ];
+    for (const hint of hints) expect(screen.getByRole('menu')).toHaveAccessibleDescription(new RegExp(hint));
   });
 
   it('leaves the menu as it was for a sheet with nothing to add', () => {

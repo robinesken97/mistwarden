@@ -12,7 +12,7 @@ const add: DieUse = { type: 'die', index: 2, name: 'Edge', do: 'add', sides: 10 
 const reduce: DieUse = { type: 'die', index: 3, name: 'Cutting', do: 'reduce', sides: 6 };
 const set20: DieUse = { type: 'die', index: 4, name: 'Twenty', do: 'set20' };
 const granted: DieUse = { type: 'granted', die: { index: 1, die: 4, from: 'Lia', featureName: 'Guidance', on: ['check'] } };
-const extra: DieUse = { type: 'extraD20', index: 5, name: 'Second Chance' };
+const extra: DieUse = { type: 'extraD20', index: 5, name: 'Spare Roll' };
 
 beforeEach(() => { vi.resetAllMocks(); });
 
@@ -23,9 +23,9 @@ describe('at a table', () => {
     expect(tableDieRoll('c1', set20, '1d20+5', 'Athletics Check')).toMatchObject({ expression: '1d20+5', dieAction: { featureIndex: 4 } });
   });
 
-  it('sends a granted die and an extra d20 as the fields the server already takes', () => {
-    expect(tableDieRoll('c1', granted, '1d20+5', 'Athletics Check')).toMatchObject({ expression: '1d20+5', kind: 'check', grantedDie: { characterId: 'c1', index: 1, die: 4, from: 'Lia', featureName: 'Guidance' } });
-    expect(tableDieRoll('c1', extra, '1d20+5', 'Dexterity Save')).toEqual({ expression: '1d20+5', purpose: 'Dexterity Save', kind: 'save', extraD20: { characterId: 'c1', featureIndex: 5, featureName: 'Second Chance' } });
+  it('sends a granted die to be rolled alone, as a die action\'s is, and an extra d20 as the field the server already takes', () => {
+    expect(tableDieRoll('c1', granted, '1d20+5', 'Athletics Check')).toMatchObject({ expression: '1d4', kind: 'check', grantedDie: { characterId: 'c1', index: 1, die: 4, from: 'Lia', featureName: 'Guidance', alone: true } });
+    expect(tableDieRoll('c1', extra, '1d20+5', 'Dexterity Save')).toEqual({ expression: '1d20+5', purpose: 'Dexterity Save', kind: 'save', extraD20: { characterId: 'c1', featureIndex: 5, featureName: 'Spare Roll' } });
   });
 
   it('reads an initiative roll as a check', () => {
@@ -42,14 +42,14 @@ describe('without a table', () => {
     expect(await offTableDieRoll('c1', reduce, '1d20+5', 'Goblin Attack')).toEqual({ expression: '1d6', purpose: 'Goblin Attack (-d6 Cutting)' });
   });
 
-  it('gives the d20 test with 20 as its d20, the granted die added, and the extra d20 as one d20', async () => {
+  it('gives the d20 test with 20 as its d20, the granted die alone, and the extra d20 as one d20', async () => {
     api.spendFeatureDie.mockResolvedValue({});
     api.spendGrantedDie.mockResolvedValue({});
     expect(await offTableDieRoll('c1', set20, '1d20+5', 'Athletics Check')).toEqual({ expression: '20+5', purpose: 'Athletics Check (The d20 counts as 20: Twenty)' });
-    expect(await offTableDieRoll('c1', granted, '1d20+5', 'Athletics Check')).toEqual({ expression: '1d20+5+1d4', purpose: 'Athletics Check (+d4 Guidance from Lia)' });
+    expect(await offTableDieRoll('c1', granted, '1d20+5', 'Athletics Check')).toEqual({ expression: '1d4', purpose: 'Athletics Check (+d4 Guidance from Lia)' });
     expect(api.spendGrantedDie).toHaveBeenCalledWith('c1', 1, { die: 4, from: 'Lia', featureName: 'Guidance' }, 'check');
-    expect(await offTableDieRoll('c1', extra, '2d20kh1+5', 'Dexterity Save')).toEqual({ expression: '1d20+5', purpose: 'Dexterity Save (Extra d20: Second Chance)' });
-    expect(api.spendFeatureDie).toHaveBeenCalledWith('c1', 'extraD20', 5, 'Second Chance', 'save');
+    expect(await offTableDieRoll('c1', extra, '2d20kh1+5', 'Dexterity Save')).toEqual({ expression: '1d20+5', purpose: 'Dexterity Save (Extra d20: Spare Roll)' });
+    expect(api.spendFeatureDie).toHaveBeenCalledWith('c1', 'extraD20', 5, 'Spare Roll', 'save');
   });
 
   it('pays nothing for a roll it cannot make as asked, and says what the server refused', async () => {

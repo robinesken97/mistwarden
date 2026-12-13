@@ -2162,9 +2162,6 @@ export function extraD20Expression(expression: string): string | null {
 
 // --- Dice actions ----------------------------------------------------------
 
-/** The longest hint a dice action keeps. */
-export const DIE_NOTE_MAX = 200;
-
 /**
  * What a feature does with a die, or a d20, after a roll is seen (Mistwarden, 2026-12-13).
  *
@@ -2177,8 +2174,7 @@ export const DIE_NOTE_MAX = 200;
  * costs what the feature counts: its pool (`amount` points, 1 where not
  * given), else one of its uses; where `from` names another feature, one use
  * of that feature (Peerless Skill spends Bardic Inspiration). A feature that
- * counts neither costs nothing. `note` is a hint for what the dice cannot do
- * (a miss that becomes a hit).
+ * counts neither costs nothing.
  */
 export interface DieAction {
   do: 'add' | 'reduce' | 'set20';
@@ -2187,7 +2183,6 @@ export interface DieAction {
   whose: 'own' | 'other';
   from?: string;
   amount?: number;
-  note?: string;
 }
 
 /** A dice action as stored, or undefined: a die for add and reduce (one of GRANT_DIE_SIDES), your own check or save for set20. */
@@ -2206,8 +2201,7 @@ export function readDieAction(raw: unknown): DieAction | undefined {
   }
   const from = typeof r.from === 'string' && r.from.trim() && r.from.length <= GRANTED_DIE_TEXT_MAX ? r.from.trim() : undefined;
   const amount = wholeIn(r.amount, 1, FEATURE_POOL_MAX) ? r.amount : undefined;
-  const note = typeof r.note === 'string' && r.note.trim() && r.note.length <= DIE_NOTE_MAX ? r.note.trim() : undefined;
-  return { do: r.do, on, ...(die !== undefined && { die }), whose, ...(from && { from }), ...(amount !== undefined && amount !== 1 && { amount }), ...(note && { note }) };
+  return { do: r.do, on, ...(die !== undefined && { die }), whose, ...(from && { from }), ...(amount !== undefined && amount !== 1 && { amount }) };
 }
 
 /** The die an action rolls on this sheet, or undefined for none (`set20`, or a formula below the level it starts at). */

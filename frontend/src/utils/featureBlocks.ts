@@ -112,8 +112,8 @@ export function grantOptions(sheet: Sheet): GrantOption[] {
 export const heldGrantedDice = (sheet: Sheet): Array<GrantedDie & { index: number }> => readGrantedDice(sheet).map((d, index) => ({ ...d, index }));
 
 /** What `dice.roll` carries to add granted die `index` to a roll of `characterId`'s and spend it. */
-export function grantedDieFields(characterId: string, die: GrantedDie & { index: number }): Pick<DiceRollEvent, 'grantedDie'> {
-  return { grantedDie: { characterId, index: die.index, die: die.die, from: die.from, featureName: die.featureName } };
+export function grantedDieFields(characterId: string, die: GrantedDie & { index: number }, alone = false): Pick<DiceRollEvent, 'grantedDie'> {
+  return { grantedDie: { characterId, index: die.index, die: die.die, from: die.from, featureName: die.featureName, ...(alone && { alone: true as const }) } };
 }
 
 // --- Rerolls and the extra d20 ---------------------------------------------
@@ -188,10 +188,16 @@ export function dieRows(sheet: Sheet, kind: RerollRollKind | null, expression: s
   return [...actions, ...granted, ...extra];
 }
 
-/** What the sheet's own dice actions say for a roll of `kind`, for a note where the table spends nothing by itself ("Dark One's Own Luck: Add d10 to the roll (1 left)"). */
+/**
+ * What the sheet can add to a roll of `kind`, as lines for a note where the table spends nothing by itself: its own dice actions
+ * ("Dark One's Own Luck: Add d10 to the roll (1 left)"), the dice granted to it that fit the roll, and an extra d20 for a d20 test.
+ */
 export function dieHints(sheet: Sheet, kind: RerollRollKind | null): string[] {
   if (!kind) return [];
-  return dieChoices(sheet, kind, 'own').flatMap((c) => (c.problem ? [] : [`${c.name}: ${dieChoiceText(c)}${c.left === undefined ? '' : ` (${c.left} left)`}`]));
+  const actions = dieChoices(sheet, kind, 'own').flatMap((c) => (c.problem ? [] : [`${c.name}: ${dieChoiceText(c)}${c.left === undefined ? '' : ` (${c.left} left)`}`]));
+  const granted = heldGrantedDice(sheet).filter((d) => grantedDieFits(d, kind)).map((d) => `${d.featureName} from ${d.from}: Add d${d.die} to the roll`);
+  const extra = kind === 'damage' ? [] : extraD20Options(sheet, kind).map((o) => `${o.name}: Roll an extra d20 (${o.usesLeft} left)`);
+  return [...actions, ...granted, ...extra];
 }
 
 // --- Damage riders ---------------------------------------------------------

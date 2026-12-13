@@ -237,8 +237,8 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
   const { roll: handleRoll, rollTest, rootProps: rollRoot, menu: rollMenu } = useSheetRolls(watchedRoll, character.gameSystem, rollMode, spendForAdvantage, {
     conditions: rollConditions, exhaustion: data.exhaustionLevel, automation: rollRules?.automation, rules: rollRules?.rules, sheet: data, effects: tableMods,
   }, foretold?.use ? { values: foretoldRolls(data), use: foretold.use } : undefined,
-  // Where the campaign counts rolls itself (auto) the menu lists what a feature can add; otherwise the roll's note says so (withNotes).
-  rollWithDie && conditionsOnRollsMode(rollRules?.automation) === 'auto' ? { rows: (purpose, expression) => dieRows(data, dieRollKind(purpose), expression), use: rollWithDie } : undefined);
+  // Unless the campaign keeps conditions on rolls by hand the menu lists what a feature can add; by hand the roll's note says so (withNotes).
+  rollWithDie && conditionsOnRollsMode(rollRules?.automation) !== 'manual' ? { rows: (purpose, expression) => dieRows(data, dieRollKind(purpose), expression), use: rollWithDie } : undefined);
   const rollAttack = (expression: string, purpose: string) => rollTest(expression, purpose, ATTACK);
   // A skill's check names its skill and ability, for what features give it (Reliable Talent, Supreme Sneak); a custom skill (a tool) its name.
   const rollCheck = (expression: string, purpose: string) => {
@@ -251,8 +251,8 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
   const withNotes = (text: string, on: RollSelector) => [
     text,
     ...(conditionsOnRollsMode(rollRules?.automation) === 'manual' ? [] : rollNotes(data, on, tableMods)),
-    // A die a feature adds is the player's to spend and write down where the table does not count it itself.
-    ...(conditionsOnRollsMode(rollRules?.automation) === 'auto' || (on.kind !== 'attack' && on.kind !== 'check' && on.kind !== 'save') ? [] : dieHints(data, on.kind)),
+    // By hand, what a feature, a granted die or an extra d20 can add is a note, spent and written down at the table.
+    ...(conditionsOnRollsMode(rollRules?.automation) !== 'manual' || (on.kind !== 'attack' && on.kind !== 'check' && on.kind !== 'save') ? [] : dieHints(data, on.kind)),
   ].filter(Boolean).join('\n');
 
   // A hit die is spent once its roll is made: a roll refused (too many rolls,

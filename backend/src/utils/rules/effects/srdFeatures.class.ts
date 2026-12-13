@@ -119,11 +119,11 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
     effects: [{ name: 'Slippery Mind', source: { kind: 'feature', name: 'Slippery Mind' }, modifiers: [{ kind: 'proficiency', what: 'save', key: 'wis', level: 'proficient' }] }],
   },
   'class:rogue:sneak attack': { rider: { dice: { count: { class: 'rogue', divideUp: 2 }, sides: 6 }, oncePer: 'turn' } },
-  // Stroke of Luck, 20th level: a failed ability check counts the d20 as 20 (turning a missed attack into a hit is the table's to say).
+  // Stroke of Luck, 20th level: a failed ability check counts the d20 as 20 (turning a missed attack into a hit is the table's to say: a d20 counted as 20 on an attack would be a critical hit).
   'class:rogue:stroke of luck': {
     level: 20,
     uses: { max: 1, recharge: 'short' },
-    die: { do: 'set20', on: ['check'], whose: 'own', note: 'Or turn a miss into a hit.' },
+    die: { do: 'set20', on: ['check'], whose: 'own' },
   },
   'class:sorcerer:font of magic': { pool: { max: { class: 'sorcerer', fromLevel: 2 }, used: 0, recharge: 'long' } },
   'class:sorcerer:sorcery points': { pool: { max: { class: 'sorcerer', fromLevel: 2 }, used: 0, recharge: 'long' } },

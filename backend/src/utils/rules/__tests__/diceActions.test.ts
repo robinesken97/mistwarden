@@ -3,7 +3,7 @@
 import { dieActionSides, grantedDieFits, readDieAction, readGrantedDice, srdFeatureBlocks, type DieAction } from '../fifthEdition';
 import { dieChoices, dieChoiceText, dieCostAfter, spellDie } from '../effects';
 import { collectSheetFeatures, readFeatureEntries } from '../../featureEntries';
-import { SRD_FEATURES, mappedEntry } from '../effects';
+import { SRD_FEATURES, mappedEntry, srdMappingByName } from '../effects';
 
 const pool = (used = 0) => ({ max: 4, used, recharge: 'short' as const });
 const luck: DieAction = { do: 'add', on: ['check', 'save'], die: 10, whose: 'own' };
@@ -15,8 +15,8 @@ function sheet(features: unknown[], over: Record<string, unknown> = {}) {
 describe('reading a dice action', () => {
   it('keeps what it names and drops what it does not', () => {
     expect(readDieAction({ ...luck, junk: 1 })).toEqual(luck);
-    expect(readDieAction({ do: 'reduce', on: ['attack', 'attack', 'x'], die: { class: 'bard', steps: [{ level: 1, value: 6 }] }, whose: 'other', from: ' Bardic Inspiration ', amount: 2, note: ' hint ' }))
-      .toEqual({ do: 'reduce', on: ['attack'], die: { class: 'bard', steps: [{ level: 1, value: 6 }] }, whose: 'other', from: 'Bardic Inspiration', amount: 2, note: 'hint' });
+    expect(readDieAction({ do: 'reduce', on: ['attack', 'attack', 'x'], die: { class: 'bard', steps: [{ level: 1, value: 6 }] }, whose: 'other', from: ' Bardic Inspiration ', amount: 2 }))
+      .toEqual({ do: 'reduce', on: ['attack'], die: { class: 'bard', steps: [{ level: 1, value: 6 }] }, whose: 'other', from: 'Bardic Inspiration', amount: 2 });
   });
 
   it('refuses a die that is not offered, no die where one is rolled, and a d20 set for anything but your own check or save', () => {
@@ -124,6 +124,10 @@ describe('the SRD mappings', () => {
     expect(srdFeatureBlocks("Dark One's Own Luck")).toEqual({ die: luck });
     const entry = mappedEntry({ name: "Dark One's Own Luck", description: '' }, { kind: 'subclass', owner: 'Fiend' }, [], sheet([]));
     expect(entry).toMatchObject({ uses: { max: 1, used: 0, recharge: 'short' }, die: luck, blocksMode: { die: 'computed', uses: 'computed' } });
+  });
+
+  it('is found by its name with a curly apostrophe too', () => {
+    expect(srdMappingByName('Dark One\u2019s Own Luck')?.key).toBe("subclass:*:dark one's own luck");
   });
 
   it('Peerless Skill adds and Cutting Words subtracts a Bardic Inspiration die, each paid by a use of Bardic Inspiration', () => {

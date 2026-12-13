@@ -27,6 +27,8 @@
  * with the roll's modifiers. Whatever a roll spends is spent in the
  * transaction that stores it.
  *
+ * A `grantedDie` with `alone` is rolled as a roll of its own, as a dice action's die is, in place of being added to this roll.
+ *
  * `dieAction` (Mistwarden, 2026-12-13) is a feature's dice action
  * (rules/fifthEdition.ts DieAction), a roll of its own beside the roll it is
  * for: the server reads the die off the feature and pays its cost (pool
@@ -137,7 +139,7 @@ export async function rollForMember(
     if (!extra) return { ok: false, status: 400, error: 'An extra d20 is rolled for a d20 test, with the d20 first' };
     expression = extra;
   }
-  if (grantedDie) expression = withGrantedDie(expression, grantedDie.die);
+  if (grantedDie) expression = grantedDie.alone ? `1d${grantedDie.die}` : withGrantedDie(expression, grantedDie.die);
   // A dice action is a roll of its own: none of the others come with it. What it rolls is read off the feature, never taken from the client.
   let action: { do: 'add' | 'reduce' | 'set20'; sides: number | undefined; name: string } | undefined;
   if (dieAction) {
@@ -208,7 +210,7 @@ export async function rollForMember(
   // The character's reroll rules for this roll; a foretold d20 is the value foretold, never rolled again.
   // A d20 given as the roll's d20 (foretold, or counted as 20) is never rolled again, and a die a dice action rolls alone is no roll the reroll rules are for.
   const givenD20 = foretold ? foretold.value : action?.do === 'set20' ? 20 : undefined;
-  const dieAlone = action !== undefined && action.do !== 'set20';
+  const dieAlone = (action !== undefined && action.do !== 'set20') || grantedDie?.alone === true;
   const rerolls = rerollsBy && !dieAlone ? rerollsFor(await featuresOf(rerollsBy), kind, parsed.data.weapon === true).filter((r) => !(givenD20 !== undefined && r.sides === 20)) : [];
   const rollResult = rollDice(expression, givenD20 !== undefined ? firstDieIs(givenD20) : random, rerolls.length ? (sides, value) => rerollReason(rerolls, sides, value) : undefined);
   const rerolled = rollResult.rolls.flatMap((r) => r.rerolls ?? []);

@@ -5,7 +5,8 @@
  * with advantage opens this one, over the stat.
  *
  * - It opens at the pointer or the finger, on the other side of it where it
- *   would run off the screen, and always inside the screen.
+ *   would run off the screen, and always inside the screen (taller than
+ *   the screen, it scrolls).
  * - It closes on a press anywhere else. That is a pointerdown, which a
  *   finger, a pen and a mouse all send as they land; a mousedown alone is
  *   what iOS sends as the finger of a long-press lifts, and must not close
@@ -116,7 +117,7 @@ export function SheetRollPopup({ at, expression, purpose, breakdown, gameSystem,
         aria-label={purpose}
         aria-describedby={breakdown ? breakdownId : undefined}
         onKeyDown={moveFocus}
-        className="fixed z-60 min-w-45 max-w-[calc(100vw-1rem)] bg-paper border border-ink/10 rounded-lg shadow-xl overflow-hidden"
+        className="fixed z-60 min-w-45 max-w-[calc(100vw-1rem)] max-h-[calc(100dvh-1rem)] bg-paper border border-ink/10 rounded-lg shadow-xl overflow-y-auto overscroll-contain"
         style={{ left: place?.left ?? at.clientX, top: place?.top ?? at.clientY, visibility: place ? 'visible' : 'hidden' }}
       >
         <div aria-hidden="true" className="px-3 py-2 bg-accent text-accent-text text-xs font-semibold truncate">

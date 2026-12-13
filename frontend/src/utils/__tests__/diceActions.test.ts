@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { dieActionSides, grantedDieFits, readDieAction, readGrantedDice, srdFeatureBlocks, type DieAction } from '../rules/fifthEdition';
-import { SRD_FEATURES, dieChoices, dieChoiceText, dieCostAfter, mappedEntry, spellDie } from '../rules/effects';
+import { SRD_FEATURES, srdMappingByName, dieChoices, dieChoiceText, dieCostAfter, mappedEntry, spellDie } from '../rules/effects';
 import { dieHints, dieRollKind, dieRows } from '../featureBlocks';
 import { collectSheetFeatures, readFeatureEntries } from '../featureEntries';
 
@@ -17,8 +17,8 @@ function sheet(features: unknown[], over: Record<string, unknown> = {}) {
 describe('reading a dice action', () => {
   it('keeps what it names and drops what it does not', () => {
     expect(readDieAction({ ...luck, junk: 1 })).toEqual(luck);
-    expect(readDieAction({ do: 'reduce', on: ['attack', 'attack', 'x'], die: { class: 'bard', steps: [{ level: 1, value: 6 }] }, whose: 'other', from: ' Bardic Inspiration ', amount: 2, note: ' hint ' }))
-      .toEqual({ do: 'reduce', on: ['attack'], die: { class: 'bard', steps: [{ level: 1, value: 6 }] }, whose: 'other', from: 'Bardic Inspiration', amount: 2, note: 'hint' });
+    expect(readDieAction({ do: 'reduce', on: ['attack', 'attack', 'x'], die: { class: 'bard', steps: [{ level: 1, value: 6 }] }, whose: 'other', from: ' Bardic Inspiration ', amount: 2 }))
+      .toEqual({ do: 'reduce', on: ['attack'], die: { class: 'bard', steps: [{ level: 1, value: 6 }] }, whose: 'other', from: 'Bardic Inspiration', amount: 2 });
   });
 
   it('refuses a die that is not offered, no die where one is rolled, and a d20 set for anything but your own check or save', () => {
@@ -128,6 +128,10 @@ describe('the SRD mappings', () => {
     expect(entry).toMatchObject({ uses: { max: 1, used: 0, recharge: 'short' }, die: luck, blocksMode: { die: 'computed', uses: 'computed' } });
   });
 
+  it('is found by its name with a curly apostrophe too', () => {
+    expect(srdMappingByName('Dark One\u2019s Own Luck')?.key).toBe("subclass:*:dark one's own luck");
+  });
+
   it('Peerless Skill adds and Cutting Words subtracts a Bardic Inspiration die, each paid by a use of Bardic Inspiration', () => {
     const lore = sheet([{ name: 'Peerless Skill', ...srdFeatureBlocks('Peerless Skill') }, { name: 'Cutting Words', ...srdFeatureBlocks('Cutting Words') }, { name: 'Bardic Inspiration', uses: { max: 2, used: 0, recharge: 'long' } }]);
     expect(dieChoices(lore, 'check', 'own')).toMatchObject([{ name: 'Peerless Skill', sides: 8, left: 2 }]);
@@ -163,7 +167,7 @@ describe('the roll menu\'s rows', () => {
     { name: 'Spent', die: { ...luck, on: ['save'] }, uses: { max: 1, used: 1, recharge: 'short' } },
     { name: 'Twenty', die: { do: 'set20', on: ['check'], whose: 'own' }, uses: { max: 1, used: 0, recharge: 'short' } },
     { name: 'Cutting', die: { do: 'reduce', on: ['check'], die: 6, whose: 'other' } },
-    { name: 'Second Chance', uses: { max: 2, used: 1, recharge: 'long' }, reroll: { type: 'extraD20', on: ['check', 'save'] } },
+    { name: 'Spare Roll', uses: { max: 2, used: 1, recharge: 'long' }, reroll: { type: 'extraD20', on: ['check', 'save'] } },
   ], { grantedDice: [{ die: 4, from: 'Lia', featureName: 'Guidance', on: ['check'] }, { die: 6, from: 'Lia', featureName: 'Bardic Inspiration' }] });
 
   it('reads the kind of a roll off its purpose, an initiative roll being a check', () => {
@@ -176,7 +180,7 @@ describe('the roll menu\'s rows', () => {
       ['die-2', 'The d20 counts as 20 (Twenty, 1 left)'],
       ['granted-0', 'Add d4 (Guidance from Lia)'],
       ['granted-1', 'Add d6 (Bardic Inspiration from Lia)'],
-      ['extra-4', 'Extra d20 (Second Chance, 1 left)'],
+      ['extra-4', 'Extra d20 (Spare Roll, 1 left)'],
     ]);
   });
 
@@ -192,8 +196,12 @@ describe('the roll menu\'s rows', () => {
   });
 
   it('says what each does in a hint for a table that counts nothing itself', () => {
-    expect(dieHints(s, 'check')).toEqual(['Edge: Add d10 to the roll (2 left)', 'Twenty: The d20 counts as 20 (1 left)']);
-    expect(dieHints(s, 'attack')).toEqual([]);
+    expect(dieHints(s, 'check')).toEqual([
+      'Edge: Add d10 to the roll (2 left)', 'Twenty: The d20 counts as 20 (1 left)',
+      'Guidance from Lia: Add d4 to the roll', 'Bardic Inspiration from Lia: Add d6 to the roll', 'Spare Roll: Roll an extra d20 (1 left)',
+    ]);
+    expect(dieHints(s, 'attack')).toEqual(['Bardic Inspiration from Lia: Add d6 to the roll']);
+    expect(dieHints(s, 'damage')).toEqual(['Bardic Inspiration from Lia: Add d6 to the roll']);
     expect(dieHints(s, null)).toEqual([]);
   });
 });
