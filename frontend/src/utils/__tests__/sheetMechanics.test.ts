@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { FifthEditionCharacterData, FifthEditionSpellSlots } from '@/types/game-systems/fifthEdition';
 import { takeRest } from '../featureUses';
 import {
-  consumeItem, remainingSlots, restoreSlots, spellCostKind, spendHitDie, spendSlot, startConcentration, toggleAttune, toggleEquip, spendItemCharge,
+  changeHitPoints, changeHitPointsWithDeathSaves, consumeItem, remainingSlots, restoreSlots, spellCostKind, spendHitDie, spendSlot, startConcentration, toggleAttune, toggleEquip, spendItemCharge,
 } from '../sheetMechanics';
 
 const score = { score: 10, modifier: 0 };
@@ -145,5 +145,20 @@ describe('spending a hit die', () => {
   it('refuses an empty pool and a pool that is not there', () => {
     expect(() => spendHitDie(pools, 1)).toThrow('No hit dice remaining');
     expect(() => spendHitDie(pools, 5)).toThrow('No hit dice pool');
+  });
+});
+
+describe('healing up to the maximum the effects read (Aid)', () => {
+  const aid = { name: 'Aid', source: { kind: 'spell' as const, name: 'Aid' }, modifiers: [{ kind: 'bonus' as const, target: 'hpMax' as const, amount: 5 }] };
+  const hurt = () => sheet({ hp: { current: 10, maximum: 20, temporary: 0 } });
+
+  it('stops at the stored maximum plus 5 with Aid on the creature, and the stored maximum stays', () => {
+    const healed = changeHitPoints(hurt(), 'heal', 30, false, [aid]);
+    expect(healed.hp).toEqual({ current: 25, maximum: 20, temporary: 0 });
+    expect(changeHitPointsWithDeathSaves(hurt(), 'heal', 30, {}, false, { type: undefined, applied: [aid] }).sheet.hp?.current).toBe(25);
+  });
+
+  it('stops at the stored maximum without it', () => {
+    expect(changeHitPoints(hurt(), 'heal', 30).hp?.current).toBe(20);
   });
 });

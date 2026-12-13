@@ -27,6 +27,7 @@
 // ============================================
 
 import { statBlockIcon } from './tokenIcons';
+import { sightSquares } from './visibilityRule';
 
 /** The fields the rule and the mask read; any token shape with them will do. */
 export interface MaskableToken {
@@ -53,6 +54,8 @@ export interface MaskableToken {
   notes?: unknown;
   statBlock?: unknown;
   sightRadius?: unknown;
+  /** Sight the effects on the creature give (a Darkvision spell); never sent as itself, only folded into `sightRadius` for the controller. */
+  effectSightRadius?: unknown;
   light?: unknown;
   mountedOn?: string | null;
   icon?: string | null;
@@ -214,6 +217,8 @@ export function tokenSentTo<T extends MaskableToken>(token: T, own: boolean, mou
   if (icon) sent.icon = icon;
   else delete sent.icon;
   if (!own && token.nameHidden === true) sent.name = '';
+  // The controller is sent the sight that counts: its own or its effects', whichever reaches farther (visibilityRule.ts sightSquares).
+  if (own && sightSquares(token) > sightSquares(sent)) sent.sightRadius = sightSquares(token);
   if (Array.isArray(token.hiddenConditions) && token.hiddenConditions.length > 0 && Array.isArray(sent.conditions)) {
     const hidden = new Set(token.hiddenConditions.map((c) => c.trim().toLowerCase()));
     sent.conditions = sent.conditions.filter((c) => !hidden.has(c.trim().toLowerCase()));
